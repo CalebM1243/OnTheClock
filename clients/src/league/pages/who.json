@@ -8,7 +8,7 @@
   "icon": "list-ordered",
   "search": null,
   "linked": false,
-  "yahoo": true,
+  "on": "all",
   "what": "who's left",
   "before": null
 }

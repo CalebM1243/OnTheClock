@@ -2,7 +2,7 @@
   "id": "who-is-hurt",
   "label": "Who is hurt",
   "needsOpponents": false,
-  "order": 30,
+  "order": 40,
   "group": "now",
   "about": "Hurt players, yours first.",
   "icon": "users",
@@ -14,7 +14,7 @@
     "line": "Who is hurt?"
   },
   "linked": true,
-  "yahoo": false,
+  "on": "not-yahoo",
   "what": "who is hurt",
   "before": null
 }

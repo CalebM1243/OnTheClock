@@ -22,9 +22,9 @@ export const metaRows = (pages) =>
         ]),
     );
 
-/** `[key, group, about, icon, on Yahoo]`, in the More list's order. */
+/** `[key, group, about, icon, on]`, in the More list's order. */
 export const listRows = (pages) =>
-    inOrder(pages).map((p) => [p.key, p.group, p.about, p.icon, p.yahoo]);
+    inOrder(pages).map((p) => [p.key, p.group, p.about, p.icon, p.on]);
 
 /** `[id, label, icon, words, group, line]` of the pages site search lists, in its order. */
 export const searchRows = (pages) =>

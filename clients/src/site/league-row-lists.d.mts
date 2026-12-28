@@ -17,7 +17,8 @@ export interface LeaguePage {
         readonly line: string;
     } | null;
     readonly linked: boolean;
-    readonly yahoo: boolean;
+    /** The platforms whose More list has the row. */
+    readonly on: "all" | "not-yahoo" | "sleeper";
     readonly what: string;
     readonly before: string | null;
 }
@@ -26,7 +27,13 @@ export interface MoreMeta {
     readonly label: string;
     readonly needsOpponents?: boolean;
 }
-export type ListRow = readonly [string, LeaguePage["group"], string | null, string | null, boolean];
+export type ListRow = readonly [
+    string,
+    LeaguePage["group"],
+    string | null,
+    string | null,
+    LeaguePage["on"],
+];
 export type LeagueSearchRow = readonly [string, string, string, string, string, string];
 export function metaRows(pages: readonly LeaguePage[]): Record<string, MoreMeta>;
 export function listRows(pages: readonly LeaguePage[]): ListRow[];

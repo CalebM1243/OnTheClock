@@ -5,13 +5,13 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.adapters.sleeper.weeks import NO_MATCHUPS
 from ontheclock.rivalry.compute import Game, Rivalries, rivalries
 from ontheclock.rivalry.history import Champion
-from ontheclock.rivalry.sleeper import read_games
+from ontheclock.rivalry.sleeper import PastTeams, read_games, read_season_names
 from ontheclock.shared_read import SharedReads
 
 KEEP_SECONDS = 600.0
@@ -39,6 +39,12 @@ class LeagueRivalries:
     head-to-head lines."""
     champions: tuple[Champion, ...] = ()
     """Sleeper's finished seasons, newest first (ESPN's page doesn't say who won)."""
+    season_names: Mapping[int, Mapping[int, str]] = field(default_factory=dict)
+    """Each past season's team names, by this season's team number (Sleeper only). Empty
+    until :meth:`RivalryService.with_season_names` reads them."""
+    past: tuple[PastTeams, ...] = ()
+    other_rules: tuple[int, ...] = ()
+    """Past seasons with other scoring or starting spots (Sleeper only)."""
 
 
 @dataclass(frozen=True)
@@ -69,6 +75,10 @@ class RivalryService:
         self._kept[league_id] = _Kept(value, self._monotonic())
         return value
 
+    async def with_season_names(self, value: LeagueRivalries) -> LeagueRivalries:
+        """``value`` with what each team was called in each season."""
+        return replace(value, season_names=await read_season_names(self._client, value.past))
+
     async def _read(self, league_id: str) -> LeagueRivalries:
         found = await read_games(self._client, league_id, monotonic=self._monotonic)
         if found.unpaired:
@@ -83,4 +93,6 @@ class RivalryService:
             team_names=found.team_names,
             games=found.games,
             champions=found.champions,
+            past=found.past,
+            other_rules=found.other_rules,
         )

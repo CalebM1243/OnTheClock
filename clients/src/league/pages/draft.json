@@ -2,19 +2,19 @@
   "id": "draft",
   "label": "Draft vs reality",
   "needsOpponents": false,
-  "order": 180,
+  "order": 240,
   "group": "back",
   "about": "Drafts, graded on the season.",
   "icon": "clipboard-list",
   "search": {
-    "order": 190,
+    "order": 250,
     "icon": "clipboard-list",
     "words": "grades picks steals busts",
     "group": "After the season",
     "line": "Who drafted well?"
   },
   "linked": true,
-  "yahoo": true,
+  "on": "all",
   "what": "draft vs reality",
   "before": "This page will grade each draft pick against what the player scored."
 }

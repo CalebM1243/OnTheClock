@@ -2,7 +2,9 @@ import { NARROW_CSS } from "../site/narrow.styles";
 
 /** The schedule page's own styles. Shading marks this week and byes, never how hard a game
  * is. */
-export const SCHEDULE_CSS = `${NARROW_CSS}
+import { CLUB_LINK_CSS } from "../site/ClubLink";
+
+export const SCHEDULE_CSS = `${CLUB_LINK_CSS}${NARROW_CSS}
 .ons-year { margin: var(--ot-space-3) 0 var(--ot-space-2); font-size: var(--ot-text-lg); }
 .ons-choices { display: flex; flex-wrap: wrap; gap: var(--ot-space-3); margin-bottom: var(--ot-space-3); }
 .ons-choice { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-2); font-size: var(--ot-text-sm); color: var(--ot-muted); }
@@ -22,6 +24,7 @@ export const SCHEDULE_CSS = `${NARROW_CSS}
 .ons-grid td[data-bye="true"], .ons-weeks li[data-bye="true"] { font-style: italic; color: var(--ot-muted); }
 .ons-card { margin: 0 0 var(--ot-space-3); }
 .ons-card h2 { display: flex; align-items: center; gap: var(--ot-space-2); margin: 0 0 var(--ot-space-2); font-size: var(--ot-text-md); }
+.ons-card h2 .ot-club { gap: var(--ot-space-2); color: inherit; }
 .ons-weeks, .ons-weeks ul { list-style: none; margin: 0; padding: 0; }
 .ons-weeks > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--ot-space-1) var(--ot-space-2); padding: var(--ot-space-2); border-bottom: 1px solid var(--ot-line); }
 .ons-weeks li small { grid-column: 1 / -1; color: var(--ot-muted); font-size: var(--ot-text-xs); }

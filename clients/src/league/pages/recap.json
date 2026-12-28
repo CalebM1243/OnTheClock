@@ -2,19 +2,19 @@
   "id": "recap",
   "label": "Season recap",
   "needsOpponents": false,
-  "order": 160,
+  "order": 200,
   "group": "back",
   "about": "The season's awards.",
   "icon": "award",
   "search": {
-    "order": 170,
+    "order": 220,
     "icon": "award",
     "words": "awards year share season",
     "group": "After the season",
     "line": "Who won what this season?"
   },
   "linked": true,
-  "yahoo": true,
+  "on": "all",
   "what": "the season recap",
   "before": "This page will hand out your season's awards."
 }

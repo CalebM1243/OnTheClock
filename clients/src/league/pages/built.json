@@ -1,0 +1,20 @@
+{
+  "id": "built",
+  "label": "How teams were built",
+  "needsOpponents": false,
+  "order": 210,
+  "group": "back",
+  "about": "Where each team's points came from.",
+  "icon": "users",
+  "search": {
+    "order": 160,
+    "icon": "users",
+    "words": "drafted picked up share of points",
+    "group": "Your league",
+    "line": "How was each team built?"
+  },
+  "linked": true,
+  "on": "not-yahoo",
+  "what": "how teams were built",
+  "before": "This page will add up where each team's points came from."
+}

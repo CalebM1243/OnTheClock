@@ -2,19 +2,19 @@
   "id": "whatif",
   "label": "What if",
   "needsOpponents": true,
-  "order": 140,
+  "order": 180,
   "group": "back",
   "about": "Standings without the trades.",
   "icon": "undo-2",
   "search": {
-    "order": 150,
+    "order": 200,
     "icon": "undo-2",
     "words": "without trades",
     "group": "For fun",
     "line": "What if we had never traded?"
   },
   "linked": true,
-  "yahoo": true,
+  "on": "all",
   "what": "the what if page",
   "before": "This page will show the standings as if the trades never happened."
 }

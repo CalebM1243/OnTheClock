@@ -8,7 +8,7 @@
   "icon": "clock",
   "search": null,
   "linked": false,
-  "yahoo": true,
+  "on": "all",
   "what": "your dynasty roster",
   "before": null
 }

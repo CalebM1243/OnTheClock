@@ -2,7 +2,7 @@
   "id": "weeks-ahead",
   "label": "Weeks ahead",
   "needsOpponents": false,
-  "order": 50,
+  "order": 60,
   "group": "race",
   "about": "Byes and open spots in the weeks to come.",
   "icon": "clock",
@@ -14,7 +14,7 @@
     "line": "Which weeks leave me short?"
   },
   "linked": true,
-  "yahoo": false,
+  "on": "not-yahoo",
   "what": "the weeks ahead",
   "before": null
 }

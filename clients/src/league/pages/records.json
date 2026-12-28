@@ -1,0 +1,20 @@
+{
+  "id": "records",
+  "label": "Record book",
+  "needsOpponents": true,
+  "order": 140,
+  "group": "back",
+  "about": "The best weeks, wins and games.",
+  "icon": "award",
+  "search": {
+    "order": 140,
+    "icon": "award",
+    "words": "highest score biggest win closest game most points",
+    "group": "Your league",
+    "line": "What are our records?"
+  },
+  "linked": true,
+  "on": "all",
+  "what": "the record book",
+  "before": "This page will keep your league's record book."
+}

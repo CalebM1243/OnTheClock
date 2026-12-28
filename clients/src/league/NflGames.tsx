@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { LineupPlayerOut, NflGameOut, NflGamesOut } from "../core/api.gen";
 import { shortName } from "../core/short-name";
 import { Tap, TapName } from "../player/Tap";
+import { ClubLink } from "../site/ClubLink";
 import { ProblemRow } from "../site/Problem";
 import { logoUrl } from "../ui/PlayerPic";
 import { loadBoth, type LoadedBoth } from "./both-load";
@@ -94,7 +95,9 @@ function Club(props: { readonly game: NflGameOut; readonly side: "away" | "home"
   const winner = winnerOf(game);
   return (
     <div class="otl-nfl-club" data-behind={winner !== null && winner !== team}>
-      <Logo team={team} />
+      <ClubLink code={team}>
+        <Logo team={team} />
+      </ClubLink>
       <span class="otl-nfl-name">
         {team} {record !== null && <small>{record}</small>}{" "}
         {side === "home" && <small>at home</small>}{" "}

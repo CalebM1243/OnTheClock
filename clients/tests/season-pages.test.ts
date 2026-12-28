@@ -9,7 +9,7 @@ const seen = (text: string, when: NonNullable<Seen["when"]>): string[] =>
   faultsOnPage({ moment: "m", tab: "t", text, sidewaysPixels: 0, when });
 
 const ROWS = MORE_PAGES.map((page) => page.label).filter(
-  (label) => !["All players", "Who's left", "Your dynasty roster"].includes(label),
+  (label) => !["All players", "Who's left", "Your dynasty roster", "Two teams"].includes(label),
 );
 
 describe("the season check's pages", () => {

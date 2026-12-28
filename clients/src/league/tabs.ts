@@ -3,6 +3,7 @@ import { h } from "preact";
 
 import type { IconName } from "../site/Icon";
 import { LIST } from "../site/league-list-rows";
+import type { ListRow } from "../site/league-row-lists.mjs";
 import { lineupTab, tradeTab, waiversTab } from "./later-tabs";
 import { meta, type MoreId } from "./more-meta";
 import { MorePage } from "./more-loader";
@@ -26,15 +27,16 @@ export interface MoreGroup {
     readonly tab: LeagueTab;
     readonly about: string;
     readonly icon: IconName;
-    /** `false`: Yahoo has nothing for this page to read. */
-    readonly yahoo: boolean;
+    /** The platforms whose list has the row: Yahoo has nothing for some pages to read, and
+     * only Sleeper sends other teams' claims. */
+    readonly on: ListRow[4];
   }[];
 }
 
 /** A row of the More list, from the page's own file (pages/<page>.json). */
 function row(page: MoreId): MoreGroup["items"][number] {
-  const [, , about, icon, yahoo] = LIST.find(([key]) => key === page) ?? [];
-  return { ...more(page), about: about ?? "", icon: icon as IconName, yahoo: yahoo !== false };
+  const [, , about, icon, on = "all"] = LIST.find(([key]) => key === page) ?? [];
+  return { ...more(page), about: about ?? "", icon: icon as IconName, on };
 }
 
 /** The groups of the list, by the name a page's file gives. */
@@ -147,10 +149,9 @@ export function moreRows(
 export const TABS: readonly LeagueTab[] = [
   ...MAIN_TABS,
   ...MORE_GROUPS.flatMap((group) => group.items.map((item) => item.tab)),
-  WHOS_LEFT.tab,
-  DYNASTY_ROSTER.tab,
-  // Opened from Waivers, not from a row under More.
-  more("players").tab,
+  // The pages with no place of their own in the list: a guillotine or dynasty league's own
+  // row, and those opened from elsewhere.
+  ...LIST.filter(([, group]) => group === null).map(([page]) => row(page).tab),
 ];
 
 /** The page a fresh visit opens on. */

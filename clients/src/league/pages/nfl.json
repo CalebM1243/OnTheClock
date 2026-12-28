@@ -14,7 +14,7 @@
     "line": "Which games are on, and where?"
   },
   "linked": true,
-  "yahoo": true,
+  "on": "all",
   "what": "NFL games",
   "before": null
 }

@@ -2,19 +2,19 @@
   "id": "managers",
   "label": "Managers",
   "needsOpponents": false,
-  "order": 170,
+  "order": 230,
   "group": "back",
   "about": "Each manager's habits and lineup skill.",
   "icon": "users",
   "search": {
-    "order": 180,
+    "order": 240,
     "icon": "users",
     "words": "leaguemates habits",
     "group": "Getting ready to draft",
     "line": "How does each manager play?"
   },
   "linked": true,
-  "yahoo": true,
+  "on": "all",
   "what": "the managers page",
   "before": "This page will show how each manager trades and picks up players."
 }

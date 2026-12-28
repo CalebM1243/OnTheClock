@@ -2,7 +2,7 @@
   "id": "power",
   "label": "Power rankings",
   "needsOpponents": true,
-  "order": 70,
+  "order": 80,
   "group": "race",
   "about": "Which teams are strongest right now.",
   "icon": "list-ordered",
@@ -14,7 +14,7 @@
     "line": "Which team is strongest?"
   },
   "linked": true,
-  "yahoo": true,
+  "on": "all",
   "what": "power rankings",
   "before": "This page will rank your league's teams by how they have played."
 }

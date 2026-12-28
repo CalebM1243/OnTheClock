@@ -38,6 +38,7 @@ import { markMine, teamLabel, type TeamNames as Names } from "./names";
 import { Figure, toneOf, type Tone } from "./TeamRow";
 import { ShowAll } from "./ShowAll";
 import { Profiles } from "./Profiles";
+import { AllLeague } from "./AllLeague";
 import { LuckPanel } from "./Luck";
 import { RecapPanel } from "./RecapPanel";
 import { RegretPanel } from "./Regret";
@@ -63,7 +64,8 @@ export interface TransactionsProps {
   /** What Standings needs to add this week's scores; without it, it shows the card alone. */
   readonly page?: Pick<TabProps, "storage" | "now" | "onOpenTab"> | undefined;
   /** Which view of the graded card: the moves (default), manager profiles or the recap. */
-  readonly as?: "moves" | "managers" | "recap" | "whatif" | "regret" | "luck" | "standings";
+  readonly as?:
+    "moves" | "managers" | "recap" | "stars" | "whatif" | "regret" | "luck" | "standings";
 }
 
 /** The report card says it beside lineup regret, which best ball has none of. */
@@ -113,6 +115,13 @@ export function Transactions(props: TransactionsProps): JSX.Element {
   }
   if (props.as === "whatif") return whatIf(card, platform);
   if (props.as === "recap") return <RecapPanel {...props} card={card} />;
+  return <LastViews {...props} card={card} />;
+}
+
+/** The all-league team, or the moves themselves. */
+function LastViews(props: TransactionsProps & { readonly card: TransactionCard }): JSX.Element {
+  const { card } = props;
+  if (props.as === "stars") return <AllLeague card={card} />;
   return <CardView card={card} lately={lately(props, card)} />;
 }
 
@@ -123,7 +132,7 @@ function whatIf(card: TransactionCard, platform: Platform): JSX.Element {
     whatif === null ? (
       <NoWhatIf card={card} platform={platform} />
     ) : (
-      <WhatIf whatif={whatif} names={card.teamNames} mine={card.mine} />
+      <WhatIf whatif={whatif} names={card.teamNames} mine={card.mine} moves={card.moves} />
     );
   return <WhatIfPage card={card} trades={trades} />;
 }

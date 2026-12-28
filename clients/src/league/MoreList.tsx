@@ -19,11 +19,15 @@ export const MORE_ID = "more";
 /** The id of the page title while More is open: the list is named by it. */
 export const MORE_TITLE_ID = "otl-more-title";
 
-/** Yahoo is switched off and has no weeks ahead or rules to read, so no rows. */
-const shownOn = (
-  platform: TabProps["platform"],
-  items: readonly MoreItem[],
-): readonly MoreItem[] => (platform === "yahoo" ? items.filter((item) => item.yahoo) : items);
+/** Yahoo is switched off and has nothing for some pages to read, so no rows. Only Sleeper
+ * sends other teams' claims (each page's `on`, pages/<page>.json). */
+const shownOn = (platform: TabProps["platform"], items: readonly MoreItem[]): readonly MoreItem[] =>
+  items.filter(
+    (item) =>
+      item.on === "all" ||
+      (item.on === "not-yahoo" && platform !== "yahoo") ||
+      platform === "sleeper",
+  );
 
 /** The rows of a page that has only some of them; a heading left with none goes. */
 function onlyPages(groups: readonly MoreGroup[], only: ReadonlySet<string> | null) {

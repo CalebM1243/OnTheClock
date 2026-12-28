@@ -17,7 +17,10 @@ export function chartPath(setup: LeagueSetup, choice: LeagueChoice | null): stri
     scoring: setup.scoring,
     teams: String(Math.min(20, Math.max(4, setup.teams))),
   });
-  if (choice !== null && choice.leagueId !== "" && choice.username !== "") {
+  // An ESPN league's own players are marked from its owners instead (#2638): a Sleeper
+  // league chosen earlier must not put its "Yours" on that chart.
+  const sleeper = setup.source.kind !== "espn";
+  if (sleeper && choice !== null && choice.leagueId !== "" && choice.username !== "") {
     query.set("leagueId", choice.leagueId);
     query.set("user", choice.username);
   }

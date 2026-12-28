@@ -2,7 +2,7 @@
   "id": "odds",
   "label": "Playoff odds",
   "needsOpponents": true,
-  "order": 60,
+  "order": 70,
   "group": "race",
   "about": "Playoff and title chances.",
   "icon": "trending-up",
@@ -14,7 +14,7 @@
     "line": "Will my team make the playoffs?"
   },
   "linked": true,
-  "yahoo": true,
+  "on": "all",
   "what": "playoff odds",
   "before": "This page will show each team's chances of making the playoffs."
 }

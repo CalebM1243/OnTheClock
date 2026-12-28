@@ -2,7 +2,7 @@
   "id": "luck",
   "label": "Luck",
   "needsOpponents": true,
-  "order": 80,
+  "order": 90,
   "group": "race",
   "about": "Wins that luck gave or took.",
   "icon": "clover",
@@ -14,7 +14,7 @@
     "line": "Who has had the luck?"
   },
   "linked": true,
-  "yahoo": true,
+  "on": "all",
   "what": "the luck page",
   "before": "This page will show which teams the schedule has helped and hurt."
 }

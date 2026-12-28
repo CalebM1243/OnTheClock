@@ -52,10 +52,30 @@ everyone's all-time record, and the best season, the worst one and the longest r
   answer, so it asks Sleeper and ESPN for nothing more. No Yahoo route.
 * Champions come from Sleeper's `metadata.latest_league_winner_roster_id` of each
   finished season and follow the manager, not the roster number. One who has left shows
-  as "a former manager". ESPN doesn't say who won, so ESPN leagues list none.
+  as "a former manager".
+* ESPN keeps no such word, so for an ESPN league the winner of the final is written down
+  (team number and that season's name) when a league history with a decided final is
+  uploaded (`playoffodds/champions.py`, issue #2338). The list starts with the first season
+  read that way.
 * Records count regular seasons, at most 6, of managers still in the league. A season
   counts for best and worst only with at least half the games of the fullest one.
 * With one season the page says it needs a second, and More leaves it out once it knows.
+
+## Record book
+
+`GET /api/v1/{sleeper|espn}/leagues/{id}/records` answers the record book (issue #2202) from the
+same games: the top three of each single-week, single-game and season record (more when the third
+is shared), the asker's own best, each team's best week, and which records fell in the newest
+season. Regular season weeks only. A zero is never a "fewest", and a season that isn't finished
+has no fewest total. Past Sleeper seasons with other scoring or starting spots are named.
+Guillotine leagues have no matchups, so no record book. The week recap says when a record fell.
+
+## How teams were built
+
+`GET /api/v1/{sleeper|espn}/leagues/{id}/built` (issue #2206) adds up each team's starting points,
+regular season only, by how the player last came to the team: drafted, kept, picked up, traded
+for, on the team before this season (dynasty) or other (a commissioner's move), with and without
+kickers and defenses. It comes from the report card's season (`transactions/built.py`).
 
 ## Code
 
@@ -64,6 +84,8 @@ everyone's all-time record, and the best season, the worst one and the longest r
 * `backend/src/ontheclock/rivalry/sleeper.py`, `espn.py`, `store.py`, `service.py`, `api/rivalries.py`.
 * `clients/src/league/rivalry.ts` (one team's view, nemesis/victim), `Rivalries.tsx`.
 * `backend/src/ontheclock/rivalry/history.py`, `clients/src/league/LeagueHistory.tsx`.
+* `backend/src/ontheclock/rivalry/records.py`, `api/records.py`, `clients/src/league/RecordBook.tsx`,
+  `clients/src/share/record-card.ts`.
 
 ## Real-league check
 

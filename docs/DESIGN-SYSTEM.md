@@ -344,7 +344,8 @@ A page under More on the League page is three new files and no line in a shared 
   - `group` (`"now"`, `"race"`, `"back"`), `order` (its place in the More list, its alone),
     `about` and `icon`: its row under More.
   - `search`: `order`, `icon`, `words`, and `group` and `line` for Everything.
-  - `linked` (an address or site search may open it), `yahoo` (Yahoo has what it reads).
+  - `linked` (an address or site search may open it), `on` (whose list has the row: `"all"`,
+    `"not-yahoo"` or `"sleeper"`).
   - `what` (after "We couldn't load "), `before` (what it will show before week 1).
 - `clients/src/league/pages/<name>.ts`: `css`, and `load` to fetch the page's code.
 - `clients/src/league/help/<id>.json`: its help.

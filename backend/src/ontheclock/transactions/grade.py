@@ -330,6 +330,13 @@ def season_averages(data: SeasonData) -> tuple[dict[str, float], dict[Position, 
     return found
 
 
+def starting_from(
+    seats: tuple[RosterSlot, ...], players: list[tuple[Position | None, float]]
+) -> frozenset[int]:
+    """Which of ``players`` (position, value) the best lineup of ``seats`` takes."""
+    return frozenset(i for i, _ in _assign(seats, players))
+
+
 def lineup_points(
     data: SeasonData, week: int, roster: frozenset[str], size: int | None = None
 ) -> float:

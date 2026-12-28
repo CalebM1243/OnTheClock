@@ -153,7 +153,7 @@ const LEAGUE_FIELDS = {
         (v) => order(v) && [v.icon, v.group, v.line].every(text) && GROUPS.includes(v.group),
     ),
     linked: flag,
-    yahoo: flag,
+    on: (v) => ["all", "not-yahoo", "sleeper"].includes(v),
     what: text,
     before: nullable(text),
 };

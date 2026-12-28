@@ -2,19 +2,19 @@
   "id": "rivalries",
   "label": "Rivalries",
   "needsOpponents": true,
-  "order": 100,
+  "order": 120,
   "group": "back",
   "about": "Your record against each leaguemate.",
   "icon": "swords",
   "search": {
-    "order": 110,
+    "order": 120,
     "icon": "swords",
     "words": "head to head record against",
     "group": "For fun",
     "line": "How do I do against each team?"
   },
   "linked": true,
-  "yahoo": true,
+  "on": "all",
   "what": "rivalries",
   "before": "This page will show every pair of teams' head-to-head record."
 }

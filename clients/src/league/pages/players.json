@@ -14,7 +14,7 @@
     "line": "How has every player scored?"
   },
   "linked": true,
-  "yahoo": true,
+  "on": "all",
   "what": "the players",
   "before": null
 }

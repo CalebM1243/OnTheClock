@@ -137,6 +137,12 @@ export const NEXT_THINGS = [
     href: "/app/practice/",
   },
   {
+    icon: "trophy",
+    name: "Best seasons",
+    about: "Every year since 1999, in your scoring",
+    href: "/app/seasons/",
+  },
+  {
     icon: "arrow-left-right",
     name: "Who went where",
     about: "Who Sleeper lists somewhere new",

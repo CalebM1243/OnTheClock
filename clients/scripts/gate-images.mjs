@@ -85,6 +85,7 @@ const PAGES = {
     standings: { path: "standings/", at: "table" },
     roles: { path: "roles/", at: "main section" },
     injuries: { path: "injuries/", at: ".oti-games" },
+    seasons: { path: "seasons/", at: "main ol, main ul" },
 };
 
 /** The test report names real players at each pick: each gets an invented name. */

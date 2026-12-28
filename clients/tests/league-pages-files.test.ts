@@ -39,8 +39,8 @@ describe("the League pages' files", () => {
   it("stop the build on a wrong field, a missing one or a place taken twice", () => {
     const broken: [(text: string) => string, RegExp][] = [
       [(t) => t.replace('"group": "race"', '"group": "rase"'), /wrong "group"/],
-      [(t) => t.replace('"yahoo": true,', ""), /wrong "yahoo"/],
-      [(t) => t.replace('"yahoo": true,', '"yahoo": true, "more": 1,'), /wrong "more"/],
+      [(t) => t.replace('"on": "all",', ""), /wrong "on"/],
+      [(t) => t.replace('"on": "all",', '"on": "all", "more": 1,'), /wrong "more"/],
       [(t) => t.replace('"order": 60', '"order": 40'), /"order" 40: both/],
     ];
     for (const [change, says] of broken) {

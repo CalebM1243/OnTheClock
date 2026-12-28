@@ -1,0 +1,20 @@
+{
+  "id": "injury-luck",
+  "label": "Injury luck",
+  "needsOpponents": false,
+  "order": 100,
+  "group": "race",
+  "about": "Points lost to players out hurt.",
+  "icon": "triangle-alert",
+  "search": {
+    "order": 110,
+    "icon": "triangle-alert",
+    "words": "injury hurt unlucky lost points",
+    "group": "Your league",
+    "line": "Who have injuries hurt most?"
+  },
+  "linked": true,
+  "on": "all",
+  "what": "the injury luck page",
+  "before": "This page will show the points each team lost to players out hurt."
+}

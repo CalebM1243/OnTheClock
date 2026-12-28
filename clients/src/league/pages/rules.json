@@ -2,7 +2,7 @@
   "id": "league-rules",
   "label": "League rules",
   "needsOpponents": false,
-  "order": 90,
+  "order": 110,
   "group": "race",
   "about": "Scoring, spots and playoffs.",
   "icon": "book-open",
@@ -14,7 +14,7 @@
     "line": "How does my league score?"
   },
   "linked": true,
-  "yahoo": false,
+  "on": "not-yahoo",
   "what": "the league's rules",
   "before": null
 }

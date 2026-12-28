@@ -2,7 +2,7 @@
   "id": "standings",
   "label": "Standings",
   "needsOpponents": true,
-  "order": 40,
+  "order": 50,
   "group": "race",
   "about": "Every team's record and points.",
   "icon": "trophy",
@@ -14,7 +14,7 @@
     "line": "Where do we all stand?"
   },
   "linked": true,
-  "yahoo": true,
+  "on": "all",
   "what": "the standings",
   "before": "This page will show every team's record and points."
 }

@@ -360,6 +360,18 @@ function AheadLink({ position }: { readonly position: FreePosition | null }): JS
   );
 }
 
+/** The free players again on Rankings, over every week that is left. */
+function RestLink(props: { readonly position: FreePosition | null }): JSX.Element {
+  const at = props.position === null ? "" : `&position=${props.position}`;
+  return (
+    <p class="otl-note">
+      <a class="ots-asked" href={`/app/rankings/?show=free&span=rest${at}`}>
+        Rest of the season
+      </a>
+    </p>
+  );
+}
+
 /** Give it the league as its `key`: another league starts again. */
 export function FreePlayers(
   props: Asking & {
@@ -418,6 +430,7 @@ export function FreePlayers(
           />
         )}
       </div>
+      {props.platform !== "yahoo" && <RestLink position={position} />}
       {props.foot}
     </section>
   );

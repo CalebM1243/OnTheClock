@@ -1,0 +1,14 @@
+{
+  "id": "two-teams",
+  "label": "Two teams",
+  "needsOpponents": true,
+  "order": null,
+  "group": null,
+  "about": null,
+  "icon": null,
+  "search": null,
+  "linked": true,
+  "on": "all",
+  "what": "the two teams",
+  "before": "This page will put two teams side by side."
+}

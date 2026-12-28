@@ -78,6 +78,14 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("chances near the goal line", () => {
+  it("colors the position and leaves no comma before the club", async () => {
+    show(server(FOUND));
+    await screen.findAllByRole("rowheader");
+    const meta = screen.getAllByRole("rowheader")[0]?.querySelector(".op-meta");
+    expect(meta?.querySelector("[data-pos]")?.textContent).toMatch(/^(QB|RB|WR)$/);
+    expect(meta?.textContent).not.toContain(",");
+  });
+
   it("ranks by carries and targets in the zone chosen", () => {
     expect(ranked(FOUND.rows, "inside20", "All").map((r) => r.name)).toEqual([
       "Wes Out",
