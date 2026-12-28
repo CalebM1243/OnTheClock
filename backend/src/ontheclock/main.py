@@ -344,12 +344,13 @@ PROBE_DELAY_SECONDS = 20.0
 async def _public_files_kept(app: FastAPI) -> AsyncIterator[None]:
     """Read a little after a start and then on their own clocks: the depth charts for the
     handcuffs page, each finished season for the player view, and the practice report,
-    whose earlier days are gone at the source (issue #2197)."""
+    whose earlier days are gone at the source (issue #2197); and the draft class (#2234)."""
     app.state.practice_days = PracticeDays(app.state.settings.kept_dir)
     tasks = [
         asyncio.create_task(app.state.handcuffs.run(), name="handcuff-list"),
         asyncio.create_task(app.state.practice_days.run(), name="practice-days"),
         asyncio.create_task(app.state.past_seasons.run(), name="past-seasons"),
+        asyncio.create_task(app.state.draft_class.run(), name="draft-class"),
     ]
     try:
         async with _corrections_kept(app, app.state.settings):

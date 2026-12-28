@@ -12,6 +12,10 @@
     "words": "mock draft",
     "where": "Prep"
   },
+  "everything": {
+    "group": "Getting ready to draft",
+    "line": "Can I try a draft first?"
+  },
   "checks": {
     "a11y": false
   },

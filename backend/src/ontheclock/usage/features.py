@@ -320,6 +320,7 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "GET /stats",
         "GET /strategies",
         "GET /handcuffs",
+        "GET /draft-class",
         "GET /nfl/teams/{team}",
         "GET /corrections",
         "GET /corrections/league",

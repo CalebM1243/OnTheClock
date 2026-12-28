@@ -16,5 +16,9 @@
     "phone": false,
     "a11y": false
   },
+  "everything": {
+    "group": "NFL",
+    "line": "Who plays who, and who is off?"
+  },
   "description": "The NFL schedule: every club's opponents, byes and weeks 15 to 17."
 }
