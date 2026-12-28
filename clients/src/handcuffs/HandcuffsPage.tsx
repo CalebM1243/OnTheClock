@@ -3,7 +3,7 @@
  * are. Drawn into the built HTML (`draw.tsx`); the server puts the 32 rows in as it serves
  * it. Every number here has a row in `docs/CLAIMS.md`.
  */
-import type { JSX } from "preact";
+import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { Handcuffs, HandcuffTeam } from "../core/api.gen";
@@ -35,7 +35,12 @@ function Back(props: {
   return <TapName player={{ playerId: id ?? "", name, position: "RB", team, facts }} />;
 }
 
-export function TeamRow({ team }: { readonly team: HandcuffTeam }): JSX.Element {
+export function TeamRow(props: {
+  readonly team: HandcuffTeam;
+  /** Who has the backup in the person's league; left out, nothing is said. */
+  readonly who?: string | undefined;
+}): JSX.Element {
+  const { team, who } = props;
   const code = team.logo.toUpperCase();
   return (
     // The letters are for a logo that fails before the script can swap in the disc.
@@ -52,6 +57,7 @@ export function TeamRow({ team }: { readonly team: HandcuffTeam }): JSX.Element 
         </b>
         <span class="oth-backup">
           Backup: <Back name={team.backup} id={team.backupId} role="Backup" team={code} />
+          {who === undefined ? null : <span class="oth-who-has"> · {who}</span>}
         </span>
       </span>
     </li>
@@ -139,7 +145,11 @@ export function teamsFound(teams: readonly HandcuffTeam[], query: string): reado
 /** The search box under the title, with what it finds right below it (design review of
  * #1459). The box appears once the script runs: without scripts it could do nothing, and
  * the full list is at the end of the page. Its room is kept, so nothing moves. */
-function Find({ teams }: { readonly teams: readonly HandcuffTeam[] }): JSX.Element {
+function Find(props: {
+  readonly teams: readonly HandcuffTeam[];
+  readonly words: Words;
+}): JSX.Element {
+  const { teams, words } = props;
   const [ready, setReady] = useState(false);
   const [query, setQuery] = useState<string | null>(null);
   const [said, setSaid] = useState("");
@@ -177,7 +187,7 @@ function Find({ teams }: { readonly teams: readonly HandcuffTeam[] }): JSX.Eleme
       {hits.length > 0 ? (
         <ul class="ots-card oth-list oth-hits">
           {hits.map((team) => (
-            <TeamRow key={team.team} team={team} />
+            <TeamRow key={team.team} team={team} who={words.get(team.team)} />
           ))}
         </ul>
       ) : null}
@@ -186,7 +196,8 @@ function Find({ teams }: { readonly teams: readonly HandcuffTeam[] }): JSX.Eleme
   );
 }
 
-function EveryTeam({ list }: { readonly list: Handcuffs | null }): JSX.Element {
+function EveryTeam(props: { readonly list: Handcuffs | null; readonly words: Words }): JSX.Element {
+  const { list, words } = props;
   const teams = list?.teams ?? [];
   return (
     <section class="ots-card oth-card" aria-labelledby="oth-every">
@@ -196,19 +207,26 @@ function EveryTeam({ list }: { readonly list: Handcuffs | null }): JSX.Element {
         {teams.length === 0 ? (
           <li class="oth-none">{NO_LIST}</li>
         ) : (
-          teams.map((team) => <TeamRow key={team.team} team={team} />)
+          teams.map((team) => <TeamRow key={team.team} team={team} who={words.get(team.team)} />)
         )}
       </ul>
     </section>
   );
 }
 
+/** Who has each club's backup, by the club's code. */
+type Words = ReadonlyMap<string, string>;
+const NO_WORDS: Words = new Map();
+
 export function HandcuffsPage(props: {
   readonly list: Handcuffs | null;
+  /** The signed-in person's own backs, above everything else. */
+  readonly yours?: ComponentChildren;
+  readonly words?: Words;
   /** The list was asked for and did not come. */
   readonly missing?: boolean;
 }): JSX.Element {
-  const { list } = props;
+  const { list, words = NO_WORDS } = props;
   // No teams to search, and none on their way: the search box's room would stay an empty
   // gap under the title. While the list is still being read the room is kept.
   const nothingToFind = props.missing === true || list?.teams.length === 0;
@@ -218,14 +236,16 @@ export function HandcuffsPage(props: {
         <PageHeader
           page={null}
           heading={HEADING}
+          help="handcuffs"
           line="A handcuff is the backup behind your starting running back. Tested on real drafts and real results."
         />
         <div class="ots-page">
-          {nothingToFind ? null : <Find teams={list?.teams ?? []} />}
+          {nothingToFind ? null : <Find teams={list?.teams ?? []} words={words} />}
+          {props.yours}
           <Answer />
           <HowOften />
           <PickedUpLate />
-          <EveryTeam list={list} />
+          <EveryTeam list={list} words={words} />
           <details class="ots-card oth-fold">
             <summary>How this works</summary>
             <p>

@@ -33,6 +33,7 @@ broken, or an `ontheclock` command in a doc doesn't match the real command line.
 | [PRESEASON_TEST_2027.md](PRESEASON_TEST_2027.md) | The plan for the frozen 2027 projection test (news and expert ranks against Sleeper alone), with the summer calendar |
 | [FANTASYPROS.md](FANTASYPROS.md) | Dated private copies of FantasyPros projections, rankings and news (your own API key, run by hand) |
 | [SNAPSHOTS.md](SNAPSHOTS.md) | Dated copies of Sleeper's projections and ADP, and Fantasy Football Calculator's ADP, through draft season |
+| [TRY_FAULTS.md](TRY_FAULTS.md) | Finding the faults in a Python file that its tests would not notice |
 | [CAPTURES.md](CAPTURES.md) | Hourly in-season Sleeper captures for fair waiver backtests |
 
 ## Measuring the advice

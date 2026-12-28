@@ -13,21 +13,26 @@ import pytest
 from ontheclock.trydraft.build import PackBuilder, StalePartError
 from ontheclock.trydraft.keeper import KEEP_EVERY, PackKeeper, Progress, builder_make
 from ontheclock.trydraft.pack import (
-    BOARD_PATHS,
     CURRENT,
-    ENDING_PATHS,
     PART,
     Pack,
-    PackStore,
     Part,
 )
-from tests.unit.test_try_draft import Clock, builder, keeper, services
+from tests.unit.test_try_draft import (
+    SMALL,
+    SMALL_BOARDS,
+    SMALL_ENDINGS,
+    Clock,
+    builder,
+    keeper,
+    services,
+    store_at,
+)
 from tests.unit.test_try_draft import pack as pack
 
-pytestmark = pytest.mark.timeout(600)  # the module's pack is 341 drafts
+pytestmark = pytest.mark.timeout(600)
 
 SEED = 7
-STEPS = len(BOARD_PATHS) + len(ENDING_PATHS)
 WHEN = datetime(2027, 5, 1, tzinfo=UTC)
 
 
@@ -37,14 +42,15 @@ class CutOffError(Exception):
 
 def part_of(pack: Pack, made: int, ended: int = 0, /, **changes: object) -> Part:
     """What a build of ``pack`` had made after so many boards and endings."""
-    endings = ENDING_PATHS[:ended]
+    endings = SMALL_ENDINGS[:ended]
     values: dict[str, object] = {
+        "turns": SMALL,
         "seed": pack.kept.seed,
         "models": pack.models,
         "season": pack.season,
         "started": WHEN,
         "worked_seconds": 50.0,
-        "boards": {path: pack.boards[path] for path in BOARD_PATHS[:made]},
+        "boards": {path: pack.boards[path] for path in SMALL_BOARDS[:made]},
         "endings": {path: pack.endings[path] for path in endings},
         "picks": {path: pack.kept.picks[path] for path in endings},
     }
@@ -78,20 +84,20 @@ def go_on(part: Part | None, *, stop_after: int | None = None) -> tuple[Pack | N
 
 
 def test_a_build_keeps_what_it_has_made_after_every_step(pack: Pack) -> None:
-    made, kept = go_on(None, stop_after=6)
+    made, kept = go_on(None, stop_after=4)
     assert made is None
-    assert [len(p.boards) for p in kept] == [1, 2, 3, 4, 5, 6]
+    assert [len(p.boards) for p in kept] == [1, 2, 3, 4]
     last = kept[-1]
     assert (last.seed, last.models, last.season) == (SEED, "m1", pack.season)
-    assert last.boards == {path: pack.boards[path] for path in BOARD_PATHS[:6]}
+    assert last.boards == {path: pack.boards[path] for path in SMALL_BOARDS[:4]}
     assert last.endings == {}
     assert last.picks == {}
 
 
 def test_a_cut_off_build_goes_on_to_the_same_pack(pack: Pack) -> None:
     # Cut off in the middle of the endings: every board and all but six endings are made.
-    done = len(ENDING_PATHS) - 6
-    part = part_of(pack, len(BOARD_PATHS), done, worked_seconds=1000.0)
+    done = len(SMALL_ENDINGS) - 6
+    part = part_of(pack, len(SMALL_BOARDS), done, worked_seconds=1000.0)
     made, later = go_on(part)
     assert made is not None
     assert len(later) == 6  # nothing made twice
@@ -102,9 +108,9 @@ def test_a_cut_off_build_goes_on_to_the_same_pack(pack: Pack) -> None:
 
 
 def test_a_build_cut_off_in_the_boards_goes_on_with_the_next_board(pack: Pack) -> None:
-    _none, kept = go_on(part_of(pack, 40), stop_after=2)
-    assert [len(p.boards) for p in kept] == [41, 42]
-    assert kept[-1].boards == {path: pack.boards[path] for path in BOARD_PATHS[:42]}
+    _none, kept = go_on(part_of(pack, 2), stop_after=2)
+    assert [len(p.boards) for p in kept] == [3, 4]
+    assert kept[-1].boards == {path: pack.boards[path] for path in SMALL_BOARDS[:4]}
 
 
 @pytest.mark.parametrize(
@@ -113,7 +119,7 @@ def test_a_build_cut_off_in_the_boards_goes_on_with_the_next_board(pack: Pack) -
 def test_a_part_of_another_seed_models_or_season_is_not_used(
     pack: Pack, change: dict[str, object]
 ) -> None:
-    _none, kept = go_on(part_of(pack, 40, **change), stop_after=2)
+    _none, kept = go_on(part_of(pack, 3, **change), stop_after=2)
     assert [sorted(p.boards) for p in kept] == [[""], ["", "0"]]  # begun again
     assert kept[0].started != WHEN
 
@@ -121,7 +127,7 @@ def test_a_part_of_another_seed_models_or_season_is_not_used(
 def test_a_part_whose_room_drafts_differently_now_is_refused(pack: Pack) -> None:
     # The board after the first choice is another's: the team on it is not the one the
     # replay has (as after a change to how the computer teams pick).
-    boards = {path: pack.boards[path] for path in BOARD_PATHS[:5]}
+    boards = {path: pack.boards[path] for path in SMALL_BOARDS}
     boards["0"] = pack.boards["1"]
     with pytest.raises(StalePartError):
         go_on(part_of(pack, 5, boards=boards))
@@ -139,9 +145,9 @@ def test_a_part_with_other_picks_by_the_room_is_refused(pack: Pack) -> None:
 
 
 def test_the_part_is_kept_beside_the_pack_and_dropped(pack: Pack, tmp_path: Path) -> None:
-    store = PackStore(tmp_path)
+    store = store_at(tmp_path)
     assert store.part() is None
-    part = part_of(pack, 30, 4)
+    part = part_of(pack, 3, 4)
     store.save_part(part)
     store.save_part(part)
     assert store.part() == part
@@ -156,7 +162,7 @@ def test_the_part_is_kept_beside_the_pack_and_dropped(pack: Pack, tmp_path: Path
 
 
 def test_a_damaged_part_counts_as_none(pack: Pack, tmp_path: Path) -> None:
-    store = PackStore(tmp_path)
+    store = store_at(tmp_path)
     store.save_part(part_of(pack, 3))
     (tmp_path / PART).write_bytes(b"not gzip")
     assert store.part() is None
@@ -197,15 +203,15 @@ class Maker:
 
 
 def test_the_keeper_goes_on_with_a_recent_part_and_its_seed(pack: Pack, tmp_path: Path) -> None:
-    part = part_of(pack, 20, seed=4242, models="m1", season="2027")
-    PackStore(tmp_path).save_part(part)
+    part = part_of(pack, 3, seed=4242, models="m1", season="2027")
+    store_at(tmp_path).save_part(part)
     maker = Maker(pack)
     held = keeper(tmp_path, maker, Clock(WHEN + timedelta(hours=23)))
     asyncio.run(held.make_one())
     assert maker.parts == [part]
     assert maker.seeds == [4242]
     assert held.pack == pack
-    assert PackStore(tmp_path).part() is None  # the pack is made: the part is gone
+    assert store_at(tmp_path).part() is None  # the pack is made: the part is gone
 
 
 @pytest.mark.parametrize(
@@ -222,23 +228,23 @@ def test_the_keeper_drops_a_part_that_is_old_or_of_other_models(
     pack: Pack, tmp_path: Path, change: dict[str, object], after: timedelta
 ) -> None:
     values = {"seed": 4242, "models": "m1", "season": "2027", **change}
-    PackStore(tmp_path).save_part(part_of(pack, 20, **values))
+    store_at(tmp_path).save_part(part_of(pack, 3, **values))
     maker = Maker(pack, RuntimeError("stop here"))
     held = keeper(tmp_path, maker, Clock(WHEN + after))
     asyncio.run(held.make_one())
     assert maker.parts == [None]
     assert maker.seeds != [4242]
-    assert PackStore(tmp_path).part() is None
+    assert store_at(tmp_path).part() is None
 
 
 def test_a_part_that_no_longer_fits_is_dropped_and_the_pack_begun_again_soon(
     pack: Pack, tmp_path: Path
 ) -> None:
-    PackStore(tmp_path).save_part(part_of(pack, 20, models="m1", season="2027"))
+    store_at(tmp_path).save_part(part_of(pack, 3, models="m1", season="2027"))
     maker = Maker(pack, StalePartError("the room changed"))
     held = keeper(tmp_path, maker, Clock(WHEN + timedelta(hours=1)))
     asyncio.run(held.make_one())
-    assert PackStore(tmp_path).part() is None
+    assert store_at(tmp_path).part() is None
     assert held.status() == "none: not made yet"  # not a failed try
     assert held.due()  # the next look, not a day later
     maker.error = None
@@ -248,10 +254,10 @@ def test_a_part_that_no_longer_fits_is_dropped_and_the_pack_begun_again_soon(
 
 
 def test_a_failed_try_drops_the_part(pack: Pack, tmp_path: Path) -> None:
-    PackStore(tmp_path).save_part(part_of(pack, 20, models="m1", season="2027"))
+    store_at(tmp_path).save_part(part_of(pack, 3, models="m1", season="2027"))
     held = keeper(tmp_path, Maker(pack, RuntimeError("broken")), Clock(WHEN))
     asyncio.run(held.make_one())
-    assert PackStore(tmp_path).part() is None
+    assert store_at(tmp_path).part() is None
     assert held.status() == "none: RuntimeError"
     assert not held.due()
 
@@ -260,9 +266,9 @@ def test_the_part_is_saved_once_a_minute_and_a_failed_save_stops_nothing(
     pack: Pack, tmp_path: Path
 ) -> None:
     now = [0.0]
-    store = PackStore(tmp_path)
+    store = store_at(tmp_path)
     progress = Progress(store, None, lambda: now[0])
-    few, more = part_of(pack, 2), part_of(pack, 9)
+    few, more = part_of(pack, 2), part_of(pack, 5)
 
     async def keep(part: Part, at: float) -> None:
         now[0] = at
@@ -315,14 +321,14 @@ def test_the_real_builder_under_the_keeper_survives_a_restart(pack: Pack, tmp_pa
 
     with pytest.raises(asyncio.CancelledError):
         asyncio.run(held_with(4).make_one())
-    cut = PackStore(tmp_path).part()
+    cut = store_at(tmp_path).part()
     assert cut is not None
     assert sorted(cut.boards) == ["", "0", "1", "2"]
     assert (cut.models, cut.season, cut.started) == ("m1", "2027", WHEN)
 
     # The same, later in a build: all but five endings were made before the restart.
-    done = len(ENDING_PATHS) - 5
-    PackStore(tmp_path).save_part(part_of(pack, len(BOARD_PATHS), done, models="m1"))
+    done = len(SMALL_ENDINGS) - 5
+    store_at(tmp_path).save_part(part_of(pack, len(SMALL_BOARDS), done, models="m1"))
     steps[0] = 0
     second = held_with(None)
     asyncio.run(second.make_one())
@@ -330,5 +336,5 @@ def test_the_real_builder_under_the_keeper_survives_a_restart(pack: Pack, tmp_pa
     assert second.pack is not None
     assert second.pack.id == pack.id
     assert second.pack.kept == pack.kept
-    assert PackStore(tmp_path).part() is None
-    assert PackStore(tmp_path).current() == second.pack
+    assert store_at(tmp_path).part() is None
+    assert store_at(tmp_path).current() == second.pack

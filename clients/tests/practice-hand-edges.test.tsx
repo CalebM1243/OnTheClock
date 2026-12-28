@@ -287,6 +287,7 @@ const recentPick = {
   round: 1,
   team: "Team 3",
   isYou: false,
+  kept: false,
   name: "",
   position: "RB",
   price: null,

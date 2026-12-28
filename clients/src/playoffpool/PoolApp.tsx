@@ -57,10 +57,10 @@ export function PoolApp({ serverUrl, storage, fetch }: PoolProps): JSX.Element {
   };
   const needsKey = loaded?.kind === "needs-key";
   if (useSignedOut(token, needsKey))
-    return <SignInPage page="playoffpool" wrongKey={needsKey && loaded.wrongKey} onKey={useKey} />;
+    return <SignInPage page="playoff-pool" wrongKey={needsKey && loaded.wrongKey} onKey={useKey} />;
   return (
     <div class="ots-frame">
-      <PageHeader page="playoffpool" line="Who will score most over the whole NFL playoffs." />
+      <PageHeader page="playoff-pool" line="Who will score most over the whole NFL playoffs." />
       <div class="ot-seg pp-seg" role="group" aria-label="Scoring">
         {SCORINGS.map(([value, label]) => (
           <button
@@ -74,6 +74,9 @@ export function PoolApp({ serverUrl, storage, fetch }: PoolProps): JSX.Element {
         ))}
       </div>
       <Body loaded={loaded} storage={storage} onRetry={() => setRound((n) => n + 1)} />
+      <a class="pp-bracket" href="/app/nfl-playoffs/">
+        See the playoff bracket and scores.
+      </a>
       <SiteFooter />
     </div>
   );

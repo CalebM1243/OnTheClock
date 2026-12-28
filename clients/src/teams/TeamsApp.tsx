@@ -1,0 +1,200 @@
+/** The NFL teams page: every club, then one club's depth chart (`#team/LAR`). With a league
+ * chosen each row also says who has the player, from the rosters Trades reads. */
+import type { JSX } from "preact";
+import { useEffect, useMemo, useState } from "preact/hooks";
+
+import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
+import { loadChoice, type LeagueFetch, type Platform } from "../league/load";
+import { Loading } from "../league/Loading";
+import { loadTradeLeague, type LoadedTradeLeague } from "../league/trade-load";
+import { PlayerOpener } from "../player/Tap";
+import { LeagueBar } from "../site/LeagueBar";
+import { loadSetupWithLeague } from "../site/league-link";
+import type { LeagueSetup } from "../site/league-setup";
+import { PageHeader } from "../site/PageHeader";
+import { Problem } from "../site/Problem";
+import { Locked, SignInPage, useSignedOut } from "../site/SignInGate";
+import { SiteFooter } from "../ui/SiteNav";
+import { clubFromHash, type Club } from "./clubs";
+import { GivenUp, useAllowed } from "./GivenUp";
+import { loadTeam, type LoadedTeam } from "./load";
+import { ownersOf } from "./owners";
+import { TeamList } from "./TeamList";
+import { ClubHeader, TeamPage, type Rosters } from "./TeamPage";
+
+export interface Hash {
+  readonly read: () => string;
+  readonly watch: (changed: () => void) => () => void;
+}
+
+export interface TeamsAppProps {
+  readonly serverUrl: string;
+  readonly storage: TextStore;
+  readonly fetch: LeagueFetch;
+  readonly hash: Hash;
+  /** Milliseconds since 1970 (tests pass a fixed clock). */
+  readonly now?: () => number;
+}
+
+function useClub(hash: Hash): Club | null {
+  const [club, setClub] = useState(() => clubFromHash(hash.read()));
+  useEffect(() => hash.watch(() => setClub(clubFromHash(hash.read()))), [hash]);
+  return club;
+}
+
+/** One club, read again when it (or the key) changes. */
+function useTeam(props: TeamsAppProps, token: string, code: string, attempt: number) {
+  const { fetch, serverUrl } = props;
+  const [loaded, setLoaded] = useState<{ code: string; team: LoadedTeam } | null>(null);
+  useEffect(() => {
+    let live = true;
+    setLoaded(null);
+    void loadTeam(fetch, serverUrl, token, code).then((team) => {
+      if (live) setLoaded({ code, team });
+    });
+    return () => {
+      live = false;
+    };
+  }, [fetch, serverUrl, token, code, attempt]);
+  // The read of the club before is not this one's.
+  return loaded?.code === code ? loaded.team : null;
+}
+
+/** The chosen league's rosters; `undefined` with no league chosen. */
+function useLeague(
+  props: TeamsAppProps,
+  token: string,
+  setup: LeagueSetup,
+): LoadedTradeLeague | null | undefined {
+  const { fetch, serverUrl, storage } = props;
+  const { source } = setup;
+  const platform = source.kind === "typed" ? null : source.kind;
+  const leagueId = source.kind === "typed" ? null : source.id;
+  const [loaded, setLoaded] = useState<LoadedTradeLeague | null>(null);
+  useEffect(() => {
+    setLoaded(null);
+    if (platform === null || leagueId === null) return;
+    let live = true;
+    const choice = loadChoice(storage);
+    const username = choice?.leagueId === leagueId ? choice.username : null;
+    void loadTradeLeague(fetch, serverUrl, token, platform, leagueId, username).then((got) => {
+      if (live) setLoaded(got);
+    });
+    return () => {
+      live = false;
+    };
+  }, [fetch, serverUrl, storage, token, platform, leagueId]);
+  return platform === null ? undefined : loaded;
+}
+
+function rostersOf(
+  loaded: LoadedTradeLeague | null | undefined,
+  platform: Platform | null,
+): Rosters | null {
+  if (loaded?.kind !== "ok" || platform === null) return null;
+  const owners = ownersOf(loaded.league, platform);
+  return {
+    owner: owners.of,
+    defense: owners.defense,
+    // ESPN's view is asked by ESPN's number; a player without one is told here.
+    ask: (player) =>
+      platform !== "espn" ? player.playerId : player.espnId === null ? null : String(player.espnId),
+  };
+}
+
+function ClubView(
+  props: TeamsAppProps & {
+    readonly club: Club;
+    readonly token: string;
+    readonly setup: LeagueSetup;
+    readonly onLock: (wrongKey: boolean) => void;
+  },
+): JSX.Element {
+  const { club, setup } = props;
+  const [attempt, setAttempt] = useState(0);
+  const loaded = useTeam(props, props.token, club.code, attempt);
+  const league = useLeague(props, props.token, setup);
+  const platform = setup.source.kind === "typed" ? null : setup.source.kind;
+  const leagueId = setup.source.kind === "typed" ? null : setup.source.id;
+  const given = useAllowed(props.fetch, props.serverUrl, props.token, platform, leagueId);
+  const rosters = useMemo(() => rostersOf(league, platform), [league, platform]);
+  if (loaded?.kind === "needs-key") {
+    return <Locked wrongKey={loaded.wrongKey} onLock={props.onLock} />;
+  }
+  return (
+    <>
+      <ClubHeader club={club} />
+      {loaded === null ? (
+        <Loading shape="card">Reading the depth chart…</Loading>
+      ) : loaded.kind === "problem" ? (
+        <Problem
+          page
+          what={`the ${club.name}`}
+          message={loaded.message}
+          onRetry={() => setAttempt((n) => n + 1)}
+        />
+      ) : (
+        <TeamPage
+          club={club}
+          team={loaded.team}
+          rosters={rosters}
+          rostersProblem={
+            league?.kind === "problem" || league?.kind === "over" ? league.message : null
+          }
+          now={(props.now ?? Date.now)()}
+        />
+      )}
+      <GivenUp team={club.code} found={given} />
+    </>
+  );
+}
+
+export function TeamsApp(props: TeamsAppProps): JSX.Element {
+  const { storage } = props;
+  const [token, setToken] = useState(() => loadRemembered(storage).token);
+  const [setup, setSetup] = useState(() => loadSetupWithLeague(storage));
+  const [locked, setLocked] = useState<boolean | null>(null);
+  const signedOut = useSignedOut(token, locked !== null);
+  const club = useClub(props.hash);
+  const useKey = (key: string): void => {
+    saveRemembered(storage, { ...loadRemembered(storage), token: key });
+    setSetup(loadSetupWithLeague(storage));
+    setToken(key);
+    setLocked(null);
+  };
+  if (signedOut) {
+    return <SignInPage page="teams" wrongKey={locked === true} onKey={useKey} />;
+  }
+  const platform = setup.source.kind === "typed" ? "sleeper" : setup.source.kind;
+  return (
+    <div class="ots-frame">
+      <PlayerOpener
+        platform={platform}
+        serverUrl={props.serverUrl}
+        storage={storage}
+        token={token}
+        fetch={props.fetch}
+      >
+        <PageHeader
+          page="teams"
+          heading="Depth charts"
+          line="Every NFL team: who is hurt, who is next up and who it plays."
+        />
+        <LeagueBar
+          setup={setup}
+          onChange={setSetup}
+          storage={storage}
+          serverUrl={props.serverUrl}
+          token={token}
+          fetch={props.fetch}
+        />
+        {club === null ? (
+          <TeamList />
+        ) : (
+          <ClubView {...props} club={club} token={token} setup={setup} onLock={setLocked} />
+        )}
+        <SiteFooter />
+      </PlayerOpener>
+    </div>
+  );
+}

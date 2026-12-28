@@ -77,20 +77,22 @@ describe("pageWeights", () => {
     const files = {
       dep: `/*${noise(2000)}*/`,
       shared: `/*${noise(3000)}*/`,
-      lazy: `/*${noise(5000)}*/`,
+      deeper: `/*${noise(1500)}*/`,
+      lazy: `const d=()=>import("./deeper.js");/*${noise(5000)}*/`,
       main: `import"./shared.js";import"./dep.js";const l=()=>import("./lazy.js");/*${noise(1000)}*/`,
       html: `<script type="module" src="../assets/main.js"></script><link rel="modulepreload" href="../assets/shared.js">`,
     };
     writeFileSync(join(dist, "assets", "shared.js"), files.shared);
     writeFileSync(join(dist, "assets", "dep.js"), files.dep);
     writeFileSync(join(dist, "assets", "lazy.js"), files.lazy);
+    writeFileSync(join(dist, "assets", "deeper.js"), files.deeper);
     writeFileSync(join(dist, "assets", "main.js"), files.main);
     writeFileSync(join(dist, "p", "index.html"), files.html);
     const size = (text: string): number => gzipSync(text).length;
     // The page, main.js, shared.js (imported and preloaded: counted once) and dep.js (reached
     // only by a static import); never lazy.js.
-    // lazy.js is weighed by itself, under its own name.
-    expect(pageWeights(dist)["p+later"]).toBe(size(files.lazy));
+    // lazy.js is weighed by itself, under its own name, with what it loads later in turn.
+    expect(pageWeights(dist)["p+later"]).toBe(size(files.lazy) + size(files.deeper));
     expect(pageWeights(dist).p).toBe(
       size(files.html) + size(files.main) + size(files.shared) + size(files.dep),
     );
@@ -165,5 +167,22 @@ describe("limits and their raises", () => {
 
   it("can read the repository's own limits", () => {
     expect(limits(resolve("scripts")).league).toBeGreaterThan(0);
+  });
+});
+
+describe("the check ends by itself (#2480)", () => {
+  it("never calls process.exit, which can hang on Node 24", () => {
+    const source = readFileSync(resolve("scripts/page-weight.mjs"), "utf8");
+    expect(source).not.toMatch(/process\.exit\(\)?[^)]*\);/);
+    expect(source).toContain("process.exitCode =");
+  });
+
+  it("runs without V8's background compilers", () => {
+    const { scripts } = JSON.parse(readFileSync(resolve("package.json"), "utf8")) as {
+      scripts: Record<string, string>;
+    };
+    for (const name of ["check:weight", "weight:raise"]) {
+      expect(scripts[name], name).toContain("--no-maglev --no-concurrent-sparkplug");
+    }
   });
 });
