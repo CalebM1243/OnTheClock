@@ -1795,6 +1795,12 @@ export interface PlayoffOdds {
 export const Position_VALUES = ["QB", "RB", "WR", "TE", "K", "DEF", "DL", "LB", "DB"] as const;
 export type Position = (typeof Position_VALUES)[number];
 
+export interface PositionStrengthOut {
+  readonly place: number;
+  readonly points: number;
+  readonly position: string;
+}
+
 export interface PowerRankings {
   readonly includesPlayoffs: boolean;
   readonly leagueAveragePoints: number;
@@ -2665,6 +2671,12 @@ export interface Strategy {
   readonly withOdds: readonly SeasonResult[];
 }
 
+export interface StrengthsOut {
+  readonly teams: readonly TeamStrengthOut[];
+  readonly week: number;
+  readonly weeks: number;
+}
+
 export interface SwapAnswer {
   readonly add: WaiverPlayer;
   readonly addable: "now" | "claim" | "no" | "unknown" | null;
@@ -2736,6 +2748,11 @@ export interface TeamState {
   readonly openStarters: number;
   readonly positionCounts: Readonly<Partial<Record<Position, number>>>;
   readonly rosterSpotsLeft: number;
+}
+
+export interface TeamStrengthOut {
+  readonly positions: readonly PositionStrengthOut[];
+  readonly team: number;
 }
 
 export interface TradeAnalysisOut {
