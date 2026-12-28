@@ -296,6 +296,7 @@ async def _public_files_kept(app: FastAPI) -> AsyncIterator[None]:
     """Read two of nflverse's public files a little after a start and then on their own
     clocks: the depth charts for the handcuffs page, and the practice report, whose earlier
     days are gone at the source (issue #2197)."""
+    app.state.practice_days = PracticeDays(app.state.settings.kept_dir)
     tasks = [
         asyncio.create_task(app.state.handcuffs.run(), name="handcuff-list"),
         asyncio.create_task(app.state.practice_days.run(), name="practice-days"),
@@ -628,7 +629,6 @@ def create_app(
     ):
         app.include_router(router)
     practice.add_coded_errors(app)
-    app.state.practice_days = PracticeDays(settings.kept_dir)
     handcuffs_api.add_public_routes(app, settings.kept_dir)
     _include_admin(app, settings)
     _add_pages(app, settings, listing)

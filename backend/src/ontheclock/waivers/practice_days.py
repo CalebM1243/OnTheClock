@@ -123,7 +123,7 @@ def newest_week(rows: Iterable[Mapping[str, str]]) -> tuple[int, dict[str, tuple
     found: dict[int, dict[str, tuple[str, ...]]] = {}
     for row in rows:
         week, player = row.get("week") or "", row.get("gsis_id") or ""
-        if not (week.isdigit() and player and row.get("position") in POSITIONS):
+        if not (week.isdecimal() and player and row.get("position") in POSITIONS):
             continue
         found.setdefault(int(week), {})[player] = (
             row.get("full_name") or player,
