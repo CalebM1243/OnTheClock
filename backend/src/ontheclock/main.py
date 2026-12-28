@@ -621,15 +621,20 @@ def create_app(
     ):
         app.include_router(router)
     practice.add_coded_errors(app)
-    handcuffs_api.add_public_routes(app, settings.kept_dir)
-    app.state.past_seasons = past_seasons.PastSeasons(
-        settings.kept_dir, lambda: getattr(app.state, "sleeper_client", None)
-    )
+    _add_kept_reads(app, settings)
     _include_admin(app, settings)
     _add_pages(app, settings, listing)
     _add_healthz(app, settings)
 
     return app
+
+
+def _add_kept_reads(app: FastAPI, settings: Settings) -> None:
+    """What is read in the background and kept: the handcuffs list and past seasons."""
+    handcuffs_api.add_public_routes(app, settings.kept_dir)
+    app.state.past_seasons = past_seasons.PastSeasons(
+        settings.kept_dir, lambda: getattr(app.state, "sleeper_client", None)
+    )
 
 
 def _add_pages(app: FastAPI, settings: Settings, listing: SearchListing) -> None:
