@@ -2311,6 +2311,17 @@ function goneLine(
   return `${gone.name} is gone (${team}, ${label}). He was first in your plan.`;
 }
 
+/** A row this many points behind the best, or fewer, is never held back. */
+const NEAR_BEST_POINTS = 5;
+
+/** Whether a row waits under "Show more" (issue #2462): well behind the best and in no
+ * hurry. By value and chance alone, the same at every position. A row whose gap or chance
+ * isn't known stays. Which rows show first and nothing else: no number or order changes. */
+export function waitsUnderMore(row: Pick<OptionRow, "behind" | "chance">): boolean {
+  if (row.behind === null || row.chance === null) return false;
+  return row.behind > NEAR_BEST_POINTS && Math.round(row.chance * 100) >= SURE_TO_LAST;
+}
+
 /** The options after the best one, as table rows (ranked from `from`). */
 function otherRows(
   options: readonly Option[],
