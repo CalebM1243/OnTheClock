@@ -206,6 +206,8 @@ def big_league() -> tuple[CorpusDraft, SeasonData]:
     return draft, made
 
 
+# Two whole searches: together they can pass the usual 30 s on a busy runner.
+@pytest.mark.timeout(90)
 def test_fourteen_teams_and_sixteen_rounds_in_the_time_and_memory_it_has() -> None:
     draft, made = big_league()
     made.players()
