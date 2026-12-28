@@ -102,13 +102,13 @@ describe("every page's header", () => {
       }
     };
     walk(resolve("src"));
-    // 17 pages draw the shared header: every page of the site but the three script-free ones
+    // 19 headers draw the shared header: every page of the site but the three script-free ones
     // (the 13th is the extension page, /app/extension/, reached from the "no league" texts;
     // the 14th is the handcuffs page, reached from a search engine;
     // the 15th is the public guillotine calculator, /app/guillotine/, reached from a search;
     // the 16th is the report form, /app/problem/, reached from every footer;
     // the 17th is the practice page again, over a finished draft; the 18th is What's new,
-    // /app/new/).
-    expect(seen).toHaveLength(18);
+    // /app/new/; the 19th is the best possible draft, /app/hindsight/).
+    expect(seen).toHaveLength(19);
   });
 });
