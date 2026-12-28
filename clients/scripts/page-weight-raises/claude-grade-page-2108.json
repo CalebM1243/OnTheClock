@@ -1,7 +1,8 @@
 {
+  ". +boot-app": 60,
   "extension+later": 90,
   "grade+later": 13540,
-  "grade": 51100,
+  "grade": 50970,
   "guide+later": 80,
   "guillotine+later": 90,
   "handcuffs+later": 90,
