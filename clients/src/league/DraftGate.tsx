@@ -16,13 +16,8 @@ import {
   type ComingDraft,
   type LeagueState,
 } from "./draft-state";
-import {
-  ESPN_CHOICE_KEY,
-  chosenLeague,
-  loadEspnLeagues,
-  type LeagueFetch,
-  type ServerRead,
-} from "./load";
+import { ESPN_CHOICE_KEY, chosenLeague, type LeagueFetch, type ServerRead } from "./load";
+import { loadListedEspn } from "./espn-listed";
 import { isRememberedDrafted, rememberDrafted } from "./drafted-leagues";
 import { chosenEspnLeague } from "./espn-choice";
 import { rememberPlay } from "./kind";
@@ -107,7 +102,11 @@ async function readKnown(
   const late = new Promise<{ kind: "late" }>((r) =>
     setTimeout(() => r({ kind: "late" }), STATE_TIMEOUT_MS),
   );
-  const result = await Promise.race([loadEspnLeagues(fetch, serverUrl, token), late]);
+  const listed = loadListedEspn(fetch, serverUrl, token, {
+    shown: storage.getItem(ESPN_CHOICE_KEY),
+    quick: true,
+  });
+  const result = await Promise.race([listed, late]);
   const chosen = storage.getItem(ESPN_CHOICE_KEY);
   const shown =
     result.kind === "ok"
