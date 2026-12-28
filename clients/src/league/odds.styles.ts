@@ -30,7 +30,7 @@ export const ODDS_CSS = `
 .otl-picks-games svg { flex-shrink: 0; }
 .otl-picks-acts { display: flex; flex-wrap: wrap; gap: var(--ot-space-3); margin: 0 0 var(--ot-space-3); }
 .ots-frame .otl-picks-acts button { max-width: 100%; margin: 0; white-space: normal; }
-.otl-picks-table li { display: grid; grid-template-columns: 1.6rem minmax(0, 1fr) auto auto; align-items: center; gap: var(--ot-space-2); padding: var(--ot-space-2) 0; }
+.otl-picks-table li { display: grid; grid-template-columns: 1.6rem auto minmax(0, 1fr) auto auto; align-items: center; gap: var(--ot-space-2); padding: var(--ot-space-2) 0; }
 .otl-picks-table li[data-cut] { border-bottom: 2px solid var(--ot-text-2); }
 .otl-picks-table li[data-mine] .otl-team-name { color: var(--ot-accent-mark); }
 .otl-picks-table .otl-team-sub { display: block; }
