@@ -2482,6 +2482,7 @@ export interface Sheet {
 export interface SheetPlayer {
   readonly adp: number | null;
   readonly bidUpTo: number | null;
+  readonly bye?: number;
   readonly injury: string | null;
   readonly name: string;
   readonly nflTeam: string | null;

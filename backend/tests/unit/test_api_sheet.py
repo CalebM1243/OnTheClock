@@ -8,12 +8,14 @@ import json
 import os
 from datetime import date
 from pathlib import Path
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
+from fastapi import Request
 from pydantic import ValidationError
 
-from ontheclock.api.sheet import draft_season
+from ontheclock.api.sheet import _with_byes, draft_season
 from ontheclock.domain.enums import RosterSlot
 from ontheclock.prediction.dataset import AdpBook
 from ontheclock.prediction.models import save_model
@@ -22,6 +24,7 @@ from ontheclock.sessions import findings as findings_module
 from ontheclock.sessions.sheet import (
     SHEET_DRAFT_PREFIX,
     SettingsSource,
+    Sheet,
     SheetSessions,
     SheetSettings,
     sheet_context,
@@ -434,3 +437,36 @@ def test_a_rookie_sheet_lists_only_rookies_at_the_same_values(
     assert rookies
     assert all(p["playerId"].endswith("3") for p in rookies)
     assert all(p["value"] == values[p["playerId"]] for p in rookies)
+
+
+class _Byes:
+    """A schedule that knows byes: ``None`` as one that can't be read."""
+
+    def __init__(self, byes: dict[str, int] | None) -> None:
+        self._byes = byes
+
+    async def byes(self, season: int) -> dict[str, int] | None:
+        return self._byes
+
+
+def test_the_sheet_says_each_players_bye_when_the_schedule_is_known(
+    fake_sleeper: FakeSleeperAPI, models_dir: Path
+) -> None:
+    serve_projections(fake_sleeper)
+    body = {"platform": "sleeper", "teams": 12, "scoring": "ppr", "bench": 6, "slot": 5}
+    with live_api(advice_projections="sleeper", models_dir=models_dir, prediction_runs=100) as api:
+        state = api.app.state  # type: ignore[attr-defined]
+        state.game_lines = _Byes(None)
+        answer = api.post(SHEET, json=body).json()
+        assert answer["board"]
+        assert all("bye" not in p for p in answer["board"])
+        # The made-up projections name no clubs, so two players are given one here.
+        sheet = Sheet.model_validate(answer)
+        first, second, *rest = sheet.board
+        first = first.model_copy(update={"nfl_team": "KC"})
+        second = second.model_copy(update={"nfl_team": "BUF"})
+        sheet = sheet.model_copy(update={"board": (first, second, *rest)})
+        request = cast("Request", SimpleNamespace(app=api.app))
+        state.game_lines = _Byes({"KC": 9})
+        board = asyncio.run(_with_byes(request, sheet)).board
+        assert [p.bye for p in board[:3]] == [9, None, None]

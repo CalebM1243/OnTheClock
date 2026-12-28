@@ -13634,6 +13634,18 @@
       ],
       "title": "Bidupto"
      },
+     "bye": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bye",
+      "x-omitted": true
+     },
      "injury": {
       "anyOf": [
        {
