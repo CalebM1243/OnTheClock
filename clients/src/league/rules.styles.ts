@@ -2,7 +2,8 @@
 export const LEAGUE_RULES_CSS = `
 .otl-rules { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: var(--ot-space-3); }
 .otl-rules > .ots-card { margin: 0; }
-@media (min-width: 800px) { .otl-rules { grid-template-columns: repeat(2, minmax(0, 1fr)); } .otl-rules > :first-child { grid-column: 1 / -1; } }
+/* Two columns that each pack their own cards: in a grid, a short card left a hole beside a long one. */
+@media (min-width: 800px) { .otl-rules { display: block; columns: 2; column-gap: var(--ot-space-3); } .otl-rules > * { break-inside: avoid; } .otl-rules > .ots-card { margin-bottom: var(--ot-space-3); } .otl-rules > :first-child { column-span: all; } }
 .otl-rules h2 { margin: 0; font-size: var(--ot-text-lg); line-height: 1.4; }
 .otl-rules-odd { margin: var(--ot-space-2) 0; padding-left: 1.2em; line-height: 1.5; }
 /* The frame makes tables scroll sideways: this one wraps instead. */

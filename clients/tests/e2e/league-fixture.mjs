@@ -338,6 +338,40 @@ export function allowedByDefense() {
     };
 }
 
+/** One game's players, both clubs: a long name among them, and one without points. */
+export function nflBox() {
+    const one = (playerId, name, position, line, points) => ({
+        ...{ playerId, name, position, line, points },
+    });
+    const groups = (n) => [
+        {
+            key: "passing",
+            players: [one(`q${n}`, "Alex Quarter", "QB", "20/30 pass, 250 yds, 2 TD", 18.4)],
+        },
+        {
+            key: "receiving",
+            players: [
+                one(`w${n}`, "Maximiliano Vanderschoot-Abernathy", "WR", "7 rec, 92 yds", 22.2),
+                one(`t${n}`, "Sam Block", "TE", "1 rec, 3 yds", null),
+            ],
+        },
+    ];
+    return {
+        week: lineupAdvice().week,
+        game: nflGames().games[0],
+        previous: "DAL",
+        following: "SEA",
+        scoring: "league",
+        kind: "played",
+        read: true,
+        asOf: "2026-12-20T19:30:00Z",
+        clubs: [
+            { team: "KC", groups: groups(1) },
+            { team: "BUF", groups: groups(2) },
+        ],
+    };
+}
+
 /** Where each team stands at each position: every place used once. */
 export function strengths() {
     const usual = { QB: 18, RB: 31, WR: 34, TE: 9, K: 8, DEF: 7 };
@@ -1693,11 +1727,16 @@ function madeByTheServer() {
  * fault. */
 export function espnLeague() {
     const { answers, leagues, practiceLeagues, ...league } = madeByTheServer();
-    const under = `/api/v1/espn/leagues/${league.leagueId}/`;
+    // A second league beside it, with the same answers: "Your players" needs two.
+    const second = { ...leagues[0], leagueId: `${league.leagueId}2`, name: "Second League" };
+    const ids = [league.leagueId, second.leagueId];
     const answer = (path) => {
-        if (path === "/api/v1/espn/leagues") return leagues;
+        if (path === "/api/v1/espn/leagues") return [...leagues, second];
         if (path === "/api/v1/practice/espn-leagues") return practiceLeagues;
-        if (!path.startsWith(under)) return null;
+        const under = ids
+            .map((id) => `/api/v1/espn/leagues/${id}/`)
+            .find((start) => path.startsWith(start));
+        if (under === undefined) return null;
         const asked = decodeURIComponent(path.slice(under.length));
         return answers[asked] ?? answers[asked.split("?")[0]] ?? null;
     };

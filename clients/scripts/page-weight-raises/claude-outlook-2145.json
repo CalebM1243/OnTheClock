@@ -1,0 +1,19 @@
+{
+  ". +boot-app": 300,
+  "dynasty+later": 150,
+  "guide+later": 50,
+  "guillotine+later": 50,
+  "handcuffs+later": 150,
+  "keepers+later": 150,
+  "league+later": 380,
+  "league": 800,
+  "outlook+later": 21110,
+  "outlook": 80110,
+  "privacy+later": 50,
+  "rewind+later": 150,
+  "scouting+later": 150,
+  "stats+later": 50,
+  "strategies+later": 50,
+  "terms+later": 50,
+  "try+later": 50
+}

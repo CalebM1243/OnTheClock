@@ -270,6 +270,24 @@ export interface BoardPlayer {
   readonly valueRank: number;
 }
 
+export interface BoxClubOut {
+  readonly groups: readonly BoxGroupOut[];
+  readonly team: string;
+}
+
+export interface BoxGroupOut {
+  readonly key: "passing" | "rushing" | "receiving" | "kicking" | "defense" | "others" | "starters";
+  readonly players: readonly BoxPlayerOut[];
+}
+
+export interface BoxPlayerOut {
+  readonly line: string | null;
+  readonly name: string;
+  readonly playerId: string;
+  readonly points: number | null;
+  readonly position: string | null;
+}
+
 export interface BracketGameOut {
   readonly a: BracketSideOut;
   readonly b: BracketSideOut | null;
@@ -752,6 +770,26 @@ export interface DynastyView {
   readonly pool: PlayerPool;
 }
 
+export interface EarlierSeason {
+  readonly games: number;
+  readonly line: string | null;
+  readonly perGame: number;
+  readonly points: number;
+  readonly rank: number;
+  readonly ranked: number;
+  readonly team: string | null;
+  readonly withoutBonuses: boolean;
+  readonly year: number;
+}
+
+export interface EarlierSeasons {
+  readonly closed: string | null;
+  readonly firstSeason: boolean;
+  readonly missed: readonly number[];
+  readonly playerId: string;
+  readonly seasons: readonly EarlierSeason[];
+}
+
 export interface EarlyPick {
   readonly likely: readonly LikelyPick[];
   readonly pickNo: number;
@@ -782,6 +820,20 @@ export interface EdgeRow {
 
 export interface EndedByHand {
   readonly ended: number;
+}
+
+export interface EspnHindsightOut {
+  readonly margin: number;
+  readonly notes: readonly string[];
+  readonly picks: readonly HindsightPickOut[];
+  readonly place: number;
+  readonly points: number;
+  readonly realPlace: number;
+  readonly realPoints: number;
+  readonly rounds: number;
+  readonly season: string;
+  readonly seat: number;
+  readonly teams: number;
 }
 
 export interface EspnLeagueKept {
@@ -820,6 +872,23 @@ export interface EspnPracticeLeague {
   readonly tePremium: number | null;
   readonly teams: number;
   readonly yourTeam: string | null;
+}
+
+export interface EspnRewindOut {
+  readonly fellBack: number;
+  readonly gone: number;
+  readonly notes: readonly string[];
+  readonly oddsNote: string | null;
+  readonly picks: readonly RewindPickOut[];
+  readonly rounds: number;
+  readonly scoring: string;
+  readonly season: string;
+  readonly seat: number;
+  readonly strategy: string;
+  readonly substitutions: number;
+  readonly teams: number;
+  readonly totals: Readonly<Partial<Record<string, RewindTotalsOut>>>;
+  readonly week: string | null;
 }
 
 export interface EveryoneOut {
@@ -1651,6 +1720,18 @@ export interface NewTeamOut {
   readonly team: string;
 }
 
+export interface NflBoxOut {
+  readonly asOf: string | null;
+  readonly clubs: readonly BoxClubOut[];
+  readonly following: string | null;
+  readonly game: NflGameOut;
+  readonly kind: "played" | "expected" | "none";
+  readonly previous: string | null;
+  readonly read: boolean;
+  readonly scoring: "league" | "ppr";
+  readonly week: number;
+}
+
 export interface NflByesOut {
   readonly byes: Readonly<Partial<Record<string, number>>>;
   readonly season: string | null;
@@ -1809,6 +1890,30 @@ export interface OptionFinding {
   readonly summary: string;
 }
 
+export interface OutlookGame {
+  readonly away: string;
+  readonly awayPoints: number | null;
+  readonly city: string | null;
+  readonly counted: boolean;
+  readonly forecastFrom: string | null;
+  readonly home: string;
+  readonly homePoints: number | null;
+  readonly kickoff: string;
+  readonly rain: boolean;
+  readonly rainMm: number | null;
+  readonly roof: "dome" | "closed" | "open" | "may_close" | "outdoors" | "unknown";
+  readonly sky: "indoors" | "ready" | "later" | "nowhere" | "unread" | "none";
+  readonly stadium: string | null;
+  readonly tempF: number | null;
+}
+
+export interface OutlookOut {
+  readonly games: readonly OutlookGame[];
+  readonly linesReadAt: string | null;
+  readonly season: number | null;
+  readonly week: number | null;
+}
+
 export interface OverPlayerOut {
   readonly name: string;
   readonly playerId: string;
@@ -1956,6 +2061,7 @@ export interface PlayerRowOut {
   readonly position: string | null;
   readonly status: "yours" | "free" | "taken";
   readonly team: string | null;
+  readonly use: PlayerUseOut | null;
 }
 
 export interface PlayerSeason {
@@ -1984,6 +2090,25 @@ export interface PlayerUsage {
   readonly snaps?: number;
   readonly targets?: number;
   readonly week: number;
+}
+
+/**
+ * Sums over the weeks asked for (:class:`~ontheclock.waivers.use_totals.Use`). What
+ * the stats don't say is `None`, not 0.
+ */
+export interface PlayerUseOut {
+  readonly carries: number | null;
+  readonly catches: number | null;
+  readonly interceptions: number | null;
+  readonly nearGoal: number | null;
+  readonly passTouchdowns: number | null;
+  readonly passYards: number | null;
+  readonly passes: number | null;
+  readonly snaps: number | null;
+  readonly targets: number | null;
+  readonly touchdowns: number | null;
+  readonly touches: number | null;
+  readonly yards: number | null;
 }
 
 export interface PlayerView {
@@ -2450,10 +2575,37 @@ export interface RoleOut {
   readonly weeks: readonly number[];
 }
 
+export interface Rookie {
+  readonly adp: number | null;
+  readonly adpChange: number | null;
+  readonly depth: number | null;
+  readonly draftPick: number | null;
+  readonly draftRound: number | null;
+  readonly injury: string | null;
+  readonly name: string;
+  readonly playerId: string;
+  readonly points: number | null;
+  readonly position: Position;
+  readonly team: string | null;
+  readonly undrafted: boolean;
+  readonly valueRank: number | null;
+}
+
 export interface RookiePickValue {
   readonly round: number;
   readonly slot: number | null;
   readonly value: number;
+}
+
+export interface RookiesOut {
+  readonly adpDays: number | null;
+  readonly depthDate: string | null;
+  readonly lastSeason: boolean;
+  readonly players: readonly Rookie[];
+  readonly ppr: number;
+  readonly season: number;
+  readonly teams: number;
+  readonly unnumbered: readonly Rookie[];
 }
 
 /**

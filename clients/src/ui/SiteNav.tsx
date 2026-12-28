@@ -22,6 +22,7 @@ export type SitePage =
   | "practice"
   | "keepers"
   | "board"
+  | "rookies"
   | "league"
   | "scouting"
   | "teams"
@@ -72,6 +73,7 @@ export const SITE_PAGES: readonly SiteSection[] = [
     label: "Prep",
     pages: [
       { page: "board", href: "/app/board/", label: "Board" },
+      { page: "rookies", href: "/app/rookies/", label: "Rookies" },
       { page: "practice", href: "/app/practice/", label: "Practice" },
       { page: "keepers", href: "/app/keepers/", label: "Keepers" },
       { page: "scouting", href: "/app/scouting/", label: "Scouting" },
