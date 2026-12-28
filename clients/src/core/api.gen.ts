@@ -2105,6 +2105,23 @@ export interface MyReports {
   readonly reports: readonly MyReport[];
 }
 
+export interface NearGoalOut {
+  readonly rows: readonly NearGoalRow[];
+  readonly season: number | null;
+  readonly through: number | null;
+}
+
+export interface NearGoalRow {
+  readonly espnId: number | null;
+  readonly inside10: ZoneOut;
+  readonly inside20: ZoneOut;
+  readonly inside5: ZoneOut;
+  readonly name: string;
+  readonly playerId: string;
+  readonly position: string;
+  readonly team: string;
+}
+
 export interface NewTeamOut {
   readonly espnId: number | null;
   readonly games: number;
@@ -4709,4 +4726,12 @@ export interface YahooSetupOut {
   readonly status: "pre_draft" | "drafting" | "in_season" | "complete";
   readonly teamName: string | null;
   readonly unread: readonly ("slot" | "draft_date" | "budget")[];
+}
+
+export interface ZoneOut {
+  readonly carries: number;
+  readonly catches: number;
+  readonly club: number;
+  readonly targets: number;
+  readonly touchdowns: number;
 }

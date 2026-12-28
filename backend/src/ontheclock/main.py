@@ -102,6 +102,7 @@ from ontheclock.api import (
     league_rules,
     lineup,
     milestones,
+    near_goal,
     nfl_box,
     nfl_byes,
     nfl_games,
@@ -363,7 +364,7 @@ async def _public_files_kept(app: FastAPI) -> AsyncIterator[None]:
         asyncio.create_task(app.state.draft_class.run(), name="draft-class"),
     ]
     try:
-        async with _corrections_kept(app, app.state.settings):
+        async with _corrections_kept(app, app.state.settings), near_goal.counting_nightly(app):
             yield
     finally:
         for task in tasks:
@@ -389,7 +390,8 @@ async def _corrections_kept(app: FastAPI, settings: Settings) -> AsyncIterator[N
     app.state.corrections = keeper
     task = asyncio.create_task(keeper.run(), name="score-corrections")
     try:
-        yield
+        async with near_goal.counting_nightly(app):
+            yield
     finally:
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
@@ -742,6 +744,7 @@ def create_app(
         nfl_byes.router,
         nfl_games.router,
         milestones.router,
+        near_goal.router,
         nfl_playoffs.router,
         playoff_pool.router,
         nfl_roles.router,

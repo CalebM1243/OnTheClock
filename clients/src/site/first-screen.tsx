@@ -475,6 +475,15 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       shape: "card",
     }),
   ),
+  "/near-the-goal/index.html": gated(
+    "near-the-goal",
+    titled(
+      null,
+      "Chances near the goal line",
+      "Carries and targets inside the 20, the 10 and the 5.",
+      { shape: "card" },
+    ),
+  ),
   "/rankings/index.html": gated("rankings", plain(null, "Rankings", undefined, "rows")),
   "/how-long-out/index.html": gated("timeout", plain(null, "How long out", undefined, "rows")),
   "/trending/index.html": gated(

@@ -25,6 +25,17 @@ export const GROUPS = [
     "After the season",
 ];
 
+/** Everything's groups (src/everything/entries.ts draws them in this order). */
+export const GROUPS = [
+    "This week",
+    "Your league",
+    "NFL",
+    "Players",
+    "Getting ready to draft",
+    "For fun",
+    "After the season",
+];
+
 const text = (value) => typeof value === "string" && value !== "";
 const order = (value) => Number.isInteger(value?.order);
 const flag = (value) => typeof value === "boolean";
@@ -44,6 +55,7 @@ const OPTIONAL = {
     description: (v) => text(v) && v.length <= 160,
     listed: (v) => order(v) && (v.when === undefined || v.when === "stats_public"),
     preview: flag,
+    everything: (v) => v === null || (GROUPS.includes(v.group) && text(v.line)),
     checks: (v) => Object.entries(v).every(([k, on]) => ["phone", "a11y"].includes(k) && flag(on)),
 };
 
