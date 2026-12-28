@@ -14,9 +14,18 @@ import { Pic } from "../ui/pics";
 import type { SheetProps } from "./PlayerSheet";
 import type { Standing } from "../board/standing";
 
+/** A league of the person's; `username` is Sleeper's way of saying whose team. */
+export interface PlayerLeague {
+  readonly platform: "sleeper" | "espn" | "yahoo";
+  readonly leagueId: string;
+  readonly username: string;
+}
+
 /** What the row already knows about him: shown at once, before the server answers. */
 export interface TapPlayer extends PicPlayer {
   readonly injury?: string | null;
+  /** His league, where that isn't the one the page has chosen (a list over all leagues). */
+  readonly at?: PlayerLeague | undefined;
   /** A page that already holds his numbers gives them here: the view then shows these and
    * asks the server nothing (the prep pages). */
   readonly facts?: Facts | undefined;
@@ -218,7 +227,12 @@ export function PlayerOpener(
         setSheet(() => module.PlayerSheet);
         // A name tapped inside the view shows him there; closing still returns to the page.
         const within = from.closest("dialog.otv") !== null;
-        setTapped((was) => ({ player, from: within && was !== null ? was.from : from }));
+        setTapped((was) => {
+          if (!within || was === null) return { player, from };
+          // A name tapped inside the view is a man of the same league.
+          const { at } = was.player;
+          return { player: at === undefined ? player : { at, ...player }, from: was.from };
+        });
       },
       async () => setMissing({ name: player.name, why: await whyMissing() }),
     );

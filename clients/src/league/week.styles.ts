@@ -349,7 +349,10 @@ ${CALM_CSS}
   .otl-match:has(> .otl-seeboth) > .otl-left { padding-right: max(0px, 11.4 * var(--ot-text-sm) - var(--ot-large)); padding-bottom: min(var(--ot-control), var(--ot-large)); }
   .otl-match .otl-moved { margin-left: 0; }
   .ots-frame .otl-match > .otl-seeboth { grid-area: 4 / 2; justify-self: end; margin: min(var(--ot-control), var(--ot-large)) 0 0; }
-  .ots-frame .otl-match > .otl-preview-link { grid-area: 4 / 1; justify-self: start; margin: min(var(--ot-control), var(--ot-large)) 0 -8px; }
+  /* The other lines stand under the scores, beside the link, not across a row of their own
+     below it. Their width is left out of the column's, so a long one doesn't squeeze the bar. */
+  .ots-card.otl-match > .otl-note:not(.otl-left) { grid-column: 1; width: 0; min-width: 100%; margin: 0; align-self: end; }
+  .ots-frame .otl-match > .otl-preview-link { grid-column: 1; justify-self: start; margin: 0 0 -8px; }
 }
 /* A move in one column: his face, then who, when, and who makes way under one another. */
 .otl-brief { display: grid; flex: 1 1 0; grid-template-columns: auto minmax(0, 1fr); align-items: start; min-width: 0; line-height: 1.3; }
