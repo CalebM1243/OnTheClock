@@ -70,6 +70,7 @@ from ontheclock.api import (
     alerts,
     auth,
     board,
+    chance_line,
     channel,
     counts,
     draft_report,
@@ -151,6 +152,7 @@ from ontheclock.inseason.copied import CopyMarker
 from ontheclock.inseason.schedule import kickoffs_from
 from ontheclock.inseason.store import CaptureStore
 from ontheclock.league_copies import COPIES_FILE, Kind, Restorer, opened_copies
+from ontheclock.lineups.chance_store import CHANCE_FILE, ChanceStore
 from ontheclock.lineups.espn import LineupStore, get_lineup_store_of
 from ontheclock.lineups.league import LineupWeek
 from ontheclock.lineups.playoffs import with_espn_playoffs
@@ -681,6 +683,16 @@ def _open_record(app: FastAPI, beside: Path | None, key: DataKey | None) -> Reco
     ) or RecordStore(None, key=key)
 
 
+def _open_chances(app: FastAPI, beside: Path | None, key: DataKey | None) -> ChanceStore:
+    """How each person's chance to win went during their games (lineups/chance_line.py)."""
+    if beside is None:
+        return ChanceStore(None, key=key)
+    path = beside.with_name(CHANCE_FILE)
+    return opened_or_replaced(
+        lambda: ChanceStore(path, key=key), path, "chance lines", app.state.data_health
+    ) or ChanceStore(None, key=key)
+
+
 @contextlib.contextmanager
 def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
     """The prep board's per-account notes, the followed players, trade offers and the
@@ -716,6 +728,7 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
     )
     followed_store = app.state.followed = _open_followed(app, beside, key)
     record_store = app.state.advice_record = _open_record(app, beside, key)
+    chance_store = app.state.chance_lines = _open_chances(app, beside, key)
     try:
         yield
     finally:
@@ -723,6 +736,8 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
         followed_store.close()
         app.state.advice_record = None
         record_store.close()
+        app.state.chance_lines = None
+        chance_store.close()
         app.state.notes = None
         app.state.trade_offers = None
         app.state.adp_history = None
@@ -836,6 +851,7 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
             follows=followed.get_followed_of(app),
             follow_key=caller_key,
             record=advice_record.alert_keeper(app),
+            chances=chance_line.alert_keeper(app),
             rain=hrrr_of(app),
             finder=finder,
             drafts=reminders,
@@ -1545,11 +1561,33 @@ def _register_advice_record(app: FastAPI, holders: AccountDataHolders) -> None:
     )
 
 
+def _register_chance_lines(app: FastAPI, holders: AccountDataHolders) -> None:
+    """A person's chance to win over their game days (lineups/chance_store.py)."""
+
+    def lines_count(account_id: int) -> int:
+        return chance_line.get_chances_of(app).count(caller_key(account_id))
+
+    def lines_forget(account_id: int) -> int:
+        gone = chance_line.get_chances_of(app).delete_account(caller_key(account_id))
+        settings: Settings = app.state.settings
+        if settings.accounts_db is not None:
+            remove_damaged(settings.accounts_db.parent)  # as for the notes, above
+        return gone
+
+    holders.register(
+        "chance-lines",
+        "Your chance to win over your game days",
+        count=lines_count,
+        forget=lines_forget,
+    )
+
+
 def _register_players_marked(app: FastAPI, holders: AccountDataHolders) -> None:
     """What a person keeps about players: their notes, and whom they follow."""
     _register_board_notes(app, holders)
     _register_followed(app, holders)
     _register_advice_record(app, holders)
+    _register_chance_lines(app, holders)
 
 
 def _register_trade_offers(app: FastAPI, holders: AccountDataHolders) -> None:

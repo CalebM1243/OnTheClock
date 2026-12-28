@@ -91,7 +91,7 @@ def _from_answer(
     return tuple(found)
 
 
-async def _own_sleeper_team(request: Request, account: int, user: str) -> bool:
+async def own_sleeper_team(request: Request, account: int, user: str) -> bool:
     """Whether ``user`` is a Sleeper name this account saved: the league it follows, or one
     it has phone alerts for. Anyone's team can be looked up; only one's own is kept."""
     names: list[str] = []
@@ -123,7 +123,7 @@ async def _keep(
         someone_elses = (
             user is not None
             and account is not None
-            and not await _own_sleeper_team(request, account.id, user)
+            and not await own_sleeper_team(request, account.id, user)
         )
         if someone_elses:
             return
