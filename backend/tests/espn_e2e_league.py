@@ -289,6 +289,18 @@ class Lines:
     async def byes(self, season: int) -> dict[str, int]:
         return {PRO_TEAMS[p]: week for week, pros in BYES.items() for p in pros}
 
+    async def pairs(self, season: int, week: int) -> list[tuple[str, str, datetime]]:
+        """The week's games as ``(away, home, kickoff)``."""
+        return [
+            (
+                PRO_TEAMS[PRO[n + 1]],
+                PRO_TEAMS[PRO[n]],
+                kickoffs()[PRO[n]] + timedelta(weeks=week - WEEK),
+            )
+            for n in range(0, 32, 2)
+            if PRO[n] not in BYES.get(week, ())
+        ]
+
     async def week(self, season: int, week: int) -> WeekLines:
         games = {}
         for pro in PRO:
@@ -389,6 +401,9 @@ class Index:
                 if p["position"] != DST
             ]
         )
+
+    def index_now(self) -> SleeperIndex:
+        return self.found
 
     async def index(self, *, again: bool = False) -> SleeperIndex:
         return self.found
@@ -867,6 +882,41 @@ def answers(api: TestClient, season: Season) -> dict[str, Any]:
     return out
 
 
+BESIDE = (
+    f"/api/v1/espn/leagues/{LEAGUE}/scouting",
+    "/api/v1/espn/feeds/mine",
+    "/api/v1/board/notes/order",
+    "/api/v1/handcuffs",
+    "/api/v1/strategies",
+    "/api/v1/problems/about",
+    "/api/v1/access",
+    "/api/v1/yahoo/account",
+    "/api/v1/imports",
+    "/api/v1/sleeper/career",
+    "/api/v1/espn/career",
+    "/api/v1/corrections?scoring=ppr",
+    "/api/v1/grade",
+    "/api/v1/time-out?part=hamstring&position=ALL",
+    "/api/v1/club-changes",
+    "/api/v1/near-goal",
+    "/api/v1/offenses",
+    "/api/v1/trade-chart?scoring=ppr",
+    f"/api/v1/espn/leagues/{LEAGUE}/steady?position=RB",
+    "/api/v1/rankings?scoring=ppr&te_premium=0&position=FLEX&span=week",
+    f"/api/v1/espn/leagues/{LEAGUE}/week-leaders",
+    f"/api/v1/espn/leagues/{LEAGUE}/streamers?position=DEF",
+)
+"""What the pages beside League ask that this server can say (espn-pages.e2e.mjs, #2264)."""
+
+
+def ask_beside(api: TestClient, path: str) -> dict[str, Any]:
+    """The server's answer as it is: the scouting report of a league whose past drafts it
+    never got is a 404 with the reason, and the page is checked on saying it."""
+    response = api.get(path)
+    assert response.status_code < 500, f"{path}: {response.status_code} {response.text}"
+    return {"status": response.status_code, "body": response.json()}
+
+
 # ------------------------------------------- the files the server keeps, and a finished season
 
 
@@ -1085,6 +1135,7 @@ def build() -> dict[str, Any]:
                     listed = api.get("/api/v1/espn/leagues").json()
                     practice = api.get("/api/v1/practice/espn-leagues")
                     found_nfl = nfl_pages(api)
+                    beside = {path: ask_beside(api, path) for path in BESIDE}
                     # Last: these add leagues of their own to the server's list.
                     playoffs = brackets(api, season)
                 with time_machine.travel(datetime(2027, 1, 12, 18, tzinfo=UTC), tick=False):
@@ -1101,6 +1152,7 @@ def build() -> dict[str, Any]:
         "answers": found,
         "nfl": found_nfl,
         "playoffs": playoffs,
+        "beside": beside,
     }
 
 

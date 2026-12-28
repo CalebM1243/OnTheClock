@@ -9,7 +9,7 @@ import { rosterOrder, TeamRoster } from "../src/league/TeamRoster";
 import { teamMoves, weekGame } from "../src/league/TeamSheet";
 import { TeamOpener, TeamTap, useLeaveTeam } from "../src/league/TeamTap";
 import { loadTradeLeague } from "../src/league/trade-load";
-import { takeTradeTeam } from "../src/player/trade-wish";
+import { takeCompareTeam, takeTradeTeam } from "../src/player/trade-wish";
 
 afterEach(cleanup);
 
@@ -307,6 +307,15 @@ describe("the team view", () => {
     expect(takeTradeTeam()).toBe("2");
   });
 
+  it("offers the two side by side", async () => {
+    const onOpenTab = vi.fn();
+    render(<Page fetch={server(ALL)} onOpenTab={onOpenTab} />);
+    open("Sunday Scaries");
+    fireEvent.click(await screen.findByRole("button", { name: "Compare with mine" }));
+    await waitFor(() => expect(onOpenTab).toHaveBeenCalledWith("two-teams"));
+    expect(takeCompareTeam()).toBe(2);
+  });
+
   it("lets a tab open after Back or a tab change closed the view", async () => {
     const onOpenTab = vi.fn();
     const fetch = server(ALL);
@@ -403,6 +412,7 @@ const PLAIN_DISCS: Record<string, string> = {
   "league/LeagueChooser.tsx": "a league, not a team",
   "league/Switcher.tsx": "a league, not a team",
   "league/YahooChooser.tsx": "a league, not a team",
+  "league/AllLeague.tsx": "All-league team: a row opens its player; the small disc marks his team",
   "league/AllLeagues.tsx": "your own teams in other leagues: a row opens that league",
   "league/FinishedLeagues.tsx": "a finished league's row",
   "league/HowItEnded.tsx": "the champion, above the table whose rows open each team",

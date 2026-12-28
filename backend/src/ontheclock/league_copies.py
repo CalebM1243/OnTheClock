@@ -76,6 +76,8 @@ class Kind(StrEnum):
     SCOUTING = "scouting"
     SCOUTING_PRE = "scouting_pre"
     PRACTICE = "practice"
+    SCORES = "scores"
+    """ESPN's matchup scores of the last history read and what it changed (#2270)."""
     RULES = "rules"
     """An ESPN league's scoring rules and season alone, kept as long as a finished
     season's history (issue #2496)."""
@@ -91,6 +93,7 @@ KEEP_SECONDS: Mapping[Kind, float] = {
     Kind.SCOUTING: WEEK_SECONDS,
     Kind.SCOUTING_PRE: UNDRAFTED_SECONDS,
     Kind.PRACTICE: 14 * DAY,
+    Kind.SCORES: SEASON_OVER_SECONDS,
     Kind.RULES: SEASON_OVER_SECONDS,
 }
 """The same as the memory stores keep them."""

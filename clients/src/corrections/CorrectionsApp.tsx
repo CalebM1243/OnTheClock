@@ -17,7 +17,7 @@ import { Problem } from "../site/Problem";
 import { Locked, SignInPage, useSignedOut } from "../site/SignInGate";
 import { PicturesFrom } from "../ui/pics";
 import { SiteFooter } from "../ui/SiteNav";
-import { Players, YourLeagues } from "./Lists";
+import { EspnChanges, Players, YourLeagues } from "./Lists";
 import { loadCorrections, type Answered, type Asking, type Scoring } from "./load";
 import { ESPN_MAY_DIFFER, NO_COPY, NONE_YET } from "./words";
 
@@ -51,6 +51,7 @@ export function CorrectionsApp(props: CorrectionsAppProps): JSX.Element {
             line="What the NFL changed after a week was over."
           />
           <div class="ots-page">
+            <EspnChanges serverUrl={props.serverUrl} token={token} fetch={props.fetch} />
             <Week
               serverUrl={props.serverUrl}
               token={token}

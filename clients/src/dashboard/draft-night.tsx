@@ -39,6 +39,7 @@ import { useDetails, type LoadDay, type NextLeague } from "./lobby-read";
 import { useLookAgain } from "./look-again";
 import { nextDrafts, type NextDraft } from "./next-drafts";
 import { LOBBY_CSS } from "./lobby.styles";
+import { LEFT_CSS } from "../ui/left-over.styles";
 import type { TextStore } from "./remembered";
 import { keepEspnLeagues, keptEspnLeague } from "../site/espn-names";
 import { chosenEspnLeague } from "../league/espn-choice";
@@ -851,6 +852,7 @@ export function useDraftNight(props: DraftNightProps): DraftNight {
 
 export const DRAFT_NIGHT_CSS =
   LOBBY_CSS +
+  LEFT_CSS +
   `
 .otd-other button[type="submit"] { display: block; width: 100%; margin-top: var(--ot-space-3); }
 /* The plain one is the lead card's last line: the next-step link with its arrow (#1593). */

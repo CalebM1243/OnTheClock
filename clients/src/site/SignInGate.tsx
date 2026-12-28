@@ -95,6 +95,11 @@ const WORDS = {
   ],
   dynasty: ["Dynasty values", "Sign in to see dynasty values", ""],
   outlook: ["Game weather", "Sign in to see this week's weather", ""],
+  "next-season": [
+    "Draft picks",
+    "Sign in to see next season's picks",
+    "Where players go in next season's drafts so far.",
+  ],
   injuries: [
     "Practice report",
     "Sign in to see the practice report",
