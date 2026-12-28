@@ -1043,6 +1043,47 @@ export function records(extremes = false) {
     };
 }
 
+/** The league's waiver results: one run with bids, a lost claim of yours and the money. */
+export function claimsNight(extremes = false) {
+    const names = rivalries(extremes).teamNames;
+    const player = (k) => {
+        const [name, position] = PLAYERS[k % PLAYERS.length];
+        return { playerId: `c${k}`, name: extremes ? "N".repeat(60) : name, position, team: "KC" };
+    };
+    const lost = (team, bid, reason = "outbid", note = null) => ({ team, bid, reason, note });
+    const claimed = (k, winner, bid, others, wouldHaveWon = null) => ({
+        player: player(k),
+        winner,
+        bid,
+        dropped: winner === null ? null : player(k + 9),
+        others,
+        wouldHaveWon,
+    });
+    return {
+        week: 7,
+        currentWeek: 8,
+        bids: true,
+        myTeam: 4,
+        teamNames: names,
+        runs: [
+            {
+                ranAt: "2026-10-21T08:00:00Z",
+                players: [
+                    claimed(1, 2, 41, [lost(4, 27), lost(7, 12)], 42),
+                    claimed(2, 4, 9, [lost(5, 9, "order")]),
+                    claimed(3, null, null, [
+                        lost(8, 3, "other", "Unfortunately, your roster is full."),
+                    ]),
+                ],
+                money: Array.from({ length: TEAMS }, (_, i) => ({
+                    team: i + 1,
+                    left: 100 - i * 6,
+                })),
+            },
+        ],
+    };
+}
+
 /** Every team's players for the trade analyzer, and one trade's analysis. */
 export function tradeLeague() {
     const p = (team, k) => {

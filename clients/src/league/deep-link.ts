@@ -31,6 +31,7 @@ const MORE_LINKED = [
   "rivalries",
   "history",
   "records",
+  "claims",
   "story",
   "moves",
   "whatif",

@@ -10,6 +10,7 @@ import { playersTab } from "./AllPlayers";
 import { oddsTab } from "./Odds";
 import { powerTab } from "./PowerRankings";
 import { rulesTab } from "./LeagueRules";
+import { claimsTab } from "./ClaimsNight";
 import { recordsTab } from "./RecordBook";
 import { regretTab } from "./RegretTab";
 import { rosterTab } from "./RosterTab";
@@ -34,6 +35,7 @@ export const PAGES: Readonly<Record<MoreId, LeagueTab>> = {
   rivalries: rivalriesTab,
   history: historyTab,
   records: recordsTab,
+  claims: claimsTab,
   story: storyTab,
   moves: movesTab,
   whatif: whatifTab,
