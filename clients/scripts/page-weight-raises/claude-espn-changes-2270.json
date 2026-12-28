@@ -1,6 +1,10 @@
 {
-  ". +boot-app": 60,
-  "board": 60,
-  "corrections": 85400,
-  "league": 90
+  "account+later": 120,
+  "corrections+later": 39480,
+  "dynasty": 60,
+  "new": 130,
+  "privacy": 90,
+  "scouting": 60,
+  "strategies": 60,
+  "terms": 30
 }
