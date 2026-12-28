@@ -266,7 +266,7 @@ describe("the end of a draft", () => {
     return { fetch, client: { fetch, baseUrl: "https://otc.example", token: "k" } };
   }
   const settings = { ...DEFAULT_SETTINGS, slot: 4 };
-  const room = { teams: 12, auction: null, mine: [] };
+  const room = { draftId: id(4), teams: 12, auction: null, mine: [] };
 
   it("drafts again from the spot chosen, with the same settings", async () => {
     const { fetch, client } = api();
