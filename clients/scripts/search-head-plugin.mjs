@@ -52,6 +52,7 @@ export const DESCRIPTIONS = {
         "Who should you start? This week's expected points for any two to four players, in your scoring.",
     "/keepers/index.html":
         "Which players to keep in your fantasy football league, and what each one costs you in the draft.",
+    "/picks/index.html": "Pick the winner of every NFL game each week and see your record.",
     "/scouting/index.html":
         "See how each manager in your fantasy football league has drafted in past seasons.",
     "/teams/index.html":

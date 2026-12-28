@@ -21,7 +21,7 @@ from fastapi import FastAPI
 
 from ontheclock.account_data import AccountDataHolders, caller_key
 from ontheclock.adapters.espn.players import SleeperPlayer
-from ontheclock.api import board, followed, trades, waivers
+from ontheclock.api import board, followed, picks, trades, waivers
 from ontheclock.draft_readings import DraftReadings
 from ontheclock.saved_league import SavedLeagues
 from ontheclock.story.shared import SharedStore
@@ -121,6 +121,13 @@ def _followed(app: FastAPI, account_id: int, names: Names) -> Any:
     return [
         {"league": number, "players": [asdict(one) for one in players]}
         for number, players in enumerate(leagues, start=1)
+    ]
+
+
+def _game_picks(app: FastAPI, account_id: int, names: Names) -> Any:
+    return [
+        {"season": season, "week": week, "picks": dict(kept.sides), "sure": kept.sure}
+        for season, week, kept in picks.get_picks_of(app).everything(caller_key(account_id))
     ]
 
 
@@ -267,6 +274,7 @@ EXPORTS: Mapping[str, Export] = {
     "board-notes": _board_notes,
     "followed-players": _followed,
     "shared-recaps": _shared_recaps,
+    "game-picks": _game_picks,
     "trade-offers": _trade_offers,
     "phone-alerts": _phone_alerts,
     "problem-reports": _problem_reports,

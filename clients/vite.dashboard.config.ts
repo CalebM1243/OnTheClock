@@ -90,6 +90,7 @@ export default defineConfig({
         rankings: resolve(root, "rankings/index.html"),
         "how-long-out": resolve(root, "how-long-out/index.html"),
         keepers: resolve(root, "keepers/index.html"),
+        picks: resolve(root, "picks/index.html"),
         "trade-check": resolve(root, "trade-check/index.html"),
         start: resolve(root, "start/index.html"),
         touchdowns: resolve(root, "touchdowns/index.html"),

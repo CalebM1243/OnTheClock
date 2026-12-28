@@ -167,11 +167,56 @@ export async function answers(page) {
     await page.route("**/api/v1/account", (route) => json(route, ACCOUNT));
     await page.route("**/api/v1/dynasty/**", (route) => json(route, DYNASTY));
     await page.route("**/api/v1/rewind", (route) => json(route, ["2025"]));
+    await page.route("**/api/v1/picks", (route) => json(route, PICKS));
+    await page.route("**/api/v1/picks/**", (route) => json(route, PICKS));
     await page.route("**/api/v1/nfl/teams/**", (route) => json(route, NFL_TEAM));
     await page.route("**/api/v1/stats", (route) =>
         route.fulfill({ contentType: "application/json", body: scoreboard }),
     );
 }
+
+const pickGame = (away, home, over) => ({
+    id: `${away}@${home}`,
+    away,
+    home,
+    kickoff: "2027-09-12T17:00:00Z",
+    state: "before",
+    open: true,
+    favorite: home,
+    by: 3.5,
+    awayScore: null,
+    homeScore: null,
+    awayRecord: "1-0",
+    homeRecord: "0-1",
+    winner: null,
+    pick: null,
+    sure: false,
+    ...over,
+});
+const tally = { right: 9, of: 16, points: 10, favoriteRight: 8 };
+/** A week of made-up picks: one finished, one picked, one open. */
+const PICKS = {
+    season: 2027,
+    week: 2,
+    weeks: [1, 2, 3],
+    games: [
+        pickGame("KC", "BUF", {
+            state: "over",
+            open: false,
+            winner: "KC",
+            pick: "BUF",
+            sure: true,
+            awayScore: 27,
+            homeScore: 20,
+        }),
+        pickGame("DAL", "NYG", { pick: "DAL" }),
+        pickGame("SF", "SEA", {}),
+    ],
+    thisWeek: { right: 0, of: 1, points: 0, favoriteRight: 0 },
+    seasonTally: tally,
+    longestRun: 5,
+    now: "2027-09-12T18:00:00Z",
+};
 
 /** The League page's pages: its buttons, and the ones behind More. */
 const TABS = [
@@ -234,6 +279,7 @@ export const SCREENS = [
         "practice",
         "dynasty",
         "keepers",
+        "picks",
         "start",
         "touchdowns",
         "moves",

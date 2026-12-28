@@ -305,6 +305,15 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     "both",
     <LeagueLine />,
   ),
+  "/picks/index.html": gated(
+    "picks",
+    plain(
+      null,
+      "Pick the winners",
+      "Pick every NFL game. A pick can change until kickoff.",
+      "rows",
+    ),
+  ),
   "/trade-check/index.html": plain(
     null,
     "Trade check",

@@ -100,6 +100,7 @@ from ontheclock.api import (
     nfl_games,
     nfl_outlook,
     nfl_roles,
+    picks,
     player,
     player_list,
     playoff_odds,
@@ -194,6 +195,7 @@ from ontheclock.lineups.sleeper import LineupService
 from ontheclock.log_privacy import redact_server_logs
 from ontheclock.model_upload import ModelSwapper
 from ontheclock.monitor import Monitor, counting_errors
+from ontheclock.picks import PICKS_FILE, PickStore
 from ontheclock.playoffodds.espn_title import get_lines_store_of
 from ontheclock.powerrank.store import PowerStore
 from ontheclock.practice.drafts import PracticeDrafts, PracticeLimits
@@ -654,6 +656,7 @@ def create_app(
         rankings.router,
         time_out.router,
         followed.router,
+        picks.router,
         player.router,
         nfl_team_api.router,
         allowed_api.router,
@@ -800,6 +803,15 @@ def _open_shared_recaps(app: FastAPI, beside: Path | None) -> SharedStore:
     return opened_or_replaced(
         lambda: SharedStore(path), path, "shared recaps", app.state.data_health
     ) or SharedStore(None)
+def _open_picks(app: FastAPI, beside: Path | None, key: DataKey | None) -> PickStore:
+    """Each person's picks of NFL winners, a file beside the accounts file (else memory
+    only)."""
+    if beside is None:
+        return PickStore(None, key=key)
+    path = beside.with_name(PICKS_FILE)
+    return opened_or_replaced(
+        lambda: PickStore(path, key=key), path, "game picks", app.state.data_health
+    ) or PickStore(None, key=key)
 
 
 @contextlib.contextmanager
@@ -839,6 +851,7 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
     app.state.club_changes = ClubChanges(None if beside is None else beside.with_name(CLUBS_FILE))
     followed_store = app.state.followed = _open_followed(app, beside, key)
     shared_recaps = app.state.shared_recaps = _open_shared_recaps(app, beside)
+    picks_store = app.state.picks = _open_picks(app, beside, key)
     try:
         yield
     finally:
@@ -846,6 +859,8 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
         followed_store.close()
         app.state.shared_recaps = None
         shared_recaps.close()
+        app.state.picks = None
+        picks_store.close()
         app.state.notes = None
         app.state.trade_offers = None
         app.state.adp_history = None
@@ -1686,10 +1701,32 @@ def _register_followed(app: FastAPI, holders: AccountDataHolders) -> None:
     )
 
 
+def _register_picks(app: FastAPI, holders: AccountDataHolders) -> None:
+    """A person's picks of NFL winners (picks.py)."""
+
+    def picks_count(account_id: int) -> int:
+        return picks.get_picks_of(app).count(caller_key(account_id))
+
+    def picks_forget(account_id: int) -> int:
+        gone = picks.get_picks_of(app).delete_account(caller_key(account_id))
+        settings: Settings = app.state.settings
+        if settings.accounts_db is not None:
+            remove_damaged(settings.accounts_db.parent)  # as for the notes, above
+        return gone
+
+    holders.register(
+        "game-picks",
+        "Your picks of NFL winners, by week",
+        count=picks_count,
+        forget=picks_forget,
+    )
+
+
 def _register_players_marked(app: FastAPI, holders: AccountDataHolders) -> None:
     """What a person keeps about players: their notes, and whom they follow."""
     _register_board_notes(app, holders)
     _register_followed(app, holders)
+    _register_picks(app, holders)
 
 
 def _register_trade_offers(app: FastAPI, holders: AccountDataHolders) -> None:

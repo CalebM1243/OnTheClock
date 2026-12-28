@@ -178,6 +178,7 @@ _QUERIES: tuple[tuple[str, tuple[str, ...]], ...] = (
         "espn_leagues.sqlite3",
         ("SELECT DISTINCT account FROM copies", "SELECT DISTINCT account FROM gone"),
     ),
+    ("picks.sqlite3", ("SELECT DISTINCT account FROM picks",)),
     ("trade_offers.sqlite3", ("SELECT DISTINCT account FROM offers",)),
     (
         "connector.sqlite3",

@@ -20,11 +20,12 @@ from ontheclock.account_data import caller_key
 from ontheclock.accounts import AccountStore
 from ontheclock.alerts_push.store import League, Message
 from ontheclock.alerts_push.webpush import Subscription
-from ontheclock.api import board, followed, trades
+from ontheclock.api import board, followed, picks, trades
 from ontheclock.config import Settings
 from ontheclock.connector.store import ConnectorStore
 from ontheclock.followed import Followed
 from ontheclock.main import create_app
+from ontheclock.picks import WeekPicks
 from ontheclock.problems.store import NewReport
 from ontheclock.saved_league import LeagueChoice, SavedLeagues
 from ontheclock.sealing import DataKey
@@ -94,6 +95,9 @@ def _fill(app: FastAPI, account: int, who: str) -> list[str]:
     notes.set_order(mine, ["4046"])
     followed.get_followed_of(app).add(
         mine, "sleeper", "123", Followed("4046", f"{who} Passer", "QB", "KC")
+    )
+    picks.get_picks_of(app).change(
+        mine, 2027, 1, lambda _: WeekPicks({"DAL@NYG": "DAL"}, "DAL@NYG")
     )
     trades.get_offers_of(app).mark(
         mine, "123", team_id="2", label=f"{who} rivals", gives=["1"], gets=["2"], week=9,

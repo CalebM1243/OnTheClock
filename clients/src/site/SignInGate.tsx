@@ -81,6 +81,7 @@ const WORDS = {
     "Sign in to replay a draft",
     "See how your draft would have gone with Handcuff.",
   ],
+  picks: ["Pick the winners", "Sign in to pick the winners", "Your record is kept for you."],
   dynasty: ["Dynasty values", "Sign in to see dynasty values", ""],
   outlook: ["Game weather", "Sign in to see this week's weather", ""],
   rankings: ["Rankings", "Sign in to see the rankings", "This week and the rest of the season."],
@@ -120,6 +121,9 @@ export const headerOf = (
   page: GatedPage,
 ): Exclude<GatedPage, "start" | "outlook" | "touchdowns" | "moves"> | null =>
   page === "start" || page === "outlook" || page === "touchdowns" || page === "moves" ? null : page;
+/** The page the header marks as open: "Who should I start?" is in no part of the menu. */
+export const headerOf = (page: GatedPage): Exclude<GatedPage, "start" | "picks"> | null =>
+  page === "start" || page === "picks" ? null : page;
 
 /** The title over the sign-in card. */
 export const gateTitle = (page: GatedPage): string => WORDS[page][0];
