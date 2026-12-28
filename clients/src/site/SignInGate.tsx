@@ -67,6 +67,11 @@ const WORDS = {
     "Sign in to see which strategies work",
     "Well-known plans, tested against the advice.",
   ],
+  seasons: [
+    "Best seasons",
+    "Sign in to see the best seasons",
+    "Every year since 1999, in your league's scoring.",
+  ],
   account: [
     "Account",
     "Sign in to see your account",
@@ -78,6 +83,9 @@ export type GatedPage = keyof typeof WORDS;
 
 /** The title over the sign-in card. */
 export const gateTitle = (page: GatedPage): string => WORDS[page][0];
+
+/** The page as the header's menu knows it: none for a page that is in no menu section. */
+export const headerPage = (page: GatedPage) => (page === "seasons" ? null : page);
 
 /** A closed door with its handle: ours, drawn in the text color. */
 function Door(): JSX.Element {
@@ -131,8 +139,8 @@ export function SignInPage(props: {
   const trade = ended && props.page === "league" && returnTab(window) === "trade";
   return (
     <div class="ots-frame">
-      <PageHeader page={props.page} heading={null} />
-      <PageTitle said={saidAbove(props.page, title)}>{title}</PageTitle>
+      <PageHeader page={headerPage(props.page)} heading={null} />
+      <PageTitle said={saidAbove(headerPage(props.page), title)}>{title}</PageTitle>
       {props.note !== undefined && (
         <p class="ots-status" role="status">
           {props.note}

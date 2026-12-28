@@ -136,4 +136,10 @@ export const NEXT_THINGS = [
     about: "A whole draft against computer teams",
     href: "/app/practice/",
   },
+  {
+    icon: "trophy",
+    name: "Best seasons",
+    about: "Every year since 1999, in your scoring",
+    href: "/app/seasons/",
+  },
 ] as const;

@@ -23,6 +23,8 @@ export const DESCRIPTIONS = {
         "What changed lately in Handcuff, the free fantasy football helper, in plain words.",
     "/stats/index.html":
         "How Handcuff's fantasy football advice did in replays of real Sleeper drafts, with the range for every number and how we tested it.",
+    "/seasons/index.html":
+        "The best fantasy football seasons of every year since 1999, at each position and in your scoring.",
     "/guillotine/index.html":
         "Free guillotine league survival calculator: type a few projections and see your chance of scoring lowest this week. Also Chopped and Knockout.",
     "/strategies/index.html":
