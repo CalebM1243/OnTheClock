@@ -13,7 +13,7 @@ import {
 } from "./model";
 
 export const HOST_KEY = "ontheclock.host.v1";
-export const CHANNEL = "ontheclock.host";
+export const CHANNEL = "handcuff-host";
 
 type Bag = Readonly<Record<string, unknown>>;
 
