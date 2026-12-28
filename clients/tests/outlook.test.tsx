@@ -83,7 +83,7 @@ const show = (outlook: OutlookOut, status = 200) =>
 describe("the page", () => {
   it("lists each game, marks the wet one and can order by points", async () => {
     show(week([game()]));
-    await screen.findByText("MIA at BUF");
+    await screen.findByRole("heading", { name: /Miami Dolphins at BUF, Buffalo Bills/ });
     expect(screen.getByText(/Rain, 2\.4 mm/)).toBeTruthy();
     expect(document.querySelectorAll(".oto-games h3 .ont-logo")).toHaveLength(2);
     expect(document.body.textContent).toContain("Expected points: MIA 20.5, BUF 23.5");

@@ -7,7 +7,7 @@
  * Team names are typed by other people: they are shown as text, never as markup.
  */
 import type { ComponentChildren, JSX } from "preact";
-import { CorrectedLine } from "../corrections/Line";
+import { CorrectedLine, EspnCorrectedLine } from "../corrections/Line";
 import { Tap, withNames } from "../player/Tap";
 import { useEffect, useState } from "preact/hooks";
 
@@ -94,6 +94,15 @@ export function Story(props: StoryProps): JSX.Element {
           token={token}
           leagueId={leagueId}
           username={username}
+          week={at}
+        />
+      ) : null}
+      {at !== null && platform === "espn" ? (
+        <EspnCorrectedLine
+          serverUrl={serverUrl}
+          fetch={fetch}
+          token={token}
+          leagueId={leagueId}
           week={at}
         />
       ) : null}
@@ -218,6 +227,7 @@ function StoryView({
                 Playoff week: records, luck and head-to-head stay as the regular season left them.
               </p>
             )}
+            {story.recap.record && <p class="otl-note">{story.recap.record}</p>}
             <div class="otw-copy">
               <CopyChat story={story} />
               {keep && <ShareWeek story={story} {...keep} />}

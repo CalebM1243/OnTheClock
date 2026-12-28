@@ -4,10 +4,13 @@ import { useMemo, useState } from "preact/hooks";
 
 import type {
   LineupOut,
+  MarkOut,
   PlayoffOdds,
+  RecordBookOut,
   RivalriesOut,
   TradeAnalysisOut,
   WeekStory,
+  ShelfOut,
 } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
 import { teamLabel } from "../league/names";
@@ -17,8 +20,10 @@ import { weekResult } from "../league/week-result";
 import { rivals, type VersusRow } from "../league/rivalry";
 import { LEAVE_OUT_KEY } from "./leave-out";
 import { lineupCard, lineupData } from "./lineup-card";
+import { recordCard } from "./record-card";
 import { rivalryCard, startOpponent } from "./rivalry-card";
 import { seasonCard, seasonData } from "./season-card";
+import { shelfCard } from "./shelf-card";
 import { previewCard, type PreviewData } from "./preview-card";
 import { ShareSheet } from "./ShareSheet";
 import { chopCard, chopData } from "./chop-card";
@@ -61,6 +66,17 @@ function LeaveOutSwitch(props: {
       />
     </label>
   );
+}
+
+export function RecordSheet(props: {
+  readonly book: RecordBookOut;
+  readonly recordKey: string;
+  readonly mark: MarkOut;
+  readonly onClose: () => void;
+}): JSX.Element {
+  const { book, recordKey, mark } = props;
+  const card = useMemo(() => recordCard(book, recordKey, mark), [book, recordKey, mark]);
+  return <ShareSheet card={card} onClose={props.onClose} />;
 }
 
 export function RivalrySheet(props: {
@@ -217,6 +233,25 @@ export function LineupSheet(props: {
 }): JSX.Element {
   const card = useMemo(() => lineupCard(lineupData(props.lineup)), [props.lineup]);
   return <ShareSheet card={card} onClose={props.onClose} />;
+}
+
+/** Your awards shelf. The ones nobody is glad of are off until ticked. */
+export function ShelfSheet(props: {
+  readonly shelf: ShelfOut;
+  readonly season: number;
+  readonly onClose: () => void;
+}): JSX.Element {
+  const { shelf, season } = props;
+  const [bad, setBad] = useState(false);
+  const card = useMemo(() => shelfCard(shelf, season, bad), [shelf, season, bad]);
+  return (
+    <ShareSheet card={card} onClose={props.onClose}>
+      <label>
+        Add the bad ones
+        <input type="checkbox" checked={bad} onChange={(e) => setBad(e.currentTarget.checked)} />
+      </label>
+    </ShareSheet>
+  );
 }
 
 export function PreviewShareSheet(props: {

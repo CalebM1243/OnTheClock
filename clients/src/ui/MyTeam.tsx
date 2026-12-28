@@ -33,6 +33,8 @@ export interface TeamPlayers {
   readonly block?: (block: OnBlockView, name: string) => JSX.Element;
   /** A picture anywhere else in the panel, `of` the row it stands in (for his numbers). */
   readonly face?: (player: PicPlayer, size: PicSize, of?: object) => JSX.Element;
+  /** A name that opens the player, in the list of who nobody took. */
+  readonly name?: (player: PicPlayer) => JSX.Element;
   /** The person's turn has started: anything over the advice must go. */
   readonly myTurn: () => void;
 }

@@ -171,6 +171,13 @@ export const LEAGUE_PLACES: readonly Place[] = [
   ),
   more("luck", "clover", "schedule lucky robbed", "For fun", "Who has had the luck?"),
   more(
+    "injuries",
+    "triangle-alert",
+    "injury hurt unlucky lost points",
+    "Your league",
+    "Who have injuries hurt most?",
+  ),
+  more(
     "rivalries",
     "swords",
     "head to head record against",
@@ -184,6 +191,28 @@ export const LEAGUE_PLACES: readonly Place[] = [
     "Your league",
     "Who has won this league before?",
   ),
+  more(
+    "records",
+    "award",
+    "highest score biggest win closest game most points",
+    "Your league",
+    "What are our records?",
+  ),
+  more(
+    "claims",
+    "arrow-left-right",
+    "claims bids faab who got",
+    "Your league",
+    "Who won the claims?",
+  ),
+  more(
+    "built",
+    "users",
+    "drafted picked up share of points",
+    "Your league",
+    "How was each team built?",
+  ),
+  more("awards", "trophy", "badges trophies weekly shelf", "Your league", "Who has which awards?"),
   more(
     "story",
     "book-open",
@@ -212,6 +241,13 @@ export const LEAGUE_PLACES: readonly Place[] = [
     "awards year share season",
     "After the season",
     "Who won what this season?",
+  ),
+  more(
+    "stars",
+    "trophy",
+    "best players all star first team",
+    "For fun",
+    "Who was best at each spot?",
   ),
   more(
     "managers",
