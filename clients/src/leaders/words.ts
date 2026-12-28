@@ -35,9 +35,9 @@ export function holder(player: LeaderOut): string {
 }
 
 /** "QB · KC vs DEN"; over a season there is no one opponent. */
+/** His club and whom it plays: what follows his position. */
 export function under(player: LeaderOut): string {
-  const club = [player.team, player.opponent].filter(Boolean).join(" vs ");
-  return [player.position, club].filter(Boolean).join(" · ");
+  return [player.team, player.opponent].filter(Boolean).join(" vs ");
 }
 
 export const NAMES: Readonly<Record<string, string>> = {

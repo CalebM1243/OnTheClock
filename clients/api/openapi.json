@@ -286,6 +286,40 @@
     "title": "Advice",
     "type": "object"
    },
+   "AheadFact": {
+    "additionalProperties": false,
+    "properties": {
+     "count": {
+      "title": "Count",
+      "type": "integer"
+     },
+     "kind": {
+      "const": "ahead",
+      "default": "ahead",
+      "title": "Kind",
+      "type": "string"
+     },
+     "of": {
+      "title": "Of",
+      "type": "integer"
+     },
+     "way": {
+      "enum": [
+       "most",
+       "fewest"
+      ],
+      "title": "Way",
+      "type": "string"
+     }
+    },
+    "required": [
+     "way",
+     "count",
+     "of"
+    ],
+    "title": "AheadFact",
+    "type": "object"
+   },
    "AheadSeat": {
     "additionalProperties": false,
     "properties": {
@@ -7973,6 +8007,182 @@
     "title": "ImportedLeagueOut",
     "type": "object"
    },
+   "InjuredPlayer": {
+    "additionalProperties": false,
+    "properties": {
+     "injury": {
+      "title": "Injury",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "position": {
+      "title": "Position",
+      "type": "string"
+     },
+     "practice": {
+      "items": {
+       "enum": [
+        "full",
+        "limited",
+        "none",
+        "resting",
+        "unknown",
+        "later"
+       ],
+       "type": "string"
+      },
+      "title": "Practice",
+      "type": "array"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "tag": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tag"
+     },
+     "tagAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tagat"
+     },
+     "team": {
+      "title": "Team",
+      "type": "string"
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "team",
+     "position",
+     "injury",
+     "practice",
+     "status",
+     "tag",
+     "tagAt"
+    ],
+    "title": "InjuredPlayer",
+    "type": "object"
+   },
+   "Injuries": {
+    "additionalProperties": false,
+    "properties": {
+     "games": {
+      "items": {
+       "$ref": "#/components/schemas/InjuryGame"
+      },
+      "title": "Games",
+      "type": "array"
+     },
+     "published": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Published"
+     },
+     "season": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Season"
+     },
+     "week": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Week"
+     }
+    },
+    "required": [
+     "season",
+     "week",
+     "published",
+     "games"
+    ],
+    "title": "Injuries",
+    "type": "object"
+   },
+   "InjuryGame": {
+    "additionalProperties": false,
+    "properties": {
+     "away": {
+      "title": "Away",
+      "type": "string"
+     },
+     "days": {
+      "items": {
+       "format": "date",
+       "type": "string"
+      },
+      "title": "Days",
+      "type": "array"
+     },
+     "home": {
+      "title": "Home",
+      "type": "string"
+     },
+     "kickoff": {
+      "format": "date-time",
+      "title": "Kickoff",
+      "type": "string"
+     },
+     "players": {
+      "items": {
+       "$ref": "#/components/schemas/InjuredPlayer"
+      },
+      "title": "Players",
+      "type": "array"
+     }
+    },
+    "required": [
+     "away",
+     "home",
+     "kickoff",
+     "days",
+     "players"
+    ],
+    "title": "InjuryGame",
+    "type": "object"
+   },
    "Interval": {
     "additionalProperties": false,
     "description": "A measured value with its 95% interval.",
@@ -13629,6 +13839,18 @@
       "title": "More",
       "type": "boolean"
      },
+     "over": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Over",
+      "x-omitted": true
+     },
      "page": {
       "title": "Page",
       "type": "integer"
@@ -14413,6 +14635,18 @@
       "title": "Games",
       "type": "array"
      },
+     "injuryPart": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Injurypart",
+      "x-omitted": true
+     },
      "latest": {
       "anyOf": [
        {
@@ -14504,6 +14738,31 @@
         "type": "null"
        }
       ]
+     },
+     "standsOut": {
+      "anyOf": [
+       {
+        "items": {
+         "anyOf": [
+          {
+           "$ref": "#/components/schemas/TouchdownsFact"
+          },
+          {
+           "$ref": "#/components/schemas/RoleFact"
+          },
+          {
+           "$ref": "#/components/schemas/AheadFact"
+          }
+         ]
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Standsout",
+      "x-omitted": true
      },
      "started": {
       "anyOf": [
@@ -17563,6 +17822,102 @@
     ],
     "title": "Role",
     "type": "string"
+   },
+   "RoleFact": {
+    "additionalProperties": false,
+    "properties": {
+     "carriesBefore": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Carriesbefore"
+     },
+     "carriesNow": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Carriesnow"
+     },
+     "kind": {
+      "const": "role",
+      "default": "role",
+      "title": "Kind",
+      "type": "string"
+     },
+     "snapsBefore": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Snapsbefore"
+     },
+     "snapsNow": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Snapsnow"
+     },
+     "targetsBefore": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Targetsbefore"
+     },
+     "targetsNow": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Targetsnow"
+     },
+     "way": {
+      "enum": [
+       "up",
+       "down"
+      ],
+      "title": "Way",
+      "type": "string"
+     }
+    },
+    "required": [
+     "way",
+     "snapsBefore",
+     "snapsNow",
+     "targetsBefore",
+     "targetsNow",
+     "carriesBefore",
+     "carriesNow"
+    ],
+    "title": "RoleFact",
+    "type": "object"
    },
    "RoleOut": {
     "additionalProperties": false,
@@ -22673,6 +23028,36 @@
     "title": "TouchdownLuckOut",
     "type": "object"
    },
+   "TouchdownsFact": {
+    "additionalProperties": false,
+    "properties": {
+     "expected": {
+      "title": "Expected",
+      "type": "number"
+     },
+     "kind": {
+      "const": "touchdowns",
+      "default": "touchdowns",
+      "title": "Kind",
+      "type": "string"
+     },
+     "scored": {
+      "title": "Scored",
+      "type": "integer"
+     },
+     "thrown": {
+      "title": "Thrown",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "scored",
+     "expected",
+     "thrown"
+    ],
+    "title": "TouchdownsFact",
+    "type": "object"
+   },
    "TradeAnalysisOut": {
     "additionalProperties": false,
     "properties": {
@@ -23116,6 +23501,18 @@
       "type": "array",
       "x-omitted": true
      },
+     "over": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Over",
+      "x-omitted": true
+     },
      "projectionsAt": {
       "anyOf": [
        {
@@ -23200,6 +23597,18 @@
      "rosPoints": {
       "title": "Rospoints",
       "type": "number"
+     },
+     "seasonPoints": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seasonpoints",
+      "x-omitted": true
      },
      "team": {
       "anyOf": [
@@ -30303,6 +30712,28 @@
     "summary": "Delete Import",
     "tags": [
      "imports"
+    ]
+   }
+  },
+  "/api/v1/injuries": {
+   "get": {
+    "description": "The week's injury report by game.",
+    "operationId": "injuries_api_v1_injuries_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Injuries"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Injuries",
+    "tags": [
+     "players"
     ]
    }
   },

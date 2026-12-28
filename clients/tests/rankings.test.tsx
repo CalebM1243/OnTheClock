@@ -98,6 +98,8 @@ describe("the rankings page", () => {
     page(server(rankings({ players: [over] })));
     await screen.findByText("Test Player 1");
     expect(screen.getByRole("listitem").textContent).toContain("Final vs DEN, scored 12.3");
+    // On its own line, so every row puts it in the same place.
+    expect(document.querySelector(".otrk-game")?.textContent).toContain("Final vs DEN");
     expect(screen.getByRole("listitem").textContent).toContain("up 3");
     expect(screen.getByRole("listitem").dataset["state"]).toBe("over");
     // Position in its color, then the club, as on every other page.
