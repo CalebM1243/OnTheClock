@@ -48,6 +48,7 @@ const career = (over: Partial<Career> = {}): Career => ({
   name: "made-up",
   read: 2,
   total: 2,
+  older: 0,
   stopped: false,
   totals: totals(),
   leagues: [league(), league({ leagueId: "2", season: "2024", title: false, playoffs: false })],
@@ -127,6 +128,9 @@ describe("the career's words", () => {
     expect(notCounted(totals())).toBeNull();
     expect(notCounted(totals({ apart: 2, leftOut: 1 }))).toBe(
       "2 best ball, guillotine or one-week leagues counted apart (titles still count). 1 league left out: never finished.",
+    );
+    expect(notCounted(totals(), 15)).toBe(
+      "Only your newest leagues are read: 15 older ones left out.",
     );
   });
 });

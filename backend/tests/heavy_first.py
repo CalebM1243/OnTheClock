@@ -1,4 +1,4 @@
-"""Start the slowest test files first, and split the files between CI's four test runners.
+"""Start the slowest test files first, and split the files between CI's six test runners.
 
 CI runs ``pytest -n auto --dist loadfile``: a file stays on one worker. Left to itself,
 xdist hands files out by how many tests they hold, so a file with few but slow tests
@@ -6,7 +6,7 @@ starts last and the other workers sit idle while it runs (about 50 s of 500 s, 1
 With ``--no-loadscope-reorder`` (pyproject) it hands them out in collection order, and
 this puts the slow files at the front.
 
-``OTC_TEST_SHARD=1/4`` keeps only the files of the first of four shards (backend.yml).
+``OTC_TEST_SHARD=1/6`` keeps only the files of the first of six shards (backend.yml).
 Every file is in exactly one shard, listed here or not.
 """
 

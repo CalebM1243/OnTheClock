@@ -143,7 +143,7 @@ function Mine(props: ToldProps): JSX.Element {
         <Share totals={totals} leagues={leagues} espn={espn} />
       )}
       {totals !== null && <Past totals={totals} leagues={leagues} />}
-      {any && <Leagues leagues={leagues} totals={totals} espn={espn} />}
+      {any && <Leagues leagues={leagues} totals={totals} espn={espn} older={career.older} />}
     </>
   );
 }
