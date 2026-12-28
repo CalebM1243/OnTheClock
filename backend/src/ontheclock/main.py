@@ -627,7 +627,12 @@ def create_app(
     _add_pages(app, settings, listing)
     _add_healthz(app, settings)
 
-    app.add_middleware(TimeRoutes)  # last: outermost, so it times all of the answer
+    return _timed(app)
+
+
+def _timed(app: FastAPI) -> FastAPI:
+    """Added after every other layer, so outermost: it times all of an answer."""
+    app.add_middleware(TimeRoutes)
     return app
 
 
