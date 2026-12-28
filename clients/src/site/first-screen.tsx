@@ -313,6 +313,15 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       "card",
     ),
   ),
+  "/playoff-pool/index.html": gated(
+    "playoffpool",
+    plain(
+      "playoffpool",
+      "Playoff pool",
+      "Who will score most over the whole NFL playoffs.",
+      "rows",
+    ),
+  ),
   "/dynasty/index.html": gated(
     "dynasty",
     plain(

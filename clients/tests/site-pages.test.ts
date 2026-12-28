@@ -24,6 +24,7 @@ const TODAYS_ADDRESSES = [
   "/app/practice/",
   "/app/privacy/",
   "/app/rewind/",
+  "/app/playoff-pool/",
   "/app/scouting/",
   "/app/stats/",
   "/app/strategies/",
@@ -111,7 +112,8 @@ describe("every page's header", () => {
     // the 15th is the public guillotine calculator, /app/guillotine/, reached from a search;
     // the 16th is the report form, /app/problem/, reached from every footer;
     // the 17th is the practice page again, over a finished draft; the 18th is What's new,
-    // /app/new/; the 19th is the survivor pool).
-    expect(seen).toHaveLength(19);
+    // /app/new/; the 19th is the playoff pool, from the NFL games page and the search; the
+    // 20th the survivor pool).
+    expect(seen).toHaveLength(20);
   });
 });

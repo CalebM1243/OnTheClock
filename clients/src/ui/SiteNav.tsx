@@ -30,6 +30,7 @@ export type SitePage =
   | "cheatsheet"
   | "rewind"
   | "survivor"
+  | "playoffpool"
   | "guide"
   | "account";
 
@@ -102,6 +103,7 @@ export const PROBLEM_HREF = "/app/problem/";
 export const SITE_FOOTER: readonly { readonly href: string; readonly label: string }[] = [
   { href: "/app/guide/", label: "Guide" },
   { href: "/app/dynasty/", label: "Dynasty trades" },
+  { href: "/app/playoff-pool/", label: "Playoffs" },
   { href: "/app/privacy/", label: "Privacy" },
   { href: "/app/terms/", label: "Terms" },
   { href: "/app/privacy/#contact", label: "Contact" },
@@ -115,6 +117,7 @@ export const ALL_PAGES: readonly SiteLink[] = [
   ...SITE_PAGES.flatMap((section) => section.pages),
   { page: "dynasty", href: "/app/dynasty/", label: "Dynasty trades" },
   { page: "survivor", href: "/app/survivor/", label: "Survivor pool" },
+  { page: "playoffpool", href: "/app/playoff-pool/", label: "Playoff pool" },
   SITE_ACCOUNT,
 ];
 

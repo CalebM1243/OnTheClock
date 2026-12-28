@@ -90,6 +90,7 @@ export default defineConfig({
         try: resolve(root, "try/index.html"),
         survivor: resolve(root, "survivor/index.html"),
         rewind: resolve(root, "rewind/index.html"),
+        "playoff-pool": resolve(root, "playoff-pool/index.html"),
         problem: resolve(root, "problem/index.html"),
         new: resolve(root, "new/index.html"),
         // Not a page: the small script earlyStartPlugin puts at the top of every page.
