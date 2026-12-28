@@ -227,13 +227,13 @@ def test_a_request_is_counted_by_its_pattern_with_its_waiting(tmp_path: Path) ->
         assert secret not in kept
 
 
-def test_ten_thousand_wrong_addresses_take_one_row(tmp_path: Path) -> None:
+def test_a_thousand_wrong_addresses_take_one_row(tmp_path: Path) -> None:
     app, times, _clock = _app(tmp_path)
     client = TestClient(app)
-    for n in range(10_000):
+    for n in range(1_000):  # more than the routes kept apart (MAX_ROUTES)
         client.get(f"/nothing-{n}")
     assert [row.route for row in times.table(1)] == [NOT_FOUND]
-    assert _row(times, NOT_FOUND, 1).refused == 10_000
+    assert _row(times, NOT_FOUND, 1).refused == 1_000
     assert not times.slow()
 
 
