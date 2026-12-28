@@ -84,8 +84,11 @@ it("says power rankings with the move in words", () => {
 });
 
 // Only what the text reads.
-const row = (team: number, playoffs: number[], title: number[]): OddsTeamOut =>
-  ({ team, playoffs, title });
+const row = (team: number, playoffs: number[], title: number[]): OddsTeamOut => ({
+  team,
+  playoffs,
+  title,
+});
 
 const odds = (more: Partial<PlayoffOdds>): PlayoffOdds => ({
   ahead: [],
