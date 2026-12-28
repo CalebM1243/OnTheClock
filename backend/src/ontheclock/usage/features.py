@@ -177,6 +177,7 @@ COUNTED: Mapping[tuple[str, str], Feature] = {
         "GET /keepers/players",
         "GET /keepers/sleeper/{league_id}",
         "GET /keepers/sleeper/{league_id}/everyone",
+        "GET /keepers/espn/{league_id}/everyone",
     ),
     **_each(
         Feature.DYNASTY,

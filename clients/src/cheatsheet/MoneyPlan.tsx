@@ -26,33 +26,10 @@ import {
   type Spot,
   type Start,
 } from "./money-plan";
+import { loadPlan, MONEY_PLAN_KEY, readAll, type Saved } from "./saved-plan";
 import type { Row } from "./sheet";
 
-export const MONEY_PLAN_KEY = "ontheclock.moneyplan.v1";
-
-interface Saved {
-  readonly dollars: Dollars;
-  readonly money: number;
-}
-
-function readAll(storage: TextStore | undefined): Record<string, unknown> {
-  try {
-    const value: unknown = JSON.parse(storage?.getItem(MONEY_PLAN_KEY) || "{}");
-    return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
-  } catch {
-    return {};
-  }
-}
-
-/** The plan kept for this league, or null when there is none that can be read. */
-export function loadPlan(storage: TextStore | undefined, key: string): Saved | null {
-  const found = readAll(storage)[key] as Partial<Saved> | null | undefined;
-  if (typeof found?.money !== "number" || typeof found.dollars !== "object") return null;
-  const dollars = Object.entries(found.dollars ?? {}).filter(
-    (e): e is [string, number] => typeof e[1] === "number" && Number.isFinite(e[1]),
-  );
-  return { money: found.money, dollars: Object.fromEntries(dollars) };
-}
+export { loadPlan, MONEY_PLAN_KEY };
 
 function savePlan(storage: TextStore | undefined, key: string, plan: Saved): void {
   try {
