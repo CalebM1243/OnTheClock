@@ -29,8 +29,17 @@ function Logo({ team }: { readonly team: string }): JSX.Element | null {
   const [failed, setFailed] = useState(false);
   const src = logoUrl(team);
   if (failed || src === "") return null;
-  const props = { alt: "", width: 24, height: 24, src, onError: () => setFailed(true) };
-  return <img loading="lazy" decoding="async" {...props} />;
+  return (
+    <img
+      alt=""
+      width={24}
+      height={24}
+      loading="lazy"
+      decoding="async"
+      onError={() => setFailed(true)}
+      src={src}
+    />
+  );
 }
 
 function Row(props: {
