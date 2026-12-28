@@ -8,6 +8,7 @@ import { useEffect, useState } from "preact/hooks";
 
 import type { ChampionOut, HistoryOut, RecordOut, RunOut } from "../core/api.gen";
 import { Empty } from "../site/Empty";
+import { Icon } from "../site/Icon";
 import { Problem } from "../site/Problem";
 import { BeforeWeekOne } from "./BeforeWeekOne";
 import { loadHistory, type LoadedHistory } from "./history-load";
@@ -108,9 +109,9 @@ function Champions(props: PartProps & { readonly platform: Platform }): JSX.Elem
       ) : (
         <>
           <ol class="otl-teams">
-            {data.champions.map((champion) => (
+            {data.champions.map((champion, i) => (
               <li key={champion.season}>
-                <ChampionRow champion={champion} data={data} names={names} />
+                <ChampionRow champion={champion} data={data} names={names} cup={i === 0} />
               </li>
             ))}
           </ol>
@@ -136,7 +137,10 @@ function championName(champion: ChampionOut, team: number, props: PartProps): st
   return unchanged ? teamLabel(props.names, team) : name;
 }
 
-function ChampionRow(props: PartProps & { readonly champion: ChampionOut }): JSX.Element {
+/** The newest winner holds the cup. */
+function ChampionRow(
+  props: PartProps & { readonly champion: ChampionOut; readonly cup: boolean },
+): JSX.Element {
   const { season, team, former } = props.champion;
   const year = <span class="otlh-year">{season}</span>;
   if (team === null || team === undefined) {
@@ -148,7 +152,12 @@ function ChampionRow(props: PartProps & { readonly champion: ChampionOut }): JSX
   }
   return (
     <>
-      {year} <TeamRow team={team} name={championName(props.champion, team, props)} />
+      {year}{" "}
+      <TeamRow
+        team={team}
+        name={championName(props.champion, team, props)}
+        right={props.cup ? <Icon name="trophy" size={28} /> : undefined}
+      />
     </>
   );
 }
