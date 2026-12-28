@@ -115,7 +115,17 @@ async function signedIn() {
         await context.route("**/api/v1/handcuffs", (route) =>
             route.fulfill({ json: { line: "Depth charts as of today.", teams: WITH_IDS } }),
         );
-        await context.route("**/trade-league**", (route) => route.fulfill({ json: LEAGUE }));
+        // Slow enough that the page has drawn before the league is in.
+        await context.route("**/trade-league**", async (route) => {
+            await new Promise((done) => globalThis.setTimeout(done, 1200));
+            await route.fulfill({ json: LEAGUE });
+        });
+        await context.addInitScript(() => {
+            globalThis.shifted = 0;
+            new globalThis.PerformanceObserver((list) => {
+                for (const entry of list.getEntries()) globalThis.shifted += entry.value;
+            }).observe({ type: "layout-shift", buffered: true });
+        });
         await context.addInitScript(() => {
             const kept = {
                 "ontheclock.dashboard.v1": { token: "k".repeat(24), draftId: null, slots: {} },
@@ -133,6 +143,8 @@ async function signedIn() {
         const at = `signed in, ${width}px ${scheme}`;
         const card = page.getByRole("region", { name: "Your running backs" });
         await card.waitFor();
+        const shifted = await page.evaluate(() => globalThis.shifted);
+        check(shifted < 0.1, `${at}: the page stays put when your backs arrive`, shifted);
         check(
             (await card.locator(".oth-mine").count()) === 3 &&
                 (await card.getByRole("link", { name: "See him on Waivers" }).count()) === 1,

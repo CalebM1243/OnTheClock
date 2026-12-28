@@ -1,5 +1,7 @@
 /** The weather page's own styles, over the frame and cards. */
 export const OUTLOOK_CSS = `
+/* Room for the games, so the foot of the page does not show and then jump away. */
+.oto-wait { min-height: 80vh; margin: 0; }
 .oto h2 { margin: 0 0 var(--ot-space-3); font: 700 var(--ot-text-title)/1.1 var(--ot-font-head); }
 .oto-views { margin-bottom: var(--ot-space-4); } .oto-views button { white-space: normal; min-width: 0; }
 .oto-games { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--ot-space-3); grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }

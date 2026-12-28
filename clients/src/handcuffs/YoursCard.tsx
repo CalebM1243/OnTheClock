@@ -131,7 +131,13 @@ function YoursCard({ mine }: { readonly mine: MyState }): JSX.Element | null {
     () => (mine.kind === "ok" ? yourBacks(mine.league, mine.platform, mine.teams) : []),
     [mine],
   );
-  if (mine.kind === "loading") return <Loading shape="card">Reading your league…</Loading>;
+  if (mine.kind === "loading") {
+    return (
+      <div class="oth-yours-room">
+        <Loading shape="card">Reading your league…</Loading>
+      </div>
+    );
+  }
   if (mine.kind === "problem") {
     return <Problem what="your running backs" message={mine.message} onRetry={mine.retry} />;
   }
