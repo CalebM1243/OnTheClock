@@ -19,6 +19,7 @@ export const TEAMS_CSS = `
 .ont-head .ont-logo { width: 56px; height: 56px; background: #ffffff; color: #1a1210; }
 .ont-head .ont-logo img { width: 44px; height: 44px; }
 .ont-games li { display: grid; grid-template-columns: 5.5em 4.5em 1fr; gap: var(--ot-space-2); padding: var(--ot-space-1) 0; }
+.ont-full { display: inline-flex; align-items: center; min-height: var(--ot-control); }
 .ont-row { display: flex; align-items: center; gap: var(--ot-space-2); min-height: var(--ot-control); padding: var(--ot-space-1) 0; }
 .ont-place { flex: none; width: 1.5em; color: var(--ot-muted); text-align: right; }
 .ont-who { flex: 1; min-width: 0; display: flex; flex-direction: column; }

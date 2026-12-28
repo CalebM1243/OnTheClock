@@ -27,6 +27,8 @@
   "guillotine": 37000,
   "handcuffs": 40500,
   "teams": 105600,
+  "schedule": 106000,
+  "schedule+later": 30200,
   "teams+later": 29200,
   "cheatsheet+later": 3300,
   "account+later": 1000,

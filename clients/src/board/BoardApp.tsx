@@ -35,6 +35,7 @@ import {
 import { KEEPERS_UNSET } from "../league/keeping";
 import type { Kept } from "./keeping-read";
 import { PageHeader } from "../site/PageHeader";
+import { ScheduleLink } from "../schedule/ScheduleLink";
 import { Loading } from "../league/Loading";
 import { KeyForm } from "../site/KeyForm";
 import { DraftsOnly } from "../site/DraftsOnly";
@@ -270,6 +271,7 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
     <div class="ots-frame">
       <PlayerOpener platform="sleeper">
         <PageHeader page={"board"} />
+        <ScheduleLink />
         <LeagueBar
           setup={setup}
           onChange={setSetup}
