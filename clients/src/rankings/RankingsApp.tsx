@@ -27,6 +27,7 @@ import {
   type Span,
 } from "./load";
 import { loadWhose, type Whose } from "./whose";
+import { PlayerMeta } from "../ui/PlayerMeta";
 
 export interface RankingsAppProps {
   readonly serverUrl: string;
@@ -296,7 +297,6 @@ function Row(props: {
 }): JSX.Element {
   const { player, mark } = props;
   const game = props.week ? gameWords(player) : "";
-  const facts = [player.position, player.team, player.injury, game].filter(Boolean).join(" · ");
   return (
     <li class="otrk-row ot-taps" data-gap={props.gap} data-state={props.week ? player.state : ""}>
       <span class="otrk-rank">{player.rank}</span>
@@ -314,7 +314,7 @@ function Row(props: {
           {player.name}
           {mark !== null && <span class="otrk-mark">{mark === "yours" ? "Yours" : "Free"}</span>}
         </span>
-        <span class="otrk-facts">{facts}</span>
+        <PlayerMeta player={player} notes={[game === "" ? null : game]} />
       </span>
       <span class="otrk-figs">
         <span class="otrk-points">
