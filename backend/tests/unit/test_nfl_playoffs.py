@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 from pathlib import Path
 from typing import Any
@@ -238,3 +239,18 @@ def test_a_league_that_cant_be_read_is_said(
         found = api.get("/api/v1/nfl/playoffs/mine", params={"username": "me"}).json()
 
     assert found == {"players": [], "failed": True}
+
+
+PAGE_ANSWER = Path(__file__).parents[3] / "clients" / "tests" / "fixtures" / "nfl-playoffs.json"
+
+
+def test_the_page_tests_read_a_real_answer(api: TestClient, fake_sleeper: FakeSleeperAPI) -> None:
+    """The page's tests draw last season from this file; write it anew with
+    ``OTC_WRITE_FIXTURES=1``."""
+    Feeds(fake_sleeper)
+    with api:
+        found = get(api)
+    if os.environ.get("OTC_WRITE_FIXTURES"):
+        PAGE_ANSWER.write_text(json.dumps(found, separators=(",", ":")) + "\n", "utf-8")
+
+    assert json.loads(PAGE_ANSWER.read_text("utf-8")) == found

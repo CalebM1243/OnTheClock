@@ -48,6 +48,8 @@ export const DESCRIPTIONS = {
     "/extension/index.html":
         "Get the Handcuff Chrome extension: live draft advice beside your Sleeper or ESPN draft.",
     "/account/index.html": "Your Handcuff account: what is kept about you, and how to delete it.",
+    "/nfl-playoffs/index.html":
+        "The NFL playoff bracket with scores, each game's best players and your own.",
     "/playoff-pool/index.html":
         "Who will score most over the whole NFL playoffs, for your playoff pool.",
     "/try/index.html":

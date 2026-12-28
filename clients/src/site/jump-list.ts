@@ -66,6 +66,7 @@ const PAGE_EXTRA: Record<string, { readonly icon: IconName; readonly words: stri
   stats: { icon: "trending-up", words: "results proof accuracy" },
   strategies: { icon: "trending-up", words: "zero rb hero" },
   rewind: { icon: "undo-2", words: "replay rewind" },
+  nflplayoffs: { icon: "trophy", words: "bracket super bowl january" },
   playoffpool: { icon: "trending-up", words: "playoffs pool january" },
   guide: { icon: "book-open", words: "help how to" },
   dynasty: { icon: "arrow-left-right", words: "trade chart values" },

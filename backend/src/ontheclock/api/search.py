@@ -87,6 +87,7 @@ PREVIEWED: Final = tuple(
         "keepers",
         "league",
         "playoff-pool",
+        "nfl-playoffs",
         "practice",
         "problem",
         "rewind",

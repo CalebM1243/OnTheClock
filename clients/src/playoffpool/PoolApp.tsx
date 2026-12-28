@@ -74,6 +74,9 @@ export function PoolApp({ serverUrl, storage, fetch }: PoolProps): JSX.Element {
         ))}
       </div>
       <Body loaded={loaded} storage={storage} onRetry={() => setRound((n) => n + 1)} />
+      <a class="pp-bracket" href="/app/nfl-playoffs/">
+        See the playoff bracket and scores.
+      </a>
       <SiteFooter />
     </div>
   );

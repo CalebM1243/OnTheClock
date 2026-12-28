@@ -155,7 +155,7 @@ export function NflWeek(props: {
   if (games.week === null)
     return (
       <p class="ots-status">
-        The regular season is over. <a href="/app/playoff-pool/">See the playoff pool.</a>
+        The regular season is over. <a href="/app/nfl-playoffs/">See the playoff bracket.</a>
       </p>
     );
   return (

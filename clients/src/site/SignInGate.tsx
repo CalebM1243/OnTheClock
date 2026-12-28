@@ -56,6 +56,7 @@ const WORDS = {
     "Sign in to replay a draft",
     "See how your draft would have gone with Handcuff.",
   ],
+  nflplayoffs: ["Playoffs", "Sign in to see the playoff bracket", ""],
   playoffpool: ["Playoff pool", "Sign in to see the playoff pool", ""],
   dynasty: ["Dynasty values", "Sign in to see dynasty values", ""],
   stats: [
