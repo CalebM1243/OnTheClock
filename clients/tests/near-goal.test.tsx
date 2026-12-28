@@ -67,7 +67,9 @@ const show = (fetch: LeagueFetch): void => {
 };
 
 const names = (): string[] =>
-  screen.getAllByRole("rowheader").map((cell) => cell.querySelector(".otng-name")?.firstChild?.textContent ?? "");
+  screen
+    .getAllByRole("rowheader")
+    .map((cell) => cell.querySelector(".otng-name")?.firstChild?.textContent ?? "");
 
 beforeEach(() => {
   asked.length = 0;
