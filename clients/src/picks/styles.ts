@@ -2,6 +2,7 @@
 export const PICKS_CSS = `
 .otn-weeks { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-3); margin-bottom: var(--ot-space-4); }
 .otn-weeks h2 { margin: 0; font: 700 var(--ot-text-lg)/1.2 var(--ot-font-head); text-align: center; min-width: 0; }
+.otn-weeks .ot-btn[aria-disabled="true"] { opacity: .5; cursor: default; }
 .otn-record { margin-bottom: var(--ot-space-4); } .otn-record p { margin: 0 0 var(--ot-space-2); font-size: var(--ot-text-base); }
 .otn-games { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--ot-space-3); }
 @media (min-width: 900px) { .otn-games { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

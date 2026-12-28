@@ -2,7 +2,7 @@
 import type { JSX } from "preact";
 import { useMemo, useState } from "preact/hooks";
 
-import type { LineupOut, PicksOut, PlayoffOdds, RivalriesOut, WeekStory } from "../core/api.gen";
+import type { LineupOut, PlayoffOdds, RivalriesOut, WeekStory } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
 import { teamLabel } from "../league/names";
 import { loadPicked, savePicked } from "../league/PlayoffOdds";
@@ -10,7 +10,6 @@ import { UNFLATTERING, type SeasonResult } from "../league/season-result";
 import { weekResult } from "../league/week-result";
 import { rivals, type VersusRow } from "../league/rivalry";
 import { lineupCard, lineupData } from "./lineup-card";
-import { picksCard, picksData } from "./picks-card";
 import { rivalryCard, startOpponent } from "./rivalry-card";
 import { seasonCard, seasonData } from "./season-card";
 import { ShareSheet } from "./ShareSheet";
@@ -209,15 +208,4 @@ export function LineupSheet(props: {
 }): JSX.Element {
   const card = useMemo(() => lineupCard(lineupData(props.lineup)), [props.lineup]);
   return <ShareSheet card={card} onClose={props.onClose} />;
-}
-
-export function PicksSheet(props: {
-  readonly picks: PicksOut;
-  readonly onClose: () => void;
-}): JSX.Element | null {
-  const card = useMemo(() => {
-    const data = picksData(props.picks);
-    return data === null ? null : picksCard(data);
-  }, [props.picks]);
-  return card === null ? null : <ShareSheet card={card} onClose={props.onClose} />;
 }

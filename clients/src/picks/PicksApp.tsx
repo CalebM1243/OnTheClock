@@ -44,7 +44,8 @@ function usePicks(props: PicksAppProps, token: string) {
     });
   };
   useEffect(() => {
-    setLoaded(null);
+    // The week on screen stays while another is read, so the buttons keep the focus.
+    setLoaded((was) => (was?.kind === "ok" ? was : null));
     setRefused(null);
     take(loadPicks(fetch, serverUrl, token, asked), (message) =>
       setLoaded({ kind: "problem", message }),
@@ -141,7 +142,7 @@ function WeekNav(props: {
       <button
         type="button"
         class="ot-btn"
-        disabled={to === undefined}
+        aria-disabled={to === undefined}
         onClick={() => to !== undefined && props.onWeek(to)}
       >
         {label}
@@ -168,7 +169,7 @@ function Record({ picks }: { readonly picks: PicksOut }): JSX.Element | null {
       {picks.thisWeek.of > 0 && (
         <ShareButton
           label="Share my week"
-          load={() => import("../share/sheets").then((m) => m.PicksSheet)}
+          load={() => import("../share/picks-sheet").then((m) => m.PicksSheet)}
           sheet={{ picks }}
         />
       )}

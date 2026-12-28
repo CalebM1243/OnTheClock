@@ -102,7 +102,7 @@ export const PROBLEM_HREF = "/app/problem/";
 export const SITE_FOOTER: readonly { readonly href: string; readonly label: string }[] = [
   { href: "/app/guide/", label: "Guide" },
   { href: "/app/dynasty/", label: "Dynasty trades" },
-  { href: "/app/picks/", label: "Pick the winners" },
+  { href: "/app/picks/", label: "Picks" },
   { href: "/app/privacy/", label: "Privacy" },
   { href: "/app/terms/", label: "Terms" },
   { href: "/app/privacy/#contact", label: "Contact" },

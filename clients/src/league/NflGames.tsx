@@ -159,7 +159,9 @@ export function NflWeek(props: {
         Week {games.week}
       </h2>
       <p class="otl-note">
-        <a href="/app/picks/">Pick the winners</a>
+        <a class="ot-btn" href="/app/picks/">
+          Pick the winners
+        </a>
       </p>
       {!games.scores && <p class="otl-note">Scores aren't available right now.</p>}
       {grouped(games.games).map((group) => (

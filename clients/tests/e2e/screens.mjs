@@ -87,6 +87,7 @@ export async function answers(page) {
     await page.route("**/api/v1/dynasty/**", (route) => json(route, DYNASTY));
     await page.route("**/api/v1/rewind", (route) => json(route, ["2025"]));
     await page.route("**/api/v1/picks", (route) => json(route, PICKS));
+    await page.route("**/api/v1/picks/**", (route) => json(route, PICKS));
     await page.route("**/api/v1/stats", (route) =>
         route.fulfill({ contentType: "application/json", body: scoreboard }),
     );
