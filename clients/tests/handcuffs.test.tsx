@@ -26,7 +26,15 @@ afterEach(cleanup);
 const LIST: Handcuffs = {
   line: "Depth charts as of 24 December 2026.",
   teams: [
-    { team: "SEA", name: "Seattle Seahawks", logo: "sea", starter: "Al Able", backup: "Bo Baker" },
+    {
+      team: "SEA",
+      name: "Seattle Seahawks",
+      logo: "sea",
+      starter: "Al Able",
+      backup: "Bo Baker",
+      starterId: null,
+      backupId: null,
+    },
   ],
 };
 const answering =
@@ -110,13 +118,23 @@ describe("the list", () => {
 });
 
 const TEAMS: Handcuffs["teams"] = [
-  { team: "SF", name: "San Francisco 49ers", logo: "sf", starter: "José Núñez", backup: "Cy Cole" },
+  {
+    team: "SF",
+    name: "San Francisco 49ers",
+    logo: "sf",
+    starter: "José Núñez",
+    backup: "Cy Cole",
+    starterId: null,
+    backupId: null,
+  },
   {
     team: "JAX",
     name: "Jacksonville Jaguars",
     logo: "jax",
     starter: "Travis Etienne Jr.",
     backup: "Dee Dunn",
+    starterId: null,
+    backupId: null,
   },
 ];
 const found = (query: string): string[] => teamsFound(TEAMS, query).map((t) => t.team);

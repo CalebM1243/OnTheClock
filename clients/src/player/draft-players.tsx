@@ -7,11 +7,12 @@ import type { ComponentChildren, JSX } from "preact";
 import { useState } from "preact/hooks";
 
 import type { RecentPickOut } from "../core/api.gen";
-import type { OnBlockView } from "../core/view";
+import type { LikelyView, OnBlockView } from "../core/view";
 import { browserTabHistory } from "../league/tab-history";
 import { OverContext } from "../ui/back-closes";
 import { TeamPlayersContext } from "../ui/MyTeam";
-import { PlayerOpener, Tap, useLeavePlayer, type Fact, type TapPlayer } from "./Tap";
+import { LikelyNameContext } from "../ui/words";
+import { PlayerOpener, Tap, TapName, useLeavePlayer, type Fact, type TapPlayer } from "./Tap";
 
 /** A pick of the practice board, as the view shows him. */
 export function tappedPick(pick: RecentPickOut, teams: number): TapPlayer {
@@ -42,12 +43,43 @@ function blockTiles(block: OnBlockView): readonly Fact[] {
   ];
 }
 
+/** The numbers the row he stands in already holds. */
+function rowTiles(of: object): readonly Fact[] {
+  const row = of as Partial<Record<"projectedPoints" | "adp" | "price" | "bidUpTo", number>>;
+  return [
+    ...(row.projectedPoints === undefined
+      ? []
+      : [{ name: "Projected", value: row.projectedPoints.toFixed(1), under: "points" }]),
+    ...(row.adp === undefined ? [] : [{ name: "Usual pick", value: row.adp.toFixed(1) }]),
+    ...(row.price === undefined ? [] : [{ name: "Likely price", value: `$${row.price}` }]),
+    ...(row.bidUpTo === undefined ? [] : [{ name: "Bid up to", value: `$${row.bidUpTo}` }]),
+  ];
+}
+
+/** The turn started under the view: the pick to take is where the person goes on. After a
+ * moment, so it wins over the view handing focus back to what opened it. */
+function toBestPick(): void {
+  setTimeout(() => {
+    const best = document.querySelector<HTMLElement>(".otc-lead");
+    if (best === null) return;
+    best.tabIndex = -1;
+    best.focus({ preventScroll: true });
+  }, 0);
+}
+
 function Team(props: { readonly children: ComponentChildren }): JSX.Element {
   const leave = useLeavePlayer();
   return (
     <TeamPlayersContext.Provider
       value={{
-        myTurn: leave,
+        myTurn: () => leave(toBestPick),
+        face: (player, size, of) => (
+          <Tap
+            size={size}
+            alone
+            player={{ ...player, facts: { tiles: of === undefined ? [] : rowTiles(of) } }}
+          />
+        ),
         block: (block, name) => (
           <Tap
             size="l"
@@ -91,6 +123,12 @@ function Team(props: { readonly children: ComponentChildren }): JSX.Element {
   );
 }
 
+/** A likely pick's name in its chip: who he is is all the panel holds of him. */
+function likelyName(one: LikelyView): JSX.Element {
+  const { playerId, name, position, nflTeam } = one;
+  return <TapName player={{ playerId, name, position, team: nflTeam, facts: { tiles: [] } }} />;
+}
+
 export function DraftPlayers(props: {
   readonly place: "left" | "rail";
   readonly children: ComponentChildren;
@@ -100,7 +138,9 @@ export function DraftPlayers(props: {
   return (
     <OverContext.Provider value={over}>
       <PlayerOpener platform="sleeper" place={props.place}>
-        <Team>{props.children}</Team>
+        <LikelyNameContext.Provider value={likelyName}>
+          <Team>{props.children}</Team>
+        </LikelyNameContext.Provider>
       </PlayerOpener>
     </OverContext.Provider>
   );

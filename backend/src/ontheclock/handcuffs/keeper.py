@@ -88,6 +88,8 @@ class Team:
     logo: str
     starter: str
     backup: str
+    starter_id: str | None = None
+    backup_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -119,6 +121,8 @@ def listing_of(chart: Chart) -> Listing:
                 logo=LOGO_CODE.get(code, code.lower()),
                 starter=(back.starter if back else None) or NOT_CLEAR,
                 backup=(back.backup if back else None) or NOT_CLEAR,
+                starter_id=back.starter_id if back else None,
+                backup_id=back.backup_id if back else None,
             )
         )
     return Listing(taken, tuple(rows))
