@@ -221,6 +221,7 @@ from ontheclock.features import EXPERT_MIX, STAND_IN, YAHOO_LEAGUES, Features
 from ontheclock.followed import FOLLOWED_FILE, FollowStore
 from ontheclock.gone_accounts import forget_gone
 from ontheclock.imports import IMPORTS_FILE, ImportStore
+from ontheclock.injury_changes import INJURY_FILE, InjuryChanges
 from ontheclock.inseason import live_day
 from ontheclock.inseason import service as captures
 from ontheclock.inseason.copied import CopyMarker
@@ -965,9 +966,13 @@ def _open_pickups(app: FastAPI, beside: Path | None, key: DataKey | None) -> Pic
 
 
 def _open_moves(app: FastAPI, beside: Path | None) -> None:
-    """Who changed clubs and who moved on a depth chart: public, one small file each."""
+    """Who changed clubs, moved on a depth chart or got a new injury word: public, one small
+    file each."""
     app.state.club_changes = ClubChanges(None if beside is None else beside.with_name(CLUBS_FILE))
     app.state.depth_changes = DepthChanges(None if beside is None else beside.with_name(DEPTH_FILE))
+    app.state.injury_changes = InjuryChanges(
+        None if beside is None else beside.with_name(INJURY_FILE)
+    )
 
 
 def _open_notes(app: FastAPI, beside: Path | None, key: DataKey | None) -> NoteStore:
@@ -1043,8 +1048,7 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
         app.state.adp_history = None
         app.state.early_picks = None
         app.state.value_history = None
-        app.state.club_changes = None
-        app.state.depth_changes = None
+        app.state.club_changes = app.state.depth_changes = app.state.injury_changes = None
         notes.close()
         offers.close()
 
@@ -3283,17 +3287,21 @@ async def _keep_club_changes(app: FastAPI, players: SleeperPlayerList, today: da
 
 
 async def _keep_depth_changes(app: FastAPI, players: SleeperPlayerList, today: date) -> None:
-    """The day's depth chart moves, beside the ADP copy (:mod:`ontheclock.depth_changes`)."""
-    held: DepthChanges | None = getattr(app.state, "depth_changes", None)
-    if held is None or held.looked(today):
+    """The day's depth chart moves and injury words, beside the ADP copy
+    (:mod:`ontheclock.depth_changes`, :mod:`ontheclock.injury_changes`)."""
+    moves: DepthChanges | None = getattr(app.state, "depth_changes", None)
+    injuries: InjuryChanges | None = getattr(app.state, "injury_changes", None)
+    if moves is None or injuries is None or (moves.looked(today) and injuries.looked(today)):
         return
     index = await players.todays()
     if index is None:
         return
+    conditions = players.conditions()
     chart = await asyncio.to_thread(
-        depth_changes.chart_of, index.players, players.depth(), players.conditions()
+        depth_changes.chart_of, index.players, players.depth(), conditions
     )
-    await asyncio.to_thread(held.look, chart, today)
+    await asyncio.to_thread(moves.look, chart, today)
+    await asyncio.to_thread(injuries.look, index.players, conditions, today)
 
 
 async def _close_advice(app: FastAPI, advice: AdviceService, reports: ReportService) -> None:

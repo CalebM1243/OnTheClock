@@ -15,6 +15,7 @@ from ontheclock.adapters.espn.players import SleeperPlayer
 from ontheclock.board.snapshots import AdpSnapshotLoop, running
 from ontheclock.depth_changes import DEPTH_FILE, DepthChanges, Spot, chart_of
 from ontheclock.domain.enums import Position
+from ontheclock.injury_changes import InjuryChanges
 from ontheclock.main import _keep_depth_changes
 from ontheclock.sessions.advice import AdviceService
 from ontheclock.sessions.depth_chart import Condition
@@ -197,7 +198,7 @@ async def test_the_server_looks_once_a_day_and_only_at_a_fresh_list() -> None:
     players = SleeperPlayerList(fetch, PlayerListLimits(min_players=0))
     held = DepthChanges()
     app = FastAPI()
-    app.state.depth_changes = held
+    app.state.depth_changes, app.state.injury_changes = held, InjuryChanges()
 
     await _keep_depth_changes(app, SleeperPlayerList(None), day(0))
     assert not held.looked(day(0))

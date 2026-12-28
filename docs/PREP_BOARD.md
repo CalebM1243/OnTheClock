@@ -126,6 +126,7 @@ No reminders, alerts or emails.
 * **Depth chart moves, kept daily.** The same job also looks once a day at the first four
   at QB, RB, WR and TE on each club's chart (`depth_changes.py`, `depth_changes.json`
   beside it; #2707). A move is written once two days' copies agree, dated to the first.
+  Changes of a player's injury word are kept the same way (`injury_changes.py`; #2708).
 * **My notes.** A tag (Target, Avoid, My bargain, Watch) and a line of text per player,
   per account (`notes.sqlite3`, sealed with the data key when set, at most 400 players,
   500 characters). Deleted with the account (`board-notes` holder). The live panel
