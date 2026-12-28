@@ -1,8 +1,9 @@
 {
-  ". +boot-app": 60,
-  ".": 30,
-  "board": 80,
-  "dynasty+later": 130,
-  "league+later": 7100,
-  "league": 1350
+  ". +boot-app": 300,
+  ". +open": 90,
+  ".": 70,
+  "board+later": 280,
+  "board": 60,
+  "league+later": 7490,
+  "roles+later": 270
 }
