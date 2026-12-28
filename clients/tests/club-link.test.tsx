@@ -15,6 +15,7 @@ const DRAWS = /logoUrl\(|<ClubLogo|clubName\(|\{(?:game|club)\.(?:away|home|team
 /** Files that draw a club and need no link, and why. */
 const NO_LINK: Readonly<Record<string, string>> = {
   "schedule/Grid.tsx": "every club stands inside a link to its own weeks on this page",
+  "picks/PicksApp.tsx": "each club in a game is the button that picks it",
   "teams/ClubLogo.tsx": "the picture itself; whoever places it links it",
   "teams/TeamList.tsx": "every logo stands inside the club's own link",
   "teams/TeamPage.tsx": "the club's own page",

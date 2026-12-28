@@ -204,6 +204,11 @@ export function NflWeek(props: {
       <h2 id="otl-nfl-title" data-page-heading>
         Week {games.week}
       </h2>
+      <p class="otl-note">
+        <a class="ot-btn" href="/app/picks/">
+          Pick the winners
+        </a>
+      </p>
       {!games.scores && <p class="otl-note">Scores aren't available right now.</p>}
       {grouped(games.games).map((group) => (
         <div key={group.head}>

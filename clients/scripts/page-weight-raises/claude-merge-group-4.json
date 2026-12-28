@@ -1,4 +1,11 @@
 {
   "league+later": 3200,
-  "rankings+later": 40
+  "rankings+later": 40,
+  "career+later": 1500,
+  "career": 150,
+  "corrections+later": 1500,
+  "corrections": 160,
+  "leaders+later": 660,
+  "leaders": 220,
+  "scouting": 160
 }
