@@ -218,8 +218,8 @@ function Line(props: {
       <th scope="row">
         <ClubLink code={row.team}>
           <ClubLogo code={row.team} />
-          <span class="ost-name">{row.name}</span>
         </ClubLink>
+        <span class="ost-name">{row.name}</span>
         {holder !== null && <span class="ost-holder">{holder}</span>}
       </th>
       {row.cells.map((cell) => (
