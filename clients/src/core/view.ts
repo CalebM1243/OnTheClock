@@ -41,7 +41,14 @@ import {
   slotsByManager,
 } from "./format";
 import type { GoneHit } from "./finder";
-import { limitNotes, openNow, openStarterFor, teamSheet, teamSize, type TeamSheet } from "./my-team";
+import {
+  limitNotes,
+  openNow,
+  openStarterFor,
+  teamSheet,
+  teamSize,
+  type TeamSheet,
+} from "./my-team";
 import { type NightPause, pausedMs, pausedUntil } from "./night-pause";
 import { injuryLookup, type InjuryLookup, type InjuryView } from "./injury";
 import type { LiveMessage, NewsFlag } from "./messages";

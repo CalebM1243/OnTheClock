@@ -1531,13 +1531,7 @@ function GoneList({ hits }: { readonly hits: readonly GoneHit[] }) {
       <ul class="otc-gonelist" aria-label="Already drafted">
         {hits.slice(0, shown).map((hit) => (
           <li key={`${hit.playerId}-${hit.by}`}>
-            <Player
-              of={hit}
-              name={hit.name}
-              position={hit.position}
-              playerId={hit.playerId}
-              gone
-            />
+            <Player of={hit} name={hit.name} position={hit.position} playerId={hit.playerId} gone />
             <span class="otc-gone-by">Gone: {hit.by}</span>
           </li>
         ))}
