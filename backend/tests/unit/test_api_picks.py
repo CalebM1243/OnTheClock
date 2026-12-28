@@ -244,6 +244,7 @@ def test_the_file_is_sealed_and_bounded(tmp_path: Path, monkeypatch: pytest.Monk
     other = PickStore(path)
     assert other.season("a", 2027)[1] == NO_PICKS
     assert other.delete_account("a") == 1
+    other.close()
 
 
 def test_the_schedule_file_keeps_playoffs_and_results() -> None:
