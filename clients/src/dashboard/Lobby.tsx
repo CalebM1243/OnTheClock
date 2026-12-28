@@ -125,7 +125,7 @@ function MainButton(props: {
   readonly live: JSX.Element | null;
   readonly onFollow: (draftId: string, leagueId: string) => void;
 }): JSX.Element {
-  const { leagueId, draftId, platform } = props.league;
+  const { leagueId, draftId, platform, offline } = props.league;
   if (props.live !== null) return props.live;
   if (draftId !== null) {
     return (
@@ -138,7 +138,7 @@ function MainButton(props: {
       </button>
     );
   }
-  if (near(props.kind)) return <p class="otd-espn-now">{ESPN_OPENS}</p>;
+  if (near(props.kind) && !offline) return <p class="otd-espn-now">{ESPN_OPENS}</p>;
   // A league no practice draft can copy gets the Board instead, not a dead end (#1566).
   const practice = canPractice({ teams: props.league.teams, ...props.league.shape });
   return (
@@ -150,7 +150,9 @@ function MainButton(props: {
         {practice ? "Practice this draft" : "Look over the players"}
       </a>
       <p class="otd-espn-how">
-        Your ESPN draft appears here when you open the draft room on your computer.
+        {offline
+          ? "Your league drafts offline, so there is no draft room to follow."
+          : "Your ESPN draft appears here when you open the draft room on your computer with the extension on."}
       </p>
     </>
   );
@@ -194,7 +196,7 @@ export function LeadCard(props: {
       </div>
       {league.keeps === true ? null : <OrderBoard details={details} />}
       <div class="otd-lead-go">
-        {spotLine(details)}
+        {league.offline === true ? null : spotLine(details)}
         <MainButton league={league} kind={shown.kind} live={live} onFollow={props.onFollow} />
         {props.after}
       </div>
@@ -215,10 +217,18 @@ export function OtherDrafts(props: {
       <ul class="otd-rows">
         {props.drafts.map((draft) => (
           <li key={draft.leagueId}>
-            <button type="button" onClick={() => props.onFollow(draft.draftId, draft.leagueId)}>
-              {draft.name}
-              <small>{draftWhen(draft, now)}</small>
-            </button>
+            {draft.platform === "espn" ? (
+              // No number to follow: ESPN's draft shows up once its room is open.
+              <a href={practiceHref("espn", draft.leagueId)}>
+                {draft.name}
+                <small>{draftWhen(draft, now)}</small>
+              </a>
+            ) : (
+              <button type="button" onClick={() => props.onFollow(draft.draftId, draft.leagueId)}>
+                {draft.name}
+                <small>{draftWhen(draft, now)}</small>
+              </button>
+            )}
             <Icon name="chevron-right" />
           </li>
         ))}
