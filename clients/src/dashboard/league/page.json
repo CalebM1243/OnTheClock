@@ -7,6 +7,7 @@
   },
   "footer": null,
   "search": null,
+  "everything": null,
   "checks": {
     "phone": false
   },

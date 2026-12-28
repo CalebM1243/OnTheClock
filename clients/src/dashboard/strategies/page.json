@@ -12,6 +12,10 @@
     "words": "zero rb hero",
     "where": "How it did"
   },
+  "everything": {
+    "group": "Getting ready to draft",
+    "line": "Which way of drafting has done well?"
+  },
   "listed": {
     "order": 80,
     "when": "stats_public",

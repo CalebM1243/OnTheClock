@@ -42,6 +42,11 @@ const NOT_YET: Readonly<Record<string, string>> = {
   season: "found by search; PR 2291's list of every page will link it",
   touchdowns: "found by search; PR 2291's list of every page will link it",
   guillotine: "found by search and the guide",
+  offenses: "linked from the list of every page (/app/everything/) and search",
+  survivor: "linked from the list of every page (/app/everything/) and search",
+  "trade-chart": "linked from the list of every page (/app/everything/) and search",
+  milestones: "linked from the list of every page (/app/everything/) and search",
+  "near-the-goal": "linked from the list of every page (/app/everything/) and search",
 };
 
 const source = resolve("src");

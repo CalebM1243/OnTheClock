@@ -12,5 +12,9 @@
     "words": "tiers rankings players prep",
     "where": "Prep"
   },
+  "everything": {
+    "group": "Getting ready to draft",
+    "line": "How would I rank the players?"
+  },
   "description": "Rank players into your own fantasy football tiers for your league's scoring, ready for draft night."
 }

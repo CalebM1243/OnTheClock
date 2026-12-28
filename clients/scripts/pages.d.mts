@@ -15,10 +15,17 @@ export interface PageFacts {
         readonly label?: string;
         readonly where?: string;
     } | null;
+    readonly everything: {
+        readonly group: string;
+        readonly line: string;
+        readonly icon?: string;
+        readonly added?: string;
+    } | null;
     readonly description?: string;
 }
 export const PAGES_ROOT: string;
 export const SECTIONS: readonly string[];
+export const GROUPS: readonly string[];
 export function readPages(root?: string): PageFacts[];
 export function pageInputs(root?: string): Record<string, string>;
 export function checkedPages(check: "phone" | "a11y", root?: string): string[];

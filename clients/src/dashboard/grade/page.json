@@ -8,6 +8,7 @@
     "phone": false,
     "a11y": false
   },
+  "everything": null,
   "sharePicture": "share-grade.png",
   "description": "Paste a finished Sleeper draft's link and see every team's grade."
 }

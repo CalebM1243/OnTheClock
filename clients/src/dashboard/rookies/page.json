@@ -16,5 +16,9 @@
   "checks": {
     "phone": false
   },
+  "everything": {
+    "group": "Players",
+    "line": "Who are this year's rookies?"
+  },
   "description": "This year's NFL rookies for fantasy football: depth chart place, our rank and average draft pick."
 }

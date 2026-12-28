@@ -12,6 +12,10 @@
     "icon": "list-ordered",
     "words": "draft live room picks"
   },
+  "everything": {
+    "group": "Getting ready to draft",
+    "line": "Who should I take right now?"
+  },
   "listed": {
     "order": 10
   }
