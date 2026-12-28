@@ -100,9 +100,9 @@ export function pushBrowser(win: AlertsWindow): PushBrowser {
           await workers.register("../sw.js", { scope: "../" });
           const registration = await workers.ready;
           const old = await registration.pushManager.getSubscription();
-          if (old !== null && !sameKey(old.options.applicationServerKey, publicKey)) {
-            await old.unsubscribe();
-          }
+          // Always a new address: the browser can go on holding one its push service has
+          // dropped, and subscribing again would hand that dead one back.
+          await old?.unsubscribe();
           return device(
             await registration.pushManager.subscribe({
               userVisibleOnly: true,

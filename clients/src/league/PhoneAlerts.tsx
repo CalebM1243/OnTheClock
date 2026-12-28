@@ -303,7 +303,13 @@ function phoneSteps(
       watching.current = watch;
       const problem = await send("test", { endpoint: device.endpoint });
       setNote(problem ?? TEST_SENT);
-      if (problem !== null) return void watch.stop();
+      if (problem !== null) {
+        watch.stop();
+        // The server may have dropped this phone: then offer to turn it on again.
+        const found = await find(props);
+        if (found.kind === "off") setState(found);
+        return;
+      }
       // Not waited for by `act`: the buttons stay usable meanwhile.
       void watch.arrived().then((got) => setNote(got ? ARRIVED : NOT_ARRIVED));
     });
