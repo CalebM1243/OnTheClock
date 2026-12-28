@@ -112,9 +112,9 @@ const ROAD_CSS = `
 .ots-road h2 { margin: 0 0 var(--ot-space-2); font-size: var(--ot-text-lg); }
 .ots-road h3 { margin: var(--ot-space-4) 0 var(--ot-space-1); font-size: var(--ot-text-base); }
 .ots-road ol, .ots-road ul { list-style: none; margin: 0; padding: 0; }
-.ots-road-stop { display: flex; align-items: center; gap: var(--ot-space-3); width: 100%; min-height: 44px; padding: 0; border: 0; background: none; color: var(--ot-text); font: inherit; text-align: left; cursor: pointer; }
-.ots-road-stop[data-past="true"] { color: var(--ot-muted); }
-.ots-road-stop[aria-current="step"] { font-weight: 700; }
+.ots-road button.ots-road-stop { justify-content: flex-start; border-radius: 0; box-shadow: none; display: flex; align-items: center; gap: var(--ot-space-3); width: 100%; min-height: 44px; padding: 0; border: 0; background: none; color: var(--ot-text); font: inherit; font-weight: 400; text-align: left; cursor: pointer; }
+.ots-road button.ots-road-stop[data-past="true"] { color: var(--ot-text-2); }
+.ots-road button.ots-road-stop[aria-current="step"] { font-weight: 700; }
 .ots-road-dot { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--ot-line-strong); }
 .ots-road-dot svg { width: 14px; height: 14px; }
 .ots-road-stop[aria-current="step"] .ots-road-dot { border-color: var(--ot-accent-mark); background: var(--ot-accent-mark); }
@@ -126,7 +126,7 @@ const ROAD_CSS = `
 @media (min-width: 900px) {
   .ots-road ol { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
   .ots-road ol > li { display: contents; }
-  .ots-road-stop { grid-row: 1; flex-direction: column; text-align: center; gap: var(--ot-space-1); }
+  .ots-road button.ots-road-stop { grid-row: 1; flex-direction: column; justify-content: flex-start; text-align: center; gap: var(--ot-space-1); }
   .ots-road-panel { grid-row: 2; grid-column: 1 / -1; padding: var(--ot-space-3) 0 0; }
 }
 `;
