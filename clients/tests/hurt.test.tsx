@@ -101,6 +101,8 @@ describe("the page", () => {
     render(<HurtView found={FOUND} now={NOW} onLineup={() => (opened += 1)} />);
     expect(titles()).toEqual(["On your team", "This week's opponent: Rex", "Free"]);
     expect(screen.getByText("BUF · QB · Knee")).toBeTruthy();
+    const report = screen.getByRole("link", { name: /^Practice report/ });
+    expect(report.getAttribute("href")).toBe("/app/injuries/");
     fireEvent.click(screen.getByRole("button", { name: "Go to Lineup" }));
     expect(opened).toBe(1);
   });
