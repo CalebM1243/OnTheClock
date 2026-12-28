@@ -28,8 +28,8 @@ from ontheclock.transactions.grade import (
     MoveKind,
     SeasonData,
     Side,
-    live_week,
     lineup_points,
+    live_week,
 )
 
 MAX_TRADES_PER_WEEK = 5
