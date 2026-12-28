@@ -230,6 +230,8 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "GET /espn/leagues/{league_id}/share",
         "GET /sleeper/leagues/{league_id}/players/{player_id}",
         "GET /espn/leagues/{league_id}/players/{player_id}",
+        "GET /sleeper/leagues/{league_id}/players/{player_id}/weeks/{week}/points",
+        "GET /espn/leagues/{league_id}/players/{player_id}/weeks/{week}/points",
         "GET /practice/espn-leagues",
         "GET /yahoo/leagues",
         "GET /yahoo/leagues/{league_id}/format",
