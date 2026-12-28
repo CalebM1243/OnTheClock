@@ -13,7 +13,7 @@ export const WEEKS_AHEAD_CSS = `
 .otl-wk-points { font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
 .otl-wk-bar { grid-column: 1 / -1; height: 8px; border-radius: var(--ot-radius-pill); background: var(--ot-inset); overflow: hidden; }
 .otl-wk-bar i { display: block; height: 100%; border-radius: var(--ot-radius-pill); background: var(--ot-other); }
-.otl-wk-seats { list-style: none; margin: 0 0 var(--ot-space-3); padding: 0; }
+.otl-wk-seats { list-style: none; max-width: 36em; margin: 0 0 var(--ot-space-3); padding: 0; }
 /* Larger text on a narrow phone: the name takes a line of its own before it is squeezed. */
 .otl-wk-seats li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-2); min-height: 44px; }
 .otl-wk-slot { min-width: 3.2em; color: var(--ot-muted); font-size: var(--ot-text-xs); font-weight: 600; }

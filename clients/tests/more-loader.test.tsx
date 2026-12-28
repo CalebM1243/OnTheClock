@@ -1,4 +1,4 @@
-/** The pages under More come as one extra script (issue #1072): what shows while it is on
+/** Each page under More comes as a script of its own: what shows while it is on
  * its way, and when it doesn't arrive. */
 import { cleanup, fireEvent, render, screen } from "@testing-library/preact";
 import { render as draw } from "preact";
@@ -20,9 +20,14 @@ const PROPS: TabProps = {
 async function loader(arrives: () => boolean) {
   vi.resetModules();
   vi.doMock("../src/league/more-pages", () => {
-    if (!arrives()) throw new Error("Failed to fetch dynamically imported module");
-    return { PAGES: { luck: { id: "luck", css: ".x{}", panel: () => <p>The luck page</p> } } };
+    const luck = { id: "luck", panel: () => <p>The luck page</p> };
+    const bring = () =>
+      arrives()
+        ? Promise.resolve(luck)
+        : Promise.reject(new Error("Failed to fetch dynamically imported module"));
+    return { PAGE_CODE: { luck: bring } };
   });
+  vi.doMock("../src/league/more-styles", () => ({ MORE_CSS: ".x{}" }));
   return import("../src/league/more-loader");
 }
 
@@ -41,6 +46,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   vi.doUnmock("../src/league/more-pages");
+  vi.doUnmock("../src/league/more-styles");
 });
 
 describe("MorePage", () => {
@@ -53,8 +59,8 @@ describe("MorePage", () => {
   });
 
   it("shows the page when its script came between the first draw and the page's own ask", async () => {
-    const { MorePage, loadMorePages } = await loader(() => true);
-    const early = loadMorePages(); // as the list under More does
+    const { MorePage, loadMorePage } = await loader(() => true);
+    const early = loadMorePage("luck"); // as a finger on the row under More does
     const box = document.body.appendChild(document.createElement("div"));
     // Drawn as the app draws it: the page's own ask runs a moment later, after the script.
     draw(<MorePage {...PROPS} page="luck" />, box);

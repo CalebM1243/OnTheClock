@@ -74,6 +74,7 @@ CREATE TABLE IF NOT EXISTS drafts (
     data BLOB NOT NULL,
     PRIMARY KEY (account, draft)
 );
+CREATE TABLE IF NOT EXISTS statuses (account INTEGER PRIMARY KEY, data BLOB NOT NULL);
 CREATE TABLE IF NOT EXISTS messages (
     account INTEGER NOT NULL,
     at REAL NOT NULL,
@@ -128,6 +129,8 @@ class League:
     """Alerted before kickoff, and on Saturday evening."""
     muted: bool = False
     """Left out on the alerts settings: kept, so it can be put back, but nothing is sent."""
+    status: bool = False
+    """Also alert when a player on the team is ruled out or back (issue #2106)."""
 
     @property
     def wants_kickoff(self) -> bool:
@@ -137,6 +140,11 @@ class League:
     def wants_waivers(self) -> bool:
         """The waiver alerts, and the message before the trade deadline."""
         return self.waivers and not self.muted
+
+    @property
+    def wants_status(self) -> bool:
+        """Not Yahoo's: what was last seen is kept, and nothing Yahoo said is."""
+        return self.status and not self.muted and self.platform != "yahoo"
 
     @property
     def wants_recap(self) -> bool:
@@ -173,6 +181,7 @@ class Setting:
     kickoff: bool = True
     """With :attr:`waivers` and :attr:`recap`: what a league added later starts with."""
     recap: bool = False
+    status: bool = False
     yahoo_told: tuple[tuple[str, str, float], ...] = ()
     """The reminders sent before a Yahoo draft: ``(hashed league tag, "day" or "hour",
     when it was sent)``. Nothing Yahoo said is in it."""
@@ -244,7 +253,7 @@ class Message:
     """When it was composed; set by the store."""
 
 
-Kind = Literal["kickoff", "waivers", "recap"]
+Kind = Literal["kickoff", "waivers", "recap", "status"]
 """One kind of league alert (draft reminders are their own switch)."""
 
 
@@ -253,7 +262,13 @@ def _with_kind[T: (League, Setting)](kept: T, kind: Kind, on: bool) -> T:
         return replace(kept, kickoff=on)
     if kind == "waivers":
         return replace(kept, waivers=on)
+    if kind == "status":
+        return replace(kept, status=on)
     return replace(kept, recap=on)
+
+
+def _status_context(account: int) -> str:
+    return f"phone-alerts\nstatuses\n{account}"
 
 
 def _number(league_id: str) -> int:
@@ -340,7 +355,15 @@ class PushStore:
             except SealError:
                 pass
             phones = int(db.execute("SELECT COUNT(*) FROM devices").fetchone()[0])
-            for table in ("devices", "leagues", "sent", "account_alerts", "drafts", "messages"):
+            for table in (
+                "devices",
+                "leagues",
+                "sent",
+                "account_alerts",
+                "drafts",
+                "messages",
+                "statuses",
+            ):
                 db.execute(f"DELETE FROM {table}")  # noqa: S608
             self._new_key(db)
         self._erase()
@@ -528,6 +551,7 @@ class PushStore:
                 "recapWeek": league.recap_week,
                 "kickoff": league.kickoff,
                 "muted": league.muted,
+                "status": league.status,
             },
         )
 
@@ -553,6 +577,7 @@ class PushStore:
                     deadline=kept.deadline,
                     recap=kept.recap,
                     recap_week=kept.recap_week,
+                    status=kept.status,
                 )
             sealed = self._sealed_league(db, account, tag, league)
             db.execute(
@@ -627,6 +652,31 @@ class PushStore:
                         "UPDATE leagues SET data = ? WHERE account = ? AND league = ?",
                         (sealed, account, tag),
                     )
+            if kind == "status" and not on:  # turned on again, it starts afresh
+                db.execute("DELETE FROM statuses WHERE account = ?", (account,))
+
+    def status_memory(self, account: int) -> object:
+        """What the status check knew of the account's players, or ``None``."""
+        with self._lock:
+            row = self._db.execute(
+                "SELECT data FROM statuses WHERE account = ?", (account,)
+            ).fetchone()
+        if row is None:
+            return None
+        try:
+            return json.loads(self._key.open_bytes(row[0], _status_context(account)))
+        except (SealError, ValueError):
+            log.warning("phone alerts: the kept statuses can't be opened")
+            return None
+
+    def keep_status_memory(self, account: int, memory: object) -> None:
+        """Save ``memory`` (``None``: forget it)."""
+        with self._writing() as db:
+            if memory is None:
+                db.execute("DELETE FROM statuses WHERE account = ?", (account,))
+                return
+            sealed = self._key.seal_bytes(json.dumps(memory).encode(), _status_context(account))
+            db.execute("INSERT OR REPLACE INTO statuses VALUES (?, ?)", (account, sealed))
 
     def mute(self, account: int, platform: str, league_id: str, muted: bool) -> None:
         """Leave a kept league out, or put it back. Nothing for a league that isn't kept."""
@@ -663,6 +713,7 @@ class PushStore:
                 recap_week=int(told.get("recapWeek", 0)),
                 kickoff=bool(told.get("kickoff", True)),
                 muted=bool(told.get("muted", False)),
+                status=bool(told.get("status", False)),
             )
         except (SealError, ValueError, KeyError, TypeError):
             log.warning("phone alerts: a saved league can't be opened")
@@ -875,6 +926,7 @@ class PushStore:
                 drafts_looked=float(told.get("draftsLooked", 0.0)),
                 kickoff=bool(told.get("kickoff", True)),
                 recap=bool(told.get("recap", False)),
+                status=bool(told.get("status", False)),
                 yahoo_told=tuple(
                     (str(a), str(b), float(c)) for a, b, c in told.get("yahooTold", [])
                 ),
@@ -902,6 +954,7 @@ class PushStore:
                 "draftsLooked": setting.drafts_looked,
                 "kickoff": setting.kickoff,
                 "recap": setting.recap,
+                "status": setting.status,
                 "yahooTold": [list(x) for x in setting.yahoo_told],
             },
         )
@@ -1044,6 +1097,7 @@ class PushStore:
                     recap=prev.recap if prev else setting.recap,
                     kickoff=prev.kickoff if prev else setting.kickoff,
                     muted=prev.muted if prev else False,
+                    status=prev.status if prev else setting.status,
                     recap_week=prev.recap_week if prev else 0,
                 )
                 db.execute(
@@ -1171,6 +1225,7 @@ class PushStore:
             gone += db.execute("DELETE FROM account_alerts WHERE account = ?", (account,)).rowcount
             db.execute("DELETE FROM sent WHERE account = ?", (account,))
             db.execute("DELETE FROM drafts WHERE account = ?", (account,))
+            db.execute("DELETE FROM statuses WHERE account = ?", (account,))
             gone += db.execute("DELETE FROM messages WHERE account = ?", (account,)).rowcount
         self._erase()
         return gone

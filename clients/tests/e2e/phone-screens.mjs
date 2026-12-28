@@ -12,6 +12,7 @@ const PAGES = [
     "/board/",
     "/practice/",
     "/keepers/",
+    "/start/",
     "/scouting/",
     "/cheatsheet/",
     "/stats/",
@@ -27,6 +28,7 @@ const PAGES = [
 const TABS = ["This week", "Lineup", "Waivers", "Trades", "More"];
 const MORE = [
     "NFL games",
+    "What defenses give up",
     "Standings",
     "Weeks ahead",
     "Playoff odds",
@@ -304,6 +306,14 @@ export const screensOf = (site, demo, only) =>
             name: "Both lineups",
             url: `${address(site)}/league/`,
             act: press(["Lineup", "See both lineups"]),
+        },
+        {
+            name: "Both lineups of another game",
+            url: `${address(site)}/league/`,
+            before: answered({
+                "/lineup": [200, { ...made.lineupAdvice(), ...made.otherGames() }],
+            }),
+            act: press(["Lineup", "See both lineups", "Next game"]),
         },
         { name: "Compare two", url: `${address(site)}/league/`, act: compareTwo },
         ...MORE.map((name) => ({
