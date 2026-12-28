@@ -11,6 +11,7 @@ import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from functools import partial
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
@@ -109,6 +110,14 @@ async def _read(
         return raw
 
 
+def _current(rounds: list[PlayoffRoundOut]) -> int:
+    """The first round not finished, else the last."""
+    unfinished = (
+        n for n, r in enumerate(rounds) if not r.games or any(g.state != "over" for g in r.games)
+    )
+    return next(unfinished, len(rounds) - 1)
+
+
 def _live(games: list[NflGame], now: datetime) -> bool:
     return any(
         g.state == "on" or (g.state == "before" and g.kickoff is not None and g.kickoff <= now)
@@ -119,14 +128,11 @@ def _live(games: list[NflGame], now: datetime) -> bool:
 async def _round(app: FastAPI, season: int, week: int, now: datetime) -> list[NflGame]:
     client = app.state.sleeper_client
     key = f"post-scores-{season}-{week}"
-
-    def ask() -> Awaitable[Any]:
-        return client.get_raw_playoff_scores(season, week)
-
     # A round with a game on is asked again soon; the last read says which that is.
     last = _kept(app).reads.get(key)
     age = _LIVE if last is not None and _live(parse_games(last[1], time_of), now) else _QUIET
-    return parse_games(await _read(app, key, now, age, ask), time_of)
+    raw = await _read(app, key, now, age, partial(client.get_raw_playoff_scores, season, week))
+    return parse_games(raw, time_of)
 
 
 async def _players(
@@ -139,7 +145,7 @@ async def _players(
             f"post-stats-{season}-{week}",
             now,
             _LIVE if live else _QUIET,
-            lambda: client.get_raw_playoff_stats(season, week),
+            partial(client.get_raw_playoff_stats, season, week),
         )
     except (AdapterError, TimeoutError):
         return []  # the players are an extra: the bracket stands without them
@@ -191,25 +197,20 @@ async def _rounds(
 ) -> NflPlayoffsOut:
     app = request.app
     seeds = await _seeds(request, season)
-    rounds = []
-    champion = None
-    current = 0
-    for week, (name, count) in enumerate(zip(nfl_playoffs.ROUND_NAMES, nfl_playoffs.GAMES), 1):
+    rounds: list[PlayoffRoundOut] = []
+    named = zip(nfl_playoffs.ROUND_NAMES, nfl_playoffs.GAMES, strict=True)
+    for week, (name, count) in enumerate(named, 1):
         games = first if week == 1 else await _round(app, season, week, now)
         games = nfl_playoffs.ordered(games, seeds)
         players = []
         if any(g.state in ("on", "over") for g in games):
             players = await _players(app, season, week, scoring, _live(games, now), now)
-        if games and any(g.state != "over" for g in games) or not games and rounds == []:
-            current = week - 1
-        elif games and week < len(nfl_playoffs.GAMES):
-            current = week  # all over: the next one is up
         shown = [_game(g, players) for g in games]
-        if week == len(nfl_playoffs.GAMES) and shown:
-            champion = shown[0].winner
         rounds.append(
             PlayoffRoundOut(name=name, games=shown, to_be_decided=max(0, count - len(shown)))
         )
+    final = rounds[-1].games
+    champion = final[0].winner if final else None
     byes = [t for order in (seeds or {}).values() for t in order[: len(order) - 6]]
     return NflPlayoffsOut(
         season=season,
@@ -217,7 +218,7 @@ async def _rounds(
         champion=champion,
         week_off=byes,
         rounds=rounds,
-        current=current,
+        current=_current(rounds),
     )
 
 

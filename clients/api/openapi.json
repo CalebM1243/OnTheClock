@@ -8758,6 +8758,63 @@
     "title": "NflGamesOut",
     "type": "object"
    },
+   "NflPlayoffsOut": {
+    "additionalProperties": false,
+    "properties": {
+     "champion": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Champion"
+     },
+     "current": {
+      "title": "Current",
+      "type": "integer"
+     },
+     "rounds": {
+      "items": {
+       "$ref": "#/components/schemas/PlayoffRoundOut"
+      },
+      "title": "Rounds",
+      "type": "array"
+     },
+     "season": {
+      "title": "Season",
+      "type": "integer"
+     },
+     "status": {
+      "enum": [
+       "waiting",
+       "open",
+       "over"
+      ],
+      "title": "Status",
+      "type": "string"
+     },
+     "weekOff": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Weekoff",
+      "type": "array"
+     }
+    },
+    "required": [
+     "season",
+     "status",
+     "champion",
+     "weekOff",
+     "rounds",
+     "current"
+    ],
+    "title": "NflPlayoffsOut",
+    "type": "object"
+   },
    "NoteIn": {
     "additionalProperties": false,
     "properties": {
@@ -10493,6 +10550,130 @@
     "title": "PlayerView",
     "type": "object"
    },
+   "PlayoffGameOut": {
+    "additionalProperties": false,
+    "properties": {
+     "away": {
+      "title": "Away",
+      "type": "string"
+     },
+     "awayScore": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Awayscore"
+     },
+     "channel": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Channel"
+     },
+     "conference": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Conference"
+     },
+     "home": {
+      "title": "Home",
+      "type": "string"
+     },
+     "homeScore": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Homescore"
+     },
+     "kickoff": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Kickoff"
+     },
+     "players": {
+      "items": {
+       "$ref": "#/components/schemas/PlayoffStarOut"
+      },
+      "title": "Players",
+      "type": "array"
+     },
+     "state": {
+      "enum": [
+       "before",
+       "on",
+       "over",
+       "postponed",
+       "canceled"
+      ],
+      "title": "State",
+      "type": "string"
+     },
+     "time": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Time"
+     },
+     "winner": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Winner"
+     }
+    },
+    "required": [
+     "away",
+     "home",
+     "conference",
+     "kickoff",
+     "state",
+     "channel",
+     "awayScore",
+     "homeScore",
+     "time",
+     "winner",
+     "players"
+    ],
+    "title": "PlayoffGameOut",
+    "type": "object"
+   },
    "PlayoffOdds": {
     "additionalProperties": false,
     "properties": {
@@ -10638,6 +10819,67 @@
      "players"
     ],
     "title": "PlayoffPoolOut",
+    "type": "object"
+   },
+   "PlayoffRoundOut": {
+    "additionalProperties": false,
+    "properties": {
+     "games": {
+      "items": {
+       "$ref": "#/components/schemas/PlayoffGameOut"
+      },
+      "title": "Games",
+      "type": "array"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "toBeDecided": {
+      "title": "Tobedecided",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "name",
+     "games",
+     "toBeDecided"
+    ],
+    "title": "PlayoffRoundOut",
+    "type": "object"
+   },
+   "PlayoffStarOut": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "points": {
+      "title": "Points",
+      "type": "number"
+     },
+     "position": {
+      "title": "Position",
+      "type": "string"
+     },
+     "team": {
+      "title": "Team",
+      "type": "string"
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "position",
+     "team",
+     "points"
+    ],
+    "title": "PlayoffStarOut",
     "type": "object"
    },
    "PoolClubOut": {
@@ -22268,6 +22510,54 @@
      }
     },
     "summary": "Nfl Games",
+    "tags": [
+     "nfl"
+    ]
+   }
+  },
+  "/api/v1/nfl/playoffs": {
+   "get": {
+    "operationId": "nfl_playoffs_route_api_v1_nfl_playoffs_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "scoring",
+      "required": false,
+      "schema": {
+       "default": "ppr",
+       "enum": [
+        "ppr",
+        "half",
+        "std"
+       ],
+       "title": "Scoring",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/NflPlayoffsOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Nfl Playoffs Route",
     "tags": [
      "nfl"
     ]
