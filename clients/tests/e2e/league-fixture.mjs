@@ -1043,6 +1043,38 @@ export function records(extremes = false) {
     };
 }
 
+/** The awards shelf: every team with a few, one with many weeks of one. */
+export function awardShelves(extremes = false) {
+    const names = rivalries(extremes).teamNames;
+    const kinds = [
+        "high_score",
+        "top_starter",
+        "luckiest_win",
+        "low_score",
+        "left_on_bench",
+        "toughest_loss",
+    ];
+    const teams = Array.from({ length: TEAMS }, (_, i) => {
+        const badges = kinds
+            .slice(0, 1 + (i % kinds.length))
+            .map((kind, k) => ({ kind, weeks: [k + 1, k + 5, k + 9] }));
+        return {
+            team: i + 1,
+            name: names[i + 1],
+            total: badges.length * 3,
+            badges,
+        };
+    });
+    return {
+        season: 2026,
+        finishedWeeks: Array.from({ length: 11 }, (_, i) => i + 1),
+        missingWeeks: [],
+        teams,
+        leaders: [{ kind: "toughest_loss", teams: [6], count: 3 }],
+        mine: 4,
+    };
+}
+
 /** Every team's players for the trade analyzer, and one trade's analysis. */
 export function tradeLeague() {
     const p = (team, k) => {

@@ -64,6 +64,7 @@ export const MORE_GROUPS: readonly MoreGroup[] = [
         about: "Every game and award, to share.",
         icon: "book-open",
       },
+      { ...more("awards"), about: "What each team has won, week by week.", icon: "trophy" },
       { ...more("moves"), about: "Every trade and pickup, graded.", icon: "arrow-left-right" },
       { ...more("whatif"), about: "Standings without the trades.", icon: "undo-2" },
       {

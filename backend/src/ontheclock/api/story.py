@@ -52,7 +52,7 @@ from ontheclock.story.last_week_read import last_result
 from ontheclock.story.writer import Ask, State, StoryWriter, Style
 from ontheclock.transactions.report import Card
 from ontheclock.transactions.service import TransactionService, TransactionsNotReadyError
-from ontheclock.transactions.store import CardStore
+from ontheclock.transactions.store import CardStore, KeptCard
 from ontheclock.waivers.season_end import LAST_NFL_WEEK
 from ontheclock.waivers.service import WaiverService
 
@@ -544,6 +544,21 @@ async def sleeper_last_week(
     return LastWeekAnswer(week=found.week).model_copy(update=_said(said))
 
 
+def espn_card(request: Request, league_id: str, store: CardStore) -> tuple[KeptCard, int | None]:
+    """The report card kept for an ESPN league, and the asking person's team."""
+    caller = _caller_key(request)
+    kept = store.get(caller, league_id)
+    # Before week 1 is played there is no history to read: the page says when it starts.
+    if not history_is_current(request, league_id, None if kept is None else kept.season):
+        kept = None
+    if kept is None:
+        raise HTTPException(
+            status_code=404,
+            detail="We haven't read this league yet: open it on ESPN with the extension on.",
+        )
+    return kept, own_team(request.app, caller, league_id)
+
+
 @router.get(
     "/espn/leagues/{league_id}/story",
     response_model=WeekStory,
@@ -557,18 +572,9 @@ async def espn_story(
     style: StyleQuery = None,
 ) -> WeekStory:
     caller = _caller_key(request)
-    kept = store.get(caller, league_id)
-    # Before week 1 is played there is no history to read: the page says when it starts.
-    if not history_is_current(request, league_id, None if kept is None else kept.season):
-        kept = None
-    if kept is None:
-        raise HTTPException(
-            status_code=404,
-            detail="We haven't read this league yet: open it on ESPN with the extension on.",
-        )
+    kept, mine = espn_card(request, league_id, store)
     seen = rivalries.get_rivalry_store_of(request.app).get(caller, league_id)
     history = list(seen.value.games) if seen is not None else []
-    mine = own_team(request.app, caller, league_id)
     story, facts = await asyncio.to_thread(_story, kept.card, week, history, kept.read_at, mine)
     story = await _with_last_week(request, story, kept.card, mine, kept.read_at)
     return _written(request, story, facts, "espn", league_id, style)

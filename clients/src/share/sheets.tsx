@@ -9,6 +9,7 @@ import type {
   RecordBookOut,
   RivalriesOut,
   WeekStory,
+  ShelfOut,
 } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
 import { teamLabel } from "../league/names";
@@ -20,6 +21,7 @@ import { lineupCard, lineupData } from "./lineup-card";
 import { recordCard } from "./record-card";
 import { rivalryCard, startOpponent } from "./rivalry-card";
 import { seasonCard, seasonData } from "./season-card";
+import { shelfCard } from "./shelf-card";
 import { ShareSheet } from "./ShareSheet";
 import { chopCard, chopData } from "./chop-card";
 import { titleCard, titleData, type TitleData } from "./title-card";
@@ -227,4 +229,23 @@ export function LineupSheet(props: {
 }): JSX.Element {
   const card = useMemo(() => lineupCard(lineupData(props.lineup)), [props.lineup]);
   return <ShareSheet card={card} onClose={props.onClose} />;
+}
+
+/** Your awards shelf. The ones nobody is glad of are off until ticked. */
+export function ShelfSheet(props: {
+  readonly shelf: ShelfOut;
+  readonly season: number;
+  readonly onClose: () => void;
+}): JSX.Element {
+  const { shelf, season } = props;
+  const [bad, setBad] = useState(false);
+  const card = useMemo(() => shelfCard(shelf, season, bad), [shelf, season, bad]);
+  return (
+    <ShareSheet card={card} onClose={props.onClose}>
+      <label>
+        Add the bad ones
+        <input type="checkbox" checked={bad} onChange={(e) => setBad(e.currentTarget.checked)} />
+      </label>
+    </ShareSheet>
+  );
 }

@@ -7,6 +7,7 @@ import type { MoreId } from "./more-meta";
 import { nflTab } from "./NflGames";
 import { managersTab, movesTab, recapTab } from "./MovesPanel";
 import { playersTab } from "./AllPlayers";
+import { awardsTab } from "./Awards";
 import { oddsTab } from "./Odds";
 import { powerTab } from "./PowerRankings";
 import { rulesTab } from "./LeagueRules";
@@ -34,6 +35,7 @@ export const PAGES: Readonly<Record<MoreId, LeagueTab>> = {
   rivalries: rivalriesTab,
   history: historyTab,
   records: recordsTab,
+  awards: awardsTab,
   story: storyTab,
   moves: movesTab,
   whatif: whatifTab,

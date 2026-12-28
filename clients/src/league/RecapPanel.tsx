@@ -3,6 +3,7 @@
 import type { JSX } from "preact";
 
 import type { TransactionCard } from "../core/api.gen";
+import { AwardsLine } from "./AwardsLine";
 import { useRecapDraft } from "./DraftVsReality";
 import { useFinish } from "./finish";
 import type { LeagueFetch, Platform } from "./load";
@@ -29,7 +30,12 @@ export function RecapPanel(props: {
     leagueId,
     username: username ?? "",
   });
-  return <Recap input={recapInput(card, draft, finish)} you={card.mine ?? finish?.mine?.team} />;
+  return (
+    <>
+      <Recap input={recapInput(card, draft, finish)} you={card.mine ?? finish?.mine?.team} />
+      <AwardsLine {...{ serverUrl, fetch, token, platform, leagueId, username }} />
+    </>
+  );
 }
 
 function recapInput(

@@ -209,6 +209,26 @@ export interface AvailabilityReport {
   readonly upcomingPicks: readonly UpcomingPickOutlook[];
 }
 
+export interface AwardLeaderOut {
+  readonly count: number;
+  readonly kind: string;
+  readonly teams: readonly number[];
+}
+
+export interface AwardsOut {
+  readonly finishedWeeks: readonly number[];
+  readonly leaders: readonly AwardLeaderOut[];
+  readonly mine: number | null;
+  readonly missingWeeks: readonly number[];
+  readonly season: number;
+  readonly teams: readonly ShelfOut[];
+}
+
+export interface BadgeOut {
+  readonly kind: string;
+  readonly weeks: readonly number[];
+}
+
 export interface BlockOut {
   readonly name: string;
   readonly nflTeam: string | null;
@@ -2541,6 +2561,13 @@ export interface SheetSettings {
   readonly slots: Readonly<Partial<Record<RosterSlot, number>>> | null;
   readonly tePremium: number;
   readonly teams: number;
+}
+
+export interface ShelfOut {
+  readonly badges: readonly BadgeOut[];
+  readonly name: string;
+  readonly team: number;
+  readonly total: number;
 }
 
 export interface ShownHabit {

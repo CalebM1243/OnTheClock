@@ -22,6 +22,7 @@ export const LEAGUE_TAB_NAMES = [
   "rivalries",
   "league-history",
   "records",
+  "awards",
   "moves",
   "whatif",
   "regret",
