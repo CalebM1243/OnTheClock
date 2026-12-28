@@ -16,14 +16,14 @@ from typing import TYPE_CHECKING
 from fastapi import BackgroundTasks, FastAPI, Request
 
 from ontheclock.account_data import caller_key, forget_if_deleted
-from ontheclock.alerts_push.store import League, PushStore
+from ontheclock.alerts_push.store import League
+from ontheclock.api.own_team import kept_under, own_sleeper_team
 from ontheclock.api.security import Caller
 from ontheclock.api.waivers import get_game_lines
 from ontheclock.lineups.advice import Advice
 from ontheclock.lineups.league import LineupWeek
 from ontheclock.lineups.record import Advised, Man, advised
 from ontheclock.lineups.record_store import RecordStore
-from ontheclock.saved_league import SavedLeagues
 
 if TYPE_CHECKING:
     from ontheclock.api.lineup import LineupOut, LineupPlayerOut, LineupSwapOut
@@ -61,12 +61,6 @@ def alert_keeper(app: FastAPI) -> AlertKeeper:
     return keep
 
 
-def kept_under(caller: Caller) -> str:
-    """Whose rows these are. Without an account ``caller.key`` is the client's address,
-    which must not be written down, so the server's owner has one name."""
-    return "local" if caller.account is None else caller.key
-
-
 def _man(player: LineupPlayerOut) -> Man:
     return Man(player.player_id, player.name, player.position, player.team)
 
@@ -97,22 +91,6 @@ def _from_answer(
     return tuple(found)
 
 
-async def _own_sleeper_team(request: Request, account: int, user: str) -> bool:
-    """Whether ``user`` is a Sleeper name this account saved: the league it follows, or one
-    it has phone alerts for. Anyone's team can be looked up; only one's own is kept."""
-    names: list[str] = []
-    accounts = getattr(request.app.state, "accounts", None)
-    if accounts is not None:
-        choice = await asyncio.to_thread(SavedLeagues(accounts).get, account)
-        if choice is not None and choice.username:
-            names.append(choice.username)
-    alerts: PushStore | None = getattr(request.app.state, "alerts_store", None)
-    if alerts is not None:
-        watched = await asyncio.to_thread(alerts.leagues, account)
-        names += [league.username for league in watched if league.platform == "sleeper"]
-    return user.casefold() in {name.casefold() for name in names}
-
-
 async def _keep(
     request: Request,
     platform: str,
@@ -129,7 +107,7 @@ async def _keep(
         someone_elses = (
             user is not None
             and account is not None
-            and not await _own_sleeper_team(request, account.id, user)
+            and not await own_sleeper_team(request, account.id, user)
         )
         if someone_elses:
             return
