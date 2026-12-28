@@ -57,6 +57,19 @@ const CLUBS: Readonly<Record<string, string>> = {
   WAS: "Commanders",
 };
 
+/** The file's letters where the site's differ: the pictures go by the site's. */
+const OURS: Readonly<Record<string, string>> = {
+  GNB: "GB",
+  KAN: "KC",
+  LVR: "LV",
+  NWE: "NE",
+  NOR: "NO",
+  SFO: "SF",
+  TAM: "TB",
+};
+export const clubCode = (code: string | null): string | null =>
+  code === null ? null : (OURS[code] ?? code);
+
 /** A club in words; the combine file already writes some in full. */
 export const clubName = (code: string): string => CLUBS[code] ?? code;
 

@@ -3,7 +3,8 @@
 Public, counted against the per-client limit, answered from what the keeper holds: nothing
 is read for a visitor. The newest class also names who else is at each man's position on the club
 that drafted him, by Sleeper's depth chart as held: today's chart, so no older class has it.
-The names go only to a signed-in caller, as the chart does on ``/api/v1/nfl/teams``.
+The names, and Sleeper's id for each of the newest class it holds, go only to a signed-in
+caller, as the chart does on ``/api/v1/nfl/teams``.
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ from ontheclock import nfl_team
 from ontheclock.api.listed import listed_players
 from ontheclock.api.security import bearer, cookie_session, limit_client, require_token
 from ontheclock.domain.models import DomainModel
-from ontheclock.domain.nfl import name_key
+from ontheclock.domain.nfl import Match, listed_match, name_key
 from ontheclock.draft_class import FIRST_YEAR, TESTS, DraftClasses, Prospect
 from ontheclock.rookies.draft_picks import club_code
 from ontheclock.sessions.espn_players import SleeperPlayerList
@@ -63,6 +64,8 @@ class ClassPlayer(DomainModel):
     club: str | None
     tests: tuple[ClassTest, ...]
     alike: tuple[Alike, ...]
+    sleeper_id: str | None = None
+    """His id in Sleeper's list, for his player view; only for the newest class's picks."""
     teammates: tuple[str, ...] = ()
     """Others at his position on the club that drafted him, today, in depth chart order;
     only for the newest class."""
@@ -103,13 +106,24 @@ def teammates(player: Prospect, charts: Charts) -> tuple[str, ...]:
     )[:TEAMMATES]
 
 
+def _listed_id(player: Prospect, match: Match) -> str | None:
+    if player.pick is None:
+        return None
+    return match(player.name, club_code(player.club), player.position)
+
+
 def shown(
-    classes: DraftClasses | None, year: int | None, charts: Charts | None = None
+    classes: DraftClasses | None,
+    year: int | None,
+    charts: Charts | None = None,
+    match: Match | None = None,
 ) -> DraftClass:
     """One year's class: the newest when none is asked for, or a year never held."""
     if classes is None or not classes.years:
         return DraftClass(year=None, years=(), players=())
     chosen = year if year in classes.years else classes.years[0]
+    if chosen != classes.years[0]:  # today's chart and list say nothing about older ones
+        charts, match = None, None
     players = tuple(
         ClassPlayer(
             name=row.player.name,
@@ -130,11 +144,8 @@ def shown(
                 if getattr(row.player, test) is not None
             ),
             alike=tuple(_alike(p) for p in row.alike),
-            teammates=(
-                teammates(row.player, charts)
-                if charts is not None and chosen == classes.years[0]
-                else ()
-            ),
+            sleeper_id=None if match is None else _listed_id(row.player, match),
+            teammates=() if charts is None else teammates(row.player, charts),
         )
         for row in classes.year(chosen)
     )
@@ -169,7 +180,8 @@ async def draft_class(
 ) -> DraftClass:
     signed_in = _signed_in(request)
     charts = _charts(request) if signed_in else None
-    found = shown(request.app.state.draft_class.classes, year, charts)
+    match = listed_match(listed_players(request.app)) if signed_in else None
+    found = shown(request.app.state.draft_class.classes, year, charts, match)
     kept = OWN_CACHE if signed_in else CACHE
     response.headers["Cache-Control"] = kept if found.players else "no-store"
     response.headers["Vary"] = "Authorization, Cookie"

@@ -4,6 +4,7 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { DraftClass } from "../core/api.gen";
+import { PlayerOpener } from "../player/Tap";
 import { PageHeader } from "../site/PageHeader";
 import { Problem } from "../site/Problem";
 import { Skeleton } from "../site/Skeleton";
@@ -140,7 +141,11 @@ export function DraftClassApp(props: {
         {loaded !== null && "failed" in loaded && (
           <Problem page what="the draft class" message={loaded.failed} onRetry={retry} />
         )}
-        {read !== null && <Shown data={read} onYear={setYear} />}
+        {read !== null && (
+          <PlayerOpener platform="sleeper">
+            <Shown data={read} onYear={setYear} />
+          </PlayerOpener>
+        )}
       </div>
       <SiteFooter current={CLASS_PAGE} />
     </div>
