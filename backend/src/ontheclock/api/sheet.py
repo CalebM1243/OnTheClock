@@ -16,6 +16,7 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
 
 from ontheclock.api.security import client_address, limit_client, require_token
 from ontheclock.api.sleeper import Advice, Hub, Predictions, SleeperIdPath, followed
+from ontheclock.api.waivers import Lines
 from ontheclock.features import EXPERT_MIX, feature_on
 from ontheclock.recommend.live import AdviceUnavailableError
 from ontheclock.sessions.advice import (
@@ -35,6 +36,7 @@ from ontheclock.sessions.sheet import (
     make_sheet,
     sheet_context,
 )
+from ontheclock.waivers.matchup import GameLines
 
 router = APIRouter(
     prefix="/api/v1",
@@ -75,6 +77,7 @@ async def _sheet(
     manager_id: str,
     *,
     rookies: bool = False,
+    lines: GameLines | None = None,
 ) -> Sheet:
     try:
         return await make_sheet(
@@ -85,6 +88,7 @@ async def _sheet(
             client_address(request),
             owner=feature_on(request, EXPERT_MIX),
             rookies=rookies,
+            lines=lines,
         )
     except AdviceNotSetUpError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
@@ -109,6 +113,7 @@ async def sheet_from_settings(
     sessions: Sessions,
     advice: Advice,
     predictions: Predictions,
+    lines: Lines,
 ) -> Sheet:
     """The cheat sheet for a league described by its settings."""
     season = draft_season(advice.today())
@@ -120,7 +125,13 @@ async def sheet_from_settings(
     try:
         async with sessions.use(context) as session:
             return await _sheet(
-                request, advice, predictions, session, manager_id, rookies=body.pool == "rookies"
+                request,
+                advice,
+                predictions,
+                session,
+                manager_id,
+                rookies=body.pool == "rookies",
+                lines=lines,
             )
     except SessionNotReadyError as exc:
         raise HTTPException(status_code=503, detail=str(exc), headers={"Retry-After": "2"}) from exc
@@ -137,6 +148,7 @@ async def sleeper_sheet(
     hub: Hub,
     advice: Advice,
     predictions: Predictions,
+    lines: Lines,
     slot: Annotated[int, Query(ge=1, le=64, description="The team's column on the board.")],
 ) -> Sheet:
     """The cheat sheet for the team in ``slot`` of a Sleeper draft, as it stands."""
@@ -144,4 +156,4 @@ async def sleeper_sheet(
     manager_id = engine.context.slot_to_manager_id.get(slot)
     if manager_id is None:
         raise HTTPException(status_code=404, detail=f"no team in slot {slot} of this draft")
-    return await _sheet(request, advice, predictions, session, manager_id)
+    return await _sheet(request, advice, predictions, session, manager_id, lines=lines)

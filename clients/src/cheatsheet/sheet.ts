@@ -32,6 +32,8 @@ export interface Row {
   readonly adp: number | null;
   /** His injury status as the projections list it (`IR`, `Questionable` ...), when any. */
   readonly injury?: string | null;
+  /** His club's bye week, once the schedule is out. */
+  readonly bye?: number | null;
 }
 
 /** Statuses of a player who is not playing: left out of the tiers, listed apart. */
@@ -125,6 +127,7 @@ export function rowsOf(served: ServedAdvice, board: readonly SheetPlayer[] = [])
       bidUpTo: p.bidUpTo ?? priced.get(p.playerId)?.bidUpTo ?? null,
       adp: p.adp,
       injury: p.injury ?? null,
+      bye: p.bye ?? null,
     }));
   }
   if (auction !== null) {

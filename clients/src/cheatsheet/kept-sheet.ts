@@ -40,7 +40,8 @@ const MARKS = {
 
 function player(row: Row, sheet: KeptSheet, position = false): string {
   const mark = sheet.markOf(row);
-  const about = [row.team, position ? row.position : null].filter((part) => part !== null);
+  const bye = typeof row.bye === "number" ? `bye ${row.bye}` : null;
+  const about = [row.team, bye, position ? row.position : null].filter((part) => part !== null);
   const injury = row.injury === undefined || row.injury === null ? "" : ` (${row.injury})`;
   const price =
     sheet.auction && row.price !== null ? ` <em>${priceText(row.price, row.bidUpTo)}</em>` : "";

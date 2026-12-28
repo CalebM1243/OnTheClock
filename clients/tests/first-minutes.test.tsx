@@ -43,6 +43,7 @@ const player = (n: number, adp: number | null): BoardPlayer => ({
   adpChange: null,
   adpGap: null,
   injury: null,
+  bye: null,
   label: null,
   name: `Player ${String(n)}`,
   overallTier: 1,

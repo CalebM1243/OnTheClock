@@ -54,6 +54,7 @@ export const CHEATSHEET_CSS = `
 .cs-tier b { display: inline-block; min-width: 1.4em; color: #fff; background: #111; text-align: center; border-radius: 3px; font-size: 11px; }
 .cs-player small { color: #444; }
 .cs-price { font-weight: 700; color: #111 !important; }
+.cs-bye::before { content: "·"; } .cs-bye-word { display: none; }
 .ots-frame .cs-windows { display: table; width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 12px; }
 .cs-windows caption { text-align: left; font-weight: 700; font-size: 13px; margin-bottom: 2px; }
 .ots-frame .cs-windows th, .ots-frame .cs-windows td { color: #111; background: none; white-space: normal; font-weight: 400; font-size: 12px; text-transform: none; letter-spacing: 0; border: 1px solid #888; padding: 2px 5px; text-align: left; vertical-align: top; }
@@ -101,6 +102,7 @@ export const CHEATSHEET_CSS = `
   .cs-out { padding-left: 0; } .cs-out b { position: static; display: inline-block; padding: 0 6px; }
   .cs-player { display: block; padding: 2px 0; font-size: calc(16 * var(--ot-u)); }
   .cs-player small, .cs-rough, .cs-foot { color: var(--ot-muted); }
+  .cs-bye { float: right; font-variant-numeric: tabular-nums; } .cs-bye::before { content: none; } .cs-bye-word { display: inline; } .cs-bye-key { display: none; }
   .cs-price { color: var(--ot-text) !important; }
   .ots-frame .cs-windows th, .ots-frame .cs-windows td { color: var(--ot-text); border-bottom-color: var(--ot-line); }
   .ots-frame .cs-windows thead th { background: var(--ot-raised); }

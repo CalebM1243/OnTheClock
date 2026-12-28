@@ -532,6 +532,19 @@ function Mark(props: { readonly kind: TagKind | undefined }): JSX.Element | null
   );
 }
 
+/** His bye: a small number after his club on paper, a column of its own on a phone. */
+function Bye({ week }: { readonly week: number }): JSX.Element {
+  return (
+    <small class="cs-bye">
+      <span aria-hidden="true">
+        <span class="cs-bye-word">Bye </span>
+        {week}
+      </span>
+      <span class="ot-sr"> bye week {week}</span>
+    </small>
+  );
+}
+
 function PlayerName(props: {
   readonly row: Row;
   readonly auction: boolean;
@@ -545,6 +558,7 @@ function PlayerName(props: {
       <Mark kind={markOf(props.tags, row)} />
       {row.name}
       {row.team !== null && <small> {row.team}</small>}
+      {row.bye !== undefined && row.bye !== null && <Bye week={row.bye} />}
       {props.position === true && <small> {row.position}</small>}
       {row.injury !== undefined && row.injury !== null && (
         <small class="cs-injury"> ({row.injury})</small>
@@ -1079,6 +1093,9 @@ export function Sheet(props: {
         ))}
       </div>
       <WindowsTable windows={windows} tags={tags} />
+      {rows.some((row) => typeof row.bye === "number") && (
+        <p class="cs-foot cs-bye-key">The number after a club is its bye week.</p>
+      )}
       <DotKey windows={windows} predicted={report !== null} />
       {windows.length > 0 && report === null && (
         <p class="cs-foot">

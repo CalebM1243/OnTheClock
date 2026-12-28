@@ -657,6 +657,7 @@ export function boardFacts(
       },
       { name: "Projected", value: player.points.toFixed(0), under: "points" },
       ...pickTile(player, board, move, auction),
+      ...(player.bye === null ? [] : [{ name: "Bye", value: `Week ${player.bye}` }]),
     ],
     ways: [{ label: "Write a note", run: write }],
     standing: () =>
@@ -762,6 +763,16 @@ function Cost(props: {
   );
 }
 
+/** His bye on his row; narrow phones leave it to the player view. */
+function Bye({ week }: { readonly week: number }): JSX.Element {
+  return (
+    <span class="otb-bye">
+      <span aria-hidden="true">Bye {week}</span>
+      <span class="ot-sr">bye week {week}</span>
+    </span>
+  );
+}
+
 export function PlayerRow(props: {
   readonly player: BoardPlayer;
   readonly board: BoardOut;
@@ -806,6 +817,7 @@ export function PlayerRow(props: {
             {player.position ?? "?"}
           </span>
           {player.team !== null && <span class="otb-team">{player.team}</span>}
+          {player.bye !== null && <Bye week={player.bye} />}
           {player.injury !== null && (
             <StatusTag
               status={player.injury}

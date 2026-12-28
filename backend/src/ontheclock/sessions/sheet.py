@@ -28,6 +28,7 @@ from ontheclock.adapters.sleeper.projections import SleeperStatRow
 from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.domain.events import ContextLoaded, DraftEvent
 from ontheclock.domain.models import DomainModel, DraftContext, DraftPick, RosterRequirements
+from ontheclock.domain.nfl import team_code
 from ontheclock.dynasty.live import rookie_keys
 from ontheclock.engine import DraftSnapshot
 from ontheclock.prediction.live import AvailabilityReport, PredictionUnavailableError
@@ -43,6 +44,7 @@ from ontheclock.sessions.advice import AdviceService, ServedAdvice, auction_list
 from ontheclock.sessions.hub import DraftSession
 from ontheclock.sessions.predictions import PredictionService
 from ontheclock.valuation.value import Baseline
+from ontheclock.waivers.matchup import GameLines
 
 SHEET_SLOTS = frozenset(
     {
@@ -301,6 +303,8 @@ class SheetPlayer(DomainModel):
     """Points over his position's replacement level on the board as it stands."""
     adp: float | None = None
     """His place on the list the platform's draft room shows for the league's format."""
+    bye: int | None = None
+    """His club's bye week in the draft's season; ``None``: no club or no schedule yet."""
     injury: str | None = None
     """His injury status as the projections list it (``IR``, ``Out``, ``Questionable``
     ...); ``None``: healthy or not given."""
@@ -328,6 +332,7 @@ def sheet_board(
     replacement: Mapping[Position, float],
     taken: Collection[str],
     limit: int = MAX_BOARD,
+    byes: Mapping[str, int] | None = None,
 ) -> list[SheetPlayer]:
     """The players still on the board (not in ``taken``), most value first."""
     players = [
@@ -340,6 +345,7 @@ def sheet_board(
             value=round(b.points - replacement.get(b.position, 0.0), 1),
             adp=places.get(b.player_id),
             injury=b.injury,
+            bye=(byes or {}).get(team_code(b.nfl_team) or ""),
         )
         for b in baselines
         if b.player_id not in taken and b.position in POSITIONS_SHOWN
@@ -392,6 +398,14 @@ async def _every_price(
     return full
 
 
+async def _byes(lines: GameLines | None, season: str, listed: str) -> Mapping[str, int]:
+    """The season's byes; none when another season's projections stand in, whose rows
+    name last season's clubs."""
+    if lines is None or season != listed or not season.isdecimal():
+        return {}
+    return await lines.byes(int(season)) or {}
+
+
 async def make_sheet(
     advice: AdviceService,
     predictions: PredictionService,
@@ -401,6 +415,7 @@ async def make_sheet(
     *,
     owner: bool = False,
     rookies: bool = False,
+    lines: GameLines | None = None,
 ) -> Sheet:
     """The sheet for ``manager_id`` in the session's draft as it stands. Raises what the
     advice raises; missing predictions only leave the odds out (``PredictionBusyError``
@@ -427,6 +442,7 @@ async def make_sheet(
         format_list(context, inputs.payload.rows),
         served.advice.replacement,
         taken,
+        byes=await _byes(lines, context.season, inputs.payload.season),
     )
     if served.advice.auction is not None:
         every = await _every_price(

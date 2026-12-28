@@ -112,6 +112,7 @@ const player = (n: number, adp: number | null): BoardPlayer => ({
   label: null,
   adpChange: null,
   injury: null,
+  bye: null,
 });
 
 const board = (players: BoardPlayer[]): BoardOut => ({
