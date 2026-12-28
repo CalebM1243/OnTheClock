@@ -34,3 +34,12 @@ export function platformLink(platform: Platform, leagueId: string): string | nul
     ? `https://sleeper.com/leagues/${leagueId}/team`
     : null;
 }
+
+/** The league's own front page, where its rules are reached from; `null` as
+ * {@link platformLink}. Yahoo leagues have no rules page here, so none is built for them. */
+export function leaguePage(platform: Platform, leagueId: string): string | null {
+  if (platform === "yahoo" || platformLink(platform, leagueId) === null) return null;
+  return platform === "espn"
+    ? `https://fantasy.espn.com/football/league?leagueId=${leagueId}`
+    : `https://sleeper.com/leagues/${leagueId}`;
+}
