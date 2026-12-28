@@ -19,6 +19,7 @@ import {
     weeksAhead,
     rivalries,
     history,
+    leagueRules,
     practicePlayers,
     practiceState,
     tradeAnalysis,
@@ -83,6 +84,7 @@ export async function answerAll(page, extremes, guillotine = false, fine = false
             if (path.endsWith("/strengths")) return json(route, strengths());
             if (path.endsWith("/rivalries")) return json(route, rivalries(extremes));
             if (path.endsWith("/history")) return json(route, history(extremes));
+            if (path.endsWith("/rules")) return json(route, leagueRules(extremes));
             if (path.endsWith("/playoff-odds")) return json(route, playoffOdds(extremes));
             if (path.endsWith("/trade-league")) return json(route, tradeLeague());
             if (path.endsWith("/trade-analysis")) return json(route, tradeAnalysis(extremes));

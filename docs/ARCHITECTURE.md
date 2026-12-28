@@ -2662,6 +2662,7 @@ tokens, page header and menu, buttons, tabs, chart colours): see
 
 | Page | What it does | Code | Doc |
 |---|---|---|---|
+| League rules (under More) | The league's lineup, scoring, pickups, trades and season in plain words; nothing is guessed, a rule with no words is listed under Other | `league_rules.py`, `league_facts.py`, `api/league_rules.py` | |
 | `/app/practice/` | A whole draft (snake or auction, Sleeper or ESPN settings) against computer leaguemates | `practice/`, `api/practice.py` | [PRACTICE.md](PRACTICE.md) |
 | `/app/keepers/` | Which keepers to keep, from surplus value over the round they cost | `recommend/keepers*.py`, `api/keepers.py` | [KEEPERS.md](KEEPERS.md) |
 | `/app/board/` | The pre-draft prep board: value tiers, ADP sleepers and movers, notes shown as panel badges | `board/`, `api/board.py` | [PREP_BOARD.md](PREP_BOARD.md) |

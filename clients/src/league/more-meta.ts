@@ -3,6 +3,7 @@
 export const MORE = {
   players: { id: "players", label: "All players" },
   who: { id: "whos-left", label: "Who's left" },
+  rules: { id: "league-rules", label: "League rules" },
   standings: { id: "standings", label: "Standings", needsOpponents: true },
   weeks: { id: "weeks-ahead", label: "Weeks ahead" },
   odds: { id: "odds", label: "Playoff odds", needsOpponents: true },

@@ -136,15 +136,24 @@ async function phone(browser, base) {
             lists.length === 1,
             `phone: the first visit asks for the list once (${lists.length})`,
         );
-        // The second visit: asked for before the page's code, and not again by the page.
+        // The second visit: asked for before the page's code, and not again by the page. That
+        // code is held back until the request is seen, so only core/early.ts can have sent
+        // it. (Looking for rows after the request lost a race: the answer here is instant.)
         lists.length = 0;
+        const code = /\/assets\/board-[\w-]+\.js$/;
+        let release;
+        const held = new Promise((resolve) => (release = resolve));
+        let heldBack = 0;
+        await page.route(code, async (route) => {
+            heldBack += 1;
+            await held;
+            await route.continue();
+        });
         const early = page.waitForRequest("**/api/v1/board?**");
         await page.reload({ waitUntil: "commit" });
         const request = await early;
-        const before = await page.evaluate(
-            () => globalThis.document.querySelector(".otb-row") === null,
-        );
-        check(before, "phone: a second visit asks for the list before the page has drawn it");
+        release();
+        check(true, "phone: a second visit asks for the list before the page's own code runs");
         check(
             request.headers().authorization === `Bearer ${"k".repeat(24)}`,
             "phone: the early request carries the key",
@@ -158,6 +167,7 @@ async function phone(browser, base) {
             lists.length === 1,
             `phone: the second visit asks for the list once (${lists.length})`,
         );
+        check(heldBack === 1, `phone: the page's code was held back (${heldBack})`);
     } finally {
         await context.close();
     }

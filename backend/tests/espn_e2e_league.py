@@ -657,6 +657,7 @@ def answers(api: TestClient, season: Season) -> dict[str, Any]:
     ideas = api.post(f"/api/v1/espn/leagues/{LEAGUE}/trade-ideas", json={"team": str(MINE)})
     assert ideas.status_code == 200, ideas.text
     out["trade-ideas"] = ideas.json()
+    keep(out, api, "rules")
     keep(out, api, "playoff-odds")
     keep(out, api, "playoff-odds", team=MINE)
     waivers = keep(out, api, "waivers")
