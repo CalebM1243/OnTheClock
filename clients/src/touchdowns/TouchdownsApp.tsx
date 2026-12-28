@@ -87,11 +87,12 @@ export function TouchdownsApp(props: TouchdownsAppProps): JSX.Element {
       )}
       {result?.kind === "ok" && <Both out={result.value} weeks={weeks} rosters={rosters} />}
       <p class="otl-note">
-        Expected touchdowns by{" "}
-        <a href="https://github.com/ffverse/ffopportunity">ffopportunity (ffverse)</a>, from
-        nflverse play data, under{" "}
-        <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>. These tables are
-        shared under the same licence.
+        Expected touchdowns by ffopportunity (ffverse), from nflverse play data, under CC BY-SA 4.0.
+        These tables are shared under the same licence.
+      </p>
+      <p class="ot-td-credit">
+        <a href="https://github.com/ffverse/ffopportunity">About ffopportunity</a>
+        <a href="https://creativecommons.org/licenses/by-sa/4.0/">The licence</a>
       </p>
       <SiteFooter from="touchdowns" />
     </div>

@@ -14,5 +14,7 @@ export const TOUCHDOWNS_CSS = `
 .ot-td-bar::after { content: ""; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 2px; background: var(--ot-text-2); }
 .ot-td-bar i { position: absolute; top: 0; bottom: 0; left: 50%; background: var(--ot-good); }
 .ot-td-bar[data-side="fewer"] i { left: auto; right: 50%; background: var(--ot-bad); }
+.ot-td-credit { display: flex; flex-wrap: wrap; gap: var(--ot-space-4); margin: 0; }
+.ot-td-credit a { display: inline-flex; align-items: center; min-height: 44px; }
 @media (forced-colors: active) { .ot-td-bar { border: 1px solid; } .ot-td-bar i { forced-color-adjust: none; background: CanvasText !important; } }
 `;
