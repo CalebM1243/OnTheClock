@@ -12,6 +12,7 @@ import {
   type PracticeState,
 } from "./load";
 import { NextRow } from "./next";
+import { SinceThen, TryDifferently } from "./TryDifferently";
 import { Agreed, GradeTile, PastChart } from "./Past";
 import { compared, gradesBySpot, helpedWords, type PastDraft } from "./past-list";
 import { useEndHeading } from "./place";
@@ -119,6 +120,7 @@ export function Spent(props: {
 
 export function Finished(props: {
   readonly api: Client;
+  readonly draftId: string;
   readonly teams: number;
   /** The person's money at the end; null after a snake draft. */
   readonly auction: AuctionOut | null;
@@ -130,7 +132,7 @@ export function Finished(props: {
   readonly past: readonly PastDraft[];
   /** What it was started with; null when this browser doesn't know (then only New draft). */
   readonly settings: PracticeSettings | null;
-  readonly onStarted: (draft: PracticeState, settings: PracticeSettings) => void;
+  readonly onStarted: (draft: PracticeState, settings?: PracticeSettings) => void;
   /** This browser's storage, for the league to go back to. */
   readonly storage: Parameters<typeof NextRow>[0]["storage"];
 }): JSX.Element {
@@ -155,6 +157,7 @@ export function Finished(props: {
           )}
         </div>
         {result === null ? null : <Agreed choices={result.choices} />}
+        {result === null ? null : <SinceThen result={result} past={past} />}
       </div>
       {result === null ? null : <PastChart draft={result} past={past} />}
       {props.auction === null ? null : <Spent auction={props.auction} mine={props.mine} />}
@@ -168,6 +171,18 @@ export function Finished(props: {
           onStarted={props.onStarted}
         />
       )}
+      {props.auction === null ? (
+        <TryDifferently
+          api={props.api}
+          draftId={props.draftId}
+          teams={props.teams}
+          mine={props.mine}
+          helped={result?.helped ?? 0}
+          settings={props.settings}
+          storage={props.storage}
+          onStarted={props.onStarted}
+        />
+      ) : null}
       <NextRow storage={props.storage} />
     </section>
   );
