@@ -1,11 +1,12 @@
 {
   ". +boot-app": 90,
-  "guide+later": 30,
-  "keepers+later": 30,
-  "next-season+later": 26360,
-  "next-season": 76400,
-  "privacy+later": 30,
-  "rewind+later": 40,
-  "scouting+later": 30,
-  "terms+later": 30
+  ". +open": 40,
+  "board": 100,
+  "guide+later": 40,
+  "league": 80,
+  "next-season+later": 26450,
+  "next-season": 76610,
+  "privacy+later": 40,
+  "rewind+later": 30,
+  "terms+later": 40
 }
