@@ -28,6 +28,7 @@ export const OWN_PARTS = {
     slow: [
         // Walks every screen (screens.mjs); every-screen, its other half, is in "walks".
         "focus-sweep.e2e.mjs",
+        "focus-sweep-2.e2e.mjs",
         "boot-guard.e2e.mjs",
         "crowding.e2e.mjs",
         "espn-league-note.e2e.mjs",
@@ -73,11 +74,13 @@ export const WEBKIT_FILES = [
 ];
 const SIZE_LIMIT_MS = 4 * 60 * 1000;
 // a11y walks every screen in dark and in light (about 3.5 minutes on four cores). focus-sweep
-// presses every control on every screen (over 5 minutes on a slow runner) and stops itself at 7.
+// presses every control on every screen, half in each of its two files (the whole took over
+// 7 minutes on a loaded runner); each stops itself at 7.
 const LONGER_LIMITS_MS = {
     "a11y.e2e.mjs": 8 * 60 * 1000,
     "league-pages.e2e.mjs": 8 * 60 * 1000,
     "focus-sweep.e2e.mjs": 7.5 * 60 * 1000,
+    "focus-sweep-2.e2e.mjs": 7.5 * 60 * 1000,
     // These two stop themselves at 5 and 4 minutes.
     "every-screen.e2e.mjs": 5.5 * 60 * 1000,
     "player-view.e2e.mjs": 4.5 * 60 * 1000,
