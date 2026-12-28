@@ -1,22 +1,5 @@
 {
-  ". +boot-app": 610,
-  "all": 58880,
-  "draft-class+later": 8160,
-  "draft-class": 58010,
-  "extension+later": 2230,
-  "guide+later": 2230,
-  "guillotine+later": 2230,
-  "handcuffs+later": 2240,
-  "keepers+later": 2230,
-  "new+later": 2230,
-  "privacy+later": 2230,
-  "problem+later": 2230,
-  "rewind+later": 2240,
-  "rewind": 570,
-  "scouting+later": 2230,
-  "stats+later": 2230,
-  "stats": 540,
-  "strategies+later": 2230,
-  "terms+later": 2230,
-  "try+later": 2230
+  "all": 60300,
+  "draft-class+later": 9230,
+  "draft-class": 58430
 }

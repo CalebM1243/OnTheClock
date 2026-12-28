@@ -1,5 +1,5 @@
 import { WIDE_FROM } from "../site/wide";
-import { CHARTKIT_CSS } from "./chartkit";
+import { CHARTKIT_CSS } from "./chartkit.styles";
 /** Draft-vs-reality: green for beating the slot, red for falling short, always beside a
  * signed number (never color alone). */
 export const DRAFT_CSS = `${CHARTKIT_CSS}

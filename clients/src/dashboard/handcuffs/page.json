@@ -3,7 +3,12 @@
   "report": "Handcuffs",
   "menu": null,
   "footer": null,
-  "search": null,
+  "search": {
+    "order": 131,
+    "icon": "users",
+    "words": "backup running back injury",
+    "where": "How it did"
+  },
   "everything": {
     "group": "Players",
     "line": "Who plays if my running back is out?",

@@ -4,9 +4,10 @@
  * nothing is asked of the server for it.
  */
 import type { TextStore } from "../dashboard/remembered";
-import type { TeamReport } from "../core/api.gen";
+import type { DraftSnapshot, TeamReport } from "../core/api.gen";
 import { ordinal } from "../core/ordinal";
 import { scoringWords } from "../site/league-setup";
+import { boardOf, readBoard, type BoardData } from "../share/board-data";
 import { PRACTICE_ID } from "./hand-copy";
 import type { PracticeSettings, PracticeState } from "./load";
 
@@ -34,6 +35,15 @@ export interface Choice {
   readonly same: boolean;
 }
 
+/** Where a draft that went back to a pick came from. */
+export interface WentBack {
+  /** The finished draft it started from. */
+  readonly draftId: string;
+  /** The round, and the pick, the person chose again. */
+  readonly round: number;
+  readonly pickNo: number;
+}
+
 export interface PastDraft {
   readonly draftId: string;
   /** When it was finished (epoch ms). */
@@ -54,6 +64,10 @@ export interface PastDraft {
   /** The picks made with the advice hidden, beside the panel's own first choice then. */
   readonly choices: readonly Choice[];
   readonly team: readonly PastPlayer[];
+  /** The whole board, for its picture; drafts kept before this have none. */
+  readonly board?: BoardData;
+  /** Set when it was started from a pick of an earlier draft. */
+  readonly again?: WentBack;
 }
 
 /** The settings the draft on the screen was started with (they outlive a reload), and how
@@ -65,6 +79,7 @@ export interface LastDraft {
   readonly choices: readonly Choice[];
   /** The person drafts with the advice hidden (kept for the next draft too). */
   readonly alone: boolean;
+  readonly again?: WentBack;
 }
 
 export const freshLast = (
@@ -119,13 +134,23 @@ function choicesOf(v: unknown): readonly Choice[] {
   );
 }
 
+/** `{ again }` when what was kept says where the draft came from, else nothing. */
+function againOf(v: unknown): { readonly again?: WentBack } {
+  if (!isRecord(v)) return {};
+  const { draftId, round, pickNo } = v;
+  if (typeof draftId !== "string" || !isCount(round) || !isCount(pickNo)) return {};
+  return { again: { draftId, round, pickNo } };
+}
+
 function draftOf(v: unknown): PastDraft | null {
   if (!isRecord(v) || !Array.isArray(v.team)) return null;
   const { draftId, at, kind, label, teams, slot, grade, rank, playoffs } = v;
   if (typeof draftId !== "string" || !PRACTICE_ID.test(draftId)) return null;
   if (!isText(kind) || !isText(label) || !isText(grade)) return null;
   if (![at, teams, slot, rank].every(isCount)) return null;
+  const board = readBoard(v.board);
   return {
+    ...(board === null ? {} : { board }),
     draftId,
     at: at as number,
     kind,
@@ -139,6 +164,7 @@ function draftOf(v: unknown): PastDraft | null {
     helped: isCount(v.helped) ? v.helped : 0,
     choices: choicesOf(v.choices),
     team: v.team.map(playerOf).filter((p) => p !== null),
+    ...againOf(v.again),
   };
 }
 
@@ -179,6 +205,7 @@ export function loadLast(storage: TextStore, draftId: string | null): LastDraft 
     helped: isCount(raw.helped) ? raw.helped : 0,
     choices: choicesOf(raw.choices),
     alone: raw.alone === true,
+    ...againOf(raw.again),
   };
 }
 
@@ -235,15 +262,31 @@ export function pickedAt(
   return `${pick.round}.${String(pick.pickNo - (pick.round - 1) * teams).padStart(2, "0")}`;
 }
 
+/** A finished draft's whole board; null until the live channel has sent every pick. */
+export function finishedBoard(
+  draft: PracticeState,
+  snapshot: DraftSnapshot | null,
+): BoardData | null {
+  if (!draft.complete || snapshot === null || snapshot.picks.length < draft.picksMade) return null;
+  return boardOf(snapshot.picks, {
+    teams: draft.teams,
+    rounds: draft.rounds,
+    auction: draft.auction !== null,
+    slot: draft.slot,
+  });
+}
+
 /** The finished draft as it is kept. */
 export function pastOf(
   draft: PracticeState,
   report: TeamReport,
   last: LastDraft | null,
   now: number,
+  board: BoardData | null = null,
 ): PastDraft {
   const settings = last?.settings ?? null;
   return {
+    ...(board === null ? {} : { board }),
     draftId: draft.draftId,
     at: now,
     kind: kindOf(settings, draft),
@@ -263,6 +306,7 @@ export function pastOf(
       nflTeam: pick.nflTeam ?? null,
       at: pickedAt(pick, draft.teams),
     })),
+    ...againOf(last?.again),
   };
 }
 

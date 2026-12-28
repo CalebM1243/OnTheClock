@@ -207,6 +207,14 @@ one left open (`PracticeLimits.active_seconds`, `by_hand_active_seconds`).
   each of the person's picks, so nothing is worked out again and the room keeps its taste; the
   other teams then draw afresh and may pick differently, and the page says so. Not in an auction,
   and not once the draft is over.
+- **Try it differently** (`practice/TryDifferently.tsx`, `PracticeDrafts.again`): on the end card
+  of a snake draft against computer teams, the person's picks; a tap calls
+  `POST .../again {pickNo}`, which makes a new draft with the same league, the picks before that
+  one as they were, the same room taste (the state kept for Undo) and the person on the clock.
+  The finished draft stays, and it is never the one that makes room for the new one. The other
+  teams draw afresh, and the page says so. At the end the card sets the new draft beside the old
+  one (grade, place, the players that differ), and the list of past drafts says "from round 4".
+  A draft the server no longer has (a restart, or its age) can't be gone back into.
 - **Finish for me** (`practice/Autopilot.tsx`): the page presses the panel's own first choice on
   every turn (in an auction: bids what the panel says, or passes), one call at a time and at most
   one every 0.4 s, which keeps an auction of 180 sales under the server's 240 requests a minute;

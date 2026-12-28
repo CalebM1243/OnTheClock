@@ -56,7 +56,7 @@ export const LEAGUE_PLACES: readonly Place[] = [
     "lineup",
     "Lineup",
     "list-ordered",
-    "start sit starters bench swap",
+    "start sit starters bench swap share picture set on",
     "This week",
     "Who should I start?",
   ),
@@ -84,12 +84,36 @@ export const LEAGUE_PLACES: readonly Place[] = [
     "Your league",
     "What needs doing in all my leagues?",
   ),
+  tab(
+    "your-players",
+    "Your players",
+    "users",
+    "every league cheer against exposure",
+    "Your league",
+    "Who am I cheering for across my leagues?",
+  ),
+  {
+    label: "Sunday on the TV",
+    where: "League",
+    icon: "swords",
+    href: "/app/sunday/",
+    words: "big screen scoreboard matchups live full",
+    group: "This week",
+    line: "Can the TV show our matchups?",
+  },
   more(
     "nfl",
     "clock",
     "scores games channel tv kickoff red zone",
     "NFL",
     "Which games are on, and where?",
+  ),
+  more(
+    "allowed",
+    "list-ordered",
+    "matchup points allowed defense against position",
+    "Players",
+    "Which defenses give up the most?",
   ),
   more(
     "players",
@@ -101,7 +125,7 @@ export const LEAGUE_PLACES: readonly Place[] = [
   more(
     "odds",
     "trending-up",
-    "playoffs chances title championship",
+    "playoffs chances title championship bracket",
     "Your league",
     "Will my team make the playoffs?",
   ),
@@ -115,11 +139,24 @@ export const LEAGUE_PLACES: readonly Place[] = [
   more(
     "standings",
     "trophy",
-    "table record wins losses points for against place",
+    "table record wins losses points for against place scores hold",
     "Your league",
     "Where do we all stand?",
   ),
-  more("power", "list-ordered", "rank strongest teams", "Your league", "Which team is strongest?"),
+  more(
+    "weeks",
+    "clock",
+    "byes bye week open spots future schedule plan",
+    "Your league",
+    "Which weeks leave me short?",
+  ),
+  more(
+    "power",
+    "list-ordered",
+    "rank strongest teams position strength weak",
+    "Your league",
+    "Which team is strongest?",
+  ),
   more("luck", "clover", "schedule lucky robbed", "For fun", "Who has had the luck?"),
   more(
     "rivalries",
@@ -157,7 +194,13 @@ export const LEAGUE_PLACES: readonly Place[] = [
     "For fun",
     "How many points did I leave on the bench?",
   ),
-  more("recap", "award", "awards year", "After the season", "Who won what this season?"),
+  more(
+    "recap",
+    "award",
+    "awards year share season",
+    "After the season",
+    "Who won what this season?",
+  ),
   more(
     "managers",
     "users",
@@ -183,6 +226,24 @@ const PAGE_PLACES: readonly Place[] = SEARCH.map(([folder, label, where, icon, w
   words,
 }));
 
+/** Parts of a page that people ask for by name. */
+const INSIDE_PLACES: readonly Place[] = [
+  {
+    label: "Dynasty movers",
+    where: "Dynasty",
+    icon: "trending-up",
+    href: "/app/dynasty/#movers",
+    words: "risers fallers rising falling values",
+  },
+  {
+    label: "Your messages",
+    where: "Account",
+    icon: "clock",
+    href: "/app/account/#alert-messages",
+    words: "alerts again read missed notifications",
+  },
+];
+
 const OTHER_PLACES: readonly Place[] = [
   {
     label: "Light colors",
@@ -201,7 +262,12 @@ const OTHER_PLACES: readonly Place[] = [
 ];
 
 /** Every place, in the order shown before anything is typed. */
-export const PLACES: readonly Place[] = [...LEAGUE_PLACES, ...PAGE_PLACES, ...OTHER_PLACES];
+export const PLACES: readonly Place[] = [
+  ...LEAGUE_PLACES,
+  ...PAGE_PLACES,
+  ...INSIDE_PLACES,
+  ...OTHER_PLACES,
+];
 
 const wordsOf = (text: string): readonly string[] =>
   text

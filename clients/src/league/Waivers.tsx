@@ -33,6 +33,7 @@ import { FindPlayer } from "./FindPlayer";
 import { DropChoices, DropsLeague } from "./DropChoices";
 import type { Asking } from "./find-player";
 import { FreePlayers } from "./FreePlayers";
+import { Followed } from "./Followed";
 import { CalmMark } from "./calm";
 import { useContext, useEffect, useMemo, useState } from "preact/hooks";
 
@@ -78,7 +79,7 @@ import {
 import { About } from "../site/About";
 import { useSlide } from "../ui/motion";
 import {
-  ALERTS_HOW,
+  alertsHow,
   AlertsFold,
   AlertsSection,
   moveId,
@@ -632,6 +633,12 @@ function leagueOf(card: JSX.Element | undefined): Asking | null {
     : null;
 }
 
+/** "Players you follow", under the free players and in their league. */
+function FollowedHere(): JSX.Element | null {
+  const league = useContext(DropsLeague);
+  return league === null ? null : <Followed key={league.leagueId} asking={league} />;
+}
+
 /** "Drop someone else" under the first move, whose number is the one the list starts from
  * (a later move is priced after the moves before it, which the list doesn't know). Not
  * while the team is over its roster limit, where the page's drops come first. */
@@ -719,7 +726,7 @@ function AboutWaivers(props: {
           {suggestedAges(advice, now).map(({ add, line }) => (
             <p key={add.playerId}>{withNames(line, [add])}</p>
           ))}
-          <p>{ALERTS_HOW}</p>
+          <p>{alertsHow(props.platform)}</p>
           <StreamSource advice={advice} now={now} />
         </>
       )}
@@ -926,7 +933,17 @@ function freeCards(
   const card = freeFor(cards, advice, out);
   if (card === null) return { free: null, foot: false, find: findFor(cards.find, advice, out) };
   const foot = nothingToClaim(advice);
-  return { free: foot ? cloneElement(card, { foot: about }) : card, foot, find: null };
+  const list = foot ? cloneElement(card, { foot: about }) : card;
+  return {
+    free: (
+      <>
+        {list}
+        <FollowedHere />
+      </>
+    ),
+    foot,
+    find: null,
+  };
 }
 
 /** The news card and where it goes: news that asks for something leads the tab (`first`),

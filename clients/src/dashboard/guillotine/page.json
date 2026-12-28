@@ -3,7 +3,11 @@
   "report": "Guillotine calculator",
   "menu": null,
   "footer": null,
-  "search": null,
+  "search": {
+    "order": 132,
+    "icon": "timer",
+    "words": "survive chance chopped knockout lowest score"
+  },
   "everything": {
     "group": "For fun",
     "line": "Will I be the lowest score this week?",
