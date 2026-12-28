@@ -43,6 +43,13 @@ describe("the awards shelf", () => {
     expect(weeksSaid([3, 9, 12])).toBe("weeks 3, 9 and 12");
   });
 
+  it("keeps each team disc's tap to its own shelf", () => {
+    const { container } = render(<AwardsView awards={AWARDS} />);
+    const heads = [...container.querySelectorAll("section .otl-half-team")];
+    expect(heads.length).toBeGreaterThan(0);
+    for (const head of heads) expect(head.classList.contains("ot-taps")).toBe(true);
+  });
+
   it("puts yours first, opens a badge into its weeks and asks for that recap", () => {
     render(<AwardsView awards={AWARDS} />);
     const [first] = screen.getAllByRole("heading", { level: 3 });
