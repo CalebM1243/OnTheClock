@@ -8,8 +8,10 @@
 import type { TextStore } from "../dashboard/remembered";
 import { loadChoice, loadPlatform } from "../league/choice";
 import { chosenEspnLeague } from "../league/espn-choice";
+import { loadListedEspn } from "../league/espn-listed";
 import type { LeagueFetch } from "../league/load";
 import { loadTradeLeague } from "../league/trade-load";
+import { ageWords } from "../outlook/words";
 
 export type Mark = "yours" | "free";
 type Site = "sleeper" | "espn";
@@ -58,6 +60,27 @@ function chosen(storage: TextStore): { platform: Site; leagueId: string; user: s
     }
   }
   return null;
+}
+
+/** Which league the marks are from, and for ESPN how long ago it was read. */
+export async function loadWhoseLine(
+  storage: TextStore,
+  fetch: LeagueFetch,
+  serverUrl: string,
+  token: string,
+): Promise<string | null> {
+  const league = chosen(storage);
+  if (league === null) return null;
+  const { platform, leagueId } = league;
+  if (platform === "sleeper") {
+    const name = loadChoice(storage)?.name;
+    return name === undefined ? null : `Teams from ${name}.`;
+  }
+  const listed = await loadListedEspn(fetch, serverUrl, token, { shown: leagueId, quick: true });
+  const found = listed.kind === "ok" ? listed.leagues.find((l) => l.leagueId === leagueId) : null;
+  if (!found) return null;
+  const age = found.readAt ? `, as ESPN showed them ${ageWords(found.readAt, Date.now())}` : "";
+  return `Teams from ${found.name || "your ESPN league"}${age}.`;
 }
 
 export async function loadWhose(

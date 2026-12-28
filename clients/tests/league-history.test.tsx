@@ -101,10 +101,32 @@ describe("the history page", () => {
     expect(screen.getByText("No season of this league has finished yet.")).toBeTruthy();
   });
 
-  it("says ESPN doesn't tell who won", () => {
+  it("says when an ESPN champion will appear", () => {
     render(<HistoryView data={{ ...DATA, champions: [] }} platform="espn" />);
-    expect(card("Champions").getByText(/ESPN doesn't say who won/)).toBeTruthy();
+    expect(card("Champions").getByText(/No champion yet/)).toBeTruthy();
     expect(card("Champions").queryByRole("list")).toBeNull();
+  });
+
+  it("names an ESPN champion as the team was called, and says since when once", () => {
+    const champions = [
+      { season: 2027, team: 1, former: false, name: "Old Name" },
+      { season: 2026, team: 2, former: false, name: "Little Lambs" },
+    ];
+    render(<HistoryView data={{ ...DATA, champions }} platform="espn" />);
+    const [newest, first] = card("Champions").getAllByRole("listitem");
+    expect(newest?.textContent).toContain("Old Name");
+    expect(newest?.textContent).not.toContain("(you)");
+    expect(first?.textContent).toContain("Little Lambs");
+    expect(
+      card("Champions").getByText("Known since 2026. Earlier winners aren't listed."),
+    ).toBeTruthy();
+  });
+
+  it("shows a champion in a league's first season", () => {
+    const champions = [{ season: 2026, team: 2, former: false, name: "Little Lambs" }];
+    const first = { ...DATA, champions, firstSeason: 2026, lastSeason: 2026 };
+    render(<HistoryView data={first} platform="espn" />);
+    expect(card("Champions").getByText("Little Lambs")).toBeTruthy();
   });
 
   it("waits for a second season", () => {

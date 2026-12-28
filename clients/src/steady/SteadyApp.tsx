@@ -7,8 +7,7 @@ import { useEffect, useState } from "preact/hooks";
 
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { KeyForm, SignInRanOut } from "../site/KeyForm";
-import { loadSetup } from "../site/league-setup";
-import { SLEEPER_USER_KEY } from "../site/league-link";
+import { loadSetupWithLeague, sleeperUserOf } from "../site/league-link";
 import { PageHeader } from "../site/PageHeader";
 import { SiteFooter } from "../ui/SiteNav";
 import { loadSteady, POSITIONS, type Loaded, type Position, type SteadyFetch } from "./load";
@@ -23,25 +22,17 @@ export interface SteadyAppProps {
   readonly fetch: SteadyFetch;
 }
 
-function savedUser(storage: TextStore): string {
-  try {
-    return storage.getItem(SLEEPER_USER_KEY) ?? "";
-  } catch {
-    return "";
-  }
-}
-
 function useList(props: SteadyAppProps, token: string, position: Position, attempt: number) {
   const { serverUrl, storage, fetch } = props;
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   useEffect(() => {
     let live = true;
     setLoaded(null);
-    void loadSteady(fetch, serverUrl, token, loadSetup(storage), savedUser(storage), position).then(
-      (found) => {
-        if (live) setLoaded(found);
-      },
-    );
+    const setup = loadSetupWithLeague(storage);
+    const user = sleeperUserOf(storage) ?? "";
+    void loadSteady(fetch, serverUrl, token, setup, user, position).then((found) => {
+      if (live) setLoaded(found);
+    });
     return () => {
       live = false;
     };
@@ -76,7 +67,11 @@ function Body(props: {
     <>
       {!loaded.league && (
         <p class="ostd-key">
-          <a href="/app/league/">Open your league to see your own players</a>
+          {loaded.unread ? (
+            "Your league can't be read right now, so this lists every player."
+          ) : (
+            <a href="/app/league/">Open your league to see your own players</a>
+          )}
         </p>
       )}
       <SteadyList list={loaded.list} />

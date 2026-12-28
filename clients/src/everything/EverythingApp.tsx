@@ -4,6 +4,7 @@ import type { JSX } from "preact";
 import { useState } from "preact/hooks";
 
 import { loadRemembered, type TextStore } from "../dashboard/remembered";
+import { ESPN_CHOICE_KEY, loadChoice, YAHOO_CHOICE_KEY } from "../league/choice";
 import { sampleAddress } from "../sample/pages";
 import { useProbeState } from "../site/account-probe";
 import { Icon } from "../site/Icon";
@@ -69,7 +70,34 @@ function Titled(props: Shared & { readonly title: string; readonly hrefs: readon
   );
 }
 
-function Groups(shared: Shared): JSX.Element {
+/** Whether the League page has a league here, so its pages need no note. */
+function connected(storage: TextStore): boolean {
+  try {
+    return (
+      loadChoice(storage) !== null ||
+      [ESPN_CHOICE_KEY, YAHOO_CHOICE_KEY].some((key) => storage.getItem(key) !== null)
+    );
+  } catch {
+    return false; // blocked storage: say what the pages need
+  }
+}
+
+/** What the League pages need, and to someone signed out, where to look around first. */
+function LeagueNote({ signedOut }: { readonly signedOut: boolean }): JSX.Element {
+  return (
+    <p class="ota-note">
+      The League pages need your league connected.
+      {signedOut && (
+        <>
+          {" "}
+          <a href={sampleAddress(null)}>Look around on a sample league.</a>
+        </>
+      )}
+    </p>
+  );
+}
+
+function Groups({ linked, ...shared }: Shared & { readonly linked: boolean }): JSX.Element {
   return (
     <>
       {GROUPS.map((group) => ({ group, entries: ENTRIES.filter((e) => e.group === group) }))
@@ -79,16 +107,8 @@ function Groups(shared: Shared): JSX.Element {
             <summary>
               <h2>{group}</h2>
             </summary>
-            {entries.some((e) => e.league) && (
-              <p class="ota-note">
-                The League pages need your league connected.
-                {shared.signedOut && (
-                  <>
-                    {" "}
-                    <a href={sampleAddress(null)}>Look around on a sample league.</a>
-                  </>
-                )}
-              </p>
+            {!linked && entries.some((e) => e.league) && (
+              <LeagueNote signedOut={shared.signedOut} />
             )}
             <List entries={entries} {...shared} />
           </details>
@@ -144,7 +164,7 @@ export function EverythingApp(props: {
           <>
             <Titled title="Good for today" hrefs={fitting(now)} {...shared} />
             <Titled title="Opened lately" hrefs={lately} {...shared} />
-            <Groups {...shared} />
+            <Groups linked={connected(props.storage)} {...shared} />
           </>
         ) : (
           <Found typed={typed} {...shared} />

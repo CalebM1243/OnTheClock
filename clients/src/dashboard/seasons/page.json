@@ -1,0 +1,18 @@
+{
+  "label": "Best seasons",
+  "report": "Best seasons",
+  "menu": null,
+  "footer": null,
+  "search": {
+    "order": 163,
+    "icon": "trophy",
+    "words": "history leaders all time years records"
+  },
+  "preview": false,
+  "everything": {
+    "group": "NFL",
+    "line": "Who had the best seasons ever?"
+  },
+  "description": "The best fantasy football seasons of every year since 1999, at each position and in your scoring.",
+  "open": true
+}

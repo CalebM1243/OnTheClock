@@ -7,7 +7,10 @@
 import type { LeagueOwners, PlayerOwner } from "../core/api.gen";
 import { ask, type AskInit } from "../core/ask";
 
-export type OwnersFetch = (url: string, init: AskInit<"GET">) => Promise<Response>;
+export type OwnersFetch = (
+  url: string,
+  init: AskInit<"GET">,
+) => Promise<{ readonly status: number; json(): Promise<unknown> }>;
 
 export interface OwnersOf {
   readonly fetch: OwnersFetch;
