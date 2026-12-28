@@ -84,7 +84,9 @@ export function ComparePanel(props: {
         {open && <CompareTable of={{ players, rows, verdict }} />}
         {open && props.site === "sleeper" && (
           <p>
-            <a href={compareMore(players.map((p) => p.playerId))}>Compare up to four</a>
+            <a class="ots-asked" href={compareMore(players.map((p) => p.playerId))}>
+              Compare up to four
+            </a>
           </p>
         )}
       </details>

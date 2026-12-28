@@ -73,7 +73,9 @@ export function OrderApp(props: OrderAppProps): JSX.Element {
         )}
         <p class="oto-note">{COMMISSIONER}</p>
         <p class="oto-note">
-          <a href={HOST_DRAFT}>Run the draft here</a>
+          <a class="ots-asked" href={HOST_DRAFT}>
+            Run the draft here
+          </a>
         </p>
       </div>
       <SiteFooter />

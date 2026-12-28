@@ -377,7 +377,9 @@ function TradeBuilder(props: TradeAnalyzerProps & { readonly league: TradeLeague
       )}
       {view === "check" && (result === null || result === "busy") && <HowValued />}
       <p class="otl-note">
-        <a href={TRADE_CHECK}>Check any trade</a>
+        <a class="ots-asked" href={TRADE_CHECK}>
+          Check any trade
+        </a>
       </p>
     </>
   );

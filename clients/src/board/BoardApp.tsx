@@ -259,7 +259,11 @@ function BoardLinks(): JSX.Element {
       <a class="ot-btn" data-wrap="true" href="/app/draft-order/">
         Draw the draft order
       </a>
-      <a href={HOST_DRAFT}>Run the draft here</a>
+      <p>
+        <a class="ots-asked" href={HOST_DRAFT}>
+          Run the draft here
+        </a>
+      </p>
     </>
   );
 }
