@@ -105,6 +105,16 @@ ontheclock admin models rewind data/rewind-pack-2025 --season 2025
 `rewind-pack` refuses a model whose training saw the season. For 2026,
 `models-train2025` (held out 2026) is the one; for 2025, `models-train2024`.
 
+## The best team you could have drafted (#2149)
+
+`/app/hindsight/` asks `GET /api/v1/rewind/sleeper/{draftId}/hindsight?user=`
+(`rewind/hindsight.py`): at each of the person's picks, the players still there then, and
+the team with the most points with the best lineup each week. Everyone else drafts as in a
+rewind. Kept players keep their pick, traded picks are whoever made them, auctions have no
+answer, and the season being played waits for week 17. The search goes pick by pick and
+then swaps one and two players: close to the best, not proved to be it. It runs in the
+rewind's worker with its limits; 14 teams and 16 rounds take a few seconds.
+
 ## What it doesn't do (yet)
 
 - ESPN drafts (from the league-history import) and auctions.
