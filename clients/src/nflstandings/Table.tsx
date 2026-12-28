@@ -1,6 +1,7 @@
 /** One table: a division, or a whole conference. A real table that scrolls sideways on a
  * phone with the club's column staying put. */
 import type { JSX } from "preact";
+import { ClubLink } from "../site/ClubLink";
 import { useState } from "preact/hooks";
 
 import type { ClubStandingOut } from "../core/api.gen";
@@ -59,7 +60,7 @@ function Row(props: {
           <span class="onf-place">{props.place}</span>
           <Logo team={club.team} />
           <span class="onf-who">
-            {clubName(club.team)}
+            <ClubLink code={club.team}>{clubName(club.team)}</ClubLink>
             {props.mine && (
               <span class="onf-mine">
                 <span class="ot-sr">, you have players here</span>

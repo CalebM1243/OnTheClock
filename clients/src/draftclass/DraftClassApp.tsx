@@ -11,6 +11,7 @@ import { SiteFooter } from "../ui/SiteNav";
 import { loadClass, type ClassFetch, type Loaded } from "./load";
 import { PlayerCard } from "./PlayerCard";
 import { arranged, ORDERS, type Order } from "./sorting";
+import { ClubLink } from "../site/ClubLink";
 import { clubName, PLURALS, TESTS } from "./words";
 
 export const CLASS_PAGE = "/app/draft-class/";
@@ -60,7 +61,11 @@ function Players({ data, position, order }: { data: DraftClass; position: string
     <>
       {arranged(shown, order).map(([club, list]) => (
         <section key={club} class="odc-club" aria-label={club === "" ? "Players" : clubName(club)}>
-          {club !== "" && <h2>{clubName(club)}</h2>}
+          {club !== "" && (
+            <h2>
+              <ClubLink code={club}>{clubName(club)}</ClubLink>
+            </h2>
+          )}
           <ul class="odc-list">
             {list.map((player) => (
               <PlayerCard key={`${player.name} ${player.college}`} player={player} />

@@ -23,6 +23,8 @@ export interface NextLeague {
   readonly onNow: boolean;
   /** An ESPN keeper league: its keepers fill rounds we can't place, so no map is drawn. */
   readonly keeps?: boolean;
+  /** The league drafts away from ESPN, so there is no spot and no room to open. */
+  readonly offline?: boolean;
   /** When it is set to start, if this read said; `undefined`: it didn't say. */
   readonly start?: number | null;
   /** The person's spot, if this read said; null: the order isn't set. */
@@ -93,7 +95,8 @@ function withSetup(league: NextLeague, setup: LeagueSetup, date: number | null):
 /** The spot, and the kind of draft, in a league that isn't the chosen one: nothing of it is kept here. */
 async function readSeat(ask: DetailsAsk, league: NextLeague): Promise<LeagueDetails> {
   const known = nothingMore(league);
-  if (league.slot !== undefined || ask.leagueUser === null || ask.readLeague === undefined) {
+  if (league.platform !== "sleeper" || league.slot !== undefined) return known;
+  if (ask.leagueUser === null || ask.readLeague === undefined) {
     return known;
   }
   const got = await ask.readLeague(league.leagueId, ask.token, ask.leagueUser);
