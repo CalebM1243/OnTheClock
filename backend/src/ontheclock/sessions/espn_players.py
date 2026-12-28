@@ -131,6 +131,12 @@ class SleeperPlayerList:
         """No list is held and none is being read."""
         return self._index is None and (self._reading is None or self._reading.done())
 
+    async def todays(self) -> SleeperIndex | None:
+        """The list only if it was read within the last day: not a saved copy, and not
+        one held on to because a newer read failed."""
+        await self.index()
+        return self._index if self._fresh() else None
+
     async def index(self, *, again: bool = False) -> SleeperIndex | None:
         """The list as an index, read if it is missing or a day old. ``None`` if it
         can't be had right now (the last one is kept and used while a new read fails).

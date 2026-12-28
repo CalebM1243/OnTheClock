@@ -8,13 +8,13 @@ route `api/board.py`). It answers "who do I want, and when?" before the draft st
 The tier list, the cheat sheet and Keepers use all of "Your league" (#1290). Every field
 is optional; without it the answer is as before.
 
-* Tier list (`GET /api/v1/board`): `te_premium` (0 to 2) and `slots` (spots by name, comma
+- Tier list (`GET /api/v1/board`): `te_premium` (0 to 2) and `slots` (spots by name, comma
   separated, the cheat sheet's names and limits; anything else is a 422). `slots` is sent only
   when the starters are not the usual ones, so most leagues share one kept list. `superflex`
   still picks the draft list, and there is no two-quarterback list (the page says so).
-* Cheat sheet (`POST /api/v1/sheet`): `budget` (1 to 1000, an auction only) and `passTd`.
+- Cheat sheet (`POST /api/v1/sheet`): `budget` (1 to 1000, an auction only) and `passTd`.
   At their usual values neither is part of the draft id.
-* Keepers (`POST /api/v1/keepers`): `league.slots` and `league.passTd`. A visit from a
+- Keepers (`POST /api/v1/keepers`): `league.slots` and `league.passTd`. A visit from a
   draft's link uses that draft's settings, not the league's spots.
 
 ## Where the league comes from
@@ -47,25 +47,25 @@ on the page has a link that opens Change at the right box. `clients/src/site/Get
 holds the facts and the words. Every line comes from something this browser already holds
 and nothing is asked of ESPN or Sleeper for it:
 
-* **The draft date**, in the reader's time zone ("Your draft: Fri, Aug 27, 7:00 PM CDT (in
+- **The draft date**, in the reader's time zone ("Your draft: Fri, Aug 27, 7:00 PM CDT (in
   8 days)"). ESPN: `draftDate` on `GET /api/v1/practice/espn-leagues` (ESPN's kept
   `draftSettings.date`; 0, a past-of-2020 or a far-off placeholder is "no date"). Sleeper:
   `draftDate` on the league read the Keepers/League bar already makes when a Sleeper league
   is filled in (the coming draft's `start_time`). No date: "No date set on ESPN yet". Days are
   calendar days in the reader's time zone ("today", "tomorrow", "in 3 days").
-* **Gone once the draft has started.** ESPN's `draftDetail.drafted` or `inProgress`, or a
+- **Gone once the draft has started.** ESPN's `draftDetail.drafted` or `inProgress`, or a
   Sleeper draft of the league that is drafting, paused or complete, send `drafted: true` and
   the list is not shown (a Sleeper league with no draft at all has not drafted). A date more
   than a day past also removes it.
-* **League read**, with its age (`readAgeSeconds` for ESPN, the time of the fill-in for
+- **League read**, with its age (`readAgeSeconds` for ESPN, the time of the fill-in for
   Sleeper); after a week it says to read it again.
-* **Scoring and lineup** (ticked once the settings were read and the scoring confirmed) and
+- **Scoring and lineup** (ticked once the settings were read and the scoring confirmed) and
   **draft spot** (not shown for an auction). While the league has no draft order it is a note,
   "Your league hasn't set the draft order yet", and is not counted.
-* **Practice**: ticked when a practice draft started for this league in this browser has
+- **Practice**: ticked when a practice draft started for this league in this browser has
   finished (the Practice page keeps the league each draft was started for); one older than 60
   days is last season's and not counted.
-* **Cheat sheet**: ticked when it was printed for this league. The Print button keeps the
+- **Cheat sheet**: ticked when it was printed for this league. The Print button keeps the
   spot, size, scoring and date the sheet was made for; if any of them differs now the line
   says what changed ("draft spot was 5, now 10"; also teams, scoring, draft type, lineup and
   date) and links to print again. The values are those of the sheet that was made, not the
@@ -85,7 +85,7 @@ No reminders, alerts or emails.
 
 ## What it shows
 
-* **Tiers.** Every projected player valued the way the live advice values him before any
+- **Tiers.** Every projected player valued the way the live advice values him before any
   pick (`value_board` with `Demand.before_the_draft`: points over replacement, minus risk,
   plus upside; checked research findings applied when the server has them). A new tier
   starts where value drops by more than 8% of the list's range (at least 3 points), and a
@@ -100,21 +100,21 @@ No reminders, alerts or emails.
   with the season being played; those statuses are about a season that is over, so then
   nobody is moved: the badge says "as of 2026" and the player keeps his rank (the cheat sheet too). Players are
   moved only on the draft's own season's projections.
-* **Sleepers and overvalued.** `gap = ADP - value rank` on Sleeper's draft list for the
-  format (`LIST_FIELDS`). A label needs a gap of at least 10 picks *and* at least 20% of
+- **Sleepers and overvalued.** `gap = ADP - value rank` on Sleeper's draft list for the
+  format (`LIST_FIELDS`). A label needs a gap of at least 10 picks _and_ at least 20% of
   the ADP, so 10 picks counts at pick 30 but not at pick 120.
-* **Moving up & down** (ADP movers). The server keeps one dated copy of the list a day (top 400 of each ADP
+- **Moving up & down** (ADP movers). The server keeps one dated copy of the list a day (top 400 of each ADP
   field, 45 days, `adp_history.json` beside the accounts file). A background job
   (`board/snapshots.py`) checks once an hour and keeps today's copy from the projections
   advice already holds, so no page visit is needed and no extra Sleeper reads are made;
   serving a board also keeps one. The board compares the newest copy with the one about a week older. Public data,
   nothing about any account. Empty until there are two days.
-* **Dynasty values, kept daily.** The same job keeps one dated copy of the dynasty trade
+- **Dynasty values, kept daily.** The same job keeps one dated copy of the dynasty trade
   value chart for both formats (top 300, value and place, with the list's season and what
   the curves were fitted on), 120 days in `dynasty_values.json` beside the accounts file
   (`dynasty/value_history.py`). It is for showing who rose and fell: a day that isn't kept
   can't be shown later. Public data, nothing about any account.
-* **My notes.** A tag (Target, Avoid, My bargain, Watch) and a line of text per player,
+- **My notes.** A tag (Target, Avoid, My bargain, Watch) and a line of text per player,
   per account (`notes.sqlite3`, sealed with the data key when set, at most 400 players,
   500 characters). Deleted with the account (`board-notes` holder). The live panel
   (extension and phone page) reads them once when a draft opens and shows the tag next
@@ -127,7 +127,7 @@ No reminders, alerts or emails.
   Questionable and doubtful don't count, and an injured player who isn't a target causes no
   notice. Tags are only shown: they never change the advice, values or order, a failed read
   leaves every page as it was, and tags are matched by `sleeper:<id>` or the bare id.
-* **My list, during a draft.** On the website's Draft page and in a practice draft, the
+- **My list, during a draft.** On the website's Draft page and in a practice draft, the
   players tagged Target, My bargain or Watch are "My list" (`clients/src/core/my-list.ts`):
   a line on Advice names the ones most likely to be taken before the next pick, and a
   "My list" filter in Who lasts shows only them, with the ones already taken underneath
@@ -137,6 +137,10 @@ No reminders, alerts or emails.
   save fails. Taking the star off a player keeps his note text. The panel beside ESPN or
   Sleeper (the extension) shows the list and the filter but no stars, because it has no
   way to save. Like the tags, the list is only shown: it changes no advice, value or order.
+
+The same hourly job looks once a day at which players changed clubs
+(`ontheclock/club_changes.py`, `club_changes.json` beside it, kept all year; #2209), so
+that a page can list the off-season's moves later.
 
 ## Format, not league
 
