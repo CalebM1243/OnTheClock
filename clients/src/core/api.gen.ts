@@ -1692,6 +1692,30 @@ export interface OptionFinding {
   readonly summary: string;
 }
 
+export interface OutlookGame {
+  readonly away: string;
+  readonly awayPoints: number | null;
+  readonly city: string | null;
+  readonly counted: boolean;
+  readonly forecastFrom: string | null;
+  readonly home: string;
+  readonly homePoints: number | null;
+  readonly kickoff: string;
+  readonly rain: boolean;
+  readonly rainMm: number | null;
+  readonly roof: "dome" | "closed" | "open" | "may_close" | "outdoors" | "unknown";
+  readonly sky: "indoors" | "ready" | "later" | "nowhere" | "unread" | "none";
+  readonly stadium: string | null;
+  readonly tempF: number | null;
+}
+
+export interface OutlookOut {
+  readonly games: readonly OutlookGame[];
+  readonly linesReadAt: string | null;
+  readonly season: number | null;
+  readonly week: number | null;
+}
+
 export interface OverPlayerOut {
   readonly name: string;
   readonly playerId: string;

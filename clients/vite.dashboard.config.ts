@@ -101,6 +101,7 @@ export default defineConfig({
         sunday: resolve(root, "sunday/index.html"),
         rewind: resolve(root, "rewind/index.html"),
         hindsight: resolve(root, "hindsight/index.html"),
+        outlook: resolve(root, "outlook/index.html"),
         problem: resolve(root, "problem/index.html"),
         new: resolve(root, "new/index.html"),
         season: resolve(root, "season/index.html"),

@@ -6,7 +6,7 @@ import type { ComponentChildren, JSX } from "preact";
 import { useEffect } from "preact/hooks";
 
 import { accountWords } from "../dashboard/front/account-words";
-import { SiteFooter } from "../ui/SiteNav";
+import { SiteFooter, type SitePage } from "../ui/SiteNav";
 import { askAccountAgain, signInEnded, useProbeState, type Signup } from "./account-probe";
 import { EndedWords, KeyForm } from "./KeyForm";
 import { PageHeader, saidAbove } from "./PageHeader";
@@ -64,6 +64,7 @@ const WORDS = {
     "See how your draft would have gone with Handcuff.",
   ],
   dynasty: ["Dynasty values", "Sign in to see dynasty values", ""],
+  outlook: ["Game weather", "Sign in to see this week's weather", ""],
   stats: [
     "How it did",
     "Sign in to see how it did",
@@ -87,6 +88,8 @@ export type GatedPage = keyof typeof WORDS;
 /** The page the header marks as open: "Who should I start?" is in no part of the menu. */
 export const headerOf = (page: GatedPage): Exclude<GatedPage, "start"> | null =>
   page === "start" ? null : page;
+/** The page of the menu a gate stands on; the weather page is reached by search, so none. */
+export const menuPage = (page: GatedPage): SitePage | null => (page === "outlook" ? null : page);
 
 /** The title over the sign-in card. */
 export const gateTitle = (page: GatedPage): string => WORDS[page][0];
@@ -145,6 +148,8 @@ export function SignInPage(props: {
     <div class="ots-frame">
       <PageHeader page={headerOf(props.page)} heading={null} />
       <PageTitle said={saidAbove(headerOf(props.page), title)}>{title}</PageTitle>
+      <PageHeader page={menuPage(props.page)} heading={null} />
+      <PageTitle said={saidAbove(menuPage(props.page), title)}>{title}</PageTitle>
       {props.note !== undefined && (
         <p class="ots-status" role="status">
           {props.note}

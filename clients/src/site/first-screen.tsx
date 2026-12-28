@@ -28,6 +28,7 @@ import { Icon } from "./Icon";
 import { PageHeader, saidAbove } from "./PageHeader";
 import { PageTitle } from "./PageTitle";
 import { gateTitle, headerOf, type GatedPage } from "./SignInGate";
+import { gateTitle, menuPage, type GatedPage } from "./SignInGate";
 import { Skeleton } from "./Skeleton";
 
 export interface FirstScreen {
@@ -214,6 +215,9 @@ function gated(page: GatedPage, screen: FirstScreen): FirstScreen {
           <Frame page={headerOf(page)}>
             <PageHeader page={headerOf(page)} heading={null} />
             <PageTitle said={saidAbove(headerOf(page), gateTitle(page))}>
+          <Frame page={menuPage(page)}>
+            <PageHeader page={menuPage(page)} heading={null} />
+            <PageTitle said={saidAbove(menuPage(page), gateTitle(page))}>
               {gateTitle(page)}
             </PageTitle>
             <Skeleton shape="card" />
@@ -337,6 +341,15 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       "Your past draft",
       "Replay one of your drafts with Handcuff picking for you.",
       "card",
+    ),
+  ),
+  "/outlook/index.html": gated(
+    "outlook",
+    plain(
+      null,
+      "Game weather",
+      "Rain, temperature and the points each club is expected to score.",
+      "rows",
     ),
   ),
   "/dynasty/index.html": gated(
