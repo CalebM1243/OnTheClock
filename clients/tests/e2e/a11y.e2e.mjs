@@ -938,7 +938,14 @@ async function audit(browser, url, device, selector, prepare = null, act = null)
                         `${scope ?? "body"} :is(button, a, select, summary, input)`,
                     ),
                 ]
-                    .map((element) => [element, element.getBoundingClientRect()])
+                    // A checkbox inside its label is hit anywhere on the label (audit.mjs
+                    // counts it the same way).
+                    .map((element) => {
+                        const hit = element.matches("input[type=checkbox]")
+                            ? (element.closest("label") ?? element)
+                            : element;
+                        return [element, hit.getBoundingClientRect()];
+                    })
                     .filter(([, box]) => box.width > 0)
                     .filter(([, box]) => box.width < 24 || box.height < (touch ? 40 : 24))
                     .map(

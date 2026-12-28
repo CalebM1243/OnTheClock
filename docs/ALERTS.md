@@ -583,9 +583,19 @@ browser). The League page opened from the home screen writes the word `installed
 browser's cache; nothing else is in it. The Guide, Privacy and Terms pages don't answer,
 so an app showing one of them isn't seen as the app.
 
-On iPhone the icon shows the number of our alerts still on the screen (the test alert not
-counted), cleared when the app comes to the front or an alert is tapped. Android shows its
-own dot.
+The icon (an iPhone's Home Screen app with alerts allowed, or an installed app on a
+computer) shows the jobs waiting: those This week lists, added up over the leagues, without
+the ones marked done (#2041, `site/app-badge.ts`). It never asks for permission, and Android
+shows its own dot. This week and Your leagues set it; each job's kickoff or claim time is
+kept with it, and the app drops the ones that have passed each time it comes to the front.
+Signing out and switching accounts clear it, and the account page has a switch ("Number on
+the app's icon", on to begin with).
+
+When an alert with a job arrives (lineup or waivers, not a recap, draft, deadline or test
+alert) the worker sets the number to the job alerts still on the screen, at least 1; opening
+the app puts the true number there. A tap on an alert clears it. **The worker can't wake by
+itself:** where a job's time is less than 12 hours away, the number can stay on a closed app
+until it is next opened.
 
 A phone asleep for days may drop the worker; a tap on an iPhone then opens the start page,
 which is League. **Not tried on a real iPhone.** To check once: send a test alert with the

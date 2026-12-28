@@ -31,6 +31,7 @@ import {
   type TestWatch,
 } from "../league/phone-alerts";
 import { useHeadingOnNew } from "../site/AgainButton";
+import { badgeOn, canBadge, switchBadge } from "../site/app-badge";
 import { SLEEPER_USER_KEY } from "../site/league-link";
 import { Messages } from "./Messages";
 
@@ -50,6 +51,8 @@ export const YAHOO_BY_HAND = "A new Yahoo league is turned on from its Lineup ta
 export const YAHOO_WAIVERS = "Before your trade deadline";
 export const YAHOO_ALSO = "Yahoo leagues get the trade deadline only.";
 export const SLEEPER_NOTE = "To include your Sleeper leagues, open one on the League page first.";
+export const BADGE_LABEL = "Number on the app's icon";
+export const BADGE_NOTE = "How many jobs are waiting for you. For this device only.";
 export const THIS_OFF = "Turn off this device";
 export const ALL_OFF = "Turn off on all devices";
 export const ONE_OFF = "Turn off alerts";
@@ -327,6 +330,33 @@ function PhoneState(props: {
   );
 }
 
+/** The switch for the number on the app's icon, only where there can be one: on an iPhone
+ * that is the Home Screen app with alerts allowed. */
+function IconNumber(props: {
+  readonly page: AlertSettingsProps;
+  readonly settings: Settings;
+  readonly view: View;
+}): JSX.Element | null {
+  const { storage, browser } = props.page;
+  const [on, setOn] = useState(() => badgeOn(storage));
+  if (!canBadge() || (browser.ios && (!browser.installed || props.view.device === null))) {
+    return null;
+  }
+  return (
+    <Box
+      id="badge"
+      settings={props.settings}
+      label={BADGE_LABEL}
+      note={BADGE_NOTE}
+      checked={on}
+      onChange={(next) => {
+        setOn(next);
+        void switchBadge(storage, next, Date.now());
+      }}
+    />
+  );
+}
+
 /** This phone: on, off and a test, and everything off in one tap. */
 function ThisPhone(props: {
   readonly page: AlertSettingsProps;
@@ -545,6 +575,7 @@ export function AlertSettings(props: AlertSettingsProps): JSX.Element {
       {view !== "loading" && view !== null && view.status.available && (
         <>
           <ThisPhone page={props} settings={settings} view={view} />
+          <IconNumber page={props} settings={settings} view={view} />
           {(view.device !== null || view.status.devices > 0) && (
             <>
               <h3>What to send</h3>
