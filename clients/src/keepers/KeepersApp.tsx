@@ -31,6 +31,7 @@ import {
   type KeepersFetch,
 } from "./load";
 import { NumberField } from "./fields";
+import { Others } from "./Others";
 import { FillIn, LeagueLoad, useLeagueReader } from "./FillIn";
 import { LeagueBar } from "../site/LeagueBar";
 import { Empty } from "../site/Empty";
@@ -234,6 +235,12 @@ function KeeperForm(
         />
       </div>
       <div class="otk-more">
+        <Others
+          {...props}
+          setup={props.filling.setup}
+          maxKeepers={props.format.maxKeepers}
+          earlier={props.filling.reader.earlier}
+        />
         <KeeperRules format={props.format} extras={props.extras} onChange={props.onExtras} />
         <LeagueLoad {...props.filling} />
         <WhatItMeans />

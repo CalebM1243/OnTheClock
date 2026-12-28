@@ -1,11 +1,5 @@
 {
-  ". +boot-app": 50,
-  "handcuffs+later": 100,
-  "keepers+later": 100,
-  "league+later": 1460,
-  "league": 1570,
-  "rewind+later": 100,
-  "scouting+later": 100,
-  "sunday-plan+later": 21470,
-  "sunday-plan": 95150
+  "league+later": 9150,
+  "sunday-plan+later": 21840,
+  "sunday-plan": 96350
 }

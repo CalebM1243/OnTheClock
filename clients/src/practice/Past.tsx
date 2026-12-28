@@ -5,6 +5,7 @@ import { useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import { gradeTone } from "../core/grade-tone";
 import { PlayerOpener, Tap } from "../player/Tap";
+import { BoardButton } from "../share/BoardButton";
 import { Position } from "./Position";
 import { useHeadingAfter, useQuestion } from "./place";
 import { agreedWords, helpedWords, type Choice, type PastDraft } from "./past-list";
@@ -76,6 +77,7 @@ function Row({ draft }: { readonly draft: PastDraft }): JSX.Element {
             {draft.auction ? "Auction" : `Spot ${draft.slot}`}
             <small>
               {draft.label} · {day(draft.at)}
+              {draft.again === undefined ? null : ` · from round ${draft.again.round}`}
             </small>
           </span>
           {share === null ? null : (
@@ -87,6 +89,7 @@ function Row({ draft }: { readonly draft: PastDraft }): JSX.Element {
         </summary>
         {draft.helped === 0 ? null : <p class="otp-note">{helpedWords(draft.helped)}</p>}
         {draft.choices.length === 0 ? null : <p class="otp-note">{agreedWords(draft.choices)}</p>}
+        {draft.board === undefined ? null : <BoardButton board={draft.board} />}
         <ol class="otp-past-team">
           {draft.team.map((p) => (
             <li key={`${p.at} ${p.name}`} class="ot-taps">
