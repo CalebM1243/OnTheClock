@@ -191,8 +191,13 @@ describe("the page before a draft", () => {
     const around = await screen.findByRole("region", {
       name: "Who usually goes around your pick",
     });
-    expect(await within(around).findByText("Player 2")).toBeTruthy();
-    expect(within(around).queryByText("Player 1")).toBeNull();
+    // The open tab is the first pick: who should be there, and who is probably gone.
+    await within(around).findAllByRole("tab");
+    const open = around.querySelector("[role=tabpanel]:not([data-off])") as HTMLElement;
+    const [still, gone] = [...open.querySelectorAll("ul")].map((ul) => ul.textContent ?? "");
+    expect(still).toContain("Player 2");
+    expect(still).not.toContain("Player 1usual");
+    expect(gone).toContain("Player 1");
   });
 
   it("heads one column with the usual picks", async () => {

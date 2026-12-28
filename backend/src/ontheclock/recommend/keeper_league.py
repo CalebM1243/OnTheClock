@@ -24,7 +24,7 @@ from typing import Any, Literal
 from pydantic import Field
 from pydantic.config import JsonDict
 
-from ontheclock.adapters.errors import NotFoundError
+from ontheclock.adapters.errors import AdapterError, NotFoundError
 from ontheclock.adapters.sleeper.client import SleeperClient
 from ontheclock.adapters.sleeper.mapping import map_league_kind, map_settings
 from ontheclock.adapters.sleeper.schemas import (
@@ -128,7 +128,7 @@ class LeagueFormat(DomainModel):
     my_picks: tuple[int, ...] = Field(
         default=(), exclude_if=lambda v: not v, json_schema_extra=OMITTED
     )
-    """The overall numbers of your picks in a rookie draft, traded ones counted; left out
+    """The overall numbers of your picks in the draft ahead, traded ones counted; left out
     while the order isn't set."""
     format_name: str = ""
     """What sets the league apart, for its settings line (see :func:`format_name`)."""
@@ -394,6 +394,22 @@ async def last_complete(
     return found
 
 
+async def _picks_ahead(
+    client: SleeperClient, draft: SleeperDraft, roster_id: int, rookie: bool
+) -> tuple[int, ...]:
+    """The person's picks in ``draft``. Empty when the traded ones can't be read, unless
+    it is a rookie draft, which the calculator can't do without."""
+    try:
+        traded = await client.get_traded_picks(draft.draft_id)
+    except NotFoundError:
+        traded = []  # Sleeper's answer for a draft with none
+    except AdapterError:
+        if rookie:
+            raise
+        return ()
+    return picks_of_roster(draft, traded, roster_id)
+
+
 async def read_league(
     client: SleeperClient, league_id: str, username: str, rounds_earlier: int = 0
 ) -> LeagueRead:
@@ -411,11 +427,11 @@ async def read_league(
     picks = await client.get_draft_picks(last.draft_id) if last is not None else []
     auction = (last.type if last is not None else fmt.draft_type) == "auction"
     players = list(dict.fromkeys(roster.players or ()))
-    if fmt.rookie_draft and upcoming is not None:
-        traded = await client.get_traded_picks(upcoming.draft_id)
-        fmt = fmt.model_copy(
-            update={"my_picks": picks_of_roster(upcoming, traded, roster.roster_id)}
-        )
+    # Every draft still ahead: the League page shows these picks, traded ones counted.
+    ahead = not fmt.drafted and fmt.draft_type != "auction"
+    if (fmt.rookie_draft or ahead) and upcoming is not None:
+        picks_ahead = await _picks_ahead(client, upcoming, roster.roster_id, fmt.rookie_draft)
+        fmt = fmt.model_copy(update={"my_picks": picks_ahead})
     return LeagueRead(
         format=fmt,
         name=(league.name or "").strip()[:MAX_NAME] or None,

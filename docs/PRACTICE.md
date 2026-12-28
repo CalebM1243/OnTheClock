@@ -54,7 +54,9 @@ on the page is the live one, fed by the same `PracticeSource`.
   the draft's board (which give the round). A kept player with a round is on the board on that
   pick from the start; one without is on the team and costs no pick. The computer seats skip
   those picks, count him on the team and can't take him; Undo and "Try it differently" keep
-  them. Not yet: ESPN's kept players, and players typed in by hand.
+  them. The setup lists a Sleeper league's kept players (`GET /practice/leagues/{id}`,
+  `practice/Kept.tsx`), and "Practice without them" (`withoutKept`) leaves them in the draft.
+  Not yet: ESPN's kept players, and players typed in by hand.
 - **What a league practice leaves out**: ESPN keepers, and in an auction or after the league's
   draft was held, any keepers; the draft's notes say so. A league auction with less than $1 a
   roster spot is refused when practice starts (422).
@@ -292,3 +294,21 @@ draft. `POST /api/v1/practice/from-try` takes `{pack, path}` only: the picks and
 seed come from the server's own pack, placed one by one on an empty board, so the room is
 the one that was tried. It counts as one of the account's practice drafts, answers 404
 with `try_draft` off and 410 when the pack is gone or a player on it can't be taken.
+
+## Your first six rounds, many times
+
+`POST /api/v1/practice/first-rounds` takes the same settings as a new practice draft and
+plays the first six rounds 40 times (`ontheclock/practice/many.py`). The computer seats
+draft as they do in practice, and your seat takes the first advice each time, without the
+whole-draft planner. It answers only your picks in each run. Nothing is kept as a draft.
+
+- The first ask starts the work and answers `working` with how many runs are done. Ask
+  again later, with growing pauses. The runs are sent once all are played.
+- A live draft goes first. One run plays at a time for the whole server, on one thread at
+  the lowest priority with a pause after each draft, and none while a live draft is
+  followed. A run that was interrupted is played again, the same.
+- The seeds come from the settings, the season and the day, so the numbers hold for a day.
+  Results are in memory: a restart plays them again and gets the same ones, as long as the
+  projections have not changed.
+- At most four wait at a time. A fifth gets a 429.
+- Snake and linear drafts only. Without a league it needs your draft spot.
