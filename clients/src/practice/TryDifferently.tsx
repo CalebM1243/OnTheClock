@@ -30,7 +30,9 @@ export function TryDifferently(props: {
   readonly storage: TextStore;
   readonly onStarted: (draft: PracticeState, settings?: PracticeSettings) => void;
 }): JSX.Element | null {
-  const { api, mine } = props;
+  const { api } = props;
+  // A kept player's pick was never a turn to choose at.
+  const mine = props.mine.filter((p) => p.kept !== true);
   const [busy, setBusy] = useState<PracticePick | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [handOpen, setHandOpen] = useState(false);

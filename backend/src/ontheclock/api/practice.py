@@ -100,6 +100,8 @@ class RecentPickOut(DomainModel):
     player_id: str | None = None
     """The platform's player id, for his picture."""
     nfl_team: str | None = None
+    kept: bool = False
+    """A kept player on the pick he cost: nobody chose him in this draft."""
 
 
 class LeaguemateOut(DomainModel):

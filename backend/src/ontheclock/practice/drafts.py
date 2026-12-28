@@ -48,6 +48,7 @@ from ontheclock.domain.models import DraftContext, DraftPick, Manager, PlayerRef
 from ontheclock.engine import DraftEngine, UpcomingPick
 from ontheclock.practice.auction import AuctionRoom, AuctionView
 from ontheclock.practice.espn import EspnPracticeLeagues, espn_practice_context
+from ontheclock.practice.kept import kept_picks, with_kept
 from ontheclock.practice.league import (
     MAX_HAND_PICKS,
     YOU,
@@ -410,7 +411,10 @@ class PracticeDraft(HeldDraft):
         self._predictor = predictor
         self._room_list = room_list
         self._rng = rng
-        live = predictor.rebuild(self.engine, priors, room_list)
+        # The universe and the room's taste are worked out on an empty board; the kept
+        # players go on after, so a league without any starts exactly as it always did.
+        bare = DraftEngine(context.model_copy(update={"keepers": ()}))
+        live = predictor.rebuild(bare, priors, room_list)
         public = live.universe
         self._set_pool(
             [_player_of(public, j) for j in range(public.size)],
@@ -419,11 +423,46 @@ class PracticeDraft(HeldDraft):
             ),
         )
         self._live: LiveState = _with_room_taste(live, limits.room_shift, rng)
+        if context.keepers:
+            self._keep()
         self._turns: list[tuple[int, LiveState]] = []
         """The person's picks so far: the pick number, and the pick model's state just
         before it (a pick makes a new state, so keeping the old one costs little). Kept
         after the last pick too, to go back to one (:meth:`again`)."""
         self._undone = 0
+
+    def _keep(self) -> None:
+        """Put the league's kept players on the board and their teams."""
+        players = tuple(p for p, _ in self._pool)
+        self.engine = DraftEngine(self.context, player_pool=players)
+        self.source.players = players
+        self._put_kept()
+        self._live = with_kept(self._live, self.engine)
+
+    def _put_kept(self, after: int = 0) -> None:
+        """The picks that kept players cost, past pick ``after``, made now: they are on
+        the board from the start, as in a real keeper draft."""
+        context = self.context
+        by_id = {p.platform_id: p for p, _ in self._pool}
+        for pick_no, keeper in kept_picks(context):
+            player = by_id.get(keeper.player_platform_id)
+            if pick_no <= after or player is None:
+                continue
+            at = context.position_of(pick_no)
+            pick = DraftPick(
+                platform=Platform.SLEEPER,
+                draft_id=self.draft_id,
+                pick_no=pick_no,
+                round=at.round,
+                round_pick=at.round_pick,
+                draft_slot=at.slot,
+                manager=context.manager(keeper.manager_id),
+                player=player,
+                is_keeper=True,
+                observed_at=datetime.now(UTC),
+            )
+            self.engine.apply(PickMade(pick=pick))
+            self.source.add(pick)
 
     # ------------------------------------------------------------------ drafting
 
@@ -487,6 +526,7 @@ class PracticeDraft(HeldDraft):
             from_pick, self._live = self._turns.pop()
             self.engine.apply(PicksInvalidated(from_pick_no=from_pick))
             self.source.invalidate(from_pick)
+            self._put_kept(after=from_pick)  # a later keeper's pick is still theirs
             return self._view()
 
     async def again(
@@ -523,7 +563,9 @@ class PracticeDraft(HeldDraft):
                 monotonic=self._monotonic,
                 extra=self._extra_given,
             )
-            for made in self.engine.picks[: pick_no - 1]:
+            for made in self.engine.picks:
+                if made.pick_no >= pick_no or made.is_keeper:  # the twin has its keepers
+                    continue
                 pick = made.model_copy(update={"draft_id": draft_id})
                 twin.engine.apply(PickMade(pick=pick))
                 twin.source.add(pick)
@@ -840,9 +882,9 @@ def _take_spot(context: DraftContext, me: str, slot: int | None) -> tuple[DraftC
 
 
 def _order(by_hand: bool) -> dict[str, bool]:
-    """A draft entered by hand needs the league's real order (the keyword is left off
-    otherwise)."""
-    return {"need_order": True} if by_hand else {}
+    """What a league is read for: a draft entered by hand needs the league's real order; a
+    practice draft keeps its kept players and traded picks."""
+    return {"need_order": True} if by_hand else {"carry": True}
 
 
 def _unlisted(pick_no: int) -> PlayerRef:
@@ -914,6 +956,8 @@ class RecentPick:
     """Auction only: what the team paid."""
     player_id: str | None = None
     """The platform's player id, for his picture."""
+    kept: bool = False
+    """A kept player on the pick he cost: nobody chose him in this draft."""
     nfl_team: str | None = None
 
 
@@ -947,6 +991,7 @@ def _recent_pick(pick: DraftPick, me: Manager, names: Mapping[str, str]) -> Rece
         price=pick.auction_amount,
         player_id=pick.player.platform_id,
         nfl_team=pick.player.nfl_team,
+        kept=pick.is_keeper,
     )
 
 
@@ -955,7 +1000,8 @@ def board_lists(
 ) -> tuple[tuple[RecentPick, ...], tuple[RecentPick, ...]]:
     """The last 12 picks (or sales) and the person's own."""
     picks = engine.picks
-    recent = tuple(_recent_pick(p, me, names) for p in picks[-12:])
+    # A kept player was there before the draft: never one of the latest picks.
+    recent = tuple(_recent_pick(p, me, names) for p in [p for p in picks if not p.is_keeper][-12:])
     mine = tuple(
         _recent_pick(p, me, names) for p in picks if p.manager.platform_id == me.platform_id
     )
@@ -1307,6 +1353,13 @@ class PracticeDrafts:
         left_out: Sequence[str] = (),
     ) -> PracticeDraft:
         notes: list[str] = list(left_out)
+        if context.keepers:
+            count = len(context.keepers)
+            notes.append(
+                "1 kept player is already on his team."
+                if count == 1
+                else f"{count} kept players are already on their teams."
+            )
         predictor = self._predictions.predictor(context)
         room_list = await self._predictions.room_places(context)
         priors: Mapping[str, np.ndarray] = {}
@@ -1470,6 +1523,7 @@ class PracticeDrafts:
         left_out: LeftOut,
         *,
         need_order: bool = False,
+        carry: bool = False,
     ) -> tuple[DraftContext, Manager]:
         if self._sleeper is None or settings.sleeper_league is None:
             raise PracticeError("Sleeper leagues can't be read here")
@@ -1485,6 +1539,7 @@ class PracticeDrafts:
                     rng=rng,
                     need_order=need_order,
                     left_out=left_out,
+                    carry=carry,
                 )
             except LeagueNotUsableError as exc:
                 raise PracticeError(str(exc), exc.code) from exc
@@ -1511,6 +1566,7 @@ class PracticeDrafts:
         *,
         slot: int | None = None,
         need_order: bool = False,
+        carry: bool = False,
     ) -> tuple[DraftContext, Manager]:
         kept = self.espn_leagues.get(client, league_id)
         if kept is None:
@@ -1525,6 +1581,7 @@ class PracticeDrafts:
                 rng=rng,
                 need_order=need_order,
                 left_out=left_out,
+                carry=carry,
             )
         except LeagueNotUsableError as exc:
             raise PracticeError(str(exc), exc.code) from exc

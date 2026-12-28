@@ -8,26 +8,120 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fastapi.testclient import TestClient
 
 from ontheclock.practice.espn import espn_practice_context
 from ontheclock.practice.league import LeftOut
 from tests.conftest import FakeSleeperAPI
+from tests.espn_helpers import PICK_ORDER
 from tests.unit.test_api_practice import LEAGUE, PRACTICE, practice_api
 from tests.unit.test_practice_espn import kept
 
 
-def test_practice_says_that_keepers_and_traded_picks_are_left_out(
+def keeper_league(fake_sleeper: FakeSleeperAPI, **draft: object) -> None:
+    """A keeper league with traded picks. Its draft holds one kept player already (pick 26,
+    roster 4); roster 1 lists another, with no pick yet."""
+    fake_sleeper.load_scenario("league_snake_3rr")
+    drafts = fake_sleeper.responses[f"/league/{LEAGUE}/drafts"]
+    fake_sleeper.responses[f"/league/{LEAGUE}/drafts"] = [d | draft for d in drafts]
+    rosters = fake_sleeper.responses[f"/league/{LEAGUE}/rosters"]
+    fake_sleeper.responses[f"/league/{LEAGUE}/rosters"] = [
+        r | {"keepers": ["5002"]} if r["roster_id"] == 1 else r for r in rosters
+    ]
+
+
+def started(api: TestClient, team: str = "4") -> dict[str, Any]:
+    answer = api.post(PRACTICE, json={"sleeperLeague": LEAGUE, "team": team})
+    assert answer.status_code == 201, answer.text
+    state: dict[str, Any] = answer.json()
+    return state
+
+
+def play_out(api: TestClient, state: dict[str, Any]) -> dict[str, Any]:
+    while not state["complete"]:
+        base = f"{PRACTICE}/{state['draftId']}"
+        found = api.get(f"{base}/players", params={"limit": 1}).json()
+        answer = api.post(f"{base}/pick", json={"playerId": found["players"][0]["playerId"]})
+        assert answer.status_code == 200, answer.text
+        state = answer.json()
+    return state
+
+
+def test_kept_players_and_traded_picks_are_where_the_league_has_them(
     fake_sleeper: FakeSleeperAPI, tmp_path: Path
 ) -> None:
-    fake_sleeper.load_scenario("league_snake_3rr")  # a keeper league with traded picks
+    keeper_league(fake_sleeper)
     with practice_api(tmp_path) as api:
-        team = api.get(f"{PRACTICE}/leagues/{LEAGUE}").json()["teams"][4]["teamId"]
-        state: dict[str, Any] = api.post(
-            PRACTICE, json={"sleeperLeague": LEAGUE, "team": team}
-        ).json()
+        state = started(api)
         notes = " ".join(state["notes"]).lower()
-        assert "keepers" in notes
-        assert "traded picks" in notes
+        assert "2 kept players are already on their teams." in notes
+        assert "not used" not in notes
+        # Roster 4's kept player is theirs from the start, on the pick he cost.
+        (held,) = [p for p in state["mine"] if p["kept"]]
+        assert (held["pickNo"], held["round"], held["playerId"]) == (26, 3, "4984")
+        assert not any(p["kept"] for p in state["recent"])
+        left = api.get(f"{PRACTICE}/{state['draftId']}/players", params={"limit": 300}).json()
+        assert not {"4984", "5002"} & {p["playerId"] for p in left["players"]}
+        done = play_out(api, state)
+        picks = [p["pickNo"] for p in done["mine"]]
+        assert len(picks) == len(set(picks))
+        assert 26 in picks
+        assert "4984" in {p["playerId"] for p in done["mine"]}
+        assert done["picksMade"] == done["totalPicks"]
+
+
+def test_a_traded_pick_goes_to_the_team_that_has_it(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    keeper_league(fake_sleeper)
+    with practice_api(tmp_path) as api:
+        # Roster 9 has roster 5's second-round pick; roster 5 has none in that round.
+        for team, seconds in (("9", 2), ("5", 0)):
+            done = play_out(api, started(api, team))
+            assert [p["round"] for p in done["mine"]].count(2) == seconds
+
+
+def test_a_kept_player_stays_through_undo_and_going_back(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    keeper_league(fake_sleeper)
+    with practice_api(tmp_path) as api:
+        state = started(api)
+        base = f"{PRACTICE}/{state['draftId']}"
+        while state["clock"]["pickNo"] < 27:
+            found = api.get(f"{base}/players", params={"limit": 1}).json()
+            best = found["players"][0]["playerId"]
+            state = api.post(f"{base}/pick", json={"playerId": best}).json()
+        taken_back = api.post(f"{base}/undo", json={}).json()
+        assert taken_back["clock"]["pickNo"] < 26
+        assert [p["pickNo"] for p in taken_back["mine"] if p["kept"]] == [26]
+        done = play_out(api, taken_back)
+        chosen = [p["pickNo"] for p in done["mine"] if not p["kept"]]
+        twin = api.post(f"{base}/again", json={"pickNo": chosen[0]}).json()
+        assert [p["pickNo"] for p in twin["mine"] if p["kept"]] == [26]
+        assert twin["clock"]["pickNo"] == chosen[0]
+        kept = api.post(f"{base}/again", json={"pickNo": 26})
+        assert kept.status_code == 422, kept.text
+
+
+def test_a_draft_already_held_keeps_nothing_and_says_so(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    keeper_league(fake_sleeper, status="complete")
+    with practice_api(tmp_path) as api:
+        state = started(api)
+        assert not any(p["kept"] for p in state["mine"])
+        assert "keepers" in " ".join(state["notes"]).lower()
+
+
+def test_a_draft_entered_by_hand_still_leaves_them_out(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    keeper_league(fake_sleeper)
+    with practice_api(tmp_path) as api:
+        answer = api.post(PRACTICE, json={"sleeperLeague": LEAGUE, "team": "4", "mode": "byHand"})
+        assert answer.status_code == 201, answer.text
+        assert answer.json()["picksMade"] == 0
 
 
 AUCTION = "1180000000000000003"
@@ -87,3 +181,23 @@ def test_an_espn_keeper_league_is_noted(keeper_count: int, kept_noted: bool) -> 
         left_out=left_out,
     )
     assert (left_out.keepers, left_out.traded_picks) == (kept_noted, False)
+
+
+@pytest.mark.parametrize("drafted", [False, True])
+def test_an_espn_leagues_traded_picks_are_kept_until_its_draft(drafted: bool) -> None:
+    # Pick 11, in the second round, is listed with the team that has pick 1.
+    traded = {"overallPickNumber": 11, "teamId": PICK_ORDER[0], "roundId": 2, "playerId": -1}
+    league = kept(picks=[traded], drafted=drafted)
+    left_out = LeftOut()
+    context = espn_practice_context(
+        league,
+        draft_id="practice-x",
+        season="2027",
+        rng=random.Random(1),  # noqa: S311
+        left_out=left_out,
+        carry=True,
+    )
+    assert [(t.round, t.owner_manager_id) for t in context.traded_picks] == (
+        [] if drafted else [(2, str(PICK_ORDER[0]))]
+    )
+    assert left_out.traded_picks is drafted

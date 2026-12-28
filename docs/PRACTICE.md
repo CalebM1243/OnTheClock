@@ -48,9 +48,16 @@ on the page is the live one, fed by the same `PracticeSource`.
   `unlisted` fills a pick with someone the list lacks (kept in `entered` as `unlisted`); a league
   whose draft order isn't set is refused by hand instead of shuffled; traded picks and keepers
   aren't read (said in the draft's notes).
-- **What a league practice leaves out**: a computer draft of a league that has keepers, or
-  (in a snake) traded picks for the draft still to come, says so in its notes. A league auction
-  with less than $1 a roster spot is refused when practice starts (422).
+- **Kept players and traded picks** (`practice/kept.py`, `read_sleeper_league`,
+  `espn_practice_context`): a computer snake draft of a league keeps them while the draft is
+  still to be held. Sleeper's kept players are each team's list plus the keeper picks already on
+  the draft's board (which give the round). A kept player with a round is on the board on that
+  pick from the start; one without is on the team and costs no pick. The computer seats skip
+  those picks, count him on the team and can't take him; Undo and "Try it differently" keep
+  them. Not yet: ESPN's kept players, and players typed in by hand.
+- **What a league practice leaves out**: ESPN keepers, and in an auction or after the league's
+  draft was held, any keepers; the draft's notes say so. A league auction with less than $1 a
+  roster spot is refused when practice starts (422).
 - **Registry**: a practice draft never ends a by-hand draft of the same account (it is refused
   with a 409 and a message if only by-hand drafts are left to make room, and the page offers to end
   them after asking: `DELETE .../by-hand` ends the account's by-hand drafts, 200 `{ended: n}`); a finished by-hand draft makes room like a practice draft; a new by-hand draft ends the oldest

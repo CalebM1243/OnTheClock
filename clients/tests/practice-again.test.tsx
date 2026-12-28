@@ -142,6 +142,12 @@ describe("try it differently", () => {
     expect(screen.getByRole("button", { name: /Round 1 *Ann/ })).toHaveProperty("disabled", false);
   });
 
+  it("leaves out a kept player: his pick was never a turn", () => {
+    render(end({ mine: [{ ...pick(1, "Ann"), kept: true }, ...MINE.slice(1)] }));
+    expect(screen.queryByRole("button", { name: /Round 1/ })).toBeNull();
+    expect(screen.getAllByRole("button", { name: /^Round/ })).toHaveLength(2);
+  });
+
   it("isn't offered after an auction", () => {
     const auction = { budget: 200, budgetLeft: 0 } as AuctionOut;
     render(end({ auction }));

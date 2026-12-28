@@ -2058,6 +2058,7 @@ export interface RecapOut {
 
 export interface RecentPickOut {
   readonly isYou: boolean;
+  readonly kept: boolean;
   readonly name: string;
   readonly nflTeam: string | null;
   readonly pickNo: number;

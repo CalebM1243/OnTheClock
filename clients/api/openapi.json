@@ -11522,6 +11522,11 @@
       "title": "Isyou",
       "type": "boolean"
      },
+     "kept": {
+      "default": false,
+      "title": "Kept",
+      "type": "boolean"
+     },
      "name": {
       "title": "Name",
       "type": "string"
