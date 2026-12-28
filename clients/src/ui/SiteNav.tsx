@@ -29,6 +29,7 @@ export type SitePage =
   | "strategies"
   | "cheatsheet"
   | "rewind"
+  | "roles"
   | "guide"
   | "account";
 

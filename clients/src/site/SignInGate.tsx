@@ -67,6 +67,7 @@ const WORDS = {
     "Sign in to see which strategies work",
     "Well-known plans, tested against the advice.",
   ],
+  roles: ["Playing time", "Sign in to see who is playing more", "Snaps, targets and carries."],
   account: [
     "Account",
     "Sign in to see your account",
