@@ -229,7 +229,9 @@ const MORE_ON = {
     },
     async "League history"(page) {
         const said = await page.locator("#app").innerText();
-        return /ESPN doesn't say who won/.test(said) ? [] : ["no word on the missing champions"];
+        return /Known since \d{4}|once ESPN has decided a final/.test(said)
+            ? []
+            : ["no word on the missing champions"];
     },
     async "All players"(page, width) {
         const rows = page.locator(".otl-all tbody tr");

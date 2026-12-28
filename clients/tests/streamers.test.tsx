@@ -180,9 +180,11 @@ describe("the page", () => {
     expect(await screen.findByText("Sign in first")).toBeTruthy();
   });
 
-  it("shows the server's words for a failure, with another try", async () => {
-    app(() => json(503, { detail: "Sleeper is unavailable" }));
+  it("says a failure in our words with its number, not the server's", async () => {
+    app(() => json(503, { detail: "upstream said no" }));
     expect(await screen.findByRole("button", { name: /try again/i })).toBeTruthy();
+    expect(screen.getByText("Error 503")).toBeTruthy();
+    expect(screen.queryByText("upstream said no")).toBeNull();
   });
 
   it("says a finished season plainly, with nothing to try again", async () => {

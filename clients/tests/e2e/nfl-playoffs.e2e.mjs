@@ -89,6 +89,14 @@ try {
             shown === (wide ? 7 : 1),
             `${name}: ${wide ? "both sides to the middle" : "one round"}`,
         );
+        if (name === "390 px") {
+            const tops = await page
+                .locator(".nb-seg button")
+                .evaluateAll(
+                    (all) => new Set(all.map((one) => one.getBoundingClientRect().top)).size,
+                );
+            check(tops === 1, `${name}: the four rounds share one line`);
+        }
         if (!wide) {
             await page.getByRole("button", { name: "Wild card" }).click();
             check((await page.locator(".nb-col:visible").count()) === 2, `${name}: the switch`);
