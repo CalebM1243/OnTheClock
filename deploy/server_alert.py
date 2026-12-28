@@ -87,6 +87,11 @@ ALERTS = {
         "Some people see a page that broke, with a Reload button: five or more in the last hour.",
         "The usage page (/admin/usage) says which. " + THREAD,
     ),
+    "slowPages": trouble(
+        "Slow pages",
+        "A page takes more than 8 seconds to answer: more than one time in ten in the last hour.",
+        f"The usage page (/admin/usage) says which and what it waited for. {HEALS} {THREAD}",
+    ),
 }
 
 

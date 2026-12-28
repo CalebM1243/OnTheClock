@@ -22,7 +22,15 @@ from typing import Any, TypedDict
 import httpx
 from fastapi import FastAPI, Request
 
-from ontheclock import __version__, outside, outside_ask, unused_accounts, watched, yahoo_wiring
+from ontheclock import (
+    __version__,
+    outside,
+    outside_ask,
+    route_times,
+    unused_accounts,
+    watched,
+    yahoo_wiring,
+)
 from ontheclock.account_data import AccountDataHolders, caller_key
 from ontheclock.accounts import AccountStore
 from ontheclock.adapters.espn import rankers as espn_rankers
@@ -166,6 +174,7 @@ from ontheclock.problems.store import PROBLEMS_FILE, AddressLimit, ProblemStore
 from ontheclock.recommend.plan_process import planning_in_a_process
 from ontheclock.rewind.service import RewindService
 from ontheclock.rivalry.store import RivalryStore
+from ontheclock.route_times import RouteTimes, TimeRoutes
 from ontheclock.saved_league import SavedLeagues
 from ontheclock.scouting.service import Models as ScoutingModels
 from ontheclock.scouting.service import ScoutingService
@@ -429,7 +438,7 @@ def create_app(
             app.state.imports, app.state.problems = imported, reports
             try:
                 async with (
-                    usage.counting(app, settings),
+                    _counting(app, settings),
                     _phone_alerts(app, settings),
                     _messages_to_the_owner(app),
                     _connected_accounts(app, settings),
@@ -618,6 +627,7 @@ def create_app(
     _add_pages(app, settings, listing)
     _add_healthz(app, settings)
 
+    app.add_middleware(TimeRoutes)  # last: outermost, so it times all of the answer
     return app
 
 
@@ -649,6 +659,17 @@ def _add_request_notes(app: FastAPI) -> None:
     app.add_middleware(usage.CountUse)  # first: it reads the route and the caller
     # Gives each request a place to say who it is from, so Sleeper calls can take turns.
     app.add_middleware(AccountScope)
+
+
+@asynccontextmanager
+async def _counting(app: FastAPI, settings: Settings) -> AsyncIterator[None]:
+    """What the server counts while it runs, kept beside the accounts: how the app is used,
+    and how long each page's answer takes (ontheclock.route_times)."""
+    beside = settings.accounts_db
+    times = RouteTimes(None if beside is None else beside.with_name(route_times.FILE_NAME))
+    app.state.route_times, app.state.monitor.pages_slow = times, times.slow
+    async with usage.counting(app, settings), route_times.keeping(times):
+        yield
 
 
 def _data_key(settings: Settings) -> DataKey | None:
