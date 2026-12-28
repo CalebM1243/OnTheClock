@@ -10,6 +10,7 @@ import type { BoardOut, BoardPlayer } from "../core/api.gen";
 import { bareId } from "../core/player-id";
 import { shortName } from "../core/short-name";
 import type { TabHistory } from "../league/tab-history";
+import { TapName } from "../player/Tap";
 import { PlayerPic } from "../ui/PlayerPic";
 import { Star, TagsContext } from "../ui/tags";
 import { besideHim, bestOf, compareWords } from "./compare-words";
@@ -126,7 +127,11 @@ function Head(props: {
   return (
     <span role="columnheader">
       <PlayerPic player={player} source="sleeper" />
-      <strong>{props.short ? shortName(player.name, player.position) : player.name}</strong>
+      <strong>
+        <TapName player={player}>
+          {props.short ? shortName(player.name, player.position) : player.name}
+        </TapName>
+      </strong>
       <small>{[player.position, player.team].filter(Boolean).join(" · ")}</small>
       <TagsContext.Provider value={props.notes.byId}>
         <Star playerId={player.playerId} name={player.name} />
@@ -267,6 +272,7 @@ const COMPARE_BOARD_CSS = `
 .otb-cmp-heads > span { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; max-width: 100%; }
 .otb-cmp-heads :is(strong, .otb-link) { font-size: min(var(--ot-text-base), 5.6vw); }
 .otb-cmp-heads strong { line-height: 1.2; max-width: 100%; }
+.otb-cmp-heads .ot-tapname { display: inline-block; min-height: 24px; }
 .otb-cmp-heads small, .otb-cmp-table [role="rowheader"] { color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otb-cmp-table [role="rowheader"] { grid-column: 1 / -1; }
 .otb-cmp-table [role="cell"] { font-variant-numeric: tabular-nums; }

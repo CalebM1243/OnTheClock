@@ -194,6 +194,13 @@ async function compare(page, { device, settings, scheme, problems }) {
     problems.push(...(await pageProblems(page, "dialog.otb-cmp", settings)));
     if (SHOTS !== null)
         await page.screenshot({ path: join(SHOTS, `compare-${device}-${scheme}.png`) });
+    // A name over a column opens that player over the sheet, and closing comes back to it.
+    await sheet.locator('[role="columnheader"] .ot-tapname').first().click();
+    const view = page.locator("dialog.otv");
+    await view.waitFor();
+    await page.keyboard.press("Escape");
+    await view.waitFor({ state: "detached" });
+    if (!(await sheet.isVisible())) problems.push("closing a player closed the comparison too");
     await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
     const wide = await sheet.evaluate((box) => box.scrollWidth - box.clientWidth);
     if (wide > 1) problems.push(`scrolls sideways by ${wide}px at large text`);
