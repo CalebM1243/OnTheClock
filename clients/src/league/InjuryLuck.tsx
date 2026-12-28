@@ -73,6 +73,15 @@ export function InjuryView(props: { readonly luck: InjuryLuckOut }): JSX.Element
   const names = Object.fromEntries(luck.teams.map((t) => [String(t.team), t.name ?? undefined]));
   const label: Label = (team) => teamLabel(names, team);
   const mine = luck.teams.find((t) => t.team === luck.mine);
+  // Nothing lost yet: one card, not twelve teams level on zero (#2671).
+  if (luck.teams.every((t) => t.points === 0)) {
+    return (
+      <>
+        <Lead luck={luck} mine={mine} label={label} />
+        <Fine luck={luck} nobody />
+      </>
+    );
+  }
   return (
     <>
       <Lead luck={luck} mine={mine} label={label} />
@@ -91,11 +100,20 @@ function Lead(props: {
   const { luck, mine } = props;
   const shown = mine ?? luck.teams[0];
   const nobody = luck.teams.every((t) => t.points === 0);
+  const none =
+    luck.weeks.length === 0
+      ? "This fills in as the season goes on."
+      : "No team has lost points to injuries yet.";
   return (
     <section class="ots-card otl-wide otij" aria-labelledby="otij-title">
       <h2 id="otij-title">Injury luck</h2>
       {shown === undefined || nobody ? (
-        <p>No team has lost points to injuries yet.</p>
+        <>
+          <p>{none}</p>
+          <p>
+            <a href="#lineup">Set this week's lineup</a>
+          </p>
+        </>
       ) : (
         <>
           <p class="otij-big" aria-hidden="true">
@@ -205,19 +223,25 @@ function Unluckiest(props: { readonly luck: InjuryLuckOut; readonly label: Label
   );
 }
 
-function Fine(props: { readonly luck: InjuryLuckOut }): JSX.Element {
-  const { luck } = props;
+function Fine(props: {
+  readonly luck: InjuryLuckOut;
+  /** Nothing was lost: what was counted, not what the files hold. */
+  readonly nobody?: boolean;
+}): JSX.Element {
+  const { luck, nobody = false } = props;
   return (
     <div class="otij-fine otl-wide">
-      <p>
-        {`Counted over ${weeksWords(luck.weeks)}: what a hurt player usually scored, less what a ` +
-          "free player at his position scored that week, and only if he would have started. It " +
-          "says what happened, not what will."}
-      </p>
-      {luck.missingWeeks.length > 0 && (
+      {luck.weeks.length > 0 && (
+        <p>
+          {`Counted over ${weeksWords(luck.weeks)}: what a hurt player usually scored, less what a ` +
+            "free player at his position scored that week, and only if he would have started. It " +
+            "says what happened, not what will."}
+        </p>
+      )}
+      {!nobody && luck.missingWeeks.length > 0 && (
         <p>{`The injury files don't hold ${weeksWords(luck.missingWeeks)} yet.`}</p>
       )}
-      {luck.unmatched > 0 && (
+      {!nobody && luck.unmatched > 0 && (
         <p>{`${luck.matched} of ${luck.matched + luck.unmatched} players were found in the files.`}</p>
       )}
       <p>

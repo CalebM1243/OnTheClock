@@ -134,7 +134,8 @@ describe("every 'no ESPN league' text links to the page", () => {
   const FILES = [
     "src/league/LeagueChooser.tsx",
     "src/league/Moves.tsx", // Lineup, Trades, Power rankings, Rivalries and the rest
-    "src/league/Waivers.tsx",
+    "src/league/NoEspnLeague.tsx", // Waivers, Sunday on the TV, Defenses and kickers
+    "src/league/Note.tsx", // Best of the week, Schedule
     "src/dashboard/espn-drafts.tsx", // the Draft page's ESPN line
     "src/practice/Setup.tsx",
     "src/scouting/ScoutingApp.tsx",

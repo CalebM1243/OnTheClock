@@ -1,0 +1,44 @@
+/** An ESPN league the server has never read: how to get it here (Waivers, Sunday on the TV,
+ * Defenses and kickers). Asking again can't help until the extension has sent it. */
+import type { JSX } from "preact";
+
+import { GetExtension } from "../ui/GetExtension";
+import { chosenEspnLeague } from "./espn-choice";
+import { espnLeagueWasKnown, EXPIRED_VISIT } from "./load";
+import { Stale } from "./Stale";
+
+/** Where the league was named: true too for a deleted or mistyped one. */
+export const UNREAD_HEADING = "We haven't read this league yet";
+
+export function NoEspnLeague(props: {
+  readonly onRetry: () => void;
+  readonly storage: { getItem(key: string): string | null };
+  readonly token: string;
+  readonly heading?: string;
+}): JSX.Element {
+  const { storage, token, onRetry } = props;
+  if (espnLeagueWasKnown(storage, token)) {
+    return <Stale message={EXPIRED_VISIT} leagueId={chosenEspnLeague(storage)} onAgain={onRetry} />;
+  }
+  return (
+    <section class="ots-card" aria-labelledby="otl-espn-title">
+      <h2 id="otl-espn-title" data-page-heading>
+        {props.heading ?? "No ESPN league yet"}
+      </h2>
+      <p>
+        Open your league on ESPN in the browser that has the Handcuff extension. It is here a few
+        seconds later.
+        <GetExtension />
+      </p>
+      {token !== "" && (
+        <p>
+          Sign in with your own account on both the extension and this page: with a shared access
+          key, a phone only sees leagues sent from the same network.
+        </p>
+      )}
+      <button type="button" class="otl-refresh" onClick={onRetry}>
+        Look again
+      </button>
+    </section>
+  );
+}
