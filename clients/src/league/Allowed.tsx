@@ -8,6 +8,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { AllowedOut, DefenseOut, LineupPlayerOut } from "../core/api.gen";
 import { TapName } from "../player/Tap";
 import { Problem } from "../site/Problem";
+import { ClubLink } from "../site/ClubLink";
 import { CLUBS } from "../teams/clubs";
 import { ALLOWED_CSS } from "./allowed.styles";
 import { loadAllowed, type LoadedAllowed } from "./allowed-load";
@@ -56,7 +57,7 @@ function Row(props: {
   return (
     <li>
       <span>
-        <a href={`/app/teams/#team/${row.team}`}>{clubName(row.team)}</a>
+        <ClubLink code={row.team}>{clubName(row.team)}</ClubLink>
         <br />
         <small>
           {lastFour(row)}

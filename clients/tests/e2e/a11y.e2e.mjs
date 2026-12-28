@@ -31,6 +31,7 @@ import {
     otherGames,
     weekPreview,
 } from "./league-fixture.mjs";
+import { answerAll } from "./league-answers.mjs";
 import { answers, noPictures } from "./screens.mjs";
 import { SILHOUETTE, TRADES_CARD } from "./trades-fixture.mjs";
 
@@ -967,6 +968,26 @@ const RIVALRIES = {
     myTeam: null,
     readAt: null,
 };
+/** Injury luck with one team opened. */
+const injuryShown = {
+    prepare: (page) => answerAll(page, true),
+    act: async (page) => {
+        await page.evaluate(() => {
+            globalThis.localStorage.setItem(
+                "ontheclock.dashboard.v1",
+                JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
+            );
+            globalThis.localStorage.setItem(
+                "ontheclock.league.v1",
+                JSON.stringify({ leagueId: "1180208371531350016", username: "someone" }),
+            );
+        });
+        await page.reload();
+        await openTab(page, "Injury luck");
+        await page.getByRole("button", { expanded: false, name: /pts/ }).first().click();
+        await page.getByRole("heading", { name: "The unluckiest week" }).waitFor();
+    },
+};
 /** The Rivalries tab with a league's records on it. */
 const rivalriesShown = {
     prepare: (page) =>
@@ -1889,6 +1910,14 @@ async function main(colorScheme) {
             const url = `http://127.0.0.1:${dashboard.address().port}/league/`;
             const { prepare, act } = rivalriesShown;
             screen(`dashboard /league/ rivalries ${name}`, url, device, null, prepare, act);
+        }
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/league/`;
+            const { prepare, act } = injuryShown;
+            screen(`dashboard /league/ injury luck ${name}`, url, device, null, prepare, act);
         }
         // Both lineups of the week, side by side.
         for (const [name, device] of [

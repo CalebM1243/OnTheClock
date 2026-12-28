@@ -1,0 +1,8 @@
+{
+  "name": "Awards",
+  "href": "/app/league/#awards",
+  "answers": "What each team has won over the weekly recaps.",
+  "read": "Tap a badge for its weeks. Yours is first.",
+  "source": "The same week recaps the League page shows.",
+  "limits": "A week with no recap is named, not counted."
+}
