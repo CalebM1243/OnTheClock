@@ -1,10 +1,11 @@
 {
-  ". +open": 50,
-  ".": 50,
-  "board": 40,
-  "guide+later": 40,
-  "league+later": 5470,
-  "league": 100,
-  "privacy+later": 40,
-  "terms+later": 40
+  "league+later": 6990,
+  "next-season+later": 560,
+  "next-season": 50,
+  "record+later": 550,
+  "sample+later": 6990,
+  "sample": 140,
+  "seasons+later": 550,
+  "sunday-plan+later": 550,
+  "sunday-plan": 50
 }
