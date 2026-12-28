@@ -112,7 +112,7 @@ from ontheclock.api import handcuffs as handcuffs_api
 from ontheclock.api.channel import ChannelLimits, LiveChannels, channels_for
 from ontheclock.api.draft_clock import DraftClocks
 from ontheclock.api.espn_count import checks_of
-from ontheclock.api.lineup import hrrr_of
+from ontheclock.api.lineup import game_clock_of, hrrr_of
 from ontheclock.api.restore import release_league, restore_read
 from ontheclock.api.search import SearchListing
 from ontheclock.api.security import (
@@ -820,6 +820,7 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
             midweek_readers={"sleeper": sleeper_waivers.midweek, "espn": espn_waivers},
             follows=followed.get_followed_of(app),
             follow_key=caller_key,
+            over_teams=_over_teams(app),
             rain=hrrr_of(app),
             finder=finder,
             drafts=reminders,
@@ -999,6 +1000,16 @@ def _espn_kept(app: FastAPI) -> espn_alerts.KeptReader:
             return waivers.get_espn_store_of(app).get(caller_key(account_id), league_id)
 
     return kept
+
+
+def _over_teams(app: FastAPI) -> Callable[[int, int], Awaitable[set[str]]]:
+    """The teams whose game the scores feed says is over (none when it can't be read)."""
+
+    async def over(season: int, week: int) -> set[str]:
+        clocks = await game_clock_of(app).week(season, week)
+        return {team for team, clock in clocks.items() if clock.state == "over"}
+
+    return over
 
 
 def _espn_alert_reader(app: FastAPI) -> espn_alerts.EspnReader:

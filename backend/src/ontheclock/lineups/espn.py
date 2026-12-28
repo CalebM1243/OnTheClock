@@ -183,6 +183,7 @@ def espn_week(
         out=out,
         out_week=out_week,
         knockout=knockout,
+        long_matchup=knockout is None and (snapshot.matchup_weeks or 1) > 1,
         season=snapshot.season,
         scored={str(p.id): p.actual or 0.0 for p in snapshot.players} if snapshot.actuals else None,
         scored_at=read_at,

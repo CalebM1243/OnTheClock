@@ -1496,7 +1496,8 @@ export interface MessageOut {
     | "draft"
     | "deadline"
     | "recap"
-    | "status";
+    | "status"
+    | "final";
   readonly sent: boolean;
   readonly title: string;
   readonly until: number | null;

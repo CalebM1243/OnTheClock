@@ -16,7 +16,7 @@ when the Lineup tab is closed:
   tap turns everything off, and what was chosen is kept). Opening a page never turns a
   phone on: the pages ask whether the server keeps it, and only a tap saves it;
 - one switch for each kind: **Before kickoff and Saturday evening**, **Waivers and trade
-  deadline**, **Week recap**, **When my player's status changes**, **Before my drafts**. The
+  deadline**, **Your final score, and Tuesday's recap**, **When my player's status changes**, **Before my drafts**. The
   first four set every league, and what a league added later starts with. When leagues differ, the line under the switch
   says for how many it is on;
 - **All my leagues** (below), and a tick for each league, to leave one out. A league left
@@ -450,6 +450,29 @@ The code is `alerts_push/status_news.py` (what is news) and `alerts_push/status_
 Kept per account in the table `statuses` of `phone_alerts.sqlite3`, sealed; switching the
 alert off or deleting the account removes it.
 
+## The final score (issue #2120)
+
+One message once your matchup is decided, with the switch "Your final score, and Tuesday's
+recap": "You won, 118.4 to 101.2." Sleeper and ESPN leagues; Yahoo's have none, since the
+words would have to be kept. A tap opens This week.
+
+* **Decided** when no starter on either side has a game left or running. A game is over when
+  the scores feed says so and it has had its usual time (or, with no feed, four hours after
+  kickoff), and then 20 minutes pass. A starter out before his game isn't waited for.
+* **Looked at** every 10 minutes around each game's end. After 11 PM your time the message
+  waits until 8 AM; the score is worked out at once and kept, so the site moving to the next
+  week doesn't lose it. A league waits up to 2 hours for your others, to say them together
+  ("2 wins, 1 loss").
+* **Words:** a margin within 1 point adds "Not official until Thursday". A semifinal won:
+  "You're in the final." The final: "You won the title!" A Sleeper two-week matchup says who
+  leads after the first week and the total after the second (ESPN's two-week matchups say
+  nothing). Median leagues wait for every game and say whether you beat it. A guillotine
+  league gets its score only; a team that is out, or a week with no matchup, nothing.
+* An ESPN score is sent only from a read made after the last game's end, never an older one.
+* Once a week and league, saved before it goes. Kept in the table `finals`, sealed.
+
+The code is `alerts_push/final_score.py` and `alerts_push/final_alerts.py`.
+
 ## Before the trade deadline (issue #1356)
 
 Part of the waiver moves box, for each league with it on: "Trades close Monday" over "Alpha:
@@ -677,7 +700,7 @@ before it is sent, sealed, in `phone_alerts.sqlite3`.
 
 ## Week recap (issue #1107)
 
-**Week recap**, a switch on the Account page, off until you turn it on; it works with or without
+**Your final score, and Tuesday's recap**, a switch on the Account page, off until you turn it on; it works with or without
 the kickoff alerts. One message a week:
 Tuesday from 9 AM your phone's time (to 9 PM; Wednesday too, for a week with a Tuesday
 game or facts that came late), once the week is finished and its facts are ready. The

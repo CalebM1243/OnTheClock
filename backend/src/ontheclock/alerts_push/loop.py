@@ -62,6 +62,7 @@ from ontheclock.alerts_push.evening import (
     season_under_way,
     tonight,
 )
+from ontheclock.alerts_push.final_alerts import FinalAlerts, FinalHooks
 from ontheclock.alerts_push.followed import News, Pool, followed_news, moves_named
 from ontheclock.alerts_push.midweek import LIVES as MIDWEEK_LIVES
 from ontheclock.alerts_push.midweek import TITLE as MIDWEEK_TITLE
@@ -632,6 +633,7 @@ class AlertLoop:
         midweek_readers: dict[str, WaiverReader] | None = None,
         follows: FollowStore | None = None,
         follow_key: Callable[[int], str] = str,
+        over_teams: Callable[[int, int], Awaitable[set[str]]] | None = None,
     ) -> None:
         """``active``: whether the account may still use the server. ``late_readers``: the
         reads for the late Sunday and Monday looks (Sleeper only). ``reminders``: the one
@@ -645,7 +647,8 @@ class AlertLoop:
         ``yahoo_saturday``: a Yahoo league's read for the Saturday message.
         ``midweek_readers``: the reads for the Thursday to Saturday waiver message.
         ``follows``: the followed players the evening messages speak of (``None``: none),
-        kept under ``follow_key(account)``."""
+        kept under ``follow_key(account)``. ``over_teams``: the teams whose game the scores
+        feed says is over, for the final score (``None``: the clock alone)."""
         self.store = store
         self.sender = sender
         self.lines = lines
@@ -664,6 +667,19 @@ class AlertLoop:
         self.statuses = StatusAlerts(
             store,
             Hooks(self._read_league, self._worked, self._names, self._send_news, open_link),
+            clock,
+        )
+        self.over_teams = over_teams
+        self.finals = FinalAlerts(
+            store,
+            FinalHooks(
+                self._read_league,
+                self._week_lines,
+                self._over_teams,
+                self._names,
+                self._send_news,
+                open_link,
+            ),
             clock,
         )
         self.drafts = drafts
@@ -796,6 +812,7 @@ class AlertLoop:
                     await self.statuses.check(
                         account, slate, await self._playing(account, slate), got[account]
                     )
+                    await self.finals.check(account, slate)
                 except Exception:
                     log.exception("phone alerts: an account's check failed")
 
@@ -885,6 +902,12 @@ class AlertLoop:
     async def _read_league(self, account: int, league: League, slate: Slate) -> Read | None:
         reader = self.readers.get(league.platform)
         return None if reader is None else await reader(account, league, slate)
+
+    async def _week_lines(self, season: int, week: int) -> WeekLines | None:
+        return await self.lines.week(season, week)
+
+    async def _over_teams(self, season: int, week: int) -> set[str]:
+        return set() if self.over_teams is None else await self.over_teams(season, week)
 
     async def _send_news(self, account: int, message: dict[str, object], until: datetime) -> bool:
         """A message about no kickoff, so there is no record to take back here."""
