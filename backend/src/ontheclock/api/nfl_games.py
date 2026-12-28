@@ -57,7 +57,7 @@ class NflGamesOut(DomainModel):
     as_of: datetime | None
 
 
-async def _current(request: Request) -> tuple[int, int | None]:
+async def current_week(request: Request) -> tuple[int, int | None]:
     """The season and its regular week being played; ``None`` outside the season."""
     try:
         client = request.app.state.sleeper_client
@@ -87,7 +87,7 @@ async def _scheduled(request: Request, season: int, week: int) -> list[NflGameOu
 async def nfl_games(
     request: Request, week: Annotated[int | None, Query(ge=1, le=LAST_WEEK)] = None
 ) -> NflGamesOut:
-    season, current = await _current(request)
+    season, current = await current_week(request)
     asked = week or current
     if asked is None:
         return NflGamesOut(week=None, games=[], scores=False, as_of=None)

@@ -144,7 +144,13 @@ def test_the_sitemap_holds_exactly_the_listed_pages(dashboard: Path) -> None:
         found = re.findall(r"<url><loc>([^<]*)</loc></url>", answer.text)
         assert found == [
             f"{SITE}{path}"
-            for path in [*ALWAYS, "/app/stats/", "/app/strategies/", "/app/handcuffs/"]
+            for path in [
+                *ALWAYS,
+                "/app/stats/",
+                "/app/strategies/",
+                "/app/handcuffs/",
+                "/app/milestones/",
+            ]
         ]
         for address in found:
             assert "X-Robots-Tag" not in web.get(address).headers

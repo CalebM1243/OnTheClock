@@ -27,6 +27,8 @@ export const DESCRIPTIONS = {
         "Free guillotine league survival calculator: type a few projections and see your chance of scoring lowest this week. Also Chopped and Knockout.",
     "/strategies/index.html":
         "Zero RB, Hero RB, late quarterback, handcuffs and more: fantasy football draft strategies tested on real Sleeper drafts and real results.",
+    "/milestones/index.html":
+        "NFL milestones this week: who is close to 1,000 yards, a career number or their best season, plus birthdays and former clubs.",
     "/handcuffs/index.html":
         "Should you handcuff your running back? Tested on real drafts, with every NFL team's starter and backup, refreshed daily.",
     "/league/index.html":

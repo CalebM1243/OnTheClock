@@ -269,6 +269,12 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     shape: "rows",
   }),
   "/cheatsheet/index.html": titled("cheatsheet", "Cheat sheet", undefined),
+  "/milestones/index.html": titled(
+    null,
+    "Milestones",
+    "Who is close to a round number, or to passing their own best season.",
+    { shape: "rows" },
+  ),
   "/practice/index.html": {
     ...titled("practice", "Practice", "Draft against teams that pick the way real people do.", {
       body: <PracticeForm />,

@@ -60,6 +60,8 @@ PUBLIC: dict[tuple[str, str], str] = {
     ("GET", "/oauth/connections"): "needs a browser session (answers 401 without one)",
     ("POST", "/oauth/disconnect"): "needs a browser session, this site's origin and a token",
     ("GET", "/admin/usage"): "redirects to sign-in; the page needs an operator session",
+    ("GET", "/api/v1/milestones"): "NFL players' season numbers, birthdays and former "
+    "clubs, from public stats; no account or league in it (#2219)",
     ("GET", "/api/v1/handcuffs"): "each NFL team's first two running backs, from public "
     "depth charts, for the public handcuffs page; no account or league in it (#1378)",
     ("GET", "/admin/problems"): "redirects to sign-in; the page needs an operator session",
