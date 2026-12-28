@@ -138,6 +138,9 @@ No reminders, alerts or emails.
   Sleeper (the extension) shows the list and the filter but no stars, because it has no
   way to save. Like the tags, the list is only shown: it changes no advice, value or order.
 
+Next season's list is kept apart (`board/early_picks.py`, `early_picks.json`): one copy a
+week of the top 300 of each list, all year, for the early picks page (#2260).
+
 ## Format, not league
 
 The page reads the format from "Your league", the one record every draft prep page

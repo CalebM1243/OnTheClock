@@ -144,6 +144,7 @@ from ontheclock.api.security import (
     may_read_owned,
 )
 from ontheclock.board.adp_history import ADP_FILE, AdpHistory
+from ontheclock.board.early_picks import EARLY_FILE, EarlyPicks
 from ontheclock.board.notes import NOTES_FILE, NoteStore
 from ontheclock.board.snapshots import AdpSnapshotLoop
 from ontheclock.config import Settings, get_settings
@@ -766,6 +767,7 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
         ) or OfferStore(None)
     app.state.trade_offers = offers
     app.state.adp_history = AdpHistory(None if beside is None else beside.with_name(ADP_FILE))
+    app.state.early_picks = EarlyPicks(None if beside is None else beside.with_name(EARLY_FILE))
     app.state.value_history = ValueHistory(
         None if beside is None else beside.with_name(VALUES_FILE)
     )
@@ -778,6 +780,7 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
         app.state.notes = None
         app.state.trade_offers = None
         app.state.adp_history = None
+        app.state.early_picks = None
         app.state.value_history = None
         notes.close()
         offers.close()
@@ -2779,6 +2782,7 @@ def _advice_parts(
                 advice,
                 lambda: getattr(app.state, "adp_history", None),
                 dynasty=functools.partial(_keep_dynasty_values, app, projections),
+                early=lambda: getattr(app.state, "early_picks", None),
             ).run(),
             name="adp-snapshots",
         )
