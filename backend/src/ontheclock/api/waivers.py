@@ -51,7 +51,7 @@ from ontheclock.api.espn import _body, _parse
 from ontheclock.api.listed import listed_players, with_defenders, with_names
 from ontheclock.api.over_roster import OverRosterOut, over_roster_out
 from ontheclock.api.pickup_record import keep_pickups_after
-from ontheclock.api.security import Caller, limit_client, require_token
+from ontheclock.api.security import Caller, client_address, limit_client, require_token
 from ontheclock.api.turns import TooManyWaiting, places_of, turns_of
 from ontheclock.config import Settings
 from ontheclock.domain.enums import LeagueKind, RosterSlot
@@ -2072,6 +2072,42 @@ async def current_league(
     if kept is None:
         await _plain_if_finished(request, caller, league_id)
     return kept
+
+
+async def last_read_of(request: Request, league_id: str) -> Kept | None:
+    """:func:`current_league` for what outlives a season (the rules, the finished weeks,
+    who was on which team): a league whose last week has passed is given as it was last
+    read, not refused. ``None``: no league."""
+    try:
+        return await current_league(request, league_id, this_week_only=False)
+    except HTTPException as error:
+        kept = get_espn_store_of(request.app).get(_caller_key(request), league_id)
+        final = (
+            None if kept is None or kept.snapshot is None else kept.snapshot.final_scoring_period
+        )
+        if error.status_code != 409 or final is None or error.detail != season_over_text(final):
+            raise
+        return kept
+
+
+WEEK_ONE = "Your season starts with week 1. This page opens then."
+
+
+async def before_week_one(request: Request, league_id: str) -> bool:
+    """For a league with no waivers read: whether that is only because its season hasn't
+    started. The league page was read (the practice copy), and no week's read ran out."""
+    await restore_kinds(request, league_id, Kind.PRACTICE)
+    page = request.app.state.practice_drafts.espn_leagues.get(client_address(request), league_id)
+    if page is None or await read_ran_out(request, league_id, "waivers"):
+        return False
+    if not page.league.draft_detail.drafted:
+        return True
+    try:
+        state = await get_waivers_of(request.app).nfl_week()
+    except (AdapterError, ValueError) as exc:
+        log.warning("the NFL week could not be read (%s)", type(exc).__name__)
+        return False
+    return state is None or int(state[0]) < page.season
 
 
 async def _plain_if_finished(request: Request, caller: str, league_id: str) -> None:

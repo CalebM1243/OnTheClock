@@ -19,8 +19,8 @@ from ontheclock.api.waivers import (
     EspnLeagueId,
     Lines,
     LookBack,
-    current_league,
     get_waivers,
+    last_read_of,
     league_place,
     look_back,
     season_to_date,
@@ -28,7 +28,6 @@ from ontheclock.api.waivers import (
 from ontheclock.domain.models import DomainModel
 from ontheclock.league_copies import Kind, restored
 from ontheclock.waivers.allowed import MIN_WEEKS, allowed
-from ontheclock.waivers.espn_form import league_scoring_of
 from ontheclock.waivers.matchup import GameLines
 from ontheclock.waivers.service import MAX_WEEK, WaiverService
 from ontheclock.waivers.stats import SeasonStats
@@ -165,28 +164,18 @@ async def espn_allowed(
     service: Annotated[WaiverService, Depends(get_waivers)],
     lines: Lines,
 ) -> AllowedOut:
+    # The last read, a season that has ended included; it refuses what that refuses.
     try:
-        kept = await current_league(request, league_id, this_week_only=False)
-    except HTTPException as exc:
-        # Nothing ahead of it any more: the season that was played is still to be read.
-        back = look_back(request, league_id) if exc.status_code == 409 else None
-        if back is None:
+        kept = await last_read_of(request, league_id)
+    except HTTPException as refused:
+        # The read of an ended season is gone after a week; its rules are kept longer.
+        if refused.status_code != 409 or look_back(request, league_id) is None:
             raise
+        kept = None
+    # The season is scored from that read, else from the rules.
+    back = look_back(request, league_id)
+    if back is not None:
         return await _looking_back(service, lines, back)
     if kept is None:
         raise HTTPException(404, "No league with that number is kept for your account.")
-    snapshot = kept.snapshot
-    scoring = None if snapshot is None else league_scoring_of(snapshot)
-    if snapshot is None or scoring is None:
-        raise HTTPException(409, "Open your ESPN league once with the extension to see this.")
-    try:
-        state = await service.nfl_week()
-        if state is None or state[0] != str(snapshot.season) or snapshot.period > state[1]:
-            return _unread()
-        stats = await service.season_stats(state[0], state[1], scoring)
-    except (AdapterError, ValueError) as exc:
-        _log.warning("what defenses give up could not be read (%s)", type(exc).__name__)
-        return _unread()
-    if stats is None:
-        return _unread()
-    return await _answer(lines, int(snapshot.season), stats)
+    raise HTTPException(409, "Open your ESPN league once with the extension to see this.")

@@ -42,3 +42,8 @@ class RivalryStore(LeagueMemory[KeptRivalries]):
 
     def get(self, caller: str, league_id: str) -> KeptRivalries | None:
         return self._entry(caller, league_id)
+
+    def leagues(self, caller: str) -> list[tuple[str, KeptRivalries]]:
+        """The caller's own leagues, by ESPN's league id."""
+        self._expire(caller)
+        return sorted(self._by_caller.get(caller, {}).items())
