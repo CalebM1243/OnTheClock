@@ -218,6 +218,8 @@ type Where = Omit<SheetProps, "player" | "from" | "onClose" | "leaving" | "onLef
  * asked: the draft's own facts stay and the advice stays in view. */
 function askingFrom(own: Where): Where {
   if (own.storage !== undefined || own.place !== undefined) return own;
+  // The build draws some pages into their HTML, with no browser to ask.
+  if (typeof location === "undefined") return own;
   const storage = browserStore();
   return {
     ...own,
