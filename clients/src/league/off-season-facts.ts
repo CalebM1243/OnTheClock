@@ -136,4 +136,10 @@ export const NEXT_THINGS = [
     about: "A whole draft against computer teams",
     href: "/app/practice/",
   },
+  {
+    icon: "arrow-left-right",
+    name: "Who went where",
+    about: "Who Sleeper lists somewhere new",
+    href: "/app/moves/",
+  },
 ] as const;

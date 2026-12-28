@@ -1,0 +1,8 @@
+{
+  "name": "Dynasty trades",
+  "href": "/app/dynasty/",
+  "answers": "What players are worth for seasons to come.",
+  "read": "A value of 300 against 150 means about twice the points over the players left once teams have their starters.",
+  "source": "Sleeper's dynasty draft order, with past seasons to set the spacing.",
+  "limits": "It doesn't know injuries or news newer than the list."
+}

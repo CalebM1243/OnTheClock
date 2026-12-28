@@ -56,4 +56,5 @@ export const REWIND_CSS = `
   .otw-when { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 4px var(--ot-space-3); }
 }
 @media (forced-colors: active) { .otw-bar i { forced-color-adjust: none; background: CanvasText; } .otw-bar-same i { background: GrayText; } .otw-art i { border: 1px solid; } }
+.otw-best a { display: inline-flex; align-items: center; min-height: var(--ot-control); }
 `;

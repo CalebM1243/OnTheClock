@@ -64,14 +64,24 @@ describe("every page", () => {
 });
 
 describe("the pictures", () => {
-  it("are what the code draws", () => {
-    for (const size of APP_ICON_SIZES)
-      expect(file(`icons/icon-${size}.png`).equals(appIconPng(size)), String(size)).toBe(true);
-    expect(file("icons/icon-maskable-512.png").equals(maskableIconPng())).toBe(true);
-    expect(file("icons/badge-96.png").equals(badgePng())).toBe(true);
-  });
+  // One test a picture: drawing them all takes longer than one test may on a busy machine,
+  // and under coverage the largest ones alone can pass ten seconds.
+  const icons: [string, () => Buffer][] = [
+    ...APP_ICON_SIZES.map((size): [string, () => Buffer] => [
+      `icons/icon-${size}.png`,
+      () => appIconPng(size),
+    ]),
+    ["icons/icon-maskable-512.png", maskableIconPng],
+    ["icons/badge-96.png", badgePng],
+  ];
+  it.each(icons)(
+    "has %s as the code draws it",
+    (name, draw) => {
+      expect(file(name).equals(draw())).toBe(true);
+    },
+    30_000,
+  );
 
-  // One test a picture: drawing them all takes longer than one test may on a busy machine.
   const splashes = SCREENS.flatMap((screen) =>
     SPLASH_MODES.map((mode) => ({ screen, mode, name: splashName(screen, mode) })),
   );
@@ -79,12 +89,19 @@ describe("the pictures", () => {
     expect(file(name).equals(splashPng(screen, mode))).toBe(true);
   });
 
-  it("fill the whole square: a phone would paint a see-through corner black", () => {
-    for (const png of [...APP_ICON_SIZES.map((size) => appIconPng(size)), maskableIconPng()]) {
-      const { rgba } = readPng(png);
+  const squares: [string, () => Buffer][] = [
+    ...APP_ICON_SIZES.map((size): [string, () => Buffer] => [`${size}`, () => appIconPng(size)]),
+    ["maskable", maskableIconPng],
+  ];
+  // A phone would paint a see-through corner black.
+  it.each(squares)(
+    "fill the whole square at %s",
+    (_, draw) => {
+      const { rgba } = readPng(draw());
       expect(rgba?.every((value, i) => i % 4 !== 3 || value === 255)).toBe(true);
-    }
-  });
+    },
+    30_000,
+  );
 
   it("keep the whole mark inside the circle Android never cuts", () => {
     const { rgba, width } = readPng(maskableIconPng());

@@ -10,6 +10,7 @@ import { outOf } from "./guillotine-week";
 import { Figure } from "./TeamRow";
 import { PicturesFrom } from "./pics";
 import { Half, PlayerRow, Tag } from "./PlayerRow";
+import { MoneySheet, MoneyTag } from "./MoneyTag";
 import { PlayerMeta } from "../ui/PlayerMeta";
 import { GoLink, type Go } from "./GoLink";
 import { HandPart, useHandOff, type Hand } from "./hand-off";
@@ -33,6 +34,7 @@ import { FindPlayer } from "./FindPlayer";
 import { DropChoices, DropsLeague } from "./DropChoices";
 import type { Asking } from "./find-player";
 import { FreePlayers } from "./FreePlayers";
+import { Followed } from "./Followed";
 import { CalmMark } from "./calm";
 import { useContext, useEffect, useMemo, useState } from "preact/hooks";
 
@@ -66,19 +68,18 @@ import {
   loadEspnAdvice,
   espnLeagueWasKnown,
   EXPIRED_VISIT,
-  dropEspnListRead,
-  loadEspnLeagues,
   rememberEspnLeagues,
   newsWindowText,
   type Loaded,
   type LoadedLeagues,
   type ServerRead,
 } from "./load";
+import { loadListedEspn, dropListedRead } from "./espn-listed";
 
 import { About } from "../site/About";
 import { useSlide } from "../ui/motion";
 import {
-  ALERTS_HOW,
+  alertsHow,
   AlertsFold,
   AlertsSection,
   moveId,
@@ -160,28 +161,35 @@ function ServerPanel(props: PanelProps & { readonly platform: ServerRead }): JSX
     waiverItemHolds,
   );
   if (choice === null) return <></>;
+  // Yahoo's money is not read: its tag stays words.
+  const money =
+    platform === "sleeper"
+      ? { ...props, platform, leagueId: choice.leagueId, username: choice.username }
+      : null;
   return (
     <HandOver hand={hand} read={read} now={now} platform={platform}>
-      <Body
-        loaded={read.loaded}
-        fresh={read}
-        news={<WhatChanged news={news.news} now={now()} onDismiss={news.dismiss} />}
-        now={now()}
-        onKey={props.onKey}
-        onRetry={retry}
-        onOpenTab={props.onOpenTab}
-        go={{ platform, leagueId: choice.leagueId }}
-        find={<FindPlayer key={choice.leagueId} {...props} {...choice} />}
-        free={freeCard(props, platform, choice.leagueId, choice.username)}
-        marks={{ storage, token, platform, leagueId: choice.leagueId, username: choice.username }}
-        onAgain={read.restart}
-        // So there "new" can't be told either.
-        seen={
-          platform === "yahoo"
-            ? undefined
-            : { storage, key: `${platform}:${choice.leagueId}:${choice.username.toLowerCase()}` }
-        }
-      />
+      <MoneySheet place={money}>
+        <Body
+          loaded={read.loaded}
+          fresh={read}
+          news={<WhatChanged news={news.news} now={now()} onDismiss={news.dismiss} />}
+          now={now()}
+          onKey={props.onKey}
+          onRetry={retry}
+          onOpenTab={props.onOpenTab}
+          go={{ platform, leagueId: choice.leagueId }}
+          find={<FindPlayer key={choice.leagueId} {...props} {...choice} />}
+          free={freeCard(props, platform, choice.leagueId, choice.username)}
+          marks={{ storage, token, platform, leagueId: choice.leagueId, username: choice.username }}
+          onAgain={read.restart}
+          // So there "new" can't be told either.
+          seen={
+            platform === "yahoo"
+              ? undefined
+              : { storage, key: `${platform}:${choice.leagueId}:${choice.username.toLowerCase()}` }
+          }
+        />
+      </MoneySheet>
     </HandOver>
   );
 }
@@ -268,7 +276,10 @@ export function EspnPanel(props: PanelProps): JSX.Element {
   useEffect(() => {
     let live = true;
     setLeagues(null);
-    void loadEspnLeagues(fetch, serverUrl, token).then((result) => {
+    void loadListedEspn(fetch, serverUrl, token, {
+      shown: chosenEspnLeague(storage),
+      quick: true,
+    }).then((result) => {
       if (!live) return;
       rememberEspnLeagues(storage, result, token);
       const first = result.kind === "ok" ? result.leagues[0] : undefined;
@@ -293,7 +304,7 @@ export function EspnPanel(props: PanelProps): JSX.Element {
   );
 
   const retryList = (): void => {
-    dropEspnListRead(fetch);
+    dropListedRead(fetch);
     setAttempt((n) => n + 1);
   };
   if (leagues === null)
@@ -304,31 +315,33 @@ export function EspnPanel(props: PanelProps): JSX.Element {
   if (league === null) return <NoEspnLeague onRetry={retryList} storage={storage} token={token} />;
   return (
     <HandOver hand={hand} read={read} now={now} platform="espn">
-      <Body
-        loaded={loaded}
-        fresh={read}
-        news={<WhatChanged news={news.news} now={now()} onDismiss={news.dismiss} />}
-        now={now()}
-        onKey={props.onKey}
-        onRetry={read.refresh}
-        onOpenTab={props.onOpenTab}
-        go={{ platform: "espn", leagueId: league.leagueId }}
-        find={
-          <FindPlayer
-            key={league.leagueId}
-            {...props}
-            platform="espn"
-            leagueId={league.leagueId}
-            username={null}
-          />
-        }
-        free={freeCard(props, "espn", league.leagueId, null)}
-        onAgain={read.restart}
-        seen={{ storage, key: `espn:${league.leagueId}` }}
-        marks={{ storage, token, platform: "espn", leagueId: league.leagueId, username: null }}
-        sources={espnSources(loaded, league.readAt, now())}
-        visit={league.readAt}
-      />
+      <MoneySheet place={{ ...props, platform: "espn", leagueId: league.leagueId, username: null }}>
+        <Body
+          loaded={loaded}
+          fresh={read}
+          news={<WhatChanged news={news.news} now={now()} onDismiss={news.dismiss} />}
+          now={now()}
+          onKey={props.onKey}
+          onRetry={read.refresh}
+          onOpenTab={props.onOpenTab}
+          go={{ platform: "espn", leagueId: league.leagueId }}
+          find={
+            <FindPlayer
+              key={league.leagueId}
+              {...props}
+              platform="espn"
+              leagueId={league.leagueId}
+              username={null}
+            />
+          }
+          free={freeCard(props, "espn", league.leagueId, null)}
+          onAgain={read.restart}
+          seen={{ storage, key: `espn:${league.leagueId}` }}
+          marks={{ storage, token, platform: "espn", leagueId: league.leagueId, username: null }}
+          sources={espnSources(loaded, league.readAt, now())}
+          visit={league.readAt}
+        />
+      </MoneySheet>
     </HandOver>
   );
 }
@@ -494,12 +507,7 @@ function MoveTags(props: {
   const Box = props.inline === true ? "span" : "p";
   return (
     <Box class="otl-heading-tags">
-      {advice.budgetLeft !== null && (
-        <Tag
-          short={`$${advice.budgetLeft} left to bid`}
-          full={`Waiver money (FAAB) left: $${advice.budgetLeft}.`}
-        />
-      )}
+      <MoneyTag advice={advice} />
       {isOld(advice.projectionsAt, props.now) && (
         <Tag short={ageText(advice.projectionsAt, props.now)} />
       )}
@@ -632,6 +640,12 @@ function leagueOf(card: JSX.Element | undefined): Asking | null {
     : null;
 }
 
+/** "Players you follow", under the free players and in their league. */
+function FollowedHere(): JSX.Element | null {
+  const league = useContext(DropsLeague);
+  return league === null ? null : <Followed key={league.leagueId} asking={league} />;
+}
+
 /** "Drop someone else" under the first move, whose number is the one the list starts from
  * (a later move is priced after the moves before it, which the list doesn't know). Not
  * while the team is over its roster limit, where the page's drops come first. */
@@ -719,7 +733,7 @@ function AboutWaivers(props: {
           {suggestedAges(advice, now).map(({ add, line }) => (
             <p key={add.playerId}>{withNames(line, [add])}</p>
           ))}
-          <p>{ALERTS_HOW}</p>
+          <p>{alertsHow(props.platform)}</p>
           <StreamSource advice={advice} now={now} />
         </>
       )}
@@ -926,7 +940,17 @@ function freeCards(
   const card = freeFor(cards, advice, out);
   if (card === null) return { free: null, foot: false, find: findFor(cards.find, advice, out) };
   const foot = nothingToClaim(advice);
-  return { free: foot ? cloneElement(card, { foot: about }) : card, foot, find: null };
+  const list = foot ? cloneElement(card, { foot: about }) : card;
+  return {
+    free: (
+      <>
+        {list}
+        <FollowedHere />
+      </>
+    ),
+    foot,
+    find: null,
+  };
 }
 
 /** The news card and where it goes: news that asks for something leads the tab (`first`),
@@ -1281,6 +1305,11 @@ function TrendingSection(props: { readonly advice: WaiverAdvice; readonly now: n
           </ol>
         </>
       )}
+      <p>
+        <a class="ot-btn" data-wrap="true" href="/app/trending/">
+          Everybody's adds and drops
+        </a>
+      </p>
     </section>
   );
 }

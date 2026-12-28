@@ -60,6 +60,7 @@ function state(extra: Partial<PracticeState> = {}): PracticeState {
         round: 1,
         team: "Team 1",
         isYou: false,
+        kept: false,
         name: "Bijan Robinson",
         position: "RB",
         price: null,

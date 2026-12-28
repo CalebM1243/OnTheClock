@@ -1,0 +1,8 @@
+{
+  "name": "Trades",
+  "href": "/app/league/#trade",
+  "answers": "Whether a trade helps you and the other team.",
+  "read": "Pick the players each side gives. Each team's line shows the projected points it gains or loses.",
+  "source": "Both rosters and projections for the rest of the season.",
+  "limits": "The other manager may value players differently. It is not a promise they accept."
+}

@@ -8,17 +8,34 @@ pages say the same figure."""
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
-from typing import Literal
+from dataclasses import dataclass, replace
+from typing import Literal, get_args
 
 from ontheclock.waivers.addable import Add
 from ontheclock.waivers.stats import SeasonStats
+from ontheclock.waivers.use_totals import Use
 
 PAGE_SIZE = 50
 
 Who = Literal["all", "free", "taken", "mine"]
 Over = Literal["season", "4", "1"]
-Sort = Literal["points", "per_game", "ahead", "name"]
+UseSort = Literal[
+    "snaps",
+    "touches",
+    "targets",
+    "carries",
+    "near_goal",
+    "catches",
+    "yards",
+    "touchdowns",
+    "passes",
+    "pass_yards",
+    "pass_touchdowns",
+    "interceptions",
+]
+Sort = Literal["points", "per_game", "ahead", "name"] | UseSort
+USE_SORTS: frozenset[str] = frozenset(get_args(UseSort))
+Show = Literal["points", "use"]
 Status = Literal["yours", "free", "taken"]
 
 
@@ -59,6 +76,8 @@ class Row:
     points: float | None
     per_game: float | None
     """Both ``None``: he has no games in the weeks asked for."""
+    use: Use | None = None
+    """Only when asked for (:func:`with_use`)."""
 
 
 def first_week(weeks: int, over: Over) -> int:
@@ -94,6 +113,13 @@ def rows(players: Iterable[Listed], totals: Mapping[str, Played]) -> list[Row]:
     return found
 
 
+def with_use(found: Iterable[Row], totals: Mapping[str, Use]) -> list[Row]:
+    return [
+        row if row.player.stats_key is None else replace(row, use=totals.get(row.player.stats_key))
+        for row in found
+    ]
+
+
 def _wanted(row: Row, position: str | None, who: Who) -> bool:
     if position is not None and row.player.position != position:
         return False
@@ -103,6 +129,8 @@ def _wanted(row: Row, position: str | None, who: Who) -> bool:
 
 
 def _figure(row: Row, sort: Sort) -> float | None:
+    if sort in USE_SORTS:
+        return None if row.use is None else getattr(row.use, sort)
     if sort == "points":
         return row.points
     return row.per_game if sort == "per_game" else row.player.expected

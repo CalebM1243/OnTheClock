@@ -90,8 +90,8 @@ export const PANEL_CSS = `
 .otc-clock-sub { font-size: calc(13 * var(--otc-u)); line-height: 1.3; color: var(--muted); overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .otc-clock[data-mode="mine"] .otc-clock-sub { color: var(--accent-ink); font-weight: 600; }
 .otc-clock[data-mode="waiting"] .otc-clock-sub { display: block; white-space: nowrap; text-overflow: ellipsis; }
-/* The night's words take room of their own: two lines, so the pick is never cut off. */
-.otc-clock[data-mode="waiting"][data-night] .otc-clock-sub { display: -webkit-box; white-space: normal; }
+/* The night's words, or the wait, take room of their own: two lines, so little is cut off. */
+.otc-clock[data-mode="waiting"][data-long] .otc-clock-sub { display: -webkit-box; white-space: normal; }
 .otc-clock-time { font-weight: 700; font-size: calc(32 * var(--otc-u)); line-height: 1; color: var(--soft); flex-shrink: 0; padding: 6px 0; }
 .otc-clock[data-mode="mine"] .otc-clock-time { font-size: calc(40 * var(--otc-u)); color: var(--accent-ink); }
 /* An auction has no pick clock: the person's money stands in its place, and a player won
@@ -325,6 +325,8 @@ export const PANEL_CSS = `
 .otc-dynasty-title { font-size: calc(15 * var(--otc-u)); font-weight: 600; color: var(--soft); }
 .otc-dynasty-note { font-size: calc(13 * var(--otc-u)); color: var(--muted); }
 .otc-dynasty-line { display: block; font-size: calc(13 * var(--otc-u)); color: var(--soft); }
+.otc-limit-note { display: block; font-size: calc(13 * var(--otc-u)); color: var(--soft); }
+[role="cell"] > .otc-player .otc-limit-note { white-space: normal; }
 .otc-fill[data-lead="true"] { padding-block: 16px; box-shadow: inset 4px 0 0 var(--accent-mark), var(--card-shadow, 0 0 0 0 transparent); }
 .otc-fill[data-lead="true"] .otc-dynasty-title { font-size: calc(19 * var(--otc-u)); color: var(--text); }
 .otc-plan-who > .otc-dynasty-line, [role="cell"] > .otc-dynasty-line, .otc-plan-who > .otc-why, [role="cell"] > .otc-why, .otc-plan-who > .otc-news, [role="cell"] > .otc-news { margin-left: 52px; }
