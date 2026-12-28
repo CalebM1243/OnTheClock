@@ -24,6 +24,8 @@ const PAGES = [
     "Managers",
     "Draft vs reality",
 ];
+/** Scripts of pages none of the ones above needs. */
+const OTHERS = /\/assets\/(AllPlayers|WhosLeft|LeagueRules|WeeksAhead|RosterTab)-[\w-]+\.js$/;
 const SCRIPT = /\/assets\/LuckTab-[\w-]+\.js$/;
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -70,8 +72,13 @@ async function opened(page, name) {
 try {
     for (const name of PAGES) {
         const { context, page, errors } = await onMore();
+        const fetched = [];
+        page.on("request", (request) => fetched.push(request.url()));
         await page.getByRole("button", { name, exact: true }).click();
         check(await opened(page, name), `${name}: opens from More, with its styles`);
+        // Only the page opened: none of the others' code comes with it.
+        const others = fetched.filter((url) => OTHERS.test(url));
+        check(others.length === 0, `${name}: fetches no other page ${others.join(" ")}`);
         await page.reload();
         check(await opened(page, name), `${name}: opens again after a reload`);
         check(errors.length === 0, `${name}: no page errors ${errors.join("; ")}`);
@@ -110,12 +117,16 @@ try {
         page.setDefaultTimeout(WAIT);
         await page.goto(`${base}/league/`);
         await page.getByRole("button", { name: "More", exact: true }).click();
+        // The reload it does by itself: the page's styles are already in by then, so the
+        // title alone doesn't say the page's own code arrived.
+        const reloaded = page.waitForEvent("load");
         await page.getByRole("button", { name: "Luck", exact: true }).click();
         if (trouble === "cut off") {
             await page.getByText(/We couldn.t load/).waitFor();
             check(loads === 1, "cut off: the app stays up, with no reload of its own");
             await page.getByRole("button", { name: "Try again" }).click();
         }
+        await reloaded;
         check(await opened(page, "Luck"), `${trouble}: the page opens in the end`);
         check(loads === 2, `${trouble}: after one reload (${loads} loads)`);
         await context.close();

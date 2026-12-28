@@ -20,7 +20,6 @@ const shared = part(
   () => Promise.all([import("./more-pages"), import("./more-styles")]),
   ([, styles]) => styles.MORE_CSS,
 );
-export const loadMoreShared = shared.load;
 
 /** A page's code, once its styles are in too, so it is never drawn without them. */
 const pagePart = (page: MoreId) =>

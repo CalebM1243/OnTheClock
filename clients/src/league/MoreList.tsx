@@ -5,7 +5,7 @@ import type { JSX } from "preact";
 import { useEffect } from "preact/hooks";
 
 import { Icon } from "../site/Icon";
-import { loadMorePage, loadMoreShared } from "./more-loader";
+import { loadMorePage } from "./more-loader";
 import { dynastyLeague, knownNoMoves, usePlay } from "./kind";
 import { ONE_SEASON, splitLine, useFirstLines, useLinesNow } from "./more-facts";
 import { FIRST_TAB, moreRows, type MoreGroup } from "./tabs";
@@ -40,9 +40,11 @@ export function MoreList(
   // Off the season, or before the draft, the first tab is called something else.
   const playing = props.firstTab === undefined || props.firstTab === FIRST_TAB.label;
   const read = useFirstLines(props, play !== null && playing && fromCard);
-  // What every page here shares is fetched while the person reads the list.
+  // While the person reads the list: what every page here shares, and the one script behind
+  // Standings and seven more of the pages (MovesPanel), so those open at once. The other
+  // pages' code waits until theirs is opened.
   useEffect(() => {
-    loadMoreShared().catch(() => undefined);
+    loadMorePage("standings").catch(() => undefined);
   }, []);
   // Fetched as a finger or the keyboard lands on a row, a moment before the tap ends; a
   // failure is said when the page is opened.
