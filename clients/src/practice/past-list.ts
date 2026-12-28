@@ -34,6 +34,15 @@ export interface Choice {
   readonly same: boolean;
 }
 
+/** Where a draft that went back to a pick came from. */
+export interface WentBack {
+  /** The finished draft it started from. */
+  readonly draftId: string;
+  /** The round, and the pick, the person chose again. */
+  readonly round: number;
+  readonly pickNo: number;
+}
+
 export interface PastDraft {
   readonly draftId: string;
   /** When it was finished (epoch ms). */
@@ -54,6 +63,8 @@ export interface PastDraft {
   /** The picks made with the advice hidden, beside the panel's own first choice then. */
   readonly choices: readonly Choice[];
   readonly team: readonly PastPlayer[];
+  /** Set when it was started from a pick of an earlier draft. */
+  readonly again?: WentBack;
 }
 
 /** The settings the draft on the screen was started with (they outlive a reload), and how
@@ -65,6 +76,7 @@ export interface LastDraft {
   readonly choices: readonly Choice[];
   /** The person drafts with the advice hidden (kept for the next draft too). */
   readonly alone: boolean;
+  readonly again?: WentBack;
 }
 
 export const freshLast = (
@@ -119,6 +131,14 @@ function choicesOf(v: unknown): readonly Choice[] {
   );
 }
 
+/** `{ again }` when what was kept says where the draft came from, else nothing. */
+function againOf(v: unknown): { readonly again?: WentBack } {
+  if (!isRecord(v)) return {};
+  const { draftId, round, pickNo } = v;
+  if (typeof draftId !== "string" || !isCount(round) || !isCount(pickNo)) return {};
+  return { again: { draftId, round, pickNo } };
+}
+
 function draftOf(v: unknown): PastDraft | null {
   if (!isRecord(v) || !Array.isArray(v.team)) return null;
   const { draftId, at, kind, label, teams, slot, grade, rank, playoffs } = v;
@@ -139,6 +159,7 @@ function draftOf(v: unknown): PastDraft | null {
     helped: isCount(v.helped) ? v.helped : 0,
     choices: choicesOf(v.choices),
     team: v.team.map(playerOf).filter((p) => p !== null),
+    ...againOf(v.again),
   };
 }
 
@@ -179,6 +200,7 @@ export function loadLast(storage: TextStore, draftId: string | null): LastDraft 
     helped: isCount(raw.helped) ? raw.helped : 0,
     choices: choicesOf(raw.choices),
     alone: raw.alone === true,
+    ...againOf(raw.again),
   };
 }
 
@@ -263,6 +285,7 @@ export function pastOf(
       nflTeam: pick.nflTeam ?? null,
       at: pickedAt(pick, draft.teams),
     })),
+    ...againOf(last?.again),
   };
 }
 

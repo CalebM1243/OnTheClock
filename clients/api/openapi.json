@@ -22365,6 +22365,50 @@
     ]
    }
   },
+  "/api/v1/practice/{draft_id}/again": {
+   "post": {
+    "description": "Go back to one of the person's picks in a finished snake draft against computer\nteams: a new draft with the same league, the picks before it as they were, and the\nperson on the clock. The finished draft stays.",
+    "operationId": "practice_again_api_v1_practice__draft_id__again_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "draft_id",
+      "required": true,
+      "schema": {
+       "pattern": "^practice-[0-9a-f]{32}$",
+       "title": "Draft Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PracticeState"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Practice Again",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
   "/api/v1/practice/{draft_id}/bid": {
    "post": {
     "description": "In an auction: the most the person will pay for the player up (0 passes). He\ngoes to the highest bid at $1 over the next.",
