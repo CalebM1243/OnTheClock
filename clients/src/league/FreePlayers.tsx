@@ -318,7 +318,6 @@ export function FreePlayers(
         }}
       />
       <AheadLink position={position} />
-      {props.platform !== "yahoo" && <RestLink position={position} />}
       <div aria-live="polite" aria-busy={read === null}>
         {read === null && <p class="otl-free-wait">Reading the free players…</p>}
         {read?.kind === "failed" && (
@@ -362,6 +361,7 @@ export function FreePlayers(
           </>
         )}
       </div>
+      {props.platform !== "yahoo" && <RestLink position={position} />}
       {props.foot}
     </section>
   );
