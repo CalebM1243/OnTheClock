@@ -128,6 +128,7 @@ def add_security_headers(
     app: FastAPI, *, hsts: bool, listing: search.SearchListing, pictures: bool = True
 ) -> None:
     add_missing_page(app)
+    add_refusals(app)
     # The body ceiling first, so it runs inside the headers and a 413 carries them too.
     dashboard_policy = dashboard_csp(pictures=pictures)
     draft_policy = dashboard_csp(pictures=pictures, draft_page=True)
