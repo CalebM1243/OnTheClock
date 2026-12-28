@@ -137,6 +137,9 @@ RULES: dict[str, tuple[str, str | None]] = {
         + "|"
         + re.escape("clients/src/site/theme-init.js")
         + "|"
+        # The server names the League page's pages from their own files.
+        + r"clients/src/league/pages/[\w.-]+"
+        + "|"
         # A listed page must be a page of the build: its folder's index.html.
         + r"clients/src/dashboard/[\w.-]+(?:/index\.html)?"
         + "|"

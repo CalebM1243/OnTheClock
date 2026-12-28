@@ -2,8 +2,9 @@
 import { h } from "preact";
 
 import type { IconName } from "../site/Icon";
+import { LIST } from "../site/league-list-rows";
 import { lineupTab, tradeTab, waiversTab } from "./later-tabs";
-import { MORE, type MoreId } from "./more-meta";
+import { meta, type MoreId } from "./more-meta";
 import { MorePage } from "./more-loader";
 import { SOME_MOVES, type NoMoves, type Play } from "./play";
 import { thisWeekTab } from "./ThisWeek";
@@ -11,7 +12,7 @@ import type { LeagueTab } from "./types";
 
 /** A page under More: its code is loaded when it is first opened (more-pages.ts). */
 function more(page: MoreId): { readonly page: MoreId; readonly tab: LeagueTab } {
-  return { page, tab: { ...MORE[page], panel: (props) => h(MorePage, { ...props, page }) } };
+  return { page, tab: { ...meta(page), panel: (props) => h(MorePage, { ...props, page }) } };
 }
 
 /** The buttons that stay on screen. */
@@ -25,72 +26,31 @@ export interface MoreGroup {
     readonly tab: LeagueTab;
     readonly about: string;
     readonly icon: IconName;
+    /** `false`: Yahoo has nothing for this page to read. */
+    readonly yahoo: boolean;
   }[];
 }
 
-export const MORE_GROUPS: readonly MoreGroup[] = [
-  {
-    // The NFL's own games, for every kind of league (issue #2035).
-    title: "This week",
-    items: [
-      { ...more("nfl"), about: "Scores, channels and who's playing.", icon: "clock" },
-      { ...more("allowed"), about: "Points each defense has given up.", icon: "list-ordered" },
-      { ...more("hurt"), about: "Hurt players, yours first.", icon: "users" },
-    ],
-  },
-  {
-    title: "The race",
-    items: [
-      { ...more("standings"), about: "Every team's record and points.", icon: "trophy" },
-      { ...more("weeks"), about: "Byes and open spots in the weeks to come.", icon: "clock" },
-      {
-        ...more("odds"),
-        about: "Playoff and title chances.",
-        icon: "trending-up",
-      },
-      { ...more("power"), about: "Which teams are strongest right now.", icon: "list-ordered" },
-      {
-        ...more("luck"),
-        about: "Wins that luck gave or took.",
-        icon: "clover",
-      },
-      { ...more("rules"), about: "Scoring, spots and playoffs.", icon: "book-open" },
-    ],
-  },
-  {
-    title: "Looking back",
-    items: [
-      { ...more("rivalries"), about: "Your record against each leaguemate.", icon: "swords" },
-      { ...more("history"), about: "Champions and all-time records.", icon: "clock" },
-      {
-        ...more("story"),
-        about: "Every game and award, to share.",
-        icon: "book-open",
-      },
-      { ...more("moves"), about: "Every trade and pickup, graded.", icon: "arrow-left-right" },
-      { ...more("whatif"), about: "Standings without the trades.", icon: "undo-2" },
-      {
-        ...more("regret"),
-        about: "Points left on the bench.",
-        icon: "armchair",
-      },
-      { ...more("recap"), about: "The season's awards.", icon: "award" },
-      { ...more("managers"), about: "Each manager's habits and lineup skill.", icon: "users" },
-      {
-        ...more("draft"),
-        about: "Drafts, graded on the season.",
-        icon: "clipboard-list",
-      },
-    ],
-  },
-];
+/** A row of the More list, from the page's own file (pages/<page>.json). */
+function row(page: MoreId): MoreGroup["items"][number] {
+  const [, , about, icon, yahoo] = LIST.find(([key]) => key === page) ?? [];
+  return { ...more(page), about: about ?? "", icon: icon as IconName, yahoo: yahoo !== false };
+}
+
+/** The groups of the list, by the name a page's file gives. */
+const GROUPS = [
+  ["now", "This week"],
+  ["race", "The race"],
+  ["back", "Looking back"],
+] as const;
+
+export const MORE_GROUPS: readonly MoreGroup[] = GROUPS.map(([slot, title]) => ({
+  title,
+  items: LIST.filter(([, group]) => group === slot).map(([page]) => row(page)),
+}));
 
 /** A guillotine league's whole race: one row in place of the pages about games. */
-const WHOS_LEFT: MoreGroup["items"][number] = {
-  ...more("who"),
-  about: "Every team, and the week it went out.",
-  icon: "list-ordered",
-};
+const WHOS_LEFT = row("who");
 
 const withoutRegret = (group: MoreGroup): MoreGroup => ({
   ...group,
@@ -128,11 +88,7 @@ export function moreGroups(play: Play | null): readonly MoreGroup[] {
 }
 
 /** A dynasty league's own first row, under its own heading: the tabs count this season only (issue #1567). */
-const DYNASTY_ROSTER: MoreGroup["items"][number] = {
-  ...more("roster"),
-  about: "What your players are worth over the next seasons.",
-  icon: "clock",
-};
+const DYNASTY_ROSTER = row("roster");
 
 type Row = MoreGroup["items"][number];
 
@@ -201,7 +157,7 @@ export const TABS: readonly LeagueTab[] = [
 export const FIRST_TAB: LeagueTab = thisWeekTab;
 
 /** Pages opened from one of the four tabs, by the tab each goes back to. */
-export const UNDER: Readonly<Partial<Record<string, string>>> = { [MORE.players.id]: "waivers" };
+export const UNDER: Readonly<Partial<Record<string, string>>> = { [meta("players").id]: "waivers" };
 
 /** True for a page that is opened from the More list, or lies past it in the row. */
 export function isMoreTab(id: string): boolean {

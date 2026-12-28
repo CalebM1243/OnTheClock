@@ -14,7 +14,7 @@ import { useGuillotine } from "./kind";
 import { toKickoff } from "./kickoff";
 import { Loading } from "./Loading";
 import { loadChoice, loadTransactions } from "./load";
-import { MORE, type MoreId } from "./more-meta";
+import { meta, type MoreId } from "./more-meta";
 import { goToLeague, NewSeason } from "./NewSeason";
 import { loadPlayoffOdds } from "./oddsLoad";
 import { loadStory } from "./story-load";
@@ -380,7 +380,7 @@ function LookBack(props: {
             icon={look.icon}
             name={look.name}
             about={look.about}
-            onClick={() => props.onOpen(MORE[look.id].id)}
+            onClick={() => props.onOpen(meta(look.id).id)}
             {...(look.figure === undefined
               ? {}
               : {

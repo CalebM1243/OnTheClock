@@ -1,0 +1,20 @@
+{
+  "id": "league-rules",
+  "label": "League rules",
+  "needsOpponents": false,
+  "order": 90,
+  "group": "race",
+  "about": "Scoring, spots and playoffs.",
+  "icon": "book-open",
+  "search": {
+    "order": 60,
+    "icon": "book-open",
+    "words": "scoring settings points ppr deadline spots",
+    "group": "Your league",
+    "line": "How does my league score?"
+  },
+  "linked": true,
+  "yahoo": false,
+  "what": "the league's rules",
+  "before": null
+}

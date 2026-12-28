@@ -1,0 +1,20 @@
+{
+  "id": "league-history",
+  "label": "League history",
+  "needsOpponents": true,
+  "order": 110,
+  "group": "back",
+  "about": "Champions and all-time records.",
+  "icon": "clock",
+  "search": {
+    "order": 120,
+    "icon": "clock",
+    "words": "champions all time record past seasons",
+    "group": "Your league",
+    "line": "Who has won this league before?"
+  },
+  "linked": true,
+  "yahoo": true,
+  "what": "league history",
+  "before": "This page will list your league's champions and all-time records."
+}

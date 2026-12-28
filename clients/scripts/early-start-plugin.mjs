@@ -2,6 +2,8 @@
 // answers (src/site/early-start.ts) ahead of the page's own code, `async`, so it runs as soon
 // as it is here instead of waiting its turn behind a script thirty times its size.
 
+import { leagueScripts } from "./pages.mjs";
+
 /** The built file called `name` and everything it loads, itself first. `later`: also what it
  * loads only when it is needed (the More pages, the draft page behind the front door). */
 export function files(bundle, name, later = false) {
@@ -33,31 +35,8 @@ export function nextPages(bundle) {
     );
 }
 
-/** The pages under More: each tab's script, by its name (src/league/more-pages.ts). */
-const MORE_PARTS = {
-    "nfl-games": "NflGames",
-    defenses: "Allowed",
-    players: "AllPlayers",
-    "whos-left": "WhosLeft",
-    "league-rules": "LeagueRules",
-    standings: "StandingsTab",
-    "weeks-ahead": "WeeksAhead",
-    odds: "Odds",
-    power: "PowerRankings",
-    luck: "LuckTab",
-    rivalries: "RivalriesTab",
-    "league-history": "LeagueHistory",
-    "week-recap": "StoryTab",
-    moves: "MovesPanel",
-    whatif: "WhatIfTab",
-    regret: "RegretTab",
-    recap: "MovesPanel",
-    managers: "MovesPanel",
-    draft: "draft-tab",
-    "dynasty-roster": "RosterTab",
-};
 /** What each of them asks for first (src/league/more-loader.tsx). */
-const MORE_SHARED = ["more-pages", "more-styles"];
+const MORE_SHARED = ["more-pages"];
 
 /** The pages with parts that load on their own (src/site/later.tsx): the script the page runs,
  * and its parts by the name the build gives them. A renamed part is changed here and in
@@ -78,7 +57,7 @@ export function pageParts(bundle, path) {
     const named = parts.map((part) => [part, unread(part)]);
     // A page under More: its own script and what all of them share. The rest follows the
     // script, so this page's HTML doesn't name every file of eighteen pages.
-    for (const [tab, name] of page === "league" ? Object.entries(MORE_PARTS) : []) {
+    for (const [tab, name] of page === "league" ? Object.entries(leagueScripts()) : []) {
         const first = [name, ...MORE_SHARED].flatMap((one) => unread(one).slice(0, 1));
         named.push([tab, first]);
     }
@@ -88,7 +67,7 @@ export function pageParts(bundle, path) {
 /** The parts the build made no script for: a file renamed and not here. */
 export function partsNotBuilt(bundle, path) {
     const { page, parts } = PARTS[path] ?? { page: "", parts: [] };
-    const more = page === "league" ? [...Object.values(MORE_PARTS), ...MORE_SHARED] : [];
+    const more = page === "league" ? [...Object.values(leagueScripts()), ...MORE_SHARED] : [];
     return [...new Set([...parts, ...more])].filter((name) => files(bundle, name).length === 0);
 }
 

@@ -14,7 +14,7 @@ import { loadHistory, type LoadedHistory } from "./history-load";
 import { usernameFor, type Platform } from "./load";
 import { Loading } from "./Loading";
 import { useMoreLines } from "./more-facts";
-import { MORE } from "./more-meta";
+import { meta } from "./more-meta";
 import { seasonsLine } from "./more-lines";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { markMine, teamLabel, type TeamNames } from "./names";
@@ -232,6 +232,6 @@ function HistoryPanel(props: TabProps): JSX.Element {
 }
 
 export const historyTab: LeagueTab = {
-  ...MORE.history,
+  ...meta("history"),
   panel: (props) => <HistoryPanel {...props} />,
 };

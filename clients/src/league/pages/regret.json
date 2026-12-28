@@ -1,0 +1,20 @@
+{
+  "id": "regret",
+  "label": "Lineup regret",
+  "needsOpponents": false,
+  "order": 150,
+  "group": "back",
+  "about": "Points left on the bench.",
+  "icon": "armchair",
+  "search": {
+    "order": 160,
+    "icon": "armchair",
+    "words": "bench points left",
+    "group": "For fun",
+    "line": "How many points did I leave on the bench?"
+  },
+  "linked": true,
+  "yahoo": true,
+  "what": "lineup regret",
+  "before": "This page will show the points each team left on its bench."
+}

@@ -1,0 +1,14 @@
+{
+  "id": "whos-left",
+  "label": "Who's left",
+  "needsOpponents": false,
+  "order": null,
+  "group": null,
+  "about": "Every team, and the week it went out.",
+  "icon": "list-ordered",
+  "search": null,
+  "linked": false,
+  "yahoo": true,
+  "what": "who's left",
+  "before": null
+}

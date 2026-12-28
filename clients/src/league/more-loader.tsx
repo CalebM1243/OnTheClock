@@ -6,6 +6,7 @@ import type { JSX } from "preact";
 
 import { part } from "../site/later";
 import { PageTitle } from "../site/PageTitle";
+import { WHAT } from "../site/league-what-rows";
 import { Loading } from "./Loading";
 import type { AllLeaguesProps } from "./AllLeagues";
 import { ClosedTab } from "./ClosedTab";
@@ -19,15 +20,19 @@ import type { LeagueTab, TabProps } from "./types";
 /** The list of page scripts and the styles they share: small, and no page's code. */
 const shared = part(
   "more-shared",
-  () => Promise.all([import("./more-pages"), import("./more-styles")]),
-  ([, styles]) => styles.MORE_CSS,
+  () => import("./more-pages"),
+  (module) => module.MORE_CSS,
 );
 
 /** A page's code, once its styles are in too, so it is never drawn without them. */
 const pagePart = (page: MoreId) =>
   part<LeagueTab>(
     `more-${page}`,
-    async () => (await shared.load())[0].PAGE_CODE[page](),
+    async () => {
+      const load = (await shared.load()).PAGE_CODE[page];
+      if (load === undefined) throw new Error(`no code for ${page}`);
+      return load();
+    },
     () => "",
   );
 const pages = new Map<MoreId, ReturnType<typeof pagePart>>();
@@ -41,35 +46,10 @@ function codeOf(page: MoreId): ReturnType<typeof pagePart> {
 /** Fetches one page under More. */
 export const loadMorePage = (page: MoreId): Promise<LeagueTab> => codeOf(page).load();
 
-/** Each page as it reads after "We couldn't load ". */
-const WHAT: Record<MoreId, string> = {
-  nfl: "NFL games",
-  allowed: "what defenses give up",
-  hurt: "who is hurt",
-  players: "the players",
-  who: "who's left",
-  rules: "the league's rules",
-  roster: "your dynasty roster",
-  standings: "the standings",
-  weeks: "the weeks ahead",
-  odds: "playoff odds",
-  power: "power rankings",
-  luck: "the luck page",
-  rivalries: "rivalries",
-  history: "league history",
-  moves: "trades and pickups",
-  whatif: "the what if page",
-  regret: "lineup regret",
-  recap: "the season recap",
-  story: "the week recap",
-  managers: "the managers page",
-  draft: "draft vs reality",
-};
-
 /** One page under More: a loading line until its code is here, then the page itself. */
 export function MorePage(props: TabProps & { readonly page: MoreId }): JSX.Element {
   const { page, ...shared } = props;
-  const it = codeOf(page).useIt(WHAT[page]);
+  const it = codeOf(page).useIt(WHAT[page] ?? "this page");
   // Called, not mounted: pages that share a component keep its state between them.
   if (it.here === null) return it.wait;
   // A finished season closes a page as it closes Lineup, with the way to Off-season.

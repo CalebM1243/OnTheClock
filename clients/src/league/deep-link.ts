@@ -7,6 +7,7 @@
  * opens that NFL game, and `#waivers/p/{id}` a player on that tab. No browser globals here.
  */
 import { isPlayerId } from "../player/address";
+import { LINKED } from "../site/league-link-rows";
 import {
   ESPN_CHOICE_KEY,
   saveChoice,
@@ -18,31 +19,10 @@ import {
   saveYahooChoice,
   YAHOO_LEAGUE,
 } from "./choice";
-import { MORE } from "./more-meta";
+import { meta } from "./more-meta";
 
 /** The tabs an address may name: the four that stay on screen, "Your leagues", and the
  * pages under More that every league has (site search opens those, site/jump-list.ts). */
-const MORE_LINKED = [
-  "nfl",
-  "allowed",
-  "hurt",
-  "players",
-  "standings",
-  "weeks",
-  "odds",
-  "power",
-  "rules",
-  "luck",
-  "rivalries",
-  "history",
-  "story",
-  "moves",
-  "whatif",
-  "regret",
-  "recap",
-  "managers",
-  "draft",
-] as const;
 const LINKED_TABS: ReadonlySet<string> = new Set([
   "week",
   "lineup",
@@ -50,7 +30,7 @@ const LINKED_TABS: ReadonlySet<string> = new Set([
   "trade",
   "leagues",
   "your-players",
-  ...MORE_LINKED.map((page) => MORE[page].id),
+  ...LINKED,
 ]);
 
 export interface DeepLink {
@@ -97,7 +77,7 @@ function gameLink(hash: string): DeepLink | null {
   const [, week, home] = /^#?nfl-games\/([1-9]|1[0-8])\/([A-Z]{2,3})$/.exec(hash) ?? [];
   if (week === undefined || home === undefined) return null;
   const game = { week: Number(week), home };
-  return { tab: MORE.nfl.id, platform: null, leagueId: null, username: null, game };
+  return { tab: meta("nfl").id, platform: null, leagueId: null, username: null, game };
 }
 
 export function parseDeepLink(hash: string): DeepLink | null {

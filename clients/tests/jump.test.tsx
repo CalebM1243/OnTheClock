@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render } from "@testing-library/preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { parseDeepLink } from "../src/league/deep-link";
-import { MORE } from "../src/league/more-meta";
+import { meta } from "../src/league/more-meta";
 import { ICON_NAMES } from "../src/site/Icon";
 import { Jump, moved, showJump } from "../src/site/Jump";
 import { PLACES, find, listed, playerPlace } from "../src/site/jump-list";
@@ -54,8 +54,8 @@ describe("a League address", () => {
   it("may name a page under More that every league has", () => {
     expect(parseDeepLink("#odds")?.tab).toBe("odds");
     expect(parseDeepLink("#week")?.tab).toBe("week");
-    expect(parseDeepLink(`#${MORE.story.id}`)?.tab).toBe("week-recap");
-    expect(parseDeepLink(`#${MORE.draft.id}/sleeper/123456789012345678/casey`)).toEqual({
+    expect(parseDeepLink(`#${meta("story").id}`)?.tab).toBe("week-recap");
+    expect(parseDeepLink(`#${meta("draft").id}/sleeper/123456789012345678/casey`)).toEqual({
       tab: "draft",
       platform: "sleeper",
       leagueId: "123456789012345678",
@@ -64,8 +64,8 @@ describe("a League address", () => {
   });
 
   it("never names a page only some leagues have, or anything unknown", () => {
-    expect(parseDeepLink(`#${MORE.who.id}`)).toBeNull();
-    expect(parseDeepLink(`#${MORE.roster.id}`)).toBeNull();
+    expect(parseDeepLink(`#${meta("who").id}`)).toBeNull();
+    expect(parseDeepLink(`#${meta("roster").id}`)).toBeNull();
     expect(parseDeepLink("#more")).toBeNull();
     expect(parseDeepLink("#constructor")).toBeNull();
     expect(parseDeepLink("")).toBeNull();

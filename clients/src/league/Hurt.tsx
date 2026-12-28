@@ -15,7 +15,7 @@ import { HURT_CSS } from "./hurt.styles";
 import { loadHurt, type LoadedHurt } from "./hurt-load";
 import { ageWords, handcuffWords, NOBODY, outStarter, tagOf, whenWords } from "./hurt-words";
 import { Loading } from "./Loading";
-import { MORE } from "./more-meta";
+import { meta } from "./more-meta";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { NeedsKey } from "./NeedsKey";
 import { PicturesFrom } from "./pics";
@@ -191,7 +191,7 @@ function HurtPanel(props: TabProps): JSX.Element {
 }
 
 export const hurtTab: LeagueTab = {
-  ...MORE.hurt,
+  ...meta("hurt"),
   panel: (props) => <HurtPanel {...props} />,
   css: HURT_CSS,
 };

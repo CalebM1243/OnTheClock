@@ -23,10 +23,7 @@ export const MORE_TITLE_ID = "otl-more-title";
 const shownOn = (
   platform: TabProps["platform"],
   items: readonly MoreItem[],
-): readonly MoreItem[] =>
-  platform === "yahoo"
-    ? items.filter((item) => !["weeks", "rules", "hurt"].includes(item.page))
-    : items;
+): readonly MoreItem[] => (platform === "yahoo" ? items.filter((item) => item.yahoo) : items);
 
 /** The rows of a page that has only some of them; a heading left with none goes. */
 function onlyPages(groups: readonly MoreGroup[], only: ReadonlySet<string> | null) {

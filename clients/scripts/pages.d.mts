@@ -39,3 +39,8 @@ export function serverList(pages: PageFacts[]): {
 export function pageListPlugin(): { name: string };
 export function pageRowsPlugin(): { name: string };
 export function rowsModule(name: string, pages?: PageFacts[]): string;
+export const LEAGUE_ROOT: string;
+export function readLeaguePages(
+    root?: string,
+): import("../src/site/league-row-lists.mjs").LeaguePage[];
+export function leagueScripts(root?: string): Record<string, string>;

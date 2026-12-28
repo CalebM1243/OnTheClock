@@ -4,7 +4,7 @@ import type { JSX } from "preact";
 
 import { DraftVsReality } from "./DraftVsReality";
 import { usernameFor, type Platform } from "./load";
-import { MORE } from "./more-meta";
+import { meta } from "./more-meta";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { PicturesFrom } from "./pics";
 import { Transactions } from "./Transactions";
@@ -46,16 +46,16 @@ export function MovesPanel(
 }
 
 export const movesTab: LeagueTab = {
-  ...MORE.moves,
+  ...meta("moves"),
   panel: (props) => <MovesPanel {...props} as="moves" />,
 };
 
 export const recapTab: LeagueTab = {
-  ...MORE.recap,
+  ...meta("recap"),
   panel: (props) => <MovesPanel {...props} as="recap" />,
 };
 
 export const managersTab: LeagueTab = {
-  ...MORE.managers,
+  ...meta("managers"),
   panel: (props) => <MovesPanel {...props} as="managers" />,
 };

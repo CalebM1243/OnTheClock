@@ -332,4 +332,22 @@ accessibility checks need (`clients/scripts/pages.mjs` checks it). Ten lines:
 - `checks` (`{ "phone": false }`) leaves it out of a walk. Leave it out: every page is walked.
 
 - `everything` puts it on Everything (/app/all/): its group, the question it answers, and the
-  day it was added (marked New for two weeks). A League tab says these in `site/jump-list.ts`.
+  day it was added (marked New for two weeks). A page under More says these in its own file.
+
+## A new League page
+
+A page under More on the League page is three new files and no line in a shared one:
+
+- `clients/src/league/pages/<name>.json`, everything said about it (`clients/scripts/pages.mjs`
+  checks it). Every field is in every file; `null` means none:
+  - `id` (in its address, never changed), `label`, `needsOpponents`.
+  - `group` (`"now"`, `"race"`, `"back"`), `order` (its place in the More list, its alone),
+    `about` and `icon`: its row under More.
+  - `search`: `order`, `icon`, `words`, and `group` and `line` for Everything.
+  - `linked` (an address or site search may open it), `yahoo` (Yahoo has what it reads).
+  - `what` (after "We couldn't load "), `before` (what it will show before week 1).
+- `clients/src/league/pages/<name>.ts`: `css`, and `load` to fetch the page's code.
+- `clients/src/league/help/<id>.json`: its help.
+
+A page that shows only for some leagues also says so in `league/tabs.ts`, and in
+`clients/tests/season/pages.ts` where the short season must not expect its row.

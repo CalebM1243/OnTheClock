@@ -11,6 +11,7 @@ import {
     reportRows,
     searchRows,
 } from "../src/site/page-row-lists.mjs";
+import * as league from "../src/site/league-row-lists.mjs";
 
 export const PAGES_ROOT = resolve(import.meta.dirname, "../src/dashboard");
 export const SECTIONS = ["League", "Draft", "Prep", "How it did", "Guide"];
@@ -124,12 +125,95 @@ export function pageListPlugin() {
         generateBundle() {
             this.emitFile({
                 type: "asset",
+                fileName: "league-pages.json",
+                source: JSON.stringify(league.nameRows(readLeaguePages())),
+            });
+            this.emitFile({
+                type: "asset",
                 fileName: "pages.json",
                 source: JSON.stringify(serverList(readPages())),
             });
         },
     };
 }
+
+export const LEAGUE_ROOT = resolve(import.meta.dirname, "../src/league/pages");
+
+/** What a League page's file may hold under each name; every name is in every file. */
+const nullable = (fits) => (v) => v === null || fits(v);
+const LEAGUE_FIELDS = {
+    id: text,
+    label: text,
+    needsOpponents: flag,
+    order: nullable(Number.isInteger),
+    group: nullable((v) => ["now", "race", "back"].includes(v)),
+    about: nullable(text),
+    icon: nullable(text),
+    search: nullable(
+        (v) => order(v) && [v.icon, v.group, v.line].every(text) && GROUPS.includes(v.group),
+    ),
+    linked: flag,
+    yahoo: flag,
+    what: text,
+    before: nullable(text),
+};
+
+/** Every page under More of the League page, from its file in src/league/pages. */
+export function readLeaguePages(root = LEAGUE_ROOT) {
+    const pages = readdirSync(root)
+        .filter((name) => name.endsWith(".json"))
+        .sort()
+        .map((name) => {
+            const file = join(root, name);
+            const page = JSON.parse(readFileSync(file, "utf8"));
+            for (const [field, fits] of Object.entries(LEAGUE_FIELDS))
+                if (!(field in page) || !fits(page[field]))
+                    throw new Error(`${file}: wrong "${field}"`);
+            for (const field of Object.keys(page))
+                if (!(field in LEAGUE_FIELDS)) throw new Error(`${file}: wrong "${field}"`);
+            const key = name.slice(0, -".json".length);
+            const code = join(root, `${key}.ts`);
+            if (!existsSync(code)) throw new Error(`${code} is missing: the page's code`);
+            return { ...page, key };
+        });
+    for (const [name, at] of [
+        ["order", (p) => p.order],
+        ["search order", (p) => p.search?.order],
+        ["id", (p) => p.id],
+    ]) {
+        const taken = new Map();
+        for (const page of pages) {
+            const value = at(page);
+            if (value === undefined || value === null) continue;
+            if (taken.has(value))
+                throw new Error(`"${name}" ${value}: both ${taken.get(value)} and ${page.key}`);
+            taken.set(value, page.key);
+        }
+    }
+    return pages;
+}
+
+/** The script each page under More fetches, by its id: what its `.ts` file imports. */
+export const leagueScripts = (root = LEAGUE_ROOT) =>
+    Object.fromEntries(
+        readLeaguePages(root).map((page) => {
+            const code = readFileSync(join(root, `${page.key}.ts`), "utf8");
+            const [, script] = /import\("\.\.\/([\w-]+)"\)/.exec(code) ?? [];
+            if (!script) throw new Error(`${page.key}.ts loads no script`);
+            return [page.id, script];
+        }),
+    );
+
+/** The same for the lists of the League page's own files. */
+const LEAGUE_ROWS = {
+    "league-meta-rows.ts": ["META", league.metaRows],
+    "league-list-rows.ts": ["LIST", league.listRows],
+    "league-search-rows.ts": ["LEAGUE_SEARCH", league.searchRows],
+    "league-what-rows.ts": ["WHAT", league.whatRows],
+    "league-before-rows.ts": ["WILL_SHOW", league.beforeRows],
+    "league-link-rows.ts": ["LINKED", league.linkRows],
+    "league-name-rows.ts": ["NAMES", league.nameRows],
+};
 
 /** The modules under src/site that would read every page's file, and the rows each holds. */
 const ROWS = {
@@ -140,7 +224,12 @@ const ROWS = {
 };
 
 /** One of them written out as short lists. */
-export function rowsModule(name, pages = readPages()) {
+export function rowsModule(name, pages) {
+    if (Object.hasOwn(LEAGUE_ROWS, name)) {
+        const [key, rows] = LEAGUE_ROWS[name];
+        return `export const ${key} = ${JSON.stringify(rows(pages ?? readLeaguePages()))};`;
+    }
+    pages ??= readPages();
     const list = [...pages].sort((a, b) => (a.folder < b.folder ? -1 : 1));
     return Object.entries(ROWS[name])
         .map(([key, rows]) => `export const ${key} = ${JSON.stringify(rows(list))};`)
@@ -152,7 +241,8 @@ export function pageRowsPlugin() {
         name: "ontheclock-page-rows",
         load(id) {
             const [, name] = /\/src\/site\/([^/]+)$/.exec(id.replaceAll("\\", "/")) ?? [];
-            return Object.hasOwn(ROWS, name ?? "") ? rowsModule(name) : null;
+            const ours = Object.hasOwn(ROWS, name ?? "") || Object.hasOwn(LEAGUE_ROWS, name ?? "");
+            return ours ? rowsModule(name) : null;
         },
     };
 }

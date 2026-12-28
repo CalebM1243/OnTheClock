@@ -35,8 +35,8 @@ them for 7 days when it fails).
 
 ## Add a page
 
-A page added under More is found by itself (`league/more-meta.ts`) and fails the run until it
-has a line in `pages.ts`. A page elsewhere that says what week it is goes in `ELSEWHERE` there.
+A page added under More is found by itself (its file in `league/pages/`) and must have a row
+under More; where it may not, say why in `pages.ts`. A page elsewhere that says what week it is goes in `ELSEWHERE` there.
 
 ## Add a moment
 

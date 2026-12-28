@@ -24,7 +24,7 @@ import {
 } from "./allowed-words";
 import { Loading } from "./Loading";
 import { usernameFor } from "./load";
-import { MORE } from "./more-meta";
+import { meta } from "./more-meta";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { NeedsKey } from "./NeedsKey";
 import { sidesOf } from "./nfl-mine";
@@ -175,7 +175,7 @@ function AllowedPanel(props: TabProps): JSX.Element {
 }
 
 export const allowedTab: LeagueTab = {
-  ...MORE.allowed,
+  ...meta("allowed"),
   panel: (props) => <AllowedPanel {...props} />,
   css: ALLOWED_CSS,
 };

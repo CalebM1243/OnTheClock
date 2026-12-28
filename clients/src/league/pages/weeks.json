@@ -1,0 +1,20 @@
+{
+  "id": "weeks-ahead",
+  "label": "Weeks ahead",
+  "needsOpponents": false,
+  "order": 50,
+  "group": "race",
+  "about": "Byes and open spots in the weeks to come.",
+  "icon": "clock",
+  "search": {
+    "order": 80,
+    "icon": "clock",
+    "words": "byes bye week open spots future schedule plan",
+    "group": "Your league",
+    "line": "Which weeks leave me short?"
+  },
+  "linked": true,
+  "yahoo": false,
+  "what": "the weeks ahead",
+  "before": null
+}

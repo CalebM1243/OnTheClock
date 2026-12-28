@@ -1,0 +1,20 @@
+{
+  "id": "players",
+  "label": "All players",
+  "needsOpponents": false,
+  "order": null,
+  "group": null,
+  "about": null,
+  "icon": null,
+  "search": {
+    "order": 40,
+    "icon": "users",
+    "words": "every position free owned points stats",
+    "group": "Players",
+    "line": "How has every player scored?"
+  },
+  "linked": true,
+  "yahoo": true,
+  "what": "the players",
+  "before": null
+}

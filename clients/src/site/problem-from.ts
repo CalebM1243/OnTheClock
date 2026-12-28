@@ -6,39 +6,21 @@
  * address (and its `#` part, which on the League page holds the league number and the
  * username) is never read here. The same list is in
  * `backend/src/ontheclock/problems/names.py`; `tests/problem-from.test.ts` compares the
- * two, and a League tab added to `league/tabs.ts` fails it until it is listed.
+ * two. A page under More is named by its own file (league/pages/).
  */
+import { NAMES } from "./league-name-rows";
 import { REPORTS } from "./page-report-rows";
 
-/** The League page's tab ids (league/tabs.ts), plus the "More" list. */
-export const LEAGUE_TAB_NAMES = [
+/** The League page's tab ids: the four that stay on screen, each page under More, and the
+ * "More" list. */
+export const LEAGUE_TAB_NAMES: readonly string[] = [
   "week",
   "lineup",
   "waivers",
   "trade",
-  "standings",
-  "odds",
-  "power",
-  "luck",
-  "rivalries",
-  "league-history",
-  "moves",
-  "whatif",
-  "regret",
-  "week-recap",
-  "recap",
-  "managers",
-  "draft",
-  "league-rules",
-  "whos-left",
-  "dynasty-roster",
-  "players",
-  "weeks-ahead",
-  "nfl-games",
-  "defenses",
-  "who-is-hurt",
+  ...NAMES,
   "more",
-] as const;
+];
 
 // Each page names itself in a report (dashboard/<page>/page.json).
 const PAGE_WORDS: Readonly<Record<string, string>> = Object.fromEntries(

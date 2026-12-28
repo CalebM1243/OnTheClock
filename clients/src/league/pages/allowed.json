@@ -1,0 +1,20 @@
+{
+  "id": "defenses",
+  "label": "What defenses give up",
+  "needsOpponents": false,
+  "order": 20,
+  "group": "now",
+  "about": "Points each defense has given up.",
+  "icon": "list-ordered",
+  "search": {
+    "order": 20,
+    "icon": "list-ordered",
+    "words": "matchup points allowed defense against position",
+    "group": "Players",
+    "line": "Which defenses give up the most?"
+  },
+  "linked": true,
+  "yahoo": true,
+  "what": "what defenses give up",
+  "before": "This page will show what each defense has given up to each position."
+}
