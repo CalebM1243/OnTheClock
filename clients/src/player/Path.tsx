@@ -128,7 +128,10 @@ export function InLeague(props: PathProps): JSX.Element {
     void loadPath(props).then(setLoaded);
   };
   return (
-    <details class="otv-log" onToggle={(e) => e.currentTarget.open && !asked.current && ask()}>
+    <details
+      class="otv-log otv-path"
+      onToggle={(e) => e.currentTarget.open && !asked.current && ask()}
+    >
       <summary>In your league</summary>
       {asked.current && loaded === null && (
         <p class="otv-note" role="status">

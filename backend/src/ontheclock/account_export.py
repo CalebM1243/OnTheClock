@@ -367,7 +367,6 @@ ONLY_COUNTED: Mapping[str, str] = {
             "espn-trades",
             "espn-transactions",
             "espn-rivalries",
-            "espn-score-changes",
             "espn-scouting",
             "espn-power-rankings",
             "espn-playoff-odds",

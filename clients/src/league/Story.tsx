@@ -7,7 +7,7 @@
  * Team names are typed by other people: they are shown as text, never as markup.
  */
 import type { ComponentChildren, JSX } from "preact";
-import { CorrectedLine, EspnCorrectedLine } from "../corrections/Line";
+import { CorrectedLine } from "../corrections/Line";
 import { Tap, withNames } from "../player/Tap";
 import { useEffect, useState } from "preact/hooks";
 
@@ -93,15 +93,6 @@ export function Story(props: StoryProps): JSX.Element {
           token={token}
           leagueId={leagueId}
           username={username}
-          week={at}
-        />
-      ) : null}
-      {at !== null && platform === "espn" ? (
-        <EspnCorrectedLine
-          serverUrl={serverUrl}
-          fetch={fetch}
-          token={token}
-          leagueId={leagueId}
           week={at}
         />
       ) : null}

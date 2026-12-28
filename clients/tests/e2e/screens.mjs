@@ -9,7 +9,7 @@ import { NEW_SCREENS } from "./new-screens.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 export const TOKEN = "k".repeat(24);
-export const BOARD = {
+const BOARD = {
     season: "2027",
     standsInFor: null,
     unread: false,
@@ -40,7 +40,7 @@ export const BOARD = {
         injury: null,
     })),
 };
-export const ACCOUNT = {
+const ACCOUNT = {
     name: "jake",
     signIn: "google",
     email: "jake@example.com",
@@ -66,7 +66,7 @@ export const ACCOUNT = {
     ],
     kept: [{ what: "ESPN leagues read for waiver advice", count: 2 }],
 };
-export const DYNASTY = {
+const DYNASTY = {
     format: "1qb",
     season: "2027",
     horizon: 3,
@@ -105,7 +105,7 @@ const NFL_TEAM = {
     bye: 6,
     readAt: "2026-12-27T12:00:00Z",
 };
-export const scoreboard = readFileSync(
+const scoreboard = readFileSync(
     join(root, "../backend/src/ontheclock/showcase/scoreboard.json"),
     "utf8",
 );

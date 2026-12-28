@@ -12,16 +12,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from ontheclock.adapters.errors import AdapterError, NotFoundError
 from ontheclock.adapters.sleeper.client import SleeperClient
-from ontheclock.api.league_names import own_team
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.sleeper import Client
-from ontheclock.api.transactions import get_change_store_of
-from ontheclock.api.waivers import _caller_key
 from ontheclock.domain.models import DomainModel
-from ontheclock.league_copies import Kind, restored
 from ontheclock.lineups.corrections import LAST_WEEK, Corrections, points_change
 from ontheclock.recommend.keeper_league import NotYourLeagueError, roster_of
-from ontheclock.transactions.espn_changes import Change, Read, Side
 
 router = APIRouter(
     prefix="/api/v1/corrections",
@@ -161,84 +156,6 @@ async def _matchup(
         opponent_before=None if against is None else round(against - moved[1], 2),
         opponent_after=against,
     )
-
-
-class EspnSide(DomainModel):
-    name: str
-    mine: bool
-    before: float
-    after: float
-
-
-class EspnPlayerChange(DomainModel):
-    name: str
-    before: float
-    after: float
-    mine: bool
-
-
-class EspnChange(DomainModel):
-    week: int
-    """The last NFL week of the matchup."""
-    home: EspnSide
-    away: EspnSide | None
-    players: list[EspnPlayerChange]
-    winner_changed: bool
-
-
-class EspnLeagueChanges(DomainModel):
-    league_id: str
-    name: str | None
-    season: int
-    changes: list[EspnChange]
-    """The caller's own matchups, and any whose winner changed."""
-
-
-def _winner(home: float, away: float) -> int:
-    return (home > away) - (home < away)
-
-
-def _espn_change(change: Change, read: Read, team: int | None) -> EspnChange:
-    def side(one: Side) -> EspnSide:
-        name = read.team_names.get(one.team) or f"Team {one.team}"
-        return EspnSide(name=name, mine=one.team == team, before=one.before, after=one.after)
-
-    away = change.away
-    return EspnChange(
-        week=change.last_nfl_week,
-        home=side(change.home),
-        away=None if away is None else side(away),
-        players=[
-            EspnPlayerChange(name=p.name, before=p.before, after=p.after, mine=p.team == team)
-            for p in change.players
-        ],
-        winner_changed=away is not None
-        and _winner(change.home.before, away.before) != _winner(change.home.after, away.after),
-    )
-
-
-@router.get("/espn", response_model=list[EspnLeagueChanges], dependencies=[restored(Kind.SCORES)])
-def espn_changes(request: Request) -> list[EspnLeagueChanges]:
-    """What ESPN changed in finished weeks of the caller's ESPN leagues (#2270), newest
-    week first. A league with nothing to say is left out."""
-    caller = _caller_key(request)
-    found = []
-    for league_id, read in get_change_store_of(request.app).leagues(caller):
-        own = own_team(request.app, caller, league_id)
-        team = read.team if own is None else own
-        changes = [_espn_change(c, read, team) for c in reversed(read.changes)]
-        told = [
-            c
-            for c in changes
-            if c.home.mine or (c.away is not None and c.away.mine) or c.winner_changed
-        ]
-        if told:
-            found.append(
-                EspnLeagueChanges(
-                    league_id=league_id, name=read.name, season=read.season, changes=told
-                )
-            )
-    return found
 
 
 @router.get("/league", response_model=MatchupChange)

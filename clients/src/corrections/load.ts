@@ -1,5 +1,5 @@
 /** Asking for the week's score corrections (`/api/v1/corrections`, #2220). Never throws. */
-import type { CorrectionsOut, EspnLeagueChanges, MatchupChange } from "../core/api.gen";
+import type { CorrectionsOut, MatchupChange } from "../core/api.gen";
 import { failure, LOAD_TIMEOUT_MS, request, type Failure, type LeagueFetch } from "../league/load";
 
 export type Scoring = "std" | "half" | "ppr";
@@ -57,23 +57,5 @@ export function loadMatchupChange(
     from,
     `/api/v1/corrections/league?${query.toString()}`,
     (body) => typeof body.changed === "boolean",
-  );
-}
-
-/** What ESPN changed in finished weeks of your ESPN leagues (#2270). */
-export function loadEspnChanges(from: Asking): Promise<Answered<readonly EspnLeagueChanges[]>> {
-  return request<Answered<readonly EspnLeagueChanges[]>>(
-    from.fetch,
-    from.serverUrl,
-    from.token,
-    "/api/v1/corrections/espn",
-    async (answer, sent) => {
-      if (answer.status !== 200) return failure(answer.status, sent, NOT_FOUND);
-      const body: unknown = await answer.json();
-      return Array.isArray(body)
-        ? { kind: "ok", value: body as EspnLeagueChanges[] }
-        : { kind: "problem", message: "The answer didn't make sense. Try again." };
-    },
-    LOAD_TIMEOUT_MS,
   );
 }

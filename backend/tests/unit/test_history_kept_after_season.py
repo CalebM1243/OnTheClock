@@ -137,7 +137,7 @@ def test_a_finished_league_answers_after_a_restart_and_goes_with_the_account(
         said = api.post(ROUTES + "transactions", json=_history(17), headers=jake)
         assert said.status_code == 200, said.text
     rows = sqlite3.connect(tmp_path / COPIES_FILE)
-    assert rows.execute("SELECT kind FROM copies").fetchall() == [("history_over",), ("scores",)]
+    assert rows.execute("SELECT kind FROM copies").fetchall() == [("history_over",)]
     rows.close()
     with server(tmp_path) as api:
         for route in ("transactions", "power"):
@@ -192,7 +192,7 @@ def test_the_history_read_on_4_january_is_there_on_20_february(
         said = api.post(ROUTES + "transactions", json=_history(16), headers=jake)
         assert said.status_code == 200, said.text
     rows = sqlite3.connect(tmp_path / COPIES_FILE)
-    assert rows.execute("SELECT kind FROM copies").fetchall() == [("history_over",), ("scores",)]
+    assert rows.execute("SELECT kind FROM copies").fetchall() == [("history_over",)]
     rows.close()
     # The stores keep it for 180 days (SEASON_OVER_SECONDS), not 7.
     now = [1000.0]
@@ -212,7 +212,7 @@ def test_a_shorter_read_never_replaces_a_fuller_one_of_the_same_season(
         kept = api.get(ROUTES + "transactions", headers=jake)
         assert kept.status_code == 200
     rows = sqlite3.connect(tmp_path / COPIES_FILE)
-    assert rows.execute("SELECT kind FROM copies").fetchall() == [("history_over",), ("scores",)]
+    assert rows.execute("SELECT kind FROM copies").fetchall() == [("history_over",)]
     rows.close()
     # a longer one still replaces it
     with server(tmp_path) as api:
@@ -234,7 +234,7 @@ def test_a_shorter_read_after_a_restart_does_not_replace_the_saved_fuller_one(
         assert api.post(ROUTES + "transactions", json=_history(15), headers=jake).status_code == 200
         assert _power(api, jake) == full
     rows = sqlite3.connect(tmp_path / COPIES_FILE)
-    assert rows.execute("SELECT kind FROM copies").fetchall() == [("history_over",), ("scores",)]
+    assert rows.execute("SELECT kind FROM copies").fetchall() == [("history_over",)]
     rows.close()
 
 

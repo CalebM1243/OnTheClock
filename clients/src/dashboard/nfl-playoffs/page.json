@@ -17,5 +17,9 @@
     "phone": false,
     "a11y": false
   },
+  "everything": {
+    "group": "NFL",
+    "line": "Who is still in the playoffs?"
+  },
   "description": "The NFL playoff bracket with scores, each game's best players and your own."
 }
