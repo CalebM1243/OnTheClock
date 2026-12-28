@@ -1074,6 +1074,14 @@ export interface EndedByHand {
   readonly ended: number;
 }
 
+export interface EspnChange {
+  readonly away: EspnSide | null;
+  readonly home: EspnSide;
+  readonly players: readonly EspnPlayerChange[];
+  readonly week: number;
+  readonly winnerChanged: boolean;
+}
+
 export interface EspnHindsightOut {
   readonly margin: number;
   readonly notes: readonly string[];
@@ -1086,6 +1094,13 @@ export interface EspnHindsightOut {
   readonly season: string;
   readonly seat: number;
   readonly teams: number;
+}
+
+export interface EspnLeagueChanges {
+  readonly changes: readonly EspnChange[];
+  readonly leagueId: string;
+  readonly name: string | null;
+  readonly season: number;
 }
 
 export interface EspnLeagueKept {
@@ -1103,6 +1118,13 @@ export interface EspnLeagueKept {
   readonly seasonOver: boolean;
   readonly slots: Readonly<Partial<Record<RosterSlot, number>>>;
   readonly teams: number | null;
+}
+
+export interface EspnPlayerChange {
+  readonly after: number;
+  readonly before: number;
+  readonly mine: boolean;
+  readonly name: string;
 }
 
 /**
@@ -1146,6 +1168,13 @@ export interface EspnRewindOut {
   readonly teams: number;
   readonly totals: Readonly<Partial<Record<string, RewindTotalsOut>>>;
   readonly week: string | null;
+}
+
+export interface EspnSide {
+  readonly after: number;
+  readonly before: number;
+  readonly mine: boolean;
+  readonly name: string;
 }
 
 export interface EveryoneOut {
