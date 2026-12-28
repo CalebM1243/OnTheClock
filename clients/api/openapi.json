@@ -3627,6 +3627,30 @@
    "DynastyTradeValues": {
     "additionalProperties": false,
     "properties": {
+     "changeDays": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Changedays",
+      "x-omitted": true
+     },
+     "countingSince": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Countingsince",
+      "x-omitted": true
+     },
      "evenLead": {
       "title": "Evenlead",
       "type": "number"
@@ -3686,9 +3710,105 @@
     "title": "DynastyTradeValues",
     "type": "object"
    },
+   "DynastyValueChange": {
+    "additionalProperties": false,
+    "properties": {
+     "new": {
+      "default": false,
+      "title": "New",
+      "type": "boolean",
+      "x-omitted": true
+     },
+     "places": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Places"
+     },
+     "value": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Value"
+     }
+    },
+    "title": "DynastyValueChange",
+    "type": "object"
+   },
+   "DynastyValueLine": {
+    "additionalProperties": false,
+    "properties": {
+     "format": {
+      "$ref": "#/components/schemas/TradeFormat"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "points": {
+      "items": {
+       "$ref": "#/components/schemas/DynastyValuePoint"
+      },
+      "title": "Points",
+      "type": "array"
+     }
+    },
+    "required": [
+     "playerId",
+     "format",
+     "points"
+    ],
+    "title": "DynastyValueLine",
+    "type": "object"
+   },
+   "DynastyValuePoint": {
+    "additionalProperties": false,
+    "properties": {
+     "day": {
+      "title": "Day",
+      "type": "string"
+     },
+     "place": {
+      "title": "Place",
+      "type": "integer"
+     },
+     "value": {
+      "title": "Value",
+      "type": "number"
+     }
+    },
+    "required": [
+     "day",
+     "value",
+     "place"
+    ],
+    "title": "DynastyValuePoint",
+    "type": "object"
+   },
    "DynastyValuedPlayer": {
     "additionalProperties": false,
     "properties": {
+     "change": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/DynastyValueChange"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "x-omitted": true
+     },
      "name": {
       "title": "Name",
       "type": "string"
@@ -19295,6 +19415,59 @@
      }
     },
     "summary": "Trade Values",
+    "tags": [
+     "dynasty"
+    ]
+   }
+  },
+  "/api/v1/dynasty/values/{player_id}/history": {
+   "get": {
+    "operationId": "value_history_of_api_v1_dynasty_values__player_id__history_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "player_id",
+      "required": true,
+      "schema": {
+       "maxLength": 40,
+       "minLength": 1,
+       "title": "Player Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "format",
+      "required": false,
+      "schema": {
+       "$ref": "#/components/schemas/TradeFormat",
+       "default": "1qb"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DynastyValueLine"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Value History Of",
     "tags": [
      "dynasty"
     ]
