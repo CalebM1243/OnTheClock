@@ -6,7 +6,7 @@ export const SCHEDULE_CSS = `
 .ons-choice { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-2); font-size: var(--ot-text-sm); color: var(--ot-muted); }
 .ons-scroll { max-width: 100%; max-height: 75vh; overflow: auto; border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); }
 .ons-grid { border-collapse: separate; border-spacing: 0; font-size: var(--ot-text-sm); }
-.ons-grid th, .ons-grid td { padding: var(--ot-space-1) var(--ot-space-2); border-bottom: 1px solid var(--ot-line); white-space: nowrap; text-align: center; }
+.ons-grid th, .ons-grid td { padding: var(--ot-space-1) var(--ot-space-2); border-bottom: 1px solid var(--ot-line); white-space: nowrap; text-align: center; vertical-align: middle; }
 .ons-grid thead th, .ons-grid thead td { position: sticky; top: 0; z-index: 2; background: var(--ot-raised); }
 .ons-grid thead tr.ons-groups + tr th { top: 2em; }
 .ons-grid tr.ons-groups th, .ons-grid tr.ons-groups td { height: 2em; box-sizing: border-box; font-size: var(--ot-text-xs); }
