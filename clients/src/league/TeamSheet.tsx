@@ -6,7 +6,7 @@
  * works out nothing of its own. Loaded with `import()` by TeamTap.tsx.
  */
 import type { ComponentChildren, JSX } from "preact";
-import { useRef } from "preact/hooks";
+import { useLayoutEffect, useRef } from "preact/hooks";
 
 import type {
   CardMoveOut,
@@ -373,12 +373,18 @@ function useSheet(props: TeamSheetProps) {
   });
   const close = useRef(over.close);
   close.current = over.close;
-  props.leave.current = (next) => close.current(next);
+  // For as long as the view is up, however it goes (Back, a swipe, another tab).
+  useLayoutEffect(() => {
+    props.leave.current = (next) => close.current(next);
+    return () => {
+      props.leave.current = null;
+    };
+  }, []);
   return over;
 }
 
 export function TeamSheet(props: TeamSheetProps): JSX.Element {
-  const { team, leave } = props;
+  const { team } = props;
   const { box, close } = useSheet(props);
   const slide = useSlide(box, () => close());
   const data = useTeamData(props);
@@ -387,10 +393,7 @@ export function TeamSheet(props: TeamSheetProps): JSX.Element {
   const yours = mine === team || lineup?.teamId === String(team);
   const out = outWeek(story, team);
   const label = (id: number): string => teamLabel(card?.teamNames ?? {}, id);
-  const done = (): void => {
-    leave.current = null;
-    close();
-  };
+  const done = (): void => close();
   return (
     <dialog
       ref={box}
