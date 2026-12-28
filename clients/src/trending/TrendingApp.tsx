@@ -7,7 +7,6 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { TrendingLeague, TrendingOut, TrendingPlayer } from "../core/api.gen";
-import { injuryView } from "../core/injury";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { loadMyLeagues, type MyLeague } from "../league/all-leagues";
 import {
@@ -25,7 +24,7 @@ import { PlayerOpener, Tap } from "../player/Tap";
 import { PageHeader } from "../site/PageHeader";
 import { Problem } from "../site/Problem";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
-import { InjuryTag } from "../ui/InjuryTag";
+import { StatusTag } from "../ui/StatusTag";
 import { SiteFooter } from "../ui/SiteNav";
 import { loadFree, loadTrending, MAX_ASKED, type LoadedTrending, type Server } from "./load";
 
@@ -127,7 +126,8 @@ function Row(props: {
       />
       <span class="ott-words">
         <span class="ott-name">
-          <strong>{player.name}</strong> <InjuryTag injury={injuryView(player.injury)} />
+          <strong>{player.name}</strong>{" "}
+          {player.injury !== null && <StatusTag status={player.injury} />}
         </span>
         <span class="ott-facts">{facts}</span>
         {player.fact !== null && <span class="ott-fact">{player.fact}</span>}
