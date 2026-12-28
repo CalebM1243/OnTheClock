@@ -8578,6 +8578,35 @@
     "title": "MyReports",
     "type": "object"
    },
+   "NflByesOut": {
+    "additionalProperties": false,
+    "properties": {
+     "byes": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "title": "Byes",
+      "type": "object"
+     },
+     "season": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Season"
+     }
+    },
+    "required": [
+     "season",
+     "byes"
+    ],
+    "title": "NflByesOut",
+    "type": "object"
+   },
    "NflGameOut": {
     "additionalProperties": false,
     "properties": {
@@ -22042,6 +22071,27 @@
     "summary": "Read Sleeper League",
     "tags": [
      "keepers"
+    ]
+   }
+  },
+  "/api/v1/nfl/byes": {
+   "get": {
+    "operationId": "nfl_byes_api_v1_nfl_byes_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/NflByesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Nfl Byes",
+    "tags": [
+     "nfl"
     ]
    }
   },

@@ -204,7 +204,10 @@ export function ActiveDraft(a: {
   // The advice comes first in the page, so a keyboard reaches the recommended pick before the
   // list of players; on a computer the grid still puts it in the right-hand column.
   return (
-    <DraftPlayers place="left">
+    <DraftPlayers
+      place="left"
+      byes={{ serverUrl: a.props.serverUrl, token: a.token, fetch: a.props.fetch }}
+    >
       <NoFade />
       {draft.complete ? <Top onForm={a.onNew} /> : null}
       <div class="otp-draft" data-alone={session.alone.on ? "" : undefined}>
