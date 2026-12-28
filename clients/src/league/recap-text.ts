@@ -48,6 +48,8 @@ export interface DraftPickResult {
   readonly round: number;
   /** Season points above (positive) or below (negative) the slot's expectation. */
   readonly surplus: number;
+  /** Points he added to that team's lineup over the season. */
+  readonly value?: number;
 }
 
 export interface RecapInput {
@@ -59,9 +61,17 @@ export interface RecapInput {
   readonly draft?: readonly DraftPickResult[];
   /** How the league ended, once it has. */
   readonly finish?: Finish | null;
+  /** The season is over, and how yours ended: set where the finish alone can't say
+   * (guillotine leagues and leagues without playoffs have none). */
+  readonly ended?: SeasonEnd | null;
   readonly records?: readonly SeasonRecord[];
   /** Display name for a team number in the transactions card. */
   readonly teamName?: (team: number) => string;
+}
+
+/** How your finished season ended, in words; `null` when the league can't say. */
+export interface SeasonEnd {
+  readonly words: string | null;
 }
 
 export type AwardTone = "gold" | "red" | "green" | "blue" | "violet";
