@@ -16,6 +16,7 @@ import { Problem } from "../site/Problem";
 import { Locked, SignInPage, useSignedOut } from "../site/SignInGate";
 import { SiteFooter } from "../ui/SiteNav";
 import { clubFromHash, type Club } from "./clubs";
+import { GivenUp, useAllowed } from "./GivenUp";
 import { loadTeam, type LoadedTeam } from "./load";
 import { ownersOf } from "./owners";
 import { TeamList } from "./TeamList";
@@ -114,6 +115,8 @@ function ClubView(
   const loaded = useTeam(props, props.token, club.code, attempt);
   const league = useLeague(props, props.token, setup);
   const platform = setup.source.kind === "typed" ? null : setup.source.kind;
+  const leagueId = setup.source.kind === "typed" ? null : setup.source.id;
+  const given = useAllowed(props.fetch, props.serverUrl, props.token, platform, leagueId);
   const rosters = useMemo(() => rostersOf(league, platform), [league, platform]);
   if (loaded?.kind === "needs-key") {
     return <Locked wrongKey={loaded.wrongKey} onLock={props.onLock} />;
@@ -141,6 +144,7 @@ function ClubView(
           now={(props.now ?? Date.now)()}
         />
       )}
+      <GivenUp team={club.code} found={given} />
     </>
   );
 }

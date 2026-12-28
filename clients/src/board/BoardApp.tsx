@@ -308,6 +308,9 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
             </AuctionContext.Provider>
           </DraftSpotContext.Provider>
         </StarContext.Provider>
+        <a class="ot-btn" data-wrap="true" href="/app/scoring/">
+          What your scoring changes
+        </a>
         <SiteFooter />
       </PlayerOpener>
     </div>

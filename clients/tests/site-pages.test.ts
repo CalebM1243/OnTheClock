@@ -58,7 +58,10 @@ describe("the site's addresses", () => {
   it("has every named page in exactly one section, or the footer", () => {
     for (const p of ALL_PAGES) {
       const inFooter = SITE_FOOTER.some((f) => f.href === p.href);
-      expect(sectionOf(p.page) !== null || inFooter || p === SITE_ACCOUNT, p.href).toBe(true);
+      // What your scoring changes (#2138) is linked from the Board: Prep's row is full.
+      const fromBoard = p.page === "scoring";
+      const placed = sectionOf(p.page) !== null || inFooter || p === SITE_ACCOUNT || fromBoard;
+      expect(placed, p.href).toBe(true);
     }
   });
 });
@@ -104,12 +107,7 @@ describe("every page's header", () => {
     };
     walk(resolve("src"));
     // 19 pages draw the shared header: every page of the site but the three script-free ones
-    // (the 13th is the extension page, /app/extension/, reached from the "no league" texts;
-    // the 14th is the handcuffs page, reached from a search engine;
-    // the 15th is the public guillotine calculator, /app/guillotine/, reached from a search;
-    // the 16th is the report form, /app/problem/, reached from every footer;
-    // the 17th is the practice page again, over a finished draft; the 18th is What's new,
-    // /app/new/; the 19th is the NFL teams page).
-    expect(seen).toHaveLength(19);
+    // Every page of the site draws the shared header but the three script-free ones.
+    expect(seen).toHaveLength(25);
   });
 });

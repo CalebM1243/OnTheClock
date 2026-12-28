@@ -36,6 +36,7 @@ export function nextPages(bundle) {
 /** The pages under More: each tab's script, by its name (src/league/more-pages.ts). */
 const MORE_PARTS = {
     "nfl-games": "NflGames",
+    defenses: "Allowed",
     players: "AllPlayers",
     "whos-left": "WhosLeft",
     "league-rules": "LeagueRules",
