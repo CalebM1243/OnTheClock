@@ -31,6 +31,7 @@ from ontheclock.api import (
     followed,
     picks,
     pickup_record,
+    playoff_odds,
     trades,
     waivers,
 )
@@ -133,6 +134,14 @@ def _followed(app: FastAPI, account_id: int, names: Names) -> Any:
     return [
         {"league": number, "players": [asdict(one) for one in players]}
         for number, players in enumerate(leagues, start=1)
+    ]
+
+
+def _champions(app: FastAPI, account_id: int, names: Names) -> Any:
+    leagues = playoff_odds.get_champion_store_of(app).everything(caller_key(account_id))
+    return [
+        {"league": number, "champions": [asdict(one) for one in champions]}
+        for number, champions in enumerate(leagues, start=1)
     ]
 
 
@@ -345,6 +354,7 @@ EXPORTS: Mapping[str, Export] = {
     "followed-players": _followed,
     "shared-recaps": _shared_recaps,
     "game-picks": _game_picks,
+    "espn-champions": _champions,
     "advice-record": _advice_record,
     "pickup-record": _pickup_record,
     "chance-lines": _chance_lines,
@@ -396,6 +406,7 @@ TABLES: Mapping[str, str] = {
     "notes": "board-notes",
     "list_order": "board-notes",
     "followed": "followed-players",
+    "champions": "espn-champions",
     "offers": "trade-offers",
     "devices": "phone-alerts",
     "leagues": "phone-alerts",

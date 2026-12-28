@@ -520,6 +520,7 @@ export interface CareerTotals {
 
 export interface ChampionOut {
   readonly former: boolean;
+  readonly name?: string;
   readonly season: number;
   readonly team: number | null;
 }
