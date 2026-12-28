@@ -28,6 +28,7 @@ from ontheclock.connector.tools import (
     fetch,
     package,
     player,
+    still_playing,
 )
 
 MAX_FREE = 25
@@ -149,6 +150,7 @@ async def _free_agents(
     d, reply = await _read(ctx, picked, "players", asked)
     if d is None:
         return reply or {}
+    still_playing(d)  # a finished league has no free agents to add
     found = _rows(d.get("players"))
     players = [
         player(

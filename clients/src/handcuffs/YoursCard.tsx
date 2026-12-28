@@ -10,8 +10,10 @@ import { loadChoice } from "../league/load";
 import { Loading } from "../league/Loading";
 import { loadTradeLeague } from "../league/trade-load";
 import { loadSetupWithLeague } from "../site/league-link";
+import { Tap, TapName, withNames, type PlayerLeague } from "../player/Tap";
 import { Problem } from "../site/Problem";
 import { useSignedOut } from "../site/SignInGate";
+import { PicturesFrom } from "../ui/pics";
 import { loadList, type ListFetch } from "./load";
 import { backupOwner, yourBacks, type Yours } from "./yours";
 
@@ -26,6 +28,8 @@ export interface YoursProps {
 
 export interface MyLeague {
   readonly platform: string;
+  /** Which league it is, so that a player's view has its numbers. */
+  readonly at: PlayerLeague;
   readonly league: TradeLeagueOut;
   /** The list with each back's Sleeper id, which the drawn page leaves out. */
   readonly teams: readonly HandcuffTeam[];
@@ -73,7 +77,10 @@ export function useMyLeague(props: YoursProps): MyState {
       if (read.kind === "over" || read.kind === "needs-key" || early) setState(NONE);
       else if (read.kind !== "ok") setState({ kind: "problem", message: read.message, retry });
       else if (list === null) setState(NONE);
-      else setState({ kind: "ok", platform, league: read.league, teams: list.teams });
+      else {
+        const at = { platform, leagueId, username: username ?? "" };
+        setState({ kind: "ok", platform, at, league: read.league, teams: list.teams });
+      }
     });
     return () => {
       live = false;
@@ -96,22 +103,26 @@ export function useBackupWords(mine: MyState): ReadonlyMap<string, string> {
   }, [mine]);
 }
 
-function Row({ row }: { readonly row: Yours }): JSX.Element {
+function Row({ row, at }: { readonly row: Yours; readonly at: PlayerLeague }): JSX.Element {
   const free = row.who === FREE;
+  const other = row.other === null ? null : { ...row.other, at };
   return (
-    <li class="oth-mine">
-      <b>{row.back}</b>
-      {row.note !== null ? (
-        <span>{row.note}</span>
-      ) : (
-        <span>
-          Backup: {row.backup}
-          {row.who === null ? null : <span class="oth-who-has"> · {row.who}</span>}
-        </span>
-      )}
-      {free && row.backup !== null ? (
-        <a href={`/app/league/#player/${encodeURIComponent(row.backup)}`}>See him on Waivers</a>
-      ) : null}
+    <li class="oth-mine ot-taps">
+      <Tap player={{ ...row.man, at }} size="s" />
+      <div class="oth-mine-words">
+        <b>{row.back}</b>
+        {row.note !== null ? (
+          <span>{withNames(row.note, [other])}</span>
+        ) : (
+          <span>
+            Backup: {other === null ? row.backup : <TapName player={other} />}
+            {row.who === null ? null : <span class="oth-who-has"> · {row.who}</span>}
+          </span>
+        )}
+        {free && row.backup !== null ? (
+          <a href={`/app/league/#player/${encodeURIComponent(row.backup)}`}>See him on Waivers</a>
+        ) : null}
+      </div>
     </li>
   );
 }
@@ -151,11 +162,13 @@ function YoursCard({ mine }: { readonly mine: MyState }): JSX.Element | null {
   return (
     <section class="ots-card oth-card" aria-labelledby="oth-yours">
       <h2 id="oth-yours">{TITLE}</h2>
-      <ul class="oth-list oth-mine-list">
-        {rows.map((row) => (
-          <Row key={row.back} row={row} />
-        ))}
-      </ul>
+      <PicturesFrom platform={mine.platform}>
+        <ul class="oth-list oth-mine-list">
+          {rows.map((row) => (
+            <Row key={row.back} row={row} at={mine.at} />
+          ))}
+        </ul>
+      </PicturesFrom>
       {mine.platform === "espn" ? <p class="oth-small">{ESPN_AGE}</p> : null}
     </section>
   );

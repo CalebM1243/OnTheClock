@@ -1,5 +1,7 @@
+import { NARROW_CSS } from "../site/narrow.styles";
+
 /** The touchdown luck page's styles, over the shared site look. */
-export const TOUCHDOWNS_CSS = `
+export const TOUCHDOWNS_CSS = `${NARROW_CSS}
 .ot-td-choices { display: grid; gap: var(--ot-space-3); grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
 .ot-td-choices label { display: flex; flex-direction: column; gap: var(--ot-space-1); }
 .ot-td-two { display: grid; gap: var(--ot-space-4); grid-template-columns: minmax(0, 1fr); align-items: start; }
