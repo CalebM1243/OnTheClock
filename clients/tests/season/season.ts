@@ -694,7 +694,7 @@ async function main(): Promise<void> {
       await moveClock(moment.at);
       // Each moment has many pages: several phones look at once.
       const jobs = jobsAt(moment);
-      const states = await Promise.all(
+      await Promise.all(
         Array.from({ length: LANES }, (_, lane) => {
           const mine = jobs.filter((_, i) => i % LANES === lane);
           return onPhone(browser as Browser, moment, signedIn, run, async (page) => {
@@ -703,7 +703,9 @@ async function main(): Promise<void> {
           });
         }),
       );
-      signedIn = states[0];
+      // What the next moment starts from must not depend on which page a lane saw last, which
+      // moves with every page added: the app remembers it.
+      signedIn = await onPhone(browser, moment, signedIn, run, (page) => arrive(page, moment, run));
       // Alone, after the others: setting the lineup changes what they would read.
       // Before week 1 there is no More list and nothing filed to look for.
       if (!moment.stage) {

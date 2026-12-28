@@ -259,6 +259,9 @@ function BoardLinks(): JSX.Element {
       <a class="ot-btn" data-wrap="true" href="/app/draft-order/">
         Draw the draft order
       </a>
+      <a class="ot-btn" data-wrap="true" href="/app/next-season/">
+        Next season's first picks
+      </a>
       <p>
         <a class="ots-asked" href={HOST_DRAFT}>
           Run the draft here
