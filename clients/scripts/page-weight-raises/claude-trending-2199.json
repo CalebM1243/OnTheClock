@@ -1,11 +1,11 @@
 {
-  ". +boot-app": 130,
+  ". +boot-app": 90,
   "handcuffs+later": 130,
   "keepers+later": 140,
   "league+later": 930,
   "league": 1390,
   "rewind+later": 130,
   "scouting+later": 140,
-  "trending+later": 21000,
-  "trending": 95150
+  "trending+later": 21500,
+  "trending": 94290
 }
