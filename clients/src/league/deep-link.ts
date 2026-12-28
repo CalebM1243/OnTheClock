@@ -45,8 +45,10 @@ const MORE_LINKED = [
   "whatif",
   "regret",
   "recap",
+  "stars",
   "managers",
   "draft",
+  "compare",
 ] as const;
 const LINKED_TABS: ReadonlySet<string> = new Set([
   "week",

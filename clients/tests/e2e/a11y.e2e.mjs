@@ -19,6 +19,7 @@ import { chromium } from "playwright-core";
 
 import { AXE_RULES, still, unpin } from "./audit.mjs";
 import { lanes } from "./audit.mjs";
+import { EARLY_PICKS } from "./early-fixture.mjs";
 import {
     bothLineups,
     followedPlayers,
@@ -637,6 +638,18 @@ const sheetShown = {
         // The row under the pointer is read too: it must keep the paper's color.
         await page.locator(".cs-windows tbody tr").first().hover();
     },
+};
+/** The early picks page with its list, movers and your own players marked. */
+const earlyShown = {
+    prepare: (page) =>
+        page.route("**/api/v1/early-picks**", (route) =>
+            route.fulfill({
+                status: 200,
+                contentType: "application/json",
+                body: JSON.stringify(EARLY_PICKS),
+            }),
+        ),
+    act: (page) => page.getByRole("heading", { name: "Round 1" }).waitFor(),
 };
 /** The Steady page with a made-up league's list, a team line and one player's games open. */
 const steadyShown = {
@@ -1768,6 +1781,16 @@ async function main(colorScheme) {
                 tradesShown.prepare,
                 tradesShown.act,
             );
+        }
+        // The early picks page with its list and movers.
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+            ["360px", SMALL_PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/next-season/`;
+            const { prepare, act } = earlyShown;
+            screen(`dashboard /next-season/ ${name}`, url, device, null, prepare, act);
         }
         for (const [name, device] of [
             ["desktop", DESKTOP],

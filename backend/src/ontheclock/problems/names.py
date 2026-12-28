@@ -36,6 +36,7 @@ LEAGUE_TABS = (
     "regret",
     "week-recap",
     "recap",
+    "all-league",
     "managers",
     "draft",
     "league-rules",
@@ -45,6 +46,7 @@ LEAGUE_TABS = (
     "weeks-ahead",
     "nfl-games",
     "defenses",
+    "two-teams",
     "who-is-hurt",
     "more",
 )

@@ -6,6 +6,7 @@
  * only. Storage that is blocked, full or odd means there is no record, never an error.
  * draft-record.ts makes one from a live draft.
  */
+import type { LeftRow } from "../core/left-over";
 import type { GradeTone } from "../core/report-view";
 import type { TextStore } from "./remembered";
 
@@ -39,6 +40,8 @@ export interface DraftRecord {
   /** What was unusual about the report's numbers, as it said it. */
   readonly notes: readonly string[];
   readonly picks: readonly RecordPick[];
+  /** The best players nobody took, ten at most; absent in an older record. */
+  readonly left?: readonly LeftRow[];
   /** When it was first kept (epoch ms); absent in an older record. */
   readonly at?: number;
 }
@@ -71,6 +74,23 @@ function isPick(value: unknown): value is RecordPick {
   );
 }
 
+function isLeft(value: unknown): value is LeftRow {
+  if (typeof value !== "object" || value === null) return false;
+  const row = value as Record<string, unknown>;
+  return (
+    text(row.id, 64) &&
+    text(row.name, 60) &&
+    text(row.position, 8) &&
+    orNull(row.team, 4) &&
+    text(row.points, 12) &&
+    orNull(row.injury, 40) &&
+    orNull(row.line, 60)
+  );
+}
+
+const leftOk = (left: unknown): boolean =>
+  left === undefined || (Array.isArray(left) && left.every(isLeft));
+
 function isRecord(value: unknown): value is DraftRecord {
   if (typeof value !== "object" || value === null) return false;
   const r = value as Record<string, unknown>;
@@ -86,7 +106,8 @@ function isRecord(value: unknown): value is DraftRecord {
     Array.isArray(r.notes) &&
     r.notes.every((note) => text(note, 400)) &&
     Array.isArray(r.picks) &&
-    r.picks.every(isPick)
+    r.picks.every(isPick) &&
+    leftOk(r.left)
   );
 }
 
@@ -143,6 +164,10 @@ export function draftedSinceRead(
 export function saveDraftRecord(store: TextStore, record: DraftRecord): void {
   const before = readAll(store).find((other) => other.draftId === record.draftId);
   let kept: DraftRecord = { ...record, at: before?.at ?? record.at ?? Date.now() };
+  // The list of who nobody took gives way first: the picks are the record.
+  while (JSON.stringify(kept).length > RECORD_MOST && kept.left && kept.left.length > 0) {
+    kept = { ...kept, left: kept.left.slice(0, -1) };
+  }
   while (JSON.stringify(kept).length > RECORD_MOST && kept.picks.length > 0) {
     kept = { ...kept, picks: kept.picks.slice(0, -1) };
   }

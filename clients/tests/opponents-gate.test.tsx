@@ -105,6 +105,7 @@ describe("OpponentsGate", () => {
       "rivalries",
       "standings",
       "trade",
+      "two-teams",
       "whatif",
     ]);
   });

@@ -47,6 +47,7 @@ describe("the League page's buttons and the More list", () => {
       [
         "built",
         "defenses",
+        "all-league",
         "who-is-hurt",
         "draft",
         "dynasty-roster",
@@ -69,6 +70,7 @@ describe("the League page's buttons and the More list", () => {
         "standings",
         "trade",
         "waiver-results",
+        "two-teams",
         "waivers",
         "week",
         "week-recap",
@@ -98,6 +100,7 @@ describe("the League page's buttons and the More list", () => {
         "whos-left",
         "dynasty-roster",
         "players",
+        "two-teams",
       ].sort(),
     ).toEqual(TABS.map((t) => t.id).sort());
     for (const id of underMore) expect(isMoreTab(id)).toBe(true);
@@ -130,7 +133,7 @@ describe("the League page's buttons and the More list", () => {
     const list = screen.getByRole("region", { name: "More" });
     expect(within(list).getByRole("heading", { level: 2, name: "The race" })).toBeTruthy();
     expect(within(list).getByRole("heading", { level: 2, name: "Looking back" })).toBeTruthy();
-    expect(within(list).getAllByRole("button")).toHaveLength(23);
+    expect(within(list).getAllByRole("button")).toHaveLength(24);
     const luck = within(list).getByRole("button", { name: "Luck" });
     expect(luck.textContent).toContain("Wins that luck gave or took");
     expect(luck.getAttribute("aria-describedby")).toBe("otl-about-luck");

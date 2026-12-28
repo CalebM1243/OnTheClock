@@ -45,6 +45,7 @@ SAID_IN_NOTICE: dict[str, tuple[str, ...]] = {
     "espn-power-rankings": ("power rankings keep each team's points per week",),
     "espn-season-numbers": ("one copy a week of the player numbers",),
     "espn-rivalries": ("The rivalries tab", "head-to-head record"),
+    "espn-score-changes": ("ESPN's score of each matchup", "corrects a finished week"),
     "espn-scouting": ("the scouting report reads", "drafting habits"),
     "espn-trades": ("league read is kept in the server's memory for up to seven days",),
     "espn-transactions": ("trades and pickups report card", "up to seven days"),

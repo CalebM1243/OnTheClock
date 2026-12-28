@@ -32,6 +32,7 @@ export const LEAGUE_TAB_NAMES = [
   "regret",
   "week-recap",
   "recap",
+  "all-league",
   "managers",
   "draft",
   "league-rules",
@@ -41,6 +42,7 @@ export const LEAGUE_TAB_NAMES = [
   "weeks-ahead",
   "nfl-games",
   "defenses",
+  "two-teams",
   "who-is-hurt",
   "more",
 ] as const;

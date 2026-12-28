@@ -76,6 +76,7 @@ function Team(props: { readonly children: ComponentChildren }): JSX.Element {
     <TeamPlayersContext.Provider
       value={{
         myTurn: () => leave(toBestPick),
+        name: (player) => <TapName player={player} />,
         face: (player, size, of) => (
           <Tap
             size={size}
