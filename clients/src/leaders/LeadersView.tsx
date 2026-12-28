@@ -23,21 +23,21 @@ function Row(props: {
   const who = holder(player);
   return (
     <li class="onl-row ot-taps">
-      <span class="onl-lead">{lead}</span>
-      <Tap player={player} />
+      <span class="onl-face">
+        <span class="onl-lead">{lead}</span>
+        <Tap player={player} />
+      </span>
       <span class="onl-who">
         <TapName player={player} />
         <small>{under(player)}</small>
         {props.line === true && player.line !== null && <small>{player.line}</small>}
-      </span>
-      <span class="onl-end">
-        <b>{points(player.points)}</b>
         {who !== "" && (
           <small class="onl-holder" data-status={player.status}>
             {who}
           </small>
         )}
       </span>
+      <b class="onl-end">{points(player.points)}</b>
     </li>
   );
 }
