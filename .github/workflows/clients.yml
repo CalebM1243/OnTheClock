@@ -312,6 +312,9 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          # The commit before this one too: it has main's description.
+          fetch-depth: 2
       - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
         with:
           enable-cache: true
@@ -337,6 +340,13 @@ jobs:
             echo "::error::The backend's response shapes changed. Run the commands in clients/README.md (\"The contract with the backend\") and commit the result."
             exit 1
           fi
+      - name: Nothing that open pages read is dropped
+        if: github.event_name == 'pull_request'
+        timeout-minutes: 1
+        run: |
+          mkdir "$RUNNER_TEMP/was"
+          git -C .. archive HEAD^1 clients/api | tar -x -C "$RUNNER_TEMP/was"
+          node scripts/api-kept.mjs "$RUNNER_TEMP/was/clients/api" api
       - name: What the backend's channel sends today still fits
         timeout-minutes: 3
         run: |
