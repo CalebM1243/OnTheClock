@@ -18,7 +18,7 @@ import { chromium } from "playwright-core";
 
 import { AXE_RULES, still, unpin } from "./audit.mjs";
 import { lanes } from "./audit.mjs";
-import { bothLineups, lineupAdvice } from "./league-fixture.mjs";
+import { bothLineups, lineupAdvice, nflBox, nflGames } from "./league-fixture.mjs";
 import { SILHOUETTE, TRADES_CARD } from "./trades-fixture.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -696,6 +696,32 @@ const bothShown = {
     },
 };
 
+/** One NFL game's sheet, with a long name in it, from the game's own address. */
+const nflGameShown = {
+    prepare: async (page) => {
+        await bothShown.prepare(page);
+        await page.route("**/api/v1/nfl/games**", (route) => {
+            const { pathname } = new URL(route.request().url());
+            const one = pathname.startsWith("/api/v1/nfl/games/");
+            return route.fulfill({ json: one ? nflBox() : nflGames() });
+        });
+        await page.addInitScript(() => {
+            globalThis.localStorage.setItem(
+                "ontheclock.dashboard.v1",
+                JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
+            );
+            globalThis.localStorage.setItem(
+                "ontheclock.league.v1",
+                JSON.stringify({ leagueId: "1180208371531350016", username: "someone" }),
+            );
+        });
+    },
+    act: async (page) => {
+        await page.locator("dialog.otl-box table").first().waitFor();
+        await page.waitForTimeout(400);
+    },
+};
+
 /** "Compare two of your players" under the best lineup, with two chosen (#1605). */
 const compareShown = {
     prepare: bothShown.prepare,
@@ -1212,6 +1238,16 @@ async function main(colorScheme) {
             const url = `http://127.0.0.1:${dashboard.address().port}/league/`;
             const { prepare, act } = bothShown;
             screen(`dashboard /league/ both lineups ${name}`, url, device, null, prepare, act);
+        }
+        // One NFL game open over the list, from its own address.
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+            ["320px", { ...SMALL_PHONE, viewport: { width: 320, height: 568 } }],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/league/#nfl-games/${lineupAdvice().week}/BUF`;
+            const { prepare, act } = nflGameShown;
+            screen(`dashboard /league/ one NFL game ${name}`, url, device, null, prepare, act);
         }
         // Two of your own players compared.
         for (const [name, device] of [

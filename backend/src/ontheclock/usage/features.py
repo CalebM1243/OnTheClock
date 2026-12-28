@@ -282,7 +282,9 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "POST /usage/shared",
     ),
     **_not(
-        "the NFL's own scores: no league in it, and no feature bit of its own", "GET /nfl/games"
+        "the NFL's own scores and box scores: no feature bit of their own",
+        "GET /nfl/games",
+        "GET /nfl/games/{week}/{home}",
     ),
 }
 

@@ -251,6 +251,24 @@ export interface BoardPlayer {
   readonly valueRank: number;
 }
 
+export interface BoxClubOut {
+  readonly groups: readonly BoxGroupOut[];
+  readonly team: string;
+}
+
+export interface BoxGroupOut {
+  readonly key: "passing" | "rushing" | "receiving" | "kicking" | "defense" | "others" | "starters";
+  readonly players: readonly BoxPlayerOut[];
+}
+
+export interface BoxPlayerOut {
+  readonly line: string | null;
+  readonly name: string;
+  readonly playerId: string;
+  readonly points: number | null;
+  readonly position: string | null;
+}
+
 export interface BracketGameOut {
   readonly a: BracketSideOut;
   readonly b: BracketSideOut | null;
@@ -1533,6 +1551,18 @@ export interface MyReport {
 
 export interface MyReports {
   readonly reports: readonly MyReport[];
+}
+
+export interface NflBoxOut {
+  readonly asOf: string | null;
+  readonly clubs: readonly BoxClubOut[];
+  readonly following: string | null;
+  readonly game: NflGameOut;
+  readonly kind: "played" | "expected" | "none";
+  readonly previous: string | null;
+  readonly read: boolean;
+  readonly scoring: "league" | "ppr";
+  readonly week: number;
 }
 
 export interface NflGameOut {

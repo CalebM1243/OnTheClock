@@ -57,7 +57,7 @@ class NflGamesOut(DomainModel):
     as_of: datetime | None
 
 
-async def _current(request: Request) -> tuple[int, int | None]:
+async def current_week(request: Request) -> tuple[int, int | None]:
     """The season and its regular week being played; ``None`` outside the season."""
     try:
         client = request.app.state.sleeper_client
@@ -87,17 +87,22 @@ async def _scheduled(request: Request, season: int, week: int) -> list[NflGameOu
 async def nfl_games(
     request: Request, week: Annotated[int | None, Query(ge=1, le=LAST_WEEK)] = None
 ) -> NflGamesOut:
-    season, current = await _current(request)
+    season, current = await current_week(request)
     asked = week or current
     if asked is None:
         return NflGamesOut(week=None, games=[], scores=False, as_of=None)
+    return await week_games(request, season, asked)
+
+
+async def week_games(request: Request, season: int, week: int) -> NflGamesOut:
+    """Every game of ``week``, with scores where they can be read; a 503 without either."""
     read = None
     if feature_on(request, GAME_CLOCK):
-        read = await game_clock_of(request.app).games(season, asked)
+        read = await game_clock_of(request.app).games(season, week)
     if read is None:
-        games = await _scheduled(request, season, asked)
+        games = await _scheduled(request, season, week)
         if not games:
             raise HTTPException(503, "Couldn't read this week's games. Try again.")
-        return NflGamesOut(week=asked, games=games, scores=False, as_of=None)
+        return NflGamesOut(week=week, games=games, scores=False, as_of=None)
     at, found = read
-    return NflGamesOut(week=asked, games=[_out(g) for g in found], scores=True, as_of=at)
+    return NflGamesOut(week=week, games=[_out(g) for g in found], scores=True, as_of=at)

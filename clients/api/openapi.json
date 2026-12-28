@@ -1442,6 +1442,114 @@
     "title": "BoardPlayer",
     "type": "object"
    },
+   "BoxClubOut": {
+    "additionalProperties": false,
+    "properties": {
+     "groups": {
+      "items": {
+       "$ref": "#/components/schemas/BoxGroupOut"
+      },
+      "title": "Groups",
+      "type": "array"
+     },
+     "team": {
+      "title": "Team",
+      "type": "string"
+     }
+    },
+    "required": [
+     "team",
+     "groups"
+    ],
+    "title": "BoxClubOut",
+    "type": "object"
+   },
+   "BoxGroupOut": {
+    "additionalProperties": false,
+    "properties": {
+     "key": {
+      "enum": [
+       "passing",
+       "rushing",
+       "receiving",
+       "kicking",
+       "defense",
+       "others",
+       "starters"
+      ],
+      "title": "Key",
+      "type": "string"
+     },
+     "players": {
+      "items": {
+       "$ref": "#/components/schemas/BoxPlayerOut"
+      },
+      "title": "Players",
+      "type": "array"
+     }
+    },
+    "required": [
+     "key",
+     "players"
+    ],
+    "title": "BoxGroupOut",
+    "type": "object"
+   },
+   "BoxPlayerOut": {
+    "additionalProperties": false,
+    "properties": {
+     "line": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Line"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "points": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Points"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Position"
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "position",
+     "line",
+     "points"
+    ],
+    "title": "BoxPlayerOut",
+    "type": "object"
+   },
    "BracketGameOut": {
     "additionalProperties": false,
     "properties": {
@@ -8576,6 +8684,93 @@
      "reports"
     ],
     "title": "MyReports",
+    "type": "object"
+   },
+   "NflBoxOut": {
+    "additionalProperties": false,
+    "properties": {
+     "asOf": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Asof"
+     },
+     "clubs": {
+      "items": {
+       "$ref": "#/components/schemas/BoxClubOut"
+      },
+      "title": "Clubs",
+      "type": "array"
+     },
+     "following": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Following"
+     },
+     "game": {
+      "$ref": "#/components/schemas/NflGameOut"
+     },
+     "kind": {
+      "enum": [
+       "played",
+       "expected",
+       "none"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "previous": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Previous"
+     },
+     "read": {
+      "title": "Read",
+      "type": "boolean"
+     },
+     "scoring": {
+      "enum": [
+       "league",
+       "ppr"
+      ],
+      "title": "Scoring",
+      "type": "string"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "week",
+     "game",
+     "previous",
+     "following",
+     "scoring",
+     "kind",
+     "read",
+     "asOf",
+     "clubs"
+    ],
+    "title": "NflBoxOut",
     "type": "object"
    },
    "NflGameOut": {
@@ -22091,6 +22286,98 @@
      }
     },
     "summary": "Nfl Games",
+    "tags": [
+     "nfl"
+    ]
+   }
+  },
+  "/api/v1/nfl/games/{week}/{home}": {
+   "get": {
+    "operationId": "nfl_box_api_v1_nfl_games__week___home__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "week",
+      "required": true,
+      "schema": {
+       "maximum": 18,
+       "minimum": 1,
+       "title": "Week",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "path",
+      "name": "home",
+      "required": true,
+      "schema": {
+       "maxLength": 3,
+       "minLength": 2,
+       "title": "Home",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "platform",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "sleeper",
+          "espn"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Platform"
+      }
+     },
+     {
+      "in": "query",
+      "name": "league",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^\\d{1,25}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "League"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/NflBoxOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Nfl Box",
     "tags": [
      "nfl"
     ]

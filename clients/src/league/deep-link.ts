@@ -3,7 +3,8 @@
  * `#trade`, `#week-recap`), with the
  * league as `#lineup/sleeper/{league}/{username}` or `#lineup/espn/{league}`. Site search adds
  * `#player/{name}`: Waivers, looking that player up. It is after the `#`,
- * so no league, username or name reaches a server's request log. No browser globals here.
+ * so no league, username or name reaches a server's request log. `#nfl-games/{week}/{home}`
+ * opens that NFL game. No browser globals here.
  */
 import {
   ESPN_CHOICE_KEY,
@@ -56,6 +57,8 @@ export interface DeepLink {
   readonly username: string | null;
   /** A player's name to look up on that tab (`#player/{name}`). */
   readonly find?: string;
+  /** One NFL game to open (`#nfl-games/{week}/{home}`). */
+  readonly game?: { readonly week: number; readonly home: string };
 }
 
 /** As long as a name the look-up card takes. */
@@ -83,6 +86,10 @@ export function parseDeepLink(hash: string): DeepLink | null {
   }
   if (tab === undefined || !LINKED_TABS.has(tab)) return null;
   const none = { tab, platform: null, leagueId: null, username: null } as const;
+  if (tab === MORE.nfl.id && /^([1-9]|1[0-8])$/.test(platform ?? "")) {
+    const home = /^[A-Z]{2,3}$/.test(leagueId ?? "") ? leagueId : undefined;
+    return home === undefined ? none : { ...none, game: { week: Number(platform), home } };
+  }
   if (platform === "sleeper") {
     if (leagueId === undefined || leagueIdFromInput(leagueId) !== leagueId) return none;
     if (username === undefined || !validUsername(username)) return { ...none, platform };
