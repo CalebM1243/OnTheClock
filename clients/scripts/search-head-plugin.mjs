@@ -64,7 +64,8 @@ export const DESCRIPTIONS = {
     "/rewind/index.html":
         "Replay your past fantasy football draft and see how it would have gone with Handcuff's advice.",
     "/season/index.html": "Your fantasy football season as a few cards, to swipe through and send.",
-    "/record/index.html": "Every lineup swap Handcuff advised in your fantasy football league, and how it came out.",
+    "/record/index.html":
+        "Every lineup swap Handcuff advised in your fantasy football league, and how it came out.",
     "/outlook/index.html":
         "This week's NFL game weather and each club's expected points, on one page.",
     "/how-long-out/index.html":
