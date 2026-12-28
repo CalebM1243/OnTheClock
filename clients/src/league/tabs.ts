@@ -45,6 +45,7 @@ export const MORE_GROUPS: readonly MoreGroup[] = [
         about: "Wins that luck gave or took.",
         icon: "clover",
       },
+      { ...more("rules"), about: "Scoring, spots and playoffs.", icon: "book-open" },
     ],
   },
   {
@@ -109,7 +110,7 @@ export function moreGroups(play: Play | null): readonly MoreGroup[] {
     items:
       i === 0
         ? guillotine
-          ? [WHOS_LEFT, ...weeks]
+          ? [WHOS_LEFT, ...weeks, ...group.items.filter((item) => item.page === "rules")]
           : []
         : (guillotine ? group : withoutRegret(group)).items.filter(
             (item) => item.tab.needsOpponents !== true,
