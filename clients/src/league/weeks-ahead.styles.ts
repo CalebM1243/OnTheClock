@@ -7,7 +7,7 @@ export const WEEKS_AHEAD_CSS = `
 .otl-wk-list summary { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--ot-space-1) var(--ot-space-2); min-height: 44px; padding: var(--ot-space-3) 0; line-height: 1.5; cursor: pointer; }
 .otl-wk-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-2); min-width: 0; }
 .otl-wk-head strong { white-space: nowrap; }
-.otl-wk-faces { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-1); color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.otl-wk-faces { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-4); margin: 0 0 var(--ot-space-3); color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otl-wk-faces .op-lead { margin: 0; }
 .otl-wk-open { padding: 1px 7px; border-radius: var(--ot-radius-sm); background: var(--ot-bad-bg); color: var(--ot-text); font-size: var(--ot-text-xs); font-weight: 600; white-space: nowrap; }
 .otl-wk-points { font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
