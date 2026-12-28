@@ -44,6 +44,7 @@ export const SCORES_LABEL = "Touchdowns";
 export const THEIRS_LABEL = "Also my opponent's";
 export const TENS_LABEL = "Every 10 points a starter of mine passes";
 export const DRAFTS_LABEL = "Before my drafts";
+export const NEAR_LABEL = "When my pick is near";
 export const ALL_LABEL = "All my leagues";
 export const ALL_NOTE =
   "A league you join later is added by itself. Turning this on also turns on draft " +
@@ -74,6 +75,7 @@ const NOTES = {
   scores:
     "A message when your starter scores, while games are on. ESPN leagues go by the starters of your last visit to ESPN. Not for Yahoo leagues yet",
   drafts: "The evening before and an hour before",
+  near: "Two picks before yours, unless the draft is on your screen. For Sleeper drafts, and ESPN drafts open on a computer",
 } as const;
 const LABELS = {
   kickoff: KICKOFF_LABEL,
@@ -450,7 +452,11 @@ function ScoreChoices(props: {
 }
 
 /** One switch for each kind, for every league that isn't left out. */
-function Kinds(props: { readonly settings: Settings; readonly status: AlertsOut }): JSX.Element {
+function Kinds(props: {
+  readonly storage: TextStore;
+  readonly settings: Settings;
+  readonly status: AlertsOut;
+}): JSX.Element {
   const { status, settings } = props;
   const { change, send } = settings;
   const included = (status.leagues ?? []).filter((l) => !l.muted);
@@ -515,6 +521,24 @@ function Kinds(props: { readonly settings: Settings; readonly status: AlertsOut 
                 timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
               }),
             { box: { key: "drafts", on: next } },
+          )
+        }
+      />
+      <Box
+        id="near"
+        settings={settings}
+        label={NEAR_LABEL}
+        note={NOTES.near}
+        checked={status.nearPick ?? false}
+        onChange={(next) =>
+          change(
+            () =>
+              send("near", {
+                on: next,
+                username: sleeperName(props.storage),
+                timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+              }),
+            { box: { key: "near", on: next } },
           )
         }
       />
@@ -643,7 +667,7 @@ export function AlertSettings(props: AlertSettingsProps): JSX.Element {
           {(view.device !== null || view.status.devices > 0) && (
             <>
               <h3>What to send</h3>
-              <Kinds settings={settings} status={view.status} />
+              <Kinds storage={props.storage} settings={settings} status={view.status} />
               <Leagues page={props} settings={settings} status={view.status} />
             </>
           )}

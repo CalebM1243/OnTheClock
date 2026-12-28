@@ -6,6 +6,7 @@ import {
   ALL_OFF,
   AlertSettings,
   DRAFTS_LABEL,
+  NEAR_LABEL,
   KICKOFF_LABEL,
   leagueNames,
   NO_LEAGUE,
@@ -66,6 +67,7 @@ function server(start: object = {}) {
     allKickoff: true,
     allRecap: false,
     draftReminders: false,
+    nearPick: false,
     leftOut: [] as object[],
     ...start,
   };
@@ -97,6 +99,7 @@ function server(start: object = {}) {
       }
       if (path === "/devices") held.devices = Math.max(held.devices, 1);
       if (path === "/drafts") held.draftReminders = body["on"] === true;
+      if (path === "/near") held.nearPick = body["on"] === true;
       if (path === "/all") held.allLeagues = body["on"] === true;
       if (path === "/off" || path === "/devices/remove") held.devices = 0;
     }
@@ -167,6 +170,17 @@ describe("the account page's phone alerts", () => {
     expect((await box(RECAP_LABEL)).checked).toBe(true);
     await press(await box(DRAFTS_LABEL));
     await waitFor(() => expect(s.held.draftReminders).toBe(true));
+  });
+
+  it("switches the near-pick message on, off at first", async () => {
+    const s = server();
+    card(s.fetch);
+    const near = await box(NEAR_LABEL);
+    expect(near.checked).toBe(false);
+    await press(near);
+    await waitFor(() => expect(s.held.nearPick).toBe(true));
+    expect(s.sent.find((x) => x.path === "/near")?.body).toMatchObject({ on: true, username: "" });
+    expect((await box(NEAR_LABEL)).checked).toBe(true);
   });
 
   it("has a status switch, counting no Yahoo league", async () => {

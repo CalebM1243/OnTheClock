@@ -136,6 +136,7 @@ export interface AlertsOut {
   readonly droppedAt?: number;
   readonly leagues: readonly WatchedOut[];
   readonly leftOut: readonly LeftOutOut[];
+  readonly nearPick?: boolean;
   readonly publicKey: string | null;
   readonly reason: string | null;
   readonly scoreTens?: boolean;
@@ -2473,6 +2474,16 @@ export interface NearGoalRow {
   readonly playerId: string;
   readonly position: string;
   readonly team: string;
+}
+
+export interface NearIn {
+  readonly on: boolean;
+  readonly timeZone: string;
+  readonly username: string;
+}
+
+export interface NearOut {
+  readonly nearPick: boolean;
 }
 
 export interface NewTeamOut {

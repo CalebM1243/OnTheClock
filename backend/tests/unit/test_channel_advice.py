@@ -227,6 +227,22 @@ async def real_advice(version: int = 0) -> ServedAdvice:
         await service.close()
 
 
+async def test_a_peek_gives_only_what_is_worked_out_for_this_board() -> None:
+    followed, sleeper = Followed(), Sleeper()
+    store = ProjectionStore(sleeper.fetch, ADVICE)
+    service = AdviceService(store, Odds().service, ADVICE, today=draft_season)
+    try:
+        assert service.peek(followed.session, "m2") is None  # nothing is started
+        served = await service.advice(followed.session, "m2")
+        assert service.peek(followed.session, "m2") is served
+        assert service.peek(followed.session, "m1") is None
+        assert service.peek(Followed().session, "m2") is None  # another draft of that id
+        followed.pick()
+        assert service.peek(followed.session, "m2") is None
+    finally:
+        await service.close()
+
+
 def advice_versions(socket: FakeSocket) -> list[int]:
     return [message["advice"]["engineVersion"] for message in socket.of("advice")]
 

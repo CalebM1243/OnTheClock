@@ -981,6 +981,18 @@ class AdviceService:
         """The date that decides which seasons are advised on."""
         return self._today()
 
+    def peek(self, session: DraftSession, manager_id: str) -> ServedAdvice | None:
+        """Advice already worked out for this team on the board as it is now, or ``None``.
+        Starts nothing."""
+        for key, kept in reversed(self._kept.items()):
+            if (
+                key[:2] == (session.draft_id, manager_id)
+                and kept.session is session
+                and kept.version == session.engine.version
+            ):
+                return kept.served
+        return None
+
     async def advice(
         self,
         session: DraftSession,

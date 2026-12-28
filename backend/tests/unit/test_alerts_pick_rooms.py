@@ -1,0 +1,92 @@
+"""Where the near-pick message finds the drafts in the running app (issue #1492)."""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+from typing import Any
+
+from ontheclock.adapters.errors import AdapterError
+from ontheclock.alerts_push.draft_day import Upcoming
+from ontheclock.alerts_push.pick_rooms import AppRooms
+from ontheclock.api.security import Caller
+
+DRAFT = Upcoming("sleeper", "1", "91", "Alpha \u202e League", 0.0, 4, 0.0)
+
+
+def session(draft_id: str, touched: list[str]) -> Any:
+    return SimpleNamespace(draft_id=draft_id, touch=touched.append)
+
+
+class Hub:
+    def __init__(self, fails: bool = False) -> None:
+        self.fails = fails
+        self.touched: list[str] = []
+        self.opened: list[tuple[str, dict[str, Any]]] = []
+
+    async def open(self, draft_id: str, **how: Any) -> Any:
+        if self.fails:
+            raise AdapterError("no room")
+        self.opened.append((draft_id, how))
+        return session(draft_id, self.touched)
+
+
+def rooms(**state: Any) -> AppRooms:
+    async def none(username: str) -> list[Upcoming]:
+        return []
+
+    return AppRooms(SimpleNamespace(state=SimpleNamespace(**state)), none)  # type: ignore[arg-type]
+
+
+async def test_a_sleeper_draft_is_followed_and_kept() -> None:
+    hub = Hub()
+    room = await rooms(draft_hub=hub).sleeper_room("account:1", DRAFT)
+    assert room is not None
+    assert (room.platform, room.url, room.slot) == ("sleeper", "/app/?draft=91", 4)
+    assert "\u202e" not in room.name
+    assert hub.opened == [("91", {"owner": "account:1"})]
+    assert hub.touched == ["account:1"]
+    assert await rooms(draft_hub=Hub(fails=True)).sleeper_room("account:1", DRAFT) is None
+    assert await rooms().sleeper_room("account:1", DRAFT) is None
+
+
+async def test_only_the_persons_own_espn_drafts() -> None:
+    context = SimpleNamespace(league_name="Beta", league_id="77")
+
+    def feed(number: str, owner: str) -> Any:
+        return SimpleNamespace(
+            feed_id=number,
+            owner=Caller(owner),
+            team_id=3,
+            source=SimpleNamespace(context=context),
+        )
+
+    feeds = SimpleNamespace(open_feeds=lambda: [feed("f1", "account:1"), feed("f2", "account:2")])
+    hub = Hub()
+    found = await rooms(espn_feeds=feeds, espn_hub=hub).espn_rooms("account:1")
+    assert [(r.name, r.url, r.manager_id) for r in found] == [("Beta", "/app/#draft/espn/77", "3")]
+    assert hub.opened == [("f1", {"fed": True})]
+    assert await rooms().espn_rooms("account:1") == []
+
+
+def test_on_screen_asks_the_right_channels_and_advice_is_only_peeked() -> None:
+    asked: list[str] = []
+
+    def channels(name: str) -> Any:
+        def on_screen(key: str, draft_id: str) -> bool:
+            asked.append(name)
+            return name == "espn"
+
+        return SimpleNamespace(
+            on_screen=on_screen,
+            advice=SimpleNamespace(peek=lambda s, manager: f"{s.draft_id} {manager}"),
+        )
+
+    found = rooms(live_channels=channels("sleeper"), espn_channels=channels("espn"))
+    sleeper = SimpleNamespace(platform="sleeper", session=session("91", []))
+    espn = SimpleNamespace(platform="espn", session=session("f1", []))
+    assert not found.on_screen("account:1", sleeper)  # type: ignore[arg-type]
+    assert found.on_screen("account:1", espn)  # type: ignore[arg-type]
+    assert asked == ["sleeper", "espn"]
+    assert found.advice(sleeper, "m4") == "91 m4"  # type: ignore[arg-type,comparison-overlap]
+    assert not rooms().on_screen("account:1", sleeper)  # type: ignore[arg-type]
+    assert rooms().advice(sleeper, "m4") is None  # type: ignore[arg-type]
