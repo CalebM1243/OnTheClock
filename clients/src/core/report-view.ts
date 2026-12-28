@@ -393,11 +393,13 @@ function onlySeason(state: DraftState): string | null {
   return context?.leagueKind === "dynasty" ? context.season : null;
 }
 
+const numbered = (id: string | null) => ({ espnLeague: String(id) });
+
 /** Whether the draft is a league's, and which ESPN league the followed feed is a draft of. */
 function leagueOf(context: { draftId: string; leagueId?: string | null } | undefined) {
   const id = context?.leagueId ?? null;
-  const espn = context && ESPN_FEED_ID.test(context.draftId) && /^\d{1,20}$/.test(id ?? "");
-  return { inLeague: id !== null, ...(espn ? { espnLeague: id! } : {}) };
+  const espn = context !== undefined && ESPN_FEED_ID.test(context.draftId);
+  return { inLeague: id !== null, ...(espn && /^\d{1,20}$/.test(id ?? "") ? numbered(id) : {}) };
 }
 
 /** The report tab, or null while the draft is on (there is no tab then). */
