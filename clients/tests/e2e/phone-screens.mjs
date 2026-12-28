@@ -1,34 +1,21 @@
 // The screens the phone checks walk: every page of the site and of the League page, and the
 // live draft's panel, with made-up answers. Used by crowding.e2e.mjs and large-text.e2e.mjs.
 // Nothing reaches the internet: every request the pages make is answered here.
+import { checkedPages } from "../../scripts/pages.mjs";
 import * as made from "./league-fixture.mjs";
+import { NEW_SCREENS } from "./new-screens.mjs";
+import { SHARED } from "./screens.mjs";
 
 export const PHONES = {
     "320 px": { viewport: { width: 320, height: 568 }, hasTouch: true, isMobile: true },
     "390 px": { viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true },
 };
-const PAGES = [
-    "/",
-    "/board/",
-    "/practice/",
-    "/keepers/",
-    "/start/",
-    "/scouting/",
-    "/cheatsheet/",
-    "/stats/",
-    "/strategies/",
-    "/rewind/",
-    "/dynasty/",
-    "/account/",
-    "/guide/",
-    "/privacy/",
-    "/terms/",
-    "/new/",
-];
+const PAGES = checkedPages("phone");
 const TABS = ["This week", "Lineup", "Waivers", "Trades", "More"];
 const MORE = [
     "NFL games",
     "What defenses give up",
+    "Who is hurt",
     "Standings",
     "Weeks ahead",
     "Playoff odds",
@@ -62,6 +49,7 @@ const ANSWERS = {
     "/trade-ideas": made.tradeIdeas,
     "/draft-report": made.draftReport,
     "/transactions": made.transactionsCard,
+    "/activity": made.leagueActivity,
     "/nfl/games": made.nflGames,
 };
 
@@ -268,7 +256,10 @@ const GAME_DAYS = [
         ),
     ],
 ];
-const NO_WEEK = answered({ "/transactions": [409, { detail: "no week has been played yet" }] });
+const NO_WEEK = answered({
+    "/transactions": [409, { detail: "no week has been played yet" }],
+    "/activity": [409, { detail: "no week has been played yet" }],
+});
 
 const address = (server) => `http://127.0.0.1:${server.address().port}`;
 
@@ -308,12 +299,26 @@ export const screensOf = (site, demo, only) =>
             act: press(["Lineup", "See both lineups"]),
         },
         {
+            name: "Just now",
+            url: `${address(site)}/league/`,
+            before: answered({
+                "/lineup": [200, made.justNow().lineup],
+                "/lineup/matchup": [200, made.justNow().both],
+            }),
+            act: press(["This week", "Show all"]),
+        },
+        {
             name: "Both lineups of another game",
             url: `${address(site)}/league/`,
             before: answered({
                 "/lineup": [200, { ...made.lineupAdvice(), ...made.otherGames() }],
             }),
             act: press(["Lineup", "See both lineups", "Next game"]),
+        },
+        {
+            name: "shared recap",
+            url: `${address(site)}/recap/?id=demo`,
+            before: answered({ "/recaps/demo": [200, SHARED] }),
         },
         { name: "Compare two", url: `${address(site)}/league/`, act: compareTwo },
         ...MORE.map((name) => ({
@@ -368,6 +373,15 @@ export const screensOf = (site, demo, only) =>
             before: NO_WEEK,
             act: press(["More", "Managers"]),
         },
+        ...NEW_SCREENS.map(({ name, path, before, act }) => ({
+            name: `new: ${name}`,
+            url: `${address(site)}${path}`,
+            before,
+            act: async (page) => {
+                await act(page);
+                await settled(page);
+            },
+        })),
         ...DRAFT.map((state) => ({
             name: `draft: ${state}`,
             url: `${address(demo)}/index.html?state=${state}&frozen=1`,

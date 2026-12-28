@@ -42,6 +42,15 @@ week the Lineup tab already read (`GET .../lineup/matchup`) and gives no advice.
 whose lineup wasn't sent is shown with its best lineup, and the page says so.
 With no opponent (a bye, a guillotine league) there is nothing to open.
 
+**Just now** (issue #2007). Under the score on This week, while games are on: what changed for
+a starter of yours or of your opponent's, newest three, with "Show all". The server compares
+two reads of the week's stats it already makes (`lineups/moments.py`) and says only what the
+difference proves; the points are the change in the league's own scoring, and lines worth
+under 2 points are left out. A count that goes down takes the old line with it ("Taken
+back"). It starts when someone is looking: the first read, and the first after five quiet
+minutes, is a starting point, and a restart loses the list. It is `moments` on your own
+matchup answer (`api/moments.py`); an ESPN league has it only with our running count.
+
 **Every game of the league** (issue #2005). A tap on a score in "Around the league" opens both
 lineups of that game, and "Previous game" and "Next game" step through them, yours first
 (`both-games.ts`). The same route takes `team`, a team's number: the answer is that team's
@@ -585,6 +594,12 @@ line. **The table is checked every August**, with NOAA's model (below).
 | SFO01 | SF | Levi's Stadium | Santa Clara | 187, 584 |
 | TAM00 | TB | Raymond James Stadium | Tampa | 1396, 177 |
 | WAS00 | WAS | Northwest Stadium | Landover | 1489, 611 |
+
+**The weather page** (`/app/outlook/`, `GET /api/v1/nfl/outlook`) shows the same forecast
+for every open-air home stadium from 42 hours before kickoff, as soon as a long run that
+reaches it has had two hours to be published, and each club's expected points from the line:
+(total plus or minus the spread) / 2. One answer for everybody, kept ten minutes (one minute
+with a forecast missing). It changes no number.
 
 **The forecast.** NOAA's HRRR model, read straight from NOAA's public files
 (`noaa-hrrr-bdp-pds.s3.amazonaws.com`, no key; free to use, credit asked, and we don't

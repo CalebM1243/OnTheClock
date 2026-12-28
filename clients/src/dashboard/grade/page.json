@@ -1,0 +1,13 @@
+{
+  "label": "Grade your draft",
+  "report": "Grade your draft",
+  "menu": null,
+  "footer": null,
+  "search": null,
+  "checks": {
+    "phone": false,
+    "a11y": false
+  },
+  "sharePicture": "share-grade.png",
+  "description": "Paste a finished Sleeper draft's link and see every team's grade."
+}

@@ -1,0 +1,22 @@
+{
+  "label": "Strategies",
+  "report": "Strategies",
+  "menu": {
+    "section": "How it did",
+    "order": 90
+  },
+  "footer": null,
+  "search": {
+    "order": 90,
+    "icon": "trending-up",
+    "words": "zero rb hero",
+    "where": "How it did"
+  },
+  "listed": {
+    "order": 80,
+    "when": "stats_public",
+    "reads": ["/api/v1/strategies"]
+  },
+  "sharePicture": "share-strategies.png",
+  "description": "Zero RB, Hero RB, late quarterback, handcuffs and more: fantasy football draft strategies tested on real Sleeper drafts and real results."
+}

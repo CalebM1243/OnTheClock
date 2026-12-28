@@ -1,3 +1,4 @@
+import { PlayerOpener } from "../src/player/Tap";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -6,6 +7,7 @@ import type { TextStore } from "../src/dashboard/remembered";
 import { saveChoice, type LeagueFetch } from "../src/league/load";
 import { MORE_GROUPS, moreGroups } from "../src/league/tabs";
 import { BYES_UNKNOWN, USUAL_GAME, WeeksView, weeksTab } from "../src/league/WeeksAhead";
+import { WHY_WEEKS_AHEAD } from "../src/site/why-differ";
 import { openTags, weeksSentence } from "../src/league/weeks-ahead-words";
 
 afterEach(cleanup);
@@ -105,7 +107,7 @@ describe("the rows", () => {
     expect(first.textContent).toContain("On a bye: Tom End, Ann Two, Sam Wide.");
     const lineup = within(first).getByRole("list", { name: "Week 9 best lineup", hidden: true });
     expect(lineup.textContent).toContain("Quinn Alpha");
-    expect(screen.getByText(USUAL_GAME)).toBeTruthy();
+    expect(screen.getByText(`${USUAL_GAME} ${WHY_WEEKS_AHEAD}`)).toBeTruthy();
     fireEvent.click(within(first).getByRole("button", { name: /Look on Waivers/ }));
     expect(went).toBe(1);
     expect(within(second).queryByRole("button", { name: /Waivers/ })).toBeNull();
@@ -179,5 +181,23 @@ describe("the row under More", () => {
     for (const play of ["usual", "best", "settled", "guillotine"] as const) {
       expect(ids(play)).toContain("weeks");
     }
+  });
+});
+
+describe("players on a bye", () => {
+  it("open from their picture and their name, outside the week's summary", () => {
+    const { container } = render(
+      <PlayerOpener platform="sleeper">
+        <WeeksView ahead={answer([thin])} toWaivers={undefined} />
+      </PlayerOpener>,
+    );
+    const faces = [...container.querySelectorAll<HTMLElement>(".otl-wk-faces button")];
+    expect(faces.map((face) => face.getAttribute("aria-label"))).toEqual([
+      "Tom End, player details",
+      "Ann Two, player details",
+      "Sam Wide, player details",
+    ]);
+    expect(faces.every((face) => face.closest("summary") === null)).toBe(true);
+    expect(container.querySelectorAll(".otl-note .ot-tapname")).toHaveLength(3);
   });
 });

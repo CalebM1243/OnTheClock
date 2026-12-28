@@ -21,29 +21,38 @@ A player is an id or a name; a name that fits two players is a 422 with both."""
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+import logging
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Query, Request
+from pydantic import Field
 
 from ontheclock.adapters.errors import (
+    AdapterError,
     NotFoundError,
     PlatformUnavailableError,
     UnexpectedPayloadError,
 )
+from ontheclock.adapters.espn.mapping import defense_team
+from ontheclock.api.lineup import OMITTED
+from ontheclock.api.ownership import owned_now
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.turns import turns_of
 from ontheclock.api.waivers import (
+    WEEK_ONE,
     AddState,
     EspnLeagueId,
     Lines,
     WaiverPlayer,
     _caller_key,
     _settled,
+    before_week_one,
     current_league,
     get_waivers,
+    last_read_of,
     league_place,
     waiver_player,
     with_shown,
@@ -54,6 +63,7 @@ from ontheclock.features import STAND_IN, feature_on
 from ontheclock.league_copies import Kind, restored
 from ontheclock.waivers.drop_choices import DropChoice, DropChoices, drop_choices
 from ontheclock.waivers.espn import EspnWaiverSnapshot
+from ontheclock.waivers.espn_news import sleeper_id
 from ontheclock.waivers.espn_store import Kept
 from ontheclock.waivers.free_list import FreeList, FreePlayer, free_players
 from ontheclock.waivers.live import LivePlayer
@@ -70,6 +80,8 @@ from ontheclock.waivers.swap import (
 )
 from ontheclock.waivers.swap_espn import kept_context
 from ontheclock.waivers.swap_sleeper import SwapReads
+
+_log = logging.getLogger(__name__)
 
 router = APIRouter(
     prefix="/api/v1",
@@ -207,6 +219,14 @@ class FreePlayerOut(DomainModel):
     to_ir: WaiverPlayer | None
     clears_floor: bool | None
     """The gain is enough for the Waivers page to suggest the move."""
+    owned: int | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """The percent of Sleeper leagues where somebody has him; left out when not listed."""
+    started: int | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """The percent of Sleeper leagues that start him this week."""
 
     @classmethod
     def of(cls, row: FreePlayer) -> FreePlayerOut:
@@ -392,6 +412,52 @@ async def _as_pages_print[Printed: DomainModel](
     return with_shown(answer, shown)
 
 
+async def _with_owned(
+    request: Request,
+    service: WaiverService,
+    answer: FreePlayersAnswer,
+    keys: Mapping[str, str],
+) -> FreePlayersAnswer:
+    """``answer`` with each player's ownership, found by ``keys`` (his id in the answer to
+    Sleeper's number)."""
+    owned = await owned_now(request.app, service, keys.values())
+    if not owned:
+        return answer
+    players = [
+        row
+        if (found := owned.get(keys.get(row.player.player_id, ""))) is None
+        else row.model_copy(update={"owned": found.owned, "started": found.started})
+        for row in answer.players
+    ]
+    return answer.model_copy(update={"players": players})
+
+
+async def sleeper_key(request: Request, player: Any) -> str | None:
+    """The id Sleeper knows an ESPN league's player by; ``None`` without a sure match."""
+    key = defense_team(player.id)
+    if key is None:
+        advice = getattr(request.app.state, "advice", None)
+        index = None if advice is None else await advice.players.index()
+        key = None if index is None else sleeper_id(player, index)
+    return key
+
+
+async def _espn_owner_keys(
+    request: Request, league_id: str, answer: FreePlayersAnswer
+) -> dict[str, str]:
+    """Sleeper's number for each player of an ESPN league's free list that has a sure one."""
+    _, snapshot = await _espn_kept(request, league_id)
+    listed = {row.player.player_id for row in answer.players}
+    keys: dict[str, str] = {}
+    try:
+        for player in snapshot.players:
+            if str(player.id) in listed and (key := await sleeper_key(request, player)):
+                keys[str(player.id)] = key
+    except (AdapterError, ValueError) as exc:
+        _log.warning("ownership: ESPN players couldn't be matched (%s)", type(exc).__name__)
+    return keys
+
+
 def get_swap_reads(request: Request) -> SwapReads:
     return swap_reads_of(request.app)
 
@@ -496,6 +562,8 @@ async def sleeper_free(
     what adding him is worth to this team, priced as the Waivers page prices a move."""
     context = await _sleeper(request, league_id, user, service, lines, reads)
     answer = await _free_in_turn(request, context, position)
+    mine = {row.player.player_id: row.player.player_id for row in answer.players}
+    answer = await _with_owned(request, service, answer, mine)
     return await _as_pages_print(request, service, league_id, context, lines, answer)
 
 
@@ -519,11 +587,15 @@ async def sleeper_drops(
     return await _drops_in_turn(request, context, add)
 
 
-async def _espn_kept(request: Request, league_id: str) -> tuple[Kept, EspnWaiverSnapshot]:
+async def _espn_kept(
+    request: Request, league_id: str, *, finished_ok: bool = False
+) -> tuple[Kept, EspnWaiverSnapshot]:
     """The caller's kept league (a 404 before the extension has read it; a 409 once its
-    week has passed)."""
-    kept = await current_league(request, league_id)
+    week has passed). ``finished_ok``: a finished season's last read is given too."""
+    kept = await (last_read_of if finished_ok else current_league)(request, league_id)
     if kept is None or kept.snapshot is None:
+        if await before_week_one(request, league_id):
+            raise HTTPException(status_code=409, detail=WEEK_ONE)
         raise HTTPException(
             status_code=404,
             detail="No ESPN read of this league yet: open the league on ESPN with the extension.",
@@ -582,10 +654,16 @@ async def espn_player(
     dependencies=[restored(Kind.WAIVERS)],
 )
 async def espn_free(
-    request: Request, league_id: EspnLeagueId, lines: Lines, position: PositionQuery = None
+    request: Request,
+    league_id: EspnLeagueId,
+    lines: Lines,
+    service: Annotated[WaiverService, Depends(get_waivers)],
+    position: PositionQuery = None,
 ) -> FreePlayersAnswer:
     """As :func:`sleeper_free`, for a league the extension read on ESPN."""
-    return await _free_in_turn(request, await _espn(request, league_id, lines), position)
+    answer = await _free_in_turn(request, await _espn(request, league_id, lines), position)
+    keys = await _espn_owner_keys(request, league_id, answer)
+    return await _with_owned(request, service, answer, keys)
 
 
 @router.get(

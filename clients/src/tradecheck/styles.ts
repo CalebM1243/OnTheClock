@@ -1,5 +1,7 @@
+import { NARROW_CSS } from "../site/narrow.styles";
+
 /** The trade check's own styles, over the shared look and the keeper page's search. */
-export const TRADE_CHECK_CSS = `
+export const TRADE_CHECK_CSS = `${NARROW_CSS}
 .ottc-two { display: grid; gap: var(--ot-space-4); grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); }
 .ottc-side { display: flex; flex-direction: column; gap: var(--ot-space-2); min-width: 0; }
 .ottc-picked, .ottc-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }

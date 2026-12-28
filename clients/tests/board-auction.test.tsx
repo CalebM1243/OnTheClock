@@ -40,6 +40,7 @@ const player = (n: number, extra: Partial<BoardPlayer> = {}): BoardPlayer => ({
   label: "sleeper",
   adpChange: n === 1 ? 4 : null,
   injury: null,
+  bye: null,
   ...extra,
 });
 
@@ -53,6 +54,7 @@ const BOARD: BoardOut = {
   passTd: 4,
   superflex: false,
   listField: "adp_ppr",
+  adpSeason: null,
   researchUsed: false,
   adpDays: 7,
   historyDays: 8,

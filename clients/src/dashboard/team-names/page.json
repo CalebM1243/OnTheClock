@@ -1,0 +1,16 @@
+{
+  "label": "Team names",
+  "report": "Team names",
+  "menu": null,
+  "footer": null,
+  "search": {
+    "order": 142,
+    "icon": "circle",
+    "words": "funny fantasy name ideas rename"
+  },
+  "listed": {
+    "order": 62
+  },
+  "sharePicture": "share-team-names.png",
+  "description": "Fantasy football team names from your own players, any player or a theme. Tap to copy, keep the ones you like. Free."
+}

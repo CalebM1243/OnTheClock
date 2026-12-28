@@ -11,6 +11,7 @@ import type {
   EspnPracticeLeague,
   PracticePlayer,
   PracticeState,
+  PracticeKept,
   PracticeTeam,
   RecentPickOut,
 } from "../core/api.gen";
@@ -47,6 +48,14 @@ export interface PracticeSettings {
   readonly slot: number | null;
   readonly sleeperLeague?: string;
   readonly team?: string;
+  /** With sleeperLeague: leave the league's kept players in the draft. */
+  readonly withoutKept?: boolean;
+  /** With a league: kept players typed in over its own list. */
+  readonly kept?: readonly {
+    readonly player: string;
+    readonly team: string | null;
+    readonly round: number | null;
+  }[];
   /** An ESPN league the extension sent from a league page. */
   readonly espnLeague?: string;
   /** Without a league (a league's own draft says which). */
@@ -76,6 +85,7 @@ export const DEFAULT_SETTINGS: PracticeSettings = {
 export type { PracticePlayer, PracticeState } from "../core/api.gen";
 export type PracticePick = RecentPickOut;
 export type Team = PracticeTeam;
+export type KeptPlayer = PracticeKept;
 export type EspnLeague = EspnPracticeLeague;
 
 export type Answer<T> =
@@ -210,14 +220,37 @@ export async function leagueTeams(
 export async function leagueRead(
   client: Client,
   leagueId: string,
-): Promise<Answer<{ readonly teams: readonly Team[]; readonly defenders: number }>> {
-  const answer = await call<{ teams: Team[]; defenders?: number }>(
-    client,
-    `/leagues/${encodeURIComponent(leagueId)}`,
-  );
+): Promise<
+  Answer<{
+    readonly teams: readonly Team[];
+    readonly defenders: number;
+    /** The kept players a practice draft would start with. */
+    readonly kept: readonly KeptPlayer[];
+    readonly rounds: number;
+    /** A keeper league: kept players can be typed in. */
+    readonly keeperLeague: boolean;
+  }>
+> {
+  const answer = await call<{
+    teams: Team[];
+    defenders?: number;
+    kept?: KeptPlayer[];
+    rounds?: number;
+    keeperLeague?: boolean;
+  }>(client, `/leagues/${encodeURIComponent(leagueId)}`);
   if (!answer.ok) return answer;
-  const { teams, defenders } = answer.value;
-  return { ok: true, value: { teams, defenders: typeof defenders === "number" ? defenders : 0 } };
+  const { teams, defenders, kept, rounds, keeperLeague } = answer.value;
+  return {
+    ok: true,
+    value: {
+      teams,
+      defenders: typeof defenders === "number" ? defenders : 0,
+      // A server from before the list says nothing of them.
+      kept: Array.isArray(kept) ? kept : [],
+      rounds: typeof rounds === "number" ? rounds : 0,
+      keeperLeague: keeperLeague === true,
+    },
+  };
 }
 
 export function practiceState(client: Client, draftId: string): Promise<Answer<PracticeState>> {

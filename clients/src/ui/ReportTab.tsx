@@ -13,6 +13,7 @@ import { byeOf } from "../core/byes";
 import { LeftOver } from "./LeftOver";
 import { ByesContext, Face, TeamPlayersContext } from "./MyTeam";
 import { PlayerPic } from "./PlayerPic";
+import { YourPicks } from "./YourPicks";
 import { Pos } from "./words";
 
 function Grade({ row, big }: { readonly row: ReportTeamRow; readonly big?: boolean }) {
@@ -384,6 +385,7 @@ export function ReportTab(props: {
       ) : (
         <OnlySeason season={report.onlySeason} />
       )}
+      <YourPicks reportKey={report.key} />
       <NobodyTook report={report} />
       <section aria-label="Power ranking">
         <div class="otc-report-head">

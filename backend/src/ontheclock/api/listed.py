@@ -26,6 +26,16 @@ def listed_players(app: FastAPI) -> Mapping[str, SleeperPlayer]:
     return (None if held is None else held.positions()) or {}
 
 
+async def read_players(app: FastAPI) -> Mapping[str, SleeperPlayer]:
+    """As :func:`listed_players`, but reading the list if none is held: for an answer
+    that has no other source of names."""
+    if found := listed_players(app):
+        return found
+    held = getattr(app.state, "sleeper_players", None)
+    index = None if held is None else await held.index()
+    return {} if index is None else index.players
+
+
 def listed_depth(app: FastAPI, player_id: str) -> Depth | None:
     """His spot and place on his club's depth chart, by Sleeper's list as held now."""
     held = getattr(app.state, "sleeper_players", None)

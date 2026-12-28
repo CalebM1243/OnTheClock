@@ -9,8 +9,9 @@
 // the others; a file that outlasts the limit is killed together with the browser it started
 // and counts as failed. Each file's output is printed in one piece when it ends.
 //
-// Two at a time, not more: these checks are timing-sensitive and a slow runner has made them
-// fail before. The process-group kill is for Linux (CI); on Windows only the file's own
+// Four at a time: most of a check is a browser waiting, and a runner has four processors.
+// The few that time what the browser does (CAREFUL) run afterwards, two at a time. Every
+// file's time is printed at the end, slowest first. The process-group kill is for Linux (CI); on Windows only the file's own
 // process is killed, and a browser it started can outlive it. The 4-minute limit is also the
 // longest file's limit (league-pages ran about 3 minutes on CI): move it if that file grows.
 import { spawn } from "node:child_process";
@@ -28,10 +29,6 @@ export const OWN_PARTS = {
         // Walks every screen (screens.mjs); every-screen, its other half, is in "walks".
         "focus-sweep.e2e.mjs",
         "boot-guard.e2e.mjs",
-        "offline.e2e.mjs",
-        "keepers-fill.e2e.mjs",
-        "large-text.e2e.mjs",
-        "google-signin.e2e.mjs",
         "crowding.e2e.mjs",
         "espn-league-note.e2e.mjs",
         "live-board.e2e.mjs",
@@ -40,6 +37,10 @@ export const OWN_PARTS = {
     ],
     // The next slowest, which walk many pages each (13 to 54 s each on CI, 12-27).
     walks: [
+        // Moved from "slow" when that part passed 6 minutes on CI (12-28).
+        "keepers-fill.e2e.mjs",
+        "large-text.e2e.mjs",
+        "google-signin.e2e.mjs",
         "every-screen.e2e.mjs",
         "player-view.e2e.mjs",
         "try.e2e.mjs",
@@ -47,6 +48,8 @@ export const OWN_PARTS = {
         "league-tabs.e2e.mjs",
         "first-row.e2e.mjs",
         "draft-players.e2e.mjs",
+        // Runs last and alone (CAREFUL), so it is in the part with the most room.
+        "offline.e2e.mjs",
     ],
 };
 export const PARTS = ["a11y", "league", "espn", "slow", "walks", "rest"];
@@ -70,13 +73,23 @@ export const WEBKIT_FILES = [
 ];
 const SIZE_LIMIT_MS = 4 * 60 * 1000;
 // a11y walks every screen in dark and in light (about 3.5 minutes on four cores). focus-sweep
-// presses every control on every screen (3 minutes on a slow runner) and stops itself at 5.
+// presses every control on every screen (over 5 minutes on a slow runner) and stops itself at 7.
 const LONGER_LIMITS_MS = {
     "a11y.e2e.mjs": 8 * 60 * 1000,
     "league-pages.e2e.mjs": 8 * 60 * 1000,
-    "focus-sweep.e2e.mjs": 5.5 * 60 * 1000,
+    "focus-sweep.e2e.mjs": 7.5 * 60 * 1000,
+    // These two stop themselves at 5 and 4 minutes.
+    "every-screen.e2e.mjs": 5.5 * 60 * 1000,
+    "player-view.e2e.mjs": 4.5 * 60 * 1000,
 };
-const AT_ONCE = 2;
+const AT_ONCE = 4;
+/** Files measured to need fewer neighbours, each with why. They run after the others. */
+export const CAREFUL = {
+    "smooth.e2e.mjs": "asks how fast a tap is answered on a slowed phone",
+    "offline.e2e.mjs": "times how much the worker adds to opening a page",
+    "odds-scrub.e2e.mjs": "drags a finger over a chart and reads each step as it is drawn",
+};
+const CAREFUL_AT_ONCE = 2;
 
 /** The check files of `part` (names, in the order they run), from the file names in `names`. */
 export function filesOf(part, names) {
@@ -141,9 +154,25 @@ function runOne(command, args, file, limitMs, cwd, env) {
     });
 }
 
+/** `queue` through `run`, at most `atOnce` at a time. */
+async function drain(queue, atOnce, run) {
+    const left = [...queue];
+    const worker = async () => {
+        for (let file = left.shift(); file !== undefined; file = left.shift()) await run(file);
+    };
+    await Promise.all(Array.from({ length: Math.min(atOnce, left.length) }, worker));
+}
+
+/** Every file's time, slowest first: what the next move between parts is decided from. */
+function timeTable(times) {
+    const rows = [...times].sort((a, b) => b.seconds - a.seconds);
+    return rows.map((r) => `  ${r.seconds.toFixed(1).padStart(6)} s  ${r.file}`).join("\n");
+}
+
 /**
- * Run `files` (each a path under `dir`) with `node`, `atOnce` at a time. Returns the list of
- * failed file names. `log` gets each file's report as it ends.
+ * Run `files` (each a path under `dir`) with `node`, `atOnce` at a time, then those in
+ * `careful` with at most two. Returns the list of failed file names. `log` gets each
+ * file's report as it ends, and all the times at the end.
  */
 export async function runFiles(
     files,
@@ -154,6 +183,7 @@ export async function runFiles(
         env = process.env,
         log = console.log,
         command = process.execPath,
+        careful = CAREFUL,
     } = {},
 ) {
     if (files.length === 0) {
@@ -161,27 +191,26 @@ export async function runFiles(
         return { failed: ["(no files found)"], seconds: 0 };
     }
     const started = Date.now();
-    const queue = [...files];
     const failed = [];
-    const worker = async () => {
-        for (let file = queue.shift(); file !== undefined; file = queue.shift()) {
-            const limit = limitMs ?? LONGER_LIMITS_MS[file] ?? SIZE_LIMIT_MS;
-            const result = await runOne(
-                command,
-                [resolve(dir, file)],
-                file,
-                limit,
-                dirname(dir),
-                env,
-            );
-            const verdict = result.ok ? "ok" : result.timedOut ? "TIMED OUT" : "FAILED";
-            log(
-                `\n===== ${file}: ${verdict} in ${result.seconds.toFixed(1)} s =====\n${result.output.trimEnd()}`,
-            );
-            if (!result.ok) failed.push(file);
-        }
+    const times = [];
+    const run = async (file) => {
+        const limit = limitMs ?? LONGER_LIMITS_MS[file] ?? SIZE_LIMIT_MS;
+        const result = await runOne(command, [resolve(dir, file)], file, limit, dirname(dir), env);
+        const verdict = result.ok ? "ok" : result.timedOut ? "TIMED OUT" : "FAILED";
+        log(
+            `\n===== ${file}: ${verdict} in ${result.seconds.toFixed(1)} s =====\n${result.output.trimEnd()}`,
+        );
+        times.push({ file, seconds: result.seconds });
+        if (!result.ok) failed.push(file);
     };
-    await Promise.all(Array.from({ length: Math.min(atOnce, files.length) }, worker));
+    const alone = files.filter((file) => Object.hasOwn(careful, file));
+    await drain(
+        files.filter((file) => !alone.includes(file)),
+        atOnce,
+        run,
+    );
+    await drain(alone, Math.min(atOnce, CAREFUL_AT_ONCE), run);
+    log(`\nSeconds per file, slowest first:\n${timeTable(times)}`);
     return { failed: failed.sort(), seconds: (Date.now() - started) / 1000 };
 }
 

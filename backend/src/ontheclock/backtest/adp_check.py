@@ -19,7 +19,6 @@ from collections import defaultdict
 from collections.abc import Iterable, Sequence
 
 from pydantic import BaseModel, ConfigDict
-from scipy.stats import spearmanr
 
 from ontheclock.adapters.sleeper.projections import (
     NOT_LISTED,
@@ -66,6 +65,8 @@ def adp_agreement(
     """Per ISO week of ``season``, how well the ADP of that week's ``bucket`` drafts
     agrees with ``adp`` over the week's ``top`` players. Weeks with fewer than
     ``min_drafts`` drafts are left out (too noisy to read)."""
+    from scipy.stats import spearmanr  # 23 MB of memory: only for this
+
     if top < MIN_PLAYERS:
         raise ValueError(f"top must be at least {MIN_PLAYERS}")
     # One running ADP per week, not the drafts themselves: a big corpus holds thousands
@@ -141,6 +142,8 @@ def leak_check(
     know who got hurt or lost his job, and rank the season clearly better than the
     ADP sitting next to them in the same payload.
     """
+    from scipy.stats import spearmanr  # 23 MB of memory: only for this
+
     out = []
     for position, top in (tops or LEAK_TOPS).items():
         rows = [

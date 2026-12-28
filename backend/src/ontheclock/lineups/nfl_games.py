@@ -21,6 +21,8 @@ _POSTPONED = frozenset({"postponed", "delayed", "suspended"})
 _CANCELED = frozenset({"canceled", "cancelled"})
 _MOST_POINTS = 200
 _LONGEST_CHANNEL = 40
+_CHANNELS = {"AMZN": "Prime Video", "PEAK": "Peacock", "NFLN": "NFL Network"}
+"""The feed's codes as people know them; any other channel is shown as sent."""
 
 
 @dataclass(frozen=True)
@@ -94,7 +96,7 @@ def _game(row: object, time_of: TimeOf) -> NflGame | None:
         home=home,
         kickoff=_kickoff(game.get("date_time")),
         state=state,
-        channel=None if channel is None else channel[:_LONGEST_CHANNEL],
+        channel=None if channel is None else _CHANNELS.get(channel, channel[:_LONGEST_CHANNEL]),
         away_score=_score(game.get("away_score")) if played else None,
         home_score=_score(game.get("home_score")) if played else None,
         time=time_of(game) if state == "on" else None,

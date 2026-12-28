@@ -215,3 +215,23 @@ def already_said(bodies: Sequence[str], name: str, status: str) -> bool:
     if word is None:
         return False
     return any(name in one and word in one for body in bodies for one in body.splitlines())
+
+
+def readable(memory: Memory) -> list[dict[str, Any]]:
+    """The memory in words, for the copy a person downloads of what is kept about them."""
+    found = []
+    for key in sorted({*memory.known, *memory.told}):
+        name, _, team = key.partition("|")
+        last = memory.told.get(key)
+        status = memory.known.get(key)
+        found.append(
+            {
+                "player": name,
+                "team": team,
+                "lastSeen": None if status is None else status.removeprefix(_CARRIED),
+                "lastMessage": None
+                if last is None
+                else {"week": last[0], "status": last[1], "day": last[2]},
+            }
+        )
+    return found
