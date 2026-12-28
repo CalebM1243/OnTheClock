@@ -700,9 +700,7 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
         ) or OfferStore(None)
     app.state.trade_offers = offers
     app.state.adp_history = AdpHistory(None if beside is None else beside.with_name(ADP_FILE))
-    app.state.early_picks = EarlyPicks(
-        None if beside is None else beside.with_name(EARLY_FILE)
-    )
+    app.state.early_picks = EarlyPicks(None if beside is None else beside.with_name(EARLY_FILE))
     app.state.value_history = ValueHistory(
         None if beside is None else beside.with_name(VALUES_FILE)
     )
