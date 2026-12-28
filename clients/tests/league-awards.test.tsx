@@ -36,7 +36,13 @@ afterEach(cleanup);
 
 describe("the awards shelf", () => {
   it("says who has had the worst luck, and nothing when two are level", () => {
-    expect(finding(AWARDS)).toBe("Nobody has been unluckier than Gravy Boat: 3 of 4.");
+    expect(finding(AWARDS)).toBe("Gravy Boat has had the worst luck: 3 tough losses in 4 weeks.");
+    const scored = [{ kind: "high_score", teams: [2], count: 2 }];
+    expect(finding({ ...AWARDS, leaders: scored })).toBe(
+      "Punt Intended has had the week's top score most often: 2 times in 4 weeks.",
+    );
+    const once = [{ kind: "toughest_loss", teams: [1], count: 1 }];
+    expect(finding({ ...AWARDS, finishedWeeks: [1], leaders: once })).toBeNull();
     const level = [{ kind: "toughest_loss", teams: [1, 2], count: 3 }];
     expect(finding({ ...AWARDS, leaders: level })).toBeNull();
     expect(weeksSaid([3])).toBe("week 3");

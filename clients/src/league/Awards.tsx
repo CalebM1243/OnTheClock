@@ -19,6 +19,7 @@ import { MORE } from "./more-meta";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { NeedsKey } from "./NeedsKey";
 import { Stale } from "./Stale";
+import { twoColumns } from "./split-cards";
 import type { LeagueTab, TabProps } from "./types";
 
 function useAwards(props: TabProps, leagueId: string) {
@@ -114,9 +115,15 @@ export function AwardsView({ awards }: { readonly awards: AwardsOut }): JSX.Elem
           <Shelf shelf={mine} mine />
         </div>
       )}
-      {others.map((shelf) => (
-        <Shelf key={shelf.team} shelf={shelf} mine={false} />
-      ))}
+      <div class="otl-twocols">
+        {twoColumns(others, (shelf) => 3 + shelf.badges.length).map((part) => (
+          <div class="otl-col" key={part[0]?.team}>
+            {part.map((shelf) => (
+              <Shelf key={shelf.team} shelf={shelf} mine={false} />
+            ))}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
