@@ -185,7 +185,9 @@ describe("the page", () => {
     fireEvent.click(drawButton());
     press("Every 2 seconds");
     for (let shown = 1; shown <= 4; shown += 1) {
-      await act(() => vi.advanceTimersByTimeAsync(STEP_MS));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(STEP_MS);
+      });
       expect(drawn().shown).toBe(shown);
     }
     expect(screen.queryByRole("button", { name: "Pause" })).toBeNull();
@@ -266,11 +268,14 @@ describe("the page", () => {
       Promise.resolve({
         status: 200,
         ok: true,
-        json: () => Promise.resolve(String(url).includes("/api/") ? answer : {}),
+        json: () => Promise.resolve(url.includes("/api/") ? answer : {}),
       }),
     );
     open();
-    await act(async () => press("Fill in from my league"));
+    await act(async () => {
+      press("Fill in from my league");
+      await Promise.resolve();
+    });
     expect(asked()[0]).toContain(`/api/v1/${kind}/leagues/900000000000000001/${page}`);
     await waitFor(() =>
       expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Team 2" }).value).toBe(
