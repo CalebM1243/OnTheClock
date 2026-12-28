@@ -5,15 +5,16 @@ export const GRADE_CSS = `
 .otgr-form { display: flex; flex-direction: column; gap: var(--ot-space-3); margin: 0; padding: 0; max-width: none; }
 .otgr-form label { font-weight: 600; }
 :is(#app, .ots-frame) .otgr-form input { width: 100%; max-width: 100%; min-height: var(--ot-control); box-sizing: border-box; }
-.otgr-said { margin: 0; color: var(--ot-muted); }
+.otgr-ask p { margin: var(--ot-space-3) 0 0; }
+.otgr-said { color: var(--ot-muted); }
 .otgr-said:empty { display: none; }
-.otgr-problem { margin: 0; color: var(--ot-bad); }
+.otgr-problem { color: var(--ot-bad); }
 .otgr-problem a { display: inline-flex; align-items: center; min-height: var(--ot-control); }
 .otgr-results h2 { margin: 0; }
 .otgr-results h2:focus { outline: none; }
 .otgr-teams, .otgr-players { list-style: none; margin: 0; padding: 0; }
 .otgr-team { border-top: 1px solid var(--ot-line); }
-.otgr-team summary { display: grid; grid-template-columns: 2em minmax(0, 1fr) max-content; gap: var(--ot-space-3); align-items: center; min-height: var(--ot-control); cursor: pointer; padding: var(--ot-space-2) 0; }
+.otgr-team summary { display: grid; grid-template-columns: max-content 1.5em minmax(0, 1fr) max-content; gap: var(--ot-space-2); align-items: center; min-height: var(--ot-control); cursor: pointer; padding: var(--ot-space-2) 0; }
 .otgr-place { color: var(--ot-muted); font-variant-numeric: tabular-nums; text-align: right; }
 .otgr-name { overflow-wrap: anywhere; font-weight: 600; }
 .otgr-grade { font-size: var(--ot-text-lg); min-width: 2em; text-align: right; }
