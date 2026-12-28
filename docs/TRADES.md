@@ -559,6 +559,19 @@ stronger. When nothing passes, the page says so: "No offer for X passes our chec
 one hurts you, costs them more than 2 points a week, or doesn't look like trades people
 make." No new data is kept, and nothing is ever sent to the league.
 
+## A position back, and players to keep (#2316, 28 Dec 2026)
+
+"Find a trade" has a row, **Best overall / QB / RB / WR / TE** (the positions the league
+starts), with "thin" beside the person's weakest one when it is in the lower half of the
+league (from `GET .../strengths`; never chosen for them), and "Keep these": up to five of
+their players, remembered on the device for each league. `trade-ideas` takes `wants` and
+`keep`, on every platform. `keep` players are in no idea, given or dropped. With `wants`,
+every idea gets a player of that position who starts for the person, by the finder's own
+lineup, in at least half of the weeks counted, and one team may have two ideas. A named
+player wins over a position. The checks are the same, so with neither field the answer is
+as before, and nothing that would fail today can appear. The narrowed lists were **not
+measured** on past seasons, and the page says so.
+
 ## Who starts more or less (#781, 23 Dec 2026)
 
 The analyzer's number says how much a lineup changes, not where. Under each side's number

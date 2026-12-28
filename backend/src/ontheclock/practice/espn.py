@@ -215,9 +215,11 @@ def espn_practice_context(
     rng: random.Random,
     need_order: bool = False,
     left_out: LeftOut | None = None,
+    carry: bool = False,
 ) -> DraftContext:
     """The kept league as a practice draft still to be held, the person's team named
-    "You". Raises :class:`LeagueNotUsableError` with the reason it can't be."""
+    "You". ``carry``: a snake draft still to be held keeps the league's traded picks. Raises
+    :class:`LeagueNotUsableError` with the reason it can't be."""
     league = kept.league
     draft = league.settings.draft_settings
     if (draft.type or "").upper() == "OFFLINE":
@@ -234,9 +236,13 @@ def espn_practice_context(
         ) from exc
     if read.settings.draft_type not in (DraftType.SNAKE, DraftType.AUCTION):
         raise LeagueNotUsableError("You can practice snake drafts and auctions only.")
+    # A finished draft's trades were for that draft, not the one to come.
+    carry = (
+        carry and read.settings.draft_type is DraftType.SNAKE and not league.draft_detail.drafted
+    )
     if left_out is not None:
         left_out.keepers = read.league_kind is LeagueKind.KEEPER or bool(keeper_picks(league))
-        left_out.traded_picks = bool(read.traded_picks)
+        left_out.traded_picks = bool(read.traded_picks) and not carry
     ids = sorted(m.platform_id for m in read.managers)
     if len(ids) < MIN_TEAMS:
         raise LeagueNotUsableError("this league's teams can't be read")
@@ -271,7 +277,7 @@ def espn_practice_context(
             "status": DraftStatus.DRAFTING,
             "league_kind": LeagueKind.REDRAFT,
             "keepers": (),
-            "traded_picks": (),
+            "traded_picks": read.traded_picks if carry else (),
             "start_time": None,
             "slot_to_manager_id": slot_map,
             "managers": managers,

@@ -66,6 +66,7 @@ from ontheclock.practice.espn import (
     espn_facts,
 )
 from ontheclock.practice.league import PracticeSettings
+from ontheclock.practice.many import ROUNDS, FirstRounds, FirstRoundsFullError
 from ontheclock.prediction.live import PredictionUnavailableError
 from ontheclock.sessions.hub import DraftSession
 from ontheclock.trydraft.keeper import PackKeeper
@@ -100,6 +101,8 @@ class RecentPickOut(DomainModel):
     player_id: str | None = None
     """The platform's player id, for his picture."""
     nfl_team: str | None = None
+    kept: bool = False
+    """A kept player on the pick he cost: nobody chose him in this draft."""
 
 
 class LeaguemateOut(DomainModel):
@@ -230,11 +233,23 @@ class PracticeTeam(DomainModel):
     name: str
 
 
+class PracticeKept(DomainModel):
+    """A kept player a practice draft of the league would start with."""
+
+    team_id: str
+    name: str
+    position: str | None
+    nfl_team: str | None = None
+    round: int | None = None
+    """The round of the pick they cost; ``None``: they cost none."""
+
+
 class PracticeTeams(DomainModel):
     teams: list[PracticeTeam]
     defenders: int = 0
     """Starting spots for individual defenders (DL, LB, DB, IDP flex); 0: none. A league
     that starts any: the page offers the settings instead, as we don't predict its draft."""
+    kept: list[PracticeKept] = Field(default_factory=list)
 
 
 class EspnPracticeLeague(DomainModel):
@@ -488,6 +503,66 @@ async def start_practice(request: Request, drafts: Drafts) -> PracticeState:
     return _state(await draft.view())
 
 
+class TookOut(DomainModel):
+    pick_no: int
+    round: int
+    player_id: str
+    name: str
+    position: str | None
+    nfl_team: str | None
+
+
+class FirstRoundsRun(DomainModel):
+    picks: list[TookOut]
+
+
+class FirstRoundsOut(DomainModel):
+    """Your first rounds, played out many times (:mod:`ontheclock.practice.many`)."""
+
+    state: Literal["working", "done", "failed"]
+    done: int
+    total: int
+    rounds: int
+    played_at: datetime | None = None
+    runs: list[FirstRoundsRun] = Field(default_factory=list)
+    """The person's picks in each run, in order; sent once every run is played."""
+    message: str | None = None
+    left_out: list[str] = Field(default_factory=list)
+    """What the league has that these drafts don't, to show with the numbers."""
+
+
+@router.post(
+    "/first-rounds",
+    response_model=FirstRoundsOut,
+    dependencies=[restored(Kind.PRACTICE)],
+)
+async def first_rounds(request: Request) -> FirstRoundsOut:
+    """Play the first rounds of the settings' draft many times, in the background. Ask
+    again for how far it is: the answer is kept for the day."""
+    settings = _validate(await _body(request, MAX_START_BYTES), PracticeSettings)
+    jobs: FirstRounds | None = getattr(request.app.state, "first_rounds", None)
+    if jobs is None:
+        raise HTTPException(status_code=503, detail="practice drafts are not available here")
+    try:
+        job = jobs.ask(settings, client_address(request))
+    except FirstRoundsFullError as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
+    runs = job.runs if job.state == "done" else []
+    return FirstRoundsOut(
+        state=job.state,
+        done=len(job.runs),
+        total=job.total,
+        rounds=ROUNDS,
+        played_at=job.played,
+        runs=[
+            FirstRoundsRun(picks=[TookOut.model_validate(t, from_attributes=True) for t in run])
+            for run in runs
+        ],
+        message=job.error,
+        left_out=list(job.left_out),
+    )
+
+
 @router.post(
     "/from-draft",
     response_model=PracticeState,
@@ -566,11 +641,22 @@ async def practice_from_try(request: Request, drafts: Drafts) -> PracticeState:
 async def practice_league(league_id: SleeperLeagueId, drafts: Drafts) -> PracticeTeams:
     """A Sleeper league's teams, to choose which is yours."""
     try:
-        teams, defenders = await drafts.peek_league_lineup(league_id)
+        teams, defenders, kept = await drafts.peek_league_lineup(league_id)
     except (PracticeError, AdapterError) as exc:
         raise _refused(exc) from exc
     return PracticeTeams(
-        teams=[PracticeTeam(team_id=i, name=n) for i, n in teams], defenders=defenders
+        teams=[PracticeTeam(team_id=i, name=n) for i, n in teams],
+        defenders=defenders,
+        kept=[
+            PracticeKept(
+                team_id=team,
+                name=player.name,
+                position=player.position,
+                nfl_team=player.nfl_team,
+                round=round_no,
+            )
+            for team, player, round_no in kept
+        ],
     )
 
 

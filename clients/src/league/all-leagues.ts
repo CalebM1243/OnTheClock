@@ -12,19 +12,18 @@ import { loadLineup, type LoadedLineup } from "./lineup-load";
 import {
   loadAdvice,
   loadEspnAdvice,
-  loadEspnLeagues,
   loadUserLeagues,
   loadYahooAdvice,
   loadYahooLeagues,
   YAHOO_DOWN,
   LOAD_TIMEOUT_MS,
-  request,
   TOO_MANY,
   type Failure,
   type LeagueFetch,
   type Loaded,
   type Platform,
 } from "./load";
+import { loadListedEspn } from "./espn-listed";
 import { dueFirst, dueOf, nothingToDo, workOut, type Job, type Work } from "./this-week";
 
 /** At most this many leagues are read by themselves; the rest wait for a tap. */
@@ -99,48 +98,18 @@ interface Server {
   readonly token: string;
 }
 
-interface EspnMore {
-  readonly name: string | null;
-  readonly draftAt: number | null;
-}
-
-/** Name and draft date from the copy kept for practice drafts, by league. */
-async function espnMore(at: Server): Promise<ReadonlyMap<string, EspnMore>> {
-  const found = await request<unknown>(
-    at.fetch,
-    at.serverUrl,
-    at.token,
-    "/api/v1/practice/espn-leagues",
-    async (answer) => (answer.status === 200 ? answer.json() : []),
-    LOAD_TIMEOUT_MS,
-  );
-  const more = new Map<string, EspnMore>();
-  for (const one of Array.isArray(found) ? found : []) {
-    const { leagueId, name, draftDate } = (one ?? {}) as Record<string, unknown>;
-    if (typeof leagueId !== "string") continue;
-    const said = typeof name === "string" ? name.trim() : "";
-    more.set(leagueId, {
-      name: said === "" || said === `ESPN league ${leagueId}` ? null : said,
-      draftAt: typeof draftDate === "number" ? draftDate : null,
-    });
-  }
-  return more;
-}
-
 async function espnLeagues(at: Server): Promise<MyLeagues> {
-  const kept = await loadEspnLeagues(at.fetch, at.serverUrl, at.token);
+  const kept = await loadListedEspn(at.fetch, at.serverUrl, at.token);
   if (kept.kind === "needs-key") return { leagues: [], failed: [], needsKey: kept };
   if (kept.kind !== "ok") return { leagues: [], failed: ["espn"], needsKey: null };
-  const more = kept.leagues.length > 0 ? await espnMore(at) : new Map<string, EspnMore>();
   const leagues = kept.leagues.map((l) => ({
     platform: "espn" as const,
     leagueId: l.leagueId,
-    // The list itself names a league the practice copy no longer has.
-    name: l.name ?? more.get(l.leagueId)?.name ?? (l.name || `ESPN league ${l.leagueId}`),
+    name: l.name || `ESPN league ${l.leagueId}`,
     teams: l.teams ?? null,
     username: null,
     undrafted: l.drafted === false,
-    draftAt: more.get(l.leagueId)?.draftAt ?? null,
+    draftAt: l.draftAt ?? null,
     over: l.seasonOver,
     ended: l.seasonOver ? l.season : undefined,
     readAt: l.readAt,

@@ -7,12 +7,14 @@ from __future__ import annotations
 import json
 from datetime import date
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from ontheclock.adapters.espn.players import SleeperIndex
 from ontheclock.config import Settings
 from ontheclock.handcuffs import keeper as keeper_module
 from ontheclock.handcuffs import study
@@ -124,6 +126,14 @@ def test_a_bad_download_keeps_the_last_good_list_and_a_restart_reads_it(tmp_path
         assert not kept.refresh()
         assert kept.listing == good
     assert keeper(tmp_path).listing == good
+
+
+def test_the_owner_hears_of_a_chart_that_fails_and_of_one_that_comes_back() -> None:
+    kept = keeper(None, OSError("down"), chart_of(), chart_of(teams=27), chart_of())
+    assert kept.status.state == "not tried yet"
+    for state in ("failed", "ok", "failed", "ok"):
+        kept.refresh()
+        assert kept.status.state == state
 
 
 def test_an_older_file_than_the_list_held_is_a_finished_read(tmp_path: Path) -> None:
@@ -255,3 +265,24 @@ def test_the_download_is_cut_at_the_limit_even_without_line_breaks(
     monkeypatch.setattr(keeper_module, "MAX_BYTES", 100)
     with pytest.raises(RuntimeError):
         list(lines(httpx.Response(200, content=b"x" * 101)))
+
+
+def test_the_api_adds_sleepers_ids_from_the_held_list_and_the_page_does_not(
+    tmp_path: Path,
+) -> None:
+    folder = tmp_path / "dashboard"
+    (folder / "handcuffs").mkdir(parents=True)
+    (folder / "index.html").write_text("<html></html>")
+    (folder / "handcuffs" / "index.html").write_text(BUILT)
+    app = create_app(Settings.model_validate({"environment": "test", "dashboard_dir": folder}))
+    chart = chart_of()
+    chart.teams["ARI"] = Backfield("ARI One", "ARI Two", "espn:11", "espn:22")
+    app.state.handcuffs.listing = listing_of(chart)
+    index = SleeperIndex.from_payload(
+        {"901": {"full_name": "ARI One", "position": "RB", "espn_id": 11}}
+    )
+    app.state.sleeper_players = SimpleNamespace(index_now=lambda: index)
+    web = TestClient(app)
+    first = web.get("/api/v1/handcuffs").json()["teams"][0]
+    assert (first["starterSleeperId"], first["backupSleeperId"]) == ("901", None)
+    assert "SleeperId" not in web.get("/app/handcuffs/").text
