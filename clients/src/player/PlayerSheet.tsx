@@ -26,6 +26,7 @@ import { loadPlayer, type LoadedPlayer, type PlayerPlace } from "./load";
 import { ESPN_CHOICE_KEY, saveChoice, saveYahooChoice } from "../league/load";
 import { GameLog } from "./GameLog";
 import { latestWords } from "./latest";
+import { hasPath, InLeague } from "./Path";
 import { StandingPart } from "./Standing";
 import { SHEET_CSS } from "./styles";
 import type { Facts, PlayerLeague, TapPlayer } from "./Tap";
@@ -659,6 +660,21 @@ function nothing(view: PlayerView): string {
     : "No points this season.";
 }
 
+/** His way through this league, where the server can tell it. */
+function League(props: { readonly place: SheetProps; readonly loaded: Ready }): JSX.Element | null {
+  const { fetch, serverUrl, storage, token, platform, player } = props.place;
+  if (!hasPath(platform) || fetch === undefined || serverUrl === undefined) return null;
+  if (storage === undefined || token === undefined) return null;
+  return (
+    <InLeague
+      key={player.playerId}
+      place={{ fetch, serverUrl, storage, token, platform }}
+      leagueId={props.loaded.leagueId}
+      playerId={player.playerId}
+    />
+  );
+}
+
 function Body(props: {
   readonly place: SheetProps;
   readonly loaded: Ready;
@@ -696,6 +712,7 @@ function Body(props: {
         position={view.ahead?.player.position ?? props.place.player.position}
       />
       <Used usage={view.usage} />
+      <League {...props} />
       {!empty && <p class="otv-source">{sourceWords(view)}</p>}
     </div>
   );

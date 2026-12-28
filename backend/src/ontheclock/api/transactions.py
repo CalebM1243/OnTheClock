@@ -61,6 +61,7 @@ from ontheclock.transactions.espn import (
     espn_matchup_weeks,
     espn_other_positions,
     espn_schedule,
+    espn_sleeper_ids,
     espn_story_schedule,
     espn_teams,
     kept_for_the_winter,
@@ -72,7 +73,8 @@ from ontheclock.transactions.espn import (
     tendency_events,
     without_later_weeks,
 )
-from ontheclock.transactions.grade import grade_season
+from ontheclock.transactions.grade import Move, SeasonData, grade_season
+from ontheclock.transactions.player_path import PlayerPath, paths_of
 from ontheclock.transactions.regret import RegretCard, RegretPlayer, regret_of
 from ontheclock.transactions.report import Card, CardPlayer, card_of, counted_trades
 from ontheclock.transactions.service import TransactionService, TransactionsNotReadyError
@@ -826,6 +828,9 @@ async def _grade(
     )
     if told is not None:  # "how last week ended" adds up both weeks of a long matchup
         card = dataclasses.replace(card, long_matchups=told.long_matchups)
+    card = dataclasses.replace(
+        card, paths=await asyncio.to_thread(_espn_paths, snapshot, data, moves, index)
+    )
     odds, odds_inputs = await asyncio.to_thread(espn_report_and_inputs, snapshot, read_at)
     return _Graded(
         snapshot.season,
@@ -846,6 +851,19 @@ async def _grade(
         keepers=snapshot.keeper_count,
         espn_last_week=snapshot.final_scoring_period,
     )
+
+
+def _espn_paths(
+    snapshot: EspnHistorySnapshot,
+    data: SeasonData,
+    moves: list[Move],
+    index: SleeperIndex | None,
+) -> dict[str, PlayerPath]:
+    """The players' ways, by Sleeper's numbers, which the player view asks with."""
+    ids = espn_sleeper_ids(snapshot, index)
+    picks = espn_draft_picks(snapshot)
+    paths = paths_of(data, moves, picks, auction=snapshot.draft_auction)
+    return {ids[p]: path for p, path in paths.items() if p in ids}
 
 
 def _shorter_than_kept(app: FastAPI, caller: str, league_id: str, graded: _Graded) -> bool:
