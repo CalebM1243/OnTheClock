@@ -306,6 +306,13 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       "Depth charts",
       "Every NFL team: who is hurt, who is next up and who it plays.",
       "rows",
+  "/scoring/index.html": gated(
+    "scoring",
+    plain(
+      "scoring",
+      "Your scoring",
+      "Who is worth more or less in your league than usual.",
+      "card",
       <LeagueLine />,
     ),
   ),

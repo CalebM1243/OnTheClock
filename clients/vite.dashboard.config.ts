@@ -35,6 +35,9 @@ import { buildIdPlugin } from "./scripts/build-id-plugin.mjs";
 // leaguemates' habits before a draft), the handcuffs page (handcuffs/index.html, at
 // /app/handcuffs/: every team's backup running back), the NFL teams page (teams/index.html,
 // at /app/teams/: each club's depth chart), the problem report form
+// leaguemates' habits before a draft), what your scoring changes (scoring/index.html, at
+// /app/scoring/), the handcuffs page (handcuffs/index.html, at
+// /app/handcuffs/: every team's backup running back), the problem report form
 // (problem/index.html, at /app/problem/: "Report a problem", linked from every footer),
 // What's new (new/index.html, at /app/new/) and
 // the try-a-draft page (try/index.html, at /app/try/: four picks without an account).
@@ -82,6 +85,7 @@ export default defineConfig({
         "trade-check": resolve(root, "trade-check/index.html"),
         cheatsheet: resolve(root, "cheatsheet/index.html"),
         scouting: resolve(root, "scouting/index.html"),
+        scoring: resolve(root, "scoring/index.html"),
         privacy: resolve(root, "privacy/index.html"),
         guide: resolve(root, "guide/index.html"),
         terms: resolve(root, "terms/index.html"),

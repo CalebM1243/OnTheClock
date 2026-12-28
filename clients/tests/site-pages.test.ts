@@ -58,7 +58,10 @@ describe("the site's addresses", () => {
   it("has every named page in exactly one section, or the footer", () => {
     for (const p of ALL_PAGES) {
       const inFooter = SITE_FOOTER.some((f) => f.href === p.href);
-      expect(sectionOf(p.page) !== null || inFooter || p === SITE_ACCOUNT, p.href).toBe(true);
+      // What your scoring changes (#2138) is linked from the Board: Prep's row is full.
+      const fromBoard = p.page === "scoring";
+      const placed = sectionOf(p.page) !== null || inFooter || p === SITE_ACCOUNT || fromBoard;
+      expect(placed, p.href).toBe(true);
     }
   });
 });
@@ -114,6 +117,7 @@ describe("every page's header", () => {
     // /app/new/; the 19th is the NFL teams page).
     // /app/new/; the 19th is the best possible draft, /app/hindsight/).
     // /app/new/; the 19th is the trade check, /app/trade-check/, reached from site search).
+    // /app/new/; the 19th is What your scoring changes).
     expect(seen).toHaveLength(19);
   });
 });

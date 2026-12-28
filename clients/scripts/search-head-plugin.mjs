@@ -43,6 +43,8 @@ export const DESCRIPTIONS = {
         "See how each manager in your fantasy football league has drafted in past seasons.",
     "/teams/index.html":
         "Every NFL team's depth chart, who is hurt, who is next up and the games ahead.",
+    "/scoring/index.html":
+        "See which players your fantasy football league's scoring makes worth more, and which less.",
     "/cheatsheet/index.html":
         "A fantasy football draft cheat sheet for your league's scoring, ready to print.",
     "/rewind/index.html":

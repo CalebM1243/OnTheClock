@@ -90,6 +90,7 @@ PREVIEWED: Final = tuple(
         "practice",
         "problem",
         "rewind",
+        "scoring",
         "scouting",
         "teams",
         "trade-check",
