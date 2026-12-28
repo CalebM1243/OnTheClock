@@ -126,7 +126,7 @@ function Found(props: {
   return (
     <>
       <div class="otl-str-who">
-        <TeamTap team={shown.team.team} name={shown.name} mine={shown.team.team === mine} />
+        <TeamTap team={shown.team.team} name={shown.name} mine={shown.team.team === mine} alone />
         <label class="otl-str-pick">
           <span>Team</span>
           <select

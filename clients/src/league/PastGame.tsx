@@ -124,7 +124,7 @@ function Columns(props: {
 function ColumnHead({ head }: { readonly head: Head }): JSX.Element {
   return (
     <th scope="col">
-      {head.tap !== undefined && <TeamTap {...head.tap} size="s" />}
+      {head.tap !== undefined && <TeamTap {...head.tap} size="s" alone />}
       <span class="otw-who">{head.name}</span>
       {head.total !== null && (
         <>
