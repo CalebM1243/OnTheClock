@@ -48,6 +48,7 @@ HOLDERS: dict[str, str] = {
     "ontheclock.followed.FollowStore": "followed-players",
     "ontheclock.career.store.CareerStore": "career",
     "ontheclock.picks.PickStore": "game-picks",
+    "ontheclock.lineups.chance_store.ChanceStore": "chance-lines",
     "ontheclock.lineups.record_store.RecordStore": "advice-record",
     "ontheclock.waivers.record_store.PickupStore": "pickup-record",
     "ontheclock.draft_readings.DraftReadings": "draft-reading",

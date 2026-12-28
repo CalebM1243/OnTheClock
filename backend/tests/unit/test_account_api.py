@@ -91,6 +91,7 @@ def test_the_server_registers_every_per_account_store(app: FastAPI) -> None:
         "autopick-marks",
         "board-notes",
         "career",
+        "chance-lines",
         "claude-connector",
         "draft-reading",
         "draft-rewinds",
@@ -145,6 +146,7 @@ def test_an_account_sees_what_is_kept_about_it(
         },
         {"what": "Your notes and tags on players (prep board)", "count": 0},
         {"what": "Your career: your past Sleeper leagues and how you did in them", "count": 0},
+        {"what": "Your chance to win over your game days", "count": 0},
         {
             "what": "Apps connected to your account (Claude), and your saved Sleeper username",
             "count": 0,
