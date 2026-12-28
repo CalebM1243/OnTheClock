@@ -6,11 +6,13 @@
  */
 import type { ComponentChildren, FunctionComponent, JSX } from "preact";
 import { createContext } from "preact";
-import { useCallback, useContext, useRef, useState } from "preact/hooks";
+import { useCallback, useContext, useEffect, useRef, useState } from "preact/hooks";
 
 import type { PicPlayer, PicSize } from "../ui/PlayerPic";
 import { Icon } from "../site/Icon";
 import { Pic } from "../ui/pics";
+import { onPlayerWish, takePlayerWish } from "./address";
+import { around, tappable, type Around } from "./list";
 import type { SheetProps } from "./PlayerSheet";
 import type { Standing } from "../board/standing";
 
@@ -99,6 +101,7 @@ export function Tap(props: {
   };
   return (
     <button
+      ref={(button) => void (button && tappable.set(button, player))}
       type="button"
       class="ot-tap"
       data-alone={alone}
@@ -213,6 +216,36 @@ function Failed(props: { readonly missing: Missing; readonly onClose: () => void
   );
 }
 
+interface Tapped {
+  readonly player: TapPlayer;
+  readonly from: HTMLElement;
+  readonly list: Around;
+}
+
+/** Opens the player an address asked for, on his row where the page shows it. */
+function usePlayerWish(here: boolean, open: Open): void {
+  const latest = useRef(open);
+  latest.current = open;
+  useEffect(() => {
+    if (!here) return;
+    const show = (): void => {
+      const id = takePlayerWish();
+      if (id === null) return;
+      const rows = document.querySelectorAll<HTMLElement>(".ot-tap[data-player]");
+      const row = [...rows].find((button) => button.dataset["player"] === id);
+      const player = (row && tappable.get(row)) ?? {
+        playerId: id,
+        name: "",
+        position: null,
+        team: null,
+      };
+      void latest.current(player, row ?? document.body);
+    };
+    show();
+    return onPlayerWish(show);
+  }, [here]);
+}
+
 export function PlayerOpener(
   props: Omit<SheetProps, "player" | "from" | "onClose" | "leaving" | "onLeft"> & {
     readonly children: ComponentChildren;
@@ -220,7 +253,7 @@ export function PlayerOpener(
 ): JSX.Element {
   const { children, ...place } = props;
   const [Sheet, setSheet] = useState<FunctionComponent<SheetProps> | null>(null);
-  const [tapped, setTapped] = useState<{ player: TapPlayer; from: HTMLElement } | null>(null);
+  const [tapped, setTapped] = useState<Tapped | null>(null);
   const [missing, setMissing] = useState<Missing | null>(null);
   const [leaving, setLeaving] = useState(false);
   const open: Open = (player, from) => {
@@ -232,15 +265,17 @@ export function PlayerOpener(
         // A name tapped inside the view shows him there; closing still returns to the page.
         const within = from.closest("dialog.otv") !== null;
         setTapped((was) => {
-          if (!within || was === null) return { player, from };
+          if (!within || was === null) return { player, from, list: around(from) };
           // A name tapped inside the view is a man of the same league.
           const { at } = was.player;
-          return { player: at === undefined ? player : { at, ...player }, from: was.from };
+          return { ...was, player: at === undefined ? player : { at, ...player } };
         });
       },
       async () => setMissing({ name: player.name, why: await whyMissing() }),
     );
   };
+  // A followed or reloaded address of a player, on the League page.
+  usePlayerWish(place.tabHistory !== undefined && place.view !== undefined, open);
   const left = useRef<(() => void) | undefined>(undefined);
   const leave = useCallback<Leave>((then) => {
     left.current = then;

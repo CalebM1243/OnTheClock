@@ -168,6 +168,7 @@ export function OutlookApp(props: OutlookProps): JSX.Element {
       <PageHeader
         page={null}
         heading="Game weather"
+        help="outlook"
         line="Rain, temperature and the points each club is expected to score."
       />
       {loaded === null && <p role="status">Reading this week's games…</p>}
