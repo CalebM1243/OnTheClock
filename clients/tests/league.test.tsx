@@ -414,7 +414,13 @@ describe("LeagueApp", () => {
     ).toBeTruthy();
     expect(screen.queryByText("None of these would improve your lineup.")).toBeNull();
     const before = calls.length;
-    expect(screen.getByText(/^Sleeper's projection for .+: 3 h old\.$/)).toBeTruthy();
+    // His name is a button, so the line is read whole from its paragraph.
+    expect(
+      screen.getByText(
+        (_, at) =>
+          at?.tagName === "P" && /^Sleeper's projection for .+: 3 h old\.$/.test(at.textContent),
+      ),
+    ).toBeTruthy();
     expect(screen.queryByText(/injury news is checked/)).toBeNull(); // no news window
     expect(calls.at(-1)?.url).not.toContain("refresh");
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));

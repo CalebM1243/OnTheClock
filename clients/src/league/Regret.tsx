@@ -3,8 +3,8 @@
  * lineup in hindsight (the same players it held, started to the real league's slots)
  * against the lineup it really started, plus the wins that gap cost.
  */
-import type { JSX } from "preact";
-import { Tap } from "../player/Tap";
+import { Fragment, type ComponentChildren, type JSX } from "preact";
+import { Tap, TapName } from "../player/Tap";
 
 import type { RegretBlunderOut, RegretOut, RegretPlayerOut, RegretTeamOut } from "../core/api.gen";
 import { TeamDisc } from "../site/TeamDisc";
@@ -307,8 +307,13 @@ function WeekFaces(props: {
   );
 }
 
-const listed = (players: readonly RegretPlayerOut[]): string =>
-  players.map((p) => `${p.name} ${p.points.toFixed(1)}`).join(", ");
+const listed = (players: readonly RegretPlayerOut[]): ComponentChildren =>
+  players.map((p, i) => (
+    <Fragment key={`${i} ${p.name}`}>
+      {i > 0 && ", "}
+      <TapName player={p} /> {p.points.toFixed(1)}
+    </Fragment>
+  ));
 
 function BlunderItem(props: {
   readonly blunder: RegretBlunderOut;
@@ -342,7 +347,7 @@ function BlunderItem(props: {
       {(sat.length > FACES || played.length > FACES) && (
         <More label="Everyone in this swap">
           <p class="otl-note">Sat: {listed(sat)}.</p>
-          <p class="otl-note">Played: {listed(played) || "nobody"}.</p>
+          <p class="otl-note">Played: {played.length > 0 ? listed(played) : "nobody"}.</p>
         </More>
       )}
     </li>

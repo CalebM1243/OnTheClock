@@ -1,6 +1,7 @@
 {
-  "keepers+later": 230,
-  "league": 540,
-  "rewind+later": 240,
-  "scouting+later": 230
+  ". +open": 260,
+  "keepers+later": 270,
+  "league+later": 10000,
+  "rewind+later": 270,
+  "scouting+later": 270
 }

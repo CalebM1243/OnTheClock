@@ -660,6 +660,27 @@ function Shown(props: {
   );
 }
 
+/** Where the focus goes when the sheet shows another player. */
+function useSheetFocus(
+  box: { readonly current: HTMLDialogElement | null },
+  playerId: string,
+  stepped: { readonly to: TapPlayer } | null,
+): void {
+  // Another player, chosen by a name inside the view: what was pressed is gone with the old
+  // one, so the focus goes to Close and not to the page under the sheet.
+  const first = useRef(playerId);
+  useEffect(() => {
+    if (first.current === playerId) return;
+    first.current = "";
+    box.current?.querySelector<HTMLElement>(".otv-close")?.focus();
+  }, [playerId]);
+  useLayoutEffect(() => {
+    if (stepped === null || box.current === null) return;
+    box.current.scrollTop = 0;
+    box.current.querySelector<HTMLElement>("#otv-name")?.focus({ preventScroll: true });
+  }, [stepped]);
+}
+
 export function PlayerSheet(props: SheetProps): JSX.Element {
   const { fetch, serverUrl, storage, token, platform } = props;
   // A player around him, chosen in the view: the sheet stays and shows that one.
@@ -671,11 +692,7 @@ export function PlayerSheet(props: SheetProps): JSX.Element {
     if (props.leaving === true) close();
   }, [props.leaving]);
   const slide = useSlide(box, () => close());
-  useLayoutEffect(() => {
-    if (stepped === null || box.current === null) return;
-    box.current.scrollTop = 0;
-    box.current.querySelector<HTMLElement>("#otv-name")?.focus({ preventScroll: true });
-  }, [stepped]);
+  useSheetFocus(box, props.player.playerId, stepped);
   const [loaded, setLoaded] = useState<LoadedPlayer | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [comparing, setComparing] = useState(false);

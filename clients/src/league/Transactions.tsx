@@ -18,6 +18,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { CardMoveOut, TransactionCard } from "../core/api.gen";
 import { TeamDisc } from "../site/TeamDisc";
 import { Faces, Face } from "./faces";
+import { withNames } from "../player/Tap";
 import { Charts } from "./Charts";
 import {
   extrasWords,
@@ -354,13 +355,18 @@ function Pickups(props: {
               {shown.map((move, index) => {
                 const side = move.sides[0] as CardMoveOut["sides"][number];
                 return (
-                  <li key={index} class="otl-pickup">
+                  <li key={index} class="otl-pickup ot-taps">
                     <Faces names={side.gets} players={side.getsPlayers} />
                     <div class="otl-team-words">
                       <strong class="otl-team-name">{side.gets.join(", ")}</strong>
                       <span class="otl-team-sub">
                         {teamLabel(names, side.team)} · week {move.week}
-                        {side.gives.length > 0 ? ` · dropped ${side.gives.join(", ")}` : ""}
+                        {side.gives.length > 0 && (
+                          <>
+                            {" · dropped "}
+                            {withNames(side.gives.join(", "), side.givesPlayers ?? [])}
+                          </>
+                        )}
                       </span>
                     </div>
                     <Gain points={move.swing} />
@@ -468,7 +474,7 @@ function Tile(props: {
   readonly tone: Tone;
 }): JSX.Element {
   return (
-    <li>
+    <li class="ot-taps">
       {props.picture}
       <span class="otl-team-words">
         <span class="otl-kicker">{props.kicker}</span>
@@ -532,7 +538,7 @@ function SideColumn(props: {
         <ul class="otl-players">
           {side.gets.map((name, i) => (
             <li key={`${name}-${i}`} class="ot-taps">
-              <Face name={name} player={side.getsPlayers?.[i]} opens />
+              <Face name={name} player={side.getsPlayers?.[i]} />
               <span>{name}</span>
             </li>
           ))}

@@ -155,6 +155,12 @@ export function standInServer(recorded, options = {}) {
             response.end(JSON.stringify(options.notes ?? []));
             return;
         }
+        if (path === "/api/v1/board/notes/order") {
+            // The order they put their list in: none.
+            response.writeHead(200, { "content-type": "application/json" });
+            response.end(JSON.stringify({ players: [] }));
+            return;
+        }
         if (path === "/api/v1/rewind") {
             // The seasons ready to replay (api/rewind.py): one, so the menu keeps its link.
             response.writeHead(200, { "content-type": "application/json" });

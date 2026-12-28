@@ -1,5 +1,5 @@
 /** The board's lists: tiers, bargains and overpriced, who is moving, and one player's row. */
-import { createContext, type JSX } from "preact";
+import { createContext, type ComponentChildren, type JSX } from "preact";
 import { useContext, useMemo, useRef, useState } from "preact/hooks";
 
 import type { BoardOut, BoardPlayer, NoteOut } from "../core/api.gen";
@@ -19,6 +19,7 @@ import { TierStrip, tierHeadId } from "./TierStrip";
 import { Toolbar } from "./Toolbar";
 import type { Pick } from "../core/pick-order";
 import { orderBlocks } from "./draft-order";
+import type { ListOrder } from "./use-list-order";
 import { standingOf } from "./standing";
 import {
   DraftSpotContext,
@@ -54,6 +55,8 @@ export interface NoteActions {
   readonly byId: ReadonlyMap<string, NoteOut>;
   /** What the server has, where it differs from what is shown (use-notes.ts). */
   readonly saved?: ReadonlyMap<string, NoteOut>;
+  /** The order of "My list". */
+  readonly listOrder?: ListOrder;
   /** Save (both empty: remove); whether it worked. */
   readonly save: (playerId: string, tag: Tag | null, note: string) => Promise<boolean>;
   /** The first read of the notes failed, and none has worked since. */
@@ -764,6 +767,10 @@ export function PlayerRow(props: {
   readonly board: BoardOut;
   readonly notes: NoteActions;
   readonly large?: boolean;
+  /** Say a plain Target too (My list). */
+  readonly sayTag?: boolean;
+  /** Stands under the row. */
+  readonly children?: ComponentChildren;
 }): JSX.Element {
   const { player, board, notes } = props;
   const [editing, setEditing] = useState(false);
@@ -777,7 +784,6 @@ export function PlayerRow(props: {
     // After the view has closed and handed focus back.
     setTimeout(() => document.getElementById(noteFieldId(player.playerId))?.focus(), 0);
   };
-  const value = `Value ${player.value.toFixed(1)} (the top player is ${top.toFixed(0)})`;
   const done = (): void => setEditing(false);
   return (
     <li
@@ -812,18 +818,16 @@ export function PlayerRow(props: {
           </span>
           <Cost player={player} board={board} kept={kept} />
         </span>
-        <Badges player={player} days={board.adpDays} note={note} kept={kept} />
+        <Badges
+          player={player}
+          days={board.adpDays}
+          note={note}
+          kept={kept}
+          sayTag={props.sayTag}
+        />
         {note !== undefined && note.note !== "" && <span class="otb-note">“{note.note}”</span>}
       </span>
-      <span class="otb-val" title={value}>
-        <span class="otb-valnum">
-          <small>value </small>
-          {player.value.toFixed(0)}
-        </span>
-        <span class="otb-bar" aria-hidden="true">
-          <i style={{ width: `${barPercent(player.value, top)}%` }} />
-        </span>
-      </span>
+      <Value player={player} top={top} />
       <RowStar player={player} note={note} />
       <NoteButton
         player={player}
@@ -832,6 +836,7 @@ export function PlayerRow(props: {
         onClick={() => setEditing(!editing)}
       />
       {editing && <NoteEditor player={player} note={note} onSave={notes.save} onDone={done} />}
+      {props.children}
     </li>
   );
 }
@@ -841,6 +846,7 @@ function Badges(props: {
   readonly days: number | null;
   readonly note: NoteOut | undefined;
   readonly kept: boolean;
+  readonly sayTag?: boolean | undefined;
 }): JSX.Element {
   const { player, note } = props;
   const auction = useContext(AuctionContext) !== null;
@@ -861,7 +867,23 @@ function Badges(props: {
           {rising ? "↑" : "↓"} {move}
         </span>
       )}
-      <TagChip note={note} />
+      <TagChip note={note} always={props.sayTag === true} />
+    </span>
+  );
+}
+
+/** His value, as a number and a bar against the top player's. */
+function Value({ player, top }: { readonly player: BoardPlayer; readonly top: number }) {
+  const words = `Value ${player.value.toFixed(1)} (the top player is ${top.toFixed(0)})`;
+  return (
+    <span class="otb-val" title={words}>
+      <span class="otb-valnum">
+        <small>value </small>
+        {player.value.toFixed(0)}
+      </span>
+      <span class="otb-bar" aria-hidden="true">
+        <i style={{ width: `${barPercent(player.value, top)}%` }} />
+      </span>
     </span>
   );
 }
@@ -884,8 +906,12 @@ function RowStar(props: {
 }
 
 /** The note's tag, said on the row. A plain Target is what the pressed star already says. */
-function TagChip({ note }: { readonly note: NoteOut | undefined }): JSX.Element | null {
-  if (!note?.tag || (note.tag === STAR_TAG && note.note === "")) return null;
+function TagChip(props: {
+  readonly note: NoteOut | undefined;
+  readonly always: boolean;
+}): JSX.Element | null {
+  const { note, always } = props;
+  if (!note?.tag || (!always && note.tag === STAR_TAG && note.note === "")) return null;
   return <span class={`otb-badge otb-tag-${note.tag}`}>{TAG_LABEL[note.tag]}</span>;
 }
 

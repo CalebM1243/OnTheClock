@@ -232,6 +232,42 @@ function checkWide(found, what) {
     );
 }
 
+/** How far the page moves (layout shift) while the list of leagues is on its way and when it
+ * arrives with no draft to follow (issue #1920): what stands under the waiting card is unseen
+ * until then, so its change of columns is not a jump. */
+async function shiftWithNothingToFollow(browser, base, settings) {
+    const context = await browser.newContext({ ...settings, serviceWorkers: "block" });
+    const page = await context.newPage();
+    page.setDefaultTimeout(WAIT);
+    await page.route("**/auth/me", (route) =>
+        route.fulfill({ json: { google: false, signedIn: false, email: null } }),
+    );
+    await page.route("**/api/v1/**", async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        const url = route.request().url();
+        if (url.includes("/espn/feeds/mine")) return route.fulfill({ json: { feeds: [] } });
+        return route.fulfill({ json: url.includes("/users/") ? [] : {} });
+    });
+    await page.addInitScript(
+        (kept) => {
+            for (const [key, value] of Object.entries(kept))
+                globalThis.localStorage.setItem(key, value);
+            globalThis.shifted = 0;
+            new globalThis.PerformanceObserver((list) => {
+                for (const entry of list.getEntries()) globalThis.shifted += entry.value;
+            }).observe({ type: "layout-shift", buffered: true });
+        },
+        { "ontheclock.league.v1": league, ...KEY },
+    );
+    await page.goto(`${base}/`, { waitUntil: "load" });
+    await page.locator(".otd-setup .ots-skel").waitFor();
+    await page.locator(".otd-setup:not(:has(.ots-skel)) .otd-privacy").waitFor();
+    await page.waitForTimeout(500);
+    const shifted = await page.evaluate(() => globalThis.shifted);
+    await context.close();
+    return shifted;
+}
+
 const browser = await launchBrowser();
 const server = await serve(join(root, "dist/dashboard"));
 const base = `http://127.0.0.1:${server.address().port}`;
@@ -286,6 +322,13 @@ try {
             }
             await context.close();
         }
+    }
+    for (const [what, settings] of [
+        ["1366 px", { viewport: { width: 1366, height: 768 } }],
+        ["phone", PHONE],
+    ]) {
+        const shifted = await shiftWithNothingToFollow(browser, base, settings);
+        check(shifted < 0.01, `${what}: no jump when no draft is listed (${shifted.toFixed(3)})`);
     }
     // A phone: one column as before, with the same two lines gone.
     for (const name of ["before, no spot", "after, with the grade"]) {

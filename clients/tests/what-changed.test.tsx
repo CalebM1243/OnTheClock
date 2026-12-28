@@ -86,7 +86,12 @@ describe("whatChanged", () => {
   it("names a starter newly ruled out, and the Do now card is where Show me goes", () => {
     const found = whatChanged(BASE, { ...BASE, holes: [hole("Bijan Robinson")] });
     expect(found).toEqual([
-      { key: "hole:Bijan Robinson", text: "Bijan Robinson is Out", target: "otl-lineup-holes" },
+      {
+        key: "hole:Bijan Robinson",
+        text: "Bijan Robinson is Out",
+        target: "otl-lineup-holes",
+        who: [expect.objectContaining({ playerId: "Bijan Robinson" })],
+      },
     ]);
   });
 

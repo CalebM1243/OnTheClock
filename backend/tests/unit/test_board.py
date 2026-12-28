@@ -5,8 +5,9 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import sqlite3
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -167,7 +168,72 @@ def test_a_note_sealed_with_another_key_is_left_out(tmp_path: Path) -> None:
         assert keyless.all("a") == []
 
 
+def test_the_list_order_is_kept_per_account(tmp_path: Path) -> None:
+    path = tmp_path / "n.sqlite3"
+    with _store(path) as store:
+        assert store.order("a") == []
+        store.set_order("a", ["sleeper:2", "sleeper:1"])
+        store.set_order("b", ["sleeper:9"])
+        assert store.order("a") == ["sleeper:2", "sleeper:1"]
+        store.set_order("a", ["sleeper:1", "sleeper:2"])
+        assert store.order("a") == ["sleeper:1", "sleeper:2"]
+        assert store.order("b") == ["sleeper:9"]
+        store.delete_account("a")
+        assert store.order("a") == []
+        assert store.order("b") == ["sleeper:9"]
+    with _store(path) as again:
+        assert again.order("b") == ["sleeper:9"]
+        again.set_order("b", [])
+        assert again.order("b") == []
+
+
+def test_an_order_with_too_many_or_a_double_is_refused() -> None:
+    with _store() as store:
+        with pytest.raises(ValueError, match="twice"):
+            store.set_order("a", ["sleeper:1", "sleeper:1"])
+        with pytest.raises(ValueError, match="at most"):
+            store.set_order("a", [f"sleeper:{n}" for n in range(MAX_NOTES_PER_ACCOUNT + 1)])
+
+
+@pytest.mark.parametrize(("tag", "note"), [(None, ""), (None, "hi"), ("avoid", "")])
+def test_leaving_the_list_loses_the_place(tag: str | None, note: str) -> None:
+    with _store() as store:
+        store.set_order("a", ["sleeper:1", "sleeper:2"])
+        store.put("a", "sleeper:1", "watch", "")  # still on the list
+        assert store.order("a") == ["sleeper:1", "sleeper:2"]
+        store.put("a", "sleeper:1", tag, note)
+        store.put("a", "sleeper:1", "target", "")
+        assert store.order("a") == ["sleeper:2"]
+
+
+def test_a_notes_file_from_before_the_order_opens_and_gains_the_table(tmp_path: Path) -> None:
+    path = tmp_path / "n.sqlite3"
+    with _store(path) as store:
+        store.put("a", "sleeper:1", "target", "kept")
+    with closing(sqlite3.connect(path, isolation_level=None)) as old:
+        old.execute("DROP TABLE list_order")
+    with _store(path) as store:
+        assert [n.note for n in store.all("a")] == ["kept"]
+        store.set_order("a", ["sleeper:1"])
+        assert store.order("a") == ["sleeper:1"]
+
+
 # ------------------------------------------------------------------------ routes
+
+
+def test_the_list_order_through_the_api() -> None:
+    with _api(advice_projections="off") as api:
+        url = "/api/v1/board/notes/order"
+        assert api.get(url).json() == {"players": []}
+        saved = api.put(url, json={"players": ["sleeper:p2", "sleeper:p1"]})
+        assert saved.status_code == 200, saved.text
+        assert api.get(url).json() == {"players": ["sleeper:p2", "sleeper:p1"]}
+        for bad in (["bad id"], ["espn:1"], ["sleeper:p1", "sleeper:p1"]):
+            assert api.put(url, json={"players": bad}).status_code == 422
+        many = [f"sleeper:p{n}" for n in range(MAX_NOTES_PER_ACCOUNT + 1)]
+        assert api.put(url, json={"players": many}).status_code == 422
+        assert api.get(url).json() == {"players": ["sleeper:p2", "sleeper:p1"]}
+        assert api.get("/api/v1/board/notes").json() == []
 
 
 @pytest.fixture(autouse=True)

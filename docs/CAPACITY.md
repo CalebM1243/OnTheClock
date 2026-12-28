@@ -464,6 +464,11 @@ account; how an account's own leagues are held back, and every round above, are 
 `tests/unit/test_league_memory.py` (including 60 accounts with two large leagues each and a
 small file).
 
+## Weeks ahead (issue #1978, 2026-12-27)
+
+Working out every week left (17 weeks, a 16-player roster) takes under 1 ms, on a thread in
+the caller's turn; reading the league costs what `/free` costs.
+
 ## Faster pick odds (issue 827, 2026-12-23)
 
 The pick odds were the biggest cost of a pick. Two changes, with the same reports (every
