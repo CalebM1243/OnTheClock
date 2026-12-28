@@ -390,13 +390,15 @@ export class LeagueReader {
     this.practiceOutcome = await this.sendPractice(page, league, team);
     this.deps.log?.(this.practiceOutcome);
     const period = (league as { scoringPeriodId?: unknown }).scoringPeriodId;
-    if (!Number.isInteger(period)) return "waivers: no current week in the league";
+    if (!Number.isInteger(period)) {
+      return this.noWeek(page, "waivers: no current week in the league");
+    }
     const freeAgents = await this.readFreeAgents(page, period as number);
     // For the Lineup tab's opponent, the report card's games and the Rivalries tab;
     // a failed read only leaves those parts out.
     const schedule = await this.json(scheduleUrl(page), {});
     const made = waiverSnapshot(league, freeAgents ?? {}, team, page.season, schedule);
-    if ("problem" in made) return `waivers: ${made.problem}`;
+    if ("problem" in made) return this.noWeek(page, `waivers: ${made.problem}`);
     let result: string;
     try {
       result = await this.deps.send({
@@ -436,6 +438,17 @@ export class LeagueReader {
     this.deps.log?.(this.rivalriesOutcome);
     this.scoutingOutcome = await this.readPastDrafts(page);
     this.deps.log?.(this.scoutingOutcome);
+  }
+
+  /** A read with no weekly part, as before the season: past drafts are still read for
+   * Scouting (issue #2436), once the server has just taken the league. */
+  private async noWeek(page: LeaguePage, text: string): Promise<string> {
+    if (this.deps.history !== true || this.practiceOutcome !== PRACTICE_SENT) return text;
+    this.deps.log?.(text);
+    this.loggedEarly = true;
+    this.scoutingOutcome = await this.readPastDrafts(page);
+    this.deps.log?.(this.scoutingOutcome);
+    return text;
   }
 
   /** This period's free agents; the shorter list when ESPN doesn't give the long one. */
