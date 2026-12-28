@@ -3963,6 +3963,14 @@
       ],
       "title": "Round"
      },
+     "teammates": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "title": "Teammates",
+      "type": "array"
+     },
      "tests": {
       "items": {
        "$ref": "#/components/schemas/ClassTest"

@@ -1,20 +1,35 @@
 """``GET /api/v1/draft-class?year=``: one year's combine numbers and draft places.
 
 Public, counted against the per-client limit, answered from what the keeper holds: nothing
-is read for a visitor.
+is read for a visitor. The newest class also names who else is at each man's position on the club
+that drafted him, by Sleeper's depth chart as held: today's chart, so no older class has it.
+The names go only to a signed-in caller, as the chart does on ``/api/v1/nfl/teams``.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from functools import cache
 from typing import Final
 
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 
-from ontheclock.api.security import limit_client
+from ontheclock import nfl_team
+from ontheclock.api.listed import listed_players
+from ontheclock.api.security import bearer, cookie_session, limit_client, require_token
 from ontheclock.domain.models import DomainModel
+from ontheclock.domain.nfl import name_key
 from ontheclock.draft_class import FIRST_YEAR, TESTS, DraftClasses, Prospect
+from ontheclock.rookies.draft_picks import club_code
+from ontheclock.sessions.espn_players import SleeperPlayerList
 
 CACHE: Final = "public, max-age=3600"
+OWN_CACHE: Final = "private, max-age=3600"
+TEAMMATES: Final = 3
+"""Named at most: the first on the chart."""
+
+Charts = Callable[[str], tuple[nfl_team.Group, ...]]
+"""A club's depth chart by position."""
 
 router = APIRouter(prefix="/api/v1", tags=["draft class"])
 
@@ -48,6 +63,9 @@ class ClassPlayer(DomainModel):
     club: str | None
     tests: tuple[ClassTest, ...]
     alike: tuple[Alike, ...]
+    teammates: tuple[str, ...] = ()
+    """Others at his position on the club that drafted him, today, in depth chart order;
+    only for the newest class."""
 
 
 class DraftClass(DomainModel):
@@ -70,7 +88,24 @@ def _alike(p: Prospect) -> Alike:
     )
 
 
-def shown(classes: DraftClasses | None, year: int | None) -> DraftClass:
+def teammates(player: Prospect, charts: Charts) -> tuple[str, ...]:
+    """Who else is at his position on his drafting club."""
+    club = club_code(player.club)
+    if club is None or player.pick is None:
+        return ()
+    own = name_key(player.name)
+    return tuple(
+        spot.name
+        for group in charts(club)
+        if group.position == player.position
+        for spot in group.players
+        if name_key(spot.name) != own
+    )[:TEAMMATES]
+
+
+def shown(
+    classes: DraftClasses | None, year: int | None, charts: Charts | None = None
+) -> DraftClass:
     """One year's class: the newest when none is asked for, or a year never held."""
     if classes is None or not classes.years:
         return DraftClass(year=None, years=(), players=())
@@ -95,10 +130,35 @@ def shown(classes: DraftClasses | None, year: int | None) -> DraftClass:
                 if getattr(row.player, test) is not None
             ),
             alike=tuple(_alike(p) for p in row.alike),
+            teammates=(
+                teammates(row.player, charts)
+                if charts is not None and chosen == classes.years[0]
+                else ()
+            ),
         )
         for row in classes.year(chosen)
     )
     return DraftClass(year=chosen, years=classes.years, players=players)
+
+
+def _charts(request: Request) -> Charts | None:
+    """The depth charts as held now; nothing is read for them."""
+    held: SleeperPlayerList | None = getattr(request.app.state, "sleeper_players", None)
+    if held is None:
+        return None
+    players, depth, conditions = listed_players(request.app), held.depth(), held.conditions()
+    return cache(lambda club: nfl_team.depth_of(club, players, depth, conditions))
+
+
+def _signed_in(request: Request) -> bool:
+    # The gate counts a missing key as a wrong one: a visitor with none isn't asked for it.
+    if not bearer(request) and not cookie_session(request):
+        return False
+    try:
+        require_token(request)
+    except HTTPException:
+        return False
+    return True
 
 
 @router.get("/draft-class", response_model=DraftClass, dependencies=[Depends(limit_client)])
@@ -107,6 +167,10 @@ async def draft_class(
     response: Response,
     year: int | None = Query(default=None, ge=FIRST_YEAR, le=2100),
 ) -> DraftClass:
-    found = shown(request.app.state.draft_class.classes, year)
-    response.headers["Cache-Control"] = CACHE if found.players else "no-store"
+    signed_in = _signed_in(request)
+    charts = _charts(request) if signed_in else None
+    found = shown(request.app.state.draft_class.classes, year, charts)
+    kept = OWN_CACHE if signed_in else CACHE
+    response.headers["Cache-Control"] = kept if found.players else "no-store"
+    response.headers["Vary"] = "Authorization, Cookie"
     return found

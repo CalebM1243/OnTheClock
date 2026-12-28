@@ -87,6 +87,12 @@ export function pickedWords(p: {
   return `Round ${p.round}${at}${p.club === null ? "" : ` · ${clubName(p.club)}`}`;
 }
 
+/** "Also at WR on the Chiefs now: A, B". */
+export function teammateWords(p: ClassPlayer): string {
+  const club = p.club === null ? "" : ` on the ${clubName(p.club)}`;
+  return `Also at ${p.position}${club} now: ${(p.teammates ?? []).join(", ")}`;
+}
+
 /** What an earlier player became, good or bad, in counts. */
 export function becameWords(a: Alike): string {
   if (a.games === null) return "No NFL games on record";
