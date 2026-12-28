@@ -7,7 +7,7 @@ import type { JSX } from "preact";
 
 import type { Guillotine, LineupOut, LineupSurviveOut } from "../core/api.gen";
 import { ProblemRow } from "../site/Problem";
-import { TeamDisc } from "../site/TeamDisc";
+import { TeamTap } from "./TeamTap";
 import { chance } from "./lineup-words";
 import { Loading } from "./Loading";
 import { aimWords, isSettled } from "./guillotine-week";
@@ -71,8 +71,8 @@ export function WhosLeft(props: {
       {rated && survive !== null && <p class="otl-note">{numbersText(survive)}</p>}
       <ul class="otl-who-list">
         {teams.map((team) => (
-          <li key={team.id} data-mine={team.mine ? "true" : undefined}>
-            <TeamDisc team={team.id} name={team.name} mine={team.mine} />
+          <li key={team.id} class="ot-taps" data-mine={team.mine ? "true" : undefined}>
+            <TeamTap team={team.id} name={team.name} mine={team.mine} />
             <span class="otl-who-name">
               {team.name} <You mine={team.mine} />
             </span>
@@ -86,8 +86,8 @@ export function WhosLeft(props: {
           <h3 class="otl-group">Out</h3>
           <ul class="otl-who-list" data-out>
             {out.map((team) => (
-              <li key={team.teamId} data-mine={team.mine ? "true" : undefined}>
-                <TeamDisc team={team.teamId} name={team.name} mine={team.mine} />
+              <li key={team.teamId} class="ot-taps" data-mine={team.mine ? "true" : undefined}>
+                <TeamTap team={team.teamId} name={team.name} mine={team.mine} />
                 <span class="otl-who-name">
                   {team.week === null ? "" : `Week ${team.week} · `}
                   {team.name} <You mine={team.mine} />

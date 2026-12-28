@@ -196,7 +196,7 @@ const MORE_ON = {
             .filter({ visible: true })
             .first()
             .waitFor();
-        const taps = page.locator("#app .ot-tap").filter({ visible: true });
+        const taps = page.locator("#app .ot-tap[data-player]").filter({ visible: true });
         const faults = await playerView(page, taps.first(), width);
         await taps.first().click();
         const sheet = page.locator("dialog.otv");
