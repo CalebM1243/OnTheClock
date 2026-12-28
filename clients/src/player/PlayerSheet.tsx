@@ -31,8 +31,8 @@ import type { Facts, PlayerLeague, TapPlayer } from "./Tap";
 import { wishTrade } from "./trade-wish";
 import { type Now, nowOf, satOut, WeekBars, weeksOf } from "./WeekBars";
 
-/** The League page gives all of these, to ask the server about him; a prep page gives only
- * `platform`, because its player brings his own `facts`. */
+/** The League page gives all of these, to ask the server about him. `PlayerOpener` fills
+ * them in for a page that gives only `platform`, except during a live draft. */
 export interface SheetProps extends Partial<Omit<PlayerPlace, "platform">> {
   readonly platform: PlayerPlace["platform"];
   readonly player: TapPlayer;
@@ -398,8 +398,12 @@ function Actions(props: {
     ),
   ]
     .filter((button) => button !== false && button !== null)
-    // Our other pages show the chosen league, which may not be his.
-    .filter((button) => player.at === undefined || button.key === "site");
+    // Our other pages show the chosen league, which may not be his; and only the League page
+    // has tabs to go to.
+    .filter(
+      (button) =>
+        (player.at === undefined && place.onOpenTab !== undefined) || button.key === "site",
+    );
   return buttons.length === 0 ? null : <div class="otv-actions">{buttons}</div>;
 }
 
@@ -444,6 +448,7 @@ function plain(source: string): string {
 
 /** Whose numbers these are. */
 function sourceWords(view: PlayerView): string {
+  if (view.status === null && view.closed === null) return "Points in full-PPR scoring.";
   if (view.ahead === null) return "Points as your league scores them.";
   const later = view.restWeeks > 0 && `Later weeks: ${plain(view.ahead.laterWeeksSource)}.`;
   // Once he plays, this week's number is what he scored and no projection.
@@ -597,7 +602,48 @@ function Compared(props: {
   );
 }
 
-/** Under the head: his facts from the page, the wait, his numbers, the comparison, or why not. */
+/** The place as the answer was read: the league it came from, and his id there. */
+function placeOfAnswer(place: SheetProps, ready: Ready): SheetProps {
+  if (ready.platform === undefined) return place;
+  const player = { ...place.player, playerId: ready.view.playerId };
+  return { ...place, platform: ready.platform, player };
+}
+
+/** His numbers from the server, or why not. Under a page's own facts only good numbers are
+ * said: the facts stand without them. */
+function Asked(props: {
+  readonly place: SheetProps;
+  readonly loaded: LoadedPlayer | null;
+  readonly comparing: boolean;
+  readonly close: (next?: () => void) => void;
+  readonly onBack: () => void;
+  readonly onRetry: () => void;
+}): JSX.Element | null {
+  const { loaded, comparing, close } = props;
+  if (loaded?.kind === "ok") {
+    const place = placeOfAnswer(props.place, loaded);
+    return comparing ? (
+      <Compared place={place} loaded={loaded} onBack={props.onBack} />
+    ) : (
+      <Body place={place} loaded={loaded} close={close} />
+    );
+  }
+  if (props.place.player.facts !== undefined) return null;
+  if (loaded === null) return <Waiting />;
+  return (
+    <div class="otv-body">
+      {loaded.kind === "none" ? (
+        <p class="otv-note" role="status">
+          {loaded.message}
+        </p>
+      ) : (
+        <Problem what="his numbers" message={loaded.message} onRetry={props.onRetry} />
+      )}
+    </div>
+  );
+}
+
+/** Under the head: his facts from the page, then what the server says of him. */
 function Shown(props: {
   readonly place: SheetProps;
   readonly loaded: LoadedPlayer | null;
@@ -607,31 +653,14 @@ function Shown(props: {
   readonly onRetry: () => void;
   readonly onStep: (player: TapPlayer) => void;
 }): JSX.Element {
-  const { place, loaded, comparing, close } = props;
+  const { place, comparing, close } = props;
   const { facts } = place.player;
-  const ready = loaded?.kind === "ok" ? loaded : null;
   return (
     <>
-      {facts !== undefined && (
+      {facts !== undefined && !comparing && (
         <FactsBody facts={facts} platform={place.platform} onStep={props.onStep} close={close} />
       )}
-      {facts === undefined && loaded === null && <Waiting />}
-      {ready !== null && !comparing && <Body place={place} loaded={ready} close={close} />}
-      {ready !== null && comparing && (
-        <Compared place={place} loaded={ready} onBack={props.onBack} />
-      )}
-      {loaded?.kind === "none" && (
-        <div class="otv-body">
-          <p class="otv-note" role="status">
-            {loaded.message}
-          </p>
-        </div>
-      )}
-      {loaded?.kind === "problem" && (
-        <div class="otv-body">
-          <Problem what="his numbers" message={loaded.message} onRetry={props.onRetry} />
-        </div>
-      )}
+      <Asked {...props} />
     </>
   );
 }
@@ -658,6 +687,12 @@ function placeFor(props: SheetProps, player: TapPlayer): SheetProps {
   const his = storage === undefined ? {} : { storage: storageAt(storage, at) };
   return { ...props, ...his, player, platform: at.platform };
 }
+
+/** Only a league's numbers can be set beside another player's. */
+const canCompare = (ready: Ready | null): boolean =>
+  ready !== null &&
+  ready.leagueId !== "" &&
+  (ready.view.ahead !== null || ready.view.season !== null);
 
 export function PlayerSheet(props: SheetProps): JSX.Element {
   const { fetch, serverUrl, token } = props;
@@ -688,14 +723,16 @@ export function PlayerSheet(props: SheetProps): JSX.Element {
   const [attempt, setAttempt] = useState(0);
   const [comparing, setComparing] = useState(false);
   const ready = loaded?.kind === "ok" ? loaded : null;
-  const comparable = ready !== null && (ready.view.ahead !== null || ready.view.season !== null);
+  const comparable = canCompare(ready);
   useEffect(() => {
     let live = true;
     setLoaded(null);
     setComparing(false);
-    if (player.facts !== undefined || fetch === undefined || serverUrl === undefined) return;
+    // A page that gives no way to ask shows its own facts alone (the live draft).
+    if (fetch === undefined || serverUrl === undefined) return;
     if (storage === undefined || token === undefined) return;
-    void loadPlayer({ fetch, serverUrl, storage, token, platform }, player.playerId).then((got) => {
+    const from = { fetch, serverUrl, storage, token, platform, chosen: place.chosen === true };
+    void loadPlayer(from, player.playerId).then((got) => {
       if (live) setLoaded(got);
     });
     return () => {

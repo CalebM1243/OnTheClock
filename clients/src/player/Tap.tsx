@@ -11,6 +11,8 @@ import { useCallback, useContext, useRef, useState } from "preact/hooks";
 import type { PicPlayer, PicSize } from "../ui/PlayerPic";
 import { Icon } from "../site/Icon";
 import { Pic } from "../ui/pics";
+import { loadRemembered } from "../dashboard/remembered";
+import { browserStore } from "../site/browser-store";
 import type { SheetProps } from "./PlayerSheet";
 import type { Standing } from "../board/standing";
 
@@ -209,12 +211,31 @@ function Failed(props: { readonly missing: Missing; readonly onClose: () => void
   );
 }
 
+type Where = Omit<SheetProps, "player" | "from" | "onClose" | "leaving" | "onLeft">;
+
+/** Where the view asks about him. A page with a league of its own says so (`storage` and
+ * the rest); any other gets the chosen league, or none. In a live draft (`place`) nothing is
+ * asked: the draft's own facts stay and the advice stays in view. */
+function askingFrom(own: Where): Where {
+  if (own.storage !== undefined || own.place !== undefined) return own;
+  const storage = browserStore();
+  return {
+    ...own,
+    storage,
+    fetch: (url, init) => fetch(url, init),
+    serverUrl: location.origin,
+    token: loadRemembered(storage).token,
+    chosen: true,
+  };
+}
+
 export function PlayerOpener(
   props: Omit<SheetProps, "player" | "from" | "onClose" | "leaving" | "onLeft"> & {
     readonly children: ComponentChildren;
   },
 ): JSX.Element {
-  const { children, ...place } = props;
+  const { children, ...own } = props;
+  const place = askingFrom(own);
   const [Sheet, setSheet] = useState<FunctionComponent<SheetProps> | null>(null);
   const [tapped, setTapped] = useState<{ player: TapPlayer; from: HTMLElement } | null>(null);
   const [missing, setMissing] = useState<Missing | null>(null);
