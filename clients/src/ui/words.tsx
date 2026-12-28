@@ -1,6 +1,6 @@
 /** Small words the panel, its team sheet and its side columns share (apart from `common.tsx`,
  * which every page of the site loads for the logo). */
-import { percent } from "../core/format";
+import { percent, shortName } from "../core/format";
 import type { LikelyView } from "../core/view";
 import { createContext, type JSX } from "preact";
 import { useContext } from "preact/hooks";
@@ -21,7 +21,18 @@ declare const __OTC_NO_PICTURES__: boolean | undefined;
 export const LikelyNameContext = createContext<((one: LikelyView) => JSX.Element) | null>(null);
 
 /** Who a team will likely take, the likeliest first. */
-export function LikelyChips({ likely }: { readonly likely: readonly LikelyView[] }) {
+function shown(one: LikelyView, short: boolean): string {
+  return short ? shortName(one.name, one.position) : one.name;
+}
+
+export function LikelyChips({
+  likely,
+  short = false,
+}: {
+  readonly likely: readonly LikelyView[];
+  /** "J. Gibbs" where room is tight. The pages that draw names their own way keep theirs. */
+  readonly short?: boolean;
+}) {
   const named = typeof __OTC_NO_PICTURES__ === "undefined" ? useContext(LikelyNameContext) : null;
   if (likely.length === 0) return null;
   return (
@@ -32,7 +43,7 @@ export function LikelyChips({ likely }: { readonly likely: readonly LikelyView[]
           key={one.playerId}
           title={[one.position, one.nflTeam].filter(Boolean).join(" · ")}
         >
-          {named === null ? one.name : named(one)} <b class="num">{percent(one.chance)}</b>
+          {named === null ? shown(one, short) : named(one)} <b class="num">{percent(one.chance)}</b>
         </span>
       ))}
     </div>

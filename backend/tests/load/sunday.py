@@ -784,7 +784,9 @@ async def run_sunday(args: Any) -> dict[str, Any]:
             server.stop(signal.SIGKILL)
             if args.server_log is not None:
                 shutil.copyfile(tmp / "server.log", args.server_log)
-            lines = [ln for ln in server.tail().splitlines() if " ERROR " in ln]
+            lines = [
+                ln for ln in server.tail().splitlines() if " ERROR " in ln or "nfl games:" in ln
+            ]
             if lines:
                 print("server errors (last):", *lines[-5:], sep="\n  ", file=sys.stderr)
         arrivals = sorted(t for times in push.arrivals.values() for t in times)

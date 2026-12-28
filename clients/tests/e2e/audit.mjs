@@ -257,7 +257,7 @@ export async function still(page) {
  * Scrolling brings it out, so they are put back in their place before axe looks. */
 export function unpin(page) {
     return page.addStyleTag({
-        content: ".otl-stick, .ot-bar, .otl-go { position: static !important; }",
+        content: ".otl-stick, .ot-bar, .otl-go, .cs-jump { position: static !important; }",
     });
 }
 

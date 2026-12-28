@@ -1,6 +1,7 @@
 """The last ESPN report card per person and league, kept in memory only (like
 :class:`ontheclock.waivers.espn_store.EspnWaiverStore`): a restart forgets it until the
-extension sends the league again. Only the graded card is kept, never the history."""
+extension sends the league again. The graded card is kept, and of the history only each
+week's rosters and points (the record of advised pickups reads them)."""
 
 from __future__ import annotations
 
@@ -12,6 +13,7 @@ from ontheclock.league_memory import LeagueMemory
 from ontheclock.rewind.espn import EspnDraft
 from ontheclock.transactions.activity import Activity
 from ontheclock.transactions.draft import DraftCard
+from ontheclock.transactions.grade import SeasonData
 from ontheclock.transactions.report import Card
 
 KEEP_SECONDS = 7 * 24 * 3600.0
@@ -35,6 +37,8 @@ class KeptCard:
     """The league's newest moves (:mod:`.activity`)."""
     picks: EspnDraft | None = None
     """The draft itself, for rewinding it (#2263)."""
+    season_data: SeasonData | None = None
+    """Each week's rosters and real points, for the record of advised pickups (#2511)."""
 
 
 class CardStore(LeagueMemory[KeptCard]):
@@ -54,6 +58,7 @@ class CardStore(LeagueMemory[KeptCard]):
         last_week: int = 0,
         activity: tuple[Activity, ...] = (),
         picks: EspnDraft | None = None,
+        season_data: SeasonData | None = None,
     ) -> None:
         self._keep(
             caller,
@@ -69,6 +74,7 @@ class CardStore(LeagueMemory[KeptCard]):
                 last_week,
                 activity,
                 picks,
+                season_data,
             ),
         )
 

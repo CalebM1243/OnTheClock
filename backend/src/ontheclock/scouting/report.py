@@ -23,7 +23,7 @@ the league's averages either. The in-draft habit lines of the panel
 from __future__ import annotations
 
 import json
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from functools import cache
@@ -35,6 +35,7 @@ from ontheclock.domain.models import DomainModel
 from ontheclock.prediction.corpus import CorpusDraft
 from ontheclock.prediction.dataset import AdpBook
 from ontheclock.prediction.live import LikelyPick, UpcomingPickOutlook
+from ontheclock.scouting.firsts import FirstPick, first_picks
 from ontheclock.scouting.measures import MEASURES, Measure
 from ontheclock.scouting.repeatability import passes
 from ontheclock.sessions.habits import ManagerDraft, counts, manager_drafts
@@ -80,6 +81,9 @@ class LeaguemateReport(DomainModel):
     no_pattern: tuple[str, ...] = ()
     """Measures not shown, because they don't repeat year to year."""
     early_picks: tuple[EarlyPick, ...] = ()
+    past_firsts: tuple[FirstPick, ...] = ()
+    """Whom they took first in each past season, newest first (never saved without
+    consent: see :mod:`ontheclock.scouting.store`)."""
 
 
 class UnusedDraft(DomainModel):
@@ -290,6 +294,7 @@ def build_report(
     drafts with managers under the same keys as ``Leaguemate.account``; ``excluded``
     are accounts that asked not to be profiled (never shown, never counted)."""
     past = _sides(drafts, book, excluded)
+    firsts = first_picks(drafts, excluded)
     teams = len(leaguemates)
     early_by = _early(early, teams) if teams else {}
     out = []
@@ -327,6 +332,7 @@ def build_report(
                 habits=tuple(habits),
                 no_pattern=tuple(hidden),
                 early_picks=tuple(early_by.get(mate.manager_id, ())),
+                past_firsts=firsts.get(mate.account or "", ()),
             )
         )
     out.sort(key=lambda m: (m.team_slot is None, m.team_slot or 0, m.team_name))
@@ -344,6 +350,31 @@ def build_report(
         unused=_unused(drafts),
         method=METHOD,
     )
+
+
+def with_early(
+    report: ScoutingReport,
+    seats: Mapping[str, int] | None,
+    early: Sequence[UpcomingPickOutlook],
+    rounds: int,
+) -> ScoutingReport:
+    """``report`` with the coming draft's predicted picks. ``seats``: each team's first-round
+    spot (``None``: the order isn't set, and ``early`` is round 1 by pick, for no team)."""
+    if seats is None:
+        open_picks = tuple(EarlyPick(pick_no=p.pick_no, round=1, likely=p.likely) for p in early)
+        return report.model_copy(update={"open_picks": open_picks, "early_rounds": rounds})
+    by_team = _early(early, report.teams)
+    mates = [
+        mate.model_copy(
+            update={
+                "team_slot": seats.get(mate.manager_id),
+                "early_picks": tuple(by_team.get(mate.manager_id, ())),
+            }
+        )
+        for mate in report.leaguemates
+    ]
+    mates.sort(key=lambda m: (m.team_slot is None, m.team_slot or 0, m.team_name))
+    return report.model_copy(update={"leaguemates": tuple(mates), "early_rounds": rounds})
 
 
 METHOD = (
