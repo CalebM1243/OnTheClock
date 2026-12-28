@@ -15,6 +15,8 @@ const PAGES = checkedPages("phone");
 const TABS = ["This week", "Lineup", "Waivers", "Trades", "More"];
 const MORE = [
     "NFL games",
+    "Waiver results",
+    "How teams were built",
     "What defenses give up",
     "Who is hurt",
     "Standings",
@@ -25,6 +27,8 @@ const MORE = [
     "League rules",
     "Rivalries",
     "League history",
+    "Record book",
+    "Awards",
     "Trades and pickups",
     "What if",
     "Lineup regret",
@@ -44,6 +48,10 @@ const ANSWERS = {
     "/weeks-ahead": made.weeksAhead,
     "/rivalries": made.rivalries,
     "/history": made.history,
+    "/records": made.records,
+    "/claims": made.claimsNight,
+    "/built": made.built,
+    "/awards": made.awardShelves,
     "/rules": made.leagueRules,
     "/playoff-odds": made.playoffOdds,
     "/trade-league": made.tradeLeague,

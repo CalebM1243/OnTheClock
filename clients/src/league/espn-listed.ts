@@ -53,10 +53,22 @@ function loadPracticeList(
   return read;
 }
 
+/** What a practice copy says of the draft. */
+function draftOf(
+  one: Record<string, unknown>,
+): Pick<ListedEspnLeague, "draftAt" | "draftSlot" | "draftType"> {
+  const { draftDate, draftSlot, draftType } = one;
+  return {
+    draftAt: typeof draftDate === "number" ? draftDate : null,
+    ...(typeof draftSlot === "number" || draftSlot === null ? { draftSlot } : {}),
+    ...(typeof draftType === "string" ? { draftType } : {}),
+  };
+}
+
 /** A practice copy of a league that has not drafted, as a row of the League page's list. */
 function comingLeague(value: unknown, now: number): ListedEspnLeague | null {
   const one = (value ?? {}) as Record<string, unknown>;
-  const { leagueId, name, season, teams, draftDate, readAgeSeconds } = one;
+  const { leagueId, name, season, teams, readAgeSeconds } = one;
   if (typeof leagueId !== "string" || !/^\d{1,12}$/.test(leagueId)) return null;
   if (one.drafted !== false || typeof season !== "number") return null;
   const said = typeof name === "string" ? name.trim() : "";
@@ -68,7 +80,7 @@ function comingLeague(value: unknown, now: number): ListedEspnLeague | null {
     readAt: new Date(now - age * 1000).toISOString(),
     teams: typeof teams === "number" ? teams : null,
     drafted: false,
-    draftAt: typeof draftDate === "number" ? draftDate : null,
+    ...draftOf(one),
     seasonOver: false,
     guillotine: false,
     leagueKind: null,
@@ -78,15 +90,11 @@ function comingLeague(value: unknown, now: number): ListedEspnLeague | null {
 }
 
 /** What the practice list says of each league's draft, by league id. */
-function draftsIn(practice: unknown): ReadonlyMap<string, { season: number; at: number | null }> {
-  const drafts = new Map<string, { season: number; at: number | null }>();
+function draftsIn(practice: unknown): ReadonlyMap<string, Record<string, unknown>> {
+  const drafts = new Map<string, Record<string, unknown>>();
   for (const value of Array.isArray(practice) ? practice : []) {
-    const { leagueId, season, draftDate } = (value ?? {}) as Record<string, unknown>;
-    if (typeof leagueId !== "string") continue;
-    drafts.set(leagueId, {
-      season: typeof season === "number" ? season : 0,
-      at: typeof draftDate === "number" ? draftDate : null,
-    });
+    const one = (value ?? {}) as Record<string, unknown>;
+    if (typeof one.leagueId === "string") drafts.set(one.leagueId, one);
   }
   return drafts;
 }
@@ -114,7 +122,7 @@ export function joinEspnLists(
     const league = name === undefined || name === row.name ? row : { ...row, name };
     const draft = drafts.get(row.leagueId);
     const ahead = league.drafted === false && draft !== undefined;
-    return ahead ? { ...league, draftAt: draft.at } : league;
+    return ahead ? { ...league, ...draftOf(draft) } : league;
   });
   return [...listed, ...coming.values()];
 }

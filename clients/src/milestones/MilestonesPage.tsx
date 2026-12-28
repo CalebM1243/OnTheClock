@@ -6,10 +6,10 @@ import type { ComponentChildren, JSX } from "preact";
 import { useState } from "preact/hooks";
 
 import type { MilestoneMark, MilestonePlayer, Milestones } from "../core/api.gen";
-import { injuryView } from "../core/injury";
 import { PageHeader } from "../site/PageHeader";
 import { Skeleton } from "../site/Skeleton";
 import { PlayerOpener, TapName } from "../player/Tap";
+import { PlayerMeta } from "../ui/PlayerMeta";
 import { PlayerPic } from "../ui/PlayerPic";
 import { SiteFooter } from "../ui/SiteNav";
 import { reached, sentence, share } from "./words";
@@ -29,7 +29,6 @@ function Who(props: {
   readonly children: ComponentChildren;
 }): JSX.Element {
   const { player } = props;
-  const injury = injuryView(player.injury);
   return (
     <li class="oms-row">
       <PlayerPic player={player} source="sleeper" size="s" />
@@ -38,10 +37,7 @@ function Who(props: {
           <b>
             <TapName player={player} />
           </b>{" "}
-          <span class="oms-team">
-            {player.position} · {player.team}
-          </span>
-          {injury && <span class="oms-team">{` · ${injury.words}`}</span>}
+          <PlayerMeta player={{ ...player, injury: player.injury }} />
         </span>
         {props.children}
       </span>

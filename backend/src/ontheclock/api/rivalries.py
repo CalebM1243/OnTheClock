@@ -32,11 +32,14 @@ from ontheclock.api.espn import _body, _parse
 from ontheclock.api.league_names import team_names_of_league
 from ontheclock.api.look_back import ANY_SEASON, history_is_current
 from ontheclock.api.my_team import MyUser, sleeper_my_team
+from ontheclock.api.playoff_odds import get_champion_store_of
 from ontheclock.api.security import limit_client, require_token
+from ontheclock.api.transactions import OMITTED_WHEN_OFF
 from ontheclock.api.waivers import _caller_account, _caller_key, league_place
 from ontheclock.domain.models import DomainModel
 from ontheclock.keep_seconds import SEASON_OVER_SECONDS
 from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restored
+from ontheclock.playoffodds.champions import Titled
 from ontheclock.rivalry.compute import Game, Pair
 from ontheclock.rivalry.espn import EspnRivalrySnapshot, espn_rivalries
 from ontheclock.rivalry.history import Champion, History, Record, Run, history
@@ -158,15 +161,24 @@ class ChampionOut(DomainModel):
     """This season's number of the winner; ``None``: not known, or ``former``."""
     former: bool = False
     """A manager who has left the league (never named)."""
+    name: str | None = Field(
+        default=None, exclude_if=lambda v: not v, json_schema_extra=OMITTED_WHEN_OFF
+    )
+    """ESPN only: the team's name that season."""
 
     @classmethod
     def of(cls, champion: Champion) -> ChampionOut:
         return cls(season=champion.season, team=champion.team, former=champion.former)
 
+    @classmethod
+    def named(cls, champion: Titled) -> ChampionOut:
+        """An ESPN champion, with the name the team had that season."""
+        return cls(season=champion.season, team=champion.team, name=champion.name or None)
+
 
 class HistoryOut(DomainModel):
     champions: list[ChampionOut]
-    """Finished seasons, newest first. Always empty for ESPN, which doesn't say."""
+    """Finished seasons, newest first. For ESPN, only the seasons written down here."""
     records: list[RecordOut]
     best: RecordOut | None = None
     worst: RecordOut | None = None
@@ -213,9 +225,9 @@ async def sleeper_rivalries(
     request: Request,
     user: MyUser = None,
 ) -> RivalriesOut:
-    value = await _sleeper_read(service, league_id)
+    value = await sleeper_read(service, league_id)
     out = RivalriesOut.of(value)
-    mine = await _sleeper_mine(request, league_id, user)
+    mine = await sleeper_mine(request, league_id, user)
     return out.model_copy(update={"my_team": mine if mine in out.teams else None})
 
 
@@ -230,8 +242,8 @@ async def sleeper_history(
     request: Request,
     user: MyUser = None,
 ) -> HistoryOut:
-    value = await _sleeper_read(service, league_id)
-    return HistoryOut.of(value, await _sleeper_mine(request, league_id, user))
+    value = await sleeper_read(service, league_id)
+    return HistoryOut.of(value, await sleeper_mine(request, league_id, user))
 
 
 @contextmanager
@@ -248,12 +260,12 @@ def _sleeper_errors() -> Iterator[None]:
         raise HTTPException(status_code=503, detail="Sleeper is unavailable") from exc
 
 
-async def _sleeper_read(service: RivalryService, league_id: str) -> LeagueRivalries:
+async def sleeper_read(service: RivalryService, league_id: str) -> LeagueRivalries:
     with _sleeper_errors():
         return await service.report(league_id)
 
 
-async def _sleeper_mine(request: Request, league_id: str, user: str | None) -> int | None:
+async def sleeper_mine(request: Request, league_id: str, user: str | None) -> int | None:
     with _sleeper_errors():
         return await sleeper_my_team(request.app.state.sleeper_client, league_id, user)
 
@@ -274,7 +286,7 @@ def get_rivalry_store(request: Request) -> RivalryStore:
     return get_rivalry_store_of(request.app)
 
 
-def _named(request: Request, league_id: str, value: LeagueRivalries) -> LeagueRivalries:
+def named(request: Request, league_id: str, value: LeagueRivalries) -> LeagueRivalries:
     """The rivalries with ESPN's team names from the person's other reads of this league
     (issue #812); as they were when there are none."""
     if value.team_names:
@@ -313,7 +325,7 @@ async def espn_rivalries_from_games(
     newer = store.get(_caller_key(request), league_id)
     if newer is not None and newer.value.latest_season > value.latest_season:
         # Last season's page changes nothing (#1267).
-        return RivalriesOut.of(_named(request, league_id, newer.value), newer.read_at)
+        return RivalriesOut.of(named(request, league_id, newer.value), newer.read_at)
     read_at = datetime.now(UTC)
     long = _history_kept_for_months(request, league_id, max(s.season for s in snapshot.seasons))
     store.put(
@@ -326,7 +338,7 @@ async def espn_rivalries_from_games(
     kind = Kind.RIVALRIES_OVER if long else Kind.RIVALRIES
     await keep_copy(request, league_id, kind, raw, read_at)
     await forget_if_deleted(request.app, _caller_account(request))
-    return RivalriesOut.of(_named(request, league_id, value), read_at)
+    return RivalriesOut.of(named(request, league_id, value), read_at)
 
 
 @router.get(
@@ -339,8 +351,8 @@ def espn_rivalries_kept(
     league_id: EspnLeagueId,
     store: Annotated[RivalryStore, Depends(get_rivalry_store)],
 ) -> RivalriesOut:
-    kept = _espn_kept(request, league_id, store)
-    return RivalriesOut.of(_named(request, league_id, kept.value), kept.read_at)
+    kept = espn_kept(request, league_id, store)
+    return RivalriesOut.of(named(request, league_id, kept.value), kept.read_at)
 
 
 @router.get(
@@ -353,11 +365,13 @@ def espn_history_kept(
     league_id: EspnLeagueId,
     store: Annotated[RivalryStore, Depends(get_rivalry_store)],
 ) -> HistoryOut:
-    value = _named(request, league_id, _espn_kept(request, league_id, store).value)
-    return HistoryOut.of(value, value.my_team)
+    value = named(request, league_id, espn_kept(request, league_id, store).value)
+    out = HistoryOut.of(value, value.my_team)
+    kept = get_champion_store_of(request.app).of_league(_caller_key(request), league_id)
+    return out.model_copy(update={"champions": [ChampionOut.named(one) for one in kept]})
 
 
-def _espn_kept(request: Request, league_id: str, store: RivalryStore) -> KeptRivalries:
+def espn_kept(request: Request, league_id: str, store: RivalryStore) -> KeptRivalries:
     kept = store.get(_caller_key(request), league_id)
     # A value that doesn't say its season (0) is as kept before.
     season = None if kept is None else kept.value.latest_season or ANY_SEASON
