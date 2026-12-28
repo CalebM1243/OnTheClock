@@ -1,25 +1,3 @@
 {
-  "board": 30,
-  "cheatsheet": 50,
-  "dynasty+later": 2530,
-  "extension+later": 70,
-  "grade": 30,
-  "guide+later": 30,
-  "handcuffs+later": 1750,
-  "how-long-out+later": 100,
-  "keepers+later": 890,
-  "keepers": 10,
-  "leaders+later": 2540,
-  "new+later": 70,
-  "new": 290,
-  "outlook+later": 4370,
-  "privacy+later": 30,
-  "problem+later": 70,
-  "rewind+later": 720,
-  "roles+later": 2490,
-  "scoring+later": 2490,
-  "scouting+later": 2490,
-  "scouting": 60,
-  "streamers+later": 80,
-  "terms+later": 30
+  "account+later": 50
 }
