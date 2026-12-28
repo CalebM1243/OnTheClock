@@ -294,6 +294,9 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "GET /nfl/games",
         "GET /nfl/roles",
         "GET /nfl/byes",
+        "the NFL's own scores and box scores: no feature bit of their own",
+        "GET /nfl/games",
+        "GET /nfl/games/{week}/{home}",
     ),
 }
 
