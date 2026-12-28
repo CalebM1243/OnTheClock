@@ -256,11 +256,36 @@ export const noPictures = (page) =>
     page.route(/^https:\/\/(sleepercdn\.com|a\.espncdn\.com)\//, (route) => route.abort());
 
 /** The pages' own server calls, answered: the League pages' answers, and these on top. */
+/** A made-up season's steals, busts and undrafted players. */
+export const SEASON_VALUES = {
+    season: "2026",
+    weeks: 17,
+    teams: 12,
+    readOn: "2027-01-05",
+    players: ["Amari Stonebridge", "Devin Okonkwo-Baptiste", "Bo Kettering", "Cal Marsh"].map(
+        (name, i) => ({
+            playerId: `sleeper:${i + 1}`,
+            name,
+            position: ["RB", "WR", "QB", "DEF"][i],
+            team: "KC",
+            pick: i === 3 ? null : 12 * i + 2,
+            round: i === 3 ? null : i + 1,
+            pickedRank: i === 3 ? null : i + 1,
+            finishedRank: i + 1,
+            points: 250 - 30 * i,
+            gave: 140 - 20 * i,
+            over: [118, -64, 41, 27][i],
+            missed: i === 1 ? 9 : 0,
+        }),
+    ),
+};
+
 export async function answers(page) {
     await answerAll(page, false);
     await noPictures(page);
     await page.route("**/api/v1/recaps/demo", (route) => json(route, SHARED));
     await page.route("**/api/v1/board?**", (route) => json(route, BOARD));
+    await page.route("**/api/v1/season-values?**", (route) => json(route, SEASON_VALUES));
     await page.route("**/api/v1/board/notes", (route) => json(route, []));
     await page.route("**/api/v1/win-chances", (route) => json(route, CHANCES));
     await page.route("**/api/v1/week-leaders?**", (route) => json(route, LEADERS));
@@ -401,6 +426,7 @@ export const SCREENS = [
         "touchdowns",
         "moves",
         "cheatsheet",
+        "season-values",
         "scouting",
         "survivor",
         "leaders",

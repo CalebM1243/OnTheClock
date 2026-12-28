@@ -1,0 +1,16 @@
+{
+  "id": "season-values",
+  "label": "Steals and busts",
+  "report": "Steals and busts",
+  "menu": {
+    "section": null,
+    "order": 134
+  },
+  "footer": null,
+  "search": {
+    "order": 75,
+    "icon": "trending-up",
+    "words": "steals busts best worst picks season"
+  },
+  "description": "Fantasy football steals and busts: who gave more or less than his usual pick this season."
+}

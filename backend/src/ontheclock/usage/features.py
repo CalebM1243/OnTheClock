@@ -373,6 +373,10 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "PUT /picks/{season}/{week}",
     ),
     **_not("the NFL's own standings: no league in it", "GET /nfl/standings"),
+    **_not(
+        "public player numbers of a season: no league in it, and no feature bit of its own",
+        "GET /season-values",
+    ),
 }
 
 NOT_COUNTED_UNDER: Mapping[str, str] = {f"{_API}/admin/": "the operator's tools"}

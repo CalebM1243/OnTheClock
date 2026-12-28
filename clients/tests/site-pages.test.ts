@@ -77,6 +77,7 @@ describe("the site's addresses", () => {
         "milestones",
         // The survivor pool (#2238): the guide and search.
         "survivor",
+        "season-values",
       ].includes(p.page ?? "");
       const placed = sectionOf(p.page) !== null || inFooter || p === SITE_ACCOUNT || linked;
       expect(placed, p.href).toBe(true);

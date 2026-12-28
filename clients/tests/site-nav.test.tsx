@@ -61,6 +61,7 @@ describe("SiteNav", () => {
           "nfl-playoffs",
           "standings",
           "survivor",
+          "season-values",
         ].includes(p.page),
     ).map((p) => p.page),
   )("from %s marks its own section", (current) => {

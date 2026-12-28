@@ -288,6 +288,12 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     shape: "rows",
   }),
   "/cheatsheet/index.html": titled("cheatsheet", "Cheat sheet", undefined),
+  "/season-values/index.html": titled(
+    "season-values",
+    "Steals and busts",
+    "Who gave more or less than his usual pick.",
+    { shape: "rows" },
+  ),
   "/season/index.html": titled(null, "Your season", undefined, { shape: "card" }),
   "/milestones/index.html": titled(
     null,

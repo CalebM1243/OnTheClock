@@ -10,6 +10,7 @@
  * `pyftsubset barlow-condensed-700-v1.woff2 --text=<letters> --flavor=woff2
  * --layout-features=kern --no-hinting`. tests/fonts.test.ts says when a title needs a new cut. */
 export const TITLE_LETTERS = " '.ABCDEGHKLMPRSTWYacdefghiklmnoprstuvwy";
+export const TITLE_LETTERS = " '.ABCDGHKLMPRSTWYabcdefghiklmnoprstuvwy";
 const TITLE_FILE = "barlow-condensed-title-v4.woff2";
 const FILES = { 600: "barlow-condensed-600-v1.woff2", 700: "barlow-condensed-700-v1.woff2" };
 
