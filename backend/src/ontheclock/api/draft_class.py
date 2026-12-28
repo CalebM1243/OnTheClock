@@ -17,7 +17,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 
 from ontheclock import nfl_team
 from ontheclock.api.listed import listed_players
-from ontheclock.api.security import limit_client, require_token
+from ontheclock.api.security import bearer, cookie_session, limit_client, require_token
 from ontheclock.domain.models import DomainModel
 from ontheclock.domain.nfl import Match, listed_match, name_key
 from ontheclock.draft_class import FIRST_YEAR, TESTS, DraftClasses, Prospect
@@ -162,6 +162,9 @@ def _charts(request: Request) -> Charts | None:
 
 
 def _signed_in(request: Request) -> bool:
+    # The gate counts a missing key as a wrong one: a visitor with none isn't asked for it.
+    if not bearer(request) and not cookie_session(request):
+        return False
     try:
         require_token(request)
     except HTTPException:

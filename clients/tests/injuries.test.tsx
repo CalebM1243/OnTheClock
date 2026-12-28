@@ -30,6 +30,7 @@ const man = (name: string, more: Partial<InjuredPlayer> = {}): InjuredPlayer => 
   status: "",
   tag: null,
   tagAt: null,
+  sleeperId: null,
   ...more,
 });
 
