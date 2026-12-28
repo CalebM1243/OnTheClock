@@ -7,6 +7,7 @@ import { BRACKET_CSS } from "./bracket.styles";
 import { SCRUB_CSS } from "./chart-scrub.styles";
 import { DRAFT_CSS } from "./draft-styles";
 import { HISTORY_CSS } from "./history.styles";
+import { INJURY_CSS } from "./injury.styles";
 import { HURT_CSS } from "./hurt.styles";
 import { LUCK_CSS } from "./luck.styles";
 import { NFL_GAME_CSS } from "./nfl-game.styles";
@@ -27,6 +28,10 @@ import { TWO_TEAMS_CSS } from "./two-teams.styles";
 import { WEEKS_AHEAD_CSS } from "./weeks-ahead.styles";
 import { WHATIF_CSS } from "./whatif.styles";
 import { WHO_CSS } from "./who.styles";
+import { AWARDS_CSS } from "./awards.styles";
+import { BUILT_CSS } from "./built.styles";
+import { CLAIMS_CSS } from "./claims.styles";
+import { RECORDS_CSS } from "./records.styles";
 import type { MoreId } from "./more-meta";
 
 /** Each page's own, by the page (more-meta.ts), in the order they are joined. */
@@ -42,8 +47,13 @@ export const MORE_STYLES = {
   odds: `${ODDS_CSS}${SCRUB_CSS}${BRACKET_CSS}`,
   power: POWER_CSS,
   luck: LUCK_CSS,
+  injuries: INJURY_CSS,
   rivalries: RIVALRIES_CSS,
   history: HISTORY_CSS,
+  records: RECORDS_CSS,
+  claims: CLAIMS_CSS,
+  built: BUILT_CSS,
+  awards: AWARDS_CSS,
   story: STORY_CSS,
   moves: TRADES_CSS,
   whatif: WHATIF_CSS,

@@ -29,6 +29,8 @@ from pydantic import SecretStr
 
 from ontheclock.adapters.espn.players import SleeperIndex
 from ontheclock.config import Settings
+from ontheclock.luck.health import Files, HealthStore
+from ontheclock.luck.injuries import Health
 from ontheclock.main import create_app
 from ontheclock.trades import lineup
 from ontheclock.trades.analysis import analyze_trade
@@ -337,6 +339,10 @@ def test_every_espn_league_page_route_works_on_the_real_league(api: TestClient) 
     }
     assert LEAGUE_ROUTES + "swap" in routes
     assert LEAGUE_ROUTES + "drops" in routes
+    # Injury luck reads nflverse's files: a season with nobody hurt stands in for them.
+    healthy = Health({}, frozenset(), frozenset(range(1, 19)))
+    app: Any = api.app
+    app.state.injury_health = HealthStore(lambda _season: Files(healthy, healthy))
     broken = {}
     for route in routes:
         params = re.findall(r"{(\w+)(?::[^}]*)?}", route)

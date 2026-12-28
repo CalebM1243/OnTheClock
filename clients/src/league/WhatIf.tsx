@@ -8,23 +8,15 @@ import type { JSX } from "preact";
 import { Fragment } from "preact";
 import { useMemo, useState } from "preact/hooks";
 
-import type { WhatIfOut } from "../core/api.gen";
+import type { CardMoveOut, WhatIfOut } from "../core/api.gen";
 import { TeamDisc } from "../site/TeamDisc";
 import { teamLabel, type TeamNames } from "./names";
 import { More } from "./More";
-import { nothingBut } from "./insights";
 import { plural } from "./plural";
 import { toneOf } from "./TeamRow";
 import { finding, isOver, winsApart } from "./whatif-words";
-import {
-  hasApproximate,
-  MEDIAN_NOTE,
-  record,
-  standings,
-  tradeImpact,
-  type Standing,
-  type TradeImpact,
-} from "./whatif-standings";
+import { TradeList } from "./WhatIfTrades";
+import { hasApproximate, MEDIAN_NOTE, record, standings, type Standing } from "./whatif-standings";
 
 type Names = TeamNames;
 
@@ -40,6 +32,8 @@ export function WhatIf(props: {
   readonly names?: Names;
   /** The person's own team, where the league says which it is. */
   readonly mine?: number | null | undefined;
+  /** The graded moves, for the pictures of the players traded. */
+  readonly moves?: readonly CardMoveOut[];
 }): JSX.Element {
   const { whatif, names } = props;
   const all = useMemo(() => new Set(whatif.trades.map((_, i) => i)), [whatif]);
@@ -81,7 +75,14 @@ export function WhatIf(props: {
             </button>
           )}
         </div>
-        <TradeList whatif={whatif} names={names} undone={undone} onToggle={toggle} />
+        <TradeList
+          whatif={whatif}
+          names={names}
+          moves={props.moves ?? []}
+          mine={props.mine}
+          undone={undone}
+          onToggle={toggle}
+        />
       </section>
     </div>
   );
@@ -111,70 +112,14 @@ function HowItWorks(props: { readonly whatif: WhatIfOut }): JSX.Element {
   );
 }
 
-function impactText(names: Names, impact: TradeImpact | undefined): string {
-  if (impact === undefined || (impact.changed.length === 0 && impact.playoffs.length === 0)) {
-    return "Changed no results.";
-  }
-  const parts = impact.playoffs.map(
-    (p) => `${label(names, p.team)} ${p.madeIt ? "makes" : "misses"} the playoffs because of it.`,
-  );
-  if (impact.changed.length > 0) {
-    const who = impact.changed.map((c) => `${label(names, c.team)} (${swing(c.wins)})`);
-    parts.unshift(`Changed wins for ${who.join(", ")}.`);
-  }
-  return parts.join(" ");
-}
-
-function TradeList(props: {
-  readonly whatif: WhatIfOut;
-  readonly names: Names;
-  readonly undone: ReadonlySet<number>;
-  readonly onToggle: (index: number) => void;
-}): JSX.Element {
-  const { whatif, names, undone } = props;
-  const impacts = useMemo(
-    () => whatif.trades.map((_, index) => tradeImpact(whatif, index)),
-    [whatif],
-  );
-  return (
-    <ul class="otl-teams otl-whatif-trades">
-      {whatif.trades.map((trade, index) => {
-        const [a, b] = trade.sides as [
-          WhatIfOut["trades"][number]["sides"][number],
-          (typeof trade.sides)[number],
-        ];
-        const got = (side: typeof a): string => side.gets.join(", ") || nothingBut(trade);
-        return (
-          <li key={index}>
-            <label class="otw-trade">
-              <input
-                type="checkbox"
-                checked={!undone.has(index)}
-                onChange={() => props.onToggle(index)}
-              />
-              <span class="otl-team-words">
-                <strong class="otl-team-name">
-                  Week {trade.week}: {label(names, a.team)} and {label(names, b.team)}
-                </strong>
-                <span class="otw-got">
-                  {label(names, a.team)} got {got(a)}; {label(names, b.team)} got {got(b)}
-                </span>
-                <span class="otl-team-sub">{impactText(names, impacts[index])}</span>
-              </span>
-            </label>
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
 /** The table as it would stand, each team's real record beside it. */
-function Standings(props: {
+export function Standings(props: {
   readonly whatif: WhatIfOut;
   readonly names: Names;
   readonly now: readonly Standing[];
   readonly real: readonly Standing[];
+  /** The second column's heading. */
+  readonly other?: string;
 }): JSX.Element {
   const { whatif, names, now, real } = props;
   const byTeam = new Map<number, Standing>(real.map((s) => [s.team, s]));
@@ -186,7 +131,7 @@ function Standings(props: {
             Team
           </th>
           <th scope="col">As it was</th>
-          <th scope="col">Without</th>
+          <th scope="col">{props.other ?? "Without"}</th>
         </tr>
       </thead>
       <tbody>

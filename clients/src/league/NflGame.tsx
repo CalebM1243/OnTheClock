@@ -8,6 +8,7 @@ import { useState } from "preact/hooks";
 
 import type { BoxClubOut, BoxPlayerOut, NflBoxOut } from "../core/api.gen";
 import { TapName } from "../player/Tap";
+import { ClubLink } from "../site/ClubLink";
 import { Icon } from "../site/Icon";
 import { showDialog, useOverPage } from "../site/over-page";
 import { ProblemRow } from "../site/Problem";
@@ -121,7 +122,8 @@ function Score(props: { readonly box: NflBoxOut }): JSX.Element {
   return (
     <p class="otl-box-score">
       <strong>
-        {game.away} {game.awayScore ?? ""} at {game.home} {game.homeScore ?? ""}
+        <ClubLink code={game.away}>{game.away}</ClubLink> {game.awayScore ?? ""} at{" "}
+        <ClubLink code={game.home}>{game.home}</ClubLink> {game.homeScore ?? ""}
       </strong>
       <span>{before ? kickoffHeading(game.kickoff) : stateWords(game, true)}</span>
     </p>
