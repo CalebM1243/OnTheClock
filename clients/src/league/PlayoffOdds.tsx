@@ -5,6 +5,7 @@
  * team is labelled at the end of its line, and a table gives the same numbers.
  */
 import { Problem } from "../site/Problem";
+import { TeamTap } from "./TeamTap";
 import { BeforeWeekOne } from "./BeforeWeekOne";
 import { Bracket } from "./Bracket";
 import { GamesLeft } from "./GamesLeft";
@@ -310,10 +311,13 @@ function BracketList(props: {
             <li
               key={t.team}
               class={
-                t.team === odds.mine || t.team === picked ? "otl-bk-row otl-bk-mine" : "otl-bk-row"
+                t.team === odds.mine || t.team === picked
+                  ? "otl-bk-row otl-bk-mine ot-taps"
+                  : "otl-bk-row ot-taps"
               }
             >
               <TeamRow
+                opens
                 team={t.team}
                 name={name(t.team)}
                 mine={t.team === odds.mine}
@@ -601,7 +605,8 @@ function Swings(props: { readonly odds: Odds }): JSX.Element | null {
       <ul class="otl-swings">
         {odds.swings.map((swing: OddsSwingOut) => (
           <li key={`${swing.team}-${swing.week}`}>
-            <TeamDisc
+            <TeamTap
+              alone
               team={swing.team}
               name={teamLabel(odds.teamNames, swing.team)}
               mine={swing.team === odds.mine}
@@ -638,7 +643,16 @@ function OddsTable(props: { readonly odds: Odds; readonly metric: Metric }): JSX
           <tbody>
             {odds.teams.map((team) => (
               <tr key={team.team}>
-                <th scope="row">{teamLabelFor(odds.teamNames, team.team, odds.mine)}</th>
+                <th scope="row">
+                  <TeamTap
+                    team={team.team}
+                    name={teamLabel(odds.teamNames, team.team)}
+                    mine={team.team === odds.mine}
+                    size="s"
+                    alone
+                  />{" "}
+                  {teamLabelFor(odds.teamNames, team.team, odds.mine)}
+                </th>
                 {curveOf(team, metric).map((v, i, all) => (
                   <td key={i} class="num">
                     {percent(v, !odds.inSeason && metric === "playoffs" && i === all.length - 1)}

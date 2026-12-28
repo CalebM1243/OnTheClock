@@ -33,6 +33,7 @@ const pick = (pickNo: number, name = `P${pickNo}`) => ({
   round: Math.ceil(pickNo / 12),
   team: "You",
   isYou: true,
+  kept: false,
   name,
   position: "RB",
   price: null,

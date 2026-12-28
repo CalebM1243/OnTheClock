@@ -561,6 +561,15 @@ export class Sleeper {
       return match[1] === String(SEASON) && week >= 1 && week <= WEEKS ? this.scores(week, at) : [];
     }
     if (path.startsWith("/lines")) return [];
+    // Owned and started percent: the better drafted he is, the more leagues have him.
+    if (/^\/players\/nfl\/research\/regular\/\d+\/\d+$/.test(path)) {
+      return Object.fromEntries(
+        [...this.nfl.players.values()].map((p) => {
+          const owned = Math.max(0.2, 99 - (this.ranks.get(p.id) ?? 999) / 3);
+          return [p.id, { owned, started: owned / 2 }];
+        }),
+      );
+    }
     if ((match = path.match(/^\/(projections|stats)\/nfl\/(\d{4})(?:\/(\d+))?$/))) {
       const kind = match[1] as "projections" | "stats";
       const year = Number(match[2]);

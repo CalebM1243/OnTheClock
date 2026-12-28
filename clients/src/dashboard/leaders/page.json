@@ -1,0 +1,13 @@
+{
+  "label": "Best of the week",
+  "report": "Best of the week",
+  "menu": { "section": null, "order": 128 },
+  "footer": null,
+  "search": {
+    "order": 128,
+    "icon": "trending-up",
+    "words": "best team of the week top scorers leaders points"
+  },
+  "checks": { "phone": false, "a11y": false },
+  "description": "The best fantasy football team of the week, and the top scorers at each position."
+}

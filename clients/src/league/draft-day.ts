@@ -21,6 +21,7 @@ import {
 } from "../site/league-setup";
 import { rememberFacts, type Facts } from "../site/ready";
 import type { TextStore } from "../dashboard/remembered";
+import { pickNumber } from "../site/pick-number";
 import { loadYahooSetup, MAX_LEAGUE_NAME, type LeagueFetch } from "./load";
 
 export interface DraftDay {
@@ -28,6 +29,9 @@ export interface DraftDay {
   readonly facts: Facts;
   /** The person's ESPN team, named as the Practice page names it. Not kept. */
   readonly team?: string;
+  /** The overall numbers of the person's picks in the draft ahead, as Sleeper has them
+   * (traded ones counted). Absent: not known. Not kept. */
+  readonly myPicks?: readonly number[];
 }
 
 export interface DraftDayAsk {
@@ -89,11 +93,13 @@ export async function loadDraftDay(ask: DraftDayAsk): Promise<DraftDay | null> {
     } catch {
       // The username is only a convenience for the prep pages.
     }
-    return keep(ask, asked, setupFromSleeper(answer.value.league, league.id), {
+    const day = keep(ask, asked, setupFromSleeper(answer.value.league, league.id), {
       dateMs: draftDate ?? null, // an answer without one never breaks the page
       readAt: ask.now(),
       drafted,
     });
+    const { myPicks } = answer.value.league;
+    return myPicks === undefined ? day : { ...day, myPicks };
   }
   if (league.kind === "yahoo") {
     const answer = await loadYahooSetup(fetch, serverUrl, token, league.id);
@@ -129,6 +135,39 @@ export function aroundPick(board: BoardOut, slot: number | null): readonly Board
     .slice(0, SHOWN);
 }
 
+/** The last `BEFORE` players whose usual pick is well before `pick`, earliest first. */
+export const BEFORE = 3;
+export function justBefore(board: BoardOut, pick: number): readonly BoardPlayer[] {
+  return board.players
+    .filter((p) => p.adp !== null && p.adp < pick - 1)
+    .sort((a, b) => (a.adp ?? 0) - (b.adp ?? 0))
+    .slice(-BEFORE);
+}
+
+/** The most rounds the card shows. */
+export const MOST_ROUNDS = 8;
+
+export interface MyPick {
+  readonly round: number;
+  readonly pick: number;
+}
+
+/** The person's picks in the first rounds: Sleeper's own numbers where it gave them, else
+ * worked out from their spot. None without a spot, in an auction or a rookie draft. */
+export function myPicks(day: DraftDay): readonly MyPick[] {
+  const { setup } = day;
+  if (setup.auction || setup.slot === 0 || setup.rookie !== undefined) return [];
+  const teams = setup.leagueTeams ?? setup.teams;
+  const picks =
+    day.myPicks ??
+    Array.from({ length: MOST_ROUNDS }, (_, i) =>
+      pickNumber(teams, setup.linear === true, i + 1, setup.slot),
+    );
+  return picks
+    .map((pick) => ({ pick, round: Math.ceil(pick / teams) }))
+    .filter((one) => one.round <= MOST_ROUNDS);
+}
+
 /** Which season the list's numbers are from, when another one's stand in; else `null`. */
 export function standInWords(board: BoardOut): string | null {
   if (!board.standsInFor) return null;
@@ -138,6 +177,7 @@ export function standInWords(board: BoardOut): string | null {
 }
 
 export interface AroundList {
+  readonly board: BoardOut | null;
   readonly players: readonly BoardPlayer[];
   readonly standIn: string | null;
 }
@@ -147,7 +187,7 @@ export async function loadAroundPick(
   setup: LeagueSetup,
 ): Promise<AroundList> {
   const board = await loadBoard(ask.fetch, ask.serverUrl, ask.token, boardFormat(setup));
-  if (board.kind !== "ok") return { players: [], standIn: null };
+  if (board.kind !== "ok") return { board: null, players: [], standIn: null };
   const players = aroundPick(board.value, setup.auction ? null : setup.slot);
-  return { players, standIn: standInWords(board.value) };
+  return { board: board.value, players, standIn: standInWords(board.value) };
 }

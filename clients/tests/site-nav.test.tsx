@@ -42,9 +42,12 @@ describe("SiteNav", () => {
   });
 
   it.each(
-    ALL_PAGES.filter((p) => !["dynasty", "leaders", "teams", "scoring"].includes(p.page)).map(
-      (p) => p.page,
-    ),
+    ALL_PAGES.filter(
+      (p) =>
+        !["dynasty", "leaders", "draft-order", "teams", "scoring", "rankings", "schedule"].includes(
+          p.page,
+        ),
+    ).map((p) => p.page),
   )("from %s marks its own section", (current) => {
     render(<SiteNav current={current} />);
     const marked = screen
@@ -56,9 +59,10 @@ describe("SiteNav", () => {
     );
   });
 
-  it("is in no section on Dynasty or the depth charts (footer pages)", () => {
+  it("is in no section on Dynasty, the draft order draw or the depth charts", () => {
     expect(sectionOf("dynasty")).toBeNull();
     expect(sectionOf("leaders")).toBeNull();
+    expect(sectionOf("draft-order")).toBeNull();
     expect(sectionOf("teams")).toBeNull();
     expect(sectionOf("scoring")).toBeNull();
     expect(sectionOf(null)).toBeNull();
@@ -75,6 +79,7 @@ describe("SiteNav", () => {
       expect(ALL_PAGES.find((p) => p.href === f.href)).toBeDefined();
     expect(SITE_PAGES.find((s) => s.label === "Prep")?.pages.map((p) => p.label)).toEqual([
       "Board",
+      "Rookies",
       "Practice",
       "Keepers",
       "Scouting",
@@ -96,6 +101,7 @@ describe("PageHeader", () => {
     const links = [...row.querySelectorAll("a")];
     expect(links.map((a) => a.textContent)).toEqual([
       "Board",
+      "Rookies",
       "Practice",
       "Keepers",
       "Scouting",
