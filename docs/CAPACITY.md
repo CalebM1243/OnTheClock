@@ -103,16 +103,20 @@ and CPU, neither of which is what refuses pages.
 
 ### Libraries the server no longer loads at start (measured 2026-12-28)
 
-Later the same day main peaked at 511 MB in this visit: more features, on top of libraries
+Later the same day main peaked at 511 MB in one run of this visit: more features, on top of libraries
 every start loaded and almost nothing used. Claude's SDK (only the paid news checks and week
 recaps call it) is now imported by the code that calls it, and so is `scipy.stats` (fitting
 and back tests). The lineup's one use of `scipy.signal` is now the same sum in `scipy.fft`,
-to the last bit. One run each, side by side:
+to the last bit. One run each, side by side, against main as of that evening:
 
-| Server, 200 people | Memory just after importing the app | Peak memory | Pages refused |
+| Server, 200 people | Memory just after startup | Peak memory | Pages refused |
 |---|---|---|---|
-| main of 28 December | 228 MB | 511 MB | 170 of 1,368 |
-| with the libraries left out | 156 MB | **424 MB** | 159 of 1,402 |
+| main of 28 December | 450 MB | 443 MB | 160 of 1,333 |
+| with the libraries left out | 406 MB | **397 MB** | 164 of 1,374 |
+
+"Just after startup" is a test client that runs the app's startup steps, so it is not on the
+same footing as the peak, which is the load test's reading of a real server. Main's peak
+moved from 511 MB to 443 MB between two sittings, so compare only within one row pair.
 
 With the news checks or week recaps switched on, the SDK's memory (some 50 MB) is back.
 `tests/unit/test_start_memory.py` fails if one of the three is loaded at start again.
