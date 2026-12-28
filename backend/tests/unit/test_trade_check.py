@@ -98,7 +98,9 @@ def test_the_size_and_spots_of_the_league_matter() -> None:
 
 def _bare(players: dict[str, LivePlayer]) -> Any:
     """A league as Trades holds one, with no rosters yet."""
-    rosters = [{"roster_id": n, "owner_id": str(n), "players": []} for n in (1, 2)]
+    rosters: list[dict[str, Any]] = [
+        {"roster_id": n, "owner_id": str(n), "players": []} for n in (1, 2)
+    ]
     made = sleeper_league(
         league={"roster_positions": ["QB"]},
         rosters=rosters,
