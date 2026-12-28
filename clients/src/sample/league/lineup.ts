@@ -344,7 +344,7 @@ export const lineup = {
   weeklySource: "sample",
   projectionsAt: "2026-11-10T15:30:00Z",
   around: {
-    asOf: "2026-11-10T15:30:00Z",
+    asOf: null,
     before: true,
     idle: [],
     games: [

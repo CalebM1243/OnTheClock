@@ -152,7 +152,16 @@ export function HowItEnded(props: {
         {groups(end).map(([words, teams]) => (
           <div key={words}>
             <dt>{words}</dt>
-            <dd>{teams.map(label).join(", ")}</dd>
+            <dd>
+              <ul class="otl-ended-teams">
+                {teams.map((team) => (
+                  <li key={team}>
+                    <TeamDisc team={team} name={label(team)} mine={team === mine} size="s" />
+                    {label(team)}
+                  </li>
+                ))}
+              </ul>
+            </dd>
           </div>
         ))}
       </dl>

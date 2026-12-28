@@ -87,6 +87,13 @@ describe("the page", () => {
     expect(headings()).toEqual(["Close to a mark"]);
   });
 
+  it("puts the colored position before the club, with no dot", () => {
+    const page = render(<MilestonesPage found={found()} missing={false} yours={null} />).container;
+    const meta = page.querySelector(".oms-row .op-meta");
+    expect(meta?.querySelector("[data-pos]")).not.toBeNull();
+    expect(meta?.textContent).not.toContain("·");
+  });
+
   it("lists what was reached apart, and this week's other news", () => {
     const answer = found({
       marks: [mark(), mark({ player: player("Bo Reed"), have: 1001, missing: 0 })],
