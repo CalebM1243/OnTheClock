@@ -11,7 +11,10 @@ import {
   NO_LEAGUE,
   ONE_OFF,
   RECAP_LABEL,
+  SCORES_LABEL,
   STATUS_LABEL,
+  TENS_LABEL,
+  THEIRS_LABEL,
   THIS_OFF,
   UNREAD,
   UNSURE_PHONE,
@@ -83,7 +86,7 @@ function server(start: object = {}) {
         return Promise.resolve({ status: 200, json: () => Promise.resolve({ kept }) });
       }
       if (path === "/kinds") {
-        const kind = body["kind"] as "kickoff" | "waivers" | "recap" | "status";
+        const kind = body["kind"] as "kickoff" | "waivers" | "recap" | "status" | "scores";
         held.leagues = held.leagues.map((l) => ({ ...l, [kind]: body["on"] === true }));
       }
       if (path === "/leagues/leave") {
@@ -167,6 +170,23 @@ describe("the account page's phone alerts", () => {
     await press(status);
     await waitFor(() =>
       expect(s.sent.at(-2)).toEqual({ path: "/kinds", body: { kind: "status", on: false } }),
+    );
+  });
+
+  it("has a touchdown switch with two choices under it, only once it is on", async () => {
+    const s = server();
+    card(s.fetch);
+    const scores = await box(SCORES_LABEL);
+    expect(scores.checked).toBe(false);
+    expect(screen.queryByRole("checkbox", { name: THEIRS_LABEL })).toBeNull();
+    await press(scores);
+    await press(await box(THEIRS_LABEL));
+    await waitFor(() =>
+      expect(s.sent.find((x) => x.path === "/scores")?.body).toEqual({ theirs: true, tens: false }),
+    );
+    await press(await box(TENS_LABEL));
+    await waitFor(() =>
+      expect(s.sent.filter((x) => x.path === "/scores").at(-1)?.body).toMatchObject({ tens: true }),
     );
   });
 

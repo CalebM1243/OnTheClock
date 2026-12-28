@@ -24,6 +24,7 @@ from collections.abc import (
     Callable,
     Collection,
     Coroutine,
+    Mapping,
     Sequence,
 )
 from dataclasses import dataclass, field, replace
@@ -71,6 +72,8 @@ from ontheclock.alerts_push.names import JOINER as JOINER
 from ontheclock.alerts_push.names import TITLE_CHARS as TITLE_CHARS
 from ontheclock.alerts_push.names import clean_title as clean_title
 from ontheclock.alerts_push.names import player_name
+from ontheclock.alerts_push.score_plays import Stats
+from ontheclock.alerts_push.scores import EspnView, ScoreAlerts, ScoreHooks
 from ontheclock.alerts_push.status_alerts import Hooks, StatusAlerts
 from ontheclock.alerts_push.store import LOOK_EVERY_SECONDS, League, PushStore, Told
 from ontheclock.alerts_push.sunday import (
@@ -610,6 +613,14 @@ class OwnTick(Protocol):
     async def tick(self, now: datetime) -> None: ...
 
 
+StatsRead = Callable[[int, int], Awaitable[tuple[Mapping[str, Stats], datetime | None]]]
+EspnViewer = Callable[[int, League, LineupWeek], Awaitable[EspnView | None]]
+
+
+async def _no_espn_view(account: int, league: League, week: LineupWeek) -> EspnView | None:
+    return None
+
+
 class AlertLoop:
     def __init__(
         self,
@@ -638,6 +649,8 @@ class AlertLoop:
         record: AlertKeeper | None = None,
         chances: ChanceKeeper | None = None,
         over_teams: Callable[[int, int], Awaitable[set[str]]] | None = None,
+        score_stats: StatsRead | None = None,
+        espn_view: EspnViewer | None = None,
     ) -> None:
         """``active``: whether the account may still use the server. ``late_readers``: the
         reads for the late Sunday and Monday looks (Sleeper only). ``reminders``: the one
@@ -654,7 +667,9 @@ class AlertLoop:
         kept under ``follow_key(account)``. ``record``: keeps the lineup advice worked out
         here (``None``: it isn't kept). ``over_teams``: the teams whose game the scores
         feed says is over, for the final score (``None``: the clock alone). ``chances``:
-        keeps the chance to win seen here (``None``: not kept)."""
+        keeps the chance to win seen here (``None``: not kept). ``score_stats``: the week's
+        stats, for the touchdown alerts (``None``: there are none), and ``espn_view`` what an
+        ESPN league needs to use them."""
         self.store = store
         self.sender = sender
         self.lines = lines
@@ -689,6 +704,25 @@ class AlertLoop:
                 open_link,
             ),
             clock,
+        )
+        self.scores = (
+            None
+            if score_stats is None
+            else ScoreAlerts(
+                store,
+                ScoreHooks(
+                    lines.upcoming,
+                    self._week_lines,
+                    self._read_league,
+                    score_stats,
+                    espn_view or _no_espn_view,
+                    self._names,
+                    self._send_news,
+                    open_link,
+                    active,
+                ),
+                clock,
+            )
         )
         self.drafts = drafts
         self.recaps = recaps
@@ -1842,13 +1876,17 @@ async def running(loop: AlertLoop | None) -> AsyncIterator[None]:
     if loop is None:
         yield
         return
-    task = asyncio.create_task(loop.run(), name="phone-alerts")
+    tasks = [asyncio.create_task(loop.run(), name="phone-alerts")]
+    if loop.scores is not None:
+        tasks.append(asyncio.create_task(loop.scores.run(), name="phone-alerts-scores"))
     try:
         yield
     finally:
-        task.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await task
+        for task in tasks:
+            task.cancel()
+        for task in tasks:
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
 
 
 def _stuck(advice: Advice) -> bool:
