@@ -56,6 +56,8 @@ export interface DeepLink {
   readonly username: string | null;
   /** A player's name to look up on that tab (`#player/{name}`). */
   readonly find?: string;
+  /** This week's preview is to be opened (`#preview`). */
+  readonly preview?: boolean;
 }
 
 /** As long as a name the look-up card takes. */
@@ -80,6 +82,9 @@ export function parseDeepLink(hash: string): DeepLink | null {
     const find = nameIn(platform);
     if (find === null || leagueId !== undefined) return null;
     return { tab: "waivers", platform: null, leagueId: null, username: null, find };
+  }
+  if (tab === "preview" && platform === undefined) {
+    return { tab: "week", platform: null, leagueId: null, username: null, preview: true };
   }
   if (tab === undefined || !LINKED_TABS.has(tab)) return null;
   const none = { tab, platform: null, leagueId: null, username: null } as const;

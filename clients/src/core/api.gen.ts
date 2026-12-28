@@ -1985,6 +1985,35 @@ export interface PredictionScores {
 export const Presence_VALUES = ["auto", "autopick", "present"] as const;
 export type Presence = (typeof Presence_VALUES)[number];
 
+export interface PreviewGameOut {
+  readonly away: string;
+  readonly home: string;
+  readonly kickoff: string;
+}
+
+export interface PreviewOut {
+  readonly first: PreviewGameOut | null;
+  readonly headline: string;
+  readonly last: PreviewGameOut | null;
+  readonly late: boolean;
+  readonly madeAt: string;
+  readonly me: string;
+  readonly others: readonly string[];
+  readonly positions: readonly PreviewPositionOut[];
+  readonly sentences: readonly string[];
+  readonly started: boolean;
+  readonly state: "preview" | "over" | "none";
+  readonly swapOpen: boolean;
+  readonly them: string | null;
+  readonly week: number;
+}
+
+export interface PreviewPositionOut {
+  readonly mine: number;
+  readonly position: string;
+  readonly theirs: number;
+}
+
 /**
  * What the report page sends: the same object its list "Sent with your report"
  * is drawn from.

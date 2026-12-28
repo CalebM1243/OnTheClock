@@ -18,6 +18,7 @@ import { BriefRow } from "./BriefRow";
 import { MoveRow } from "./move-row";
 import { AroundLeague } from "./AroundLeague";
 import { MatchupCard, stageOf, ScoresNote } from "./MatchupCard";
+import { PreviewLink } from "./PreviewLink";
 import { Icon } from "../site/Icon";
 import type { LastWeek } from "./last-week";
 import { lastShown, useLastWeek } from "./news-day";
@@ -768,6 +769,8 @@ export function ThisWeekView(props: {
   readonly onOpen: (id: string) => void;
   readonly onAgain: () => void;
   readonly now: number;
+  /** The way to the matchup's preview, on its card. */
+  readonly preview?: JSX.Element | null;
 }): JSX.Element {
   const { lineup, advice } = props;
   const go = whereToGo(props);
@@ -801,7 +804,9 @@ export function ThisWeekView(props: {
           scope={short ? "" : scoresMissing(w.mine.live)}
           aside={oldProjections(w.mine.projectionsAt, props.now)}
           site={props.platform}
-        />
+        >
+          {w.mine.opponent !== null && !w.mine.survive && props.preview}
+        </MatchupCard>
       )}
       <MissedAlert lineup={w.mine} now={props.now} />
       <ClaimsLine results={adviceIn(advice)?.claims} now={props.now} />
@@ -942,6 +947,7 @@ function WeekLoaded(props: TabProps & { readonly leagueId: string }): JSX.Elemen
               platform={platform}
               leagueId={leagueId}
               keep={keepCard(props, leagueId, [lineup.loaded, advice.loaded])}
+              preview={platform === "yahoo" ? null : <PreviewLink {...props} leagueId={leagueId} />}
               onOpen={props.onOpenTab ?? (() => undefined)}
               onAgain={again}
               now={props.now()}
