@@ -61,6 +61,17 @@ def load_sleeper(scenario: str, name: str) -> Any:
     return json.loads((SLEEPER_FIXTURES / scenario / f"{name}.json").read_text())
 
 
+def pytest_ignore_collect(collection_path: Path, config: pytest.Config) -> bool | None:
+    """Don't even import the test files of other shards: every worker imports what it
+    collects, and importing all of them took longer than a quarter of the tests."""
+    shard = os.environ.get("OTC_TEST_SHARD")
+    root = Path(__file__).parent
+    if not shard or not collection_path.match("test_*.py") or root not in collection_path.parents:
+        return None
+    number, count = parse_shard(shard)
+    return True if shard_of(collection_path.relative_to(root).as_posix(), count) != number else None
+
+
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
     """Keep this shard's files (``OTC_TEST_SHARD``, CI), then slow files first
     (tests/heavy_first.py); the order inside a file is kept."""
@@ -71,16 +82,21 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     items.sort(key=lambda item: rank.get(item.path, len(rank)))
 
 
-def keep_shard(config: pytest.Config, items: list[pytest.Item], root: Path, shard: str) -> None:
+def parse_shard(shard: str) -> tuple[int, int]:
     """``shard`` is "1/2": the first of two. Anything else stops the run."""
     number, _, count = shard.partition("/")
     if not (number.isdigit() and count.isdigit() and 1 <= int(number) <= int(count)):
         raise pytest.UsageError(f"OTC_TEST_SHARD must be like 1/2, not {shard!r}")
+    return int(number), int(count)
+
+
+def keep_shard(config: pytest.Config, items: list[pytest.Item], root: Path, shard: str) -> None:
+    number, count = parse_shard(shard)
     kept: list[pytest.Item] = []
     left: list[pytest.Item] = []
     for item in items:
         name = item.path.relative_to(root).as_posix()
-        (kept if shard_of(name, int(count)) == int(number) else left).append(item)
+        (kept if shard_of(name, count) == number else left).append(item)
     config.hook.pytest_deselected(items=left)
     items[:] = kept
 
