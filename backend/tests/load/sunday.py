@@ -508,6 +508,15 @@ ALERT_KEYS = {
 }  # a made-up phone's keys (the stand-in push service never opens a message)
 
 
+IMAGE_MEMORY = {
+    "MALLOC_ARENA_MAX": "2",
+    "MALLOC_TRIM_THRESHOLD_": "131072",
+    "MALLOC_MMAP_THRESHOLD_": "131072",
+}
+"""How the image has glibc hand freed memory back (backend/Dockerfile; the test compares
+the two). Without these the server's peak is far above what it is where it runs."""
+
+
 def address(n: int) -> str:
     return f"10.20.{n // 250}.{n % 250 + 1}"
 
@@ -665,6 +674,7 @@ async def run_sunday(args: Any) -> dict[str, Any]:
         (tmp / "data").mkdir()
         (tmp / "models").mkdir()
         env = {
+            **IMAGE_MEMORY,
             "ONTHECLOCK_CLIENT_IP_HEADER": "X-Real-IP",
             "ONTHECLOCK_SUNDAY_DATA": str(tmp / "data"),
             "ONTHECLOCK_SUNDAY_PUSH": str(push.port),
@@ -774,7 +784,9 @@ async def run_sunday(args: Any) -> dict[str, Any]:
             server.stop(signal.SIGKILL)
             if args.server_log is not None:
                 shutil.copyfile(tmp / "server.log", args.server_log)
-            lines = [ln for ln in server.tail().splitlines() if " ERROR " in ln]
+            lines = [
+                ln for ln in server.tail().splitlines() if " ERROR " in ln or "nfl games:" in ln
+            ]
             if lines:
                 print("server errors (last):", *lines[-5:], sep="\n  ", file=sys.stderr)
         arrivals = sorted(t for times in push.arrivals.values() for t in times)

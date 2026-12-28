@@ -35,7 +35,7 @@ import { Skeleton } from "../src/site/Skeleton";
 
 /** Pages without a shape of their own: the script-free ones, the ones the build draws whole
  * (scripts/drawn-page-plugin.mjs), and the try-a-draft page, which has its own small header,
- * and Sunday on the TV. */
+ * Sunday on the TV, and defenses and kickers ahead. */
 const WITHOUT = [
   "guide",
   "privacy",
@@ -43,10 +43,12 @@ const WITHOUT = [
   "strategies",
   "handcuffs",
   "guillotine",
+  "team-names",
   "try",
   "hindsight",
   "sunday",
   "host",
+  "streamers",
   "grade",
 ];
 
@@ -123,7 +125,7 @@ describe("the title's small cut of the headline font", () => {
     const missing = Array.from(titles.join("")).filter((letter) => !TITLE_LETTERS.includes(letter));
     expect(missing).toEqual([]);
     expect(
-      statSync(resolve("src/dashboard/public/fonts/barlow-condensed-title-v3.woff2")).size,
+      statSync(resolve("src/dashboard/public/fonts/barlow-condensed-title-v4.woff2")).size,
     ).toBeLessThan(4000);
   });
 });

@@ -1,0 +1,8 @@
+{
+  "name": "Near the goal line",
+  "href": "/app/near-the-goal/",
+  "answers": "Who gets the ball close to the end zone.",
+  "read": "Carries and targets inside the 20, the 10 and the 5, with each player's share of his team's.",
+  "source": "The NFL's play-by-play records, counted each night.",
+  "limits": "Chances near the goal line don't promise touchdowns."
+}

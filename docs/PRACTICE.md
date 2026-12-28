@@ -56,8 +56,13 @@ on the page is the live one, fed by the same `PracticeSource`.
   those picks, count him on the team and can't take him; Undo and "Try it differently" keep
   them. The setup lists a Sleeper league's kept players (`GET /practice/leagues/{id}`,
   `practice/Kept.tsx`), and "Practice without them" (`withoutKept`) leaves them in the draft.
-  Not yet: ESPN's kept players, and players typed in by hand.
-- **What a league practice leaves out**: ESPN keepers, and in an auction or after the league's
+  ESPN's kept players are those its league page lists on the draft board as kept
+  (`GET /practice/espn-leagues` lists them), matched to Sleeper's players by ESPN id. How ESPN
+  lists them before a real keeper draft is unverified. Players can be typed in over the league's list (`kept`: player, team, round; a team of
+  `null` leaves a listed player in the draft), up to 6 a team. A wrong entry (unknown player,
+  twice, no such team or round, no pick left in the round) starts nothing and says which. The
+  typed list stays in this browser for that league and is cleared on sign-out.
+- **What a league practice leaves out**: ESPN keepers its board doesn't list, and in an auction or after the league's
   draft was held, any keepers; the draft's notes say so. A league auction with less than $1 a
   roster spot is refused when practice starts (422).
 - **Registry**: a practice draft never ends a by-hand draft of the same account (it is refused
@@ -96,7 +101,11 @@ account); `GET /api/v1/practice/espn-leagues` lists them on the page's "My ESPN 
 mode, and a draft started with `espnLeague` takes the league's draft type, teams,
 roster, scoring, draft order (random where none is set yet; an offline draft practices
 as a snake) and team names. It is then held like a chosen-settings draft (Sleeper's
-players, no league to read past drafts from), so the computer teams pick like average managers: past ESPN seasons are not used here yet. Deleting the account forgets
+players, no league to read past drafts from). The computer teams start from their own past
+seasons when the extension has sent the league for Scouting: the report also works out each
+team's starting style (`scouting/styles.py`: numbers per team id, with the pick model's mark),
+kept beside the report and in its saved copy. Without them, or after a new pick model, they
+pick like average managers and the note says to open the league on ESPN. Deleting the account forgets
 its leagues. The extension must be rebuilt for the new message.
 
 **One league on every page (#993).** The same read also gives the prep pages their league.
@@ -306,5 +315,6 @@ whole-draft planner. It answers only your picks in each run. Nothing is kept as 
 - The seeds come from the settings, the season and the day, so the numbers hold for a day.
   Results are in memory: a restart plays them again and gets the same ones, as long as the
   projections have not changed.
-- At most four wait at a time. A fifth gets a 429.
+- One draft of yours is played out at a time; other settings get a 429 until it is done. So
+  does anyone past twelve people waiting.
 - Snake and linear drafts only. Without a league it needs your draft spot.

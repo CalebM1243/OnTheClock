@@ -1,0 +1,8 @@
+{
+  "name": "Trade chart",
+  "href": "/app/trade-chart/",
+  "answers": "What each player is worth in a trade.",
+  "read": "Add up the numbers on each side. Then open the trade check to see what it does to your lineup.",
+  "source": "Player projections for your league's scoring.",
+  "limits": "A guide only. It doesn't know what the other manager wants."
+}

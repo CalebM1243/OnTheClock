@@ -1,0 +1,23 @@
+{
+  "label": "Your past draft",
+  "report": "Your past draft",
+  "menu": {
+    "section": "How it did",
+    "order": 100
+  },
+  "footer": null,
+  "search": {
+    "order": 100,
+    "icon": "undo-2",
+    "words": "replay rewind",
+    "where": "How it did"
+  },
+  "everything": {
+    "group": "After the season",
+    "line": "How would my draft have gone?"
+  },
+  "checks": {
+    "a11y": false
+  },
+  "description": "Replay your past fantasy football draft and see how it would have gone with Handcuff's advice."
+}

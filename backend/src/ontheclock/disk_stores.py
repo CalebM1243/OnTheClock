@@ -23,7 +23,7 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Literal
 
-from ontheclock.api.earlier_assets import is_asset_name
+from ontheclock.api.earlier_assets import is_asset_name, on_disk
 from ontheclock.sessions.kept import KeptCopies
 
 log = logging.getLogger(__name__)
@@ -66,12 +66,18 @@ STORES: tuple[Store, ...] = (
     _db("sharedDrafts", "imports.sqlite3", 20),
     _db("notes", "notes.sqlite3", 10),
     _db("followed", "followed.sqlite3", 5),
+    _db("sharedRecaps", "shared_recaps.sqlite3", 10),
+    _db("champions", "champions.sqlite3", 5),
     _db("adviceRecord", "advice_record.sqlite3", 20),
+    _db("chanceLines", "chance_lines.sqlite3", 20),
+    _db("pickupRecord", "pickup_record.sqlite3", 20),
     _db("tradeOffers", "trade_offers.sqlite3", 5),
+    _db("picks", "picks.sqlite3", 10),
     _db("connector", "connector.sqlite3", 5),
     _db("yahoo", "yahoo.sqlite3", 5),
     _db("problems", "problems.sqlite3", 10),
     _db("usage", "usage.sqlite3", 10),
+    _db("routeTimes", "route_times.json", 10, "only copy"),
     Store("espnNumbers", ("espn-numbers/*",), 20, "its oldest copies go", "only copy"),
     Store("captures", ("captures/*", "captures*"), 300, "saving stops", "only copy"),
     Store(
@@ -122,7 +128,7 @@ def _walk(folder: Path, under: str = "") -> Iterator[tuple[str, int, bool]]:
             continue
         path = f"{under}{entry.name}"
         is_folder = stat.S_ISDIR(found.st_mode)
-        yield path, found.st_blocks * 512, is_folder
+        yield path, on_disk(found), is_folder
         if is_folder:
             yield from _walk(Path(entry.path), f"{path}/")
 

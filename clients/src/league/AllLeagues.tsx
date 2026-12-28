@@ -854,6 +854,7 @@ function Cards(props: AllLeaguesProps & { readonly mine: MyLeagues }): JSX.Eleme
       <PlayersLater
         {...props}
         leagues={playing}
+        ended={mine.leagues.length > 0 && mine.leagues.every(over)}
         weekOf={read.weekOf}
         read={read.read}
         onBack={() => props.onPlayers?.(false)}
@@ -1007,13 +1008,20 @@ function NoneListed(props: {
   );
 }
 
+/** Your players, drawn in the same place, has no help of its own yet. */
+function helpFor(players: boolean | undefined): string | undefined {
+  return players ? undefined : "league/leagues";
+}
+
 export function AllLeagues(props: AllLeaguesProps): JSX.Element {
   const { mine, again } = useMyLeagues(props);
   const none = mine !== null && mine.leagues.length === 0;
   useFromYahoo(mine, props.onFromYahoo);
   return (
     <div class="ola">
-      <PageTitle id="ola-title">{props.players ? PLAYERS_LABEL : LEAGUES_LABEL}</PageTitle>
+      <PageTitle id="ola-title" help={helpFor(props.players)}>
+        {props.players ? PLAYERS_LABEL : LEAGUES_LABEL}
+      </PageTitle>
       {mine === null && <Loading shape="rows">Finding your leagues…</Loading>}
       {none && <NoneListed mine={mine} onAgain={again} />}
       {!props.players && <LastUsed {...props} mine={mine} />}

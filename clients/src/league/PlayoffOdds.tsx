@@ -8,6 +8,8 @@ import { Problem } from "../site/Problem";
 import { TeamTap } from "./TeamTap";
 import { BeforeWeekOne } from "./BeforeWeekOne";
 import { Bracket } from "./Bracket";
+import { chatLeague, ChatCopy } from "./ChatCopy";
+import { oddsText } from "./chat-text";
 import { GamesLeft } from "./GamesLeft";
 import { PickWinners, type PickSource } from "./PickWinners";
 import { Stale } from "./Stale";
@@ -24,6 +26,7 @@ import { teamLabel, teamLabelFor } from "./names";
 import { Figure, TeamRow } from "./TeamRow";
 import { loadPlayoffOdds, type LoadedOdds } from "./oddsLoad";
 import {
+  CAVEATS,
   CHART,
   chanceWords,
   chartSummary,
@@ -153,6 +156,11 @@ function OddsView(props: {
         {drawn && <h3 class="otl-bk-title">Chances at the title</h3>}
         <BracketList odds={odds} picked={picked} />
         <ShareChance odds={odds} team={subjectOf(odds, picked)} />
+        <ChatCopy
+          tab="odds"
+          league={chatLeague(storage, source.platform, leagueId)}
+          text={(head) => oddsText(head, odds)}
+        />
       </section>
       <div class="otl-col">
         <GamesLeft odds={odds} team={chosenTeam(odds, picked)} />
@@ -281,13 +289,6 @@ function Parts(props: { readonly parts: ChanceParts }): JSX.Element {
     </>
   );
 }
-
-const CAVEATS: Readonly<Record<string, string>> = {
-  "rebuilt from the seeds":
-    "The league's own bracket wasn't read, so this one is rebuilt from the seeds and the weeks played.",
-  "ESPN brackets are untested":
-    "ESPN playoff brackets have not been tested on a real league yet: check the pairings.",
-};
 
 /** Who is still in once the playoffs have started, best chance first, and who is out. */
 function BracketList(props: {

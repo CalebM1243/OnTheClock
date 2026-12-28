@@ -567,7 +567,7 @@ async def yahoo_waivers(
     request: Request, league_id: LeagueId, own: Season, lines: Lines, refresh: bool = False
 ) -> waivers.WaiverAdvice:
     with yahoo_words():
-        advice = await waivers.league_waivers(request, league_id, ME, own.waivers, lines, refresh)
+        advice = await waivers.sleeper_waivers(request, league_id, ME, own.waivers, lines, refresh)
         # Yahoo lists the claims that went through only: the lost ones would be missing.
         advice = advice.model_copy(update={"claims": None})
         return own.named(await with_tags(advice, own.client, league_id))
@@ -597,7 +597,7 @@ async def yahoo_trade_league(
     request: Request, league_id: LeagueId, own: Season
 ) -> trades.TradeLeagueOut:
     with yahoo_words():
-        return own.named(await trades.sleeper_trade_league(request, league_id, own.trades, ME))
+        return own.named(await trades.open_trade_league(request, league_id, own.trades, ME))
 
 
 @router.post(

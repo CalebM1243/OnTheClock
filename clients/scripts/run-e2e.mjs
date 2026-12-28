@@ -23,13 +23,12 @@ export const OWN_PARTS = {
     a11y: ["a11y.e2e.mjs"],
     league: ["league-pages.e2e.mjs"],
     // Its own job: the server writes its answers first, so it needs Python (uv).
-    espn: ["espn-league.e2e.mjs"],
+    espn: ["espn-league.e2e.mjs", "espn-pages.e2e.mjs"],
     // Slowest first, so the last file started is a short one (23 to 76 s each, 12-26).
     slow: [
         // Walks every screen (screens.mjs); every-screen, its other half, is in "walks".
         "focus-sweep.e2e.mjs",
         "boot-guard.e2e.mjs",
-        "offline.e2e.mjs",
         "crowding.e2e.mjs",
         "espn-league-note.e2e.mjs",
         "live-board.e2e.mjs",
@@ -49,6 +48,8 @@ export const OWN_PARTS = {
         "league-tabs.e2e.mjs",
         "first-row.e2e.mjs",
         "draft-players.e2e.mjs",
+        // Runs last and alone (CAREFUL), so it is in the part with the most room.
+        "offline.e2e.mjs",
     ],
 };
 export const PARTS = ["a11y", "league", "espn", "slow", "walks", "rest"];
@@ -77,11 +78,15 @@ const LONGER_LIMITS_MS = {
     "a11y.e2e.mjs": 8 * 60 * 1000,
     "league-pages.e2e.mjs": 8 * 60 * 1000,
     "focus-sweep.e2e.mjs": 7.5 * 60 * 1000,
+    // These two stop themselves at 5 and 4 minutes.
+    "every-screen.e2e.mjs": 5.5 * 60 * 1000,
+    "player-view.e2e.mjs": 4.5 * 60 * 1000,
 };
 const AT_ONCE = 4;
 /** Files measured to need fewer neighbours, each with why. They run after the others. */
 export const CAREFUL = {
     "smooth.e2e.mjs": "asks how fast a tap is answered on a slowed phone",
+    "offline.e2e.mjs": "times how much the worker adds to opening a page",
     "odds-scrub.e2e.mjs": "drags a finger over a chart and reads each step as it is drawn",
 };
 const CAREFUL_AT_ONCE = 2;

@@ -18,6 +18,7 @@ import { useTags } from "../dashboard/useTags";
 import {
   loadBoard,
   loadKind,
+  loadListNames,
   loadSheetFromSettings,
   loadSleeperSheet,
   type Failure,
@@ -44,7 +45,11 @@ import { keptHtml } from "./kept-sheet";
 import { MoneyPlan, planWords, useMoneyPlan, type PlanInput } from "./MoneyPlan";
 import { KeepSheet } from "./KeepSheet";
 import { SaveSheet } from "./SaveSheet";
+import { MyListBlock, MyListSwitch, useMyList, type MyListState } from "./MyListBlock";
+import { PlayerOpener } from "../player/Tap";
+import { SheetName } from "./SheetName";
 import { sheetFileName, sheetFileText } from "./sheet-file";
+import type { BoardPlayer } from "../core/api.gen";
 import { roundPick } from "../core/round-pick";
 import { drafted } from "../core/drafted";
 import { NO_ROOKIES } from "../core/no-rookies";
@@ -231,6 +236,7 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
         bar={{ serverUrl: props.serverUrl, token, fetch: props.fetch }}
         tags={tags}
         dynasty={dynasty}
+        loadNames={(season) => loadListNames(server(), season)}
       />
       <SiteFooter />
     </div>
@@ -303,6 +309,7 @@ interface StepProps {
   readonly tags: ReadonlyMap<string, PlayerTag>;
   /** "Your league" is a dynasty one. */
   readonly dynasty: boolean;
+  readonly loadNames: NonNullable<Parameters<typeof Sheet>[0]["loadNames"]>;
 }
 
 function ModeSwitch(props: { readonly mode: Mode; readonly onMode: (mode: Mode) => void }) {
@@ -334,6 +341,7 @@ function StepView(props: StepProps): JSX.Element {
         made={step.made}
         tags={props.tags}
         storage={storage}
+        loadNames={props.loadNames}
         dynasty={
           // A Sleeper draft says itself what league it is in.
           props.mode === "settings"
@@ -561,7 +569,7 @@ function PlayerName(props: {
   return (
     <span class="cs-player">
       <Mark kind={markOf(props.tags, row)} />
-      {row.name}
+      <SheetName {...row} />
       {row.team !== null && <small> {row.team}</small>}
       {props.position === true && <small> {row.position}</small>}
       {row.injury !== undefined && row.injury !== null && (
@@ -625,7 +633,7 @@ function Names(props: {
         <Fragment key={r.id}>
           {i > 0 && ", "}
           <Mark kind={markOf(props.tags, r)} />
-          {r.name}
+          <SheetName {...r} />
         </Fragment>
       ))}
     </>
@@ -813,6 +821,7 @@ function SheetHead(props: {
   readonly onBack?: (() => void) | undefined;
   readonly onPrint?: (() => void) | undefined;
   readonly onSpot?: ((slot: number) => void) | undefined;
+  readonly mine: MyListState;
   readonly keep: (at: Date) => string;
   readonly file: () => string;
 }): JSX.Element {
@@ -850,6 +859,7 @@ function SheetHead(props: {
         Print or save as PDF
       </button>
       <SaveSheet text={props.file} />
+      <MyListSwitch mine={props.mine} />
       <KeepSheet page={props.keep} />
     </header>
   );
@@ -967,7 +977,12 @@ function MarksNote(props: {
       {out.length > 0 && (
         <p class="cs-hurt">
           Your targets who are out:{" "}
-          {out.map((r) => `${r.name} (${(r.injury ?? "").trim()})`).join(", ")}
+          {out.map((r, i) => (
+            <Fragment key={r.id}>
+              {i > 0 && ", "}
+              <SheetName {...r} /> ({(r.injury ?? "").trim()})
+            </Fragment>
+          ))}
         </p>
       )}
       {missing > 0 && (
@@ -1050,6 +1065,7 @@ function keptPage(
   at: Date,
   file: string,
   money: readonly string[],
+  list: MyListState,
 ): string {
   const { snapshot, advice: served, availability: report } = made.sheet;
   const { teams, rounds, draftType } = snapshot.context.settings;
@@ -1084,6 +1100,7 @@ function keptPage(
     windows: parts.windows,
     placed: parts.placed,
     money,
+    ...(list.on ? { mine: list.list } : {}),
     notes: [
       ...(hurt.length > 0 ? [`Your targets who are out: ${hurt.join(", ")}`] : []),
       ...(parts.windows.length > 0 && report === null
@@ -1095,6 +1112,24 @@ function keptPage(
       const mark = markOf(tags, row);
       return mark === "target" || mark === "avoid" ? mark : undefined;
     },
+  });
+}
+
+/** The sheet as a spreadsheet: its rows, then listed players it doesn't hold. */
+function fileText(
+  made: Made,
+  rows: readonly Row[],
+  tags: ReadonlyMap<string, PlayerTag>,
+  mine: MyListState,
+): string {
+  const { snapshot, advice: served } = made.sheet;
+  return sheetFileText({
+    rows: [...rows, ...mine.others],
+    context: snapshot.context,
+    standsIn: served.projections.standsInFor !== null,
+    auction: served.advice.auction !== null,
+    tags,
+    listOrder: mine.list.entries.map((entry) => entry.id),
   });
 }
 
@@ -1110,6 +1145,8 @@ export function Sheet(props: {
   readonly onPrint?: () => void;
   /** Where an auction's money plan is kept; without it, only while the page is open. */
   readonly storage?: TextStore;
+  /** Reads the board, for listed players the sheet doesn't hold. */
+  readonly loadNames?: (season: string) => Promise<readonly BoardPlayer[] | null>;
 }): JSX.Element {
   const tags = props.tags ?? NO_TAGS;
   const { snapshot, advice: served, availability: report } = props.made.sheet;
@@ -1118,64 +1155,62 @@ export function Sheet(props: {
   const parts = sheetParts(props.made, tags);
   const plan = useMoneyPlan(planInput(props.made, parts.rows, props.storage));
   const { rows, groups, windows, placed, printed, out } = parts;
-  const file = (): string =>
-    sheetFileText({
-      rows,
-      context: snapshot.context,
-      standsIn: served.projections.standsInFor !== null,
-      auction: auction !== null,
-      tags,
-    });
+  const mine = useMyList(tags, rows, snapshot.context.season, props.loadNames, props.storage);
+  const file = (): string => fileText(props.made, rows, tags, mine);
   const keep = (at: Date): string => {
     const money = plan === null ? [] : planWords(plan);
-    return keptPage(props.made, parts, tags, props.dynasty === true, at, file(), money);
+    return keptPage(props.made, parts, tags, props.dynasty === true, at, file(), money, mine);
   };
   return (
-    <article class="cs-sheet" aria-label="Draft cheat sheet">
-      <SheetHead
-        made={props.made}
-        dynasty={props.dynasty === true}
-        onBack={props.onBack}
-        onPrint={props.onPrint}
-        onSpot={props.onSpot}
-        keep={keep}
-        file={file}
-      />
-      <MarksNote printed={printed} out={out} tags={tags} taken={takenIds(snapshot)} />
-      <Jumps groups={groups} picks={windows.length > 0} money={plan !== null} />
-      {rookie !== undefined && rows.length === 0 && <p class="cs-foot">{NO_ROOKIES}</p>}
-      <div class="cs-grid">
-        {placed.length > 0 && <ByPlace rows={placed} auction={auction !== null} tags={tags} />}
-        {groups.map((g) => (
-          <PositionCard key={g.position} group={g} auction={auction !== null} tags={tags} />
+    <PlayerOpener platform="sleeper">
+      <article class="cs-sheet" aria-label="Draft cheat sheet">
+        <SheetHead
+          made={props.made}
+          dynasty={props.dynasty === true}
+          onBack={props.onBack}
+          onPrint={props.onPrint}
+          onSpot={props.onSpot}
+          mine={mine}
+          keep={keep}
+          file={file}
+        />
+        <Jumps groups={groups} picks={windows.length > 0} money={plan !== null} />
+        <MarksNote printed={printed} out={out} tags={tags} taken={takenIds(snapshot)} />
+        <MyListBlock mine={mine} auction={auction !== null} />
+        {rookie !== undefined && rows.length === 0 && <p class="cs-foot">{NO_ROOKIES}</p>}
+        <div class="cs-grid">
+          {placed.length > 0 && <ByPlace rows={placed} auction={auction !== null} tags={tags} />}
+          {groups.map((g) => (
+            <PositionCard key={g.position} group={g} auction={auction !== null} tags={tags} />
+          ))}
+        </div>
+        {plan !== null && <MoneyPlan plan={plan} readAt={served.projections.readAt} />}
+        <WindowsTable windows={windows} tags={tags} />
+        <DotKey windows={windows} predicted={report !== null} />
+        {windows.length > 0 && report === null && (
+          <p class="cs-foot">
+            No pick predictions{noOddsText(props.made)}, so every pick here is a rougher guess.
+          </p>
+        )}
+        {windows.length === 0 && auction === null && rookie === undefined && (
+          <p class="cs-foot">
+            We can't say who lasts: there are no predictions or average picks for this draft
+            {noOddsText(props.made)}.
+          </p>
+        )}
+        {projectionNotes(served).map((note) => (
+          <p key={note} class="cs-foot">
+            {note}
+          </p>
         ))}
-      </div>
-      {plan !== null && <MoneyPlan plan={plan} readAt={served.projections.readAt} />}
-      <WindowsTable windows={windows} tags={tags} />
-      <DotKey windows={windows} predicted={report !== null} />
-      {windows.length > 0 && report === null && (
         <p class="cs-foot">
-          No pick predictions{noOddsText(props.made)}, so every pick here is a rougher guess.
+          Players in a tier are about equal: take the last one of a tier before you move to another
+          position. Printed from Handcuff
+          {auction !== null &&
+            "; prices run from what others will likely pay to the most worth bidding"}
+          .
         </p>
-      )}
-      {windows.length === 0 && auction === null && rookie === undefined && (
-        <p class="cs-foot">
-          We can't say who lasts: there are no predictions or average picks for this draft
-          {noOddsText(props.made)}.
-        </p>
-      )}
-      {projectionNotes(served).map((note) => (
-        <p key={note} class="cs-foot">
-          {note}
-        </p>
-      ))}
-      <p class="cs-foot">
-        Players in a tier are about equal: take the last one of a tier before you move to another
-        position. Printed from Handcuff
-        {auction !== null &&
-          "; prices run from what others will likely pay to the most worth bidding"}
-        .
-      </p>
-    </article>
+      </article>
+    </PlayerOpener>
   );
 }

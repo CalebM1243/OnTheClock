@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import { withEarlyStart } from "../scripts/early-start-plugin.mjs";
 import { FOOT_MARK, HEAD_MARK, withChrome } from "../scripts/site-chrome-plugin.mjs";
 import { draw } from "../src/site/chrome-draw";
-import { BAR_PAGES, SITE_ACCOUNT, SITE_FOOTER, SITE_PAGES } from "../src/ui/SiteNav";
+import { BAR_PAGES, SITE_ACCOUNT, SITE_ALL, SITE_FOOTER, SITE_PAGES } from "../src/ui/SiteNav";
 
 const source = (name: string): string =>
   readFileSync(resolve(`src/dashboard/${name}/index.html`), "utf8");
@@ -32,7 +32,7 @@ describe.each(["guide", "privacy", "terms"] as const)("the %s page", (name) => {
   });
 
   it("has the app's menus and footer in the built page", () => {
-    const menu = [...SITE_PAGES, SITE_ACCOUNT].map((p) => [p.href, p.label]);
+    const menu = [...SITE_PAGES, SITE_ALL, SITE_ACCOUNT].map((p) => [p.href, p.label]);
     expect(links(built, '[aria-label="Handcuff pages"]')).toEqual(menu);
     expect(links(built, '[aria-label="Handcuff places"]')).toEqual(
       BAR_PAGES.map((p) => [p.href, p.label]),

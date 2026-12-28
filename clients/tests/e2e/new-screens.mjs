@@ -36,6 +36,19 @@ export const NEW_SCREENS = [
         },
     },
     {
+        name: "All players, Use",
+        path: "/league/",
+        before: answer(/\/leagues\/\d+\/players\?/, (url) =>
+            made.playerList(Number(url.searchParams.get("page") ?? 1)),
+        ),
+        async act(page) {
+            await tab(page, "Waivers");
+            await button(page, "All players").click();
+            await button(page, "Use").click();
+            await page.locator(".otl-all-use tbody tr").first().waitFor(WAIT);
+        },
+    },
+    {
         name: "Your players",
         path: "/league/",
         // Two leagues are said to be saved, so the League page opens on the list of them. Said
@@ -121,3 +134,35 @@ export const NEW_SCREENS = [
         },
     },
 ];
+
+NEW_SCREENS.push({
+    name: "Practice report",
+    path: "/injuries/",
+    before: answer("**/api/v1/injuries", () => ({
+        season: 2026,
+        week: 17,
+        published: "2027-01-01T07:01:00Z",
+        games: [
+            {
+                away: "DEN",
+                home: "KC",
+                kickoff: "2027-01-03T18:00:00Z",
+                days: ["2026-12-30", "2026-12-31", "2027-01-01"],
+                players: ["none", "resting"].map((mark, i) => ({
+                    playerId: `made-up-${i}`,
+                    name: "A Made Up Player With A Long Name",
+                    team: "KC",
+                    position: "RB",
+                    injury: "Hamstring",
+                    practice: [mark, "limited", "later"],
+                    status: "Questionable",
+                    tag: "Out",
+                    tagAt: "2027-01-02T20:00:00Z",
+                })),
+            },
+        ],
+    })),
+    async act(page) {
+        await page.locator(".oti-man").first().waitFor(WAIT);
+    },
+});

@@ -52,15 +52,21 @@ const TABS = [
     ["standings", "Standings", null],
     ["weeks-ahead", "Weeks ahead", null],
     ["recap", "Season recap", null],
+    ["all-league", "All-league team", "First team"],
     ["managers", "Managers", null],
     ["odds", "Playoff odds", null],
     ["draft", "Draft vs reality", null],
     ["rivalries", "Rivalries", null],
     ["league-history", "League history", null],
+    ["records", "Record book", "Most points in a week"],
+    ["waiver-results", "Waiver results", "Week 7"],
+    ["built", "How teams were built", "Every team"],
+    ["awards", "Awards", "This season"],
     ["league-rules", "League rules", null],
     ["power", "Power rankings", null],
     ["nfl-games", "NFL games", "On now"],
     ["defenses", "What defenses give up", "points given up"],
+    ["who-is-hurt", "Who is hurt", "On your team"],
     ["week-recap", "Week recap", "Awards"],
     ["trade", "Trades", "What this trade changes"],
 ];
@@ -658,6 +664,17 @@ async function landsOnHeading(page, id) {
 
 function screens() {
     const list = [];
+    // Two teams side by side has no row under More: it is opened by its address.
+    for (const extremes of [false, true])
+        list.push({
+            name: `league-two-teams${extremes ? "-extremes" : ""}`,
+            path: "/league/",
+            extremes,
+            act: async (page) => {
+                await page.evaluate(() => (globalThis.location.hash = "#two-teams"));
+                await page.getByRole("rowheader", { name: /Playoff chance/ }).waitFor();
+            },
+        });
     for (const extremes of [false, true])
         for (const [id, label, shown] of TABS)
             list.push({
@@ -742,7 +759,12 @@ function screens() {
                 await openTab(page, "Week recap");
                 await page.getByRole("heading", { name: "Awards" }).waitFor();
                 const asked = [];
-                page.on("request", (r) => r.url().includes("/api/v1/") && asked.push(r.url()));
+                // Not the recap's own late read of score corrections, which may land here.
+                page.on("request", (r) => {
+                    const url = r.url();
+                    if (url.includes("/api/v1/") && !url.includes("/api/v1/corrections/"))
+                        asked.push(url);
+                });
                 const shut = page.locator('.otw-open[aria-expanded="false"]');
                 while ((await shut.count()) > 0) await shut.first().click();
                 const games = await page.locator(".otw-open").count();
@@ -994,9 +1016,8 @@ function screens() {
                 .getByText(/Last read on ESPN 9 days ago/)
                 .first()
                 .waitFor();
-            // The chooser stays open after switching platform; open it if it is not.
+            // The chooser stays open over the page, but its list can come after the line.
             const chooser = page.getByRole("list", { name: "Your ESPN leagues" });
-            if ((await chooser.count()) === 0) await switchLeague(page).click();
             await chooser.waitFor();
         },
         verify: async (page) => {

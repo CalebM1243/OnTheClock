@@ -1,0 +1,19 @@
+{
+  "label": "NFL standings",
+  "report": "NFL standings",
+  "menu": {
+    "section": null,
+    "order": 133
+  },
+  "footer": null,
+  "search": {
+    "order": 146,
+    "icon": "swords",
+    "words": "nfl standings divisions conference record playoffs"
+  },
+  "everything": {
+    "group": "NFL",
+    "line": "Who leads each division?"
+  },
+  "description": "NFL standings by division and conference, right after each game."
+}

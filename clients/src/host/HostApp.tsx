@@ -6,6 +6,7 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { TextStore } from "../dashboard/remembered";
+import type { LeagueFetch } from "../league/load";
 import { PageHeader } from "../site/PageHeader";
 import { SiteFooter } from "../ui/SiteNav";
 import { keptPlayers, type Listed, loadPlayers, type PlayersFetch } from "./players";
@@ -19,6 +20,8 @@ export interface HostAppProps {
   readonly fetch: PlayersFetch;
   /** This window is the TV's. */
   readonly tv: boolean;
+  /** The server, for "Fill in from my league". */
+  readonly door?: { readonly serverUrl: string; readonly fetch: LeagueFetch };
   /** Milliseconds since 1970 (tests pass a fixed clock). */
   readonly now?: () => number;
 }
@@ -45,6 +48,7 @@ export function HostApp(props: HostAppProps): JSX.Element {
       <PageHeader
         page={null}
         heading="Host a draft"
+        help="host"
         line={draft === null ? "Type each pick in, and show the board on your TV." : undefined}
       />
       <div class="ots-page">
@@ -57,7 +61,7 @@ export function HostApp(props: HostAppProps): JSX.Element {
           </p>
         )}
         {draft === null ? (
-          <SetupView now={now} onStart={set} />
+          <SetupView now={now} onStart={set} storage={props.storage} door={props.door} />
         ) : (
           <RunView draft={draft} players={players ?? []} now={now} set={set} />
         )}

@@ -11,9 +11,9 @@ from ontheclock.transactions import draft as draft_module
 from ontheclock.transactions.draft import (
     MAX_PICKS,
     DraftPick,
-    _curve,
     _letter,
     grade_draft,
+    slot_curve,
 )
 from ontheclock.transactions.grade import SeasonData
 
@@ -148,12 +148,12 @@ def test_a_repeated_pick_number_counts_once() -> None:
 
 def test_the_curve_follows_a_straight_line_and_never_dips_below_zero() -> None:
     line = [(s, 40.0 - 2 * s) for s in range(1, 21)]
-    curve = dict(_curve(line, 4, 20))
+    curve = dict(slot_curve(line, 4, 20))
     assert curve[1] == pytest.approx(38.0)  # the edge isn't pulled down by one-sided data
     assert curve[10] == pytest.approx(20.0)
-    steep = dict(_curve([(s, max(0.0, 10 - 5 * s)) for s in range(1, 9)], 2, 12))
+    steep = dict(slot_curve([(s, max(0.0, 10 - 5 * s)) for s in range(1, 9)], 2, 12))
     assert min(steep.values()) >= 0.0
-    assert dict(_curve([], 4, 3)) == {1: 0.0, 2: 0.0, 3: 0.0}
+    assert dict(slot_curve([], 4, 3)) == {1: 0.0, 2: 0.0, 3: 0.0}
 
 
 @pytest.mark.parametrize(
@@ -391,7 +391,7 @@ def test_a_huge_pick_number_is_left_out_and_the_rest_graded_as_before(
     """The curve is drawn at every slot up to the last pick: a pick numbered 1e9 once
     drew a billion slots. The size asked for is checked first, so a regression fails
     here at once instead of hanging."""
-    real_curve = draft_module._curve
+    real_curve = draft_module.slot_curve
 
     def bounded(
         points: list[tuple[int, float]], width: int, last: int, counts: list[float]
@@ -400,7 +400,7 @@ def test_a_huge_pick_number_is_left_out_and_the_rest_graded_as_before(
         return real_curve(points, width, last, counts)
 
     plain = grade_draft(_data(), _picks(), NAMES)
-    monkeypatch.setattr(draft_module, "_curve", bounded)
+    monkeypatch.setattr(draft_module, "slot_curve", bounded)
     odd = [DraftPick(1_000_000_000, 3, 1, "cold"), DraftPick(0, 1, 1, "cold")]
     assert grade_draft(_data(), [*_picks(), *odd], NAMES) == plain
     assert grade_draft(_data(), odd, NAMES) is None

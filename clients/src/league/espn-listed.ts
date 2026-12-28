@@ -57,11 +57,23 @@ function loadPracticeList(
  * drafted league with a newer copy than this and no weekly read had no week to send. */
 const WEEK_KEPT_S = 7 * 24 * 3600;
 
+/** What a practice copy says of the draft. */
+function draftOf(
+  one: Record<string, unknown>,
+): Pick<ListedEspnLeague, "draftAt" | "draftSlot" | "draftType"> {
+  const { draftDate, draftSlot, draftType } = one;
+  return {
+    draftAt: typeof draftDate === "number" ? draftDate : null,
+    ...(typeof draftSlot === "number" || draftSlot === null ? { draftSlot } : {}),
+    ...(typeof draftType === "string" ? { draftType } : {}),
+  };
+}
+
 /** A practice copy of a league with no weekly read, as a row of the League page's list: one
  * that has not drafted, or has and was read lately. */
 function comingLeague(value: unknown, now: number): ListedEspnLeague | null {
   const one = (value ?? {}) as Record<string, unknown>;
-  const { leagueId, name, season, teams, draftDate, readAgeSeconds } = one;
+  const { leagueId, name, season, teams, readAgeSeconds } = one;
   if (typeof leagueId !== "string" || !/^\d{1,12}$/.test(leagueId)) return null;
   const age = typeof readAgeSeconds === "number" ? readAgeSeconds : 0;
   if (typeof season !== "number") return null;
@@ -76,7 +88,7 @@ function comingLeague(value: unknown, now: number): ListedEspnLeague | null {
     teams: typeof teams === "number" ? teams : null,
     drafted: noWeek,
     ...(noWeek ? { noWeek } : {}),
-    draftAt: typeof draftDate === "number" ? draftDate : null,
+    ...draftOf(one),
     seasonOver: false,
     guillotine: false,
     leagueKind: null,
@@ -86,15 +98,11 @@ function comingLeague(value: unknown, now: number): ListedEspnLeague | null {
 }
 
 /** What the practice list says of each league's draft, by league id. */
-function draftsIn(practice: unknown): ReadonlyMap<string, { season: number; at: number | null }> {
-  const drafts = new Map<string, { season: number; at: number | null }>();
+function draftsIn(practice: unknown): ReadonlyMap<string, Record<string, unknown>> {
+  const drafts = new Map<string, Record<string, unknown>>();
   for (const value of Array.isArray(practice) ? practice : []) {
-    const { leagueId, season, draftDate } = (value ?? {}) as Record<string, unknown>;
-    if (typeof leagueId !== "string") continue;
-    drafts.set(leagueId, {
-      season: typeof season === "number" ? season : 0,
-      at: typeof draftDate === "number" ? draftDate : null,
-    });
+    const one = (value ?? {}) as Record<string, unknown>;
+    if (typeof one.leagueId === "string") drafts.set(one.leagueId, one);
   }
   return drafts;
 }
@@ -122,7 +130,7 @@ export function joinEspnLists(
     const league = name === undefined || name === row.name ? row : { ...row, name };
     const draft = drafts.get(row.leagueId);
     const ahead = league.drafted === false && draft !== undefined;
-    return ahead ? { ...league, draftAt: draft.at } : league;
+    return ahead ? { ...league, ...draftOf(draft) } : league;
   });
   return [...listed, ...coming.values()];
 }

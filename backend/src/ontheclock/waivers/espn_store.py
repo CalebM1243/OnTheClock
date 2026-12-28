@@ -24,7 +24,7 @@ from datetime import datetime
 from ontheclock.config import MAX_ACCOUNTS_LIMIT
 from ontheclock.keep_seconds import WEEK_SECONDS
 from ontheclock.waivers.elimination import GuillotineView
-from ontheclock.waivers.espn import EspnWaiverSnapshot
+from ontheclock.waivers.espn import EspnKeptRules, EspnWaiverSnapshot
 from ontheclock.waivers.espn_inputs import NOTHING, EspnInputs
 from ontheclock.waivers.live import LiveAdvice
 
@@ -102,6 +102,22 @@ class EspnWaiverStore:
         self._max_upload_bytes = max_upload_bytes
         self._by_caller: OrderedDict[str, OrderedDict[str, Kept]] = OrderedDict()
         self._refused: OrderedDict[tuple[str, str], float] = OrderedDict()
+        self._rules: OrderedDict[tuple[str, str], EspnKeptRules] = OrderedDict()
+
+    def put_rules(self, caller: str, league_id: str, rules: EspnKeptRules) -> None:
+        self._rules[caller, league_id] = rules
+        self._rules.move_to_end((caller, league_id))
+        mine = [key for key in self._rules if key[0] == caller]
+        for key in mine[:-MAX_LEAGUES_PER_CALLER]:
+            del self._rules[key]
+        while len(self._rules) > MAX_CALLERS:
+            self._rules.popitem(last=False)
+
+    def rules(self, caller: str, league_id: str) -> EspnKeptRules | None:
+        return self._rules.get((caller, league_id))
+
+    def drop_rules(self, caller: str, league_id: str) -> None:
+        self._rules.pop((caller, league_id), None)
 
     def refuse(self, caller: str, league_id: str) -> None:
         """A read of this league came that wasn't whole (:mod:`ontheclock.waivers.espn_whole`):
@@ -268,6 +284,8 @@ class EspnWaiverStore:
         leagues were dropped."""
         for key in [k for k in self._refused if k[0] == caller]:
             del self._refused[key]
+        for key in [k for k in self._rules if k[0] == caller]:
+            del self._rules[key]
         return len(self._by_caller.pop(caller, {}))
 
     def drop_league(self, caller: str, league_id: str) -> bool:

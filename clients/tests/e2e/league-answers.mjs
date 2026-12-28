@@ -21,6 +21,11 @@ import {
     weeksAhead,
     rivalries,
     history,
+    injuryLuck,
+    records,
+    claimsNight,
+    built,
+    awardShelves,
     leagueRules,
     practicePlayers,
     practiceState,
@@ -30,8 +35,10 @@ import {
     transactionsCard,
     waiverAdvice,
     weekStory,
+    weekPreview,
     nflGames,
     allowedByDefense,
+    whoIsHurt,
     nflBox,
 } from "./league-fixture.mjs";
 import { SILHOUETTE } from "./trades-fixture.mjs";
@@ -85,12 +92,19 @@ export async function answerAll(page, extremes, guillotine = false, fine = false
                 return json(route, freePlayers(url.searchParams.get("position")));
             if (path.endsWith("/weeks-ahead")) return json(route, weeksAhead(extremes));
             if (path.endsWith("/story")) return json(route, weekStory(extremes));
+            if (path.endsWith("/preview")) return json(route, weekPreview());
             if (path.endsWith("/lineup/matchup")) return json(route, bothLineups(extremes));
             if (path.endsWith("/power")) return json(route, powerRankings(extremes));
+            if (path.endsWith("/hurt")) return json(route, whoIsHurt(extremes));
             if (path.endsWith("/allowed")) return json(route, allowedByDefense());
             if (path.endsWith("/strengths")) return json(route, strengths());
             if (path.endsWith("/rivalries")) return json(route, rivalries(extremes));
+            if (path.endsWith("/injury-luck")) return json(route, injuryLuck(extremes));
             if (path.endsWith("/history")) return json(route, history(extremes));
+            if (path.endsWith("/records")) return json(route, records(extremes));
+            if (path.endsWith("/claims")) return json(route, claimsNight(extremes));
+            if (path.endsWith("/built")) return json(route, built(extremes));
+            if (path.endsWith("/awards")) return json(route, awardShelves(extremes));
             if (path.endsWith("/rules")) return json(route, leagueRules(extremes));
             if (path.endsWith("/playoff-odds")) return json(route, playoffOdds(extremes));
             if (path.endsWith("/trade-league")) return json(route, tradeLeague());

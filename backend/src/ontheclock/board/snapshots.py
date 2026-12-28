@@ -21,7 +21,7 @@ from datetime import UTC, date, datetime
 
 from ontheclock.board.adp_history import AdpHistory
 from ontheclock.board.early_picks import EarlyPicks
-from ontheclock.sessions.advice import AdviceService
+from ontheclock.sessions.advice import AdviceService, Payload
 
 log = logging.getLogger(__name__)
 
@@ -81,15 +81,24 @@ class AdpSnapshotLoop:
         if history is None:
             return False
         today = self._today()
-        inputs = await self._advice.season_inputs(self._advice.upcoming_season())
-        season = inputs.payload.season
+        upcoming = self._advice.upcoming_season()
+        inputs = await self._advice.season_inputs(upcoming)
+        kept = await self._keep(history, inputs.payload, today)
+        if inputs.payload.season != upcoming:
+            # Last season's points stand in, but the Board prints the new season's own
+            # list (:func:`~ontheclock.sessions.room_list.listed_payload`): its movers too.
+            own = await self._advice.own_rows(upcoming)
+            kept = await self._keep(history, own, today) or kept
+        return kept
+
+    async def _keep(self, history: AdpHistory, payload: Payload, today: date) -> bool:
         # A copy saved before a restart is not today's list.
-        if inputs.payload.saved_copy or history.has_day(season, today):
+        if payload.saved_copy or history.has_day(payload.season, today):
             return False
-        kept = await asyncio.to_thread(history.record, season, inputs.payload.rows, today)
+        kept = await asyncio.to_thread(history.record, payload.season, payload.rows, today)
         if kept:
             self.kept += 1
-            log.info("kept today's ADP copy for the %s season", season)
+            log.info("kept today's ADP copy for the %s season", payload.season)
         return kept
 
     async def run(self) -> None:

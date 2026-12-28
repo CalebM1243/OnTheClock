@@ -7,6 +7,7 @@ import type { TextStore } from "../src/dashboard/remembered";
 import { saveChoice, type LeagueFetch } from "../src/league/load";
 import { MORE_GROUPS, moreGroups } from "../src/league/tabs";
 import { BYES_UNKNOWN, USUAL_GAME, WeeksView, weeksTab } from "../src/league/WeeksAhead";
+import { WHY_WEEKS_AHEAD } from "../src/site/why-differ";
 import { openTags, weeksSentence } from "../src/league/weeks-ahead-words";
 
 afterEach(cleanup);
@@ -106,7 +107,7 @@ describe("the rows", () => {
     expect(first.textContent).toContain("On a bye: Tom End, Ann Two, Sam Wide.");
     const lineup = within(first).getByRole("list", { name: "Week 9 best lineup", hidden: true });
     expect(lineup.textContent).toContain("Quinn Alpha");
-    expect(screen.getByText(USUAL_GAME)).toBeTruthy();
+    expect(screen.getByText(`${USUAL_GAME} ${WHY_WEEKS_AHEAD}`)).toBeTruthy();
     fireEvent.click(within(first).getByRole("button", { name: /Look on Waivers/ }));
     expect(went).toBe(1);
     expect(within(second).queryByRole("button", { name: /Waivers/ })).toBeNull();

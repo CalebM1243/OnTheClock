@@ -16,7 +16,7 @@ import type { BoardOut, BoardPlayer, SheetSettings } from "../core/api.gen";
 import { sourceName } from "../core/words";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { boardPath, loadBoard, type BoardFetch, type Format, type Result } from "./load";
-import { rookieBoard } from "./model";
+import { rookieBoard, listIsNewer } from "./model";
 import { useNotes, type NotesState } from "./use-notes";
 import { DraftSpotContext, type DraftSpot } from "./DraftOrder";
 import { spotPicks } from "../core/pick-order";
@@ -55,6 +55,7 @@ import { loadSetupWithLeague } from "../site/league-link";
 import { PlayerOpener } from "../player/Tap";
 import { PickSource } from "./AveragePickLine";
 import { SiteFooter } from "../ui/SiteNav";
+import { HOST_DRAFT } from "../site/links-to";
 
 export interface BoardAppProps {
   readonly serverUrl: string;
@@ -258,6 +259,14 @@ function BoardLinks(): JSX.Element {
       <a class="ot-btn" data-wrap="true" href="/app/draft-order/">
         Draw the draft order
       </a>
+      <a class="ot-btn" data-wrap="true" href="/app/next-season/">
+        Next season's first picks
+      </a>
+      <p>
+        <a class="ots-asked" href={HOST_DRAFT}>
+          Run the draft here
+        </a>
+      </p>
     </>
   );
 }
@@ -480,6 +489,13 @@ function Chosen(props: {
 function StandIn(props: { readonly board: BoardOut }): JSX.Element | null {
   const { board } = props;
   if (!board.standsInFor) return null;
+  if (listIsNewer(board))
+    return (
+      <p class="otb-count">
+        Average picks are from early {board.adpSeason} drafts. Points are {board.season}&#39;s until
+        the new ones are out.
+      </p>
+    );
   return (
     <p class="otb-count">
       These are {board.season ?? "last"} season projections,{" "}
@@ -513,7 +529,8 @@ function About(props: { readonly board: BoardOut; readonly twoQb: boolean }): JS
         {season}
         {board.source ? ` from ${sourceName(board.source)}` : ""}, valued for your format the way
         the live advice does it{board.researchUsed ? ", with our research applied" : ""}. The
-        average pick, also called ADP, is from Sleeper's list for the format.
+        average pick, also called ADP, is from Sleeper's
+        {listIsNewer(board) ? ` ${board.adpSeason}` : ""} list for the format.
         {props.twoQb ? " There is no 2-QB list: this is the superflex one." : ""}
       </p>
       <p>

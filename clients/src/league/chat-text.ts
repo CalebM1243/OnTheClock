@@ -17,6 +17,12 @@ export interface ChatHead {
   readonly address: string;
 }
 
+/** What a page needs for its button: the league's name, and team names without "(you)". */
+export interface ChatFacts {
+  readonly league: string | null;
+  readonly label: (team: number) => string;
+}
+
 const LONGEST = 30;
 
 /** One line, cut at 30 letters. */
@@ -41,7 +47,11 @@ export function standingsText(
   head: ChatHead,
   teams: readonly LuckTeamOut[],
   label: Label,
-  week: { readonly after: number; readonly held?: number | null },
+  week: {
+    readonly after: number;
+    readonly held?: number | null;
+    readonly champion?: number | null;
+  },
 ): string {
   const title = week.held
     ? `standings, week ${week.held} if scores hold`
@@ -55,7 +65,9 @@ export function standingsText(
     });
     return `${at + 1}. ${chatName(label(team.team))} ${record}, ${points} pts`;
   });
-  return message(head, title, lines);
+  const won = week.champion;
+  const first = won === null || won === undefined ? [] : [`Champion: ${chatName(label(won))}`];
+  return message(head, title, [...first, ...lines]);
 }
 
 function moved(team: PowerTeamOut): string {
@@ -89,7 +101,7 @@ function seasonLine(name: string, team: OddsTeamOut, settled: boolean): string {
 export function oddsText(head: ChatHead, odds: PlayoffOdds): string {
   const name = (team: number): string => chatName(teamLabel(odds.teamNames, team));
   const bracket = odds.bracket;
-  if (bracket !== null) {
+  if (bracket) {
     const lines = [...bracket.teams]
       .sort((a, b) => b.title - a.title)
       .map((team) => {

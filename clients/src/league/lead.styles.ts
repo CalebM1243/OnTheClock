@@ -13,14 +13,14 @@ export const LEAD_CSS = `
 .otw-man strong { display: block; font-size: var(--ot-text-sm); }
 /* The right side mirrors the left, so the two scores stand at the card's edges. */
 .otw-side:last-child { grid-template-columns: minmax(0, 1fr) auto; text-align: right; justify-items: end; }
-.otw-side:last-child .ots-team { grid-area: 1 / 2; }
+.otw-side:last-child > :is(.ots-team, button) { grid-area: 1 / 2; }
 .otw-side:last-child .otl-team-name { grid-area: 1 / 1; }
 .otw-best > li:last-child { flex-direction: row-reverse; text-align: right; }
 .otw-best > li:last-child .op-lead { margin: 0 0 0 10px; }
 /* Large text on a phone: the name under the disc, and the two starters under each other. */
 @container (max-width: 12em) {
   .otw-side, .otw-side:last-child { grid-template-columns: minmax(0, 1fr); }
-  .otw-side:last-child :is(.ots-team, .otl-team-name) { grid-area: auto; }
+  .otw-side:last-child > :is(.ots-team, button, .otl-team-name) { grid-area: auto; }
   .otw-side .otl-team-name { -webkit-line-clamp: 3; }
   .otw-best { grid-template-columns: minmax(0, 1fr); row-gap: var(--ot-space-3); }
 }

@@ -36,6 +36,19 @@ sentence, not an error. The app has no page with the opponent's whole lineup, so
 gives their totals and who they have still to play. ESPN standings need the league's moves
 to have been read, as the Standings page does.
 
+Four tools are for draft time:
+
+| Tool | What it gives | Example |
+| --- | --- | --- |
+| `draft_board` | The Board in the league's scoring and size, by position, range of average picks or tier (up to 40): value rank, tier, average pick, projected points, injury, my tag and note | "Which receivers are bargains around pick 40?" |
+| `my_draft_list` | My list in its order, with tags and notes; no league needed | "Who did I mark as a target?" |
+| `draft_plan` | Draft date, type, my spot and picks, who is likely there at my next three picks (auction: likely prices) | "Who should I aim for in round 3?" |
+| `leaguemates_drafting` | Each manager's repeating draft habits, from Scouting | "Who in my league reaches for quarterbacks?" |
+
+They only read. `draft_plan` makes no calculation for a drafted or dynasty league, or while a
+live draft is running on the server, and says so. ESPN settings come from the league page the
+extension sent.
+
 `compare_swap` and `player_outlook` take player names (an id is not needed); a name that fits two players brings both back to choose from, never a guess. Each of these takes an optional `league` (name or id; not needed with one league; with
 several and none named, or a name that fits two, the choices come back instead of a
 guess) and an optional `sleeper_username`. Each answer names its week and is cut to
