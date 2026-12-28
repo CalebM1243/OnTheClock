@@ -116,6 +116,9 @@ export function HurtView(props: {
       ) : (
         <Groups found={found} players={shown} now={now} />
       )}
+      <p class="otl-note">
+        <a href="/app/injuries/">Practice report: who practiced on which day, around the NFL</a>
+      </p>
     </section>
   );
 }

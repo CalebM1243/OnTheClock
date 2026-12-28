@@ -1421,6 +1421,33 @@ export interface ImportedLeagueOut {
   readonly seasons: readonly string[];
 }
 
+export interface InjuredPlayer {
+  readonly injury: string;
+  readonly name: string;
+  readonly playerId: string;
+  readonly position: string;
+  readonly practice: readonly ("full" | "limited" | "none" | "resting" | "unknown" | "later")[];
+  readonly status: string;
+  readonly tag: string | null;
+  readonly tagAt: string | null;
+  readonly team: string;
+}
+
+export interface Injuries {
+  readonly games: readonly InjuryGame[];
+  readonly published: string | null;
+  readonly season: number | null;
+  readonly week: number | null;
+}
+
+export interface InjuryGame {
+  readonly away: string;
+  readonly days: readonly string[];
+  readonly home: string;
+  readonly kickoff: string;
+  readonly players: readonly InjuredPlayer[];
+}
+
 /**
  * A measured value with its 95% interval.
  */

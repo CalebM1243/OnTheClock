@@ -18,9 +18,11 @@ import logging
 import os
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import asdict, dataclass, field, replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from pathlib import Path
+from typing import Literal
+from zoneinfo import ZoneInfo
 
 import httpx
 
@@ -43,6 +45,19 @@ MAX_PLAYERS = 800
 """A week."""
 MAX_SEEN = 40
 """Changes kept for one player and week, and publishing times for one week."""
+
+EASTERN = ZoneInfo("America/New_York")
+FILED = timedelta(hours=16)
+"""Practice reports are filed late in the afternoon, Eastern time, and the file has been
+published overnight (07:01 UTC on 28 December 2026). So a version speaks for the day that
+ended 16 hours before it, however soon after midnight that was."""
+
+Mark = Literal["full", "limited", "none", "resting", "unknown", "later"]
+_MARKS: Mapping[str, Mark] = {
+    "full participation in practice": "full",
+    "limited participation in practice": "limited",
+    "did not participate in practice": "none",
+}
 
 
 @dataclass(frozen=True)
@@ -119,6 +134,36 @@ def download(season: int, etag: str) -> Version | None:
         return Version(
             body.decode("utf-8"), published.astimezone(UTC), response.headers.get("etag", "")
         )
+
+
+def spoken_for(published: str) -> date:
+    """The day whose practice a version published then tells of."""
+    return (datetime.fromisoformat(published).astimezone(EASTERN) - FILED).date()
+
+
+def practice_dates(kickoff: datetime) -> tuple[date, date, date]:
+    """The three days a club practices and reports before this game: Wednesday to Friday
+    for a Sunday, a day later for a Monday, and the three days just before a game in the
+    middle of the week."""
+    day = kickoff.astimezone(EASTERN).date()
+    short = day.weekday() in (2, 3, 4)  # Wednesday, Thursday, Friday
+    first = day - timedelta(days=3 if short else 4)
+    return first, first + timedelta(days=1), first + timedelta(days=2)
+
+
+def practice_mark(week: Week, player: Player, day: date, today: date) -> Mark:
+    """What the player did on ``day``, by the last version that speaks for it."""
+    versions = [at for at in week.published if spoken_for(at) == day]
+    if not versions:
+        # Yesterday's file may not be out yet.
+        return "later" if day >= today - timedelta(days=1) else "unknown"
+    said = [r for r in player.reports if r.at <= versions[-1]]
+    if not said:
+        return "unknown"
+    mark = _MARKS.get(said[-1].practice.strip().lower(), "unknown")
+    if mark != "full" and "resting" in said[-1].injury.lower():
+        return "resting"
+    return mark
 
 
 def newest_week(rows: Iterable[Mapping[str, str]]) -> tuple[int, dict[str, tuple[str, ...]]]:

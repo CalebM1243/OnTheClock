@@ -8007,6 +8007,182 @@
     "title": "ImportedLeagueOut",
     "type": "object"
    },
+   "InjuredPlayer": {
+    "additionalProperties": false,
+    "properties": {
+     "injury": {
+      "title": "Injury",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "position": {
+      "title": "Position",
+      "type": "string"
+     },
+     "practice": {
+      "items": {
+       "enum": [
+        "full",
+        "limited",
+        "none",
+        "resting",
+        "unknown",
+        "later"
+       ],
+       "type": "string"
+      },
+      "title": "Practice",
+      "type": "array"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "tag": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tag"
+     },
+     "tagAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tagat"
+     },
+     "team": {
+      "title": "Team",
+      "type": "string"
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "team",
+     "position",
+     "injury",
+     "practice",
+     "status",
+     "tag",
+     "tagAt"
+    ],
+    "title": "InjuredPlayer",
+    "type": "object"
+   },
+   "Injuries": {
+    "additionalProperties": false,
+    "properties": {
+     "games": {
+      "items": {
+       "$ref": "#/components/schemas/InjuryGame"
+      },
+      "title": "Games",
+      "type": "array"
+     },
+     "published": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Published"
+     },
+     "season": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Season"
+     },
+     "week": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Week"
+     }
+    },
+    "required": [
+     "season",
+     "week",
+     "published",
+     "games"
+    ],
+    "title": "Injuries",
+    "type": "object"
+   },
+   "InjuryGame": {
+    "additionalProperties": false,
+    "properties": {
+     "away": {
+      "title": "Away",
+      "type": "string"
+     },
+     "days": {
+      "items": {
+       "format": "date",
+       "type": "string"
+      },
+      "title": "Days",
+      "type": "array"
+     },
+     "home": {
+      "title": "Home",
+      "type": "string"
+     },
+     "kickoff": {
+      "format": "date-time",
+      "title": "Kickoff",
+      "type": "string"
+     },
+     "players": {
+      "items": {
+       "$ref": "#/components/schemas/InjuredPlayer"
+      },
+      "title": "Players",
+      "type": "array"
+     }
+    },
+    "required": [
+     "away",
+     "home",
+     "kickoff",
+     "days",
+     "players"
+    ],
+    "title": "InjuryGame",
+    "type": "object"
+   },
    "Interval": {
     "additionalProperties": false,
     "description": "A measured value with its 95% interval.",
@@ -30536,6 +30712,28 @@
     "summary": "Delete Import",
     "tags": [
      "imports"
+    ]
+   }
+  },
+  "/api/v1/injuries": {
+   "get": {
+    "description": "The week's injury report by game.",
+    "operationId": "injuries_api_v1_injuries_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Injuries"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Injuries",
+    "tags": [
+     "players"
     ]
    }
   },
