@@ -49,9 +49,11 @@ async def test_unread_weeks_are_named_and_unfinished_games_wait() -> None:
 
 async def test_one_finished_week_is_too_early() -> None:
     answer = await _answer(Lines(), 2026, _stats(1))  # type: ignore[arg-type]
-    assert answer.early and answer.positions == []
+    assert answer.early
+    assert answer.positions == []
 
 
 def test_an_unread_season_says_so() -> None:
     answer = _unread()
-    assert answer.unread and answer.positions == []
+    assert answer.unread
+    assert answer.positions == []

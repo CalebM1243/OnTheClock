@@ -27,6 +27,7 @@ const PAGES = [
 const TABS = ["This week", "Lineup", "Waivers", "Trades", "More"];
 const MORE = [
     "NFL games",
+    "What defenses give up",
     "Standings",
     "Weeks ahead",
     "Playoff odds",
