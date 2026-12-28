@@ -74,6 +74,7 @@ export function RivalScore(props: {
           }))}
           winner={winnerOf(game)}
           mine={null}
+          opens
         />
         {call !== null && (
           <p class="otl-gamecall">
