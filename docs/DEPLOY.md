@@ -638,6 +638,8 @@ opened to (`owner`, `chosen` or `all`) and a default (normally `off`).
   (makes the saved answers in quiet time; `/healthz` shows `tryDraftPack`) and the switch:
   `try_draft=owner` to see it yourself signed in, `try_draft=all` to open it to people without
   an account, `try_draft=off` to close it at once (a board already in a browser can stay a day).
+* **Grading a pasted draft** (`grade_draft`, default `off`): `grade_draft=owner` to try it
+  signed in, `grade_draft=all` to open it to people without an account.
 * **Chosen accounts.** With a feature at `chosen`, open `/admin`: each account has a button
   per such feature (`name: off` / `name: on`). The tick applies from that account's very next
   request; no sign-out, no restart. Deleting an account (by you or by the person) removes its

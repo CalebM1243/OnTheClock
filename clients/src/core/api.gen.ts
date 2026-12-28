@@ -869,6 +869,38 @@ export interface GameTextOut {
   readonly text: string;
 }
 
+export interface GradeOpen {
+  readonly season: string;
+}
+
+export interface GradeOut {
+  readonly kind: "snake" | "auction";
+  readonly season: string;
+  readonly teams: readonly GradeTeam[];
+}
+
+export interface GradePlayer {
+  readonly name: string;
+  readonly nflTeam: string | null;
+  readonly pickNo: number;
+  readonly playerId: string | null;
+  readonly position: Position | null;
+  readonly price: number | null;
+}
+
+export interface GradeRequest {
+  readonly id: string;
+  readonly kind: "draft" | "league" | "any";
+}
+
+export interface GradeTeam {
+  readonly grade: string;
+  readonly name: string;
+  readonly place: number;
+  readonly players: readonly GradePlayer[];
+  readonly points: number;
+}
+
 /**
  * A guillotine league: who is still in and what each can bid.
  */
