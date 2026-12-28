@@ -102,6 +102,9 @@ class FakeGitHub(sa.GitHub):
             self.issues[number] = {"number": number, "state": "open", "created_at": made, **body}
             return self.issues[number]
         number = int(path.split("/")[2])
+        if method == "POST" and path.endswith("/assignees"):
+            self.issues[number]["assignees"] = body["assignees"]
+            return None
         if method == "POST" and path.endswith("/comments"):
             self.comments.setdefault(number, []).append(body["body"])
             return None
@@ -310,16 +313,17 @@ class OneIssuePerKind(unittest.TestCase):
             [("GET", "/issues?state=open&labels=server-alert&per_page=20")],
         )
 
-        # Something else is wrong now: one comment, and the issue says so.
+        # Something else is wrong now. The owner was told of "Down", so no comment
+        # (it would be a mail); the issue says so.
         slow = sa.problems_in({**HEALTHY, "alerts": ["slowAdvice"]})
         self.assertEqual(sa.sync(github, sa.SERVER, slow, "d", NOW), "updated")
-        self.assertEqual(len(github.comments[1]), 1)
-        self.assertIn("Slow advice", github.comments[1][0])
+        self.assertNotIn(1, github.comments)
+        self.assertIn("Slow advice", issue["body"])
         self.assertEqual(sa.sync(github, sa.SERVER, slow, "d", NOW), "unchanged")
 
         self.assertEqual(sa.sync(github, sa.SERVER, [], "d", NOW), "closed")
         self.assertEqual(issue["state"], "closed")
-        self.assertIn("All well again at 2027-08-30 01:02 UTC", github.comments[1][-1])
+        self.assertIn("All well again at 2027-08-30 01:02 UTC", issue["body"])
 
         # The next trouble opens a new issue; the label is there already (422).
         self.assertEqual(sa.sync(github, sa.SERVER, down, "d", NOW), "opened")
@@ -340,6 +344,100 @@ class OneIssuePerKind(unittest.TestCase):
 
         with self.assertRaises(urllib.error.HTTPError):
             sa.sync(Broken(), sa.SERVER, ["Down: x"], "d", NOW)
+
+
+class Telling(unittest.TestCase):
+    """The owner is mailed only about trouble that lasts, or a site that is down."""
+
+    SLOW: ClassVar[list[str]] = ["Slow advice: x"]
+    DOWN: ClassVar[list[str]] = ["Down: x"]
+
+    def mails(self, github: FakeGitHub) -> list[str]:
+        """The calls that reach an assigned owner: assigning and commenting."""
+        return [
+            path
+            for method, path in github.calls
+            if method == "POST" and path.endswith(("/assignees", "/comments"))
+        ]
+
+    def test_trouble_that_clears_in_time_never_reaches_the_owner(self) -> None:
+        github = FakeGitHub()
+        sa.sync(github, sa.DEPLOY, ["Deploy: failed"], "r", NOW)
+        self.assertEqual(sa.escalate(github, NOW + sa.TELL_AFTER - timedelta(seconds=1)), 0)
+        sa.sync(github, sa.DEPLOY, [], "r", NOW + timedelta(hours=1))
+        self.assertEqual(sa.escalate(github, NOW + timedelta(days=1)), 0)
+        self.assertNotIn("assignees", github.issues[1])
+        self.assertEqual(self.mails(github), [])
+
+    def test_trouble_still_open_after_three_hours_is_told_once(self) -> None:
+        github = FakeGitHub()
+        for kind, job in ((sa.DEPLOY, ""), (sa.CHECK, "audit"), (sa.ESPN_MOCK, "")):
+            sa.sync(github, kind, self.SLOW, "r", NOW, job=job)
+        later = NOW + sa.TELL_AFTER
+        self.assertEqual(sa.escalate(github, later), 3)
+        self.assertEqual(sa.escalate(github, later + timedelta(minutes=15)), 0)
+        self.assertEqual([i["assignees"] for i in github.issues.values()], [["owner"]] * 3)
+        # Changes and the closing add no comment; the job's mark is still found.
+        self.assertEqual(
+            sa.sync(github, sa.CHECK, ["Other: y"], "r", later, job="audit"), "updated"
+        )
+        self.assertTrue(sa.told(github.issues[2]))
+        self.assertEqual(sa.sync(github, sa.CHECK, [], "r", later, job="audit"), "closed")
+        self.assertEqual(len(self.mails(github)), 3)
+
+    def test_a_site_that_is_down_is_told_at_once(self) -> None:
+        github = FakeGitHub()
+        sa.sync(github, sa.SERVER, self.DOWN, "r", NOW)
+        self.assertEqual(github.issues[1]["assignees"], ["owner"])
+        self.assertEqual(sa.escalate(github, NOW + timedelta(days=1)), 0)
+
+    def test_an_untold_issue_that_becomes_down_is_told_at_once(self) -> None:
+        github = FakeGitHub()
+        sa.sync(github, sa.SERVER, self.SLOW, "r", NOW)
+        sa.sync(github, sa.SERVER, self.DOWN, "r", NOW)
+        self.assertEqual(github.issues[1]["assignees"], ["owner"])
+        self.assertTrue(sa.told(github.issues[1]))
+
+    def test_a_told_issue_that_becomes_down_mentions_the_owner(self) -> None:
+        github = FakeGitHub()
+        sa.sync(github, sa.SERVER, self.SLOW, "r", NOW)
+        sa.escalate(github, NOW + sa.TELL_AFTER)
+        sa.sync(github, sa.SERVER, self.DOWN, "r", NOW + sa.TELL_AFTER)
+        self.assertTrue(github.comments[1][-1].startswith("@owner "))
+        sa.sync(github, sa.SERVER, [*self.DOWN, *self.SLOW], "r", NOW + sa.TELL_AFTER)
+        self.assertEqual(len(github.comments[1]), 1)
+
+    def test_an_untold_issue_that_changes_is_commented_on(self) -> None:
+        github = FakeGitHub()
+        sa.sync(github, sa.SERVER, self.SLOW, "r", NOW)
+        sa.sync(github, sa.SERVER, ["Errors: x"], "r", NOW)
+        self.assertIn("Errors", github.comments[1][0])
+        self.assertNotIn("assignees", github.issues[1])
+
+    def test_issues_not_written_by_the_script_are_left_alone(self) -> None:
+        github = FakeGitHub()
+        github.issues[1] = {
+            "number": 1,
+            "state": "open",
+            "labels": ["server-alert"],
+            "body": "by hand",
+            "created_at": NOW.isoformat(),
+        }
+        self.assertEqual(sa.escalate(github, NOW + timedelta(days=1)), 0)
+
+    def test_the_health_command_tells_of_lasting_alerts(self) -> None:
+        github = FakeGitHub()
+        sa.sync(github, sa.DEPLOY, ["Deploy: failed"], "r", NOW - timedelta(days=4000))
+        github.issues[1]["created_at"] = "2020-01-01T00:00:00Z"
+        real = sa.GitHub, sa.read_health
+        sa.GitHub = lambda *_: github  # type: ignore[assignment, misc]
+        sa.read_health = lambda *_, **__: HEALTHY  # type: ignore[assignment]
+        try:
+            env = {"GITHUB_REPOSITORY": "owner/repo", "GITHUB_TOKEN": "t"}
+            self.assertEqual(sa.main(["health", "https://x"], env), 0)
+        finally:
+            sa.GitHub, sa.read_health = real  # type: ignore[misc]
+        self.assertEqual(github.issues[1]["assignees"], ["owner"])
 
 
 class SleeperMock(unittest.TestCase):
@@ -439,7 +537,7 @@ class Jobs(unittest.TestCase):
         self.assertEqual(sa.job_alert(github, "captures-health", "ok", "run/1", NOW), "quiet")
         self.assertEqual(sa.job_alert(github, "captures-health", "failed", "run/2", NOW), "opened")
         issue = github.issues[1]
-        self.assertEqual(issue["assignees"], ["owner"])
+        self.assertNotIn("assignees", issue)
         self.assertEqual(issue["labels"], ["check-alert"])
         first, second = issue["body"].split("\n")[:2]
         self.assertTrue(first.startswith("Daily captures: "))
@@ -460,7 +558,7 @@ class Jobs(unittest.TestCase):
     def test_an_owner_who_cannot_be_assigned_still_gets_the_issue(self) -> None:
         github = FakeGitHub()
         github.unassignable = True
-        self.assertEqual(sa.job_alert(github, "audit", "failed", "r", NOW), "opened")
+        self.assertEqual(sa.sync(github, sa.SERVER, ["Down: x"], "r", NOW), "opened")
         self.assertNotIn("assignees", github.issues[1])
 
     def test_sleeper_leagues_waits_for_the_second_failure(self) -> None:

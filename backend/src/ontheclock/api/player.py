@@ -19,7 +19,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Request
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 from pydantic import Field
 
 from ontheclock.adapters.errors import AdapterError
@@ -173,6 +173,14 @@ class PlayerLatest(DomainModel):
     """His place on his club's depth chart: "2nd RB", "1st slot WR"."""
 
 
+class PlayerWho(DomainModel):
+    """Who he is, for a page that has only his id (a link followed to him)."""
+
+    name: str
+    position: Position | None
+    team: str | None
+
+
 class PlayerView(DomainModel):
     player_id: str
     status: Literal["yours", "free", "taken"] | None
@@ -196,6 +204,10 @@ class PlayerView(DomainModel):
     games: list[PlayerGame]
     """This season's weeks so far, week 1 first; empty when they can't be read."""
     season: PlayerSeason | None
+    who: PlayerWho | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """Left out where the league's numbers don't know him."""
     unrated: PlayerUnrated | None = Field(
         default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
     )
@@ -336,8 +348,12 @@ async def _view(
     ahead = None if context is None or known is None else look(context, known)
     # This week and later he is with the team he has now; before, with the one he played for.
     clubs = {**past.clubs, **{w: team for w, _ in (() if ahead is None else ahead.weeks)}}
+    who = None
+    if known is not None:
+        who = PlayerWho(name=known.name, position=known.position, team=known.team)
     return PlayerView(
         player_id=player_id,
+        who=who,
         status=status,
         owner=owner,
         ahead=None if context is None or ahead is None else PlayerAnswer.of(ahead, context.read_at),
@@ -501,7 +517,10 @@ async def sleeper_player_view(
         and listed is not None
     ):
         where = None if listed.position is None else listed.position.value
-        view = view.model_copy(update={"unrated": PlayerUnrated(position=where, team=listed.team)})
+        who = PlayerWho(name=listed.name, position=listed.position, team=listed.team)
+        view = view.model_copy(
+            update={"unrated": PlayerUnrated(position=where, team=listed.team), "who": who}
+        )
     view = await _with_game(request, view, context, season, lines, None)
     view = await _latest(request, service, player_id, view)
     if view.ahead is None or context is None:
@@ -602,8 +621,12 @@ async def espn_player_view(
     player_id: PlayerId,
     service: Annotated[WaiverService, Depends(get_waivers)],
     lines: Lines,
+    ids: Annotated[Literal["espn", "sleeper"], Query(alias="from")] = "espn",
 ) -> PlayerView:
-    """As :func:`sleeper_player_view`, for a league the extension read on ESPN."""
+    """As :func:`sleeper_player_view`, for a league the extension read on ESPN.
+    ``from=sleeper``: ``player_id`` is Sleeper's id, from a page that has no ESPN one."""
+    if ids == "sleeper":
+        player_id = _espn_id(request, player_id)
     context, closed = await _or_closed(_espn(request, league_id, lines))
     try:
         kept = await current_league(request, league_id, this_week_only=False)
@@ -627,6 +650,14 @@ async def espn_player_view(
     read_at = None if kept is None else kept.read_at
     view = await _with_game(request, view, context, season, lines, read_at)
     return await _espn_latest(request, service, kept, view)
+
+
+def _espn_id(request: Request, sleeper_id_of: str) -> str:
+    """ESPN's id of the player Sleeper knows as ``sleeper_id_of``, by Sleeper's list."""
+    listed = listed_players(request.app).get(sleeper_id_of)
+    if listed is None or listed.espn_id is None:
+        raise HTTPException(status_code=404, detail="This league's numbers don't have him.")
+    return str(listed.espn_id)
 
 
 def _espn_scored(kept: Kept, week: int, player_id: str) -> float | None:

@@ -10,7 +10,7 @@ export const WEEK_CSS = `${MARKED_CSS}
 @media (min-width: 900px) {
   .otl-weekside { gap: var(--ot-space-4); }
   .otl-weekpage[data-wide="true"] { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--ot-space-4); align-items: start; }
-  .otl-weekpage[data-wide="true"] > :is(.otl-underfoot, .otl-weeknotice, .otl-missed, .otl-match, .otl-lastweek, .otl-claims, .otl-over) { grid-column: 1 / -1; }
+  .otl-weekpage[data-wide="true"] > :is(.otl-underfoot, .otl-weeknotice, .otl-missed, .otl-match, .otjn, .otl-lastweek, .otl-claims, .otl-over) { grid-column: 1 / -1; }
 }
 /* Your claims: one row that opens in place. */
 .ots-frame details.otl-claims { padding: 0 var(--ot-space-4); border: 1px solid var(--ot-line); font-size: inherit; }
@@ -40,11 +40,12 @@ export const WEEK_CSS = `${MARKED_CSS}
 .otl-match[data-title] .otl-mside[data-you="true"] .otl-crest { --ring: var(--ot-accent-ink); }
 .ots-card.otl-match[data-title] .otl-odds-line { min-height: 118px; padding-right: clamp(0px, (100% - 116px - 175 * var(--ot-u)) * 999, 116px); font-weight: 600; }
 .ots-card.otl-match[data-title][data-stage="final"] .otl-odds-line strong { font-size: var(--ot-text-big); line-height: .95; text-wrap: balance; }
-.otl-match[data-title] > .otl-odds-line { order: 1; } .otl-match[data-title] > .otl-msides { order: 2; } .otl-match[data-title] > :is(.otl-note, .otl-seeboth) { order: 3; }
+.otl-match[data-title] > .otl-odds-line { order: 1; } .otl-match[data-title] > .otl-msides { order: 2; } .otl-match[data-title] > :is(.otl-note, .otl-preview-link, .otl-seeboth) { order: 3; }
 .otl-match[data-title][data-won] .otl-mside[data-you] .otl-mside-pts { font-size: var(--ot-text-title); color: inherit; }
 .otl-match { display: flex; flex-direction: column; gap: var(--ot-space-3); }
 .otl-match p, .otl-match h2 { margin: 0; }
 .ots-frame .otl-seeboth { align-self: flex-end; display: inline-flex; align-items: center; gap: 2px; min-height: 28px; margin: calc(-1 * var(--ot-space-2)) -4px calc(-1 * var(--ot-space-2)) 0; padding: 0; border: 0; background: none; box-shadow: none; color: var(--ot-link); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; }
+.ots-frame .otl-preview-link { align-self: flex-start; display: inline-flex; align-items: center; gap: 2px; min-height: 44px; margin: calc(-1 * var(--ot-space-2)) 0; padding: 0; border: 0; background: none; box-shadow: none; color: var(--ot-link); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; }
 .otl-seeboth::after { content: ""; position: absolute; inset: 0; border-radius: var(--ot-radius-lg); transition: background-color var(--ot-fast); }
 .otl-seeboth:focus-visible { outline: none; }
 .otl-seeboth:focus-visible::after { outline: 2px solid var(--ot-focus); outline-offset: 2px; }
@@ -353,6 +354,7 @@ ${CALM_CSS}
   /* The other lines stand under the scores, beside the link, not across a row of their own
      below it. Their width is left out of the column's, so a long one doesn't squeeze the bar. */
   .ots-card.otl-match > .otl-note:not(.otl-left) { grid-column: 1; width: 0; min-width: 100%; margin: 0; align-self: end; }
+  .ots-frame .otl-match > .otl-preview-link { grid-column: 1; justify-self: start; margin: 0 0 -8px; }
 }
 /* A move in one column: his face, then who, when, and who makes way under one another. */
 .otl-brief { display: grid; flex: 1 1 0; grid-template-columns: auto minmax(0, 1fr); align-items: start; min-width: 0; line-height: 1.3; }

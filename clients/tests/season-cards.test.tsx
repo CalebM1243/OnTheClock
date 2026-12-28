@@ -34,16 +34,28 @@ const regretTeam = (team: number, weeks: Week[], regret = 40, winsLost = 1) => (
 const luckRow = (team: number, wins: number, expectedWins: number) =>
   ({ team, wins, expectedWins, losses: 3 - wins, ties: 0, pointsFor: 300 + wins }) as never;
 
+const BEST_MAN = {
+  playerId: "7",
+  name: "Star Passer",
+  points: 214.6,
+  starts: 13,
+  position: "QB",
+  team: "DET",
+};
+
 const REGRET = {
   opponentsKnown: true,
   weeks: 3,
   blunders: [],
   teams: [
-    regretTeam(1, [
-      [1, 101.5, 2],
-      [2, 140.2, 2],
-      [3, 90, 3],
-    ]),
+    {
+      ...regretTeam(1, [
+        [1, 101.5, 2],
+        [2, 140.2, 2],
+        [3, 90, 3],
+      ]),
+      bestMan: BEST_MAN,
+    },
     regretTeam(2, [
       [1, 100, 1],
       [2, 99, 1],
@@ -74,13 +86,12 @@ const CARD = {
   teamNames: { 1: NAMES[1], 2: NAMES[2], 3: NAMES[3] },
 } as unknown as TransactionCard;
 
-const pick = (player: string, round: number, surplus: number, value: number) => ({
+const pick = (player: string, round: number, surplus: number) => ({
   team: NAMES[1]!,
   teamNo: 1,
   player,
   round,
   surplus,
-  value,
 });
 
 const INPUT: RecapInput = {
@@ -88,7 +99,7 @@ const INPUT: RecapInput = {
   transactions: CARD,
   teamName: (t) => NAMES[t] ?? `Team ${t}`,
   records: [{ team: 1, wins: 2, losses: 1, ties: 0, pointsFor: 331.7 }],
-  draft: [pick("Gem Back", 9, 80, 110), pick("Star Passer", 1, 5, 300)],
+  draft: [pick("Gem Back", 9, 80), pick("Star Passer", 1, 5)],
   finish: { champion: { team: 1, name: NAMES[1]! }, mine: null },
   ended: { words: null },
 };
@@ -110,7 +121,7 @@ describe("your season's cards", () => {
       "best-week",
       "best-pick",
       "pickup",
-      "carried",
+      "best-man",
       "close",
       "luck",
       "bench",
@@ -121,7 +132,11 @@ describe("your season's cards", () => {
     expect(byId(cards, "best-week")?.big).toBe("140.2");
     expect(texts(byId(cards, "best-week"))).toContain("The most in your league that week.");
     expect(byId(cards, "best-pick")?.big).toBe("Gem Back");
-    expect(byId(cards, "carried")?.big).toBe("Star Passer");
+    expect(byId(cards, "best-man")?.big).toBe("Star Passer");
+    expect(texts(byId(cards, "best-man"))).toEqual([
+      "214.6 points in 13 starts for you, in the regular season.",
+      "Drafted in round 1.",
+    ]);
     expect(texts(byId(cards, "close"))).toEqual([
       "Won by 1.5 against Punt Intended in week 1.",
       "Lost by 1.2 against Bye Week in week 3.",
@@ -191,26 +206,54 @@ describe("your season's cards", () => {
       { ...INPUT, transactions: { ...CARD, regret: { ...REGRET, teams: [] } } },
       1,
     );
-    expect(late.map((c) => c.id)).toEqual([
-      "finish",
-      "best-pick",
-      "pickup",
-      "carried",
-      "luck",
-      "end",
-    ]);
+    expect(late.map((c) => c.id)).toEqual(["finish", "best-pick", "pickup", "luck", "end"]);
   });
 
   it.each([
     ["finish", { records: [], finish: null, ended: { words: null } }],
     ["best-pick", { draft: [] }],
     ["pickup", { transactions: { ...CARD, moves: [] } }],
-    ["carried", { draft: [pick("Gem Back", 9, 80, 110)] }],
+    [
+      "best-man",
+      { transactions: { ...CARD, regret: { ...REGRET, teams: REGRET.teams.slice(1) } } },
+    ],
     ["luck", { transactions: { ...CARD, luck: null } }],
   ] as const)("leaves out the %s card without its fact", (id, without) => {
     const cards = storyCards({ ...INPUT, ...without }, 1);
     expect(cards.map((c) => c.id)).not.toContain(id);
     expect(cards.length).toBeGreaterThanOrEqual(FEWEST_CARDS);
+  });
+
+  it("says how he was got, and names up to two missing weeks", () => {
+    const team = (weeks: Week[]) => ({
+      ...regretTeam(1, weeks),
+      bestMan: { ...BEST_MAN, name: "Gem Wideout" },
+    });
+    const of = (weeks: Week[]) =>
+      byId(
+        storyCards(
+          {
+            ...INPUT,
+            transactions: { ...CARD, regret: { ...REGRET, teams: [team(weeks)] } },
+          },
+          1,
+        ),
+        "best-man",
+      );
+    // He left and came back: the pickup is what the moves say.
+    expect(
+      texts(
+        of([
+          [1, 90, null],
+          [3, 90, null],
+        ]),
+      ),
+    ).toEqual([
+      "214.6 points in 13 starts for you, in the regular season.",
+      "Picked up in week 4.",
+      "Not counted: week 2.",
+    ]);
+    expect(of([[4, 90, null]])).toBeUndefined();
   });
 
   it("offers nothing under five cards", () => {

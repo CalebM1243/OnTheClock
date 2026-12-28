@@ -89,7 +89,7 @@ async def _average_picks(app: FastAPI) -> Mapping[str, float]:
     ) as exc:
         _log.info("player names are unordered (%s)", type(exc).__name__)
         return {}
-    return listed_places(inputs.payload.rows, LIST_FIELDS["half_ppr"])
+    return listed_places(inputs.payload.rows, LIST_FIELDS["half"])
 
 
 async def _list(app: FastAPI) -> Mapping[str, SleeperPlayer]:

@@ -14,9 +14,11 @@ export interface OverStep {
   /** It closed by itself: its entry goes too, now or once what stands over it has gone,
    * so no Back is left that does nothing. */
   readonly drop: () => void;
+  /** Give its entry another address: what stands there has changed. */
+  readonly readdress?: (url: string) => void;
 }
 
-export type Over = (onGone: () => void) => OverStep;
+export type Over = (onGone: () => void, url?: string) => OverStep;
 
 export const OverContext = createContext<Over | null>(null);
 

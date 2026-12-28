@@ -145,7 +145,7 @@ def _number(text: str | None) -> float | None:
     return value if math.isfinite(value) else None
 
 
-def _kickoff(day: str, clock: str) -> datetime | None:
+def kickoff_of(day: str, clock: str) -> datetime | None:
     """A game with no time yet counts from the start of its day (on the safe side)."""
     try:
         return datetime.fromisoformat(f"{day}T{clock or '00:00'}").replace(tzinfo=EASTERN)
@@ -172,7 +172,7 @@ def parse_week(rows: Iterable[Mapping[str, str]], season: int, week: int) -> dic
         if row.get("season") != str(season) or row.get("week") != str(week):
             continue
         home, away = team_code(row.get("home_team")), team_code(row.get("away_team"))
-        kickoff = _kickoff(row.get("gameday") or "", row.get("gametime") or "")
+        kickoff = kickoff_of(row.get("gameday") or "", row.get("gametime") or "")
         if home is None or away is None or kickoff is None:
             return {}  # a game we can't place would pass for two byes
         spread, total = _number(row.get("spread_line")), _number(row.get("total_line"))
@@ -192,10 +192,38 @@ def parse_pairs(
         if row.get("season") != str(season) or row.get("week") != str(week):
             continue
         home, away = team_code(row.get("home_team")), team_code(row.get("away_team"))
-        kickoff = _kickoff(row.get("gameday") or "", row.get("gametime") or "")
+        kickoff = kickoff_of(row.get("gameday") or "", row.get("gametime") or "")
         if home is not None and away is not None and kickoff is not None:
             pairs.append((away, home, kickoff))
     return pairs
+
+
+@dataclass(frozen=True)
+class ScheduledGame:
+    week: int
+    """1 to 18, then the playoffs from 19."""
+    away: str
+    home: str
+    kickoff: datetime
+    spread: float | None
+    """Positive when the home team is favoured; the closing line once it is played."""
+    result: float | None
+    """Home points less away points; ``None`` until the file has the score."""
+
+
+def parse_games(rows: Iterable[Mapping[str, str]], season: int) -> list[ScheduledGame]:
+    """Every game of the season that can be placed, playoffs included."""
+    games: list[ScheduledGame] = []
+    for row in rows:
+        if row.get("season") != str(season) or not (row.get("week") or "").isdecimal():
+            continue
+        home, away = team_code(row.get("home_team")), team_code(row.get("away_team"))
+        kickoff = kickoff_of(row.get("gameday") or "", row.get("gametime") or "")
+        if home is None or away is None or kickoff is None:
+            continue
+        spread, result = _number(row.get("spread_line")), _number(row.get("result"))
+        games.append(ScheduledGame(int(row["week"]), away, home, kickoff, spread, result))
+    return games
 
 
 def parse_byes(rows: Iterable[Mapping[str, str]], season: int) -> dict[str, int]:
@@ -410,6 +438,10 @@ def _rows(body: bytes) -> list[dict[str, str]]:
                 **{k: row[k] for k in _COLUMNS},
                 # For the week-18 settled seeds, which do without them.
                 "result": row.get("result") or "",
+                # For the NFL standings and the playoff bracket (lineups/nfl_standings.py,
+                # lineups/nfl_bracket.py).
+                "away_score": row.get("away_score") or "",
+                "home_score": row.get("home_score") or "",
                 "game_type": row.get("game_type") or "REG",
                 # For the rain rule (lineups/rain.py), which does without them.
                 **{k: row.get(k) or "" for k in _VENUE_COLUMNS},
@@ -436,7 +468,7 @@ def near_weeks(rows: Iterable[Mapping[str, str]], now: datetime) -> list[tuple[i
     """The ``(season, week)`` of each regular week with a game close to ``now``."""
     found: set[tuple[int, int]] = set()
     for row in rows:
-        kickoff = _kickoff(row.get("gameday") or "", row.get("gametime") or "")
+        kickoff = kickoff_of(row.get("gameday") or "", row.get("gametime") or "")
         year, number = row.get("season") or "", row.get("week") or ""
         if kickoff is None or not year.isdecimal() or not number.isdecimal():
             continue
@@ -456,7 +488,7 @@ def retimed(
         if times:
             away, home = team_code(row.get("away_team")), team_code(row.get("home_team"))
             new = None if away is None or home is None else times.get((away, home))
-            old = _kickoff(row.get("gameday") or "", row.get("gametime") or "")
+            old = kickoff_of(row.get("gameday") or "", row.get("gametime") or "")
             if new is not None and old is not None and abs(new - old) <= FURTHEST_MOVE:
                 local = new.astimezone(EASTERN)
                 row = {**row, "gameday": f"{local:%Y-%m-%d}", "gametime": f"{local:%H:%M}"}
@@ -468,7 +500,7 @@ def next_slate(rows: Iterable[Mapping[str, str]], now: datetime) -> Slate | None
     """The kickoffs of the week holding the first regular-season game still to start."""
     games: list[tuple[datetime, int, int, str | None, str | None, Venue | None]] = []
     for row in rows:
-        kickoff = _kickoff(row.get("gameday") or "", row.get("gametime") or "")
+        kickoff = kickoff_of(row.get("gameday") or "", row.get("gametime") or "")
         year, number = row.get("season") or "", row.get("week") or ""
         if kickoff is None or not year.isdecimal() or not number.isdecimal():
             continue
@@ -566,6 +598,19 @@ class GameLines:
             return [(away, home, at) for (away, home), at in (found or {}).items()]
         return await asyncio.to_thread(parse_pairs, kept.rows, season, week)
 
+    async def season_games(self, season: int) -> list[ScheduledGame]:
+        """The season's games with their lines and results; empty when the schedule
+        can't be had."""
+        kept = await self._fresh(KEEP_SECONDS)
+        if kept is None:
+            return []
+        return await asyncio.to_thread(parse_games, kept.rows, season)
+
+    async def rows(self) -> list[dict[str, str]] | None:
+        """Every season's games as the file has them; ``None`` when it can't be had."""
+        kept = await self._fresh(KEEP_SECONDS)
+        return None if kept is None else kept.rows
+
     async def upcoming(self) -> Slate | None:
         """The week with the next game to start (``None``: no schedule, or the season
         is over)."""
@@ -595,6 +640,14 @@ class GameLines:
         if kept is None:
             return None
         return await asyncio.to_thread(parse_season, kept.rows, season)
+
+    async def results(self, season: int) -> list[dict[str, str]] | None:
+        """The season's rows with their scores; ``None`` when the schedule can't be had."""
+        kept = await self._fresh(KEEP_SECONDS)
+        if kept is None:
+            return None
+        wanted = str(season)
+        return [row for row in kept.rows if row.get("season") == wanted]
 
     async def _fresh(self, limit: float = STALE_SECONDS) -> _Kept | None:
         """The file as last read (or kept: ``limit`` seconds at most), unless the source
@@ -673,6 +726,8 @@ class GameLines:
         age = max(0.0, (self._clock() - read_at).total_seconds())
         if age >= KEEP_SECONDS:
             return None
+        if "home_score" not in rows[0]:  # saved before the scores were kept: read again
+            age = max(age, float(TTL_SECONDS))
         return _Kept(rows, read_at, None, self._monotonic() - age)
 
     async def _to_disk(self, kept: _Kept) -> None:

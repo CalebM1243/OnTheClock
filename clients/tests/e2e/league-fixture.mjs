@@ -1256,6 +1256,45 @@ export function tradeAnalysis(extremes = false) {
 }
 
 /** Both lineups of the week, from the same made-up team as `lineupAdvice`. */
+/** A game that is on, and what just happened in it (#2007): the two answers. */
+export function justNow() {
+    const both = bothLineups(true);
+    const [mine, theirs] = [both.seats[0].mine, both.seats[0].theirs];
+    const line = (n, player, side, words, points) => ({
+        at: `2026-12-20T18:0${n}:00Z`,
+        playerId: player.playerId,
+        side,
+        words,
+        points,
+    });
+    return {
+        lineup: {
+            ...lineupAdvice(),
+            live: {
+                points: 61.4,
+                opponentPoints: 58.4,
+                left: 3,
+                opponentLeft: 4,
+                rough: true,
+                unscored: false,
+                ended: false,
+                known: true,
+                asOf: null,
+            },
+        },
+        both: {
+            ...both,
+            momentsSince: "2026-12-20T18:00:00Z",
+            moments: [
+                line(4, mine, "mine", "34-yard touchdown catch", 10.4),
+                line(3, theirs, "theirs", "Taken back: touchdown pass", -5.2),
+                line(2, mine, "mine", "2 catches, 31 yards", 5.1),
+                line(1, theirs, "theirs", "Field goal from 48", 4),
+            ],
+        },
+    };
+}
+
 /** The rest of the week's games, to step through from Both lineups (#2005). */
 export function otherGames() {
     const side = (teamId, name, points, left) => ({
@@ -1841,6 +1880,24 @@ export function playerList(page = 1) {
             games: 4,
             expected: at === 5 ? null : 14.2,
             bye: at === 4 ? null : 9,
+            // Big figures, as a whole season has, so a narrow phone is tried with them.
+            use:
+                at % 6 >= 4
+                    ? null
+                    : {
+                          snaps: 100,
+                          touches: 388,
+                          targets: 188,
+                          carries: 345,
+                          nearGoal: 62,
+                          catches: 128,
+                          yards: at === 5 ? null : 1888,
+                          touchdowns: 18,
+                          passes: 612,
+                          passYards: 4888,
+                          passTouchdowns: 44,
+                          interceptions: 12,
+                      },
         };
     });
     return {
@@ -1893,5 +1950,32 @@ export function valueLine() {
             { day: "2027-01-12", value: 270, place: 2 },
             { day: "2027-01-27", value: 294, place: 1 },
         ],
+    };
+}
+
+/** The week's matchup in words, before it is played (made-up clubs). */
+export function weekPreview() {
+    return {
+        week: 9,
+        state: "preview",
+        me: "Ferret Legion",
+        them: "The Extraordinarily Long Named Crab Syndicate",
+        headline:
+            "Ferret Legion are favored by 6 over The Extraordinarily Long Named Crab Syndicate",
+        sentences: [
+            "Ferret Legion have a 66% chance to win.",
+            "You have won 3 of your 5 games with them.",
+        ],
+        positions: [
+            { position: "QB", mine: 21.4, theirs: 17.2 },
+            { position: "RB", mine: 24.1, theirs: 28.9 },
+        ],
+        others: ["Night Newts are favored by 2 over Quiet Otters."],
+        first: { away: "KC", home: "BUF", kickoff: "2026-11-06T01:15:00Z" },
+        last: { away: "DAL", home: "NYG", kickoff: "2026-11-10T01:15:00Z" },
+        madeAt: "2026-11-05T18:00:00Z",
+        started: false,
+        late: false,
+        swapOpen: true,
     };
 }

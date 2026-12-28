@@ -23,14 +23,18 @@ NOTICE = ROOT / "clients" / "src" / "dashboard" / "privacy" / "index.html"
 DATA_MAP = ROOT / "docs" / "DATA_MAP.md"
 
 SAID_IN_NOTICE: dict[str, tuple[str, ...]] = {
+    "game-picks": ("the winners you pick are kept on the server's disk",),
     "autopick-marks": ("you mark a team in a draft as on autopick", "nobody else's"),
     "advice-record": ("the server keeps that advice on its disk",),
+    "chance-lines": ("your chance to win as it went during your games",),
+    "pickup-record": ("the server keeps the first three on its disk",),
     "board-notes": ("Notes and tags you put on players on the prep board",),
     "draft-rewinds": ("When you rewind one of your past drafts",),
     "draft-reading": (
         "the server notes when the extension last read a draft room",
         "It is deleted after 400 days and with your account",
     ),
+    "career": ("Your career page keeps your past Sleeper leagues",),
     "claude-connector": ("the server keeps a list of the apps connected to the account",),
     "espn-champions": ("Who won an ESPN league's title",),
     "espn-league-copies": ("So that a server restart does not empty your League page",),
@@ -57,6 +61,7 @@ SAID_IN_NOTICE: dict[str, tuple[str, ...]] = {
         "A report is deleted 30 days after it is done",
     ),
     "saved-league": ("the server keeps the league you follow on the League page",),
+    "shared-recaps": ("A week recap you make a link to", "Anyone with the link can read it"),
     "trade-offers": ("Trade ideas you mark as offered",),
     "week-recaps": ("AI-written week recaps", "a code in place of every team and player name"),
     "yahoo-live-drafts": ("In a Yahoo draft room it sends", "while the draft is followed"),

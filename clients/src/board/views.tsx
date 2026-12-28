@@ -54,6 +54,7 @@ import {
   type Tag,
   type Tier,
   positionRank,
+  listIsNewer,
 } from "./model";
 
 export interface NoteActions {
@@ -584,6 +585,14 @@ export function GapsView(props: ListProps): JSX.Element {
   const players = board.players.filter((p) => !keeping.has(bareId(p.playerId)));
   const { sleepers, overvalued } =
     by === undefined ? gaps(players) : priceGaps(players, (p) => by.get(bareId(p.playerId)));
+  // An auction compares prices, so only the list's places can be a year out of step.
+  if (by === undefined && listIsNewer(board))
+    return (
+      <section class="ots-card otb-section" data-plain="true" aria-labelledby="otb-sleepers-title">
+        <h2 id="otb-sleepers-title">Bargains</h2>
+        <p>Bargains show once the {board.standsInFor} projections are out.</p>
+      </section>
+    );
   return (
     <div class="ots-two">
       <section
