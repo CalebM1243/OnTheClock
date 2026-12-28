@@ -11,7 +11,7 @@ export const THIS_OR_THAT_CSS = `
 :is(#app, .ots-frame) .ott-card:active { background: color-mix(in srgb, var(--ot-text) 9%, var(--ot-surface)); }
 .ott-card small { color: var(--ot-muted); }
 .ott-card .ott-points { min-height: 2.6em; }
-.ott-side .ot-tap { line-height: normal; }
+:is(#app, .ots-frame) .ott-side .ot-tap { line-height: normal; }
 .ott-side .ot-tap::after { display: none; }
 .ott-more { display: inline-block; padding: var(--ot-space-2) var(--ot-space-3); border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); font-size: var(--ot-text-sm); }
 .ott-side .ot-tap:focus-visible .ott-more { outline: 2px solid var(--ot-focus); }
