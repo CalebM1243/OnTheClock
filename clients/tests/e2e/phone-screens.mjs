@@ -2,6 +2,7 @@
 // live draft's panel, with made-up answers. Used by crowding.e2e.mjs and large-text.e2e.mjs.
 // Nothing reaches the internet: every request the pages make is answered here.
 import * as made from "./league-fixture.mjs";
+import { NEW_SCREENS } from "./new-screens.mjs";
 
 export const PHONES = {
     "320 px": { viewport: { width: 320, height: 568 }, hasTouch: true, isMobile: true },
@@ -362,6 +363,15 @@ export const screensOf = (site, demo, only) =>
             before: NO_WEEK,
             act: press(["More", "Managers"]),
         },
+        ...NEW_SCREENS.map(({ name, path, before, act }) => ({
+            name: `new: ${name}`,
+            url: `${address(site)}${path}`,
+            before,
+            act: async (page) => {
+                await act(page);
+                await settled(page);
+            },
+        })),
         ...DRAFT.map((state) => ({
             name: `draft: ${state}`,
             url: `${address(demo)}/index.html?state=${state}&frozen=1`,
