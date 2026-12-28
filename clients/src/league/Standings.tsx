@@ -152,10 +152,8 @@ export function StandingsPanel(props: PanelProps): JSX.Element {
   const race = useRace(props.luck, week);
   if (race === null)
     return <Stale message={props.platform === "sleeper" ? NO_LUCK_SLEEPER : NO_LUCK} />;
-  const { luck, now, held, view, setView, shown, teams } = race;
+  const { luck, now, held, shown, teams } = race;
   const own = teams.findIndex((team) => team.team === props.mine);
-  const cut = props.playoffTeams ?? null;
-  const games = seasonGames(props.regret);
   const end = props.end ?? null;
   const champion = end?.champion ?? null;
   const copy = props.chat && (
@@ -185,35 +183,48 @@ export function StandingsPanel(props: PanelProps): JSX.Element {
       {end !== null && champion !== null && (
         <HowItEnded end={{ ...end, champion }} label={props.label} mine={props.mine} />
       )}
-      <section class="ots-card" aria-labelledby="otl-stand-title">
-        <h2 id="otl-stand-title" data-page-heading>
-          {shown !== null
-            ? `Week ${shown.week}, if scores hold`
-            : headingWords(luck.weeks.length, end !== null)}
-        </h2>
-        {end !== null && champion === null && <PlayoffsOn onBracket={props.onBracket} />}
-        {held !== null && week && <Switch view={view} onPick={setView} week={week} />}
-        <p class="otl-stand-heads" aria-hidden="true">
-          <span>Points for</span>
-          <span>Points against</span>
-          <span>Record</span>
-        </p>
-        <Table
-          {...props}
-          teams={teams}
-          moved={shown?.moved}
-          twoViews={held !== null}
-          games={games}
-        />
-        <Notes
-          cut={cut !== null && cut < teams.length ? cut : null}
-          games={games.size > 0}
-          median={luck.medianGame === true}
-          held={shown !== null}
-        />
+      <RaceCard panel={props} race={race} end={end}>
         {own === -1 && copy}
-      </section>
+      </RaceCard>
     </div>
+  );
+}
+
+/** The table itself, under its heading. `children`: what goes at its foot. */
+function RaceCard(props: {
+  readonly panel: PanelProps;
+  readonly race: NonNullable<ReturnType<typeof useRace>>;
+  readonly end: SeasonEnd | null;
+  readonly children: ComponentChildren;
+}): JSX.Element {
+  const { panel, end } = props;
+  const { luck, held, view, setView, shown, teams } = props.race;
+  const { week } = panel;
+  const cut = panel.playoffTeams ?? null;
+  const games = seasonGames(panel.regret);
+  return (
+    <section class="ots-card" aria-labelledby="otl-stand-title">
+      <h2 id="otl-stand-title" data-page-heading>
+        {shown !== null
+          ? `Week ${shown.week}, if scores hold`
+          : headingWords(luck.weeks.length, end !== null)}
+      </h2>
+      {end !== null && end.champion === null && <PlayoffsOn onBracket={panel.onBracket} />}
+      {held !== null && week && <Switch view={view} onPick={setView} week={week} />}
+      <p class="otl-stand-heads" aria-hidden="true">
+        <span>Points for</span>
+        <span>Points against</span>
+        <span>Record</span>
+      </p>
+      <Table {...panel} teams={teams} moved={shown?.moved} twoViews={held !== null} games={games} />
+      <Notes
+        cut={cut !== null && cut < teams.length ? cut : null}
+        games={games.size > 0}
+        median={luck.medianGame === true}
+        held={shown !== null}
+      />
+      {props.children}
+    </section>
   );
 }
 
