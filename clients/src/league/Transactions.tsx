@@ -107,7 +107,7 @@ export function Transactions(props: TransactionsProps): JSX.Element {
       whatif === null ? (
         <NoWhatIf card={card} platform={platform} />
       ) : (
-        <WhatIf whatif={whatif} names={card.teamNames} mine={card.mine} />
+        <WhatIf whatif={whatif} names={card.teamNames} mine={card.mine} moves={card.moves} />
       );
     return <WhatIfPage card={card} trades={trades} />;
   }
