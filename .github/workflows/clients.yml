@@ -73,8 +73,8 @@ jobs:
         run: npm run typecheck
       - name: Test
         if: steps.affected.outputs.run == 'true'
-        # With coverage: 280 s on main on 28 December, over 300 s with more tests.
-        timeout-minutes: 8
+        # With coverage: 280 s on main on 28 December, then past 8 minutes on a slow runner.
+        timeout-minutes: 12
         # A draft goes without coverage, in half the time (vitest.config.ts): marking it ready
         # runs the tests again with it, and so does the push to main.
         run: ${{ github.event.pull_request.draft == true && 'npm test' || 'npm run test:coverage' }}
