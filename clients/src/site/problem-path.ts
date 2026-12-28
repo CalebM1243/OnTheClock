@@ -7,10 +7,10 @@
 import type { ProblemFrom } from "./problem-from";
 
 /** The folder of a page of the site under `/app/` (`/app/` itself is the draft panel),
- * read from the path only, never the query or the `#` part. It is only letters, and the
+ * read from the path only, never the query or the `#` part. It is only letters and hyphens, and the
  * report page turns a name that is not on its list into "other". */
 export function fromForPath(pathname: string): string {
-  return /^\/app\/([a-z]+)/.exec(pathname)?.[1] ?? "panel";
+  return /^\/app\/([a-z-]+)/.exec(pathname)?.[1] ?? "panel";
 }
 
 /** The report page's address from a page of the site (same origin, so a relative path). */

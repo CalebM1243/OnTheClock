@@ -5,8 +5,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { NearGoalOut, NearGoalRow, ZoneOut } from "../src/core/api.gen";
 import type { TextStore } from "../src/dashboard/remembered";
 import type { LeagueFetch } from "../src/league/load";
-import { NearGoalApp, ranked, SHOWN } from "../src/neargoal/NearGoalApp";
-import * as words from "../src/neargoal/words";
+import { NearGoalApp, ranked, SHOWN } from "../src/near-the-goal/NearGoalApp";
+import * as words from "../src/near-the-goal/words";
 import { forgetAccountProbe } from "../src/site/account-probe";
 
 const TOKEN = "otc_account-token-0123456789";

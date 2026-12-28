@@ -1,6 +1,6 @@
-/** A team's games so far on Standings: the last-five letters and the list under its row. */
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/preact";
-import { afterEach, describe, expect, it, vi } from "vitest";
+/** A team's games so far on Standings: the last-five letters and who is next. */
+import { cleanup, render, screen } from "@testing-library/preact";
+import { afterEach, describe, expect, it } from "vitest";
 
 import type { LuckOut, RegretOut, WeekStory } from "../src/core/api.gen";
 import { formWords, nextGames, seasonGames } from "../src/league/season-games";
@@ -65,15 +65,6 @@ const STORY = {
   recap: { headline: "", chat: "", ai: "", games: [], watch: null },
   nextGames: [{ ...game, first: 1, second: 2 }],
 } as unknown as WeekStory;
-const ASKING = {
-  fetch: vi.fn(() => new Promise<Response>(() => {})),
-  serverUrl: "https://example.test",
-  token: "t",
-  platform: "sleeper" as const,
-  leagueId: "77",
-  username: "me",
-};
-
 describe("a team's games so far", () => {
   it("pairs each week's score with the opponent's, oldest first", () => {
     const games = seasonGames(REGRET);
@@ -111,46 +102,9 @@ describe("a team's games so far", () => {
     expect(screen.queryByText(/last five results/)).toBeNull();
   });
 
-  it("names the next opponent from the newest recap, read once a team is opened", async () => {
+  it("names each team's next opponent from the newest recap", () => {
     expect(nextGames(STORY).get(1)).toEqual({ week: 3, opponent: 2 });
     expect(nextGames(STORY).get(2)).toEqual({ week: 3, opponent: 1 });
     expect(nextGames(null).size).toBe(0);
-    const fetch = vi.fn((url: string) =>
-      Promise.resolve(
-        new Response(JSON.stringify(url.includes("/story") ? STORY : {}), { status: 200 }),
-      ),
-    );
-    render(<StandingsPanel luck={LUCK} label={label} asking={{ ...ASKING, fetch }} />);
-    expect(fetch).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: /Team 2/ }));
-    const games = await screen.findByRole("list", { name: "Team 2's games" });
-    expect(
-      within(games)
-        .getAllByRole("listitem")
-        .map((li) => li.textContent),
-    ).toEqual(["Week 3Plays Team 1next"]);
-    // A second team reads the same answer.
-    fireEvent.click(screen.getByRole("button", { name: /Team 1/ }));
-    expect(fetch.mock.calls.filter(([url]) => url.includes("/story"))).toHaveLength(1);
-  });
-
-  it("lists the games under an opened row, above the players", () => {
-    const fetch = vi.fn(() => new Promise<Response>(() => {}));
-    const asking = {
-      fetch,
-      serverUrl: "https://example.test",
-      token: "t",
-      platform: "sleeper" as const,
-      leagueId: "77",
-      username: "me",
-    };
-    render(<StandingsPanel luck={LUCK} label={label} regret={REGRET} asking={asking} />);
-    expect(screen.queryByRole("list", { name: "Team 1's games" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /Team 1/ }));
-    const rows = within(screen.getByRole("list", { name: "Team 1's games" }))
-      .getAllByRole("listitem")
-      .map((li) => li.textContent.replace(/\s+/g, " ").trim());
-    expect(rows).toEqual(["Week 1Beat Team 2120.3– to 100.0", "Week 2Tied Team 290.0– to 90.0"]);
-    expect(screen.getByText(/games and players/)).toBeTruthy();
   });
 });

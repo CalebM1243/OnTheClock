@@ -125,7 +125,8 @@ export function standInServer(recorded, options = {}) {
         const path = new URL(request.url ?? "/", "http://stand-in").pathname;
         const name = path === "/" ? "/index.html" : path;
         const file = files.get(name);
-        const draftPage = options.askSleeper === true && name === "/index.html";
+        const draftPage =
+            options.askSleeper === true && ["/index.html", "/host/index.html"].includes(name);
         if (file !== undefined) {
             // The backend's CSP for the dashboard (api/web.py), so a page that breaks it
             // fails here as it would on the server.
@@ -159,6 +160,12 @@ export function standInServer(recorded, options = {}) {
             // The order they put their list in: none.
             response.writeHead(200, { "content-type": "application/json" });
             response.end(JSON.stringify({ players: [] }));
+            return;
+        }
+        if (path === "/api/v1/nfl/byes") {
+            // Read as a draft opens (api/nfl_byes.py): none are known here.
+            response.writeHead(200, { "content-type": "application/json" });
+            response.end(JSON.stringify({ season: null, byes: {} }));
             return;
         }
         if (path === "/api/v1/rewind") {

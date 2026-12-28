@@ -1,17 +1,13 @@
 {
-  ". +boot-app": 80,
-  "extension+later": 110,
-  "guide+later": 100,
-  "guillotine+later": 110,
-  "handcuffs+later": 100,
-  "keepers+later": 90,
-  "new+later": 110,
-  "privacy+later": 100,
-  "problem+later": 110,
-  "rewind+later": 100,
-  "scouting+later": 90,
-  "stats+later": 110,
-  "strategies+later": 110,
-  "terms+later": 100,
-  "try+later": 110
+  "career+later": 350,
+  "career": 40,
+  "corrections+later": 350,
+  "corrections": 50,
+  "grade+later": 330,
+  "leaders": 30,
+  "moves+later": 350,
+  "near-the-goal+later": 69460,
+  "near-the-goal": 92380,
+  "rookies+later": 350,
+  "teams+later": 350
 }

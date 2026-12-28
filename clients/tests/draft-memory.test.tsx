@@ -29,7 +29,7 @@ async function following() {
   let online = false;
   vi.doMock("../src/dashboard/live-part", () => {
     if (!online) throw new Error("Failed to fetch dynamically imported module");
-    return { PANEL_CSS: "", draftRecordOf: () => RECORD };
+    return { PANEL_CSS: "", draftRecordOf: () => RECORD, noteMyPicks: () => undefined };
   });
   const { useKeptDraft } = await import("../src/dashboard/draft-memory");
   const { loadLive } = await import("../src/dashboard/live-later");

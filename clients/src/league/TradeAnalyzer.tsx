@@ -6,7 +6,7 @@
  * sent on the platform.
  */
 import { Icon } from "../site/Icon";
-import { takeTradeWish } from "../player/trade-wish";
+import { takeTradeTeam, takeTradeWish } from "../player/trade-wish";
 import { Problem } from "../site/Problem";
 import { NeedsKey } from "./NeedsKey";
 import { Stale } from "./Stale";
@@ -17,6 +17,7 @@ import type { JSX } from "preact";
 import { useEffect, useState, useRef } from "preact/hooks";
 
 import type { TradeIdeaOut, TradeLeagueOut, TradeTeamOut } from "../core/api.gen";
+import type { TextStore } from "../dashboard/remembered";
 import { chosenLeague, weeklySourceText, type LeagueFetch, type Platform } from "./load";
 import type { Go } from "./GoLink";
 import { espnOldOf } from "./EspnAgain";
@@ -44,6 +45,8 @@ export interface TradeAnalyzerProps {
   readonly platform: Platform;
   readonly leagueId: string;
   readonly username: string | null;
+  /** Where the players to keep out of trade ideas are remembered. */
+  readonly storage?: TextStore | undefined;
   /** A dynasty league: the way to the values that look past this season is offered. */
   readonly dynasty?: boolean;
 }
@@ -111,12 +114,19 @@ interface TradeAsked {
   readonly bGives: string[];
 }
 
+/** The team asked for from its team view, else another than the person's. */
+function startTeam(league: TradeLeagueOut, mine: string): string {
+  const asked = takeTradeTeam();
+  const found = league.teams.some((t) => t.teamId === asked && asked !== mine);
+  return found && asked !== null ? asked : otherTeam(league, mine);
+}
+
 /** The two teams and the players each would give; changing any of it clears the
  * shown result (`onChange`). */
 function useTradePicks(league: TradeLeagueOut, onChange: () => void) {
   const mine = league.teams.find((t) => t.mine) ?? league.teams[0];
   const [teamA, setTeamA] = useState(mine?.teamId ?? "");
-  const [teamB, setTeamB] = useState(() => otherTeam(league, mine?.teamId ?? ""));
+  const [teamB, setTeamB] = useState(() => startTeam(league, mine?.teamId ?? ""));
   const [givesA, setGivesA] = useState<ReadonlySet<string>>(new Set());
   const [givesB, setGivesB] = useState<ReadonlySet<string>>(new Set());
   const [filled, setFilled] = useState(0);
@@ -572,6 +582,8 @@ function Suggestions(
       platform={platform}
       leagueId={leagueId}
       teamId={mine.teamId}
+      league={props.league}
+      storage={props.storage}
       onOpen={onFill}
       offers={props.offers}
       named={props.named}
@@ -661,6 +673,7 @@ function TradePanel(props: TabProps): JSX.Element {
       platform={platform}
       leagueId={leagueId}
       username={username}
+      storage={storage}
       dynasty={dynastyLeague(props)}
     />
   );

@@ -245,6 +245,15 @@ def test_only_the_draft_page_may_ask_sleeper_and_only_for_that(
             assert "api.sleeper.app" not in policy
 
 
+def test_the_page_that_hosts_a_draft_may_ask_sleeper_for_its_players(dashboard: Path) -> None:
+    (dashboard / "host").mkdir()
+    (dashboard / "host" / "index.html").write_text("<p>host</p>")
+    with api(dashboard_dir=dashboard) as client:
+        for path in ("/app/host/", "/app/host/?tv", "/app/host/index.html"):
+            policy = client.get(path).headers["Content-Security-Policy"]
+            assert policy == dashboard_csp(draft_page=True)
+
+
 def test_the_pictures_switch_reaches_the_served_policy(tmp_path: Path) -> None:
     (tmp_path / "index.html").write_text("<p>hi</p>")
     for value, expected in (("off", False), ("on", True)):

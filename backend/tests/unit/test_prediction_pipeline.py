@@ -39,11 +39,13 @@ from ontheclock.prediction.synthetic import LINEUP, generate_drafts
 from ontheclock.sealed import is_sealed
 from tests.factories import make_context, make_pick, make_player
 from tests.prediction_helpers import (
+    EVERY_DRAFT,
     FAST_PIPELINE,
     ROUNDS,
     TEAMS,
     fast_pipeline,
     nothing_sealed,
+    quick_command_fits,
     small_drafts,
     small_world,
 )
@@ -57,6 +59,12 @@ FAST = FAST_PIPELINE
 
 
 FAST_FLAGS = ["--archetypes", "2", "--em-rounds", "2", "--sim-runs", "40", "--max-eval-drafts", "4"]
+
+
+@pytest.fixture(scope="module", autouse=True)
+def quick_fits() -> Iterator[None]:
+    with quick_command_fits():
+        yield
 
 
 def _config(**changes: object) -> PipelineConfig:
@@ -178,14 +186,14 @@ def test_corpus_is_streamed_twice_and_order_does_not_matter(result: PipelineResu
         return iter(shuffled)
 
     # Scored in two worker processes too: the scores must not depend on that either.
-    again = run_pipeline(source, _config(workers=2))
+    again = run_pipeline(source, _config(workers=2, max_eval_drafts=EVERY_DRAFT))
     assert calls == 2
     assert again.info["train_drafts"] == result.info["train_drafts"]
     assert again.scores["choice"].picks == result.scores["choice"].picks
     assert again.scores["baseline"].log_loss == pytest.approx(
         result.scores["baseline"].log_loss, abs=0.05
     )
-    alone = run_pipeline(lambda: iter(shuffled), FAST)
+    alone = run_pipeline(lambda: iter(shuffled), _config(max_eval_drafts=EVERY_DRAFT))
     assert again.scores == alone.scores
     assert again.report() == alone.report()
 
@@ -265,7 +273,7 @@ def test_drafts_are_scored_with_the_adp_known_before_their_week() -> None:
         weeks=(31, 32, 33),
     )
     dataset = DatasetConfig(min_adp_drafts=5)
-    config = _config(dataset=dataset, eval=EvalConfig(sim_runs=20))
+    config = _config(dataset=dataset, eval=EvalConfig(sim_runs=20), max_eval_drafts=EVERY_DRAFT)
     result = run_pipeline(lambda: drafts, config)
     info = result.info
     model_half = [d for d in drafts if not is_adp_draft(d, 0.5)]
@@ -321,7 +329,9 @@ def test_keeper_drafts_are_modelled_but_stay_out_of_adp() -> None:
 
     drafts = [with_keeper(d) if i % 4 == 0 else d for i, d in enumerate(small_drafts(48))]
     keeper_drafts = [d for d in drafts if d.picks[0].is_keeper]
-    result = run_pipeline(lambda: drafts, _config(eval=EvalConfig(sim_runs=20)))
+    result = run_pipeline(
+        lambda: drafts, _config(eval=EvalConfig(sim_runs=20), max_eval_drafts=EVERY_DRAFT)
+    )
     info = result.info
     in_adp_half = sum(is_adp_draft(d, 0.5) for d in keeper_drafts)
     assert 0 < in_adp_half < len(keeper_drafts)
