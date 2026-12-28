@@ -1,6 +1,6 @@
 /** The person's running backs, each with his backup and who has him. */
 import type { HandcuffTeam, TradeLeagueOut, TradePlayerOut } from "../core/api.gen";
-import { FREE, nameKey, ownersOf, type Owners, type Wanted } from "../core/owners";
+import { FREE, nameKey, ownersOf, YOURS, type Owners, type Wanted } from "../core/owners";
 
 export interface Yours {
   /** The person's back. */
@@ -32,11 +32,24 @@ export function backupOwner(owners: Owners, team: HandcuffTeam): string | null {
   return owners.of(wanted(team.backup, team.backupId, team.backupSleeperId), "RB");
 }
 
-/** Whether the rostered player is this man of the list. */
-function same(player: TradePlayerOut, man: Wanted, platform: string): boolean {
-  const id = platform === "espn" ? man.espnId?.toString() : man.playerId;
-  return player.playerId === id || nameKey(player.name) === nameKey(man.name);
+/** The club whose starter or backup is this rostered player: by id first, and only then
+ * by name, so two men with one name can't be taken for each other. */
+function clubOf(
+  player: TradePlayerOut,
+  teams: readonly HandcuffTeam[],
+  man: (team: HandcuffTeam) => Wanted,
+  platform: string,
+): HandcuffTeam | undefined {
+  const id = (t: HandcuffTeam) =>
+    platform === "espn" ? man(t).espnId?.toString() : man(t).playerId;
+  return (
+    teams.find((t) => id(t) === player.playerId) ??
+    teams.find((t) => nameKey(man(t).name) === nameKey(player.name))
+  );
 }
+
+const starterOf = (t: HandcuffTeam): Wanted => wanted(t.starter, t.starterId, t.starterSleeperId);
+const backupOf = (t: HandcuffTeam): Wanted => wanted(t.backup, t.backupId, t.backupSleeperId);
 
 function rowOf(
   player: TradePlayerOut,
@@ -44,23 +57,18 @@ function rowOf(
   owners: Owners,
   platform: string,
 ): Yours | null {
-  const started = teams.find((t) =>
-    same(player, wanted(t.starter, t.starterId, t.starterSleeperId), platform),
-  );
+  const started = clubOf(player, teams, starterOf, platform);
   if (started !== undefined && started.backup !== "") {
     const who = backupOwner(owners, started);
     return { back: player.name, backup: started.backup, who, note: null };
   }
-  const behind = teams.find(
-    (t) =>
-      t.backup !== "" && same(player, wanted(t.backup, t.backupId, t.backupSleeperId), platform),
-  );
+  const listed = teams.filter((t) => t.backup !== "");
+  const behind = clubOf(player, listed, backupOf, platform);
   if (behind === undefined) {
     return { back: player.name, backup: null, who: null, note: UNKNOWN_BACKUP };
   }
   // With the man ahead of him on the person's team too, that man's row says it all.
-  const ahead = wanted(behind.starter, behind.starterId, behind.starterSleeperId);
-  if (owners.of(ahead, "RB") === "Yours") return null;
+  if (owners.of(starterOf(behind), "RB") === YOURS) return null;
   return { back: player.name, backup: null, who: null, note: startsAhead(behind.starter) };
 }
 

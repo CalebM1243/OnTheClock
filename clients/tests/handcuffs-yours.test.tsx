@@ -89,6 +89,15 @@ describe("who has whom", () => {
     expect(row).toMatchObject({ backup: "SEA Backup", who: null });
   });
 
+  it("matches by id before a name two men share", () => {
+    const shared = [
+      { ...club(1, "SEA"), starter: "Sam Same" },
+      { ...club(2, "DET"), starter: "Sam Same" },
+    ];
+    const [row] = yourBacks(league([player("s21", "Sam Same")]), "sleeper", shared);
+    expect(row?.backup).toBe("DET Backup");
+  });
+
   it("finds an ESPN league's players by ESPN's number", () => {
     const rows = yourBacks(
       league([player("101", "Another Spelling")], [player("102", "Also Another")]),
