@@ -76,6 +76,16 @@ export interface AllOut {
   readonly leftOut: readonly LeftOutOut[];
 }
 
+export interface AllowedOut {
+  readonly early: boolean;
+  readonly missing: readonly number[];
+  readonly opponents: Readonly<Partial<Record<string, string>>>;
+  readonly positions: readonly PositionOut[];
+  readonly unread: boolean;
+  readonly week: number;
+  readonly weeks: number;
+}
+
 /**
  * The league's games this week: their scores once the first NFL game has kicked off,
  * and their forecasts alone before it.
@@ -379,6 +389,13 @@ export interface ClockOut {
   readonly slot: number;
 }
 
+export interface ComingGameOut {
+  readonly home: boolean;
+  readonly kickoff: string;
+  readonly opponent: string;
+  readonly week: number;
+}
+
 /**
  * How often real trades like this one (gap, weeks left, players moved) went the way
  * the number says.
@@ -387,6 +404,14 @@ export interface ConfidenceOut {
   readonly favoured: string;
   readonly gap: number;
   readonly rate: number;
+}
+
+export interface DefenseOut {
+  readonly games: number;
+  readonly perGame: number;
+  readonly place: number;
+  readonly recent: number;
+  readonly team: string;
 }
 
 export interface DeleteRequest {
@@ -867,6 +892,11 @@ export interface GameTextOut {
   readonly players: readonly StoryMentionOut[];
   readonly situation: string;
   readonly text: string;
+}
+
+export interface GroupOut {
+  readonly players: readonly SpotOut[];
+  readonly position: "QB" | "RB" | "WR" | "TE" | "K";
 }
 
 /**
@@ -1535,15 +1565,6 @@ export interface MyReports {
   readonly reports: readonly MyReport[];
 }
 
-export interface NewTeamOut {
-  readonly espnId: number | null;
-  readonly games: number;
-  readonly name: string;
-  readonly playerId: string;
-  readonly position: string;
-  readonly team: string;
-}
-
 export interface NflGameOut {
   readonly away: string;
   readonly awayRecord: string | null;
@@ -1566,12 +1587,13 @@ export interface NflGamesOut {
   readonly week: number | null;
 }
 
-export interface NflRolesOut {
-  readonly enough: boolean;
-  readonly newTeam: readonly NewTeamOut[];
-  readonly rows: readonly RoleOut[];
-  readonly startersRest: boolean;
-  readonly through: number | null;
+export interface NflTeamOut {
+  readonly bye: number | null;
+  readonly defenseId: string | null;
+  readonly games: readonly ComingGameOut[];
+  readonly positions: readonly GroupOut[];
+  readonly readAt: string | null;
+  readonly team: string;
 }
 
 export interface NoteIn {
@@ -1895,6 +1917,11 @@ export interface PlayoffOdds {
  */
 export const Position_VALUES = ["QB", "RB", "WR", "TE", "K", "DEF", "DL", "LB", "DB"] as const;
 export type Position = (typeof Position_VALUES)[number];
+
+export interface PositionOut {
+  readonly defenses: readonly DefenseOut[];
+  readonly position: "QB" | "RB" | "WR" | "TE" | "K";
+}
 
 export interface PositionStrengthOut {
   readonly place: number;
@@ -2221,23 +2248,6 @@ export interface RivalriesOut {
 
 export const Role_VALUES = ["starter", "bench"] as const;
 export type Role = (typeof Role_VALUES)[number];
-
-export interface RoleOut {
-  readonly carriesBefore: number | null;
-  readonly carriesNow: number | null;
-  readonly espnId: number | null;
-  readonly leftEarly: readonly number[];
-  readonly name: string;
-  readonly playerId: string;
-  readonly position: string;
-  readonly snapsBefore: number | null;
-  readonly snapsNow: number | null;
-  readonly targetsBefore: number | null;
-  readonly targetsNow: number | null;
-  readonly team: string;
-  readonly way: "up" | "down";
-  readonly weeks: readonly number[];
-}
 
 export interface RookiePickValue {
   readonly round: number;
@@ -2630,6 +2640,17 @@ export interface SpeedRow {
   readonly slowest: number;
   readonly slowestOwnOdds: number;
   readonly turns: number;
+}
+
+export interface SpotOut {
+  readonly bodyPart: string | null;
+  readonly espnId: number | null;
+  readonly injury: string | null;
+  readonly name: string;
+  readonly nextUp: boolean;
+  readonly place: number;
+  readonly playerId: string;
+  readonly yahooId: number | null;
 }
 
 /**

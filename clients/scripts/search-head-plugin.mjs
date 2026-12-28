@@ -39,6 +39,8 @@ export const DESCRIPTIONS = {
         "Which players to keep in your fantasy football league, and what each one costs you in the draft.",
     "/scouting/index.html":
         "See how each manager in your fantasy football league has drafted in past seasons.",
+    "/teams/index.html":
+        "Every NFL team's depth chart, who is hurt, who is next up and the games ahead.",
     "/cheatsheet/index.html":
         "A fantasy football draft cheat sheet for your league's scoring, ready to print.",
     "/rewind/index.html":

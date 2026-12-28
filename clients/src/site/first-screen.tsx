@@ -292,6 +292,16 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       <LeagueLine />,
     ),
   ),
+  "/teams/index.html": gated(
+    "teams",
+    plain(
+      "teams",
+      "Depth charts",
+      "Every NFL team: who is hurt, who is next up and who it plays.",
+      "rows",
+      <LeagueLine />,
+    ),
+  ),
   "/stats/index.html": titled(
     "stats",
     "How it did",

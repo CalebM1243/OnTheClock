@@ -36,6 +36,7 @@ LEAGUE_TABS = (
     "players",
     "weeks-ahead",
     "nfl-games",
+    "defenses",
     "more",
 )
 """The League page's tab ids (``clients/src/league/tabs.ts``)."""
@@ -50,6 +51,7 @@ PAGES = (
     "league",
     *(f"league-{tab}" for tab in LEAGUE_TABS),
     "scouting",
+    "teams",
     "dynasty",
     "stats",
     "strategies",
@@ -84,6 +86,7 @@ PAGE_LABELS = {
     "board": "Board",
     "league": "League",
     "scouting": "Scouting",
+    "teams": "Teams",
     "dynasty": "Dynasty trades",
     "stats": "How it did",
     "strategies": "Strategies",

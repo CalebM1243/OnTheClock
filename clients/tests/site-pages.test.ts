@@ -27,6 +27,7 @@ const TODAYS_ADDRESSES = [
   "/app/scouting/",
   "/app/stats/",
   "/app/strategies/",
+  "/app/teams/",
   "/app/terms/",
 ];
 
@@ -109,6 +110,7 @@ describe("every page's header", () => {
     // the 16th is the report form, /app/problem/, reached from every footer;
     // the 17th is the practice page again, over a finished draft; the 18th is What's new,
     // /app/new/; the 19th is Playing time, /app/roles/).
+    // /app/new/; the 19th is the NFL teams page).
     expect(seen).toHaveLength(19);
   });
 });

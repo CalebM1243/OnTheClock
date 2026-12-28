@@ -34,6 +34,7 @@ export const LEAGUE_TAB_NAMES = [
   "players",
   "weeks-ahead",
   "nfl-games",
+  "defenses",
   "more",
 ] as const;
 
@@ -47,6 +48,7 @@ export const PROBLEM_FROM = [
   "league",
   ...LEAGUE_TAB_NAMES.map((tab) => `league-${tab}` as const),
   "scouting",
+  "teams",
   "dynasty",
   "stats",
   "strategies",
@@ -84,6 +86,7 @@ const WORDS: Readonly<Record<string, string>> = {
   board: "Board",
   league: "League",
   scouting: "Scouting",
+  teams: "Teams",
   dynasty: "Dynasty trades",
   stats: "How it did",
   strategies: "Strategies",

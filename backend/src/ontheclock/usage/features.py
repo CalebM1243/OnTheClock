@@ -117,6 +117,7 @@ COUNTED: Mapping[tuple[str, str], Feature] = {
     **_both("GET", f"{_LEAGUE}/players", Feature.WAIVERS),
     **_both("GET", f"{_LEAGUE}/drops", Feature.WAIVERS),
     **_both("GET", f"{_LEAGUE}/weeks-ahead", Feature.WAIVERS),
+    **_both("GET", f"{_LEAGUE}/allowed", Feature.WAIVERS),
     **_both("GET", f"{_LEAGUE}/followed", Feature.WAIVERS),
     **_both("PUT", f"{_LEAGUE}/followed/{{player_id}}", Feature.WAIVERS),
     **_both("DELETE", f"{_LEAGUE}/followed/{{player_id}}", Feature.WAIVERS),
@@ -274,6 +275,7 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "GET /stats",
         "GET /strategies",
         "GET /handcuffs",
+        "GET /nfl/teams/{team}",
         "GET /problems/about",
         "POST /problems",
         # Reading your own reports is not using a fantasy feature.
