@@ -26,6 +26,7 @@ import type {
   TeamState,
   UpcomingPick,
 } from "./api.gen";
+import { steadied, waitWords } from "./wait-time";
 import type { AuctionBlock, BlockNews } from "./auction-block";
 import type { ChannelStatus, StopReason } from "./channel";
 import {
@@ -40,7 +41,14 @@ import {
   slotsByManager,
 } from "./format";
 import type { GoneHit } from "./finder";
-import { openNow, openStarterFor, teamSheet, teamSize, type TeamSheet } from "./my-team";
+import {
+  limitNotes,
+  openNow,
+  openStarterFor,
+  teamSheet,
+  teamSize,
+  type TeamSheet,
+} from "./my-team";
 import { type NightPause, pausedMs, pausedUntil } from "./night-pause";
 import { injuryLookup, type InjuryLookup, type InjuryView } from "./injury";
 import type { LiveMessage, NewsFlag } from "./messages";
@@ -494,6 +502,8 @@ export interface RosterLine {
 }
 
 export interface MyTeamView {
+  /** The draft's season, which a list of byes must match. */
+  readonly season: string;
   readonly slot: number;
   readonly name: string;
   readonly roster: readonly RosterLine[];
@@ -529,6 +539,8 @@ export interface PanelView {
   readonly league: string | null;
   readonly teams: readonly TeamChoice[];
   readonly me: MyTeamView | null;
+  /** By position, what to say where the person's team is at the league's limit. */
+  readonly limits?: Readonly<Record<string, string>>;
   /** The chosen slot is not a team of this draft. */
   readonly slotProblem: string | null;
   readonly clock: ClockView | null;
@@ -841,6 +853,7 @@ function myTeam(snapshot: DraftSnapshot, slot: number, managerId: string): MyTea
     if (open > 0) needs.push(open === 1 ? slotName(slotKey) : `${open} ${slotName(slotKey)}`);
   }
   return {
+    season: snapshot.context.season,
     slot,
     name: managerName(managers(snapshot).get(managerId), slot),
     roster: (team?.entries ?? []).map((entry) => ({
@@ -1097,14 +1110,23 @@ function pickClock(
     };
   }
   const before = mine.picksBefore;
+  // Not at night: the picks stand still, and the line says until when.
+  const wait = night === "" ? waitFor(snapshot, mine.nextPickNo, before, nowMs) : "";
   return {
     mode: "waiting",
     headline: before === 1 ? "You're up next" : `You're up in ${before} picks`,
     // What matters first: on a phone the line ends where the screen does (#1490).
-    sub: `${night}Yours is ${pickLabel(mine.nextPickNo, teams)} · ${picking}`,
+    sub: `${night}${wait}Yours is ${pickLabel(mine.nextPickNo, teams)} · ${picking}`,
     secondsLeft,
     picksBefore: before,
   };
+}
+
+/** "About 5 minutes · ", or "" where no time should be said. */
+function waitFor(snapshot: DraftSnapshot, pickNo: number, before: number, nowMs: number) {
+  const turn = `${snapshot.context.draftId} ${pickNo}`;
+  const words = steadied(turn, waitWords(snapshot, before, nowMs), nowMs);
+  return words === null ? "" : `${words} · `;
 }
 
 function turnOf(snapshot: DraftSnapshot, managerId: string) {
@@ -1685,7 +1707,7 @@ export const BLOCK_GRACE_MS = 5_000;
 
 /** The player on the block as an option of the sheet: the listed one, or the row the
  * server sent for him when he ranks past the list (none from an older server). */
-function sheetOption(sheet: AuctionAdvice, playerId: string): AuctionOption | null {
+export function sheetOption(sheet: AuctionAdvice, playerId: string): AuctionOption | null {
   const key = `sleeper:${playerId}`;
   const is = (o: AuctionOption) => o.playerId === key || o.playerId === playerId;
   const sent = sheet.onBlock ?? null;
@@ -1836,7 +1858,7 @@ function onSheet(
 
 /** The block the draft page last told, while it can still be true: not past its end
  * (with some grace) and not a player the board has since sold. */
-function liveBlock(
+export function liveBlock(
   news: BlockNews | null,
   snapshot: DraftSnapshot,
   sleeperNow: number,
@@ -3255,6 +3277,10 @@ export function buildView(
     league: snapshot.context.leagueName ?? null,
     teams,
     me: managerId === null || slot === null ? null : myTeam(snapshot, slot, managerId),
+    limits: limitNotes(
+      snapshot.context,
+      snapshot.teams.find((team) => team.managerId === managerId),
+    ),
     slotProblem: slotProblemOf(slot, managerId, teams.length),
     ...afterOwnDraft(snapshot, managerId, report, { ...said, clock }),
     hasOdds: snapshot.context.settings.draftType !== "auction",

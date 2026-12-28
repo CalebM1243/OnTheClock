@@ -24,7 +24,7 @@ from typing import Any, Literal
 from pydantic import Field
 from pydantic.config import JsonDict
 
-from ontheclock.adapters.errors import NotFoundError
+from ontheclock.adapters.errors import AdapterError, NotFoundError
 from ontheclock.adapters.sleeper.client import SleeperClient
 from ontheclock.adapters.sleeper.mapping import map_league_kind, map_settings
 from ontheclock.adapters.sleeper.schemas import (
@@ -128,7 +128,7 @@ class LeagueFormat(DomainModel):
     my_picks: tuple[int, ...] = Field(
         default=(), exclude_if=lambda v: not v, json_schema_extra=OMITTED
     )
-    """The overall numbers of your picks in a rookie draft, traded ones counted; left out
+    """The overall numbers of your picks in the draft ahead, traded ones counted; left out
     while the order isn't set."""
     format_name: str = ""
     """What sets the league apart, for its settings line (see :func:`format_name`)."""
@@ -231,7 +231,10 @@ def format_of(
     user_id: str,
     *,
     drafted: bool = False,
+    last: SleeperDraft | None = None,
 ) -> LeagueFormat:
+    """``last`` is the last finished draft: while no new one is set up, the league is
+    taken to draft the way it did then, for the same budget."""
     lineup, bench, flex, kicker = lineup_of(league.roster_positions)
     scoring, te_premium = scoring_of(league.scoring_settings)
     league_teams = league.total_rosters or league.settings.num_teams or 12
@@ -240,14 +243,16 @@ def format_of(
     slot = None
     budget = 200
     draft_date = None
+    kinds: dict[str, Kind] = {"snake": "snake", "linear": "linear", "auction": "auction"}
+    shape = upcoming if upcoming is not None else last
+    if shape is not None:
+        draft_type = kinds.get(shape.type, "snake")
+        budget = shape.settings.budget or 200
     if upcoming is not None:
         start = upcoming.start_time
         draft_date = start if start is not None and _MIN_DATE_MS <= start <= _MAX_DATE_MS else None
-        kinds: dict[str, Kind] = {"snake": "snake", "linear": "linear", "auction": "auction"}
-        draft_type = kinds.get(upcoming.type, "snake")
         reversal = upcoming.settings.reversal_round or 0
         slot = (upcoming.draft_order or {}).get(user_id)
-        budget = upcoming.settings.budget or 200
     teams = max(2, min(20, league_teams))
     left_out, catch_points = left_out_of(league.scoring_settings)
     return LeagueFormat(
@@ -356,14 +361,14 @@ def costs_of(
     return tuple(out)
 
 
-def _newest(drafts: Iterable[SleeperDraft], *, complete: bool) -> SleeperDraft | None:
+def newest_draft(drafts: Iterable[SleeperDraft], *, complete: bool) -> SleeperDraft | None:
     """The newest finished draft, or (``complete=False``) the newest one not finished
     yet: the coming draft, before or while it runs."""
     chosen = [d for d in drafts if (d.status == COMPLETE) == complete]
     return max(chosen, key=lambda d: (d.season, d.start_time or 0), default=None)
 
 
-def _has_drafted(upcoming: SleeperDraft | None, drafts: Sequence[SleeperDraft]) -> bool:
+def has_drafted(upcoming: SleeperDraft | None, drafts: Sequence[SleeperDraft]) -> bool:
     """Whether the draft the person is waiting for has started. A draft still to come
     (a rookie draft after a finished startup draft) means not yet; with none to come, a
     finished draft means it is over, and no draft at all means it hasn't happened."""
@@ -372,10 +377,10 @@ def _has_drafted(upcoming: SleeperDraft | None, drafts: Sequence[SleeperDraft]) 
     return any(d.status == COMPLETE for d in drafts)
 
 
-async def _last_complete(
+async def last_complete(
     client: SleeperClient, league: SleeperLeague, drafts: Sequence[SleeperDraft]
 ) -> SleeperDraft | None:
-    found = _newest(drafts, complete=True)
+    found = newest_draft(drafts, complete=True)
     previous = league.previous_league_id
     for _ in range(MAX_LEAGUE_HOPS):
         if found is not None or not previous:
@@ -384,9 +389,25 @@ async def _last_complete(
             older = await client.get_league(previous)
         except NotFoundError:
             break
-        found = _newest(await client.get_league_drafts(previous), complete=True)
+        found = newest_draft(await client.get_league_drafts(previous), complete=True)
         previous = older.previous_league_id
     return found
+
+
+async def _picks_ahead(
+    client: SleeperClient, draft: SleeperDraft, roster_id: int, rookie: bool
+) -> tuple[int, ...]:
+    """The person's picks in ``draft``. Empty when the traded ones can't be read, unless
+    it is a rookie draft, which the calculator can't do without."""
+    try:
+        traded = await client.get_traded_picks(draft.draft_id)
+    except NotFoundError:
+        traded = []  # Sleeper's answer for a draft with none
+    except AdapterError:
+        if rookie:
+            raise
+        return ()
+    return picks_of_roster(draft, traded, roster_id)
 
 
 async def read_league(
@@ -399,17 +420,18 @@ async def read_league(
     league = await client.get_league(league_id)
     drafts = await client.get_league_drafts(league_id)
     roster = roster_of(await client.get_league_rosters(league_id), user.user_id)
-    upcoming = _newest(drafts, complete=False)
-    fmt = format_of(league, upcoming, user.user_id, drafted=_has_drafted(upcoming, drafts))
-    last = await _last_complete(client, league, drafts)
+    upcoming = newest_draft(drafts, complete=False)
+    last = await last_complete(client, league, drafts)
+    drafted = has_drafted(upcoming, drafts)
+    fmt = format_of(league, upcoming, user.user_id, drafted=drafted, last=last)
     picks = await client.get_draft_picks(last.draft_id) if last is not None else []
     auction = (last.type if last is not None else fmt.draft_type) == "auction"
     players = list(dict.fromkeys(roster.players or ()))
-    if fmt.rookie_draft and upcoming is not None:
-        traded = await client.get_traded_picks(upcoming.draft_id)
-        fmt = fmt.model_copy(
-            update={"my_picks": picks_of_roster(upcoming, traded, roster.roster_id)}
-        )
+    # Every draft still ahead: the League page shows these picks, traded ones counted.
+    ahead = not fmt.drafted and fmt.draft_type != "auction"
+    if (fmt.rookie_draft or ahead) and upcoming is not None:
+        picks_ahead = await _picks_ahead(client, upcoming, roster.roster_id, fmt.rookie_draft)
+        fmt = fmt.model_copy(update={"my_picks": picks_ahead})
     return LeagueRead(
         format=fmt,
         name=(league.name or "").strip()[:MAX_NAME] or None,

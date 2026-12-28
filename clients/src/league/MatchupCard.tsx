@@ -13,6 +13,7 @@ import { useContext } from "preact/hooks";
 import type { LineupLiveOut, LineupNameOut, LineupOut } from "../core/api.gen";
 import { Icon } from "../site/Icon";
 import { RISE, SETTLE, useMove } from "../ui/motion";
+import { TeamTap } from "./TeamTap";
 import { BothContext, hasBoth } from "./both";
 import { ownName } from "./names";
 import { playoffWords, roundResult } from "./playoff-week";
@@ -276,14 +277,17 @@ function Side(props: {
   const shown = props.you === true ? ownName(name) : name;
   // A score that changes while the page is open rises into its place, never one just read.
   const score = useMove<HTMLSpanElement>(points, RISE);
+  const crest = (
+    <span
+      class="otl-crest"
+      data-letters={teamLetters(name)}
+      style={props.team ? { background: teamFill(Number(props.team)), color: "#fff" } : undefined}
+      aria-hidden="true"
+    />
+  );
   return (
     <div class="otl-mside" data-you={props.you === true}>
-      <span
-        class="otl-crest"
-        data-letters={teamLetters(name)}
-        style={props.team ? { background: teamFill(Number(props.team)), color: "#fff" } : undefined}
-        aria-hidden="true"
-      />
+      {props.team ? <TeamTap team={Number(props.team)} name={name} disc={crest} alone /> : crest}
       <span class="otl-mside-name">{shown}</span>
       {points !== null && (
         <span ref={score} class="otl-mside-pts">
@@ -586,7 +590,7 @@ function SeeBoth(props: { readonly lineup: LineupOut }): JSX.Element | null {
   const both = useContext(BothContext);
   if (both === null || both.shown || !hasBoth(props.lineup)) return null;
   return (
-    <button type="button" class="otl-seeboth" data-both-lineups onClick={both.open}>
+    <button type="button" class="otl-seeboth" data-both-lineups="" onClick={() => both.open()}>
       See both lineups
       <Icon name="chevron-right" />
     </button>

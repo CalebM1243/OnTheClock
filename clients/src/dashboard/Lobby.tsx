@@ -4,6 +4,7 @@
  * do; the other drafts that are coming; and the link box, folded away.
  */
 import type { ComponentChildren, JSX } from "preact";
+import { pickNumber } from "../site/pick-number";
 import { useEffect, useState } from "preact/hooks";
 
 import { ordinal } from "../core/ordinal";
@@ -62,12 +63,6 @@ function dateLine(league: NextLeague, start: number | null, kind: Countdown["kin
 const ROUNDS = [1, 2, 3, 4, 5, 6] as const;
 /** More teams than this and the strip no longer fits a small phone: the words say it. */
 const MOST_TEAMS = 14;
-
-/** The pick a team has in a round: back and forth, unless every round runs the same way. */
-export function pickNumber(teams: number, linear: boolean, round: number, column: number): number {
-  const place = linear || round % 2 === 1 ? column : teams + 1 - column;
-  return (round - 1) * teams + place;
-}
 
 /** The league's real board with the person's picks lit: its first round on a phone, six on
  * a computer. Decoration: the words beside it say the spot. */

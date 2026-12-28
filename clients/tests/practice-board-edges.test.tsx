@@ -31,6 +31,7 @@ const own = (pickNo: number, name: string, extra: Partial<PracticePick> = {}): P
   round: Math.ceil(pickNo / 8),
   team: "You",
   isYou: true,
+  kept: false,
   name,
   position: "RB",
   price: null,
@@ -535,7 +536,7 @@ describe("the player taken back", () => {
 });
 
 describe("the team and the latest picks", () => {
-  const recent = [own(3, "Mine"), own(4, "Theirs", { isYou: false, team: "Team 4" })];
+  const recent = [own(3, "Mine"), own(4, "Theirs", { isYou: false, kept: false, team: "Team 4" })];
   const names = (label: string) =>
     within(screen.getByRole("region", { name: label }))
       .getAllByRole("listitem")

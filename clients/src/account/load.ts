@@ -18,6 +18,8 @@ import type {
 export const ACCOUNT_PATH = "/api/v1/account";
 export const IMPORTS_PATH = "/api/v1/imports";
 export const ALERTS_PATH = "/api/v1/alerts";
+export const DATA_PATH = "/api/v1/account/data";
+export const DATA_FILE = "handcuff-my-data.json";
 export const LOAD_TIMEOUT_MS = 15_000;
 
 export type AccountFetch = (
@@ -136,6 +138,32 @@ export function loadAccount(
         : { kind: "problem", message: BAD_ANSWER };
     },
     timeoutMs,
+  );
+}
+
+export type LoadedData = { readonly kind: "ok"; readonly text: string } | Failure;
+
+/** Everything kept for this account, as the text of the file to save. Never throws. */
+export function loadData(
+  fetchFn: AccountFetch,
+  baseUrl: string,
+  token: string,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<LoadedData> {
+  return call<LoadedData>(
+    fetchFn,
+    baseUrl,
+    token,
+    { method: "GET" },
+    (status, body, sentKey) => {
+      if (status !== 200) return failure(status, body, sentKey);
+      const file = body as { account?: unknown; kept?: unknown } | null;
+      return typeof file?.account === "object" && Array.isArray(file.kept)
+        ? { kind: "ok", text: `${JSON.stringify(file, null, 2)}\n` }
+        : { kind: "problem", message: BAD_ANSWER };
+    },
+    timeoutMs,
+    DATA_PATH,
   );
 }
 
@@ -314,6 +342,33 @@ export function signOutOthers(
     },
     timeoutMs,
     SIGN_OUT_OTHERS_PATH,
+  );
+}
+
+export const SIGN_OUT_ONE_PATH = "/auth/signout-one";
+
+/** `gone`: that sign-in had already ended. */
+export type OneSignedOut = { readonly kind: "done" } | { readonly kind: "gone" } | Failure;
+
+/** End one other sign-in of this account, by its number. Never throws. */
+export function signOutOne(
+  fetchFn: AccountFetch,
+  baseUrl: string,
+  token: string,
+  session: number,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<OneSignedOut> {
+  return call<OneSignedOut>(
+    fetchFn,
+    baseUrl,
+    token,
+    { method: "POST", body: JSON.stringify({ session }) },
+    (status, body, sentKey) => {
+      if (status === 204) return { kind: "done" };
+      return status === 404 ? { kind: "gone" } : failure(status, body, sentKey);
+    },
+    timeoutMs,
+    SIGN_OUT_ONE_PATH,
   );
 }
 

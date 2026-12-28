@@ -97,6 +97,33 @@ def test_a_bad_pick_is_a_conflict(fake_sleeper: FakeSleeperAPI, tmp_path: Path) 
         assert api.post(f"{PRACTICE}/{draft_id}/pick", json=too_big).status_code == 413
 
 
+def test_going_back_to_a_pick_starts_a_new_draft(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    with practice_api(tmp_path) as api:
+        state = start(api)
+        draft_id = state["draftId"]
+        early = api.post(f"{PRACTICE}/{draft_id}/again", json={"pickNo": 3})
+        assert early.status_code == 422
+        while not state["complete"]:
+            players = api.get(f"{PRACTICE}/{draft_id}/players", params={"limit": 1}).json()
+            best = players["players"][0]["playerId"]
+            state = api.post(f"{PRACTICE}/{draft_id}/pick", json={"playerId": best}).json()
+        pick_no = state["mine"][1]["pickNo"]
+        for body, status in (({}, 422), ({"pickNo": 0}, 422), ({"pickNo": 1}, 422)):
+            assert api.post(f"{PRACTICE}/{draft_id}/again", json=body).status_code == status
+        answer = api.post(f"{PRACTICE}/{draft_id}/again", json={"pickNo": pick_no})
+        assert answer.status_code == 201, answer.text
+        twin = answer.json()
+        assert twin["draftId"] != draft_id
+        assert twin["yourTurn"]
+        assert twin["clock"]["pickNo"] == pick_no
+        assert twin["picksMade"] == pick_no - 1
+        assert api.get(f"{PRACTICE}/{draft_id}").json()["complete"] is True
+        gone = "practice-" + "0" * 32
+        assert api.post(f"{PRACTICE}/{gone}/again", json={"pickNo": 3}).status_code == 404
+
+
 def test_settings_that_cant_be_drafted_are_refused(
     fake_sleeper: FakeSleeperAPI, tmp_path: Path
 ) -> None:
@@ -173,7 +200,8 @@ def test_a_linear_league_is_practiced_in_the_same_order_every_round(
     fake_sleeper.responses[f"/league/{LEAGUE}/drafts"] = [d | {"type": "linear"} for d in drafts]
     with practice_api(tmp_path) as api:
         listed = api.get(f"{PRACTICE}/leagues/{LEAGUE}").json()["teams"]
-        answer = api.post(PRACTICE, json={"sleeperLeague": LEAGUE, "team": listed[4]["teamId"]})
+        # A team that traded none of its picks.
+        answer = api.post(PRACTICE, json={"sleeperLeague": LEAGUE, "team": listed[3]["teamId"]})
         assert answer.status_code == 201, answer.text
         state = answer.json()
         first = state["picksMade"]

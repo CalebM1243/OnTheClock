@@ -50,6 +50,7 @@ function player(n: number, extra: Partial<BoardPlayer> = {}): BoardPlayer {
     label: null,
     adpChange: null,
     injury: null,
+    bye: null,
     ...extra,
   };
 }
@@ -306,9 +307,9 @@ describe("BoardApp", () => {
       within(screen.getByRole("region", { name: /Rising/ })).getByText("Player 2"),
     ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "My notes" }));
-    expect(
-      within(screen.getByRole("region", { name: "My notes" })).getByText("Player 1"),
-    ).toBeTruthy();
+    // The view's script comes on the first open.
+    const mine = await screen.findByRole("region", { name: "My notes" });
+    expect(within(mine).getByText("Player 1")).toBeTruthy();
   });
 
   it("draws an empty list for a search with no match, and compares no tiers while searching", async () => {

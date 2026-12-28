@@ -5,13 +5,8 @@
  */
 import { useEffect, useState } from "preact/hooks";
 
-import {
-  ESPN_CHOICE_KEY,
-  loadEspnLeagues,
-  rememberEspnLeagues,
-  type Failure,
-  type LeagueFetch,
-} from "./load";
+import { ESPN_CHOICE_KEY, rememberEspnLeagues, type Failure, type LeagueFetch } from "./load";
+import { loadListedEspn } from "./espn-listed";
 
 /** What the list of ESPN leagues came to. `none` is a good answer with no league in it. */
 export type EspnChoice =
@@ -60,7 +55,10 @@ export function useEspnChoice(props: {
   useEffect(() => {
     if (platform !== "espn") return undefined;
     let live = true;
-    void loadEspnLeagues(fetch, serverUrl, token).then((result) => {
+    void loadListedEspn(fetch, serverUrl, token, {
+      shown: chosenEspnLeague(storage),
+      quick: true,
+    }).then((result) => {
       if (!live) return;
       rememberEspnLeagues(storage, result, token);
       const kept = chosenEspnLeague(storage);
