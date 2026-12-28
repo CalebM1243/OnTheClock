@@ -4,7 +4,7 @@
  * server account. Everything of it is cleared in one place, when the person signs out and
  * when a different key replaces the saved one, so the next person starts clean.
  */
-import { clearJobs } from "./app-badge";
+import { clearJobs } from "./app-badge-clear";
 import { dropKeptSheet } from "./kept-sheet-store";
 import type { TextStore } from "../dashboard/remembered";
 import { dropCarry, type CookieJar } from "./carry-cookie";

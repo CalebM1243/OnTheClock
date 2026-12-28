@@ -6,8 +6,10 @@
  * browser has no badge, blocks storage or refuses, nothing happens. Jobs only, never news.
  */
 import type { TextStore } from "../dashboard/remembered";
+import { BADGE_KEY } from "./app-badge-clear";
 
-export const BADGE_KEY = "ontheclock.badge.v1";
+export { BADGE_KEY, clearJobs } from "./app-badge-clear";
+
 /** The cache sw.js reads (`RECORD` there) and its entry that says "no number". */
 const RECORD = "otc-installed";
 const OFF_ENTRY = "/app/no-badge";
@@ -96,12 +98,6 @@ export function keepLeagues(
     leagues: Object.fromEntries(Object.entries(was.leagues).filter(([key]) => keys.includes(key))),
   });
   change(store, next, now, badger);
-}
-
-/** Signing out and switching accounts. The switch itself is this device's, and stays. */
-export function clearJobs(store: TextStore, badger: Badger = ours()): void {
-  if (!canBadge(badger)) return;
-  change(store, (was) => ({ ...was, leagues: {} }), 0, badger);
 }
 
 export const badgeOn = (store: TextStore): boolean => !load(store).off;

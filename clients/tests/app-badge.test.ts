@@ -63,10 +63,10 @@ describe("the number on the app's icon", () => {
 
   it("is cleared at sign-out, and by forgetting the saved league", () => {
     const [s, b] = [store(), badger()];
-    setJobs(s, "sleeper:1", [null], NOW, b);
-    clearJobs(s, b);
-    expect(jobsWaiting(s, NOW)).toBe(0);
     vi.stubGlobal("navigator", b);
+    setJobs(s, "sleeper:1", [null], NOW, b);
+    clearJobs(s);
+    expect(jobsWaiting(s, NOW)).toBe(0);
     setJobs(s, "sleeper:1", [null], NOW, b);
     b.clearAppBadge.mockClear();
     clearSavedLeague(s, null);
@@ -91,7 +91,8 @@ describe("the number on the app's icon", () => {
     expect([...marks]).toEqual(["/app/no-badge"]);
     b.setAppBadge.mockClear();
     setJobs(s, "sleeper:1", [null], NOW, b);
-    clearJobs(s, b);
+    vi.stubGlobal("navigator", b);
+    clearJobs(s);
     expect(badgeOn(s)).toBe(false);
     expect(b.setAppBadge).not.toHaveBeenCalled();
     await switchBadge(s, true, NOW, b);
