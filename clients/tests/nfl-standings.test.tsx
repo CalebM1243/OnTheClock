@@ -111,6 +111,18 @@ it("finds your players' clubs under the letters the standings use", () => {
   expect([...myClubs(league)]).toEqual(["WAS", "JAX", "SF"]);
 });
 
+describe("the columns a phone leaves off", () => {
+  it("are all shown on asking, and left off again", () => {
+    render(<StandingsView standings={TABLE} mine={new Set()} />);
+    const grid = () => document.querySelector(".onf-grid")!;
+    expect(grid().hasAttribute("data-all")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "All columns" }));
+    expect(grid().hasAttribute("data-all")).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Fewer columns" }));
+    expect(grid().hasAttribute("data-all")).toBe(false);
+  });
+});
+
 describe("reading the standings", () => {
   const answer = (status: number, body: unknown) => () =>
     Promise.resolve(new Response(JSON.stringify(body), { status }));

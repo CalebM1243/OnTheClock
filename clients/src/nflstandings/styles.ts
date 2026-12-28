@@ -11,9 +11,18 @@ export const STANDINGS_CSS = `
 .onf-table tr > th:first-child { position: sticky; left: 0; z-index: 1; background: var(--ot-raised); text-align: left; min-width: 9.5em; }
 .onf-club { display: flex; align-items: center; gap: var(--ot-space-2); font-weight: 700; }
 .onf-club small, .onf-next { font-weight: 400; color: var(--ot-muted); font-size: var(--ot-text-xs); }
-.onf-next { display: block; }
+.onf-who { display: block; min-width: 0; }
+.onf-next { display: block; white-space: normal; }
+.onf-all { display: none; }
 .onf-place { min-width: 1.4em; color: var(--ot-muted); font-weight: 400; }
 .onf-mine { display: inline-block; width: 8px; height: 8px; margin-left: var(--ot-space-1); border-radius: 50%; background: var(--ot-accent-mark); }
 .onf-note { color: var(--ot-muted); font-size: var(--ot-text-sm); }
+/* A phone shows the record; the rest is a press away, and then the table scrolls. */
+@media (max-width: 599.98px) {
+  .ots-frame .onf-all { display: flex; width: auto; margin: 0 0 var(--ot-space-3); }
+  .onf-grid:not([data-all]) .onf-extra { display: none; }
+  .onf-table th, .onf-table td { padding-inline: var(--ot-space-1); }
+  .onf-table tr > th:first-child { min-width: 0; padding-left: var(--ot-space-2); }
+}
 @media (forced-colors: active) { .onf-mine { background: CanvasText; forced-color-adjust: none; } }
 `;

@@ -23,6 +23,7 @@ export function StandingsView(props: {
 }): JSX.Element {
   const { season, final, behind, clubs } = props.standings;
   const [view, setView] = useState<"division" | "conference">("division");
+  const [all, setAll] = useState(false);
   return (
     <>
       <h2 class="onf-year">
@@ -41,12 +42,15 @@ export function StandingsView(props: {
           </button>
         ))}
       </div>
+      <button type="button" class="ot-btn onf-all" onClick={() => setAll(!all)}>
+        {all ? "Fewer columns" : "All columns"}
+      </button>
       {props.mine.size > 0 && (
         <p class="onf-note">
           <span class="onf-mine" aria-hidden="true" /> Clubs with your players
         </p>
       )}
-      <div class="onf-grid">
+      <div class="onf-grid" data-all={all ? "" : undefined}>
         {view === "division"
           ? CONFERENCES.flatMap((conference) =>
               DIVISIONS.map((division) => (
