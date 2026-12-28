@@ -120,6 +120,27 @@ def test_a_receiver_starter_out_marks_the_first_man_who_is_not_a_starter() -> No
     assert [pid for pid, *_, up in found["WR"] if up] == ["d"]
 
 
+def test_a_hurt_reserve_alone_at_a_receiver_spot_is_not_a_starter_out() -> None:
+    found = _chart(
+        ("a", "LWR", 1),
+        ("b", "LWR", 3),
+        ("deep", "RWR", 7),
+        ("c", "SWR", 2),
+        hurt={"deep": "IR"},
+    )
+    assert not any(up for *_, up in found["WR"])
+
+
+def test_a_healthy_man_sharing_first_place_means_the_spot_has_its_starter() -> None:
+    found = _chart(("a", "QB", 1), ("b", "QB", 1), ("c", "QB", 3), hurt={"a": "Out"})
+    assert not any(up for *_, up in found["QB"])
+
+
+def test_a_room_numbered_from_two_still_has_a_starter() -> None:
+    found = _chart(("a", "QB", 2), ("b", "QB", 3), ("c", "QB", 4), hurt={"a": "IR", "b": "IR"})
+    assert [pid for pid, *_, up in found["QB"] if up] == ["c"]
+
+
 def test_at_most_six_a_position() -> None:
     found = _chart(*((f"p{n}", "RB", n) for n in range(1, 9)))
     assert len(found["RB"]) == 6

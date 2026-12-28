@@ -14,6 +14,7 @@ import { useCallback, useContext, useEffect, useRef, useState } from "preact/hoo
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { Back } from "./Back";
 import { parseDeepLink } from "./deep-link";
+import { wishBoard } from "./board-wish";
 import { wishFind } from "./find-wish";
 import { wishGame } from "./game-wish";
 import {
@@ -513,6 +514,7 @@ function useStartLink(props: LeagueAppProps) {
     if (link !== null) followLink(props.storage, link);
     if (link?.find !== undefined) wishFind(link.find);
     if (link?.player !== undefined) wishPlayer(link.player);
+    if (link?.board === true) wishBoard();
     if (link?.game !== undefined) wishGame(link.game);
     return link;
   });
@@ -543,6 +545,7 @@ function useAlertLinks(
       // "Your leagues" asked for by an alert: what was read a while ago isn't shown again.
       if (link.tab === LEAGUES_ID) forgetAllLeagues();
       followLink(storage, link);
+      if (link.board === true) wishBoard();
       show(link.tab);
       changed();
       if (link.game !== undefined) wishGame(link.game);

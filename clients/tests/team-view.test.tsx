@@ -407,6 +407,7 @@ const PLAIN_DISCS: Record<string, string> = {
   "scouting/ScoutingApp.tsx": "not a League page",
   "league/Profiles.tsx": "Managers: how each drafts, which the view links to",
   "league/Regret.tsx": "Lineup regret: not in the issue's list",
+  "league/ResultBoard.tsx": "the picker's mark inside a traded pick's cell, too small to tap",
   "league/RegretYours.tsx": "Lineup regret, your own team: not in the issue's list",
   "league/ScheduleSwap.tsx": "What if, the schedule table: not in the issue's list",
   "league/WhatIf.tsx": "What if: not in the issue's list",
