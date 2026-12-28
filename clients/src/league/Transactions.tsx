@@ -129,7 +129,6 @@ function Race(props: {
     platform,
     mine: card.mine,
     playoffTeams: card.whatif?.playoffTeams,
-    asking: props.asking,
     regret: card.regret,
   };
   const { asking, page } = props;

@@ -4,7 +4,7 @@
  * column of their own, however large the number. */
 import type { JSX } from "preact";
 
-import { TeamDisc } from "../site/TeamDisc";
+import { TeamTap } from "./TeamTap";
 import { CHARTKIT_CSS } from "./chartkit";
 
 export interface BarRow {
@@ -71,8 +71,8 @@ export function DivergingBars(props: {
           />
         );
         return (
-          <li key={row.key} class="otc-row">
-            <TeamDisc team={row.key} name={row.name} size="s" />
+          <li key={row.key} class="otc-row ot-taps">
+            <TeamTap team={row.key} name={row.name} size="s" />
             <span class="otc-name">{row.name}</span>
             <span class="otc-val">{row.text}</span>
             <span class="otc-track" style={{ gridTemplateColumns: columns }} aria-hidden="true">
@@ -101,7 +101,7 @@ export const BARS_CSS = `${CHARTKIT_CSS}
 /* A phone: the bar under the name, so it has the row's whole width. */
 @media (max-width: 480px) {
   .otc-row { grid-template-columns: 28px minmax(0, 1fr) auto; gap: 2px var(--ot-space-2); min-height: 52px; }
-  .otc-row .ots-team { grid-row: 1 / 3; }
+  .otc-row > :is([data-team], .ots-team) { grid-row: 1 / 3; }
   .otc-val { grid-area: 1 / 3; }
   .otc-track { grid-area: 2 / 2 / 3 / 4; min-height: 16px; }
   .otc-bar { height: 12px; }
