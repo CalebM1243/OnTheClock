@@ -257,7 +257,7 @@ function Found(props: PickerProps): JSX.Element {
     <>
       <Yours {...props} />
       <Pickers {...props} />
-      <div aria-live="polite">
+      <div class="otto-found" aria-live="polite">
         {timeOut.part === choice.part && (
           <>
             <Told title={`${part}: everyone`} group={timeOut.everyone} who={who} />
