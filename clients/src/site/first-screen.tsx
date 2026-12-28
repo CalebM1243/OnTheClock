@@ -277,10 +277,7 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     }),
     css: DASHBOARD_CSS + PRACTICE_CSS,
   },
-  "/start/index.html": gated(
-    "start",
-    plain(null, "Who to start", "No league needed.", "card"),
-  ),
+  "/start/index.html": gated("start", plain(null, "Who to start", "No league needed.", "card")),
   "/keepers/index.html": plain(
     "keepers",
     "Keepers",
