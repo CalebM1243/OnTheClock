@@ -15259,6 +15259,184 @@
     "title": "Strategy",
     "type": "object"
    },
+   "StreamerCell": {
+    "additionalProperties": false,
+    "properties": {
+     "bye": {
+      "title": "Bye",
+      "type": "boolean"
+     },
+     "home": {
+      "title": "Home",
+      "type": "boolean"
+     },
+     "opponent": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Opponent"
+     },
+     "points": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Points"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "week",
+     "opponent",
+     "home",
+     "bye",
+     "points"
+    ],
+    "title": "StreamerCell",
+    "type": "object"
+   },
+   "StreamerRow": {
+    "additionalProperties": false,
+    "properties": {
+     "cells": {
+      "items": {
+       "$ref": "#/components/schemas/StreamerCell"
+      },
+      "title": "Cells",
+      "type": "array"
+     },
+     "holder": {
+      "anyOf": [
+       {
+        "enum": [
+         "yours",
+         "free",
+         "taken"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Holder"
+     },
+     "holderName": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Holdername"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "opponentTotal": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Opponenttotal"
+     },
+     "started": {
+      "title": "Started",
+      "type": "boolean"
+     },
+     "team": {
+      "title": "Team",
+      "type": "string"
+     }
+    },
+    "required": [
+     "team",
+     "name",
+     "opponentTotal",
+     "started",
+     "cells"
+    ],
+    "title": "StreamerRow",
+    "type": "object"
+   },
+   "StreamersAnswer": {
+    "additionalProperties": false,
+    "properties": {
+     "linesAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Linesat"
+     },
+     "rows": {
+      "items": {
+       "$ref": "#/components/schemas/StreamerRow"
+      },
+      "title": "Rows",
+      "type": "array"
+     },
+     "scoring": {
+      "enum": [
+       "league",
+       "standard"
+      ],
+      "title": "Scoring",
+      "type": "string"
+     },
+     "week": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Week"
+     },
+     "weeks": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Weeks",
+      "type": "array"
+     }
+    },
+    "required": [
+     "week",
+     "weeks",
+     "rows",
+     "scoring",
+     "linesAt"
+    ],
+    "title": "StreamersAnswer",
+    "type": "object"
+   },
    "StrengthsOut": {
     "additionalProperties": false,
     "properties": {
@@ -21320,6 +21498,66 @@
     ]
    }
   },
+  "/api/v1/espn/leagues/{league_id}/streamers": {
+   "get": {
+    "description": "As :func:`sleeper_streamers`, for a league the extension read on ESPN, in\nstandard scoring.",
+    "operationId": "espn_streamers_api_v1_espn_leagues__league_id__streamers_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "DEF or K",
+      "in": "query",
+      "name": "position",
+      "required": false,
+      "schema": {
+       "default": "DEF",
+       "description": "DEF or K",
+       "enum": [
+        "DEF",
+        "K"
+       ],
+       "title": "Position",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/StreamersAnswer"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Streamers",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
   "/api/v1/espn/leagues/{league_id}/strengths": {
    "get": {
     "operationId": "espn_strengths_api_v1_espn_leagues__league_id__strengths_get",
@@ -25090,6 +25328,78 @@
     ]
    }
   },
+  "/api/v1/sleeper/leagues/{league_id}/streamers": {
+   "get": {
+    "description": "The clubs in this league's scoring, with who has each.",
+    "operationId": "sleeper_streamers_api_v1_sleeper_leagues__league_id__streamers_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Sleeper username",
+      "in": "query",
+      "name": "user",
+      "required": true,
+      "schema": {
+       "description": "Sleeper username",
+       "pattern": "^[A-Za-z0-9_]{1,40}$",
+       "title": "User",
+       "type": "string"
+      }
+     },
+     {
+      "description": "DEF or K",
+      "in": "query",
+      "name": "position",
+      "required": false,
+      "schema": {
+       "default": "DEF",
+       "description": "DEF or K",
+       "enum": [
+        "DEF",
+        "K"
+       ],
+       "title": "Position",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/StreamersAnswer"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Streamers",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
   "/api/v1/sleeper/leagues/{league_id}/strengths": {
    "get": {
     "operationId": "sleeper_strengths_api_v1_sleeper_leagues__league_id__strengths_get",
@@ -25734,6 +26044,56 @@
     "summary": "Strategies",
     "tags": [
      "stats"
+    ]
+   }
+  },
+  "/api/v1/streamers": {
+   "get": {
+    "description": "Every club's defense or kicker, in standard scoring, with no league.",
+    "operationId": "all_streamers_api_v1_streamers_get",
+    "parameters": [
+     {
+      "description": "DEF or K",
+      "in": "query",
+      "name": "position",
+      "required": false,
+      "schema": {
+       "default": "DEF",
+       "description": "DEF or K",
+       "enum": [
+        "DEF",
+        "K"
+       ],
+       "title": "Position",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/StreamersAnswer"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "All Streamers",
+    "tags": [
+     "waivers"
     ]
    }
   },

@@ -1,0 +1,219 @@
+"""Defenses and kickers four weeks ahead (issue #2204)."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import httpx
+from fastapi.testclient import TestClient
+from pydantic import SecretStr
+
+from ontheclock.adapters.sleeper.client import (
+    DEFAULT_PROJECTIONS_URL,
+    DEFAULT_WEEKLY_PROJECTIONS_URL,
+)
+from ontheclock.adapters.sleeper.projections import SleeperStatRow
+from ontheclock.backtest.scoring import league_scoring
+from ontheclock.config import Settings
+from ontheclock.domain.nfl import NFL_TEAMS
+from ontheclock.main import create_app
+from ontheclock.waivers.matchup import Candidate, Game, WeekLines, defense_points, picks
+from ontheclock.waivers.streamers import streamers, weeks_shown
+from tests.conftest import FakeSleeperAPI
+from tests.swap_helpers import LEAGUE, ROUTE, install
+from tests.unit.test_api_swap_espn import WAIVERS as ESPN_WAIVERS
+from tests.unit.test_api_swap_espn import _body as espn_body
+
+SUNDAY = datetime(2026, 12, 20, 18, 0, tzinfo=UTC)
+NOW = SUNDAY - timedelta(days=2)
+
+
+def _row(player_id: str, team: str, position: str, points: float) -> dict[str, Any]:
+    return {
+        "player_id": player_id,
+        "player": {"first_name": team, "last_name": player_id, "position": position, "team": team},
+        "stats": {"gp": 1, "pts_std": points, "pts_ppr": points, "pts_half_ppr": points},
+    }
+
+
+def _rows(*given: dict[str, Any]) -> list[SleeperStatRow]:
+    return [SleeperStatRow.model_validate(r) for r in given]
+
+
+KC, BUF, NYJ = "KC", "BUF", "NYJ"
+LINES = WeekLines(
+    {
+        KC: Game(10, 44, True, SUNDAY),
+        BUF: Game(-10, 44, False, SUNDAY),
+        NYJ: Game(None, None, True, SUNDAY),
+    },
+    NOW - timedelta(days=1),
+)
+GAMES = {
+    11: [(BUF, KC, SUNDAY), ("MIA", NYJ, SUNDAY)],
+    12: [(KC, NYJ, SUNDAY)],
+    13: [],
+}
+PROJECTIONS = {
+    11: _rows(_row(KC, KC, "DEF", 9), _row("k1", KC, "K", 7), _row("k2", KC, "K", 9)),
+    12: _rows(_row(KC, KC, "DEF", 6), _row("k2", KC, "K", 8.5)),
+}
+
+
+def _grid(position: str = "DEF", week: int = 11) -> dict[str, Any]:
+    found = streamers(position, week, LINES, GAMES, PROJECTIONS, league_scoring(0.0), NOW)
+    return {row.team: row for row in found}
+
+
+def test_every_club_has_a_row_and_this_week_and_three_more() -> None:
+    grid = _grid()
+    assert set(grid) == set(NFL_TEAMS)
+    assert [c.week for c in grid[KC].cells] == [11, 12, 13, 14]
+    assert weeks_shown(17) == (17, 18)
+    assert weeks_shown(18) == (18,)
+
+
+def test_a_defense_this_week_is_priced_from_the_line_and_later_from_sleeper() -> None:
+    this, later, *_ = _grid()[KC].cells
+    assert this.points == defense_points(10, 44, True)
+    assert (this.opponent, this.home) == (BUF, True)
+    assert (later.points, later.opponent, later.home) == (6, NYJ, False)
+    assert _grid()[KC].opponent_total == 17
+
+
+def test_a_bye_an_unknown_week_and_a_game_with_no_line() -> None:
+    grid = _grid()
+    assert grid["MIA"].cells[1].bye and grid["MIA"].cells[1].points is None
+    # No games read for week 13: unknown, not a bye.
+    assert not grid[KC].cells[2].bye and grid[KC].cells[2].opponent is None
+    assert grid[NYJ].cells[0].points is None and grid[NYJ].opponent_total is None
+
+
+def test_a_club_that_has_played_says_so() -> None:
+    found = streamers("DEF", 11, LINES, GAMES, {}, league_scoring(0.0), SUNDAY)
+    assert {r.team for r in found if r.started} == {KC, BUF, NYJ}
+
+
+def test_the_kicker_is_the_one_projected_highest_this_week() -> None:
+    row = _grid("K")[KC]
+    assert row.player_id == "k2"
+    assert row.name == "KC k2"
+    assert [c.points for c in row.cells[:2]] == [9, 8.5]
+    assert _grid("K")["MIA"].player_id is None
+
+
+def test_the_order_is_the_one_waivers_picks_from() -> None:
+    """The first free defense in the grid is the one Waivers names for a team without."""
+    teams = {
+        team: Game(spread, 40 + spread % 3, spread % 2 == 0, SUNDAY)
+        for spread, team in enumerate(sorted(NFL_TEAMS)[:20])
+    }
+    lines = WeekLines(teams, NOW)
+    games = {11: [(a, b, SUNDAY) for a, b in zip(list(teams)[::2], list(teams)[1::2], strict=True)]}
+    order = [
+        row.team
+        for row in streamers("DEF", 11, lines, games, {}, league_scoring(0.0), NOW)
+        if row.cells[0].points is not None
+    ]
+    taken = set(order[:3])
+    free = [Candidate(team, team) for team in teams if team not in taken]
+    named = picks(lines, 1, [], free, NOW)
+    assert named[0].add == next(team for team in order if team not in taken)
+
+
+# ------------------------------------------------------------------------ the routes
+
+
+class Lines:
+    """Stands in for :class:`~ontheclock.waivers.matchup.GameLines`."""
+
+    def now(self) -> datetime:
+        return NOW
+
+    async def byes(self, season: int) -> None:
+        return None
+
+    async def week(self, season: int, week: int) -> WeekLines:
+        return LINES
+
+    async def pairs(self, season: int, week: int) -> list[tuple[str, str, datetime]]:
+        return GAMES.get(week, [])
+
+
+def _app(**settings: Any) -> TestClient:
+    given = {"environment": "test", "api_requests_per_minute": 100_000, **settings}
+    api = TestClient(create_app(Settings(**given)))
+    api.app.state.game_lines = Lines()  # type: ignore[attr-defined]
+    return api
+
+
+ROWS = [_row(KC, KC, "DEF", 9), _row(BUF, BUF, "DEF", 5), _row("k2", KC, "K", 9)]
+
+
+def _with_defenses(sleeper: FakeSleeperAPI) -> None:
+    install(sleeper)
+    for base in (DEFAULT_WEEKLY_PROJECTIONS_URL, DEFAULT_PROJECTIONS_URL):
+        sleeper.router.get(url__startswith=f"{base}/projections/").mock(
+            side_effect=lambda request: httpx.Response(200, json=ROWS)
+        )
+    info = sleeper.responses[f"/league/{LEAGUE}"]
+    info["roster_positions"] = [*info["roster_positions"], "DEF", "K"]
+    rosters = sleeper.responses[f"/league/{LEAGUE}/rosters"]
+    rosters[0]["players"] = [*rosters[0]["players"], KC]
+    rosters[1]["players"] = [*rosters[1]["players"], BUF]
+
+
+def _by_team(body: dict[str, Any]) -> dict[str, Any]:
+    return {row["team"]: row for row in body["rows"]}
+
+
+def test_without_a_league(fake_sleeper: FakeSleeperAPI) -> None:
+    _with_defenses(fake_sleeper)
+    with _app() as api:
+        response = api.get("/api/v1/streamers", params={"position": "K"})
+        assert response.status_code == 200, response.text
+        assert api.get("/api/v1/streamers", params={"position": "QB"}).status_code == 422
+    body = response.json()
+    assert body["week"] == 11 and body["weeks"] == [11, 12, 13, 14]
+    assert body["scoring"] == "standard" and len(body["rows"]) == 32
+    assert _by_team(body)[KC]["holder"] is None
+
+
+def test_a_sleeper_league_says_who_has_each(fake_sleeper: FakeSleeperAPI) -> None:
+    _with_defenses(fake_sleeper)
+    with _app() as api:
+        response = api.get(f"{ROUTE}/streamers", params={"user": "me_user"})
+        assert response.status_code == 200, response.text
+    body = response.json()
+    rows = _by_team(body)
+    assert body["scoring"] == "league"
+    assert rows[KC]["holder"] == "yours"
+    assert (rows[BUF]["holder"], rows[BUF]["holderName"]) == ("taken", "The Rivals")
+
+
+def test_sleeper_down_is_a_503(fake_sleeper: FakeSleeperAPI) -> None:
+    _with_defenses(fake_sleeper)
+    for base in (DEFAULT_WEEKLY_PROJECTIONS_URL, DEFAULT_PROJECTIONS_URL):
+        fake_sleeper.router.get(url__startswith=f"{base}/projections/").mock(
+            return_value=httpx.Response(500)
+        )
+    with _app() as api:
+        assert api.get("/api/v1/streamers").status_code == 503
+
+
+def test_signed_out_is_a_401() -> None:
+    with _app(api_token=SecretStr("secret-token-0123456789")) as api:
+        assert api.get("/api/v1/streamers").status_code == 401
+        assert api.get(f"{ROUTE}/streamers?user=me_user").status_code == 401
+
+
+def test_an_espn_league_read_and_not_read(fake_sleeper: FakeSleeperAPI) -> None:
+    _with_defenses(fake_sleeper)
+    with _app() as api:
+        route = "/api/v1/espn/leagues/42/streamers"
+        assert api.get(route).status_code == 404
+        assert api.post(ESPN_WAIVERS, json=espn_body()).status_code == 200
+        response = api.get(route)
+        assert response.status_code == 200, response.text
+    assert response.json()["scoring"] == "standard"

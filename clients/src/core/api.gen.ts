@@ -2766,6 +2766,32 @@ export interface Strategy {
   readonly withOdds: readonly SeasonResult[];
 }
 
+export interface StreamerCell {
+  readonly bye: boolean;
+  readonly home: boolean;
+  readonly opponent: string | null;
+  readonly points: number | null;
+  readonly week: number;
+}
+
+export interface StreamerRow {
+  readonly cells: readonly StreamerCell[];
+  readonly holder: "yours" | "free" | "taken" | null;
+  readonly holderName: string | null;
+  readonly name: string;
+  readonly opponentTotal: number | null;
+  readonly started: boolean;
+  readonly team: string;
+}
+
+export interface StreamersAnswer {
+  readonly linesAt: string | null;
+  readonly rows: readonly StreamerRow[];
+  readonly scoring: "league" | "standard";
+  readonly week: number | null;
+  readonly weeks: readonly number[];
+}
+
 export interface StrengthsOut {
   readonly teams: readonly TeamStrengthOut[];
   readonly week: number;
