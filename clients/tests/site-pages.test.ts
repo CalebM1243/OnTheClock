@@ -59,8 +59,9 @@ describe("the site's addresses", () => {
     for (const p of ALL_PAGES) {
       const inFooter = SITE_FOOTER.some((f) => f.href === p.href);
       // What your scoring changes (#2138) is linked from the Board: Prep's row is full.
-      const fromBoard = p.page === "scoring";
-      const placed = sectionOf(p.page) !== null || inFooter || p === SITE_ACCOUNT || fromBoard;
+      // Trending (#2199) is linked from Waivers: the footer is at its limit of small text.
+      const linked = p.page === "scoring" || p.page === "trending";
+      const placed = sectionOf(p.page) !== null || inFooter || p === SITE_ACCOUNT || linked;
       expect(placed, p.href).toBe(true);
     }
   });

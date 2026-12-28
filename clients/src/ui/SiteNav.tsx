@@ -106,7 +106,6 @@ export const SITE_FOOTER: readonly { readonly href: string; readonly label: stri
   { href: "/app/guide/", label: "Guide" },
   { href: "/app/dynasty/", label: "Dynasty trades" },
   { href: "/app/teams/", label: "NFL teams" },
-  { href: "/app/trending/", label: "Trending" },
   { href: "/app/privacy/", label: "Privacy" },
   { href: "/app/terms/", label: "Terms" },
   { href: "/app/privacy/#contact", label: "Contact" },
