@@ -19,6 +19,8 @@ from pathlib import Path
 
 import httpx
 
+from ontheclock import outside
+from ontheclock.adapters.read_status import ReadStatus
 from ontheclock.handcuffs.depth import Chart, read_chart
 
 log = logging.getLogger(__name__)
@@ -177,6 +179,7 @@ class Keeper:
         self._fetch = fetch
         self.today = today
         self.listing: Listing | None = self._read()
+        self.status = ReadStatus(source=outside.DEPTH_CHARTS)
 
     def _read(self) -> Listing | None:
         if self._path is None or not self._path.is_file():
@@ -212,7 +215,9 @@ class Keeper:
             listing = listing_of(chart)
         except Exception as exc:  # an extra: the last good list stays
             log.warning("the handcuff list was not refreshed (%s)", type(exc).__name__)
+            self.status.bad()
             return False
+        self.status.good()
         if self.listing is not None and listing.taken < self.listing.taken:
             return True  # a finished read: the list held is newer than the file's
         self.listing = listing

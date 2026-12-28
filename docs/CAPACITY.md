@@ -2,13 +2,103 @@
 
 > **In short (25 December 2026): one CPU carries 200 snake drafts at once with advice for the person on the clock in about 2 s (three CPUs: 400, about 5 s), and 300 people opening Lineup and Waivers within five minutes. On a draft evening the CPU gives out first, on a Sunday our own Sleeper call queue. Drafts nobody's extension feeds are the exception: 7 at once, whatever the server.** Settings per size are in the next section.
 >
-> **A live Sunday, with pages left open: 100 people are carried with nothing to wait for; at 200 nothing is refused but one read in twenty takes 4 s or more, and what gives out first is our own Sleeper call queue** (27 December, next section).
+> **A live Sunday, with pages left open: 100 people are carried with nothing to wait for; at 200 nothing is refused but one read in twenty takes 4 s or more, and what gives out first is our own Sleeper call queue** (27 December, "A live Sunday: pages that read" below).
+>
+> **With the season pages opened too: 100 people are carried; at 200 about one page in eight times out after 60 s or is refused, for want of Sleeper calls, and memory peaks at the edge of the 512 MB plan** (28 December, next section).
 
 Measured 2026-12-15 with the load test (`backend/tests/load/run.py`) against a server
 process of its own, never production. The server ran as it does on Railway (the same app
 and uvicorn options), pinned to **one CPU** like Railway's free plan, with the real
 2025 models (`models-train2025-*`). Each simulated draft had one person following it on
 the live channel with advice on, and made a pick every 30 seconds.
+
+## A Sunday with the new pages (issue #2144, measured 2026-12-28)
+
+The table below this one measures Lineup and This week only. Since then the League tab has
+gained standings during games, all NFL games, all players, free players as rows, team
+strength, weeks ahead and more. `python -m tests.load.run --sunday N --window 300
+--stay 600 --visit` (in `backend/`) plays a visit: each person opens This week, then two
+or three other pages picked by the weights written in `tests/load/sunday_live.py`, stays on
+the last one and leaves; the games are on and a third of the leagues are ESPN. The
+stand-in Sleeper fails the run if it is asked for something it has no answer for.
+
+### What each route asks of Sleeper for one league
+
+`python -m tests.load.sunday_routes` (a server just started for each line). "After This
+week" is what the page adds for a person who has been there. Asked again at once, every
+route costs nothing.
+
+| Sleeper route | Asked alone | After This week | What it reads alone |
+| --- | ---: | ---: | --- |
+| draft report, week recap, trades and pickups | 40 | 33 | 16 weeks of matchups, 15 of transactions |
+| playoff odds | 22 | 15 | 16 weeks of matchups |
+| power rankings | 19 | 15 | 15 weeks of matchups |
+| league history, rivalries | 18 | 14 | 14 weeks of matchups |
+| strengths | 18 | 14 | 15 weeks of transactions |
+| Lineup / This week (lineup, then pickups) | 9, 8 | 4, 3 | |
+| compare lineups, all players, free players, weeks ahead | 8, 6, 5, 5 | 0 | |
+| pictures, NFL games, league rules | 2, 1, 1 | 0 | |
+
+An ESPN league's pages cost Sleeper nothing of its own, but for the week's stats and the
+scores (at most 2 calls, one each for the whole server).
+
+### A visit
+
+Server: one CPU, 600 Sleeper calls a minute, half the people with phone alerts on, main of
+28 December. **Before** is main; **after** is this change (below). Each cell is two runs a
+row. Seconds are p50 / p95 of the pages that opened.
+
+| People | | Pages refused | This week | Trades and pickups | Week recap | Standings | Sleeper calls a minute, average / busiest | Peak memory |
+|---|---|---|---|---|---|---|---|---|
+| 50 | before | 0, 0 | 0.24 / 0.42, 0.24 / 0.36 | 2.5 / 3.3, 2.4 / 2.8 | 2.5 / 2.9, 2.5 / 2.8 | 2.3 / 3.0, 2.3 / 3.0 | 127 / 387, 127 / 352 | 402, 343 MB |
+| 50 | after | 0, 0 | 0.27 / 0.41, 0.26 / 0.42 | **1.1 / 1.5, 1.1 / 1.5** | **1.2 / 1.5, 1.1 / 1.6** | **0.96 / 1.5, 1.0 / 1.3** | 127 / 389, 127 / 390 | 324, 323 MB |
+| 100 | before | 0, 0 | 0.25 / 1.4, 0.26 / 1.3 | 2.6 / 9.7, 2.5 / 12 | 2.7 / 8.6, 2.8 / 8.0 | 1.2 / 7.8, 1.2 / 7.0 | 238 / 660, 237 / 659 | 396, 390 MB |
+| 100 | after | 0, 0 | 0.27 / 1.6, 0.27 / 1.7 | **1.1** / 9.7, **1.1** / 12 | **1.2** / 7.6, **1.2** / 8.3 | 0.89 / 5.7, 0.88 / 6.3 | 234 / 659, 234 / 657 | 386, 385 MB |
+| 200 | before | 177 of 1,419, 173 of 1,405 | 3.0 / 17, 1.0 / 18 | 0.01 / 51, 0.05 / 57 | 2.6 / 55, 2.3 / 60 | 0.03 / 26, 0.06 / 29 | 366 / 660, 361 / 659 | 487, 490 MB |
+| 200 | after | 164 of 1,420, 174 of 1,461 | 1.3 / 15, 1.3 / 17 | 0.01 / 51, 0.01 / 57 | 1.2 / 53, 8.0 / 59 | 0.05 / 43, 0.04 / 42 | 354 / 659, 366 / 658 | **532**, 489 MB |
+
+The rows of one size were run side by side. A first pair of runs at 200 refused 180 of
+1,362 and 168 of 1,405 before, at 532 and 530 MB.
+
+The old measurement (Lineup and This week left open, `--live`, next section) at 200 on the
+same main in the same sitting: 2 and 0 refused of 4,200, read again 0.15 / 4.0 s and
+0.15 / 4.1 s, busiest minute 659 calls, 351 and 352 MB. So the server does what it did on
+27 December; it is the season pages that ask for more.
+
+**What gives out first: our Sleeper calls, on the season pages.** A league's first season
+page needs 15 to 33 calls. At 200 people some 134 of them play on Sleeper and arrive within
+5 minutes, which is more than 600 calls a minute hold. About one page in eight is then
+refused (503) or still waiting after the 60 s the tool waits, before and after alike, This
+week and open pages' reads among them. A league's weeks cannot be asked for in fewer calls,
+so beyond 100 people at once the next step is a higher
+`ONTHECLOCK_SLEEPER_CALLS_PER_MINUTE` (840 is the most, not measured) or keeping finished
+weeks on disk between visits (not built). CPU is not the limit (under 0.1 of a core).
+
+**Memory at 200 is at the edge of the 512 MB plan**: peaks of 467 to 532 MB over all runs,
+before and after alike.
+
+### What this change fixes
+
+1. **A season page read its weeks one after another**, about 2.5 s with nothing else to
+   wait for. With nobody queued for Sleeper it now asks for six at a time (the same calls,
+   the same answers: `tests/unit/test_sleeper_week_reads.py`). Trades and pickups, the week
+   recap and standings open in about 1 s at 50 and 100 people. While calls are queued it
+   asks one at a time as before, because each waiting call may only wait so long for its
+   turn. Nothing changes at 200.
+2. **Finished weeks were pushed out before they could be used again.** The season pages
+   share the weeks that are over (`adapters/sleeper/weeks.py`), but held 300 of them, some
+   ten leagues. They are now held as compressed JSON up to 8 MB. The gain in this test is
+   small, as each person has a league of their own and visits once: about 4% fewer Sleeper
+   calls at 200 (8% fewer for matchups). Peak memory did not clearly change.
+
+At 200, standings' slowest answers were slower after the change (35 to 53 s against 26 to
+29 s), with as many of them refused. Why is not known; at that load a season page does not
+work well either way.
+
+What this does not say: every account had a league of its own and came once; the weights of
+the pages are a judgement; Yahoo, guillotine and dynasty leagues were left out; ESPN's own
+projections and news couldn't be read with no internet. Machines differ by about a fifth
+between sittings, so only bigger differences count.
 
 ## A live Sunday: pages that read every half minute (issue #1929, measured 2026-12-27)
 
@@ -189,6 +279,7 @@ under `/data` needs an entry there.
 | `imports.sqlite3` | sharedDrafts | 20 | the owner is told | a person's |
 | `notes.sqlite3` | notes | 10 | the owner is told | a person's |
 | `followed.sqlite3`, `champions.sqlite3`, `trade_offers.sqlite3`, `connector.sqlite3`, `yahoo.sqlite3` | followed, champions, tradeOffers, connector, yahoo | 5 each | the owner is told | a person's |
+| `advice_record.sqlite3` | adviceRecord | 20 | the owner is told | a person's |
 | `problems.sqlite3`, `usage.sqlite3` | problems, usage | 10 each | the owner is told | a person's |
 | `espn-numbers/` | espnNumbers | 20 | its oldest copies go | only copy |
 | `captures/` | captures | 300 | saving stops | only copy |

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
@@ -50,9 +50,11 @@ from ontheclock.playoffodds.espn_title import EspnTitleInputs
 from ontheclock.playoffodds.service import OddsReport, OddsService
 from ontheclock.powerrank.espn import weeks_from_espn
 from ontheclock.powerrank.service import LeagueWeeks
+from ontheclock.rewind.espn import EspnDraft, draft_of
 from ontheclock.story.facts import story_of
 from ontheclock.trades.store import get_trade_store_of
 from ontheclock.trades.tendency import Event
+from ontheclock.transactions.activity import UNKNOWN_PLAYER, Activity, espn_moves
 from ontheclock.transactions.draft import DraftCard, grade_draft
 from ontheclock.transactions.espn import (
     EspnHistorySnapshot,
@@ -716,6 +718,7 @@ class _Graded:
     over: bool = False
     """Every week but the league's last is in the history: it is kept for months."""
     events: Sequence[Event] = ()
+    activity: tuple[Activity, ...] = ()
     """Trades and moves by team number (who tends to trade)."""
     last_week: int = 0
     """The newest week in the history."""
@@ -729,6 +732,8 @@ class _Graded:
     """What the title odds need to be worked out again on this week's lineups."""
     champion: Titled | None = None
     """Who won the title, once ESPN has decided the final."""
+    picks: EspnDraft | None = None
+    """The draft itself, for rewinding it (#2263)."""
     name: str | None = None
     """The league's own name."""
     team: int | None = None
@@ -741,6 +746,12 @@ async def _player_index(app: FastAPI) -> SleeperIndex | None:
     """Sleeper's players, for ESPN players' NFL teams; ``None``: not to be had now."""
     news = get_espn_news(app)
     return None if news is None else await news.player_index()
+
+
+def _as_player(
+    names: Mapping[str, str], about: Callable[[str], tuple[str | None, str | None]]
+) -> Callable[[str], CardPlayer]:
+    return lambda player: CardPlayer(player, names.get(player, UNKNOWN_PLAYER), *about(player))
 
 
 async def _grade(
@@ -822,7 +833,9 @@ async def _grade(
         kept_for_the_winter(snapshot, read_at),
         odds_inputs=odds_inputs,
         champion=champion,
+        picks=draft_of(snapshot),
         events=tendency_events(snapshot),
+        activity=espn_moves(snapshot.moves, _as_player(names, about)),
         last_week=last_week_in(snapshot),
         final_week=league_last_week(snapshot),
         name=league_name(snapshot),
@@ -862,6 +875,8 @@ def _keep_history_reads(
         age=age,
         keep=keep,
         last_week=graded.last_week,
+        activity=graded.activity,
+        picks=graded.picks,
     )
     # The power rankings tab reads the same upload (only team points per week are kept).
     get_power_store_of(app).put(

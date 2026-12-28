@@ -70,6 +70,7 @@ PAGES: Final = (
     Page("/app/terms/", "terms/index.html"),
     Page("/app/new/", "new/index.html"),
     Page("/app/guillotine/", "guillotine/index.html"),
+    Page("/app/draft-order/", "draft-order/index.html"),
     Page("/app/stats/", "stats/index.html", _stats_open, ("/api/v1/stats",)),
     Page("/app/strategies/", "strategies/index.html", _stats_open, ("/api/v1/strategies",)),
     Page("/app/handcuffs/", "handcuffs/index.html", reads=("/api/v1/handcuffs",)),
@@ -84,7 +85,9 @@ PREVIEWED: Final = tuple(
         "cheatsheet",
         "dynasty",
         "extension",
+        "grade",
         "hindsight",
+        "host",
         "keepers",
         "league",
         "practice",
@@ -94,6 +97,7 @@ PREVIEWED: Final = tuple(
         "scouting",
         "teams",
         "trade-check",
+        "season",
     )
 )
 """Pages that are never listed but whose links get sent to friends. A chat app shows the

@@ -52,7 +52,7 @@ from ontheclock.accounts import (
     DeletedAccount,
 )
 from ontheclock.api.listed import listed_players
-from ontheclock.api.security import Caller, limit_client, require_token
+from ontheclock.api.security import Caller, bearer, cookie_session, limit_client, require_token
 from ontheclock.domain.models import DomainModel
 from ontheclock.draft_readings import DraftReadings, Pace, Platform
 from ontheclock.features import YAHOO_LEAGUES, feature_on
@@ -69,6 +69,13 @@ router = APIRouter(
 
 
 class SessionOut(DomainModel):
+    id: int
+    """The sign-in's number, which ``POST /auth/signout-one`` takes. Not a secret: it
+    ends nothing without a sign-in of the same account."""
+    current: bool
+    """Whether this request was made with it."""
+    last_used_at: datetime
+    """When it was last used, written at most once an hour; its sign-in until then."""
     kind: str
     """``web`` (a browser) or ``extension``."""
     created_at: datetime
@@ -130,6 +137,8 @@ async def account_data(request: Request) -> AccountDataOut:
     store, account = await _own_account(request)
     holders = _holders(request)
     sessions = await asyncio.to_thread(store.sessions_of, account.id)
+    token = bearer(request) or cookie_session(request)
+    this = await asyncio.to_thread(store.session_for, token) if token else None
     return AccountDataOut(
         name=account.name,
         sign_in="google" if account.key_hint == GOOGLE_KEY_HINT else "key",
@@ -137,7 +146,14 @@ async def account_data(request: Request) -> AccountDataOut:
         created_at=account.created_at,
         last_seen_at=account.last_seen_at,
         sessions=[
-            SessionOut(kind=s.kind, created_at=s.created_at, expires_at=s.expires_at)
+            SessionOut(
+                id=s.id,
+                current=this is not None and s.id == this.id,
+                last_used_at=s.renewed_at,
+                kind=s.kind,
+                created_at=s.created_at,
+                expires_at=s.expires_at,
+            )
             for s in sessions
         ],
         kept=[

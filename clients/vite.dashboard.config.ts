@@ -39,8 +39,11 @@ import { buildIdPlugin } from "./scripts/build-id-plugin.mjs";
 // at /app/scoring/), the problem report form
 // (problem/index.html, at /app/problem/: "Report a problem", linked from every footer),
 // What's new (new/index.html, at /app/new/) and
+// the draft order draw (draft-order/index.html, at /app/draft-order/: no account needed),
 // the try-a-draft page (try/index.html, at /app/try/: four picks without an account) and
 // Sunday on the TV (sunday/index.html, at /app/sunday/: the league's matchups on a big screen).
+// your season in cards (season/index.html, at /app/season/).
+// The draft grade page (grade/index.html, at /app/grade/, behind the switch grade_draft).
 const root = resolve(import.meta.dirname, "src/dashboard");
 
 export default defineConfig({
@@ -80,6 +83,7 @@ export default defineConfig({
         guillotine: resolve(root, "guillotine/index.html"),
         league: resolve(root, "league/index.html"),
         board: resolve(root, "board/index.html"),
+        rookies: resolve(root, "rookies/index.html"),
         dynasty: resolve(root, "dynasty/index.html"),
         keepers: resolve(root, "keepers/index.html"),
         "trade-check": resolve(root, "trade-check/index.html"),
@@ -94,14 +98,20 @@ export default defineConfig({
         extension: resolve(root, "extension/index.html"),
         practice: resolve(root, "practice/index.html"),
         handcuffs: resolve(root, "handcuffs/index.html"),
+        schedule: resolve(root, "schedule/index.html"),
         roles: resolve(root, "roles/index.html"),
         teams: resolve(root, "teams/index.html"),
         try: resolve(root, "try/index.html"),
+        "draft-order": resolve(root, "draft-order/index.html"),
         sunday: resolve(root, "sunday/index.html"),
+        host: resolve(root, "host/index.html"),
+        grade: resolve(root, "grade/index.html"),
         rewind: resolve(root, "rewind/index.html"),
         hindsight: resolve(root, "hindsight/index.html"),
+        outlook: resolve(root, "outlook/index.html"),
         problem: resolve(root, "problem/index.html"),
         new: resolve(root, "new/index.html"),
+        season: resolve(root, "season/index.html"),
         // Not a page: the small script earlyStartPlugin puts at the top of every page.
         early: resolve(import.meta.dirname, "src/site/early-start.ts"),
       },

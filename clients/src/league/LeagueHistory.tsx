@@ -23,7 +23,6 @@ import { NeedsKey } from "./NeedsKey";
 import { Stale } from "./Stale";
 import { Figure, TeamRow } from "./TeamRow";
 import type { LeagueTab, TabProps } from "./types";
-import { HISTORY_CSS } from "./history.styles";
 
 function useHistory(props: TabProps, leagueId: string) {
   const { serverUrl, fetch, token, platform, storage } = props;
@@ -110,7 +109,7 @@ function Champions(props: PartProps & { readonly platform: Platform }): JSX.Elem
         <>
           <ol class="otl-teams">
             {data.champions.map((champion, i) => (
-              <li key={champion.season}>
+              <li key={champion.season} class="ot-taps">
                 <ChampionRow champion={champion} data={data} names={names} cup={i === 0} />
               </li>
             ))}
@@ -154,6 +153,7 @@ function ChampionRow(
     <>
       {year}{" "}
       <TeamRow
+        opens
         team={team}
         name={championName(props.champion, team, props)}
         right={props.cup ? <Icon name="trophy" size={28} /> : undefined}
@@ -177,8 +177,13 @@ function AllTime({ data, names }: PartProps): JSX.Element {
       <p class="otl-note">{counted(data)}</p>
       <ol class="otl-teams">
         {data.records.map((record, i) => (
-          <li key={record.team} data-mine={record.team === data.myTeam ? "" : undefined}>
+          <li
+            key={record.team}
+            class="ot-taps"
+            data-mine={record.team === data.myTeam ? "" : undefined}
+          >
             <TeamRow
+              opens
               team={record.team}
               name={teamLabel(names, record.team)}
               place={i + 1}
@@ -247,5 +252,4 @@ function HistoryPanel(props: TabProps): JSX.Element {
 export const historyTab: LeagueTab = {
   ...MORE.history,
   panel: (props) => <HistoryPanel {...props} />,
-  css: HISTORY_CSS,
 };
