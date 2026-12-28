@@ -406,7 +406,6 @@ describe("rows", () => {
         bidUpTo: 36,
         adp: 3,
         injury: null,
-        bye: null,
       },
       {
         id: "k",
@@ -419,7 +418,6 @@ describe("rows", () => {
         bidUpTo: null,
         adp: null,
         injury: null,
-        bye: null,
       },
       {
         id: "q",
@@ -432,7 +430,6 @@ describe("rows", () => {
         bidUpTo: 2,
         adp: 90,
         injury: null,
-        bye: null,
       },
     ]);
   });

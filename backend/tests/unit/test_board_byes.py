@@ -1,4 +1,4 @@
-"""Each player's bye on the Board and the cheat sheet (#2105): the season's own, or none."""
+"""Each player's bye on the Board (#2105): the season's own, or none."""
 
 from __future__ import annotations
 
@@ -8,14 +8,11 @@ from typing import Any
 
 import pytest
 
-from ontheclock.domain.enums import Position
 from ontheclock.domain.nfl import NFL_TEAMS
 from ontheclock.sessions import advice as advice_module
 from ontheclock.sessions import findings as findings_module
-from ontheclock.sessions.sheet import sheet_board
-from ontheclock.valuation.value import Baseline
 from tests.conftest import FakeSleeperAPI
-from tests.unit.test_api import live_api, projection_rows, serve_projections
+from tests.unit.test_api import serve_projections
 from tests.unit.test_board import _api, _board_rows
 
 
@@ -65,23 +62,3 @@ def test_no_schedule_for_the_season_gives_no_bye(
 ) -> None:
     players = _board(fake_sleeper, _Schedule(season))
     assert {p["bye"] for p in players.values()} == {None}
-
-
-def test_the_cheat_sheet_gives_the_bye_too(fake_sleeper: FakeSleeperAPI) -> None:
-    rows = projection_rows()
-    for row in rows:
-        row["player"]["team"] = "KC"
-    serve_projections(fake_sleeper, rows)
-    body = {"platform": "sleeper", "teams": 12, "scoring": "ppr", "bench": 6, "slot": 5}
-    with live_api(advice_projections="sleeper") as api:
-        api.app.state.game_lines = _Schedule(2027, 9)  # type: ignore[attr-defined]
-        answer = api.post("/api/v1/sheet", json=body)
-        assert answer.status_code == 200, answer.text
-        board = answer.json()["board"]
-        assert {p["bye"] for p in board} == {9}
-
-
-def test_a_sheet_without_a_schedule_or_a_club_has_no_bye() -> None:
-    free = Baseline(player_id="p1", name="A", position=Position.RB, nfl_team=None, points=1.0)
-    assert sheet_board([free], {}, {}, ())[0].bye is None
-    assert sheet_board([free], {}, {}, (), byes={"KC": 7})[0].bye is None

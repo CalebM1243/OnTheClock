@@ -42,11 +42,14 @@ import {
 import { SettingsForm } from "./SettingsForm";
 import { keptHtml } from "./kept-sheet";
 import { KeepSheet } from "./KeepSheet";
+import { SaveSheet } from "./SaveSheet";
+import { sheetFileName, sheetFileText } from "./sheet-file";
 import { roundPick } from "../core/round-pick";
 import { drafted } from "../core/drafted";
 import { NO_ROOKIES } from "../core/no-rookies";
 import { useHeadingOnNew } from "../site/AgainButton";
 import { PageHeader } from "../site/PageHeader";
+import { ScheduleLink } from "../schedule/ScheduleLink";
 import { KeyForm, SignInRanOut } from "../site/KeyForm";
 import { About } from "../site/About";
 import { DraftsOnly } from "../site/DraftsOnly";
@@ -137,6 +140,20 @@ function useDynastyLeague(
   return sourceIsDynasty(storage, source);
 }
 
+function Header(): JSX.Element {
+  return (
+    <>
+      <PageHeader
+        page="cheatsheet"
+        heading="Cheat sheet"
+        line="One page to print, in case the screen or the connection fails."
+        class="cs-noprint"
+      />
+      <ScheduleLink class="cs-noprint" />
+    </>
+  );
+}
+
 export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
   const { storage } = props;
   const [token, setToken] = useState(() => loadRemembered(storage).token);
@@ -190,12 +207,7 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
   };
   return (
     <div class="ots-frame cs-frame">
-      <PageHeader
-        page="cheatsheet"
-        heading="Cheat sheet"
-        line="One page to print, in case the screen or the connection fails."
-        class="cs-noprint"
-      />
+      <Header />
       <StepView
         step={step}
         text={text}
@@ -532,19 +544,6 @@ function Mark(props: { readonly kind: TagKind | undefined }): JSX.Element | null
   );
 }
 
-/** His bye: a small number after his club on paper, a column of its own on a phone. */
-function Bye({ week }: { readonly week: number }): JSX.Element {
-  return (
-    <small class="cs-bye">
-      <span aria-hidden="true">
-        <span class="cs-bye-word">Bye </span>
-        {week}
-      </span>
-      <span class="ot-sr"> bye week {week}</span>
-    </small>
-  );
-}
-
 function PlayerName(props: {
   readonly row: Row;
   readonly auction: boolean;
@@ -558,7 +557,6 @@ function PlayerName(props: {
       <Mark kind={markOf(props.tags, row)} />
       {row.name}
       {row.team !== null && <small> {row.team}</small>}
-      {row.bye !== undefined && row.bye !== null && <Bye week={row.bye} />}
       {props.position === true && <small> {row.position}</small>}
       {row.injury !== undefined && row.injury !== null && (
         <small class="cs-injury"> ({row.injury})</small>
@@ -810,6 +808,7 @@ function SheetHead(props: {
   readonly onPrint?: (() => void) | undefined;
   readonly onSpot?: ((slot: number) => void) | undefined;
   readonly keep: (at: Date) => string;
+  readonly file: () => string;
 }): JSX.Element {
   const { snapshot, advice: served } = props.made.sheet;
   const context = snapshot.context;
@@ -844,6 +843,7 @@ function SheetHead(props: {
       >
         Print or save as PDF
       </button>
+      <SaveSheet text={props.file} />
       <KeepSheet page={props.keep} />
     </header>
   );
@@ -1009,6 +1009,7 @@ function keptPage(
   tags: ReadonlyMap<string, PlayerTag>,
   dynasty: boolean,
   at: Date,
+  file: string,
 ): string {
   const { snapshot, advice: served, availability: report } = made.sheet;
   const { teams, rounds, draftType } = snapshot.context.settings;
@@ -1038,6 +1039,7 @@ function keptPage(
       minute: "2-digit",
     }),
     auction: auction !== null,
+    file: { name: sheetFileName(at), text: file },
     groups: parts.groups,
     windows: parts.windows,
     placed: parts.placed,
@@ -1072,7 +1074,16 @@ export function Sheet(props: {
   const rookie = props.made.rookie;
   const parts = sheetParts(props.made, tags);
   const { rows, groups, windows, placed, printed, out } = parts;
-  const keep = (at: Date): string => keptPage(props.made, parts, tags, props.dynasty === true, at);
+  const file = (): string =>
+    sheetFileText({
+      rows,
+      context: snapshot.context,
+      standsIn: served.projections.standsInFor !== null,
+      auction: auction !== null,
+      tags,
+    });
+  const keep = (at: Date): string =>
+    keptPage(props.made, parts, tags, props.dynasty === true, at, file());
   return (
     <article class="cs-sheet" aria-label="Draft cheat sheet">
       <SheetHead
@@ -1082,6 +1093,7 @@ export function Sheet(props: {
         onPrint={props.onPrint}
         onSpot={props.onSpot}
         keep={keep}
+        file={file}
       />
       <MarksNote printed={printed} out={out} tags={tags} taken={takenIds(snapshot)} />
       <Jumps groups={groups} picks={windows.length > 0} />
@@ -1093,9 +1105,6 @@ export function Sheet(props: {
         ))}
       </div>
       <WindowsTable windows={windows} tags={tags} />
-      {rows.some((row) => typeof row.bye === "number") && (
-        <p class="cs-foot cs-bye-key">The number after a club is its bye week.</p>
-      )}
       <DotKey windows={windows} predicted={report !== null} />
       {windows.length > 0 && report === null && (
         <p class="cs-foot">

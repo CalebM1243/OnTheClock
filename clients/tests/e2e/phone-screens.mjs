@@ -2,6 +2,7 @@
 // live draft's panel, with made-up answers. Used by crowding.e2e.mjs and large-text.e2e.mjs.
 // Nothing reaches the internet: every request the pages make is answered here.
 import * as made from "./league-fixture.mjs";
+import { NEW_SCREENS } from "./new-screens.mjs";
 
 export const PHONES = {
     "320 px": { viewport: { width: 320, height: 568 }, hasTouch: true, isMobile: true },
@@ -12,6 +13,7 @@ const PAGES = [
     "/board/",
     "/practice/",
     "/keepers/",
+    "/start/",
     "/scouting/",
     "/cheatsheet/",
     "/stats/",
@@ -27,6 +29,7 @@ const PAGES = [
 const TABS = ["This week", "Lineup", "Waivers", "Trades", "More"];
 const MORE = [
     "NFL games",
+    "What defenses give up",
     "Standings",
     "Weeks ahead",
     "Playoff odds",
@@ -60,6 +63,7 @@ const ANSWERS = {
     "/trade-ideas": made.tradeIdeas,
     "/draft-report": made.draftReport,
     "/transactions": made.transactionsCard,
+    "/activity": made.leagueActivity,
     "/nfl/games": made.nflGames,
 };
 
@@ -266,7 +270,10 @@ const GAME_DAYS = [
         ),
     ],
 ];
-const NO_WEEK = answered({ "/transactions": [409, { detail: "no week has been played yet" }] });
+const NO_WEEK = answered({
+    "/transactions": [409, { detail: "no week has been played yet" }],
+    "/activity": [409, { detail: "no week has been played yet" }],
+});
 
 const address = (server) => `http://127.0.0.1:${server.address().port}`;
 
@@ -366,6 +373,15 @@ export const screensOf = (site, demo, only) =>
             before: NO_WEEK,
             act: press(["More", "Managers"]),
         },
+        ...NEW_SCREENS.map(({ name, path, before, act }) => ({
+            name: `new: ${name}`,
+            url: `${address(site)}${path}`,
+            before,
+            act: async (page) => {
+                await act(page);
+                await settled(page);
+            },
+        })),
         ...DRAFT.map((state) => ({
             name: `draft: ${state}`,
             url: `${address(demo)}/index.html?state=${state}&frozen=1`,
