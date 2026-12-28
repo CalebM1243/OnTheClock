@@ -11,6 +11,7 @@ import { PROFILES_CSS } from "./profiles.styles";
 import { RECAP_CSS } from "./recap.styles";
 import { Transactions } from "./Transactions";
 import { TRADES_CSS } from "./trades.styles";
+import { WEEK_BY_WEEK_CSS } from "./week-by-week.styles";
 import type { LeagueTab } from "./types";
 import type { PanelProps } from "./Waivers";
 
@@ -20,7 +21,15 @@ export function MovesPanel(
   props: PanelProps & {
     readonly platform: Platform;
     readonly as:
-      "moves" | "managers" | "recap" | "whatif" | "draft" | "regret" | "luck" | "standings";
+      | "moves"
+      | "managers"
+      | "recap"
+      | "whatif"
+      | "draft"
+      | "regret"
+      | "luck"
+      | "standings"
+      | "weekly";
   },
 ): JSX.Element {
   const { serverUrl, fetch, token, platform } = props;
@@ -64,4 +73,10 @@ export const managersTab: LeagueTab = {
   ...MORE.managers,
   panel: (props) => <MovesPanel {...props} as="managers" />,
   css: PROFILES_CSS,
+};
+
+export const weeklyTab: LeagueTab = {
+  ...MORE.weekly,
+  panel: (props) => <MovesPanel {...props} as="weekly" />,
+  css: WEEK_BY_WEEK_CSS,
 };

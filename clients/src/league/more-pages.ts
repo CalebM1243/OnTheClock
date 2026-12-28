@@ -15,6 +15,7 @@ import { regretTab } from "./RegretTab";
 import { rosterTab } from "./RosterTab";
 import { rivalriesTab } from "./RivalriesTab";
 import { standingsTab } from "./StandingsTab";
+import { weeklyTab } from "./MovesPanel";
 import { storyTab } from "./StoryTab";
 import type { LeagueTab } from "./types";
 import { weeksTab } from "./WeeksAhead";
@@ -28,6 +29,7 @@ export const PAGES: Readonly<Record<MoreId, LeagueTab>> = {
   rules: rulesTab,
   rosters: rostersTab,
   standings: standingsTab,
+  weekly: weeklyTab,
   weeks: weeksTab,
   odds: oddsTab,
   power: powerTab,

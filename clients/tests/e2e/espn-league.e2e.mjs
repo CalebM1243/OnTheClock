@@ -33,6 +33,7 @@ const PAGES = [
     ["Standings", /Week 11, if scores hold/],
     ["Weeks ahead", /usual game/],
     ["All rosters", /expected points over/],
+    ["Week by week", /Every score/],
     ["Playoff odds", /Playoff/],
     ["Luck", /Luck/],
     ["Power rankings", /Paper Lanterns/],

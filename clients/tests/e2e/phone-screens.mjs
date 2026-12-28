@@ -28,6 +28,7 @@ const TABS = ["This week", "Lineup", "Waivers", "Trades", "More"];
 const MORE = [
     "NFL games",
     "Standings",
+    "Week by week",
     "All rosters",
     "Weeks ahead",
     "Playoff odds",

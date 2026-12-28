@@ -25,6 +25,7 @@ const MORE_LINKED = [
   "players",
   "rosters",
   "standings",
+  "weekly",
   "odds",
   "power",
   "rules",

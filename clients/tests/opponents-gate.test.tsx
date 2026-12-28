@@ -104,6 +104,7 @@ describe("OpponentsGate", () => {
       "rivalries",
       "standings",
       "trade",
+      "week-by-week",
       "whatif",
     ]);
   });

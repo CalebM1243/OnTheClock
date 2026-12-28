@@ -46,6 +46,7 @@ export const MORE_GROUPS: readonly MoreGroup[] = [
         icon: "trending-up",
       },
       { ...more("power"), about: "Which teams are strongest right now.", icon: "list-ordered" },
+      { ...more("weekly"), about: "The season's table as a race.", icon: "trending-up" },
       {
         ...more("luck"),
         about: "Wins that luck gave or took.",
