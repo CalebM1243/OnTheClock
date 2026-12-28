@@ -1,7 +1,8 @@
 /** The survivor page's own styles. A darker cell is a better chance. */
 export const SURVIVOR_CSS = `
 .onv-bar { display: flex; flex-wrap: wrap; gap: var(--ot-space-2); margin: 0 0 var(--ot-space-3); }
-.onv-bar [aria-pressed="true"] { border-color: var(--ot-text); box-shadow: 0 0 0 1px var(--ot-text); }
+.onv-bar [aria-pressed="true"] { background: var(--ot-text); color: var(--ot-bg); border-color: var(--ot-text); }
+@media (forced-colors: active) { .onv-bar [aria-pressed="true"] { background: Highlight; color: HighlightText; border-color: Highlight; forced-color-adjust: none; } }
 .onv-card { margin: 0 0 var(--ot-space-3); }
 .onv-card h2 { margin: 0 0 var(--ot-space-2); font-size: var(--ot-text-md); }
 .onv-choices { list-style: none; margin: 0; padding: 0; }

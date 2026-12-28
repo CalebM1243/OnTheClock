@@ -38,6 +38,8 @@ function write(store: Store, pages: readonly string[]): void {
 
 export function openedPage(href: string, store: Store = browserStore()): void {
   here = href;
+  // Not the front page: it is one tap away anyway, and a first visit there keeps nothing.
+  if (href === "/app/") return;
   const rest = pagesLately(store).filter((was) => was !== href);
   write(store, [href, ...rest].slice(0, MOST_PAGES));
 }
