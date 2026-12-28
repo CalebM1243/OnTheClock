@@ -18,7 +18,7 @@ from ontheclock.domain.nfl import team_code
 
 SHOWN = 200
 """The list on the page."""
-MOVERS = 10
+MOVERS = 5
 
 NO_FINISH = 999
 """A position rank this high is filler, as the draft positions' 999 is."""
