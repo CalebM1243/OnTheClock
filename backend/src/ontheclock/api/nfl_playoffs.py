@@ -12,17 +12,19 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from functools import partial
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
 
 from ontheclock.adapters.errors import AdapterError, NotFoundError
 from ontheclock.adapters.sleeper.seasons import obj
+from ontheclock.api.listed import listed_players
 from ontheclock.api.playoff_pool import Scoring
 from ontheclock.api.security import limit_client, require_token
-from ontheclock.api.waivers import get_game_lines
+from ontheclock.api.waivers import _caller_key, get_game_lines, league_place
 from ontheclock.domain.models import DomainModel
 from ontheclock.lineups import nfl_bracket, nfl_playoffs, playoff_pool
+from ontheclock.lineups.espn import get_lineup_store_of
 from ontheclock.lineups.game_clock import time_of
 from ontheclock.lineups.nfl_games import NflGame, parse_games
 
@@ -30,6 +32,9 @@ _LOG = logging.getLogger(__name__)
 _READ_SECONDS = 10.0
 _LIVE = timedelta(seconds=30)
 _QUIET = timedelta(minutes=10)
+_MOST_LEAGUES = 12
+_MOST_MINE = 200
+_AT_ONCE = 4
 
 router = APIRouter(
     prefix="/api/v1/nfl",
@@ -235,3 +240,111 @@ async def nfl_playoffs_route(request: Request, scoring: Scoring = "ppr") -> NflP
     except (AdapterError, TimeoutError, ValueError) as error:
         _LOG.warning("nfl playoffs: %s", type(error).__name__)
         raise HTTPException(503, "Couldn't read the playoff games. Try again.") from None
+
+
+class PlayoffMineOut(DomainModel):
+    name: str
+    position: str
+    team: str
+    leagues: list[str]
+
+
+class PlayoffMyPlayersOut(DomainModel):
+    players: list[PlayoffMineOut]
+    failed: bool
+    """Some league couldn't be read: the list may miss players."""
+
+
+Mine = dict[tuple[str, str, str], list[str]]
+
+
+def _add(mine: Mine, name: str, position: str | None, team: str | None, league: str) -> None:
+    if not team or not position:
+        return
+    leagues = mine.setdefault((name, position, team), [])
+    if league not in leagues:
+        leagues.append(league)
+
+
+async def _sleeper_mine(app: FastAPI, username: str, season: int, mine: Mine) -> bool:
+    """The players on ``username``'s Sleeper rosters; ``False`` if any league is missing."""
+    client = app.state.sleeper_client
+    async with asyncio.timeout(_READ_SECONDS):
+        user = await client.get_user(username)
+        leagues = (await client.get_user_leagues(user.user_id, str(season)))[:_MOST_LEAGUES]
+    slot = asyncio.Semaphore(_AT_ONCE)
+
+    async def rosters(league_id: str) -> Any:
+        async with slot, asyncio.timeout(_READ_SECONDS):
+            return await client.get_raw(f"/league/{league_id}/rosters")
+
+    read = await asyncio.gather(
+        *(rosters(one.league_id) for one in leagues), return_exceptions=True
+    )
+    catalog = listed_players(app)
+    whole = bool(catalog) or not leagues
+    for league, rows in zip(leagues, read, strict=True):
+        if not isinstance(rows, list):
+            whole = False
+            continue
+        for row in map(obj, rows):
+            owners = row.get("co_owners")
+            if row.get("owner_id") != user.user_id and not (
+                isinstance(owners, list) and user.user_id in owners
+            ):
+                continue
+            held = row.get("players")
+            for pid in held if isinstance(held, list) else []:
+                player = catalog.get(str(pid))
+                if player is not None:
+                    position = None if player.position is None else str(player.position)
+                    _add(mine, player.name, position, player.team, league.name or "Sleeper league")
+    return whole
+
+
+def _espn_mine(request: Request, season: int, mine: Mine) -> None:
+    """The players of the ESPN leagues the extension has sent this season."""
+    store = get_lineup_store_of(request.app)
+    caller = _caller_key(request)
+    for league_id in store.ids(caller):
+        week = store.get(caller, league_id)
+        if week is None or week.season != season:
+            continue
+        for pid in (*week.mine.active, *week.mine.ir):
+            player = week.players.get(pid)
+            if player is not None:
+                position = None if player.position is None else str(player.position)
+                _add(mine, player.name, position, player.team, f"ESPN {week.mine.label}")
+
+
+@router.get(
+    "/playoffs/mine",
+    response_model=PlayoffMyPlayersOut,
+    dependencies=[Depends(league_place)],
+)
+async def nfl_playoffs_mine(
+    request: Request,
+    username: Annotated[str | None, Query(pattern=r"^[A-Za-z0-9_]{1,40}$")] = None,
+) -> PlayoffMyPlayersOut:
+    """The players on the caller's own rosters, from the leagues this browser follows."""
+    now = get_game_lines(request).now()
+    mine: Mine = {}
+    whole = True
+    try:
+        season, _ = await _season(request.app, now)
+        if username:
+            try:
+                whole = await _sleeper_mine(request.app, username, season, mine)
+            except (AdapterError, TimeoutError):
+                whole = False
+        _espn_mine(request, season, mine)
+    except (AdapterError, TimeoutError, ValueError) as error:
+        _LOG.warning("nfl playoffs mine: %s", type(error).__name__)
+        raise HTTPException(503, "Couldn't read your players. Try again.") from None
+    return PlayoffMyPlayersOut(
+        players=[
+            PlayoffMineOut(name=name, position=position, team=team, leagues=leagues)
+            for (name, position, team), leagues in list(mine.items())[:_MOST_MINE]
+        ],
+        failed=not whole,
+    )

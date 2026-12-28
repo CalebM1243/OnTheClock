@@ -12,7 +12,9 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from ontheclock.adapters.espn.players import SleeperPlayer
 from ontheclock.config import Settings
+from ontheclock.domain.enums import Position
 from ontheclock.main import create_app
 from tests.conftest import FakeSleeperAPI
 
@@ -182,3 +184,57 @@ def test_a_feed_that_cant_be_read_is_said(api: TestClient, fake_sleeper: FakeSle
     Feeds(fake_sleeper).broken = True
     with api:
         assert api.get("/api/v1/nfl/playoffs").status_code == 503
+
+
+def test_your_players_are_those_on_your_own_rosters(
+    api: TestClient, fake_sleeper: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    Feeds(fake_sleeper)
+    me = {"user_id": "77", "username": "me"}
+    fake_sleeper.responses["/user/me"] = me
+    fake_sleeper.responses["/user/77/leagues/nfl/2025"] = [
+        {"league_id": "1", "name": "Made-up league", "season": "2025"},
+        {"league_id": "2", "name": "Other league", "season": "2025"},
+    ]
+    fake_sleeper.responses["/league/1/rosters"] = [
+        {"roster_id": 1, "owner_id": "77", "players": ["a", "b", "unknown"]},
+        {"roster_id": 2, "owner_id": "88", "players": ["c"]},
+    ]
+    fake_sleeper.responses["/league/2/rosters"] = [
+        {"roster_id": 1, "owner_id": "88", "co_owners": ["77"], "players": ["a"]}
+    ]
+    catalog = {
+        pid: SleeperPlayer(pid, name, Position.RB, team)
+        for pid, name, team in (("a", "Ann Able", "SEA"), ("b", "Bo Best", None), ("c", "Cy", "NE"))
+    }
+    monkeypatch.setattr("ontheclock.api.nfl_playoffs.listed_players", lambda _: catalog)
+    with api:
+        found = api.get("/api/v1/nfl/playoffs/mine", params={"username": "me"}).json()
+        nobody = api.get("/api/v1/nfl/playoffs/mine").json()
+
+    assert found == {
+        "players": [
+            {
+                "name": "Ann Able",
+                "position": "RB",
+                "team": "SEA",
+                "leagues": ["Made-up league", "Other league"],
+            }
+        ],
+        "failed": False,
+    }
+    assert nobody == {"players": [], "failed": False}
+
+
+def test_a_league_that_cant_be_read_is_said(
+    api: TestClient, fake_sleeper: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    Feeds(fake_sleeper)
+    fake_sleeper.responses["/user/me"] = {"user_id": "77", "username": "me"}
+    fake_sleeper.responses["/user/77/leagues/nfl/2025"] = [{"league_id": "1", "season": "2025"}]
+    fake_sleeper.broken["/league/1/rosters"] = 500
+    monkeypatch.setattr("ontheclock.api.nfl_playoffs.listed_players", lambda _: {})
+    with api:
+        found = api.get("/api/v1/nfl/playoffs/mine", params={"username": "me"}).json()
+
+    assert found == {"players": [], "failed": True}

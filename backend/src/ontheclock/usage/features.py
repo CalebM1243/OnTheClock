@@ -288,6 +288,7 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "the playoff pool: the whole NFL, no league in it, and no feature bit of its own",
         "GET /playoff-pool",
         "GET /nfl/playoffs",
+        "GET /nfl/playoffs/mine",
     ),
 }
 

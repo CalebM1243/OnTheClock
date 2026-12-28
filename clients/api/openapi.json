@@ -10674,6 +10674,60 @@
     "title": "PlayoffGameOut",
     "type": "object"
    },
+   "PlayoffMineOut": {
+    "additionalProperties": false,
+    "properties": {
+     "leagues": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Leagues",
+      "type": "array"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "position": {
+      "title": "Position",
+      "type": "string"
+     },
+     "team": {
+      "title": "Team",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "position",
+     "team",
+     "leagues"
+    ],
+    "title": "PlayoffMineOut",
+    "type": "object"
+   },
+   "PlayoffMyPlayersOut": {
+    "additionalProperties": false,
+    "properties": {
+     "failed": {
+      "title": "Failed",
+      "type": "boolean"
+     },
+     "players": {
+      "items": {
+       "$ref": "#/components/schemas/PlayoffMineOut"
+      },
+      "title": "Players",
+      "type": "array"
+     }
+    },
+    "required": [
+     "players",
+     "failed"
+    ],
+    "title": "PlayoffMyPlayersOut",
+    "type": "object"
+   },
    "PlayoffOdds": {
     "additionalProperties": false,
     "properties": {
@@ -22558,6 +22612,57 @@
      }
     },
     "summary": "Nfl Playoffs Route",
+    "tags": [
+     "nfl"
+    ]
+   }
+  },
+  "/api/v1/nfl/playoffs/mine": {
+   "get": {
+    "description": "The players on the caller's own rosters, from the leagues this browser follows.",
+    "operationId": "nfl_playoffs_mine_api_v1_nfl_playoffs_mine_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "username",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^[A-Za-z0-9_]{1,40}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Username"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PlayoffMyPlayersOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Nfl Playoffs Mine",
     "tags": [
      "nfl"
     ]

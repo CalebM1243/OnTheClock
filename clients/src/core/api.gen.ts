@@ -1881,6 +1881,18 @@ export interface PlayoffGameOut {
   readonly winner: string | null;
 }
 
+export interface PlayoffMineOut {
+  readonly leagues: readonly string[];
+  readonly name: string;
+  readonly position: string;
+  readonly team: string;
+}
+
+export interface PlayoffMyPlayersOut {
+  readonly failed: boolean;
+  readonly players: readonly PlayoffMineOut[];
+}
+
 export interface PlayoffOdds {
   readonly ahead: readonly OddsGameOut[];
   readonly bracket: BracketOut | null;
