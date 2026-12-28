@@ -1,8 +1,9 @@
 """The record of the advised pickups (issue #2184): read once the weeks after are final.
 
 A Sleeper league is scored from its own matchups, and Sleeper's weekly stats for the
-players nobody rostered. ESPN's moves are listed with whether they were made; ESPN's
-points aren't kept, so none are given. One person's own record only.
+players nobody rostered. An ESPN league is scored from the history read of it that is
+held, with the same stats under its own rules for unrostered players
+(:mod:`ontheclock.api.pickup_espn`). One person's own record only.
 """
 
 from __future__ import annotations
@@ -19,12 +20,14 @@ from ontheclock.adapters.errors import AdapterError
 from ontheclock.adapters.sleeper.seasons import SeasonProblems, finished_week, team_week_from
 from ontheclock.api.advice_results import AdviceManOut
 from ontheclock.api.own_team import kept_under
+from ontheclock.api.pickup_espn import grade_espn
 from ontheclock.api.pickup_record import get_pickups_of
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.swap import SleeperLeagueId
 from ontheclock.api.waivers import EspnLeagueId, Lines, get_waivers, league_place
 from ontheclock.domain.enums import Position
 from ontheclock.domain.models import DomainModel
+from ontheclock.league_copies import Kind, restored
 from ontheclock.lineups.record_store import season_of
 from ontheclock.waivers.record import KeptPickups, Pickup
 from ontheclock.waivers.record_grade import (
@@ -72,7 +75,7 @@ class PickupTotalOut(DomainModel):
 class PickupRecordOut(DomainModel):
     season: int
     scored: bool
-    """``False``: this platform's points aren't kept, so none are given."""
+    """``False``: no read is held that could score them, so none are given."""
     pickups: list[PickupGradedOut]
     """Newest week first."""
     total: PickupTotalOut
@@ -251,23 +254,15 @@ async def sleeper_pickup_record(
     return _answer(season, graded, scored=True)
 
 
-@router.get("/espn/leagues/{league_id}/pickup-record", response_model=PickupRecordOut)
+@router.get(
+    "/espn/leagues/{league_id}/pickup-record",
+    response_model=PickupRecordOut,
+    dependencies=[restored(Kind.HISTORY, Kind.WAIVERS)],
+)
 async def espn_pickup_record(
     request: Request, league_id: EspnLeagueId, lines: Lines
 ) -> PickupRecordOut:
     season = season_of(lines.now().date())
     kept = await _kept(request, "espn", league_id, season)
-    graded = [
-        grade_pickup(
-            week,
-            pickup,
-            (),
-            {},
-            {},
-            made_seen=pickup.add.player_id in held.made,
-            claim_failed=False,
-        )
-        for week, held in kept.items()
-        for pickup in advised_in(held)
-    ]
-    return _answer(season, graded, scored=False)
+    graded, scored = await grade_espn(request, league_id, season, kept, lines)
+    return _answer(season, graded, scored=scored)

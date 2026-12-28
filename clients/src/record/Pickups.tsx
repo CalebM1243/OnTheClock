@@ -39,7 +39,7 @@ function List({ record }: { readonly record: PickupRecordOut }): JSX.Element {
         {pickups.map((row) => (
           <li key={`${row.week}-${row.add.playerId}`}>
             <p class="otrc-line">{pickupLine(row)}</p>
-            <span class="otrc-verdict">{pickupPoints(row, scored)}</span>
+            <span class="otrc-verdict">{pickupPoints(row)}</span>
             <p class="otrc-made">{pickupWho(row)}</p>
           </li>
         ))}
