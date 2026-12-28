@@ -1135,6 +1135,12 @@ export interface LeagueIn {
 export const LeagueKind_VALUES = ["redraft", "keeper", "dynasty", "guillotine", "mock"] as const;
 export type LeagueKind = (typeof LeagueKind_VALUES)[number];
 
+export interface LeagueOwners {
+  readonly known: boolean;
+  readonly players: Readonly<Partial<Record<string, PlayerOwner>>>;
+  readonly readAt: string | null;
+}
+
 export interface LeagueReadOut {
   readonly costSeason: string | null;
   readonly league: LeagueFormat;
@@ -1776,6 +1782,11 @@ export interface PlayerOdds {
   readonly pNext: number;
   readonly playerId: string;
   readonly position: Position | null;
+}
+
+export interface PlayerOwner {
+  readonly status: "yours" | "taken" | "waivers" | "free";
+  readonly team: string | null;
 }
 
 /**
