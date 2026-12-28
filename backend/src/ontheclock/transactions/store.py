@@ -10,6 +10,7 @@ from datetime import datetime
 from ontheclock.config import MAX_ACCOUNTS_LIMIT
 from ontheclock.league_memory import LeagueMemory
 from ontheclock.rewind.espn import EspnDraft
+from ontheclock.transactions.activity import Activity
 from ontheclock.transactions.draft import DraftCard
 from ontheclock.transactions.report import Card
 
@@ -30,6 +31,8 @@ class KeptCard:
     """How long it lives: longer for a season that is over (issue #813)."""
     last_week: int = 0
     """The newest week in the history it came from (0: not known)."""
+    activity: tuple[Activity, ...] = ()
+    """The league's newest moves (:mod:`.activity`)."""
     picks: EspnDraft | None = None
     """The draft itself, for rewinding it (#2263)."""
 
@@ -49,6 +52,7 @@ class CardStore(LeagueMemory[KeptCard]):
         age: float = 0.0,
         keep: float = KEEP_SECONDS,
         last_week: int = 0,
+        activity: tuple[Activity, ...] = (),
         picks: EspnDraft | None = None,
     ) -> None:
         self._keep(
@@ -63,6 +67,7 @@ class CardStore(LeagueMemory[KeptCard]):
                 draft,
                 keep,
                 last_week,
+                activity,
                 picks,
             ),
         )
