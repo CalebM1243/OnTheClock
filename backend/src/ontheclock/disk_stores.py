@@ -66,6 +66,7 @@ STORES: tuple[Store, ...] = (
     _db("sharedDrafts", "imports.sqlite3", 20),
     _db("notes", "notes.sqlite3", 10),
     _db("followed", "followed.sqlite3", 5),
+    _db("sharedRecaps", "shared_recaps.sqlite3", 10),
     _db("adviceRecord", "advice_record.sqlite3", 20),
     _db("pickupRecord", "pickup_record.sqlite3", 20),
     _db("tradeOffers", "trade_offers.sqlite3", 5),
@@ -73,6 +74,7 @@ STORES: tuple[Store, ...] = (
     _db("yahoo", "yahoo.sqlite3", 5),
     _db("problems", "problems.sqlite3", 10),
     _db("usage", "usage.sqlite3", 10),
+    _db("routeTimes", "route_times.json", 10, "only copy"),
     Store("espnNumbers", ("espn-numbers/*",), 20, "its oldest copies go", "only copy"),
     Store("captures", ("captures/*", "captures*"), 300, "saving stops", "only copy"),
     Store(

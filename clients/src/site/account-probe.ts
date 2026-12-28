@@ -30,6 +30,8 @@ export interface AccountProbe {
   readonly gradeDraft?: true;
   /** This account may use Yahoo leagues (the `yahoo_leagues` switch). */
   readonly yahoo?: true;
+  /** This account may send a week recap as a link (the `recap_link` switch). */
+  readonly recapLink?: true;
 }
 
 export type Signup = "invite" | "open" | "full";
@@ -107,6 +109,9 @@ async function ask(fetchFn: ProbeFetch, timeoutMs: number): Promise<AccountProbe
         : {}),
       ...(Array.isArray(record.features) && record.features.includes("yahoo_leagues")
         ? { yahoo: true as const }
+        : {}),
+      ...(Array.isArray(record.features) && record.features.includes("recap_link")
+        ? { recapLink: true as const }
         : {}),
     };
   })().catch(() => null);
