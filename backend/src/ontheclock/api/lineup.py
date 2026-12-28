@@ -18,7 +18,7 @@ from datetime import datetime, timedelta
 from functools import partial
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, FastAPI, HTTPException, Request
 from pydantic import Field
 from pydantic.config import JsonDict
 
@@ -31,6 +31,7 @@ from ontheclock.adapters.espn.players import SleeperPlayer
 from ontheclock.adapters.hrrr import Hrrr
 from ontheclock.alerts_push import kept_messages
 from ontheclock.alerts_push.store import PushStore
+from ontheclock.api.advice_record import keep_after
 from ontheclock.api.espn_count import counted, espn_lined
 from ontheclock.api.listed import DEFENDER, listed_players, with_names
 from ontheclock.api.over_roster import OverRosterOut, over_roster_out
@@ -945,6 +946,20 @@ async def _espn_week(request: Request, league_id: str) -> LineupWeek:
     return week
 
 
+async def sleeper_advice(
+    request: Request, league_id: str, user: str, service: LineupService, refresh: bool = False
+) -> tuple[LineupWeek, LineupOut]:
+    """The Lineup answer of a Sleeper-shaped league, with the week it was worked out from
+    (Yahoo's leagues are answered the same way, and nothing of theirs is kept)."""
+    week = await _sleeper_week(request, league_id, user, service, fresh=refresh)
+    out = await _answer(request, week, listed_players(request.app))
+    out = await _missed(request, await lined(request, out, week.season, week.week))
+    notes = news_notes(service.waivers, week.season, week.week)
+    if notes:
+        out = out.model_copy(update={"notes": [*notes, *out.notes]})
+    return week, out
+
+
 @router.get(
     "/sleeper/leagues/{league_id}/lineup",
     response_model=LineupOut,
@@ -955,13 +970,12 @@ async def sleeper_lineup(
     league_id: SleeperId,
     user: SleeperUser,
     service: Annotated[LineupService, Depends(get_lineups)],
+    background: BackgroundTasks,
     refresh: bool = False,
 ) -> LineupOut:
-    week = await _sleeper_week(request, league_id, user, service, fresh=refresh)
-    out = await _answer(request, week, listed_players(request.app))
-    out = await _missed(request, await lined(request, out, week.season, week.week))
-    notes = news_notes(service.waivers, week.season, week.week)
-    return out.model_copy(update={"notes": [*notes, *out.notes]}) if notes else out
+    week, out = await sleeper_advice(request, league_id, user, service, refresh)
+    keep_after(request, background, "sleeper", league_id, week, out, user)
+    return out
 
 
 @router.get(
@@ -985,7 +999,9 @@ async def sleeper_matchup(
     response_model=LineupOut,
     dependencies=[restored(Kind.WAIVERS, Kind.HISTORY)],
 )
-async def espn_lineup(request: Request, league_id: EspnId) -> LineupOut:
+async def espn_lineup(
+    request: Request, league_id: EspnId, background: BackgroundTasks
+) -> LineupOut:
     await current_league(request, league_id)  # today's injury news, or 409
     caller = _caller_key(request)
     week = get_lineup_store_of(request.app).get(caller, league_id)
@@ -1001,6 +1017,7 @@ async def espn_lineup(request: Request, league_id: EspnId) -> LineupOut:
             update={"live": out.live.model_copy(update={"counted_since": count.since})}
         )
     out = await _missed(request, await espn_lined(request, out, week, count))
+    keep_after(request, background, "espn", league_id, week, out)
     kept = get_espn_store_of(request.app).get(caller, league_id)
     notes = [] if kept is None else espn_notes(request.app, caller, kept)
     return out.model_copy(update={"notes": [*notes, *out.notes]}) if notes else out
