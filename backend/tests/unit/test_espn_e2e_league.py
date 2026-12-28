@@ -12,7 +12,11 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 
+
+# It plays a made-up season in a process of its own: 20 s on a CI runner when all goes well.
+@pytest.mark.timeout(120)
 def test_the_server_answers_for_the_made_up_league(tmp_path: Path) -> None:
     # The generator as the browser check runs it: none of the settings the tests give a server.
     env = {k: v for k, v in os.environ.items() if not k.startswith("ONTHECLOCK_")}
