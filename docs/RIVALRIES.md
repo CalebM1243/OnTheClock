@@ -66,6 +66,13 @@ season. Regular season weeks only. A zero is never a "fewest", and a season that
 has no fewest total. Past Sleeper seasons with other scoring or starting spots are named.
 Guillotine leagues have no matchups, so no record book. The week recap says when a record fell.
 
+## How teams were built
+
+`GET /api/v1/{sleeper|espn}/leagues/{id}/built` (issue #2206) adds up each team's starting points,
+regular season only, by how the player last came to the team: drafted, kept, picked up, traded
+for, on the team before this season (dynasty) or other (a commissioner's move), with and without
+kickers and defenses. It comes from the report card's season (`transactions/built.py`).
+
 ## Code
 
 * `backend/src/ontheclock/rivalry/compute.py`: pure adding up (records, points,

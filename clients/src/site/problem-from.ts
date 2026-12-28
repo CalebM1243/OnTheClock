@@ -23,6 +23,7 @@ export const LEAGUE_TAB_NAMES = [
   "league-history",
   "records",
   "waiver-results",
+  "built",
   "moves",
   "whatif",
   "regret",

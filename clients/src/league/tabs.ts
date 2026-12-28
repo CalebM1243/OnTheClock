@@ -75,6 +75,7 @@ export const MORE_GROUPS: readonly MoreGroup[] = [
         icon: "armchair",
       },
       { ...more("recap"), about: "The season's awards.", icon: "award" },
+      { ...more("built"), about: "Where each team's points came from.", icon: "users" },
       { ...more("managers"), about: "Each manager's habits and lineup skill.", icon: "users" },
       {
         ...more("draft"),
