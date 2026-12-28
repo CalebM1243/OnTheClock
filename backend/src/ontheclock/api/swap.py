@@ -42,14 +42,17 @@ from ontheclock.api.ownership import owned_now
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.turns import turns_of
 from ontheclock.api.waivers import (
+    WEEK_ONE,
     AddState,
     EspnLeagueId,
     Lines,
     WaiverPlayer,
     _caller_key,
     _settled,
+    before_week_one,
     current_league,
     get_waivers,
+    last_read_of,
     league_place,
     waiver_player,
     with_shown,
@@ -584,11 +587,15 @@ async def sleeper_drops(
     return await _drops_in_turn(request, context, add)
 
 
-async def _espn_kept(request: Request, league_id: str) -> tuple[Kept, EspnWaiverSnapshot]:
+async def _espn_kept(
+    request: Request, league_id: str, *, finished_ok: bool = False
+) -> tuple[Kept, EspnWaiverSnapshot]:
     """The caller's kept league (a 404 before the extension has read it; a 409 once its
-    week has passed)."""
-    kept = await current_league(request, league_id)
+    week has passed). ``finished_ok``: a finished season's last read is given too."""
+    kept = await (last_read_of if finished_ok else current_league)(request, league_id)
     if kept is None or kept.snapshot is None:
+        if await before_week_one(request, league_id):
+            raise HTTPException(status_code=409, detail=WEEK_ONE)
         raise HTTPException(
             status_code=404,
             detail="No ESPN read of this league yet: open the league on ESPN with the extension.",
