@@ -132,7 +132,7 @@ class Report:
 
 def grade_season(data: SeasonData, moves: Sequence[Move]) -> Report:
     real: dict[tuple[int, int], float] = {}  # each team's real lineup, worked out once
-    grades = tuple(grade_move(data, move, real) for move in moves)
+    grades = tuple(grade_live(data, move, real) for move in moves)
     totals: dict[int, TeamTotal] = {}
     for grade in grades:
         for side in grade.sides:
@@ -143,6 +143,78 @@ def grade_season(data: SeasonData, moves: Sequence[Move]) -> Report:
             else:
                 total.waivers += side.gain
     return Report(grades, tuple(sorted(totals.values(), key=lambda t: (-t.total, t.team))))
+
+
+def grade_live(
+    data: SeasonData, move: Move, real: dict[tuple[int, int], float] | None = None
+) -> MoveGrade:
+    """:func:`grade_move` as the pages grade it, from :func:`live_week` (issue #1257).
+    ``grade_move`` and :func:`effective_week` stay as they are: the sealed 2026 test (#247)
+    uses them."""
+    real = {} if real is None else real
+    sides = tuple(_live_side(data, move, side, real) for side in move.sides)
+    if move.kind is MoveKind.TRADE and len(sides) == 2:
+        a, b = sides
+        swing = abs(a.gain - b.gain)
+        winner = None if swing < EVEN_BELOW else (a.team if a.gain > b.gain else b.team)
+        return MoveGrade(move, sides, winner, swing)
+    return MoveGrade(move, sides, None, sum(s.gain for s in sides))
+
+
+def _live_side(
+    data: SeasonData, move: Move, side: Side, real_cache: dict[tuple[int, int], float]
+) -> SideGrade:
+    first = live_week(data, move, side)
+    if first is None:
+        return SideGrade(side.team, 0.0, 0, None)
+    gain, weeks = 0.0, 0
+    trail: list[float] = []
+    trail_weeks: list[int] = []
+    for week in data.weeks:
+        roster = data.rosters[week].get(side.team)
+        if week < first or roster is None:
+            continue
+        key = (week, side.team)
+        if key not in real_cache:
+            real_cache[key] = lineup_points(data, week, roster)
+        alt = (roster - side.gets) | side.gives
+        without = lineup_points(data, week, alt, size=len(roster) if side.gets else None)
+        gain += real_cache[key] - without
+        weeks += 1
+        trail.append(gain)
+        trail_weeks.append(week)
+    return SideGrade(side.team, gain, weeks, first, tuple(trail), tuple(trail_weeks))
+
+
+def live_week(data: SeasonData, move: Move, side: Side) -> int | None:
+    """The first week the move shows in the team's roster: a player received is newly on
+    it, or, when none ever is (cut before a game, or only picks came), a player given is
+    gone. Platforms file a move a week off at most, so nothing later than the first week
+    read after that is looked at."""
+    gone = None
+    for week, before, now in _weeks_around(data, move.week, side.team):
+        if any(p in now and (before is None or p not in before) for p in side.gets):
+            return week
+        if gone is None and any(
+            p not in now and (before is None or p in before) for p in side.gives
+        ):
+            gone = week
+    return gone
+
+
+def _weeks_around(
+    data: SeasonData, filed: int, team: int
+) -> Iterator[tuple[int, frozenset[str] | None, frozenset[str]]]:
+    """``(week, the roster the week read before it, the roster)`` from the week before
+    ``filed`` to the first week read that is at least one week after it."""
+    before = None
+    for week in data.weeks:
+        now = data.rosters[week].get(team)
+        if week >= filed - 1 and now is not None:
+            yield week, before, now
+        if week >= filed + 1:
+            return
+        before = now
 
 
 def grade_move(
@@ -202,33 +274,25 @@ def _grade_side(
 
 def effective_week(data: SeasonData, move: Move, side: Side) -> int | None:
     """The first week the move shows in the team's roster, found from the real
-    rosters: a player received is newly on it, or, when none ever is (cut before a
-    game, or only picks came), a player given is gone. Platforms file a move a week off
-    at most, so nothing later than the first week read after that is looked at."""
-    gone = None
-    for week, before, now in _weeks_around(data, move.week, side.team):
-        if any(p in now and (before is None or p not in before) for p in side.gets):
-            return week
-        if gone is None and any(
-            p not in now and (before is None or p in before) for p in side.gives
+    rosters (platforms file a move under different weeks than its first game)."""
+    weeks = data.weeks
+    for index, week in enumerate(weeks):
+        if week < move.week - 1:
+            continue
+        now = data.rosters[week].get(side.team)
+        if now is None:
+            continue
+        before = data.rosters[weeks[index - 1]].get(side.team) if index else None
+        if side.gets:
+            if any(p in now and (before is None or p not in before) for p in side.gets):
+                return week
+        elif (
+            side.gives
+            and before is not None
+            and any(p in before and p not in now for p in side.gives)
         ):
-            gone = week
-    return gone
-
-
-def _weeks_around(
-    data: SeasonData, filed: int, team: int
-) -> Iterator[tuple[int, frozenset[str] | None, frozenset[str]]]:
-    """``(week, the roster the week read before it, the roster)`` from the week before
-    ``filed`` to the first week read that is at least one week after it."""
-    before = None
-    for week in data.weeks:
-        now = data.rosters[week].get(team)
-        if week >= filed - 1 and now is not None:
-            yield week, before, now
-        if week >= filed + 1:
-            return
-        before = now
+            return week
+    return None
 
 
 def best_lineup_points(data: SeasonData, week: int, roster: frozenset[str]) -> float:

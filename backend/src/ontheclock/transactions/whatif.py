@@ -28,7 +28,7 @@ from ontheclock.transactions.grade import (
     MoveKind,
     SeasonData,
     Side,
-    effective_week,
+    live_week,
     lineup_points,
 )
 
@@ -243,7 +243,7 @@ def _active(
             continue
         key = (index, team)
         if key not in first:
-            first[key] = effective_week(data, trade, side)
+            first[key] = live_week(data, trade, side)
         start = first[key]
         if start is not None and start <= week:
             out.append(index)
