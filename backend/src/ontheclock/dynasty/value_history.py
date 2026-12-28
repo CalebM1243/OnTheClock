@@ -48,6 +48,58 @@ class DayValues:
     """Player id to value and place."""
 
 
+MONTH_AGO = 30
+"""A change is against the copy this many days old,"""
+LEAST_DAYS = 7
+"""or, until there is one, against the oldest copy at least this old."""
+
+
+@dataclass(frozen=True)
+class Change:
+    """A player against an earlier copy; both ``None`` for one who wasn't in it."""
+
+    places: int | None
+    """Places gained (positive: higher on the list now)."""
+    value: float | None
+
+
+def comparable(
+    history: ValueHistory, fmt: TradeFormat, season: str, fitted_on: str
+) -> list[tuple[date, DayValues]]:
+    """The copies taken from the same season's list and the same curves, oldest first:
+    values jump when either changes, so nothing is compared across it."""
+    return [
+        (day, held)
+        for day, held in history.days(fmt)
+        if (held.season, held.fitted_on) == (season, fitted_on)
+    ]
+
+
+def changes(
+    kept: list[tuple[date, DayValues]], chart: Chart, today: date
+) -> tuple[int, dict[str, Change]] | None:
+    """How many days back, and each of the chart's top :data:`KEEP_PLAYERS` against
+    then; ``None`` while no copy is :data:`LEAST_DAYS` old."""
+    month = [(d, h) for d, h in kept if (today - d).days >= MONTH_AGO]
+    if month:
+        day, then = month[-1]
+    elif kept and (today - kept[0][0]).days >= LEAST_DAYS:
+        day, then = kept[0]
+    else:
+        return None
+    found: dict[str, Change] = {}
+    for player in chart.players:
+        if player.place > KEEP_PLAYERS:
+            continue
+        before = then.players.get(player.player_id)
+        found[player.player_id] = (
+            Change(None, None)
+            if before is None
+            else Change(before[1] - player.place, round(player.value - before[0], 1))
+        )
+    return (today - day).days, found
+
+
 def _read_day(raw: Any) -> DayValues:
     return DayValues(
         str(raw["season"]),

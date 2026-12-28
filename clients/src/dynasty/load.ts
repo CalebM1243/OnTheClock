@@ -6,7 +6,12 @@
  */
 import { ask, noAnswerProblem, unanswered } from "../core/ask";
 import { BAD_ANSWER, NEEDS_HTTPS, TOO_MANY, errorText } from "../core/words";
-import type { TradeFormat, DynastyTradeOut, DynastyTradeValues } from "../core/api.gen";
+import type {
+  TradeFormat,
+  DynastyTradeOut,
+  DynastyTradeValues,
+  DynastyValueLine,
+} from "../core/api.gen";
 
 export type DynastyFetch = (
   url: string,
@@ -24,6 +29,7 @@ type Failure =
   | { readonly kind: "problem"; readonly message: string };
 
 export type LoadedValues = { readonly kind: "ok"; readonly values: DynastyTradeValues } | Failure;
+export type LoadedLine = { readonly kind: "ok"; readonly line: DynastyValueLine } | Failure;
 export type Checked = { readonly kind: "ok"; readonly trade: DynastyTradeOut } | Failure;
 
 export const VALUES_PATH = "/api/v1/dynasty/trade-values";
@@ -121,6 +127,29 @@ export function loadValues(
     `${VALUES_PATH}?format=${encodeURIComponent(format)}`,
     undefined,
     (body) => (looksLikeValues(body) ? { kind: "ok", values: body } : null),
+    timeoutMs,
+  );
+}
+
+/** One player's value on the days the server kept. */
+export function loadLine(
+  fetchFn: DynastyFetch,
+  baseUrl: string,
+  token: string,
+  playerId: string,
+  format: TradeFormat,
+  timeoutMs = TIMEOUT_MS,
+): Promise<LoadedLine> {
+  return call<LoadedLine>(
+    fetchFn,
+    baseUrl,
+    token,
+    `/api/v1/dynasty/values/${encodeURIComponent(playerId)}/history?format=${format}`,
+    undefined,
+    (body) =>
+      Array.isArray((body as { points?: unknown } | null)?.points)
+        ? { kind: "ok", line: body as DynastyValueLine }
+        : null,
     timeoutMs,
   );
 }
