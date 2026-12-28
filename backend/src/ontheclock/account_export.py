@@ -23,7 +23,7 @@ from fastapi import FastAPI
 from ontheclock.account_data import AccountDataHolders, caller_key
 from ontheclock.adapters.espn.players import SleeperPlayer
 from ontheclock.alerts_push import status_news
-from ontheclock.api import advice_record, board, followed, trades, waivers
+from ontheclock.api import advice_record, board, chance_line, followed, trades, waivers
 from ontheclock.draft_readings import DraftReadings
 from ontheclock.saved_league import SavedLeagues
 from ontheclock.usage.features import Feature, name_of
@@ -104,6 +104,22 @@ def _advice_record(app: FastAPI, account_id: int, names: Names) -> Any:
             "seenAt": None if kept.seen is None else kept.seen.isoformat(),
         }
         for season, week, kept in store.everything(caller_key(account_id))
+    ]
+
+
+def _chance_lines(app: FastAPI, account_id: int, names: Names) -> Any:
+    store = chance_line.get_chances_of(app)
+    return [
+        {
+            "season": season,
+            "week": week,
+            "points": [
+                json.loads(json.dumps(asdict(one), default=datetime.isoformat))
+                for one in line.points
+            ],
+            "players": dict(line.names),
+        }
+        for season, week, line in store.everything(caller_key(account_id))
     ]
 
 
@@ -252,6 +268,7 @@ EXPORTS: Mapping[str, Export] = {
     "board-notes": _board_notes,
     "followed-players": _followed,
     "advice-record": _advice_record,
+    "chance-lines": _chance_lines,
     "trade-offers": _trade_offers,
     "phone-alerts": _phone_alerts,
     "problem-reports": _problem_reports,
@@ -315,6 +332,7 @@ TABLES: Mapping[str, str] = {
     "copies": "espn-league-copies",
     "imports": "league-imports",
     "weeks": "advice-record",
+    "lines": "chance-lines",
 }
 """Every table that keeps something about a person, and the holder whose export gives it.
 ``test_account_export.py`` fails on a table that is neither here nor in the next."""

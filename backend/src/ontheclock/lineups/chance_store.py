@@ -150,6 +150,20 @@ class ChanceStore:
             found = self._db.execute(_ONE, row).fetchone()
         return None if found is None else self._open(_context(row), found[0])
 
+    def everything(self, account: str) -> list[tuple[int, int, Line]]:
+        """Every kept line of an account, as season, week and the line."""
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT league, season, week, data FROM lines WHERE account = ? "
+                "ORDER BY season, week, league",
+                (account,),
+            ).fetchall()
+        opened = (
+            (season, week, self._open(_context((account, league, season, week)), data))
+            for league, season, week, data in rows
+        )
+        return [(season, week, line) for season, week, line in opened if line is not None]
+
     def _open(self, context: str, data: str) -> Line | None:
         """``None`` for a row this server can't open (sealed under another key)."""
         if is_sealed(data):
