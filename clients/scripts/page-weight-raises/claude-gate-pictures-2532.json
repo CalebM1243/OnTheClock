@@ -1,16 +1,14 @@
 {
-  "account": 250,
-  "career+later": 1810,
-  "career": 250,
-  "corrections+later": 1810,
-  "corrections": 250,
-  "how-long-out+later": 1810,
-  "leaders": 240,
-  "new": 60,
-  "rankings+later": 1810,
-  "roles+later": 1810,
-  "scoring+later": 1810,
-  "scouting": 250,
-  "stats+later": 1810,
-  "strategies+later": 1810
+  "board": 1340,
+  "career+later": 5780,
+  "career": 1310,
+  "corrections+later": 5770,
+  "corrections": 1310,
+  "leaders": 1330,
+  "moves+later": 5770,
+  "rookies+later": 5780,
+  "stats+later": 2930,
+  "strategies+later": 2930,
+  "strategies": 680,
+  "teams+later": 5780
 }

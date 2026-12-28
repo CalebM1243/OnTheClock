@@ -462,6 +462,32 @@ class SleeperClient:
             fresh=True,
         )
 
+    async def get_raw_playoff_scores(self, season: int, week: int) -> Any:
+        """One playoff round's games, unparsed (weeks count from 1 again), from where
+        :meth:`get_raw_scores` reads."""
+        if not 2000 <= season <= 2100 or not 1 <= week <= 4:
+            raise ValueError("not a playoff round")
+        return await self._get_json(
+            f"/scores/nfl/post/{season}/{week}",
+            base_url=self._projections_url,
+            max_bytes=MAX_SCORES_BYTES,
+            fresh=True,
+        )
+
+    async def get_raw_playoff_stats(self, season: int, week: int) -> Any:
+        """Every player's stats of one playoff round, unparsed: the row shape of
+        :meth:`get_raw_week_stats`."""
+        if not 2000 <= season <= 2100 or not 1 <= week <= 4:
+            raise ValueError("not a playoff round")
+        asked = "&".join(f"position[]={position}" for position in SEASON_POSITIONS)
+        return await self._get_json(
+            f"/stats/nfl/{season}/{week}?season_type=post&{asked}",
+            base_url=self._projections_url,
+            max_bytes=MAX_PROJECTION_BYTES,
+            off_loop=True,
+            fresh=True,
+        )
+
     async def get_raw_ownership(self, season: str, week: int) -> Any:
         """In what share of leagues each player is owned and started in one regular-season
         week, unparsed: ``{player id: {"owned", "started"}}``. Not part of the published

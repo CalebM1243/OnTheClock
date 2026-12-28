@@ -50,11 +50,12 @@ export const PICTURES: Readonly<Partial<Record<GatedPage, readonly [string, stri
   career: ["Your record in every league", "Titles and playoffs", "Season by season"],
   picks: ["Who wins each game", "How sure you are", "Your record so far"],
   trending: ["Who everybody is adding", "Who is being dropped", "Who is free in your leagues"],
+  standings: ["All eight divisions", "Each club's record", "Who plays next"],
   roles: ["Who is playing more", "Who is playing less", "Who is free in your league"],
 };
 
 /** Pages whose picture shows measured results, not made-up players. */
-const MEASURED: ReadonlySet<GatedPage> = new Set(["stats", "strategies"]);
+const MEASURED: ReadonlySet<GatedPage> = new Set(["stats", "strategies", "standings"]);
 
 const WIDTH = 390;
 const HEIGHT = 320;

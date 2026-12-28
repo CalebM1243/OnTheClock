@@ -77,6 +77,7 @@ const PAGES = {
     career: { path: "career/", at: "main .ots-card" },
     picks: { path: "picks/", at: "main section" },
     trending: { path: "trending/", at: "main section" },
+    standings: { path: "standings/", at: "table" },
     roles: { path: "roles/", at: "main section" },
 };
 
