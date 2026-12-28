@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /** Rankings: everyone, only your players or only the free ones (issue #2577). */
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { RankingsApp } from "../src/rankings/RankingsApp";
 import { amongWords, asked, query } from "../src/rankings/show";
@@ -127,6 +127,23 @@ it.each([
   page(site, "?show=free", server(rankings, status));
   await waitFor(() => expect(names()).toHaveLength(3));
   expect(screen.queryByRole("button", { name: "Mine" })).toBeNull();
+});
+
+it("filters each of the four columns on a wide screen", async () => {
+  vi.stubGlobal("matchMedia", () => ({
+    matches: true,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
+  page("sleeper", "?show=free");
+  expect(await screen.findByText("Free among the best 3.")).toBeTruthy();
+  expect(screen.getByText("No free quarterback among the best 0.")).toBeTruthy();
+  expect(names()).toHaveLength(1);
+  expect(names()[0]).toMatch(/^3.*Cy Free/);
+  press("Mine");
+  expect(names()[0]).toMatch(/^2.*Bo Mine/);
+  expect(location.search).toBe("?show=mine&position=four&span=week");
+  vi.unstubAllGlobals();
 });
 
 it("leaves out what an address says wrongly", () => {

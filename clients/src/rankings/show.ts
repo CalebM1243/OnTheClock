@@ -13,6 +13,7 @@ export const SHOWS: readonly (readonly [Show, string])[] = [
 ];
 
 const POSITIONS: Readonly<Record<Position, string>> = {
+  four: "player",
   QB: "quarterback",
   RB: "running back",
   WR: "wide receiver",

@@ -4,7 +4,7 @@
  * With a league chosen, your players are marked and free ones are said.
  */
 import type { JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useMemo, useState } from "preact/hooks";
 
 import type { RankedPlayer, Rankings } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
@@ -30,6 +30,7 @@ import {
 import { amongWords, asked, query, shownOf, SHOWS, type Show } from "./show";
 import { loadWhose, loadWhoseLine, type Whose } from "./whose";
 import { PlayerMeta } from "../ui/PlayerMeta";
+import { FOUR, useWide } from "./columns";
 import { WHY_RANKINGS } from "../site/why-differ";
 
 export interface RankingsAppProps {
@@ -78,13 +79,19 @@ export function RankingsApp(props: RankingsAppProps): JSX.Element {
   const [token, setToken] = useState(() => loadRemembered(storage).token);
   const [first] = useState(() => asked(props.search ?? ""));
   const [show, setShow] = useState<Show>(first.show);
-  const [choice, setChoice] = useState<Choice>(() => ({
-    position: "FLEX",
+  const wide = useWide();
+  const [picked, setChoice] = useState<Choice>(() => ({
+    position: "four",
     span: "week",
     ...own(storage),
     ...(first.position === undefined ? {} : { position: first.position }),
     ...(first.span === undefined ? {} : { span: first.span }),
   }));
+  // The four columns need a wide screen: a narrow one starts where it always has.
+  const choice = useMemo<Choice>(
+    () => (picked.position === "four" && !wide ? { ...picked, position: "FLEX" } : picked),
+    [picked, wide],
+  );
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [attempt, setAttempt] = useState(0);
   const { whose, teams } = useWhose(props, token);
@@ -118,7 +125,7 @@ export function RankingsApp(props: RankingsAppProps): JSX.Element {
       <PlayerOpener platform="sleeper">
         <PageHeader page="rankings" line={said || undefined} />
         <div class="ots-page">
-          <Pickers choice={choice} onPick={pick} />
+          <Pickers choice={choice} wide={wide} onPick={pick} />
           {whose && (
             <div class="otrk-show">
               <Choices label="Whose players" options={SHOWS} value={show} onPick={setShow} />
@@ -130,6 +137,7 @@ export function RankingsApp(props: RankingsAppProps): JSX.Element {
             whose={whose}
             show={show}
             onKey={useKey}
+            onPosition={(position) => pick({ position })}
             onRetry={() => setAttempt((n) => n + 1)}
           />
         </div>
@@ -207,9 +215,10 @@ function Choices<T extends string>(props: {
 
 function Pickers(props: {
   readonly choice: Choice;
+  readonly wide: boolean;
   readonly onPick: (change: Partial<Choice>) => void;
 }): JSX.Element {
-  const { choice, onPick } = props;
+  const { choice, wide, onPick } = props;
   return (
     <div class="otrk-pickers">
       <Choices
@@ -220,7 +229,7 @@ function Pickers(props: {
       />
       <Choices
         label="Position"
-        options={POSITIONS}
+        options={wide ? [["four", "All"] as const, ...POSITIONS] : POSITIONS}
         value={choice.position}
         onPick={(position) => onPick({ position })}
       />
@@ -240,6 +249,7 @@ function Body(props: {
   readonly whose: Whose | null | undefined;
   readonly show: Show;
   readonly onKey: (key: string) => void;
+  readonly onPosition: (position: Position) => void;
   readonly onRetry: () => void;
 }): JSX.Element {
   const { loaded } = props;
@@ -262,7 +272,43 @@ function Body(props: {
   }
   const players = shownOf(rankings.players, show, whose ?? null);
   const filtered = show !== "all" && whose ? show : null;
-  const key = `${choice.position} ${choice.span} ${choice.scoring} ${show}`;
+  return (
+    <>
+      <Ranked
+        rankings={rankings}
+        players={players}
+        choice={choice}
+        filtered={filtered}
+        whose={whose ?? null}
+        onPosition={props.onPosition}
+      />
+      <p class="ots-meaning">{WHY_RANKINGS}</p>
+    </>
+  );
+}
+
+/** The list that was asked for: the four positions side by side, or one. */
+function Ranked(props: {
+  readonly rankings: Rankings;
+  readonly players: readonly RankedPlayer[];
+  readonly choice: Choice;
+  readonly filtered: "mine" | "free" | null;
+  readonly whose: Whose | null;
+  readonly onPosition: (position: Position) => void;
+}): JSX.Element | null {
+  const { rankings, players, choice, filtered, whose } = props;
+  if (choice.position === "four") {
+    return (
+      <Columns
+        rankings={rankings}
+        players={players}
+        filtered={filtered}
+        whose={whose}
+        onPosition={props.onPosition}
+      />
+    );
+  }
+  const key = `${choice.position} ${choice.span} ${choice.scoring} ${filtered ?? "all"}`;
   return (
     <>
       {filtered !== null && (
@@ -276,43 +322,103 @@ function Body(props: {
           rankings={rankings}
           players={players}
           groups={filtered === null}
-          whose={whose ?? null}
+          whose={whose}
         />
       )}
-      <p class="ots-meaning">{WHY_RANKINGS}</p>
     </>
+  );
+}
+
+/** The best at four positions side by side, each with a way to its whole list. */
+function Columns(props: {
+  readonly rankings: Rankings;
+  /** Those the choice leaves. */
+  readonly players: readonly RankedPlayer[];
+  readonly filtered: "mine" | "free" | null;
+  readonly whose: Whose | null;
+  readonly onPosition: (position: Position) => void;
+}): JSX.Element {
+  const { players, filtered } = props;
+  const { weeks } = props.rankings;
+  return (
+    <div class="otrk otrk-four">
+      {FOUR.map(([position, name]) => (
+        <section key={position} class="ots-card" aria-labelledby={`otrk-${position}`}>
+          <h2 id={`otrk-${position}`} class="op-pos" data-pos={position}>
+            {name}
+          </h2>
+          {filtered !== null && (
+            <p class="otrk-among">
+              {amongWords(
+                filtered,
+                position,
+                players.filter((player) => player.position === position).length,
+                props.rankings.players.filter((player) => player.position === position).length,
+              )}
+            </p>
+          )}
+          <Rows
+            players={players.filter((player) => player.position === position)}
+            groups={filtered === null}
+            whose={props.whose}
+            week={weeks <= 1}
+          />
+          <button type="button" class="ot-btn" onClick={() => props.onPosition(position)}>
+            All {name.toLowerCase()}
+          </button>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+function Rows(props: {
+  readonly players: readonly RankedPlayer[];
+  readonly whose: Whose | null;
+  readonly week: boolean;
+  /** Mark the large gaps: only where neighbours on screen are neighbours in rank. */
+  readonly groups: boolean;
+  /** How many of them are listed; all when not said. */
+  readonly shown?: number;
+}): JSX.Element {
+  const { players } = props;
+  const top = players[0]?.points ?? 0;
+  return (
+    <ol class="otrk-list">
+      {players.slice(0, props.shown).map((player, at) => {
+        const next = players[at + 1];
+        return (
+          <Row
+            key={player.playerId}
+            player={player}
+            mark={props.whose?.(player) ?? null}
+            gap={props.groups && next !== undefined && breaksAfter(player.points, next.points, top)}
+            week={props.week}
+          />
+        );
+      })}
+    </ol>
   );
 }
 
 function List(props: {
   readonly rankings: Rankings;
   readonly players: readonly RankedPlayer[];
-  /** Mark the large gaps: only where neighbours on screen are neighbours in rank. */
   readonly groups: boolean;
   readonly whose: Whose | null;
 }): JSX.Element {
   const { players } = props;
   const [shown, setShown] = useState(PAGE);
   const added = useAddedRows(shown);
-  const top = players[0]?.points ?? 0;
   return (
     <section class="ots-card otrk" aria-label="Ranked players">
-      <ol class="otrk-list">
-        {players.slice(0, shown).map((player, at) => {
-          const next = players[at + 1];
-          return (
-            <Row
-              key={player.playerId}
-              player={player}
-              mark={props.whose?.(player) ?? null}
-              gap={
-                props.groups && next !== undefined && breaksAfter(player.points, next.points, top)
-              }
-              week={props.rankings.weeks <= 1}
-            />
-          );
-        })}
-      </ol>
+      <Rows
+        players={players}
+        groups={props.groups}
+        shown={shown}
+        whose={props.whose}
+        week={props.rankings.weeks <= 1}
+      />
       {players.length > shown && (
         <button
           type="button"

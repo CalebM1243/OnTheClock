@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { contextWithStore, launchBrowser } from "./browser.mjs";
 
 import { PHONE, WAIT, check, pageProblems, serve, still } from "./audit.mjs";
+import { playerView } from "./league-fixture.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const shots = process.argv[2];
@@ -102,6 +103,32 @@ async function pagesPrinted(count) {
     return pdf.toString("latin1").match(/\/Type\s*\/Page\b/g)?.length ?? 0;
 }
 
+/** A name of each kind on the sheet opens his view, asked for by the bare id (#2598). */
+async function namesOpen() {
+    const { context, page } = await open(15, { ...PHONE, viewport: { width: 390, height: 700 } });
+    const asked = [];
+    await page.route("**/api/v1/players/**", (route) => {
+        const id = decodeURIComponent(new URL(route.request().url()).pathname.split("/").pop());
+        asked.push(id);
+        return route.fulfill({ json: { ...playerView(), playerId: id } });
+    });
+    for (const [kind, within] of [
+        ["a tier", ".cs-grid"],
+        ["the picks table", ".cs-windows"],
+        ["my list", ".cs-mine"],
+    ]) {
+        const name = page.locator(`${within} .ot-tapname`).first();
+        const { height } = await name.boundingBox();
+        check(height >= 24, `${kind}: a name is ${Math.round(height)} px to touch`);
+        await name.click();
+        await page.locator("dialog.otv[open]").getByText("Ankle").first().waitFor();
+        await page.keyboard.press("Escape");
+        await page.locator("dialog.otv[open]").waitFor({ state: "detached" });
+    }
+    check(asked.length > 0 && asked.every((id) => !id.includes(":")), `bare ids: ${asked}`);
+    await context.close();
+}
+
 try {
     for (const [name, width, colorScheme] of [
         ["small", 320, "dark"],
@@ -121,6 +148,7 @@ try {
         if (shots) await page.screenshot({ path: join(shots, `list-${name}.png`), fullPage: true });
         await context.close();
     }
+    await namesOpen();
     const without = await pagesPrinted(0);
     const listed = await pagesPrinted(15);
     check(without === 1 && listed === 1, `one page without and with 15 (${without}, ${listed})`);

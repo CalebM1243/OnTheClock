@@ -21,6 +21,21 @@ export const RANKINGS_CSS = `
 .otrk-points { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; }
 .otrk-move { font-size: var(--ot-text-xs); color: var(--ot-muted); }
 .otrk-move[data-up="true"] { color: var(--ot-gain); }
+/* A laptop has room for whom he plays in a column of its own, beside his name. */
+@media (min-width: 900px) {
+  .otrk-pickers [aria-label="Position"] { max-width: 560px; }
+  .otrk:not(.otrk-four) .otrk-words { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--ot-space-4); align-content: center; }
+  .otrk:not(.otrk-four) .otrk-words > * { grid-column: 1; }
+  .otrk:not(.otrk-four) .otrk-words > .otrk-game { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+}
+.otrk-four { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--ot-space-3); align-items: start; }
+.otrk-four h2.op-pos { margin: 0; font-family: var(--ot-font-head); font-size: var(--ot-text-lg); }
+.otrk-four .otrk-row { gap: var(--ot-space-1); }
+.otrk-four .otrk-rank { min-width: 1.4em; }
+.otrk-four .op-pic { --d: 28px; }
+.otrk-four .otrk-name, .otrk-four .otrk-points { font-size: var(--ot-text-sm); }
+.otrk-four .otrk-game { font-size: var(--ot-text-xs); }
+.otrk-four .ot-btn { width: 100%; margin-top: var(--ot-space-3); }
 .otrk > .ot-btn { margin-top: var(--ot-space-3); }
 ${PLAYER_PIC_CSS}
 `;
