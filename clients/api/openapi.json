@@ -5823,6 +5823,61 @@
     "title": "FeedTaken",
     "type": "object"
    },
+   "FirstPick": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "pickNo": {
+      "title": "Pickno",
+      "type": "integer"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Position"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "price": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Price"
+     },
+     "round": {
+      "title": "Round",
+      "type": "integer"
+     },
+     "season": {
+      "title": "Season",
+      "type": "string"
+     }
+    },
+    "required": [
+     "season",
+     "pickNo",
+     "round",
+     "playerId",
+     "name"
+    ],
+    "title": "FirstPick",
+    "type": "object"
+   },
    "FirstRoundsOut": {
     "additionalProperties": false,
     "description": "Your first rounds, played out many times (:mod:`ontheclock.practice.many`).",
@@ -8901,6 +8956,14 @@
        "type": "string"
       },
       "title": "Nopattern",
+      "type": "array"
+     },
+     "pastFirsts": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/FirstPick"
+      },
+      "title": "Pastfirsts",
       "type": "array"
      },
      "seasons": {
