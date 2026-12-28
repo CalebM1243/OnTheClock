@@ -61,6 +61,9 @@ def server(tmp_path: Path, **changes: Any) -> Iterator[TestClient]:
         "data_key": DATA_KEY,
         "api_requests_per_minute": 100_000,
         "espn_player_list": False,
+        # Sleeper is out of a test's reach: without this every ask that reads the NFL week
+        # waits through the retries, and these tests pass the 30 s limit.
+        "sleeper_retry_backoff_seconds": 0,
         **changes,
     }
     with TestClient(create_app(Settings(**values))) as client:
@@ -105,6 +108,8 @@ def _answers(api: TestClient, who: dict[str, str]) -> dict[str, Any]:
         if isinstance(body, dict):
             # When this answer's betting lines were read (PR 494): now, on every ask.
             body.pop("linesAt", None)
+            # So is when the week's preview was written (#2201).
+            body.pop("madeAt", None)
         if isinstance(body, list):
             # How old a league's read is grows with the clock (#998): not part of "the same".
             for entry in body:

@@ -15,12 +15,14 @@ from ontheclock.rivalry.compute import Game as HistoryGame
 from ontheclock.story.facts import (
     StoryBook,
     WeekFacts,
+    _awards,
     _race,
     best_swap,
     story_of,
     week_facts,
     with_history,
 )
+from ontheclock.transactions.grade import SeasonData
 from ontheclock.transactions.whatif import Game, Schedule
 from tests.unit.story_helpers import League, league
 
@@ -589,3 +591,10 @@ def test_next_game_series_counts_through_this_week_only() -> None:
     s = out.next_games[0].series
     assert s is not None
     assert (s.first_wins, s.second_wins, s.run_after) == (1, 1, -1)
+
+
+def test_a_week_nobody_can_win_an_award_in_has_none() -> None:
+    """A playoff week whose teams with a game have all been emptied (issue #2177): it gave
+    a crash, not a week without awards."""
+    data = SeasonData(seats=(), positions={}, rosters={}, points={}, replacement={})
+    assert _awards((), {}, {}, 15, data, {}, {}, {}) == ()

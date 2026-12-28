@@ -17,11 +17,14 @@ import { PicturesFrom } from "./pics";
 import { BriefRow } from "./BriefRow";
 import { MoveRow } from "./move-row";
 import { AroundLeague } from "./AroundLeague";
+import { BadgeJobs } from "./badge-jobs";
 import { MatchupCard, stageOf, ScoresNote } from "./MatchupCard";
+import { PreviewLink } from "./PreviewLink";
 import { Icon } from "../site/Icon";
 import type { LastWeek } from "./last-week";
 import { lastShown, useLastWeek } from "./news-day";
 import { WithBoth } from "./WithBoth";
+import { JustNowLater } from "./JustNowLater";
 import { RAIN_RETRY_MS, ReadAt, scoresMissing } from "./lineup-words";
 import { LineupGains } from "./gain";
 import { livePaceMs } from "./live-pace";
@@ -745,6 +748,11 @@ function MissedAlert(props: { readonly lineup: LineupOut | null; readonly now: n
   );
 }
 
+/** The preview is for a week with an opponent; a survival week has none. */
+function gamePreview(mine: LineupOut, preview: JSX.Element | null | undefined) {
+  return mine.opponent !== null && !mine.survive ? preview : null;
+}
+
 export function ThisWeekView(props: {
   readonly lineup: LoadedLineup | null;
   readonly advice: Loaded | null;
@@ -765,9 +773,13 @@ export function ThisWeekView(props: {
   readonly leagueId?: string;
   /** The row under the starters (KeepOnPhone.tsx). */
   readonly keep?: JSX.Element | null;
+  /** "Just now", under the score while games are on. */
+  readonly justNow?: JSX.Element | null;
   readonly onOpen: (id: string) => void;
   readonly onAgain: () => void;
   readonly now: number;
+  /** The way to the matchup's preview, on its card. */
+  readonly preview?: JSX.Element | null;
 }): JSX.Element {
   const { lineup, advice } = props;
   const go = whereToGo(props);
@@ -801,8 +813,11 @@ export function ThisWeekView(props: {
           scope={short ? "" : scoresMissing(w.mine.live)}
           aside={oldProjections(w.mine.projectionsAt, props.now)}
           site={props.platform}
-        />
+        >
+          {gamePreview(w.mine, props.preview)}
+        </MatchupCard>
       )}
+      {props.justNow}
       <MissedAlert lineup={w.mine} now={props.now} />
       <ClaimsLine results={adviceIn(advice)?.claims} now={props.now} />
       <Jobs {...props} {...{ w, go, beside, short }} withStarters={best !== null} />
@@ -930,6 +945,13 @@ function WeekLoaded(props: TabProps & { readonly leagueId: string }): JSX.Elemen
           advice={advice.loaded?.kind === "ok" ? advice.loaded.advice : null}
           now={props.now()}
         >
+          <BadgeJobs
+            {...{ storage, platform, leagueId }}
+            lineup={lineup.loaded}
+            advice={advice.loaded}
+            kept={lineup.kept === true || advice.kept === true}
+            now={props.now}
+          />
           <LineupGains lineup={mine} current={lineup.kept !== true}>
             <ThisWeekView
               lineup={lineup.loaded}
@@ -942,6 +964,14 @@ function WeekLoaded(props: TabProps & { readonly leagueId: string }): JSX.Elemen
               platform={platform}
               leagueId={leagueId}
               keep={keepCard(props, leagueId, [lineup.loaded, advice.loaded])}
+              preview={platform === "yahoo" ? null : <PreviewLink {...props} leagueId={leagueId} />}
+              justNow={
+                <JustNowLater
+                  {...{ serverUrl, fetch, token, platform, leagueId, username }}
+                  lineup={lineup.kept === true ? null : mine}
+                  now={props.now()}
+                />
+              }
               onOpen={props.onOpenTab ?? (() => undefined)}
               onAgain={again}
               now={props.now()}

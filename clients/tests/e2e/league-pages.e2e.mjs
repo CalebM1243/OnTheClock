@@ -60,6 +60,7 @@ const TABS = [
     ["league-rules", "League rules", null],
     ["power", "Power rankings", null],
     ["nfl-games", "NFL games", "On now"],
+    ["defenses", "What defenses give up", "points given up"],
     ["week-recap", "Week recap", "Awards"],
     ["trade", "Trades", "What this trade changes"],
 ];
@@ -729,6 +730,36 @@ function screens() {
                 },
             });
     list.push(...finishedScreens(false), ...finishedScreens(true));
+    // Week recap with every game's two lineups and benches open (#2044): nothing is read
+    // for them, and they fit a phone.
+    for (const extremes of [false, true])
+        list.push({
+            name: `league-week-recap-lineups${extremes ? "-extremes" : ""}`,
+            path: "/league/",
+            extremes,
+            verify: null,
+            act: async (page) => {
+                await openTab(page, "Week recap");
+                await page.getByRole("heading", { name: "Awards" }).waitFor();
+                const asked = [];
+                // Not the recap's own late read of score corrections, which may land here.
+                page.on("request", (r) => {
+                    const url = r.url();
+                    if (url.includes("/api/v1/") && !url.includes("/api/v1/corrections/"))
+                        asked.push(url);
+                });
+                const shut = page.locator('.otw-open[aria-expanded="false"]');
+                while ((await shut.count()) > 0) await shut.first().click();
+                const games = await page.locator(".otw-open").count();
+                await page
+                    .locator(".otw-past")
+                    .nth(games - 1)
+                    .waitFor();
+                for (const bench of await page.locator(".otw-past summary").all())
+                    await bench.click();
+                if (asked.length > 0) throw new Error(`opening lineups asked for ${asked[0]}`);
+            },
+        });
     for (const extremes of [false, true])
         list.push({
             name: `league-odds-playoffs${extremes ? "-extremes" : ""}`,

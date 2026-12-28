@@ -1,5 +1,6 @@
 /** The NFL games page's styles. */
 export const NFL_CSS = `
+.otl-nfl-standings { display: inline-flex; align-items: center; min-height: 44px; }
 .otl-nfl > h3 { margin: var(--ot-space-4) 0 var(--ot-space-2); }
 .ots-frame .otl-nfl-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: var(--ot-space-3); }
 .otl-nfl-list > li { min-width: 0; margin: 0; }
@@ -16,4 +17,5 @@ export const NFL_CSS = `
 .otl-nfl-men > li { display: flex; align-items: center; gap: var(--ot-space-2); margin: 0; min-height: 44px; }
 .otl-nfl-whose { flex: none; min-width: 3.5em; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .ots-card .otl-nfl-bench { margin: var(--ot-space-2) 0 0; color: var(--ot-muted); font-size: var(--ot-text-sm); overflow-wrap: anywhere; }
+.otl-nfl-weather a { display: inline-flex; align-items: center; min-height: 44px; }
 `;

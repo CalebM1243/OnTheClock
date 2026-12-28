@@ -244,7 +244,7 @@ def _answer(league: FakeSleeperAPI, lines: StatLines, route: str = "lineup") -> 
     with _api() as api:
         api.app.state.game_lines = _Lines(_games(**teams), AFTER)  # type: ignore[attr-defined]
         api.app.state.stat_lines = lines  # type: ignore[attr-defined]
-        response = api.get(f"{ROUTE}/{route}", params={"user": "me_user"})
+        response = api.get(f"{ROUTE}/{route}{'&' if '?' in route else '?'}user=me_user")
     assert response.status_code == 200, response.text
     body: dict[str, Any] = response.json()
     body.pop("projectionsAt", None)
@@ -277,6 +277,8 @@ def test_the_answer_shows_the_lines_and_no_other_number_changes(
         assert shown["r2"] == "4 car, 9 yds"  # the other side's players too
     assert all("scored" in p for p in _players(with_them) if "line" in p)
     stripped = copy.deepcopy(with_them)
+    for extra in ("moments", "momentsSince"):  # "Just now" needs the same read
+        stripped.pop(extra, None)
     for player in _players(stripped):
         player.pop("line", None)
     assert stripped == without
@@ -307,3 +309,34 @@ def test_switched_off_nobody_has_a_line(
     monkeypatch.setenv("ONTHECLOCK_FEATURES", f"{STAT_LINES}=off")
     body = _answer(league, StatLines(_week))
     assert not any("line" in p for p in _players(body))
+
+
+def test_just_now_names_what_changed_between_two_reads(league: FakeSleeperAPI) -> None:
+    now = [AFTER]
+    rows: list[dict[str, Any]] = [{"player_id": "q1", "stats": {}}]
+
+    async def feed(season: int, week: int) -> object:
+        return rows
+
+    lines = StatLines(feed, now=lambda: now[0])
+    first = _answer(league, lines, "lineup/matchup")
+    assert first["moments"] == []  # a starting point, not a list of what was
+    now[0] += KEEP
+    rows = [
+        {"player_id": "q1", "stats": {"rec": 3.0, "rec_yd": 40.0}},
+        {"player_id": "r2", "stats": {"rec": 1.0, "rec_yd": 6.0}},  # under 2 points
+        {"player_id": "w1", "stats": {"rec": 2.0, "rec_yd": 11.0}},
+    ]
+    body = _answer(league, lines, "lineup/matchup")
+    assert [(m["playerId"], m["side"], m["words"], m["points"]) for m in body["moments"]] == [
+        ("q1", "mine", "3 catches, 40 yards", 3.0),
+        ("w1", "mine", "2 catches, 11 yards", 2.0),
+    ]
+    assert datetime.fromisoformat(body["momentsSince"]) == AFTER
+    assert "moments" not in _answer(league, lines, "lineup")
+
+
+def test_another_team_s_game_has_no_just_now(league: FakeSleeperAPI) -> None:
+    lines = StatLines(_week)
+    _answer(league, lines, "lineup/matchup")
+    assert "moments" not in _answer(league, lines, "lineup/matchup?team=2")

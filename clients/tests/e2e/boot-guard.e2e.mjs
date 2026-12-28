@@ -148,6 +148,7 @@ try {
                 if (url.includes(main) && !open_) return route.abort("connectionrefused");
                 return false;
             });
+            await page.clock.install();
             await page.goto(base + LINK);
             await page
                 .getByText("This is taking long. Your signal may be weak.")
@@ -158,7 +159,9 @@ try {
                 "the opening words stay on screen",
             );
             check(new URL(page.url()).hash === LINK, "the address and its #part are untouched");
-            await page.waitForTimeout(4000);
+            // Every timer due in those 4 seconds runs; the wait after it lets a load be seen.
+            await page.clock.runFor(4000);
+            await page.waitForTimeout(250);
             check(pages.length === 3, "no endless loop: still three loads after 4 more seconds");
             open_ = true;
             await page.getByRole("link", { name: "Reload" }).click();

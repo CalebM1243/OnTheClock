@@ -567,7 +567,7 @@ async def yahoo_waivers(
     request: Request, league_id: LeagueId, own: Season, lines: Lines, refresh: bool = False
 ) -> waivers.WaiverAdvice:
     with yahoo_words():
-        advice = await waivers.league_waivers(request, league_id, ME, own.waivers, lines, refresh)
+        advice = await waivers.sleeper_waivers(request, league_id, ME, own.waivers, lines, refresh)
         # Yahoo lists the claims that went through only: the lost ones would be missing.
         advice = advice.model_copy(update={"claims": None})
         return own.named(await with_tags(advice, own.client, league_id))
@@ -576,15 +576,18 @@ async def yahoo_waivers(
 @router.get("/leagues/{league_id}/lineup", response_model=lineup.LineupOut, dependencies=[place])
 async def yahoo_lineup(request: Request, league_id: LeagueId, own: Season) -> lineup.LineupOut:
     with yahoo_words():
-        return own.named(await lineup.sleeper_lineup(request, league_id, ME, own.lineups))
+        _, out = await lineup.sleeper_advice(request, league_id, ME, own.lineups)
+        return own.named(out)
 
 
 @router.get(
     "/leagues/{league_id}/lineup/matchup", response_model=lineup.MatchupOut, dependencies=[place]
 )
-async def yahoo_matchup(request: Request, league_id: LeagueId, own: Season) -> lineup.MatchupOut:
+async def yahoo_matchup(
+    request: Request, league_id: LeagueId, own: Season, team: lineup.OtherTeam = None
+) -> lineup.MatchupOut:
     with yahoo_words():
-        return own.named(await lineup.sleeper_matchup(request, league_id, ME, own.lineups))
+        return own.named(await lineup.sleeper_matchup(request, league_id, ME, own.lineups, team))
 
 
 @router.get(

@@ -251,7 +251,7 @@ class EspnFeed(LiveFeed):
         ranking and the past drafts are matched again."""
         self.source.rematch(index)
         context = self.source.context
-        self.room_list = room_places(self.listed, self.players, rank_type(context))
+        self.room_list = room_places(self.listed, self.players, rank_type(context), index)
         self.history, self.history_notes = past_drafts(
             self.sent_history,
             index,
@@ -309,7 +309,7 @@ class EspnFeeds(FeedRegistry[EspnFeed]):
             unmapped_scoring=unmapped,
             created_at=self._monotonic(),
             league_key=(league_id, season),
-            room_list=room_places(players, resolver, rank_type(context)),
+            room_list=room_places(players, resolver, rank_type(context), index),
             history=past,
             history_notes=past_notes,
             listed=tuple(players) if index is None else (),

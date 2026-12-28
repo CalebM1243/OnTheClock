@@ -249,6 +249,36 @@ export function teamSize(context: DraftContext): number {
   return draftType === "auction" ? Math.min(spots, rounds) : spots;
 }
 
+/** The positions an ESPN limit can name, one and many. */
+const LIMITED: Readonly<Record<string, readonly [string, string]>> = {
+  QB: ["quarterback", "quarterbacks"],
+  RB: ["running back", "running backs"],
+  WR: ["wide receiver", "wide receivers"],
+  TE: ["tight end", "tight ends"],
+  K: ["kicker", "kickers"],
+  DEF: ["team defense", "team defenses"],
+  LB: ["linebacker", "linebackers"],
+};
+
+/** What to say beside a player of each position where the team already has as many as the
+ * league allows, kept players included. It says "may": whether ESPN refuses the pick is
+ * unverified, and the advice pays the limits no attention. */
+export function limitNotes(
+  context: DraftContext,
+  team: TeamState | undefined,
+): Readonly<Record<string, string>> {
+  const notes: Record<string, string> = {};
+  for (const [position, limit] of Object.entries(context.positionLimits ?? {})) {
+    const has = team?.entries.filter((entry) => entry.player.position === position).length ?? 0;
+    const words = LIMITED[position];
+    if (words === undefined || limit === undefined || has < limit) continue;
+    notes[position] =
+      `Your league allows ${limit} ${words[limit === 1 ? 0 : 1]}, and you have ${has}. ` +
+      "ESPN may refuse this pick.";
+  }
+  return notes;
+}
+
 /** "My team: 5 of 15"; traded picks can leave a team with more players than spots. */
 function summaryOf(players: number, size: number): string {
   return players > size

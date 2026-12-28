@@ -40,10 +40,9 @@ permissions:
   # deploy/deploy_target.py reads the "backend" runs of main's commits.
   actions: read
 
-# One deploy at a time, in order. A newer commit waiting replaces an older one waiting.
-concurrency:
-  group: deploy-production
-  cancel-in-progress: false
+# The queues are per job, not for the whole workflow: a workflow-wide group is held until
+# every job ends, and on 12-28 a finished deploy's small "deploy alert" job sat queued for
+# a runner for hours and kept newer deploys from starting (issue #2403).
 
 jobs:
   deploy:
@@ -55,12 +54,16 @@ jobs:
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_branch == 'main'))
     runs-on: ubuntu-latest
+    # One deploy at a time, in order. A newer commit waiting replaces an older one waiting.
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
     outputs:
       deployed: ${{ steps.deploy.outputs.deployed }}
     # Up to 15 minutes waiting for a draft under way to end (deploy/ci-deploy.sh; 20
     # minutes in the quiet-hour run), plus the checks and the deploy itself. Short on
-    # purpose: the whole workflow shares one queue (concurrency below) holding one
-    # running and one pending run, and a push run waiting for hours would keep the
+    # purpose: every run's deploy job shares one queue (concurrency above) holding one
+    # running and one pending job, and a push run waiting for hours would keep the
     # quiet-hour run waiting too.
     timeout-minutes: 330
     environment:
@@ -165,7 +168,7 @@ jobs:
           fi
 
   # Tells the owner when a deploy fails or rolls back, through ONE GitHub issue labelled
-  # "deploy-alert" (GitHub emails it), and closes it after the next deploy that works
+  # "deploy-alert" (the owner is told if it lasts), and closes it after the next deploy that works
   # (deploy/server_alert.py, docs/MONITORING.md). Runs only when a deploy was tried:
   # no token, or a run that found nothing to deploy, says nothing.
   alert:
@@ -176,6 +179,11 @@ jobs:
       (needs.deploy.result == 'success' && needs.deploy.outputs.deployed == 'true'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # A queue of its own, so that waiting for a runner holds up no deploy. Alerts still go
+    # out one at a time, and a newer result waiting replaces an older one waiting.
+    concurrency:
+      group: deploy-alert
+      cancel-in-progress: false
     permissions:
       contents: read
       issues: write
