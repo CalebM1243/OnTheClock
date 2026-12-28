@@ -35,13 +35,15 @@ async def keep_week(store: EarlyPicks, advice: AdviceService, today: date) -> bo
     season = advice.upcoming_season()
     if store.has_week(season, today):
         return False
-    inputs = await advice.season_inputs(season)
+    # Its own rows, never last season's standing in (the Board's way while the new
+    # season has no projected points).
+    payload = await advice.own_rows(season)
     # A copy saved before a restart is not this week's list.
-    if inputs.payload.saved_copy:
+    if payload.saved_copy:
         return False
-    kept = await asyncio.to_thread(store.record, inputs.payload.season, inputs.payload.rows, today)
+    kept = await asyncio.to_thread(store.record, payload.season, payload.rows, today)
     if kept:
-        log.info("kept this week's early picks for the %s season", inputs.payload.season)
+        log.info("kept this week's early picks for the %s season", payload.season)
     return kept
 
 

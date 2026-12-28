@@ -9,7 +9,9 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
+from fastapi.testclient import TestClient
 
 from ontheclock.adapters.sleeper.projections import SleeperStatRow
 from ontheclock.board import early_picks, snapshots
@@ -21,6 +23,10 @@ from ontheclock.board.early_picks import (
     EarlyPicks,
 )
 from ontheclock.board.snapshots import AdpSnapshotLoop
+from ontheclock.config import Settings
+from ontheclock.main import create_app
+from ontheclock.sessions import advice as advice_module
+from tests.conftest import FakeSleeperAPI
 
 MONDAY = date(2027, 1, 4)
 
@@ -136,11 +142,6 @@ class _Payload:
         self.season, self.rows, self.saved_copy = season, ROWS, saved_copy
 
 
-class _Inputs:
-    def __init__(self, payload: _Payload) -> None:
-        self.payload = payload
-
-
 class _Advice:
     def __init__(self, *, saved_copy: bool = False) -> None:
         self.saved_copy, self.reads = saved_copy, 0
@@ -148,9 +149,9 @@ class _Advice:
     def upcoming_season(self) -> str:
         return "2027"
 
-    async def season_inputs(self, season: str) -> Any:
+    async def own_rows(self, season: str) -> Any:
         self.reads += 1
-        return _Inputs(_Payload(season, self.saved_copy))
+        return _Payload(season, self.saved_copy)
 
 
 def keep(store: EarlyPicks, advice: _Advice, day: date = MONDAY) -> bool:
@@ -174,10 +175,7 @@ def test_a_copy_saved_before_a_restart_is_not_kept() -> None:
 async def test_the_hourly_look_keeps_the_week_even_when_the_daily_copy_fails() -> None:
     class Broken(_Advice):
         async def season_inputs(self, season: str) -> Any:
-            self.reads += 1
-            if self.reads == 1:
-                raise RuntimeError("made up: the daily copy fails")
-            return await super().season_inputs(season)
+            raise RuntimeError("made up: the daily copy fails")
 
     store = EarlyPicks(None)
     loop = AdpSnapshotLoop(
@@ -201,3 +199,29 @@ async def test_a_loop_with_no_store_reads_nothing_for_it() -> None:
     loop = AdpSnapshotLoop(advice, lambda: None, today=lambda: MONDAY)  # type: ignore[arg-type]
     assert not await loop.tick_week()
     assert advice.reads == 0
+
+
+def test_a_season_with_no_projected_points_keeps_its_own_list(
+    fake_sleeper: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """As Sleeper is in January: 2027 lists places and projects nothing. The advice would
+    put 2026's rows in its place; the weekly copy must not."""
+    monkeypatch.setattr(advice_module, "_today", lambda: date(2027, 1, 5))
+    lists = {
+        "2027": [{"player_id": "new", "stats": {"adp_ppr": 1.0}, "season": "2027"}],
+        "2026": [{"player_id": "old", "stats": {"adp_ppr": 1.0}, "season": "2026"}],
+    }
+    fake_sleeper.router.get(url__startswith="https://api.sleeper.com/projections/nfl/").mock(
+        side_effect=lambda request: httpx.Response(
+            200, json=lists[request.url.path.rsplit("/", 1)[-1]]
+        )
+    )
+    settings = Settings(environment="test", advice_projections="sleeper")
+    with TestClient(create_app(settings)) as client:
+        advice = client.app.state.advice  # type: ignore[attr-defined]
+        store = EarlyPicks(None)
+        assert client.portal is not None
+        assert client.portal.call(snapshots.keep_week, store, advice, MONDAY)
+    copy = store.week_ago("2027", "adp_ppr", MONDAY + timedelta(days=7))
+    assert copy is not None
+    assert list(copy.places) == ["sleeper:new"]

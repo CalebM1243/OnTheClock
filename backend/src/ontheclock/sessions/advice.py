@@ -1181,6 +1181,14 @@ class AdviceService:
         self._check_season(season)
         return await self._inputs_of(season)
 
+    async def own_rows(self, season: str) -> Payload:
+        """``season``'s own payload, with no stand-in: before anyone projects a season it
+        already lists where players go, which the early picks show (#2260)."""
+        self._check_ready()
+        self._check_season(season)
+        assert self._projections is not None  # noqa: S101 - _check_ready
+        return await self._projections.payload(season)
+
     async def inputs(
         self, session: DraftSession, *, live: bool = False, owner: bool = False
     ) -> Inputs:
