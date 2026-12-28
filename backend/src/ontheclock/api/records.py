@@ -115,7 +115,7 @@ async def sleeper_records(
     request: Request,
     user: MyUser = None,
 ) -> RecordBookOut:
-    value = await sleeper_read(service, league_id)
+    value = await service.with_season_names(await sleeper_read(service, league_id))
     return RecordBookOut.of(value, await sleeper_mine(request, league_id, user))
 
 
