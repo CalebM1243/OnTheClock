@@ -106,7 +106,7 @@ export const NEW_SCREENS = [
         before: answer("**/players/**", () => made.playerView()),
         async act(page) {
             await tab(page, "Lineup");
-            await page.locator("button.ot-tap").first().click();
+            await page.locator("button.ot-tap:not([data-team])").first().click();
             await page.getByRole("dialog").getByRole("heading").first().waitFor(WAIT);
         },
     },

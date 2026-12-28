@@ -155,6 +155,25 @@ function known(player: TapPlayer, view: PlayerView | null): TapPlayer {
   };
 }
 
+/** His club's letters, leading to its depth chart (issue #2040). */
+function ClubLink(props: { readonly team: string; readonly onClose: () => void }): JSX.Element {
+  const { team, onClose } = props;
+  if (!/^[A-Z]{2,3}$/.test(team) || team === "FA") return <span>{team}</span>;
+  const tap = (event: MouseEvent): void => {
+    // Opened from that club's own page: closing is all there is to do.
+    const here = `${location.pathname}${location.hash}` === `/app/teams/#team/${team}`;
+    if (!here) return;
+    event.preventDefault();
+    onClose();
+  };
+  return (
+    <a class="otv-club" href={`/app/teams/#team/${team}`} onClick={tap}>
+      {team}
+      <span class="ot-sr"> depth chart</span>
+    </a>
+  );
+}
+
 function Head(props: {
   readonly place: SheetProps;
   readonly view: PlayerView | null;
@@ -184,7 +203,7 @@ function Head(props: {
               {position}
             </span>
           )}
-          {team !== null && <span>{team}</span>}
+          {team !== null && <ClubLink team={team} onClose={props.onClose} />}
           <Injury status={player.injury ?? null} part={view?.bodyPart ?? null} />
         </p>
         {owner !== null && (

@@ -227,7 +227,7 @@ function Checked(): JSX.Element {
             <th scope="col">We said</th>
             <th scope="col">On average</th>
             <th scope="col">Went out</th>
-            <th scope="col">Team weeks</th>
+            <th scope="col">Times checked</th>
           </tr>
         </thead>
         <tbody>
