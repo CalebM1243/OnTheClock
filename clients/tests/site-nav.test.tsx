@@ -42,12 +42,19 @@ describe("SiteNav", () => {
   });
 
   it.each(
-    ALL_PAGES.filter((p) => !["dynasty", "leaders", "teams", "scoring", "rankings"].includes(p.page)).map(
-    ALL_PAGES.filter((p) => !["dynasty", "teams", "scoring", "trending"].includes(p.page)).map(
-    ALL_PAGES.filter((p) => !["dynasty", "teams", "scoring", "corrections"].includes(p.page)).map(
-    ALL_PAGES.filter((p) => !["dynasty", "teams", "scoring", "career"].includes(p.page)).map(
-      (p) => p.page,
-    ),
+    ALL_PAGES.filter(
+      (p) =>
+        ![
+          "dynasty",
+          "leaders",
+          "teams",
+          "scoring",
+          "rankings",
+          "trending",
+          "corrections",
+          "career",
+        ].includes(p.page),
+    ).map((p) => p.page),
   )("from %s marks its own section", (current) => {
     render(<SiteNav current={current} />);
     const marked = screen

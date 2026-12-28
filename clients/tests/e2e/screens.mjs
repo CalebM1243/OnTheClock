@@ -119,6 +119,8 @@ export const SHARED = {
         previousRank: 2 - i,
         record: { wins: 10 - i, losses: 3 + i, ties: 0 },
     })),
+};
+
 /** A made-up week of the NFL's best, with a long name in it. */
 const leader = (id, name, position, points, status) => ({
     playerId: id,

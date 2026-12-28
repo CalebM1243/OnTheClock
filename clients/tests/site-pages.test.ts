@@ -59,24 +59,14 @@ describe("the site's addresses", () => {
   it("has every named page in exactly one section, or the footer", () => {
     for (const p of ALL_PAGES) {
       const inFooter = SITE_FOOTER.some((f) => f.href === p.href);
-      // The best of the week (#2205) is linked from the Week recap and the guide, and what your
-      // scoring changes (#2138) from the Board: Prep's row is full.
-      const fromRecap = p.page === "leaders";
-      const fromBoard = p.page === "scoring";
-      const placed =
-        sectionOf(p.page) !== null || inFooter || p === SITE_ACCOUNT || fromRecap || fromBoard;
-      // What your scoring changes (#2138) is linked from the Board: Prep's row is full.
-      // Trending (#2199) is linked from Waivers: the footer is at its limit of small text.
-      const linked = p.page === "scoring" || p.page === "trending";
+      // Prep's row and the footer are full, so these are linked from another page: the best of
+      // the week (#2205) and score corrections (#2220) from the Week recap, what your scoring
+      // changes (#2138) from the Board, Trending (#2199) from Waivers and Your career (#2224)
+      // from League history.
+      const linked = ["leaders", "corrections", "scoring", "trending", "career"].includes(
+        p.page ?? "",
+      );
       const placed = sectionOf(p.page) !== null || inFooter || p === SITE_ACCOUNT || linked;
-      // Score corrections (#2220) is reached from the Week recap: Prep's row is full.
-      const fromRecap = p.page === "corrections";
-      const placed =
-        sectionOf(p.page) !== null || inFooter || p === SITE_ACCOUNT || fromRecap || fromBoard;
-      // Your career (#2224) is reached from League history: Prep's row is full.
-      const fromHistory = p.page === "career";
-      const placed =
-        sectionOf(p.page) !== null || inFooter || p === SITE_ACCOUNT || fromHistory || fromBoard;
       expect(placed, p.href).toBe(true);
     }
   });
@@ -123,7 +113,6 @@ describe("every page's header", () => {
     };
     walk(resolve("src"));
     // Every page of the site draws the shared header but the three script-free ones.
-    expect(seen).toHaveLength(34);
-    expect(seen).toHaveLength(26);
+    expect(seen).toHaveLength(39);
   });
 });

@@ -160,8 +160,8 @@ from ontheclock.board.adp_history import ADP_FILE, AdpHistory
 from ontheclock.board.early_picks import EARLY_FILE, EarlyPicks
 from ontheclock.board.notes import NOTES_FILE, NoteStore
 from ontheclock.board.snapshots import AdpSnapshotLoop
-from ontheclock.club_changes import CLUBS_FILE, ClubChanges
 from ontheclock.career.store import CareerStore
+from ontheclock.club_changes import CLUBS_FILE, ClubChanges
 from ontheclock.config import Settings, get_settings
 from ontheclock.connector import wiring as connector
 from ontheclock.damaged import (
@@ -803,6 +803,8 @@ def _open_shared_recaps(app: FastAPI, beside: Path | None) -> SharedStore:
     return opened_or_replaced(
         lambda: SharedStore(path), path, "shared recaps", app.state.data_health
     ) or SharedStore(None)
+
+
 def _open_picks(app: FastAPI, beside: Path | None, key: DataKey | None) -> PickStore:
     """Each person's picks of NFL winners, a file beside the accounts file (else memory
     only)."""

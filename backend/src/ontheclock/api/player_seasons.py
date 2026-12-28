@@ -20,7 +20,7 @@ from ontheclock.adapters.errors import AdapterError
 from ontheclock.adapters.sleeper.projections import league_table, played_scorer
 from ontheclock.adapters.sleeper.seasons import obj
 from ontheclock.api.listed import listed_players
-from ontheclock.api.player import PlayerId, _sleeper_key
+from ontheclock.api.player import PlayerId, sleeper_key
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.swap import SleeperLeagueId
 from ontheclock.api.turns import turns_of
@@ -217,7 +217,7 @@ async def espn_player_seasons(
     if player is None:
         raise HTTPException(status_code=404, detail="This league's numbers don't have him.")
     try:
-        key = await _sleeper_key(request, player)
+        key = await sleeper_key(request, player)
     except (AdapterError, ValueError) as exc:
         _log.warning("an ESPN player's seasons could not be read (%s)", type(exc).__name__)
         return EarlierSeasons(player_id=player_id, closed=NOT_READ)
