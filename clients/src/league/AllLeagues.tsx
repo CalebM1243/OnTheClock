@@ -250,8 +250,16 @@ function useWeeks(props: AllLeaguesProps, leagues: readonly MyLeague[]): Reading
 /** Its answer is still to come. */
 const isWaiting = (week: LeagueWeek | null): boolean => week === null || week.kind === "busy";
 
+const NO_WEEK = "Week 1 isn't open on ESPN yet.";
+
+/** What a league with no week to read yet says in its place; `null` for one with a week. */
+function waitingWords(league: MyLeague, now: number): string | null {
+  if (league.noWeek) return NO_WEEK;
+  return league.undrafted ? draftText(league, now) : null;
+}
+
 /** A league with a week to read: drafted, and its season not over. */
-const canRead = (league: MyLeague): boolean => !league.undrafted && !league.over;
+const canRead = (league: MyLeague): boolean => !league.undrafted && !league.noWeek && !league.over;
 
 /** The leagues read by themselves. One that turns out finished keeps its place among them. */
 const readFirst = (leagues: readonly MyLeague[]): readonly MyLeague[] =>
@@ -631,8 +639,8 @@ function LeagueCard(props: {
         <Corner week={week} now={now} />
       </div>
       <PicturesFrom platform={league.platform}>
-        {league.undrafted ? (
-          <Quiet>{draftText(league, now)}</Quiet>
+        {waitingWords(league, now) !== null ? (
+          <Quiet>{waitingWords(league, now)}</Quiet>
         ) : week?.kind === "needs-key" ? null : week !== null ? (
           <WeekPart week={week} now={now} onAgain={() => reading.read(league)} />
         ) : props.byHand ? (
@@ -761,7 +769,7 @@ function Cards(props: AllLeaguesProps & { readonly mine: MyLeagues }): JSX.Eleme
   const { shown, kept, list } = useOrder(active, best, settled, props.storage, "playing");
   // Shapes stand in the card until its week is in: only then is its old height held.
   const waits = (league: MyLeague): boolean =>
-    reading.weekOf(league) === null && first.includes(league) && !league.undrafted;
+    reading.weekOf(league) === null && first.includes(league) && canRead(league);
   const card = (league: MyLeague): JSX.Element => (
     <LeagueCard
       key={leagueKey(league)}

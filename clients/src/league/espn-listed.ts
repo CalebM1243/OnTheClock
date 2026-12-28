@@ -53,21 +53,29 @@ function loadPracticeList(
   return read;
 }
 
-/** A practice copy of a league that has not drafted, as a row of the League page's list. */
+/** As long as the server keeps a weekly read. Both parts are sent by one visit, so a
+ * drafted league with a newer copy than this and no weekly read had no week to send. */
+const WEEK_KEPT_S = 7 * 24 * 3600;
+
+/** A practice copy of a league with no weekly read, as a row of the League page's list: one
+ * that has not drafted, or has and was read lately. */
 function comingLeague(value: unknown, now: number): ListedEspnLeague | null {
   const one = (value ?? {}) as Record<string, unknown>;
   const { leagueId, name, season, teams, draftDate, readAgeSeconds } = one;
   if (typeof leagueId !== "string" || !/^\d{1,12}$/.test(leagueId)) return null;
-  if (one.drafted !== false || typeof season !== "number") return null;
-  const said = typeof name === "string" ? name.trim() : "";
   const age = typeof readAgeSeconds === "number" ? readAgeSeconds : 0;
+  if (typeof season !== "number") return null;
+  const noWeek = one.drafted === true && age < WEEK_KEPT_S;
+  if (one.drafted !== false && !noWeek) return null;
+  const said = typeof name === "string" ? name.trim() : "";
   return {
     leagueId,
     name: said === "" || said === `ESPN league ${leagueId}` ? null : said,
     season,
     readAt: new Date(now - age * 1000).toISOString(),
     teams: typeof teams === "number" ? teams : null,
-    drafted: false,
+    drafted: noWeek,
+    ...(noWeek ? { noWeek } : {}),
     draftAt: typeof draftDate === "number" ? draftDate : null,
     seasonOver: false,
     guillotine: false,
