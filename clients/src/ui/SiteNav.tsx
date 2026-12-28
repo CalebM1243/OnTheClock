@@ -36,6 +36,7 @@ export type SitePage =
   | "leaders"
   | "roles"
   | "scoring"
+  | "trending"
   | "guide"
   | "account";
 
@@ -126,6 +127,7 @@ export const ALL_PAGES: readonly SiteLink[] = [
   { page: "teams", href: "/app/teams/", label: "NFL teams" },
   { page: "scoring", href: "/app/scoring/", label: "Your scoring" },
   { page: "rankings", href: "/app/rankings/", label: "Rankings" },
+  { page: "trending", href: "/app/trending/", label: "Trending" },
   SITE_ACCOUNT,
 ];
 

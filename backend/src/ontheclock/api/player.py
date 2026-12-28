@@ -524,7 +524,7 @@ async def _sleeper_scored(
 # ----------------------------------------------------------------------------- ESPN
 
 
-async def _sleeper_key(request: Request, player: Any) -> str | None:
+async def sleeper_key(request: Request, player: Any) -> str | None:
     """The id Sleeper knows an ESPN league's player by; ``None`` without a sure match."""
     key = defense_team(player.id)
     if key is None:
@@ -543,7 +543,7 @@ async def _espn_latest(
     if player is None:
         return view
     try:
-        key = await _sleeper_key(request, player)
+        key = await sleeper_key(request, player)
     except (AdapterError, ValueError) as exc:
         _log.warning("an ESPN player's news could not be read (%s)", type(exc).__name__)
         return view
@@ -568,7 +568,7 @@ async def _espn_past(
         state = await service.nfl_week()
         if state is None or state[0] != str(snapshot.season) or snapshot.period > state[1]:
             return _Past()
-        key = await _sleeper_key(request, player)
+        key = await sleeper_key(request, player)
         if key is None:
             return _Past()
         stats = await service.season_stats(state[0], state[1], scoring)

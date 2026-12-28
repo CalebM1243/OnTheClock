@@ -94,6 +94,11 @@ const WORDS = {
     "Well-known plans, tested against the advice.",
   ],
   roles: ["Playing time", "Sign in to see who is playing more", "Snaps, targets and carries."],
+  trending: [
+    "Trending",
+    "Sign in to see who is trending",
+    "Whom everybody is adding and dropping, and whether he is free in your leagues.",
+  ],
   account: [
     "Account",
     "Sign in to see your account",

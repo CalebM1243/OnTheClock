@@ -1664,6 +1664,17 @@ class WaiverService:
         except (OverflowError, OSError, ValueError):
             return None
 
+    async def directory(self, season: str, week: int | None) -> dict[str, LivePlayer]:
+        """Every player the season's projections list, with week ``week``'s club and injury
+        where that week lists him. For pages with no league: scored in full PPR."""
+        table = league_scoring(1.0)
+        whole = await self._rows(season, 0)
+        players = live_players(whole.rows, None, whole.rows, table)
+        if week is not None:
+            this = await self._rows(season, week)
+            players.update(live_players(this.rows, None, whole.rows, table))
+        return players
+
     async def added_today(self, player_id: str) -> int | None:
         """How many times a player was added across Sleeper in the last day, when he is
         among the most added (the list the Waivers page already keeps); else ``None``."""

@@ -323,6 +323,14 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
     ),
     **_not("a list of the season's new players: no feature bit of its own", "GET /rookies"),
     **_not("the week's best players: no league in it", "GET /week-leaders"),
+    **_not(
+        "a list of everybody's adds: no feature bit of its own",
+        "GET /trending",
+        "GET /trending/leagues",
+    ),
+    **_not(
+        "the NFL's own scores: no league in it, and no feature bit of its own", "GET /nfl/games"
+    ),
 }
 
 NOT_COUNTED_UNDER: Mapping[str, str] = {f"{_API}/admin/": "the operator's tools"}

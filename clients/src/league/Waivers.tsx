@@ -1281,6 +1281,11 @@ function TrendingSection(props: { readonly advice: WaiverAdvice; readonly now: n
           </ol>
         </>
       )}
+      <p>
+        <a class="ot-btn" href="/app/trending/">
+          Everybody's adds and drops
+        </a>
+      </p>
     </section>
   );
 }

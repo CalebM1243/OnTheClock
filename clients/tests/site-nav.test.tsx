@@ -43,6 +43,7 @@ describe("SiteNav", () => {
 
   it.each(
     ALL_PAGES.filter((p) => !["dynasty", "leaders", "teams", "scoring", "rankings"].includes(p.page)).map(
+    ALL_PAGES.filter((p) => !["dynasty", "teams", "scoring", "trending"].includes(p.page)).map(
       (p) => p.page,
     ),
   )("from %s marks its own section", (current) => {
@@ -61,6 +62,7 @@ describe("SiteNav", () => {
     expect(sectionOf("leaders")).toBeNull();
     expect(sectionOf("teams")).toBeNull();
     expect(sectionOf("scoring")).toBeNull();
+    expect(sectionOf("trending")).toBeNull();
     expect(sectionOf(null)).toBeNull();
   });
 
