@@ -36,7 +36,10 @@ ESPN = "espnProjections"
 RAIN = "rain"
 YAHOO = "yahoo"
 GOOGLE = "googleSignIn"
-SOURCES = (SLEEPER, NUMBERS, SCHEDULE, ESPN, RAIN, YAHOO, GOOGLE)
+SCORES = "scores"
+"""Sleeper's live scores feed (:mod:`ontheclock.lineups.game_clock`)."""
+DEPTH_CHARTS = "depthCharts"
+SOURCES = (SLEEPER, NUMBERS, SCHEDULE, ESPN, RAIN, YAHOO, GOOGLE, SCORES, DEPTH_CHARTS)
 
 FILE = "outside.json"
 NOT_TRIED = "not tried yet"

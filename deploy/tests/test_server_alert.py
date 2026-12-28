@@ -496,6 +496,8 @@ class OutsideSites(unittest.TestCase):
         "espnProjections": 48,
         "rain": 48,
         "googleSignIn": 0,
+        "scores": 24,
+        "depthCharts": 72,
     }
     TUESDAY = datetime(2027, 10, 5, 12, tzinfo=UTC)
 
@@ -525,6 +527,18 @@ class OutsideSites(unittest.TestCase):
         self.assertEqual(len(sa.problems_in(body, sunday)), 1)
         self.assertEqual(sa.problems_in(body, self.TUESDAY), [])
         self.assertEqual(sa.problems_in(body, datetime(2027, 6, 6, 17, tzinfo=UTC)), [])
+
+    def test_the_live_scores_and_depth_charts_are_looked_at_in_season_only(self) -> None:
+        sunday = datetime(2027, 10, 3, 17, tzinfo=UTC)
+        june = datetime(2027, 6, 6, 17, tzinfo=UTC)
+        self.assertEqual(len(sa.problems_in(self._body("scores", 60), sunday)), 1)
+        self.assertEqual(sa.problems_in(self._body("scores", 60), self.TUESDAY), [])
+        for name in ("scores", "depthCharts"):
+            body = self._body(name, 100 * 60)
+            self.assertEqual(len(sa.problems_in(body, self.TUESDAY)), 1, name)
+            self.assertEqual(sa.problems_in(body, june), [], name)
+            unread = {**HEALTHY, "outside": {name: {"state": "not tried yet"}}}
+            self.assertEqual(sa.problems_in(unread, sunday), [], name)
 
     def test_an_older_server_and_odd_answers_are_quiet(self) -> None:
         for outside in (None, [], {"sleeper": "failed"}, {"sleeper": {"state": "failed"}}):

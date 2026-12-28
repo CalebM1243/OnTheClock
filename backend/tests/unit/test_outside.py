@@ -263,3 +263,13 @@ def test_only_googles_no_to_our_client_counts(
     with listening(keeper), pytest.raises(SignInError):
         asyncio.run(signin.google_user("4/code", Flow("verifier", "nonce", 0.0)))
     assert (state(keeper, GOOGLE) == "failed") is told
+
+
+def test_the_scores_and_depth_charts_are_kept_and_shown(tmp_path: Path) -> None:
+    keeper = Outside(tmp_path, Clock())
+    with listening(keeper):
+        ReadStatus(Clock(), source=outside.SCORES).bad()
+        ReadStatus(Clock(), source=outside.DEPTH_CHARTS).bad()
+    again = Outside(tmp_path, Clock())
+    assert state(again, outside.SCORES) == "failed"
+    assert state(again, outside.DEPTH_CHARTS) == "failed"
