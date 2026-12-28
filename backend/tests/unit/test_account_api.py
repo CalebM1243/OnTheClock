@@ -87,6 +87,7 @@ def test_the_server_registers_every_per_account_store(app: FastAPI) -> None:
     holders = app.state.account_data
     assert isinstance(holders, AccountDataHolders)
     assert holders.names == (
+        "advice-record",
         "autopick-marks",
         "board-notes",
         "claude-connector",
@@ -162,6 +163,7 @@ def test_an_account_sees_what_is_kept_about_it(
         },
         {"what": "ESPN leagues read for waiver advice", "count": 2},
         {"what": "Players you follow in your leagues", "count": 0},
+        {"what": "Lineup advice kept for your teams", "count": 0},
         {"what": "Past league drafts your extension sent, without names or ids", "count": 0},
         {
             "what": "Phone alerts: your phones, your leagues and the last two weeks of "

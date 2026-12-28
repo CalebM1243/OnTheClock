@@ -66,6 +66,7 @@ from ontheclock.api import (
     admin_problems,
     admin_usage,
     admin_wednesday,
+    advice_record,
     alerts,
     auth,
     board,
@@ -153,6 +154,7 @@ from ontheclock.league_copies import COPIES_FILE, Kind, Restorer, opened_copies
 from ontheclock.lineups.espn import LineupStore, get_lineup_store_of
 from ontheclock.lineups.league import LineupWeek
 from ontheclock.lineups.playoffs import with_espn_playoffs
+from ontheclock.lineups.record_store import RECORD_FILE, RecordStore
 from ontheclock.lineups.sleeper import LineupService
 from ontheclock.log_privacy import redact_server_logs
 from ontheclock.model_upload import ModelSwapper
@@ -669,6 +671,16 @@ def _open_followed(app: FastAPI, beside: Path | None, key: DataKey | None) -> Fo
     ) or FollowStore(None, key=key)
 
 
+def _open_record(app: FastAPI, beside: Path | None, key: DataKey | None) -> RecordStore:
+    """The lineup advice kept for each person's own teams (lineups/record.py)."""
+    if beside is None:
+        return RecordStore(None, key=key)
+    path = beside.with_name(RECORD_FILE)
+    return opened_or_replaced(
+        lambda: RecordStore(path, key=key), path, "lineup advice record", app.state.data_health
+    ) or RecordStore(None, key=key)
+
+
 @contextlib.contextmanager
 def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
     """The prep board's per-account notes, the followed players, trade offers and the
@@ -703,11 +715,14 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
         None if beside is None else beside.with_name(VALUES_FILE)
     )
     followed_store = app.state.followed = _open_followed(app, beside, key)
+    record_store = app.state.advice_record = _open_record(app, beside, key)
     try:
         yield
     finally:
         app.state.followed = None
         followed_store.close()
+        app.state.advice_record = None
+        record_store.close()
         app.state.notes = None
         app.state.trade_offers = None
         app.state.adp_history = None
@@ -820,6 +835,7 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
             midweek_readers={"sleeper": sleeper_waivers.midweek, "espn": espn_waivers},
             follows=followed.get_followed_of(app),
             follow_key=caller_key,
+            record=advice_record.alert_keeper(app),
             rain=hrrr_of(app),
             finder=finder,
             drafts=reminders,
@@ -1508,10 +1524,32 @@ def _register_followed(app: FastAPI, holders: AccountDataHolders) -> None:
     )
 
 
+def _register_advice_record(app: FastAPI, holders: AccountDataHolders) -> None:
+    """The lineup advice kept for a person's own teams (lineups/record_store.py)."""
+
+    def record_count(account_id: int) -> int:
+        return advice_record.get_record_of(app).count(caller_key(account_id))
+
+    def record_forget(account_id: int) -> int:
+        gone = advice_record.get_record_of(app).delete_account(caller_key(account_id))
+        settings: Settings = app.state.settings
+        if settings.accounts_db is not None:
+            remove_damaged(settings.accounts_db.parent)  # as for the notes, above
+        return gone
+
+    holders.register(
+        "advice-record",
+        "Lineup advice kept for your teams",
+        count=record_count,
+        forget=record_forget,
+    )
+
+
 def _register_players_marked(app: FastAPI, holders: AccountDataHolders) -> None:
     """What a person keeps about players: their notes, and whom they follow."""
     _register_board_notes(app, holders)
     _register_followed(app, holders)
+    _register_advice_record(app, holders)
 
 
 def _register_trade_offers(app: FastAPI, holders: AccountDataHolders) -> None:
