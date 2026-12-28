@@ -381,6 +381,14 @@ class DraftContext(DomainModel):
     carry no pick order (see :attr:`has_pick_order`) but say which team is which."""
     traded_picks: tuple[TradedPick, ...] = ()
     roster: RosterRequirements
+    position_limits: dict[Position, int] = Field(
+        default_factory=dict,
+        exclude_if=lambda limits: not limits,
+        json_schema_extra={"x-omitted": True},
+    )
+    """The most players of a position one team may have, where the league says (ESPN).
+    Information only, shown beside a player: not :attr:`RosterRequirements.position_limits`,
+    which is a hard rule, and whether ESPN's draft room refuses such a pick is unverified."""
     scoring: ScoringSettings
     keepers: tuple[Keeper, ...] = ()
     start_time: datetime | None = None

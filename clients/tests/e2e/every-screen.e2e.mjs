@@ -204,6 +204,10 @@ async function look(browser, bases, screen, device, scheme, forced) {
         await page.goto(`${screen.panel ? bases.demo : bases.dashboard}${screen.path}`);
         await screen.act?.(page);
         await settled(page);
+        // The shapes shown while a tab loads have no words, so a page can look still with
+        // them on it: on a busy machine it was looked at then.
+        await page.waitForFunction(() => !document.querySelector(".ots-skel"));
+        await settled(page);
         const found = [];
         if (forced === "active") {
             found.push(...(await page.evaluate(chosenProblems)));

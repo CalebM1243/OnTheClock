@@ -195,6 +195,7 @@ from ontheclock.playoffodds.espn_title import get_lines_store_of
 from ontheclock.powerrank.store import PowerStore
 from ontheclock.practice.drafts import PracticeDrafts, PracticeLimits
 from ontheclock.practice.espn import KeptLeague
+from ontheclock.practice.many import FirstRounds
 from ontheclock.prediction.corpus import CorpusDraft
 from ontheclock.problems.store import PROBLEMS_FILE, AddressLimit, ProblemStore
 from ontheclock.recommend.plan_process import planning_in_a_process
@@ -614,7 +615,7 @@ def create_app(
                 # First the people watching: they are told, then nothing asks any more.
                 await channels.close()
                 await _close_channels(app, espn_channels)
-                await _close_practice(practice)
+                await _close_practice(app, practice)
                 await _close_advice(app, advice, reports)
                 await predictions.close()
                 await app.state.espn_matcher.close()
@@ -3150,12 +3151,16 @@ def _start_practice(
         settings, predictions, advice, sleeper, reports=reports, gate=app.state.gate
     )
     app.state.practice_drafts, _hub, app.state.practice_channels = parts
+    app.state.first_rounds = FirstRounds(
+        app.state.practice_drafts, advice, busy=lambda: _drafts_under_way(app) > 0
+    )
     usage.watch_channels(app)  # the last of the channels to be made
     return parts
 
 
-async def _close_practice(parts: PracticeParts) -> None:
+async def _close_practice(app: FastAPI, parts: PracticeParts) -> None:
     drafts, hub, channels = parts
+    await app.state.first_rounds.close()
     await channels.close()
     drafts.close()
     await hub.close()

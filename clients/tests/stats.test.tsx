@@ -211,7 +211,7 @@ describe("StatsApp", () => {
       `${signed(auction.points.value)} [${signed(auction.points.low)}, ${signed(auction.points.high)}]`,
     );
     expect(document.body.textContent).toContain(rival(auction.headroom));
-    expect(document.body.textContent).toContain("Rival limit measured per price band");
+    expect(document.body.textContent).toContain("Margin measured by price");
   });
 
   it("leaves the auction section out when the server has none", async () => {
@@ -431,7 +431,7 @@ describe("How we tested", () => {
     expect(text).toContain("weeks 11 to 13 as the playoffs");
     expect(text).toContain("2025 did most of it");
     expect(document.querySelector(".ots-hero")?.textContent).toContain("69% more");
-    for (const row of BOARD.seasons!.rows.filter((r) => r.scope.startsWith("test part"))) {
+    for (const row of BOARD.seasons!.rows.filter((r) => r.scope.startsWith("all leagues"))) {
       expect(text).toContain(`${row.season}:`);
       expect(text).toContain(`won the title ${pct(row.title.advice, 1)} vs`);
     }

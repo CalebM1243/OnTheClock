@@ -26,6 +26,7 @@ import {
   withoutUnusedVars,
   type Drawn,
 } from "../scripts/first-screen-plugin.mjs";
+import { TITLE_LETTERS } from "../scripts/fonts-plugin.mjs";
 import { BOOT_APP, BOOT_CSS } from "../scripts/boot-guard-plugin.mjs";
 import { MORE_ID } from "../src/league/MoreList";
 import { MAIN_TAB_LABELS } from "../src/league/tab-labels";
@@ -108,6 +109,21 @@ describe("the first screens", () => {
     expect(count(/<otc-boot/g)).toBe(1);
     expect(count(/<div/g)).toBe(count(/<\/div>/g));
     expect(withFirstScreen("<p>other</p>", { html: "x", css: "" })).toBe("<p>other</p>");
+  });
+});
+
+describe("the title's small cut of the headline font", () => {
+  it("has every letter of the drawn titles in the small cut they wait for", async () => {
+    const titles = Object.values(await drawFirstScreens()).flatMap(({ html }) =>
+      [...html.matchAll(/<h1[^>]*>(.*?)<\/h1>/g)].map((found) => found[1] ?? ""),
+    );
+    expect(titles.length).toBeGreaterThan(10);
+    titles.push("Handcuff");
+    const missing = Array.from(titles.join("")).filter((letter) => !TITLE_LETTERS.includes(letter));
+    expect(missing).toEqual([]);
+    expect(
+      statSync(resolve("src/dashboard/public/fonts/barlow-condensed-title-v3.woff2")).size,
+    ).toBeLessThan(4000);
   });
 });
 
