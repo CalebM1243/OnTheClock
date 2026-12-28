@@ -70,8 +70,8 @@ async function visitor(browser, known) {
     const context = await contextWithStore(browser, PHONE);
     const page = await context.newPage();
     page.setDefaultTimeout(WAIT);
-    // A browser records 250 requests and then drops the rest; the pages' code is more
-    // files than that, and the wait below reads the last of them from the record.
+    // The check below finds the last file in the browser's list of requests, which WebKit
+    // stops filling at 150; the bar's pages are now more files than that.
     await page.addInitScript(() => globalThis.performance.setResourceTimingBufferSize(2000));
     if (known)
         await page.addInitScript(() => {
