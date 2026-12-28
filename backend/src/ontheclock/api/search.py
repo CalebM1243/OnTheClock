@@ -91,6 +91,7 @@ PREVIEWED: Final = tuple(
         "rewind",
         "scouting",
         "trade-check",
+        "trade-chart",
     )
 )
 """Pages that are never listed but whose links get sent to friends. A chat app shows the

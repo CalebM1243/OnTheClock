@@ -97,6 +97,7 @@ from ontheclock.api import (
     story,
     strengths,
     swap,
+    trade_chart,
     trade_check,
     trades,
     transactions,
@@ -203,6 +204,7 @@ from ontheclock.sessions.report import ReportService
 from ontheclock.sessions.room_list import EspnRoomList, RoomLists, SleeperRoomList, YahooRoomList
 from ontheclock.signin import SignIn
 from ontheclock.story.writer import writer_from_settings
+from ontheclock.trades.chart import CHART_COPIES_FILE, ChartCopies
 from ontheclock.trades.offers import OFFERS_FILE, OfferStore
 from ontheclock.trades.store import TradeLeagueStore, get_trade_store_of
 from ontheclock.transactions.store import CardStore
@@ -585,6 +587,7 @@ def create_app(
         rivalries.router,
         keepers.router,
         trade_check.router,
+        trade_chart.router,
         playoff_odds.router,
         powerrank.router,
         strengths.router,
@@ -703,6 +706,9 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
     app.state.adp_history = AdpHistory(None if beside is None else beside.with_name(ADP_FILE))
     app.state.value_history = ValueHistory(
         None if beside is None else beside.with_name(VALUES_FILE)
+    )
+    app.state.trade_chart_copies = ChartCopies(
+        None if beside is None else beside.with_name(CHART_COPIES_FILE)
     )
     followed_store = app.state.followed = _open_followed(app, beside, key)
     try:
@@ -2666,6 +2672,7 @@ async def _keep_dynasty_values(app: FastAPI, projections: ProjectionStore, today
     history: ValueHistory | None = getattr(app.state, "value_history", None)
     if history is not None:
         await keep_today(history, projections, today)
+    await trade_chart.keep_week(app, waivers.game_lines_of(app))
 
 
 async def _close_advice(app: FastAPI, advice: AdviceService, reports: ReportService) -> None:
