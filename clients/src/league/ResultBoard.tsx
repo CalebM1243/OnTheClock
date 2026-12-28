@@ -223,16 +223,31 @@ export function ResultBoard(props: {
   const [asked] = useState(takeBoardWish);
   const [open, setOpen] = useState(asked);
   const card = useRef<HTMLElement | null>(null);
+  const title = useRef<HTMLHeadingElement | null>(null);
+  const [pressed, setPressed] = useState(false);
+  // The pressed button goes away; the keyboard moves to the card's title, not to nowhere.
+  useEffect(() => {
+    if (pressed) title.current?.focus();
+  }, [pressed]);
   useEffect(() => {
     if (asked) card.current?.scrollIntoView?.({ block: "start" });
   }, [asked]);
   return (
     <section class="ots-card otl-wide otrb" ref={card} aria-labelledby="otrb-title">
-      <h2 id="otrb-title">The draft board, colored</h2>
+      <h2 id="otrb-title" ref={title} tabIndex={-1}>
+        The draft board, colored
+      </h2>
       {open ? (
         <Whole report={props.report} names={props.names} />
       ) : (
-        <button type="button" class="ot-btn" onClick={() => setOpen(true)}>
+        <button
+          type="button"
+          class="ot-btn"
+          onClick={() => {
+            setOpen(true);
+            setPressed(true);
+          }}
+        >
           Show the board
         </button>
       )}

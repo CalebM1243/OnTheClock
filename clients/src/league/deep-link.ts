@@ -76,6 +76,11 @@ function nameIn(part: string | undefined): string | null {
 /** What a league number looks like where the address carries nothing else. */
 const NUMBERED = { espn: /^\d{1,20}$/, yahoo: YAHOO_LEAGUE } as const;
 
+/** "#draft" opens the tab; "#draft/board" its colored board too. */
+function tabAlone(link: DeepLink, part: string | undefined): DeepLink {
+  return link.tab === "draft" && part === "board" ? { ...link, board: true } : link;
+}
+
 export function parseDeepLink(hash: string): DeepLink | null {
   const [tab, platform, leagueId, username] = hash.replace(/^#/, "").split("/");
   if (tab === "player") {
@@ -85,13 +90,12 @@ export function parseDeepLink(hash: string): DeepLink | null {
   }
   if (tab === undefined || !LINKED_TABS.has(tab)) return null;
   const none = { tab, platform: null, leagueId: null, username: null } as const;
-  if (tab === "draft" && platform === "board") return { ...none, board: true };
   if (platform === "sleeper") {
     if (leagueId === undefined || leagueIdFromInput(leagueId) !== leagueId) return none;
     if (username === undefined || !validUsername(username)) return { ...none, platform };
     return { tab, platform, leagueId, username };
   }
-  if (platform !== "espn" && platform !== "yahoo") return none;
+  if (platform !== "espn" && platform !== "yahoo") return tabAlone(none, platform);
   const numbered = leagueId !== undefined && NUMBERED[platform].test(leagueId);
   return { ...none, platform, leagueId: numbered ? leagueId : null };
 }
