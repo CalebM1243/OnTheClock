@@ -4,20 +4,18 @@
  * is asked of the server. Loaded with `import()` when Compare is first pressed (views.tsx).
  */
 import type { JSX } from "preact";
-import { useContext, useEffect, useRef, useState } from "preact/hooks";
+import { useContext, useState } from "preact/hooks";
 
 import type { BoardOut, BoardPlayer } from "../core/api.gen";
 import { bareId } from "../core/player-id";
 import { shortName } from "../core/short-name";
-import { browserTabHistory, type TabHistory } from "../league/tab-history";
-import { Icon } from "../site/Icon";
-import { showDialog, useOverPage, useSlide } from "../site/over-page";
-import { SHEET_MOTION } from "../ui/leave";
+import type { TabHistory } from "../league/tab-history";
 import { PlayerPic } from "../ui/PlayerPic";
 import { Star, TagsContext } from "../ui/tags";
 import { besideHim, bestOf, compareWords } from "./compare-words";
 import { DraftSpotContext } from "./DraftOrder";
-import { changeText, positionRank, roundPick, TAG_LABEL, visible } from "./model";
+import { changeText, positionRank, roundPick, TAG_LABEL } from "./model";
+import { PlayerSearch, Sheet } from "./Sheet";
 import { AuctionContext, KeptContext, type Auction, type NoteActions } from "./views";
 
 export interface CompareBoardProps {
@@ -32,9 +30,6 @@ export interface CompareBoardProps {
   readonly stale: boolean;
   readonly tabHistory?: TabHistory | undefined;
 }
-
-/** The most names offered by one search. */
-const OFFERED = 6;
 
 /** One row of numbers: what each says, and the number the better one is chosen by. */
 interface Line {
@@ -118,58 +113,6 @@ function lines(chosen: readonly BoardPlayer[], about: LineAbout): Line[] {
     { name: "Injury", said: chosen.map((p) => p.injury ?? DASH), best: -1 },
     { name: "Your tag", said: tags.map((t) => (t ? TAG_LABEL[t] : DASH)), best: -1 },
   ];
-}
-
-/** The search over the Board's own list, for one of the places. */
-function Search(props: {
-  readonly players: readonly BoardPlayer[];
-  readonly taken: ReadonlySet<string>;
-  readonly label: string;
-  readonly onPick: (playerId: string) => void;
-  readonly onCancel: () => void;
-}): JSX.Element {
-  const [query, setQuery] = useState("");
-  const field = useRef<HTMLInputElement>(null);
-  useEffect(() => field.current?.focus(), []);
-  const found =
-    query.trim() === ""
-      ? []
-      : visible(props.players, "all", query)
-          .filter((p) => !props.taken.has(p.playerId))
-          .slice(0, OFFERED);
-  return (
-    <div class="otb-cmp-search">
-      <label for="otb-cmp-find">{props.label}</label>
-      <div>
-        <input
-          ref={field}
-          id="otb-cmp-find"
-          type="search"
-          autoComplete="off"
-          spellcheck={false}
-          maxLength={80}
-          placeholder="A player or team"
-          value={query}
-          onInput={(event) => setQuery(event.currentTarget.value)}
-        />
-        <button type="button" class="ot-btn" onClick={props.onCancel}>
-          Cancel
-        </button>
-      </div>
-      <ul aria-label="Players found">
-        {found.map((p) => (
-          <li key={p.playerId}>
-            <button type="button" onClick={() => props.onPick(p.playerId)}>
-              <strong>{p.name}</strong> <span>{[p.position, p.team].join(" · ")}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
-      <p class="ot-sr" role="status">
-        {query.trim() === "" ? "" : `${found.length} found`}
-      </p>
-    </div>
-  );
 }
 
 /** A player over his column: picture, name, his star and "Change". */
@@ -258,14 +201,6 @@ function useChosen(props: CompareBoardProps) {
   return { chosen, searching, setSearching, pick };
 }
 
-/** Whether a tap landed beside the sheet: its own padding is the dialog too. */
-function beside(box: HTMLElement | null, event: MouseEvent): boolean {
-  if (box === null || event.target !== box) return false;
-  const { top, bottom, left, right } = box.getBoundingClientRect();
-  const { clientX: x, clientY: y } = event;
-  return x < left || x > right || y < top || y > bottom;
-}
-
 function Body(props: { readonly place: CompareBoardProps }): JSX.Element {
   const { board, notes } = props.place;
   const { chosen, searching, setSearching, pick } = useChosen(props.place);
@@ -280,17 +215,20 @@ function Body(props: { readonly place: CompareBoardProps }): JSX.Element {
           auction.prices === null ? null : (auction.prices.by.get(bareId(p.playerId))?.price ?? 1);
   const words = compareWords(chosen, { players: board.players, picks, price, kept });
   return (
-    <div class="otb-cmp-body">
+    <>
       {words.length > 0 && <p class="otb-cmp-words">{words.join(" ")}</p>}
       {searching !== null ? (
-        <Search
+        <PlayerSearch
+          id="otb-cmp-find"
           players={board.players}
           taken={new Set(chosen.map((p) => p.playerId))}
           label={
             searching < chosen.length ? `Instead of ${chosen[searching]?.name}` : "Add a player"
           }
           onPick={pick}
-          onCancel={() => setSearching(null)}
+          other="Cancel"
+          onOther={() => setSearching(null)}
+          focus
         />
       ) : (
         <>
@@ -302,62 +240,27 @@ function Body(props: { readonly place: CompareBoardProps }): JSX.Element {
           )}
         </>
       )}
-    </div>
+    </>
   );
 }
 
 export function CompareBoard(props: CompareBoardProps): JSX.Element {
-  const own = useRef<TabHistory | undefined>(undefined);
-  own.current ??= props.tabHistory ?? browserTabHistory(window);
-  const { box, close } = useOverPage({
-    tabHistory: own.current,
-    from: props.from,
-    onClose: props.onClose,
-    show: showDialog,
-  });
-  const slide = useSlide(box, () => close());
-  useEffect(() => {
-    if (props.stale) close();
-  }, [props.stale]);
   return (
-    <dialog
-      ref={box}
-      class="otb-cmp"
-      aria-labelledby="otb-cmp-title"
-      onCancel={(event) => {
-        event.preventDefault();
-        close();
-      }}
-      onClick={(event) => {
-        if (beside(box.current, event)) close();
-      }}
+    <Sheet
+      title="Compare players"
+      name="otb-cmp"
+      css={COMPARE_BOARD_CSS}
+      from={props.from}
+      onClose={props.onClose}
+      stale={props.stale}
+      tabHistory={props.tabHistory}
     >
-      <style>{COMPARE_BOARD_CSS}</style>
-      <div class="otb-cmp-head" {...slide}>
-        <h2 id="otb-cmp-title">Compare players</h2>
-        <button type="button" class="otb-cmp-close" aria-label="Close" onClick={() => close()}>
-          <Icon name="x" />
-        </button>
-      </div>
       <Body place={props} />
-    </dialog>
+    </Sheet>
   );
 }
 
-const COMPARE_BOARD_CSS = `${SHEET_MOTION}
-@media (max-width: 699px) { html:has(dialog.otb-cmp[open]) { overflow: hidden; } }
-.otb-cmp { position: fixed; inset: auto 0 0; width: 100%; max-width: none; max-height: min(88vh, 88dvh); margin: 0; padding: 0; box-sizing: border-box; border: 0; overflow: auto; overscroll-behavior: contain; border-radius: var(--ot-radius-lg) var(--ot-radius-lg) 0 0; background: var(--ot-surface); color: var(--ot-text); font-family: var(--ot-font); font-size: var(--ot-text-base); line-height: 1.45; animation: ot-sheet-in var(--ot-slow) cubic-bezier(.2,.7,.2,1); }
-@media (min-width: 700px) { .otb-cmp { inset: 0; width: 34rem; max-width: calc(100vw - 32px); height: fit-content; margin: auto; border-radius: var(--ot-radius-lg); } }
-.otb-cmp::backdrop { background: rgb(0 0 0 / .55); animation: ot-in var(--ot-slow) ease-out; }
-.otb-cmp[data-leaving] { animation: ot-sheet-out .15s ease-in forwards; }
-.otb-cmp[data-leaving]::backdrop { animation: ot-out .15s ease-in forwards; }
-.otb-cmp :is(h2, p) { margin: 0; }
-.otb-cmp :is(button, input):focus-visible { outline: 2px solid var(--ot-focus); outline-offset: 2px; }
-.otb-cmp-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-2); padding: var(--ot-space-3) var(--ot-space-3) 0 var(--ot-space-4); touch-action: none; }
-.otb-cmp-head h2 { min-width: 0; font-family: var(--ot-font-head); font-size: var(--ot-text-xl); }
-.otb-cmp-close { flex: none; display: grid; place-items: center; width: var(--ot-control); height: var(--ot-control); padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ot-text); cursor: pointer; }
-.otb-cmp-close svg { width: 22px; height: 22px; }
-.otb-cmp-body { display: flex; flex-direction: column; gap: var(--ot-space-3); padding: var(--ot-space-3) var(--ot-space-4) max(var(--ot-space-5), env(safe-area-inset-bottom)); }
+const COMPARE_BOARD_CSS = `
 .otb-cmp-words { font-weight: 600; }
 .otb-cmp-table [role="row"] { display: grid; grid-template-columns: repeat(var(--players), minmax(0, 1fr)); gap: 2px var(--ot-space-2); padding: var(--ot-space-2) 0; border-top: 1px solid var(--ot-line); text-align: center; overflow-wrap: anywhere; }
 .otb-cmp-table .otb-cmp-heads { border-top: 0; align-items: start; }
@@ -374,10 +277,4 @@ const COMPARE_BOARD_CSS = `${SHEET_MOTION}
 .otb-cmp .otc-star:focus-visible { outline: 2px solid var(--ot-focus); outline-offset: 2px; }
 @media (forced-colors: active) { .otb-cmp .otc-star[aria-pressed="true"] { color: Highlight; } }
 .otb-cmp-heads .otb-link { min-height: var(--ot-control); }
-.otb-cmp-search { display: flex; flex-direction: column; gap: var(--ot-space-2); }
-.otb-cmp-search > div { display: flex; flex-wrap: wrap; gap: var(--ot-space-2); }
-.otb-cmp-search input { flex: 1 1 10em; min-width: 0; min-height: var(--ot-control); font-size: var(--ot-text-lg); }
-.otb-cmp-search ul { list-style: none; margin: 0; padding: 0; }
-.otb-cmp-search li button { width: 100%; min-height: var(--ot-control); padding: var(--ot-space-2) 0; border: 0; border-bottom: 1px solid var(--ot-line); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.otb-cmp-search li span { color: var(--ot-muted); font-size: var(--ot-text-sm); }
 `;
