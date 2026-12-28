@@ -27,6 +27,7 @@ import { BestStarters, LeadScore, pictured, type LeadSide } from "./LeadGame";
 import { PicturesFrom } from "./pics";
 import { YOU } from "./names";
 import { Figure, TeamRow, toneOf } from "./TeamRow";
+import { RecapLink } from "../share/RecapLink";
 import { ShareWeek } from "../share/ShareWeek";
 import type { TextStore } from "../dashboard/remembered";
 import { loadStory, type LoadedStory } from "./story-load";
@@ -218,6 +219,7 @@ function StoryView({
             <div class="otw-copy">
               <CopyChat story={story} />
               {keep && <ShareWeek story={story} {...keep} />}
+              <RecapLink {...asked} week={story.week} />
             </div>
           </section>
           {rest.length > 0 && (

@@ -96,6 +96,7 @@ COUNTED: Mapping[tuple[str, str], Feature] = {
     **_each(
         Feature.PRACTICE,
         "POST /practice",
+        "POST /practice/first-rounds",
         "POST /practice/from-draft",
         "POST /practice/from-try",
         "GET /practice/leagues/{league_id}",
@@ -109,6 +110,7 @@ COUNTED: Mapping[tuple[str, str], Feature] = {
         "DELETE /practice/by-hand",
         "DELETE /practice/{draft_id}",
     ),
+    **_each(Feature.WAIVERS, "GET /time-out"),
     **_all("GET", f"{_LEAGUE}/lineup", Feature.LINEUP),
     **_all("GET", f"{_LEAGUE}/lineup/matchup", Feature.LINEUP),
     **_all("GET", f"{_LEAGUE}/waivers", Feature.WAIVERS),
@@ -120,6 +122,9 @@ COUNTED: Mapping[tuple[str, str], Feature] = {
     **_both("GET", f"{_LEAGUE}/drops", Feature.WAIVERS),
     **_both("GET", f"{_LEAGUE}/weeks-ahead", Feature.WAIVERS),
     **_both("GET", f"{_LEAGUE}/allowed", Feature.WAIVERS),
+    **_both("GET", f"{_LEAGUE}/streamers", Feature.WAIVERS),
+    **_each(Feature.WAIVERS, "GET /streamers"),
+    ("GET", f"{_API}/rankings"): Feature.WAIVERS,
     **_both("GET", f"{_LEAGUE}/followed", Feature.WAIVERS),
     **_both("PUT", f"{_LEAGUE}/followed/{{player_id}}", Feature.WAIVERS),
     **_both("DELETE", f"{_LEAGUE}/followed/{{player_id}}", Feature.WAIVERS),
@@ -149,6 +154,7 @@ COUNTED: Mapping[tuple[str, str], Feature] = {
     **_both("GET", f"{_LEAGUE}/activity", Feature.REPORT_CARDS),
     **_all("GET", f"{_LEAGUE}/draft-report", Feature.DRAFT_REPORT),
     **_all("GET", f"{_LEAGUE}/story", Feature.WEEK_RECAP),
+    **_each(Feature.WEEK_RECAP, f"POST /sleeper{_LEAGUE}/recaps", f"POST /espn{_LEAGUE}/recaps"),
     **_each(Feature.DRAFT_REPORT, "GET /sleeper/drafts/{draft_id}/report"),
     **_each(Feature.TRADES, "POST /trade-check"),
     **_each(
@@ -210,9 +216,21 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
     ),
     **_not("a look something up page, with no part of its own in the totals", "GET /start"),
     **_not(
+        "a table to look something up in, with no part of its own in the totals",
+        "GET /touchdown-luck",
+        "GET /club-changes",
+        "GET /espn/leagues/{league_id}/rostered",
+    ),
+    **_not(
         "the try without an account: counted on its own (usage.note_try, #1188)",
         "GET /try",
         "GET /try/{pack}/{path}",
+    ),
+    **_not(
+        "a shared recap: the person's own links, and reading one without an account (#2151)",
+        "GET /recaps",
+        "DELETE /recaps/{recap_id}",
+        "GET /recaps/{recap_id}",
     ),
     **_not(
         "grading a pasted draft without an account: nothing about the visitor is kept (#2108)",
