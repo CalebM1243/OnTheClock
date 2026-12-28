@@ -1,9 +1,5 @@
 {
-  ". +boot-app": 300,
-  ". +open": 90,
-  ".": 70,
-  "board+later": 280,
-  "board": 60,
-  "league+later": 7490,
-  "roles+later": 270
+  "league+later": 4440,
+  "rankings+later": 40,
+  "sunday+later": 440
 }
