@@ -1,0 +1,207 @@
+{
+ "paths": {
+  "/api/v1/espn/leagues/{league_id}/lineup": {
+   "get": {
+    "operationId": "espn_lineup_api_v1_espn_leagues__league_id__lineup_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LineupOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Lineup",
+    "tags": [
+     "lineup"
+    ]
+   }
+  },
+  "/api/v1/espn/leagues/{league_id}/lineup/matchup": {
+   "get": {
+    "operationId": "espn_matchup_api_v1_espn_leagues__league_id__lineup_matchup_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MatchupOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Matchup",
+    "tags": [
+     "lineup"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/lineup": {
+   "get": {
+    "operationId": "sleeper_lineup_api_v1_sleeper_leagues__league_id__lineup_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "user",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_]{1,40}$",
+       "title": "User",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "refresh",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Refresh",
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LineupOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Lineup",
+    "tags": [
+     "lineup"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/lineup/matchup": {
+   "get": {
+    "operationId": "sleeper_matchup_api_v1_sleeper_leagues__league_id__lineup_matchup_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "user",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_]{1,40}$",
+       "title": "User",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MatchupOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Matchup",
+    "tags": [
+     "lineup"
+    ]
+   }
+  }
+ },
+ "schemas": {}
+}

@@ -70,6 +70,21 @@ Saved searches (bookmark them):
 4. **Stuck**: if it turns out to wait on something, set `status: blocked` and say on
    what in a comment; give up the claim if another thread could carry on.
 
+## A branch from before the API description was split (#2172)
+
+The one-file description and the generated types are no longer on main. If merging main
+conflicts in them (under `clients/`), resolve any other conflicts first (the server has
+to start), then, with the merge stopped there:
+
+```bash
+cd clients
+git rm -q -f --ignore-unmatch api/openapi.json src/core/api.gen.ts
+(cd ../backend && uv run python ../clients/scripts/dump_openapi.py ../clients/api)
+git add api && npm run gen:api
+```
+
+Then commit the merge.
+
 ## New findings become items
 
 When a thread, a review, a backtest or a live test finds something worth doing that is

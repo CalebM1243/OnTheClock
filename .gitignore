@@ -34,3 +34,6 @@ models/
 # Deploy bundle: filled at deploy time from local folders; only its README is tracked
 deploy/bundle/*
 !deploy/bundle/README.md
+
+# The clients' types, made from clients/api/ by clients/scripts/gen-api.mjs
+clients/src/core/api.gen.ts

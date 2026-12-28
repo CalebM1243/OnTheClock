@@ -1,0 +1,3835 @@
+{
+ "paths": {
+  "/api/v1/espn/leagues": {
+   "get": {
+    "description": "The ESPN leagues the extension sent for this person, most recent first, then those\nwhose season is over and only the look-back history is kept (issue #813).",
+    "operationId": "espn_leagues_kept_api_v1_espn_leagues_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/EspnLeagueKept"
+         },
+         "title": "Response Espn Leagues Kept Api V1 Espn Leagues Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Espn Leagues Kept",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
+  "/api/v1/espn/leagues/{league_id}/drops": {
+   "get": {
+    "description": "As :func:`sleeper_drops`, for a league the extension read on ESPN.",
+    "operationId": "espn_drops_api_v1_espn_leagues__league_id__drops_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "add",
+      "required": true,
+      "schema": {
+       "maxLength": 80,
+       "minLength": 1,
+       "title": "Add",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DropChoicesAnswer"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Drops",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
+  "/api/v1/espn/leagues/{league_id}/followed": {
+   "get": {
+    "description": "As :func:`sleeper_followed`, for a league the extension read on ESPN.",
+    "operationId": "espn_followed_api_v1_espn_leagues__league_id__followed_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FollowedAnswer"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Followed",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
+  "/api/v1/espn/leagues/{league_id}/followed/{player_id}": {
+   "delete": {
+    "description": "Stop following him.",
+    "operationId": "espn_unfollow_api_v1_espn_leagues__league_id__followed__player_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "player_id",
+      "required": true,
+      "schema": {
+       "pattern": "^-?[A-Za-z0-9]{1,20}$",
+       "title": "Player Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Unfollow",
+    "tags": [
+     "waivers"
+    ]
+   },
+   "put": {
+    "description": "As :func:`sleeper_follow`, for a league the extension read on ESPN.",
+    "operationId": "espn_follow_api_v1_espn_leagues__league_id__followed__player_id__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "player_id",
+      "required": true,
+      "schema": {
+       "pattern": "^-?[A-Za-z0-9]{1,20}$",
+       "title": "Player Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Follow",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
+  "/api/v1/espn/leagues/{league_id}/free": {
+   "get": {
+    "description": "As :func:`sleeper_free`, for a league the extension read on ESPN.",
+    "operationId": "espn_free_api_v1_espn_leagues__league_id__free_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Leave out for a few of each",
+      "in": "query",
+      "name": "position",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "QB",
+          "RB",
+          "WR",
+          "TE",
+          "K",
+          "DEF"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Leave out for a few of each",
+       "title": "Position"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FreePlayersAnswer"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Free",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
+  "/api/v1/espn/leagues/{league_id}/player": {
+   "get": {
+    "description": "As :func:`sleeper_player`, for a league the extension read on ESPN.",
+    "operationId": "espn_player_api_v1_espn_leagues__league_id__player_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "maxLength": 80,
+       "minLength": 1,
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PlayerAnswer"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Player",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
+  "/api/v1/espn/leagues/{league_id}/players": {
+   "get": {
+    "description": "As :func:`sleeper_player_list`, for a league the extension read on ESPN.",
+    "operationId": "espn_player_list_api_v1_espn_leagues__league_id__players_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "position",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "QB",
+          "RB",
+          "WR",
+          "TE",
+          "K",
+          "DEF"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Position"
+      }
+     },
+     {
+      "in": "query",
+      "name": "who",
+      "required": false,
+      "schema": {
+       "default": "all",
+       "enum": [
+        "all",
+        "free",
+        "taken",
+        "mine"
+       ],
+       "title": "Who",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "over",
+      "required": false,
+      "schema": {
+       "default": "season",
+       "enum": [
+        "season",
+        "4",
+        "1"
+       ],
+       "title": "Over",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "sort",
+      "required": false,
+      "schema": {
+       "default": "points",
+       "enum": [
+        "points",
+        "per_game",
+        "ahead",
+        "name"
+       ],
+       "title": "Sort",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "page",
+      "required": false,
+      "schema": {
+       "default": 1,
+       "maximum": 1000,
+       "minimum": 1,
+       "title": "Page",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PlayerListOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Player List",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
+  "/api/v1/espn/leagues/{league_id}/players/{player_id}": {
+   "get": {
+    "description": "As :func:`sleeper_player_view`, for a league the extension read on ESPN.",
+    "operationId": "espn_player_view_api_v1_espn_leagues__league_id__players__player_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "player_id",
+      "required": true,
+      "schema": {
+       "pattern": "^-?[A-Za-z0-9]{1,20}$",
+       "title": "Player Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PlayerView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Player View",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
+  "/api/v1/espn/leagues/{league_id}/swap": {
+   "get": {
+    "description": "As :func:`sleeper_swap`, for a league the extension read on ESPN.",
+    "operationId": "espn_swap_api_v1_espn_leagues__league_id__swap_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "add",
+      "required": true,
+      "schema": {
+       "maxLength": 80,
+       "minLength": 1,
+       "title": "Add",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "drop",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 80,
+         "minLength": 1,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Drop"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SwapAnswer"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Swap",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
+  "/api/v1/espn/leagues/{league_id}/waivers": {
+   "get": {
+    "operationId": "espn_waivers_kept_api_v1_espn_leagues__league_id__waivers_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WaiverAdvice"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Waivers Kept",
+    "tags": [
+     "waivers"
+    ]
+   },
+   "post": {
+    "description": "Advice from a league snapshot the extension read on ESPN (docs/WAIVERS.md); the\nanswer is also kept for the League page.",
+    "operationId": "espn_waivers_from_snapshot_api_v1_espn_leagues__league_id__waivers_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WaiverAdvice"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Waivers From Snapshot",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
+  "/api/v1/espn/leagues/{league_id}/weeks-ahead": {
+   "get": {
+    "description": "As :func:`sleeper_weeks_ahead`, for a league the extension read on ESPN.",
+    "operationId": "espn_weeks_ahead_api_v1_espn_leagues__league_id__weeks_ahead_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WeeksAheadAnswer"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Weeks Ahead",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/drops": {
+   "get": {
+    "description": "What adding ``add`` is worth to this team with each player of its roster dropped in\nturn, priced as the Waivers page prices a move; those who can't be dropped say why.",
+    "operationId": "sleeper_drops_api_v1_sleeper_leagues__league_id__drops_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Sleeper username",
+      "in": "query",
+      "name": "user",
+      "required": true,
+      "schema": {
+       "description": "Sleeper username",
+       "pattern": "^[A-Za-z0-9_]{1,40}$",
+       "title": "User",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "add",
+      "required": true,
+      "schema": {
+       "maxLength": 80,
+       "minLength": 1,
+       "title": "Add",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DropChoicesAnswer"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Drops",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/followed": {
+   "get": {
+    "description": "The players you follow in this league, where each one is and what he is expected\nto score.",
+    "operationId": "sleeper_followed_api_v1_sleeper_leagues__league_id__followed_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Sleeper username",
+      "in": "query",
+      "name": "user",
+      "required": true,
+      "schema": {
+       "description": "Sleeper username",
+       "pattern": "^[A-Za-z0-9_]{1,40}$",
+       "title": "User",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FollowedAnswer"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Followed",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/followed/{player_id}": {
+   "delete": {
+    "description": "Stop following him.",
+    "operationId": "sleeper_unfollow_api_v1_sleeper_leagues__league_id__followed__player_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "player_id",
+      "required": true,
+      "schema": {
+       "pattern": "^-?[A-Za-z0-9]{1,20}$",
+       "title": "Player Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Unfollow",
+    "tags": [
+     "waivers"
+    ]
+   },
+   "put": {
+    "description": "Follow a player of this league (at most 30 a league).",
+    "operationId": "sleeper_follow_api_v1_sleeper_leagues__league_id__followed__player_id__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "player_id",
+      "required": true,
+      "schema": {
+       "pattern": "^-?[A-Za-z0-9]{1,20}$",
+       "title": "Player Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Sleeper username",
+      "in": "query",
+      "name": "user",
+      "required": true,
+      "schema": {
+       "description": "Sleeper username",
+       "pattern": "^[A-Za-z0-9_]{1,40}$",
+       "title": "User",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Follow",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/format": {
+   "get": {
+    "description": "What kind of league this is, for the League page's tabs. With ``user``, also that\nuser's draft seat (``draftSlot``), so the draft panel can skip \"Which team is yours?\".",
+    "operationId": "sleeper_league_format_api_v1_sleeper_leagues__league_id__format_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Sleeper username, to find your seat in the league's draft",
+      "in": "query",
+      "name": "user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^[A-Za-z0-9_]{1,40}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Sleeper username, to find your seat in the league's draft",
+       "title": "User"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SleeperLeagueFormat"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper League Format",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/free": {
+   "get": {
+    "description": "The league's best free players at ``position`` (left out: a few of each), each with\nwhat adding him is worth to this team, priced as the Waivers page prices a move.",
+    "operationId": "sleeper_free_api_v1_sleeper_leagues__league_id__free_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Sleeper username",
+      "in": "query",
+      "name": "user",
+      "required": true,
+      "schema": {
+       "description": "Sleeper username",
+       "pattern": "^[A-Za-z0-9_]{1,40}$",
+       "title": "User",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Leave out for a few of each",
+      "in": "query",
+      "name": "position",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "QB",
+          "RB",
+          "WR",
+          "TE",
+          "K",
+          "DEF"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Leave out for a few of each",
+       "title": "Position"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FreePlayersAnswer"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Free",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/pictures": {
+   "get": {
+    "description": "The league's team pictures, for the circles beside team names. A read that fails\ngives none: the circles keep their letters.",
+    "operationId": "sleeper_team_pictures_api_v1_sleeper_leagues__league_id__pictures_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SleeperTeamPictures"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Team Pictures",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/player": {
+   "get": {
+    "description": "One player's status in this league and his expected points, as the pages show them.",
+    "operationId": "sleeper_player_api_v1_sleeper_leagues__league_id__player_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Sleeper username",
+      "in": "query",
+      "name": "user",
+      "required": true,
+      "schema": {
+       "description": "Sleeper username",
+       "pattern": "^[A-Za-z0-9_]{1,40}$",
+       "title": "User",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "maxLength": 80,
+       "minLength": 1,
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PlayerAnswer"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Player",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/players": {
+   "get": {
+    "description": "Every player in this Sleeper league, fifty a page.",
+    "operationId": "sleeper_player_list_api_v1_sleeper_leagues__league_id__players_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Sleeper username",
+      "in": "query",
+      "name": "user",
+      "required": true,
+      "schema": {
+       "description": "Sleeper username",
+       "pattern": "^[A-Za-z0-9_]{1,40}$",
+       "title": "User",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "position",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "QB",
+          "RB",
+          "WR",
+          "TE",
+          "K",
+          "DEF"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Position"
+      }
+     },
+     {
+      "in": "query",
+      "name": "who",
+      "required": false,
+      "schema": {
+       "default": "all",
+       "enum": [
+        "all",
+        "free",
+        "taken",
+        "mine"
+       ],
+       "title": "Who",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "over",
+      "required": false,
+      "schema": {
+       "default": "season",
+       "enum": [
+        "season",
+        "4",
+        "1"
+       ],
+       "title": "Over",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "sort",
+      "required": false,
+      "schema": {
+       "default": "points",
+       "enum": [
+        "points",
+        "per_game",
+        "ahead",
+        "name"
+       ],
+       "title": "Sort",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "page",
+      "required": false,
+      "schema": {
+       "default": 1,
+       "maximum": 1000,
+       "minimum": 1,
+       "title": "Page",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PlayerListOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Player List",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/players/{player_id}": {
+   "get": {
+    "description": "One player in this league: who has him, what he has scored and what he is expected\nto score.",
+    "operationId": "sleeper_player_view_api_v1_sleeper_leagues__league_id__players__player_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "player_id",
+      "required": true,
+      "schema": {
+       "pattern": "^-?[A-Za-z0-9]{1,20}$",
+       "title": "Player Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Sleeper username",
+      "in": "query",
+      "name": "user",
+      "required": true,
+      "schema": {
+       "description": "Sleeper username",
+       "pattern": "^[A-Za-z0-9_]{1,40}$",
+       "title": "User",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PlayerView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Player View",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/swap": {
+   "get": {
+    "description": "What adding ``add`` (and dropping ``drop``) is worth to this team, priced as the\nWaivers page prices a move, and whether the league allows it. ``drop`` left out: the\npage's own drop when the roster is full.",
+    "operationId": "sleeper_swap_api_v1_sleeper_leagues__league_id__swap_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Sleeper username",
+      "in": "query",
+      "name": "user",
+      "required": true,
+      "schema": {
+       "description": "Sleeper username",
+       "pattern": "^[A-Za-z0-9_]{1,40}$",
+       "title": "User",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "add",
+      "required": true,
+      "schema": {
+       "maxLength": 80,
+       "minLength": 1,
+       "title": "Add",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "drop",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 80,
+         "minLength": 1,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Drop"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SwapAnswer"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Swap",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/teams": {
+   "get": {
+    "description": "The league's teams, for someone with its link who doesn't know their username. With\n``roster``, that team also carries the name to open the league with: finding it may take\none more call to Sleeper, so it is made for the chosen team only.",
+    "operationId": "sleeper_league_teams_api_v1_sleeper_leagues__league_id__teams_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "The team chosen: also find its `user`",
+      "in": "query",
+      "name": "roster",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 64,
+         "minimum": 1,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "The team chosen: also find its `user`",
+       "title": "Roster"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SleeperLeagueTeams"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper League Teams",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/waivers": {
+   "get": {
+    "operationId": "league_waivers_api_v1_sleeper_leagues__league_id__waivers_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Sleeper username",
+      "in": "query",
+      "name": "user",
+      "required": true,
+      "schema": {
+       "description": "Sleeper username",
+       "pattern": "^[A-Za-z0-9_]{1,40}$",
+       "title": "User",
+       "type": "string"
+      }
+     },
+     {
+      "description": "read this week's news again (if a minute old)",
+      "in": "query",
+      "name": "refresh",
+      "required": false,
+      "schema": {
+       "default": false,
+       "description": "read this week's news again (if a minute old)",
+       "title": "Refresh",
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WaiverAdvice"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "League Waivers",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/weeks-ahead": {
+   "get": {
+    "description": "This team's byes, open spots and best lineup in every week left after this one.",
+    "operationId": "sleeper_weeks_ahead_api_v1_sleeper_leagues__league_id__weeks_ahead_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Sleeper username",
+      "in": "query",
+      "name": "user",
+      "required": true,
+      "schema": {
+       "description": "Sleeper username",
+       "pattern": "^[A-Za-z0-9_]{1,40}$",
+       "title": "User",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WeeksAheadAnswer"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Weeks Ahead",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
+  "/api/v1/sleeper/users/{username}/leagues": {
+   "get": {
+    "description": "The NFL leagues this Sleeper user is in this season, so the League page can offer\na list instead of asking for a league link. This season is Sleeper's own\n``league_season``, not a constant; at most :data:`MAX_LISTED_LEAGUES`.\n\n``last=true`` adds, after them, last season's leagues that no new one was renewed\nfrom, while this season has no games yet (:func:`_not_started`). Only the League\npage's list asks: everything else must not take one for a live league.",
+    "operationId": "sleeper_user_leagues_api_v1_sleeper_users__username__leagues_get",
+    "parameters": [
+     {
+      "description": "Sleeper username",
+      "in": "path",
+      "name": "username",
+      "required": true,
+      "schema": {
+       "description": "Sleeper username",
+       "pattern": "^[A-Za-z0-9_]{1,40}$",
+       "title": "Username",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "last",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Last",
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/SleeperUserLeague"
+         },
+         "title": "Response Sleeper User Leagues Api V1 Sleeper Users  Username  Leagues Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper User Leagues",
+    "tags": [
+     "waivers"
+    ]
+   }
+  }
+ },
+ "schemas": {
+  "Add": {
+   "enum": [
+    "now",
+    "claim",
+    "no",
+    "unknown"
+   ],
+   "title": "Add",
+   "type": "string"
+  },
+  "AheadSeat": {
+   "additionalProperties": false,
+   "properties": {
+    "player": {
+     "$ref": "#/components/schemas/WaiverPlayer"
+    },
+    "points": {
+     "title": "Points",
+     "type": "number"
+    },
+    "slot": {
+     "title": "Slot",
+     "type": "string"
+    }
+   },
+   "required": [
+    "slot",
+    "player",
+    "points"
+   ],
+   "title": "AheadSeat",
+   "type": "object"
+  },
+  "AheadWeek": {
+   "additionalProperties": false,
+   "properties": {
+    "byes": {
+     "items": {
+      "$ref": "#/components/schemas/WaiverPlayer"
+     },
+     "title": "Byes",
+     "type": "array"
+    },
+    "lineup": {
+     "items": {
+      "$ref": "#/components/schemas/AheadSeat"
+     },
+     "title": "Lineup",
+     "type": "array"
+    },
+    "open": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Open",
+     "type": "array"
+    },
+    "points": {
+     "title": "Points",
+     "type": "number"
+    },
+    "week": {
+     "title": "Week",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "week",
+    "points",
+    "byes",
+    "open",
+    "lineup"
+   ],
+   "title": "AheadWeek",
+   "type": "object"
+  },
+  "DropChoiceOut": {
+   "additionalProperties": false,
+   "properties": {
+    "gain": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Gain"
+    },
+    "pages": {
+     "title": "Pages",
+     "type": "boolean"
+    },
+    "player": {
+     "$ref": "#/components/schemas/WaiverPlayer"
+    },
+    "reason": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Reason"
+    }
+   },
+   "required": [
+    "player",
+    "gain",
+    "reason",
+    "pages"
+   ],
+   "title": "DropChoiceOut",
+   "type": "object"
+  },
+  "DropChoicesAnswer": {
+   "additionalProperties": false,
+   "properties": {
+    "add": {
+     "$ref": "#/components/schemas/WaiverPlayer"
+    },
+    "choices": {
+     "items": {
+      "$ref": "#/components/schemas/DropChoiceOut"
+     },
+     "title": "Choices",
+     "type": "array"
+    },
+    "projectionsAt": {
+     "anyOf": [
+      {
+       "format": "date-time",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Projectionsat"
+    },
+    "reasons": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Reasons",
+     "type": "array"
+    },
+    "week": {
+     "title": "Week",
+     "type": "integer"
+    },
+    "weeks": {
+     "title": "Weeks",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "add",
+    "week",
+    "weeks",
+    "reasons",
+    "choices",
+    "projectionsAt"
+   ],
+   "title": "DropChoicesAnswer",
+   "type": "object"
+  },
+  "EspnLeagueKept": {
+   "additionalProperties": false,
+   "properties": {
+    "drafted": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Drafted"
+    },
+    "guillotine": {
+     "default": false,
+     "title": "Guillotine",
+     "type": "boolean"
+    },
+    "keepersUnset": {
+     "default": false,
+     "title": "Keepersunset",
+     "type": "boolean",
+     "x-omitted": true
+    },
+    "kept": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Kept",
+     "x-omitted": true
+    },
+    "leagueId": {
+     "title": "Leagueid",
+     "type": "string"
+    },
+    "leagueKind": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/LeagueKind"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "myPlayers": {
+     "items": {
+      "$ref": "#/components/schemas/MyPlayer"
+     },
+     "title": "Myplayers",
+     "type": "array",
+     "x-omitted": true
+    },
+    "name": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Name"
+    },
+    "pictures": {
+     "additionalProperties": {
+      "type": "string"
+     },
+     "title": "Pictures",
+     "type": "object"
+    },
+    "readAt": {
+     "format": "date-time",
+     "title": "Readat",
+     "type": "string"
+    },
+    "season": {
+     "title": "Season",
+     "type": "integer"
+    },
+    "seasonOver": {
+     "default": false,
+     "title": "Seasonover",
+     "type": "boolean"
+    },
+    "slots": {
+     "additionalProperties": {
+      "type": "integer"
+     },
+     "propertyNames": {
+      "$ref": "#/components/schemas/RosterSlot"
+     },
+     "title": "Slots",
+     "type": "object"
+    },
+    "teams": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Teams"
+    }
+   },
+   "required": [
+    "leagueId",
+    "season",
+    "readAt"
+   ],
+   "title": "EspnLeagueKept",
+   "type": "object"
+  },
+  "FollowedAnswer": {
+   "additionalProperties": false,
+   "properties": {
+    "players": {
+     "items": {
+      "$ref": "#/components/schemas/FollowedPlayer"
+     },
+     "title": "Players",
+     "type": "array"
+    },
+    "projectionsAt": {
+     "anyOf": [
+      {
+       "format": "date-time",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Projectionsat"
+    },
+    "week": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Week"
+    },
+    "weeks": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Weeks"
+    }
+   },
+   "required": [
+    "week",
+    "weeks",
+    "players",
+    "projectionsAt"
+   ],
+   "title": "FollowedAnswer",
+   "type": "object"
+  },
+  "FollowedPlayer": {
+   "additionalProperties": false,
+   "properties": {
+    "addable": {
+     "anyOf": [
+      {
+       "enum": [
+        "now",
+        "claim",
+        "no",
+        "unknown"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Addable"
+    },
+    "ahead": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Ahead"
+    },
+    "listed": {
+     "title": "Listed",
+     "type": "boolean"
+    },
+    "owner": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Owner"
+    },
+    "player": {
+     "$ref": "#/components/schemas/WaiverPlayer"
+    },
+    "status": {
+     "anyOf": [
+      {
+       "enum": [
+        "free",
+        "taken"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Status"
+    },
+    "thisWeek": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Thisweek"
+    }
+   },
+   "required": [
+    "player",
+    "listed",
+    "status",
+    "owner",
+    "addable",
+    "thisWeek",
+    "ahead"
+   ],
+   "title": "FollowedPlayer",
+   "type": "object"
+  },
+  "FreePlayerOut": {
+   "additionalProperties": false,
+   "properties": {
+    "addable": {
+     "anyOf": [
+      {
+       "enum": [
+        "now",
+        "claim",
+        "no",
+        "unknown"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Addable"
+    },
+    "ahead": {
+     "title": "Ahead",
+     "type": "number"
+    },
+    "clearsFloor": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Clearsfloor"
+    },
+    "drop": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/WaiverPlayer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "gain": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Gain"
+    },
+    "player": {
+     "$ref": "#/components/schemas/WaiverPlayer"
+    },
+    "thisWeek": {
+     "title": "Thisweek",
+     "type": "number"
+    },
+    "toIr": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/WaiverPlayer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "player",
+    "thisWeek",
+    "ahead",
+    "addable",
+    "gain",
+    "drop",
+    "toIr",
+    "clearsFloor"
+   ],
+   "title": "FreePlayerOut",
+   "type": "object"
+  },
+  "FreePlayersAnswer": {
+   "additionalProperties": false,
+   "properties": {
+    "players": {
+     "items": {
+      "$ref": "#/components/schemas/FreePlayerOut"
+     },
+     "title": "Players",
+     "type": "array"
+    },
+    "position": {
+     "anyOf": [
+      {
+       "enum": [
+        "QB",
+        "RB",
+        "WR",
+        "TE",
+        "K",
+        "DEF"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Position"
+    },
+    "positions": {
+     "items": {
+      "enum": [
+       "QB",
+       "RB",
+       "WR",
+       "TE",
+       "K",
+       "DEF"
+      ],
+      "type": "string"
+     },
+     "title": "Positions",
+     "type": "array"
+    },
+    "projectionsAt": {
+     "anyOf": [
+      {
+       "format": "date-time",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Projectionsat"
+    },
+    "week": {
+     "title": "Week",
+     "type": "integer"
+    },
+    "weeks": {
+     "title": "Weeks",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "week",
+    "weeks",
+    "position",
+    "players",
+    "positions",
+    "projectionsAt"
+   ],
+   "title": "FreePlayersAnswer",
+   "type": "object"
+  },
+  "MyPlayer": {
+   "additionalProperties": false,
+   "description": "One of the person's own players, to fill in the Keepers page with.",
+   "properties": {
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "playerId": {
+     "title": "Playerid",
+     "type": "string"
+    },
+    "position": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Position"
+    },
+    "team": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Team"
+    }
+   },
+   "required": [
+    "playerId",
+    "name"
+   ],
+   "title": "MyPlayer",
+   "type": "object"
+  },
+  "PlayerAnswer": {
+   "additionalProperties": false,
+   "properties": {
+    "addable": {
+     "anyOf": [
+      {
+       "enum": [
+        "now",
+        "claim",
+        "no",
+        "unknown"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Addable"
+    },
+    "inReserve": {
+     "title": "Inreserve",
+     "type": "boolean"
+    },
+    "laterWeeksSource": {
+     "title": "Laterweekssource",
+     "type": "string"
+    },
+    "notes": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Notes",
+     "type": "array"
+    },
+    "owner": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Owner"
+    },
+    "player": {
+     "$ref": "#/components/schemas/WaiverPlayer"
+    },
+    "projectionsAt": {
+     "anyOf": [
+      {
+       "format": "date-time",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Projectionsat"
+    },
+    "status": {
+     "enum": [
+      "yours",
+      "free",
+      "taken"
+     ],
+     "title": "Status",
+     "type": "string"
+    },
+    "thisWeekSource": {
+     "title": "Thisweeksource",
+     "type": "string"
+    },
+    "week": {
+     "title": "Week",
+     "type": "integer"
+    },
+    "weeks": {
+     "items": {
+      "$ref": "#/components/schemas/WeekPoints"
+     },
+     "title": "Weeks",
+     "type": "array"
+    }
+   },
+   "required": [
+    "week",
+    "player",
+    "status",
+    "inReserve",
+    "owner",
+    "addable",
+    "weeks",
+    "thisWeekSource",
+    "laterWeeksSource",
+    "notes",
+    "projectionsAt"
+   ],
+   "title": "PlayerAnswer",
+   "type": "object"
+  },
+  "PlayerGame": {
+   "additionalProperties": false,
+   "properties": {
+    "bye": {
+     "title": "Bye",
+     "type": "boolean"
+    },
+    "line": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Line",
+     "x-omitted": true
+    },
+    "points": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Points"
+    },
+    "week": {
+     "title": "Week",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "week",
+    "points",
+    "bye"
+   ],
+   "title": "PlayerGame",
+   "type": "object"
+  },
+  "PlayerLatest": {
+   "additionalProperties": false,
+   "description": "What is new about him, as far as Sleeper says. No headline: Sleeper gives none.",
+   "properties": {
+    "adds": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Adds"
+    },
+    "depth": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Depth"
+    },
+    "newsAt": {
+     "anyOf": [
+      {
+       "format": "date-time",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Newsat"
+    }
+   },
+   "title": "PlayerLatest",
+   "type": "object"
+  },
+  "PlayerListOut": {
+   "additionalProperties": false,
+   "properties": {
+    "firstWeek": {
+     "title": "Firstweek",
+     "type": "integer"
+    },
+    "hidden": {
+     "title": "Hidden",
+     "type": "integer"
+    },
+    "more": {
+     "title": "More",
+     "type": "boolean"
+    },
+    "page": {
+     "title": "Page",
+     "type": "integer"
+    },
+    "players": {
+     "items": {
+      "$ref": "#/components/schemas/PlayerRowOut"
+     },
+     "title": "Players",
+     "type": "array"
+    },
+    "scored": {
+     "title": "Scored",
+     "type": "boolean"
+    },
+    "total": {
+     "title": "Total",
+     "type": "integer"
+    },
+    "week": {
+     "title": "Week",
+     "type": "integer"
+    },
+    "weeks": {
+     "title": "Weeks",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "week",
+    "weeks",
+    "scored",
+    "firstWeek",
+    "page",
+    "total",
+    "more",
+    "hidden",
+    "players"
+   ],
+   "title": "PlayerListOut",
+   "type": "object"
+  },
+  "PlayerMatchup": {
+   "additionalProperties": false,
+   "description": "His team's game this week.",
+   "properties": {
+    "game": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/PlayerGameOut"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "x-omitted": true
+    },
+    "home": {
+     "title": "Home",
+     "type": "boolean"
+    },
+    "kickoff": {
+     "format": "date-time",
+     "title": "Kickoff",
+     "type": "string"
+    },
+    "opponent": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Opponent"
+    },
+    "over": {
+     "default": false,
+     "title": "Over",
+     "type": "boolean"
+    },
+    "scored": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Scored"
+    },
+    "scoredAt": {
+     "anyOf": [
+      {
+       "format": "date-time",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Scoredat"
+    },
+    "started": {
+     "title": "Started",
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "opponent",
+    "home",
+    "kickoff",
+    "started"
+   ],
+   "title": "PlayerMatchup",
+   "type": "object"
+  },
+  "PlayerRowOut": {
+   "additionalProperties": false,
+   "properties": {
+    "addable": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/Add"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "bye": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Bye"
+    },
+    "expected": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Expected"
+    },
+    "games": {
+     "title": "Games",
+     "type": "integer"
+    },
+    "injury": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Injury"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "owner": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Owner"
+    },
+    "perGame": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Pergame"
+    },
+    "playerId": {
+     "title": "Playerid",
+     "type": "string"
+    },
+    "points": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Points"
+    },
+    "position": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Position"
+    },
+    "status": {
+     "enum": [
+      "yours",
+      "free",
+      "taken"
+     ],
+     "title": "Status",
+     "type": "string"
+    },
+    "team": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Team"
+    }
+   },
+   "required": [
+    "playerId",
+    "name",
+    "position",
+    "team",
+    "injury",
+    "status",
+    "owner",
+    "addable",
+    "games",
+    "points",
+    "perGame",
+    "expected",
+    "bye"
+   ],
+   "title": "PlayerRowOut",
+   "type": "object"
+  },
+  "PlayerSeason": {
+   "additionalProperties": false,
+   "properties": {
+    "games": {
+     "title": "Games",
+     "type": "integer"
+    },
+    "perGame": {
+     "title": "Pergame",
+     "type": "number"
+    },
+    "points": {
+     "title": "Points",
+     "type": "number"
+    },
+    "rank": {
+     "title": "Rank",
+     "type": "integer"
+    },
+    "ranked": {
+     "title": "Ranked",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "games",
+    "points",
+    "perGame",
+    "rank",
+    "ranked"
+   ],
+   "title": "PlayerSeason",
+   "type": "object"
+  },
+  "PlayerUnrated": {
+   "additionalProperties": false,
+   "description": "A player on a roster whom our numbers leave out, as Sleeper's player list has him.",
+   "properties": {
+    "position": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Position"
+    },
+    "team": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Team"
+    }
+   },
+   "required": [
+    "position",
+    "team"
+   ],
+   "title": "PlayerUnrated",
+   "type": "object"
+  },
+  "PlayerUsage": {
+   "additionalProperties": false,
+   "description": "How he was used in one game he got into. A number the stats don't have is left out.",
+   "properties": {
+    "carries": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Carries",
+     "x-omitted": true
+    },
+    "nearGoal": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Neargoal",
+     "x-omitted": true
+    },
+    "passes": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Passes",
+     "x-omitted": true
+    },
+    "snaps": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Snaps",
+     "x-omitted": true
+    },
+    "targets": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Targets",
+     "x-omitted": true
+    },
+    "week": {
+     "title": "Week",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "week"
+   ],
+   "title": "PlayerUsage",
+   "type": "object"
+  },
+  "PlayerView": {
+   "additionalProperties": false,
+   "properties": {
+    "ahead": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/PlayerAnswer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "bodyPart": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Bodypart"
+    },
+    "byeWeek": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Byeweek"
+    },
+    "closed": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Closed"
+    },
+    "games": {
+     "items": {
+      "$ref": "#/components/schemas/PlayerGame"
+     },
+     "title": "Games",
+     "type": "array"
+    },
+    "latest": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/PlayerLatest"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "x-omitted": true
+    },
+    "matchup": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/PlayerMatchup"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "opponents": {
+     "additionalProperties": {
+      "type": "string"
+     },
+     "title": "Opponents",
+     "type": "object"
+    },
+    "owner": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Owner"
+    },
+    "playerId": {
+     "title": "Playerid",
+     "type": "string"
+    },
+    "restPoints": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Restpoints"
+    },
+    "restWeeks": {
+     "title": "Restweeks",
+     "type": "integer"
+    },
+    "season": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/PlayerSeason"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "status": {
+     "anyOf": [
+      {
+       "enum": [
+        "yours",
+        "free",
+        "taken"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Status"
+    },
+    "unrated": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/PlayerUnrated"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "x-omitted": true
+    },
+    "usage": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/components/schemas/PlayerUsage"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Usage",
+     "x-omitted": true
+    }
+   },
+   "required": [
+    "playerId",
+    "status",
+    "owner",
+    "ahead",
+    "restPoints",
+    "restWeeks",
+    "closed",
+    "bodyPart",
+    "byeWeek",
+    "matchup",
+    "games",
+    "season"
+   ],
+   "title": "PlayerView",
+   "type": "object"
+  },
+  "SleeperLeagueFormat": {
+   "additionalProperties": false,
+   "properties": {
+    "addsMade": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Addsmade",
+     "x-omitted": true
+    },
+    "addsOff": {
+     "default": false,
+     "title": "Addsoff",
+     "type": "boolean",
+     "x-omitted": true
+    },
+    "bestBall": {
+     "default": false,
+     "title": "Bestball",
+     "type": "boolean",
+     "x-omitted": true
+    },
+    "defenders": {
+     "default": 0,
+     "title": "Defenders",
+     "type": "integer"
+    },
+    "draftId": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Draftid"
+    },
+    "draftSlot": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Draftslot"
+    },
+    "draftStart": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Draftstart"
+    },
+    "draftStatus": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Draftstatus"
+    },
+    "guillotine": {
+     "title": "Guillotine",
+     "type": "boolean"
+    },
+    "hasPlayers": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Hasplayers"
+    },
+    "keepersUnset": {
+     "default": false,
+     "title": "Keepersunset",
+     "type": "boolean"
+    },
+    "kept": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Kept"
+    },
+    "leagueKind": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/LeagueKind"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "name": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Name"
+    },
+    "nothingToDecide": {
+     "default": false,
+     "title": "Nothingtodecide",
+     "type": "boolean",
+     "x-omitted": true
+    },
+    "status": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Status"
+    },
+    "tradesMade": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Tradesmade",
+     "x-omitted": true
+    },
+    "tradesOff": {
+     "default": false,
+     "title": "Tradesoff",
+     "type": "boolean",
+     "x-omitted": true
+    }
+   },
+   "required": [
+    "guillotine"
+   ],
+   "title": "SleeperLeagueFormat",
+   "type": "object"
+  },
+  "SleeperLeagueTeams": {
+   "additionalProperties": false,
+   "properties": {
+    "name": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Name"
+    },
+    "teams": {
+     "items": {
+      "$ref": "#/components/schemas/SleeperTeamChoice"
+     },
+     "title": "Teams",
+     "type": "array"
+    }
+   },
+   "title": "SleeperLeagueTeams",
+   "type": "object"
+  },
+  "SleeperTeamChoice": {
+   "additionalProperties": false,
+   "properties": {
+    "manager": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Manager"
+    },
+    "name": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Name"
+    },
+    "roster": {
+     "title": "Roster",
+     "type": "integer"
+    },
+    "taken": {
+     "default": false,
+     "title": "Taken",
+     "type": "boolean"
+    },
+    "user": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "User"
+    }
+   },
+   "required": [
+    "roster"
+   ],
+   "title": "SleeperTeamChoice",
+   "type": "object"
+  },
+  "SleeperTeamPictures": {
+   "additionalProperties": false,
+   "properties": {
+    "pictures": {
+     "additionalProperties": {
+      "type": "string"
+     },
+     "title": "Pictures",
+     "type": "object"
+    }
+   },
+   "title": "SleeperTeamPictures",
+   "type": "object"
+  },
+  "SleeperUserLeague": {
+   "additionalProperties": false,
+   "properties": {
+    "draftId": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Draftid"
+    },
+    "draftStart": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Draftstart"
+    },
+    "formatName": {
+     "default": "",
+     "title": "Formatname",
+     "type": "string"
+    },
+    "guillotine": {
+     "title": "Guillotine",
+     "type": "boolean"
+    },
+    "lastSeason": {
+     "default": false,
+     "title": "Lastseason",
+     "type": "boolean"
+    },
+    "leagueId": {
+     "title": "Leagueid",
+     "type": "string"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "previousLeagueId": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Previousleagueid"
+    },
+    "season": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Season"
+    },
+    "status": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Status"
+    },
+    "teams": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Teams"
+    }
+   },
+   "required": [
+    "leagueId",
+    "name",
+    "teams",
+    "guillotine"
+   ],
+   "title": "SleeperUserLeague",
+   "type": "object"
+  },
+  "SwapAnswer": {
+   "additionalProperties": false,
+   "properties": {
+    "add": {
+     "$ref": "#/components/schemas/WaiverPlayer"
+    },
+    "addable": {
+     "anyOf": [
+      {
+       "enum": [
+        "now",
+        "claim",
+        "no",
+        "unknown"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Addable"
+    },
+    "allowed": {
+     "title": "Allowed",
+     "type": "boolean"
+    },
+    "basis": {
+     "enum": [
+      "helper",
+      "guillotine"
+     ],
+     "title": "Basis",
+     "type": "string"
+    },
+    "bestDrop": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/WaiverPlayer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "bestDropGain": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Bestdropgain"
+    },
+    "clearsFloor": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Clearsfloor"
+    },
+    "drop": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/WaiverPlayer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "dropChosen": {
+     "title": "Dropchosen",
+     "type": "boolean"
+    },
+    "floor": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Floor"
+    },
+    "free": {
+     "title": "Free",
+     "type": "boolean"
+    },
+    "gain": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Gain"
+    },
+    "gainThisWeek": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Gainthisweek"
+    },
+    "laterWeeksSource": {
+     "title": "Laterweekssource",
+     "type": "string"
+    },
+    "notes": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Notes",
+     "type": "array"
+    },
+    "overLimit": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Overlimit"
+    },
+    "owner": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Owner"
+    },
+    "projectionsAt": {
+     "anyOf": [
+      {
+       "format": "date-time",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Projectionsat"
+    },
+    "reasons": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Reasons",
+     "type": "array"
+    },
+    "thisWeekSource": {
+     "title": "Thisweeksource",
+     "type": "string"
+    },
+    "toIr": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/WaiverPlayer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "week": {
+     "title": "Week",
+     "type": "integer"
+    },
+    "weeks": {
+     "title": "Weeks",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "week",
+    "weeks",
+    "basis",
+    "allowed",
+    "reasons",
+    "notes",
+    "add",
+    "drop",
+    "dropChosen",
+    "free",
+    "owner",
+    "addable",
+    "gain",
+    "gainThisWeek",
+    "floor",
+    "clearsFloor",
+    "bestDrop",
+    "bestDropGain",
+    "toIr",
+    "overLimit",
+    "thisWeekSource",
+    "laterWeeksSource",
+    "projectionsAt"
+   ],
+   "title": "SwapAnswer",
+   "type": "object"
+  },
+  "WeekPoints": {
+   "additionalProperties": false,
+   "properties": {
+    "points": {
+     "title": "Points",
+     "type": "number"
+    },
+    "week": {
+     "title": "Week",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "week",
+    "points"
+   ],
+   "title": "WeekPoints",
+   "type": "object"
+  },
+  "WeeksAheadAnswer": {
+   "additionalProperties": false,
+   "properties": {
+    "byesKnown": {
+     "title": "Byesknown",
+     "type": "boolean"
+    },
+    "out": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Out"
+    },
+    "projectionsAt": {
+     "anyOf": [
+      {
+       "format": "date-time",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Projectionsat"
+    },
+    "week": {
+     "title": "Week",
+     "type": "integer"
+    },
+    "weeks": {
+     "items": {
+      "$ref": "#/components/schemas/AheadWeek"
+     },
+     "title": "Weeks",
+     "type": "array"
+    }
+   },
+   "required": [
+    "week",
+    "weeks",
+    "byesKnown",
+    "out",
+    "projectionsAt"
+   ],
+   "title": "WeeksAheadAnswer",
+   "type": "object"
+  }
+ }
+}

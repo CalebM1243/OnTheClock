@@ -1,0 +1,1066 @@
+{
+ "paths": {
+  "/api/v1/alerts": {
+   "get": {
+    "operationId": "alerts_status_api_v1_alerts_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AlertsOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Alerts Status",
+    "tags": [
+     "alerts"
+    ]
+   }
+  },
+  "/api/v1/alerts/all": {
+   "post": {
+    "operationId": "watch_all_api_v1_alerts_all_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AllIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AllOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Watch All",
+    "tags": [
+     "alerts"
+    ]
+   }
+  },
+  "/api/v1/alerts/devices": {
+   "post": {
+    "operationId": "add_device_api_v1_alerts_devices_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DeviceIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DevicesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Add Device",
+    "tags": [
+     "alerts"
+    ]
+   }
+  },
+  "/api/v1/alerts/devices/check": {
+   "post": {
+    "description": "Whether this account keeps the phone. Changes nothing.",
+    "operationId": "check_device_api_v1_alerts_devices_check_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DeviceName"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/KeptPhoneOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Check Device",
+    "tags": [
+     "alerts"
+    ]
+   }
+  },
+  "/api/v1/alerts/devices/remove": {
+   "post": {
+    "operationId": "remove_device_api_v1_alerts_devices_remove_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DeviceName"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DevicesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Remove Device",
+    "tags": [
+     "alerts"
+    ]
+   }
+  },
+  "/api/v1/alerts/drafts": {
+   "post": {
+    "operationId": "remind_drafts_api_v1_alerts_drafts_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DraftsIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DraftsOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Remind Drafts",
+    "tags": [
+     "alerts"
+    ]
+   }
+  },
+  "/api/v1/alerts/kinds": {
+   "post": {
+    "operationId": "switch_kind_api_v1_alerts_kinds_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/KindIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LeaguesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Switch Kind",
+    "tags": [
+     "alerts"
+    ]
+   }
+  },
+  "/api/v1/alerts/leagues": {
+   "post": {
+    "operationId": "watch_league_api_v1_alerts_leagues_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LeagueIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LeaguesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Watch League",
+    "tags": [
+     "alerts"
+    ]
+   }
+  },
+  "/api/v1/alerts/leagues/leave": {
+   "post": {
+    "operationId": "leave_league_api_v1_alerts_leagues_leave_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LeaveIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LeaguesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Leave League",
+    "tags": [
+     "alerts"
+    ]
+   }
+  },
+  "/api/v1/alerts/messages": {
+   "delete": {
+    "operationId": "clear_messages_api_v1_alerts_messages_delete",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MessagesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Clear Messages",
+    "tags": [
+     "alerts"
+    ]
+   },
+   "get": {
+    "operationId": "read_messages_api_v1_alerts_messages_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MessagesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Read Messages",
+    "tags": [
+     "alerts"
+    ]
+   }
+  },
+  "/api/v1/alerts/off": {
+   "post": {
+    "operationId": "all_off_api_v1_alerts_off_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DevicesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "All Off",
+    "tags": [
+     "alerts"
+    ]
+   }
+  },
+  "/api/v1/alerts/test": {
+   "post": {
+    "operationId": "send_test_api_v1_alerts_test_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DeviceName"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SentOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Send Test",
+    "tags": [
+     "alerts"
+    ]
+   }
+  }
+ },
+ "schemas": {
+  "AlertsOut": {
+   "additionalProperties": false,
+   "properties": {
+    "allKickoff": {
+     "default": true,
+     "title": "Allkickoff",
+     "type": "boolean"
+    },
+    "allLeagues": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Allleagues"
+    },
+    "allRecap": {
+     "default": false,
+     "title": "Allrecap",
+     "type": "boolean"
+    },
+    "allWaivers": {
+     "default": false,
+     "title": "Allwaivers",
+     "type": "boolean"
+    },
+    "available": {
+     "title": "Available",
+     "type": "boolean"
+    },
+    "devices": {
+     "title": "Devices",
+     "type": "integer"
+    },
+    "draftReminders": {
+     "default": false,
+     "title": "Draftreminders",
+     "type": "boolean"
+    },
+    "leagues": {
+     "items": {
+      "$ref": "#/components/schemas/WatchedOut"
+     },
+     "title": "Leagues",
+     "type": "array"
+    },
+    "leftOut": {
+     "items": {
+      "$ref": "#/components/schemas/LeftOutOut"
+     },
+     "title": "Leftout",
+     "type": "array"
+    },
+    "publicKey": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Publickey"
+    },
+    "reason": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Reason"
+    }
+   },
+   "required": [
+    "available",
+    "reason",
+    "publicKey",
+    "devices",
+    "leagues"
+   ],
+   "title": "AlertsOut",
+   "type": "object"
+  },
+  "AllIn": {
+   "additionalProperties": false,
+   "properties": {
+    "on": {
+     "title": "On",
+     "type": "boolean"
+    },
+    "timeZone": {
+     "default": "",
+     "pattern": "^[A-Za-z0-9_+/-]{0,64}$",
+     "title": "Timezone",
+     "type": "string"
+    },
+    "username": {
+     "default": "",
+     "pattern": "^[A-Za-z0-9_]{0,40}$",
+     "title": "Username",
+     "type": "string"
+    },
+    "waivers": {
+     "default": false,
+     "title": "Waivers",
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "on"
+   ],
+   "title": "AllIn",
+   "type": "object"
+  },
+  "AllOut": {
+   "additionalProperties": false,
+   "properties": {
+    "allLeagues": {
+     "title": "Allleagues",
+     "type": "boolean"
+    },
+    "allWaivers": {
+     "title": "Allwaivers",
+     "type": "boolean"
+    },
+    "draftReminders": {
+     "default": false,
+     "title": "Draftreminders",
+     "type": "boolean"
+    },
+    "leagues": {
+     "items": {
+      "$ref": "#/components/schemas/WatchedOut"
+     },
+     "title": "Leagues",
+     "type": "array"
+    },
+    "leftOut": {
+     "items": {
+      "$ref": "#/components/schemas/LeftOutOut"
+     },
+     "title": "Leftout",
+     "type": "array"
+    }
+   },
+   "required": [
+    "allLeagues",
+    "allWaivers",
+    "leagues",
+    "leftOut"
+   ],
+   "title": "AllOut",
+   "type": "object"
+  },
+  "DeviceIn": {
+   "additionalProperties": false,
+   "properties": {
+    "endpoint": {
+     "maxLength": 1024,
+     "minLength": 1,
+     "title": "Endpoint",
+     "type": "string"
+    },
+    "keys": {
+     "$ref": "#/components/schemas/DeviceKeys"
+    }
+   },
+   "required": [
+    "endpoint",
+    "keys"
+   ],
+   "title": "DeviceIn",
+   "type": "object"
+  },
+  "DeviceKeys": {
+   "additionalProperties": false,
+   "properties": {
+    "auth": {
+     "maxLength": 40,
+     "minLength": 1,
+     "title": "Auth",
+     "type": "string"
+    },
+    "p256Dh": {
+     "maxLength": 120,
+     "minLength": 1,
+     "title": "P256Dh",
+     "type": "string"
+    }
+   },
+   "required": [
+    "p256Dh",
+    "auth"
+   ],
+   "title": "DeviceKeys",
+   "type": "object"
+  },
+  "DeviceName": {
+   "additionalProperties": false,
+   "properties": {
+    "endpoint": {
+     "maxLength": 1024,
+     "minLength": 1,
+     "title": "Endpoint",
+     "type": "string"
+    }
+   },
+   "required": [
+    "endpoint"
+   ],
+   "title": "DeviceName",
+   "type": "object"
+  },
+  "DevicesOut": {
+   "additionalProperties": false,
+   "properties": {
+    "devices": {
+     "title": "Devices",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "devices"
+   ],
+   "title": "DevicesOut",
+   "type": "object"
+  },
+  "DraftsIn": {
+   "additionalProperties": false,
+   "properties": {
+    "on": {
+     "title": "On",
+     "type": "boolean"
+    },
+    "timeZone": {
+     "default": "",
+     "pattern": "^[A-Za-z0-9_+/-]{0,64}$",
+     "title": "Timezone",
+     "type": "string"
+    },
+    "username": {
+     "default": "",
+     "pattern": "^[A-Za-z0-9_]{0,40}$",
+     "title": "Username",
+     "type": "string"
+    }
+   },
+   "required": [
+    "on"
+   ],
+   "title": "DraftsIn",
+   "type": "object"
+  },
+  "DraftsOut": {
+   "additionalProperties": false,
+   "properties": {
+    "draftReminders": {
+     "title": "Draftreminders",
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "draftReminders"
+   ],
+   "title": "DraftsOut",
+   "type": "object"
+  },
+  "KeptPhoneOut": {
+   "additionalProperties": false,
+   "properties": {
+    "kept": {
+     "title": "Kept",
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "kept"
+   ],
+   "title": "KeptPhoneOut",
+   "type": "object"
+  },
+  "KindIn": {
+   "additionalProperties": false,
+   "properties": {
+    "kind": {
+     "enum": [
+      "kickoff",
+      "waivers",
+      "recap"
+     ],
+     "title": "Kind",
+     "type": "string"
+    },
+    "on": {
+     "title": "On",
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "kind",
+    "on"
+   ],
+   "title": "KindIn",
+   "type": "object"
+  },
+  "LeagueIn": {
+   "additionalProperties": false,
+   "properties": {
+    "kickoff": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Kickoff"
+    },
+    "leagueId": {
+     "pattern": "^\\d{1,25}$",
+     "title": "Leagueid",
+     "type": "string"
+    },
+    "on": {
+     "title": "On",
+     "type": "boolean"
+    },
+    "platform": {
+     "enum": [
+      "sleeper",
+      "espn",
+      "yahoo"
+     ],
+     "title": "Platform",
+     "type": "string"
+    },
+    "recap": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Recap"
+    },
+    "timeZone": {
+     "default": "",
+     "pattern": "^[A-Za-z0-9_+/-]{0,64}$",
+     "title": "Timezone",
+     "type": "string"
+    },
+    "username": {
+     "default": "",
+     "pattern": "^[A-Za-z0-9_]{0,40}$",
+     "title": "Username",
+     "type": "string"
+    },
+    "waivers": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Waivers"
+    }
+   },
+   "required": [
+    "platform",
+    "leagueId",
+    "on"
+   ],
+   "title": "LeagueIn",
+   "type": "object"
+  },
+  "LeaguesOut": {
+   "additionalProperties": false,
+   "properties": {
+    "leagues": {
+     "items": {
+      "$ref": "#/components/schemas/WatchedOut"
+     },
+     "title": "Leagues",
+     "type": "array"
+    }
+   },
+   "required": [
+    "leagues"
+   ],
+   "title": "LeaguesOut",
+   "type": "object"
+  },
+  "LeaveIn": {
+   "additionalProperties": false,
+   "properties": {
+    "leagueId": {
+     "pattern": "^\\d{1,25}$",
+     "title": "Leagueid",
+     "type": "string"
+    },
+    "out": {
+     "title": "Out",
+     "type": "boolean"
+    },
+    "platform": {
+     "enum": [
+      "sleeper",
+      "espn",
+      "yahoo"
+     ],
+     "title": "Platform",
+     "type": "string"
+    }
+   },
+   "required": [
+    "platform",
+    "leagueId",
+    "out"
+   ],
+   "title": "LeaveIn",
+   "type": "object"
+  },
+  "LeftOutOut": {
+   "additionalProperties": false,
+   "properties": {
+    "leagueId": {
+     "title": "Leagueid",
+     "type": "string"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "platform": {
+     "enum": [
+      "sleeper",
+      "espn",
+      "yahoo"
+     ],
+     "title": "Platform",
+     "type": "string"
+    }
+   },
+   "required": [
+    "platform",
+    "leagueId",
+    "name"
+   ],
+   "title": "LeftOutOut",
+   "type": "object"
+  },
+  "MessageOut": {
+   "additionalProperties": false,
+   "properties": {
+    "at": {
+     "title": "At",
+     "type": "integer"
+    },
+    "body": {
+     "title": "Body",
+     "type": "string"
+    },
+    "kind": {
+     "enum": [
+      "kickoff",
+      "saturday",
+      "waivers",
+      "evening",
+      "midweek",
+      "draft",
+      "deadline",
+      "recap"
+     ],
+     "title": "Kind",
+     "type": "string"
+    },
+    "sent": {
+     "title": "Sent",
+     "type": "boolean"
+    },
+    "title": {
+     "title": "Title",
+     "type": "string"
+    },
+    "until": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Until"
+    },
+    "url": {
+     "title": "Url",
+     "type": "string"
+    }
+   },
+   "required": [
+    "at",
+    "kind",
+    "title",
+    "body",
+    "url",
+    "until",
+    "sent"
+   ],
+   "title": "MessageOut",
+   "type": "object"
+  },
+  "MessagesOut": {
+   "additionalProperties": false,
+   "properties": {
+    "messages": {
+     "items": {
+      "$ref": "#/components/schemas/MessageOut"
+     },
+     "title": "Messages",
+     "type": "array"
+    }
+   },
+   "required": [
+    "messages"
+   ],
+   "title": "MessagesOut",
+   "type": "object"
+  },
+  "SentOut": {
+   "additionalProperties": false,
+   "properties": {
+    "sent": {
+     "title": "Sent",
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "sent"
+   ],
+   "title": "SentOut",
+   "type": "object"
+  },
+  "WatchedOut": {
+   "additionalProperties": false,
+   "properties": {
+    "found": {
+     "default": false,
+     "title": "Found",
+     "type": "boolean"
+    },
+    "kickoff": {
+     "default": true,
+     "title": "Kickoff",
+     "type": "boolean"
+    },
+    "leagueId": {
+     "title": "Leagueid",
+     "type": "string"
+    },
+    "muted": {
+     "default": false,
+     "title": "Muted",
+     "type": "boolean"
+    },
+    "name": {
+     "default": "",
+     "title": "Name",
+     "type": "string"
+    },
+    "platform": {
+     "enum": [
+      "sleeper",
+      "espn",
+      "yahoo"
+     ],
+     "title": "Platform",
+     "type": "string"
+    },
+    "recap": {
+     "default": false,
+     "title": "Recap",
+     "type": "boolean"
+    },
+    "waivers": {
+     "title": "Waivers",
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "platform",
+    "leagueId",
+    "waivers"
+   ],
+   "title": "WatchedOut",
+   "type": "object"
+  }
+ }
+}

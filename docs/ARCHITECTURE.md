@@ -2645,12 +2645,15 @@ How the extension is built, and why:
   addresses with no user name in them; the person sees the host name, and the link
   opens in a new tab with no referrer and no `opener`.
 
-**The contract.** `clients/api/openapi.json` is the backend's OpenAPI document and
-`src/core/api.gen.ts` the types generated from it; both are committed. The types say
+**The contract.** `clients/api/` holds the backend's OpenAPI document, a file per area
+(a route's first tag) and `shared.json` for the shapes two areas use. It is committed;
+the types made from it (`api.gen.ts`) are not, so two pull requests with new answers in
+different areas don't collide (#2172). npm makes them after an install and before a
+build or a check, with Node alone, as the image's first stage has no Python. The types say
 that every property of a response is present, which is what the server does (it writes
 every field, defaults included) and which a test holds recorded channel messages to.
-CI regenerates both files from the backend in the same commit and fails when they
-differ, and runs the clients' contract tests on a fresh recording of the channel. A
+CI writes the folder again from the backend in the same commit and fails when it
+differs, and runs the clients' contract tests on a fresh recording of the channel. A
 response shape can therefore not change without the clients' type-check seeing it.
 
 ### Beyond the draft room (Built): the other pages and the League page

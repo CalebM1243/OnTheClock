@@ -1,0 +1,188 @@
+{
+ "paths": {
+  "/api/v1/espn/leagues/{league_id}/rules": {
+   "get": {
+    "description": "As :func:`sleeper_league_rules`, from the extension's last read of an ESPN league.",
+    "operationId": "espn_league_rules_api_v1_espn_leagues__league_id__rules_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LeagueRulesAnswer"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn League Rules",
+    "tags": [
+     "league"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/rules": {
+   "get": {
+    "description": "This Sleeper league's lineup, scoring, pickups, trades and season.",
+    "operationId": "sleeper_league_rules_api_v1_sleeper_leagues__league_id__rules_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LeagueRulesAnswer"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper League Rules",
+    "tags": [
+     "league"
+    ]
+   }
+  }
+ },
+ "schemas": {
+  "LeagueRulesAnswer": {
+   "additionalProperties": false,
+   "properties": {
+    "bestBall": {
+     "title": "Bestball",
+     "type": "boolean"
+    },
+    "different": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Different",
+     "type": "array"
+    },
+    "groups": {
+     "items": {
+      "$ref": "#/components/schemas/RuleGroup"
+     },
+     "title": "Groups",
+     "type": "array"
+    },
+    "partial": {
+     "title": "Partial",
+     "type": "boolean"
+    },
+    "readAt": {
+     "anyOf": [
+      {
+       "format": "date-time",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Readat"
+    }
+   },
+   "required": [
+    "different",
+    "groups",
+    "partial",
+    "bestBall",
+    "readAt"
+   ],
+   "title": "LeagueRulesAnswer",
+   "type": "object"
+  },
+  "RuleGroup": {
+   "additionalProperties": false,
+   "properties": {
+    "closed": {
+     "title": "Closed",
+     "type": "boolean"
+    },
+    "rows": {
+     "items": {
+      "$ref": "#/components/schemas/RuleRow"
+     },
+     "title": "Rows",
+     "type": "array"
+    },
+    "title": {
+     "title": "Title",
+     "type": "string"
+    }
+   },
+   "required": [
+    "title",
+    "rows",
+    "closed"
+   ],
+   "title": "RuleGroup",
+   "type": "object"
+  },
+  "RuleRow": {
+   "additionalProperties": false,
+   "properties": {
+    "label": {
+     "title": "Label",
+     "type": "string"
+    },
+    "value": {
+     "title": "Value",
+     "type": "string"
+    }
+   },
+   "required": [
+    "label",
+    "value"
+   ],
+   "title": "RuleRow",
+   "type": "object"
+  }
+ }
+}
