@@ -25,6 +25,7 @@ export type SitePage =
   | "league"
   | "scouting"
   | "dynasty"
+  | "rankings"
   | "stats"
   | "strategies"
   | "cheatsheet"
@@ -101,6 +102,7 @@ export const PROBLEM_HREF = "/app/problem/";
 export const SITE_FOOTER: readonly { readonly href: string; readonly label: string }[] = [
   { href: "/app/guide/", label: "Guide" },
   { href: "/app/dynasty/", label: "Dynasty trades" },
+  { href: "/app/rankings/", label: "Rankings" },
   { href: "/app/privacy/", label: "Privacy" },
   { href: "/app/terms/", label: "Terms" },
   { href: "/app/privacy/#contact", label: "Contact" },
@@ -108,10 +110,11 @@ export const SITE_FOOTER: readonly { readonly href: string; readonly label: stri
   { href: PROBLEM_HREF, label: "Report a problem" },
 ];
 
-/** Every page of the site that has a SitePage name: the menu's pages, then Dynasty. */
+/** Every page of the site that has a SitePage name: the menu's pages, then those outside it. */
 export const ALL_PAGES: readonly SiteLink[] = [
   ...SITE_PAGES.flatMap((section) => section.pages),
   { page: "dynasty", href: "/app/dynasty/", label: "Dynasty trades" },
+  { page: "rankings", href: "/app/rankings/", label: "Rankings" },
   SITE_ACCOUNT,
 ];
 

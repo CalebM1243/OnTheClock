@@ -533,6 +533,45 @@ const dynastyShown = {
     },
 };
 
+/** The rankings page with made players: one game over, one playing, a gap, a move up. */
+const rankingsShown = {
+    prepare: (page) =>
+        page.route("**/api/v1/rankings**", (route) =>
+            route.fulfill({
+                status: 200,
+                contentType: "application/json",
+                body: JSON.stringify({
+                    week: 4,
+                    weeks: 1,
+                    projectionsAt: null,
+                    closed: null,
+                    players: Array.from({ length: 60 }, (_, i) => ({
+                        rank: i + 1,
+                        playerId: `p${i}`,
+                        name: i === 0 ? "Bartholomew Featherstonehaugh" : `Player Number ${i}`,
+                        position: ["RB", "WR", "TE"][i % 3],
+                        team: "KC",
+                        injury: i === 2 ? "Questionable" : null,
+                        opponent: "DEN",
+                        home: i % 2 === 0,
+                        kickoff: "2026-10-04T17:00:00Z",
+                        state: i === 1 ? "over" : i === 3 ? "playing" : "upcoming",
+                        points: i < 5 ? 25 - i : 18 - i / 5,
+                        scored: i === 1 || i === 3 ? 12.4 : null,
+                        move: i % 4 === 0 ? 2 : i % 4 === 1 ? -3 : null,
+                    })),
+                }),
+            }),
+        ),
+    act: async (page) => {
+        await page.getByText("Bartholomew Featherstonehaugh").waitFor();
+        const wide = await page.evaluate(
+            () => document.documentElement.scrollWidth - globalThis.innerWidth,
+        );
+        if (wide > 0) throw new Error(`the rankings page scrolls sideways by ${wide} px`);
+    },
+};
+
 /** The dynasty page's movers, one row opened to the player's line. */
 const moversShown = {
     prepare: (page) =>
@@ -1137,6 +1176,20 @@ async function main(colorScheme) {
             screen(`dashboard /dynasty/ with a trade ${name}`, url, device, null, prepare, act);
             const moved = [moversShown.prepare, moversShown.act];
             screen(`dashboard /dynasty/ movers ${name}`, url, device, null, ...moved);
+        }
+        // The rankings page with its list, down to the narrowest phone.
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+            ["320px", { ...PHONE, viewport: { width: 320, height: 640 } }],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/rankings/`;
+            const { prepare, act } = rankingsShown;
+            const signedIn = async (page) => {
+                await savedKey(page);
+                await prepare(page);
+            };
+            screen(`dashboard /rankings/ ${name}`, url, device, null, signedIn, act);
         }
         // The draft rewind of one draft: summary, picks strip and the pick list.
         for (const [name, device] of [

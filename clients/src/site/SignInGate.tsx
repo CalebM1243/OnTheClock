@@ -57,6 +57,7 @@ const WORDS = {
     "See how your draft would have gone with Handcuff.",
   ],
   dynasty: ["Dynasty values", "Sign in to see dynasty values", ""],
+  rankings: ["Rankings", "Sign in to see the rankings", "This week and the rest of the season."],
   stats: [
     "How it did",
     "Sign in to see how it did",
