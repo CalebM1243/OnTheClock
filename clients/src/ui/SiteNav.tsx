@@ -26,6 +26,7 @@ export type SitePage =
   | "league"
   | "scouting"
   | "teams"
+  | "schedule"
   | "dynasty"
   | "rankings"
   | "timeout"
@@ -124,6 +125,7 @@ export const ALL_PAGES: readonly SiteLink[] = [
   { page: "teams", href: "/app/teams/", label: "NFL teams" },
   { page: "scoring", href: "/app/scoring/", label: "Your scoring" },
   { page: "rankings", href: "/app/rankings/", label: "Rankings" },
+  { page: "schedule", href: "/app/schedule/", label: "NFL schedule" },
   SITE_ACCOUNT,
 ];
 

@@ -42,9 +42,9 @@ describe("SiteNav", () => {
   });
 
   it.each(
-    ALL_PAGES.filter((p) => !["dynasty", "teams", "scoring", "rankings"].includes(p.page)).map(
-      (p) => p.page,
-    ),
+    ALL_PAGES.filter(
+      (p) => !["dynasty", "teams", "scoring", "rankings", "schedule"].includes(p.page),
+    ).map((p) => p.page),
   )("from %s marks its own section", (current) => {
     render(<SiteNav current={current} />);
     const marked = screen

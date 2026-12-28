@@ -322,6 +322,16 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       <LeagueLine />,
     ),
   ),
+  "/schedule/index.html": gated(
+    "schedule",
+    plain(
+      "schedule",
+      "Schedule",
+      "Every club's opponents, byes and weeks 15 to 17.",
+      "rows",
+      <LeagueLine />,
+    ),
+  ),
   "/teams/index.html": gated(
     "teams",
     plain(
