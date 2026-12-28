@@ -5,10 +5,12 @@ from __future__ import annotations
 import gzip
 import json
 from types import SimpleNamespace
+from typing import Any
 
 from fastapi.testclient import TestClient
 
 from ontheclock.adapters.espn.players import SleeperPlayer
+from ontheclock.adapters.sleeper.projections import SleeperStatRow
 from ontheclock.api import player_names
 from ontheclock.api.player_names import BY_PICK, names_of
 from ontheclock.config import Settings
@@ -74,6 +76,25 @@ def test_the_route_answers_once_and_then_not_modified() -> None:
     again = client.get(URL, headers={"If-None-Match": first.headers["ETag"]})
     assert again.status_code == 304
     assert again.content == b""
+
+
+def test_the_route_puts_the_most_drafted_first() -> None:
+    async def season_inputs() -> Any:
+        rows = [
+            {"player_id": "1", "stats": {"adp_half_ppr": 40.0, "adp_ppr": 1.0}},
+            {"player_id": "2", "stats": {"adp_half_ppr": 1.5, "adp_ppr": 9.0}},
+        ]
+        return SimpleNamespace(
+            payload=SimpleNamespace(rows=[SleeperStatRow.model_validate(r) for r in rows])
+        )
+
+    client = app_with(
+        listed(player("1", "Zed", "DET"), player("2", "Amy", "KC"), player("3", "Al", "KC"))
+    )
+    client.app.state.advice = SimpleNamespace(season_inputs=season_inputs)  # type: ignore[attr-defined]
+    answer = client.get(URL)
+    assert answer.status_code == 200, answer.text
+    assert [name for _, name, _, _ in answer.json()["players"]] == ["Amy", "Zed", "Al"]
 
 
 def test_no_list_yet_asks_to_try_again() -> None:
