@@ -5,7 +5,7 @@ Pure: no I/O."""
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
 from ontheclock.lineups.advice import _best_set, _Roster, _set_lineup, scored_best
@@ -37,6 +37,29 @@ class SideBySide:
     slots: tuple[str, ...]
     mine: Side
     theirs: Side
+
+
+def of_team(week: LineupWeek, team_id: str) -> LineupWeek | None:
+    """``week`` as that team's game: it is ``mine``, and whom it plays is the opponent
+    (``None`` there when it plays nobody). ``None`` for a team that isn't in the league.
+    My own team gives the week as it is. Apply it before the games' news is put in."""
+    if team_id == week.mine.team_id:
+        return week
+    teams = {t.team_id: t for t in (*week.teams, week.mine)}
+    if team_id not in teams:
+        return None
+    games = [] if week.around is None else [(a.team_id, b.team_id) for a, b in week.around.games]
+    if week.opponent is not None:  # my game is known even where the others aren't
+        games.append((week.mine.team_id, week.opponent.team_id))
+    rival = next((b if a == team_id else a for a, b in games if team_id in (a, b)), None)
+    return replace(
+        week,
+        mine=teams[team_id],
+        opponent=None if rival is None else teams.get(rival),
+        knockout=None,
+        out=False,
+        over=None,
+    )
 
 
 def side_by_side(week: LineupWeek) -> SideBySide | None:

@@ -276,6 +276,16 @@ export function undoPick(
   });
 }
 
+/** A new draft that goes on from just before the person's pick `pickNo` in a finished one:
+ * the same picks before it, and the person on the clock. */
+export function practiceAgain(
+  client: Client,
+  draftId: string,
+  pickNo: number,
+): Promise<Answer<PracticeState>> {
+  return call<PracticeState>(client, `/${encodeURIComponent(draftId)}/again`, "POST", { pickNo });
+}
+
 /** In an auction, on the person's turn: put `playerId` up, paying at most `maxBid`. */
 export function nominate(
   client: Client,

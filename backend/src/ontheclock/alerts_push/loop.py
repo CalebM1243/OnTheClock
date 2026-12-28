@@ -70,6 +70,7 @@ from ontheclock.alerts_push.names import JOINER as JOINER
 from ontheclock.alerts_push.names import TITLE_CHARS as TITLE_CHARS
 from ontheclock.alerts_push.names import clean_title as clean_title
 from ontheclock.alerts_push.names import player_name
+from ontheclock.alerts_push.status_alerts import Hooks, StatusAlerts
 from ontheclock.alerts_push.store import LOOK_EVERY_SECONDS, League, PushStore, Told
 from ontheclock.alerts_push.sunday import (
     UNCHECKED,
@@ -660,6 +661,11 @@ class AlertLoop:
         self.midweek_readers = midweek_readers or {}
         self.follows = follows
         self.follow_key = follow_key
+        self.statuses = StatusAlerts(
+            store,
+            Hooks(self._read_league, self._worked, self._names, self._send_news, open_link),
+            clock,
+        )
         self.drafts = drafts
         self.recaps = recaps
         self.deadlines = deadlines
@@ -786,6 +792,10 @@ class AlertLoop:
                     await self._evening(account, slate)
                     # After the evening message: what it says tonight is not news here.
                     await self._midweek(account, slate)
+                    # Last: a change the messages above just named isn't told twice.
+                    await self.statuses.check(
+                        account, slate, await self._playing(account, slate), got[account]
+                    )
                 except Exception:
                     log.exception("phone alerts: an account's check failed")
 
@@ -871,6 +881,14 @@ class AlertLoop:
                 await asyncio.gather(*(one(a) for a in accounts))
         except TimeoutError:
             log.warning("phone alerts: the league look-up ran out of time")
+
+    async def _read_league(self, account: int, league: League, slate: Slate) -> Read | None:
+        reader = self.readers.get(league.platform)
+        return None if reader is None else await reader(account, league, slate)
+
+    async def _send_news(self, account: int, message: dict[str, object], until: datetime) -> bool:
+        """A message about no kickoff, so there is no record to take back here."""
+        return await self._deliver(account, [], message, until)
 
     async def _playing(self, account: int, slate: Slate) -> list[League]:
         """The account's leagues, without those whose last week is known to be behind."""
@@ -1633,10 +1651,10 @@ class AlertLoop:
         until: datetime,
         mark: float = 0.0,
         follows: Sequence[tuple[League, list[str]]] = (),
-    ) -> None:
+    ) -> bool:
         """Send what was saved as said; it lives on the push service until ``until``,
         and the phone clears it after that.
-        When nothing gets through it is left due again."""
+        When nothing gets through it is left due again, and the answer is ``False``."""
         told = {**message, "until": int(until.timestamp())}
         payload = json.dumps(told, ensure_ascii=False).encode()
         ttl = max(60, int((until - self.clock()).total_seconds()))
@@ -1671,6 +1689,8 @@ class AlertLoop:
                     await asyncio.to_thread(self.store.remember, account, unwarned)
                 else:
                     await asyncio.to_thread(self.store.tell, account, item.league, at, item.before)
+            return False
+        return True
 
     async def run(self) -> None:
         await asyncio.sleep(FIRST_DELAY_SECONDS)
