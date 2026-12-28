@@ -4,7 +4,7 @@ from typing import cast
 
 import pytest
 
-from tests.conftest import pytest_collection_modifyitems
+from tests.conftest import pytest_collection_modifyitems, pytest_ignore_collect
 from tests.heavy_first import FIRST_SHARD_EXTRA, HEAVY_FILES, shard_of
 
 TESTS = Path(__file__).parents[1]
@@ -46,7 +46,7 @@ def _files() -> list[str]:
     return sorted(path.relative_to(TESTS).as_posix() for path in TESTS.rglob("test_*.py"))
 
 
-@pytest.mark.parametrize("shards", [2, 4])
+@pytest.mark.parametrize("shards", [2, 4, 6])
 def test_the_shards_run_every_file_once_and_are_balanced(shards: int) -> None:
     files = _files()
     parts = [[name for name in files if shard_of(name, shards) == n] for n in range(1, shards + 1)]
@@ -85,6 +85,18 @@ def test_a_shard_keeps_only_its_files(monkeypatch: pytest.MonkeyPatch) -> None:
     assert sorted(seen) == _files()
 
 
+def test_a_shard_does_not_even_import_the_others_files(monkeypatch: pytest.MonkeyPatch) -> None:
+    config = cast("pytest.Config", None)
+    helpers = [TESTS / "factories.py", TESTS / "unit", TESTS.parent / "test_outside.py"]
+    for number in (1, 2, 3):
+        monkeypatch.setenv("OTC_TEST_SHARD", f"{number}/3")
+        opened = [name for name in _files() if not pytest_ignore_collect(TESTS / name, config)]
+        assert opened == [name for name in _files() if shard_of(name, 3) == number]
+        assert [pytest_ignore_collect(path, config) for path in helpers] == [None] * 3
+    monkeypatch.delenv("OTC_TEST_SHARD")
+    assert not any(pytest_ignore_collect(TESTS / name, config) for name in _files())
+
+
 @pytest.mark.parametrize("shard", ["0/2", "3/2", "2", "a/b", "1/0"])
 def test_a_wrong_shard_stops_the_run(shard: str, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("OTC_TEST_SHARD", shard)
@@ -103,10 +115,10 @@ def test_files_not_listed_reach_both_shards_and_always_the_same_one() -> None:
     ]
 
 
-def test_the_four_parts_listed_load_about_the_same() -> None:
+def test_the_six_parts_listed_load_about_the_same() -> None:
     """The slowest part decides how long the checks take (12-23: 304 to 471 s, the old
     list). The listed files alone leave the parts within 10 s of each other."""
-    loads = [FIRST_SHARD_EXTRA, 0, 0, 0]
+    loads = [FIRST_SHARD_EXTRA, 0, 0, 0, 0, 0]
     for name, seconds in HEAVY_FILES.items():
-        loads[shard_of(name, 4) - 1] += seconds
+        loads[shard_of(name, 6) - 1] += seconds
     assert max(loads) - min(loads) <= 20

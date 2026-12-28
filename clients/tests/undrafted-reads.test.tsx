@@ -68,7 +68,10 @@ describe("what a 410 means", () => {
       kind: "problem",
       message: expect.stringContaining("a fresh look"),
     });
-    expect(never).toEqual({ kind: "unread" });
+    expect(never).toMatchObject({
+      kind: "problem",
+      message: expect.stringContaining("haven't read"),
+    });
   });
 });
 

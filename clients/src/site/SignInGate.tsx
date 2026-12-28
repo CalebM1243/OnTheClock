@@ -8,6 +8,7 @@ import { useEffect } from "preact/hooks";
 import { accountWords } from "../dashboard/front/account-words";
 import { SiteFooter } from "../ui/SiteNav";
 import { askAccountAgain, signInEnded, useProbeState, type Signup } from "./account-probe";
+import { GatePicture } from "./GatePicture";
 import { EndedWords, KeyForm } from "./KeyForm";
 import { PageHeader, saidAbove } from "./PageHeader";
 import { PageTitle } from "./PageTitle";
@@ -49,14 +50,51 @@ const WORDS = {
     "You'll come back to this draft once you're signed in.",
   ],
   league: ["League", "Sign in to see your league", "Works with Sleeper and ESPN leagues."],
+  moves: [
+    "Who went where",
+    "Sign in to see who went where",
+    "Every NFL player Sleeper lists somewhere new.",
+  ],
+  touchdowns: [
+    "Touchdown luck",
+    "Sign in to see touchdown luck",
+    "Who has scored more or fewer than his chances were worth.",
+  ],
+  start: [
+    "Who to start",
+    "Sign in to compare players",
+    "This week's expected points for any two to four players.",
+  ],
   board: ["Board", "Sign in to see your tiers", "Every player ranked for your league's scoring."],
+  rookies: ["Rookies", "Sign in to see this year's rookies", "Depth chart, rank and average pick."],
   scouting: ["Scouting", "Sign in to scout your league", "How each manager in your league drafts."],
+  leaders: ["Best of the week", "Sign in to see the week's best", "The best team and the leaders."],
+  schedule: ["Schedule", "Sign in to see the schedule", "Every club's opponents and byes."],
+  teams: ["Depth charts", "Sign in to see depth charts", "Every NFL team and who is hurt."],
+  scoring: ["Your scoring", "Sign in to see your scoring", "Who is worth more in your league."],
+  corrections: [
+    "Score corrections",
+    "Sign in to see corrections",
+    "What changed after your games were over.",
+  ],
+  career: ["Your career", "Sign in to see your career", "Every league and season, on one page."],
+  standings: ["Standings", "Sign in to see the standings", "The NFL's eight divisions."],
   rewind: [
     "Past draft",
     "Sign in to replay a draft",
     "See how your draft would have gone with Handcuff.",
   ],
+  picks: ["Pick the winners", "Sign in to pick the winners", "Your record is kept for you."],
+  "nfl-playoffs": ["Playoffs", "Sign in to see the playoff bracket", ""],
+  "playoff-pool": ["Playoff pool", "Sign in to see the playoff pool", ""],
   dynasty: ["Dynasty values", "Sign in to see dynasty values", ""],
+  outlook: ["Game weather", "Sign in to see this week's weather", ""],
+  rankings: ["Rankings", "Sign in to see the rankings", "This week and the rest of the season."],
+  timeout: [
+    "How long out",
+    "Sign in to see how long players miss",
+    "What happened to others with the same injury.",
+  ],
   stats: [
     "How it did",
     "Sign in to see how it did",
@@ -67,6 +105,12 @@ const WORDS = {
     "Sign in to see which strategies work",
     "Well-known plans, tested against the advice.",
   ],
+  roles: ["Playing time", "Sign in to see who is playing more", "Snaps, targets and carries."],
+  trending: [
+    "Trending",
+    "Sign in to see who is trending",
+    "Whom everybody is adding and dropping, and whether he is free in your leagues.",
+  ],
   account: [
     "Account",
     "Sign in to see your account",
@@ -75,6 +119,19 @@ const WORDS = {
 } as const;
 
 export type GatedPage = keyof typeof WORDS;
+
+/** The page the header marks as open. Some are in no part of the menu: "Who should I start?",
+ * and the weather, touchdown, club change and picks pages, so none for them. */
+export const headerOf = (
+  page: GatedPage,
+): Exclude<GatedPage, "start" | "outlook" | "touchdowns" | "moves" | "picks"> | null =>
+  page === "start" ||
+  page === "outlook" ||
+  page === "touchdowns" ||
+  page === "moves" ||
+  page === "picks"
+    ? null
+    : page;
 
 /** The title over the sign-in card. */
 export const gateTitle = (page: GatedPage): string => WORDS[page][0];
@@ -131,8 +188,8 @@ export function SignInPage(props: {
   const trade = ended && props.page === "league" && returnTab(window) === "trade";
   return (
     <div class="ots-frame">
-      <PageHeader page={props.page} heading={null} />
-      <PageTitle said={saidAbove(props.page, title)}>{title}</PageTitle>
+      <PageHeader page={headerOf(props.page)} heading={null} />
+      <PageTitle said={saidAbove(headerOf(props.page), title)}>{title}</PageTitle>
       {props.note !== undefined && (
         <p class="ots-status" role="status">
           {props.note}
@@ -155,6 +212,7 @@ export function SignInPage(props: {
             <Offer sentence={sentence} signup={probe?.signup} />
           )}
           <KeyForm bare wrongKey={props.wrongKey} onKey={props.onKey} />
+          <GatePicture page={props.page} ended={ended} />
         </section>
       )}
       {props.children}

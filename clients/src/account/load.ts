@@ -4,7 +4,7 @@
  * globals here: the page passes its own `fetch`.
  */
 import { readableDetail } from "../site/problem-words";
-import type { KeptOut } from "../core/api.gen";
+import type { KeptOut, SharedLink } from "../core/api.gen";
 import { ask, noAnswerProblem, unanswered } from "../core/ask";
 import { isHostAnswer, SERVER_OFF } from "../core/host-answer";
 import { BAD_ANSWER, NEEDS_HTTPS, TOO_MANY, errorText } from "../core/words";
@@ -18,6 +18,8 @@ import type {
 export const ACCOUNT_PATH = "/api/v1/account";
 export const IMPORTS_PATH = "/api/v1/imports";
 export const ALERTS_PATH = "/api/v1/alerts";
+export const DATA_PATH = "/api/v1/account/data";
+export const DATA_FILE = "handcuff-my-data.json";
 export const LOAD_TIMEOUT_MS = 15_000;
 
 export type AccountFetch = (
@@ -139,6 +141,32 @@ export function loadAccount(
   );
 }
 
+export type LoadedData = { readonly kind: "ok"; readonly text: string } | Failure;
+
+/** Everything kept for this account, as the text of the file to save. Never throws. */
+export function loadData(
+  fetchFn: AccountFetch,
+  baseUrl: string,
+  token: string,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<LoadedData> {
+  return call<LoadedData>(
+    fetchFn,
+    baseUrl,
+    token,
+    { method: "GET" },
+    (status, body, sentKey) => {
+      if (status !== 200) return failure(status, body, sentKey);
+      const file = body as { account?: unknown; kept?: unknown } | null;
+      return typeof file?.account === "object" && Array.isArray(file.kept)
+        ? { kind: "ok", text: `${JSON.stringify(file, null, 2)}\n` }
+        : { kind: "problem", message: BAD_ANSWER };
+    },
+    timeoutMs,
+    DATA_PATH,
+  );
+}
+
 /** Delete this account and everything kept for it. `confirm` is the account's name,
  * typed by the person. Never throws. */
 export function deleteAccount(
@@ -213,6 +241,54 @@ export function loadImports(
     },
     timeoutMs,
     IMPORTS_PATH,
+  );
+}
+
+export const RECAPS_PATH = "/api/v1/recaps";
+
+export type LoadedRecapLinks = { readonly kind: "ok"; readonly links: SharedLink[] } | Failure;
+
+/** The week recaps this account made links to. Never throws. */
+export function loadRecapLinks(
+  fetchFn: AccountFetch,
+  baseUrl: string,
+  token: string,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<LoadedRecapLinks> {
+  return call<LoadedRecapLinks>(
+    fetchFn,
+    baseUrl,
+    token,
+    { method: "GET" },
+    (status, body, sentKey) => {
+      if (status !== 200) return failure(status, body, sentKey);
+      const links = (body as { links?: unknown } | null)?.links;
+      return Array.isArray(links)
+        ? { kind: "ok", links: links as SharedLink[] }
+        : { kind: "problem", message: BAD_ANSWER };
+    },
+    timeoutMs,
+    RECAPS_PATH,
+  );
+}
+
+/** Take one link back. Never throws. */
+export function deleteRecapLink(
+  fetchFn: AccountFetch,
+  baseUrl: string,
+  token: string,
+  id: string,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<ImportDeleted> {
+  return call<ImportDeleted>(
+    fetchFn,
+    baseUrl,
+    token,
+    { method: "DELETE" },
+    (status, body, sentKey) =>
+      status === 204 ? { kind: "deleted" } : failure(status, body, sentKey),
+    timeoutMs,
+    `${RECAPS_PATH}/${encodeURIComponent(id)}`,
   );
 }
 
@@ -314,6 +390,33 @@ export function signOutOthers(
     },
     timeoutMs,
     SIGN_OUT_OTHERS_PATH,
+  );
+}
+
+export const SIGN_OUT_ONE_PATH = "/auth/signout-one";
+
+/** `gone`: that sign-in had already ended. */
+export type OneSignedOut = { readonly kind: "done" } | { readonly kind: "gone" } | Failure;
+
+/** End one other sign-in of this account, by its number. Never throws. */
+export function signOutOne(
+  fetchFn: AccountFetch,
+  baseUrl: string,
+  token: string,
+  session: number,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<OneSignedOut> {
+  return call<OneSignedOut>(
+    fetchFn,
+    baseUrl,
+    token,
+    { method: "POST", body: JSON.stringify({ session }) },
+    (status, body, sentKey) => {
+      if (status === 204) return { kind: "done" };
+      return status === 404 ? { kind: "gone" } : failure(status, body, sentKey);
+    },
+    timeoutMs,
+    SIGN_OUT_ONE_PATH,
   );
 }
 

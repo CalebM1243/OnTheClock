@@ -388,20 +388,16 @@ describe("ESPN leagues", () => {
     const storage = chosen({ kind: "espn", id: ESPN });
     const missing = server(() => ({ status: 404, body: {} }), KEPT.slice(0, 1));
     render(<ScoutingApp serverUrl={SERVER} storage={storage} fetch={missing as LeagueFetch} />);
-    expect(await screen.findByText(/We haven't read this league's past drafts yet/)).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "No scouting report yet" })).toBeTruthy();
+    expect(screen.getByText(/We haven't read this league's past drafts yet/)).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
-    const reads = (): number =>
-      missing.mock.calls.filter((call) => call[0].endsWith("/scouting")).length;
-    const before = reads();
-    fireEvent.click(screen.getByRole("button", { name: "Look again" }));
-    await waitFor(() => expect(reads()).toBe(before + 1));
   });
 
   it("loads an ESPN report from its own path", async () => {
     const fetchFn = answering(404, { detail: "not read yet" });
     const result = await loadScouting(fetchFn, SERVER, "k", ESPN, undefined, "espn");
     expect(fetchFn.mock.calls[0]?.[0]).toBe(`${SERVER}/api/v1/espn/leagues/${ESPN}/scouting`);
-    expect(result.kind).toBe("unread");
+    expect(result.kind === "problem" && result.message).toMatch(/Open the league on ESPN/);
     const down = await loadScouting(
       answering(503, { detail: "x" }),
       SERVER,

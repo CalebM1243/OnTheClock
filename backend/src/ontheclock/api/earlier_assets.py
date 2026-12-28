@@ -33,8 +33,9 @@ KEEP_SECONDS = 7 * 24 * 60 * 60
 RENEW_SECONDS = 24 * 60 * 60
 """How often a running server dates its own files again, so a version that ran for weeks
 still has them after the update."""
-MAX_BYTES = 60 * 1024 * 1024
-"""Above this the oldest go first. One version is about 2 MB."""
+MAX_BYTES = 24 * 1024 * 1024
+"""Above this the oldest go first. One version is about 2 MB, about 2.5 on disk, so this
+takes about 30 MB of the volume. It was 60 MB, a seventh of the volume on the server."""
 MIN_FREE_BYTES = 100 * 1024 * 1024
 """Nothing is copied with less room than this left: the accounts live on the same volume."""
 

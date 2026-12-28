@@ -49,7 +49,8 @@ function leaguePaths(store: TextStore, hash: string, savedTab: string | null): s
   return [formatPath(leagueId), ...reads.map((path) => path("sleeper", leagueId, username))];
 }
 
-/** The part of the League page each of its tabs is in; the More pages are one part. */
+/** The part of the League page each of its main tabs is in. A page under More is named by
+ * its tab, and the build knows its script (scripts/early-start-plugin.mjs). */
 const TAB_PARTS: Readonly<Record<string, string | null>> = {
   week: null,
   lineup: "Lineup",
@@ -69,7 +70,7 @@ export function openingPart(
   if (!pathname.startsWith("/app/league/")) return /[?&]draft=./.test(search) ? "live-part" : null;
   const tab = parseDeepLink(hash)?.tab ?? savedTab ?? "week";
   const own = TAB_PARTS[tab];
-  return own === undefined ? "more-pages" : own;
+  return own === undefined ? tab : own;
 }
 
 /** Asks for the part's files, named on this script's own tag by the build. */

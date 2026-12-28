@@ -7,6 +7,7 @@
  * Team names are typed by other people: they are shown as text, never as markup.
  */
 import type { ComponentChildren, JSX } from "preact";
+import { CorrectedLine } from "../corrections/Line";
 import { Tap, withNames } from "../player/Tap";
 import { useEffect, useState } from "preact/hooks";
 
@@ -18,14 +19,16 @@ import { More } from "./More";
 import { Problem } from "../site/Problem";
 import { Stale } from "./Stale";
 import { NeedsKey } from "./NeedsKey";
-import { TeamDisc } from "../site/TeamDisc";
+import { TeamTap } from "./TeamTap";
 import { movementText } from "./PowerRankings";
+import { PastGameButton } from "./PastGameButton";
 import { gamePts, pts } from "./pts";
 import { GameRows } from "./GameRows";
 import { BestStarters, LeadScore, pictured, type LeadSide } from "./LeadGame";
 import { PicturesFrom } from "./pics";
 import { YOU } from "./names";
 import { Figure, TeamRow, toneOf } from "./TeamRow";
+import { RecapLink } from "../share/RecapLink";
 import { ShareWeek } from "../share/ShareWeek";
 import type { TextStore } from "../dashboard/remembered";
 import { loadStory, type LoadedStory } from "./story-load";
@@ -83,6 +86,16 @@ export function Story(props: StoryProps): JSX.Element {
           </div>
         </div>
       )}
+      {at !== null && platform === "sleeper" && username ? (
+        <CorrectedLine
+          serverUrl={serverUrl}
+          fetch={fetch}
+          token={token}
+          leagueId={leagueId}
+          username={username}
+          week={at}
+        />
+      ) : null}
       <StoryBody
         loaded={loaded}
         platform={platform}
@@ -120,6 +133,8 @@ function StoryBody(props: {
   return (
     <PicturesFrom platform={props.platform}>
       <StoryView
+        // Another week is another page: its open games are closed and forgotten.
+        key={loaded.story.week}
         story={loaded.story}
         keep={props.keep}
         asked={props.asked}
@@ -215,6 +230,10 @@ function StoryView({
             <div class="otw-copy">
               <CopyChat story={story} />
               {keep && <ShareWeek story={story} {...keep} />}
+              <RecapLink {...asked} week={story.week} />
+              <a class="ot-btn" data-wrap="true" href={`/app/leaders/#week-${story.week}`}>
+                The NFL's best of the week
+              </a>
             </div>
           </section>
           {rest.length > 0 && (
@@ -257,7 +276,14 @@ function NoGames({ story }: { readonly story: WeekStory }): JSX.Element {
   return (
     <div class="otw-chop">
       {teams.map((t) => (
-        <TeamDisc key={t.team} team={t.team} name={t.name} mine={t.team === story.mine} size="l" />
+        <TeamTap
+          key={t.team}
+          team={t.team}
+          name={t.name}
+          mine={t.team === story.mine}
+          size="l"
+          alone
+        />
       ))}
       <p>
         <strong>{story.recap.lead}</strong>
@@ -310,6 +336,7 @@ function LeadGame(props: { readonly story: WeekStory; readonly text: GameTextOut
       {game?.half !== null && game?.half !== undefined && <TwoWeeks game={game} />}
       <p>{said(text)}</p>
       <BestStarters sides={sides} />
+      {game !== undefined && <PastGameButton game={game} mine={story.mine} />}
     </div>
   );
 }
@@ -323,6 +350,7 @@ function GameBlock(props: { readonly story: WeekStory; readonly text: GameTextOu
       <h3>{text.headline}</h3>
       {game !== undefined && (
         <GameRows
+          opens
           sides={[game.first, game.second].map((side, i) => ({
             ...side,
             points: shownPts[i] ?? null,
@@ -334,6 +362,7 @@ function GameBlock(props: { readonly story: WeekStory; readonly text: GameTextOu
       )}
       {game?.half !== null && game?.half !== undefined && <TwoWeeks game={game} />}
       <p>{said(text)}</p>
+      {game !== undefined && <PastGameButton game={game} mine={story.mine} />}
     </div>
   );
 }
@@ -361,8 +390,9 @@ function Scores({ story }: { readonly story: WeekStory }): JSX.Element {
       <h2 id="otw-scores">Scores</h2>
       <ol class="otl-teams">
         {teams.map((t) => (
-          <li key={t.team}>
+          <li key={t.team} class="ot-taps">
             <TeamRow
+              opens
               team={t.team}
               name={listedAs(story, t)}
               mine={t.team === story.mine}
@@ -424,7 +454,7 @@ function AwardRow(props: {
   return (
     <>
       {player === null ? (
-        <TeamDisc team={entry.team} name={entry.name} mine={entry.team === story.mine} size="m" />
+        <TeamTap team={entry.team} name={entry.name} mine={entry.team === story.mine} size="m" />
       ) : (
         <Tap player={pictured({ ...entry, name: player })} />
       )}
@@ -456,8 +486,9 @@ function Power(props: {
       <h2 id="otw-power">Power rankings after week {story.week}</h2>
       <ol class="otl-teams">
         {rows.map((t) => (
-          <li key={t.team}>
+          <li key={t.team} class="ot-taps">
             <TeamRow
+              opens
               team={t.team}
               name={listedAs(story, t)}
               mine={t.team === story.mine}
@@ -506,6 +537,7 @@ function NextWeek({ story }: { readonly story: WeekStory }): JSX.Element | null 
           <li key={game.first}>
             <span class="otl-game">
               <GameRows
+                opens
                 sides={[
                   {
                     team: game.first,

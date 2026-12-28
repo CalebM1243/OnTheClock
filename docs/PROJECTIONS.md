@@ -57,6 +57,12 @@ for anything derived and published. That check is of nflverse's own licence only
 look upstream of nflverse (the trades file carries Pro Football Reference ids), so check a
 table's own page before publishing anything derived from it (#222 covers the legal pass).
 
+ffopportunity (read 2026-12-28, its README's "Terms of Use"): the R code is GPL v3, and the
+models and expected-points data are CC BY-SA 4.0. So the Touchdown luck page
+(`/app/touchdowns/`, #2208) credits ffopportunity and nflverse, links the licence and says
+its tables are shared under the same one. Anything else built from those numbers and shown
+must do the same.
+
 ## The as-of dataset (`ontheclock/projection/asof.py`)
 
 Every projection model and backtest reads past data only through `build_asof(cache,

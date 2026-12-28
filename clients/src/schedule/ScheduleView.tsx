@@ -1,0 +1,103 @@
+/** The season once it is read: the choices, then the grid (a laptop) or one club or week
+ * at a time (a phone). */
+import type { JSX } from "preact";
+import { useEffect, useState } from "preact/hooks";
+
+import type { NflScheduleOut } from "../core/api.gen";
+import { PHONE } from "../ui/SiteNav";
+import { TeamList } from "../teams/TeamList";
+import type { Club } from "../teams/clubs";
+import { Grid } from "./Grid";
+import { ByWeek, ClubWeeks } from "./Lists";
+import type { Mine } from "./mine";
+import { SPANS, weeksOf, type Span } from "./words";
+
+function usePhone(): boolean {
+  const query = (): MediaQueryList | null =>
+    typeof matchMedia === "function" ? matchMedia(PHONE) : null;
+  const [phone, setPhone] = useState(() => query()?.matches ?? false);
+  useEffect(() => {
+    const asked = query();
+    if (asked === null) return undefined;
+    const changed = (): void => setPhone(asked.matches);
+    asked.addEventListener("change", changed);
+    return () => asked.removeEventListener("change", changed);
+  }, []);
+  return phone;
+}
+
+function Choice<T extends string>(props: {
+  readonly label: string;
+  readonly options: readonly (readonly [T, string])[];
+  readonly value: T;
+  readonly onChange: (value: T) => void;
+}): JSX.Element {
+  return (
+    <div class="ons-choice">
+      <span aria-hidden="true">{props.label}</span>
+      <div class="ot-seg" role="group" aria-label={props.label}>
+        {props.options.map(([value, words]) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={value === props.value}
+            onClick={() => props.onChange(value)}
+          >
+            {words}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const CLUB_CHOICES = [
+  ["all", "All"],
+  ["mine", "My players'"],
+] as const;
+const PHONE_VIEWS = [
+  ["club", "By club"],
+  ["week", "By week"],
+] as const;
+
+export function ScheduleView(props: {
+  readonly schedule: NflScheduleOut;
+  /** The club the address names (`#team/LAR`). */
+  readonly club: Club | null;
+  /** `null` with no league chosen. */
+  readonly mine: Mine | null;
+}): JSX.Element {
+  const { schedule, club } = props;
+  const phone = usePhone();
+  const [span, setSpan] = useState<Span>("all");
+  const [which, setWhich] = useState<"all" | "mine">("all");
+  const [view, setView] = useState<"club" | "week">("club");
+  const now = schedule.week;
+  const mine: Mine = props.mine ?? new Map();
+  const onlyMine = which === "mine" && props.mine !== null;
+  const clubs = onlyMine ? schedule.clubs.filter((c) => mine.has(c.team)) : schedule.clubs;
+  const weeks = weeksOf(span, now);
+  const chosen = schedule.clubs.find((c) => c.team === club?.code);
+  const shared = { weeks, now, mine };
+  return (
+    <>
+      <div class="ons-choices">
+        <Choice label="Weeks" options={SPANS} value={span} onChange={setSpan} />
+        {props.mine !== null && (
+          <Choice label="Clubs" options={CLUB_CHOICES} value={which} onChange={setWhich} />
+        )}
+        {phone && <Choice label="View" options={PHONE_VIEWS} value={view} onChange={setView} />}
+      </div>
+      {onlyMine && clubs.length === 0 && <p>None of your players has an NFL club.</p>}
+      {!phone ? (
+        <Grid clubs={clubs} season={schedule.season} {...shared} />
+      ) : view === "week" ? (
+        <ByWeek clubs={clubs} {...shared} />
+      ) : club !== null && chosen !== undefined ? (
+        <ClubWeeks club={club} season={chosen} {...shared} />
+      ) : (
+        <TeamList only={onlyMine ? new Set(clubs.map((c) => c.team)) : null} />
+      )}
+    </>
+  );
+}

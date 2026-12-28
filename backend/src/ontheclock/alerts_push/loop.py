@@ -24,6 +24,7 @@ from collections.abc import (
     Callable,
     Collection,
     Coroutine,
+    Mapping,
     Sequence,
 )
 from dataclasses import dataclass, field, replace
@@ -62,6 +63,7 @@ from ontheclock.alerts_push.evening import (
     season_under_way,
     tonight,
 )
+from ontheclock.alerts_push.final_alerts import FinalAlerts, FinalHooks
 from ontheclock.alerts_push.followed import News, Pool, followed_news, moves_named
 from ontheclock.alerts_push.midweek import LIVES as MIDWEEK_LIVES
 from ontheclock.alerts_push.midweek import TITLE as MIDWEEK_TITLE
@@ -70,6 +72,9 @@ from ontheclock.alerts_push.names import JOINER as JOINER
 from ontheclock.alerts_push.names import TITLE_CHARS as TITLE_CHARS
 from ontheclock.alerts_push.names import clean_title as clean_title
 from ontheclock.alerts_push.names import player_name
+from ontheclock.alerts_push.score_plays import Stats
+from ontheclock.alerts_push.scores import EspnView, ScoreAlerts, ScoreHooks
+from ontheclock.alerts_push.status_alerts import Hooks, StatusAlerts
 from ontheclock.alerts_push.store import LOOK_EVERY_SECONDS, League, PushStore, Told
 from ontheclock.alerts_push.sunday import (
     UNCHECKED,
@@ -96,6 +101,8 @@ from ontheclock.alerts_push.words import (
     SEEN_LINE,
     THEN_START,
 )
+from ontheclock.api.advice_record import AlertKeeper
+from ontheclock.api.chance_line import ChanceKeeper
 from ontheclock.api.over_roster import over_roster_out
 from ontheclock.api.waivers import WaiverAdvice, streamed
 from ontheclock.domain.enums import Position
@@ -606,6 +613,14 @@ class OwnTick(Protocol):
     async def tick(self, now: datetime) -> None: ...
 
 
+StatsRead = Callable[[int, int], Awaitable[tuple[Mapping[str, Stats], datetime | None]]]
+EspnViewer = Callable[[int, League, LineupWeek], Awaitable[EspnView | None]]
+
+
+async def _no_espn_view(account: int, league: League, week: LineupWeek) -> EspnView | None:
+    return None
+
+
 class AlertLoop:
     def __init__(
         self,
@@ -631,6 +646,11 @@ class AlertLoop:
         midweek_readers: dict[str, WaiverReader] | None = None,
         follows: FollowStore | None = None,
         follow_key: Callable[[int], str] = str,
+        record: AlertKeeper | None = None,
+        chances: ChanceKeeper | None = None,
+        over_teams: Callable[[int, int], Awaitable[set[str]]] | None = None,
+        score_stats: StatsRead | None = None,
+        espn_view: EspnViewer | None = None,
     ) -> None:
         """``active``: whether the account may still use the server. ``late_readers``: the
         reads for the late Sunday and Monday looks (Sleeper only). ``reminders``: the one
@@ -644,7 +664,12 @@ class AlertLoop:
         ``yahoo_saturday``: a Yahoo league's read for the Saturday message.
         ``midweek_readers``: the reads for the Thursday to Saturday waiver message.
         ``follows``: the followed players the evening messages speak of (``None``: none),
-        kept under ``follow_key(account)``."""
+        kept under ``follow_key(account)``. ``record``: keeps the lineup advice worked out
+        here (``None``: it isn't kept). ``over_teams``: the teams whose game the scores
+        feed says is over, for the final score (``None``: the clock alone). ``chances``:
+        keeps the chance to win seen here (``None``: not kept). ``score_stats``: the week's
+        stats, for the touchdown alerts (``None``: there are none), and ``espn_view`` what an
+        ESPN league needs to use them."""
         self.store = store
         self.sender = sender
         self.lines = lines
@@ -660,6 +685,45 @@ class AlertLoop:
         self.midweek_readers = midweek_readers or {}
         self.follows = follows
         self.follow_key = follow_key
+        self.record = record
+        self.chances = chances
+        self.statuses = StatusAlerts(
+            store,
+            Hooks(self._read_league, self._worked, self._names, self._send_news, open_link),
+            clock,
+        )
+        self.over_teams = over_teams
+        self.finals = FinalAlerts(
+            store,
+            FinalHooks(
+                self._read_league,
+                self._week_lines,
+                self._over_teams,
+                self._names,
+                self._send_news,
+                open_link,
+            ),
+            clock,
+        )
+        self.scores = (
+            None
+            if score_stats is None
+            else ScoreAlerts(
+                store,
+                ScoreHooks(
+                    lines.upcoming,
+                    self._week_lines,
+                    self._read_league,
+                    score_stats,
+                    espn_view or _no_espn_view,
+                    self._names,
+                    self._send_news,
+                    open_link,
+                    active,
+                ),
+                clock,
+            )
+        )
         self.drafts = drafts
         self.recaps = recaps
         self.deadlines = deadlines
@@ -786,6 +850,11 @@ class AlertLoop:
                     await self._evening(account, slate)
                     # After the evening message: what it says tonight is not news here.
                     await self._midweek(account, slate)
+                    # Last: a change the messages above just named isn't told twice.
+                    await self.statuses.check(
+                        account, slate, await self._playing(account, slate), got[account]
+                    )
+                    await self.finals.check(account, slate)
                 except Exception:
                     log.exception("phone alerts: an account's check failed")
 
@@ -872,6 +941,20 @@ class AlertLoop:
         except TimeoutError:
             log.warning("phone alerts: the league look-up ran out of time")
 
+    async def _read_league(self, account: int, league: League, slate: Slate) -> Read | None:
+        reader = self.readers.get(league.platform)
+        return None if reader is None else await reader(account, league, slate)
+
+    async def _week_lines(self, season: int, week: int) -> WeekLines | None:
+        return await self.lines.week(season, week)
+
+    async def _over_teams(self, season: int, week: int) -> set[str]:
+        return set() if self.over_teams is None else await self.over_teams(season, week)
+
+    async def _send_news(self, account: int, message: dict[str, object], until: datetime) -> bool:
+        """A message about no kickoff, so there is no record to take back here."""
+        return await self._deliver(account, [], message, until)
+
     async def _playing(self, account: int, slate: Slate) -> list[League]:
         """The account's leagues, without those whose last week is known to be behind."""
         week = slate.season * 100 + slate.week
@@ -911,6 +994,22 @@ class AlertLoop:
             taken.add(numbered)
             names[_key(league)] = numbered
         return names
+
+    async def _keep_advice(
+        self, account: int, league: League, week: LineupWeek, advice: Advice, slate: Slate
+    ) -> None:
+        """Keep the swaps of ``advice`` for the person's record (issue #2142) and the
+        chance it saw for the day's line (issue #2182). A failure costs what is kept
+        only, never an alert."""
+        for keep in (self.record, self.chances):
+            if keep is None:
+                continue
+            try:
+                await asyncio.to_thread(
+                    keep, account, league, week, advice, slate.kickoffs, self.clock()
+                )
+            except Exception as exc:
+                log.warning("phone alerts: a league's advice wasn't kept (%s)", type(exc).__name__)
 
     async def _worked(self, week: LineupWeek, slate: Slate) -> LineupWeek:
         """The week as the Lineup tab works it out: live numbers and the rain rule. Every
@@ -960,6 +1059,7 @@ class AlertLoop:
             try:
                 week = await self._worked(read.week, slate)
                 advice = await asyncio.to_thread(advise, week)
+                await self._keep_advice(account, league, week, advice, slate)
                 pickups = await self._pickups(account, league, slate) if _stuck(advice) else None
                 lines = saturday_lines(
                     week,
@@ -1414,6 +1514,7 @@ class AlertLoop:
         league = await self._noted(account, league, read.week, slate)
         week = await self._worked(read.week, slate)
         advice = await asyncio.to_thread(advise, week)
+        await self._keep_advice(account, league, week, advice, slate)
         out: list[_Due] = []
         due = due_kickoffs(slate, now)
         pickups: WaiverAdvice | None = None
@@ -1633,10 +1734,10 @@ class AlertLoop:
         until: datetime,
         mark: float = 0.0,
         follows: Sequence[tuple[League, list[str]]] = (),
-    ) -> None:
+    ) -> bool:
         """Send what was saved as said; it lives on the push service until ``until``,
         and the phone clears it after that.
-        When nothing gets through it is left due again."""
+        When nothing gets through it is left due again, and the answer is ``False``."""
         told = {**message, "until": int(until.timestamp())}
         payload = json.dumps(told, ensure_ascii=False).encode()
         ttl = max(60, int((until - self.clock()).total_seconds()))
@@ -1671,6 +1772,8 @@ class AlertLoop:
                     await asyncio.to_thread(self.store.remember, account, unwarned)
                 else:
                     await asyncio.to_thread(self.store.tell, account, item.league, at, item.before)
+            return False
+        return True
 
     async def run(self) -> None:
         await asyncio.sleep(FIRST_DELAY_SECONDS)
@@ -1773,13 +1876,17 @@ async def running(loop: AlertLoop | None) -> AsyncIterator[None]:
     if loop is None:
         yield
         return
-    task = asyncio.create_task(loop.run(), name="phone-alerts")
+    tasks = [asyncio.create_task(loop.run(), name="phone-alerts")]
+    if loop.scores is not None:
+        tasks.append(asyncio.create_task(loop.scores.run(), name="phone-alerts-scores"))
     try:
         yield
     finally:
-        task.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await task
+        for task in tasks:
+            task.cancel()
+        for task in tasks:
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
 
 
 def _stuck(advice: Advice) -> bool:

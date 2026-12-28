@@ -129,6 +129,9 @@ RULES: dict[str, tuple[str, str | None]] = {
         # The limits of a manager's habit, which the Scouting rows share with the server.
         + re.escape("clients/tests/fixtures/habit-limits.json")
         + "|"
+        # The bracket page's test draws what the server test says it answers.
+        + re.escape("clients/tests/fixtures/nfl-playoffs.json")
+        + "|"
         + re.escape("clients/src/site/theme-init.js")
         + "|"
         # A listed page must be a page of the build: its folder's index.html.

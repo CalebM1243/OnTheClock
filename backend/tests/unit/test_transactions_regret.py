@@ -243,3 +243,21 @@ def test_a_blunders_players_carry_what_draws_them() -> None:
     (sat,), (played,) = blunder.benched_players, blunder.started_players
     assert (sat.name, sat.position, sat.team) == ("Ray Back", "RB", "KC")
     assert (played.player_id, played.points) == ("rb1", 5.0)
+
+
+def test_the_best_man_is_who_scored_most_while_started() -> None:
+    pts: dict[str, float] = {"rb1": 5, "rb2": 12, "wr1": 3, "wr2": 9}
+    data = season(pts, {1: {"rb1", "wr1"}}, weeks=3)
+    # He sits in week 2, so only his two starts count; rb2 scored more but never started.
+    started = {**data.starters, 2: {1: frozenset({"wr1"})}}
+    data = SeasonData(data.seats, data.positions, data.rosters, data.points, {}, started)
+    (team,) = lineup_regret(data, NAMES, about=lambda _p: ("RB", "DET")).teams
+    man = team.best_man
+    assert man is not None
+    assert (man.player_id, man.name, man.points, man.starts) == ("rb1", "Rex Back", 10.0, 2)
+    assert (man.position, man.team) == ("RB", "DET")
+
+
+def test_no_best_man_when_nobody_started_scored() -> None:
+    data = season({"rb1": 0, "rb2": 12, "wr1": 0, "wr2": 9}, {1: {"rb1", "wr1"}})
+    assert lineup_regret(data, NAMES).teams[0].best_man is None

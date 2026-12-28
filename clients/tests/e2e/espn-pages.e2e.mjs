@@ -1,8 +1,9 @@
 // Every page beside League, opened by someone whose league is on ESPN (issue #2264), on a
 // phone and a laptop: each shows what it should of that league, with no error, nothing
 // unfinished, no "Sleeper" where the league is ESPN's, no "Team 7" for a name, nothing wider
-// than the screen, and asks the server nothing the check has no answer for. A page that is
-// built but not in PAGES fails the check. The League page is espn-league.e2e.mjs's.
+// than the screen, and asks the server nothing the check has no answer for. The pages are
+// read from their page.json files, so a new one is walked without being added here. The League
+// page is espn-league.e2e.mjs's.
 //
 //   npm run build && node tests/e2e/espn-pages.e2e.mjs
 //
@@ -10,15 +11,16 @@
 // about the league (the board's players, dynasty values, past results) is screens.mjs's.
 // OTC_SHOTS=<folder> also saves a screenshot of every page. Nothing reaches the internet,
 // every wait has a limit, and the run is stopped after two minutes.
-import { existsSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright-core";
 
+import { readPages } from "../../scripts/pages.mjs";
 import { PHONE, WAIT, check, serve } from "./audit.mjs";
 import { espnLeague } from "./league-fixture.mjs";
-import { ACCOUNT, BOARD, DYNASTY, scoreboard } from "./screens.mjs";
+import { ACCOUNT, BOARD, DYNASTY, answers, scoreboard } from "./screens.mjs";
 import { SILHOUETTE } from "./trades-fixture.mjs";
 
 const LAPTOP = { viewport: { width: 1366, height: 768 } };
@@ -27,35 +29,46 @@ const DIST = join(fileURLToPath(new URL("../..", import.meta.url)), "dist/dashbo
 const league = espnLeague();
 const NAMED = /Sunday Made-Up League/;
 
-/** Built page (its folder) -> words it shows once drawn. `ofLeague`: it is about the chosen
- * league, so it must not speak of Sleeper beyond ALLOWED. `then`: what else to do there. */
+/** Every page the build has (each folder's page.json, scripts/pages.mjs) is walked, so a new
+ * one is checked without a line here: its heading drawn, and none of the faults below.
+ *
+ * PAGES adds to that, by folder. `shows`: words the page has only once it is drawn whole.
+ * `then`: what else to do there. `general`: why it may say "Sleeper" or a "Team 3", which no
+ * other page may to someone whose league is on ESPN. */
 const PAGES = {
-    "": { shows: /Your draft is done/, ofLeague: true },
-    board: { shows: /Player 1\b/, ofLeague: true },
+    "": { shows: /Your draft is done/ },
+    account: { shows: /jake@example\.com/ },
+    board: { shows: /Player 1\b/ },
     cheatsheet: {
         shows: NAMED,
-        ofLeague: true,
         async then(page) {
             await page.getByRole("button", { name: "Make my sheet" }).click();
             await page.getByRole("article", { name: "Draft cheat sheet" }).waitFor();
         },
     },
-    keepers: { shows: /Sunday Made-Up League starts fresh every year/, ofLeague: true },
-    practice: { shows: NAMED, ofLeague: true },
-    scouting: { shows: /We haven't read this league's past drafts yet/, ofLeague: true },
-    account: { shows: /jake@example\.com/ },
     dynasty: { shows: /Player Number 0/ },
-    extension: { shows: /Get the Chrome extension/ },
-    guide: { shows: /Start here/ },
-    guillotine: { shows: /survive/ },
-    handcuffs: { shows: /Should you handcuff/ },
-    new: { shows: /What's new/ },
-    privacy: { shows: /Privacy policy/ },
-    problem: { shows: /Report a problem/ },
-    rewind: { shows: /Replay one of your drafts/ },
-    stats: { shows: /What the advice would have done/ },
-    strategies: { shows: /Which draft strategies work/ },
-    terms: { shows: /Terms of use/ },
+    keepers: { shows: /Sunday Made-Up League starts fresh every year/ },
+    practice: { shows: NAMED },
+    scouting: { shows: /We haven't read this league's past drafts yet/ },
+    career: { general: "it reads Sleeper leagues only, and says so" },
+    "draft-order": { general: "the order is set on either site" },
+    extension: { general: "it says Sleeper needs no extension" },
+    grade: { general: "it grades Sleeper drafts only, and says so" },
+    guide: { general: "it explains both sites" },
+    guillotine: { general: "it was tried on Sleeper leagues" },
+    handcuffs: { general: "it was tried on Sleeper leagues" },
+    leaders: { shows: /Paper Lanterns/ },
+    hindsight: { shows: NAMED, general: "Sleeper drafts are found here too" },
+    moves: { general: "the clubs are from Sleeper's list of players" },
+    new: { general: "it tells of both sites" },
+    privacy: { general: "it names both sites" },
+    rankings: { general: "the projections are Sleeper's" },
+    rewind: { shows: NAMED, general: "Sleeper drafts are found here too" },
+    rookies: { general: "the depth charts are Sleeper's" },
+    stats: { general: "the drafts replayed were Sleeper's" },
+    streamers: { shows: /Paper Lanterns/, general: "the later weeks' projections are Sleeper's" },
+    terms: { general: "it names both sites" },
+    trending: { general: "the adds and drops are Sleeper's" },
 };
 
 /** Pages built but not walked here, and why. */
@@ -96,6 +109,96 @@ const SHEET = {
     board: [],
 };
 
+/** The NFL-wide pages' answers, which the made-up server has no feeds for: made players. */
+const made = (n, more) => ({
+    playerId: String(100 + n),
+    name: `Player Number ${n}`,
+    position: ["QB", "RB", "WR"][n % 3],
+    team: "KC",
+    injury: null,
+    ...more,
+});
+const ROOKIES = {
+    season: 2027,
+    lastSeason: false,
+    teams: 12,
+    ppr: 1,
+    adpDays: 7,
+    depthDate: "2027-08-19",
+    players: [1, 2, 3].map((n) =>
+        made(n, {
+            playerId: `sleeper:${n}`,
+            valueRank: n * 14,
+            adp: n * 17,
+            adpChange: 3,
+            points: 190 - n * 9,
+            depth: 2,
+            draftRound: 1,
+            draftPick: n * 6,
+            undrafted: false,
+        }),
+    ),
+    unnumbered: [],
+};
+const TRENDING = {
+    hours: 24,
+    week: 9,
+    added: [1, 2, 3].map((n) => made(n, { count: 9000 - n, opponent: "@ BUF", fact: null })),
+    dropped: [made(4, { count: 500, opponent: null, fact: null })],
+};
+const OUTLOOK = {
+    season: 2027,
+    week: 5,
+    linesReadAt: "2027-10-03T12:00:00Z",
+    games: [
+        {
+            away: "MIA",
+            home: "BUF",
+            kickoff: "2027-10-03T17:00:00Z",
+            stadium: "A Made Up Stadium",
+            city: "Buffalo",
+            roof: "outdoors",
+            sky: "ready",
+            forecastFrom: null,
+            rainMm: 0,
+            tempF: 61,
+            rain: false,
+            counted: false,
+            awayPoints: 20.5,
+            homePoints: 23.5,
+        },
+    ],
+};
+const POOL = {
+    season: 2026,
+    status: "open",
+    champion: null,
+    clubs: ["KC", "DET"].map((team, i) => ({
+        team,
+        conference: i === 0 ? "AFC" : "NFC",
+        seed: 1,
+        out: false,
+        gamesLeft: 2.4,
+        divisional: 0.6,
+        conferenceFinal: 0.4,
+        superBowl: 0.18,
+        champion: 0.09,
+    })),
+    players: [1, 2, 3].map((n) =>
+        made(n, {
+            perGame: 20 - n,
+            games: 8,
+            gamesLeft: 2.4,
+            expected: 50 - n,
+            final: 0.18,
+            out: false,
+        }),
+    ),
+};
+const PLAYOFFS = JSON.parse(
+    readFileSync(new URL("../fixtures/nfl-playoffs.json", import.meta.url), "utf8"),
+);
+
 /** What is not about the league, by path. */
 const GENERAL = {
     "/api/v1/account": ACCOUNT,
@@ -105,32 +208,44 @@ const GENERAL = {
     "/api/v1/board/notes": [],
     "/api/v1/dynasty/trade-values": DYNASTY,
     "/api/v1/rewind": ["2025"],
+    "/api/v1/nfl/outlook": OUTLOOK,
+    "/api/v1/nfl/playoffs": PLAYOFFS,
+    "/api/v1/nfl/playoffs/mine": { failed: false, players: [] },
+    "/api/v1/playoff-pool": POOL,
+    "/api/v1/rookies": ROOKIES,
     "/api/v1/sheet": SHEET,
     "/api/v1/stats": JSON.parse(scoreboard),
+    "/api/v1/trending": TRENDING,
+    "/api/v1/trending/leagues": {
+        leagues: [
+            { platform: "espn", leagueId: league.leagueId, known: true, free: ["101"], ids: {} },
+        ],
+    },
 };
+
+/** The server's answers for the pages, by path: whatever a page asks after the "?". */
+const beside = Object.fromEntries(
+    Object.entries(league.beside).map(([path, said]) => [path.split("?")[0], said]),
+);
 
 function answer(url) {
     if (Object.hasOwn(GENERAL, url.pathname)) return { status: 200, body: GENERAL[url.pathname] };
-    if (Object.hasOwn(league.beside, url.pathname)) return league.beside[url.pathname];
+    if (Object.hasOwn(beside, url.pathname)) return beside[url.pathname];
     const body = league.answer(url.pathname + url.search);
     return body === null ? null : { status: 200, body };
 }
 
+const json = (route, status, body) =>
+    route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+
 async function open(browser, settings) {
     const context = await browser.newContext(settings);
     const unanswered = [];
-    await context.route(/sleepercdn\.com|espncdn\.com/, (route) =>
-        route.fulfill({ status: 200, contentType: "image/svg+xml", body: SILHOUETTE }),
-    );
+    // What nothing below answers.
     await context.route("**/api/v1/**", (route) => {
         const url = new URL(route.request().url());
-        const said = answer(url);
-        if (said === null) unanswered.push(url.pathname + url.search);
-        return route.fulfill({
-            status: said?.status ?? 503,
-            contentType: "application/json",
-            body: JSON.stringify(said?.body ?? { detail: "Not in this test." }),
-        });
+        unanswered.push(url.pathname + url.search);
+        return json(route, 503, { detail: "Not in this test." });
     });
     await context.addInitScript((leagueId) => {
         const store = globalThis.localStorage;
@@ -143,11 +258,21 @@ async function open(browser, settings) {
     }, league.leagueId);
     const page = await context.newPage();
     page.setDefaultTimeout(WAIT);
+    // What is about no league is the other checks' (screens.mjs); what this league's own
+    // server says goes on top of it.
+    await answers(page);
+    await page.route("**/api/v1/**", (route) => {
+        const said = answer(new URL(route.request().url()));
+        return said === null ? route.fallback() : json(route, said.status, said.body);
+    });
+    await page.route(/sleepercdn\.com|espncdn\.com/, (route) =>
+        route.fulfill({ status: 200, contentType: "image/svg+xml", body: SILHOUETTE }),
+    );
     await page.clock.install({ time: new Date(league.now) });
     return { context, page, unanswered };
 }
 
-async function faultsOf(page, width, ofLeague) {
+async function faultsOf(page, width, strict) {
     const found = await page.evaluate(() => ({
         said: document.body.innerText,
         wide: document.documentElement.scrollWidth,
@@ -155,13 +280,15 @@ async function faultsOf(page, width, ofLeague) {
     const faults = [];
     const near = (at) => found.said.slice(Math.max(0, at - 40), at + 60).replaceAll("\n", " ");
     // The guide's own words name a "Team 3"; on a page of the league it would be a team.
-    const odd = (ofLeague ? NAMELESS : UNFINISHED).exec(found.said);
+    const odd = (strict ? NAMELESS : UNFINISHED).exec(found.said);
     if (odd !== null) faults.push(`it says "${near(odd.index)}"`);
-    if (ofLeague) {
+    if (strict) {
         const rest = ALLOWED.reduce((text, sentence) => text.replace(sentence, ""), found.said);
         const at = rest.search(/Sleeper/);
         if (at >= 0)
-            faults.push(`it speaks of Sleeper: "${rest.slice(Math.max(0, at - 40), at + 60)}"`);
+            faults.push(
+                `it speaks of Sleeper: "${rest.slice(Math.max(0, at - 40), at + 60)}" (if that is right to say, give the page a "general" reason in PAGES)`,
+            );
     }
     if ((await page.getByRole("button", { name: /^Try again/ }).count()) > 0)
         faults.push("it has a Try again row");
@@ -183,14 +310,17 @@ async function walk(browser, base, device, settings) {
             .first()
             .waitFor();
         await page.waitForLoadState("networkidle");
-        for (const [name, { shows, ofLeague = false, then }] of Object.entries(PAGES)) {
+        for (const name of known) {
+            if (name in ELSEWHERE) continue;
+            const { shows, general, then } = PAGES[name] ?? {};
             const label = `/${name}`;
             try {
                 await page.goto(`${base}/${name === "" ? "" : `${name}/`}`);
-                await page.getByText(shows).filter({ visible: true }).first().waitFor();
+                const drawn = shows === undefined ? page.locator("h1") : page.getByText(shows);
+                await drawn.filter({ visible: true }).first().waitFor();
                 await then?.(page);
                 await page.waitForLoadState("networkidle");
-                const faults = await faultsOf(page, width, ofLeague);
+                const faults = await faultsOf(page, width, general === undefined);
                 problems.push(...faults.map((fault) => `${label}: ${fault}`));
                 if (SHOTS !== null)
                     await page.screenshot({
@@ -211,14 +341,9 @@ async function walk(browser, base, device, settings) {
     return problems.map((line) => `${device}: ${line}`);
 }
 
-const built = readdirSync(DIST, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && existsSync(join(DIST, entry.name, "index.html")))
-    .map((entry) => entry.name);
-const unlisted = built.filter((name) => !(name in PAGES) && !(name in ELSEWHERE));
-check(
-    unlisted.length === 0,
-    `every built page is walked with an ESPN league${unlisted.length ? `; add to PAGES in espn-pages.e2e.mjs: ${unlisted.join(", ")}` : ""}`,
-);
+const known = new Set(readPages().map((p) => p.folder));
+const gone = [...Object.keys(PAGES), ...Object.keys(ELSEWHERE)].filter((name) => !known.has(name));
+check(gone.length === 0, `every page named here still exists (gone: ${gone.join(", ") || "none"})`);
 
 const browser = await chromium.launch({ executablePath: process.env.OTC_CHROMIUM });
 const server = await serve(DIST);
