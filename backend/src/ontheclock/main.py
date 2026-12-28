@@ -222,6 +222,7 @@ from ontheclock.waivers.espn_numbers import FOLDER as ESPN_NUMBERS_FOLDER
 from ontheclock.waivers.espn_numbers import EspnNumbers
 from ontheclock.waivers.espn_store import EspnWaiverStore, Kept
 from ontheclock.waivers.matchup import GameLines
+from ontheclock.waivers.practice_days import PracticeDays
 from ontheclock.waivers.service import WaiverService
 from ontheclock.waivers.stand_in import StandIn
 from ontheclock.waivers.wednesday import WednesdayStore
@@ -291,14 +292,20 @@ PROBE_DELAY_SECONDS = 20.0
 
 
 @asynccontextmanager
-async def _handcuffs_kept(app: FastAPI) -> AsyncIterator[None]:
-    """Read the depth charts for the handcuffs page a little after a start and daily."""
-    task = asyncio.create_task(app.state.handcuffs.run(), name="handcuff-list")
+async def _public_files_kept(app: FastAPI) -> AsyncIterator[None]:
+    """Read two of nflverse's public files a little after a start and then on their own
+    clocks: the depth charts for the handcuffs page, and the practice report, whose earlier
+    days are gone at the source (issue #2197)."""
+    tasks = [
+        asyncio.create_task(app.state.handcuffs.run(), name="handcuff-list"),
+        asyncio.create_task(app.state.practice_days.run(), name="practice-days"),
+    ]
     try:
         yield
     finally:
-        task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
 
 
 @asynccontextmanager
@@ -444,7 +451,7 @@ def create_app(
                     serving(app),
                     _warming(app, settings),
                     _probing(app, settings),
-                    _handcuffs_kept(app),
+                    _public_files_kept(app),
                     _alert_loop(app),
                     pruning(accounts),
                     earlier_assets.keeping(settings.dashboard_dir, settings.earlier_assets_dir),
@@ -621,6 +628,7 @@ def create_app(
     ):
         app.include_router(router)
     practice.add_coded_errors(app)
+    app.state.practice_days = PracticeDays(settings.kept_dir)
     handcuffs_api.add_public_routes(app, settings.kept_dir)
     _include_admin(app, settings)
     _add_pages(app, settings, listing)
