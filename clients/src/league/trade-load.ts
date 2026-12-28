@@ -129,7 +129,9 @@ function base(platform: Platform, leagueId: string): string {
   return `/api/v1/${platform}/leagues/${encodeURIComponent(leagueId)}`;
 }
 
-/** Every team and its players. `username` (Sleeper) marks the person's own team. */
+/** Every team and its players. `username` (Sleeper) marks the person's own team. An ESPN
+ * league's teams are given after its season too, unless `trading`: there is nothing left
+ * to trade then, and the Trades tab says so. */
 export async function loadTradeLeague(
   fetchFn: LeagueFetch,
   baseUrl: string,
@@ -138,10 +140,12 @@ export async function loadTradeLeague(
   leagueId: string,
   username: string | null,
   timeoutMs = LOAD_TIMEOUT_MS,
+  trading = false,
 ): Promise<LoadedTradeLeague> {
   const user =
     platform === "sleeper" && username !== null ? `?user=${encodeURIComponent(username)}` : "";
-  const path = `${base(platform, leagueId)}/trade-league${user}`;
+  const rosters = platform === "espn" && !trading ? "?rosters=true" : "";
+  const path = `${base(platform, leagueId)}/trade-league${user}${rosters}`;
   const got = await call(fetchFn, baseUrl, token, path, null, timeoutMs);
   if ("kind" in got) return got;
   if (got.status !== 200) return failure(got.status, got.sent, got.json, platform);

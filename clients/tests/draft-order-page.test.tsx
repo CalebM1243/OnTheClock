@@ -257,7 +257,7 @@ describe("the page", () => {
       },
       "teams",
     ],
-    ["espn", { teams: [{ label: "Aces" }, { label: "Team 2" }] }, "trade-league"],
+    ["espn", { teams: [{ label: "Aces" }, { label: "Team 2" }] }, "trade-league?rosters=true"],
   ])("fills in from a chosen %s league when signed in", async (kind, answer, page) => {
     store.setItem(
       "ontheclock.setup.v1",
@@ -281,6 +281,36 @@ describe("the page", () => {
       expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Team 2" }).value).toBe(
         "Team 2",
       ),
+    );
+  });
+
+  it("names an ESPN league's teams before its season, from the league page's copy", async () => {
+    store.setItem("ontheclock.setup.v1", JSON.stringify({ source: { kind: "espn", id: "4242" } }));
+    store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: "k" }));
+    const early = { detail: "Your season starts with week 1. This page opens then." };
+    fetch.mockImplementation((url: string) =>
+      Promise.resolve(
+        url.includes("/trade-league")
+          ? { status: 409, ok: false, json: () => Promise.resolve(early) }
+          : {
+              status: 200,
+              ok: true,
+              json: () =>
+                Promise.resolve(
+                  url.includes("/practice/")
+                    ? [{ leagueId: "4242", teamNames: ["Aces", "Owls"] }]
+                    : {},
+                ),
+            },
+      ),
+    );
+    open();
+    await act(async () => {
+      press("Fill in from my league");
+      await Promise.resolve();
+    });
+    await waitFor(() =>
+      expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Team 2" }).value).toBe("Owls"),
     );
   });
 });

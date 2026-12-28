@@ -23,7 +23,12 @@ from ontheclock.adapters.errors import (
 from ontheclock.adapters.espn.mapping import map_position_limits, map_roster
 from ontheclock.api.security import client_address, limit_client, require_token
 from ontheclock.api.swap import SleeperLeagueId
-from ontheclock.api.waivers import EspnLeagueId, current_league, get_waivers, league_place
+from ontheclock.api.waivers import (
+    EspnLeagueId,
+    get_waivers,
+    last_read_of,
+    league_place,
+)
 from ontheclock.domain.models import DomainModel
 from ontheclock.league_copies import Kind, restored
 from ontheclock.league_rules import Facts, different, rules
@@ -99,7 +104,7 @@ async def sleeper_league_rules(
 )
 async def espn_league_rules(request: Request, league_id: EspnLeagueId) -> LeagueRulesAnswer:
     """As :func:`sleeper_league_rules`, from the extension's last read of an ESPN league."""
-    kept = await current_league(request, league_id, this_week_only=False)
+    kept = await last_read_of(request, league_id)
     if kept is None or kept.snapshot is None:
         raise HTTPException(
             status_code=404,

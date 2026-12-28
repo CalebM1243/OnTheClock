@@ -75,7 +75,10 @@ function useMine(props: ScheduleAppProps, token: string, setup: LeagueSetup) {
     () => (loaded?.kind === "ok" ? mineByClub(loaded.league) : null),
     [loaded],
   );
-  const problem = loaded?.kind === "problem" || loaded?.kind === "over" ? loaded.message : null;
+  const failed = loaded?.kind === "problem" || loaded?.kind === "over" ? loaded.message : null;
+  // Before the season there is nothing to read: said as it is, not as a failure.
+  const early = loaded?.kind === "problem" && loaded.waiting === true;
+  const problem = failed === null || early ? failed : `Your players couldn't be read: ${failed}`;
   return { mine, problem };
 }
 
@@ -111,7 +114,7 @@ function Season(
   return (
     <>
       <h2 class="ons-year">{season} NFL schedule</h2>
-      {problem !== null && <p role="status">Your players couldn't be read: {problem}</p>}
+      {problem !== null && <p role="status">{problem}</p>}
       <ScheduleView schedule={loaded.schedule} club={props.club} mine={mine} />
     </>
   );
