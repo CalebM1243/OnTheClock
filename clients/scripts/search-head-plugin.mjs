@@ -47,6 +47,9 @@ export const DESCRIPTIONS = {
         "Which players to keep in your fantasy football league, and what each one costs you in the draft.",
     "/scouting/index.html":
         "See how each manager in your fantasy football league has drafted in past seasons.",
+    "/draft-order/index.html":
+        "Draw your fantasy football draft order in front of the league, with equal or weighted odds. Free, no account.",
+    "/schedule/index.html": "The NFL schedule: every club's opponents, byes and weeks 15 to 17.",
     "/teams/index.html":
         "Every NFL team's depth chart, who is hurt, who is next up and the games ahead.",
     "/scoring/index.html":

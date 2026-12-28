@@ -219,6 +219,47 @@ def parse_byes(rows: Iterable[Mapping[str, str]], season: int) -> dict[str, int]
     return {team: min(weeks) for team, weeks in off.items()}
 
 
+@dataclass(frozen=True)
+class Fixture:
+    """One club's side of one scheduled game."""
+
+    opponent: str
+    home: bool
+    neutral: bool
+    """Played on neither club's ground (the file's ``location``)."""
+
+
+Season = dict[str, list[Fixture | None]]
+"""By team code, the 18 regular weeks in order; ``None`` is the bye."""
+
+
+def parse_season(rows: Iterable[Mapping[str, str]], season: int) -> Season | None:
+    """Every club's season from the schedule file's rows: ``{}`` when the file has no game
+    of that season yet, ``None`` when what it has isn't the whole season (a cut-off file)."""
+    wanted = str(season)
+    ours = [r for r in rows if r.get("season") == wanted and r.get("game_type", "REG") == "REG"]
+    if not ours:
+        return {}
+    byes = parse_byes(ours, season)
+    if not byes:
+        return None
+    grid: Season = {team: [None] * len(REGULAR_WEEKS) for team in NFL_TEAMS}
+    for row in ours:
+        week = row.get("week") or ""
+        if not week.isdecimal() or int(week) not in REGULAR_WEEKS:
+            continue
+        home, away = team_code(row.get("home_team")), team_code(row.get("away_team"))
+        if home is None or away is None:
+            return None
+        neutral = (row.get("location") or "").strip().lower() == "neutral"
+        at = int(week) - 1
+        if grid[home][at] is not None or grid[away][at] is not None:
+            return None  # a club twice in a week
+        grid[home][at] = Fixture(away, True, neutral)
+        grid[away][at] = Fixture(home, False, neutral)
+    return grid
+
+
 def started_players(
     lines: WeekLines | None, teams: Mapping[str, str | None], now: datetime
 ) -> frozenset[str]:
@@ -554,6 +595,14 @@ class GameLines:
         if kept is None:
             return None
         return await asyncio.to_thread(parse_byes, kept.rows, season) or None
+
+    async def season(self, season: int) -> Season | None:
+        """Each club's whole season (:func:`parse_season`); ``None`` when the schedule
+        can't be had."""
+        kept = await self._fresh(KEEP_SECONDS)
+        if kept is None:
+            return None
+        return await asyncio.to_thread(parse_season, kept.rows, season)
 
     async def _fresh(self, limit: float = STALE_SECONDS) -> _Kept | None:
         """The file as last read (or kept: ``limit`` seconds at most), unless the source

@@ -871,7 +871,8 @@
                         <li>
                             <a href="/app/board/">Board</a>
                             <p>
-                                Every player in tiers, with your own tags and notes.
+                                Every player in tiers, with your own tags, notes and
+                                <b class="ui">My list</b> in your own order.
                                 <b class="ui">Save my notes to a file</b> keeps a copy.
                             </p>
                         </li>
@@ -886,8 +887,9 @@
                         <li><a href="/app/scouting/">Scouting</a>: draft habits.</li>
                         <li>
                             <a href="/app/cheatsheet/">Cheat sheet</a>: your league's list on one
-                            page.
+                            page. <b class="ui">Keep on this phone</b> opens it with no signal.
                         </li>
+                        <li><a href="/app/draft-order/">Draw the order</a>.</li>
                         <li><a href="/app/scoring/">Scoring</a>.</li>
                     </ul>
                     <details class="more">
@@ -945,11 +947,14 @@
                                 </li>
                                 <li><a href="/app/playoff-pool/">Playoff pool</a>.</li>
                                 <li>
-                                    <a href="/app/dynasty/">Dynasty trades</a>: values and a trade
-                                    checker. A value is the points above a starter over three
-                                    seasons. Untested.
+                                    <a href="/app/dynasty/">Dynasty trades</a>: values, a trade
+                                    checker and <b class="ui">Movers</b>, who rose and fell. A value
+                                    is the points above a starter over three seasons. Untested.
                                 </li>
-                                <li><a href="/app/teams/">Depth charts</a>.</li>
+                                <li>
+                                    <a href="/app/teams/">Depth charts</a>,
+                                    <a href="/app/schedule/">schedule</a>.
+                                </li>
                                 <li><a href="/app/outlook/">Game weather</a>: rain, points.</li>
                             </ul>
                         </div>
@@ -960,8 +965,8 @@
                             <p>
                                 The menu has <b class="ui">League</b>, <b class="ui">Draft</b>,
                                 <b class="ui">Prep</b>, <b class="ui">How it did</b> and
-                                <b class="ui">Account</b>, at the bottom on a phone. Use the Google
-                                account you use for Handcuff, or
+                                <b class="ui">Account</b>, at the bottom on a phone. Use your
+                                Handcuff Google account, or
                                 <b class="ui">Use an access key instead</b>. A sign-in ends after 30
                                 days unused. Lost a phone?
                                 <b class="ui">Sign out everywhere else</b> on your Account page.
@@ -978,7 +983,8 @@
                         The buttons under the league name are <b class="ui">This week</b>,
                         <b class="ui">Lineup</b>, <b class="ui">Waivers</b>,
                         <b class="ui">Trades</b> (the trade analyzer) and <b class="ui">More</b>.
-                        Tap any player to see his game, his past weeks and what he should score.
+                        Tap any player's name or picture to see his game, his past weeks, how he is
+                        used and what he should score.
                     </p>
                     <details class="more">
                         <summary>Pictures</summary>
@@ -1017,6 +1023,39 @@
                                     />
                                     <figcaption><b>Waivers</b></figcaption>
                                 </figure>
+                                <figure>
+                                    <img
+                                        loading="lazy"
+                                        decoding="async"
+                                        src="./img/league-weeks-ahead.webp"
+                                        width="390"
+                                        height="640"
+                                        alt="Weeks ahead on a phone: each week left with its expected points, and a tag on the week with no tight end."
+                                    />
+                                    <figcaption><b>Weeks ahead</b></figcaption>
+                                </figure>
+                                <figure>
+                                    <img
+                                        loading="lazy"
+                                        decoding="async"
+                                        src="./img/league-players.webp"
+                                        width="390"
+                                        height="640"
+                                        alt="All players on a phone: buttons for position and weeks, then every player with his points and points a game."
+                                    />
+                                    <figcaption><b>All players</b></figcaption>
+                                </figure>
+                                <figure>
+                                    <img
+                                        loading="lazy"
+                                        decoding="async"
+                                        src="./img/league-rules.webp"
+                                        width="390"
+                                        height="640"
+                                        alt="League rules on a phone: what is different from most leagues, then the lineup spots."
+                                    />
+                                    <figcaption><b>League rules</b></figcaption>
+                                </figure>
                             </div>
                         </div>
                     </details>
@@ -1028,7 +1067,9 @@
                                 <b class="ui">Find my leagues</b> and pick one.
                                 <b class="ui">Switch league</b>, or the league's name at the top on
                                 a phone, changes it. With two leagues or more,
-                                <b class="ui">All your leagues</b> there shows what each one needs.
+                                <b class="ui">All your leagues</b> there shows what each one needs,
+                                and its <b class="ui">Your players</b> lists everyone you have, who
+                                you also play against and in how many leagues.
                                 <strong>ESPN:</strong> open your league on ESPN in Chrome with the
                                 extension signed in.
                             </p>
@@ -1049,8 +1090,11 @@
                         </li>
                         <li>
                             <strong>Lineup:</strong> your chance to win and the changes to make.
-                            <b class="ui">See both lineups</b> puts teams side by side. It never
-                            changes your lineup.
+                            <b class="ui">See both lineups</b> puts teams side by side,
+                            <b class="ui">Share my lineup</b> makes a picture of your starters and
+                            <b class="ui">Set it on</b> Sleeper (or ESPN) lists your moves in order
+                            and ticks them off when you come back. Handcuff never changes your
+                            lineup.
                             <details class="more">
                                 <summary>Live scores, rain and auto-subs</summary>
                                 <div>
@@ -1067,8 +1111,9 @@
                         </li>
                         <li>
                             <strong>Waivers:</strong> who to add or drop, when claims run, and a
-                            weekly defense. <strong>All players:</strong> everyone. Nothing is
-                            claimed for you.
+                            weekly defense. <strong>All players:</strong> every player, sorted by
+                            what he has scored in your league, by position or free only. Nothing is
+                            claimed for you. Owned counts Sleeper leagues.
                         </li>
                         <li>
                             <strong>Trades:</strong> what a trade is worth to each team over the
@@ -1088,32 +1133,44 @@
                                 </li>
                                 <li><strong>Trades and pickups:</strong> each one graded.</li>
                                 <li><strong>What if:</strong> the standings without trades.</li>
-                                <li><strong>Weeks ahead:</strong> byes and open spots.</li>
+                                <li>
+                                    <strong>Weeks ahead:</strong> byes, spots nobody can fill and
+                                    your best lineup, every week left.
+                                </li>
                                 <li><strong>Lineup regret:</strong> points left on the bench.</li>
                                 <li>
                                     <strong>Luck:</strong> real wins minus the wins the scores
                                     earned.
                                 </li>
-                                <li><strong>Season recap:</strong> season awards.</li>
+                                <li>
+                                    <strong>Season recap:</strong> season awards.
+                                    <b class="ui">Share my season</b> makes a picture of yours.
+                                </li>
                                 <li><strong>Managers:</strong> each manager's habits.</li>
                                 <li>
                                     <strong>Rivalries:</strong> your record against leaguemates.
                                 </li>
-                                <li><strong>League history:</strong> champions.</li>
-                                <li><strong>NFL games:</strong> scores, players.</li>
+                                <li><strong>League history:</strong> champions, records.</li>
+                                <li><strong>NFL games:</strong> scores and your players.</li>
                                 <li><strong>What defenses give up:</strong> positions.</li>
-                                <li><strong>Standings:</strong> records, points.</li>
-                                <li><strong>League rules:</strong> scoring, playoffs.</li>
+                                <li>
+                                    <strong>Standings:</strong> records, points and, while a week is
+                                    being played, your place <b class="ui">If scores hold</b>.
+                                </li>
+                                <li>
+                                    <strong>League rules:</strong> scoring, lineup spots, pickups
+                                    and playoffs in plain words, with what is unusual on top.
+                                </li>
                                 <li>
                                     <strong>Playoff odds:</strong> chances of the playoffs and the
-                                    title.
+                                    title, and the bracket once the playoffs start.
                                 </li>
                                 <li>
                                     <strong>Draft vs reality:</strong> drafts graded on the season.
                                 </li>
                                 <li>
                                     <strong>Power rankings:</strong> record against everyone, recent
-                                    weeks counting more.
+                                    weeks counting more, and each team's strength by position.
                                 </li>
                                 <li>
                                     <strong>Your dynasty roster:</strong> its worth over coming
@@ -1204,6 +1261,11 @@
                                     week, it asks you to open it before Sunday.
                                 </li>
                                 <li>If a league couldn't be read, a message says so.</li>
+                                <li>
+                                    <b class="ui">Messages from the last two weeks</b> on your
+                                    <a href="/app/account/#alert-messages">Account page</a> keeps
+                                    them, even ones no phone got.
+                                </li>
                                 <li>After changing your lineup on ESPN, open the league again.</li>
                             </ul>
                         </div>
@@ -1217,7 +1279,8 @@
                                 <b class="ui">Before kickoff and Saturday evening</b>,
                                 <b class="ui">Waivers and trade deadline</b> (the evening before
                                 claims run, Thursday to Saturday evening when a new pickup turns up,
-                                Sunday and Monday night, and two days before the deadline),
+                                Sunday and Monday night, and two days before the deadline; the
+                                evening ones also say when a player you follow is free),
                                 <b class="ui">Week recap</b> (Tuesday) and
                                 <b class="ui">Before my drafts</b> (the evening before and an hour
                                 before).
@@ -1449,7 +1512,7 @@
                     </p>
                 </section>
                 <p class="updated">
-                    Last updated December 25, 2026. Headlines use Barlow Condensed, under the
+                    Last updated December 27, 2026. Headlines use Barlow Condensed, under the
                     <a href="../fonts/OFL.txt">SIL Open Font License</a>.
                 </p>
             </div>
