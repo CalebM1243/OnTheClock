@@ -19,10 +19,18 @@ import { markMine } from "./names";
 import { NeedsKey } from "./NeedsKey";
 import { useWide } from "./OneRival";
 import { loadPastDrafts, type LoadedPastDrafts } from "./past-drafts-load";
-import { bestPick, boardReport, firstRound, lateFind, TOP, youByRound } from "./past-drafts";
+import {
+  bestPick,
+  boardPick,
+  boardReport,
+  firstRound,
+  lateFind,
+  TOP,
+  youByRound,
+} from "./past-drafts";
 import { PicturesFrom } from "./pics";
 import { Grid } from "./ResultBoard";
-import { resultBoard } from "./result-board";
+import { resultBoard, step, widest } from "./result-board";
 import type { LeagueTab, TabProps } from "./types";
 
 /** Every column's name; one with nobody now is a former manager's. */
@@ -46,8 +54,10 @@ function PickRow(props: {
   readonly pick: PastPick;
   readonly names: TeamNames;
   readonly word?: string;
+  /** How it turned out, for the row's color: 0 a clear loss to 4 a clear gain. */
+  readonly color?: number | null;
 }): JSX.Element {
-  const { pick, names, word } = props;
+  const { pick, names, word, color } = props;
   const player = {
     playerId: pick.playerId,
     name: pick.name,
@@ -55,7 +65,7 @@ function PickRow(props: {
     team: pick.club,
   };
   return (
-    <li class="ot-taps">
+    <li class="ot-taps" data-step={color ?? undefined}>
       <Tap player={player} />
       <span class="otl-team-words">
         <strong class="otl-team-name">{pick.name}</strong>{" "}
@@ -138,6 +148,7 @@ function YouByRound({ drafts }: { drafts: readonly PastDraft[] }): JSX.Element |
 /** A board where there is room, else the picks round by round. */
 function Board({ draft, names }: { draft: PastDraft; names: TeamNames }): JSX.Element {
   const wide = useWide();
+  const scale = widest(draft.picks.map(boardPick));
   const rounds = [...new Set(draft.picks.map((p) => p.round))].sort((a, b) => a - b);
   return (
     <section class="ots-card otl-wide otrb" aria-labelledby="otpd-board">
@@ -163,7 +174,12 @@ function Board({ draft, names }: { draft: PastDraft; names: TeamNames }): JSX.El
                 {draft.picks
                   .filter((p) => p.round === round)
                   .map((pick) => (
-                    <PickRow key={pick.pickNo} pick={pick} names={names} />
+                    <PickRow
+                      key={pick.pickNo}
+                      pick={pick}
+                      names={names}
+                      color={step(boardPick(pick), scale)}
+                    />
                   ))}
               </ol>
             </li>

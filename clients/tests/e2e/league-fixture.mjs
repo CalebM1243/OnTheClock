@@ -2321,3 +2321,41 @@ export function weekPreview() {
         swapOpen: true,
     };
 }
+
+/** Three finished drafts of a 12-team league, one with a team whose manager has left. */
+export function pastDrafts(extremes = false) {
+    const long = extremes ? "W".repeat(40) : "Office Champs";
+    const names = Object.fromEntries(
+        Array.from({ length: 11 }, (_, i) => [String(i + 1), `${long} ${i + 1}`]),
+    );
+    const picks = Array.from({ length: 12 * 6 }, (_, n) => {
+        const round = Math.floor(n / 12) + 1;
+        const place = n % 12;
+        const over = ((n * 37) % 241) - 120;
+        return {
+            pickNo: n + 1,
+            round,
+            team: round % 2 === 1 ? place + 1 : 12 - place,
+            playerId: String(4000 + n),
+            name: extremes ? `Maximiliano Featherstonehaugh-${n}` : `Sam Player ${n + 1}`,
+            position: ["RB", "WR", "QB", "TE"][n % 4],
+            club: "KC",
+            keeper: n === 5,
+            amount: null,
+            points: 150 + over,
+            games: n % 17,
+            rank: n % 17 === 0 ? null : (n % 40) + 1,
+            over,
+            unrated: false,
+        };
+    });
+    const season = (year) => ({
+        season: String(year),
+        kind: "snake",
+        teams: 12,
+        teamNames: names,
+        myTeam: 3,
+        picks,
+    });
+    return { seasons: [2025, 2024, 2023].map(season), notes: [], closed: null };
+}
