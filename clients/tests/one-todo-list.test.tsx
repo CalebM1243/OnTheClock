@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { viewAt } from "../src/board/use-view";
 import { LIST_TAGS } from "../src/core/my-list";
 import { TAGS_PATH, TAG_KINDS } from "../src/core/tags";
 import { BeforeDraft, type BeforeDraftProps } from "../src/league/BeforeDraft";
@@ -83,7 +84,7 @@ describe("making your list", () => {
 
   it("sends an empty list to This or that, and one with players to the Board", () => {
     expect(item(0)?.link?.href).toBe("/app/this-or-that/");
-    expect(item(3)?.link?.href).toBe("/app/board/");
+    expect(item(3)?.link?.href).toBe("/app/board/#my-list");
   });
 
   it("is left out until the server has said", () => {
@@ -97,7 +98,7 @@ describe("planning your picks", () => {
       ...input(),
       setup: { ...setup, auction },
       ...(planned === undefined ? {} : { planned }),
-    }).items.find((one) => /^Plan |My plan/.test(one.text));
+    }).items.find((one) => /^Plan |who to take in each round/.test(one.text));
 
   it("is done from three rounds with a player, and never counted as left", () => {
     expect(item(2)).toMatchObject({ mark: "todo", optional: true, task: "Plan your picks" });
@@ -105,6 +106,14 @@ describe("planning your picks", () => {
     expect(leftOf(readyList({ ...input(), planned: 0 }).items)).toBe(
       leftOf(readyList(input()).items),
     );
+  });
+
+  it("leads to the Board's own tabs, at addresses the Board knows", () => {
+    for (const one of [item(0), item(6)]) {
+      const hash = one?.link?.href.slice("/app/board/".length) ?? "";
+      expect(viewAt(hash)).toBe("plan");
+    }
+    expect(viewAt("#my-list")).toBe("notes");
   });
 
   it("is left out until the server has said, and for an auction", () => {
