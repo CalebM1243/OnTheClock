@@ -73,7 +73,7 @@ describe("ESPN faces for the panel's players (#2810)", () => {
       ].map((img) => img.getAttribute("src"));
     expect(sources(player("Terry McLaurin", "WR", "WAS"))).toEqual([
       expect.stringContaining("full/15.png"),
-      expect.stringContaining("teamlogos/nfl/500/was.png"),
+      expect.stringContaining("teamlogos/nfl/500/wsh.png"),
     ]);
     cleanup();
     expect(sources(player("Lions D/ST", "DEF", "DET"))).toEqual([

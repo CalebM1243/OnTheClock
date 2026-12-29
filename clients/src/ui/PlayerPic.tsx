@@ -50,12 +50,14 @@ export function headUrl(playerId: string, source: PicSource, size: PicSize = "m"
   return `${ESPN}/combiner/i?img=/i/headshots/nfl/players/full/${bare}.png&w=${w}&h=${h}`;
 }
 
+/** ESPN's logo server has its own name for Washington. */
+export const logoCode = (team: string): string => (team === "WAS" ? "wsh" : team.toLowerCase());
+
 /** The team's logo, about 3 kB; "" without a team. */
 export function logoUrl(team: string | null): string {
   if (typeof __OTC_NO_PICTURES__ !== "undefined") return "";
-  return team !== null && /^[A-Z]{2,3}$/.test(team)
-    ? `${ESPN}/combiner/i?img=/i/teamlogos/nfl/500/${team.toLowerCase()}.png&w=64&h=64`
-    : "";
+  if (team === null || !/^[A-Z]{2,3}$/.test(team)) return "";
+  return `${ESPN}/combiner/i?img=/i/teamlogos/nfl/500/${logoCode(team)}.png&w=64&h=64`;
 }
 
 export function letters(name: string): string {

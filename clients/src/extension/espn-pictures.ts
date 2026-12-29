@@ -6,7 +6,7 @@
  * the player list the page already read. No match, or two players who share all three: his
  * letters, as before. */
 import { nameKey } from "../core/owners";
-import type { PictureAddresses } from "../ui/PlayerPic";
+import { logoCode, type PictureAddresses } from "../ui/PlayerPic";
 
 const HOST = "https://a.espncdn.com";
 
@@ -70,7 +70,7 @@ export function espnPictures(players: () => readonly unknown[]): PictureAddresse
     },
     logo(club) {
       return club !== null && /^[A-Z]{2,3}$/.test(club)
-        ? `${HOST}/combiner/i?img=/i/teamlogos/nfl/500/${club.toLowerCase()}.png&w=64&h=64`
+        ? `${HOST}/combiner/i?img=/i/teamlogos/nfl/500/${logoCode(club)}.png&w=64&h=64`
         : "";
     },
   };

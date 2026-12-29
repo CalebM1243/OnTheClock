@@ -734,6 +734,27 @@ describe("the bye weeks for ESPN's room (#2810)", () => {
     expect(page.got).toEqual([{ kind: "byes", list: LIST }]);
   });
 
+  it("asks again when the settings change, until it has them", async () => {
+    let settings = { serverUrl: "https://example.test", token: "" };
+    const relay = new DraftRelay({
+      loadSettings: () => Promise.resolve(settings),
+      openSettings: () => undefined,
+      fetchTags: () =>
+        Promise.resolve(new Response(JSON.stringify(LIST), { status: settings.token ? 200 : 401 })),
+    });
+    const page = new Page();
+    relay.connected(page);
+    relay.received(page, { kind: "byes" });
+    await settle();
+    expect(page.got).toEqual([]);
+    settings = { ...settings, token: "tok" };
+    relay.settingsChanged();
+    await settle();
+    relay.settingsChanged();
+    await settle();
+    expect(page.got.filter((message) => message.kind === "byes")).toHaveLength(1);
+  });
+
   it.each([401, 404, 500])("says nothing on a %i", async (status) => {
     const { page } = byes(status);
     await settle();

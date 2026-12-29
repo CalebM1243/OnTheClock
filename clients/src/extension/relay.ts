@@ -74,6 +74,8 @@ interface Served {
   watching: { draftId: string; slot: number | null } | null;
   /** Counts `watch` requests, so a slow settings read for an old one is dropped. */
   generation: number;
+  /** It asked for the bye weeks and has not been sent them. */
+  wantsByes?: boolean;
 }
 
 export class DraftRelay {
@@ -112,6 +114,7 @@ export class DraftRelay {
   settingsChanged(): void {
     for (const [port, served] of this.pages) {
       if (served.watching !== null) void this.watch(port, served, served.watching);
+      if (served.wantsByes) void this.byes(port, served);
     }
   }
 
@@ -204,12 +207,15 @@ export class DraftRelay {
   /** The bye weeks for the page that asked; nothing when they can't be had. */
   private async byes(port: PagePort, served: Served): Promise<void> {
     if (this.deps.fetchTags === undefined) return;
+    served.wantsByes = true;
     const settings = await this.deps.loadSettings().catch(() => null);
     if (settings === null) return;
     const checked = serverFor(settings);
     if (!checked.ok) return;
     const list = await loadByes(this.deps.fetchTags, checked.url, settings.token);
-    if (list !== null && this.pages.get(port) === served) this.send(port, { kind: "byes", list });
+    if (list === null || this.pages.get(port) !== served) return;
+    served.wantsByes = false;
+    this.send(port, { kind: "byes", list });
   }
 
   private watchAsked(

@@ -178,7 +178,6 @@ export class Overlay {
   /** Undefined until the worker has read them: no star before that. */
   private tags: ReadonlyMap<string, PlayerTag> | undefined;
   private byes: ByeList | null = null;
-  private byesAsked = false;
   private readonly onResize = (): void => this.layout();
   private readonly onOnline = (): void => this.online();
   private readonly onOffline = (): void => this.offline();
@@ -713,8 +712,8 @@ export class Overlay {
     });
     this.startPing();
     this.say({ kind: "watch", draftId: this.draftId, slot: this.slot });
-    if (this.deps.pictures !== undefined && !this.byesAsked) {
-      this.byesAsked = true;
+    // Asked again on each connection until a list has arrived.
+    if (this.deps.pictures !== undefined && this.byes === null) {
       this.say({ kind: "byes" });
     }
     const untold = this.untold;
