@@ -4,8 +4,9 @@
  * into the draft.
  */
 import type { JSX } from "preact";
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 
+import type { Readings } from "../site/draft-reading";
 import { LeftToDo, leftFor } from "../site/LeftToDo";
 import { LeadCard } from "./Lobby";
 import { useDetails, type NextLeague } from "./lobby-read";
@@ -55,13 +56,31 @@ function Opened(props: One): JSX.Element {
   );
 }
 
-function Fold(props: One): JSX.Element {
-  const { draft, page, clashes } = props;
+/** What the server knows of getting ready, so a folded card counts what an opened one does. */
+function useReadings({ loadReadings, token, ready }: One["page"]): Readings | undefined {
+  const [readings, setReadings] = useState<Readings | undefined>(undefined);
+  useEffect(() => {
+    if (loadReadings === undefined || !ready) return undefined;
+    let live = true;
+    void loadReadings(token).then((got) => {
+      if (live) setReadings(got);
+    });
+    return () => void (live = false);
+    // The page may hand a new function each draw: asked once per key.
+  }, [token, ready]);
+  return readings;
+}
+
+function Fold(props: One & { readonly readings: Readings | undefined }): JSX.Element {
+  const { draft, page, clashes, readings } = props;
   const [open, setOpen] = useState(false);
-  const left = leftFor({
-    storage: page.storage,
-    league: `${draft.platform ?? "sleeper"}:${draft.leagueId}`,
-  });
+  const left = leftFor(
+    {
+      storage: page.storage,
+      league: `${draft.platform ?? "sleeper"}:${draft.leagueId}`,
+    },
+    readings,
+  );
   const when = draftWhen(draft, Date.now());
   const clash = clashes.get(draft.leagueId);
   return (
@@ -81,12 +100,13 @@ function Fold(props: One): JSX.Element {
 export function OtherCards(
   props: OtherCardsProps & { readonly leagueFor: (draft: NextDraft) => NextLeague },
 ): JSX.Element {
+  const readings = useReadings(props.page);
   return (
     <section class="otd-others" aria-labelledby="otd-others-title">
       <style>{STYLES}</style>
       <h2 id="otd-others-title">Your other drafts</h2>
       {props.drafts.map((draft) => (
-        <Fold key={draft.leagueId} {...props} draft={draft} />
+        <Fold key={draft.leagueId} {...props} draft={draft} readings={readings} />
       ))}
     </section>
   );

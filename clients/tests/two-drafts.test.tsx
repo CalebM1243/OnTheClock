@@ -6,6 +6,9 @@ import { App } from "../src/dashboard/app";
 import { overlapLines } from "../src/dashboard/next-drafts";
 import type { TextStore } from "../src/dashboard/remembered";
 import type { ListedEspnLeague } from "../src/league/load";
+import { DEFAULT_SETUP, saveSetup } from "../src/site/league-setup";
+import { leftFor } from "../src/site/LeftToDo";
+import { READY_KEY } from "../src/site/ready";
 
 const NOW = new Date(2027, 7, 10, 12, 0, 0).getTime();
 const DAY = 86_400_000;
@@ -124,5 +127,24 @@ describe("the Draft page with two drafts to come", () => {
     expect(others.getByRole("button", { name: "Open the draft" })).toBeTruthy();
     expect(others.getByRole("button", { name: "Cheat sheet" })).toBeTruthy();
     expect(others.getAllByText(/Your two drafts overlap/)).toHaveLength(1);
+  });
+});
+
+describe("a folded draft's count", () => {
+  it("counts the draft room the server knows was never read, as the opened card does", () => {
+    const storage = new Store();
+    saveSetup(storage, {
+      ...DEFAULT_SETUP,
+      source: { kind: "espn", id: "77", name: "Office Legends" },
+      settingsRead: true,
+      scoringChecked: true,
+      slot: 4,
+    });
+    // The league has been read once: without that there is no count at all.
+    storage.setItem(READY_KEY, JSON.stringify({ facts: { "espn:77": { readAt: NOW } } }));
+    const of = { storage, league: "espn:77" };
+    const without = leftFor(of);
+    expect(without).not.toBeNull();
+    expect(leftFor(of, { espn: null, sleeper: null })).toBe((without ?? 0) + 1);
   });
 });
