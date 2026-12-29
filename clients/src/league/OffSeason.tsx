@@ -3,21 +3,23 @@
  * each look-back page says about your team, and what to do until kickoff. Every number
  * comes from an answer the look-back pages already read; nothing is advice.
  */
-import type { ComponentChildren, JSX } from "preact";
+import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { PlayoffOdds, TransactionCard } from "../core/api.gen";
-import { Icon, type IconName } from "../site/Icon";
+import type { IconName } from "../site/Icon";
+import { LaterRoad } from "../site/road-later";
 import { Skeleton } from "../site/Skeleton";
 import { TeamDisc } from "../site/TeamDisc";
 import { useGuillotine } from "./kind";
 import { toKickoff } from "./kickoff";
 import { Loading } from "./Loading";
-import { loadChoice, loadTransactions } from "./load";
+import { loadChoice } from "./load";
 import { meta, type MoreId } from "./more-meta";
 import { goToLeague, NewSeason } from "./NewSeason";
-import { loadPlayoffOdds } from "./oddsLoad";
 import { loadStory } from "./story-load";
+import { PageRow } from "./PageRow";
+import { readSeason } from "./season-read";
 import { SEASON_OVER, useOffSeason } from "./off-season";
 import { noPlayoffsSentence } from "./season-over";
 import {
@@ -51,7 +53,7 @@ interface Answers {
 
 /** The two answers a finished season is read from. A failed one only leaves its lines out. */
 function useSeason(props: OffSeasonProps): Answers {
-  const { serverUrl, fetch, token, platform, leagueId, storage } = props;
+  const { serverUrl, fetch, token, platform, leagueId } = props;
   const [got, setGot] = useState<Answers>({
     odds: null,
     noPlayoffs: false,
@@ -64,11 +66,7 @@ function useSeason(props: OffSeasonProps): Answers {
       return undefined;
     }
     let live = true;
-    const username = loadChoice(storage)?.username ?? "";
-    void Promise.all([
-      loadPlayoffOdds(fetch, serverUrl, token, { platform, leagueId, username }),
-      loadTransactions(fetch, serverUrl, token, platform, leagueId, username),
-    ]).then(([odds, card]) => {
+    void readSeason(props, leagueId).then(({ odds, card }) => {
       if (!live) return;
       setGot({
         odds: odds.kind === "ok" ? odds.odds : null,
@@ -102,42 +100,6 @@ function useChop(props: OffSeasonProps): { chop: ChopEnd | null; waiting: boolea
   }, [guillotine, serverUrl, fetch, token, platform, leagueId]);
   const waiting = guillotine === null || (guillotine && leagueId !== null && got === undefined);
   return { chop: guillotine === true ? (got ?? null) : null, waiting };
-}
-
-/** One row of a list: an icon, what it is, one line about it, and its number when it has one. */
-function Row(props: {
-  readonly icon: IconName;
-  readonly name: string;
-  readonly about: string;
-  readonly href?: string;
-  readonly onClick?: () => void;
-  readonly figure?: ComponentChildren;
-}): JSX.Element {
-  const inside = (
-    <>
-      <span class="otl-menu-tile">
-        <Icon name={props.icon} size={22} />
-      </span>
-      <span class="otl-menu-text">
-        <strong>{props.name}</strong> <span>{props.about}</span>
-      </span>{" "}
-      {props.figure}
-      <span class="otl-menu-go">
-        <Icon name="chevron-right" />
-      </span>
-    </>
-  );
-  return (
-    <li>
-      {props.href === undefined ? (
-        <button type="button" onClick={props.onClick}>
-          {inside}
-        </button>
-      ) : (
-        <a href={props.href}>{inside}</a>
-      )}
-    </li>
-  );
 }
 
 function Mine(props: { readonly mine: MySeason }): JSX.Element {
@@ -268,7 +230,7 @@ function Ended(
 
 const signed = (value: number): string => `${value > 0 ? "+" : ""}${value.toFixed(1)}`;
 
-interface Look {
+export interface Look {
   readonly id: MoreId;
   readonly icon: IconName;
   readonly name: string;
@@ -290,7 +252,7 @@ function luckLook(luck: number): Look {
 }
 
 /** `versus`: the league plays head to head, so there are wins to have lost. */
-function benchLook(bench: NonNullable<MySeason["bench"]>, versus: boolean): Look {
+export function benchLook(bench: NonNullable<MySeason["bench"]>, versus: boolean): Look {
   const { losses } = bench;
   return {
     id: "regret",
@@ -305,7 +267,7 @@ function benchLook(bench: NonNullable<MySeason["bench"]>, versus: boolean): Look
   };
 }
 
-function movesLook(moves: MySeason["moves"] | undefined): Look {
+export function movesLook(moves: MySeason["moves"] | undefined): Look {
   return {
     id: "moves",
     icon: "arrow-left-right",
@@ -381,7 +343,7 @@ function LookBack(props: {
       <h2 id="otl-back-title">Your season in numbers</h2>
       <ul>
         {looksBack(mySeason(odds, card), !props.guillotine, props.whoLeft).map((look) => (
-          <Row
+          <PageRow
             key={look.id}
             icon={look.icon}
             name={look.name}
@@ -409,7 +371,7 @@ function UntilKickoff({ now }: { readonly now: number }): JSX.Element {
       <h2 id="otl-next-title">{toKickoff(now)}</h2>
       <ul>
         {NEXT_THINGS.map((thing) => (
-          <Row
+          <PageRow
             key={thing.href}
             icon={thing.icon}
             name={thing.name}
@@ -435,6 +397,7 @@ export function OffSeason(props: OffSeasonProps): JSX.Element {
       <style>{OFF_SEASON_CSS}</style>
       <div class="otl-page otl-off">
         <Ended {...props} answers={{ ...answers, reading }} chop={chop} />
+        <LaterRoad now={props.now()} wanted={!reading} />
         <div class="otl-off-cols">
           {onOpenTab !== undefined &&
             (reading ? (
