@@ -4,6 +4,8 @@ import {
   ChannelClient,
   HINT_MIN_MS,
   PICK_SEEN,
+  PAGE_HIDDEN,
+  PAGE_SHOWN,
   LOOK_LATE_MS,
   LOOK_MIN_MS,
   QUIET_MIN_MS,
@@ -192,6 +194,40 @@ describe("ChannelClient", () => {
     rig.socket.say(olderLive); // came back as an older server
     rig.timers.advance(HINT_MIN_MS);
     expect(rig.client.pickSeen()).toBe(false);
+  });
+
+  it("tells a server that asks whether the page is on the screen", () => {
+    let state: DocumentVisibilityState = "hidden";
+    Object.defineProperty(document, "visibilityState", { get: () => state, configurable: true });
+    const change = (to: DocumentVisibilityState): void => {
+      state = to;
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+    try {
+      const rig = new Rig();
+      rig.client.start();
+      rig.socket.open();
+      rig.socket.say(live); // an older server: says nothing about it
+      const said = (): string[] =>
+        rig.socket.sent.filter((text) => text === PAGE_HIDDEN || text === PAGE_SHOWN);
+      change("hidden");
+      expect(said()).toEqual([]);
+      rig.socket.say({ ...live, takesVisibility: true }); // the page is hidden already
+      rig.socket.say({ ...live, takesVisibility: true });
+      expect(said()).toEqual([PAGE_HIDDEN]);
+      change("visible");
+      change("hidden");
+      expect(said()).toEqual([PAGE_HIDDEN, PAGE_SHOWN, PAGE_HIDDEN]);
+      const first = rig.socket;
+      first.failSend = true;
+      change("visible"); // the close that follows is handled where it lands
+      rig.client.stop();
+      first.failSend = false;
+      change("hidden");
+      expect(said()).toHaveLength(3);
+    } finally {
+      Reflect.deleteProperty(document, "visibilityState");
+    }
   });
 
   it("starting twice makes one connection", () => {

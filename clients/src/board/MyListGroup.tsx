@@ -124,7 +124,7 @@ function MoveButtons(props: {
           aria-label={`Move ${by < 0 ? "up" : "down"}: ${name}`}
           onClick={(e) => moves.step(id, by, e.currentTarget)}
         >
-          Move {by < 0 ? "up" : "down"}
+          <span aria-hidden="true">{by < 0 ? "↑" : "↓"}</span>
         </button>
       ))}
     </div>

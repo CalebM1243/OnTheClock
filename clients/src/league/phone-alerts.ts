@@ -189,6 +189,7 @@ export async function sendAlerts(
     | "kinds"
     | "all"
     | "drafts"
+    | "near"
     | "scores"
     | "off",
   body: object,

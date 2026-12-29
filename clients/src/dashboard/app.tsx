@@ -56,7 +56,7 @@ import { useKeptDraft, useOtherDrafts, type ReadOwn } from "./draft-memory";
 import { useDraftNight, type DraftNight, type LoadLeagues } from "./draft-night";
 import { whoKey } from "./draft-record-store";
 import { EspnStart } from "./EspnStart";
-import { OtherDraftFold } from "./Lobby";
+import { OtherDraftFold, RoadLater } from "./Lobby";
 import type { LoadDay } from "./lobby-read";
 import type { LoadYahoo } from "./yahoo-night";
 import { browserReadFeeds, useRefind, type DraftShape } from "./espn-refind";
@@ -560,6 +560,7 @@ function Setup(props: SetupProps): JSX.Element {
             Follow the draft
           </button>
         </Lead>
+        <RoadLater night={night} />
         <Place at="foot" away={sleeper}>
           {espn}
         </Place>

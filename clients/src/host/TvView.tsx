@@ -3,12 +3,25 @@
 import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
+import type { TextStore } from "../dashboard/remembered";
 import { keepScreenOn } from "../dashboard/wakelock";
+import { Closing, RoundSummary, useAfterCard } from "../site/tv-round";
+import { pickWords, TvSound } from "../site/tv-sound";
 import { PlayerPic } from "../ui/PlayerPic";
 import { Board } from "./Board";
-import { type Draft, onClock, ownerOf, pickLabel, teamName } from "./model";
+import {
+  clockWords,
+  type Draft,
+  onClock,
+  ownerOf,
+  pickLabel,
+  type Recess,
+  teamName,
+} from "./model";
 import { Up } from "./RunView";
 import { Teams } from "./Teams";
+import { dueKey, recapOf, startsOf, tvPick, doneRound } from "./tv-recap";
+import { useTime } from "./use-draft";
 
 export const CARD_MS = 5_000;
 
@@ -46,9 +59,40 @@ function Card({ draft, pickNo }: { readonly draft: Draft; readonly pickNo: numbe
   );
 }
 
+/** The break's countdown, over the board so far. */
+function Away(props: { readonly recess: Recess; readonly now: () => number }): JSX.Element {
+  const time = useTime(props.now, true);
+  const left = Math.max(0, props.recess.until - time);
+  return (
+    <div class="oth-away">
+      <p>{left === 0 ? "Break's over" : "Break"}</p>
+      <p class="oth-away-time" role="timer" aria-label="Break left">
+        {clockWords({ endsAt: null, left }, time)}
+      </p>
+    </div>
+  );
+}
+
+/** The round summary or closing screen, once the last card has gone. */
+function Between({ draft, cardUp }: { readonly draft: Draft | null; readonly cardUp: boolean }) {
+  const key = draft === null ? null : dueKey(draft);
+  const due = useAfterCard(key, cardUp);
+  // A break takes the screen from the summary.
+  if (draft === null || !due || draft.recess) return null;
+  if (key === "end") return <Closing teams={startsOf(draft)} />;
+  const round = doneRound(draft);
+  return round === null ? null : <RoundSummary recap={recapOf(draft, round)} />;
+}
+
+function said(draft: Draft | null, pickNo: number | null): string | null {
+  if (draft === null || pickNo === null || draft.picks[pickNo] === undefined) return null;
+  return pickWords(tvPick(draft, pickNo));
+}
+
 export function TvView(props: {
   readonly draft: Draft | null;
   readonly now: () => number;
+  readonly storage: TextStore;
 }): JSX.Element {
   const { draft, now } = props;
   const fresh = useNewPick(draft);
@@ -66,14 +110,21 @@ export function TvView(props: {
         {draft === null ? (
           <h1>Start the draft in the other window</h1>
         ) : (
-          <Up draft={draft} now={now} />
+          // The pick clock waits out a break unseen: one countdown at a time.
+          <Up
+            draft={draft.recess ? { ...draft, clock: { endsAt: null, left: null } } : draft}
+            now={now}
+          />
         )}
+        <TvSound storage={props.storage} said={said(draft, fresh)} />
         <button type="button" class="ot-btn" onClick={full}>
           Fill the screen
         </button>
       </div>
       {draft !== null &&
         (onClock(draft) === null ? <Teams draft={draft} /> : <Board draft={draft} />)}
+      {draft?.recess ? <Away recess={draft.recess} now={now} /> : null}
+      <Between draft={draft} cardUp={fresh !== null} />
       <div class="oth-tv-new" role="status">
         {draft === null || fresh === null ? null : (
           <Card key={fresh} draft={draft} pickNo={fresh} />

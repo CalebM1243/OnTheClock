@@ -13,6 +13,7 @@ import { DESKTOP, PHONE, WAIT, serve } from "./audit.mjs";
 import { launchBrowser } from "./browser.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
+// Your scoring draws a card from the saved settings above its wait, which the build can't know.
 // Strategies, Handcuffs and the guillotine page are not here: they come drawn whole (site/drawn.ts).
 const PAGES = [
     "/",
@@ -28,6 +29,16 @@ const PAGES = [
     "/account/",
     "/problem/",
     "/extension/",
+    "/streamers/",
+    "/leaders/",
+    "/standings/",
+    "/corrections/",
+    "/roles/",
+    "/touchdowns/",
+    "/outlook/",
+    "/hindsight/",
+    "/schedule/",
+    "/teams/",
 ];
 const SLACK = 2;
 const LEAGUE = JSON.stringify({ leagueId: "1190000000000000101", username: "me", name: "Lambs" });
