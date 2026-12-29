@@ -448,6 +448,10 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     "rounds",
     plain(null, "What each round gives", "How often a pick paid off, round by round.", "rows"),
   ),
+  "/away/index.html": gated(
+    "away",
+    plain(null, "Can't make your draft", "Your list to type into ESPN or Sleeper.", "card"),
+  ),
   "/ages/index.html": gated(
     "ages",
     plain(null, "How old the best are", "The ages of the best players since 1999.", "rows"),
