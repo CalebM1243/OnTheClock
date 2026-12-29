@@ -71,7 +71,7 @@ from ontheclock.lineups.espn import get_lineup_store_of
 from ontheclock.lineups.espn_count import Count
 from ontheclock.lineups.game_clock import GAME_MINUTES, Clock, GameClock, minutes_left
 from ontheclock.lineups.game_ends import as_told
-from ontheclock.lineups.league import LineupWeek
+from ontheclock.lineups.league import MAX_PLAYERS_SHOWN, LineupWeek
 from ontheclock.lineups.live import live_week
 from ontheclock.lineups.moments import Stats
 from ontheclock.lineups.odds import Spread, player_spread, spread_range
@@ -194,6 +194,8 @@ class LineupPlayerOut(DomainModel):
     """Set while his club has the ball."""
     meets: MeetsOut | None = meets_field()
     """Whom he plays in the week shown."""
+    taxi: bool = Field(default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED)
+    """In ``reserve``: on the taxi squad, not injured reserve."""
 
 
 class LineupMoveOut(DomainModel):
@@ -447,6 +449,14 @@ class LineupOut(DomainModel):
     )
     """My lineup as it is set, when it isn't ``best``. The two can differ by a swap too
     small to be in ``changes``."""
+    bench: list[LineupPlayerOut] = Field(
+        default_factory=list, exclude_if=lambda v: not v, json_schema_extra=OMITTED
+    )
+    """Everyone who could start and isn't in ``best``, most points first."""
+    reserve: list[LineupPlayerOut] = Field(
+        default_factory=list, exclude_if=lambda v: not v, json_schema_extra=OMITTED
+    )
+    """My injured reserve and taxi squad, most points first."""
     best_ball: bool = Field(default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED)
     """A best ball league: the platform counts the best lineup, so none is ever "set"."""
     fine: bool
@@ -598,6 +608,33 @@ def side_minutes(
     return round(total)
 
 
+def unseated(
+    week: LineupWeek,
+    best: Sequence[tuple[str, str | None]],
+    player: Callable[[str], LineupPlayerOut | None],
+) -> tuple[list[LineupPlayerOut], list[LineupPlayerOut]]:
+    """My bench and my reserve: everyone on the team who has no seat in ``best``, once,
+    most points first. Nothing for a team that is out, which has no seats either."""
+    if week.out:
+        return [], []
+    mine = week.mine
+    taken = {p for _, p in best if p is not None}
+    taxi = set(mine.taxi)
+
+    def rows(ids: Sequence[str]) -> list[LineupPlayerOut]:
+        left = sorted(set(ids) - taken)[:MAX_PLAYERS_SHOWN]
+        taken.update(left)
+        found = [row for i in left if (row := player(i)) is not None]
+        return sorted(found, key=lambda row: (-row.projected, row.player_id))
+
+    bench = rows(mine.active)
+    reserve = [
+        row.model_copy(update={"taxi": True}) if row.player_id in taxi else row
+        for row in rows([*mine.ir, *mine.taxi])
+    ]
+    return bench, reserve
+
+
 def lineup_out(
     week: LineupWeek,
     kickoffs: Mapping[str, datetime] | None = None,
@@ -698,6 +735,7 @@ def lineup_out(
     held = set_seats(week) or []
     if {p for _, p in held} == {p for _, p in advice.best}:
         held = []
+    bench, reserve = unseated(week, advice.best, player)
     return LineupOut(
         over_roster=over_roster_out(week.over),
         auto_subs=pairs,
@@ -743,6 +781,8 @@ def lineup_out(
         best=[LineupSeatOut(slot=slot, player=player(p, slot=slot)) for slot, p in advice.best],
         set_seats=[LineupSeatOut(slot=slot, player=player(p, slot=slot)) for slot, p in held],
         fine=advice.fine and not out_defenders(week),
+        bench=bench,
+        reserve=reserve,
         best_ball=week.best_ball,
         projections_at=week.projections_at,
         weekly_source=week.weekly_source,

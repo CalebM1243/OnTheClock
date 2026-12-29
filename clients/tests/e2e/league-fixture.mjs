@@ -1771,6 +1771,12 @@ export function lineupAdvice(extremes = false, guillotine = false, fine = false)
             asOf: "2026-11-08T19:00:00Z",
         },
         week: 9,
+        bench: [
+            player("Spare Receiver", "WR", 8.4),
+            player("Spare Back", "RB", 6.1, "Questionable"),
+            { ...player("Idle Passer", "QB", 0), meets: undefined },
+        ],
+        reserve: [player("Hurt Kicker", "K", 0, "IR")],
         team: "Your team",
         opponent: extremes ? "The Extraordinarily Long Team Name Of The Century" : "Gridiron Gurus",
         teamId: "1",
