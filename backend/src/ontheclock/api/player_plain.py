@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from ontheclock.adapters.errors import AdapterError
 from ontheclock.adapters.sleeper.seasons import obj
-from ontheclock.api.listed import listed_players
+from ontheclock.api.listed import list_missing, not_read, read_players
 from ontheclock.api.player import PlayerId, PlayerView, _latest, _matchup, _past, _view
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.standsout import stands_out
@@ -69,7 +69,7 @@ async def plain_player_view(
             stats = await service.season_stats(str(season), through, table)
         except (AdapterError, ValueError) as exc:
             _log.warning("a player's games could not be read (%s)", type(exc).__name__)
-    listed = listed_players(request.app).get(player_id)
+    listed = (await read_players(request.app)).get(player_id)
     club = None if listed is None else listed.team
     done = (
         {}
@@ -78,6 +78,8 @@ async def plain_player_view(
     )
     past = await asyncio.to_thread(_past, stats, player_id, club, done)
     if listed is None and past.team is None and not past.games:
+        if list_missing(request.app):
+            raise not_read()
         raise HTTPException(status_code=404, detail="No numbers for this player.")
 
     async def scored(_: int) -> tuple[None, None]:
