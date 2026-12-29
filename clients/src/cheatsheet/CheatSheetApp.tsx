@@ -48,6 +48,7 @@ import { KeepSheet } from "./KeepSheet";
 import { SaveSheet } from "./SaveSheet";
 import { MyListBlock, MyListSwitch, useMyList, type MyListState } from "./MyListBlock";
 import { PlayerOpener } from "../player/Tap";
+import { PlanBlock, SheetPlan } from "./PlanBlock";
 import { SheetName } from "./SheetName";
 import { sheetFileName, sheetFileText } from "./sheet-file";
 import type { BoardPlayer } from "../core/api.gen";
@@ -222,29 +223,31 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
   return (
     <div class="ots-frame cs-frame">
       <Header />
-      <View
-        step={step}
-        text={text}
-        onText={setText}
-        onFind={findTeams}
-        onMake={make}
-        onKey={keep}
-        storage={storage}
-        mode={mode}
-        onMode={(next) => {
-          byItself.stop();
-          setMode(next);
-          setStep({ kind: "idle" });
-        }}
-        onSettings={fromSettings}
-        onSpot={spotChoice(setup, changeSetup, fromSettings)}
-        setup={setup}
-        onSetup={changeSetup}
-        bar={{ serverUrl: props.serverUrl, token, fetch: props.fetch }}
-        tags={tags}
-        dynasty={dynasty}
-        loadNames={(season) => loadListNames(server(), season)}
-      />
+      <SheetPlan server={{ serverUrl: props.serverUrl, token, fetch: props.fetch }} setup={setup}>
+        <View
+          step={step}
+          text={text}
+          onText={setText}
+          onFind={findTeams}
+          onMake={make}
+          onKey={keep}
+          storage={storage}
+          mode={mode}
+          onMode={(next) => {
+            byItself.stop();
+            setMode(next);
+            setStep({ kind: "idle" });
+          }}
+          onSettings={fromSettings}
+          onSpot={spotChoice(setup, changeSetup, fromSettings)}
+          setup={setup}
+          onSetup={changeSetup}
+          bar={{ serverUrl: props.serverUrl, token, fetch: props.fetch }}
+          tags={tags}
+          dynasty={dynasty}
+          loadNames={(season) => loadListNames(server(), season)}
+        />
+      </SheetPlan>
       <SiteFooter />
     </div>
   );
@@ -1260,6 +1263,7 @@ export function Sheet(props: {
         />
         <Jumps groups={groups} picks={windows.length > 0} money={plan !== null} />
         <MarksNote printed={printed} out={out} tags={tags} taken={takenIds(snapshot)} />
+        <PlanBlock />
         <MyListBlock mine={mine} auction={auction !== null} />
         {rookie !== undefined && rows.length === 0 && <p class="cs-foot">{NO_ROOKIES}</p>}
         <div class="cs-grid">
