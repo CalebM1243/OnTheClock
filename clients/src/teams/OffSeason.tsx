@@ -5,6 +5,7 @@ import type { JSX } from "preact";
 
 import type { MoverOut, OffSeasonOut, RookieOut, SpotOut } from "../core/api.gen";
 import { Tap, type TapPlayer } from "../player/Tap";
+import { ClubLink } from "../site/ClubLink";
 import { PlayerPic } from "../ui/PlayerPic";
 import { ClubLogo } from "./ClubLogo";
 import type { LeagueView } from "./DepthRow";
@@ -63,9 +64,13 @@ function Name(props: {
 function Other(props: { readonly code: string | null }): JSX.Element {
   if (props.code === null) return <span class="ont-owner">Not signed</span>;
   return (
-    <span class="ont-owner ont-other">
-      <ClubLogo code={props.code} />
-      {props.code}
+    <span class="ont-owner">
+      <ClubLink code={props.code}>
+        <span class="ont-other">
+          <ClubLogo code={props.code} />
+          {props.code}
+        </span>
+      </ClubLink>
     </span>
   );
 }

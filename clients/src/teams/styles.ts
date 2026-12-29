@@ -1,4 +1,5 @@
 /** The NFL teams page's own styles. */
+import { CLUB_LINK_CSS } from "../site/ClubLink";
 import { CLUB_LOGO_CSS } from "./logo.styles";
 
 export const TEAMS_CSS = `
@@ -11,6 +12,7 @@ export const TEAMS_CSS = `
 .ont-club > span:last-child { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
 .ont-club small { display: block; color: var(--ot-muted); font-size: var(--ot-text-xs); font-weight: 400; }
 ${CLUB_LOGO_CSS}
+${CLUB_LINK_CSS}
 .ont-back { display: inline-flex; align-items: center; min-height: var(--ot-control); color: var(--ot-muted); }
 .ont-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-3); padding: var(--ot-space-4); margin-bottom: var(--ot-space-3); border-radius: var(--ot-radius-lg); background: var(--team); color: #ffffff; }
 .ont-head h2 { flex: 1; min-width: 0; margin: 0; font-size: var(--ot-text-lg); }
