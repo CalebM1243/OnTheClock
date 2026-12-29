@@ -13,22 +13,21 @@ import { OnlyPages } from "./limit";
 import { ageText } from "./load";
 import { TeamDisc } from "../site/TeamDisc";
 import { ScoreStrip, tilesOf } from "./ScoreStrip";
+import { TeamTap } from "./TeamTap";
 import { Figure, TeamRow } from "./TeamRow";
 
 export const AROUND_CSS = `
 .ots-frame .otl-otherscores > summary { color: var(--ot-text); font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; }
 .otl-otherscores > .otl-note { margin: 0 0 var(--ot-space-3); }
 .otl-otherscores > :is(h3, .otl-idle) { margin: var(--ot-space-4) 0 0; }
-.otl-gamecall { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); overflow-wrap: anywhere; }
-.otl-gamecall > b { color: var(--ot-text); font-weight: 600; }
 .otl-otherscores .otl-games { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ot-space-3); }
 .otl-otherscores .otl-games > li { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: var(--ot-space-2); min-height: 0; padding: var(--ot-space-3); border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); background: var(--ot-raised); }
 .otl-otherscores .otl-games > li[data-mine] { border-color: var(--ot-accent-mark); }
 .otl-gamehead { display: flex; flex-wrap: wrap; align-items: center; min-height: 20px; gap: 0 var(--ot-space-3); color: var(--ot-muted); font-size: var(--ot-text-xs); font-weight: 600; }
 .otl-gamehead > b { color: var(--ot-text); font-weight: 700; }
-.otl-games .otl-gameside { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--ot-space-2); }
+.otl-panel .otl-gameside { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--ot-space-2); }
 .otl-sidewords { display: flex; flex-direction: column; flex: 1; min-width: 0; gap: 2px; }
-.otl-games .otl-sidewords > .otl-team-name { flex: none; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; line-height: 1.2; }
+.otl-panel .otl-sidewords > .otl-team-name { flex: none; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; line-height: 1.2; }
 .otl-sidesmall { color: var(--ot-muted); font-size: var(--ot-text-xs); font-variant-numeric: tabular-nums; }
 .otl-sideodds { display: flex; align-items: center; gap: var(--ot-space-2); color: var(--ot-muted); font-size: var(--ot-text-xs); font-variant-numeric: tabular-nums; }
 .otl-sideodds > span:last-child { min-width: 7.5em; white-space: nowrap; }
@@ -36,10 +35,10 @@ export const AROUND_CSS = `
 .otl-winbar > span { display: block; height: 100%; background: var(--ot-muted); }
 .otl-gameside[data-favored="true"] .otl-winbar > span { background: var(--ot-accent-mark); }
 .otl-gameside[data-favored="true"] .otl-sideodds { color: var(--ot-text); font-weight: 600; }
-.otl-games .otl-gameside > .otl-fig-num { flex: none; }
-.otl-games .otl-gameside:is([data-lost="true"], [data-behind="true"]) > .otl-fig-num { color: var(--ot-muted); font-weight: 500; }
-.otl-games .otl-gameside[data-lost="true"] .otl-team-name { color: var(--ot-muted); font-weight: 500; }
-.otl-games .otl-gameside[data-forecast="true"] > .otl-fig-num { color: var(--ot-muted); }
+.otl-panel .otl-gameside > .otl-fig-num { flex: none; }
+.otl-panel .otl-gameside:is([data-lost="true"], [data-behind="true"]) > .otl-fig-num { color: var(--ot-muted); font-weight: 500; }
+.otl-panel .otl-gameside[data-lost="true"] .otl-team-name { color: var(--ot-muted); font-weight: 500; }
+.otl-panel .otl-gameside[data-forecast="true"] > .otl-fig-num { color: var(--ot-muted); }
 .ots-frame .otl-seelineups { min-height: 44px; margin: -12px 0 -12px auto; padding: 0; border: 0; background: none; box-shadow: none; color: var(--ot-link); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; }
 /* The whole panel is the button's touch area. */
 .ots-frame .otl-seelineups::after { content: ""; position: absolute; inset: 0; border-radius: var(--ot-radius-md); }
@@ -59,6 +58,11 @@ function smallWords(side: TeamScoreOut, winner: number | null, chance: number | 
   return words.filter((word) => word !== null).join(" · ");
 }
 
+/** A side's score; before kickoff there is none, only where one is headed. */
+function shownPoints(side: TeamScoreOut, before: boolean): string | null {
+  return before ? (side.projected?.toFixed(1) ?? null) : score(side.points);
+}
+
 /** A side's chance to win as a meter with its number beside it. */
 function Odds(props: { readonly chance: number }): JSX.Element {
   return (
@@ -73,20 +77,21 @@ function Odds(props: { readonly chance: number }): JSX.Element {
 
 /** One team of a game: its name over who is left, its projection and its chance, and its
  * score. Before the first kickoff the projection stands where the score will. */
-function Side(props: {
+export function Side(props: {
   readonly game: LeagueGameOut;
   readonly side: TeamScoreOut;
   readonly mine: number | null;
   readonly before: boolean;
+  /** The disc opens the team's view. */
+  readonly opens?: boolean;
 }): JSX.Element {
   const { game, side, before } = props;
+  const Disc = props.opens === true ? TeamTap : TeamDisc;
   const other = side === game.first ? game.second : game.first;
   const winner = winnerOf(game);
   const chance = chanceOf(game, side);
   const small = before ? "" : smallWords(side, winner, chance);
-  const ends = side.projected ?? null;
-  // Before kickoff there is no score, only where one is headed.
-  const points = before ? (ends === null ? null : ends.toFixed(1)) : score(side.points);
+  const points = shownPoints(side, before);
   return (
     <span
       class="otl-gameside"
@@ -95,7 +100,7 @@ function Side(props: {
       data-forecast={before}
       data-favored={(chance ?? 0) > (chanceOf(game, other) ?? 1)}
     >
-      <TeamDisc
+      <Disc
         team={Number(side.teamId)}
         name={side.name}
         mine={Number(side.teamId) === props.mine}
@@ -124,7 +129,12 @@ function Game(props: {
   const team = own ? undefined : game.first.teamId;
   const state = stateOf(game, props.before);
   return (
-    <li data-game={game.first.teamId} data-mine={own ? "" : undefined} tabIndex={-1}>
+    <li
+      class="otl-panel"
+      data-game={game.first.teamId}
+      data-mine={own ? "" : undefined}
+      tabIndex={-1}
+    >
       <div class="otl-gamehead">
         {own && <b>Your game</b>} {state !== null && <span>{state}</span>}{" "}
         {both !== null && (
