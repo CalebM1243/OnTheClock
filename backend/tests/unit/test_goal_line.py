@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, cast
 
-from ontheclock.api.lineup import drive_of, game_out
+from ontheclock.api.lineup import _near, drive_of, game_out
+from ontheclock.domain.enums import Position
 from ontheclock.lineups.game_clock import parse_clocks
+from ontheclock.lineups.league import LineupWeek
+from ontheclock.waivers.live import LivePlayer
 
 AT = datetime(2027, 11, 14, 19, 0, tzinfo=UTC)
 
@@ -66,3 +70,25 @@ def test_the_score_beside_his_name_says_nothing_of_the_ball() -> None:
     out = game_out(parse_clocks([row()], AT)["GB"], started=True)
     assert out is not None
     assert (out.points, out.against, out.opponent) == (7, 3, "CHI")
+
+
+def test_a_team_on_the_tv_names_its_starter_near_the_goal_line() -> None:
+    clocks = parse_clocks([row()], AT)
+    players = {
+        pid: LivePlayer(
+            player_id=pid,
+            name=pid,
+            position=Position.RB,
+            team=team,
+            injury=injury,
+            this_week=10.0,
+            per_game=10.0,
+        )
+        for pid, team, injury in (("away", "CHI", None), ("hurt", "GB", "Out"), ("in", "GB", None))
+    }
+    week = cast("LineupWeek", SimpleNamespace(players=players))
+    found = _near(week, ("unknown", "away", "hurt", "in"), clocks)
+    assert found is not None
+    assert (found.name, found.drive is not None and found.drive.red_zone) == ("in", True)
+    assert _near(week, ("away", "hurt"), clocks) is None
+    assert _near(week, ("in",), {}) is None
