@@ -16,7 +16,7 @@ import { loadBoth, type LoadedBoth } from "./both-load";
 import { Freshness, useLiveRead } from "./keep-current";
 import { Loading } from "./Loading";
 import { chosenLeague } from "./load";
-import { MORE } from "./more-meta";
+import { meta } from "./more-meta";
 import { NeedsKey } from "./NeedsKey";
 import { useChosenLeague } from "./Moves";
 import { loadNflGames, type LoadedNfl } from "./nfl-load";
@@ -289,7 +289,7 @@ function Panel(props: TabProps): JSX.Element {
 }
 
 export const nflTab: LeagueTab = {
-  ...MORE.nfl,
+  ...meta("nfl"),
   panel: (props) => (
     <PicturesFrom platform={props.platform}>
       <Panel {...props} />

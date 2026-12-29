@@ -13,7 +13,7 @@ import { BeforeWeekOne } from "./BeforeWeekOne";
 import { usePlay } from "./kind";
 import { loadRivalries, loadTransactions, usernameFor, type Failure } from "./load";
 import { Loading } from "./Loading";
-import { MORE } from "./more-meta";
+import { meta } from "./more-meta";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { teamLabel, type TeamNames } from "./names";
 import { NeedsKey } from "./NeedsKey";
@@ -314,6 +314,6 @@ function ComparePanel(props: TabProps): JSX.Element {
 }
 
 export const compareTab: LeagueTab = {
-  ...MORE.compare,
+  ...meta("compare"),
   panel: (props) => <ComparePanel {...props} />,
 };

@@ -23,6 +23,7 @@ import { chromium } from "playwright-core";
 
 import { DESKTOP, PHONE, SMALL_PHONE, WAIT, check, pageProblems, serve, lanes } from "./audit.mjs";
 import { answerAll, remember } from "./league-answers.mjs";
+import { wideButtons } from "./wide-buttons.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const SHOTS = process.env.OTC_SHOTS ?? null;
@@ -148,6 +149,8 @@ async function main() {
                     ...(await clubDiscs(page)),
                     ...(screen.verify ? await screen.verify(page, settings) : []),
                 );
+                // Last: it widens the window.
+                if (device === "desktop") lines.push(...(await wideButtons(page)));
                 if (SHOTS !== null)
                     await page.screenshot({
                         path: join(SHOTS, `${screen.name}-${device}.png`),

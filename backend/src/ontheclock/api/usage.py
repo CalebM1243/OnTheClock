@@ -77,7 +77,7 @@ def _note_request(scope: Scope) -> None:
         if route is None:
             return
         platform = scope.get("path_params", {}).get("platform")
-        features = features_of(scope["method"], route, platform)
+        features = features_of(scope.get("endpoint"), route, platform)
         if features:
             note_use(app, scope.get("state", {}).get("caller"), features)
     except Exception as exc:

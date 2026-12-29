@@ -76,6 +76,7 @@ from ontheclock.api.sleeper import (
 from ontheclock.domain.models import ExtensionModel
 from ontheclock.sessions import DraftHub
 from ontheclock.sessions.espn_players import SleeperPlayerList
+from ontheclock.usage.features import UPLOAD, Feature, counts_as, not_counted
 
 log = logging.getLogger(__name__)
 
@@ -142,6 +143,7 @@ def _check_reader(request: Request, feeds: YahooFeeds, feed_id: str) -> None:
         503: {"description": "The server is following as many drafts as it allows."},
     },
 )
+@not_counted(UPLOAD)
 async def start_feed(request: Request, feeds: Feeds, hub: Hub) -> FeedStarted:
     """Start following a Yahoo draft for the extension in its draft room."""
     start = _parse(StartFeed, await _body(request, MAX_START_BYTES))
@@ -193,6 +195,7 @@ async def start_feed(request: Request, feeds: Feeds, hub: Hub) -> FeedStarted:
 
 
 @router.get("/feeds/mine", response_model=MyFeeds)
+@not_counted(UPLOAD)
 async def my_feeds(request: Request, response: Response, feeds: Feeds) -> MyFeeds:
     """The Yahoo drafts this account's extension is following now. Read from memory:
     it costs no call to Yahoo or Sleeper."""
@@ -229,6 +232,7 @@ async def my_feeds(request: Request, response: Response, feeds: Feeds) -> MyFeed
         413: {"description": "The body is too large."},
     },
 )
+@not_counted(UPLOAD)
 async def say_goodbye(request: Request, feed_id: FeedIdPath, feeds: Feeds) -> Response:
     """The extension's word that the draft tab's connection to it closed. The board is
     marked stale if no batch follows within a few seconds; the feed does not end."""
@@ -252,6 +256,7 @@ async def say_goodbye(request: Request, feed_id: FeedIdPath, feeds: Feeds) -> Re
         413: {"description": "The body is too large."},
     },
 )
+@not_counted(UPLOAD)
 async def push_frames(
     request: Request, feed_id: FeedIdPath, feeds: Feeds, hub: Hub
 ) -> FramesApplied:
@@ -298,6 +303,7 @@ async def push_frames(
     response_model=LiveDraft,
     responses={204: {"description": "Nothing has changed since version `since`."}},
 )
+@counts_as(Feature.LIVE_DRAFT)
 async def live_feed(
     request: Request,
     feed_id: FeedIdPath,
@@ -333,6 +339,7 @@ async def live_feed(
 
 
 @router.put("/feeds/{feed_id}/presence", response_model=SaidPresence)
+@counts_as(Feature.LIVE_DRAFT)
 async def feed_presence(
     request: Request,
     feed_id: FeedIdPath,
@@ -372,3 +379,6 @@ async def feed_channel(
         limited=limit.retry_after(client) is not None,
         cookie_token=websocket_session(websocket),
     )
+
+
+ROUTERS = (router, channel_router)

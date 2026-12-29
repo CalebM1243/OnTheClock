@@ -38,6 +38,7 @@ from ontheclock.playoffodds.service import OddsService
 from ontheclock.transactions.report import Card
 from ontheclock.transactions.service import TransactionService, TransactionsNotReadyError
 from ontheclock.transactions.store import CardStore
+from ontheclock.usage.features import LOOKUP_PAGE, not_counted
 
 router = APIRouter(
     prefix="/api/v1",
@@ -163,6 +164,7 @@ async def _of(
     response_model=InjuryLuckOut,
     dependencies=[Depends(league_place)],
 )
+@not_counted(LOOKUP_PAGE)
 async def sleeper_injury_luck(
     request: Request,
     league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
@@ -188,6 +190,7 @@ async def sleeper_injury_luck(
     response_model=InjuryLuckOut,
     dependencies=[restored(Kind.HISTORY, Kind.WAIVERS)],
 )
+@not_counted(LOOKUP_PAGE)
 async def espn_injury_luck(
     request: Request,
     league_id: EspnLeagueId,
