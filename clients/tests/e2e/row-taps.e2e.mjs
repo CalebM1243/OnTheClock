@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright-core";
 
-import { DESKTOP, PHONE, WAIT, check, lanes, serve } from "./audit.mjs";
+import { DESKTOP, PHONE, WAIT, check, drawn, lanes, serve } from "./audit.mjs";
 import { remember } from "./league-answers.mjs";
 import { SCREENS, answers, openTab } from "./screens.mjs";
 
@@ -27,8 +27,7 @@ const watchdog = setTimeout(() => {
 const OPENERS = ".ot-tap, .ot-tapname";
 
 async function settled(page) {
-    await page.waitForLoadState("networkidle");
-    await page.waitForFunction(() => !document.querySelector(".ots-skel"));
+    await drawn(page);
     await page.evaluate(() => {
         for (const fade of document.getAnimations())
             if (fade.effect?.getComputedTiming().endTime < 5_000) fade.finish();
