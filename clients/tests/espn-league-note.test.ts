@@ -66,8 +66,8 @@ describe("what a read says", () => {
   it.each<[string, NoteKind]>([
     [WAIVERS_SENT, "sent"],
     [`waivers: ${SIGN_IN_FIRST}`, "signin"],
-    ["waivers: the server answered 401", "signin"],
-    ["waivers: the server answered 403", "signin"],
+    ["waivers: the server answered 401", "ended"],
+    ["waivers: the server answered 403", "ended"],
     ["waivers: couldn't reach the server", "unreachable"],
     ["waivers: the server answered 502", "unreachable"],
     ["waivers: the server answered 503", "unreachable"],
@@ -207,6 +207,7 @@ describe("the note on the page", () => {
 
   it.each<[NoteKind, string]>([
     ["signin", "Sign in to Handcuff so it can read this league"],
+    ["ended", "Sign in again or enter a new key, and this league is sent"],
     ["espn", "Log in to ESPN, then reload this page"],
     ["not-yours", "None of this league's teams is yours, so there is nothing to show"],
     ["unreachable", "Couldn't reach Handcuff. It will try again by itself"],
@@ -218,6 +219,14 @@ describe("the note on the page", () => {
     press(panel, "Close");
     await n.reported("1249989", 2026, kind); // the next refresh
     expect(shown(panel)).toBe("");
+  });
+
+  it("offers one button that starts the sign-in when it has ended", async () => {
+    const panel = pagePanel();
+    const { n, asked } = notes(panel);
+    await n.reported("1249989", 2026, "ended");
+    press(panel, "Open Handcuff's settings");
+    expect(asked.map((request) => request.action)).toEqual(["sign-in"]);
   });
 
   it("replaces the sign-in note with 'sent' once the league is read", async () => {

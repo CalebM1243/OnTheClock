@@ -17,7 +17,15 @@ import { AGREE_FIRST, AGREE_LABEL } from "./consent";
 import { SIGN_IN_FIRST, type KeyValueStore } from "./settings";
 
 export type NoteKind =
-  "sent" | "last-season" | "agree" | "signin" | "espn" | "not-yours" | "unreachable" | "off";
+  | "sent"
+  | "last-season"
+  | "agree"
+  | "signin"
+  | "ended"
+  | "espn"
+  | "not-yours"
+  | "unreachable"
+  | "off";
 
 /** What the worker's answer to the waivers send means for the person: null when there is
  * nothing to say (not one of the worker's own answers, a finished season's 409, a 413, 422
@@ -28,7 +36,9 @@ export function classifySend(result: string): NoteKind | null {
   if (result.startsWith("waivers: sent ")) return "sent";
   if (result.includes(AGREE_FIRST)) return "agree";
   if (result.endsWith("this is last season's page")) return "last-season";
-  if (result.includes(SIGN_IN_FIRST) || /server answered 40[13]$/.test(result)) return "signin";
+  if (result.includes(SIGN_IN_FIRST)) return "signin";
+  // A key or sign-in was sent and refused: it ran out, or was signed out elsewhere (#1619).
+  if (/server answered 40[13]$/.test(result)) return "ended";
   if (result.endsWith(SERVER_OFF_RESULT)) return "off";
   if (result.endsWith("couldn't reach the server") || /server answered 50[234]$/.test(result)) {
     return "unreachable";
@@ -36,12 +46,12 @@ export function classifySend(result: string): NoteKind | null {
   return null;
 }
 
-/** Only these two can be mended by reading again (the others wait for the person). */
+/** Only these can be mended by reading again (the others wait for the person). */
 export function retryable(kind: NoteKind | null): boolean {
-  return kind === "signin" || kind === "unreachable" || kind === "off";
+  return kind === "signin" || kind === "ended" || kind === "unreachable" || kind === "off";
 }
 
-export type NoteAction = "settings" | "league" | "keep" | "board";
+export type NoteAction = "settings" | "sign-in" | "league" | "keep" | "board";
 
 export interface NoteView {
   readonly kind: NoteKind;
@@ -72,6 +82,11 @@ export const NOTE_TEXT: Record<NoteKind, Omit<NoteView, "kind">> = {
     title: "Handcuff can't read this league yet",
     lines: ["Sign in to Handcuff so it can read this league."],
     action: { label: "Open Handcuff's settings", run: "settings" },
+  },
+  ended: {
+    title: "Handcuff can't read this league any more",
+    lines: ["Sign in again or enter a new key, and this league is sent."],
+    action: { label: "Open Handcuff's settings", run: "sign-in" },
   },
   espn: {
     title: "ESPN didn't let Handcuff in",
@@ -132,7 +147,8 @@ export const SIGN_IN_COUNT_KEY = "espnSignInCount";
 
 export type NoteRequest = {
   readonly kind: typeof NOTE_MESSAGE;
-  readonly action: "first-time" | "open-settings" | "open-league" | "keep-current" | "open-board";
+  readonly action:
+    "first-time" | "open-settings" | "sign-in" | "open-league" | "keep-current" | "open-board";
   readonly leagueId: string;
   readonly season: number;
 };
@@ -149,7 +165,14 @@ export function noteMessage(message: unknown): NoteRequest | null {
   if (typeof message !== "object" || message === null) return null;
   const v = message as Record<string, unknown>;
   if (v.kind !== NOTE_MESSAGE) return null;
-  const actions = ["first-time", "open-settings", "open-league", "keep-current", "open-board"];
+  const actions = [
+    "first-time",
+    "open-settings",
+    "sign-in",
+    "open-league",
+    "keep-current",
+    "open-board",
+  ];
   if (typeof v.action !== "string" || !actions.includes(v.action)) return null;
   if (typeof v.leagueId !== "string" || !/^\d{1,12}$/.test(v.leagueId)) return null;
   if (!Number.isInteger(v.season) || (v.season as number) < 2000 || (v.season as number) > 2100) {
@@ -280,6 +303,7 @@ export interface LeagueNotesDeps {
 
 const OPEN: Record<NoteAction, NoteRequest["action"]> = {
   settings: "open-settings",
+  "sign-in": "sign-in",
   league: "open-league",
   keep: "keep-current",
   board: "open-board",

@@ -15,6 +15,7 @@ import { Stale } from "../src/league/Stale";
 
 afterEach(() => {
   cleanup();
+  sessionStorage.clear();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -64,6 +65,32 @@ describe("an ESPN league whose last visit is too old", () => {
       title: "My league on ESPN",
       url: "https://fantasy.espn.com/football/team?leagueId=123",
     });
+  });
+
+  it("says the extension may need signing in only after a look that brought nothing new", () => {
+    const words = /Nothing new came\. The extension may need you to sign in again/;
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const first = again(false);
+    expect(document.body.textContent).not.toMatch(words);
+    fireEvent.click(screen.getByRole("button", { name: "Look again" }));
+    first.unmount(); // the look takes the page away
+    again(false).unmount();
+    again(false);
+    expect(document.body.textContent).toMatch(words);
+    cleanup();
+    again(false, "456"); // another league was not looked at
+    expect(document.body.textContent).not.toMatch(words);
+    cleanup();
+    vi.setSystemTime(Date.now() + 11 * 60_000);
+    again(false); // long after: first sight again
+    expect(document.body.textContent).not.toMatch(words);
+  });
+
+  it("on a phone says the extension is on the computer", () => {
+    again(true).unmount();
+    sessionStorage.setItem("otc-espn-looked:123", String(Date.now()));
+    again(true);
+    expect(document.body.textContent).toContain("The extension on your computer may need you");
   });
 
   it("looks again by itself when the person comes back", async () => {

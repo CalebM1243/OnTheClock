@@ -459,6 +459,11 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
     reply({ first: false });
     return false;
   }
+  if (request.action === "sign-in") {
+    openSettingsWith("sign-in");
+    reply({ first: false });
+    return false;
+  }
   if (request.action === "open-settings") {
     void chrome.runtime.openOptionsPage();
     reply({ first: false });
