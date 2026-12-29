@@ -1,0 +1,8 @@
+{
+  "name": "How old the best are",
+  "href": "/app/ages/",
+  "answers": "How old the best players have been at each position since 1999.",
+  "read": "A long bar at 25 means many of the best seasons were by 25-year-olds. Tap a bar for the players. The second chart says how often they were there again.",
+  "source": "NFL game records and birth dates, from nflverse.",
+  "limits": "It counts the past. It doesn't say how one player will age."
+}

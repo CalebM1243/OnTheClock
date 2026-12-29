@@ -395,6 +395,71 @@
     ]
    }
   },
+  "/api/v1/board/since": {
+   "get": {
+    "description": "With ``from``: from that day, and the visit isn't noted.",
+    "operationId": "since_you_looked_api_v1_board_since_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "from",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "date",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "From"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SinceOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Since You Looked",
+    "tags": [
+     "board"
+    ]
+   }
+  },
+  "/api/v1/board/since/got-it": {
+   "post": {
+    "operationId": "got_it_api_v1_board_since_got_it_post",
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Got It",
+    "tags": [
+     "board"
+    ]
+   }
+  },
   "/api/v1/early-picks": {
    "get": {
     "description": "Who goes first in next season's drafts so far, beside this season's.",
@@ -805,6 +870,117 @@
    "title": "BoardPlayer",
    "type": "object"
   },
+  "ChangedPlayerOut": {
+   "additionalProperties": false,
+   "properties": {
+    "day": {
+     "title": "Day",
+     "type": "string"
+    },
+    "injury": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/InjuryMoveOut"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "movedClub": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/ClubMoveOut"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "place": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/PlaceMoveOut"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "playerId": {
+     "title": "Playerid",
+     "type": "string"
+    },
+    "position": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Position"
+    },
+    "team": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Team"
+    }
+   },
+   "required": [
+    "playerId",
+    "name",
+    "position",
+    "team",
+    "day"
+   ],
+   "title": "ChangedPlayerOut",
+   "type": "object"
+  },
+  "ClubMoveOut": {
+   "additionalProperties": false,
+   "properties": {
+    "after": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "After"
+    },
+    "before": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Before"
+    }
+   },
+   "required": [
+    "before",
+    "after"
+   ],
+   "title": "ClubMoveOut",
+   "type": "object"
+  },
   "DayPlace": {
    "additionalProperties": false,
    "properties": {
@@ -1032,6 +1208,39 @@
    "title": "EarlyPlayer",
    "type": "object"
   },
+  "InjuryMoveOut": {
+   "additionalProperties": false,
+   "properties": {
+    "after": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "After"
+    },
+    "before": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Before"
+    }
+   },
+   "required": [
+    "before",
+    "after"
+   ],
+   "title": "InjuryMoveOut",
+   "type": "object"
+  },
   "ListOrder": {
    "additionalProperties": false,
    "properties": {
@@ -1128,6 +1337,82 @@
     "updatedAt"
    ],
    "title": "NoteOut",
+   "type": "object"
+  },
+  "PlaceMoveOut": {
+   "additionalProperties": false,
+   "properties": {
+    "after": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "After"
+    },
+    "before": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Before"
+    },
+    "club": {
+     "title": "Club",
+     "type": "string"
+    },
+    "position": {
+     "title": "Position",
+     "type": "string"
+    }
+   },
+   "required": [
+    "before",
+    "after",
+    "position",
+    "club"
+   ],
+   "title": "PlaceMoveOut",
+   "type": "object"
+  },
+  "SinceOut": {
+   "additionalProperties": false,
+   "properties": {
+    "hasList": {
+     "title": "Haslist",
+     "type": "boolean"
+    },
+    "off": {
+     "title": "Off",
+     "type": "boolean"
+    },
+    "players": {
+     "items": {
+      "$ref": "#/components/schemas/ChangedPlayerOut"
+     },
+     "title": "Players",
+     "type": "array"
+    },
+    "since": {
+     "format": "date",
+     "title": "Since",
+     "type": "string"
+    }
+   },
+   "required": [
+    "since",
+    "off",
+    "hasList",
+    "players"
+   ],
+   "title": "SinceOut",
    "type": "object"
   }
  }

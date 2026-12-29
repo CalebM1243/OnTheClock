@@ -51,6 +51,7 @@ const PAGES = {
     "nfl-playoffs": { path: "nfl-playoffs/", at: ".nb-col h2" },
     "playoff-pool": { path: "playoff-pool/", at: "section[aria-labelledby=pp-best]" },
     moves: { path: "moves/", at: "h2" },
+    today: { path: "today/", at: "h2" },
     depth: { path: "depth-watch/", at: "h2" },
     touchdowns: { path: "touchdowns/", at: "h2:has-text('Scored more')" },
     start: {
@@ -58,6 +59,8 @@ const PAGES = {
         at: "h2:has-text('Start ')",
     },
     board: { path: "board/", at: "text=In draft order", room: ROOM.card },
+    ages: { path: "ages/", at: ".otag-four", room: ROOM.card },
+    rounds: { path: "rounds/", at: ".otro-table", room: ROOM.card },
     rookies: { path: "rookies/", at: "text=2027 rookies" },
     scouting: { path: "scouting/", at: "h2:has-text('past season')" },
     schedule: { path: "schedule/", at: "h2:has-text('NFL schedule')" },
@@ -127,6 +130,7 @@ const PAGES = {
     injuries: { path: "injuries/", at: ".oti-games" },
     sunday: { path: "sunday-plan/", at: ".osp-game" },
     seasons: { path: "seasons/", at: "main ol, main ul" },
+    "with-without": { path: "with-without/", at: ".otww-card" },
 };
 
 /** The browser tests' week is a playoff game with old projections and a lineup both sides

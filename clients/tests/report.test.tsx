@@ -10,7 +10,6 @@ import {
   seasonNote,
   slotLabel,
 } from "../src/core/report-view";
-import { RUNS_HIGH } from "../src/core/runs-high";
 import { reduce, type DraftState } from "../src/core/state";
 import { buildView } from "../src/core/view";
 import { demoDraftReport, demoMessages } from "../src/demo/scenario";
@@ -213,15 +212,10 @@ describe("reportView", () => {
     expect(lines[1]).toMatch(
       /^1\. .+: A \(wins 57% of weekly matchups, playoffs 80%, title 18%\)$/,
     );
-    expect(view?.caveat).toBe(RUNS_HIGH);
     expect(view?.how[0]).toBe(GENEROUS); // the measured numbers, in the fold
     expect(GENEROUS).toMatch(/74-89%.*about 13% of all teams.*62-68%.*51-52%.*in 2025.*in 2026/);
-    // No team chosen: no headline or caveat, every row still there.
-    expect(reportView(withReport(), null)).toMatchObject({
-      mine: null,
-      headline: null,
-      caveat: null,
-    });
+    // No team chosen: no headline, every row still there.
+    expect(reportView(withReport(), null)).toMatchObject({ mine: null, headline: null });
     expect(reportView(withReport(), null)?.how).not.toContain(GENEROUS);
   });
 
@@ -393,14 +387,34 @@ describe("the report tab", () => {
     const mine = screen.getByRole("region", { name: "Your team" });
     expect(within(mine).getByText("1st of 12 in the power ranking")).toBeTruthy();
     expect(within(mine).getByRole("table")).toBeTruthy();
-    expect(within(mine).getByText(RUNS_HIGH)).toBeTruthy();
-    const how = within(mine).getByText("How the grades work").closest("details")!;
+    // No sentence doubting the grade stands under it; how it is made is at the end.
+    expect(mine.textContent).not.toContain("runs high");
+    const how = screen.getByText("How the grades work").closest("details")!;
     expect(how.open).toBe(false);
     for (const words of reportView(withReport(), 7)!.how) {
       expect(within(how).getByText(words)).toBeTruthy();
     }
     const ranking = screen.getByRole("region", { name: "Power ranking" });
     expect(within(ranking).getAllByRole("listitem")).toHaveLength(12);
+    // On a phone the order down the page: your team, the ranking, then the fold.
+    const after = (a: Element, b: Element) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(after(mine, ranking)).toBe(true);
+    expect(after(ranking, how)).toBe(true);
+  });
+
+  it("drops Who lasts once the draft is over, and brings it back after an undo", () => {
+    const { rerenderWith } = show(demoState());
+    fireEvent.click(screen.getByRole("tab", { name: "Who lasts" }));
+    rerenderWith(withReport());
+    expect(screen.queryByRole("tab", { name: "Who lasts" })).toBeNull();
+    expect(screen.getByRole("tab", { name: "Report" }).getAttribute("aria-selected")).toBe("true");
+    // An undo makes the draft live again; it ends again with Who lasts left open.
+    rerenderWith(demoState());
+    fireEvent.click(screen.getByRole("tab", { name: "Who lasts" }));
+    rerenderWith(withReport());
+    expect(screen.queryByRole("tab", { name: "Who lasts" })).toBeNull();
+    expect(screen.getByRole("tab", { name: "Report" }).getAttribute("aria-selected")).toBe("true");
   });
 
   it("leaves the person on another tab once they move off the report", () => {
@@ -482,9 +496,10 @@ describe("the report tab", () => {
     const league = withReport();
     const link = panel(league, "/app/league/")!;
     expect(link.getAttribute("href")).toBe("/app/league/");
-    // Right after the figures, before the lineup.
-    const table = screen.getByRole("table");
-    expect(link.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // The card's main button, in one row with the share button at its end.
+    expect(link.getAttribute("data-primary")).toBe("true");
+    const share = screen.getByRole("button", { name: "Share my grade" });
+    expect(link.parentElement).toBe(share.parentElement);
     expect(panel(league)).toBeNull(); // the extension, a practice draft
     expect(panel(noLeague(league), "/app/league/")).toBeNull(); // a mock
     const context = league.live!.snapshot.context;
@@ -497,7 +512,6 @@ describe("the report tab", () => {
   it("still says how the grades work when no team is chosen", () => {
     show(withReport(), null);
     expect(screen.getByText("How the grades work").closest("details")!.open).toBe(false);
-    expect(screen.queryByText(RUNS_HIGH)).toBeNull();
   });
 
   it("keeps an unusual report's note in view, outside the fold", () => {

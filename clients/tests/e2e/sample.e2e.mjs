@@ -31,6 +31,10 @@ const TABS = [
     ["league-history", "Champions"],
     ["lineup/both", "Sunday Scaries"],
     ["players", "Free only"],
+    ["all-rosters", "Every team's players"],
+    ["week-by-week", "The race after week 9"],
+    ["prizes", "Won so far"],
+    ["your-sunday", "Your starters and your opponent's"],
 ];
 const BAD =
     /Not in the sample|couldn.t|didn.t load|wasn.t found|Try again|Sign in|sign-in has ended/i;
@@ -220,6 +224,13 @@ try {
         // opens, and the sample has no list of them to ask for.
         await page.waitForTimeout(6000);
         assert.deepEqual(await page.evaluate(() => globalThis.sampleMissed ?? []), [], name);
+        // Your Sunday is a page of its own: in from the bar, and back to the league.
+        await show(page, "week", "Do now");
+        await page.getByRole("link", { name: "Your Sunday" }).click();
+        await page.getByText("Your starters and your opponent's").waitFor({ timeout: WAIT });
+        assert.equal(await page.locator('#app a[href^="/app/teams/#"]').count(), 0, name);
+        await page.getByRole("link", { name: "Back to the league" }).click();
+        await page.getByText("Do now").first().waitFor({ timeout: WAIT });
         const opened = await openNames(page, name);
         console.log(`${name}: a player opened on ${opened.join(", ")}`);
         const kinds = await tapEverything(page, seen, name);

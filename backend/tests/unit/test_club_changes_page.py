@@ -6,7 +6,7 @@ from datetime import date
 from types import SimpleNamespace
 from typing import cast
 
-from ontheclock.api.club_changes import _year, answer
+from ontheclock.api.club_changes import answer, season_totals
 from ontheclock.club_changes import Change
 from ontheclock.nflverse.cache import Cache
 
@@ -37,7 +37,7 @@ ROWS = [
 
 def numbers() -> object:
     cache = SimpleNamespace(rows=lambda dataset, season: iter(ROWS))
-    return _year(cast(Cache, cache), 2026, {"a": "1", "b": "2", "c": "3"})
+    return season_totals(cast(Cache, cache), 2026, {"a": "1", "b": "2", "c": "3"})
 
 
 def change(player: str, before: str | None, after: str | None, day: str) -> Change:

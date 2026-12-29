@@ -23,6 +23,7 @@ const NO_LINK: Readonly<Record<string, string>> = {
   "picks/PicksApp.tsx": "each club in a game is the button that picks it",
   "teams/ClubLogo.tsx": "the picture itself; whoever places it links it",
   "teams/TeamList.tsx": "every logo stands inside the club's own link",
+  "teams/FreeWork.tsx": "every logo stands inside its row's link to the club",
   "teams/TeamPage.tsx": "the club's own page",
   "site/tv-sound.tsx": "the club is read aloud, not drawn",
   "ui/PlayerPic.tsx": "a player's face, in a row that opens the player",

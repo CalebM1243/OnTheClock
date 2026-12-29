@@ -1,7 +1,7 @@
 {
   "label": "Strategies",
   "report": "Strategies",
-  "related": ["/app/practice/", "/app/scouting/", "/app/scoring/"],
+  "related": ["/app/practice/", "/app/rounds/", "/app/scoring/"],
   "menu": {
     "section": "How it did",
     "order": 90
