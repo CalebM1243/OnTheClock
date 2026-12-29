@@ -1,0 +1,239 @@
+{
+ "paths": {
+  "/api/v1/puzzle": {
+   "get": {
+    "description": "Today's player, or an earlier day's to practice on.",
+    "operationId": "who_is_it_api_v1_puzzle_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "day",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 100000,
+         "minimum": 1,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Day"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Puzzle"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Who Is It",
+    "tags": [
+     "puzzle"
+    ]
+   }
+  }
+ },
+ "schemas": {
+  "Puzzle": {
+   "additionalProperties": false,
+   "properties": {
+    "answer": {
+     "$ref": "#/components/schemas/PuzzleAnswer"
+    },
+    "date": {
+     "format": "date",
+     "title": "Date",
+     "type": "string"
+    },
+    "day": {
+     "title": "Day",
+     "type": "integer"
+    },
+    "players": {
+     "items": {
+      "$ref": "#/components/schemas/PuzzlePlayer"
+     },
+     "title": "Players",
+     "type": "array"
+    },
+    "today": {
+     "title": "Today",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "day",
+    "today",
+    "date",
+    "answer",
+    "players"
+   ],
+   "title": "Puzzle",
+   "type": "object"
+  },
+  "PuzzleAnswer": {
+   "additionalProperties": false,
+   "properties": {
+    "best": {
+     "title": "Best",
+     "type": "number"
+    },
+    "bestClub": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Bestclub"
+    },
+    "bestYear": {
+     "title": "Bestyear",
+     "type": "integer"
+    },
+    "clubs": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Clubs",
+     "type": "array"
+    },
+    "line": {
+     "title": "Line",
+     "type": "string"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "playerId": {
+     "title": "Playerid",
+     "type": "string"
+    },
+    "position": {
+     "title": "Position",
+     "type": "string"
+    },
+    "seasons": {
+     "items": {
+      "$ref": "#/components/schemas/PuzzleSeason"
+     },
+     "title": "Seasons",
+     "type": "array"
+    },
+    "top": {
+     "title": "Top",
+     "type": "integer"
+    },
+    "years": {
+     "items": {
+      "type": "integer"
+     },
+     "title": "Years",
+     "type": "array"
+    }
+   },
+   "required": [
+    "playerId",
+    "name",
+    "position",
+    "clubs",
+    "years",
+    "best",
+    "line",
+    "bestYear",
+    "bestClub",
+    "seasons",
+    "top"
+   ],
+   "title": "PuzzleAnswer",
+   "type": "object"
+  },
+  "PuzzlePlayer": {
+   "additionalProperties": false,
+   "properties": {
+    "best": {
+     "title": "Best",
+     "type": "number"
+    },
+    "clubs": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Clubs",
+     "type": "array"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "playerId": {
+     "title": "Playerid",
+     "type": "string"
+    },
+    "position": {
+     "title": "Position",
+     "type": "string"
+    },
+    "years": {
+     "items": {
+      "type": "integer"
+     },
+     "title": "Years",
+     "type": "array"
+    }
+   },
+   "required": [
+    "playerId",
+    "name",
+    "position",
+    "clubs",
+    "years",
+    "best"
+   ],
+   "title": "PuzzlePlayer",
+   "type": "object"
+  },
+  "PuzzleSeason": {
+   "additionalProperties": false,
+   "properties": {
+    "points": {
+     "title": "Points",
+     "type": "number"
+    },
+    "year": {
+     "title": "Year",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "year",
+    "points"
+   ],
+   "title": "PuzzleSeason",
+   "type": "object"
+  }
+ }
+}

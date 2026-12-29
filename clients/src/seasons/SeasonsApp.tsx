@@ -29,6 +29,8 @@ export interface SeasonsAppProps {
   readonly serverUrl: string;
   readonly storage: TextStore;
   readonly fetch: LeagueFetch;
+  /** Open on this player's seasons (`?player=` in the address). */
+  readonly player?: string | null;
 }
 
 const POSITIONS: readonly Position[] = ["QB", "RB", "WR", "TE", "K"];
@@ -111,13 +113,14 @@ function Seasons(
   props: SeasonsAppProps & { readonly token: string; readonly onLock: (wrong: boolean) => void },
 ): JSX.Element {
   const [league] = useState(() => chosenLeague(props.storage));
+  const player = props.player ?? null;
   const [choices, setChoices] = useState<Choices>({
-    view: "season",
+    view: player === null ? "season" : "player",
     season: null,
     position: "RB",
     per: "total",
     scoring: league === null ? "half" : "league",
-    player: null,
+    player,
   });
   const change = (next: Partial<Choices>): void => setChoices({ ...choices, ...next });
   const { held, stale, again } = useRead(props, seasonsPath(choices, league), choices);

@@ -12,7 +12,7 @@ afterEach(cleanup);
 
 /** Pages with nothing to show (the preseason has games one month a year), and one whose
  * look isn't settled: they keep the door. */
-const WITHOUT = ["panel", "account", "next-season", "preseason"];
+const WITHOUT = ["panel", "account", "next-season", "preseason", "who-is-it"];
 
 const gated = (): string[] => {
   const source = readFileSync("src/site/SignInGate.tsx", "utf8");
