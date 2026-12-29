@@ -1385,3 +1385,51 @@ def test_a_pick_heard_a_little_late_is_not_sent_again(early: int) -> None:
     timer = timer_of(board) * 1000
     # The clock puts the start of the turn a few seconds before the pick's line came.
     assert at(board, 0, clock_line(board, 25, timer - early * 1000)) == []
+
+
+# ------------------------------------------- an INIT after a reload mid-draft
+
+
+def mid_draft_init(board: PickTracker, made: int, *, whole_board: bool) -> Init:
+    """The room's record with its first ``made`` picks, as a browser gets it on reconnecting."""
+    if board.context.settings.draft_type is DraftType.AUCTION:  # no pick order to ask
+        owners = [int(board.context.managers[n % 10].platform_id) for n in range(160)]
+    else:
+        owners = [int(board.context.owner_of_pick(n) or 0) for n in range(1, 161)]
+    listed = tuple(InitPick(n, owners[n - 1], 1000 + n) for n in range(1, made + 1))
+    whole = tuple(
+        BoardPick(n, owners[n - 1], 1000 + n if n <= made else None) for n in range(1, 161)
+    )
+    return Init(picks=listed, board=whole if whole_board else ())
+
+
+@pytest.mark.parametrize(
+    ("draft_type", "whole_board"), [("SNAKE", True), ("SNAKE", False), ("AUCTION", False)]
+)
+def test_an_init_with_picks_says_the_draft_is_running(draft_type: str, whole_board: bool) -> None:
+    board = tracker(draft_type=draft_type)
+    events = board.apply(mid_draft_init(board, 11, whole_board=whole_board), NOW)
+    assert board.status is DraftStatus.DRAFTING
+    assert [e.current for e in events if isinstance(e, StatusChanged)] == [DraftStatus.DRAFTING]
+
+
+@pytest.mark.parametrize("whole_board", [False, True])
+def test_an_init_with_no_picks_is_not_a_start(whole_board: bool) -> None:
+    board = tracker()
+    board.apply(mid_draft_init(board, 0, whole_board=whole_board), NOW)
+    assert board.status is DraftStatus.PRE_DRAFT
+
+
+@pytest.mark.parametrize("whole_board", [False, True])
+def test_a_keeper_leagues_kept_players_are_not_a_start(whole_board: bool) -> None:
+    board = tracker(keeper_count=2)
+    board.apply(mid_draft_init(board, 11, whole_board=whole_board), NOW)
+    assert board.status is DraftStatus.PRE_DRAFT
+
+
+@pytest.mark.parametrize("status", [DraftStatus.PAUSED, DraftStatus.COMPLETE])
+def test_an_init_leaves_a_paused_or_finished_draft_alone(status: DraftStatus) -> None:
+    board = tracker()
+    board.status = status
+    board.apply(mid_draft_init(board, 11, whole_board=True), NOW)
+    assert board.status is status
