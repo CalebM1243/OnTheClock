@@ -1,21 +1,23 @@
 /**
  * "All players" (issue #2008), opened from Waivers: every player of the league to sort and
  * filter, with what each has scored in its scoring. A list of what happened, not advice: the
- * advice stays on Waivers. A row opens his player view. The choices hold for the visit.
+ * advice stays on Waivers. A row opens his player view. The choices hold for the tab, so a
+ * reload doesn't lose them.
  */
 import type { JSX } from "preact";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { OnlyPages } from "./limit";
 
 import type { PlayerListOut, PlayerRowOut } from "../core/api.gen";
-import { Tap } from "../player/Tap";
 import { Empty } from "../site/Empty";
+import { keepChoice, keptChoice } from "../site/keep-choice";
 import { Problem, ProblemRow } from "../site/Problem";
 import { useAddedRows } from "../ui/added-rows";
-import { PlayerMeta } from "../ui/PlayerMeta";
-import { teamLetters } from "../site/TeamDisc";
 import type { Asking } from "./find-player";
-import { DefensesFor, meetsOf } from "./Meets";
+import { captionOf, cell, Heading, points, used, Who, type Order } from "./all-cells";
+import { WideTable } from "./AllWide";
+import { DefensesFor } from "./Meets";
+import { keptChoices } from "./kept-choices";
 import { chosenLeague } from "./load";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { PicturesFrom } from "./pics";
@@ -31,6 +33,9 @@ import {
 import { meta } from "./more-meta";
 import type { LeagueTab, TabProps } from "./types";
 import { hasUse, onPhone, settled, useColumns, type UseColumn } from "./use-columns";
+import { Loading } from "./Loading";
+
+export { holder } from "./all-cells";
 
 const POSITIONS: readonly (ListPosition | null)[] = [null, "QB", "RB", "WR", "TE", "K", "DEF"];
 const PERIODS: readonly { readonly over: Over; readonly label: string }[] = [
@@ -39,8 +44,6 @@ const PERIODS: readonly { readonly over: Over; readonly label: string }[] = [
   { over: "season", label: "Season" },
 ];
 
-/** By league, what was last chosen on this visit. */
-const chosenBefore = new Map<string, Choices>();
 const FIRST_CHOICES: Choices = {
   position: null,
   freeOnly: false,
@@ -49,9 +52,21 @@ const FIRST_CHOICES: Choices = {
   show: "points",
 };
 
-/** Forgets the choices of this visit (tests start clean). */
-export function forgetChoices(): void {
-  chosenBefore.clear();
+/** A window where the card has room for every column (1,000 px of table). */
+const WIDE_TABLE = "(min-width: 1100px)";
+
+function useWideTable(): boolean {
+  // The sample league (limit.ts) has no record of what players were given to do.
+  const whole = useContext(OnlyPages) === null;
+  const query = (): MediaQueryList | undefined => globalThis.matchMedia?.(WIDE_TABLE);
+  const [wide, setWide] = useState(() => query()?.matches === true);
+  useEffect(() => {
+    const found = query();
+    const look = (): void => setWide(found?.matches === true);
+    found?.addEventListener?.("change", look);
+    return () => found?.removeEventListener?.("change", look);
+  }, []);
+  return whole && wide;
 }
 
 /** The pages read so far for one set of choices. */
@@ -97,68 +112,6 @@ function usePages(asking: Asking, choices: Choices) {
   };
 }
 
-/** Who has him, in the Waivers page's words for a free player who can't just be added. */
-export function holder(row: PlayerRowOut): string {
-  if (row.status === "yours") return "Yours";
-  if (row.status === "taken") return row.owner ?? "Taken";
-  if (row.addable === "claim") return "On waivers";
-  return row.addable === "no" ? "Can't add today" : "Free";
-}
-
-const points = (value: number | null): string => (value === null ? "–" : value.toFixed(1));
-
-/** Who has him as a mark, so a free player stands out from a rostered one. */
-function Holder({ row }: { readonly row: PlayerRowOut }): JSX.Element {
-  const said = holder(row);
-  if (row.status === "taken") {
-    return (
-      <span class="otl-all-owner">
-        <span class="otl-all-badge" data-letters={teamLetters(said)} aria-hidden="true" />
-        {said}
-      </span>
-    );
-  }
-  const mark = row.status === "yours" ? "otl-all-yours" : said === "Free" && "otl-all-is-free";
-  return mark === false ? <span>{said}</span> : <span class={mark}>{said}</span>;
-}
-
-/** Every tenth place is numbered. */
-const tenth = (place: number): string => (place % 10 === 0 ? String(place) : "");
-
-function Who(props: {
-  readonly row: PlayerRowOut;
-  /** Where he stands in the list, from 1. */
-  readonly place: number;
-  readonly games?: boolean;
-}): JSX.Element {
-  const { row } = props;
-  const played = row.games === 1 ? "in 1 game" : `in ${row.games} games`;
-  return (
-    <th role="rowheader" scope="row">
-      <span class="otl-all-who ot-taps">
-        <span class="otl-all-place" aria-hidden="true" data-place={tenth(props.place)} />
-        <Tap player={row} />
-        <span class="otl-all-name">
-          <strong>{row.name}</strong>
-          <PlayerMeta
-            player={row}
-            meets={meetsOf(row)}
-            short
-            notes={[<Holder key="holder" row={row} />, ...(props.games ? [played] : [])]}
-          />
-        </span>
-      </span>
-    </th>
-  );
-}
-
-/** A count, a share of snaps as a percentage, or a dash where the stats don't say. */
-function used(row: PlayerRowOut, column: UseColumn): string {
-  const value = row.use?.[column.key] ?? null;
-  if (value === null) return "–";
-  return column.key === "snaps" ? `${value}%` : `${value}`;
-}
-
 function UseRow(props: {
   readonly row: PlayerRowOut;
   readonly place: number;
@@ -176,6 +129,7 @@ function UseRow(props: {
           role="cell"
           class={cell(!phone.has(column.sort), column.sort === props.sort)}
           data-label={column.said ?? column.label}
+          data-short={column.label}
         >
           {used(row, column)}
         </td>
@@ -184,10 +138,7 @@ function UseRow(props: {
   );
 }
 
-const cell = (wide: boolean, by: boolean): string =>
-  `num${wide ? " otl-all-wide" : ""}${by ? " otl-all-by" : ""}`;
-
-type Figure = "points" | "per_game" | "games" | "ahead" | "bye";
+type Figure = "points" | "per_game" | "games" | "ahead" | "owned" | "bye";
 
 interface FigureColumn {
   readonly key: Figure;
@@ -233,6 +184,14 @@ const FIGURES: readonly FigureColumn[] = [
     sorts: "ahead",
   },
   {
+    key: "owned",
+    label: "Owned",
+    of: (row) => row.owned ?? null,
+    said: (row) => (row.owned === undefined || row.owned === null ? "–" : `${row.owned}%`),
+    wide: true,
+    sorts: "owned",
+  },
+  {
     key: "bye",
     label: "Bye",
     of: (row) => row.bye,
@@ -250,7 +209,7 @@ function figures(
 ): readonly FigureColumn[] {
   return FIGURES.filter(
     (column) =>
-      !(over && (column.key === "ahead" || column.key === "bye")) &&
+      !(over && (column.key === "ahead" || column.key === "bye" || column.key === "owned")) &&
       (column.sorts === sort || rows.some((row) => column.of(row) !== null)),
   );
 }
@@ -279,38 +238,6 @@ function Row(props: {
   );
 }
 
-/** A column's heading that sorts by it; the sorted one says so. */
-function Heading(props: {
-  readonly sort: ListSort;
-  readonly by: ListSort;
-  readonly label: string;
-  /** Said in place of a shortened label. */
-  readonly said?: string | undefined;
-  readonly onSort: (sort: ListSort) => void;
-  readonly wide?: boolean;
-}): JSX.Element {
-  const sorted = props.sort === props.by;
-  return (
-    <th
-      role="columnheader"
-      scope="col"
-      class={props.wide === true ? "otl-all-wide" : undefined}
-      aria-sort={sorted ? (props.by === "name" ? "ascending" : "descending") : undefined}
-    >
-      <button type="button" onClick={() => props.onSort(props.by)}>
-        {props.said === undefined ? (
-          props.label
-        ) : (
-          <>
-            <span aria-hidden="true">{props.label}</span>
-            <span class="ot-sr">{props.said}</span>
-          </>
-        )}
-      </button>
-    </th>
-  );
-}
-
 function UseTable(props: {
   readonly rows: readonly PlayerRowOut[];
   readonly choices: Choices;
@@ -318,18 +245,23 @@ function UseTable(props: {
 }): JSX.Element {
   const { onSort } = props;
   const { sort, position } = props.choices;
+  const order = orderOf(props.choices);
   const columns = useColumns(position);
   const phone = onPhone(columns, sort);
+  const sorted = columns.find((column) => column.sort === sort);
+  const label = sorted?.said ?? sorted?.label ?? "Player";
   return (
     <table role="table" class="otl-all otl-all-use">
-      <caption class="ot-sr">All players, what each was given to do</caption>
+      <caption class="ot-sr">
+        {captionOf("All players, what each was given to do", label, order)}
+      </caption>
       <thead role="rowgroup">
         <tr role="row">
-          <Heading sort={sort} by="name" label="Player" onSort={onSort} />
+          <Heading order={order} by="name" label="Player" onSort={onSort} />
           {columns.map((column) => (
             <Heading
               key={column.sort}
-              sort={sort}
+              order={order}
               by={column.sort}
               label={column.label}
               said={column.said}
@@ -359,17 +291,19 @@ function Table(props: {
   readonly rows: readonly PlayerRowOut[];
   /** A finished season has no week ahead: no "This week", no bye. */
   readonly over: boolean;
-  readonly sort: ListSort;
+  readonly order: Order;
   readonly onSort: (sort: ListSort) => void;
 }): JSX.Element {
-  const { sort, onSort } = props;
+  const { order, onSort } = props;
+  const { sort } = order;
   const columns = figures(props.rows, props.over, sort);
+  const label = columns.find((c) => c.sorts === sort)?.label ?? "Player";
   return (
     <table role="table" class="otl-all">
-      <caption class="ot-sr">All players</caption>
+      <caption class="ot-sr">{captionOf("All players", label, order)}</caption>
       <thead role="rowgroup">
         <tr role="row">
-          <Heading sort={sort} by="name" label="Player" onSort={onSort} />
+          <Heading order={order} by="name" label="Player" onSort={onSort} />
           {columns.map((column) =>
             column.sorts === undefined ? (
               <th key={column.key} role="columnheader" scope="col" class="otl-all-wide">
@@ -378,7 +312,7 @@ function Table(props: {
             ) : (
               <Heading
                 key={column.key}
-                sort={sort}
+                order={order}
                 by={column.sorts}
                 label={column.label}
                 onSort={onSort}
@@ -402,7 +336,7 @@ const UNREAD = "Scores can't be read right now, so the list goes by this week's 
 /** What stays on top: only that the scores couldn't be read. */
 function warning(answer: PlayerListOut, sort: ListSort): string | null {
   if (answer.scored) return null;
-  return sort === "ahead" ? UNREAD : "This season's scores can't be read right now.";
+  return sort === "ahead" ? UNREAD : "This season's scores can't be shown here now.";
 }
 
 /** What the figures are, and what couldn't be listed: at the foot. */
@@ -460,6 +394,8 @@ function Filters(props: {
   readonly choices: Choices;
   /** A finished season is looked at whole. */
   readonly over: boolean;
+  /** One table with everything: there is no view to choose. */
+  readonly wide: boolean;
   readonly onChange: (next: Choices) => void;
 }): JSX.Element {
   const { choices, onChange } = props;
@@ -489,7 +425,7 @@ function Filters(props: {
           options={periods.map(({ over, label }) => [over, label] as const)}
           onPick={(over) => onChange({ ...choices, over })}
         />
-        {uses && hasUse(choices.position) && (
+        {uses && !props.wide && hasUse(choices.position) && (
           <Menu
             name="Show"
             value={choices.show}
@@ -518,6 +454,11 @@ const beforeWeekOne = (pages: Pages): boolean => {
   return first !== undefined && first.weeks === 0 && first.scored;
 };
 
+const orderOf = (choices: Choices): Order => ({
+  sort: choices.sort,
+  flipped: choices.flipped === true,
+});
+
 /** The table of the view chosen. */
 function Rows(props: {
   readonly rows: readonly PlayerRowOut[];
@@ -527,10 +468,22 @@ function Rows(props: {
 }): JSX.Element {
   const { rows, choices, onSort } = props;
   if (rows.length === 0) return <p>Nobody matches.</p>;
+  const order = orderOf(choices);
+  if (choices.all === true) {
+    return (
+      <WideTable
+        rows={rows}
+        over={props.over}
+        position={choices.position}
+        order={order}
+        onSort={onSort}
+      />
+    );
+  }
   return choices.show === "use" ? (
     <UseTable rows={rows} choices={choices} onSort={onSort} />
   ) : (
-    <Table rows={rows} over={props.over} sort={choices.sort} onSort={onSort} />
+    <Table rows={rows} over={props.over} order={order} onSort={onSort} />
   );
 }
 
@@ -548,7 +501,9 @@ function Results(props: {
   const goToAdded = useAddedRows(rows.length);
   return (
     <div aria-live="polite" aria-busy={reading}>
-      {last === undefined && trouble === null && <p class="otl-note">Reading the players…</p>}
+      {last === undefined && trouble === null && (
+        <Loading shape="rows">Reading the players…</Loading>
+      )}
       {last !== undefined && (
         <>
           {warning(last, choices.sort) !== null && (
@@ -589,13 +544,15 @@ function Results(props: {
 /** The choices, and the order the list is read in. With the scores unread, an order by
  * points is only the alphabet, so this week's points stand in until the next choice. That
  * stand-in isn't stored: only what the person chose is. */
-function useOrder(asking: Asking) {
-  const id = `${asking.platform}:${asking.leagueId}`;
-  const [choices, setChoices] = useState(() => chosenBefore.get(id) ?? FIRST_CHOICES);
+function useOrder(asking: Asking, wide: boolean) {
+  const id = `players.${asking.platform}:${asking.leagueId}`;
+  // By league: one league's choices say nothing about another's.
+  const [choices, setChoices] = useState(() => keptChoice(id, keptChoices, FIRST_CHOICES));
   /** The choices that came back with no scores. */
   const [unread, setUnread] = useState("");
   const stands = unread === JSON.stringify(choices);
-  const read: Choices = stands ? { ...choices, sort: "ahead" } : choices;
+  const whole = settled({ ...choices, all: wide });
+  const read: Choices = stands ? { ...whole, sort: "ahead" } : whole;
   const state = usePages(asking, read);
   const first = state.pages.asked === JSON.stringify(read) ? state.pages.answers[0] : undefined;
   const byPoints = choices.sort === "points" || choices.sort === "per_game";
@@ -605,18 +562,22 @@ function useOrder(asking: Asking) {
     if (fallBack && choices.picked !== true) setUnread(JSON.stringify(choices));
   }, [fallBack, choices]);
   const change = (next: Choices): void => {
-    const whole = settled(next);
-    chosenBefore.set(id, whole);
-    setChoices(whole);
+    const made = settled({ ...next, all: wide });
+    keepChoice(id, made);
+    setChoices(made);
   };
-  const sortBy = (sort: ListSort): void => change({ ...choices, sort, picked: true });
+  const sortBy = (sort: ListSort): void => {
+    const flipped = sort === read.sort && read.flipped !== true;
+    change({ ...choices, sort, flipped, picked: true });
+  };
   return { choices, read, state, change, sortBy };
 }
 
 function List(
   props: Asking & { readonly onOpenTab?: ((id: string) => void) | undefined },
 ): JSX.Element {
-  const { choices, read, state, change, sortBy } = useOrder(props);
+  const wide = useWideTable();
+  const { choices, read, state, change, sortBy } = useOrder(props, wide);
   if (beforeWeekOne(state.pages)) {
     return (
       <Empty
@@ -630,7 +591,7 @@ function List(
     );
   }
   return (
-    <section class="ots-card otl-all-card" aria-labelledby="otl-all-title">
+    <section class="ots-card otl-all-card" data-wide={wide} aria-labelledby="otl-all-title">
       {/* The page's title, or the row that leads back, says the name on screen. */}
       <h2 id="otl-all-title" class="ot-sr" data-page-heading>
         All players
@@ -639,6 +600,7 @@ function List(
         choices={choices}
         onChange={change}
         over={state.pages.answers[0]?.over !== undefined}
+        wide={wide}
       />
       <DefensesFor
         league={props}

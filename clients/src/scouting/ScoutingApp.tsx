@@ -7,7 +7,8 @@
 import { Locked, SignInPage, useSignedOut } from "../site/SignInGate";
 import { Problem } from "../site/Problem";
 import type { JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { createContext } from "preact";
+import { useContext, useEffect, useState } from "preact/hooks";
 
 import type { EarlyPick, LeaguemateReport, LikelyPick, ScoutingReport } from "../core/api.gen";
 import { ordinal } from "../core/ordinal";
@@ -17,6 +18,7 @@ import { Loading } from "../league/Loading";
 import { DraftsOnly } from "../site/DraftsOnly";
 import { LeagueBar } from "../site/LeagueBar";
 import { loadSetupWithLeague } from "../site/league-link";
+import { lastSeasonLine } from "../site/last-season";
 import { practiceHref } from "../site/practice-link";
 import { loadScouting, shareText, type Platform, type Scouted } from "./load";
 import { shortHabits } from "./short-habit";
@@ -30,6 +32,11 @@ import { PlayerPic } from "../ui/PlayerPic";
 import { PlayerOpener, Tap, type TapPlayer } from "../player/Tap";
 import { teamWash } from "../ui/team-colors";
 import { SiteFooter } from "../ui/SiteNav";
+import { mateLeague } from "../mates/load";
+import { MateNote } from "../mates/MateNote";
+import { Questions } from "../mates/Questions";
+import { useMates, type Mates } from "../mates/use-mates";
+import { saidWords } from "../mates/words";
 
 export interface ScoutingAppProps {
   readonly serverUrl: string;
@@ -76,6 +83,7 @@ export function ScoutingApp(props: ScoutingAppProps): JSX.Element {
           token={token}
           fetch={props.fetch}
           choose={choose}
+          lastSeason
         />
         <DraftsOnly setup={setup} storage={storage} />
         {source.kind === "typed" ? (
@@ -113,6 +121,14 @@ interface PartProps extends ScoutingAppProps {
   readonly onChoose: () => void;
 }
 
+interface ScoutProps extends PartProps {
+  readonly platform: Platform;
+  readonly leagueId: string;
+  /** The person's own first-round spot, when this league's settings told it. */
+  readonly mySlot: number | null;
+  readonly onLock: (wrongKey: boolean) => void;
+}
+
 /** One league's report, read again when the league or key changes. */
 function useScouting(
   props: PartProps,
@@ -135,19 +151,30 @@ function useScouting(
   return scouted;
 }
 
+/** The person's own notes on these leaguemates (#3047); null where there are none to write. */
+const MatesContext = createContext<Mates | null>(null);
+
+/** The report's place, with the person's notes on its teams once the report is here (an
+ * ESPN league's teams are only known to the server from then on). */
+function Scout(props: ScoutProps): JSX.Element {
+  const [ready, setReady] = useState(false);
+  const server = { fetch: props.fetch, serverUrl: props.serverUrl };
+  const league = mateLeague(props.platform, props.leagueId);
+  const mates = useMates({ ...server, token: props.token }, ready ? league : null);
+  return (
+    <MatesContext.Provider value={mates.notes === null ? null : mates}>
+      <ScoutReport {...props} onReady={setReady} />
+    </MatesContext.Provider>
+  );
+}
+
 /** The chosen league's report. A Sleeper one is made on request; an ESPN one is the
  * report the server kept from the extension's last read of the league page. */
-function Scout(
-  props: PartProps & {
-    readonly platform: Platform;
-    readonly leagueId: string;
-    /** The person's own first-round spot, when this league's settings told it. */
-    readonly mySlot: number | null;
-    readonly onLock: (wrongKey: boolean) => void;
-  },
-) {
+function ScoutReport(props: ScoutProps & { readonly onReady: (ready: boolean) => void }) {
   const [attempt, setAttempt] = useState(0);
   const scouted = useScouting(props, props.platform, props.leagueId, attempt);
+  const ready = scouted?.kind === "ok";
+  useEffect(() => props.onReady(ready), [ready]);
   if (scouted?.kind === "ok" && scouted.report.leaguemates.every((m) => m.seasons === 0)) {
     return <NoPast {...props} report={scouted.report} />;
   }
@@ -216,6 +243,7 @@ function Body(props: {
 export function freshnessText(report: ScoutingReport, now: number): string {
   const age = ageText(report.readAt, now);
   if (age === "") return "";
+  if (report.lastSeason && report.readAt !== null) return lastSeasonLine(report.readAt);
   return `Sent by the extension from the ESPN league page (${age}). Open the league on ESPN again to refresh it.`;
 }
 
@@ -381,10 +409,17 @@ function Board(props: {
   const half = Math.ceil(mates.length / 2);
   const past = mates.some((m) => m.seasons > 0);
   const usual = usualSeasons(mates);
+  const own = useContext(MatesContext);
   return (
     <>
+      {own !== null && (
+        <Questions
+          mates={own}
+          teams={mates.map((m) => ({ managerId: m.managerId, name: m.teamName }))}
+        />
+      )}
       <FirstRound report={report} why={props.why} />
-      {report.leaguemates.some(known) && (
+      {(own !== null || report.leaguemates.some(known)) && (
         <div class="ots-card osc-mates">
           {[mates.slice(0, half), mates.slice(half)].map((column, c) => (
             <ul key={c} aria-label={c === 0 ? "Leaguemates" : "More leaguemates"}>
@@ -504,7 +539,9 @@ interface RowProps {
 function Mate(props: RowProps & { readonly teams: number }): JSX.Element {
   const { mate } = props;
   const title = `osc-mate-${mate.managerId}`;
-  if (!known(mate)) {
+  const own = useContext(MatesContext);
+  const writes = own !== null && !props.mine;
+  if (!known(mate) && !writes) {
     return (
       <article class="osc-mate" aria-labelledby={title}>
         <div class="osc-row">
@@ -524,6 +561,9 @@ function Mate(props: RowProps & { readonly teams: number }): JSX.Element {
           {mate.seasons > 0 && <Habits mate={mate} />}
           <FirstPicks mate={mate} />
           {mate.earlyPicks.length > 0 && <Early mate={mate} teams={props.teams} />}
+          {writes && (
+            <MateNote managerId={mate.managerId} name={mate.teamName} mates={own} title="h3" />
+          )}
         </div>
       </details>
       <Likeliest {...props} />
@@ -557,9 +597,17 @@ function RowTop(props: RowProps & { readonly title: string }): JSX.Element {
           </span>
         )}
         {props.short && <Confidence mate={mate} />}
+        {!mine && <OwnLine mate={mate} />}
       </span>
     </>
   );
+}
+
+/** What the person wrote, on a line of its own: it is said, not measured. */
+function OwnLine({ mate }: { readonly mate: LeaguemateReport }): JSX.Element | null {
+  const note = useContext(MatesContext)?.notes?.get(mate.managerId);
+  if (note === undefined) return null;
+  return <span class="osc-under osc-own">Your note: {saidWords(note)}</span>;
 }
 
 /** The likeliest first pick, at the row's end. Beside the summary and not inside it: his

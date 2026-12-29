@@ -44,7 +44,12 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 
 from ontheclock.api.turns import TooManyWaiting
 from ontheclock.damaged import DataHealth
-from ontheclock.keep_seconds import SEASON_OVER_SECONDS, UNDRAFTED_SECONDS, WEEK_SECONDS
+from ontheclock.keep_seconds import (
+    LAST_SEASON_SECONDS,
+    SEASON_OVER_SECONDS,
+    UNDRAFTED_SECONDS,
+    WEEK_SECONDS,
+)
 from ontheclock.sealing import DataKey, SealError
 from ontheclock.sqlite_erase import erase_deleted, erase_earlier, erase_log
 
@@ -81,6 +86,10 @@ class Kind(StrEnum):
     RULES = "rules"
     """An ESPN league's scoring rules and season alone, kept as long as a finished
     season's history (issue #2496)."""
+    LAST_SEASON = "last_season"
+    """What practice and Scouting need of a finished ESPN league, made by the server from
+    its other reads (issue #3044, :mod:`ontheclock.practice.last_season`). Read from the
+    file when it is needed, never put in the memory stores."""
 
 
 KEEP_SECONDS: Mapping[Kind, float] = {
@@ -95,6 +104,7 @@ KEEP_SECONDS: Mapping[Kind, float] = {
     Kind.PRACTICE: 14 * DAY,
     Kind.SCORES: SEASON_OVER_SECONDS,
     Kind.RULES: SEASON_OVER_SECONDS,
+    Kind.LAST_SEASON: LAST_SEASON_SECONDS,
 }
 """The same as the memory stores keep them."""
 
@@ -143,6 +153,10 @@ WHAT: Mapping[Kind, str] = {
 instead of "never read". The marker holds no data: a league tag, when it ran out."""
 GONE_SECONDS = 365 * DAY
 """How long that is remembered."""
+
+
+def _dropped(season: int) -> str:
+    return f"last_season_{season}"
 
 
 class _NoRoomError(Exception):
@@ -301,39 +315,43 @@ class LeagueCopies:
         )
         db.execute(
             "DELETE FROM copies WHERE rowid IN (SELECT rowid FROM (SELECT rowid, "
-            "SUM(LENGTH(data)) OVER (ORDER BY saved DESC, rowid DESC) AS total "
+            "SUM(LENGTH(data)) OVER (ORDER BY kind = ? DESC, saved DESC, rowid DESC) AS total "
             "FROM copies WHERE account = ?) WHERE total > ?)",
-            (account, MAX_ACCOUNT_BYTES),
+            (Kind.LAST_SEASON, account, MAX_ACCOUNT_BYTES),
         )
         self._trim_total(db, account)
         return db.total_changes - before
 
     def _trim_total(self, db: sqlite3.Connection, saver: int) -> None:
         """While the file holds more than the total: the account that uses the most gives
-        up its oldest read. Every account keeps the league it saved last (all its kinds
-        of page), so no one is emptied by others' saves. Raises :class:`_NoRoomError` when
-        nothing else can go: the save is then undone, so a refresh that does not fit
+        up its oldest read (a last season's copy only after its others). Every account keeps
+        the league it saved last (all its kinds of page), so no one is emptied by others' saves.
+        Raises :class:`_NoRoomError` when nothing else can go: the save is then undone, so a
+        refresh that does not fit
         leaves the older copy of that league. One sum when it all fits, otherwise the
         rows are read once and everything to drop is chosen in one pass."""
         most = MAX_TOTAL_BYTES if self._max_total is None else self._max_total
         total = db.execute("SELECT COALESCE(SUM(LENGTH(data)), 0) FROM copies").fetchone()[0]
         if total <= most:
             return
-        rows = db.execute("SELECT rowid, account, league, saved, LENGTH(data) FROM copies")
+        rows = db.execute(
+            "SELECT rowid, account, league, saved, LENGTH(data), kind = ? FROM copies",
+            (Kind.LAST_SEASON,),
+        )
         used: dict[int, int] = {}
         latest: dict[int, tuple[float, int, str]] = {}
-        by_account: dict[int, list[tuple[float, int, str, int]]] = {}
-        for rowid, account, league, saved, size in rows:
+        by_account: dict[int, list[tuple[int, float, int, str, int]]] = {}
+        for rowid, account, league, saved, size, last in rows:
             used[account] = used.get(account, 0) + size
-            by_account.setdefault(account, []).append((saved, rowid, league, size))
+            by_account.setdefault(account, []).append((last, saved, rowid, league, size))
             if account not in latest or (saved, rowid) > latest[account][:2]:
                 latest[account] = (saved, rowid, league)
         spare = {}
         for account, items in by_account.items():
             newest = latest[account][2]
-            league_size = sum(r[3] for r in items if r[2] == newest)
+            league_size = sum(r[4] for r in items if r[3] == newest)
             small = league_size <= PROTECTED_LEAGUE_BYTES
-            spare[account] = sorted(r for r in items if r[2] != newest or not small)
+            spare[account] = sorted(r for r in items if r[3] != newest or not small)
         heap = [(-used[a], a) for a in used if spare[a]]
         heapq.heapify(heap)
         drop: list[int] = []
@@ -341,7 +359,7 @@ class LeagueCopies:
             if not heap:
                 raise _NoRoomError
             _, account = heapq.heappop(heap)
-            _, rowid, _, size = spare[account].pop(0)
+            _, _, rowid, _, size = spare[account].pop(0)
             drop.append(rowid)
             used[account] -= size
             total -= size
@@ -437,6 +455,48 @@ class LeagueCopies:
         except sqlite3.Error as exc:
             log.warning("espn league copies: not dropped (%s)", type(exc).__name__)
 
+    def accounts(self) -> list[int]:
+        """The accounts the file holds reads for."""
+        with self._lock:
+            found = self._db.execute("SELECT DISTINCT account FROM copies ORDER BY account")
+            return [int(account) for (account,) in found]
+
+    def drop_last_season(self, account: int, league: str, season: int) -> bool:
+        """Delete a league's last-season copy because the person asked, and remember it, so
+        that it isn't made again from the league's other reads. ``league``: its tag.
+        Whether there was one. Raises like :meth:`delete_account`."""
+        with self._writing() as db:
+            found = db.execute(
+                "DELETE FROM copies WHERE account = ? AND league = ? AND kind = ?",
+                (account, league, Kind.LAST_SEASON),
+            ).rowcount
+            db.execute(
+                "INSERT OR REPLACE INTO gone VALUES (?, ?, ?, ?)",
+                (account, league, _dropped(season), self._clock()),
+            )
+        self._erase()
+        return found > 0
+
+    def dropped_last_season(self, account: int, league: str, season: int) -> bool:
+        """Whether the person deleted the copy of this league and season."""
+        with self._lock:
+            return (
+                self._db.execute(
+                    "SELECT 1 FROM gone WHERE account = ? AND league = ? AND what = ?",
+                    (account, league, _dropped(season)),
+                ).fetchone()
+                is not None
+            )
+
+    def forget_last_seasons(self, account: int) -> int:
+        """Delete all of an account's last-season copies (the account is going)."""
+        with self._writing() as db:
+            gone = db.execute(
+                "DELETE FROM copies WHERE account = ? AND kind = ?", (account, Kind.LAST_SEASON)
+            ).rowcount
+        self._erase()
+        return gone
+
     def used_bytes(self) -> int:
         """What the file's reads hold now, in all."""
         with self._lock:
@@ -449,11 +509,13 @@ class LeagueCopies:
         return MAX_TOTAL_BYTES if self._max_total is None else self._max_total
 
     def count(self, account: int) -> int:
+        """The account's kept reads (its last-season copies are counted apart)."""
         self.purge()
         with self._lock:
             return int(
                 self._db.execute(
-                    "SELECT COUNT(*) FROM copies WHERE account = ?", (account,)
+                    "SELECT COUNT(*) FROM copies WHERE account = ? AND kind != ?",
+                    (account, Kind.LAST_SEASON),
                 ).fetchone()[0]
             )
 
@@ -569,10 +631,12 @@ def age_of(copy: Copy) -> float:
 @dataclass
 class _Look:
     """A list that looks at each league once: what it says about the league is the few
-    fields the list shows (``None``: not one it lists)."""
+    fields the list shows (``None``: not one it lists). ``name`` keeps one list's fields
+    apart from another's of the same read; with no name nothing is remembered."""
 
     visit: Callable[[str], object]
     found: list[object]
+    name: str | None = ""
 
 
 @dataclass(frozen=True)
@@ -634,7 +698,7 @@ class Restorer:
         self._locks: dict[int, asyncio.Lock] = {}
         self._queued: dict[int, int] = {}
         """Per account, the asks waiting for its lock."""
-        self._listed: dict[int, dict[tuple[str, Kind], _Listed]] = {}
+        self._listed: dict[int, dict[tuple[str, Kind, str], _Listed]] = {}
         """Per account, what the lists saw in reads that are only on the file."""
         self._forgotten: dict[int, int] = {}
         self._weight: dict[tuple[int, str, Kind], int] = {}
@@ -957,20 +1021,21 @@ class Restorer:
         """Of ``wanted``, the reads a list has seen before and that are still the same on
         the file: their fields go to ``look`` without unpacking them."""
         listed = self._listed.get(account)
-        if not listed:
+        if not listed or look.name is None:
             return set()
         stamps = await asyncio.to_thread(self.store.stamps, account)
         if stamps is None:
             return set()
-        for row in listed.keys() - stamps.keys():
-            del listed[row]  # left the file (an eleventh league pushes the oldest out)
+        for key in [k for k in listed if k[:2] not in stamps]:
+            del listed[key]  # left the file (an eleventh league pushes the oldest out)
         now, seen = self._wall(), set()
         for row in wanted:
-            one = listed.get(row)
+            key = (*row, look.name)
+            one = listed.get(key)
             if one is None:
                 continue
             if stamps.get(row) != one.saved:
-                del listed[row]  # replaced
+                del listed[key]  # replaced
                 continue
             seen.add(row)
             # One past its time is not listed, and is not worth unpacking to say so.
@@ -983,9 +1048,9 @@ class Restorer:
         if facts is not None:
             look.found.append(facts)
         tag = self.store.tag(copy.league_id)
-        if tag is not None:
+        if tag is not None and look.name is not None:
             seen = self._listed.setdefault(account, {})
-            seen[(tag, copy.kind)] = _Listed(copy.read_at.timestamp(), facts)
+            seen[(tag, copy.kind, look.name)] = _Listed(copy.read_at.timestamp(), facts)
 
     def _put_back(
         self,
@@ -1363,15 +1428,21 @@ async def restore_kinds(
 
 
 async def restore_each[T](
-    request: Request, kind: Kind, visit: Callable[[str], T | None], *, exact: bool = True
+    request: Request,
+    kind: Kind,
+    visit: Callable[[str], T | None],
+    *,
+    name: str | None,
+    exact: bool = True,
 ) -> list[T]:
     """Look at every league of this person that is only on the file, one at a time (``visit``
     is called with its id while it is in memory, and returns the few fields a list shows)
     and let each go again at once. A league seen before, with the same read on the file, is
-    not unpacked again."""
+    not unpacked again. ``name=None`` remembers nothing, for a list whose rows can be big:
+    server limits on what is held outside the league memory."""
     restorer: Restorer | None = getattr(request.app.state, "league_restorer", None)
     account = _account_id(request)
-    look = _Look(visit, [])
+    look = _Look(visit, [], name)
     if restorer is not None and account is not None:
         await restorer.restore(request.app, account, None, (kind,), exact=exact, each=look)
     return cast("list[T]", look.found)

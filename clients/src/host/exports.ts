@@ -5,6 +5,7 @@ import {
   ownerOf,
   pickAt,
   pickLabel,
+  type Player,
   type Setup,
   type Spot,
   SPOTS,
@@ -13,7 +14,7 @@ import {
 } from "./model";
 
 /** A cell a spreadsheet won't run as a sum, quoted. */
-function cell(value: string | number): string {
+export function cell(value: string | number): string {
   const words = String(value);
   const safe = /^[=+\-@\t\r]/.test(words) ? `'${words}` : words;
   return `"${safe.replaceAll('"', '""')}"`;
@@ -44,21 +45,32 @@ export interface Seat {
   readonly entry: Entry | null;
 }
 
-/** One team's players in its lineup spots, in the order they were taken; whoever fits no
- * spot still stands on the bench. */
-export function teamList(draft: Draft, team: number): Seat[] {
-  const seats: { spot: Spot; entry: Entry | null }[] = SPOTS.flatMap((spot) =>
-    Array.from({ length: draft.setup.lineup[spot] }, () => ({ spot, entry: null })),
+/** Players in lineup spots, in the order they are given; whoever fits no spot still
+ * stands on the bench. */
+export function seated<T extends { readonly player: Player }>(
+  lineup: Setup["lineup"],
+  mine: readonly T[],
+): { spot: Spot; entry: T | null }[] {
+  const seats: { spot: Spot; entry: T | null }[] = SPOTS.flatMap((spot) =>
+    Array.from({ length: lineup[spot] }, () => ({ spot, entry: null })),
   );
-  const mine = Object.entries(draft.picks)
-    .filter(([n]) => ownerOf(draft, Number(n)) === team)
-    .sort(([a], [b]) => Number(a) - Number(b));
-  for (const [, entry] of mine) {
+  for (const entry of mine) {
     const seat = seats.find((s) => s.entry === null && fits(s.spot, entry.player.position));
     if (seat === undefined) seats.push({ spot: "BN", entry });
     else seat.entry = entry;
   }
   return seats;
+}
+
+/** One team's players in its lineup spots, in the order they were taken. */
+export function teamList(draft: Draft, team: number): Seat[] {
+  const mine = Object.entries(draft.picks)
+    .filter(([n]) => ownerOf(draft, Number(n)) === team)
+    .sort(([a], [b]) => Number(a) - Number(b));
+  return seated(
+    draft.setup.lineup,
+    mine.map(([, entry]) => entry),
+  );
 }
 
 /** A player as short as a cell takes: "J. Chase"; a defense keeps its whole name. */

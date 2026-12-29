@@ -92,6 +92,7 @@ from ontheclock.api import (
     followed,
     grade,
     include_routers,
+    last_season,
     near_goal,
     offenses,
     picks,
@@ -1668,6 +1669,7 @@ async def _tidying(
         disk_stores.keeping(_disk_keeper(app, settings)),
         _forgetting_unused(app, settings),
         _dropping_old(app),
+        _making_last_seasons(app),
         _closing_story(app),
     ):
         _forget_gone(app, settings, accounts)
@@ -1675,6 +1677,8 @@ async def _tidying(
 
 
 TIDY_EVERY_SECONDS = 24 * 3600.0
+LAST_SEASONS_AFTER_SECONDS = 60.0
+"""The first minute after a start belongs to the people already waiting."""
 
 
 @contextlib.asynccontextmanager
@@ -1700,9 +1704,31 @@ async def _dropping_old(app: FastAPI) -> AsyncIterator[None]:
                     await asyncio.to_thread(job)
                 except (sqlite3.Error, OSError) as exc:
                     log.warning("old %s could not be dropped (%s)", what, type(exc).__name__)
+            last_season.drop_old_reads(app)
             await asyncio.sleep(TIDY_EVERY_SECONDS)
 
     task = asyncio.create_task(loop(), name="drop-old")
+    try:
+        yield
+    finally:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+
+
+@contextlib.asynccontextmanager
+async def _making_last_seasons(app: FastAPI) -> AsyncIterator[None]:
+    """Shortly after a start, keeps the finished ESPN leagues whose reads are still here for
+    August (:mod:`ontheclock.api.last_season`)."""
+
+    async def once() -> None:
+        await asyncio.sleep(LAST_SEASONS_AFTER_SECONDS)
+        try:
+            await last_season.make_all(app)
+        except Exception:  # the pages work without the copies; the next start tries again
+            log.exception("last season: the copies could not be made")
+
+    task = asyncio.create_task(once(), name="last-seasons")
     try:
         yield
     finally:
@@ -1790,7 +1816,7 @@ def _register_board_notes(app: FastAPI, holders: AccountDataHolders) -> None:
 
     holders.register(
         "board-notes",
-        "Your notes and tags on players, your draft plans and your draft preparation",
+        "Your notes on players and leaguemates, tags, draft plans and preparation",
         count=notes_count,
         forget=notes_forget,
     )
@@ -2152,6 +2178,7 @@ def _add_account_data(app: FastAPI) -> None:
     _add_yahoo_data(app, holders)
     _add_rewind_holder(app, holders)
     _add_league_copies_holder(app, holders)
+    last_season.register(app, holders)
     _add_phone_and_connector_holders(app, holders)
 
     # Imported league drafts (:mod:`ontheclock.imports`), kept on disk.

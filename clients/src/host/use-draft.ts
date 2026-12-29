@@ -3,32 +3,31 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 
 import type { TextStore } from "../dashboard/remembered";
-import { CHANNEL, draftFrom, HOST_KEY, parseDraft, readDraft, writeDraft } from "./keep";
-import type { Draft } from "./model";
+import { CHANNEL, heldFrom, type Held, HOST_KEY, parseHeld, readHeld, writeDraft } from "./keep";
 
 const channel = (): BroadcastChannel | null =>
   typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(CHANNEL);
 
 export interface Kept {
-  readonly draft: Draft | null;
+  readonly draft: Held | null;
   /** False once the browser refused to keep a change. */
   readonly saved: boolean;
-  readonly set: (draft: Draft | null) => void;
+  readonly set: (draft: Held | null) => void;
 }
 
 export function useDraft(store: TextStore, listening: boolean): Kept {
-  const [draft, setDraft] = useState(() => readDraft(store));
+  const [draft, setDraft] = useState(() => readHeld(store));
   const [saved, setSaved] = useState(true);
   const out = useRef<BroadcastChannel | null>(null);
   useEffect(() => {
     const open = channel();
     out.current = open;
     if (listening && open !== null) {
-      open.onmessage = (event: MessageEvent<unknown>) => setDraft(draftFrom(event.data));
+      open.onmessage = (event: MessageEvent<unknown>) => setDraft(heldFrom(event.data));
     }
     // Where there is no channel, the browser still says when another window wrote.
     const wrote = (event: StorageEvent): void => {
-      if (event.key === HOST_KEY) setDraft(parseDraft(event.newValue));
+      if (event.key === HOST_KEY) setDraft(parseHeld(event.newValue));
     };
     if (listening) window.addEventListener("storage", wrote);
     return () => {
@@ -38,7 +37,7 @@ export function useDraft(store: TextStore, listening: boolean): Kept {
     };
   }, [listening]);
   const set = useCallback(
-    (next: Draft | null) => {
+    (next: Held | null) => {
       setDraft(next);
       setSaved(writeDraft(store, next));
       out.current?.postMessage(next);

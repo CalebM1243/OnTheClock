@@ -78,6 +78,7 @@ const ELSEWHERE: Readonly<Record<string, Answer>> = {
   "/api/v1/sleeper/users/sundayscaries/leagues": async () => [(await newest()).userLeague],
   "/api/v1/espn/leagues": () => Promise.resolve([]),
   "/api/v1/practice/espn-leagues": () => Promise.resolve([]),
+  "/api/v1/practice/last-season": () => Promise.resolve([]),
   // Search has no made-up players to offer, only its pages.
   "/api/v1/nfl/players/names": () => Promise.resolve({ players: [] }),
 };

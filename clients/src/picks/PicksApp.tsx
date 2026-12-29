@@ -16,7 +16,7 @@ import { SignInPage, useSignedOut } from "../site/SignInGate";
 import { logoUrl } from "../ui/PlayerPic";
 import { SiteFooter } from "../ui/SiteNav";
 import { changePicks, loadPicks, type Loaded, type PicksFetch, type Week } from "./load";
-import { favoredLine, leftToPick, outcome, stateLine, tallyLines, weekName } from "./words";
+import { favoredLine, isOver, leftToPick, outcome, stateLine, tallyLines, weekName } from "./words";
 
 export interface PicksAppProps {
   readonly serverUrl: string;
@@ -105,6 +105,11 @@ function WeekView(props: {
   const { picks } = props;
   return (
     <>
+      {isOver(picks) && (
+        <p class="ots-card">
+          The {picks.season} season is over. Picks open again once the next schedule is out, in May.
+        </p>
+      )}
       <WeekNav picks={picks} onWeek={props.onWeek} />
       <Record picks={picks} />
       {props.refused !== null && (

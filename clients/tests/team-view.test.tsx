@@ -415,6 +415,7 @@ const PLAIN_DISCS: Record<string, string> = {
     "the jump row: a button that scrolls to that column, whose disc opens it",
   "league/Switcher.tsx": "a league, not a team",
   "league/YahooChooser.tsx": "a league, not a team",
+  "league/TradeTeams.tsx": "Trades, Teams: the row opens that team's players in place",
   "league/AllLeague.tsx": "All-league team: a row opens its player; the small disc marks his team",
   "league/AllLeagues.tsx": "your own teams in other leagues: a row opens that league",
   "league/FinishedLeagues.tsx": "a finished league's row",
@@ -446,6 +447,7 @@ const PLAIN_DISCS: Record<string, string> = {
   "league/Bracket.tsx": "the bracket's games are hidden from a screen reader",
   "league/KnockedOut.tsx": "a team an older server gives no number for",
   "league/WaiverMoney.tsx": "rows of a sheet over the Waivers tab: no sheet over a sheet",
+  "league/PreviewMatchup.tsx": "the preview sheet: no sheet over a sheet",
   "sunday/Card.tsx": "still to convert: Sunday on the TV",
 };
 

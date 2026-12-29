@@ -1,8 +1,7 @@
 // The pages that came with 27 December 2026, which the walking checks did not open yet:
 // All players, Your players, the drawn playoff bracket, the dynasty movers, the player view
 // opened from a name, and "Share my season". screens.mjs and phone-screens.mjs both walk
-// these. `before` puts answers in place before the page opens; `act` gets to the screen.
-import { remember } from "./league-answers.mjs";
+// these. `before` puts answers in place before the page opens, `saved` asks for a saved league; `act` gets to the screen.
 import * as made from "./league-fixture.mjs";
 
 const json = (route, body) =>
@@ -45,6 +44,11 @@ export const NEW_SCREENS = [
         async act(page) {
             await tab(page, "Waivers");
             await button(page, "All players").click();
+            // From 1100 px there is one full table, with how each is used in it, and no menu.
+            if (page.viewportSize().width >= 1100) {
+                await page.locator(".otl-all tbody tr").first().waitFor(WAIT);
+                return;
+            }
             await page.getByLabel("Show").selectOption("use");
             await page.locator(".otl-all-use tbody tr").first().waitFor(WAIT);
         },
@@ -151,19 +155,17 @@ NEW_SCREENS.push(
         name: "Your season, the cards",
         path: "/season/",
         before: answer(/\/playoff-odds/, won),
+        // Both pages are empty without a saved league, and read it as they open.
+        saved: true,
         async act(page) {
-            // Both pages are empty without a saved league, and read it as they open.
-            await remember(page);
-            await page.reload();
             await page.getByRole("button", { name: /next/i }).first().waitFor(WAIT);
         },
     },
     {
         name: "Sunday on the TV",
         path: "/sunday/",
+        saved: true,
         async act(page) {
-            await remember(page);
-            await page.reload();
             await page.locator(".osu-card").first().waitFor(WAIT);
         },
     },

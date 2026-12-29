@@ -52,6 +52,11 @@ async function visit(address, told) {
         );
         const page = await context.newPage();
         page.setDefaultTimeout(WAIT);
+        // Three seconds after a page is up it fetches the bar's other pages (fetchNext in
+        // early-start.ts; bar-ahead.e2e.mjs checks that). On a busy machine that began before
+        // the half second of quiet waited for below, and hundreds of files kept it from ever
+        // being quiet: 15 s, a timeout. Without its list it fetches nothing.
+        await page.route("**/app/next.json", (route) => route.abort());
         await answers(page);
         for (const [pattern, body] of EXTRA)
             await page.route(pattern, (route) => route.fulfill({ json: body }));

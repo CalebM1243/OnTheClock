@@ -23,6 +23,7 @@ from ontheclock import model_upload, models_cli
 from ontheclock.cli import main
 from ontheclock.config import Settings
 from ontheclock.main import create_app
+from ontheclock.model_replay import Verdict
 from ontheclock.model_upload import ModelSwapper, UploadRejectedError, folder_digest, unpack
 from ontheclock.prediction.dataset import AdpBook
 from ontheclock.prediction.models import save_model
@@ -33,6 +34,12 @@ from tests.prediction_helpers import follower, make_table
 MODELS_TOKEN = "models-token-0123456789-abcdefghijklmnopqrstuv"
 ADMIN_TOKEN = "admin-token-0123456789-abcdefghijklmnopqrstuvw"
 URL = "/api/v1/admin/models"
+
+
+@pytest.fixture(autouse=True)
+def no_replayed_drafts(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The replay before a send takes minutes: tests/unit/test_model_replay.py has it."""
+    monkeypatch.setattr(models_cli, "replayed", lambda *_: Verdict((), "level"))
 
 
 def write_models(folder: Path, strength: float = 8.0, size: int = 260) -> Path:

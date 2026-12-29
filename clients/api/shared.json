@@ -3444,6 +3444,14 @@
      "type": "array",
      "x-omitted": true
     },
+    "bench": {
+     "items": {
+      "$ref": "#/components/schemas/LineupPlayerOut"
+     },
+     "title": "Bench",
+     "type": "array",
+     "x-omitted": true
+    },
     "best": {
      "items": {
       "$ref": "#/components/schemas/LineupSeatOut"
@@ -3641,6 +3649,14 @@
      "default": false,
      "title": "Rainpending",
      "type": "boolean",
+     "x-omitted": true
+    },
+    "reserve": {
+     "items": {
+      "$ref": "#/components/schemas/LineupPlayerOut"
+     },
+     "title": "Reserve",
+     "type": "array",
      "x-omitted": true
     },
     "setSeats": {
@@ -3874,6 +3890,12 @@
       }
      ],
      "title": "Scored",
+     "x-omitted": true
+    },
+    "taxi": {
+     "default": false,
+     "title": "Taxi",
+     "type": "boolean",
      "x-omitted": true
     },
     "team": {
@@ -6954,6 +6976,11 @@
      "title": "Earlyrounds",
      "type": "integer"
     },
+    "lastSeason": {
+     "default": false,
+     "title": "Lastseason",
+     "type": "boolean"
+    },
     "leaguemates": {
      "items": {
       "$ref": "#/components/schemas/LeaguemateReport"
@@ -9149,6 +9176,12 @@
      },
      "title": "Players",
      "type": "array"
+    },
+    "pointsFor": {
+     "default": 0.0,
+     "title": "Pointsfor",
+     "type": "number",
+     "x-omitted": true
     },
     "record": {
      "title": "Record",

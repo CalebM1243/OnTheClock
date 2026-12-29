@@ -8,6 +8,7 @@ import { useContext, useEffect, useRef, useState } from "preact/hooks";
 
 import type { OwnGrade } from "../core/grade-card";
 import type { ReportPick, ReportSlotRow, ReportTeamRow, ReportView } from "../core/report-view";
+import { SpentBar } from "./AuctionFloor";
 import { Empty, Notes } from "./common";
 import { byeOf } from "../core/byes";
 import { LeftOver } from "./LeftOver";
@@ -282,6 +283,7 @@ function MyTeam(props: {
           <OnlySeason season={report.onlySeason} />
         </div>
       </div>
+      <SpentBar money={report.spent ?? null} />
       <Details row={row} counts={report} />
       <Actions own={report.gradeCard} teamPage={props.teamPage} />
     </section>

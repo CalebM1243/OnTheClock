@@ -15,5 +15,9 @@
     "added": "2026-12-28"
   },
   "description": "The new NFL draft class at QB, RB, WR and TE: combine numbers, where each was picked, and earlier players of the same size and speed.",
+  "more": {
+    "order": 125,
+    "when": ["off"]
+  },
   "open": true
 }

@@ -199,6 +199,7 @@ describe("the Board before a rookie draft", () => {
     fireEvent.click(screen.getByRole("button", { name: "RB" }));
     expect(screen.getByRole("button", { name: "Tier 2, 1 player" })).toBeDefined();
     cleanup();
+    sessionStorage.clear(); // a new visit: the position chosen above was kept for this one
     open({ ...league, slots: { QB: 1, K: 1, BN: 6 }, rookie: ROOKIE }, list);
     expect(await screen.findByText("Player 4")).toBeDefined();
   });

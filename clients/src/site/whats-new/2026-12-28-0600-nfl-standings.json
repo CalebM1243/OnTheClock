@@ -1,5 +1,6 @@
 {
   "title": "The NFL standings",
   "text": "All eight divisions on one page, with the clubs your players are on marked.",
-  "href": "/app/standings/"
+  "href": "/app/standings/",
+  "adds": true
 }

@@ -95,6 +95,12 @@ class Fakes:
         session: Any = SimpleNamespace(is_ready=True, engine=self.engine, draft_id=draft.draft_id)
         return Room("sleeper", session, "Alpha", "/app/?draft=91", slot=draft.slot)
 
+    async def slow_room(self, draft: Upcoming) -> Room | None:
+        raise AssertionError("not a slow draft")
+
+    async def let_go(self, room: Room) -> None:
+        raise AssertionError("not a slow draft")
+
     async def espn_rooms(self, key: str) -> list[Room]:
         return []
 
@@ -313,3 +319,22 @@ async def test_a_phone_that_is_gone_is_forgotten(fakes: Fakes, store: PushStore)
     fakes.engine.made, fakes.outcome = 1, Delivery.GONE
     await fakes.tick()
     assert store.devices(1) == []
+
+
+async def test_server_limits_on_the_sleeper_drafts_followed(fakes: Fakes) -> None:
+    opened: list[str] = []
+
+    async def many(username: str) -> list[Upcoming]:
+        return [
+            Upcoming("sleeper", str(n), str(90 + n), "Alpha", fakes.start, fakes.slot, 0.0)
+            for n in range(8)
+        ]
+
+    async def room(key: str, draft: Upcoming) -> Room:
+        opened.append(draft.draft_id)
+        return await Fakes.sleeper_room(fakes, key, draft)
+
+    fakes.sleeper_drafts = many  # type: ignore[method-assign]
+    fakes.sleeper_room = room  # type: ignore[method-assign]
+    await fakes.tick()
+    assert opened == ["90", "91", "92"]

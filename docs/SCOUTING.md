@@ -90,6 +90,24 @@ Model + history vs ADP only: -0.0453 [-0.0517, -0.0389]; vs no history: -0.0018
 - Reports are kept in server memory for 30 minutes per league (at most 64): public
   Sleeper data, nothing per account, nothing on disk.
 
+## The person's own notes
+
+A person can write down what they know of each leaguemate (issue #3047): up to 280
+characters and up to three quick marks. They are **said, not measured**: they stand apart from
+the report's habits and change no number.
+
+- Written on this page and in a team's view on the League page. Read here, on the live draft
+  page (the teams before your next turn, the Opponents list and the laptop's column) and, only
+  when switched on for that visit, as the cheat sheet's last page. Never in the extension's
+  panel, the big screen, a kept sheet, a recap or a shared picture.
+- `GET /api/v1/mate-notes/{platform:league}`, `PUT .../teams/{team}` and
+  `PUT .../questions/{id}` (`api/mates.py`, `board/mates.py`), kept sealed in the
+  `board-notes` store, for the account that wrote them only.
+- A Sleeper note belongs to the person: it moves when they change teams, and is carried once to
+  the league renewed from this one. An ESPN note belongs to the team's number. When someone
+  may have changed (a Sleeper person who is gone, an ESPN team with another name in a new
+  season) the page asks once whose the note is now.
+
 ## Which league
 
 The page scouts the league named in "Your league" (the bar at the top, shared by every
@@ -118,6 +136,9 @@ the League page's waivers and history, `clients/src/extension/espn-scouting.ts`)
   list, encryption, deletable on the account page), and keeps the report in server memory for
   7 days, at most 10 leagues per person (`scouting/store.py`, registered as account
   data `espn-scouting`). `GET` the same path returns it.
+- After those 7 days, `GET` answers with a report worked out from the copy of last season
+  ([PRACTICE.md](PRACTICE.md), "Over the winter"): `lastSeason: true`, one past draft, and the
+  day the league was last read. Anyone on the exclusion list is left out of it each time.
 - `GET` also works out the likely picks in rounds 1-2 (round 1 by pick while no order is set)
   from the copy of the league sent for practice (`POST .../practice`) and each team's starting
   style, and remembers them until either is sent again. Without a copy the note says to open

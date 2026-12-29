@@ -270,6 +270,25 @@ const MINE = {
     players: [{ name: LONG, position: "RB", team: "NE", leagues: ["Made-up league"] }],
 };
 
+/** Made-up numbers for every round: the widest things a cell holds (#2902 at twice the text). */
+const cell = (position) => ({
+    position,
+    drafted: position === "TE" ? 7 : 65,
+    top12: position === "TE" ? 5 : 30,
+    top24: position === "TE" ? 7 : 52,
+    top36: position === "TE" ? 7 : 56,
+    best: [{ playerId: "1", name: "Made-up Player", team: "KC", year: 2025, place: 1 }],
+    worst: [{ playerId: "2", name: "Other Player", team: null, year: 2024, place: null }],
+});
+const DRAFT_ROUNDS = {
+    teams: 12,
+    years: [2018, 2025],
+    rounds: Array.from({ length: 15 }, (_, i) => ({
+        round: i + 1,
+        cells: ["RB", "WR", "QB", "TE"].map((position) => cell(position)),
+    })),
+};
+
 /** By a pattern of the address, what answers it. */
 export const NEWER = [
     [/\/api\/v1\/(.*\/)?streamers\?/, STREAMERS],
@@ -285,6 +304,7 @@ export const NEWER = [
     [/\/api\/v1\/nfl\/playoffs$/, BRACKET],
     [/\/api\/v1\/nfl\/playoffs\/mine/, MINE],
     [/\/api\/v1\/grade$/, { season: "2026" }],
+    [/\/api\/v1\/draft-rounds/, DRAFT_ROUNDS],
 ];
 
 /** The address of "Best possible draft" with a draft picked. */

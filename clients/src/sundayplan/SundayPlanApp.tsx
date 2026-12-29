@@ -78,7 +78,7 @@ export function SundayPlanApp(props: SundayPlanProps): JSX.Element {
   const answer = games.loaded;
   return (
     <div class="ots-frame">
-      <PageHeader page="league" heading="Your Sunday" line={LINE} />
+      <PageHeader page="league" heading="Your Sunday" help="sundayplan" line={LINE} />
       <p class="osp-back">
         <a class="ot-btn" href={links.back.href}>
           {links.back.label}
@@ -139,8 +139,7 @@ function useRank(rows: readonly GameRow[], done: boolean) {
 
 function Plan(props: PlanProps): JSX.Element {
   const { games, leagues, now } = props;
-  const live = games.games.some((game) => game.state === "on");
-  const { reads, again } = useWeeks(props.source, leagues, games.week, live);
+  const { reads, again } = useWeeks(props.source, leagues, games.week, games.games, now);
   const weeks = leagues.flatMap((league) => {
     const read = reads[leagueKey(league)];
     return read?.kind === "in" ? [read.week] : [];
@@ -152,6 +151,7 @@ function Plan(props: PlanProps): JSX.Element {
   const order = useRank(rows, done && rows.length > 0);
   if (games.week === null) return <p class="ots-status">The regular season is over.</p>;
   if (leagues.length === 0) return <NoLeagues unlisted={props.unlisted} />;
+  if (!done && rows.length === 0) return <Loading shape="rows">Reading your lineups…</Loading>;
   return (
     <>
       <ToDos

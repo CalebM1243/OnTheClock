@@ -158,6 +158,16 @@ async def test_one_message_from_the_league_with_the_most_of_yours(store: PushSto
     assert fakes.reads == [("1", "jo"), ("2", "jo")]
 
 
+async def test_a_muted_league_is_not_read(store: PushStore) -> None:
+    on(store, "America/Chicago", "1", "2")
+    store.mute(1, "sleeper", "1", True)
+    fakes = Fakes(store)
+    fakes.rows["2"] = [row("Mine Man", mine=True)]
+    await fakes.alerts().tick(at("America/Chicago", 3, 9, 9))
+    assert [x["title"] for x in fakes.sent] == ["Mine Man: now with the Jets"]
+    assert fakes.reads == [("2", "jo")]
+
+
 async def test_a_failed_push_is_tried_again(store: PushStore) -> None:
     on(store)
     fakes = Fakes(store)

@@ -66,6 +66,19 @@ describe("the columns", () => {
     expect(labels(LEAGUE, "strongest")).toEqual(["Lambs", "Cubs", "Rams"]);
   });
 
+  it("order equal records by points scored, as Standings does", () => {
+    const one = [p("a", "Back", "RB", 10)];
+    const league = {
+      ...LEAGUE,
+      teams: [
+        team("1", "Ants", "5-5", one, { pointsFor: 900 }),
+        team("2", "Bees", "5-5", one, { pointsFor: 1100 }),
+        team("3", "Cats", "6-4", one, { pointsFor: 800 }),
+      ],
+    };
+    expect(labels(league)).toEqual(["Cats", "Bees", "Ants"]);
+  });
+
   it("count a tie as half a win", () => {
     expect(winsOf("3-5-1")).toBe(3.5);
     expect(winsOf("8-1")).toBe(8);
