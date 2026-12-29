@@ -140,6 +140,40 @@ describe("the early script", () => {
   });
 });
 
+describe("the code of what the League page opens on", () => {
+  const files = (saved: Record<string, string>, hash = ""): string[] => {
+    document.head.replaceChildren();
+    const tag = document.createElement("script");
+    tag.dataset.parts = JSON.stringify({ ThisWeek: [0], StartPage: [1], Lineup: [2, 0] });
+    tag.dataset.names = "week start lineup";
+    tag.dataset.from = "../assets/";
+    document.head.append(tag);
+    startEarly({
+      document,
+      localStorage: keep(saved),
+      location: { origin: HERE, pathname: "/app/league/", hash, search: "" },
+      history: { state: null },
+    } as unknown as Window & typeof globalThis);
+    const links = document.querySelectorAll<HTMLLinkElement>("link[rel=modulepreload]");
+    return [...links].map((link) => link.getAttribute("href") ?? "");
+  };
+  const signedIn = { "ontheclock.dashboard.v1": sleeper["ontheclock.dashboard.v1"] };
+
+  it("is the open tab's, every file of it", () => {
+    expect(files(sleeper)).toEqual(["../assets/week.js"]);
+    expect(files({ ...signedIn, ...espn })).toEqual(["../assets/week.js"]);
+    expect(files(sleeper, "#lineup")).toEqual(["../assets/lineup.js", "../assets/week.js"]);
+  });
+
+  it("is the start page's with no league chosen, and nothing signed out", () => {
+    expect(files(signedIn)).toEqual(["../assets/start.js"]);
+    expect(files({ ...signedIn, "ontheclock.league.platform.v1": "yahoo" })).toEqual([
+      "../assets/week.js",
+    ]);
+    expect(files({})).toEqual([]);
+  });
+});
+
 describe("the build", () => {
   const PAGE = '<script type="module" async crossorigin src="../assets/early-1.js"></script>';
 
