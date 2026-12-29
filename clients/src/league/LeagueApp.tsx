@@ -45,7 +45,8 @@ import {
   rememberCount,
   sawList,
 } from "./league-count";
-import { LeagueBar, type ChooserProps } from "./LeagueChooser";
+import { LeagueBar } from "./LeagueBar";
+import type { ChooserProps } from "./LeagueChooser";
 import { usePageFocus } from "./page-focus";
 import { ReadyLine } from "./ready-line";
 import {
@@ -65,7 +66,6 @@ import { loadListedEspn } from "./espn-listed";
 import { Loading } from "./Loading";
 import { FRONT_PEEK_KEY } from "../site/saved-league";
 import { KeyContext, LockContext } from "./NeedsKey";
-import { StartPage } from "./StartPage";
 import { OFF_SEASON } from "./off-season";
 import { OpponentsGate } from "./OpponentsGate";
 import { useOverSeason } from "./over-leagues";
@@ -77,7 +77,7 @@ import { TabBar } from "./TabBar";
 import { useThumb } from "./thumb";
 import { scrollWhenTall, toTabTop } from "./tab-scroll";
 import type { TabProps } from "./types";
-import { AllLeaguesPage, forgetAllLeagues, loadAllLeagues } from "./more-loader";
+import { AllLeaguesPage, forgetAllLeagues, loadAllLeagues, StartPageLater } from "./more-loader";
 import { MORE_ID, MORE_TITLE_ID, MoreList } from "./MoreList";
 import { YahooLeftOut } from "./YahooLeague";
 import { YahooSource } from "./YahooSource";
@@ -493,7 +493,7 @@ function useWaysToAll(several: boolean, view: string, openPage: (id: string) => 
 }
 
 /** The league this browser last showed is saved, on the site it last used. */
-function hasSavedLeague(storage: TextStore): boolean {
+export function hasSavedLeague(storage: TextStore): boolean {
   if (loadPlatform(storage) === "espn") return storage.getItem(ESPN_CHOICE_KEY) !== null;
   return chosenLeague(storage, loadPlatform(storage)) !== null;
 }
@@ -602,7 +602,7 @@ function NoLeagueYet(props: {
   readonly chooser: ChooserProps;
 }): JSX.Element {
   if (props.waiting) return <Loading>Looking for your league…</Loading>;
-  return <StartPage {...props.chooser} />;
+  return <StartPageLater {...props.chooser} />;
 }
 
 /** The page of all leagues. A tap on one, or one picked in the chooser there, makes it the

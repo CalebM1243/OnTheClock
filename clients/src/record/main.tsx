@@ -1,4 +1,5 @@
 /** The lineup record page: glue between the browser and `RecordApp`. */
+import { fetchEarly } from "../core/early";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { browserStore } from "../site/browser-store";
 import { mountPage } from "../site/Guard";
@@ -12,11 +13,7 @@ if (host !== null) {
   style.textContent = DASHBOARD_CSS + STATS_CSS + RECORD_CSS;
   document.head.append(style);
   mountPage(
-    <RecordApp
-      serverUrl={location.origin}
-      storage={browserStore()}
-      fetch={(url, init) => fetch(url, init)}
-    />,
+    <RecordApp serverUrl={location.origin} storage={browserStore()} fetch={fetchEarly} />,
     host,
   );
 }

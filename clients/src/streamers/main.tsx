@@ -1,4 +1,5 @@
 /** Defenses and kickers ahead: glue between the browser and `StreamersApp`. */
+import { fetchEarly } from "../core/early";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { LEAGUE_CSS } from "../league/styles";
 import { browserStore } from "../site/browser-store";
@@ -17,7 +18,7 @@ if (host !== null) {
       serverUrl={location.origin}
       search={location.search}
       storage={browserStore()}
-      fetch={(url, init) => fetch(url, init)}
+      fetch={fetchEarly}
     />,
     host,
   );

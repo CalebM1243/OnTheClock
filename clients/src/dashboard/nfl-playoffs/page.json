@@ -18,5 +18,6 @@
     "group": "NFL",
     "line": "Who is left in the playoffs?"
   },
-  "description": "The NFL playoff bracket with scores, each game's best players and your own."
+  "description": "The NFL playoff bracket with scores, each game's best players and your own.",
+  "early": ["/api/v1/nfl/playoffs"]
 }

@@ -17,5 +17,6 @@
   "linked": true,
   "on": "not-yahoo",
   "what": "the season preview",
-  "before": null
+  "before": null,
+  "early": ["{league}/season-preview{user}"]
 }

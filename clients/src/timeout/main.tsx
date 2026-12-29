@@ -1,4 +1,5 @@
 /** The "how long is he out" page: glue between the browser and `TimeOutApp`. */
+import { fetchEarly } from "../core/early";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { STATS_CSS } from "../stats/styles";
 import { SITE_NAV_CSS } from "../ui/SiteNav";
@@ -17,7 +18,7 @@ if (host !== null) {
       serverUrl={location.origin}
       search={location.search}
       storage={browserStore()}
-      fetch={(url, init) => fetch(url, init)}
+      fetch={fetchEarly}
     />,
     host,
   );
