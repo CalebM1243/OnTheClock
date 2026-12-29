@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import time_machine
 from fastapi.testclient import TestClient
 
 from ontheclock.alerts_push.loop import Read
@@ -24,6 +25,8 @@ from tests.unit.test_league_copies import (  # noqa: F401
     server,
 )
 
+# A day in the 2026 season: from 12 January the server takes that season as over.
+IN_SEASON = "2026-10-13T17:00:00Z"
 ADVICE = ("waivers", "lineup", "trade-league")
 
 
@@ -77,6 +80,7 @@ def test_the_same_after_a_restart(
         _check(api, jake)
 
 
+@time_machine.travel(IN_SEASON)
 def test_a_league_still_playing_is_not_listed_without_a_waivers_read(
     tmp_path: Path,
     accounts: dict[str, dict[str, str]],  # noqa: F811
