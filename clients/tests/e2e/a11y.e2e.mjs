@@ -705,6 +705,48 @@ const steadyShown = {
     },
 };
 
+/** Who is it? with made-up players, played through: a miss, then the answer. */
+const PUZZLE_PLAYERS = ["Ada Example-Longname", "Bo Sample"].map((name, i) => ({
+    playerId: `00-000000${i}`,
+    name,
+    position: i === 0 ? "RB" : "WR",
+    clubs: ["KC"],
+    years: [2019, 2020],
+    best: 250 - i * 40,
+}));
+const puzzleSolved = {
+    prepare: (page) =>
+        page.route("**/api/v1/puzzle**", (route) =>
+            route.fulfill({
+                contentType: "application/json",
+                body: JSON.stringify({
+                    day: 400,
+                    today: 400,
+                    date: "2027-02-04",
+                    players: PUZZLE_PLAYERS,
+                    answer: {
+                        ...PUZZLE_PLAYERS[0],
+                        line: "300 carries, 1,500 yards, 14 touchdowns",
+                        bestYear: 2019,
+                        bestClub: "KC",
+                        seasons: [
+                            { year: 2019, points: 250 },
+                            { year: 2020, points: 180 },
+                        ],
+                        top: 2,
+                    },
+                }),
+            }),
+        ),
+    act: async (page) => {
+        for (const name of ["Bo Sample", "Ada Example"]) {
+            await page.getByRole("searchbox").fill(name);
+            await page.getByRole("searchbox").press("Enter");
+        }
+        await page.getByRole("button", { name: "Share" }).waitFor();
+    },
+};
+
 /** The dynasty trade page with its chart and a checked trade. */
 const DYNASTY_VALUES = {
     format: "1qb",
@@ -1824,6 +1866,15 @@ async function main(colorScheme) {
             const url = `http://127.0.0.1:${dashboard.address().port}/steady/`;
             const { prepare, act } = steadyShown;
             screen(`dashboard /steady/ ${name}`, url, device, null, prepare, act);
+        }
+        // Who is it? with a wrong guess and then the right one.
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/who-is-it/`;
+            const { prepare, act } = puzzleSolved;
+            screen(`dashboard /who-is-it/ solved ${name}`, url, device, null, prepare, act);
         }
         // The dynasty trade page with its chart and a checked trade.
         for (const [name, device] of [
