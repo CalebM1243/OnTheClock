@@ -463,11 +463,15 @@ const COUNT_AFTER_MS = 4000;
 /** The Sleeper username typed in the chooser, kept so a trip away to sign in loses nothing. */
 function rememberedUser(storage: TextStore): {
   readonly savedUser: string | undefined;
+  readonly userShown: boolean;
   readonly onUserTyped: (user: string) => void;
 } {
+  // Typed here before, or found on the front page before signing in (front/Peek.tsx).
+  const shown = storage.getItem(FRONT_PEEK_KEY);
+  const savedUser = storage.getItem(TYPED_USER_KEY) ?? shown ?? undefined;
   return {
-    // Typed here before, or found on the front page before signing in (front/Peek.tsx).
-    savedUser: storage.getItem(TYPED_USER_KEY) ?? storage.getItem(FRONT_PEEK_KEY) ?? undefined,
+    savedUser,
+    userShown: shown !== null && savedUser === shown,
     onUserTyped: (user) => {
       try {
         storage.setItem(TYPED_USER_KEY, user.slice(0, 40));

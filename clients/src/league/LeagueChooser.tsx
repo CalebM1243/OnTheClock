@@ -73,6 +73,9 @@ export interface ChooserProps {
   /** The Sleeper username typed before, kept so a trip to sign in doesn't lose it. */
   readonly savedUser?: string | undefined;
   readonly onUserTyped?: (user: string) => void;
+  /** `savedUser` is the name whose league the front page has just shown: it is looked up
+   * without another press. */
+  readonly userShown?: boolean | undefined;
   /** The clock (tests move it). */
   readonly now?: () => number;
   /** The first choice, on the start page: the two sites are two cards with what each needs,
@@ -275,6 +278,20 @@ function WhereIsIt(): JSX.Element {
   );
 }
 
+/** The searches nobody has to press for. */
+function useSearches(props: ChooserProps, untouched: () => boolean, search: () => void): void {
+  // With a league already chosen, "Switch league" shows your leagues straight away.
+  useEffect(() => {
+    if (props.choice !== null) search();
+  }, []);
+  // Straight from the front page, signed in by now: their league, not the same question again.
+  const signedIn = useAccountProbe()?.signedIn === true || props.token !== "";
+  const shown = props.start === true && props.userShown === true && signedIn;
+  useEffect(() => {
+    if (shown && untouched()) search();
+  }, [shown]);
+}
+
 /** Username, "Find my leagues", and what came back: the list, or why there is none. */
 function FindLeagues(
   props: ChooserProps & {
@@ -320,10 +337,7 @@ function FindLeagues(
     });
   };
   const done = found !== null && found !== "loading" ? found : null;
-  // With a league already chosen, "Switch league" shows your leagues straight away.
-  useEffect(() => {
-    if (props.choice !== null) search();
-  }, []);
+  useSearches(props, () => found === null && user === props.savedUser, search);
   // A key typed into the form below the search lets the search go on.
   useEffect(() => {
     if (done?.kind === "needs-key" && token !== "") search();
@@ -789,6 +803,7 @@ function EspnChooser(props: ChooserProps): JSX.Element {
   const { serverUrl, fetch, token, storage, start = false } = props;
   const [leagues, setLeagues] = useState<LoadedLeagues | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const byItself = useRef(false);
   const names = useEspnNames(props, leagues?.kind === "ok" && leagues.leagues.length > 0);
   useEffect(() => {
     let live = true;
@@ -800,6 +815,8 @@ function EspnChooser(props: ChooserProps): JSX.Element {
       if (result.kind === "ok" && opensAllEspn(props, result.leagues)) return;
       const [only, second] = start && result.kind === "ok" ? result.leagues : [];
       if (only !== undefined && second === undefined) props.onEspn(only.leagueId, true);
+      // Nobody asked: a look that failed leaves the steps, and the next one comes soon.
+      else if (byItself.current && result.kind !== "ok") return;
       else setLeagues(result);
     });
     return () => {
@@ -832,12 +849,14 @@ function EspnChooser(props: ChooserProps): JSX.Element {
       </>
     );
   }
+  const look = (quiet = false): void => {
+    byItself.current = quiet;
+    setAttempt((n) => n + 1);
+  };
   // Someone who has had a league here has the extension: they see the last step alone.
   const returning = keptEspnLeagues(storage).length > 0;
   if (leagues.leagues.length === 0)
-    return (
-      <NoEspnLeagues {...props} returning={returning} onLook={() => setAttempt((n) => n + 1)} />
-    );
+    return <NoEspnLeagues {...props} returning={returning} onLook={look} />;
   return (
     <>
       <EspnList {...props} leagues={leagues.leagues} names={names} />
@@ -861,7 +880,10 @@ function NoEspnRead({ returning }: { readonly returning: boolean }): JSX.Element
 
 /** No ESPN league of this season has been sent here yet. */
 function NoEspnLeagues(
-  props: ChooserProps & { readonly returning: boolean; readonly onLook: () => void },
+  props: ChooserProps & {
+    readonly returning: boolean;
+    readonly onLook: (byItself?: boolean) => void;
+  },
 ): JSX.Element {
   const { returning } = props;
   const lastLeague = props.storage.getItem(ESPN_CHOICE_KEY);
@@ -879,7 +901,7 @@ function NoEspnLeagues(
         <NoEspnRead returning={returning} />
       </p>
       <NotRenewed leagueId={lastLeague} now={now} />
-      <button type="button" class="ot-btn" onClick={props.onLook}>
+      <button type="button" class="ot-btn" onClick={() => props.onLook()}>
         Look again
       </button>
     </>
