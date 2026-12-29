@@ -2,6 +2,7 @@
  * page's file defines, so they arrive together, in this order, with the first page opened
  * (more-loader.tsx). Each page's own code is still fetched alone (more-pages.ts). */
 import { ALL_LEAGUE_CSS } from "./all-league.styles";
+import { ALL_ROSTERS_CSS } from "./all-rosters.styles";
 import { ALLOWED_CSS } from "./allowed.styles";
 import { BRACKET_CSS } from "./bracket.styles";
 import { SCRUB_CSS } from "./chart-scrub.styles";
@@ -26,11 +27,13 @@ import { STANDINGS_CSS } from "./standings.styles";
 import { STORY_CSS } from "./story.styles";
 import { TRADES_CSS } from "./trades.styles";
 import { TWO_TEAMS_CSS } from "./two-teams.styles";
+import { WEEK_BY_WEEK_CSS } from "./week-by-week.styles";
 import { WEEKS_AHEAD_CSS } from "./weeks-ahead.styles";
 import { WHATIF_CSS } from "./whatif.styles";
 import { WHO_CSS } from "./who.styles";
 import { AWARDS_CSS } from "./awards.styles";
 import { BUILT_CSS } from "./built.styles";
+import { PRIZES_CSS } from "./prizes.styles";
 import { CLAIMS_CSS } from "./claims.styles";
 import { RECORDS_CSS } from "./records.styles";
 import type { MoreId } from "./more-meta";
@@ -43,7 +46,9 @@ export const MORE_STYLES = {
   players: PLAYERS_CSS,
   who: WHO_CSS,
   rules: LEAGUE_RULES_CSS,
+  rosters: ALL_ROSTERS_CSS,
   standings: STANDINGS_CSS,
+  weekly: WEEK_BY_WEEK_CSS,
   weeks: WEEKS_AHEAD_CSS,
   odds: `${ODDS_CSS}${SCRUB_CSS}${BRACKET_CSS}${PLACES_CSS}`,
   power: POWER_CSS,
@@ -55,6 +60,7 @@ export const MORE_STYLES = {
   claims: CLAIMS_CSS,
   built: BUILT_CSS,
   awards: AWARDS_CSS,
+  prizes: PRIZES_CSS,
   story: STORY_CSS,
   moves: TRADES_CSS,
   whatif: WHATIF_CSS,

@@ -405,7 +405,9 @@ function useSeveral(
   const { storage, fetch, serverUrl, now } = props;
   const [, redraw] = useState(0);
   const counted = useRef(false);
-  const connected = !choosing;
+  // The sample league (limit.ts) is the only league there is: nothing to count.
+  const sample = useContext(OnlyPages) !== null;
+  const connected = !choosing && !sample;
   useEffect(() => {
     if (!connected || counted.current || !countIsOld(storage, now())) return undefined;
     let live = true;

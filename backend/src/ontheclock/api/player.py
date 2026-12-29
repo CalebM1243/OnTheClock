@@ -32,7 +32,12 @@ from ontheclock.api.lineup import (
     game_out,
     shown_clocks,
 )
-from ontheclock.api.listed import listed_depth, listed_players, read_players
+from ontheclock.api.listed import (
+    list_missing,
+    listed_depth,
+    not_read,
+    read_players,
+)
 from ontheclock.api.ownership import owned_now
 from ontheclock.api.practice_line import PracticeLine, has_days, practice_line
 from ontheclock.api.security import limit_client, require_token
@@ -581,9 +586,17 @@ async def sleeper_player_view(
             return None, None
         return await _sleeper_scored(service, league_id, week, player_id), None
 
-    listed = listed_players(request.app).get(player_id)
+    listed = (await read_players(request.app)).get(player_id)
     defender = listed is not None and listed.position in DEFENDERS
-    view = await _view(player_id, context, closed, past, season, lines, scored, defender=defender)
+    try:
+        view = await _view(
+            player_id, context, closed, past, season, lines, scored, defender=defender
+        )
+    except HTTPException as exc:
+        # Only the list says who a defender nobody has is.
+        if exc.status_code == 404 and list_missing(request.app):
+            raise not_read() from None
+        raise
     if (
         context is not None
         and player_id not in context.players
@@ -744,7 +757,7 @@ async def espn_player_view(
     """As :func:`sleeper_player_view`, for a league the extension read on ESPN.
     ``from=sleeper``: ``player_id`` is Sleeper's id, from a page that has no ESPN one."""
     if ids == "sleeper":
-        player_id = _espn_id(request, player_id)
+        player_id = await _espn_id(request, player_id)
     context, closed = await _or_closed(_espn(request, league_id, lines))
     try:
         kept = await current_league(request, league_id, this_week_only=False)
@@ -792,9 +805,11 @@ async def _espn_key(request: Request, kept: Kept | None, player_id: str) -> str 
         return None
 
 
-def _espn_id(request: Request, sleeper_id_of: str) -> str:
+async def _espn_id(request: Request, sleeper_id_of: str) -> str:
     """ESPN's id of the player Sleeper knows as ``sleeper_id_of``, by Sleeper's list."""
-    listed = listed_players(request.app).get(sleeper_id_of)
+    listed = (await read_players(request.app)).get(sleeper_id_of)
+    if listed is None and list_missing(request.app):
+        raise not_read()
     if listed is None or listed.espn_id is None:
         raise HTTPException(status_code=404, detail="This league's numbers don't have him.")
     return str(listed.espn_id)

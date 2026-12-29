@@ -8,7 +8,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any, cast
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
 from ontheclock.adapters.espn.players import SleeperPlayer
@@ -34,6 +34,21 @@ async def read_players(app: FastAPI) -> Mapping[str, SleeperPlayer]:
     held = getattr(app.state, "sleeper_players", None)
     index = None if held is None else await held.index()
     return {} if index is None else index.players
+
+
+def list_missing(app: FastAPI) -> bool:
+    """No list is held although one can be had, so not finding a player in it says nothing
+    about him: answer :func:`not_read`, never that there is no such player."""
+    held = getattr(app.state, "sleeper_players", None)
+    return bool(getattr(held, "can_arrive", False)) and not listed_players(app)
+
+
+def not_read() -> HTTPException:
+    return HTTPException(
+        status_code=503,
+        detail="The player list isn't read yet. Try again.",
+        headers={"Retry-After": "60"},
+    )
 
 
 def listed_depth(app: FastAPI, player_id: str) -> Depth | None:
