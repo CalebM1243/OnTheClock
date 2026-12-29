@@ -977,13 +977,7 @@ export function PlayerRow(props: {
         />
         {note !== undefined && note.note !== "" && <span class="otb-note">“{note.note}”</span>}
       </span>
-      {auction === null || kept || (auction.failed && auction.prices === null) ? (
-        <Value player={player} top={top} />
-      ) : (
-        <span class="otb-val">
-          <PriceTag auction={auction} player={player} />
-        </span>
-      )}
+      <Lead player={player} top={top} kept={kept} />
       <RowStar player={player} note={note} />
       <NoteButton
         player={player}
@@ -1029,6 +1023,22 @@ function Badges(props: {
 }
 
 /** His value, as a number and a bar against the top player's. */
+function Lead(props: {
+  readonly player: BoardPlayer;
+  readonly top: number;
+  readonly kept: boolean;
+}): JSX.Element {
+  const { player, top, kept } = props;
+  const auction = useContext(AuctionContext);
+  if (auction === null || kept || (auction.failed && auction.prices === null))
+    return <Value player={player} top={top} />;
+  return (
+    <span class="otb-val">
+      <PriceTag auction={auction} player={player} />
+    </span>
+  );
+}
+
 function Value({ player, top }: { readonly player: BoardPlayer; readonly top: number }) {
   const words = `Value ${player.value.toFixed(1)} (the top player is ${top.toFixed(0)})`;
   return (

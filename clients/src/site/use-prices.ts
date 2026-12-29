@@ -1,10 +1,12 @@
 /** An auction's prices for every page that shows them (issue #3003): read as the cheat sheet
  * reads them, and the last ones for the same settings shown at once while the new ones come. */
+import { createContext } from "preact";
 import { useMemo } from "preact/hooks";
 
 import type { Price, Prices } from "../board/prices";
 import type { SheetFetch } from "../cheatsheet/load";
 import type { SheetSettings } from "../core/api.gen";
+import { bareId } from "../core/player-id";
 import type { TextStore } from "../dashboard/remembered";
 import { sheetSettings, type LeagueSetup } from "./league-setup";
 import { useLast } from "./use-kept";
@@ -67,4 +69,14 @@ export function usePrices(
     const prices = { by: new Map(loaded.rows), budget: loaded.budget };
     return { prices, failed: kept.state === "lost" };
   }, [asked, loaded, kept.state]);
+}
+
+/** For pages that show a price a few components down; `null` outside an auction. */
+export const PricesContext = createContext<ReadPrices | null>(null);
+
+/** "$53" for this player; a player who isn't priced goes for $1. `null` while there is no
+ * price to say. */
+export function likely(read: ReadPrices | null, playerId: string): string | null {
+  if (read === null || read.prices === null) return null;
+  return `$${read.prices.by.get(bareId(playerId))?.price ?? 1}`;
 }

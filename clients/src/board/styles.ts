@@ -78,7 +78,7 @@ ${PLAN_TO_CSS}
 .otb-row .op-injury { flex: 0 1 auto; white-space: normal; }
 .otb-valnum { white-space: nowrap; font: 700 calc(24 * var(--ot-u))/1 var(--ot-font-head); font-variant-numeric: tabular-nums; }
 .otb-pricetag { display: flex; flex-direction: column; gap: 4px; text-align: right; }
-.otb-pricetag small { white-space: nowrap; font: 500 calc(12 * var(--ot-u))/1.2 var(--ot-font); color: var(--ot-muted); }
+.otb-pricetag small { min-width: 10ch; white-space: nowrap; font: 500 calc(12 * var(--ot-u))/1.2 var(--ot-font); color: var(--ot-muted); }
 .otb-valnum small { display: block; margin-bottom: 3px; font: 500 calc(12 * var(--ot-u))/1 var(--ot-font); color: var(--ot-muted); }
 .otb-bar { height: 5px; border-radius: 2px; background: var(--ot-line); overflow: hidden; }
 .otb-bar i { display: block; height: 100%; background: var(--tier, var(--ot-accent-mark)); border-radius: 2px; }
