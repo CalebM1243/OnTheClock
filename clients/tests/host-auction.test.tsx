@@ -243,6 +243,17 @@ describe("running an auction", () => {
     expect(kept.getItem(HOST_KEY)).toContain('"kind":"auction"');
   });
 
+  it("keeps the boxes for a team's money away until they are asked for", () => {
+    const { held } = run();
+    expect(screen.queryByLabelText("Money Owls started with")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Change money" }));
+    const box = screen.getByLabelText("Money Owls started with");
+    fireEvent.change(box, { target: { value: "55" } });
+    expect(held().setup.money[2]).toBe(55);
+    fireEvent.click(screen.getByRole("button", { name: "Close money" }));
+    expect(screen.queryByLabelText("Money Owls started with")).toBeNull();
+  });
+
   it("adds a kept player and changes a sale afterwards", () => {
     const { held } = run();
     fireEvent.click(screen.getByRole("button", { name: "Add a kept player" }));
