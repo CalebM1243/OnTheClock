@@ -224,9 +224,10 @@ try {
         // opens, and the sample has no list of them to ask for.
         await page.waitForTimeout(6000);
         assert.deepEqual(await page.evaluate(() => globalThis.sampleMissed ?? []), [], name);
-        // Your Sunday is a page of its own: in from the bar, and back to the league.
+        // Your Sunday is a page of its own: in from the bar, and back to the league. The bar's
+        // own link: "See also" at the foot has one of the same name, to the real page.
         await show(page, "week", "Do now");
-        await page.getByRole("link", { name: "Your Sunday" }).click();
+        await page.getByRole("note").getByRole("link", { name: "Your Sunday" }).click();
         await page.getByText("Your starters and your opponent's").waitFor({ timeout: WAIT });
         assert.equal(await page.locator('#app a[href^="/app/teams/#"]').count(), 0, name);
         await page.getByRole("link", { name: "Back to the league" }).click();
