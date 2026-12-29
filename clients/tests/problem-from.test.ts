@@ -22,6 +22,8 @@ import {
   problemFrom,
   problemPath,
 } from "../src/site/problem-from";
+import { LEAGUE_PAGES } from "../src/site/league-page-files";
+import { nameRows } from "../src/site/league-row-lists.mjs";
 
 const names = readFileSync(resolve("../backend/src/ontheclock/problems/names.py"), "utf8");
 
@@ -33,9 +35,17 @@ function tuple(name: string): string[] {
 }
 
 describe("the lists the server takes", () => {
-  // The pages' own names come from their page.json on both sides (backend test_pages.py).
+  // The pages' own names come from their page.json on both sides (pages.py reads them).
   it("are the same as the server's, in the same words", () => {
-    expect([...LEAGUE_TAB_NAMES]).toEqual(tuple("LEAGUE_TABS"));
+    // The pages under More come from their own files on both sides.
+    expect([...LEAGUE_TAB_NAMES]).toEqual([
+      ...["week", "lineup", "waivers", "trade"],
+      ...nameRows(LEAGUE_PAGES),
+      "more",
+    ]);
+    expect(names).toContain(
+      'LEAGUE_TABS = ("week", "lineup", "waivers", "trade", *LEAGUE_PAGE_IDS, "more")',
+    );
     const others = /^OTHER_LABELS = \{(.*?)\}$/ms.exec(names)?.[1] ?? "";
     const theirs = [...others.matchAll(/"([^"]+)": "([^"]+)"/g)].map((m) => [m[1], m[2]]);
     expect(theirs).toHaveLength(5);

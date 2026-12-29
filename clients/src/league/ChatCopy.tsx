@@ -1,5 +1,6 @@
-/** "Copy for the chat" at the foot of a league page's first card (issue #2315). */
-import type { JSX } from "preact";
+/** "Copy for the chat" on a league page's first card (issue #2315): at its foot on a phone,
+ * at its top right on a laptop (#2748). */
+import type { ComponentChildren, JSX } from "preact";
 
 import { type ChatHead } from "./chat-text";
 import { chosenLeague, type Platform } from "./choice";
@@ -21,15 +22,20 @@ export function ChatCopy(props: {
   readonly tab: "standings" | "power" | "odds" | "luck";
   readonly league: string | null;
   readonly text: (head: ChatHead) => string;
+  /** What stands beside it: the card's Share. */
+  readonly beside?: ComponentChildren;
 }): JSX.Element {
   const address = `${location.origin}/app/league/#${props.tab}`;
   return (
-    <div class="otl-foot">
-      <CopyText
-        label="Copy for the chat"
-        name="Text for the chat"
-        text={props.text({ league: props.league, address })}
-      />
+    <div class="otl-tools">
+      {props.beside}
+      <div class="otl-foot">
+        <CopyText
+          label="Copy for the chat"
+          name="Text for the chat"
+          text={props.text({ league: props.league, address })}
+        />
+      </div>
     </div>
   );
 }

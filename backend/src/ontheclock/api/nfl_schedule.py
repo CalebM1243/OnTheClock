@@ -14,6 +14,7 @@ from ontheclock.adapters.sleeper.seasons import obj
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import Lines
 from ontheclock.domain.models import DomainModel
+from ontheclock.usage.features import ABOUT, not_counted
 from ontheclock.waivers.matchup import REGULAR_WEEKS, Fixture
 from ontheclock.waivers.service import opener_near
 
@@ -72,6 +73,7 @@ def _fixture(game: Fixture | None) -> FixtureOut | None:
 
 
 @router.get("/schedule", response_model=NflScheduleOut)
+@not_counted(ABOUT)
 async def nfl_schedule(request: Request, lines: Lines) -> NflScheduleOut:
     season, week = await _when(request)
     grid = await lines.season(season)

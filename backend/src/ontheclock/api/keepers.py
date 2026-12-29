@@ -87,6 +87,7 @@ from ontheclock.sessions.advice import (
     ProjectionsUnavailableError,
 )
 from ontheclock.sessions.sheet import SHEET_SLOTS, check_slots, quarterbacks_of
+from ontheclock.usage.features import Feature, counts_as
 from ontheclock.valuation.findings import Finding
 from ontheclock.valuation.value import Baseline
 from ontheclock.waivers.espn import EspnWaiverSnapshot
@@ -216,6 +217,7 @@ async def _inputs(advice: AdviceService) -> Inputs:
 
 
 @router.post("/keepers", response_model=KeeperPlanOut)
+@counts_as(Feature.KEEPERS)
 async def keeper_plan(
     request: Request, body: KeeperRequest, advice: Annotated[AdviceService, Depends(get_advice)]
 ) -> KeeperPlanOut:
@@ -330,6 +332,7 @@ def _run(
 
 
 @router.get("/keepers/players", response_model=list[FoundPlayer])
+@counts_as(Feature.KEEPERS)
 async def find_players(
     q: Annotated[str, Query(min_length=MIN_SEARCH, max_length=40)],
     advice: Annotated[AdviceService, Depends(get_advice)],
@@ -405,6 +408,7 @@ def _sleeper_problems() -> Iterator[None]:
     response_model=LeagueReadOut,
     dependencies=[Depends(league_place)],
 )
+@counts_as(Feature.KEEPERS)
 async def read_sleeper_league(
     league_id: SleeperIdPath,
     user: Annotated[str, Query(min_length=1, max_length=40, pattern=r"^[A-Za-z0-9_]+$")],
@@ -681,6 +685,7 @@ def _back(table: _Table, teams: Sequence[TeamGuess]) -> list[BackPlayer]:
     response_model=EveryoneOut,
     dependencies=[Depends(league_place)],
 )
+@counts_as(Feature.KEEPERS)
 async def everyone_keeps(
     request: Request,
     league_id: SleeperIdPath,
@@ -741,6 +746,7 @@ NO_RULES = "ESPN didn't send this league's scoring. Update the extension and ope
     response_model=EveryoneOut,
     dependencies=[restored(Kind.HISTORY, Kind.WAIVERS), Depends(league_place)],
 )
+@counts_as(Feature.KEEPERS)
 async def espn_everyone_keeps(
     request: Request,
     league_id: EspnLeagueId,

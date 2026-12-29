@@ -25,6 +25,7 @@ from ontheclock.sessions.advice import (
     Inputs,
     ProjectionsUnavailableError,
 )
+from ontheclock.usage.features import not_counted
 
 PPR = {"ppr": 1.0, "half": 0.5, "std": 0.0}
 
@@ -72,6 +73,7 @@ async def _inputs(advice: AdviceService, season: str) -> Inputs:
 @router.get(
     "", response_model=RookiesOut, responses={409: {"description": "No list for this season."}}
 )
+@not_counted("a list of the season's new players: no feature bit of its own")
 async def rookies(
     request: Request,
     history: Annotated[AdpHistory, Depends(get_history)],

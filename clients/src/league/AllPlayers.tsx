@@ -27,7 +27,7 @@ import {
   type Over,
   type UseSort,
 } from "./players-load";
-import { MORE } from "./more-meta";
+import { meta } from "./more-meta";
 import type { LeagueTab, TabProps } from "./types";
 import { hasUse, onPhone, settled, useColumns, type UseColumn } from "./use-columns";
 
@@ -680,6 +680,6 @@ function PlayersPage(props: TabProps): JSX.Element {
 }
 
 export const playersTab: LeagueTab = {
-  ...MORE.players,
+  ...meta("players"),
   panel: (props) => <PlayersPage {...props} />,
 };
