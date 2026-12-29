@@ -7,7 +7,7 @@
 import { owned } from "../league/swap-words";
 import type { LineupOut, LineupPlayerOut, MatchupOut, NflGameOut } from "../core/api.gen";
 import { leagueKey, type MyLeague } from "../league/all-leagues";
-import { byMan, type Held, type Seen } from "../league/all-players";
+import { byMan, type Seen, type Who } from "../league/all-players";
 
 /** What one league adds. */
 export interface Week {
@@ -99,7 +99,7 @@ export interface Man {
 
 interface Sighting extends Seen {
   readonly part: "starts" | "against";
-  readonly player: Held & { readonly full: LineupPlayerOut };
+  readonly player: Who & { readonly full: LineupPlayerOut };
 }
 
 const sighting =
@@ -113,7 +113,6 @@ const sighting =
       position: full.position,
       team: full.team,
       injury: full.injury,
-      points: full.scored ?? full.counted ?? full.projected,
       full,
     },
   });
