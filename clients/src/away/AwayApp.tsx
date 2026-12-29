@@ -178,7 +178,7 @@ export function AwayApp(props: AwayProps): JSX.Element {
         page={null}
         heading="Can't make your draft"
         help="away"
-        line="Your list to type into ESPN or Sleeper."
+        line="Your list to type in before the draft."
       />
       <LeagueBar
         setup={setup}
