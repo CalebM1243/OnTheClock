@@ -11,6 +11,7 @@ import { loadPanel } from "./PanelLater";
 import { PracticeApp } from "./PracticeApp";
 import { PRACTICE_CSS } from "./styles";
 import { mountPage } from "../site/Guard";
+import { followLink } from "../site/league-link";
 import { browserStore } from "../site/browser-store";
 
 const host = document.getElementById("app");
@@ -28,14 +29,16 @@ if (host !== null) {
     panel,
     styles(PLAYER_PIC_CSS + PRACTICE_CSS + AGAIN_CSS + FROM_TRY_CSS + TAP_CSS),
   );
+  const asked = new URLSearchParams(location.search);
+  followLink(browserStore(), asked.get("league"), asked.get("espn"));
   mountPage(
     <PicturesFrom platform="sleeper">
       <PracticeApp
         serverUrl={location.origin}
         storage={browserStore()}
         fetch={(url, init) => fetch(url, init)}
-        leagueFromAddress={new URLSearchParams(location.search).get("league")}
-        espnFromAddress={new URLSearchParams(location.search).get("espn")}
+        leagueFromAddress={asked.get("league")}
+        espnFromAddress={asked.get("espn")}
         loadTags={(token) =>
           fetchPlacedTags(
             (url, init) => fetch(url, { ...init, credentials: "same-origin", cache: "no-store" }),
