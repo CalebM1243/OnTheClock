@@ -1,9 +1,9 @@
 /** Each kind of answer is the page's own: the same address, the same words (issue #3109). */
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { confidenceLine, verdictWords } from "../src/league/TradeAnswer";
+import { confidenceLine, verdictWords } from "../src/league/trade-words";
 import { readKept } from "../src/league/trade-kept";
-import { helpWords } from "../src/player/WouldHelp";
+import { helpWords } from "../src/player/help-words";
 import { answerTo, type AskPlace, type Settled } from "../src/site/answers";
 import { verdict } from "../src/start/words";
 import { takeTrade } from "../src/tradecheck/carry";

@@ -19,6 +19,7 @@ import {
 } from "./answers";
 import { namedIn, type Asked } from "./ask";
 import type { FoundName } from "./find-names";
+import { Guard } from "./Guard";
 
 /** Typing has stopped. */
 export const WAIT_MS = 400;
@@ -189,8 +190,17 @@ export interface AnswerProps {
   readonly onGo: (go: Told["go"]) => void;
 }
 
-/** Give it the question as its `key`: an older question's answer is never shown. */
+/** Give it the question as its `key`: an older question's answer is never shown. An answer
+ * that breaks says so in its own place, and the results under it still work. */
 export function Answer(props: AnswerProps): JSX.Element {
+  return (
+    <Guard what="The answer">
+      <Asking {...props} />
+    </Guard>
+  );
+}
+
+function Asking(props: AnswerProps): JSX.Element {
   const { question, place } = props;
   const [stopped, setStopped] = useState(false);
   const [picked, setPicked] = useState<Readonly<Record<string, FoundName>>>({});

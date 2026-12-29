@@ -9,8 +9,10 @@ import { loadRemembered } from "../dashboard/remembered";
 import { ESPN_CHOICE_KEY, chosenLeague, loadPlatform, type Platform } from "../league/choice";
 import { findPlayer, type Asking } from "../league/find-player";
 import { dayAndTime, howToAdd } from "../league/move-row";
+import { confidenceLine, verdictWords } from "../league/trade-words";
 import { writeKept } from "../league/trade-kept";
 import { analyzeTrade, loadTradeLeague, signed } from "../league/trade-load";
+import { helpWords } from "../player/help-words";
 import { askStart, toAddress, type Choice, type StartPlayer } from "../start/load";
 import { expected, gameLine, verdict as startVerdict, WHY } from "../start/words";
 import { leaveTrade } from "../tradecheck/carry";
@@ -211,8 +213,10 @@ const sameMan = (
 ): boolean => letters(a.name) === letters(b.name) && a.position === b.position;
 
 /** The page's own words for this trade, from the person's side where they are in it. */
-async function judged(analysis: TradeAnalysisOut, mine: string | undefined) {
-  const { confidenceLine, verdictWords } = await import("../league/TradeAnswer");
+function judged(
+  analysis: TradeAnalysisOut,
+  mine: string | undefined,
+): Pick<Told, "headline" | "detail"> {
   const unrated = analysis.sides.flatMap((side) => side.gets.filter((p) => p.unrated === true));
   if (unrated.length > 0) return { headline: unratedWords(unrated.map((p) => p.name)) };
   const { confidence, weeksCounted } = analysis;
@@ -280,7 +284,7 @@ async function leagueTrade(
     return failed(got.kind === "needs-key" ? undefined : got.message, go, rows);
   }
   const mine = read.league.teams.find((team) => team.mine)?.teamId;
-  return { ...(await judged(got.analysis, mine)), rows, ...inLeague(league), go };
+  return { ...judged(got.analysis, mine), rows, ...inLeague(league), go };
 }
 
 const tradeRows = (
@@ -328,8 +332,7 @@ const hisView = (league: string, name: string): Told["go"] => ({
 });
 
 /** A sentence of the change, from the words his own page says it in. */
-async function swapWords(answer: SwapAnswer): Promise<Pick<Told, "headline" | "detail">> {
-  const { helpWords } = await import("../player/WouldHelp");
+function swapWords(answer: SwapAnswer): Pick<Told, "headline" | "detail"> {
   const words = helpWords(answer);
   if (words === null) return { headline: "We can't tell what this would change." };
   const { line, points, span, under } = words;
@@ -361,7 +364,7 @@ async function drop(out: FoundName, into: FoundName, place: AskPlace): Promise<T
       ? { label: "Open Waivers", href: leaguePage("waivers") }
       : hisView(got.add.playerId, into.name);
   if (got === null) return { ...failed(undefined, go, rows), ...inLeague(league) };
-  return { ...(await swapWords(got)), rows, ...inLeague(league), go };
+  return { ...swapWords(got), rows, ...inLeague(league), go };
 }
 
 /** Where he is, in one sentence. */
