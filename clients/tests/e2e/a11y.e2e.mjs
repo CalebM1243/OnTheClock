@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright-core";
 
-import { AXE_RULES, still, unpin } from "./audit.mjs";
+import { CALM, AXE_RULES, still, unpin } from "./audit.mjs";
 import { lanes } from "./audit.mjs";
 import { EARLY_PICKS } from "./early-fixture.mjs";
 import {
@@ -85,7 +85,7 @@ const TYPES = {
 };
 
 const watchdog = setTimeout(() => {
-    console.error("e2e: still running after five minutes, giving up");
+    console.error("e2e: still running after ten minutes, giving up");
     process.exit(2);
 }, 600_000);
 
@@ -1785,8 +1785,8 @@ async function audit(browser, url, device, selector, prepare = null, act = null)
     }
 }
 
-/** How many audits of one colour scheme run at once (both schemes run side by side). */
-const LANES = 3;
+/** How many audits run at once: the file has its CI job, and its four processors, to itself. */
+const LANES = 5;
 
 async function main(colorScheme) {
     for (const built of ["dist/demo/index.html", "dist/dashboard/index.html"])
@@ -1797,7 +1797,7 @@ async function main(colorScheme) {
     const browser = await chromium.launch({ ...(executablePath ? { executablePath } : {}) });
     const openPage = browser.newPage.bind(browser);
     browser.newPage = async (options = {}) => {
-        const page = await openPage({ colorScheme, ...options });
+        const page = await openPage({ colorScheme, ...CALM, ...options });
         page.colorScheme = colorScheme;
         return page;
     };
@@ -2490,11 +2490,9 @@ async function main(colorScheme) {
     }
 }
 
-// Every check runs twice, with a dark device and with a light one (the site follows the
-// device). OTC_COLOR_SCHEME=light or =dark runs only that one.
-const SCHEMES = process.env.OTC_COLOR_SCHEME ? [process.env.OTC_COLOR_SCHEME] : ["dark", "light"];
-// Side by side, not one after the other: the runner gives a file four minutes.
-Promise.all(SCHEMES.map((scheme) => main(scheme === "light" ? "light" : "dark")))
+// Every check runs twice, with a dark device here and with a light one in a11y-light.e2e.mjs
+// (the site follows the device), each in a job of its own.
+main(process.env.OTC_COLOR_SCHEME === "light" ? "light" : "dark")
     .then(() => {
         clearTimeout(watchdog);
         console.log("e2e: passed");

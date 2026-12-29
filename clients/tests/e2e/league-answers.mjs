@@ -184,22 +184,31 @@ export async function answerAll(page, extremes, guillotine = false, fine = false
     });
 }
 
-/** A key, a chosen Sleeper league and a practice draft remembered from before. */
+/** What a browser keeps of a person with a key, a chosen Sleeper league and a practice draft. */
+const kept = () => ({
+    "ontheclock.dashboard.v1": JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
+    "ontheclock.league.v1": JSON.stringify({ leagueId: LEAGUE, username: "someone" }),
+    "ontheclock.practice.v1": practiceState().draftId,
+});
+
+/** {@link kept} remembered from before: call it before the page's first `goto`. Written once a
+ * tab, so what a page forgets stays forgotten when it is opened again. */
+export async function rememberFirst(page) {
+    await page.addInitScript((kept) => {
+        if (!globalThis.location.protocol.startsWith("http")) return;
+        if (globalThis.sessionStorage.getItem("otc-e2e-kept") !== null) return;
+        globalThis.sessionStorage.setItem("otc-e2e-kept", "1");
+        for (const [key, value] of Object.entries(kept))
+            globalThis.localStorage.setItem(key, value);
+    }, kept());
+}
+
+/** The same on a page that is already open, which then opens again. A walk of many screens
+ * uses `rememberFirst`: loading a page is most of what it costs. */
 export async function remember(page) {
-    await page.evaluate(
-        ({ league, draft }) => {
-            const store = globalThis.localStorage;
-            store.setItem(
-                "ontheclock.dashboard.v1",
-                JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
-            );
-            store.setItem(
-                "ontheclock.league.v1",
-                JSON.stringify({ leagueId: league, username: "someone" }),
-            );
-            store.setItem("ontheclock.practice.v1", draft);
-        },
-        { league: LEAGUE, draft: practiceState().draftId },
-    );
+    await page.evaluate((kept) => {
+        for (const [key, value] of Object.entries(kept))
+            globalThis.localStorage.setItem(key, value);
+    }, kept());
     await page.reload();
 }
