@@ -1,206 +1,221 @@
 /**
- * This week's matchup in words, before it is played (issue #2201): a headline, a few facts,
- * both sides position by position and the league's other games. "Copy" and "Share" carry only
- * what the other manager may read.
+ * Season preview (issue #2714): each team's chances from the rosters as drafted, until week
+ * 1 kicks off; after that what was said then, beside where each team stands now.
  */
 import type { JSX } from "preact";
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 
-import type { PreviewOut } from "../core/api.gen";
-import { Icon } from "../site/Icon";
-import { showDialog, useOverPage } from "../site/over-page";
-import { ProblemRow } from "../site/Problem";
-import { ShareButton } from "../share/ShareButton";
-import { Freshness, useLiveRead } from "./keep-current";
-import { Loading } from "./Loading";
+import type { PreviewSeat, PreviewTeamOut, SeasonPreviewOut } from "../core/api.gen";
+import { PlayerOpener, Tap } from "../player/Tap";
+import { ShareSeasonPreview } from "../share/ShareSeasonPreview";
+import { Empty } from "../site/Empty";
+import { Problem } from "../site/Problem";
+import { TeamDisc } from "../site/TeamDisc";
+import { Pic } from "../ui/pics";
 import { chosenLeague } from "./load";
-import { dayAndTime } from "./move-row";
+import { Loading } from "./Loading";
+import { meta } from "./more-meta";
+import { NoLeague, useChosenLeague } from "./Moves";
+import { NeedsKey } from "./NeedsKey";
 import { loadPreview, type LoadedPreview } from "./preview-load";
-import { PREVIEW_CSS } from "./preview.styles";
-import type { TabProps } from "./types";
+import {
+  closestGame,
+  finishText,
+  inOrder,
+  percent,
+  PLAINLY,
+  recordNow,
+} from "./preview-words";
+import { Stale } from "./Stale";
+import type { LeagueTab, TabProps } from "./types";
 
-export type PreviewProps = TabProps & {
-  readonly leagueId: string;
-  readonly from: HTMLElement | null;
-  readonly onClose: () => void;
-};
+type LeagueProps = TabProps & { readonly leagueId: string; readonly username: string };
 
-/** The text a leaguemate is sent: the headline and the facts, nothing about my plans. */
-export function copiedText(preview: PreviewOut): string {
-  return [`Week ${preview.week}: ${preview.headline}`, ...preview.sentences].join("\n");
+function usePreview(props: LeagueProps) {
+  const { serverUrl, fetch, token, platform, leagueId, username } = props;
+  const [loaded, setLoaded] = useState<LoadedPreview | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let live = true;
+    setLoaded(null);
+    void loadPreview(fetch, serverUrl, token, platform, leagueId, username).then((result) => {
+      if (live) setLoaded(result);
+    });
+    return () => {
+      live = false;
+    };
+  }, [fetch, serverUrl, token, platform, leagueId, username, attempt]);
+  return { loaded, retry: () => setAttempt((n) => n + 1) };
 }
 
-const game = (at: { away: string; home: string; kickoff: string }): string =>
-  `${dayAndTime(at.kickoff)}, ${at.away} at ${at.home}`;
-
-function Games({ preview }: { readonly preview: PreviewOut }): JSX.Element | null {
-  const { first, last } = preview;
-  if (first === null || last === null) return null;
-  return (
-    <p class="otl-note">
-      {first.home === last.home
-        ? `It is all in one game: ${game(first)}.`
-        : `It starts ${game(first)}, and ends ${game(last)}.`}
-    </p>
-  );
-}
-
-function Positions({ preview }: { readonly preview: PreviewOut }): JSX.Element | null {
-  if (preview.positions.length === 0) return null;
-  return (
-    <table>
-      <caption>Expected points by position</caption>
-      <thead>
-        <tr>
-          <th scope="col">Position</th>
-          <th scope="col">{preview.me}</th>
-          <th scope="col">{preview.them}</th>
-        </tr>
-      </thead>
-      <tbody>
-        {preview.positions.map((row) => (
-          <tr key={row.position}>
-            <th scope="row">{row.position}</th>
-            <td data-ahead={row.mine > row.theirs}>{row.mine.toFixed(1)}</td>
-            <td data-ahead={row.theirs > row.mine}>{row.theirs.toFixed(1)}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
-
-function Send({ preview }: { readonly preview: PreviewOut }): JSX.Element {
-  const [said, setSaid] = useState("");
-  const copy = (): void => {
-    const clipboard = navigator.clipboard;
-    if (clipboard === undefined) return void setSaid("Copying isn't allowed here.");
-    clipboard.writeText(copiedText(preview)).then(
-      () => setSaid("Copied."),
-      () => setSaid("Copying didn't work. Try again."),
+function League(props: LeagueProps): JSX.Element {
+  const { loaded, retry } = usePreview(props);
+  if (loaded === null) return <Loading shape="rows">Playing your season…</Loading>;
+  if (loaded.kind === "needs-key") return <NeedsKey wrongKey={loaded.wrongKey} />;
+  if (loaded.kind === "stale") return <Stale message={loaded.message} />;
+  if (loaded.kind === "none") {
+    return (
+      <Empty heading="No preview for this league yet" headingId="otpv-title">
+        {loaded.message}
+      </Empty>
     );
-  };
+  }
+  if (loaded.kind !== "ok") {
+    return <Problem page what="the season preview" message={loaded.message} onRetry={retry} />;
+  }
+  return <Preview preview={loaded.preview} />;
+}
+
+function Seat(props: { readonly seat: PreviewSeat; readonly teams: number }): JSX.Element {
+  const { seat } = props;
+  const id = seat.playerId?.replace(/^sleeper:/, "");
+  const player =
+    id === undefined || !seat.playerName
+      ? null
+      : {
+          playerId: id,
+          name: seat.playerName,
+          position: seat.position,
+          team: seat.club,
+          bySleeperId: true,
+        };
   return (
-    <div class="otl-pre-send">
-      <button type="button" class="ot-btn" onClick={copy}>
-        Copy
-      </button>
-      <ShareButton
-        load={() => import("../share/sheets").then((m) => m.PreviewShareSheet)}
-        sheet={{ data: preview }}
-      />
-      <span role="status">{said}</span>
+    <li>
+      <span class="otpv-slot">{seat.label}</span>
+      {player === null ? (
+        <span class="otpv-pic" aria-hidden="true" />
+      ) : (
+        <Tap alone player={player} pic={<Pic player={player} size="s" />} />
+      )}
+      <span class="otpv-player">{seat.playerName ?? "From waivers"}</span>
+      <span class="otpv-rank">
+        {seat.leagueRank} of {props.teams}
+      </span>
+    </li>
+  );
+}
+
+function Detail(props: {
+  readonly team: PreviewTeamOut;
+  readonly preview: SeasonPreviewOut;
+}): JSX.Element {
+  const { team, preview } = props;
+  const rival = preview.teams.find((t) => t.team === team.opponent);
+  const teams = preview.teams.length;
+  return (
+    <div class="otpv-detail">
+      <p>
+        Usual finish: {finishText(team)}.
+        {team.strongest && team.weakest && team.strongest !== team.weakest
+          ? ` Strongest at ${team.strongest}, weakest at ${team.weakest}.`
+          : ""}
+        {rival === undefined ? "" : ` Week 1 is against ${rival.name}.`}
+        {team.title === null ? "" : ` Title: ${percent(team.title)}.`}
+        {team.bye === null ? "" : ` First round off: ${percent(team.bye)}.`}
+      </p>
+      <ul class="otpv-lineup" aria-label={`${team.name}'s best lineup, with its place at each spot`}>
+        {team.lineup.map((seat) => (
+          <Seat key={seat.label} seat={seat} teams={teams} />
+        ))}
+      </ul>
     </div>
   );
 }
 
-export function PreviewBody(props: {
-  readonly preview: PreviewOut;
-  readonly onOpen: (tab: string) => void;
+function Row(props: {
+  readonly team: PreviewTeamOut;
+  readonly preview: SeasonPreviewOut;
+  readonly open: boolean;
+  readonly onPress: () => void;
 }): JSX.Element {
-  const { preview, onOpen } = props;
-  if (preview.state === "none") return <p class="ots-status">{preview.headline}.</p>;
+  const { team, preview, open } = props;
+  const mine = team.team === preview.myTeam;
   return (
-    <>
-      <h3>{preview.headline}</h3>
-      <ul class="otl-pre-facts">
-        {preview.sentences.map((sentence) => (
-          <li key={sentence}>{sentence}</li>
-        ))}
-      </ul>
-      <Games preview={preview} />
-      <p class="otl-note">
-        With the lineups as set
-        {preview.started ? ` ${dayAndTime(preview.madeAt)}` : ""}.
-        {preview.late ? " Made after the first kickoff." : ""}
-      </p>
-      {preview.state === "over" && (
-        <p>
-          <button type="button" class="otl-pre-go" onClick={() => onOpen("week-recap")}>
-            The games are done: read the week recap →
-          </button>
-        </p>
-      )}
-      {preview.swapOpen && preview.state !== "over" && (
-        <p>
-          <button type="button" class="otl-pre-go" onClick={() => onOpen("lineup")}>
-            Your Lineup page has a change to make →
-          </button>
-        </p>
-      )}
-      <Send preview={preview} />
-      <Positions preview={preview} />
-      {preview.others.length > 0 && (
-        <>
-          <h3>Around the league</h3>
-          <ul class="otl-pre-facts">
-            {preview.others.map((other) => (
-              <li key={other}>{other}</li>
+    <li data-mine={mine ? "" : undefined}>
+      <button type="button" class="otpv-row" aria-expanded={open} onClick={props.onPress}>
+        <TeamDisc team={team.team} name={team.name} mine={mine} size="s" />
+        <span class="otpv-name">{team.name}</span>
+        <span class="otpv-chance">
+          {team.playoffs === null ? "" : percent(team.playoffs)}
+        </span>
+        {team.playoffs === null ? null : (
+          <span class="otpv-bar" aria-hidden="true">
+            <span style={{ width: `${Math.round(team.playoffs * 100)}%` }} />
+          </span>
+        )}
+        <span class="otpv-wins">
+          {team.wins} projected wins
+          {preview.frozen ? `, now ${recordNow(team)}` : ""}
+        </span>
+      </button>
+      {open && <Detail team={team} preview={preview} />}
+    </li>
+  );
+}
+
+function Preview({ preview }: { readonly preview: SeasonPreviewOut }): JSX.Element {
+  const [open, setOpen] = useState<number | null>(preview.myTeam ?? null);
+  const game = preview.frozen ? null : closestGame(preview.teams);
+  return (
+    <PlayerOpener>
+      <div class="otl-page otpv">
+        <section class="ots-card otl-leadcard" aria-labelledby="otpv-title">
+          <h2 id="otpv-title" data-page-heading>
+            {preview.frozen ? "What we said before the season" : "Season preview"}
+          </h2>
+          <p class="otl-note">{PLAINLY}</p>
+          {game !== null && (
+            <p>
+              The closest game of week 1: {game[0].name} against {game[1].name}.
+            </p>
+          )}
+          <p class="otl-note">
+            {preview.playoffTeams === null
+              ? "Ordered by projected wins."
+              : `The bars are each team's chance of the playoffs (${preview.playoffTeams} teams get in).`}
+          </p>
+          <ol class="otpv-teams">
+            {inOrder(preview).map((team) => (
+              <Row
+                key={team.team}
+                team={team}
+                preview={preview}
+                open={open === team.team}
+                onPress={() => setOpen(open === team.team ? null : team.team)}
+              />
             ))}
-          </ul>
-        </>
-      )}
-    </>
+          </ol>
+          <ShareSeasonPreview preview={preview} />
+        </section>
+      </div>
+    </PlayerOpener>
   );
 }
 
-function Read(props: PreviewProps & { readonly onOpen: (tab: string) => void }): JSX.Element {
-  const { fetch, serverUrl, token, platform, leagueId, storage, now } = props;
-  const username = chosenLeague(storage, platform)?.username ?? null;
-  const read = useLiveRead<LoadedPreview>({
-    key: [serverUrl, token, platform, leagueId, username ?? ""].join("\u0000"),
-    read: () => loadPreview(fetch, serverUrl, token, platform, leagueId, username),
-    now,
-    pace: () => null,
-  });
-  const answer = read.loaded;
-  if (answer === null) return <Loading>Writing the preview…</Loading>;
-  if (answer.kind !== "ok") {
-    const message = "message" in answer ? answer.message : undefined;
-    return <ProblemRow part="This week" message={message} onRetry={read.refresh} />;
+function PreviewPanel(props: TabProps): JSX.Element {
+  const leagueId = useChosenLeague(props);
+  if (typeof leagueId !== "string") {
+    return (
+      <NoLeague
+        leagueId={leagueId}
+        platform={props.platform}
+        storage={props.storage}
+        token={props.token}
+      />
+    );
   }
-  return (
-    <>
-      <Freshness read={read} what="a newer preview" />
-      <PreviewBody preview={answer.preview} onOpen={props.onOpen} />
-    </>
-  );
+  if (props.platform === "yahoo") {
+    return (
+      <Empty heading="Sleeper and ESPN leagues only" headingId="otpv-yahoo">
+        Yahoo's rosters aren't read for this page.
+      </Empty>
+    );
+  }
+  const username = chosenLeague(props.storage, props.platform)?.username ?? "";
+  return <League {...props} leagueId={leagueId} username={username} />;
 }
 
-export function PreviewSheet(props: PreviewProps): JSX.Element {
-  const { box, close } = useOverPage({
-    tabHistory: props.tabHistory,
-    from: props.from,
-    onClose: props.onClose,
-    show: (dialog) => {
-      showDialog(dialog);
-      dialog?.focus({ preventScroll: true });
-    },
-  });
-  return (
-    <dialog
-      ref={box}
-      class="otl-pre"
-      tabIndex={-1}
-      aria-labelledby="otl-pre-title"
-      onCancel={(e) => {
-        e.preventDefault();
-        close();
-      }}
-      onClick={(e) => {
-        if (e.target === box.current) close(); // the page around it
-      }}
-    >
-      <style>{PREVIEW_CSS}</style>
-      <div class="otl-pre-head">
-        <h2 id="otl-pre-title">This week's preview</h2>
-        <button type="button" class="otl-pre-close" aria-label="Close" onClick={() => close()}>
-          <Icon name="x" />
-        </button>
-      </div>
-      <div class="otl-pre-body">
-        <Read {...props} onOpen={(tab) => close(() => props.onOpenTab?.(tab))} />
-      </div>
-    </dialog>
-  );
-}
+export const previewTab: LeagueTab = {
+  ...meta("preview"),
+  panel: (props) => <PreviewPanel {...props} />,
+};
