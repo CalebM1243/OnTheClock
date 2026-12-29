@@ -448,7 +448,10 @@ async def _with_game(
     clocks = await shown_clocks(request, season, context.view.week, read_at, lines.now())
     # A club has one game a week, so the one playing his opponent is his.
     clock = next((c for c in clocks.values() if c.opponent == matchup.opponent), None)
-    found = matchup.model_copy(update={"game": game_out(clock, started=True)})
+    shown: dict[str, object] = {"game": game_out(clock, started=True)}
+    if clock is not None:  # the feed knows; the kickoff alone only guesses
+        shown["over"] = clock.state == "over"
+    found = matchup.model_copy(update=shown)
     return view.model_copy(update={"matchup": found})
 
 
