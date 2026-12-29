@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { BoardFetch } from "../src/board/load";
 import { AddToPlan } from "../src/board/plan/AddToPlan";
+import { PLAN_CHANGED } from "../src/board/plan/use-plan";
 import { PlanBlock, SheetPlan } from "../src/cheatsheet/PlanBlock";
 import type { PlanRound } from "../src/core/api.gen";
 import { firstsGot } from "../src/dashboard/PlanFirsts";
@@ -53,6 +54,42 @@ describe("Add to plan", () => {
     cleanup();
     render(<AddToPlan player={who(1)} setup={setup} server={server([full]).server} />);
     expect(await screen.findByRole("button", { name: "In your plan" })).toBeTruthy();
+  });
+});
+
+describe("a save from the player view", () => {
+  it("keeps saying a refusal after the plan is read again", async () => {
+    let reads = 0;
+    const fetch: BoardFetch = (_url, init) => {
+      const put = init.method === "PUT";
+      if (!put) reads += 1;
+      const body = put ? { detail: "The server is busy." } : { rounds: [], updatedAt: "t" };
+      return Promise.resolve({ status: put ? 500 : 200, json: () => Promise.resolve(body) });
+    };
+    const to = { fetch, serverUrl: "https://x.test", token: "k" };
+    render(<AddToPlan player={who(2)} setup={setup} server={to} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Add to plan" }));
+    await waitFor(() => expect(reads).toBe(2));
+    await screen.findByRole("button", { name: "Add to plan" });
+    expect(screen.getByRole("status").textContent).toMatch(/^Not saved\./);
+  });
+
+  it("takes the old league's plan down when the league changes", async () => {
+    let asked = 0;
+    const fetch: BoardFetch = () => {
+      asked += 1;
+      const body = { rounds: [{ round: 1, players: [who(2)], note: "" }], updatedAt: "t" };
+      const got = { status: 200, json: () => Promise.resolve(body) };
+      return asked > 2 ? new Promise(() => undefined) : Promise.resolve(got);
+    };
+    const to = { fetch, serverUrl: "https://x.test", token: "k" };
+    const drawn = render(<AddToPlan player={who(2)} setup={setup} server={to} />);
+    await screen.findByRole("button", { name: "In your plan" });
+    window.dispatchEvent(new Event(PLAN_CHANGED));
+    await waitFor(() => expect(asked).toBe(2));
+    const other = { ...setup, source: { kind: "espn" as const, id: "7" } };
+    drawn.rerender(<AddToPlan player={who(2)} setup={other} server={to} />);
+    await waitFor(() => expect(screen.queryByRole("button")).toBeNull());
   });
 });
 

@@ -29,7 +29,9 @@ interface Held {
 export function usePlan(server: PlanServer, league: string): Plan {
   const [rounds, setRounds] = useState<PlanRound[] | null>(null);
   const [madeFor, setMadeFor] = useState<number | null>(null);
-  const [said, setSaid] = useState("");
+  // Two, so reading the plan again never wipes what a save had to say.
+  const [unread, setUnread] = useState("");
+  const [saved, setSaved] = useState("");
   const base = useRef<string | null>(null);
   const waiting = useRef<Held | null>(null);
   const busy = useRef(false);
@@ -38,6 +40,7 @@ export function usePlan(server: PlanServer, league: string): Plan {
   const fetch = useRef(server.fetch);
 
   const [reads, setReads] = useState(0);
+  const shown = useRef("");
   useEffect(() => {
     const again = (): void => setReads((n) => n + 1);
     window.addEventListener(PLAN_CHANGED, again);
@@ -46,12 +49,18 @@ export function usePlan(server: PlanServer, league: string): Plan {
 
   useEffect(() => {
     let open = true;
-    if (reads === 0) setRounds(null);
-    setSaid("");
+    // Another league's plan never stands in while this one loads.
+    const asked = JSON.stringify([serverUrl, token, league]);
+    if (shown.current !== asked) {
+      shown.current = asked;
+      setRounds(null);
+      setSaved("");
+    }
+    setUnread("");
     void loadPlan({ fetch: fetch.current, serverUrl, token }, league).then((got) => {
       if (!open) return;
       if (got.kind !== "ok") {
-        setSaid(got.kind === "problem" ? got.message : "Sign in again to see your plan.");
+        setUnread(got.kind === "problem" ? got.message : "Sign in again to see your plan.");
         return;
       }
       base.current = got.value.updatedAt ?? null;
@@ -71,11 +80,13 @@ export function usePlan(server: PlanServer, league: string): Plan {
         base: base.current,
       });
       if (got.kind !== "ok") {
-        setSaid(got.kind === "problem" ? `Not saved. ${got.message}` : "Not saved. Sign in again.");
+        setSaved(
+          got.kind === "problem" ? `Not saved. ${got.message}` : "Not saved. Sign in again.",
+        );
         continue;
       }
       base.current = got.value.updatedAt ?? null;
-      setSaid(got.value.replaced ? REPLACED : "");
+      setSaved(got.value.replaced ? REPLACED : "");
     }
     busy.current = false;
   };
@@ -89,5 +100,5 @@ export function usePlan(server: PlanServer, league: string): Plan {
     if (!busy.current) sending.current = send();
     return sending.current;
   };
-  return { rounds, madeFor, said, change };
+  return { rounds, madeFor, said: saved || unread, change };
 }
