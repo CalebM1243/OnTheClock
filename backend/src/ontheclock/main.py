@@ -177,6 +177,7 @@ from ontheclock.api import (
 )
 from ontheclock.api import allowed as allowed_api
 from ontheclock.api import handcuffs as handcuffs_api
+from ontheclock.api import injury_history as injury_history_api
 from ontheclock.api import nfl_team as nfl_team_api
 from ontheclock.api import player_seasons as player_seasons_api
 from ontheclock.api import season_leaders as season_leaders_api
@@ -738,6 +739,7 @@ def create_app(
         nfl_team_api.router,
         allowed_api.router,
         player_seasons_api.router,
+        injury_history_api.router,
         season_leaders_api.router,
         player_list.router,
         player_names.router,
