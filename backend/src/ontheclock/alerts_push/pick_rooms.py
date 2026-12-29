@@ -24,6 +24,11 @@ from ontheclock.sessions.advice import ServedAdvice
 log = logging.getLogger(__name__)
 
 
+def _manager(team_id: int | None) -> str | None:
+    """The feed's own team as the board names it; ``None`` when ESPN didn't say."""
+    return None if team_id is None else str(team_id)
+
+
 class AppRooms:
     def __init__(
         self,
@@ -64,7 +69,9 @@ class AppRooms:
             session.touch(key)
             league = feed.source.context.league_name
             url = f"/app/#draft/espn/{quote(feed.source.context.league_id or '', safe='')}"
-            out.append(Room("espn", session, room_name(league, "ESPN"), url, str(feed.team_id)))
+            out.append(
+                Room("espn", session, room_name(league, "ESPN"), url, _manager(feed.team_id))
+            )
         return out
 
     def on_screen(self, key: str, room: Room) -> bool:

@@ -18,7 +18,7 @@ from ontheclock.api.sleeper import Client
 from ontheclock.api.transactions import get_change_store_of
 from ontheclock.api.waivers import _caller_key
 from ontheclock.domain.models import DomainModel
-from ontheclock.league_copies import Kind, restored
+from ontheclock.league_copies import Kind, restore_each
 from ontheclock.lineups.corrections import LAST_WEEK, Corrections, points_change
 from ontheclock.recommend.keeper_league import NotYourLeagueError, roster_of
 from ontheclock.transactions.espn_changes import Change, Read, Side
@@ -219,14 +219,27 @@ def _espn_change(change: Change, read: Read, team: int | None) -> EspnChange:
     )
 
 
-@router.get("/espn", response_model=list[EspnLeagueChanges], dependencies=[restored(Kind.SCORES)])
+@router.get("/espn", response_model=list[EspnLeagueChanges])
 @not_counted(ABOUT)
-def espn_changes(request: Request) -> list[EspnLeagueChanges]:
+async def espn_changes(request: Request) -> list[EspnLeagueChanges]:
     """What ESPN changed in finished weeks of the caller's ESPN leagues (#2270), newest
     week first. A league with nothing to say is left out."""
     caller = _caller_key(request)
+    store = get_change_store_of(request.app)
+
+    def few(read: Read) -> Read:
+        return read.model_copy(update={"matchups": []})
+
+    def look(league_id: str) -> tuple[str, Read] | None:
+        read = store.get(caller, league_id)
+        return None if read is None or not read.changes else (league_id, few(read))
+
+    # One league at a time, so that several big ones don't have to fit in memory at once.
+    reads = {league_id: few(read) for league_id, read in store.leagues(caller)}
+    reads = dict(await restore_each(request, Kind.SCORES, look, name="changes")) | reads
+    reads |= {league_id: few(read) for league_id, read in store.leagues(caller)}
     found = []
-    for league_id, read in get_change_store_of(request.app).leagues(caller):
+    for league_id, read in sorted(reads.items()):
         own = own_team(request.app, caller, league_id)
         team = read.team if own is None else own
         changes = [_espn_change(c, read, team) for c in reversed(read.changes)]

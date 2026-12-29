@@ -569,10 +569,12 @@ def age_of(copy: Copy) -> float:
 @dataclass
 class _Look:
     """A list that looks at each league once: what it says about the league is the few
-    fields the list shows (``None``: not one it lists)."""
+    fields the list shows (``None``: not one it lists). ``name`` keeps one list's fields
+    apart from another's of the same read."""
 
     visit: Callable[[str], object]
     found: list[object]
+    name: str = ""
 
 
 @dataclass(frozen=True)
@@ -634,7 +636,7 @@ class Restorer:
         self._locks: dict[int, asyncio.Lock] = {}
         self._queued: dict[int, int] = {}
         """Per account, the asks waiting for its lock."""
-        self._listed: dict[int, dict[tuple[str, Kind], _Listed]] = {}
+        self._listed: dict[int, dict[tuple[str, Kind, str], _Listed]] = {}
         """Per account, what the lists saw in reads that are only on the file."""
         self._forgotten: dict[int, int] = {}
         self._weight: dict[tuple[int, str, Kind], int] = {}
@@ -962,15 +964,16 @@ class Restorer:
         stamps = await asyncio.to_thread(self.store.stamps, account)
         if stamps is None:
             return set()
-        for row in listed.keys() - stamps.keys():
-            del listed[row]  # left the file (an eleventh league pushes the oldest out)
+        for key in [k for k in listed if k[:2] not in stamps]:
+            del listed[key]  # left the file (an eleventh league pushes the oldest out)
         now, seen = self._wall(), set()
         for row in wanted:
-            one = listed.get(row)
+            key = (*row, look.name)
+            one = listed.get(key)
             if one is None:
                 continue
             if stamps.get(row) != one.saved:
-                del listed[row]  # replaced
+                del listed[key]  # replaced
                 continue
             seen.add(row)
             # One past its time is not listed, and is not worth unpacking to say so.
@@ -985,7 +988,7 @@ class Restorer:
         tag = self.store.tag(copy.league_id)
         if tag is not None:
             seen = self._listed.setdefault(account, {})
-            seen[(tag, copy.kind)] = _Listed(copy.read_at.timestamp(), facts)
+            seen[(tag, copy.kind, look.name)] = _Listed(copy.read_at.timestamp(), facts)
 
     def _put_back(
         self,
@@ -1363,7 +1366,12 @@ async def restore_kinds(
 
 
 async def restore_each[T](
-    request: Request, kind: Kind, visit: Callable[[str], T | None], *, exact: bool = True
+    request: Request,
+    kind: Kind,
+    visit: Callable[[str], T | None],
+    *,
+    name: str,
+    exact: bool = True,
 ) -> list[T]:
     """Look at every league of this person that is only on the file, one at a time (``visit``
     is called with its id while it is in memory, and returns the few fields a list shows)
@@ -1371,7 +1379,7 @@ async def restore_each[T](
     not unpacked again."""
     restorer: Restorer | None = getattr(request.app.state, "league_restorer", None)
     account = _account_id(request)
-    look = _Look(visit, [])
+    look = _Look(visit, [], name)
     if restorer is not None and account is not None:
         await restorer.restore(request.app, account, None, (kind,), exact=exact, each=look)
     return cast("list[T]", look.found)

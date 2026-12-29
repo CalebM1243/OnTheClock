@@ -50,6 +50,8 @@ SLOW_CLOCK = 600
 LIKELY_GONE_UNDER = 0.05
 """As the live page's plan leaves a player out (clients/src/core/view.ts)."""
 MOST_TOLD = 60
+MOST_FOLLOWED = 3
+"""Server limits: Sleeper drafts followed for one account, as for its live pages."""
 MINE = 2
 WORDS = {1: "One pick", 2: "Two picks", 3: "Three picks"}
 
@@ -160,12 +162,15 @@ class PickNear:
         key = caller_key(account)
         out = await self.rooms.espn_rooms(key)
         now = self.clock()
+        espn = len(out)
         for draft in await self._sleeper(account, setting):
             due = now - STALE_SECONDS <= draft.start <= now + SOON_SECONDS
             if draft.draft_id and draft.slot and due:
                 room = await self.rooms.sleeper_room(key, draft)
                 if room is not None:
                     out.append(room)
+                if len(out) - espn >= MOST_FOLLOWED:
+                    break
         return out
 
     async def _account(self, account: int) -> None:

@@ -12,7 +12,11 @@ from fastapi.testclient import TestClient
 from ontheclock.transactions.espn import EspnHistorySnapshot
 from ontheclock.transactions.espn_changes import (
     CENTRAL,
+    MOST_MATCHUPS,
+    MOST_PLAYERS,
+    Matchup,
     Read,
+    Scored,
     matchups_of,
     next_read,
     read_of,
@@ -193,3 +197,54 @@ def test_a_deleted_account_keeps_nothing(
         _send(api, jake, {1: (99.0, 90.0)})
         said = api.request("DELETE", "/api/v1/account", json={"confirm": "jake"}, headers=jake)
         assert said.status_code == 200, said.text
+
+
+def test_the_changes_hold_no_league_after_they_are_listed(
+    tmp_path: Path,
+    accounts: dict[str, dict[str, str]],  # noqa: F811
+) -> None:
+    jake = accounts["jake"]
+    with server(tmp_path) as api:
+        _send(api, jake, {1: (100.0, 90.0)})
+        _send(api, jake, {1: (99.0, 90.0)})
+        before = api.get(CHANGES, headers=jake).json()
+        assert before
+    with server(tmp_path) as api:  # server limits: one league in memory at a time
+        assert api.get(CHANGES, headers=jake).json() == before
+        assert api.get(CHANGES, headers=jake).json() == before  # from what it remembers
+        state = api.app.state  # type: ignore[attr-defined]
+        assert not any(state.espn_changes._by_caller.values())
+
+
+def test_server_limits_on_what_a_season_keeps() -> None:
+    def matchup(week: int, team: int) -> Matchup:
+        return Matchup(
+            week=week,
+            last_nfl_week=week,
+            home=Scored(team=team, score=100.0),
+            away=Scored(team=team + 100, score=90.0),
+        )
+
+    old = Read(season=2026, read_at=LATER, matchups=[matchup(1, n) for n in range(400)])
+    first = next_read(None, old)
+    assert first is not None
+    assert len(first.matchups) == MOST_MATCHUPS
+    new = Read(season=2026, read_at=LATER, matchups=[matchup(2, n) for n in range(10)])
+    kept = next_read(first, new)
+    assert kept is not None
+    assert len(kept.matchups) == MOST_MATCHUPS
+    assert [m.week for m in kept.matchups].count(2) == 10
+
+
+def test_server_limits_on_the_players_named_in_a_change() -> None:
+    def read(score: float, names: range) -> Read:
+        side = Scored(team=1, score=score, players={str(n): (f"P{n}", 1.0) for n in names})
+        matchup = Matchup(week=1, last_nfl_week=1, home=side)
+        return Read(season=2026, read_at=LATER, matchups=[matchup])
+
+    first = next_read(read(100.0, range(200)), read(90.0, range(200, 400)))
+    assert first is not None
+    assert len(first.changes[0].players) == MOST_PLAYERS
+    again = next_read(first, read(80.0, range(400, 600)))
+    assert again is not None
+    assert len(again.changes[0].players) == MOST_PLAYERS
