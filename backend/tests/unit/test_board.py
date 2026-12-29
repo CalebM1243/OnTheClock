@@ -166,6 +166,17 @@ def test_an_empty_note_removes_it_and_bad_input_is_refused() -> None:
             store.put("a", "sleeper:p1", None, "x" * (MAX_NOTE + 1))
 
 
+def test_a_save_without_a_note_keeps_the_one_stored() -> None:
+    with _store() as store:
+        store.put("a", "sleeper:p1", "watch", "camp buzz")
+        assert store.put("a", "sleeper:p1", "target", None).note == "camp buzz"
+        assert store.put("a", "sleeper:p1", None, None).note == "camp buzz"  # star off
+        assert [(n.tag, n.note) for n in store.all("a")] == [(None, "camp buzz")]
+        store.put("a", "sleeper:p2", "target", None)
+        store.put("a", "sleeper:p2", None, None)  # nothing left to keep
+        assert [n.player_id for n in store.all("a")] == ["sleeper:p1"]
+
+
 def test_an_account_can_note_only_so_many_players() -> None:
     with _store() as store:
         for n in range(MAX_NOTES_PER_ACCOUNT):
