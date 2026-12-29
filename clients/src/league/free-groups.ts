@@ -1,11 +1,16 @@
 /**
- * The order the free players stand in on the card (issue #2742). The server says who is
- * listed and what each is worth; this only groups them for "All" and puts those who are
- * done for the week at the end.
+ * The order the free players stand in on the card (issues #2742, #3095): the number that is
+ * shown, for this week or for the next weeks. The server says who is listed and what each is
+ * worth; this only sorts them, groups them for "All" and, for this week, puts those who are
+ * done at the end.
  */
 import type { FreePlayerOut } from "../core/api.gen";
 import { asShown, shownPoints } from "./counted";
 import type { FreePosition } from "./free-load";
+
+/** Which number leads and sorts the list: this week's, or the sum over the answer's weeks
+ * (this one included). */
+export type FreeOrder = "week" | "ahead";
 
 /** The positions in their order, with what a group of each is headed. */
 export const GROUPS: readonly (readonly [FreePosition, string])[] = [
@@ -26,10 +31,43 @@ export const helps = (row: FreePlayerOut): boolean => row.gain !== null && row.g
 /** He can score no more points this week. */
 export const gone = (row: FreePlayerOut): boolean => row.state === "bye" || row.state === "started";
 
-/** The same rows, those who are done for the week last. */
-export function goneLast(rows: readonly FreePlayerOut[]): readonly FreePlayerOut[] {
-  return [...rows.filter((row) => !gone(row)), ...rows.filter(gone)];
+/** The number a row shows in this order. */
+export const pointsIn = (row: FreePlayerOut, order: FreeOrder): number =>
+  order === "ahead" ? row.ahead : shownPoints(asShown(row.player));
+
+/** This week those who are done stand last; over the next weeks they are as good as anyone. */
+const doneLast = (rows: readonly FreePlayerOut[], order: FreeOrder): readonly FreePlayerOut[] =>
+  order === "week" ? [...rows.filter((row) => !gone(row)), ...rows.filter(gone)] : rows;
+
+/** By the number shown, as it is printed; the other number settles a tie. */
+export function inOrder(
+  rows: readonly FreePlayerOut[],
+  order: FreeOrder,
+): readonly FreePlayerOut[] {
+  const other = order === "week" ? "ahead" : "week";
+  const shown = (row: FreePlayerOut): number => Number(pointsIn(row, order).toFixed(1));
+  const sorted = [...rows].sort(
+    (a, b) => shown(b) - shown(a) || pointsIn(b, other) - pointsIn(a, other),
+  );
+  return doneLast(sorted, order);
 }
+
+/** From Saturday noon, by the reader's clock, until the week's last game has begun, a pickup
+ * can only still help this week; otherwise the next weeks count. `rows` with no schedule say
+ * nothing of the last game, so then the days decide. */
+export function ordinaryOrder(
+  weeks: number,
+  rows: readonly FreePlayerOut[],
+  now: number,
+): FreeOrder {
+  if (weeks <= 1) return "week";
+  const at = new Date(now);
+  const day = at.getDay();
+  const late = (day === 6 && at.getHours() >= 12) || day === 0 || day === 1;
+  const over = rows.some((row) => row.state === "started") && !rows.some(stillPlays);
+  return late && !over ? "week" : "ahead";
+}
+const stillPlays = (row: FreePlayerOut): boolean => row.state === "ahead";
 
 export interface FreeGroup {
   readonly title: string;
@@ -38,18 +76,22 @@ export interface FreeGroup {
   readonly rows: readonly FreePlayerOut[];
 }
 
-const points = (row: FreePlayerOut): number => shownPoints(asShown(row.player));
-
 /** Those who would help, by what they add, then each position's others by their points. */
-export function freeGroups(players: readonly FreePlayerOut[]): readonly FreeGroup[] {
+export function freeGroups(
+  players: readonly FreePlayerOut[],
+  order: FreeOrder,
+): readonly FreeGroup[] {
   const helpful = players.filter(helps).sort((a, b) => (b.gain ?? 0) - (a.gain ?? 0));
-  const others = players.filter((row) => !helps(row)).sort((a, b) => points(b) - points(a));
+  const others = players.filter((row) => !helps(row));
   const groups: FreeGroup[] = [
-    { title: "Would help you", position: null, rows: goneLast(helpful) },
+    { title: "Would help you", position: null, rows: doneLast(helpful, order) },
     ...GROUPS.map(([position, title]) => ({
       title,
       position,
-      rows: goneLast(others.filter((row) => row.player.position === position)),
+      rows: inOrder(
+        others.filter((row) => row.player.position === position),
+        order,
+      ),
     })),
   ];
   return groups.filter((group) => group.rows.length > 0);
