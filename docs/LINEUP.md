@@ -196,6 +196,12 @@ slot and are never suggested in or out. What they have scored counts as it stand
 game still being played, the projection and variance are multiplied by the share of the game
 left, taken as 195 minutes from kickoff, and the page calls the odds rough.
 
+A game is over when Sleeper's scores feed says so, two minutes later so that the last
+points are in (`lineups/game_ends.py`). Without the feed it is over four hours after
+kickoff: most end an hour before that. A game the feed says is far behind its usual time,
+such as after a weather delay, counts by the feed's own clock, and one it says is postponed
+is still to be played. An ESPN read from before a game's end keeps the game as it was then.
+
 * Scores: Sleeper's `players_points` in the week's matchups; ESPN's actual stats in the
   extension's read, so they are as old as that read (open the league page on ESPN for newer
   ones). Without them, started players stay locked and the page says scores aren't included.

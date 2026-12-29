@@ -1462,7 +1462,7 @@ function Band({ best }: { readonly best: BestPick }): JSX.Element {
   );
 }
 
-/** The reasons, under "Why a kicker now" on a turn that needs saying. */
+/** The reasons, under "Why a kicker now" or "The kicker can wait" on a turn that needs saying. */
 function CardReasons(props: {
   readonly best: BestPick;
   readonly mine: boolean;

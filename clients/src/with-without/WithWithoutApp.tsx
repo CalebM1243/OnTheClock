@@ -191,7 +191,7 @@ function List(props: {
         {found.map((row) => (
           <li key={row.player.playerId} class="otsp">
             <Who player={row.player} platform="sleeper" />
-            <p class="otww-mate">{row.teammate.player.name}</p>
+            <p class="otww-mate">With and without {row.teammate.player.name}</p>
             <Bars split={row.teammate} />
             <button
               type="button"

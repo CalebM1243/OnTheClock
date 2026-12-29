@@ -101,7 +101,7 @@ function FirstRound({ draft, names }: { draft: PastDraft; names: TeamNames }): J
     <section class="ots-card otl-wide" aria-labelledby="otpd-first">
       <h2 id="otpd-first">The first round, then and after</h2>
       <p class="otl-note">Where each finished at his position, and points over his draft spot.</p>
-      <ol class="otl-teams">
+      <ol class="otl-teams otpd-first">
         {firstRound(draft).map((pick) => (
           <PickRow key={pick.pickNo} pick={pick} names={names} />
         ))}

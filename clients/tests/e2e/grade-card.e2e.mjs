@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright-core";
 
+import { agreeFirst } from "./agreed.mjs";
 import { panelOf } from "./panel.mjs";
 import { standInServer } from "./server.mjs";
 
@@ -83,6 +84,7 @@ async function main() {
         for (let i = 0; welcome() === undefined && i < 400; i += 1)
             await new Promise((resolve) => setTimeout(resolve, 50));
         await welcome()?.waitForLoadState();
+        await agreeFirst(worker);
         const options = await context.newPage();
         await options.goto(`chrome-extension://${extensionId}/options.html`);
         if (!(await options.locator("#advanced").evaluate((d) => d.open)))

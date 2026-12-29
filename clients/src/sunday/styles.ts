@@ -34,5 +34,9 @@ export const SUNDAY_CSS = `
 .osu-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--ot-space-2) var(--ot-space-5); font-size: var(--ot-text-md); color: var(--ot-muted); }
 .osu-foot p { margin: 0; }
 .osu-foot .osu-best { color: var(--ot-text); font-size: var(--ot-text-lg); font-weight: 600; }
+/* A phone with large text: the points take a line of their own and the name keeps its width. */
+.osu-narrow .osu-side { flex-wrap: wrap; }
+.osu-narrow .osu-team { flex-basis: 6em; }
+.osu-narrow .osu-points { margin-left: auto; }
 @media (forced-colors: active) { .osu-card { border: 1px solid CanvasText; } .osu-bar i { background: Highlight; } }
 `;

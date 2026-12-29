@@ -480,6 +480,8 @@ TABLES_LEFT_OUT: Mapping[str, str] = {
     "sent": "Marks of which kickoff alerts went out; the messages themselves are given.",
     "scores": "Marks of which touchdown alerts went out; the messages themselves are given.",
     "gone": "Marks of which league reads ran out, so a page can say so.",
+    "agreed": "Which words of the consent box were agreed to for a shared league, given "
+    "under 'imports'.",
     "account_features": "Which extra features the operator switched on.",
     "open_accounts": "A mark that the account was made while sign-up was open.",
     "account_deliveries": "The last time a phone alert was delivered, to tell unused accounts.",

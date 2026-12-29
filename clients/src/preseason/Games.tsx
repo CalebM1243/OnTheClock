@@ -11,6 +11,7 @@ import { PlayerMeta } from "../ui/PlayerMeta";
 import { PlayerPic } from "../ui/PlayerPic";
 import {
   carriesWords,
+  MANY,
   POSITIONS,
   rows,
   satOut,
@@ -110,8 +111,8 @@ function Position(props: { readonly at: string; readonly men: readonly Row[] }) 
   if (props.men.length === 0) return null;
   const shown = all ? props.men : props.men.slice(0, FIRST);
   return (
-    <section class="ots-card" aria-label={props.at}>
-      <h2>{props.at}</h2>
+    <section class="ots-card" aria-label={MANY[props.at]}>
+      <h2>{MANY[props.at]}</h2>
       <Men men={shown} />
       {shown.length < props.men.length && (
         <button type="button" class="ot-btn" onClick={() => setAll(true)}>

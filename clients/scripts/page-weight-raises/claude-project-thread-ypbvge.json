@@ -1,0 +1,19 @@
+{
+  "account": 30,
+  "board": 40,
+  "cheatsheet+later": 80,
+  "depth-watch+later": 90,
+  "depth-watch": 30,
+  "grade": 10,
+  "handcuffs": 10,
+  "host+later": 50,
+  "keepers+later": 80,
+  "keepers": 30,
+  "leaders+later": 720,
+  "league+later": 1020,
+  "league": 40,
+  "new": 70,
+  "try": 10,
+  "who-is-it+later": 60,
+  "who-is-it": 20
+}

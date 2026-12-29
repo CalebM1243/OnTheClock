@@ -14,7 +14,7 @@ import tempfile
 import threading
 import unittest
 import urllib.error
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta, tzinfo
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -786,7 +786,17 @@ class Commands(unittest.TestCase):
         self.assertEqual(github.issues, {})
 
     def test_espn_mock_command(self) -> None:
-        github = self.run_main(["espn-mock", "skipped", "https://run/1"])
+        # In March: from July to mid September a skipped night reads the runs before it.
+        class March(datetime):
+            @classmethod
+            def now(cls, tz: tzinfo | None = None) -> "March":
+                return cls(2027, 3, 21, 9, tzinfo=tz)
+
+        real, sa.datetime = sa.datetime, March  # type: ignore[attr-defined,misc]
+        try:
+            github = self.run_main(["espn-mock", "skipped", "https://run/1"])
+        finally:
+            sa.datetime = real  # type: ignore[attr-defined,misc]
         self.assertEqual(github.calls, [])
         github = self.run_main(["espn-mock", "ok", "https://run/1"])
         self.assertEqual(github.issues, {})

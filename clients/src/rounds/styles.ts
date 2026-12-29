@@ -6,7 +6,7 @@ export const ROUNDS_CSS = `
 .otro-said { font-weight: 700; }
 .otro-note { color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otro-note a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; }
-.otro-table { width: 100%; max-width: 640px; border-collapse: collapse; table-layout: fixed; }
+.otro-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .otro-table th, .otro-table td { padding: 2px; }
 .otro-table thead th { color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otro-table tbody th { width: 30%; text-align: left; font-size: var(--ot-text-sm); font-weight: 600; }
