@@ -49,6 +49,6 @@ export function saysEarly(context: DraftContext): boolean {
     context.leagueKind !== "guillotine" &&
     !context.bestBall &&
     !rookieDraft(context) &&
-    defenderSpotsIn(context.roster.slots as Readonly<Record<string, number>>) === 0
+    defenderSpotsIn(context.roster.slots) === 0
   );
 }

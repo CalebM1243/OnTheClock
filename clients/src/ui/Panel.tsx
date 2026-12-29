@@ -1449,6 +1449,24 @@ function Band({ best }: { readonly best: BestPick }): JSX.Element {
   );
 }
 
+/** The reasons, under "Why a kicker now" on a turn that needs saying. */
+function CardReasons(props: {
+  readonly best: BestPick;
+  readonly mine: boolean;
+}): JSX.Element | null {
+  const { best } = props;
+  const more = props.mine && best.findings.length > 0;
+  const early = best.early ?? null;
+  return (
+    <>
+      {early === null ? null : <p class="otc-early">{early}</p>}
+      {best.reasons.length === 0 && !more ? null : (
+        <Reasons reasons={best.reasons} more={more} all={early !== null} />
+      )}
+    </>
+  );
+}
+
 /** The card's title; while the pick is being worked out it has a shorter form. */
 function CardTitle({ title, working }: { readonly title: string; readonly working: boolean }) {
   return working ? <Fitted full={title} tight="Finding your pick…" /> : <>{title}</>;
@@ -1510,14 +1528,7 @@ function BestCard(props: {
       {best.tossUp === null || best.band?.kind === "toss" ? null : (
         <p class="otc-tossup">{best.tossUp}</p>
       )}
-      {best.early ? <p class="otc-early">{best.early}</p> : null}
-      {best.reasons.length === 0 && !(mine && best.findings.length > 0) ? null : (
-        <Reasons
-          reasons={best.reasons}
-          more={mine && best.findings.length > 0}
-          all={!!best.early}
-        />
-      )}
+      <CardReasons best={best} mine={mine} />
       {was === null ? null : <p class="otc-was">Was {was} a moment ago.</p>}
       <RowFindings findings={best.findings} named />
     </section>
