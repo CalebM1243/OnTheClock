@@ -7,7 +7,7 @@ import { forgetFree } from "../src/league/free-load";
 import { FreePlayers, playsWhen } from "../src/league/FreePlayers";
 import type { LeagueFetch } from "../src/league/load";
 import { askFree, hasStillFree, stillFreeLine, takeAsked } from "../src/league/still-free";
-import { StillFree } from "../src/league/StillFree";
+import { FixRow } from "../src/league/fix-row";
 
 afterEach(() => {
   cleanup();
@@ -69,7 +69,7 @@ describe("the line under a spot nobody fits", () => {
       "K",
     );
     expect(found?.text).toMatch(/^Free and still to play: Hollis Birch \(K, MIA\), \w{3} /);
-    expect(found?.link).toBe("See free kickers");
+    expect(found?.link).toBe("More free kickers");
   });
 
   it("says so when nobody is left", () => {
@@ -82,7 +82,7 @@ describe("the line under a spot nobody fits", () => {
   it("takes any position a flex spot does", () => {
     const found = stillFreeLine(answer([row("Kit Back", {}, "RB"), row("Hollis Birch")]), "FLEX");
     expect(found?.text).toContain("Kit Back (RB, MIA)");
-    expect(found?.link).toBe("See free players");
+    expect(found?.link).toBe("More free players");
   });
 
   it("says nothing outside the week's games, or for a spot the list can't fill", () => {
@@ -121,8 +121,16 @@ describe("on the page", () => {
   it("reads the spot's position and opens Waivers there", async () => {
     const { fetch, asked } = server(answer([row("Hollis Birch")]));
     const open = vi.fn();
-    render(<StillFree asking={{ ...ASKING, fetch }} slot="K" onOpen={open} />);
-    fireEvent.click(await screen.findByRole("button", { name: "See free kickers" }));
+    render(
+      <FixRow
+        hole={{ slot: "K", player: null, reason: "empty", fix: null }}
+        goal="win"
+        words="No one on your bench fits."
+        asking={{ ...ASKING, fetch }}
+        onMore={open}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "More free kickers" }));
     expect(open).toHaveBeenCalled();
     expect(asked[0]).toContain("/free?position=K");
     expect(takeAsked()).toEqual({ position: "K" });
