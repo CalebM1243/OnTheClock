@@ -234,6 +234,16 @@ describe("the page before a draft", () => {
     expect(await screen.findByRole("heading", { name: "Who usually goes first" })).toBeTruthy();
   });
 
+  it("offers to play out the first six rounds, but not for an auction", async () => {
+    page(server().fetch);
+    const card = await screen.findByRole("region", { name: "Your first six rounds" });
+    expect(within(card).getByRole("button", { name: "Play it out" })).toBeTruthy();
+    cleanup();
+    page(server({ draftType: "auction" }).fetch);
+    await screen.findByRole("link", { name: "Practice in this league" });
+    expect(screen.queryByRole("region", { name: "Your first six rounds" })).toBeNull();
+  });
+
   it("on the day: following the draft is the one amber button", async () => {
     page(server({ draftDate: NOW + 3 * 3600 * 1000 }).fetch);
     await screen.findByRole("heading", { name: "Draft today" });

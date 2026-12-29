@@ -796,22 +796,27 @@ def test_a_phone_alert_for_a_league_that_left_memory_is_still_sent(
 def test_a_phone_alert_finds_its_league_when_the_size_is_full_of_leagues_in_use(
     tmp_path: Path,
 ) -> None:
-    names = [f"u{n}" for n in range(6)]
+    names = ["u0", "u1", "u2"]
     with AccountStore(tmp_path / "accounts.sqlite3", key=DataKey(DATA_KEY)) as accounts_store:
         who = {
             name: {"Authorization": f"Bearer {accounts_store.create(name)[1]}"} for name in names
         }
     clock = Clock()
-    with server(tmp_path, espn_leagues_memory_mb=10) as api:  # about four leagues
+    with server(tmp_path) as api:
         restorer = _fake_clock(api, clock)
         _send(api, who["u0"])
         owner = _only_account(restorer)
+        one = restorer.estimated_bytes()
+        # Room for two such leagues and no third. Each league sent costs seconds of grading,
+        # so the size is made small here: the setting's smallest holds about four.
+        restorer._memory_bytes = 2 * one + one // 2
         clock.pass_(RECENT_SECONDS + 1)
         for name in names[1:]:
-            _send(api, who[name])  # five more, all used just now: the size is full
+            _send(api, who[name])  # two more, both used just now: the size is full
             clock.pass_(5)
-        assert restorer.let_go_count >= 1
+        assert restorer.let_go_count == 1
         assert not _stores_hold(api.app, owner)
+        assert restorer.estimated_bytes() + one > restorer.memory_bytes  # no room to come back to
         reader = main_module._espn_alert_reader(api.app)  # type: ignore[arg-type]
 
         async def read() -> Any:

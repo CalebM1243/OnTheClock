@@ -57,6 +57,9 @@ export interface Facts {
   readonly ways?: readonly Way[];
   /** Said when the page has no number for him yet. */
   readonly note?: string;
+  /** His earlier seasons follow the page's facts, asked without a league, and nothing
+   * else is asked (a league that hasn't drafted has no numbers of its own). */
+  readonly earlier?: boolean;
   /** A page's own part, under the tiles. */
   readonly extra?: ComponentChildren;
   /** Where he stands at his position; worked out only when his view opens. */

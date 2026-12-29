@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from datetime import date
 from typing import Any
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -14,7 +15,7 @@ from ontheclock.main import create_app
 from ontheclock.rookies.draft_picks import DraftPicks, parse
 from ontheclock.sessions import advice as advice_module
 from tests.conftest import FakeSleeperAPI
-from tests.unit.test_api import serve_projections
+from tests.unit.test_api import PROJECTIONS_URL, serve_projections
 
 URL = "/api/v1/rookies"
 
@@ -218,3 +219,26 @@ def test_bad_questions_are_refused(
     with _api() as api:
         assert api.get(URL, params={"teams": 2}).status_code == 422
         assert api.get(URL, params={"scoring": "x"}).status_code == 422
+
+
+def test_a_rookie_has_the_average_pick_the_board_gives_him(
+    fake_sleeper: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """In winter 2027 has a draft list and no points: the list is shown, not 2026's (#2459)."""
+    _on(monkeypatch, date(2027, 1, 10))
+    old = _rows("2026", 2026)
+    new = [dict(row, season="2027", stats={"adp_ppr": float(200 - n)}) for n, row in enumerate(old)]
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=new if "/2027" in request.url.path else old)
+
+    fake_sleeper.router.get(url__startswith=PROJECTIONS_URL).mock(side_effect=answer)
+    with _api(picks=_picks_file(2026)) as api:
+        body = _get(api, scoring="ppr", teams=10)
+        board = api.get("/api/v1/board", params={"scoring": "ppr", "teams": 10}).json()
+    assert body["adpSeason"] == board["adpSeason"] == "2027"
+    on_board = {p["playerId"]: p["adp"] for p in board["players"]}
+    assert body["players"]
+    assert all(p["adp"] == on_board[p["playerId"]] for p in body["players"])
+    first = next(p for p in body["players"] if p["playerId"] == "sleeper:p010")
+    assert first["adp"] == 190.0  # 2026's list said 11

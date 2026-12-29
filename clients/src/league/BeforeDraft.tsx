@@ -19,6 +19,9 @@ import { TeamDisc } from "../site/TeamDisc";
 import { describeSetup, type LeagueSetup } from "../site/league-setup";
 import { ago, dateWords, daysBetween, leagueKey, loadReady } from "../site/ready";
 import { AroundPickCard } from "./AroundPick";
+import { FirstRounds } from "./FirstRounds";
+import type { PracticeFetch } from "../practice/load";
+import type { Asked } from "./first-rounds";
 import { loadDraftDay, type DraftDay } from "./draft-day";
 import { STATE_TIMEOUT_MS, type LeagueState } from "./draft-state";
 import { loadChoice, oldReadText } from "./load";
@@ -278,6 +281,34 @@ function Todos(props: BeforeDraftProps & { readonly day: DraftDay | null }): JSX
   );
 }
 
+/** Whose first rounds can be played out: a redraft snake or linear draft of a Sleeper or
+ * ESPN league; with no order set, the person's spot comes from what they chose, or none. */
+function playable(props: BeforeDraftProps, day: DraftDay | null): Asked | null {
+  const { platform, leagueId, espnId, storage } = props;
+  if (day === null || platform === "yahoo") return null;
+  const { setup } = day;
+  if (setup.auction || setup.formatName === "dynasty" || setup.rookie !== undefined) return null;
+  const id = platform === "espn" ? espnId : leagueId;
+  if (id === null) return null;
+  const user = loadChoice(storage)?.username ?? "";
+  const teams = setup.leagueTeams ?? setup.teams;
+  return { platform, leagueId: id, user, spot: setup.slot, teams };
+}
+
+/** The card asking for the first rounds, where they can be played. */
+function Rounds(props: BeforeDraftProps & { readonly day: DraftDay | null }): JSX.Element | null {
+  const { serverUrl, fetch, token } = props;
+  const asked = playable(props, props.day);
+  if (asked === null) return null;
+  return (
+    <FirstRounds
+      key={`${asked.platform}:${asked.leagueId}`}
+      client={{ fetch: fetch as PracticeFetch, baseUrl: serverUrl, token }}
+      asked={asked}
+    />
+  );
+}
+
 export function BeforeDraft(props: BeforeDraftProps): JSX.Element {
   const read = useDraftDay(props);
   if (read.waiting) {
@@ -300,6 +331,7 @@ export function BeforeDraft(props: BeforeDraftProps): JSX.Element {
       <Lead {...props} read={read} />
       {read.day === null || drafting ? null : <AroundPickCard {...props} day={read.day} />}
       {drafting ? null : <Todos {...props} day={read.day} />}
+      {drafting ? null : <Rounds {...props} day={read.day} />}
     </div>
   );
 }
