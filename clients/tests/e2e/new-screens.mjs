@@ -44,7 +44,7 @@ export const NEW_SCREENS = [
         async act(page) {
             await tab(page, "Waivers");
             await button(page, "All players").click();
-            await button(page, "Use").click();
+            await page.getByLabel("Show").selectOption("use");
             await page.locator(".otl-all-use tbody tr").first().waitFor(WAIT);
         },
     },
