@@ -30,7 +30,7 @@ const TABS = [
     ["week-recap", "The other games"],
     ["league-history", "Champions"],
     ["lineup/both", "Sunday Scaries"],
-    ["players", "Free players only"],
+    ["players", "Free only"],
     ["all-rosters", "Every team's players"],
     ["week-by-week", "The race after week 9"],
     ["prizes", "Won so far"],

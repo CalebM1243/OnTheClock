@@ -78,7 +78,7 @@ function Saved(props: { readonly over: number; readonly onUndo: () => void }): J
   return (
     <>
       <p role="status">
-        Saved as your list. <a href="/app/board/">See it on the Board</a>.
+        Saved as your list. <a href="/app/board/#my-list">See it on the Board</a>.
       </p>
       {props.over > 0 && (
         <p>{`${props.over} players didn't fit: your notes can't hold any more.`}</p>
