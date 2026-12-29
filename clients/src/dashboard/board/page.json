@@ -1,7 +1,7 @@
 {
   "label": "Board",
   "report": "Board",
-  "related": ["/app/cheatsheet/", "/app/rankings/", "/app/practice/"],
+  "related": ["/app/cheatsheet/", "/app/steady/", "/app/practice/"],
   "menu": {
     "section": "Prep",
     "order": 30
