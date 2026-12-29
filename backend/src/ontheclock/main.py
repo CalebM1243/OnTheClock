@@ -3055,18 +3055,21 @@ def _live_day(app: FastAPI, settings: Settings, reader: SleeperClient) -> live_d
 
 
 def _live_day_health(app: FastAPI) -> dict[str, dict[str, str | int]]:
-    """Only when a Sunday of live scores due today or tomorrow has no room."""
+    """``liveDay``: the next Sunday of live scores and how it is going. ``liveDayShort``:
+    only when one due today or tomorrow has no room."""
     loop: live_day.LiveDay | None = getattr(app.state, "live_day", None)
     if loop is None:
         return {}
+    status = loop.status()
+    found: dict[str, dict[str, str | int]] = {} if status is None else {"liveDay": status}
     try:
         short = loop.short_of_room()
     except OSError as exc:
         log.warning("live day: room not read (%s)", type(exc).__name__)
-        return {}
-    return (
-        {} if short is None else {"liveDayShort": {"day": short[0].isoformat(), "freeMb": short[1]}}
-    )
+        return found
+    if short is not None:
+        found["liveDayShort"] = {"day": short[0].isoformat(), "freeMb": short[1]}
+    return found
 
 
 MODEL_FILES = ("archetypes.json", "adp.json")
