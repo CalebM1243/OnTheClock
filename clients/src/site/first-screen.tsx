@@ -327,7 +327,7 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
   ),
   "/touchdowns/index.html": gated(
     "touchdowns",
-    plain(null, "Touchdown luck", "Scored against chances.", "rows"),
+    plain(null, "Touchdown luck", "Scored against chances.", "rows", undefined, true),
   ),
   "/start/index.html": gated("start", plain(null, "Who to start", "No league needed.", "card")),
   "/keepers/index.html": plain(
@@ -391,6 +391,8 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       "Best of the week",
       "The best team anyone could have started, and the leaders.",
       "rows",
+      undefined,
+      true,
     ),
   ),
   "/corrections/index.html": gated(
@@ -400,6 +402,8 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       "Score corrections",
       "What the NFL changed after a week was over.",
       "card",
+      undefined,
+      true,
     ),
   ),
   "/career/index.html": gated(
@@ -414,6 +418,7 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       "Every club's opponents, byes and weeks 15 to 17.",
       "rows",
       <LeagueLine />,
+      true,
     ),
   ),
   "/teams/index.html": gated(
@@ -440,7 +445,7 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
   ),
   "/standings/index.html": gated(
     "standings",
-    plain("standings", "Standings", "The NFL's eight divisions.", "rows"),
+    plain("standings", "Standings", "The NFL's eight divisions.", "rows", undefined, true),
   ),
   "/stats/index.html": titled(
     "stats",
@@ -489,6 +494,8 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       "Game weather",
       "Rain, temperature and the points each club is expected to score.",
       "rows",
+      undefined,
+      true,
     ),
   ),
   "/injuries/index.html": gated(

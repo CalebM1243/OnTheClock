@@ -72,7 +72,7 @@ export function TouchdownsApp(props: TouchdownsAppProps): JSX.Element {
   }
   return (
     <div class="ots-frame">
-      <PageHeader page={null} heading="Touchdown luck" line="Scored against chances." />
+      <PageHeader page={null} back heading="Touchdown luck" line="Scored against chances." />
       <section class="ots-card">
         <p>
           Expected is what an average player scores from the same spots on the field. A gap often

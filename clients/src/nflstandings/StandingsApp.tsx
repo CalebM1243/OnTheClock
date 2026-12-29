@@ -108,7 +108,7 @@ export function StandingsApp(props: StandingsAppProps): JSX.Element {
   }
   return (
     <div class="ots-frame">
-      <PageHeader page="standings" heading="Standings" line="The NFL's eight divisions." />
+      <PageHeader page="standings" back heading="Standings" line="The NFL's eight divisions." />
       <Season {...props} token={token} setup={setup} onLock={setLocked} />
       <SiteFooter />
     </div>
