@@ -24,6 +24,7 @@ from pydantic import Field
 
 from ontheclock.adapters.errors import AdapterError
 from ontheclock.adapters.espn.mapping import defense_team
+from ontheclock.adapters.espn.players import SleeperPlayer
 from ontheclock.adapters.sleeper.seasons import obj
 from ontheclock.api.lineup import (
     OMITTED,
@@ -621,6 +622,7 @@ async def sleeper_player_view(
         view = view.model_copy(
             update={"unrated": PlayerUnrated(position=where, team=listed.team), "who": who}
         )
+    view = _named(view, listed)
     view = await _with_game(request, view, context, season, lines, None)
     view = await _latest(request, service, player_id, view)
     view = await _with_practice(request, view, context, season, lines, player_id)
@@ -633,6 +635,15 @@ async def sleeper_player_view(
         league_id, season, context.view.week, lines=lines, owner=feature_on(request, STAND_IN)
     )
     return view.model_copy(update={"ahead": _averaged(view.ahead, shown.get(player_id))})
+
+
+def _named(view: PlayerView, listed: SleeperPlayer | None) -> PlayerView:
+    """``view`` saying who he is. Out of season the league has no numbers to name him from;
+    Sleeper's player list does."""
+    if view.who is not None or listed is None:
+        return view
+    who = PlayerWho(name=listed.name, position=listed.position, team=listed.team)
+    return view.model_copy(update={"who": who})
 
 
 def _averaged(ahead: PlayerAnswer, known: LivePlayer | None) -> PlayerAnswer:
@@ -800,6 +811,8 @@ async def espn_player_view(
     view = await _with_game(request, view, context, season, lines, read_at)
     view = await _espn_latest(request, service, kept, view)
     key = await _espn_key(request, kept, view.player_id)
+    if view.who is None:
+        view = await _espn_named(request, view, key)
     view = await _with_practice(request, view, context, season, lines, key)
     view = await _with_preseason(request, view, key)
     facts = await stands_out(request, matched.key, lines=lines, season=season, stats=matched.stats)
@@ -818,6 +831,15 @@ async def _espn_key(request: Request, kept: Kept | None, player_id: str) -> str 
     except (AdapterError, ValueError) as exc:
         _log.warning("an ESPN player could not be matched (%s)", type(exc).__name__)
         return None
+
+
+async def _espn_named(request: Request, view: PlayerView, key: str | None) -> PlayerView:
+    try:
+        key = key or await _key_of_number(request, view.player_id)
+        return view if key is None else _named(view, (await read_players(request.app)).get(key))
+    except (AdapterError, ValueError) as exc:
+        _log.warning("an ESPN player could not be named (%s)", type(exc).__name__)
+        return view
 
 
 async def _espn_id(request: Request, sleeper_id_of: str) -> str:

@@ -3,7 +3,6 @@
  * his view opens, never for every row. */
 import type { BoardPlayer } from "../core/api.gen";
 import type { Pick } from "../core/pick-order";
-import { roundPick } from "../core/round-pick";
 
 /** How many players at his position the chart draws. */
 export const CHART_PLAYERS = 36;
@@ -118,10 +117,9 @@ const pickName = (pick: Pick): string => `${pick.round}.${String(pick.roundPick)
 function pickWords(player: BoardPlayer, draft: Draft): string {
   const { adp } = player;
   if (draft.auction || adp === null || adp < 1) return "";
-  const usual = `Usually goes at ${roundPick(adp, draft.teams)}.`;
   const off = (pick: Pick): number => Math.abs(pick.pickNo - adp);
   const [first, ...rest] = draft.picks;
-  if (first === undefined) return usual;
+  if (first === undefined) return ""; // his usual pick has a tile of its own
   const nearest = rest.reduce((best, pick) => (off(pick) < off(best) ? pick : best), first);
-  return `${usual} Your nearest pick is ${pickName(nearest)}.`;
+  return `Your pick nearest his usual one is ${pickName(nearest)}.`;
 }
