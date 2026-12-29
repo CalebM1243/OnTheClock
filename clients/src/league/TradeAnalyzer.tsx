@@ -785,7 +785,7 @@ function AnalyzerCards(props: {
   readonly onFind: ((player: NamedPlayer) => void) | null;
   /** The way to the ideas, while nothing is chosen; null where there is none to show. */
   readonly onIdeas: (() => void) | null;
-  /** The way to "Teams", while the second side is empty; null where there is none. */
+  /** The way to "Teams", beside the ideas or in the second side while that is empty; null where there is none. */
   readonly onTeams: (() => void) | null;
   readonly named: NamedPlayer | null;
   /** What is picked, once each side has a player and until it is answered: only then is
@@ -828,18 +828,34 @@ function AnalyzerCards(props: {
           onTeam={picks.pickB}
           onGives={picks.giveB}
           onTake={picks.take}
-          onAsk={onTeams}
+          onAsk={onIdeas === null ? onTeams : null}
           onFind={onFind}
           named={named}
         />
       </div>
-      {onIdeas !== null && (
-        <button type="button" class="otl-find-row" onClick={onIdeas}>
-          <span>Not sure? See trades worth offering</span>
+      {onIdeas !== null && <NotSure onIdeas={onIdeas} onTeams={onTeams} />}
+      <AnalyzeBar picked={props.picked} busy={props.busy} onAnalyze={props.onAnalyze} />
+    </div>
+  );
+}
+
+/** While nothing is chosen: the ways to an idea, in one place. */
+function NotSure(props: {
+  readonly onIdeas: () => void;
+  readonly onTeams: (() => void) | null;
+}): JSX.Element {
+  return (
+    <div class="otl-not-sure">
+      <button type="button" class="otl-find-row" onClick={props.onIdeas}>
+        <span>Not sure? See trades worth offering</span>
+        <Icon name="chevron-right" />
+      </button>
+      {props.onTeams !== null && (
+        <button type="button" class="otl-find-row" onClick={props.onTeams}>
+          <span>See what each team needs</span>
           <Icon name="chevron-right" />
         </button>
       )}
-      <AnalyzeBar picked={props.picked} busy={props.busy} onAnalyze={props.onAnalyze} />
     </div>
   );
 }
