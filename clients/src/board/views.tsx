@@ -19,7 +19,15 @@ import { STAR_TAG } from "../core/my-list";
 import { Star, TagsContext } from "../ui/tags";
 import { TierStrip, tierHeadId } from "./TierStrip";
 import { Toolbar } from "./Toolbar";
-import { KindChoice, LazyTierChart, useKind } from "./ChartChoice";
+import {
+  KindChoice,
+  LazySideBySide,
+  LazyTierChart,
+  SideChoice,
+  useKind,
+  useSide,
+  type Kind,
+} from "./ChartChoice";
 import { useFilter, type Filtering } from "./use-filter";
 import type { Pick } from "../core/pick-order";
 import { orderBlocks } from "./draft-order";
@@ -144,6 +152,7 @@ export function TiersView(
   // One position can be drawn; every position at once can't (issue #2115).
   const charted = position !== "all" && kind === "chart";
   const inOrder = !charted && order === "draft";
+  const side = useSide(board, position === "all" && !inOrder);
   const filter = useFilter({
     board,
     notes: notes.byId,
@@ -168,7 +177,7 @@ export function TiersView(
       aria-labelledby="otb-tiers-title"
     >
       <h2 id="otb-tiers-title" class="otb-sr">
-        {tiersTitle(position, rookies, inOrder)}
+        {side.on ? "Tiers by position" : tiersTitle(position, rookies, inOrder)}
       </h2>
       <Toolbar
         positions={rookies ? rookiePositions(board, position) : POSITIONS}
@@ -182,10 +191,11 @@ export function TiersView(
       {inOrder && spot !== null && <OrderWords spot={spot} />}
       <Listed
         charted={charted}
-        kind={position === "all" ? null : <KindChoice kind={kind} onKind={setKind} />}
+        side={side.on}
+        kind={<HowShown position={position} kind={kind} onKind={setKind} side={side} />}
         order={offered ? order : null}
         onOrder={chooseOrder}
-        strip={searching || filter.on || inOrder ? null : strip}
+        strip={searching || filter.on || inOrder || side.on ? null : strip}
         inOrder={inOrder}
         tiers={tiers}
         players={shown}
@@ -208,12 +218,26 @@ export function TiersView(
 
 const NO_PICKS: readonly Pick[] = [];
 
+/** The other way to draw this list, where there is one. */
+function HowShown(props: {
+  readonly position: PositionFilter;
+  readonly kind: Kind;
+  readonly onKind: (kind: Kind) => void;
+  readonly side: ReturnType<typeof useSide>;
+}): JSX.Element | null {
+  const { position, side } = props;
+  if (position !== "all") return <KindChoice kind={props.kind} onKind={props.onKind} />;
+  return side.offered ? <SideChoice on={side.on} onSide={side.choose} /> : null;
+}
+
 /** Everything between the toolbar and the count: the players as a list or, for one position,
  * as a chart, with what stands over either. */
 function Listed(props: {
   readonly charted: boolean;
-  /** "List" or "Chart", where one position is chosen. */
-  readonly kind: JSX.Element | null;
+  /** The four positions side by side, in place of the list. */
+  readonly side: boolean;
+  /** "List" or "Chart" for one position; "List" or "Side by side" for all of them. */
+  readonly kind: JSX.Element;
   readonly order: Order | null;
   readonly onOrder: (order: Order) => void;
   readonly strip: JSX.Element | null;
@@ -240,7 +264,9 @@ function Listed(props: {
       {filter.line}
       {props.players.length === 0 &&
         (filter.nothing ?? <NothingListed board={board} query={query} position={position} />)}
-      {charted ? (
+      {props.side ? (
+        <LazySideBySide board={board} notes={notes} players={props.players} />
+      ) : charted ? (
         <LazyTierChart
           board={board}
           notes={notes}
@@ -997,7 +1023,7 @@ function Value({ player, top }: { readonly player: BoardPlayer; readonly top: nu
 }
 
 /** The star, told of this player's note alone: a press elsewhere draws nothing here. */
-function RowStar(props: {
+export function RowStar(props: {
   readonly player: BoardPlayer;
   readonly note: NoteOut | undefined;
 }): JSX.Element {
@@ -1014,7 +1040,7 @@ function RowStar(props: {
 }
 
 /** The note's tag, said on the row. A plain Target is what the pressed star already says. */
-function TagChip(props: {
+export function TagChip(props: {
   readonly note: NoteOut | undefined;
   readonly always: boolean;
 }): JSX.Element | null {
