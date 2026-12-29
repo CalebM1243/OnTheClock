@@ -13,8 +13,12 @@ interface Kept {
   readonly at: number;
 }
 
+/** "Most added" is dated by the server's today on every read and its place moves, so staying
+ * on that list is no new change. */
 const factKey = (row: NewsOut, fact: NewsOut["facts"][number]): string =>
-  `${row.day}|${row.playerId}|${fact.kind}|${fact.after ?? ""}`;
+  fact.kind === "adds"
+    ? `${row.playerId}|adds`
+    : `${row.day}|${row.playerId}|${fact.kind}|${fact.after ?? ""}`;
 
 function read(storage: TextStore, key: string): Kept | null {
   try {

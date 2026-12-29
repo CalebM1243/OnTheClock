@@ -41,6 +41,15 @@ describe("since the last visit", () => {
     expect(sinceLastVisit(storage, "l", both, later + SAME_VISIT_MS * 2)).toEqual([]);
   });
 
+  it("does not count a player who stays among the most added", () => {
+    const storage = store();
+    const added = (day: string, place: string) =>
+      row("a", { day, facts: [{ kind: "adds", before: null, after: place }] });
+    sinceLastVisit(storage, "l", [added("2027-01-04", "1")], 0);
+    const next = [added("2027-01-05", "3")];
+    expect(sinceLastVisit(storage, "l", next, SAME_VISIT_MS * 2)).toEqual([]);
+  });
+
   it("starts over from a stored value it can't read", () => {
     const storage = store();
     storage.setItem("otc.news-seen.l", "{nonsense");
