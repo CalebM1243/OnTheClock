@@ -18,6 +18,7 @@ import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/rem
 import { boardPath, loadBoard, type BoardFetch, type Format, type Result } from "./load";
 import { rookieBoard, listIsNewer } from "./model";
 import { useNotes, type NotesState } from "./use-notes";
+import { useView, type View } from "./use-view";
 import { DraftSpotContext, type DraftSpot } from "./DraftOrder";
 import { spotPicks } from "../core/pick-order";
 import { StarContext } from "../ui/tags";
@@ -40,7 +41,6 @@ import {
 import { KEEPERS_UNSET } from "../league/keeping";
 import type { Kept } from "./keeping-read";
 import { PageHeader } from "../site/PageHeader";
-import { ScheduleLink } from "../schedule/ScheduleLink";
 import { Loading } from "../league/Loading";
 import { KeyForm } from "../site/KeyForm";
 import { DraftsOnly } from "../site/DraftsOnly";
@@ -67,7 +67,6 @@ export interface BoardAppProps {
   readonly wait?: (ms: number) => Promise<void>;
 }
 
-type View = "tiers" | "gaps" | "movers" | "notes" | "plan";
 /** The page's views, in the order of their buttons. One word or two each, so all four are in
 sight on a phone; each view's own headings say the rest. */
 export const VIEWS: readonly { readonly id: View; readonly label: string }[] = [
@@ -252,25 +251,17 @@ function Sources(props: {
   );
 }
 
+/** The other pages about drafts, as small links in one place. */
 function BoardLinks(): JSX.Element {
   return (
-    <>
-      <ScheduleLink />
-      <a class="ot-btn" data-wrap="true" href="/app/scoring/">
-        What your scoring changes
-      </a>
-      <a class="ot-btn" data-wrap="true" href="/app/draft-order/">
-        Draw the draft order
-      </a>
-      <a class="ot-btn" data-wrap="true" href="/app/next-season/">
-        Next season's first picks
-      </a>
-      <p>
-        <a class="ots-asked" href={HOST_DRAFT}>
-          Run the draft here
-        </a>
-      </p>
-    </>
+    <nav class="otb-under" aria-label="More draft pages">
+      <a href="/app/schedule/">NFL schedule and byes</a>
+      <a href="/app/scoring/">What your scoring changes</a>
+      <a href="/app/draft-order/">Draw the draft order</a>
+      {/* Next season's picks are of interest once this one is over: January to June. */}
+      {new Date().getMonth() < 6 && <a href="/app/next-season/">Next season's first picks</a>}
+      <a href={HOST_DRAFT}>Run the draft here</a>
+    </nav>
   );
 }
 
@@ -283,7 +274,7 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
   const rookies = setup.rookie !== undefined && !every;
   const format = useFormat(setup, rookies);
   const [waiting, settle] = useAwaiting(setup, storage);
-  const [view, setView] = useState<View>("tiers");
+  const [view, setView] = useView();
   const [attempt, setAttempt] = useState(0);
   const notes = useNotes(props, token, attempt);
   const keeping = useKeeping(props, token, setup);
