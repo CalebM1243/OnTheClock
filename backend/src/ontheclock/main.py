@@ -265,7 +265,7 @@ from ontheclock.sessions.advice import (
     current_draft_season,
 )
 from ontheclock.sessions.consensus import ConsensusSource, ExpertMix, http_fetch
-from ontheclock.sessions.espn_players import FeedMatcher, SleeperPlayerList
+from ontheclock.sessions.espn_players import LIST_FIELDS, FeedMatcher, SleeperPlayerList
 from ontheclock.sessions.findings import FindingsLimits, FindingsSource
 from ontheclock.sessions.history import (
     EspnHistory,
@@ -3178,7 +3178,9 @@ def _advice_service(
     checked findings (when there is one). It holds Sleeper's player list (read at most
     once a day): dynasty advice reads ages from it, and ESPN players are matched on it."""
     players = SleeperPlayerList(
-        client.get_raw_players if settings.espn_player_list else None,
+        functools.partial(client.get_raw_players, LIST_FIELDS)
+        if settings.espn_player_list
+        else None,
         kept=KeptCopies(settings.kept_dir),
     )
     players.load_kept()

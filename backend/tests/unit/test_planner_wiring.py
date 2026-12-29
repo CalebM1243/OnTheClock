@@ -10,7 +10,7 @@ from collections.abc import AsyncIterator, Callable
 from dataclasses import replace
 from datetime import date
 from typing import Any
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 
 import numpy as np
 import pytest
@@ -435,7 +435,7 @@ async def test_the_time_limit_reaches_the_service(
         monkeypatch.setenv("ONTHECLOCK_PLANNER_SECONDS", seconds)
     settings = Settings()
     predictions: Any = Mock()
-    client: Any = type("Client", (), {"get_raw_players": None})()
+    client: Any = type("Client", (), {"get_raw_players": AsyncMock()})()
     service = _advice_service(settings, None, predictions, client)
     try:
         assert service.planning.seconds == expected
