@@ -254,6 +254,112 @@ const trend = (i) => ({
     fact: null,
 });
 
+/** Made-up chances near the goal line. */
+const zone = (carries, targets, share) => ({
+    carries,
+    targets,
+    catches: Math.round(targets * 0.6),
+    touchdowns: Math.round((carries + targets) / 4),
+    club: Math.round((carries + targets) / share),
+});
+const nearGoal = (i) => ({
+    playerId: `n${i}`,
+    espnId: null,
+    name: who(i),
+    position: ["RB", "RB", "WR", "TE"][i % 4],
+    team: club(i),
+    inside20: zone(34 - i * 3, 8 + (i % 3) * 3, 0.62 - i * 0.04),
+    inside10: zone(19 - i * 2, 4 + (i % 2) * 2, 0.64 - i * 0.04),
+    inside5: zone(11 - i, 2, 0.66 - i * 0.04),
+});
+
+/** A made-up first round of the NFL playoffs. */
+const star = (i, team, points) => ({
+    playerId: `s${i}`,
+    name: who(i),
+    position: ["QB", "RB", "WR"][i % 3],
+    team,
+    points,
+});
+const playoffGame = (away, home, awayScore, homeScore, more) => ({
+    away,
+    home,
+    conference: "AFC",
+    kickoff: "2028-01-15T18:00:00Z",
+    state: "over",
+    channel: "CBS",
+    awayScore,
+    homeScore,
+    time: null,
+    winner: homeScore > awayScore ? home : away,
+    players: [star(0, home, 21.4), star(1, away, 17.8), star(2, home, 14.2)],
+    ...more,
+});
+const toCome = { state: "before", winner: null, players: [] };
+const nfc = { conference: "NFC" };
+const PLAYOFFS = {
+    season: 2027,
+    status: "open",
+    champion: null,
+    current: 0,
+    weekOff: ["KC", "DET"],
+    rounds: [
+        {
+            name: "Wild card",
+            toBeDecided: 0,
+            games: [
+                playoffGame("MIA", "BUF", 17, 27),
+                playoffGame("CIN", "BAL", 24, 20),
+                playoffGame("DEN", "HOU", null, null, toCome),
+                playoffGame("DAL", "PHI", 20, 23, nfc),
+                playoffGame("MIN", "SF", null, null, { ...toCome, ...nfc }),
+                playoffGame("TB", "GB", null, null, { ...toCome, ...nfc }),
+            ],
+        },
+        { name: "Divisional", toBeDecided: 4, games: [] },
+        { name: "Conference championships", toBeDecided: 2, games: [] },
+        { name: "Super Bowl", toBeDecided: 1, games: [] },
+    ],
+};
+
+/** A made-up playoff pool before the first game. */
+const poolClub = (team, seed, champion) => ({
+    team,
+    conference: "AFC",
+    seed,
+    out: false,
+    gamesLeft: 3,
+    divisional: Math.min(0.95, champion * 4),
+    conferenceFinal: champion * 2.6,
+    superBowl: champion * 1.7,
+    champion,
+});
+const poolPlayer = (i) => ({
+    playerId: `q${i}`,
+    name: who(i),
+    position: ["QB", "RB", "WR", "TE"][i % 4],
+    team: ["KC", "BUF", "DET", "PHI"][i % 4],
+    injury: i === 2 ? "Questionable" : null,
+    out: false,
+    games: 17,
+    gamesLeft: 3,
+    perGame: 22.4 - i * 1.6,
+    expected: 49.8 - i * 3.7,
+    final: 0,
+});
+const POOL = {
+    season: 2027,
+    status: "open",
+    champion: null,
+    clubs: [
+        poolClub("KC", 1, 0.21),
+        poolClub("DET", 1, 0.18),
+        poolClub("BUF", 2, 0.14),
+        poolClub("PHI", 2, 0.12),
+    ],
+    players: some(8, poolPlayer),
+};
+
 /** Address pattern and answer, on top of the League pages' own. */
 /** Made-up offenses for the How offenses play picture. */
 const offense = (team, points, passShare, pace) => {
@@ -274,6 +380,10 @@ const offense = (team, points, passShare, pace) => {
 };
 
 export const EXTRA = [
+    ["**/api/v1/near-goal?**", { season: 2027, through: 11, rows: some(8, nearGoal) }],
+    ["**/api/v1/nfl/playoffs", PLAYOFFS],
+    ["**/api/v1/nfl/playoffs/mine**", { failed: false, players: [] }],
+    ["**/api/v1/playoff-pool?**", POOL],
     [
         "**/api/v1/offenses",
         {
@@ -510,3 +620,36 @@ export const scoringBoard = (ppr) => {
         players,
     };
 };
+
+/** A made-up week of swaps for the lineup record's picture. */
+export function adviceRecord() {
+    const man = (playerId, name) => ({ playerId, name, position: "WR", team: "BUF" });
+    const swap = (at, verdict, made, startPoints, sitPoints) => ({
+        start: man(`${at}a`, NAMES[at * 2]),
+        sit: man(`${at}b`, NAMES[at * 2 + 1]),
+        expected: 2.4,
+        out: false,
+        made,
+        startPoints,
+        sitPoints,
+        difference: startPoints - sitPoints,
+        verdict,
+    });
+    const total = { advised: 3, right: 2, wrong: 1, level: 0, unknown: 0, made: 2, points: 9.3 };
+    return {
+        season: 2027,
+        missing: [],
+        total: { ...total, outReplaced: 0, outPoints: 0 },
+        weeks: [
+            {
+                week: 4,
+                state: "graded",
+                swaps: [
+                    swap(0, "right", true, 14.2, 6.1),
+                    swap(1, "wrong", false, 4.4, 9.0),
+                    swap(2, "right", true, 12.8, 7.0),
+                ],
+            },
+        ],
+    };
+}

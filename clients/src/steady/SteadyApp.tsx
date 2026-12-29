@@ -3,12 +3,14 @@
  * Read-only, counts only; it says nothing about next week.
  */
 import type { JSX } from "preact";
+import { PlayerOpener } from "../player/Tap";
 import { useEffect, useState } from "preact/hooks";
 
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { KeyForm, SignInRanOut } from "../site/KeyForm";
 import { loadSetupWithLeague, sleeperUserOf } from "../site/league-link";
 import { PageHeader } from "../site/PageHeader";
+import { Problem } from "../site/Problem";
 import { SiteFooter } from "../ui/SiteNav";
 import { loadSteady, POSITIONS, type Loaded, type Position, type SteadyFetch } from "./load";
 import { SteadyList } from "./SteadyPage";
@@ -55,14 +57,7 @@ function Body(props: {
   if (loaded.kind === "needs-key")
     return <KeyForm wrongKey={loaded.wrongKey} onKey={props.onKey} />;
   if (loaded.kind === "problem")
-    return (
-      <div class="ots-card" role="alert">
-        <p>{loaded.message}</p>
-        <button type="button" class="ot-btn" onClick={props.onRetry}>
-          Try again
-        </button>
-      </div>
-    );
+    return <Problem page what="these players" message={loaded.message} onRetry={props.onRetry} />;
   return (
     <>
       {!loaded.league && (
@@ -92,22 +87,24 @@ export function SteadyApp(props: SteadyAppProps): JSX.Element {
   };
   return (
     <div class="ots-frame">
-      <PageHeader page={null} title={HEADING} line={LINE} />
-      <SignInRanOut />
-      <div class="ot-seg ostd-positions" role="group" aria-label="Position">
-        {POSITIONS.map((one) => (
-          <button
-            key={one}
-            type="button"
-            aria-pressed={one === position}
-            onClick={() => setPosition(one)}
-          >
-            {one}
-          </button>
-        ))}
-      </div>
-      <Body loaded={loaded} onKey={useKey} onRetry={() => setAttempt((n) => n + 1)} />
-      <SiteFooter />
+      <PlayerOpener platform="sleeper">
+        <PageHeader page={null} title={HEADING} line={LINE} />
+        <SignInRanOut />
+        <div class="ot-seg ostd-positions" role="group" aria-label="Position">
+          {POSITIONS.map((one) => (
+            <button
+              key={one}
+              type="button"
+              aria-pressed={one === position}
+              onClick={() => setPosition(one)}
+            >
+              {one}
+            </button>
+          ))}
+        </div>
+        <Body loaded={loaded} onKey={useKey} onRetry={() => setAttempt((n) => n + 1)} />
+        <SiteFooter />
+      </PlayerOpener>
     </div>
   );
 }

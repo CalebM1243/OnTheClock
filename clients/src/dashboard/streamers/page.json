@@ -1,6 +1,7 @@
 {
   "label": "Defenses and kickers",
   "report": "Defenses and kickers",
+  "related": ["/app/outlook/", "/app/schedule/", "/app/offenses/"],
   "menu": null,
   "footer": null,
   "search": null,

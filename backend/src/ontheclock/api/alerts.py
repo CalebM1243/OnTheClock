@@ -138,6 +138,11 @@ class AlertsOut(DomainModel):
     """The touchdown alerts also say the opponent's."""
     score_tens: bool = Field(default=False, exclude_if=_off, json_schema_extra=_OMITTED)
     """And each ten points a starter of mine passes."""
+    dropped_at: int | None = Field(
+        default=None, exclude_if=lambda at: at is None, json_schema_extra=_OMITTED
+    )
+    """When a push service dropped one of the phones (epoch seconds), until one is added
+    again."""
 
 
 class KindIn(DomainModel):
@@ -379,6 +384,7 @@ async def alerts_status(request: Request) -> AlertsOut:
         # Opening the card looks again, so a league added today shows at once.
         await _look(request, alerts, alerts.finder, account.id)
         setting = await asyncio.to_thread(alerts.store.setting, account.id)
+    dropped = await asyncio.to_thread(alerts.store.dropped_at, account.id)
     return AlertsOut(
         available=True,
         reason=None,
@@ -395,6 +401,7 @@ async def alerts_status(request: Request) -> AlertsOut:
         all_scores=setting.scores,
         score_theirs=setting.score_theirs,
         score_tens=setting.score_tens,
+        dropped_at=None if dropped is None else int(dropped),
     )
 
 
@@ -641,7 +648,7 @@ async def send_test(request: Request, device: DeviceName) -> SentOut:
     ).encode()
     outcome = await alerts.sender.send(subscription, payload, ttl=TEST_TTL)
     if outcome is Delivery.GONE:
-        await asyncio.to_thread(alerts.store.remove, account.id, device.endpoint)
+        await asyncio.to_thread(alerts.store.drop_gone, account.id, device.endpoint)
         raise HTTPException(
             status_code=404, detail="This phone stopped accepting alerts. Turn them on again."
         )

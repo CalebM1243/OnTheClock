@@ -1279,7 +1279,7 @@ def _unused_notice(app: FastAPI) -> unused_accounts.Notify:
             outcome = await ready.sender.send(device, payload, ttl=7 * 24 * 3600)
             reached = reached or outcome is Delivery.SENT
             if outcome is Delivery.GONE:
-                await asyncio.to_thread(ready.store.remove, account_id, device.endpoint)
+                await asyncio.to_thread(ready.store.drop_gone, account_id, device.endpoint)
         return reached
 
     return notify

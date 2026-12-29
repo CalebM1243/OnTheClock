@@ -28,6 +28,7 @@ import {
   BLOCKED_ON_A_COMPUTER,
   NOT_ARRIVED,
   TEST_SENT,
+  droppedWords,
 } from "../src/league/phone-alerts";
 import type { Device, PushBrowser } from "../src/league/phone-alerts";
 
@@ -143,6 +144,15 @@ async function press(element: HTMLElement): Promise<void> {
 }
 
 describe("the account page's phone alerts", () => {
+  it("says when a phone was dropped, and nothing when none was", async () => {
+    const dropped = card(server({ droppedAt: 1_800_000_000 }).fetch);
+    expect(await screen.findByText(droppedWords(1_800_000_000))).toBeTruthy();
+    dropped.unmount();
+    card(server().fetch);
+    await box(KICKOFF_LABEL);
+    expect(screen.queryByText(/stopped on/)).toBeNull();
+  });
+
   it("has one switch for each kind, on when any league has it", async () => {
     const s = server();
     card(s.fetch);

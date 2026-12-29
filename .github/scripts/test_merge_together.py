@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import merge_together
 from test_check_merged import commit, git
 
-MADE = "clients/api/openapi.json"
+MADE = "clients/api/shared.json"
 LINES = "".join(f"{n}\n" for n in range(1, 10))
 
 

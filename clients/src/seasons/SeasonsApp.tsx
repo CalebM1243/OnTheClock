@@ -13,7 +13,7 @@ import { PageHeader } from "../site/PageHeader";
 import { Locked, SignInPage, useSignedOut } from "../site/SignInGate";
 import { Skeleton } from "../site/Skeleton";
 import { SiteFooter } from "../ui/SiteNav";
-import { letters } from "../ui/PlayerPic";
+import { PlayerPic } from "../ui/PlayerPic";
 import {
   chosenLeague,
   loadSeasons,
@@ -352,9 +352,8 @@ function Row(props: {
   return (
     <li>
       <span class="otse-rank">{row.rank ?? "–"}</span>
-      <span class="otse-disc" aria-hidden="true">
-        {letters(row.name)}
-      </span>
+      {/* No face for these ids: his letters, and his club's logo. */}
+      <PlayerPic player={row} source="sleeper" />
       <span class="otse-who">
         {choices.view === "player" ? (
           <strong>{row.year}</strong>

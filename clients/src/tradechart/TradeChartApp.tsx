@@ -3,6 +3,7 @@
  * Read-only: it never proposes or sends a trade.
  */
 import type { JSX } from "preact";
+import { PlayerOpener } from "../player/Tap";
 import { useState } from "preact/hooks";
 
 import type { ChartPlayer, TradeChartOut } from "../core/api.gen";
@@ -13,6 +14,7 @@ import { KeyForm, SignInRanOut } from "../site/KeyForm";
 import { LeagueBar } from "../site/LeagueBar";
 import { loadSetup, type LeagueSetup } from "../site/league-setup";
 import { PageHeader } from "../site/PageHeader";
+import { Problem } from "../site/Problem";
 import { Loading } from "../league/Loading";
 import { SiteFooter } from "../ui/SiteNav";
 import { Listing } from "./Listing";
@@ -88,7 +90,8 @@ export function TradeChartApp(props: TradeChartProps): JSX.Element {
   const [token, setToken] = useState(() => loadRemembered(storage).token);
   const [setup, setSetup] = useState(() => loadSetup(storage));
   const [choice] = useState(() => loadChoice(storage));
-  const loaded = useChart(props, token, setup, choice);
+  const [attempt, setAttempt] = useState(0);
+  const loaded = useChart(props, token, setup, choice, attempt);
   const useKey = (key: string): void => {
     saveRemembered(storage, { ...loadRemembered(storage), token: key });
     setSetup(loadSetup(storage));
@@ -96,29 +99,39 @@ export function TradeChartApp(props: TradeChartProps): JSX.Element {
   };
   return (
     <div class="ots-frame">
-      <PageHeader page={null} heading="Trade chart" help="tradechart" line={LINE} />
-      <SignInRanOut />
-      <div class="ots-page">
-        <LeagueBar
-          setup={setup}
-          onChange={setSetup}
-          storage={storage}
-          serverUrl={props.serverUrl}
-          token={token}
-          fetch={props.fetch}
-        />
-        {loaded === null && <Loading shape="rows">Working out the values…</Loading>}
-        {loaded?.kind === "needs-key" && <KeyForm wrongKey={loaded.wrongKey} onKey={useKey} />}
-        {loaded?.kind === "problem" && (
-          <p class="otd-problem" role="alert">
-            {loaded.message}
-          </p>
-        )}
-        {loaded?.kind === "ok" && (
-          <Chart {...props} chart={loaded.value} setup={setup} token={token} />
-        )}
-      </div>
-      <SiteFooter from="trade-chart" />
+      <PlayerOpener platform="sleeper">
+        <PageHeader page={null} heading="Trade chart" help="tradechart" line={LINE} />
+        <SignInRanOut />
+        <div class="ots-page">
+          <LeagueBar
+            setup={setup}
+            onChange={setSetup}
+            storage={storage}
+            serverUrl={props.serverUrl}
+            token={token}
+            fetch={props.fetch}
+          />
+          {loaded === null && <Loading shape="rows">Working out the values…</Loading>}
+          {loaded?.kind === "needs-key" && <KeyForm wrongKey={loaded.wrongKey} onKey={useKey} />}
+          {loaded?.kind === "closed" && (
+            <p class="ots-card" role="alert">
+              {loaded.message}
+            </p>
+          )}
+          {loaded?.kind === "problem" && (
+            <Problem
+              page
+              what="the trade chart"
+              message={loaded.message}
+              onRetry={() => setAttempt((n) => n + 1)}
+            />
+          )}
+          {loaded?.kind === "ok" && (
+            <Chart {...props} chart={loaded.value} setup={setup} token={token} />
+          )}
+        </div>
+        <SiteFooter from="trade-chart" />
+      </PlayerOpener>
     </div>
   );
 }
