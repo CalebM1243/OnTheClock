@@ -145,8 +145,9 @@ function Row(props: {
   readonly mark: { current: HTMLTableRowElement | null } | undefined;
 }): JSX.Element {
   const { row, sort } = props;
-  // The oldest seasons come with their own player numbers: no face and no view for those.
-  const playerId = props.source === "best" ? "" : row.playerId;
+  // In the oldest seasons a player no longer around keeps the files' number ("00-0012345"):
+  // no face and no view for him.
+  const playerId = /^\d+$/.test(row.playerId) || props.source !== "best" ? row.playerId : "";
   return (
     <tr
       {...(props.mark && { ref: props.mark })}
