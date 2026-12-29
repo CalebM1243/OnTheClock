@@ -634,6 +634,14 @@ worker shows `offline.html`, which reloads by itself when the phone is back onli
 server answers again (asked every 15 seconds). Pages are always asked of the network first
 and are never cached, so a deploy still reaches phones at once. Only `offline.html` and `offline.js` are kept (and the record below).
 
+**The lineup on that screen** (issue #2981). `offline.js` reads this device's `localStorage` and
+nothing else: the League pages' kept answers (`ontheclock.league.last.v1`) and whose they are
+(the access key's mark, else `ontheclock.account.mark.v1` while the sign-in note says signed in).
+It lists, for at most three leagues, the starters as set (and the bench where the answer holds
+one), with the week and the time they were read. No suggestion, points or chance is shown, and
+nothing older than seven days or from an earlier week of games. A league with no set lineup (best
+ball, knocked out, starters not known) gets no card. Signing out removes all of it.
+
 One more page can be kept, only when the person asks: **Keep on this phone** on the cheat
 sheet writes it to its own cache (`otc-sheet-v1`, `site/kept-sheet-store.ts`) at
 `/app/kept-sheet.html`, registering the worker if need be and asking nothing about alerts.

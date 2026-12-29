@@ -7,6 +7,7 @@
 import { clearJobs } from "./app-badge-clear";
 import { dropKeptSheet } from "./drop-sheet";
 import { LATELY_PAGES_KEY } from "./lately-pages";
+import { ACCOUNT_MARK_KEY } from "./signed-in-note";
 import type { TextStore } from "../dashboard/remembered";
 import { dropCarry, type CookieJar } from "./carry-cookie";
 
@@ -77,6 +78,8 @@ export const SAVED_LEAGUE_KEYS: readonly string[] = [
   "ontheclock.practice.v1",
   "ontheclock.practice.hand.v1",
   "ontheclock.practice.kept.v1",
+  // Whose kept answers the No signal screen may show (signed-in-note.ts).
+  ACCOUNT_MARK_KEY,
   TAB_LEAGUE_KEY,
   CHOICES_KEY,
 ];

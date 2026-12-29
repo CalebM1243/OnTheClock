@@ -45,8 +45,9 @@ function Bar({ kind = "" }: { readonly kind?: string }): JSX.Element {
 }
 
 export function Skeleton(props: {
-  /** "card": a heading bar, a figure and two lines. "rows": a card of three rows. */
-  readonly shape?: "card" | "rows" | "both";
+  /** "card": a heading bar, a figure and two lines. "rows": a card of three rows. "tab": both,
+   * for a League tab, whose styles add the second column of a laptop (league/styles.ts). */
+  readonly shape?: "card" | "rows" | "both" | "tab";
   /** The waiting sentence. */
   readonly children?: ComponentChildren;
 }): JSX.Element {
@@ -54,7 +55,8 @@ export function Skeleton(props: {
   const shapes = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => shapesShown(shapes.current), []);
   return (
-    <div class="ots-skel ots-skel-wait" ref={shapes}>
+    <div class={`ots-skel ots-skel-wait${shape === "tab" ? " ots-skel-tab" : ""}`} ref={shapes}>
+      {shape === "tab" && <span class="ots-skel-news" aria-hidden="true" />}
       {shape !== "rows" && (
         <div class="ots-skel-card">
           {props.children}

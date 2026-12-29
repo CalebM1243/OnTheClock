@@ -8,6 +8,7 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { SleeperUserLeague } from "../core/api.gen";
+import { rememberOver } from "../league/over-leagues";
 import { wasRead, type SleeperLeagueRead } from "../league/draft-state";
 import {
   canTryAgain,
@@ -289,6 +290,11 @@ function useRememberDrafted(props: DraftNightProps, finished: Finished | null | 
     if (finished.draftId !== undefined) onFinished?.(finished.draftId);
     const { key } = finished;
     if (key.startsWith("sleeper:")) rememberDrafted(storage, key.slice("sleeper:".length));
+    // The draft prep pages then point to the recap, without the League page (issue #3006).
+    if (finished.done === "over") {
+      const [platform, id = ""] = key.split(":");
+      rememberOver({ storage, platform: platform === "espn" ? "espn" : "sleeper" }, id);
+    }
     void import("../site/ready").then((ready) => {
       const was = ready.loadReady(storage).facts[key];
       ready.rememberFacts(storage, key, {
