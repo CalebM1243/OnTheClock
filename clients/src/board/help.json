@@ -2,7 +2,7 @@
   "name": "Board",
   "href": "/app/board/",
   "answers": "Your own ranking of players, in tiers, for your league's scoring.",
-  "read": "Players in one tier are about equal. On a wide screen, Side by side shows each position in its own tiers. In an auction league the large number is the likely price. A value of 40 means about 40 more points this season than the best one left over at his position.",
+  "read": "Players in one tier are about equal. On a wide screen, Side by side shows each position in its own tiers. A number on My notes says how many players on your list have news. In an auction league the large number is the likely price. A value of 40 means about 40 more points this season than the best one left over at his position.",
   "source": "Season projections, and where drafters have been taking each player.",
   "limits": "Projections are estimates, and late news may not be in them."
 }

@@ -8,7 +8,7 @@
  */
 import { SignInPage, useSignedOut } from "../site/SignInGate";
 import { Problem } from "../site/Problem";
-import type { ComponentChildren, ComponentProps, JSX } from "preact";
+import type { ComponentChildren, ComponentProps, Context, JSX } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 
 import { rememberBoardPath } from "../core/early";
@@ -17,7 +17,6 @@ import { sourceName } from "../core/words";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { boardPath, loadBoard, type BoardFetch, type Format, type Result } from "./load";
 import { rookieBoard, listIsNewer } from "./model";
-import { listTag } from "../core/my-list";
 import { useNotes, type NotesState } from "./use-notes";
 import { useView, type View } from "./use-view";
 import { DraftSpotContext, type DraftSpot } from "./DraftOrder";
@@ -26,7 +25,9 @@ import { StarContext } from "../ui/tags";
 import { KindStore } from "./ChartChoice";
 import { PasteHost } from "./paste-host";
 import { NotesLater } from "./notes-later";
-import { SinceLookedLater } from "./since-later";
+import { useWide } from "../rankings/columns";
+import { SinceCardLater, useCard } from "./since-later";
+import { newsOf, SinceContext, useOnTop, useSince } from "./use-since";
 import { PlanLater } from "./plan-later";
 import { PlanAdding } from "./plan-add-later";
 import {
@@ -255,19 +256,22 @@ function BoardLinks(): JSX.Element {
   );
 }
 
-/** Whether anyone is on the person's list, a star just given included. */
-const hasList = ({ byId }: NotesState): boolean =>
-  [...byId.keys()].some((id) => listTag(byId, id) !== null);
+/** From here the card "Since you last looked" leaves two rows of players in view. */
+const CARD_WIDE = "(min-width: 900px)";
 
-/** The header, and under it what changed on the person's list. */
-function Top(props: ComponentProps<typeof SinceLookedLater>): JSX.Element {
-  return (
-    <>
-      <PageHeader page={"board"} />
-      <SinceLookedLater {...props} />
-    </>
-  );
+/** What changed on the person's list: the read, whether its card stands over the tiers, and
+ * how many changes My notes has to say otherwise. On a phone it is always My notes: the card
+ * would leave no player on the screen. */
+function useChanges(asked: Parameters<typeof useSince>[0], view: View, listed: boolean) {
+  const since = useSince(asked);
+  const wide = useWide(CARD_WIDE);
+  const news = newsOf(since);
+  const { onTop, hold } = useOnTop(news > 0, useCard(), listed && view === "tiers" && wide);
+  return { since, onTop, hold, inNotes: onTop || view === "notes" ? 0 : news };
 }
+
+/** One line of players; the rest are a press away. */
+const ON_TOP = 3;
 
 export function BoardApp(props: BoardAppProps): JSX.Element {
   const { serverUrl, storage, fetch } = props;
@@ -301,6 +305,8 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
   const [needSpot, setNeedSpot] = useState(0);
   const spot = useDraftSpot(storage, setup, rookies, () => setNeedSpot((n) => n + 1));
   const signedOut = useSignedOut(token, board?.kind === "needs-key");
+  const asked = { serverUrl, token, fetch, off: signedOut };
+  const changes = useChanges(asked, shown, board?.kind === "ok");
   if (signedOut) {
     const wrong = board?.kind === "needs-key" && board.wrongKey;
     return <SignInPage page="board" wrongKey={wrong} onKey={useKey} />;
@@ -310,43 +316,36 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
       <Sources storage={props.storage} server={{ fetch, serverUrl, token }}>
         <PlanAdding setup={setup} server={{ fetch, serverUrl, token }} board={board}>
           <PlayerOpener platform="sleeper">
-            <Top serverUrl={serverUrl} token={token} fetch={fetch} listed={hasList(notes)} />
-            <LeagueBar
-              setup={setup}
-              onChange={setSetup}
-              onSettled={settle}
-              storage={storage}
-              serverUrl={serverUrl}
+            <PageHeader page={"board"} />
+            <Top
+              app={props}
               token={token}
-              fetch={fetch}
+              setup={setup}
+              onSetup={setSetup}
+              onSettled={settle}
               needSpot={needSpot}
+              views={{ shown, noGaps, changes: changes.inNotes, onView: setView }}
+              rookies={rookies}
+              onPool={() => setEvery((on) => !on)}
+              keeping={keeping}
+              prices={auction?.words}
+              board={listed}
             />
+            {changes.onTop && <SinceCardLater since={changes.since} first={ON_TOP} short />}
+            <Told told={{ star: notes.star, spot, auction, kept, rookies, since: changes.since }}>
+              <Body
+                board={changes.hold ? null : listed}
+                view={shown}
+                twoQb={lineupOf(setup.slots) === "2qb"}
+                dynasty={sourceIsDynasty(storage, setup.source)}
+                notes={notes}
+                onKey={useKey}
+                onSeeNotes={() => setView("notes")}
+                onRetry={() => setAttempt((n) => n + 1)}
+                plan={{ setup, server: { fetch, serverUrl, token }, storage }}
+              />
+            </Told>
             <DraftsOnly setup={setup} storage={storage} />
-            <ViewChoice shown={shown} noGaps={noGaps} onView={setView} />
-            <PoolLine setup={setup} rookies={rookies} onChange={() => setEvery((on) => !on)} />
-            <KeptNotes keeping={keeping} />
-            {auction !== null && <PriceLine words={auction.words} />}
-            <StarContext.Provider value={notes.star}>
-              <DraftSpotContext.Provider value={spot}>
-                <AuctionContext.Provider value={auction}>
-                  <KeptContext.Provider value={kept}>
-                    <RookiesContext.Provider value={rookies}>
-                      <Body
-                        board={listed}
-                        view={shown}
-                        twoQb={lineupOf(setup.slots) === "2qb"}
-                        dynasty={sourceIsDynasty(storage, setup.source)}
-                        notes={notes}
-                        onKey={useKey}
-                        onSeeNotes={() => setView("notes")}
-                        onRetry={() => setAttempt((n) => n + 1)}
-                        plan={{ setup, server: { fetch, serverUrl, token }, storage }}
-                      />
-                    </RookiesContext.Provider>
-                  </KeptContext.Provider>
-                </AuctionContext.Provider>
-              </DraftSpotContext.Provider>
-            </StarContext.Provider>
             <BoardLinks />
             <SiteFooter />
           </PlayerOpener>
@@ -373,9 +372,82 @@ function useDraftSpot(
   return auction || rookies ? null : { picks, setSpot, storage };
 }
 
+/** What stands over the players: the views, the league in a line, and what the list rests on. */
+function Top(props: {
+  readonly app: BoardAppProps;
+  readonly token: string;
+  readonly setup: LeagueSetup;
+  readonly onSetup: (setup: LeagueSetup) => void;
+  readonly onSettled: () => void;
+  readonly needSpot: number;
+  readonly views: ComponentProps<typeof ViewChoice>;
+  readonly rookies: boolean;
+  readonly onPool: () => void;
+  readonly keeping: ReturnType<typeof useKeeping>;
+  /** In an auction, what the prices are for. */
+  readonly prices: string | undefined;
+  readonly board: ReturnType<typeof useListed>;
+}): JSX.Element {
+  const { app, setup, board, prices } = props;
+  return (
+    <div class="otb-top">
+      <ViewChoice {...props.views} />
+      <LeagueBar
+        setup={setup}
+        onChange={props.onSetup}
+        onSettled={props.onSettled}
+        storage={app.storage}
+        serverUrl={app.serverUrl}
+        token={props.token}
+        fetch={app.fetch}
+        needSpot={props.needSpot}
+        quiet
+      />
+      <div class="otb-said">
+        <PoolLine setup={setup} rookies={props.rookies} onChange={props.onPool} />
+        <KeptNotes keeping={props.keeping} />
+        {prices !== undefined && <PriceLine words={prices} />}
+        {board?.kind === "ok" && <StandIn board={board.value} />}
+      </div>
+    </div>
+  );
+}
+
+type Given<C> = C extends Context<infer T> ? T : never;
+
+/** What the rows of every view look up. */
+function Told(props: {
+  readonly told: {
+    readonly star: Given<typeof StarContext>;
+    readonly spot: Given<typeof DraftSpotContext>;
+    readonly auction: Given<typeof AuctionContext>;
+    readonly kept: Given<typeof KeptContext>;
+    readonly rookies: boolean;
+    readonly since: Given<typeof SinceContext>;
+  };
+  readonly children: ComponentChildren;
+}): JSX.Element {
+  const { told } = props;
+  return (
+    <StarContext.Provider value={told.star}>
+      <DraftSpotContext.Provider value={told.spot}>
+        <AuctionContext.Provider value={told.auction}>
+          <KeptContext.Provider value={told.kept}>
+            <RookiesContext.Provider value={told.rookies}>
+              <SinceContext.Provider value={told.since}>{props.children}</SinceContext.Provider>
+            </RookiesContext.Provider>
+          </KeptContext.Provider>
+        </AuctionContext.Provider>
+      </DraftSpotContext.Provider>
+    </StarContext.Provider>
+  );
+}
+
 function ViewChoice(props: {
   readonly shown: View;
   readonly noGaps: boolean;
+  /** Changes on the person's list that My notes has to tell; 0 for none. */
+  readonly changes: number;
   readonly onView: (view: View) => void;
 }): JSX.Element {
   return (
@@ -388,6 +460,14 @@ function ViewChoice(props: {
           onClick={() => props.onView(v.id)}
         >
           {v.label}
+          {v.id === "notes" && props.changes > 0 && (
+            <span class="otb-news">
+              <span aria-hidden="true">{props.changes}</span>
+              <span class="otb-sr">
+                , {props.changes} change{props.changes === 1 ? "" : "s"}
+              </span>
+            </span>
+          )}
         </button>
       ))}
     </div>
@@ -437,7 +517,6 @@ function Body(props: {
           {notes.problem}
         </p>
       )}
-      <StandIn board={board.value} />
       <PasteHost board={board.value} notes={notes}>
         <CompareHost board={board.value} notes={notes}>
           <Chosen
@@ -501,17 +580,14 @@ function StandIn(props: { readonly board: BoardOut }): JSX.Element | null {
   if (listIsNewer(board))
     return (
       <p class="otb-count">
-        Average picks are from early {board.adpSeason} drafts. Points are {board.season}&#39;s until
-        the new ones are out.
+        Average picks are from early {board.adpSeason} drafts, points from {board.season}.
       </p>
     );
   return (
     <p class="otb-count">
-      These are {board.season ?? "last"} season projections,{" "}
-      {board.unread
-        ? `because ${board.standsInFor}'s couldn't be read`
-        : `until ${board.standsInFor}'s are out`}
-      .
+      {`${board.season ?? "Last season's"} projections: ${board.standsInFor}'s ${
+        board.unread ? "couldn't be read" : "aren't out yet"
+      }.`}
     </p>
   );
 }
