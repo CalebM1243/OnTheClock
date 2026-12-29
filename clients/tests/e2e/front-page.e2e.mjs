@@ -481,6 +481,15 @@ async function main() {
             );
             await run.page.getByRole("heading", { level: 1 }).waitFor();
             await run.page.waitForLoadState("networkidle");
+            const cards = await run.page
+                .locator(".otf-show")
+                .evaluateAll((all) =>
+                    all.map((card) => Math.round(card.getBoundingClientRect().y)),
+                );
+            check(
+                cards.length === 6 && [0, 2, 4].every((n) => cards[n] === cards[n + 1]),
+                `at ${width} px the six feature cards stand two to a row (${cards.join(" ")})`,
+            );
             const picture2 = await run.page.locator(".otf-picture").boundingBox();
             const band = await run.page.locator(".otf-result").boundingBox();
             check(

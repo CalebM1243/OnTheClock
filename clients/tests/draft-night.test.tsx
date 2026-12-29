@@ -279,3 +279,33 @@ describe("what the card says without a date from the list", () => {
     expect(next && draftWhen(next, 0)).toBe("");
   });
 });
+
+describe("the road to the draft on the Draft page (#2706)", () => {
+  afterEach(() => void vi.useRealTimers());
+  const road = () => screen.queryByRole("heading", { name: "Road to the draft" });
+  const inJune = (): void => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2027-06-10T17:00:00Z"));
+  };
+
+  it("is there when no draft has a date", async () => {
+    inJune();
+    open([league(SOON, { draftStart: null }), league(LATER, { draftStart: null })]);
+    await openIt();
+    expect(await screen.findByRole("heading", { name: "Road to the draft" })).toBeTruthy();
+  });
+
+  it("is there with no league at all", async () => {
+    inJune();
+    open([], { leagueId: null, leagueUser: null });
+    expect(await screen.findByRole("heading", { name: "Road to the draft" })).toBeTruthy();
+  });
+
+  it("goes once a draft has a date, under its countdown", async () => {
+    inJune();
+    open([league(SOON)]);
+    await openIt();
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    expect(road()).toBeNull();
+  });
+});

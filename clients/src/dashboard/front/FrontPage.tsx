@@ -114,19 +114,19 @@ export const SHOWS: readonly {
     height: 242,
   },
   {
+    id: "chances",
+    title: "Will you make the playoffs?",
+    text: "Your odds after every week, in Sleeper and ESPN leagues.",
+    alt: "The playoff chances card: your team's chance of making the playoffs after week 14, how it moved since last week, and a bar for the twelve teams.",
+    height: 229,
+  },
+  {
     id: "lineup",
     title: "Your lineup, player by player",
     text: "Any starter who is out or on a bye, and the swaps worth making. A phone alert before kickoff, only when something needs a change. One switch covers up to ten leagues.",
     alt: "The lineup page: five slots, each with the player, the range of points he usually scores and his projection.",
     height: 382,
     number: LINEUP_NUMBER,
-  },
-  {
-    id: "chances",
-    title: "Will you make the playoffs?",
-    text: "Your odds after every week, in Sleeper and ESPN leagues.",
-    alt: "The playoff chances card: your team's chance of making the playoffs after week 14, how it moved since last week, and a bar for the twelve teams.",
-    height: 229,
   },
   {
     id: "recap",
@@ -304,7 +304,7 @@ function Covers(): JSX.Element {
       <h2 id="otf-covers-h">Help all season, not just on draft night</h2>
       <ul class="otf-shows">
         {SHOWS.map((item) => (
-          <li key={item.id} class="otf-show">
+          <li key={item.id} class="otf-show" data-shot={item.id}>
             <div class="otf-show-text">
               <h3>{item.title}</h3>
               <p>{item.text}</p>
@@ -582,6 +582,8 @@ ${PEEK_FORM_CSS}.otf-primary, .otf-secondary { display: flex; flex-direction: co
 .otf-show p { margin: 6px 0 0; }
 .otf-show-picture img { display: block; width: 100%; height: auto; border-radius: var(--ot-radius-md); }
 .otf-show-picture .otf-shot-light { display: none; }
+/* Two of the pictures are cut from a longer page: they fade out, so the cut reads as more below. */
+.otf-show[data-shot="recap"] img, .otf-show[data-shot="game"] img { mask-image: linear-gradient(#000 calc(100% - 56px), transparent); }
 @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .otf-show-picture .otf-shot-dark { display: none; } :root:not([data-theme="dark"]) .otf-show-picture .otf-shot-light { display: block; } }
 :root[data-theme="light"] .otf-show-picture .otf-shot-dark { display: none; } :root[data-theme="light"] .otf-show-picture .otf-shot-light { display: block; }
 .otf-covers .otf-more { margin-top: 18px; gap: 0; }
@@ -628,10 +630,9 @@ ${PEEK_FORM_CSS}.otf-primary, .otf-secondary { display: flex; flex-direction: co
   .otf-result-playoffs { border-top: 0; padding-top: 0; border-left: 1px solid var(--ot-line); padding-left: 56px; }
   .otf-result-numbers { column-gap: 40px; }
   .otf-result-print { grid-column: 1 / -1; border-top: 1px solid var(--ot-line); padding-top: 8px; }
-  .otf-covers ul { gap: 24px; }
-  .otf-show { display: grid; grid-template-columns: 1fr 1fr; align-items: center; column-gap: 48px; padding: 28px 32px; }
-  .otf-show:nth-child(even) .otf-show-text { order: 2; }
-  .otf-show-picture { justify-self: center; width: 100%; max-width: 420px; }
+  .otf-covers ul.otf-shows { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .otf-show { padding: 24px; gap: 18px; }
+  .otf-show-picture { margin: auto; width: 100%; max-width: 420px; }
   .otf-covers .otf-more { display: grid; grid-template-columns: 1fr 1fr; column-gap: 48px; }
   .otf-more li:nth-child(2) { border-top: 0; }
   .otf-again { flex-direction: row; align-items: flex-start; justify-content: center; gap: 24px; }

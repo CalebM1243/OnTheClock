@@ -62,6 +62,7 @@ from ontheclock.alerts_push import yahoo as yahoo_alerts
 from ontheclock.alerts_push.all_leagues import AppFinder
 from ontheclock.alerts_push.deadline_day import DeadlineAlerts, SleeperDeadlines, espn_deadlines
 from ontheclock.alerts_push.draft_day import AppDraftFinder, DraftReminders
+from ontheclock.alerts_push.pick_rooms import near_watcher
 from ontheclock.alerts_push.recap_day import RecapAlerts, RecapReader, Weekly, weekly_of
 from ontheclock.alerts_push.score_espn import espn_score_view
 from ontheclock.alerts_push.scores import EspnView
@@ -179,6 +180,7 @@ from ontheclock.api import (
 )
 from ontheclock.api import allowed as allowed_api
 from ontheclock.api import handcuffs as handcuffs_api
+from ontheclock.api import injury_history as injury_history_api
 from ontheclock.api import nfl_team as nfl_team_api
 from ontheclock.api import player_seasons as player_seasons_api
 from ontheclock.api import season_leaders as season_leaders_api
@@ -743,6 +745,7 @@ def create_app(
         nfl_team_api.router,
         allowed_api.router,
         player_seasons_api.router,
+        injury_history_api.router,
         season_leaders_api.router,
         player_list.router,
         player_names.router,
@@ -1154,10 +1157,11 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
     # "Alert me for all my leagues": the card and the daily look find leagues with this.
     finder = AppFinder(service, espn_kept)
     delivered = _delivered(app)
+    drafts_found = AppDraftFinder(service, _espn_pages(app), time.time)
     reminders = DraftReminders(
         ready.store,
         ready.sender,
-        AppDraftFinder(service, _espn_pages(app), time.time),
+        drafts_found,
         active=active,
         delivered=delivered,
     )
@@ -1165,7 +1169,7 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
     yahoo = _yahoo_alert_reader(app, service, lines)
     sleeper_waivers = alert_loop.SleeperWaiverReader(service, lines, owner)
     espn_waivers = _espn_waiver_reader(app)
-    return alert_loop.running(
+    loop = alert_loop.running(
         alert_loop.AlertLoop(
             ready.store,
             ready.sender,
@@ -1220,6 +1224,17 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
             ),
         )
     )
+    near = near_watcher(app, ready.store, ready.sender, drafts_found, active, delivered)
+    return _both(near, loop)
+
+
+@contextlib.asynccontextmanager
+async def _both(
+    first: contextlib.AbstractAsyncContextManager[None],
+    second: contextlib.AbstractAsyncContextManager[None],
+) -> AsyncIterator[None]:
+    async with first, second:
+        yield
 
 
 def _recap_readers(app: FastAPI) -> dict[str, RecapReader]:

@@ -16,16 +16,8 @@ import {
 } from "../site/league-setup";
 import { EspnFill, type EspnAsk } from "./EspnFill";
 import { NumberField, TextField } from "./fields";
-import {
-  candidatesFromRead,
-  leagueIdFrom,
-  readLeague,
-  readYahooKeepers,
-  type Candidate,
-  type Failure,
-  type KeeperExtras,
-  type KeepersFetch,
-} from "./load";
+import { leagueIdFrom, readLeague, type Failure, type KeepersFetch } from "./ask";
+import { candidatesFromRead, readYahooKeepers, type Candidate, type KeeperExtras } from "./load";
 import { rememberRead } from "../site/last-read";
 import { YAHOO_CONNECT_PAGE } from "../site/problem-words";
 import { knownLeague, knownUser, onEspn, type KnownLeague } from "./known-league";
