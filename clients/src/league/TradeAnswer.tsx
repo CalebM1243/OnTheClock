@@ -179,7 +179,7 @@ function leftOut(analysis: TradeAnalysisOut) {
   };
 }
 
-function toneFor(value: number): Tone {
+export function toneFor(value: number): Tone {
   return Math.abs(value) < EVEN_POINTS ? "flat" : value > 0 ? "up" : "down";
 }
 
@@ -200,7 +200,7 @@ function timeWords(weeks: number): string {
 
 /** A side's change: points a week large, as on a trade idea, and the whole stretch small
  * under it. */
-function Change(props: { readonly total: number; readonly weeks: number }): JSX.Element {
+export function Change(props: { readonly total: number; readonly weeks: number }): JSX.Element {
   const { total, weeks } = props;
   return (
     <span class="otl-change">

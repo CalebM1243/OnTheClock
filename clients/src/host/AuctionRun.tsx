@@ -79,7 +79,7 @@ function Price(props: {
   useLayoutEffect(() => input.current?.focus(), []);
   return (
     <form
-      class="oth-row"
+      class="oth-row oth-price"
       onSubmit={(event) => {
         event.preventDefault();
         const price = typed.trim() === "" ? Number.NaN : Number(typed);
@@ -260,7 +260,9 @@ function Naming(props: AuctionRunProps): JSX.Element {
   );
 }
 
-function Controls(props: AuctionRunProps): JSX.Element {
+function Controls(
+  props: AuctionRunProps & { readonly money: boolean; readonly onMoney: () => void },
+): JSX.Element {
   const { auction, set, now } = props;
   const running = auction.clock.endsAt !== null || auction.clock.left !== null;
   return (
@@ -285,6 +287,9 @@ function Controls(props: AuctionRunProps): JSX.Element {
         onClick={() => window.open("?tv", "handcuff-tv", "width=1280,height=720")}
       >
         Open the TV window
+      </button>
+      <button type="button" class="ot-btn" aria-expanded={props.money} onClick={props.onMoney}>
+        {props.money ? "Close money" : "Change money"}
       </button>
     </div>
   );
@@ -339,7 +344,12 @@ function Change(props: AuctionRunProps & { readonly sale: Sale; readonly close: 
 
 /** A team's money, open spots and players; a tap on a player changes the sale. */
 function TeamCard(
-  props: AuctionRunProps & { readonly team: number; readonly onSale: (sale: Sale) => void },
+  props: AuctionRunProps & {
+    readonly team: number;
+    /** The box for the money the team started with, asked for by the page's button. */
+    readonly money: boolean;
+    readonly onSale: (sale: Sale) => void;
+  },
 ) {
   const { auction, team, set } = props;
   const open = openSpots(auction, team);
@@ -348,23 +358,32 @@ function TeamCard(
     <section class="oth-team" data-now={turnOf(auction) === team && open > 0 ? "" : undefined}>
       <h2>{title}</h2>
       <p class="oth-money">
-        <strong>${moneyLeft(auction, team)}</strong> left · max ${mostBid(auction, team)} · {open}{" "}
-        open
+        <strong>${moneyLeft(auction, team)}</strong> left{" "}
+        <span class="oth-most">
+          max ${mostBid(auction, team)} · {open} open
+        </span>
       </p>
-      <label class="oth-budget">
-        <span>Money ($)</span>
-        <input
-          type="number"
-          aria-label={`Money ${title} started with`}
-          value={auction.setup.money[team]}
-          onChange={(e) => set(setMoney(auction, team, Number(e.currentTarget.value)))}
-        />
-      </label>
+      {props.money && (
+        <label class="oth-budget">
+          <span>Started with ($)</span>
+          <input
+            type="number"
+            aria-label={`Money ${title} started with`}
+            value={auction.setup.money[team]}
+            onChange={(e) => set(setMoney(auction, team, Number(e.currentTarget.value)))}
+          />
+        </label>
+      )}
       <ul>
         {salesOf(auction, team).map((sale) => (
           <li key={sale.player.id}>
             <button type="button" class="oth-sale" onClick={() => props.onSale(sale)}>
-              <span>
+              <PlayerPic
+                player={{ ...sale.player, playerId: sale.player.id }}
+                source="sleeper"
+                size="s"
+              />
+              <span class="oth-sold">
                 {sale.player.name}
                 {sale.kept ? " (kept)" : ""}
               </span>
@@ -433,6 +452,7 @@ function Lists({ auction }: { readonly auction: Auction }): JSX.Element {
 export function AuctionRun(props: AuctionRunProps): JSX.Element {
   const { auction } = props;
   const [changing, setChanging] = useState<string | null>(null);
+  const [money, setMoneyOpen] = useState(false);
   const sale = changing === null ? null : soldTo(auction, changing);
   const over = done(auction);
   return (
@@ -445,11 +465,17 @@ export function AuctionRun(props: AuctionRunProps): JSX.Element {
         {over && <p class="oth-up">The auction is done.</p>}
         {!over && auction.block === null && sale === null && <Naming {...props} />}
         {auction.block !== null && sale === null && <OnBlock {...props} />}
-        <Controls {...props} />
+        <Controls {...props} money={money} onMoney={() => setMoneyOpen(!money)} />
         {over && <Take {...props} />}
         <div class="oth-teams">
           {auction.setup.teams.map((_, team) => (
-            <TeamCard key={team} {...props} team={team} onSale={(s) => setChanging(s.player.id)} />
+            <TeamCard
+              key={team}
+              {...props}
+              team={team}
+              money={money}
+              onSale={(s) => setChanging(s.player.id)}
+            />
           ))}
         </div>
         {!over && <Take {...props} />}
