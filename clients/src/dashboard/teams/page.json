@@ -1,7 +1,7 @@
 {
   "label": "NFL teams",
   "report": "Teams",
-  "related": ["/app/handcuffs/", "/app/offenses/", "/app/moves/"],
+  "related": ["/app/handcuffs/", "/app/offenses/", "/app/depth-watch/"],
   "menu": {
     "section": null,
     "order": 122

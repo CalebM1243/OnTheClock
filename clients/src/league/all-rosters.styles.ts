@@ -1,3 +1,4 @@
+import { UPRIGHT } from "../ui/SiteNav";
 /** All rosters: columns side by side; on a phone one a screen with the next at the edge.
  * A column is only drawn as it comes near (a dynasty league holds some 400 faces). */
 export const ALL_ROSTERS_CSS = `
@@ -18,4 +19,11 @@ export const ALL_ROSTERS_CSS = `
 .otl-ros-team .ot-btn { margin-top: auto; white-space: normal; max-width: 100%; height: auto; }
 .otl-ros-points { margin-left: auto; flex: none; font-variant-numeric: tabular-nums; font-size: var(--ot-text-sm); color: var(--ot-text-2); }
 .otl-ros-ir { border-top: 1px solid var(--ot-line); padding-top: var(--ot-space-2); }
+/* The seven positions on one line, joined up as Waivers has them: not five and two. With
+   large text they still wrap rather than shrink. */
+@media ${UPRIGHT} {
+  .otl-rosters .otl-ros-one { gap: 2px; padding: 3px; border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); }
+  .otl-rosters .otl-ros-one button { flex: 1 0 auto; min-width: 32px; padding: 0 var(--ot-space-1); border-color: transparent; border-radius: var(--ot-radius-sm); }
+  .otl-rosters .otl-ros-one button[aria-pressed="true"] { border-color: var(--ot-text); }
+}
 `;

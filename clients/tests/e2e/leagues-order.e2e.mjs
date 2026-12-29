@@ -99,6 +99,9 @@ async function visit(context, url) {
     page.setDefaultTimeout(WAIT);
     await page.goto(url);
     await page.getByText("2 of 3 leagues need something").waitFor();
+    // Tuesday to Thursday each card then asks how last week ended and holds a place for the
+    // line. A visit left before that answers would note a card as tall with the place.
+    await page.waitForFunction(() => document.querySelector(".ola-list [data-wait]") === null);
     // The last answer is in: two more frames for anything it still moves.
     await page.waitForTimeout(300);
     const { shifts, cards } = await page.evaluate(() => globalThis.seen);

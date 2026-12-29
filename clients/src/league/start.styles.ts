@@ -94,6 +94,7 @@ export const START_CSS = `${TEAM_DISC_CSS}${CALENDAR_CSS}
 .otl-usual { flex: none; color: var(--ot-muted); font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 600; font-variant-numeric: tabular-nums; }
 .otl-around-all { display: flex; align-items: center; justify-content: space-between; min-height: var(--ot-control); margin: var(--ot-space-1) 0 calc(-1 * var(--ot-space-2)); font-size: var(--ot-text-sm); font-weight: 600; text-decoration: none; }
 .otl-around .ots-skel i { height: 52px; background: var(--ot-waiting); }
+.otl-first { display: flex; flex-direction: column; gap: var(--ot-space-3); }
 .otl-first h2 { margin: 0; }
 .otl-first p { margin: 0; }
 .otl-first > .ot-btn { align-self: flex-start; }
