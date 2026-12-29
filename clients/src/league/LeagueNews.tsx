@@ -94,7 +94,7 @@ function Row(props: { readonly row: LeagueNewsRow; readonly today: string }): JS
 function Rows({ news }: { readonly news: LeagueNewsOut }): JSX.Element {
   const [all, setAll] = useState(false);
   if (news.rows.length === 0) {
-    return <p role="status">Nothing happened to your league's players this week.</p>;
+    return <p role="status">Nothing happened to your league's players in those 7 days.</p>;
   }
   const shown = all ? news.rows : news.rows.slice(0, SHOWN);
   return (
@@ -148,14 +148,14 @@ export function LeagueNews(props: LeagueNewsProps): JSX.Element | null {
   return (
     <section class="ots-card otl-news" aria-labelledby="otl-news-title">
       <h2 id="otl-news-title">
-        {week === 0 ? "This week in your league" : "Your league, an earlier week"}
+        {week === 0 ? "Your league, the last 7 days" : "Your league, an earlier week"}
         {fresh && week === 0 && <span class="otl-news-dot" role="img" aria-label="New" />}
       </h2>
       {got === null && <p role="status">Reading the week…</p>}
       {got !== null && got.kind !== "ok" && (
         // An extra card: a quiet line, not the page's alarm.
         <p role="status">
-          Couldn&apos;t read this week&apos;s news.{" "}
+          Couldn&apos;t read the league&apos;s news.{" "}
           <button type="button" class="ot-btn" onClick={retry}>
             Try again
           </button>
