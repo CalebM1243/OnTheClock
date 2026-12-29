@@ -128,7 +128,7 @@ export const LEAGUE_CSS = `
 .otl-tools { display: contents; }
 @media (min-width: 900px) {
   .ots-frame .ots-card:has(.otl-tools) { position: relative; }
-  .ots-frame .ots-card:has(.otl-tools button) h2:first-of-type { padding-right: 20rem; }
+  .ots-frame .ots-card:has(.otl-tools button) > h2:first-of-type { padding-right: 20rem; }
   .otl-tools { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--ot-space-2); position: absolute; top: var(--ot-space-3); right: var(--ot-space-4); }
   .otl-tools > .ots-cardshare-open, .otl-tools > .otl-foot { margin: 0; }
   .otl-tools .otl-foot > .ot-btn { align-self: flex-end; }
