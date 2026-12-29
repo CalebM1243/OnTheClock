@@ -168,7 +168,19 @@ change against no floor:
 Floors of 30 and 300 score about the same (-0.0030 and -0.0023 on the third row), so the
 exact number matters little.
 
-@@TEAM@@
+Whole made-up drafts, the same drafts on the live tables and on the same tables built
+again with the floor. We follow the advice, the other teams follow Sleeper's August draft
+order with noise, and our finished team is scored in season points on this app's own
+projections, about 2,000 a team. Six shapes: 10 to 16 teams, PPR, half PPR and standard,
+one quarterback and superflex.
+
+| Room's list | Drafts | Change in our team |
+| --- | --- | --- |
+| Not read | 38 | **+37 [+27, +49]** |
+| Read | 38 | **+17 [+10, +24]** |
+
+In no shape did the average fall. A kicker or defense was taken in the first 10 rounds in
+13 drafts of 78 before and 2 after.
 
 Tried and left out: adding the players a scoring format's table lacks from the season's
 table over every format. With the new tables it adds nothing (-5 points a draft, -11 to +1, 22 drafts), and on the old ones it made 10-team
