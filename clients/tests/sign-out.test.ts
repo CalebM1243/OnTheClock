@@ -195,6 +195,8 @@ const HARMLESS: readonly string[] = [
   // Fingerprints of the name sets drawn and how often (the draft order draw): no names.
   "ontheclock.draft-order.counts.v1",
   "ontheclock.board.kind.v1",
+  // List or side by side on the Board: a view choice (#2954).
+  "ontheclock.board.side.v1",
   // The number on the app's icon: sign-out empties its jobs; the switch is this device's.
   "ontheclock.badge.v1",
   // Whether this device's TV screens sound a pick: about the device (#2717).
