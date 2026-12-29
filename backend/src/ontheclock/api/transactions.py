@@ -816,6 +816,9 @@ class _Graded:
     """Every week but the league's last is in the history: it is kept for months."""
     events: Sequence[Event] = ()
     activity: tuple[Activity, ...] = ()
+    """The newest moves, for "Lately"."""
+    activity_read_at: datetime | None = None
+    """When the extension read ESPN for them (never later than the upload)."""
     """Trades and moves by team number (who tends to trade)."""
     last_week: int = 0
     """The newest week in the history."""
@@ -845,6 +848,14 @@ async def _player_index(app: FastAPI) -> SleeperIndex | None:
     """Sleeper's players, for ESPN players' NFL teams; ``None``: not to be had now."""
     news = get_espn_news(app)
     return None if news is None else await news.player_index()
+
+
+def _espn_read_at(snapshot: EspnHistorySnapshot, uploaded: datetime) -> datetime | None:
+    """When ESPN was read, as the extension says, but never later than the upload."""
+    if snapshot.read_at is None:
+        return None
+    said = min(snapshot.read_at / 1000, uploaded.timestamp())
+    return datetime.fromtimestamp(said, UTC)
 
 
 def _as_player(
@@ -953,7 +964,8 @@ async def _grade(
         champion=champion,
         picks=draft_of(snapshot),
         events=tendency_events(snapshot),
-        activity=espn_moves(snapshot.moves, _as_player(names, about)),
+        activity=espn_moves([*snapshot.moves, *snapshot.running], _as_player(names, about)),
+        activity_read_at=_espn_read_at(snapshot, read_at),
         last_week=last_week_in(snapshot),
         final_week=league_last_week(snapshot),
         name=league_name(snapshot),
@@ -1008,6 +1020,7 @@ def _keep_history_reads(
         keep=keep,
         last_week=graded.last_week,
         activity=graded.activity,
+        activity_read_at=graded.activity_read_at,
         picks=graded.picks,
         season_data=graded.data,
     )
