@@ -171,6 +171,9 @@ def test_another_account_sees_nothing_before_or_after(
                 elif path.endswith("-record"):
                     # An empty record, not "no such league": it holds only the asker's rows.
                     assert (status, body.get("weeks", body.get("pickups"))) == (200, []), path
+                elif path.endswith("/past-drafts"):
+                    # Likewise: no drafts, since it reads only what the asker shared.
+                    assert (status, body.get("seasons")) == (200, []), path
                 else:
                     assert status == 404, (path, body)
 
