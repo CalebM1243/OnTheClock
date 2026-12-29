@@ -65,6 +65,7 @@ RECAP_AI: Final = "recap_ai"
 YAHOO_LEAGUES: Final = "yahoo_leagues"
 RECAP_LINK: Final = "recap_link"
 GRADE_DRAFT: Final = "grade_draft"
+SITE_AVERAGE_PICKS: Final = "site_average_picks"
 
 FEATURES: Final[dict[str, Feature]] = {
     feature.name: feature
@@ -134,6 +135,14 @@ FEATURES: Final[dict[str, Feature]] = {
             widest="all",
             default="off",
             strangers=True,
+        ),
+        Feature(
+            SITE_AVERAGE_PICKS,
+            "Sleeper's average picks, shown on the Board, cheat sheet, Rookies and the other "
+            "lists (#2918). Everyone this is off for is shown Fantasy Football Calculator's, "
+            "which may be shown to anyone.",
+            widest="all",
+            default="owner",
         ),
         Feature(
             GRADE_DRAFT,

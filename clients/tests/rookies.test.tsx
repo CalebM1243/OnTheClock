@@ -56,6 +56,7 @@ function rookie(n: number, over: Partial<Rookie> = {}): Rookie {
 const LIST: RookiesOut = {
   season: 2027,
   lastSeason: false,
+  picksFrom: "sleeper",
   teams: 12,
   ppr: 1,
   adpSeason: null,

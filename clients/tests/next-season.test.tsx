@@ -34,6 +34,7 @@ function picks(over: Partial<EarlyPicksOut> = {}): EarlyPicksOut {
     lastRead: true,
     finishFinal: false,
     since: null,
+    picksFrom: "sleeper",
     boardReady: false,
     players: [
       player("a", 1),

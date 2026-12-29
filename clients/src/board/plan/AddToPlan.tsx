@@ -49,7 +49,7 @@ export function AddToPlan(props: {
           </option>
         ))}
       </select>
-      <button type="button" disabled={held || full} onClick={add}>
+      <button type="button" class="ot-btn" disabled={held || full} onClick={add}>
         {held ? "In your plan" : full ? "Round is full" : "Add to plan"}
       </button>
       {plan.said !== "" && <p role="status">{plan.said}</p>}

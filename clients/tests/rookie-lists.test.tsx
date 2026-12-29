@@ -118,6 +118,7 @@ const player = (n: number, adp: number | null): BoardPlayer => ({
 const board = (players: BoardPlayer[]): BoardOut => ({
   season: "2027",
   standsInFor: null,
+  picksFrom: "sleeper",
   unread: false,
   source: "madeup",
   teams: 12,

@@ -343,6 +343,10 @@ class HeldDraft:
         """By hand: the players on the board, in pick order (the page keeps a copy)."""
         return ()
 
+    def everyone(self) -> list[PlayerRef]:
+        """Every player this draft was made with, taken or not."""
+        return [player for player, _ in self._pool]
+
     async def available(
         self, *, query: str = "", position: str | None = None, limit: int = 60
     ) -> list[AvailablePlayer]:
