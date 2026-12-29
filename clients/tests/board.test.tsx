@@ -91,6 +91,26 @@ class Memory {
   }
 }
 
+describe("the links under the Board", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it.each([
+    ["2026-12-27", false],
+    ["2027-01-02", true],
+    ["2027-06-30", true],
+    ["2027-08-20", false],
+  ])("on %s offers next season's first picks: %s", (day, offered) => {
+    vi.useFakeTimers({ now: new Date(`${day}T12:00:00`), toFake: ["Date"] });
+    const fetch: BoardFetch = () => new Promise(() => {});
+    const storage = new Memory();
+    storage.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: "k".repeat(24) }));
+    render(<BoardApp serverUrl="https://otc.example" storage={storage} fetch={fetch} />);
+    const under = screen.getByRole("navigation", { name: "More draft pages" });
+    expect(within(under).queryByText("Next season's first picks") !== null).toBe(offered);
+    expect(within(under).getByText("NFL schedule and byes")).toBeTruthy();
+  });
+});
+
 describe("board model", () => {
   it("filters by position and search, and groups tiers in order", () => {
     expect(visible(BOARD.players, "RB", "").map((p) => p.valueRank)).toEqual([2, 4]);
