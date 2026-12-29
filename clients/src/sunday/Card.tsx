@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { TeamScoreOut } from "../core/api.gen";
 import { percent } from "../core/format";
 import { leftText, score } from "../league/around-words";
-import { driveOf, NEAR_WORDS } from "../league/goal-line";
+import { driveOf } from "../league/goal-line";
 import { shortName } from "../core/short-name";
 import { cardNeed } from "../league/need";
 import { TeamDisc } from "../site/TeamDisc";
@@ -48,7 +48,9 @@ function Under({ side }: { readonly side: TeamScoreOut }): JSX.Element {
     return <span class="osu-left">{leftText(side) ?? ""}</span>;
   return (
     <span class="osu-left osu-goal">
-      {shortName(near.name, near.position)} {NEAR_WORDS}
+      {shortName(near.name, near.position)}, <span aria-hidden="true">goal line</span>
+      {/* A small card has no room for the whole words. */}
+      <span class="ot-sr">near the goal line</span>
     </span>
   );
 }

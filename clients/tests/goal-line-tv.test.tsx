@@ -28,7 +28,9 @@ const team = (id: string, redZone?: boolean): TeamScoreOut => ({
 describe("Sunday on the TV", () => {
   it("names the team's player near the goal line in place of who is left", () => {
     render(<GameCard card={[team("1", true), team("2")]} />);
-    expect(screen.getByText(/near the goal line/).textContent).toBe("B. Jessup near the goal line");
+    expect(screen.getByText(/near the goal line/).parentElement?.textContent).toBe(
+      "B. Jessup, goal linenear the goal line",
+    );
     expect(screen.getAllByText(/3 left/)).toHaveLength(1);
   });
 
