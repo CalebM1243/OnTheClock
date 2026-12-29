@@ -4,7 +4,7 @@ import type { JSX } from "preact";
 import { InjuryLuck } from "./InjuryLuck";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { PicturesFrom } from "./pics";
-import { MORE } from "./more-meta";
+import { meta } from "./more-meta";
 import type { LeagueTab, TabProps } from "./types";
 
 function InjuryPanel(props: TabProps): JSX.Element {
@@ -34,6 +34,6 @@ function InjuryPanel(props: TabProps): JSX.Element {
 }
 
 export const injuryTab: LeagueTab = {
-  ...MORE.injuries,
+  ...meta("injuries"),
   panel: (props) => <InjuryPanel {...props} />,
 };

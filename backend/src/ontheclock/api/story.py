@@ -56,6 +56,7 @@ from ontheclock.story.writer import Ask, State, StoryWriter, Style
 from ontheclock.transactions.report import Card
 from ontheclock.transactions.service import TransactionService, TransactionsNotReadyError
 from ontheclock.transactions.store import CardStore, KeptCard
+from ontheclock.usage.features import ON_THE_WAY, Feature, counts_as, not_counted
 from ontheclock.waivers.season_end import LAST_NFL_WEEK
 from ontheclock.waivers.service import WaiverService
 
@@ -547,6 +548,7 @@ async def _sleeper_team(odds: OddsService, card: Card, user: str | None) -> int 
     response_model=WeekStory,
     dependencies=[Depends(league_place)],
 )
+@counts_as(Feature.WEEK_RECAP)
 async def sleeper_story(
     request: Request,
     league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
@@ -586,6 +588,7 @@ async def sleeper_story(
     response_model=LastWeekAnswer,
     dependencies=[Depends(league_place)],
 )
+@not_counted(ON_THE_WAY)
 async def sleeper_last_week(
     request: Request,
     league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
@@ -635,6 +638,7 @@ def espn_card(request: Request, league_id: str, store: CardStore) -> tuple[KeptC
     response_model=WeekStory,
     dependencies=[restored(Kind.HISTORY, Kind.RIVALRIES, Kind.WAIVERS)],
 )
+@counts_as(Feature.WEEK_RECAP)
 async def espn_story(
     request: Request,
     league_id: Annotated[str, Path(pattern=r"^\d{1,12}$")],

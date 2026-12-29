@@ -26,7 +26,7 @@ import { More } from "./More";
 import { NeedsKey } from "./NeedsKey";
 import { useMoreLines } from "./more-facts";
 import { powerLine } from "./more-lines";
-import { MORE } from "./more-meta";
+import { meta } from "./more-meta";
 
 export interface PowerRankingsProps {
   readonly serverUrl: string;
@@ -391,6 +391,6 @@ function PowerPanel(props: TabProps): JSX.Element {
 }
 
 export const powerTab: LeagueTab = {
-  ...MORE.power,
+  ...meta("power"),
   panel: (props) => <PowerPanel {...props} />,
 };

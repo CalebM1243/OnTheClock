@@ -22,6 +22,7 @@ from ontheclock.domain.models import DomainModel, ScoringSettings
 from ontheclock.features import STAND_IN, feature_on
 from ontheclock.trades.chart import LAST_WEEK, LATE_WEEK, SHAPES, ChartCopies, chart
 from ontheclock.trades.no_league import Read
+from ontheclock.usage.features import Feature, counts_as
 from ontheclock.waivers.matchup import GameLines
 from ontheclock.waivers.service import WaiverService
 
@@ -132,6 +133,7 @@ async def _mine(service: WaiverService, league_id: str | None, user: str | None)
 
 
 @router.get("/trade-chart", response_model=TradeChartOut)
+@counts_as(Feature.TRADES)
 async def trade_chart(
     request: Request,
     scoring: Scoring = "ppr",

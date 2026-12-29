@@ -14,13 +14,14 @@ from typing import Final
 from fastapi import APIRouter, Depends, FastAPI, Request, Response
 
 from ontheclock.adapters.espn.players import SleeperIndex
-from ontheclock.api import draft_class, stats
+from ontheclock.api import draft_class, placed_by_hand, stats
 from ontheclock.api.security import limit_client
 from ontheclock.domain.models import DomainModel
 from ontheclock.draft_class import ClassKeeper
 from ontheclock.handcuffs.keeper import Keeper
 from ontheclock.handcuffs.page import filled
 from ontheclock.sessions.espn_players import SleeperPlayerList
+from ontheclock.usage.features import ABOUT, not_counted
 
 CACHE: Final = "public, max-age=3600"
 
@@ -104,6 +105,7 @@ def page_fill(keeper: Keeper) -> dict[str, Callable[[str], str]]:
 
 
 @router.get("/handcuffs", response_model=Handcuffs, dependencies=[Depends(limit_client)])
+@not_counted(ABOUT)
 async def handcuffs(request: Request, response: Response) -> Handcuffs:
     """The list as last read."""
     players: SleeperPlayerList | None = getattr(request.app.state, "sleeper_players", None)
@@ -112,3 +114,6 @@ async def handcuffs(request: Request, response: Response) -> Handcuffs:
     # An empty answer is only the minutes before the first read: not one to keep.
     response.headers["Cache-Control"] = CACHE if found.teams else "no-store"
     return found
+
+
+INCLUDE = placed_by_hand

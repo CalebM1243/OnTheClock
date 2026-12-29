@@ -13,7 +13,7 @@ import { PlayerMeta } from "../ui/PlayerMeta";
 import { knownNoMoves } from "./kind";
 import { usernameFor, type LeagueFetch, type Platform } from "./load";
 import { Loading } from "./Loading";
-import { MORE } from "./more-meta";
+import { meta } from "./more-meta";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { NeedsKey } from "./NeedsKey";
 import { PicturesFrom } from "./pics";
@@ -262,7 +262,7 @@ export function WeeksView(props: {
     );
   }
   return (
-    <section class="ots-card" aria-label={MORE.weeks.label}>
+    <section class="ots-card" aria-label={meta("weeks").label}>
       <h2 class="otl-wk-answer" data-page-heading>
         {weeksSentence(ahead.weeks, ahead.byesKnown)}
       </h2>
@@ -360,6 +360,6 @@ function WeeksPanel(props: TabProps): JSX.Element {
 }
 
 export const weeksTab: LeagueTab = {
-  ...MORE.weeks,
+  ...meta("weeks"),
   panel: (props) => <WeeksPanel {...props} />,
 };
