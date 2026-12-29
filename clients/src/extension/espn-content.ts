@@ -5,6 +5,7 @@ import { parsePanelTheme, THEME_STORAGE_KEY } from "./settings";
 import { draftRoomFromUrl } from "../core/espn";
 import { EspnCapture, type CapturePortLike } from "./espn-capture";
 import { ESPN_PORT_NAME } from "./espn-relay";
+import { espnPictures } from "./espn-pictures";
 import { ESPN_DOCK } from "./dock";
 import { Overlay, type WorkerPort } from "./overlay";
 import { PORT_NAME } from "./protocol";
@@ -79,6 +80,7 @@ if (window.top === window) {
       },
       defaultSlot: () => capture.slot,
       ownTeam: () => capture.room?.teamId?.toString() ?? null,
+      pictures: espnPictures(() => capture.playerList),
       dock: ESPN_DOCK,
     });
     overlay.start();

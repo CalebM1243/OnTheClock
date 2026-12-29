@@ -27,6 +27,9 @@ import { setOutbox, watchStrays } from "../core/reports";
 import { draftIdFromUrl } from "../core/sleeper";
 import { DraftStore } from "../core/state";
 import { LivePanel } from "../ui/LivePanel";
+import { ByesContext } from "../ui/MyTeam";
+import { PictureAddressesContext, type PictureAddresses } from "../ui/PlayerPic";
+import type { ByeList } from "../core/byes";
 import type { SaveTag } from "../ui/useStars";
 import { PanelGuard } from "../ui/PanelGuard";
 import { PANEL_CSS } from "../ui/styles";
@@ -83,6 +86,9 @@ export interface OverlayDeps {
   /** The person's team when nothing is remembered for the draft (ESPN: the team in
    * the draft room's address). */
   readonly defaultSlot?: (draftId: string) => number | null;
+  /** Faces and logos for the panel, and bye weeks beside players (ESPN's room, #2810;
+   * without it the panel shows letters and no byes, and asks for neither). */
+  readonly pictures?: PictureAddresses;
   /** The person's own team's platform id (ESPN: from the draft room's address). Until
    * they choose a team themselves, the panel follows this one to whichever column the
    * live board puts it in: the order may only be set after the feed started. */
@@ -171,6 +177,8 @@ export class Overlay {
   private facts: WorkerFacts | null = null;
   /** Undefined until the worker has read them: no star before that. */
   private tags: ReadonlyMap<string, PlayerTag> | undefined;
+  private byes: ByeList | null = null;
+  private byesAsked = false;
   private readonly onResize = (): void => this.layout();
   private readonly onOnline = (): void => this.online();
   private readonly onOffline = (): void => this.offline();
@@ -430,25 +438,29 @@ export class Overlay {
           frame={{ theme: this.theme === "device" ? undefined : this.theme }}
           onHide={() => this.hide()}
         >
-          <LookPastContext.Provider value={this.lookPast()}>
-            <LivePanel
-              store={this.store}
-              slot={this.slot}
-              notice={this.seatNotice ?? this.notice}
-              collapsed={this.collapsed}
-              theme={this.theme === "device" ? undefined : this.theme}
-              onChooseSlot={(slot) => this.chooseSlot(slot)}
-              onSayPresence={(slot, presence) => this.sayPresence(slot, presence)}
-              onRetry={() => this.retry()}
-              onCopyDiagnostics={() => this.copyDiagnostics()}
-              onCollapse={(collapsed) => this.setCollapsed(collapsed)}
-              onOpenSettings={() => this.say({ kind: "openSettings" })}
-              onGoByHand={(offer) => this.say({ kind: "openPractice", ...offer })}
-              tags={this.tags}
-              saveTag={this.saveTag}
-              {...(this.deps.now ? { now: this.deps.now } : {})}
-            />
-          </LookPastContext.Provider>
+          <PictureAddressesContext.Provider value={this.deps.pictures ?? null}>
+            <ByesContext.Provider value={this.byes}>
+              <LookPastContext.Provider value={this.lookPast()}>
+                <LivePanel
+                  store={this.store}
+                  slot={this.slot}
+                  notice={this.seatNotice ?? this.notice}
+                  collapsed={this.collapsed}
+                  theme={this.theme === "device" ? undefined : this.theme}
+                  onChooseSlot={(slot) => this.chooseSlot(slot)}
+                  onSayPresence={(slot, presence) => this.sayPresence(slot, presence)}
+                  onRetry={() => this.retry()}
+                  onCopyDiagnostics={() => this.copyDiagnostics()}
+                  onCollapse={(collapsed) => this.setCollapsed(collapsed)}
+                  onOpenSettings={() => this.say({ kind: "openSettings" })}
+                  onGoByHand={(offer) => this.say({ kind: "openPractice", ...offer })}
+                  tags={this.tags}
+                  saveTag={this.saveTag}
+                  {...(this.deps.now ? { now: this.deps.now } : {})}
+                />
+              </LookPastContext.Provider>
+            </ByesContext.Provider>
+          </PictureAddressesContext.Provider>
         </PanelGuard>
       </>,
       this.root,
@@ -688,7 +700,10 @@ export class Overlay {
       else if (message.kind === "facts") this.facts = message.facts;
       else if (message.kind === "found") this.finds.answer(message.ask, message.rows);
       else if (message.kind === "tagSaved") this.saves.answer(message.ask, message.ok);
-      else if (message.kind === "tags") {
+      else if (message.kind === "byes") {
+        this.byes = message.list;
+        this.draw();
+      } else if (message.kind === "tags") {
         this.tags = tagsById(message.tags);
         this.draw();
       }
@@ -698,6 +713,10 @@ export class Overlay {
     });
     this.startPing();
     this.say({ kind: "watch", draftId: this.draftId, slot: this.slot });
+    if (this.deps.pictures !== undefined && !this.byesAsked) {
+      this.byesAsked = true;
+      this.say({ kind: "byes" });
+    }
     const untold = this.untold;
     this.untold = null;
     if (untold !== null) this.say(untold);

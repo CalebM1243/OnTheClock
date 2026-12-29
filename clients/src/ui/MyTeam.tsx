@@ -41,7 +41,7 @@ export interface TeamPlayers {
 
 export const TeamPlayersContext = createContext<TeamPlayers | null>(null);
 
-/** Given by the website only: the extension's panel shows no byes. */
+/** Given by the website, and by the extension's panel in ESPN's room (#2810). */
 export const ByesContext = createContext<ByeList | null>(null);
 
 // Set by the extension's build, which shows no pictures and opens no player view.
