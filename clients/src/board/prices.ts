@@ -3,6 +3,7 @@
 import type { SheetSettings } from "../core/api.gen";
 import { bareId } from "../core/player-id";
 import { loadSheetFromSettings, type SheetFetch } from "../cheatsheet/load";
+import { pricedOf, type Priced } from "../cheatsheet/money-plan";
 import { priceText, rowsOf } from "../cheatsheet/sheet";
 
 export interface Price {
@@ -17,6 +18,8 @@ export interface Prices {
   readonly by: ReadonlyMap<string, Price>;
   /** Each team's money, as the prices were made for it. */
   readonly budget: number;
+  /** The same players as the cheat sheet's money plan has them, dearest first. */
+  readonly priced: readonly Priced[];
 }
 
 /** `null` when they can't be read. */
@@ -33,7 +36,8 @@ export async function loadPrices(
   const auction = served.advice.auction;
   if (auction === null) return null;
   const by = new Map<string, Price>();
-  for (const row of rowsOf(served, board)) {
+  const rows = rowsOf(served, board);
+  for (const row of rows) {
     if (row.price === null) continue;
     by.set(bareId(row.id), {
       text: priceText(row.price, row.bidUpTo),
@@ -42,5 +46,5 @@ export async function loadPrices(
     });
   }
   if (by.size === 0) return null;
-  return { by, budget: auction.budgetLeft };
+  return { by, budget: auction.budgetLeft, priced: pricedOf(rows) };
 }
