@@ -13,7 +13,7 @@ import { PageHeader } from "../site/PageHeader";
 import { SiteFooter } from "../ui/SiteNav";
 import { ENTRIES, GROUPS, isNew, matching, type Entry } from "./entries";
 import { noteOpened, opened } from "./opened";
-import { fitting } from "./season";
+import { fitting, groupsFor } from "./season";
 
 export const ALL_PAGE = "/app/all/";
 /** How many groups are open when the page is. */
@@ -169,7 +169,9 @@ function LeagueNote({ signedOut }: { readonly signedOut: boolean }): JSX.Element
 function Groups({ linked, ...shared }: Shared & { readonly linked: boolean }): JSX.Element {
   return (
     <>
-      {GROUPS.map((group) => ({ group, entries: ENTRIES.filter((e) => e.group === group) }))
+      {/* `now` is the time the page opened, so no group moves under a finger. */}
+      {groupsFor(shared.now, GROUPS, "Getting ready to draft")
+        .map((group) => ({ group, entries: ENTRIES.filter((e) => e.group === group) }))
         .filter(({ entries }) => entries.length > 0)
         .map(({ group, entries }, at) => (
           <details key={group} class="ots-card ota-group" open={at < OPEN}>
