@@ -279,7 +279,9 @@ const MORE_ON = {
             await free.locator(".ot-tap").first().waitFor();
         }
         // A free defense's view: ESPN numbers it below zero. No games: it is nobody's yet.
-        faults.push(...(await playerView(page, free.locator(".ot-tap").first(), width, false)));
+        // Those done for the week stand last: the server's own first is the first of them.
+        const done = free.locator(".otl-slim[data-gone] .ot-tap").first();
+        faults.push(...(await playerView(page, done, width, false)));
         // A man who would help opens on his figures, with the other drops inside.
         await free.locator(".otl-slim-open").first().click();
         await free.getByRole("button", { name: "Drop someone else" }).first().click();
