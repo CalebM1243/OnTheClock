@@ -16,7 +16,13 @@ describe("how far ESPN's moves reach (#2049)", () => {
   it("says they go by week when no move has a time", () => {
     const read = new Date(NOW).toISOString();
     expect(espnNote({ moves: [move(null)], readAt: read }, NOW)).toContain("listed by week");
-    expect(espnNote({ moves: [move(read)], readAt: null }, NOW)).toContain("listed by week");
+  });
+
+  it("names no time when the extension didn't say when it read", () => {
+    const at = new Date(NOW).toISOString();
+    expect(espnNote({ moves: [move(at)], readAt: null }, NOW)).toBe(
+      "As of the last read of your league on ESPN.",
+    );
   });
 
   it("says when the league was last read once moves have times", () => {

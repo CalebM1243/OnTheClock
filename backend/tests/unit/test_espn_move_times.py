@@ -23,7 +23,9 @@ def _snapshot(**extra: Any) -> EspnHistorySnapshot:
         {
             "season": 2027,
             "lineupSlotCounts": {"2": 1},
-            "weeks": [{"week": 1, "teams": [{"id": 1, "players": [1], "starters": [1], "points": {}}]}],
+            "weeks": [
+                {"week": 1, "teams": [{"id": 1, "players": [1], "starters": [1], "points": {}}]}
+            ],
             "moves": [],
             "players": [],
         }

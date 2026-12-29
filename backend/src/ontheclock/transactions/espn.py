@@ -143,6 +143,9 @@ class EspnHistorySnapshot(ExtensionModel):
     running: Annotated[list[HistoryMove], Field(max_length=MAX_MOVES)] = Field(default_factory=list)
     """The moves of the week under way, for "Lately" alone: nothing is graded from them
     (absent from older extensions)."""
+    read_at: Annotated[int, Field(ge=0, le=MAX_TIME_MS)] | None = None
+    """When the extension read this from ESPN, in Unix milliseconds. It sends a kept
+    read again for hours, so the upload's own time says nothing about that."""
     draft: Annotated[list[HistoryPick], Field(max_length=MAX_DRAFT_PICKS)] = Field(
         default_factory=list
     )

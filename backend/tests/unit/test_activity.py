@@ -3,6 +3,7 @@ order, and what the two routes read."""
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -195,6 +196,22 @@ def test_espn_reads_its_moves_from_the_kept_history() -> None:
     assert (trade["kind"], trade["week"], trade["at"], trade["paid"]) == ("trade", 1, None, None)
     sides = {s["team"]: [p["name"] for p in s["gets"]] for s in trade["sides"]}
     assert sides == {1: ["P20"], 2: ["P1", "P2"]}
+
+
+def test_espn_s_read_time_is_the_extension_s_not_the_upload_s() -> None:
+    """The extension sends a kept read again for hours (#2049)."""
+    now = datetime.now(UTC)
+    five_hours_ago = now - timedelta(hours=5)
+    later = now + timedelta(days=1)
+    with _api() as api:
+        for said in (five_hours_ago, five_hours_ago, later):
+            body = _history() | {"readAt": int(said.timestamp() * 1000)}
+            assert api.post(f"{ESPN}/transactions", json=body).status_code == 200
+            read = datetime.fromisoformat(api.get(f"{ESPN}/activity").json()["readAt"])
+            if said == later:
+                assert read <= datetime.now(UTC)
+            else:
+                assert abs((read - said).total_seconds()) < 1
 
 
 def test_only_the_newest_moves_of_a_league_stay_in_memory(

@@ -80,9 +80,10 @@ export function dayHeading(move: Pick<ActivityOut, "at" | "week">, now: number):
 /** What an ESPN list reaches: without times, finished weeks; with them, the last read. */
 export function espnNote(activity: LeagueActivity, now: number): string {
   const readAt = activity.readAt;
-  if (readAt === null || activity.moves.every((move) => move.at === null)) {
+  if (activity.moves.every((move) => move.at === null)) {
     return "ESPN gives no times for moves, so they're listed by week, once the week is over.";
   }
+  if (readAt === null) return "As of the last read of your league on ESPN.";
   const day = dayHeading({ at: readAt, week: 0 }, now);
   const time = new Date(readAt).toLocaleTimeString("en-US", {
     hour: "numeric",

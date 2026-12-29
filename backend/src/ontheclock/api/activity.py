@@ -144,4 +144,4 @@ def espn_activity(
             status_code=404,
             detail="No ESPN read of this league's moves yet: open it on ESPN with the extension.",
         )
-    return LeagueActivity.of(kept.activity, kept.read_at)
+    return LeagueActivity.of(kept.activity, kept.activity_read_at)
