@@ -7,6 +7,7 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { AdviceRecordOut, AdviceWeekOut } from "../core/api.gen";
+import { PlayerOpener, withNames } from "../player/Tap";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { chosenLeague, loadPlatform } from "../league/choice";
 import { useEspnChoice } from "../league/espn-choice";
@@ -94,7 +95,7 @@ function Week({ week }: { readonly week: AdviceWeekOut }): JSX.Element {
       <ul class="otrc-swaps">
         {week.swaps.map((swap) => (
           <li key={swap.start.playerId}>
-            <p class="otrc-line">{swapLine(swap)}</p>
+            <p class="otrc-line">{withNames(swapLine(swap), [swap.start, swap.sit])}</p>
             <span class="otrc-verdict">{swap.out ? "" : verdictWord(swap.verdict)}</span>
             <p class="otrc-made">{madeLine(swap)}</p>
           </li>
@@ -157,20 +158,25 @@ function Page(
       </Empty>
     );
   }
-  if (loaded === null) return <Loading shape="rows">Reading your record…</Loading>;
+  if (loaded === null || league === null) {
+    return <Loading shape="rows">Reading your record…</Loading>;
+  }
+  const { serverUrl, storage, fetch, token } = props;
   return (
-    <div class="otrc-page">
-      <Body loaded={loaded} onRetry={props.onRetry} />
-      {league !== null && loaded.kind === "ok" && (
-        <Pickups
-          serverUrl={props.serverUrl}
-          fetch={props.fetch}
-          token={props.token}
-          platform={league.platform}
-          leagueId={league.leagueId}
-        />
-      )}
-    </div>
+    <PlayerOpener platform={league.platform} {...{ serverUrl, storage, fetch, token }}>
+      <div class="otrc-page">
+        <Body loaded={loaded} onRetry={props.onRetry} />
+        {loaded.kind === "ok" && (
+          <Pickups
+            serverUrl={props.serverUrl}
+            fetch={props.fetch}
+            token={props.token}
+            platform={league.platform}
+            leagueId={league.leagueId}
+          />
+        )}
+      </div>
+    </PlayerOpener>
   );
 }
 

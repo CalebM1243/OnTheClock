@@ -4,7 +4,7 @@
 import type { JSX } from "preact";
 
 import type { LineupHoleOut } from "../core/api.gen";
-import { Tap } from "../player/Tap";
+import { Tap, TapName } from "../player/Tap";
 import { Icon } from "../site/Icon";
 import { PlayerMeta } from "../ui/PlayerMeta";
 import type { Asking } from "./find-player";
@@ -52,7 +52,7 @@ function Name({ hole, goal }: Pick<FixRowProps, "hole" | "goal">): JSX.Element {
   return (
     <strong>
       <span class="ot-sr">{title.slice(0, title.indexOf(":") + 2)}</span>
-      {hole.player.name}
+      <TapName player={hole.player} beside />
     </strong>
   );
 }
@@ -81,7 +81,9 @@ function Free({ line }: { readonly line: StillFreeLine & { readonly best: object
     <span class="otl-fix-side">
       <Tap player={player} alone />
       <span class="otl-fix-words">
-        <strong>{player.name}</strong>
+        <strong>
+          <TapName player={player} beside />
+        </strong>
         <PlayerMeta player={player} marks={<span class="otl-tag">Free</span>} />
         <span>{notes.filter(Boolean).join(" · ")}</span>
       </span>
