@@ -52,7 +52,7 @@ from ontheclock.transactions.season import (
     sleeper_pairings,
     sleeper_schedule,
 )
-from ontheclock.transactions.season_gap import gap_of
+from ontheclock.transactions.season_gap import GapTeam, gap_of
 from ontheclock.transactions.whatif import whatif_of
 from ontheclock.waivers.replay import ReplayError
 from ontheclock.waivers.rules import VALUED
@@ -118,6 +118,31 @@ def _sleeper_paths(
     picks = [] if draft is None else picks_of(draft)
     auction = draft is not None and draft.type == "auction"
     return paths_of(data, moves, picks, bids=bids, auction=auction)
+
+
+async def _gap(
+    data: SeasonData,
+    moves: list[Move],
+    season: LeagueSeason,
+    last_week: int,
+    names: Mapping[str, str],
+    about: Callable[[str], tuple[str | None, str | None]],
+) -> tuple[GapTeam, ...] | None:
+    """What each team could have started (:mod:`.season_gap`); none in best ball, where
+    there is no lineup to set."""
+    if season.best_ball:
+        return None
+    return await asyncio.to_thread(
+        gap_of,
+        data,
+        moves,
+        [] if season.draft is None else picks_of(season.draft),
+        last_week=last_week,
+        dynasty=season.kind is LeagueKindCode.DYNASTY,
+        names=names,
+        about=about,
+        first_week=first_week(season),
+    )
 
 
 def trades_closed(league: Mapping[str, Any], finished: int) -> bool:
@@ -401,19 +426,6 @@ class TransactionService:
             about=about,
             first_week=first_week(league_season),
         )
-        gap = None
-        if not league_season.best_ball:
-            gap = await asyncio.to_thread(
-                gap_of,
-                data,
-                moves_in,
-                [] if league_season.draft is None else picks_of(league_season.draft),
-                last_week=schedule.regular_weeks,
-                dynasty=league_season.kind is LeagueKindCode.DYNASTY,
-                names=names,
-                about=about,
-                first_week=first_week(league_season),
-            )
         card = card_of(
             report,
             names,
@@ -429,7 +441,7 @@ class TransactionService:
             season=int(season),
             built=built,
             all_league=stars,
-            gap=gap,
+            gap=await _gap(data, moves_in, league_season, schedule.regular_weeks, names, about),
         )
         return replace(
             card,
