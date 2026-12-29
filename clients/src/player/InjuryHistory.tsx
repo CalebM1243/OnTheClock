@@ -11,7 +11,6 @@ import { LOAD_TIMEOUT_MS, request, type LeagueFetch, type Platform } from "../le
 
 // Here, not with the sheet's styles: it comes with this script.
 const CSS = `
-.otv .otv-missed summary { font-size: var(--ot-text-base); line-height: 1.35; }
 .otv .otv-missed ul { margin: 0; padding: 0; list-style: none; }
 .otv-missed li { padding: var(--ot-space-2) 0; border-top: 1px solid var(--ot-line); font-size: var(--ot-text-sm); line-height: 1.45; }
 .otv-missed-weeks { display: flex; gap: 2px; margin: var(--ot-space-1) 0; }
@@ -24,7 +23,7 @@ const CSS = `
 .otv-missed-key { display: flex; flex-wrap: wrap; gap: var(--ot-space-1) var(--ot-space-3); color: var(--ot-muted); font-size: var(--ot-text-xs); }
 .otv-missed-key span { display: inline-flex; align-items: center; gap: var(--ot-space-1); }
 .otv-missed-key i { flex: none; width: 10px; }
-.otv .otv-missed p:not(.otv-missed-key), .otv .otv-missed-new { margin-top: var(--ot-space-2); color: var(--ot-muted); font-size: var(--ot-text-xs); }
+.otv .otv-missed p:not(.otv-missed-key) { margin-top: var(--ot-space-2); color: var(--ot-muted); font-size: var(--ot-text-xs); }
 `;
 
 export interface HurtPlace {
@@ -111,10 +110,11 @@ function Season({ season }: { readonly season: InjurySeason }): JSX.Element {
 }
 
 function Block({ history }: { readonly history: InjuryHistory }): JSX.Element {
-  if (history.newPlayer) return <p class="otv-missed-new">{NEW}</p>;
   return (
     <details class="otv-past-box otv-missed">
-      <summary>{historyLine(history)}</summary>
+      <summary>
+        Injuries <small>{historyLine(history)}</small>
+      </summary>
       <ul>
         {history.seasons.map((season) => (
           <Season key={season.year} season={season} />
@@ -160,7 +160,8 @@ export function InjuryPast(props: {
   readonly playerId: string;
 }): JSX.Element | null {
   const [history] = useHistories(props.at, [props.playerId]);
-  if (!history) return null;
+  // A rookie has none to tell of: his earlier seasons say it is his first.
+  if (!history || history.newPlayer) return null;
   return (
     <>
       <style>{CSS}</style>
