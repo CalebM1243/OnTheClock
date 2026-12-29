@@ -22,7 +22,8 @@ import { fileURLToPath } from "node:url";
 export const OWN_PARTS = {
     // Every screen on a dark device, and in "light" on a light one. Together they took 335 of
     // the 480 s one file may take (12-29).
-    a11y: ["a11y.e2e.mjs"],
+    // sample came from "boards", where it took 141 of its 240 s (12-29).
+    a11y: ["a11y.e2e.mjs", "sample.e2e.mjs"],
     light: ["a11y-light.e2e.mjs"],
     // Half of the focus sweep, with the job to itself ("slow" has the other half). It drives the
     // browser without a pause, so whatever walks beside it halves both: beside the other half,
@@ -39,9 +40,9 @@ export const OWN_PARTS = {
     // than two or three in a job slow each other until one reaches the limit it stops itself at
     // (large-text 240 of 240 s, crowding 181 of 180, every-screen 299 of 300 on 12-28). So they
     // are spread: give a new long walk to the part with the fewest.
-    // sample and all-leagues came from "rest" when it took 460 of its 600 s.
+    // all-leagues came from "rest" when it took 460 of its 600 s.
     text: ["large-text.e2e.mjs", "all-leagues.e2e.mjs", "keepers-fill.e2e.mjs"],
-    boards: ["sample.e2e.mjs", "crowding.e2e.mjs", "live-board.e2e.mjs", "prep-players.e2e.mjs"],
+    boards: ["crowding.e2e.mjs", "live-board.e2e.mjs", "prep-players.e2e.mjs"],
     // Slowest first, so the last file started is a short one (23 to 76 s each, 12-26).
     slow: [
         // Walks every screen (screens.mjs); every-screen, its other half, is in "walks".

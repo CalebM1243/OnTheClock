@@ -35,8 +35,11 @@ export const ANALYZER_CSS = `
 .otl-start-over:empty { display: none; }
 .otl-start-over p { margin: 0; flex: 1 1 auto; color: var(--ot-text-2); font-size: var(--ot-text-base); }
 .otl-analyzer { display: flex; flex-direction: column; gap: var(--ot-space-3); }
+.otl-third { align-self: center; }
+.otl-unmet { list-style: none; margin: 0; padding: 0; text-align: center; color: var(--ot-text-2); }
 .otl-trade-cols { display: grid; gap: var(--ot-space-3); }
 @media (min-width: 700px) { .otl-trade-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--ot-space-4); } .otl-trade-cols .otl-side-top { min-height: 72px; } }
+@media (min-width: 1000px) { .otl-trade-cols.otl-trade-three, .otl-halves.otl-three-halves { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .otl-trade-team { min-width: 0; display: flex; flex-direction: column; gap: var(--ot-space-3); }
 .otl-side-top { display: flex; align-items: center; gap: var(--ot-space-3); min-width: 0; }
 .otl-side-top + * { margin-top: var(--ot-space-1); }

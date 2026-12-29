@@ -80,6 +80,15 @@ button.oth-cell { cursor: pointer; }
 .oth-tv .oth-teams { flex: 1; min-height: 0; overflow: auto; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); grid-auto-rows: minmax(min-content, 1fr); }
 .oth-tv .oth-team li { font-size: var(--ot-text-md); line-height: 1.3; }
 @media (max-height: 800px) { .oth-tv .oth-team li, .oth-tv .oth-bench { font-size: var(--ot-text-xs); line-height: 1.25; } .oth-tv .oth-team h2 { font-size: var(--ot-text-sm); } }
+/* The TV window on an upright phone: the head wraps, and what can't fit scrolls. */
+@media (max-width: 599px) {
+  .oth-tv { gap: var(--ot-space-2); padding: var(--ot-space-2); }
+  .oth-tv-top { flex-wrap: wrap; gap: var(--ot-space-2) var(--ot-space-3); }
+  .oth-tv-top > .oth-up, .oth-tv-top > .oth-tv-block { flex: 1 1 100%; }
+  .oth-tv .oth-up strong, .oth-tv .oth-time { font-size: var(--ot-text-hero); }
+  .oth-tv .oth-board { width: max(100%, 900px); }
+  .oth-tv .oth-teams { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .oth-card .op-pic { --d: 176px; margin-bottom: var(--ot-space-3); }
 @media (max-height: 800px) { .oth-card .op-pic { --d: 128px; } }
 .oth-tv .tvr { inset: var(--ot-space-3); }

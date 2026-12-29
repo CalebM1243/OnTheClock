@@ -2,7 +2,7 @@
   "name": "Waivers",
   "href": "/app/league/#waivers",
   "answers": "Which free players are worth adding, and whom to drop.",
-  "read": "A move's points are what it should add to your lineup, after losing the player you drop.",
+  "read": "A move's points are what it should add to your lineup, after losing the player you drop. Best free players go by expected points: this week's, or those of the next weeks.",
   "source": "Your league's rosters and player projections.",
   "limits": "It doesn't make the claim for you, and others may claim him too."
 }
