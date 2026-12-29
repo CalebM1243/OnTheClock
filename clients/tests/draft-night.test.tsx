@@ -150,6 +150,7 @@ describe("the Draft page with two leagues", () => {
 });
 
 describe("the Draft page after the draft (#1315)", () => {
+  afterEach(() => void vi.useRealTimers());
   const drafted = (kind: "drafted" | "over"): Partial<AppProps> => ({
     readLeague: () =>
       Promise.resolve({
@@ -249,6 +250,9 @@ describe("the Draft page after the draft (#1315)", () => {
     ["drafted", { drafted: true, seasonOver: false }, "See your week"],
     ["over", { drafted: true, seasonOver: true }, "See the season recap"],
   ])("does the same for an ESPN league that is %s", async (_, state, link) => {
+    // With the 2027 season under way: before its first week, the card leads to the new team.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2027-10-13T17:00:00Z"));
     const store = new Store();
     savePlatform(store, "espn");
     store.setItem(ESPN_CHOICE_KEY, "4242");

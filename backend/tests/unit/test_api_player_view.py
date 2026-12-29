@@ -294,6 +294,17 @@ def test_after_the_season_the_games_stay_and_the_reason_is_said(league: FakeSlee
     assert view["season"]["games"] == 15
 
 
+def test_after_the_season_he_still_has_his_name(league: FakeSleeperAPI) -> None:
+    """A link followed to him has only his id, and the league has no numbers to name him from."""
+    league.responses["/state/nfl"] = {"season": "2026", "season_type": "post", "week": 1}
+    listed = SleeperPlayer(player_id="fa", name="Free Agent", position=Position.RB, team="DEN")
+    with _api() as api:
+        assert "who" not in _view(api, "fa")
+        api.app.state.sleeper_players = SimpleNamespace(positions=lambda: {"fa": listed})  # type: ignore[attr-defined]
+        view = _view(api, "fa")
+    assert view["who"] == {"name": "Free Agent", "position": "RB", "team": "DEN"}
+
+
 @pytest.mark.parametrize(
     "state",
     [
