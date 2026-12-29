@@ -15,6 +15,7 @@ import { ownersOf } from "../teams/owners";
 import { loadNews } from "../today/load";
 import { standing } from "../today/mine";
 import { dayTitle } from "../today/words";
+import { unwatched } from "./gone-watch";
 import type { LeagueFetch, Platform } from "./load";
 import { standingsOrder } from "./live-standings";
 import { teamLabelFor } from "./names";
@@ -297,7 +298,10 @@ function useLevel() {
   return ref;
 }
 
-export function WeekSide(props: WeekSideProps): JSX.Element {
+export function WeekSide(asked: WeekSideProps): JSX.Element {
+  // Reads nobody asked to see: a 404 here (no read of the season yet) must not put "This
+  // league isn't here any more" in the page's place.
+  const props = { ...asked, fetch: unwatched(asked.fetch) };
   const { platform, leagueId, username, survival, onOpen } = props;
   const key = [platform, leagueId, username ?? "", props.token].join("\u0000");
   const news = useRead(() => readNews(props), key, true);
