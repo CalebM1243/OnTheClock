@@ -207,7 +207,6 @@ class NoteStore:
     def _write_order(self, account: str, players: list[str]) -> None:
         if not players:
             self._db.execute("DELETE FROM list_order WHERE account = ?", (account,))
-            self._db.execute("DELETE FROM looks WHERE account = ?", (account,))
             return
         self._db.execute(
             "INSERT INTO list_order (account, players, updated_at) VALUES (?,?,?) "
@@ -312,6 +311,7 @@ class NoteStore:
     def delete_account(self, account: str) -> int:
         with self._lock:
             self._db.execute("DELETE FROM list_order WHERE account = ?", (account,))
+            self._db.execute("DELETE FROM looks WHERE account = ?", (account,))
             plans = self._db.execute("DELETE FROM plans WHERE account = ?", (account,))
             cursor = self._db.execute("DELETE FROM notes WHERE account = ?", (account,))
             return cursor.rowcount + plans.rowcount

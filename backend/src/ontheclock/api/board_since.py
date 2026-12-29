@@ -178,9 +178,7 @@ def _player(
 
 def listed_ids(store: NoteStore, account: str) -> set[str]:
     """Sleeper's ids of the players on the caller's list."""
-    return {
-        n.player_id.removeprefix("sleeper:") for n in store.all(account) if n.tag in LIST_TAGS
-    }
+    return {n.player_id.removeprefix("sleeper:") for n in store.all(account) if n.tag in LIST_TAGS}
 
 
 async def _in_season(service: WaiverService) -> bool:
@@ -214,9 +212,10 @@ async def since_you_looked(
     if not listed:
         return SinceOut(since=day, off=False, has_list=False, players=[])
     state = request.app.state
-    stores = tuple(
-        getattr(state, name, None)
-        for name in ("club_changes", "injury_changes", "depth_changes")
+    stores = (
+        getattr(state, "club_changes", None),
+        getattr(state, "injury_changes", None),
+        getattr(state, "depth_changes", None),
     )
     players = await read_players(request.app)
     found = await asyncio.to_thread(changed, listed, players, stores, day, counts)
