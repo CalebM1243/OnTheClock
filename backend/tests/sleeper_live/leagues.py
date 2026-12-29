@@ -75,7 +75,7 @@ ROUTE_LIMITS = {
 }
 MAY_REFUSE = frozenset(
     {"draft", "draft-report", "dynasty-roster", "keepers", "matchup", "playoff-odds",
-     "power", "practice", "rivalries", "scouting", "transactions"}
+     "power", "practice", "rivalries", "scouting", "season-preview", "transactions"}
 )  # fmt: skip
 """History and draft routes may answer with their documented refusal (a league with no
 finished draft, too few weeks played, not a dynasty league, no opponent this week). The

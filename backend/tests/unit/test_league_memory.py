@@ -37,6 +37,7 @@ from tests.unit.test_league_copies import (
     LEAGUE,
     ROUTES,
     _answers,
+    _refused,
     _send,
     accounts,  # noqa: F401  (a fixture)
     server,
@@ -756,7 +757,7 @@ def test_every_league_page_answers_the_same_after_the_league_left_memory(
         _send(api, jake)
         owner = _only_account(restorer)
         before = _answers(api, jake)
-        assert {status for status, _ in before.values()} == {200}, before
+        assert _refused(before) == {200}, before
         clock.pass_(RECENT_SECONDS + 1)
         _send(api, sam)
         assert restorer.let_go_count == 1
