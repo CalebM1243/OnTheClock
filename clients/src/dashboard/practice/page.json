@@ -1,6 +1,7 @@
 {
   "label": "Practice",
   "report": "Practice",
+  "related": ["/app/strategies/", "/app/extension/", "/app/this-or-that/"],
   "menu": {
     "section": "Prep",
     "order": 40

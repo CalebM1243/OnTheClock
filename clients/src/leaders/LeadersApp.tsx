@@ -8,6 +8,7 @@ import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/rem
 import type { LeagueFetch } from "../league/load";
 import { Loading } from "../league/Loading";
 import { PlayerOpener } from "../player/Tap";
+import { Icon } from "../site/Icon";
 import { LeagueBar } from "../site/LeagueBar";
 import { loadSetupWithLeague, sleeperUserOf } from "../site/league-link";
 import type { LeagueSetup } from "../site/league-setup";
@@ -21,6 +22,8 @@ import { cardData } from "./card";
 import { LeadersView } from "./LeadersView";
 import { leaguePath, loadLeaders, type Asked, type Loaded, type Week } from "./load";
 import { heading, weekFromHash, weekHash } from "./words";
+import { SCORES_LATER } from "../league/before-start";
+import { Note } from "../league/Note";
 
 /** The address after the `#`, and a way to hear it change. */
 export interface Hash {
@@ -60,20 +63,45 @@ function useLeaders(props: LeadersAppProps, token: string, asked: Asked, attempt
   return loaded;
 }
 
-/** The week before and after, and the season. Links, so Back goes back a week. */
-function Weeks(props: { readonly week: number; readonly latest: number }): JSX.Element {
-  const { week, latest } = props;
-  const link = (to: number, words: string): JSX.Element => (
-    <a class="ot-btn" href={weekHash(to)}>
-      {words}
+/** One week step, or its empty place, so the other arrow stays put. Links, so Back goes back
+ * a week. */
+function Step(props: { readonly to: number | null; readonly name: string }): JSX.Element {
+  const { to, name } = props;
+  if (to === null) return <span class="onl-step" aria-hidden="true" />;
+  return (
+    <a class="ot-btn onl-step" href={weekHash(to)} aria-label={name}>
+      <Icon name={name === "Week before" ? "chevron-left" : "chevron-right"} />
     </a>
   );
-  if (week === 0) return <>{latest > 0 && link(latest, "Back to the week")}</>;
+}
+
+/** `‹ 2026 · Week 16 › Season`: the week's heading between its two steps. */
+function Weeks(props: {
+  readonly leaders: Extract<Loaded, { kind: "ok" }>["leaders"];
+}): JSX.Element {
+  const { leaders } = props;
+  const { week, latest } = leaders;
+  const title = <h2 data-page-heading>{heading(leaders)}</h2>;
+  if (week === 0) {
+    return (
+      <>
+        {title}
+        {latest > 0 && (
+          <a class="ot-btn" href={weekHash(latest)}>
+            Back to the week
+          </a>
+        )}
+      </>
+    );
+  }
   return (
     <>
-      {week > 1 && link(week - 1, "Week before")}
-      {week < latest && link(week + 1, "Week after")}
-      {link(0, "Season so far")}
+      <Step to={week > 1 ? week - 1 : null} name="Week before" />
+      {title}
+      <Step to={week < latest ? week + 1 : null} name="Week after" />
+      <a class="ot-btn" href={weekHash(0)} aria-label="Season so far">
+        Season
+      </a>
     </>
   );
 }
@@ -88,21 +116,22 @@ function Shown(props: {
   return (
     <>
       <div class="onl-weeks">
-        <h2 data-page-heading>{heading(leaders)}</h2>
-        <Weeks week={leaders.week} latest={leaders.latest} />
+        <Weeks leaders={leaders} />
         {!leaders.soFar && !empty && (
           <ShareButton
             load={() => import("./ShareSheet").then((m) => m.LeadersSheet)}
             sheet={{ data: cardData(leaders, mine ? null : props.asked.scoring) }}
+            iconOnly
           />
         )}
       </div>
-      {note !== null && <p role="status">{note}</p>}
+      {note !== null && <Note words={note} />}
       {leaders.soFar && (
         <p role="status">So far: games are still on. The picture can be shared once they end.</p>
       )}
       {empty ? (
-        <p class="ots-card onl-card">No games have been played yet.</p>
+        // Said once: before the season the note already says why nothing is here.
+        note !== SCORES_LATER && <p class="ots-card onl-card">No games have been played yet.</p>
       ) : (
         <LeadersView leaders={leaders} />
       )}
@@ -168,10 +197,12 @@ export function LeadersApp(props: LeadersAppProps): JSX.Element {
         <PicturesFrom platform="sleeper">
           <PageHeader
             page="leaders"
+            back
             heading="Best of the week"
             line="The best team anyone could have started, and the leaders."
           />
           <LeagueBar
+            chip
             setup={setup}
             onChange={setSetup}
             storage={storage}

@@ -3,12 +3,25 @@ import type { JSX } from "preact";
 
 import type { CareerLeague, CareerTotals, EspnCareerLeague, TakenPlayer } from "../core/api.gen";
 import { Tap } from "../player/Tap";
-import { ESPN_HEADING, ESPN_UNNAMED, espnLine, espnSpan, espnTotals } from "./espn";
+import {
+  ESPN_HEADING,
+  ESPN_UNNAMED,
+  espnLine,
+  espnSpan,
+  espnTotals,
+  SINCE,
+  type EspnTitle,
+} from "./espn";
 import { leagueLine, notCounted, NOTE, percent, record, seasonLine, winShare } from "./words";
 
-export function Numbers({ totals }: { readonly totals: CareerTotals }): JSX.Element {
+export function Numbers(props: {
+  readonly totals: CareerTotals;
+  /** Titles on ESPN, added to Sleeper's. */
+  readonly espnTitles: number;
+}): JSX.Element {
+  const { totals, espnTitles } = props;
   const numbers = [
-    ["Titles", String(totals.titles)],
+    ["Titles", String(totals.titles + espnTitles)],
     ["Record", record(totals)],
     ["Games won", percent(winShare(totals))],
     ["Playoffs", `${totals.playoffs} of ${totals.leagues}`],
@@ -27,12 +40,17 @@ export function Numbers({ totals }: { readonly totals: CareerTotals }): JSX.Elem
   );
 }
 
-export function Shelf({ leagues }: { readonly leagues: readonly CareerLeague[] }): JSX.Element {
-  const titles = leagues.filter((l) => l.title && (l.kind === "counted" || l.kind === "apart"));
+export function Shelf(props: {
+  readonly leagues: readonly CareerLeague[];
+  readonly espn: readonly EspnTitle[];
+}): JSX.Element {
+  const titles = props.leagues.filter(
+    (l) => l.title && (l.kind === "counted" || l.kind === "apart"),
+  );
   return (
     <section class="ots-card ocr-card" aria-labelledby="ocr-titles">
       <h2 id="ocr-titles">Titles</h2>
-      {titles.length === 0 ? (
+      {titles.length === 0 && props.espn.length === 0 ? (
         <p>None yet.</p>
       ) : (
         <ul class="ocr-shelf">
@@ -42,8 +60,17 @@ export function Shelf({ leagues }: { readonly leagues: readonly CareerLeague[] }
               <span>{league.name}</span>
             </li>
           ))}
+          {props.espn.map((title) => (
+            <li key={title.key}>
+              <strong>{title.season}</strong>
+              <span>
+                {title.league} <small class="ocr-site">ESPN</small>
+              </span>
+            </li>
+          ))}
         </ul>
       )}
+      {props.espn.length > 0 && <p class="ocr-note">{SINCE}</p>}
     </section>
   );
 }
@@ -145,6 +172,8 @@ export function Leagues(props: {
   readonly espn: readonly EspnCareerLeague[];
   /** Leagues too old to have been read. */
   readonly older: number;
+  /** With no record yet, the Sleeper name each league's own link opens it as. */
+  readonly linkAs: string | null;
 }): JSX.Element {
   const note = props.totals === null ? null : notCounted(props.totals, props.older);
   return (
@@ -153,7 +182,15 @@ export function Leagues(props: {
       <ul class="ocr-leagues">
         {props.leagues.map((league) => (
           <li key={league.leagueId}>
-            <strong>{league.name}</strong>
+            <strong>
+              {props.linkAs === null ? (
+                league.name
+              ) : (
+                <a href={`/app/league/#week/sleeper/${league.leagueId}/${props.linkAs}`}>
+                  {league.name}
+                </a>
+              )}
+            </strong>
             <span>
               {league.season} · {leagueLine(league)}
             </span>

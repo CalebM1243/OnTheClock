@@ -11,6 +11,8 @@ export const TEAM_CSS = `${TEAM_DISC_CSS}
 }
 .otl-col { display: flex; flex-direction: column; gap: var(--ot-space-3); min-width: 0; }
 @media (min-width: 900px) { .otl-col { gap: var(--ot-space-4); } }
+.otl-twocols { display: flex; flex-direction: column; gap: var(--ot-space-3); min-width: 0; }
+@media (min-width: 900px) { .otl-page[data-cols] > .otl-twocols { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ot-space-4); align-items: start; } }
 .otl-headline { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ot-space-2) var(--ot-space-3); margin-bottom: var(--ot-space-3); }
 :is(.ots-card, .otl-page) .otl-headline h2 { margin: 0; }
 :is(.otl-teams, .otl-tiles) { container-type: inline-size; }

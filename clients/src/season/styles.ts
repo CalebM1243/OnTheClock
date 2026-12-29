@@ -1,9 +1,8 @@
 /** The season cards' own styles, over the shared site look: one card fills the screen,
  * with the dots and the buttons under it. */
 export const SEASON_CSS = `
-.otss-frame > :not(.ot-sitefoot) { width: 100%; max-width: 560px; margin-inline: auto; box-sizing: border-box; }
-.otss-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-3); }
-.otss-head h1 { margin: 0; font: 700 var(--ot-text-xl)/1.15 var(--ot-font-head); }
+.otss-frame > .ots-page { width: 100%; max-width: 560px; margin-inline: auto; box-sizing: border-box; }
+.otss-back { align-self: flex-end; }
 .otss-deck { display: flex; flex-direction: column; gap: var(--ot-space-3); }
 .otss-stage { display: flex; min-height: calc(100svh - 340px); cursor: pointer; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .otss-card { display: flex; flex: 1; flex-direction: column; justify-content: center; gap: var(--ot-space-3); min-width: 0; padding: var(--ot-space-5) var(--ot-space-4); border: 1px solid var(--ot-line); border-radius: var(--ot-radius-lg); background: var(--ot-surface); text-align: center; overflow-wrap: anywhere; }

@@ -88,6 +88,8 @@ describe("saving a key", () => {
  * stays on this device when someone signs out, #1168). The form's own choices kept through a
  * sign-in are in the tab's session storage, gone when it closes. */
 const KEPT = [
+  // Pages pinned on this device (#2536).
+  "ontheclock.pinned.v1",
   // Sleeper's public list of players (#2236).
   "ontheclock.host.players.v1",
   "ontheclock.dashboard.v1",
@@ -96,6 +98,8 @@ const KEPT = [
   "ontheclock.practice.before-sign-in.v1",
   "ontheclock.theme.v1",
   "ontheclock.front.signedin.v1",
+  // Whether the account has used the extension: cleared on sign-out, not with a league.
+  "ontheclock.front.extension.v1",
   // When What's new was last opened: about the site, not a league (#1349).
   "ontheclock.whatsnew.v1",
   // How many times a person was forgotten here: other windows compare it.
@@ -122,6 +126,8 @@ KEPT.push("ontheclock.draft-order.counts.v1", "ontheclock.draft-order.v1");
 /** The number on the app's icon: forgetting a league empties its jobs (site/app-badge.ts),
  * and what stays is this device's switch. */
 KEPT.push("ontheclock.badge.v1");
+/** Whether this device's draft TV sounds a pick is about the device (#2717). */
+KEPT.push("ontheclock.tvsound.v1");
 
 /** Starred team names: the person's own list on this device, like a bookmark (#2235). */
 KEPT.push("ontheclock.teamnames.v1");

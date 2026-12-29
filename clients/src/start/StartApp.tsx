@@ -8,7 +8,7 @@ import { useEffect, useState } from "preact/hooks";
 
 import type { FoundPlayer } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
-import type { Failure, KeepersFetch } from "../keepers/load";
+import type { Failure, KeepersFetch } from "../keepers/ask";
 import { Loading } from "../league/Loading";
 import { PageHeader } from "../site/PageHeader";
 import { Problem } from "../site/Problem";

@@ -146,6 +146,10 @@ try {
                 "ontheclock.league.v1",
                 JSON.stringify({ leagueId: "1180208371531350016", username: "someone" }),
             );
+            globalThis.localStorage.setItem(
+                "ontheclock.league.guillotine.v1",
+                JSON.stringify({ "sleeper:1180208371531350016": false }),
+            );
         });
         await context.clock.setFixedTime("2026-10-07T18:00:00Z");
         let release = () => undefined;
@@ -183,6 +187,18 @@ try {
                 }),
             );
         const before = await rows();
+        if (name === "phone") {
+            // However many pages there are, More is at most two screens (issue #2536). The
+            // league is a usual Sleeper one, so every page is on.
+            const [list, screen] = await page.evaluate(() => [
+                globalThis.document.querySelector(".otl-menu").getBoundingClientRect().height,
+                globalThis.innerHeight,
+            ]);
+            check(
+                list <= 2 * screen,
+                `More is at most two screens (${list} of ${screen} a screen)`,
+            );
+        }
         release();
         await page.locator(".otl-menu-figure").nth(2).waitFor();
         const after = await rows();

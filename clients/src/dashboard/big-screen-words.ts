@@ -22,20 +22,25 @@ export function teamName(snapshot: DraftSnapshot, managerId: string | undefined,
   return managerName(manager, slot);
 }
 
-/** The next pick after the one on the clock (keepers already hold some), and whose it is. */
-export function nextPicker(snapshot: DraftSnapshot): string | null {
-  const up = snapshot.onTheClock;
-  if (up === null) return null;
+/** Whose a pick is: its column's manager, or who traded for it. */
+export function pickerAt(snapshot: DraftSnapshot, pickNo: number): string {
   const { settings, slotToManagerId, tradedPicks } = snapshot.context;
-  const made = new Set(snapshot.picks.map((pick) => pick.pickNo));
-  let pickNo = up.pickNo + 1;
-  while (made.has(pickNo)) pickNo += 1;
-  if (pickNo > settings.teams * settings.rounds) return null;
   const column = columnOf(pickNo, settings);
   const round = Math.ceil(pickNo / settings.teams);
   const original = slotToManagerId[String(column)];
   const traded = tradedPicks.find((t) => t.round === round && t.originalManagerId === original);
   return teamName(snapshot, traded?.ownerManagerId ?? original, column);
+}
+
+/** The next pick after the one on the clock (keepers already hold some), and whose it is. */
+export function nextPicker(snapshot: DraftSnapshot): string | null {
+  const up = snapshot.onTheClock;
+  if (up === null) return null;
+  const { teams, rounds } = snapshot.context.settings;
+  const made = new Set(snapshot.picks.map((pick) => pick.pickNo));
+  let pickNo = up.pickNo + 1;
+  while (made.has(pickNo)) pickNo += 1;
+  return pickNo > teams * rounds ? null : pickerAt(snapshot, pickNo);
 }
 
 /** Said instead of anything live: a draft not begun, paused or over. */

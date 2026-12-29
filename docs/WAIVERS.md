@@ -2235,6 +2235,9 @@ so it reads nothing new and changes no advice number.
 - A slot that no player in the league's numbers could ever fill (a Sleeper league's
   defensive slots) is left out.
 - A team that has been knocked out gets no weeks, with the reason.
+- The page draws a tile a week. A usual week is the middle value of the weeks shown (three or
+  more); a week 5 or more points under it says so. The playoff mark comes from the league's
+  rules answer, and the Sunday dates are counted from the season's opening Thursday.
 
 ## The league's waiver results
 

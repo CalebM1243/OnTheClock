@@ -62,5 +62,6 @@ ${GOOGLE_CSS}
 }
 /* One amber thing on the first screen: the way to choose a league. */
 .otd-setup:has(.otd-choose-league) button[type="submit"] { background: var(--ot-raised); color: var(--ot-text); border: 1px solid var(--ot-line-strong); }
+.otd-ownlist a { display: inline-block; padding: var(--ot-space-3) 0; }
 .otd-choose-league { display: flex; align-items: center; justify-content: center; height: 50px; border-radius: var(--ot-radius-md); background: var(--ot-accent); color: var(--ot-accent-ink); font-weight: 700; text-decoration: none; }
 `;

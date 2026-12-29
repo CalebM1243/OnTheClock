@@ -118,6 +118,15 @@ describe("the rankings page", () => {
     const closed = "Rankings open again when the NFL season does.";
     page(server(rankings({ closed, players: [] })));
     await screen.findByText(closed);
+    const board = screen.getByRole("link", { name: "Draft ranks are on the Board" });
+    expect(board.getAttribute("href")).toBe("/app/board/");
+    expect(screen.queryByRole("group", { name: "Position" })).toBeNull();
+  });
+
+  it("offers to try again when the server is down, not the Board", async () => {
+    page(server(rankings(), [], 503));
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Draft ranks are on the Board" })).toBeNull();
   });
 
   it("asks for a sign-in without a key", async () => {

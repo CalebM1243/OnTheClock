@@ -9,7 +9,6 @@ import { useRef, useState } from "preact/hooks";
 import type { BoardOut } from "../core/api.gen";
 import type { TabHistory } from "../league/tab-history";
 import { MAX_NOTES } from "./notes-file";
-import { STAR_TAG } from "../core/my-list";
 import {
   fileProblem,
   listNow,
@@ -22,6 +21,7 @@ import {
   type PastePlan,
 } from "./rankings-text";
 import { PlayerChoices, PlayerSearch, Sheet } from "./Sheet";
+import { undoAdded } from "./undo-list";
 import type { NoteActions } from "./views";
 
 export interface PasteRankingsProps {
@@ -64,19 +64,9 @@ interface Taken {
   readonly count: number;
 }
 
-/** Take back the stars a paste gave, leaving every note's words, and restore the order. It
- * runs long after the sheet closed, so it reads through the notes as they were then: the
- * reads and saves are the page's own and stay good. */
 async function undoPaste(notes: NoteActions, paste: Taken): Promise<string> {
-  const all = await notes.readAll();
-  if (all === null) return "Your notes couldn't be read, so nothing was undone. Try again.";
-  const back = paste.starred.flatMap((playerId) => {
-    const note = all.get(playerId);
-    return note?.tag === STAR_TAG ? [{ playerId, tag: null, note: note.note }] : [];
-  });
-  const result = await notes.restore(back);
-  if (result.failed !== null) return `Only part of it was undone: ${result.failed} Try again.`;
-  notes.listOrder?.set(paste.before);
+  const failed = await undoAdded(notes, paste);
+  if (failed !== null) return failed;
   notes.setPasted?.(null);
   return "Undone.";
 }

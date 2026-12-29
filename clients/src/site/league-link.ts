@@ -20,7 +20,15 @@ import {
   type LeagueChoice,
   type Platform,
 } from "../league/load";
-import { loadSetup, saveSetup, type LeagueSetup, type Source } from "./league-setup";
+import {
+  cleanSetup,
+  hasSavedLeague,
+  loadSetup,
+  saveSetup,
+  type LeagueSetup,
+  type Source,
+} from "./league-setup";
+import { chooseTyped, keptSetup, setupKey, typedChosen } from "./setups";
 
 interface Store {
   getItem(key: string): string | null;
@@ -70,10 +78,16 @@ export function leagueOnLeaguePage(store: Store): Source {
   return id !== null && /^\d{1,20}$/.test(id) ? { kind: "espn", id } : { kind: "typed" };
 }
 
-/** The setup naming `source`: a league other than the record's has settings that were not
- * read from it, and the bar says so. */
-function namingLeague(setup: LeagueSetup, source: Source): LeagueSetup {
+/** The setup naming `source`: what was kept for that league, or else the record's with
+ * settings that were not read from it, and the bar says so. */
+export function namingLeague(store: Store, setup: LeagueSetup, source: Source): LeagueSetup {
   if (sameSource(setup.source, source)) return setup;
+  const kept = keptSetup(store, setupKey(source));
+  if (kept !== undefined) {
+    const theirs = cleanSetup(kept.setup);
+    // The newer name, where this choice carries one.
+    return "name" in source ? { ...theirs, source } : theirs;
+  }
   // The old league's draft spot, order and defender spots say nothing about this one.
   return { ...setup, source, settingsRead: false, slot: 0, linear: false, defenders: 0 };
 }
@@ -84,7 +98,7 @@ export function writeLeagueToSetup(store: Store): void {
     const source = leagueOnLeaguePage(store);
     if (source.kind === "typed") return;
     const setup = loadSetup(store);
-    const next = namingLeague(setup, source);
+    const next = namingLeague(store, setup, source);
     if (next !== setup) saveSetup(store, next);
   });
 }
@@ -111,9 +125,9 @@ export function rememberEspn(store: Store, leagueId: string): void {
  * stands in (this visit only: nothing is saved by opening a page), its settings unread. */
 export function loadSetupWithLeague(store: Store): LeagueSetup {
   const setup = loadSetup(store);
-  if (setup.source.kind !== "typed") return setup;
+  if (setup.source.kind !== "typed" || typedChosen(store)) return setup;
   const source = leagueOnLeaguePage(store);
-  return source.kind === "typed" ? setup : namingLeague(setup, source);
+  return source.kind === "typed" ? setup : namingLeague(store, setup, source);
 }
 
 /** A Yahoo league for the League page. The one already chosen there keeps its name. */
@@ -169,4 +183,35 @@ export function rememberYahoo(
 ): void {
   saveYahooChoice(store, league);
   writeLeagueToSetup(store);
+}
+
+/** Goes over to `source`, everywhere: its own preparation, and the League page's league.
+ * Gives back the setup now in use. */
+export function chooseLeague(store: Store, source: Source): LeagueSetup {
+  const setup = loadSetup(store);
+  const typed = source.kind === "typed";
+  const next = typed
+    ? cleanSetup(keptSetup(store, "typed")?.setup ?? { ...setup, source })
+    : namingLeague(store, setup, source);
+  saveSetup(store, next);
+  chooseTyped(store, typed);
+  if (!typed) sendLeagueToLeaguePage(store);
+  return next;
+}
+
+/** A page opened by a link that names a league (`?league=`, `?espn=`): the site goes over to
+ * it, so the page and the ones beside it show the same one. Only for a browser that already
+ * has a league: a first visit by someone's link saves nothing. */
+export function followLink(store: Store, league: string | null, espn: string | null): void {
+  attempt(() => {
+    const source: Source | null =
+      league !== null && /^\d{1,25}$/.test(league)
+        ? { kind: "sleeper", id: league }
+        : espn !== null && /^\d{1,20}$/.test(espn)
+          ? { kind: "espn", id: espn }
+          : null;
+    if (source === null) return;
+    if (!hasSavedLeague(store) && leagueOnLeaguePage(store).kind === "typed") return;
+    chooseLeague(store, source);
+  });
 }

@@ -1,0 +1,8 @@
+{
+  "name": "This or that",
+  "href": "/app/this-or-that/",
+  "answers": "Your own order of players, made by choosing between two at a time.",
+  "read": "Tap the one you'd rather have. The arrows at the end show who moved, from which place to which.",
+  "source": "It starts from your own list, then from our ranking.",
+  "limits": "It is your opinion: it changes no advice, value or ranking of ours."
+}

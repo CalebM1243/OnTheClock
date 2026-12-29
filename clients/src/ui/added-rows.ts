@@ -10,7 +10,10 @@ export function useAddedRows(shown: number): (button: Element, from: number) => 
     const wanted = added.current;
     if (wanted === null) return;
     added.current = null;
-    const rows = wanted.list?.querySelectorAll<HTMLElement>(":scope > li, :scope > tbody > tr");
+    const rows = wanted.list?.querySelectorAll<HTMLElement>(
+      // Rows in one list or table, or in a list under each of several headings.
+      ":scope > li, :scope > tbody > tr, :scope > section > ol > li",
+    );
     const first = rows?.[wanted.from];
     if (first === undefined) return;
     first.tabIndex = -1;

@@ -7,6 +7,7 @@ import { LeaguePictures } from "./team-pictures";
 import { wishPlayer } from "../player/address";
 import { PlayerOpener } from "../player/Tap";
 import { openedPage } from "../site/lately-pages";
+import { OnlyPages } from "./limit";
 import { TeamOpener, useLeaveTeam } from "./TeamTap";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
 import type { JSX } from "preact";
@@ -401,7 +402,9 @@ function useSeveral(
   const { storage, fetch, serverUrl, now } = props;
   const [, redraw] = useState(0);
   const counted = useRef(false);
-  const connected = !choosing;
+  // The sample league (limit.ts) is the only league there is: nothing to count.
+  const sample = useContext(OnlyPages) !== null;
+  const connected = !choosing && !sample;
   useEffect(() => {
     if (!connected || counted.current || !countIsOld(storage, now())) return undefined;
     let live = true;

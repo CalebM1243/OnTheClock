@@ -1,6 +1,7 @@
 {
   "label": "Game weather",
   "report": "Game weather",
+  "related": ["/app/schedule/", "/app/start/", "/app/sunday/"],
   "menu": null,
   "footer": null,
   "search": {
