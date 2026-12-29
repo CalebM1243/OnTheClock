@@ -29,14 +29,15 @@ export function finding(awards: AwardsOut): string | null {
   const name = (team: number): string =>
     awards.teams.find((t) => t.team === team)?.name ?? `Team ${team}`;
   const weeks = awards.finishedWeeks.length;
+  // A tough loss is the best score of the week's losers (story/facts.py).
   for (const [kind, words] of [
-    ["toughest_loss", "Nobody has been unluckier than"],
-    ["high_score", "Nobody has had the top score more than"],
+    ["toughest_loss", (n: number) => `has had the worst luck: ${n} tough losses`],
+    ["high_score", (n: number) => `has had the week's top score most often: ${n} times`],
   ] as const) {
     const leader = awards.leaders.find((l) => l.kind === kind);
     const [team, more] = leader?.teams ?? [];
     if (leader === undefined || team === undefined || more !== undefined) continue;
-    if (leader.count > 1) return `${words} ${name(team)}: ${leader.count} of ${weeks}.`;
+    if (leader.count > 1) return `${name(team)} ${words(leader.count)} in ${weeks} weeks.`;
   }
   return null;
 }

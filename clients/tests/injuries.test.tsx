@@ -30,6 +30,7 @@ const man = (name: string, more: Partial<InjuredPlayer> = {}): InjuredPlayer => 
   status: "",
   tag: null,
   tagAt: null,
+  sleeperId: null,
   ...more,
 });
 
@@ -126,6 +127,14 @@ describe("the page", () => {
     expect(pictures.every((src) => src?.includes("teamlogos"))).toBe(true);
     // A game with nobody listed is not drawn.
     expect(screen.queryByRole("heading", { name: /BUF.* at MIA/ })).toBeNull();
+  });
+
+  it("opens a man Sleeper's list holds from his face, and leaves the others as they were", async () => {
+    show(report([man("Sam Jones", { sleeperId: "421" }), man("Al Poe")]));
+    const face = await screen.findByRole("button", { name: "Sam Jones, player details" });
+    expect(face.getAttribute("data-player")).toBe("421");
+    expect(face.querySelector(".op-pic")).not.toBeNull();
+    expect(screen.getAllByRole("button", { name: /player details/ })).toHaveLength(1);
   });
 
   it("filters by position and by the latest practice", async () => {

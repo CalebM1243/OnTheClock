@@ -15,6 +15,7 @@ from fastapi import Request
 from ontheclock.api import nfl_roles, touchdowns
 from ontheclock.api.listed import listed_players
 from ontheclock.domain.models import DomainModel
+from ontheclock.waivers import roles as figures
 from ontheclock.waivers.matchup import GameLines
 from ontheclock.waivers.own_week.touchdowns import Group
 from ontheclock.waivers.service import MAX_WEEK
@@ -45,6 +46,9 @@ class TouchdownsFact(DomainModel):
 class RoleFact(DomainModel):
     kind: Literal["role"] = "role"
     way: Literal["up", "down"]
+    by: Literal["snaps", "touches"]
+    """Which of the two changed enough to list him: his share of the snaps, else what
+    was thrown and handed to him."""
     snaps_before: int | None
     snaps_now: int | None
     targets_before: float | None
@@ -86,7 +90,13 @@ async def _role(request: Request, key: str) -> RoleFact | None:
     row = next((r for r in found.rows if r.player_id == key), None)
     if row is None:
         return None
-    return RoleFact.model_validate(row.model_dump(include=set(RoleFact.model_fields) - {"kind"}))
+    change = 0.0
+    if row.snaps_before is not None and row.snaps_now is not None:
+        change = (row.snaps_now - row.snaps_before) * (1 if row.way == "up" else -1)
+    return RoleFact(
+        by="snaps" if change >= figures.SNAP_CHANGE else "touches",
+        **row.model_dump(include=set(RoleFact.model_fields) - {"kind", "by"}),
+    )
 
 
 async def _ahead(

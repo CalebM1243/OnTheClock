@@ -229,6 +229,17 @@
      "title": "Practice",
      "type": "array"
     },
+    "sleeperId": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Sleeperid"
+    },
     "status": {
      "title": "Status",
      "type": "string"

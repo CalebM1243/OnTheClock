@@ -239,6 +239,7 @@ def _phone_alerts(app: FastAPI, account_id: int, names: Names) -> Any:
     setting = store.setting(account_id)
     return {
         "phones": len(store.devices(account_id)),
+        "aPhoneStoppedAt": store.dropped_at(account_id),
         "allMyLeagues": {
             "on": setting.on,
             "waiverAlerts": setting.waivers,
@@ -422,6 +423,7 @@ TABLES: Mapping[str, str] = {
     "account_alerts": "phone-alerts",
     "drafts": "phone-alerts",
     "statuses": "phone-alerts",
+    "dropped_phones": "phone-alerts",
     "finals": "phone-alerts",
     "messages": "phone-alerts",
     "reports": "problem-reports",
@@ -452,6 +454,7 @@ TABLES_LEFT_OUT: Mapping[str, str] = {
     "open_accounts": "A mark that the account was made while sign-up was open.",
     "account_deliveries": "The last time a phone alert was delivered, to tell unused accounts.",
     "unused_watch": "Marks of the check for unused accounts.",
+    "extension_used": "A mark that the browser extension has signed in, so pages don't offer it.",
     **{
         name: _NO_ONE
         for name in (

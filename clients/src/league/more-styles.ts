@@ -13,6 +13,7 @@ import { LUCK_CSS } from "./luck.styles";
 import { NFL_GAME_CSS } from "./nfl-game.styles";
 import { NFL_CSS } from "./nfl.styles";
 import { ODDS_CSS } from "./odds.styles";
+import { PLACES_CSS } from "./places.styles";
 import { PLAYERS_CSS } from "./players.styles";
 import { POWER_CSS } from "./power.styles";
 import { PROFILES_CSS } from "./profiles.styles";
@@ -44,7 +45,7 @@ export const MORE_STYLES = {
   rules: LEAGUE_RULES_CSS,
   standings: STANDINGS_CSS,
   weeks: WEEKS_AHEAD_CSS,
-  odds: `${ODDS_CSS}${SCRUB_CSS}${BRACKET_CSS}`,
+  odds: `${ODDS_CSS}${SCRUB_CSS}${BRACKET_CSS}${PLACES_CSS}`,
   power: POWER_CSS,
   luck: LUCK_CSS,
   injuries: INJURY_CSS,

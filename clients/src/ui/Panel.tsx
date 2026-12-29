@@ -2286,6 +2286,16 @@ function TabBody(props: {
   return bodyFor(props.view, props.tab, props.needsTeam, props.panel, props.finder, props.onReport);
 }
 
+/** Where "See your team" leads: the league's own team for an ESPN draft, which choosing the
+ * league by its address brings up. None for a draft of no league. */
+function teamPageOf(
+  report: { readonly inLeague: boolean; readonly espnLeague?: string },
+  page: string | undefined,
+): string | null {
+  if (!report.inLeague || page === undefined) return null;
+  return report.espnLeague === undefined ? page : `${page}#lineup/espn/${report.espnLeague}`;
+}
+
 /** What the panel's body shows once there is a board: the team picker, or a tab. */
 function bodyFor(
   view: PanelView,
@@ -2297,7 +2307,7 @@ function bodyFor(
 ): JSX.Element {
   const { onChooseSlot, onSayPresence } = props;
   if (tab === "report" && view.report !== null) {
-    const teamPage = view.report.inLeague ? (props.teamPage ?? null) : null;
+    const teamPage = teamPageOf(view.report, props.teamPage);
     return <ReportTab report={view.report} teamPage={teamPage} />;
   }
   if (tab === "board" && props.board !== undefined) return <BoardTab board={props.board} />;

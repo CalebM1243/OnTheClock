@@ -10,11 +10,12 @@ import type { AroundOut } from "../core/api.gen";
 import { sinceText } from "../core/clock";
 import { loadRemembered, type TextStore } from "../dashboard/remembered";
 import { asOfWords } from "../league/AroundLeague";
-import { BEFORE_WEEK_ONE, loadPlatform, type LeagueFetch } from "../league/load";
-import type { LoadedLineup } from "../league/lineup-load";
+import { BEFORE_WEEK_ONE, ESPN_404, loadPlatform, type LeagueFetch } from "../league/load";
+import { NoEspnLeague, UNREAD_HEADING } from "../league/NoEspnLeague";
 import { LeaguePictures } from "../league/team-pictures";
 import { Empty } from "../site/Empty";
 import { PageHeader } from "../site/PageHeader";
+import type { LoadedLineup } from "../league/lineup-load";
 import { loadKnownEspn } from "../site/espn-known";
 import { Problem } from "../site/Problem";
 import { Board } from "./Board";
@@ -100,19 +101,9 @@ export function SundayApp(props: SundayAppProps): JSX.Element {
   if (loaded.kind === "needs-key") {
     return <ToLeague heading="Sign in to see your league" words="Sign in on the League page." />;
   }
-  if (loaded.kind === "problem" && early) {
-    return <ToLeague heading="No scores yet" words={BEFORE_WEEK_ONE} />;
-  }
-  // The season over, or not begun, or a read a week behind: the server's own words.
-  if (loaded.kind === "stale") {
-    return <ToLeague heading="No scores yet" words={loaded.message} />;
-  }
-  if (loaded.kind === "problem") {
-    return (
-      <Plain>
-        <Problem page what="the scores" message={loaded.message} onRetry={read.restart} />
-      </Plain>
-    );
+  if (loaded.kind === "problem" || loaded.kind === "stale") {
+    const who = { storage, token, early, onRetry: read.restart };
+    return <NoScores loaded={loaded} {...who} />;
   }
   const { around, teamId } = gamesOf(loaded);
   if (around === undefined) {
@@ -142,6 +133,33 @@ export function SundayApp(props: SundayAppProps): JSX.Element {
         }
       />
     </LeaguePictures>
+  );
+}
+
+/** Why there are no scores, and the way on. */
+function NoScores(props: {
+  readonly loaded: Extract<LoadedLineup, { kind: "problem" | "stale" }>;
+  readonly early: boolean;
+  readonly storage: TextStore;
+  readonly token: string;
+  readonly onRetry: () => void;
+}): JSX.Element {
+  const { loaded, early, storage, token, onRetry } = props;
+  if (loaded.kind === "problem" && early) {
+    return <ToLeague heading="No scores yet" words={BEFORE_WEEK_ONE} />;
+  }
+  // The season over, or not begun, or a read a week behind: the server's own words.
+  if (loaded.kind === "stale") {
+    return <ToLeague heading="No scores yet" words={loaded.message} />;
+  }
+  return (
+    <Plain>
+      {loaded.message === ESPN_404 ? (
+        <NoEspnLeague heading={UNREAD_HEADING} {...{ storage, token, onRetry }} />
+      ) : (
+        <Problem page what="the scores" message={loaded.message} onRetry={onRetry} />
+      )}
+    </Plain>
   );
 }
 

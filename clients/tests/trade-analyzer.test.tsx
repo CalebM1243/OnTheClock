@@ -2066,3 +2066,33 @@ describe("an ESPN league's teams", () => {
     expect(asked).toEqual(["/trade-league?rosters=true", "/trade-league"]);
   });
 });
+
+describe("the links under the offers (#2643)", () => {
+  const chart = { name: "What everyone is worth" };
+
+  function show(platform: "sleeper" | "espn", status: number, body: unknown) {
+    const fetch: LeagueFetch = () => Promise.resolve(answer(status, body));
+    render(
+      <TradeAnalyzer
+        serverUrl={SERVER}
+        fetch={fetch}
+        token={TOKEN}
+        platform={platform}
+        leagueId={LEAGUE}
+        username="me_user"
+      />,
+    );
+  }
+
+  it.each(["sleeper", "espn"] as const)("offers the Trade chart on %s", async (platform) => {
+    show(platform, 200, TRADE_LEAGUE);
+    const link = await screen.findByRole("link", chart);
+    expect(link.getAttribute("href")).toBe("/app/trade-chart/");
+  });
+
+  it("offers it to no one after the season", async () => {
+    show("sleeper", 409, { detail: "The season is over." });
+    await screen.findByText("The season is over.", { exact: false });
+    expect(screen.queryByRole("link", chart)).toBeNull();
+  });
+});

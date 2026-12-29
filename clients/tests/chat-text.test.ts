@@ -93,6 +93,7 @@ const row = (team: number, playoffs: number[], title: number[]): OddsTeamOut => 
   team,
   playoffs,
   title,
+  places: [],
 });
 
 const odds = (more: Partial<PlayoffOdds>): PlayoffOdds => ({

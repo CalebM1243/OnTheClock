@@ -4,7 +4,7 @@
  * draft slot returned across the league, and a hindsight grade per team.
  */
 import { Problem } from "../site/Problem";
-import { Tap, withNames } from "../player/Tap";
+import { Tap, TapName, withNames } from "../player/Tap";
 import { BeforeWeekOne } from "./BeforeWeekOne";
 import { Stale } from "./Stale";
 import type { JSX } from "preact";
@@ -292,7 +292,9 @@ function OwnPick(props: {
     <li class="ot-taps">
       <Tap player={player} />
       <span class="otl-team-words">
-        <strong class="otl-team-name">{pick.name}</strong>{" "}
+        <strong class="otl-team-name">
+          <TapName player={player} beside />
+        </strong>{" "}
         <span class="otl-team-sub">
           <span class="otl-whole">{pickWhere(pick, auction).replace(/^p/, "P")}</span> · {word}
         </span>
@@ -409,7 +411,9 @@ function PickRow(props: {
       )}
       <Tap player={player} />
       <span class="otl-team-words">
-        <strong class="otl-team-name">{pick.name}</strong>{" "}
+        <strong class="otl-team-name">
+          <TapName player={player} beside />
+        </strong>{" "}
         <span class="otl-team-sub otv-by">
           <span class="otl-whole">{pickWhere(pick, props.auction).replace(/^p/, "P")}</span> ·{" "}
           <TeamDisc team={pick.team} name={team.replace(/ \(you\)$/, "")} size="s" />

@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from typing import Any
 
+import pytest
+
+from ontheclock.api import trending as trending_api
 from ontheclock.domain.enums import Position
 from ontheclock.waivers.live import LivePlayer
 from ontheclock.waivers.trending_page import (
@@ -14,6 +18,8 @@ from ontheclock.waivers.trending_page import (
     teammate_away,
 )
 from tests.conftest import FakeSleeperAPI
+from tests.unit.test_espn_sleeper_word import ROUTE, _raw
+from tests.unit.test_espn_sleeper_word import _player as _espn_player
 from tests.unit.test_trades_api import LEAGUE, _api, league
 
 __all__ = ["league"]  # the Sleeper fixture, used by name
@@ -108,6 +114,25 @@ def test_an_espn_league_not_sent_is_not_known(league: FakeSleeperAPI) -> None:
     with _api() as api:
         body = api.get("/api/v1/trending/leagues", params={"espn": "12345"}).json()
     assert [(one["platform"], one["known"]) for one in body["leagues"]] == [("espn", False)]
+
+
+def test_an_espn_league_says_who_is_free_in_it(
+    league: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _trending(league)
+    # ESPN's player 1 is on a team, its player 4 is not; both are trending.
+    by_espn = {1: "r2", 4: "fa"}
+
+    async def known(request: object, player: Any) -> str | None:
+        return by_espn.get(player.id)
+
+    monkeypatch.setattr(trending_api, "sleeper_key", known)
+    raw = _raw(players=[_espn_player(n, 10.0) for n in (1, 2, 3, 4)])
+    with _api() as api:
+        assert api.post(f"{ROUTE}/waivers", content=json.dumps(raw)).status_code == 200
+        body = api.get("/api/v1/trending/leagues", params={"espn": "11111111"}).json()
+    (one,) = body["leagues"]
+    assert (one["known"], one["free"], one["ids"]) == (True, ["fa"], {"r2": "1", "fa": "4"})
 
 
 def test_every_league_asked_is_answered_up_to_ten_of_each_site(league: FakeSleeperAPI) -> None:

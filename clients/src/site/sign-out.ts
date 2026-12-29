@@ -5,6 +5,7 @@
  * access key), so the next person who uses the browser starts clean. Both pages leave the
  * same storage.
  */
+import { EXTENSION_NOTE } from "./signed-in-note";
 import { keyHeaders } from "../core/ask";
 import { loadRemembered, REMEMBERED_KEY, type TextStore } from "../dashboard/remembered";
 import { dropKeptSheet } from "./drop-sheet";
@@ -85,7 +86,7 @@ export async function removeThisPhone(
 export function forgetOnDevice(store: TextStore): void {
   clearSavedLeague(store);
   const target = store as TextStore & { removeItem?(key: string): void };
-  for (const key of [REMEMBERED_KEY, SIGNED_IN_NOTE]) {
+  for (const key of [REMEMBERED_KEY, SIGNED_IN_NOTE, EXTENSION_NOTE]) {
     try {
       if (target.removeItem === undefined) target.setItem(key, "");
       else target.removeItem(key);

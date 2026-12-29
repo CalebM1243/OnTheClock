@@ -151,8 +151,11 @@ function BoardBody(props: {
   return (
     <>
       <style>{SINCE_CSS}</style>
-      {big}
-      <ViewSwitch since={since} view={props.view} onView={props.onView} />
+      {/* One row on a laptop: the choice of view, and the TV board at its end. */}
+      <div class="otd-board-bar">
+        <ViewSwitch since={since} view={props.view} onView={props.onView} />
+        {big}
+      </div>
       {props.view === "since" ? <SinceList since={since} /> : grid}
     </>
   );
@@ -171,6 +174,7 @@ function BigButton(props: { readonly onClick: () => void }): JSX.Element {
 }
 
 const BIG_BUTTON_CSS = `.otd-big-open { display: none; }
+@media (min-width: 1024px) { .otc .otd-board-bar { display: flex; align-items: center; justify-content: space-between; } .otc .otd-board-bar .otd-board-switch { flex: 0 1 420px; } .otc .otd-board-bar .otd-big-open { align-self: center; } }
 @media (min-width: 1024px) { .otc .otd-big-open { display: inline-flex; flex: none; align-self: flex-end; align-items: center; min-height: 36px; margin: 0 12px; padding: 0 14px; border: 1px solid var(--strong-line); border-radius: var(--ot-radius-md); background: var(--raised); font-weight: 600; } }`;
 
 const NO_USUAL: UsualPicks = new Map();
