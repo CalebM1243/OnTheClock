@@ -1,6 +1,7 @@
 {
   "label": "Team names",
   "report": "Team names",
+  "related": ["/app/picks/", "/app/guillotine/", "/app/draft-order/"],
   "menu": null,
   "footer": null,
   "search": {
@@ -16,5 +17,6 @@
     "line": "What should I call my team?"
   },
   "sharePicture": "share-team-names.png",
-  "description": "Fantasy football team names from your own players, any player or a theme. Tap to copy, keep the ones you like. Free."
+  "description": "Fantasy football team names from your own players, any player or a theme. Tap to copy, keep the ones you like. Free.",
+  "open": true
 }

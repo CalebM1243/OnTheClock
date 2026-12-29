@@ -47,10 +47,19 @@ describe("around the league", () => {
     const rows = [...page.querySelectorAll(".otl-games > li")];
     expect(rows.map((row) => [...row.querySelectorAll(".otl-gameside")].map(words))).toEqual([
       ["Gravy Boat 4 left 88.4", "Sunday Scaries 5 left 74.9"],
-      ["Fourth and Long Done 101.3", "Waiver Wolves Done 99.0"],
+      ["Fourth and Long Won 101.3", "Waiver Wolves 99.0"],
     ]);
-    expect(page.querySelectorAll("[data-mine]")).toHaveLength(1);
-    expect(rows[0]?.querySelector("[data-mine]")).not.toBeNull();
+    expect(rows.map((row) => words(row.querySelector(".otl-gamehead")))).toEqual([
+      "Your game 9 left to play",
+      "Final",
+    ]);
+    expect(page.querySelectorAll("li[data-mine]")).toHaveLength(1);
+    expect(rows[0]?.hasAttribute("data-mine")).toBe(true);
+    // The side with fewer points so far steps back.
+    expect([...page.querySelectorAll('[data-behind="true"]')].map(words)).toEqual([
+      "Sunday Scaries 5 left 74.9",
+      "Waiver Wolves 99.0",
+    ]);
   });
 
   it("says who is likelier to win an open game, the likelier side's score first", () => {
@@ -65,21 +74,35 @@ describe("around the league", () => {
       ),
       game(side(5, "Level", 10, 1, 20, 0.5), side(6, "Pegging", 10, 1, 20, 0.5)),
     ];
-    const calls = [...around({ games }).querySelectorAll(".otl-gamecall")];
-    expect(calls.map(words)).toEqual([
-      "Sunday Scaries 70% to win, projected 140.0 to 131.2",
-      "Fourth and Long >99% to win, projected 71.3 to 20.0",
-      "Even, projected 20.0 to 20.0",
+    const page = around({ games });
+    const sides = [...page.querySelectorAll(".otl-gameside")];
+    expect(sides.map(words)).toEqual([
+      "Gravy Boat 4 left · proj 131.2 30% to win 88.4",
+      "Sunday Scaries 5 left · proj 140.0 70% to win 74.9",
+      "Fourth and Long 2 left · proj 71.3 >99% to win 50.0",
+      "Waiver Wolves 1 left · proj 20.0 <1% to win 9.0",
+      "Level 1 left · proj 20.0 50% to win 10.0",
+      "Pegging 1 left · proj 20.0 50% to win 10.0",
     ]);
-    expect(calls.map((call) => words(call.querySelector("b")))).toEqual([
-      "Sunday Scaries",
-      "Fourth and Long",
-      "",
+    // The likelier side's meter is the lit one; an even game lights neither.
+    expect(sides.map((side) => side.getAttribute("data-favored"))).toEqual([
+      "false",
+      "true",
+      "true",
+      "false",
+      "false",
+      "false",
     ]);
-    // The rows themselves are as they were.
-    expect(words(calls[0]?.parentElement?.querySelector(".otl-gameside"))).toBe(
-      "Gravy Boat 4 left 88.4",
-    );
+    const meter = sides[1]?.querySelector<HTMLElement>(".otl-winbar > span");
+    expect(meter?.style.width).toBe("70%");
+  });
+
+  it("keeps the chance of a game all but decided, and none once nobody is left", () => {
+    const open = game(side(1, "A", 140, 1, 150, 1), side(2, "B", 90, 0, 90, 0));
+    const over = game(side(3, "C", 100, 0, 100, 1), side(4, "D", 90, 0, 90, 0));
+    const odds = [...around({ games: [open, over] }).querySelectorAll(".otl-sideodds")];
+    expect(odds.map(words)).toEqual([">99% to win", "<1% to win"]);
+    expect(words(odds[1]?.closest(".otl-gameside"))).toBe("B Done <1% to win 90.0");
   });
 
   it("shows the forecasts alone before the week's first kickoff", () => {
@@ -99,12 +122,10 @@ describe("around the league", () => {
     );
     const rows = [...page.querySelectorAll(".otl-games > li")];
     expect(rows.map((row) => [...row.querySelectorAll(".otl-gameside")].map(words))).toEqual([
-      ["Gravy Boat", "Sunday Scaries"],
+      ["Gravy Boat 30% to win 131.2", "Sunday Scaries 70% to win 140.0"],
       ["Fourth and Long", "Waiver Wolves"],
     ]);
-    expect([...page.querySelectorAll(".otl-gamecall")].map(words)).toEqual([
-      "Sunday Scaries 70% to win, projected 140.0 to 131.2",
-    ]);
+    expect(words(rows[1]?.querySelector(".otl-gamehead"))).toBe("Projected");
     // An answer kept from before this existed has no such field: scores as ever.
     const old = { ...AROUND, before: undefined } as unknown as AroundOut;
     expect(
@@ -113,7 +134,7 @@ describe("around the league", () => {
   });
 
   it("makes no call for a decided game, or without a forecast", () => {
-    expect(around().querySelector(".otl-gamecall")).toBeNull(); // AROUND has none
+    expect(around().querySelector(".otl-sideodds")).toBeNull(); // AROUND has none
     const a = side(1, "A", 30, 0, 30, 1);
     const b = side(2, "B", 20, 0, 20, 0);
     expect(callOf(game(a, b))).toBeNull();
@@ -132,7 +153,7 @@ describe("around the league", () => {
 
   it("fades the loser only once nobody is left to play", () => {
     const lost = [...around().querySelectorAll('[data-lost="true"]')].map(words);
-    expect(lost).toEqual(["Waiver Wolves Done 99.0"]);
+    expect(lost).toEqual(["Waiver Wolves 99.0"]);
     const [a, b] = [side(1, "A", 10, 0), side(2, "B", 10, 0)];
     expect(winnerOf(game(a, b))).toBeNull(); // a tie
     expect(winnerOf(game(a, { ...b, points: 12 }))).toBe(2);
@@ -197,6 +218,16 @@ describe("the row of score cards on a phone", () => {
       "Fourth and Long 101.3",
     ]);
     expect(page.querySelector(".otl-games")).toBeNull();
+    expect(page.querySelector('[data-odds="true"]')).toBeNull(); // no forecast, no meter
+  });
+
+  it("draws each side's chance under it while the game is open", () => {
+    const open = game(side(5, "Extra", 40, 2, 80, 0.2), side(6, "Spare", 51.5, 1, 70, 0.8));
+    const sides = [...strip({ games: [open] }).querySelectorAll<HTMLElement>(".otl-tile-side")];
+    expect(sides.map((s) => [s.dataset.odds, s.style.getPropertyValue("--p")])).toEqual([
+      ["true", "0.2"],
+      ["true", "0.8"],
+    ]);
   });
 
   it("opens the full list from All scores, and closes it with Fewer scores", () => {

@@ -135,8 +135,23 @@ async def test_last_seasons_file_says_nothing(monkeypatch: pytest.MonkeyPatch) -
 async def test_the_role_is_the_playing_time_row(monkeypatch: pytest.MonkeyPatch) -> None:
     _pages(monkeypatch, role=True)
     role = (await _facts("wr"))["role"]
-    assert (role.way, role.snaps_before, role.snaps_now) == ("up", 55, 78)
+    assert (role.way, role.by, role.snaps_before, role.snaps_now) == ("up", "snaps", 55, 78)
     assert (role.targets_before, role.targets_now) == (4.0, 8.0)
+
+
+async def test_a_small_move_in_snaps_is_listed_for_the_touches(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _pages(monkeypatch)
+    row = ROW.model_copy(update={"snaps_now": 57})
+
+    async def roles(request: Any, position: Any, way: Any) -> nfl_roles.NflRolesOut:
+        return nfl_roles.NflRolesOut(
+            through=6, enough=True, starters_rest=False, rows=[row], new_team=[]
+        )
+
+    monkeypatch.setattr(nfl_roles, "nfl_roles", roles)
+    assert (await _facts("wr"))["role"].by == "touches"
 
 
 async def test_two_of_the_next_three_give_up_the_most(monkeypatch: pytest.MonkeyPatch) -> None:

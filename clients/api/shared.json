@@ -4749,6 +4749,13 @@
   "OddsTeamOut": {
    "additionalProperties": false,
    "properties": {
+    "places": {
+     "items": {
+      "type": "number"
+     },
+     "title": "Places",
+     "type": "array"
+    },
     "playoffs": {
      "items": {
       "type": "number"

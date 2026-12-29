@@ -65,7 +65,7 @@ const ODDS: PlayoffOdds = {
   mine: 3,
   teamNames: { "1": "Ants", "2": "Bees", "3": "Cats", "4": "Dogs" },
   readAt: "2027-11-30T03:00:00Z",
-  teams: [1, 2, 3, 4].map((id) => ({ team: id, playoffs: [0.5], title: [0.2] })),
+  teams: [1, 2, 3, 4].map((id) => ({ team: id, playoffs: [0.5], title: [0.2], places: [] })),
   swings: [],
   bracket: null,
   ahead: [...rows(13, 1, 2), ...rows(13, 3, 4, 0.3), ...rows(14, 1, 3), ...rows(14, 2, 4)],

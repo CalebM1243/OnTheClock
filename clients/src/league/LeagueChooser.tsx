@@ -893,7 +893,7 @@ function NoEspnRead({ returning }: { readonly returning: boolean }): JSX.Element
       {has
         ? `${what}.`
         : `${what}: open your league on ESPN in a browser where the Handcuff extension is signed in.`}
-      <GetExtension />
+      <GetExtension /> Or <a href="/app/sample/">walk through a sample league</a>.
     </>
   );
 }

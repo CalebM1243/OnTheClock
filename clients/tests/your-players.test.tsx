@@ -276,6 +276,14 @@ describe("the page", () => {
     expect(later.asked).toEqual(["1", "2", "3"]);
   });
 
+  it("with one league, counts no leagues and has no list to cheer for", async () => {
+    page(all, fine, { leagues: [OFFICE] });
+    expect(await screen.findByText("Starting")).toBeTruthy();
+    expect(screen.getByText("On your bench")).toBeTruthy();
+    expect(screen.queryByText(/Counted|Starts in|Bench in/)).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Cheer for" })).toBeNull();
+  });
+
   it("says which league is missing and tries it again", async () => {
     let down = true;
     const read = vi.fn();

@@ -1,6 +1,7 @@
 {
   "label": "Next season",
   "report": "Next season",
+  "related": ["/app/draft-order/", "/app/rookies/", "/app/season/"],
   "menu": { "section": null, "order": 149 },
   "footer": null,
   "search": {

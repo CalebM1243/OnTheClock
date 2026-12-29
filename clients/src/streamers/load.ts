@@ -3,6 +3,7 @@ import type { StreamersAnswer } from "../core/api.gen";
 import { chosenLeague } from "../league/choice";
 import { chosenEspnLeague } from "../league/espn-choice";
 import {
+  ESPN_404,
   type Failure,
   failure,
   type LeagueFetch,
@@ -63,7 +64,7 @@ export function loadStreamers(
           : { kind: "problem", message: NOT_READ };
       }
       if (answer.status === 409) return { kind: "closed", message: notReady(body).message };
-      return failure(answer.status, sent, NOT_READ);
+      return failure(answer.status, sent, path.includes("/espn/") ? ESPN_404 : NOT_READ);
     },
     LOAD_MS,
   );
