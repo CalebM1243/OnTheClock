@@ -12,6 +12,7 @@ const recap = () => import("./league/recap");
 const scores = () => import("./league/scores");
 const taps = () => import("./league/taps");
 const players = () => import("./player-views");
+const newest = () => import("./league/newest");
 
 const ANSWERS: Readonly<Record<string, Answer>> = {
   format: async () => (await week()).format,
@@ -41,7 +42,12 @@ const ANSWERS: Readonly<Record<string, Answer>> = {
   players: async (query) => (await players()).playerList(query),
   "trade-league": async () => (await trade()).tradeLeague,
   "trade-offers": async () => (await trade()).tradeOffers,
-  transactions: async () => (await race()).transactions,
+  // With each week's best lineup, which Week by week reads.
+  transactions: async () => ({
+    ...(await race()).transactions,
+    regret: (await newest()).regret,
+  }),
+  prizes: async () => (await newest()).prizes,
   power: async () => (await race()).power,
   strengths: async () => (await race()).strengths,
   "playoff-odds": async () => (await race()).odds,
@@ -67,6 +73,11 @@ const SENT: Readonly<Record<string, Answer>> = {
 /** Asked for outside the league's own address. */
 const ELSEWHERE: Readonly<Record<string, Answer>> = {
   "/api/v1/corrections/league": async () => (await taps()).corrections,
+  // Your Sunday: the week's games, and the lists of leagues it goes over.
+  "/api/v1/nfl/games": async () => (await newest()).nflGames,
+  "/api/v1/sleeper/users/sundayscaries/leagues": async () => [(await newest()).userLeague],
+  "/api/v1/espn/leagues": () => Promise.resolve([]),
+  "/api/v1/practice/espn-leagues": () => Promise.resolve([]),
   // Search has no made-up players to offer, only its pages.
   "/api/v1/nfl/players/names": () => Promise.resolve({ players: [] }),
 };

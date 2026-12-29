@@ -1,7 +1,7 @@
 {
   "label": "Practice report",
   "report": "Practice report",
-  "related": ["/app/teams/", "/app/how-long-out/", "/app/preseason/"],
+  "related": ["/app/teams/", "/app/how-long-out/", "/app/today/"],
   "menu": null,
   "footer": null,
   "search": {

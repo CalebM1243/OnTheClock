@@ -84,6 +84,11 @@ export const LOBBY_CSS = `${CALENDAR_CSS}
 .otd-every li > .op-cell { flex: 1; min-width: 0; }
 .otd-every b { font-variant-numeric: tabular-nums; }
 .otd-done > .otd-turnout { align-self: flex-start; display: inline-flex; align-items: center; min-height: var(--ot-control); }
+/* A tablet held upright: the column takes the page's width, and a button keeps a laptop's. */
+@media (min-width: 700px) and (max-width: 899px) {
+  .ots-frame > .otd-setup.otd-lobby { max-width: none; }
+  .otd-lead .otd-follow-league, .otd-lead-go > .otd-espn, .otd-done > .ot-btn { align-self: flex-start; width: 100%; max-width: 440px; }
+}
 /* The record's two parts are one column on a phone: the wrappers draw nothing there. */
 .otd-record-part { display: contents; }
 @media (min-width: 900px) {

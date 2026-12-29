@@ -1,8 +1,12 @@
 """Makes the season files: ``python -m ontheclock.seasons_past.build`` (from ``backend/``).
 
 Downloads nflverse's regular-season totals, keeps the best :data:`KEPT` at each position in
-standard, half and full PPR scoring, and writes ``years/{year}.json``. The same input makes
-the same bytes."""
+standard, half and full PPR scoring, and writes ``years/{year}.json``, with each player's
+birth date from nflverse's player file. The same input makes the same bytes.
+
+``--ids`` then makes ``sleeper_ids.json``: which of those players has which number at
+Sleeper, from nflverse's rosters (:data:`ROSTERS`), so that a player still around can be
+shown with his face."""
 
 from __future__ import annotations
 
@@ -12,6 +16,7 @@ import io
 import json
 import math
 from collections.abc import Iterable, Mapping
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -28,7 +33,12 @@ URL = (
     "https://github.com/nflverse/nflverse-data/releases/download/"
     "stats_player/stats_player_reg_{year}.csv"
 )
+PLAYERS_URL = "https://github.com/nflverse/nflverse-data/releases/download/players/players.csv"
 DATA = Path(__file__).parent / "years"
+IDS = Path(__file__).parent / "sleeper_ids.json"
+ROSTER_URL = "https://github.com/nflverse/nflverse-data/releases/download/rosters/roster_{year}.csv"
+ROSTERS = range(2018, 2027)
+"""Rosters with Sleeper's numbers; whoever is still around is on one of them."""
 
 # Sleeper's key for a stat, and the columns of nflverse's file that add up to it.
 _COLUMNS: Mapping[str, tuple[str, ...]] = {
@@ -96,9 +106,11 @@ def club_then(raw: str, year: int) -> str | None:
     return moved[1] if moved and year < moved[0] else club
 
 
-def best_of(year: int, rows: Iterable[Mapping[str, str]]) -> dict[str, Any]:
+def best_of(
+    year: int, rows: Iterable[Mapping[str, str]], born: Mapping[str, str] | None = None
+) -> dict[str, Any]:
     """The season's file: everyone among the best :data:`KEPT` of a position in any of
-    the three usual scorings, as ``[id, name, position, club, games, stats]``."""
+    the three usual scorings, as ``[id, name, position, club, games, stats, birth date]``."""
     by_position: dict[str, list[tuple[str, list[Any], dict[str, float]]]] = {}
     for row in rows:
         position = row.get("position", "")
@@ -129,7 +141,7 @@ def best_of(year: int, rows: Iterable[Mapping[str, str]]) -> dict[str, Any]:
                 values = [_whole(stats.get(key, 0.0)) for key in KEYS]
                 while values and not values[-1]:
                     values.pop()
-                players.append([*entry, values])
+                players.append([*entry, values, (born or {}).get(player_id) or None])
     return {"year": year, "keys": list(KEYS), "players": players}
 
 
@@ -144,14 +156,72 @@ def text_of(held: Mapping[str, Any]) -> str:
     return f'{{"year":{held["year"]},"keys":{pack(held["keys"])},"players":[\n{players}\n]}}\n'
 
 
+def ids_of(rows: Iterable[Mapping[str, str]], wanted: Iterable[str]) -> dict[str, str]:
+    """nflverse's number to Sleeper's, for the ``wanted``, only where each has one of the
+    other across every roster: never by name."""
+    theirs: dict[str, set[str]] = {}
+    ours: dict[str, set[str]] = {}
+    for row in rows:
+        gsis, sleeper = row.get("gsis_id") or "", (row.get("sleeper_id") or "").split(".")[0]
+        if gsis and sleeper.isdecimal():
+            theirs.setdefault(gsis, set()).add(sleeper)
+            ours.setdefault(sleeper, set()).add(gsis)
+    found: dict[str, str] = {}
+    for gsis in sorted(set(wanted) & set(theirs)):
+        sleeper = min(theirs[gsis])
+        if len(theirs[gsis]) == 1 and len(ours[sleeper]) == 1:
+            found[gsis] = sleeper
+    return found
+
+
+def _download(url: str) -> str:
+    response = httpx.get(url, follow_redirects=True, timeout=60.0)
+    response.raise_for_status()
+    return response.text
+
+
+def write_ids(folder: Path, out: Path, source: Path | None) -> None:
+    wanted = {
+        player[0]
+        for path in folder.glob("[0-9][0-9][0-9][0-9].json")
+        for player in json.loads(path.read_text(encoding="utf-8"))["players"]
+    }
+    rows: list[dict[str, str]] = []
+    for year in ROSTERS:
+        text = (
+            _download(ROSTER_URL.format(year=year))
+            if source is None
+            else (source / f"roster_{year}.csv").read_text(encoding="utf-8")
+        )
+        rows.extend(csv.DictReader(io.StringIO(text)))
+    held = json.dumps(ids_of(rows, wanted), separators=(",", ":"))
+    out.write_text(held + "\n", encoding="utf-8", newline="\n")
+
+
 def read_rows(year: int, source: Path | None) -> list[dict[str, str]]:
     if source is None:
-        response = httpx.get(URL.format(year=year), follow_redirects=True, timeout=60.0)
-        response.raise_for_status()
-        text = response.text
+        text = _download(URL.format(year=year))
     else:
         text = (source / f"stats_player_reg_{year}.csv").read_text(encoding="utf-8")
     return list(csv.DictReader(io.StringIO(text)))
+
+
+def read_born(source: Path | None) -> dict[str, str]:
+    """Birth dates by nflverse's id; a player with none or an odd one is left out."""
+    if source is None:
+        response = httpx.get(PLAYERS_URL, follow_redirects=True, timeout=120.0)
+        response.raise_for_status()
+        text = response.text
+    else:
+        text = (source / "players.csv").read_text(encoding="utf-8")
+    born = {}
+    for row in csv.DictReader(io.StringIO(text)):
+        try:
+            born[row["gsis_id"]] = date.fromisoformat(row["birth_date"]).isoformat()
+        except (KeyError, ValueError):
+            continue
+    born.pop("", None)
+    return born
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -159,10 +229,15 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--from", dest="source", type=Path, help="a folder of the downloads")
     parser.add_argument("--out", type=Path, default=DATA)
     parser.add_argument("--years", type=int, nargs="*", default=list(range(FIRST, LAST + 1)))
+    parser.add_argument("--ids", action="store_true", help="only sleeper_ids.json")
     args = parser.parse_args(argv)
+    if args.ids:
+        write_ids(args.out, args.out.parent / IDS.name, args.source)
+        return
     args.out.mkdir(parents=True, exist_ok=True)
+    born = read_born(args.source)
     for year in args.years:
-        held = best_of(year, read_rows(year, args.source))
+        held = best_of(year, read_rows(year, args.source), born)
         (args.out / f"{year}.json").write_text(text_of(held), encoding="utf-8", newline="\n")
 
 

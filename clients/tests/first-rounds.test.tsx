@@ -163,6 +163,27 @@ describe("the card", () => {
     expect(screen.getByText("Keepers are not held back.")).toBeTruthy();
   });
 
+  it("shows the drafts that are in, sharpens them, and keeps them on a stop", async () => {
+    const early = { ...played("working", 2), runs: RUNS.slice(0, 2) };
+    draw(
+      server([
+        [200, early],
+        [200, { ...early, done: 3, runs: RUNS.slice(0, 3) }],
+      ]),
+    );
+    await press();
+    expect(screen.getByRole("status").textContent).toBe("Playing it out: 2 of 5 drafts");
+    fireEvent.click(screen.getByRole("button", { name: "Player 1 2 of 2" }));
+    await pass(pauseAfter(0));
+    // What was pressed stays pressed as the counts grow.
+    const man = screen.getByRole("button", { name: "Player 1 2 of 3" });
+    expect(man.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByText(/From the first 3 of 5 drafts against/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    expect(screen.getByRole("button", { name: "Player 1 2 of 3" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Play it out" })).toBeTruthy();
+  });
+
   it("narrows on a press, and has a way back", async () => {
     draw(server([[200, played("done", 5)]]));
     await press();

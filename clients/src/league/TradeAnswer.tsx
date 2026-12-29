@@ -76,7 +76,6 @@ export function Result(props: {
           )}
         </p>
       )}
-      <ShareTrade analysis={analysis} you={you} />
       <div class="otl-halves">
         {analysis.sides.map((side) => (
           <SideView
@@ -89,6 +88,7 @@ export function Result(props: {
         ))}
       </div>
       <Next {...props} analysis={analysis} you={you} judged={judged} />
+      <ShareTrade analysis={analysis} you={you} />
       {!analysis.byesKnown && counted && (
         <p class="otl-note">
           Byes are missing from the numbers: the season's schedule couldn't be read, so at most next

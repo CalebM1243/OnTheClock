@@ -74,7 +74,7 @@ class NflRolesOut(DomainModel):
 _NOTHING = NflRolesOut(through=None, enough=False, starters_rest=False, rows=[], new_team=[])
 
 
-async def _weeks_played(request: Request) -> tuple[str, int] | None:
+async def weeks_played(request: Request) -> tuple[str, int] | None:
     """The season and the week being decided; ``None`` outside the season."""
     try:
         client = request.app.state.sleeper_client
@@ -143,7 +143,7 @@ def _build(request: Request, unpack: Callable[[], list[list[SleeperStatRow]]]) -
 
 
 async def _all(request: Request) -> NflRolesOut:
-    now = await _weeks_played(request)
+    now = await weeks_played(request)
     if now is None:
         return _NOTHING
     season, week = now

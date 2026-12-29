@@ -32,7 +32,16 @@ export interface SundayPlanProps {
   readonly storage: TextStore;
   readonly fetch: LeagueFetch;
   readonly now: () => number;
+  /** Where its links lead, where that isn't the person's own League page (the sample). */
+  readonly links?: Links;
 }
+
+interface Links {
+  readonly back: { readonly href: string; readonly label: string };
+  readonly lineup: (league: MyLeague) => string;
+}
+
+const OWN: Links = { back: { href: "/app/league/", label: "Your leagues" }, lineup: lineupHref };
 
 const LINE = "Which game to turn on, over all your leagues.";
 
@@ -47,7 +56,7 @@ function useGames(props: SundayPlanProps, token: string) {
 }
 
 export function SundayPlanApp(props: SundayPlanProps): JSX.Element {
-  const { storage, fetch, serverUrl } = props;
+  const { storage, fetch, serverUrl, links = OWN } = props;
   const [token, setToken] = useState(() => loadRemembered(storage).token);
   const yahoo: YahooAsk = yahooAsk(storage, useKnownProbe()?.yahoo === true);
   const source: Source = { fetch, serverUrl, token, username: myUsername(storage), yahoo };
@@ -68,8 +77,8 @@ export function SundayPlanApp(props: SundayPlanProps): JSX.Element {
     <div class="ots-frame">
       <PageHeader page="league" heading="Your Sunday" line={LINE} />
       <p class="osp-back">
-        <a class="ot-btn" href="/app/league/">
-          Your leagues
+        <a class="ot-btn" href={links.back.href}>
+          {links.back.label}
         </a>
       </p>
       {answer === null || mine === null ? (
@@ -88,6 +97,7 @@ export function SundayPlanApp(props: SundayPlanProps): JSX.Element {
           leagues={playing(mine.leagues)}
           unlisted={mine.failed.length > 0}
           now={props.now}
+          lineup={links.lineup}
         />
       )}
       <SiteFooter />
@@ -102,6 +112,7 @@ interface PlanProps {
   /** A site's list of leagues couldn't be read. */
   readonly unlisted: boolean;
   readonly now: () => number;
+  readonly lineup: Links["lineup"];
 }
 
 /** The order rows stand in: as they arrive while leagues are read, then by what matters.
@@ -138,7 +149,11 @@ function Plan(props: PlanProps): JSX.Element {
   if (leagues.length === 0) return <NoLeagues unlisted={props.unlisted} />;
   return (
     <>
-      <ToDos todos={todos(weeks, games.games, now())} many={leagues.length > 1} />
+      <ToDos
+        todos={todos(weeks, games.games, now())}
+        many={leagues.length > 1}
+        lineup={props.lineup}
+      />
       {early(games.games, now()) && <p class="osp-note">Lineups can change before kickoff.</p>}
       <p class="osp-note" role="status">
         {countedLine(leagues, weeks.length, left)}
@@ -174,6 +189,7 @@ function NoLeagues({ unlisted }: { readonly unlisted: boolean }): JSX.Element {
 function ToDos(props: {
   readonly todos: readonly ToDo[];
   readonly many: boolean;
+  readonly lineup: Links["lineup"];
 }): JSX.Element | null {
   const { todos: list, many } = props;
   if (list.length === 0) return null;
@@ -186,7 +202,7 @@ function ToDos(props: {
             <span>{many ? `${league.name}: ${what}` : what}</span>
             <a
               class="ot-btn"
-              href={lineupHref(league)}
+              href={props.lineup(league)}
               aria-label={many ? `Lineup, ${league.name}` : undefined}
             >
               Lineup

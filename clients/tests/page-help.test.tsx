@@ -18,7 +18,13 @@ afterEach(() => {
 
 const PAGES = [
   ...ALL_PAGES.filter((p) => p.page !== "guide" && p.page !== "league").map((p) =>
-    p.page === "panel" ? "dashboard" : p.page === "draft-order" ? "order" : p.page,
+    p.page === "panel"
+      ? "dashboard"
+      : p.page === "draft-order"
+        ? "order"
+        : p.page === "player-stats"
+          ? "playerstats"
+          : p.page,
   ),
   "guillotine",
   "handcuffs",
@@ -26,6 +32,7 @@ const PAGES = [
   "outlook",
   "injuries",
   "preseason",
+  "today",
   "roles",
   "tradecheck",
   "tradechart",
@@ -42,7 +49,10 @@ const PAGES = [
   "season",
   "near-the-goal",
   "offenses",
+  "with-without",
   "seasons",
+  "ages",
+  "rounds",
   "this-or-that",
   "whoisit",
   ...MAIN_TABS.map((tab) => `league/${tab.id}`),

@@ -171,6 +171,8 @@ export const WEEK_CSS = `${MARKED_CSS}
 .ots-card.otl-match:not([data-won="true"])[data-stage="final"] .otl-odds-line strong { color: var(--ot-text); }
 .ots-card .otl-group { margin: var(--ot-space-2) 0 0; color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 650; }
 .ots-card.otl-match > .otl-left { margin: 0; line-height: 1.3; }
+.otl-need { display: flex; align-items: center; gap: var(--ot-space-2); }
+.ots-card.otl-match > .otl-need .otl-note { margin: 0; line-height: 1.3; }
 .otl-jobs { list-style: none; margin: 0; padding: 0; }
 .ots-card > .otl-note + .otl-jobs { margin-top: var(--ot-space-3); }
 .otl-jobs li + li { border-top: 1px solid var(--ot-line); }
