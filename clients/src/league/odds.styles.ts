@@ -39,12 +39,17 @@ export const ODDS_CSS = `
 .otl-picks-table .otl-team-sub { display: block; }
 .otl-picks-move { color: var(--ot-muted); font-size: var(--ot-text-sm); white-space: nowrap; }
 @media (max-width: 480px) {
-  /* A phone: the move and record go under the name, which keeps the row's width. */
+  /* A phone: the record stays beside the name. A row that moved puts its move and record
+     under the name, which keeps the row's width. */
   .otl-picks-table li { grid-template-columns: 1.6rem auto minmax(0, 1fr) auto; row-gap: 0; }
-  .otl-picks-table .otl-team-words { grid-column: 3 / -1; }
-  .otl-picks-move { grid-column: 3; grid-row: 2; }
-  .otl-picks-table .otl-fig-num { grid-column: 4; grid-row: 2; }
+  .otl-picks-move:not([data-way]) { display: none; }
+  .otl-picks-table li:has(.otl-picks-move[data-way]) .otl-team-words { grid-column: 3 / -1; }
+  .otl-picks-move[data-way] { grid-column: 3; grid-row: 2; }
+  .otl-picks-table li:has(.otl-picks-move[data-way]) .otl-fig-num { grid-column: 4; grid-row: 2; }
 }
+/* Large text: the record beside the name would squeeze it, so it goes under. */
+.otl-picks-table { container-type: inline-size; }
+@container (max-width: 12em) { .otl-picks-table li .otl-team-words { grid-column: 3 / -1; } .otl-picks-table li .otl-fig-num { grid-column: 4; grid-row: 2; } }
 .otl-legend { display: flex; flex-direction: column; }
 .ots-frame .otl-legend button { display: flex; align-items: center; gap: var(--ot-space-3); width: calc(100% + 2 * var(--ot-space-2)); min-height: 48px; padding: var(--ot-space-2); margin: 0 calc(-1 * var(--ot-space-2)); box-sizing: border-box; border: 0; border-radius: var(--ot-radius-md); background: transparent; color: var(--ot-text); font: inherit; text-align: left; white-space: normal; cursor: pointer; }
 .ots-frame .otl-legend button:hover { background: var(--ot-raised); }

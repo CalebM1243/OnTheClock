@@ -70,6 +70,10 @@ describe("the Standings page", () => {
       "4 Team 4 300.0 for 996.0 against 1-2-1 2.5 back",
     ]);
     expect(screen.getByRole("heading", { name: "Standings after 4 weeks" })).toBeTruthy();
+    // An upright phone hides the page's name, which the way back has just said.
+    expect(document.querySelector(".otl-again")?.textContent).toBe("Standings ");
+    // An upright phone hides the page's name, which "‹ Standings" has just said.
+    expect(document.querySelector(".otl-again")?.textContent).toBe("Standings ");
   });
 
   it("says your own place first, and leaves that card out when it is not known", () => {

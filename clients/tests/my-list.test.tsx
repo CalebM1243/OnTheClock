@@ -16,6 +16,7 @@ import {
 } from "../src/core/my-list";
 import { DraftStore } from "../src/core/state";
 import { saveTag } from "../src/core/save-tag";
+import { useTags } from "../src/dashboard/useTags";
 import { tagsById, type PlayerTag, type TagKind, type TagsFetch } from "../src/core/tags";
 import type { OddsRow } from "../src/core/view";
 import { demoAuctionMessages, demoMessages, type ChannelMessage } from "../src/demo/scenario";
@@ -190,7 +191,7 @@ describe("a pressed star", () => {
 describe("saveTag", () => {
   const answer = (status: number) => ({ status, json: () => Promise.resolve(null), headers: null });
 
-  it("puts the tag and note on the player's own address", async () => {
+  it("puts the tag on the player's own address, and leaves the note to the server", async () => {
     const calls: [string, Parameters<TagsFetch>[1]][] = [];
     const fetchFn: TagsFetch = (url, init) => {
       calls.push([url, init]);
@@ -201,7 +202,7 @@ describe("saveTag", () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]![0]).toBe("https://x.example/api/v1/board/notes/sleeper%3A92");
     expect(calls[0]![1].method).toBe("PUT");
-    expect(JSON.parse(calls[0]![1].body ?? "")).toEqual({ tag: "target", note: "n" });
+    expect(JSON.parse(calls[0]![1].body ?? "")).toEqual({ tag: "target" });
   });
 
   it("is false for a full notebook, a signed-out session, a broken server and no answer", async () => {
@@ -246,6 +247,8 @@ function live(
     now: () => NOW,
     onChooseSlot: () => undefined,
     onRetry: () => undefined,
+    // Read, and nothing kept: a star waits for the tags.
+    tags: new Map(),
     ...extra,
   };
   return { store, props, ...render(<LivePanel {...props} />) };
@@ -509,15 +512,31 @@ describe("the star", () => {
     expect(star("Garrett Wilson")!.getAttribute("aria-pressed")).toBe("false");
   });
 
-  it("keeps a star pressed before the prep board's tags arrive", async () => {
+  it("offers no star before the tags arrive, so a note can't be written over", async () => {
     const save = saver();
-    const { props, rerender } = live(26, { saveTag: save });
+    const { props, rerender } = live(26, { saveTag: save, tags: undefined });
     openTab("Who lasts");
-    fireEvent.click(star("Garrett Wilson")!);
-    rerender(<LivePanel {...props} tags={tags(tag(key(ID.kyren), "watch"))} />);
+    expect(document.querySelector(".otc-star")).toBeNull();
+    rerender(<LivePanel {...props} tags={tags(tag(key(ID.kyren), "watch", "camp buzz"))} />);
     await waitFor(() => expect(star("Kyren Williams")!.getAttribute("aria-pressed")).toBe("true"));
-    expect(star("Garrett Wilson")!.getAttribute("aria-pressed")).toBe("true");
-    expect(mineChip()!.getAttribute("aria-label")).toBe("My list, 2");
+    fireEvent.click(star("Kyren Williams")!);
+    expect(save).toHaveBeenCalledWith({ playerId: key(ID.kyren), tag: null, note: "camp buzz" });
+  });
+
+  it.each([
+    ["answers with nothing", () => Promise.resolve(null)],
+    ["fails", () => Promise.reject(new Error("offline"))],
+  ])("offers no star when the read of the tags %s", async (_, load) => {
+    const { props } = live(26, { saveTag: saver(), tags: undefined });
+    cleanup();
+    function Read() {
+      return <LivePanel {...props} tags={useTags(load, "key")} />;
+    }
+    render(<Read />);
+    await new Promise((done) => setTimeout(done, 0));
+    openTab("Who lasts");
+    expect(screen.getByRole("table", { name: /still available/ })).toBeTruthy();
+    expect(document.querySelector(".otc-star")).toBeNull();
   });
 
   it("makes a player to avoid a Target, and shows what other tags say", () => {
