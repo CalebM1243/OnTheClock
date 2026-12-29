@@ -533,7 +533,7 @@ function listItem(listed: number): Item {
         mark: "todo",
         optional: true,
         task: "Make your list",
-        text: "Pick between two players at a time, or star them on the Board.",
+        text: "Optional: pick between two players at a time, or star them on the Board.",
         link: { href, label: "Make it" },
       };
 }
@@ -555,7 +555,11 @@ function planItem(planned: number): Item {
         mark: "todo",
         optional: true,
         task: "Plan your picks",
-        text: "Choose who to take in each round.",
+        // Started and still open: say what is missing, or it looks as if the picks were lost.
+        text:
+          planned === 0
+            ? "Optional: choose who to take in each round."
+            : `Optional: ${planned} ${planned === 1 ? "round" : "rounds"} planned so far. Plan at least ${PLANNED}.`,
         link: { href, label: "Plan" },
       };
 }

@@ -26,6 +26,7 @@ import { loadChoice, loadYahooSetup, type LeagueFetch } from "../league/load";
 import { platformLink } from "../league/platform-link";
 import { useLeagueForm } from "./league-form-later";
 import { useComeBack } from "./come-back";
+import { READY_HREF } from "./links-to";
 import { namedLeague } from "./named-league";
 import { useDraftReadings } from "./draft-reading";
 import { leftOf, readyFor, ReadyItems, ReadyTag } from "./GetReady";
@@ -553,6 +554,23 @@ function Change(props: PartProps & { readonly form: ReturnType<typeof useLeagueF
 
 type Open = "todo" | "form" | null;
 
+/** "The whole list" on the Draft and League pages leads here (READY_HREF): the address opens
+ * the list, also when it is followed on the page itself. */
+const readyAsked = (): boolean => location.hash === new URL(READY_HREF, location.href).hash;
+
+function useReadyAddress(section: RefObject<HTMLElement | null>, show: () => void): void {
+  useEffect(() => {
+    const look = (): void => {
+      if (!readyAsked()) return;
+      show();
+      section.current?.scrollIntoView?.({ block: "start" });
+    };
+    look();
+    addEventListener("hashchange", look);
+    return () => removeEventListener("hashchange", look);
+  }, []);
+}
+
 /** What the page, and a league that starts defenders, has to say under the row, and where a
  * Yahoo league's data is from. */
 function Notes(props: {
@@ -642,6 +660,7 @@ export function LeagueBar(props: LeagueBarProps): JSX.Element {
     setOpen("form");
     setAim(at);
   };
+  useReadyAddress(section, () => setOpen("todo"));
   useAsked(props.choose, () => fix("league"));
   useAsked(props.needSpot, () => fix("slot"));
   useEffect(() => {
