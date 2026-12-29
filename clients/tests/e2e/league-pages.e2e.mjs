@@ -526,16 +526,16 @@ async function playoffsProblems(page, device, extremes) {
     return out;
 }
 
-/** On a laptop with nothing to change, the line that says so runs across and the best lineup
- * starts at the left edge under it: no column left empty. */
+/** On a laptop with nothing to change the lineup stays where it always is, on the left, with
+ * the line that says so beside it (#2741). */
 async function calmLineup(page, settings) {
     if (settings.viewport.width < 900) return [];
     const [line, best] = await Promise.all(
         [".otl-fine", ".otl-lineup-right"].map((at) => page.locator(at).boundingBox()),
     );
-    return Math.abs(line.x - best.x) < 2 && best.y > line.y && line.width > best.width
+    return line.x >= best.x + best.width && Math.abs(line.y - best.y) < 2
         ? []
-        : ["the best lineup doesn't start under the line that says the lineup is fine"];
+        : ["the best lineup isn't on the left of the line that says the lineup is fine"];
 }
 
 /** Off-season rows on a laptop have room for their words. */

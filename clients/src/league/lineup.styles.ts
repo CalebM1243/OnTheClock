@@ -41,13 +41,15 @@ export const LINEUP_CSS = `${FIX_CSS}
   .ots-frame .otl-lineup[data-wide="true"][data-busy] > .otl-lineup-right { grid-row: 4; }
   .ots-frame .otl-lineup[data-wide="true"][data-busy] > .otl-lineup-left { grid-row: 4 / span 2; }
   .ots-frame .otl-lineup[data-wide="true"][data-busy] > .otl-lineup-low { grid-column: 1; grid-row: 5 / span 5; }
+  /* Under the lineup they have its width: two stand side by side. */
+  .otl-lineup[data-wide="true"][data-busy] > .otl-lineup-low { flex-direction: row; flex-wrap: wrap; align-items: flex-start; }
+  .otl-lineup[data-wide="true"][data-busy] > .otl-lineup-low > * { flex: 1 1 18em; min-width: 0; }
   .otl-best-foot { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--ot-space-3); margin-top: var(--ot-space-3); }
   .ots-frame .otl-best-foot > * { margin-top: 0; margin-bottom: 0; }
   .ots-frame .otl-best-foot > details.otl-any { flex: 1 1 14em; margin: 0; border-top: 0; }
   .ots-frame .otl-best-foot > details.otl-any[open] { flex-basis: 100%; }
   .otl-seat-out { display: inline-flex; align-items: center; min-height: 24px; margin-left: var(--ot-space-2); padding: 0 var(--ot-space-2); border: 1px solid var(--ot-bad); border-radius: var(--ot-radius-pill); background: none; color: var(--ot-bad); font: inherit; font-size: var(--ot-text-sm); font-weight: 700; cursor: pointer; position: relative; z-index: 2; }
   .otl-seats .otl-slot.ot-hue { color: var(--pos, var(--ot-muted)); }
-  .ots-frame .otl-seats td { height: 56px; }
   .ots-frame .otl-seats .otl-seat-pts { font-size: var(--ot-text-xl); }
 }
 .otl-lineup p.ots-card { margin: 0; }

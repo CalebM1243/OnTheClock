@@ -1133,6 +1133,11 @@ function Risk(props: { readonly lineup: LineupOut; readonly short: boolean }): J
 const whereToSet = (platform: Platform | undefined, leagueId: string | undefined) =>
   platform === undefined || leagueId === undefined ? undefined : { platform, leagueId };
 
+/** With something to do and other choices too, the right column of a laptop would run far
+ * past the lineup: the choices go under it. */
+const busy = (lineup: LineupOut): boolean =>
+  lineup.holes.length + lineup.changes.length > 0 && hasChoices(lineup);
+
 export function LineupView(props: {
   readonly lineup: LineupOut;
   readonly onOpenTab?: ((id: string) => void) | undefined;
@@ -1179,9 +1184,7 @@ export function LineupView(props: {
         <div
           class="otl-lineup"
           data-wide={!out}
-          // With something to do and other choices too, the right column of a laptop
-          // would run far past the lineup: the choices go under it.
-          data-busy={(todo.length > 0 && hasChoices(lineup)) || undefined}
+          data-busy={busy(lineup) || undefined}
           data-old={kept || undefined}
         >
           {props.notice}
@@ -1203,6 +1206,7 @@ export function LineupView(props: {
               site={props.platform}
             />
           )}
+          {!short && props.ahead && <div class="otl-lineup-ahead">{props.ahead}</div>}
           <Notes
             lineup={lineup}
             {...(props.rainAsked === undefined ? {} : { rainAsked: props.rainAsked })}
@@ -1217,7 +1221,6 @@ export function LineupView(props: {
             />
           </div>
           {props.news}
-          {!short && props.ahead && <div class="otl-lineup-ahead">{props.ahead}</div>}
         </div>
       </LineupGains>
     </AfterDrop>
@@ -1342,21 +1345,27 @@ function Columns(props: {
 }): JSX.Element {
   const { lineup, compare } = props;
   const short = useShort();
-  return (
-    <>
-      <div ref={props.slide} class="otl-lineup-left">
-        {onBye(lineup) && props.todo > 0 && <h2 class="otl-anyway">{BYE_HEADING}</h2>}
-        <ToDo lineup={lineup} kept={props.kept} {...goUnder(lineup.overRoster, props.go)} />
-      </div>
-      <div class="otl-lineup-right">
-        <BestLineup lineup={lineup}>{short && hasChoices(lineup) ? null : compare}</BestLineup>
-      </div>
-      <div class="otl-lineup-low">
-        <Lower lineup={lineup} short={short} compare={compare} site={props.site} />
-      </div>
-      <Survivors lineup={lineup} />
-    </>
+  const todo = (
+    <div key="todo" ref={props.slide} class="otl-lineup-left">
+      {onBye(lineup) && props.todo > 0 && <h2 class="otl-anyway">{BYE_HEADING}</h2>}
+      <ToDo lineup={lineup} kept={props.kept} {...goUnder(lineup.overRoster, props.go)} />
+    </div>
   );
+  const best = (
+    <div key="best" class="otl-lineup-right">
+      <BestLineup lineup={lineup}>{short && hasChoices(lineup) ? null : compare}</BestLineup>
+    </div>
+  );
+  const low = (
+    <div key="low" class="otl-lineup-low">
+      <Lower lineup={lineup} short={short} compare={compare} site={props.site} />
+    </div>
+  );
+  const risk = <Survivors key="risk" lineup={lineup} />;
+  // The order read is the order seen: what to do first in one column, and on a laptop the
+  // lineup's column before the right one.
+  if (short) return <>{[todo, best, low, risk]}</>;
+  return <>{busy(lineup) ? [risk, best, low, todo] : [risk, best, todo, low]}</>;
 }
 
 /** Who could go out: across the top on a laptop, after the other choices on a phone. */
