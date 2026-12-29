@@ -51,8 +51,8 @@ try {
     }
 
     await openTab(page, "Weeks ahead");
-    await page.locator(".otl-wk-list summary").first().click();
-    const seats = await page.locator(".otl-wk-seats").first().boundingBox();
+    await page.locator(".otl-wk-press").first().click();
+    const seats = await page.locator(".otl-wk-seats li").first().boundingBox();
     check(seats.width <= 640, `a week's players keep their points near (${seats.width} px)`);
 
     await openTab(page, "What if");

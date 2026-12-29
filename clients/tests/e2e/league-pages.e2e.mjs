@@ -622,7 +622,7 @@ async function searchTheLeague(page) {
  * a tap: opened, it has to fit as well. */
 async function openRow(page, id) {
     if (id === "weeks-ahead") {
-        await page.locator(".otl-wk-list summary").first().click();
+        await page.locator(".otl-wk-press").first().click();
         await page.locator(".otl-wk-seats li").first().waitFor();
     }
     if (id === "power") {
