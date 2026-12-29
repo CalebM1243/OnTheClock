@@ -250,7 +250,7 @@ function Chart(
               type="button"
               class="otag-bar"
               aria-expanded={open === bar.age}
-              disabled={bar.top24 === 0}
+              disabled={count(bar) === 0}
               onClick={() => setOpen(open === bar.age ? null : bar.age)}
             >
               <span class="otag-age">
@@ -269,7 +269,9 @@ function Chart(
                   <Tap key={p.playerId} player={faceOf(p)} alone />
                 ))}
             </span>
-            {open === bar.age && <Behind age={bar.age} position={one.position} {...props} />}
+            {open === bar.age && count(bar) > 0 && (
+              <Behind age={bar.age} position={one.position} {...props} />
+            )}
           </li>
         ))}
       </ul>
