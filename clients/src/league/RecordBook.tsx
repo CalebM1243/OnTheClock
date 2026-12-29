@@ -12,7 +12,7 @@ import { Problem } from "../site/Problem";
 import { BeforeWeekOne } from "./BeforeWeekOne";
 import { usernameFor, type Platform } from "./load";
 import { Loading } from "./Loading";
-import { MORE } from "./more-meta";
+import { meta } from "./more-meta";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { NeedsKey } from "./NeedsKey";
 import { against, KINDS, nameThen, sourceWords, when } from "./record-words";
@@ -186,6 +186,6 @@ function RecordPanel(props: TabProps): JSX.Element {
 }
 
 export const recordsTab: LeagueTab = {
-  ...MORE.records,
+  ...meta("records"),
   panel: (props) => <RecordPanel {...props} />,
 };
