@@ -4,8 +4,9 @@
 import { ask } from "./ask";
 import { TAGS_PATH, TAGS_TIMEOUT_MS, type PlayerTag, type TagsFetch } from "./tags";
 
-/** Save the person's tag on a player (`playerId` as `sleeper:<id>`), with the note they
- * had; true once the server has it. A full notebook, a lost connection or a signed-out
+/** Save the person's tag on a player (`playerId` as `sleeper:<id>`); true once the server
+ * has it. The note is not sent, so the server keeps the one it has, however old the copy
+ * here is. A full notebook, a lost connection or a signed-out
  * session is false: the caller puts the star back as it was. */
 export async function saveTag(
   fetchFn: TagsFetch,
@@ -15,7 +16,7 @@ export async function saveTag(
   timeoutMs = TAGS_TIMEOUT_MS,
 ): Promise<boolean> {
   const path = `${TAGS_PATH}/${encodeURIComponent(tag.playerId)}`;
-  const body = JSON.stringify({ tag: tag.tag, note: tag.note });
+  const body = JSON.stringify({ tag: tag.tag });
   const got = await ask(
     fetchFn,
     baseUrl,

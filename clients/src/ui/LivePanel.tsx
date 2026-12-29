@@ -30,8 +30,6 @@ import { SpokenLine } from "./spoken";
 import { StarContext, TagsContext } from "./tags";
 import { useStars, type SaveTag } from "./useStars";
 
-const NO_TAGS: ReadonlyMap<string, PlayerTag> = new Map();
-
 export interface LivePanelProps {
   /** Another of the person's drafts to mention at this time, with the way there. */
   readonly otherDraft?: (now: number) => OtherDraftLine | null;
@@ -60,8 +58,9 @@ export interface LivePanelProps {
   readonly board?: (snapshot: DraftSnapshot, slot: number | null, usual: UsualPicks) => PanelBoard;
   readonly initialTab?: TabId;
   readonly initialFinder?: FinderState;
-  /** The person's prep-board tags, shown as badges next to players. */
-  readonly tags?: ReadonlyMap<string, PlayerTag>;
+  /** The person's prep-board tags, shown as badges next to players. Undefined until they
+   * have been read: no stars until then. */
+  readonly tags?: ReadonlyMap<string, PlayerTag> | undefined;
   /** Saves a tag, for the star that puts a player on "My list". Left out (the panel in a
    * draft room, a signed-out page): no stars, and the list is what the prep board gave. */
   readonly saveTag?: SaveTag | undefined;
@@ -172,7 +171,7 @@ export function LivePanel(props: LivePanelProps): JSX.Element {
   const folded = Boolean(props.collapsed && onCollapse);
   const { line, fold, unfold } = useFoldFocus(folded, onCollapse);
   const spoken = <SpokenLine view={view} lineRef={line} />;
-  const own = useStars(props.tags ?? NO_TAGS, props.saveTag);
+  const own = useStars(props.tags, props.saveTag);
   const stars = props.stars ?? own;
   const usual = useUsual(state.report, props.board !== undefined);
   // One shape folded or open, so the message line stays the same element across a fold (a

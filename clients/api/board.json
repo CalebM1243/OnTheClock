@@ -276,7 +276,7 @@
     ]
    },
    "put": {
-    "description": "Save the caller's tag and note on a player; both empty removes it.",
+    "description": "Save the caller's tag and note on a player; both empty removes it. A request\nwithout ``note`` leaves the kept note as it is.",
     "operationId": "put_note_api_v1_board_notes__player_id__put",
     "parameters": [
      {
@@ -1246,10 +1246,16 @@
    "additionalProperties": false,
    "properties": {
     "note": {
-     "default": "",
-     "maxLength": 500,
-     "title": "Note",
-     "type": "string"
+     "anyOf": [
+      {
+       "maxLength": 500,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Note"
     },
     "tag": {
      "anyOf": [
