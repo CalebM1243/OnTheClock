@@ -301,6 +301,19 @@ def test_it_waits_for_a_live_draft_and_is_played_once_a_week(
 
 
 @pytest.mark.timeout(120)
+def test_another_team_has_this_weeks_draft_played_again(server: Any, people: list[Headers]) -> None:
+    jake = people[0]
+    with server(MONDAY) as client:
+        on(client, jake)
+        after(client, jake)
+        assert on(client, jake)["state"] == "ready"  # nothing changed
+        on(client, jake, team="5")
+        got = after(client, jake)
+        assert got["draft"]["me"] == "5"
+        assert got["weeks"] == ["2027-03-08"]
+
+
+@pytest.mark.timeout(120)
 def test_the_real_draft_ends_it_and_the_last_mock_stays(
     server: Any, people: list[Headers], fake_sleeper: FakeSleeperAPI
 ) -> None:
@@ -530,10 +543,11 @@ def test_the_store_keeps_forty_weeks_and_only_its_own_key_opens_it(tmp_path: Pat
     path, made_from = tmp_path / MONDAY_FILE, Listed(week=MONDAY.date(), mark="m", players=[])
     with closing(MondayStore(path, DataKey(DATA_KEY))) as store:
         assert not store.save(1, follow(), draft("a"), made_from)  # not on
-        store.follow(1, follow())
+        followed = follow()
+        store.follow(1, followed)
         for n in range(MAX_WEEKS + 3):
             week = MONDAY.date() + timedelta(days=7 * n)
-            assert store.save(1, follow(), draft("a", week=week), made_from)
+            assert store.save(1, followed, draft("a", week=week), made_from)
         weeks = store.weeks(1, "sleeper", "7")
         assert len(weeks) == MAX_WEEKS
         assert weeks[0] == week
@@ -548,6 +562,32 @@ def test_the_store_keeps_forty_weeks_and_only_its_own_key_opens_it(tmp_path: Pat
     with closing(MondayStore(path, DataKey(DATA_KEY))) as store:
         assert store.delete_account(1) == MAX_WEEKS + 2
         assert store.count(1) == 0
+
+
+def test_only_the_settings_it_was_played_from_keep_a_draft(tmp_path: Path) -> None:
+    week, made_from = MONDAY.date(), Listed(week=MONDAY.date(), mark="m", players=[])
+    with closing(MondayStore(tmp_path / MONDAY_FILE, DataKey(DATA_KEY))) as store:
+        first = follow()
+        store.follow(1, first)
+        store.follow(1, follow(), week)  # the same settings again
+        assert store.save(1, first, draft("a", week=week), made_from)
+        # Another team: this week's draft goes, and a late one from before isn't kept.
+        other = follow().model_copy(update={"team": "5"})
+        store.follow(1, other, week)
+        assert store.weeks(1, "sleeper", "7") == []
+        assert not store.save(1, first, draft("a", week=week), made_from)
+        assert not store.end(1, first, "2027")
+        # Off and on again with the same settings.
+        store.drop(1, "sleeper", "7")
+        assert not store.end(1, other, "2027")
+        assert store.follows() == []
+        again = follow().model_copy(update={"team": "5"})
+        store.follow(1, again)
+        assert not store.save(1, other, draft("a", week=week), made_from)
+        assert store.end(1, again, "2027")
+        ended = store.followed(1, "sleeper", "7")
+        assert ended is not None
+        assert ended.ended == "2027"
 
 
 def test_without_a_data_key_nothing_is_written(tmp_path: Path) -> None:

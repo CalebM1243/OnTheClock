@@ -402,7 +402,7 @@
     ]
    },
    "put": {
-    "description": "Have this league drafted now, and then every Monday.",
+    "description": "Have this league drafted now, and then every Monday. Another team or spot has this\nweek's draft played again.",
     "operationId": "switch_on_api_v1_practice_monday_put",
     "requestBody": {
      "content": {

@@ -125,13 +125,16 @@ class Worker:
         store, week = get_store_of(self._app), week_of(self._now())
         follows = await asyncio.to_thread(store.follows)
         on = sum(follow.ended is None for _, follow in follows)
-        self._trouble = {
-            key: found
-            for key, found in self._trouble.items()
-            if key in {(a, store.tag(f.platform, f.league)) for a, f in follows}
-        }
+        known = {(a, store.tag(f.platform, f.league)) for a, f in follows}
+        self._trouble = {key: found for key, found in self._trouble.items() if key in known}
         kept = 0
-        for account_id, follow in follows:
+        for account_id, listed_as in follows:
+            # As it is now: earlier drafts of this round took a while.
+            follow = await asyncio.to_thread(
+                store.followed, account_id, listed_as.platform, listed_as.league
+            )
+            if follow is None:
+                continue
             key = (account_id, store.tag(follow.platform, follow.league))
             failed = self._trouble.get(key)
             if follow.ended is not None or (
@@ -161,8 +164,7 @@ class Worker:
     ) -> bool:
         async with read_league(self._app, account_id, follow, self._mondays.season) as league:
             if league.drafted:
-                ended = follow.model_copy(update={"ended": self._mondays.season})
-                await asyncio.to_thread(_change, store, account_id, ended)
+                await asyncio.to_thread(store.end, account_id, follow, self._mondays.season)
                 return False
             client = caller_key(account_id)
             played = await self._mondays.play(follow, client, league, week, rounds=rounds)
@@ -187,12 +189,6 @@ class Worker:
                 changes = difference(draft, was, made_from.places, before.places, replayed=replayed)
                 draft = draft.model_copy(update={"changes": changes})
         return await asyncio.to_thread(store.save, account_id, follow, draft, made_from)
-
-
-def _change(store: MondayStore, account_id: int, follow: Follow) -> None:
-    """Save a changed league, unless it was switched off meanwhile."""
-    if store.followed(account_id, follow.platform, follow.league) is not None:
-        store.follow(account_id, follow)
 
 
 @contextlib.asynccontextmanager
@@ -317,7 +313,8 @@ def _worker(app: FastAPI) -> Worker | None:
 @router.put("", response_model=MondayOut)
 @counts_as(Feature.PRACTICE)
 async def switch_on(request: Request, body: MondayIn) -> MondayOut:
-    """Have this league drafted now, and then every Monday."""
+    """Have this league drafted now, and then every Monday. Another team or spot has this
+    week's draft played again."""
     account, store = _account(request), get_store_of(request.app)
     worker = _worker(request.app)
     if worker is None:
@@ -330,7 +327,7 @@ async def switch_on(request: Request, body: MondayIn) -> MondayOut:
         since=datetime.now(UTC).date(),
     )
     try:
-        await asyncio.to_thread(store.follow, account.id, follow)
+        await asyncio.to_thread(store.follow, account.id, follow, week_of(datetime.now(UTC)))
     except MondayLimitError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     await forget_if_deleted(request.app, account)

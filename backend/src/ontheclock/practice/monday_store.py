@@ -103,8 +103,10 @@ class MondayStore:
 
     # ----------------------------------------------------------------- the leagues
 
-    def follow(self, account: int, follow: Follow) -> None:
-        """Switch a league on, or change its settings. Raises :class:`MondayLimitError`."""
+    def follow(self, account: int, follow: Follow, week: date | None = None) -> None:
+        """Switch a league on, or change its settings: ``week``'s draft, played from the old
+        ones, is then dropped to be played again. The same settings again change nothing.
+        Raises :class:`MondayLimitError`."""
         league = self.tag(follow.platform, follow.league)
         data = self._pack(follow.model_dump_json(), "follow", account, league)
         with self._lock:
@@ -116,6 +118,14 @@ class MondayStore:
                 raise MondayLimitError(
                     f"You can have a Monday mock of {MAX_LEAGUES} leagues. Switch one off first."
                 )
+            before = self._held(account, league)
+            if before is not None and before.same_as(follow):
+                return
+            if before is not None and week is not None:
+                self._db.execute(
+                    "DELETE FROM monday_weeks WHERE account = ? AND league = ? AND week = ?",
+                    (account, league, week.isoformat()),
+                )
             self._db.execute(
                 "INSERT INTO monday_leagues (account, league, data) VALUES (?,?,?) "
                 "ON CONFLICT (account, league) DO UPDATE SET data = excluded.data",
@@ -125,11 +135,29 @@ class MondayStore:
     def followed(self, account: int, platform: str, league_id: str) -> Follow | None:
         league = self.tag(platform, league_id)
         with self._lock:
-            row = self._db.execute(
-                "SELECT data FROM monday_leagues WHERE account = ? AND league = ?",
-                (account, league),
-            ).fetchone()
+            return self._held(account, league)
+
+    def _held(self, account: int, league: str) -> Follow | None:
+        """The league as it is on now. Call with the lock."""
+        row = self._db.execute(
+            "SELECT data FROM monday_leagues WHERE account = ? AND league = ?", (account, league)
+        ).fetchone()
         return None if row is None else self._follow(account, league, row[0])
+
+    def end(self, account: int, follow: Follow, season: str) -> bool:
+        """The league has held ``season``'s draft. Changes only a league that is still on
+        with the settings of ``follow``."""
+        league = self.tag(follow.platform, follow.league)
+        ended = follow.model_copy(update={"ended": season})
+        data = self._pack(ended.model_dump_json(), "follow", account, league)
+        with self._lock:
+            if self._held(account, league) != follow:
+                return False
+            self._db.execute(
+                "UPDATE monday_leagues SET data = ? WHERE account = ? AND league = ?",
+                (data, account, league),
+            )
+        return True
 
     def _follow(self, account: int, league: str, data: bytes) -> Follow | None:
         text = self._open(data, "follow", account, league)
@@ -169,17 +197,14 @@ class MondayStore:
 
     def save(self, account: int, follow: Follow, draft: MondayDraft, listed: Listed) -> bool:
         """Keep a week's draft and what it was made from. ``False``: the league was
-        switched off, or the account deleted, while it was played."""
+        switched off or changed, or the account deleted, while it was played."""
         league, week = self.tag(follow.platform, follow.league), draft.week.isoformat()
         data = self._pack(
             draft.model_dump_json(exclude_defaults=True), "week", account, league, week
         )
         made_from = self._pack(listed.model_dump_json(), "list", account, league)
         with self._lock:
-            on = self._db.execute(
-                "SELECT 1 FROM monday_leagues WHERE account = ? AND league = ?", (account, league)
-            ).fetchone()
-            if on is None:
+            if self._held(account, league) != follow:
                 return False
             self._db.execute(
                 "INSERT OR REPLACE INTO monday_weeks (account, league, week, data) "

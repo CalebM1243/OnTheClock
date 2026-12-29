@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import math
 import random
+import secrets
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
@@ -91,6 +92,13 @@ class Follow(DomainModel):
     since: date
     ended: str | None = None
     """The season whose real draft is over: no more mocks."""
+    mark: str = Field(default_factory=lambda: secrets.token_hex(8))
+    """New each time the league is switched on or changed, so a draft played from the
+    settings before is never kept as one of these."""
+
+    def same_as(self, other: Follow) -> bool:
+        """Nothing a draft is played from differs."""
+        return other.model_copy(update={"mark": self.mark, "since": self.since}) == self
 
     def settings(self) -> PracticeSettings:
         if self.platform == "espn":
