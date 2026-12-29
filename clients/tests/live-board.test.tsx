@@ -263,6 +263,12 @@ describe("the board on the live draft page", () => {
   };
   const taken = () => document.querySelector<HTMLElement>(".otc-taken");
 
+  it("has words before the first pick too: the strip in it is hidden from a screen reader", () => {
+    show(demoState({ picksMade: 0 }));
+    expect(taken()?.dataset.strip).toBe("");
+    expect(taken()?.querySelector(".otc-taken-names")?.textContent).toBe("No picks yet");
+  });
+
   it("opens from the line of the latest picks, on someone else's turn", async () => {
     show(demoState({ picksMade: 26 }));
     expect(taken()?.textContent).toMatch(/^Just taken: .+ · .+ · .+/);

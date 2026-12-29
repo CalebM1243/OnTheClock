@@ -2307,7 +2307,8 @@ function Taken(props: {
         props.onOpen();
       }}
     >
-      <span class="otc-taken-names">{taken}</span>
+      {/* The strip shows who is up before the first pick too: the button must have words. */}
+      <span class="otc-taken-names">{taken || (props.board?.strip ? "No picks yet" : "")}</span>
       {props.board?.strip}
       {since === "" ? null : <span class="otc-taken-since">{since}</span>}
     </button>
