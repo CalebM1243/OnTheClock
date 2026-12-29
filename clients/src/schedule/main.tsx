@@ -1,4 +1,5 @@
 /** The NFL schedule page: glue between the browser and `ScheduleApp`. */
+import { fetchEarly } from "../core/early";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { LEAGUE_CSS } from "../league/styles";
 import { TAP_CSS } from "../player/Tap";
@@ -41,7 +42,7 @@ if (host !== null) {
     <ScheduleApp
       serverUrl={location.origin}
       storage={browserStore()}
-      fetch={(url, init) => fetch(url, init)}
+      fetch={fetchEarly}
       hash={hash}
     />,
     host,

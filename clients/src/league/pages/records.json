@@ -17,5 +17,6 @@
   "linked": true,
   "on": "all",
   "what": "the record book",
-  "before": "This page will keep your league's record book."
+  "before": "This page will keep your league's record book.",
+  "early": ["{league}/records{user}"]
 }

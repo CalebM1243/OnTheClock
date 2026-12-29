@@ -14,5 +14,6 @@
     "group": "Players",
     "line": "What happened to players since yesterday?"
   },
-  "description": "What happened to NFL players in the last days, your own players first."
+  "description": "What happened to NFL players in the last days, your own players first.",
+  "early": ["/api/v1/today?days=7"]
 }

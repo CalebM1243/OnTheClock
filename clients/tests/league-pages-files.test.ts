@@ -52,6 +52,7 @@ describe("the League pages' files", () => {
       [(t) => t.replace('"group": "race"', '"group": "rase"'), /wrong "group"/],
       [(t) => t.replace('"on": "all",', ""), /wrong "on"/],
       [(t) => t.replace('"on": "all",', '"on": "all", "more": 1,'), /wrong "more"/],
+      [(t) => t.replace(/"early": .*/, '"early": ["/auth/out"]'), /wrong "early"/],
       // The first page's place (nfl.json).
       [(t) => t.replace(/"order": \d+/, '"order": 10'), /"order" 10: both/],
     ];

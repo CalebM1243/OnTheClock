@@ -1,4 +1,5 @@
 /** The early picks page: glue between the browser and `NextSeasonApp`. */
+import { fetchEarly } from "../core/early";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { LEAGUE_CSS } from "../league/styles";
 import { STATS_CSS } from "../stats/styles";
@@ -16,11 +17,7 @@ if (host !== null) {
     DASHBOARD_CSS + STATS_CSS + LEAGUE_CSS + SITE_NAV_CSS + NEXT_SEASON_CSS + TAP_CSS;
   document.head.append(style);
   mountPage(
-    <NextSeasonApp
-      serverUrl={location.origin}
-      storage={browserStore()}
-      fetch={(url, init) => fetch(url, init)}
-    />,
+    <NextSeasonApp serverUrl={location.origin} storage={browserStore()} fetch={fetchEarly} />,
     host,
   );
 }
