@@ -61,9 +61,16 @@ describe("what fits the date", () => {
   });
 
   const DRAFT = "Getting ready to draft";
-  const summer = ["/app/board/", "/app/strategies/"];
+  const summer = ["/app/board/", "/app/this-or-that/", "/app/strategies/"];
   const july = ["/app/board/", "/app/practice/", "/app/scouting/"];
-  const august = ["/app/", "/app/board/", "/app/practice/", "/app/cheatsheet/", "/app/scoring/"];
+  const august = [
+    "/app/",
+    "/app/board/",
+    "/app/this-or-that/",
+    "/app/practice/",
+    "/app/cheatsheet/",
+    "/app/scoring/",
+  ];
   it.each([
     [5, summer, DRAFT],
     [6, summer, DRAFT],
