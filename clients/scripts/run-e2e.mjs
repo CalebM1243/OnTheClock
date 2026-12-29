@@ -1,7 +1,7 @@
 // Runs the browser checks (tests/e2e/*.e2e.mjs) of one part: `node scripts/run-e2e.mjs <part>`.
-// A new check needs only its file: it joins "rest" by itself. a11y and the League pages'
-// two (league-pages, espn-league) are parts of their own (they are the long ones; espn-league
-// also needs uv), and the slowest of the others are "slow"
+// A new check needs only its file: it joins "rest" by itself. a11y, half the focus sweep
+// ("keys") and the League pages' two (league-pages, espn-league) are parts of their own (they
+// are the long ones; espn-league also needs uv), and the slowest of the others are "slow"
 // and "walks"; everything else is "rest". When "rest" nears its limit in CI (clients.yml), move
 // its slowest files to whichever of those two has the most room.
 //
@@ -20,9 +20,11 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const OWN_PARTS = {
-    // focus-sweep-2 is half of the focus sweep ("slow" has the other): beside each other in one
-    // job the halves starved each other and each took the 7 minutes the whole had (12-28).
-    a11y: ["a11y.e2e.mjs", "focus-sweep-2.e2e.mjs"],
+    a11y: ["a11y.e2e.mjs"],
+    // Half of the focus sweep, with the job to itself ("slow" has the other half). It drives the
+    // browser without a pause, so whatever walks beside it halves both: beside the other half,
+    // and then beside a11y, it reached its 7 minutes (12-28). Put no second long walk here.
+    keys: ["focus-sweep-2.e2e.mjs"],
     league: ["league-pages.e2e.mjs"],
     // Its own job: the server writes its answers first, so it needs Python (uv).
     espn: ["espn-league.e2e.mjs", "espn-pages.e2e.mjs"],
@@ -54,7 +56,7 @@ export const OWN_PARTS = {
         "offline.e2e.mjs",
     ],
 };
-export const PARTS = ["a11y", "league", "espn", "slow", "walks", "rest"];
+export const PARTS = ["a11y", "keys", "league", "espn", "slow", "walks", "rest"];
 // The checks that also run in WebKit (Safari's engine) as a part of their own, with
 // OTC_ENGINE=webkit: `node scripts/run-e2e.mjs webkit`. They are also in "rest", which runs
 // them in Chromium. Only checks that need no extension belong here. boot-guard joins once

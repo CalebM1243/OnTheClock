@@ -50,7 +50,7 @@ describe("the browser checks in parts", () => {
     for (const part of PARTS)
       expect(scripts[`test:e2e:${part}`]).toBe(`node scripts/run-e2e.mjs ${part}`);
     const workflow = readFileSync(resolve(root, "../.github/workflows/clients.yml"), "utf8");
-    expect(workflow).toMatch(/part: \[a11y, league, slow, walks, rest\]/);
+    expect(workflow).toMatch(/part: \[a11y, keys, league, slow, walks, rest\]/);
     expect(workflow).toContain("npm run test:e2e:espn");
   });
 
