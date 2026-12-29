@@ -210,6 +210,25 @@
      ],
      "title": "Round"
     },
+    "sleeperId": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Sleeperid"
+    },
+    "teammates": {
+     "default": [],
+     "items": {
+      "type": "string"
+     },
+     "title": "Teammates",
+     "type": "array"
+    },
     "tests": {
      "items": {
       "$ref": "#/components/schemas/ClassTest"

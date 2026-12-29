@@ -403,3 +403,25 @@ describe("outside the season", () => {
     expect(await screen.findByText(/starts with week 1/)).toBeTruthy();
   });
 });
+
+describe("an ESPN league the server has not read", () => {
+  const shown = (status: number): void => {
+    localStorage.setItem("ontheclock.league.platform.v1", "espn");
+    localStorage.setItem("ontheclock.league.espn.v1", "4242");
+    const fetch = vi.fn(() => Promise.resolve(json(status, {})));
+    render(<SundayApp serverUrl="https://example.test" storage={localStorage} fetch={fetch} />);
+  };
+
+  it("says how to get it here, with no Try again", async () => {
+    shown(404);
+    expect(await screen.findByText("We haven't read this league yet")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Get the extension" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
+  it("keeps Try again when the server is down", async () => {
+    shown(503);
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Get the extension" })).toBeNull();
+  });
+});

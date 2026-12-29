@@ -1,6 +1,7 @@
 {
   "label": "Playoff pool",
   "report": "Playoff pool",
+  "related": ["/app/nfl-playoffs/", "/app/picks/"],
   "menu": {
     "section": null,
     "order": 131

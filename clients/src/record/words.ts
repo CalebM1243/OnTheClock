@@ -37,7 +37,8 @@ export function rest(total: AdviceTotalOut): string {
 
 export function howSure(total: AdviceTotalOut): string {
   const scored = total.advised - total.unknown;
-  if (scored < ENOUGH) return `${counted(total.advised, "swap")} are too few to judge by.`;
+  if (scored < ENOUGH)
+    return `${counted(total.advised, "swap")} ${total.advised === 1 ? "is" : "are"} too few to judge by.`;
   return `${Math.round((100 * total.right) / scored)}% of scored swaps were right.`;
 }
 

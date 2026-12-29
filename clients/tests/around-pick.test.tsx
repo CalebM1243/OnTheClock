@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { BoardOut, BoardPlayer } from "../src/core/api.gen";
 import { AroundPickCard } from "../src/league/AroundPick";
+import { PlayerOpener } from "../src/player/Tap";
 import { justBefore, myPicks, type DraftDay } from "../src/league/draft-day";
 import type { LeagueFetch } from "../src/league/load";
 import { DEFAULT_SETUP, type LeagueSetup } from "../src/site/league-setup";
@@ -135,5 +136,36 @@ describe("the card", () => {
     expect(await screen.findByRole("heading", { name: heading })).toBeTruthy();
     expect(await screen.findByText("Player 2")).toBeTruthy();
     expect(screen.queryByRole("tab")).toBeNull();
+  });
+});
+
+describe("a name on the card", () => {
+  it.each(["sleeper", "espn"] as const)(
+    "opens him by his Sleeper id in a %s league",
+    async (on) => {
+      render(
+        <PlayerOpener platform={on}>
+          <AroundPickCard day={day()} fetch={fetching()} serverUrl="https://x.test" token="k" />
+        </PlayerOpener>,
+      );
+      await screen.findAllByText(/^Player \d+$/);
+      const names = [...document.querySelectorAll<HTMLElement>(".ot-tapname")];
+      expect(names.length).toBeGreaterThan(0);
+      expect(names.every((name) => name.tabIndex === -1 && !name.hasAttribute("role"))).toBe(true);
+      fireEvent.click(names[0]!);
+      expect(await screen.findByRole("dialog")).toBeTruthy();
+    },
+  );
+});
+
+describe("the card's height", () => {
+  it("fits the open round only where another list is longer", async () => {
+    const { container } = draw(day({ slot: 1 }));
+    await screen.findAllByRole("tab");
+    const panels = () => container.querySelector(".otl-panels")!;
+    // Nobody is gone before the first pick, so its panel is the shorter one.
+    expect(panels().hasAttribute("data-fit")).toBe(true);
+    fireEvent.click(screen.getAllByRole("tab")[1]!);
+    expect(panels().hasAttribute("data-fit")).toBe(false);
   });
 });

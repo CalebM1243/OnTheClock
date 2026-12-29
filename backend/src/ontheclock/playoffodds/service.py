@@ -74,6 +74,9 @@ class TeamCurve:
     team: int
     playoffs: tuple[float, ...]
     title: tuple[float, ...]
+    places: tuple[float, ...] = ()
+    """Share for each regular-season finishing place, first place first, as of the latest
+    week only."""
 
 
 @dataclass(frozen=True)
@@ -141,6 +144,7 @@ def report_of_games(
             team=rid,
             playoffs=tuple(row[i].playoffs for row in rows),
             title=tuple(row[i].title for row in rows),
+            places=rows[-1][i].places,
         )
         for i, rid in enumerate(ids)
     )

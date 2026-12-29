@@ -321,3 +321,19 @@ describe("players on a bye", () => {
     expect(faces.every((face) => face.closest(".otl-wk-press") === null)).toBe(true);
   });
 });
+
+describe("a name in a week's lineup", () => {
+  it("opens him, and is plain text without an id", () => {
+    const none = week(9, {
+      lineup: [{ slot: "QB", points: 1, player: { ...player("No Id", "QB"), playerId: "" } }],
+    });
+    const { container } = render(
+      <PlayerOpener platform="sleeper">
+        <WeeksView ahead={answer([week(10), none])} toWaivers={undefined} />
+      </PlayerOpener>,
+    );
+    const names = [...container.querySelectorAll(".otl-wk-who .ot-tapname")];
+    expect(names.map((name) => name.textContent)).toEqual(["Quinn Alpha"]);
+    expect(container.textContent).toContain("No Id");
+  });
+});

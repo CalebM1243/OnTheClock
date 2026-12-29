@@ -92,6 +92,13 @@ describe("the page", () => {
     expect(screen.getByText("Back to the list")).toBeTruthy();
   });
 
+  it("shows each player's club logo beside his name", async () => {
+    page({ ...SIGNED_IN });
+    const name = await screen.findByRole("button", { name: "Alpha Back" });
+    const logo = name.closest("li")?.querySelector("img.op-logo-img");
+    expect(logo?.getAttribute("src")).toContain(`/${ROW.team?.toLowerCase()}.png`);
+  });
+
   it("answers the tight end question with the best ever", async () => {
     const asked = page({ ...SIGNED_IN });
     await screen.findByRole("button", { name: "Alpha Back" });
