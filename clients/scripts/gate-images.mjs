@@ -52,6 +52,7 @@ const PAGES = {
     "playoff-pool": { path: "playoff-pool/", at: "section[aria-labelledby=pp-best]" },
     moves: { path: "moves/", at: "h2" },
     today: { path: "today/", at: "h2" },
+    depth: { path: "depth-watch/", at: "h2" },
     touchdowns: { path: "touchdowns/", at: "h2:has-text('Scored more')" },
     start: {
         path: "start/?players=1.2.3",

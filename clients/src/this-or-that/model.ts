@@ -22,6 +22,9 @@ export interface State {
   readonly list: readonly string[];
   /** The pair to ask now; null when every neighbouring pair is answered. */
   readonly next: Pair | null;
+  /** How far down the list the questions have got: the lowest place, counted from 0, that
+   * has been asked about. A winner climbing back up never takes it back. */
+  readonly reached: number;
 }
 
 const key = (a: string, b: string): string => (a < b ? `${a} ${b}` : `${b} ${a}`);
@@ -49,11 +52,13 @@ export function replay(start: readonly string[], answers: readonly Answer[]): St
   const list = [...start];
   const asked = new Set<string>();
   let climber: string | null = null;
+  let reached = 0;
   let next = nextPair(list, asked, climber);
   for (const answer of answers) {
     if (next === null) break;
     const { upper, lower } = next;
     asked.add(key(upper, lower));
+    reached = Math.max(reached, list.indexOf(lower));
     climber = null;
     if (answer === "up") {
       list.splice(list.indexOf(lower), 1);
@@ -62,7 +67,9 @@ export function replay(start: readonly string[], answers: readonly Answer[]): St
     }
     next = nextPair(list, asked, climber);
   }
-  return { list, next };
+  // The bottom can be asked about while a winner is still climbing: not full until done.
+  const last = Math.max(0, list.length - 1);
+  return { list, next, reached: next === null ? last : Math.min(reached, Math.max(0, last - 1)) };
 }
 
 export interface Ranked {
