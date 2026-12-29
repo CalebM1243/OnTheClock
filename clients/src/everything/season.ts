@@ -18,9 +18,12 @@ export const FITS: readonly Fits[] = [
   { months: SEASON, days: [1], hrefs: [tab("week"), tab("nfl-games"), tab("standings")] },
   { months: [1], hrefs: [tab("recap"), tab("draft"), tab("league-history")] },
   { months: [2, 3, 4], hrefs: ["/app/dynasty/", "/app/keepers/", "/app/rewind/"] },
-  { months: [5, 6], hrefs: ["/app/strategies/", "/app/keepers/", "/app/stats/"] },
+  { months: [5, 6], hrefs: ["/app/board/", "/app/strategies/"] },
   { months: [7], hrefs: ["/app/board/", "/app/practice/", "/app/scouting/"] },
-  { months: [8], hrefs: ["/app/", "/app/cheatsheet/", "/app/practice/"] },
+  {
+    months: [8],
+    hrefs: ["/app/", "/app/board/", "/app/practice/", "/app/cheatsheet/", "/app/scoring/"],
+  },
 ];
 
 export function fitting(now: Date): readonly string[] {
@@ -28,4 +31,13 @@ export function fitting(now: Date): readonly string[] {
   const day = now.getDay();
   const found = FITS.find((f) => f.months.includes(month) && (f.days?.includes(day) ?? true));
   return found?.hrefs ?? [];
+}
+
+/** Summer, when the draft is what is next: May until the season's months. */
+const DRAFT_MONTHS = [5, 6, 7, 8];
+
+/** The page's groups in the order for today: the draft's first in summer, else as listed. */
+export function groupsFor<G extends string>(now: Date, groups: readonly G[], draft: G): G[] {
+  if (!DRAFT_MONTHS.includes(now.getMonth() + 1)) return [...groups];
+  return [draft, ...groups.filter((group) => group !== draft)];
 }

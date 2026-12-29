@@ -4,7 +4,7 @@
  * the page reads without scripts.
  */
 import type { JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { TextStore } from "../dashboard/remembered";
 import type { LeagueFetch } from "../league/load";
@@ -112,7 +112,12 @@ function AnyPlayer({ shelf }: { readonly shelf: Shelf }): JSX.Element {
   );
 }
 
-function Mine(props: { readonly reading: Reading; readonly shelf: Shelf }): JSX.Element {
+function Mine(props: {
+  readonly reading: Reading;
+  readonly shelf: Shelf;
+  /** The league has no players yet. */
+  readonly onNone: () => void;
+}): JSX.Element {
   const { storage } = props.reading;
   const [chosen] = useState(() => chosenHere(storage));
   const [roster, setRoster] = useState<Roster | null>(null);
@@ -121,7 +126,9 @@ function Mine(props: { readonly reading: Reading; readonly shelf: Shelf }): JSX.
     if (chosen === null) return;
     let live = true;
     void loadRoster(props.reading, chosen).then((read) => {
-      if (live) setRoster(read);
+      if (!live) return;
+      setRoster(read);
+      if (read.kind === "none" && read.yet === true) props.onNone();
     });
     return () => {
       live = false;
@@ -200,6 +207,8 @@ function reading(props: TeamNamesProps): Reading | null {
 
 export function TeamNamesPage(props: TeamNamesProps): JSX.Element {
   const [view, setView] = useState<View>("themes");
+  // Whether the person has tapped a tab: from then on the page leaves the view alone.
+  const tapped = useRef(false);
   const { shelf, said } = useShelf(props);
   const own = reading(props);
   // Someone with a league starts on their own players. After the first draw, so the
@@ -222,7 +231,10 @@ export function TeamNamesPage(props: TeamNamesProps): JSX.Element {
                 key={value}
                 type="button"
                 aria-pressed={value === view}
-                onClick={() => setView(value)}
+                onClick={() => {
+                  tapped.current = true;
+                  setView(value);
+                }}
               >
                 {words}
               </button>
@@ -230,7 +242,15 @@ export function TeamNamesPage(props: TeamNamesProps): JSX.Element {
           </div>
           {view === "themes" && <Themes shelf={shelf} />}
           {view === "any" && <AnyPlayer shelf={shelf} />}
-          {view === "mine" && own !== null && <Mine reading={own} shelf={shelf} />}
+          {view === "mine" && own !== null && (
+            <Mine
+              reading={own}
+              shelf={shelf}
+              onNone={() => {
+                if (!tapped.current) setView("any");
+              }}
+            />
+          )}
           {view === "mine" && own === null && <p>Choose your league first.</p>}
           <p class="otn-said" role="status">
             {said}
