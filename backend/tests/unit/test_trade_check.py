@@ -171,8 +171,10 @@ def test_the_route_answers_and_refuses(league: FakeSleeperAPI) -> None:
 
 def test_the_route_is_closed_outside_the_season(league: FakeSleeperAPI) -> None:
     for state, words in (
-        ({"season": "2026", "season_type": "pre", "week": 1}, "week 1"),
-        ({"season": "2026", "season_type": "regular", "week": 18}, "over"),
+        ({"season": "2026", "season_type": "pre", "week": 1}, "opens with week 1"),
+        ({"season": "2027", "season_type": "off", "week": 0}, "opens with week 1"),
+        ({"season": "2026", "season_type": "regular", "week": 18}, "season is over"),
+        ({"season": "2026", "season_type": "post", "week": 1}, "season is over"),
     ):
         league.responses["/state/nfl"] = state
         with _api() as api:

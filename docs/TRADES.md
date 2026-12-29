@@ -21,6 +21,44 @@ Trade ideas have their own section below.
 Code: `backend/src/ontheclock/trades/`, routes in `api/trades.py`, page in
 `clients/src/league/TradeAnalyzer.tsx` and `trade-load.ts`.
 
+## Teams
+
+A third view beside "Check a trade" and "Find a trade" (issue #2950): a row for each team,
+yours first, the rest by record (a tie counts as half; points for aren't in this answer), and a
+column for each position, holding the team's place from `GET .../strengths` (one read). "Strong
+at" sorts by a position. A tap opens the team's players beside yours, with "Check a trade with
+them" (nothing else filled in) and "Find a trade", narrowed to the sorted position (`wants`).
+
+It describes and advises nothing: a test on past seasons found no gain in aiming trades at
+another team's needs (`trades/strengths.py`), so it never ranks partners or says who needs
+what. Offered where the ideas are, and in leagues that keep their players until the deadline;
+not in best ball or guillotine leagues, nor on Yahoo. Code: `clients/src/league/TradeTeams.tsx`.
+
+## Closer to even
+
+Under a checked trade that costs one side more than 2 points a week by the shown number, and
+the other side nothing, `POST .../trade-even` (issue #2951) names at most three players the side
+ahead could add: "Closer to even" (yours) or "Ask for more" (theirs). One is named when you are
+then at 0 or better and the other side's loss is at most 2 points a week, or (when you add the
+player) at most half what it was. Never a player on your "Keep these" list, never one who makes
+the side receiving him drop a starter (in its best lineup half the weeks or more), and nothing
+after the deadline. Smallest cost to you first. A tap puts him in the trade and checks it; the
+row's numbers are the check's. At most 20 of the side's quarterbacks, running backs, receivers
+and tight ends are valued, those whose expected points are nearest the gap: that shortlist is a
+guess, not measured. **Closer is not accepted**: we have no data on refusals, so nothing calls a
+trade fair or says anyone will take it. Code: `trades/even.py`, `api/trade_even.py`,
+`clients/src/league/TradeEven.tsx`.
+
+## A half-made trade is kept (#2975)
+
+The page keeps the two teams, the picked players, the view and whether the
+trade was checked in the tab's session storage, one entry per league (the
+newest 10). Coming back to the tab or reloading puts them back, and a checked
+trade is asked again, so the answer is never an old one. A link that names a
+team or a player wins over what was kept. A player who has since changed team
+is taken out, with a line that says so. "Start over" clears the trade and can
+be undone, and signing out forgets it.
+
 ## Routes
 
 | Route | What |

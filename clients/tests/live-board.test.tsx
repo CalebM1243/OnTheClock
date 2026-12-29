@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { DraftPick, DraftSnapshot } from "../src/core/api.gen";
 import { justTaken, liveBoard } from "../src/dashboard/live-board";
-import { columnOf, LiveGrid } from "../src/dashboard/LiveGrid";
+import { LiveGrid } from "../src/dashboard/LiveGrid";
+import { columnOf } from "../src/dashboard/pick-order";
 import type { DraftState, DraftStore } from "../src/core/state";
 import { LivePanel } from "../src/ui/LivePanel";
 import { NOW, auctionState, demoState } from "./helpers";
@@ -261,6 +262,12 @@ describe("the board on the live draft page", () => {
     );
   };
   const taken = () => document.querySelector<HTMLElement>(".otc-taken");
+
+  it("has words before the first pick too: the strip in it is hidden from a screen reader", () => {
+    show(demoState({ picksMade: 0 }));
+    expect(taken()?.dataset.strip).toBe("");
+    expect(taken()?.querySelector(".otc-taken-names")?.textContent).toBe("No picks yet");
+  });
 
   it("opens from the line of the latest picks, on someone else's turn", async () => {
     show(demoState({ picksMade: 26 }));

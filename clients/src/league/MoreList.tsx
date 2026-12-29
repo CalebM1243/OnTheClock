@@ -13,6 +13,7 @@ import { OnlyPages } from "./limit";
 import { loadMorePage } from "./more-loader";
 import { dynastyLeague, knownNoMoves, knownPlay, usePlay } from "./kind";
 import { ONE_SEASON, splitLine, useFirstLines, useLinesNow, type Lines } from "./more-facts";
+import { useDatesLine } from "./season-line";
 import { BESIDE_SECTION, besidePages, nowPages, SECTION_OF, SECTIONS } from "./more-layout";
 import { pressProps, TileGroup, type MoreEntry, type TileActions } from "./MoreTiles";
 import { OFF_SEASON } from "./off-season";
@@ -223,13 +224,14 @@ export function MoreList(props: Props): JSX.Element {
   const edit = useEditing(pinned);
   const [typed, setTyped] = useState("");
   const found = useFinder(typed);
+  const dates = useDatesLine(props, items);
   useStandingsSoon();
   const entry = (item: MoreItem): MoreEntry => ({
     id: item.tab.id,
     label: item.tab.label,
     about: item.about,
     icon: item.icon,
-    line: lines[item.page],
+    line: item.page === "rules" ? dates : lines[item.page],
   });
   const actions = tileActions(props.onPick, items, pinned, edit);
   const { yours, top, groups } = arrange(

@@ -11,6 +11,7 @@ import type { OpponentRow, OpponentsView, UpcomingView } from "../core/view";
 import { Empty, Notes } from "./common";
 import type { SayPresence } from "./Panel";
 import { AsIf, beforeYou, laterTeams } from "./Rails";
+import { CanBid, MoneyLeft } from "./AuctionFloor";
 import { MateSaid } from "./mate-said";
 import { LikelyChips, Roster } from "./words";
 
@@ -232,6 +233,13 @@ function Under({ row, picks, habits, brief, column }: RowProps & { readonly habi
   );
 }
 
+/** When the team picks next; in an auction, what it has left. */
+function TopEnd({ row }: { readonly row: OpponentRow }): JSX.Element {
+  if (row.money) return <MoneyLeft money={row.money} />;
+  const next = row.nextPick === null ? "no picks left" : `picks ${row.nextPick}`;
+  return <span class="otc-opp-pick num">{row.budget ?? next}</span>;
+}
+
 function Opponent(props: RowProps) {
   const { row, busy, open, problem } = props;
   const { button, panel, choose, toggle } = useSwitch(props);
@@ -242,6 +250,7 @@ function Opponent(props: RowProps) {
       aria-label={row.name}
       data-clock={row.onTheClock ? "true" : "false"}
       data-after={row.beforeMe || row.onTheClock ? "false" : "true"}
+      data-standing={row.money?.standing}
     >
       <div class="otc-opp-top">
         <span class="otc-opp-name" title={row.name}>
@@ -252,10 +261,9 @@ function Opponent(props: RowProps) {
             On the clock
           </span>
         ) : null}
-        <span class="otc-opp-pick num">
-          {row.budget ?? (row.nextPick === null ? "no picks left" : `picks ${row.nextPick}`)}
-        </span>
+        <TopEnd row={row} />
       </div>
+      {row.money ? <CanBid money={row.money} /> : null}
       <div class="otc-opp-sub">
         <Roster row={row} />
         <RowEnd row={row} sayable={sayable} open={open !== null} onClick={toggle} button={button} />

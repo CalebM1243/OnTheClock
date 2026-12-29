@@ -290,8 +290,8 @@ def test_after_the_season_the_games_stay_and_the_reason_is_said(league: FakeSlee
         view = _view(api, "fa")
     assert view["closed"] == "this league's season is over"
     assert (view["status"], view["ahead"], view["matchup"]) == (None, None, None)
-    assert len(view["games"]) == 17
-    assert view["season"]["games"] == 15
+    assert len(view["games"]) == 18
+    assert view["season"]["games"] == 16
 
 
 def test_after_the_season_he_still_has_his_name(league: FakeSleeperAPI) -> None:
@@ -800,3 +800,16 @@ def test_an_espn_player_is_looked_up_by_his_sleeper_id(
         _view(api, "fa")
     assert asked == ["fa", None, "fa"]  # no match, no key: no block
     assert "standsOut" not in matched
+
+
+def test_a_season_not_begun_is_not_asked_for(league: FakeSleeperAPI) -> None:
+    """In the off-season the calendar already names the next season: asking for its weeks
+    would fail, and take every page's weekly numbers with it for a minute."""
+    league.responses["/state/nfl"] = {
+        "season": "2026", "season_type": "off", "week": 0, "season_has_scores": False,
+    }  # fmt: skip
+    with _api() as api:
+        _hold_a_list(api)
+        body = api.get("/api/v1/players/fa", params={"scoring": "ppr"}).json()
+    assert body.get("season") is None
+    assert not [str(c.request.url) for c in league.router.calls if "/stats/" in str(c.request.url)]

@@ -23,9 +23,12 @@ from ontheclock.waivers.live import LiveKnowledge, LivePlayer
 from ontheclock.waivers.live_form import (
     CORRECTION_WEEKS,
     LATEST_TTL_SECONDS,
+    SEASON_OVER,
     LiveForm,
     WeeklyStatsStore,
+    form_stats,
     live_form,
+    week_to_read,
 )
 from ontheclock.waivers.reserve import return_chance
 from ontheclock.waivers.stats import SeasonStats
@@ -455,3 +458,30 @@ def test_the_client_reads_a_weeks_stats(fake_sleeper: FakeSleeperAPI) -> None:
     assert "_" not in query  # a final week may come from Sleeper's cache
     assert "_" in dict(seen[1].params.multi_items())
     assert seen[0].params.get_list("position[]") == ["QB", "RB", "WR", "TE", "K", "DEF"]
+
+
+@pytest.mark.parametrize(
+    ("state", "week"),
+    [
+        ({"season_type": "pre", "week": 1}, None),
+        ({"season_type": "regular", "week": 1}, 1),
+        ({"season_type": "regular", "week": 18}, 18),
+        ({"season_type": "regular", "week": 19}, None),
+        ({"season_type": "regular"}, None),
+        ({"season_type": "post", "week": 2}, 19),
+        ({"season_type": "off", "week": 0, "season_has_scores": True}, 19),
+        ({"season_type": "off", "week": 0, "season_has_scores": False}, None),
+    ],
+)
+def test_the_calendar_says_which_week_to_read_before(
+    state: dict[str, object], week: int | None
+) -> None:
+    assert week_to_read(state) == week
+
+
+def test_every_week_counts_once_the_season_is_over() -> None:
+    weeks: list[list[SleeperStatRow]] = [[] for _ in range(18)]
+    scoring = league_scoring(1.0)
+    assert form_stats(SEASON_OVER, weeks, [], scoring).weeks == 18
+    with pytest.raises(ValueError, match="not a regular-season week"):
+        form_stats(SEASON_OVER + 1, weeks, [], scoring)

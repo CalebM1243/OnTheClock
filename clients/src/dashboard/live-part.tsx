@@ -18,6 +18,7 @@ import { planCard } from "../board/plan-now-later";
 import type { SaveTag } from "../ui/useStars";
 import { BigScreenLater, useBigScreen } from "./BigScreenLater";
 import { liveBoard } from "./live-board";
+import { PICK_STRIP_CSS } from "./pick-strip.styles";
 import { PAGE_PANEL_CSS } from "./sideways.styles";
 import type { BoardFetch } from "../board/load";
 import { BEFORE_YOU_CSS, MatesBeforeYou } from "../mates/BeforeYou";
@@ -26,7 +27,8 @@ import { MateSaidContext, WithAdvice } from "../ui/mate-said";
 
 export { draftRecordOf } from "./draft-record";
 export { noteMyPicks } from "./pick-note-taker";
-export const PANEL_CSS = PAGE_PANEL_CSS + BEFORE_YOU_CSS;
+/** The panel's styles, with the live page's own. */
+export const PANEL_CSS = `${PAGE_PANEL_CSS}${PICK_STRIP_CSS}${BEFORE_YOU_CSS}`;
 
 /** What the page itself was given and the panel asks with. */
 export interface LiveApp {

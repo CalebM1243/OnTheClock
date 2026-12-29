@@ -1,7 +1,8 @@
 /** The Board's filters (issue #2116): which players pass, how many are on, and what to say.
- * Plain functions; the filter is never remembered. */
+ * Plain functions; the filter is kept for the tab, so that a reload doesn't lose it. */
 import type { BoardPlayer } from "../core/api.gen";
-import { changeText, type Tag } from "./model";
+import { oneOf, record, shortText, yesNo } from "../site/keep-choice";
+import { changeText, TAGS, type Tag } from "./model";
 
 export type TagChoice = Tag | "none";
 export type Hurt = "any" | "hide" | "only";
@@ -26,6 +27,25 @@ export const NO_FILTERS: Filters = {
   up: false,
   down: false,
 };
+
+const AT_TAG = oneOf<TagChoice>(...TAGS, "none");
+const AT_HURT = oneOf<Hurt>("any", "hide", "only");
+
+/** A filter as it was kept; `undefined` when any part of it makes no sense. */
+export function keptFilters(value: unknown): Filters | undefined {
+  const kept = record(value);
+  if (kept === undefined || !Array.isArray(kept.tags)) return undefined;
+  const tags = kept.tags.map(AT_TAG);
+  const parts = {
+    rookies: yesNo(kept.rookies),
+    club: shortText(kept.club),
+    hurt: AT_HURT(kept.hurt),
+    up: yesNo(kept.up),
+    down: yesNo(kept.down),
+  };
+  if ([...tags, ...Object.values(parts)].includes(undefined)) return undefined;
+  return { ...parts, tags } as Filters;
+}
 
 /** How many of the sheet's questions have an answer. */
 export function countOn(filters: Filters): number {

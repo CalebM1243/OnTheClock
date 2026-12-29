@@ -6,7 +6,7 @@
  */
 import { Problem } from "../site/Problem";
 import { Fragment, type JSX } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import type { DraftSnapshot, Sheet as SheetBody, SheetSettings } from "../core/api.gen";
 import { bareId } from "../core/player-id";
@@ -328,6 +328,12 @@ function useSheetByItself(
   // The page opens on its first sheet: nothing was pressed, so the focus stays.
   const opening = useRef(on);
   useHeadingOnNew(opening.current ? undefined : step.kind === "sheet");
+  // A sheet is far longer than the form it takes the place of, and the browser keeps what
+  // was below the form in view: the end of the sheet. It is read from its top.
+  const made = step.kind === "sheet";
+  useLayoutEffect(() => {
+    if (made && !opening.current) window.scrollTo(0, 0);
+  }, [made]);
   useEffect(() => {
     if (step.kind !== "idle" && step.kind !== "working") opening.current = false;
   }, [step.kind]);
@@ -503,8 +509,8 @@ function StepView(props: StepProps): JSX.Element {
   );
 }
 
-/** What the sheet is made from. With a league chosen it takes one tap: the settings, and
- * the choice of a Sleeper draft, are folded away. */
+/** What the sheet is made from. It takes one tap: the settings are folded away, and with a
+ * league chosen the choice of a Sleeper draft is too. */
 function SheetSource(props: StepProps): JSX.Element {
   const { setup, mode } = props;
   const chosen = setup.source.kind !== "typed" && setup.settingsRead;
@@ -526,6 +532,8 @@ function SheetSource(props: StepProps): JSX.Element {
           setup={setup}
           onSetup={props.onSetup}
           onMake={props.onSettings}
+          typed={!chosen}
+          unread={!chosen && setup.source.kind !== "typed"}
           {...(chosen && modes !== null ? { folded: modes } : {})}
         />
       </>

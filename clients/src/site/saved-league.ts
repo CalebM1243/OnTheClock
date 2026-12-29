@@ -15,6 +15,9 @@ import { dropCarry, type CookieJar } from "./carry-cookie";
 /** The League page's own league, noted in a tab's storage for a reload (league/page-league.ts). */
 export const TAB_LEAGUE_KEY = "ontheclock.league.tab.v1";
 
+/** Where this tab keeps the choices made on a page's lists (keep-choice.ts). */
+export const CHOICES_KEY = "ontheclock.choices.v1";
+
 export const SAVED_LEAGUE_KEYS: readonly string[] = [
   "ontheclock.setup.v1",
   // A preparation for each league (site/setups.ts).
@@ -83,6 +86,7 @@ export const SAVED_LEAGUE_KEYS: readonly string[] = [
   // Whose kept answers the No signal screen may show (signed-in-note.ts).
   ACCOUNT_MARK_KEY,
   TAB_LEAGUE_KEY,
+  CHOICES_KEY,
 ];
 
 /** The Sleeper name a stranger's leagues were found under on the front page (front/Peek.tsx).
@@ -126,6 +130,11 @@ export function clearSavedLeague(
 ): void {
   if (jar !== null) dropCarry(jar);
   dropTabLeague();
+  try {
+    sessionStorage.removeItem(CHOICES_KEY);
+  } catch {
+    // Blocked, or no browser: nothing was kept.
+  }
   void dropKeptSheet(); // the cheat sheet kept for no signal is that person's too
   clearJobs(store); // and the number on the app's icon
   try {

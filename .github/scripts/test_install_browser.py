@@ -40,6 +40,11 @@ echo "cli.js apt update" >> "$CALLS"
 {PACKAGES}
 """
 DPKG = """#!/bin/bash
+if [ -e "$HOME/locked" ]; then
+    rm "$HOME/locked"
+    echo "dpkg: error: dpkg database lock was locked by /usr/bin/dpkg process" >&2
+    exit 2
+fi
 [ "$*" = "--configure -a" ] && rm -f "$HOME/half-unpacked"
 """
 # The stand-in runs commands as this user, and leaves the machine's own apt files alone.
@@ -133,6 +138,11 @@ class InstallBrowser(unittest.TestCase):
                 self.assertEqual(code, 0)
                 self.assertEqual(asked, expected)
                 self.assertLess(time.monotonic() - began, 30)
+
+    def test_a_dpkg_still_at_work_is_waited_for(self) -> None:
+        (self.root / "locked").touch()
+        code, asked, _ = self.run_script("webkit", "hangs", "good")
+        self.assertEqual((code, asked[-1]), (0, "install webkit"))
 
     def test_no_source_that_works_fails_the_job(self) -> None:
         for sources in (("hangs", "broken"), ("broken",)):

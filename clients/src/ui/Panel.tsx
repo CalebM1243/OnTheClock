@@ -81,6 +81,7 @@ import { Pos } from "./words";
 import { useBackCloses } from "./back-closes";
 import { FindToggle, Finder } from "./Finder";
 import { YourTeam } from "./YourTeam";
+import { HighBid, Sold, TimeLeft } from "./AuctionFloor";
 import { BlockCardRef, useBlockNow } from "./BlockNow";
 import { Face, MySheet, TeamFooter, TeamPlayersContext, TeamRail, useTeamSheet } from "./MyTeam";
 import { TurnRail, useRails, type Rails } from "./Rails";
@@ -101,6 +102,10 @@ export interface PanelBoard {
   /** "8 since your pick", beside the latest picks; "" when the room has made none while
    * the person waited (or the page can't tell). Left out: a page without that list. */
   readonly since?: string;
+  /** The same latest picks drawn, in place of the words, which stay for a screen reader. */
+  readonly strip?: JSX.Element | null;
+  /** Seconds a team has for a pick, for the bar that empties along the clock's foot. */
+  readonly pickSeconds?: number | null;
   readonly body: (view: BoardView, onView: (view: BoardView) => void) => JSX.Element;
 }
 
@@ -396,6 +401,12 @@ function longLine(sub: string): "true" | undefined {
   return sub.startsWith(NIGHT_WORDS) || saysWait(sub) ? "true" : undefined;
 }
 
+/** The share of the pick's time that is left, for the bar along the clock's foot. */
+function timeLeft(left: number | null, of: number | null): { "--left": number } | undefined {
+  if (left === null || of === null) return undefined;
+  return { "--left": Math.min(1, left / of) };
+}
+
 function Clock(props: {
   readonly clock: ClockView;
   readonly behind: boolean;
@@ -403,6 +414,7 @@ function Clock(props: {
   /** Stands over the headline and last sale, which keep their room under it. */
   readonly now?: JSX.Element | null;
   readonly other?: OtherDraftLine | undefined;
+  readonly pickSeconds: number | null;
 }) {
   const { clock } = props;
   const low = clock.secondsLeft !== null && clock.secondsLeft <= 15;
@@ -418,6 +430,7 @@ function Clock(props: {
       data-won={clock.won === true ? "true" : undefined}
       data-long={longLine(clock.sub)}
       aria-label="Draft clock"
+      style={timeLeft(clock.secondsLeft, props.pickSeconds)}
     >
       <ClockText clock={clock} now={props.now ?? null} />
       {clock.startSeconds === undefined ? null : (
@@ -926,7 +939,6 @@ function BlockPicture(props: { readonly block: OnBlockView; readonly name: strin
 /** The player up for bids, first: the moment the advice matters most. */
 function OnBlock({ block }: { readonly block: OnBlockView }) {
   const low = block.secondsLeft !== null && block.secondsLeft <= 10;
-  const bid = useMove<HTMLSpanElement>(`${block.playerId}|${block.bidLine}`, BEAT);
   const verdict = useMove<HTMLElement>(`${block.playerId}|${block.headline}`, RISE);
   return (
     <section
@@ -948,6 +960,7 @@ function OnBlock({ block }: { readonly block: OnBlockView }) {
           </span>
         )}
       </div>
+      <TimeLeft key={block.playerId} seconds={block.secondsLeft} />
       <div class="otc-best otc-lead">
         <div class="otc-lead-who">
           {block.name === null ? null : <BlockPicture block={block} name={block.name} />}
@@ -957,12 +970,9 @@ function OnBlock({ block }: { readonly block: OnBlockView }) {
               <InjuryTag key={block.playerId} injury={block.injury} />
             </span>
             <span class="otc-best-meta num">
-              <Pos position={block.position} />{" "}
-              {block.nflTeam === null ? "" : `${block.nflTeam} · `}
-              <span class="otc-bid" ref={bid}>
-                High bid {block.bidLine}
-              </span>
+              <Pos position={block.position} /> {block.nflTeam}
             </span>
+            <HighBid block={block} />
             <LimitNote position={block.position} />
           </div>
         </div>
@@ -1047,26 +1057,25 @@ function AuctionSheet(props: {
     sheet.onBlock?.playerId ?? null,
     isFinding(finder.state),
   );
+  const theirs =
+    sheet.othersMaxBid === null ? null : `Anyone else can bid up to $${sheet.othersMaxBid}.`;
+  const others = [theirs, sheet.heat].filter(Boolean).join(" ");
   return (
     <div class="otc-fade" ref={list} data-open={finder.expanded || undefined}>
       {sheet.onBlock === null ? null : <OnBlock block={sheet.onBlock} />}
+      <Sold
+        sale={sheet.sold ?? null}
+        waiting={sheet.onBlock === null && !sheet.nominateFirst}
+        up={sheet.onBlock !== null}
+      />
       {sheet.onBlock === null ? null : updating}
       {sheet.nominateFirst ? nominate : null}
       {sheet.onBlock === null ? updating : null}
       <section class="otc-card otc-money-card" aria-label="Your budget">
-        <div class="otc-budget">
-          <div>
-            <b class="display num">${sheet.maxBid}</b>
-            <span>most you can bid on one player</span>
-          </div>
-          {sheet.othersMaxBid === null ? null : (
-            <div>
-              <b class="display num">${sheet.othersMaxBid}</b>
-              <span>most anyone else can bid</span>
-            </div>
-          )}
-        </div>
-        {sheet.heat === null ? null : <p class="otc-heat">{sheet.heat}</p>}
+        <p class="otc-most">
+          <b class="display num">${sheet.maxBid}</b> <span>most you can bid on one player</span>
+        </p>
+        {others === "" ? null : <p class="otc-heat num">{others}</p>}
       </section>
       <AuctionFinder sheet={sheet} finder={finder} />
       <AuctionFound sheet={sheet} finder={finder} />
@@ -2168,6 +2177,7 @@ function PanelClock(props: { readonly panel: PanelProps; readonly now: JSX.Eleme
       extra={clockExtra}
       now={props.now}
       other={other}
+      pickSeconds={props.panel.board?.pickSeconds ?? null}
     />
   );
 }
@@ -2282,6 +2292,11 @@ function BoardTab({ board }: { readonly board: PanelBoard }): JSX.Element {
 /** The latest picks under the clock while it is someone else's turn; on the person's own
  * the advice keeps the room. It keeps its height, so a pick landing moves nothing. Not
  * announced: the clock already is, and a line per pick would talk over it. */
+/** The strip shows who is up before the first pick too: the button must have words. */
+function takenWords(taken: string, board: PanelBoard | undefined): string {
+  return taken || (board?.strip ? "No picks yet" : "");
+}
+
 function Taken(props: {
   readonly board: PanelBoard | undefined;
   readonly view: PanelView;
@@ -2296,6 +2311,7 @@ function Taken(props: {
       type="button"
       class="otc-taken"
       data-empty={taken === "" ? "true" : "false"}
+      data-strip={props.board?.strip ? "" : undefined}
       disabled={taken === ""}
       title={taken || undefined}
       onClick={() => {
@@ -2303,7 +2319,8 @@ function Taken(props: {
         props.onOpen();
       }}
     >
-      <span class="otc-taken-names">{taken}</span>
+      <span class="otc-taken-names">{takenWords(taken, props.board)}</span>
+      {props.board?.strip}
       {since === "" ? null : <span class="otc-taken-since">{since}</span>}
     </button>
   );

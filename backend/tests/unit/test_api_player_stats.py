@@ -80,6 +80,18 @@ def test_a_week_not_played_yet_is_the_latest(league: FakeSleeperAPI) -> None:
     assert (body["firstWeek"], body["endWeek"]) == (10, 10)
 
 
+def test_after_the_season_every_week_counts(league: FakeSleeperAPI) -> None:
+    league.responses["/state/nfl"] = {"season": "2026", "season_type": "post", "week": 1}
+    with _api() as api:
+        _named(api)
+        body = _get(api)
+        view = _view(api, "fa")  # the read before it must not stop the next page's
+    assert body["source"] == "weeks"
+    assert (body["latestWeek"], body["endWeek"]) == (18, 18)
+    fa = _by_id(body)["fa"]
+    assert (fa["games"], fa["points"]) == (view["season"]["games"], view["season"]["points"])
+
+
 def test_a_game_average_leaves_out_who_played_too_little(league: FakeSleeperAPI) -> None:
     with _api() as api:
         _named(api)
