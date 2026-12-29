@@ -23,6 +23,7 @@ import { PreviewLink } from "./PreviewLink";
 import { NewsLineLater } from "./NewsLineLater";
 import { Icon } from "../site/Icon";
 import type { LastWeek } from "./last-week";
+import { GoalLine } from "./Goals";
 import { lastShown, useLastWeek } from "./news-day";
 import { WithBoth } from "./WithBoth";
 import { JustNowLater } from "./JustNowLater";
@@ -1089,7 +1090,12 @@ function WeekLoaded(props: TabProps & { readonly leagueId: string }): JSX.Elemen
               oldOdds={lineup.kept === true}
               platform={platform}
               leagueId={leagueId}
-              keep={keepCard(props, leagueId, [lineup.loaded, advice.loaded])}
+              keep={
+                <>
+                  {keepCard(props, leagueId, [lineup.loaded, advice.loaded])}
+                  <GoalLine {...props} leagueId={leagueId} />
+                </>
+              }
               news={newsLine(props, username, lineup.loaded, advice.loaded)}
               later={laterCards(props, username, lineup.loaded, advice.loaded)}
               preview={platform === "yahoo" ? null : <PreviewLink {...props} leagueId={leagueId} />}

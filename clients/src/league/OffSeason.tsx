@@ -13,6 +13,7 @@ import { Skeleton } from "../site/Skeleton";
 import { TeamDisc } from "../site/TeamDisc";
 import { useGuillotine } from "./kind";
 import { toKickoff } from "./kickoff";
+import { moveGoals } from "./goals";
 import { Loading } from "./Loading";
 import { loadChoice } from "./load";
 import { meta, type MoreId } from "./more-meta";
@@ -152,9 +153,15 @@ function ThisYears(props: OffSeasonProps & { readonly found: Renewal }): JSX.Ele
     <NewSeason
       found={props.found}
       name={choice?.name ?? null}
-      onGo={(league) =>
-        goToLeague(props.storage, choice?.username ?? "", league, () => props.onLeagueChanged?.())
-      }
+      onGo={(league) => {
+        const { fetch, serverUrl, token, leagueId } = props;
+        void moveGoals(
+          { fetch, serverUrl, token },
+          `sleeper:${leagueId ?? ""}`,
+          `sleeper:${league.leagueId}`,
+        );
+        goToLeague(props.storage, choice?.username ?? "", league, () => props.onLeagueChanged?.());
+      }}
     />
   );
 }
