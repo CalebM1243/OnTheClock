@@ -3,8 +3,9 @@
  * the gzip size of its HTML plus every script and style it loads (the same file counted
  * once), read from the built dist/dashboard. Pictures are left out: they are lazy.
  * `npm run check:weight` fails when a page goes over its budget in page-weight.json, so a
- * page's code cannot creep back up unnoticed. Budgets are about 25% above the sizes of
- * 12-23; raise one in the same change that adds code on purpose.
+ * page's code cannot creep back up unnoticed. On 12-29 every budget more
+ * than 5% above its page's size was brought down to that; raise one in the same change that
+ * adds code on purpose.
  *
  * A raise goes in a file of its own, page-weight-raises/<branch>.json, such as
  * {"league": 620}: the limit is page-weight.json's number plus every raise. Two changes
