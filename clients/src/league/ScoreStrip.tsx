@@ -10,7 +10,7 @@ import type { AroundOut, LeagueGameOut, TeamScoreOut } from "../core/api.gen";
 import { percent } from "../core/format";
 import { TeamDisc } from "../site/TeamDisc";
 import { BothContext } from "./both";
-import { callOf, score, winnerOf } from "./around-words";
+import { callOf, chanceOf, score, winnerOf } from "./around-words";
 
 /** One card of the row: a game, or one team where nobody knows who plays whom. */
 export interface Tile {
@@ -86,6 +86,8 @@ function Card(props: {
             class="otl-tile-side"
             data-behind={game !== undefined && behind(side, teams)}
             data-won={winner === Number(side.teamId)}
+            data-odds={game !== undefined && !props.before && chanceOf(game, side) !== null}
+            style={game === undefined ? undefined : { "--p": chanceOf(game, side) ?? 0 }}
           >
             {place !== undefined && <span class="otl-tile-place">{place}</span>}{" "}
             <TeamDisc

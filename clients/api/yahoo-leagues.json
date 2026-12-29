@@ -537,6 +537,73 @@
     ]
    }
   },
+  "/api/v1/yahoo/leagues/{league_id}/rivalries/{team}/games": {
+   "get": {
+    "operationId": "yahoo_rival_games_api_v1_yahoo_leagues__league_id__rivalries__team__games_get",
+    "parameters": [
+     {
+      "description": "from the league list",
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "description": "from the league list",
+       "pattern": "^\\d{10,13}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "team",
+      "required": true,
+      "schema": {
+       "maximum": 1000,
+       "minimum": 0,
+       "title": "Team",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "with",
+      "required": true,
+      "schema": {
+       "maximum": 1000,
+       "minimum": 0,
+       "title": "With",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RivalGamesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Yahoo Rival Games",
+    "tags": [
+     "yahoo leagues"
+    ]
+   }
+  },
   "/api/v1/yahoo/leagues/{league_id}/scouting": {
    "get": {
     "description": "How the league's managers drafted in the seasons the person can see. Kept in\nmemory with the rest of what was read for them; it feeds no pick prediction.",
