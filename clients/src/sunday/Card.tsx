@@ -5,6 +5,8 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { TeamScoreOut } from "../core/api.gen";
 import { percent } from "../core/format";
 import { leftText, score } from "../league/around-words";
+import { driveOf, NEAR_WORDS } from "../league/goal-line";
+import { shortName } from "../core/short-name";
 import { cardNeed } from "../league/need";
 import { TeamDisc } from "../site/TeamDisc";
 import type { Card } from "./scores";
@@ -38,6 +40,19 @@ export function useCounting(value: number | null): number | null {
   return shown;
 }
 
+/** Under the team's name: who it has near the goal line, else how many it has left. One line
+ * either way, so nothing moves. */
+function Under({ side }: { readonly side: TeamScoreOut }): JSX.Element {
+  const near = side.near;
+  if (near === undefined || driveOf(near.drive) !== "near")
+    return <span class="osu-left">{leftText(side) ?? ""}</span>;
+  return (
+    <span class="osu-left osu-goal">
+      {shortName(near.name, near.position)} {NEAR_WORDS}
+    </span>
+  );
+}
+
 function Side(props: { readonly side: TeamScoreOut; readonly you: boolean }): JSX.Element {
   const { side, you } = props;
   const points = useCounting(side.points);
@@ -46,7 +61,7 @@ function Side(props: { readonly side: TeamScoreOut; readonly you: boolean }): JS
       <TeamDisc team={Number(side.teamId)} name={side.name} mine={false} />
       <p class="osu-team">
         <span class="osu-name">{side.name}</span> {you && <span class="osu-you">You</span>}{" "}
-        <span class="osu-left">{leftText(side) ?? ""}</span>
+        <Under side={side} />
       </p>{" "}
       <p class="osu-points">{score(points)}</p>
     </div>
