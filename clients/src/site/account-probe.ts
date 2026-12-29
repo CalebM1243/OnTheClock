@@ -10,7 +10,7 @@
 import { useEffect, useState } from "preact/hooks";
 
 import { browserStore } from "./browser-store";
-import { noteSignedIn, ranOut, wasSignedIn } from "./signed-in-note";
+import { noteExtension, noteSignedIn, ranOut, wasSignedIn } from "./signed-in-note";
 import { fetchEarly } from "../core/early";
 import { seenMark } from "../league/choice";
 
@@ -32,6 +32,8 @@ export interface AccountProbe {
   readonly gradeDraft?: true;
   /** This account may use Yahoo leagues (the `yahoo_leagues` switch). */
   readonly yahoo?: true;
+  /** The browser extension has signed in to this account. */
+  readonly extension?: true;
   /** This account may send a week recap as a link (the `recap_link` switch). */
   readonly recapLink?: true;
 }
@@ -77,6 +79,17 @@ export function forgetAccountProbe(): void {
   mark = null;
 }
 
+/** The switches that are on for this account, as the pages read them. */
+function featuresOf(value: unknown): Partial<AccountProbe> {
+  const on = (name: string): boolean => Array.isArray(value) && value.includes(name);
+  return {
+    ...(on("try_draft") ? { tryDraft: true as const } : {}),
+    ...(on("grade_draft") ? { gradeDraft: true as const } : {}),
+    ...(on("yahoo_leagues") ? { yahoo: true as const } : {}),
+    ...(on("recap_link") ? { recapLink: true as const } : {}),
+  };
+}
+
 async function ask(fetchFn: ProbeFetch, timeoutMs: number): Promise<AccountProbe | null> {
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -104,18 +117,8 @@ async function ask(fetchFn: ProbeFetch, timeoutMs: number): Promise<AccountProbe
       signup: signupOf(record.signup),
       frontResults: record.frontResults === true,
       ...(record.statsPublic === true ? { statsPublic: true as const } : {}),
-      ...(Array.isArray(record.features) && record.features.includes("try_draft")
-        ? { tryDraft: true as const }
-        : {}),
-      ...(Array.isArray(record.features) && record.features.includes("grade_draft")
-        ? { gradeDraft: true as const }
-        : {}),
-      ...(Array.isArray(record.features) && record.features.includes("yahoo_leagues")
-        ? { yahoo: true as const }
-        : {}),
-      ...(Array.isArray(record.features) && record.features.includes("recap_link")
-        ? { recapLink: true as const }
-        : {}),
+      ...featuresOf(record.features),
+      ...(record.extension === true ? { extension: true as const } : {}),
     };
   })().catch(() => null);
   try {
@@ -139,6 +142,7 @@ export function probeAccount(
       const store = browserStore();
       ended = !found.signedIn && (wasSignedIn(store) || ranOut(store));
       noteSignedIn(store, found.signedIn);
+      noteExtension(store, found.extension === true);
       // Read by site search (Jump.tsx).
       if (found.gradeDraft && typeof document !== "undefined")
         document.documentElement.dataset.grades = "true";

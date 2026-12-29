@@ -2,7 +2,7 @@
  * Defenses and kickers). Asking again can't help until the extension has sent it. */
 import type { JSX } from "preact";
 
-import { GetExtension } from "../ui/GetExtension";
+import { GetExtension, useHasExtension } from "../ui/GetExtension";
 import { chosenEspnLeague } from "./espn-choice";
 import { espnLeagueWasKnown, EXPIRED_VISIT } from "./load";
 import { Stale } from "./Stale";
@@ -17,6 +17,7 @@ export function NoEspnLeague(props: {
   readonly heading?: string;
 }): JSX.Element {
   const { storage, token, onRetry } = props;
+  const has = useHasExtension();
   if (espnLeagueWasKnown(storage, token)) {
     return <Stale message={EXPIRED_VISIT} leagueId={chosenEspnLeague(storage)} onAgain={onRetry} />;
   }
@@ -26,8 +27,9 @@ export function NoEspnLeague(props: {
         {props.heading ?? "No ESPN league yet"}
       </h2>
       <p>
-        Open your league on ESPN in the browser that has the Handcuff extension. It is here a few
-        seconds later.
+        {has
+          ? "It is here a few seconds after you do this."
+          : "Open your league on ESPN in the browser that has the Handcuff extension. It is here a few seconds later."}
         <GetExtension /> Or <a href="/app/sample/">walk through a sample league</a>.
       </p>
       {token !== "" && (
