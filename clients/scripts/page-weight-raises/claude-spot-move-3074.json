@@ -1,4 +1,7 @@
 {
-  "league+later": 550,
+  ". +boot-app": 10,
+  ".": 10,
+  "account": 10,
+  "league+later": 600,
   "new": 70
 }
