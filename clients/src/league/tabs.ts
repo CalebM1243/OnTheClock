@@ -44,6 +44,7 @@ export const MORE_GROUPS: readonly MoreGroup[] = [
     items: [
       { ...more("standings"), about: "Every team's record and points.", icon: "trophy" },
       { ...more("weeks"), about: "Byes and open spots in the weeks to come.", icon: "clock" },
+      { ...more("rosters"), about: "Every team's players, side by side.", icon: "list-ordered" },
       {
         ...more("odds"),
         about: "Playoff and title chances.",

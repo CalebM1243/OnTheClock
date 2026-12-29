@@ -11,6 +11,7 @@ export const PAGE_CODE: Readonly<Record<MoreId, () => Promise<LeagueTab>>> = {
   players: () => import("./AllPlayers").then((code) => code.playersTab),
   who: () => import("./WhosLeft").then((code) => code.whosLeftTab),
   rules: () => import("./LeagueRules").then((code) => code.rulesTab),
+  rosters: () => import("./AllRosters").then((code) => code.rostersTab),
   standings: () => import("./StandingsTab").then((code) => code.standingsTab),
   weeks: () => import("./WeeksAhead").then((code) => code.weeksTab),
   odds: () => import("./Odds").then((code) => code.oddsTab),

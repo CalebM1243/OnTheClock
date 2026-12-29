@@ -49,6 +49,7 @@ const WHAT: Record<MoreId, string> = {
   players: "the players",
   who: "who's left",
   rules: "the league's rules",
+  rosters: "every team's roster",
   roster: "your dynasty roster",
   compare: "the two teams",
   standings: "the standings",

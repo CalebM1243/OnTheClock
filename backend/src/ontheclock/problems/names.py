@@ -41,6 +41,7 @@ LEAGUE_TABS = (
     "managers",
     "draft",
     "league-rules",
+    "all-rosters",
     "whos-left",
     "dynasty-roster",
     "players",

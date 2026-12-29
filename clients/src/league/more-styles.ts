@@ -2,6 +2,7 @@
  * page's file defines, so they arrive together, in this order, with the first page opened
  * (more-loader.tsx). Each page's own code is still fetched alone (more-pages.ts). */
 import { ALL_LEAGUE_CSS } from "./all-league.styles";
+import { ALL_ROSTERS_CSS } from "./all-rosters.styles";
 import { ALLOWED_CSS } from "./allowed.styles";
 import { BRACKET_CSS } from "./bracket.styles";
 import { SCRUB_CSS } from "./chart-scrub.styles";
@@ -44,6 +45,7 @@ export const MORE_STYLES = {
   players: PLAYERS_CSS,
   who: WHO_CSS,
   rules: LEAGUE_RULES_CSS,
+  rosters: ALL_ROSTERS_CSS,
   standings: STANDINGS_CSS,
   weeks: WEEKS_AHEAD_CSS,
   odds: `${ODDS_CSS}${SCRUB_CSS}${BRACKET_CSS}${PLACES_CSS}`,

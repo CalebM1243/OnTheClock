@@ -8,11 +8,11 @@ import { MoreHome } from "./more-home";
 import type { MORE } from "./more-meta";
 
 /** "Who's left" and "NFL games" are not here: they read this week, not the weeks played. Nor are a
- * dynasty roster, the weeks ahead and the league's rules: they hold whatever has been played.
+ * dynasty roster, the weeks ahead, the league's rules and everyone's rosters: they hold whatever has been played.
  * "All players" says it in its own words. */
 type LookBack = Exclude<
   keyof typeof MORE,
-  "nfl" | "hurt" | "who" | "roster" | "players" | "weeks" | "rules" | "prizes"
+  "nfl" | "hurt" | "who" | "roster" | "players" | "weeks" | "rules" | "prizes" | "rosters"
 >;
 
 const WILL_SHOW: Readonly<Record<LookBack, string>> = {

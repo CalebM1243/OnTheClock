@@ -27,6 +27,7 @@ const MORE_LINKED = [
   "allowed",
   "hurt",
   "players",
+  "rosters",
   "standings",
   "weeks",
   "odds",

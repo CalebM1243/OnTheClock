@@ -51,6 +51,7 @@ describe("the League page's buttons and the More list", () => {
         "who-is-hurt",
         "draft",
         "dynasty-roster",
+        "all-rosters",
         "lineup",
         "injury-luck",
         "luck",
