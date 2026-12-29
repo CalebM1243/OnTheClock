@@ -610,6 +610,36 @@ function HowLong({ view }: { readonly view: PlayerView }): JSX.Element | null {
   );
 }
 
+/** What stands out about him, under his name line; fetched only when something does. */
+function Stands(props: Parameters<typeof Body>[0]): JSX.Element | null {
+  const [Part, setPart] = useState<(typeof import("./StandsOut"))["StandsOut"] | null>(null);
+  const { view } = props.loaded;
+  const facts = view.standsOut;
+  const has = facts !== undefined && facts.length > 0;
+  useEffect(() => {
+    if (!has) return;
+    let gone = false;
+    import("./StandsOut").then(
+      (module) => {
+        if (!gone) setPart(() => module.StandsOut);
+      },
+      () => undefined,
+    );
+    return () => {
+      gone = true;
+    };
+  }, [has]);
+  if (Part === null || facts === undefined || !has) return null;
+  const open = props.place.onOpenTab;
+  return (
+    <Part
+      facts={facts}
+      position={view.ahead?.player.position ?? props.place.player.position ?? ""}
+      onDefenses={open === undefined ? undefined : () => props.close(() => open("allowed"))}
+    />
+  );
+}
+
 /** How he is used, under his games: its script comes only when there is something to show. */
 function Used(props: {
   readonly usage: PlayerView["usage"];
@@ -665,7 +695,8 @@ function Earlier(props: {
         <Part
           key={player.playerId}
           at={{ fetch, serverUrl, storage, token, platform, leagueId }}
-          playerId={player.playerId}
+          // The answer's own number: the Board's ids carry "sleeper:", which the route refuses.
+          playerId={view.playerId}
           now={view.season}
           team={known(player, view).team ?? null}
           position={view.ahead?.player.position ?? player.position}
@@ -766,6 +797,7 @@ function Body(props: {
   return (
     <div class="otv-body" data-came>
       {view.closed !== null && <p class="otv-note">{notReady({ detail: view.closed }).message}</p>}
+      <Stands {...props} />
       <Tiles
         view={view}
         team={known(props.place.player, view).team ?? null}

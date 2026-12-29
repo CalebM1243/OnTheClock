@@ -46,7 +46,6 @@ import type {
   WaiverTrend,
 } from "../core/api.gen";
 import { ratesDefenders } from "../core/idp";
-import { GetExtension } from "../ui/GetExtension";
 import { about, asShown, ifHePlays, shownPoints, sinceRead } from "./counted";
 import {
   howToAdd,
@@ -66,8 +65,6 @@ import {
   loadLeagueAdvice,
   chosenLeague,
   loadEspnAdvice,
-  espnLeagueWasKnown,
-  EXPIRED_VISIT,
   rememberEspnLeagues,
   newsWindowText,
   type Loaded,
@@ -100,6 +97,7 @@ import { useTwoColumns } from "./two-columns";
 import { nextWeeks } from "./weeks";
 import { autoRefreshMs, LockNote, lookAgainText } from "./waiver-words";
 import { WHY_WAIVERS } from "../site/why-differ";
+import { NoEspnLeague } from "./NoEspnLeague";
 
 export interface PanelProps extends Omit<TabProps, "platform" | "token"> {
   readonly token: string;
@@ -215,38 +213,6 @@ function freeCard(
 }
 
 export { ESPN_CHOICE_KEY } from "./load";
-
-function NoEspnLeague(props: {
-  readonly onRetry: () => void;
-  readonly storage: { getItem(key: string): string | null };
-  readonly token: string;
-}): JSX.Element {
-  const { storage, token, onRetry } = props;
-  if (espnLeagueWasKnown(storage, token)) {
-    return <Stale message={EXPIRED_VISIT} leagueId={chosenEspnLeague(storage)} onAgain={onRetry} />;
-  }
-  return (
-    <section class="ots-card" aria-labelledby="otl-espn-title">
-      <h2 id="otl-espn-title" data-page-heading>
-        No ESPN league yet
-      </h2>
-      <p>
-        Open your league on ESPN in the browser that has the Handcuff extension. It is here a few
-        seconds later.
-        <GetExtension />
-      </p>
-      {token !== "" && (
-        <p>
-          Sign in with your own account on both the extension and this page: with a shared access
-          key, a phone only sees leagues sent from the same network.
-        </p>
-      )}
-      <button type="button" class="otl-refresh" onClick={onRetry}>
-        Look again
-      </button>
-    </section>
-  );
-}
 
 /** The ESPN league's pickups, and the sheet of moves for them. */
 function useEspnRead(props: PanelProps, leagueId: string | null) {

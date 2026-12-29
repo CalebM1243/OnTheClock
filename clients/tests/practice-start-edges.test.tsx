@@ -1,5 +1,8 @@
 /** Starting a practice draft: a league that can't be read, two leagues chosen one after the
  * other, which refusals offer what, and the picks that would be lost. */
+import { browserStore } from "../src/site/browser-store";
+import { noteExtension } from "../src/site/signed-in-note";
+import { OPEN_ON_COMPUTER } from "../src/ui/GetExtension";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -258,6 +261,14 @@ describe("an ESPN league to practice in", () => {
     cleanup();
     render(form({ api: server(() => ({ status: 200, body: [] })).api, setup: inEspn("99") }));
     expect(await screen.findByRole("link", { name: "Get the extension" })).toBeTruthy();
+  });
+
+  it("tells someone who has had the extension what is left to do", async () => {
+    noteExtension(browserStore(), true);
+    render(form({ api: server(() => ({ status: 200, body: [] })).api, setup: inEspn("99") }));
+    expect(await screen.findByText(OPEN_ON_COMPUTER, { exact: false })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Get the extension" })).toBeNull();
+    noteExtension(browserStore(), false);
   });
 
   it("looks again for another league, and ignores the answer about the one left behind", async () => {

@@ -13,6 +13,7 @@ import { byeOf } from "../core/byes";
 import { LeftOver } from "./LeftOver";
 import { ByesContext, Face, TeamPlayersContext } from "./MyTeam";
 import { PlayerPic } from "./PlayerPic";
+import { StealsReaches } from "./StealsReaches";
 import { YourPicks } from "./YourPicks";
 import { Pos } from "./words";
 
@@ -215,7 +216,7 @@ function SeeTeam({ teamPage }: { readonly teamPage: string | null }) {
   return teamPage === null ? null : (
     <div class="otc-report-share">
       <a class="otc-btn" href={teamPage}>
-        Go to your leagues
+        See your team
       </a>
     </div>
   );
@@ -400,6 +401,7 @@ export function ReportTab(props: {
           ))}
         </ol>
       </section>
+      <StealsReaches report={report} />
       <CopyButton text={report.shareText} />
       <Notes notes={report.notes} />
       {report.mine === null ? <How how={report.how} /> : null}

@@ -11,6 +11,7 @@ import { AgainButton } from "../site/AgainButton";
 import { Empty } from "../site/Empty";
 import { StatusTag } from "../ui/StatusTag";
 import { Back } from "./Back";
+import { dayAndTime } from "./move-row";
 import {
   BUSY_MS,
   KEEP_MS,
@@ -62,6 +63,8 @@ export interface YourPlayersProps {
   readonly onBack: () => void;
   /** Every league of yours has finished its season. */
   readonly ended?: boolean;
+  /** No league has drafted yet; the soonest draft, if its date is known. */
+  readonly undrafted?: { readonly draftAt: number | null } | undefined;
 }
 
 /** What one league adds: its players, that it couldn't be read, nothing, or not yet. */
@@ -154,7 +157,8 @@ function tapped(row: PlayerRow): TapPlayer {
 
 /** A row: he opens from its head, and under it the leagues he is in, each a way to that
  * league's lineup. */
-function Row({ row }: { readonly row: PlayerRow }): JSX.Element {
+function Row(props: { readonly row: PlayerRow; readonly oneLeague: boolean }): JSX.Element {
+  const { row, oneLeague } = props;
   const { player } = row;
   const points = pointsText(row);
   return (
@@ -172,7 +176,7 @@ function Row({ row }: { readonly row: PlayerRow }): JSX.Element {
       <details>
         <summary>
           <span class="olp-held">
-            {heldText(row)}
+            {heldText(row, oneLeague)}
             {row.against.length > 0 && <b> · Against you in {row.against.length}</b>}
           </span>
         </summary>
@@ -240,14 +244,21 @@ function Gaps(props: {
   );
 }
 
-function List({ rosters }: { readonly rosters: readonly LeagueRoster[] }): JSX.Element {
+function List(props: {
+  readonly rosters: readonly LeagueRoster[];
+  /** You have only the one league, so no card counts leagues. */
+  readonly oneLeague: boolean;
+}): JSX.Element {
+  const { rosters, oneLeague } = props;
   const rows = joinPlayers(rosters);
   const half = Math.ceil(rows.length / 2);
   const halves = [rows.slice(0, half), rows.slice(half)].filter((part) => part.length > 0);
   return (
     <>
       <div class="olp-shorts">
-        <Short title="Cheer for" rows={cheerFor(rows)} words={heldText} />
+        {!oneLeague && (
+          <Short title="Cheer for" rows={cheerFor(rows)} words={(row) => heldText(row)} />
+        )}
         <Short
           title="Both ways"
           rows={bothWays(rows)}
@@ -258,7 +269,7 @@ function List({ rosters }: { readonly rosters: readonly LeagueRoster[] }): JSX.E
         {halves.map((part) => (
           <ul class="olp-half" key={part[0]?.key}>
             {part.map((row) => (
-              <Row key={row.key} row={row} />
+              <Row key={row.key} row={row} oneLeague={oneLeague} />
             ))}
           </ul>
         ))}
@@ -279,6 +290,25 @@ function Ended({ onBack }: { readonly onBack: () => void }): JSX.Element {
   );
 }
 
+/** No league has drafted, so there is nobody to list and nothing to count (issue #2781). */
+function Undrafted(props: {
+  readonly draftAt: number | null;
+  readonly now: number;
+  readonly onBack: () => void;
+}): JSX.Element {
+  const { draftAt, now, onBack } = props;
+  return (
+    <div class="olp">
+      <Back to={LEAGUES_LABEL} onBack={onBack} />
+      <p class="ots-card">
+        Your players show here after your draft.
+        {draftAt !== null &&
+          ` Your next draft is ${dayAndTime(new Date(draftAt).toISOString(), now)}.`}
+      </p>
+    </div>
+  );
+}
+
 export function YourPlayers(props: YourPlayersProps): JSX.Element {
   const leagues = props.leagues.slice(0, MAX_READ);
   const { states, redraw } = useStates(props, leagues);
@@ -290,8 +320,11 @@ export function YourPlayers(props: YourPlayersProps): JSX.Element {
     props.read(league);
     redraw();
   };
-  const counted = `Counted ${rosters.length} of ${props.leagues.length} leagues`;
+  const oneLeague = props.leagues.length === 1;
   if (props.ended === true && props.leagues.length === 0) return <Ended onBack={props.onBack} />;
+  if (props.undrafted !== undefined) {
+    return <Undrafted {...props.undrafted} now={props.now()} onBack={props.onBack} />;
+  }
   return (
     <PlayerOpener
       platform="sleeper"
@@ -310,15 +343,17 @@ export function YourPlayers(props: YourPlayersProps): JSX.Element {
           <Loading shape="rows">{`Reading ${leagues.length - left + 1} of ${leagues.length} leagues…`}</Loading>
         ) : (
           <>
-            <p class="ola-sum" role="status">
-              {counted}
-            </p>
+            {!oneLeague && (
+              <p class="ola-sum" role="status">
+                Counted {rosters.length} of {props.leagues.length} leagues
+              </p>
+            )}
             <Gaps
               lost={leagues.filter((_, i) => states[i]?.kind === "lost")}
               noBench={rosters.filter((roster) => roster.noBench).map((roster) => roster.league)}
               onAgain={again}
             />
-            <List rosters={rosters} />
+            <List rosters={rosters} oneLeague={oneLeague} />
           </>
         )}
       </div>

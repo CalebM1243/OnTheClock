@@ -877,6 +877,17 @@ function gamesAhead(extremes) {
 }
 
 /** Playoff and title odds after each week, with the biggest swings. */
+/** A team's chance of each place: most around its own, a sure thing for the ends. */
+function finishing(at, extremes) {
+    const weights = Array.from({ length: TEAMS }, (_, place) =>
+        extremes && (at === 0 || at === TEAMS - 1)
+            ? Number(place === at)
+            : Math.exp(-((place - at) ** 2) / 6),
+    );
+    const total = weights.reduce((sum, w) => sum + w, 0);
+    return weights.map((w) => Math.round((w / total) * 1000) / 1000);
+}
+
 export function playoffOdds(extremes = false) {
     const rnd = random(17);
     const weeks = Array.from({ length: WEEKS }, (_, w) => w + 1);
@@ -897,6 +908,7 @@ export function playoffOdds(extremes = false) {
             title: playoffs.map(
                 (p) => Math.round(p * (extremes && i === 0 ? 1 : 0.18) * 1000) / 1000,
             ),
+            places: finishing(i, extremes),
         };
     });
     return {
@@ -1088,6 +1100,19 @@ export function injuryLuck(extremes = false) {
         matched: 190,
         unmatched: 3,
         mine: 2,
+    };
+}
+
+export function rivalGames() {
+    const meeting = (season, week, points, rivalPoints) => ({ season, week, points, rivalPoints });
+    return {
+        games: [
+            meeting(2026, 9, 152.34, 80.1),
+            meeting(2026, 4, 90, 91.02),
+            meeting(2025, 4, 101, 101),
+            meeting(2025, 1, 70.5, 130.26),
+        ],
+        seasons: 2,
     };
 }
 

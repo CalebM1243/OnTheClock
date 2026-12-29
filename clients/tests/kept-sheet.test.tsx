@@ -171,7 +171,14 @@ describe("where it lies", () => {
 });
 
 describe("the button", { timeout: 10_000 }, () => {
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  /** A screen narrower than the white sheet's: a phone. */
+  const onAPhone = () =>
+    vi.spyOn(window, "matchMedia").mockReturnValue({ matches: false } as MediaQueryList);
 
   function browser(): Keeper & { register: ReturnType<typeof vi.fn> } {
     const register = vi.fn(() => Promise.resolve());
@@ -183,6 +190,7 @@ describe("the button", { timeout: 10_000 }, () => {
   }
 
   it("keeps the sheet, says so, and removes it", async () => {
+    onAPhone();
     const b = browser();
     const page = vi.fn(() => "<p>sheet</p>");
     render(<KeepSheet page={page} browser={b} />);
@@ -196,7 +204,14 @@ describe("the button", { timeout: 10_000 }, () => {
     expect(await keptSheetMade(b.caches)).toBeNull();
   });
 
+  it("calls a wide screen this device", async () => {
+    render(<KeepSheet page={() => "<p>sheet</p>"} browser={browser()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Keep on this device" }));
+    await screen.findByText(/Kept on this device, made /);
+  });
+
   it("says so when the browser won't keep it", async () => {
+    onAPhone();
     const b = browser();
     b.register.mockReturnValue(Promise.reject(new Error("no")));
     render(<KeepSheet page={() => ""} browser={b} />);

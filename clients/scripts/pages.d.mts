@@ -5,6 +5,7 @@ export interface PageFacts {
     readonly file: string;
     readonly label: string;
     readonly sharePicture?: string;
+    readonly related?: readonly string[];
     readonly report: string;
     readonly menu: { readonly section: string | null; readonly order: number } | null;
     readonly footer: { readonly order: number } | null;
@@ -22,6 +23,7 @@ export interface PageFacts {
         readonly added?: string;
     } | null;
     readonly description?: string;
+    readonly open?: boolean;
 }
 export const PAGES_ROOT: string;
 export const SECTIONS: readonly string[];

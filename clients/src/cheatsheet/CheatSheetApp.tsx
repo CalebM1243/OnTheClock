@@ -6,7 +6,7 @@
  */
 import { Problem } from "../site/Problem";
 import { Fragment, type JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { DraftSnapshot, Sheet as SheetBody, SheetSettings } from "../core/api.gen";
 import { bareId } from "../core/player-id";
@@ -41,6 +41,7 @@ import {
   type Window,
 } from "./sheet";
 import { SettingsForm } from "./SettingsForm";
+import { MAX_STARTERS, startersIn } from "./settings";
 import { keptHtml } from "./kept-sheet";
 import { MoneyPlan, planWords, useMoneyPlan, type PlanInput } from "./MoneyPlan";
 import { KeepSheet } from "./KeepSheet";
@@ -90,6 +91,8 @@ interface Made {
   readonly rookie?: RookieDraft;
   /** The league's starting spots for defenders, which the sheet has no rounds for. */
   readonly defenders?: number;
+  /** The settings it was made from, as one string. */
+  readonly asked?: string;
   /** What an auction's money plan is kept under: this league, or this draft. */
   readonly planKey?: string;
 }
@@ -172,7 +175,6 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
   // Board, Scouting and Practice: every prep page starts from the same league.
   const [setup, setSetup] = useState<LeagueSetup>(() => loadSetupWithLeague(storage));
   const tags = useTags(props.loadTags, token);
-  useHeadingOnNew(step.kind === "sheet");
   const dynasty = useDynastyLeague(props, token, setup.source);
   const changeSetup = (next: LeagueSetup): void => {
     // Kept as typed (a lineup with no starters says so and can't be sent); what is saved
@@ -213,10 +215,12 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
     }
     setStep({ kind: "sheet", made: madeFrom(answer.value, settings, told, storage) });
   };
+  const byItself = useSheetByItself(setup, mode, step, (settings) => fromSettings(settings));
+  const View = byItself.shown ? ByItself : StepView;
   return (
     <div class="ots-frame cs-frame">
       <Header />
-      <StepView
+      <View
         step={step}
         text={text}
         onText={setText}
@@ -226,6 +230,7 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
         storage={storage}
         mode={mode}
         onMode={(next) => {
+          byItself.stop();
           setMode(next);
           setStep({ kind: "idle" });
         }}
@@ -240,6 +245,75 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
       />
       <SiteFooter />
     </div>
+  );
+}
+
+/** A league read from its site, with nothing the form would still have to ask: an
+ * auction, a rookie draft, a typed league and a draft spot nobody knows have their own
+ * questions first. */
+function asksNothing(setup: LeagueSetup): boolean {
+  const starters = startersIn(setup.slots);
+  return (
+    setup.source.kind !== "typed" &&
+    setup.settingsRead &&
+    setup.scoringChecked &&
+    !setup.auction &&
+    setup.slot !== 0 &&
+    setup.rookie === undefined &&
+    starters >= 1 &&
+    starters <= MAX_STARTERS
+  );
+}
+
+/** Keeps such a league's sheet made without a press: when the page opens, and again when
+ * the league row reads something new. "Change settings" ends that and the form stays.
+ * Nothing counts as printed. */
+function useSheetByItself(
+  setup: LeagueSetup,
+  mode: Mode,
+  step: Step,
+  make: (settings: SheetSettings) => Promise<void>,
+) {
+  const [wanted, setWanted] = useState(true);
+  const on = wanted && mode === "settings" && asksNothing(setup);
+  const settings = on ? sheetSettings(setup) : null;
+  const key = settings === null ? null : JSON.stringify(settings);
+  const stale = step.kind === "idle" || (step.kind === "sheet" && step.made.asked !== key);
+  useEffect(() => {
+    if (settings !== null && stale) void make(settings);
+  }, [key, stale]);
+  // The page opens on its first sheet: nothing was pressed, so the focus stays.
+  const opening = useRef(on);
+  useHeadingOnNew(opening.current ? undefined : step.kind === "sheet");
+  useEffect(() => {
+    if (step.kind !== "idle" && step.kind !== "working") opening.current = false;
+  }, [step.kind]);
+  return {
+    shown: on && (step.kind === "idle" || step.kind === "working" || step.kind === "sheet"),
+    stop: () => setWanted(false),
+  };
+}
+
+/** The sheet that made itself, under the league's row: the row reads the league again and
+ * says what changed there, so it stays where it is while the sheet is worked out. */
+function ByItself(props: StepProps): JSX.Element {
+  return (
+    <>
+      <div class="cs-noprint">
+        <LeagueBar
+          setup={props.setup}
+          onChange={props.onSetup}
+          storage={props.storage}
+          {...props.bar}
+        />
+        <DraftsOnly setup={props.setup} storage={props.storage} />
+      </div>
+      {props.step.kind === "sheet" ? (
+        <StepView {...props} />
+      ) : (
+        <p role="status">Working out your sheet (this can take a few seconds)…</p>
+      )}
+    </>
   );
 }
 
@@ -273,6 +347,7 @@ function madeFrom(
     ...(rookie === undefined && setup.defenders > 0 ? { defenders: setup.defenders } : {}),
     sheet,
     slot: settings.slot,
+    asked: JSON.stringify(settings),
     spotNotKnown,
     league: namedLeague(setup.source, storage),
     planKey: key ?? "typed",
@@ -833,34 +908,38 @@ function SheetHead(props: {
       {props.made.spotNotKnown === true && (
         <SpotLine slot={props.made.slot} teams={context.settings.teams} onSpot={props.onSpot} />
       )}
-      <SheetFacts made={props.made} />
-      <YourPicks rookie={props.made.rookie} teams={context.settings.teams} />
-      {props.dynasty && (
-        <ThisSeasonOnly
-          class="cs-readat"
-          linkClass="cs-noprint"
-          season={served.projections.season}
-        />
-      )}
-      <p class="cs-readat">{readAtLine(served.projections.readAt)}</p>
-      {props.onBack !== undefined && (
-        <button type="button" class="cs-noprint cs-back" onClick={props.onBack}>
-          Change settings
+      <div class="cs-facts">
+        <SheetFacts made={props.made} />
+        <YourPicks rookie={props.made.rookie} teams={context.settings.teams} />
+        {props.dynasty && (
+          <ThisSeasonOnly
+            class="cs-readat"
+            linkClass="cs-noprint"
+            season={served.projections.season}
+          />
+        )}
+        <p class="cs-readat">{readAtLine(served.projections.readAt)}</p>
+      </div>
+      <div class="cs-actions">
+        <button
+          type="button"
+          class="cs-noprint"
+          onClick={() => {
+            props.onPrint?.();
+            window.print();
+          }}
+        >
+          Print or save as PDF
         </button>
-      )}
-      <button
-        type="button"
-        class="cs-noprint"
-        onClick={() => {
-          props.onPrint?.();
-          window.print();
-        }}
-      >
-        Print or save as PDF
-      </button>
-      <SaveSheet text={props.file} />
-      <MyListSwitch mine={props.mine} />
-      <KeepSheet page={props.keep} />
+        <SaveSheet text={props.file} />
+        {props.onBack !== undefined && (
+          <button type="button" class="cs-noprint cs-back" onClick={props.onBack}>
+            Change settings
+          </button>
+        )}
+        <MyListSwitch mine={props.mine} />
+        <KeepSheet page={props.keep} />
+      </div>
     </header>
   );
 }

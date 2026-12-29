@@ -203,7 +203,7 @@ export const PANEL_CSS = `
 /* The best pick, made the moment of the draft: a wash in his team's color behind his face and name,
    then his number and where he starts on a line of their own. The wash is there at once (no fade),
    weaker on a light page, where a thin edge in the same color carries it. */
-.otc-card-lead { padding: 10px 16px 14px; gap: 8px; background: radial-gradient(130% 85% at 0% 0%, color-mix(in srgb, var(--pick, var(--accent-bg)) var(--pick-wash, 44%), transparent), transparent 64%), var(--raised); box-shadow: inset 0 var(--pick-edge, 0px) 0 var(--pick, transparent), var(--card-shadow, 0 0 0 0 transparent); }
+.otc-card-lead { padding: 10px 16px 14px; gap: 8px; background: radial-gradient(130% 85% at 0% 0%, color-mix(in srgb, var(--pick, var(--accent-bg)) var(--pick-wash, 58%), transparent), transparent 68%), var(--raised); box-shadow: inset 0 var(--pick-edge, 0px) 0 var(--pick, transparent), var(--card-shadow, 0 0 0 0 transparent); }
 .otc-lead { flex-direction: column; align-items: stretch; gap: 8px; }
 .otc-lead-who { display: flex; align-items: center; gap: 14px; min-width: 0; }
 .otc-lead .op-l { --d: var(--otc-face, 64px); }
@@ -225,7 +225,9 @@ export const PANEL_CSS = `
 /* As tall as a lead, so the card doesn't grow when the whole-draft answer lands. */
 .otc-lead .otc-lead-band[data-band="role"] { justify-content: flex-end; }
 .otc-card-lead[data-working="true"] .otc-lead .otc-lead-band[data-band="role"] { min-height: calc(39 * var(--otc-u)); box-sizing: border-box; }
-.otc-lead .otc-card-role { font-weight: 600; color: var(--text); white-space: nowrap; }
+/* Where he starts, as a tag: a fact about him, set apart from the number beside it. */
+.otc-lead .otc-card-role { font-weight: 600; color: var(--text); white-space: nowrap; padding: 0 9px; border-radius: 999px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 22%, transparent); }
+.otc-lead .otc-card-role:empty { display: none; }
 .otc-card-lead .otc-reasons { gap: 4px; }
 /* An answer still being worked out: the same card, the name a size smaller and quiet, what
    isn't settled yet held in its place unseen, and a thin line moving along the top. */
@@ -240,7 +242,9 @@ export const PANEL_CSS = `
 .otc-card-lead .otc-sofar { position: absolute; right: 0; top: 0; }
 .otc-reasons-row { display: flex; align-items: flex-end; gap: 8px; }
 .otc-reasons-row > ul { flex: 1 1 auto; min-width: 0; }
-.otc-reasons-why { flex-shrink: 0; height: 44px; min-width: 44px; margin-block: -4px; padding: 0 10px; border: 0; border-radius: 10px; background: var(--chip); color: var(--text); font-size: calc(13 * var(--otc-u)); font-weight: 600; cursor: pointer; }
+.otc-reasons-why { flex-shrink: 0; height: 44px; min-width: 44px; margin-block: -4px; padding: 0 2px 0 10px; border: 0; border-radius: 10px; background: none; color: var(--accent-text); font-size: calc(13 * var(--otc-u)); font-weight: 700; cursor: pointer; }
+.otc-reasons-why::after { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 2px 1px 7px; border: solid currentColor; border-width: 1.5px 1.5px 0 0; transform: rotate(45deg); }
+.otc-reasons-why[aria-expanded="true"]::after { transform: rotate(135deg) translate(-2px, 2px); }
 .otc-landed-next { margin: 0; font-size: calc(15 * var(--otc-u)); color: var(--soft); }
 .otc-landed .otc-lead .otc-best-value b { color: var(--text); }
 .otc-head-short, .otc-notice-short, .otc-tight { display: none; }

@@ -21,6 +21,8 @@ const player = (name: string, more: Partial<ClassPlayer> = {}): ClassPlayer => (
   club: "LVR",
   tests: [],
   alike: [],
+  teammates: [],
+  sleeperId: null,
   ...more,
 });
 
@@ -34,7 +36,13 @@ const CLASS: DraftClass = {
   year: 2026,
   years: [2026, 2025],
   players: [
-    player("Slow Joe", { pick: 40, round: 2, club: "KAN", tests: [ran(4.9, 10)] }),
+    player("Slow Joe", {
+      pick: 40,
+      round: 2,
+      club: "KAN",
+      tests: [ran(4.9, 10)],
+      teammates: ["Old Hand", "Second"],
+    }),
     player("Quick Sam", {
       tests: [ran(4.5)],
       alike: [
@@ -104,6 +112,31 @@ describe("the page", () => {
     expect(screen.getByText(/not a forecast/)).toBeTruthy();
     fireEvent.click(within(screen.getByRole("group", { name: "Position" })).getByText("TE"));
     expect(screen.getByText("No tight ends are in this class yet.")).toBeTruthy();
+  });
+
+  it("names who else plays the position on the drafting club, when the server says", async () => {
+    show(answering(CLASS));
+    await screen.findByText("Also at QB on the Chiefs now: Old Hand, Second");
+    expect(screen.getAllByText(/^Also at /)).toHaveLength(1);
+  });
+
+  it("sends the remembered key, so the answer can name teammates", async () => {
+    const fetch = vi.fn(answering(CLASS));
+    render(<DraftClassApp serverUrl="https://example.test" fetch={fetch} token="key" />);
+    await screen.findByText("Quick Sam");
+    expect(fetch).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ headers: { Authorization: "Bearer key" } }),
+    );
+  });
+
+  it("opens a man Sleeper's list holds from his face, and leaves the others as initials", async () => {
+    const [slow, ...rest] = CLASS.players;
+    show(answering({ ...CLASS, players: [{ ...slow!, sleeperId: "9" }, ...rest] }));
+    const face = await screen.findByRole("button", { name: "Slow Joe, player details" });
+    expect(face.querySelector(".op-pic")).not.toBeNull();
+    expect(screen.getAllByRole("button", { name: /player details/ })).toHaveLength(1);
+    expect(screen.getByText("QS")).toBeTruthy();
   });
 
   it("asks for another year when one is chosen", async () => {

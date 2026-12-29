@@ -792,7 +792,9 @@ phone. It comes with the lineup's answer (`missedAlertAt`), so nothing moves.
   `*.notify.windows.com`), no redirects, 5 seconds a send.
 - No push address is ever written to a log.
 - At most 5 phones an account; one phone notifies one account. A phone the push service
-  answers 404 or 410 for is removed.
+  answers 404 or 410 for is removed, and the account keeps when: the League card and the
+  account page say "Alerts to one of your phones stopped on <day>" until a phone is added
+  again or all are turned off.
 - Signing out of the site does not turn a phone off: use **Turn off**, or delete the
   account.
 

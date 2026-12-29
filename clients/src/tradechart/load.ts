@@ -33,12 +33,15 @@ function looksLikeChart(body: unknown): body is TradeChartOut {
   return typeof value.weeksCounted === "number" && Array.isArray(value.players);
 }
 
+/** The chart, or the server saying why it has none (shut outside the season: not a fault). */
+export type ChartLoaded = Loaded<TradeChartOut> | { kind: "closed"; message: string };
+
 export async function loadChart(
   fetchFn: KeepersFetch,
   baseUrl: string,
   token: string,
   path: string,
-): Promise<Loaded<TradeChartOut>> {
+): Promise<ChartLoaded> {
   const got = await ask(
     fetchFn,
     baseUrl,
@@ -46,7 +49,7 @@ export async function loadChart(
     path,
     {},
     LOAD_TIMEOUT_MS,
-    async (answer, { secure, sent }): Promise<Loaded<TradeChartOut>> => {
+    async (answer, { secure, sent }): Promise<ChartLoaded> => {
       if (answer.status === 401) {
         return secure
           ? { kind: "needs-key", wrongKey: sent !== "" }
@@ -56,7 +59,7 @@ export async function loadChart(
         const body = (await answer.json().catch(() => null)) as { detail?: unknown } | null;
         const detail = typeof body?.detail === "string" ? body.detail.slice(0, 300) : null;
         return {
-          kind: "problem",
+          kind: answer.status === 409 ? "closed" : "problem",
           message: readableDetail(answer.status, detail) ?? errorText(answer.status),
         };
       }

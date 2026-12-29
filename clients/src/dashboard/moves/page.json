@@ -1,6 +1,7 @@
 {
   "label": "Who went where",
   "report": "Who went where",
+  "related": ["/app/teams/", "/app/rookies/", "/app/trending/"],
   "menu": null,
   "footer": null,
   "search": {

@@ -88,6 +88,8 @@ describe("saving a key", () => {
  * stays on this device when someone signs out, #1168). The form's own choices kept through a
  * sign-in are in the tab's session storage, gone when it closes. */
 const KEPT = [
+  // Pages pinned on this device (#2536).
+  "ontheclock.pinned.v1",
   // Sleeper's public list of players (#2236).
   "ontheclock.host.players.v1",
   "ontheclock.dashboard.v1",
@@ -96,6 +98,8 @@ const KEPT = [
   "ontheclock.practice.before-sign-in.v1",
   "ontheclock.theme.v1",
   "ontheclock.front.signedin.v1",
+  // Whether the account has used the extension: cleared on sign-out, not with a league.
+  "ontheclock.front.extension.v1",
   // When What's new was last opened: about the site, not a league (#1349).
   "ontheclock.whatsnew.v1",
   // How many times a person was forgotten here: other windows compare it.

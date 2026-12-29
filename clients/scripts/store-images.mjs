@@ -124,7 +124,8 @@ const marqueePage = (card, report) => `<!doctype html><style>${style(1400, 560)}
 /** The League page's "This week" on a phone, over a made-up league. */
 async function week(browser, base) {
     const page = await browser.newPage({
-        viewport: { width: 390, height: 740 },
+        // Tall enough that the second job is whole above the bar at the foot.
+        viewport: { width: 390, height: 768 },
         deviceScaleFactor: 1,
         isMobile: true,
         hasTouch: true,

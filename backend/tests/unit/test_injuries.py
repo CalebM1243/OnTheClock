@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 from ontheclock.adapters.errors import AdapterError
 from ontheclock.api import injuries
 from ontheclock.config import Settings
+from ontheclock.domain.nfl import Match
 from ontheclock.main import create_app
 from ontheclock.waivers.matchup import Slate
 from ontheclock.waivers.practice_days import (
@@ -115,6 +116,7 @@ def test_games_in_order_of_kickoff_with_both_clubs_players() -> None:
     assert games[0].players == []
     assert [p.player_id for p in games[1].players] == ["b", "a", "c"]
     assert games[1].days == list(DAYS)
+    assert {p.sleeper_id for p in games[1].players} == {None}
 
 
 def test_sleepers_tag_shows_only_when_it_is_newer_and_says_something_else() -> None:
@@ -140,17 +142,25 @@ class _Sleeper:
     async def directory(self, season: str, week: int) -> Mapping[str, SimpleNamespace]:
         if self.fails:
             raise AdapterError("down")
-        man = SimpleNamespace(name="Sam Jones Jr.", team="KC", injury="Out")
-        return {"1": man, "2": SimpleNamespace(name="Al Poe", team="KC", injury=None), "3": man}
+        man = SimpleNamespace(name="Sam Jones Jr.", team="KC", injury="Out", position="WR")
+        return {
+            "1": man,
+            "2": SimpleNamespace(name="Al Poe", team="KC", injury=None, position="WR"),
+            "3": man,
+        }
 
     def news_at(self, player_id: str) -> datetime | None:
         return SUNDAY if player_id == "1" else None
 
 
 def test_sleepers_tags_are_by_name_and_club_and_none_when_it_is_down() -> None:
-    read = asyncio.run(injuries._tags(_Sleeper(), 2026, 17))  # type: ignore[arg-type]
-    assert read == {("sam jones", "KC"): ("Out", SUNDAY)}
-    assert asyncio.run(injuries._tags(_Sleeper(fails=True), 2026, 17)) == {}  # type: ignore[arg-type]
+    tags, match = asyncio.run(injuries._sleeper(_Sleeper(), 2026, 17))  # type: ignore[arg-type]
+    assert tags == {("sam jones", "KC"): ("Out", SUNDAY)}
+    assert match("Al Poe", "KC", "WR") == "2"
+    assert match("Sam Jones", "KC", "WR") is None  # two of the name at the club
+    down, none = asyncio.run(injuries._sleeper(_Sleeper(fails=True), 2026, 17))  # type: ignore[arg-type]
+    assert down == {}
+    assert none("Al Poe", "KC", "WR") is None
 
 
 class _Lines:
@@ -176,16 +186,17 @@ def _ask(slate: Slate | None, kept: Kept) -> Any:
 
 
 def test_the_route_answers_with_the_weeks_games(monkeypatch: pytest.MonkeyPatch) -> None:
-    async def no_tags(*_: object) -> injuries.Tags:
-        return {}
+    async def listed(*_: object) -> tuple[injuries.Tags, Match]:
+        return {}, lambda name, team, position: "77" if team == "KC" else None
 
-    monkeypatch.setattr(injuries, "_tags", no_tags)
+    monkeypatch.setattr(injuries, "_sleeper", listed)
     week = Week((WED,), {"a": _player((WED, NONE, "Knee"))})
     body = _ask(Slate(2026, 17, {}), Kept(2026, "x", {2026: {17: week}}))
     assert (body["season"], body["week"], body["published"]) == (2026, 17, "2026-12-31T07:01:00Z")
     (game,) = body["games"]
     assert game["days"] == ["2026-12-30", "2026-12-31", "2027-01-01"]
     assert game["players"][0]["practice"][0] == "none"
+    assert game["players"][0]["sleeperId"] == "77"
 
 
 def test_before_the_weeks_first_report_and_after_the_season() -> None:
