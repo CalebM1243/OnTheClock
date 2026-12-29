@@ -63,8 +63,8 @@ text and file, and is allowed nowhere else) or printed by any command.
 * **The GDELT Project's article list** (`storage.googleapis.com/data.gdeltproject.org`, since the
   news headlines, #3107): one small public file a minute, read every 5 minutes. The address holds
   the minute and nothing else: no login, nothing about a user, league, account or player. No
-  redirect is followed; a file is limited to 20 MB (200 MB unpacked) and 2 minutes, and is read
-  on a worker thread, one at a time. The titles in it are strangers' text: a kept one is cut to one
+  redirect is followed; a file is limited to 8 MB (30 MB unpacked, 2,000 matching
+  articles), 2 minutes to arrive and 5 seconds to read, on a worker thread, one at a time. The titles in it are strangers' text: a kept one is cut to one
   plain line of 200 characters and is for showing as text only, never in an alert, a shared
   picture or advice. An address is kept only when it is https and on a site of
   `news/sites.json`. A wrong, slow or missing file only means no new headlines. Off with

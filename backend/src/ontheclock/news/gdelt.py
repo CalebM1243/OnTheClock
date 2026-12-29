@@ -26,7 +26,7 @@ import threading
 import time
 import zlib
 from collections import Counter
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from concurrent.futures import FIRST_EXCEPTION, ThreadPoolExecutor, wait
 from dataclasses import asdict, dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -54,6 +54,7 @@ MAX_TITLE = 500
 MAX_DESC = 2_000
 MAX_DATE = 40
 MAX_LANG = 10
+LOOK_UP_EVERY = 200
 MAX_AGE = timedelta(hours=72)
 STALE = ("later than its file", "over 72 hours old", "an earlier year in the URL")
 """Why :func:`staleness` drops an article."""
@@ -216,69 +217,93 @@ def _text(raw: Mapping[str, Any], name: str, limit: int) -> str:
     return value[:limit].encode("utf-8", errors="replace").decode("utf-8").strip()
 
 
-def read_file(data: bytes, file: str, stored_at: str, names: Names) -> _Minute:
-    """The matching articles of one gzipped file; :class:`GdeltError` when it cannot be
-    read whole (cut off, not gzip, or unpacking past the caps)."""
-    if not data:
-        raise GdeltError(f"{file}: an empty answer")
-    lines = bad = unpacked = 0
-    found: list[Article] = []
-    langs: list[str] = []
-    stale: list[str] = []
-    minute = datetime.strptime(file, "%Y%m%d%H%M%S").replace(tzinfo=UTC)
+def _unpacked(data: bytes, file: str, cap: int, going: Callable[[], None]) -> Iterator[bytes]:
+    """The lines of a gzipped file that aren't empty, under the caps."""
+    unpacked = read = 0
     try:
         with gzip.GzipFile(fileobj=io.BytesIO(data)) as handle:
             while line := handle.readline(MAX_LINE_BYTES + 1):
                 unpacked += len(line)
-                if unpacked > MAX_UNPACKED_BYTES:
-                    raise GdeltError(f"{file}: unpacks past {MAX_UNPACKED_BYTES} bytes")
+                if unpacked > cap:
+                    raise GdeltError(f"{file}: unpacks past {cap} bytes")
                 if len(line) > MAX_LINE_BYTES:
                     raise GdeltError(f"{file}: a line is over {MAX_LINE_BYTES} bytes")
-                if not line.strip():
-                    continue
-                lines += 1
-                try:
-                    raw = json.loads(line)
-                except (ValueError, RecursionError):
-                    raw = None
-                if not isinstance(raw, dict):
-                    bad += 1
-                    continue
-                url = _text(raw, "url", MAX_URL)
-                title = _text(raw, "title", MAX_TITLE)
-                if not url or not title:
-                    bad += 1
-                    continue
-                desc = _text(raw, "desc", MAX_DESC)
-                players = names.find(title, desc)
-                if not players:
-                    continue
-                published = _when(_text(raw, "date", MAX_DATE))
-                try:
-                    reason = published and staleness(published, url, minute)
-                except ValueError:  # not a URL
-                    published = None
-                if published is None:
-                    bad += 1
-                elif reason:
-                    stale.append(reason)
-                else:
-                    langs.append(_text(raw, "lang", MAX_LANG))
-                    found.append(
-                        Article(
-                            file,
-                            stored_at,
-                            url,
-                            _text(raw, "domain", MAX_DOMAIN),
-                            title,
-                            desc,
-                            tuple(players),
-                            published.isoformat(),
-                            published != minute,
-                        )
-                    )
+                read += 1
+                if read % LOOK_UP_EVERY == 0:
+                    going()
+                if line.strip():
+                    yield line
     except (OSError, EOFError, zlib.error) as exc:
         raise GdeltError(f"{file}: not a whole gzip file ({exc})") from None
+
+
+def read_file(
+    data: bytes,
+    file: str,
+    stored_at: str,
+    names: Names,
+    *,
+    going: Callable[[], None] = lambda: None,
+    most_unpacked: int | None = None,
+    most_found: int | None = None,
+) -> _Minute:
+    """The matching articles of one gzipped file; :class:`GdeltError` when it cannot be
+    read whole (cut off, not gzip, or unpacking past the caps).
+
+    For a reader that must not take long: ``going`` is called every :data:`LOOK_UP_EVERY`
+    lines and may raise to stop, and the caps can be set lower."""
+    if not data:
+        raise GdeltError(f"{file}: an empty answer")
+    lines = bad = 0
+    found: list[Article] = []
+    langs: list[str] = []
+    stale: list[str] = []
+    minute = datetime.strptime(file, "%Y%m%d%H%M%S").replace(tzinfo=UTC)
+    cap = MAX_UNPACKED_BYTES if most_unpacked is None else most_unpacked
+    for line in _unpacked(data, file, cap, going):
+        lines += 1
+        try:
+            raw = json.loads(line)
+        except (ValueError, RecursionError):
+            raw = None
+        if not isinstance(raw, dict):
+            bad += 1
+            continue
+        url = _text(raw, "url", MAX_URL)
+        title = _text(raw, "title", MAX_TITLE)
+        if not url or not title:
+            bad += 1
+            continue
+        desc = _text(raw, "desc", MAX_DESC)
+        players = names.find(title, desc)
+        if not players:
+            continue
+        published = _when(_text(raw, "date", MAX_DATE))
+        try:
+            reason = published and staleness(published, url, minute)
+        except ValueError:  # not a URL
+            published = None
+        if published is None:
+            bad += 1
+        elif reason:
+            stale.append(reason)
+        elif len(found) == most_found:
+            raise GdeltError(f"{file}: over {most_found} matching articles")
+        else:
+            langs.append(_text(raw, "lang", MAX_LANG))
+            found.append(
+                Article(
+                    file,
+                    stored_at,
+                    url,
+                    _text(raw, "domain", MAX_DOMAIN),
+                    title,
+                    desc,
+                    tuple(players),
+                    published.isoformat(),
+                    published != minute,
+                )
+            )
     return _Minute(len(data), lines, bad, found, stale, langs)
 
 

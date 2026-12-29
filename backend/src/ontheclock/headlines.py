@@ -62,6 +62,7 @@ KEEP: Final = timedelta(days=14)
 MAX_ROWS: Final = 6000
 MAX_TITLE: Final = 200
 MAX_URL: Final = 1000
+MOST_MARKS: Final = 2
 MAX_FILE_BYTES: Final = 20_000_000
 """A file bigger than this is not read (it is not ours)."""
 
@@ -75,6 +76,13 @@ SAVE_EVERY: Final = 30
 """Minutes read between two saves, so a restart in the middle loses little."""
 TRIES: Final = 3
 FILE_DEADLINE_S: Final = 120.0
+READ_DEADLINE_S: Final = 5.0
+"""For unpacking and reading one file, which takes a tenth of a second."""
+MOST_PACKED: Final = 8_000_000
+MOST_UNPACKED: Final = 30_000_000
+MOST_FOUND: Final = 2_000
+"""Far under what the research reader allows, as this runs in the live server. The biggest
+file of three days had 2.2 MB, 6 MB unpacked and 7,836 lines."""
 TIMEOUT: Final = httpx.Timeout(connect=10.0, read=20.0, write=10.0, pool=10.0)
 USER_AGENT: Final = "headline-reader/1"
 _MINUTE: Final = timedelta(minutes=1)
@@ -103,6 +111,7 @@ _PROFILE: Final = re.compile(
 """A standing page about one player, listed again and again as if it were new."""
 _COLLEGE: Final = re.compile(r"\b(freshman|class of|recruits?|recruiting)\b", re.IGNORECASE)
 """Said of a namesake who isn't in the NFL yet."""
+_HOST: Final = re.compile(r"(?:[a-z0-9-]+\.)+[a-z]+")
 _YEAR: Final = re.compile(r"\b(?:19|20)\d\d\b")
 
 
@@ -173,9 +182,19 @@ def _club(player: SleeperPlayer) -> str:
 
 def plain(title: str) -> str:
     """One line of visible characters, at most :data:`MAX_TITLE`: no control or
-    direction-changing characters, no HTML entities."""
+    direction-changing characters, no HTML entities, and no pile of accents on one letter
+    that would paint over the lines around it."""
     text = " ".join(html.unescape(title).split())
-    text = "".join(c for c in text if not unicodedata.category(c).startswith("C")).strip()
+    kept: list[str] = []
+    marks = 0
+    for c in unicodedata.normalize("NFC", text):
+        kind = unicodedata.category(c)[0]
+        if kind == "C":
+            continue
+        marks = marks + 1 if kind == "M" else 0
+        if marks <= MOST_MARKS:
+            kept.append(c)
+    text = "".join(kept).strip()
     if len(text) <= MAX_TITLE:
         return text
     return text[: MAX_TITLE - 1].rsplit(" ", 1)[0].rstrip(" ,;:-") + "\u2026"
@@ -202,6 +221,7 @@ def on_its_site(url: str, site: str) -> bool:
         parts.scheme == "https"
         and port is None
         and "@" not in parts.netloc
+        and _HOST.fullmatch(host) is not None
         and (host == site or host.endswith(f".{site}"))
     )
 
@@ -339,6 +359,10 @@ class _StoppedError(Exception):
     """The server is closing."""
 
 
+class _TooBigError(Exception):
+    """A file no real minute has: left out at once, not tried again."""
+
+
 class HeadlineKeeper:
     """Reads on, for as long as :meth:`run` runs. ``listed`` gives Sleeper's player list as
     held now (empty: not here yet, so nothing is read); ``on`` is the feature switch."""
@@ -425,19 +449,40 @@ class HeadlineKeeper:
     ) -> list[Headline] | None:
         """The headlines of one minute, ``None`` when it has no file (or a broken one)."""
         ends = time.monotonic() + FILE_DEADLINE_S
+        size = 0
 
-        def arrived(_: int) -> None:
+        def going() -> None:
             if self._closing.is_set():
                 raise _StoppedError
             if time.monotonic() > ends:
                 raise GdeltError("the file took too long")
 
+        def arrived(more: int) -> None:
+            nonlocal size
+            size += more
+            if size > MOST_PACKED:
+                raise _TooBigError
+            going()
+
         stamp = f"{minute:%Y%m%d%H%M%S}"
-        got = download(client, file_url(stamp), arrived)
+        try:
+            got = download(client, file_url(stamp), arrived)
+        except _TooBigError:
+            log.warning("a headlines file was left out: %s is over %d bytes", stamp, MOST_PACKED)
+            return None
         if got is None:
             return None
+        ends = time.monotonic() + READ_DEADLINE_S
         try:
-            read = read_file(got[0], stamp, got[1], players.names)
+            read = read_file(
+                got[0],
+                stamp,
+                got[1],
+                players.names,
+                going=going,
+                most_unpacked=MOST_UNPACKED,
+                most_found=MOST_FOUND,
+            )
         except GdeltError as error:
             log.warning("a headlines file was left out: %s", error)
             return None

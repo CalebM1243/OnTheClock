@@ -32,6 +32,7 @@ from ontheclock.headlines import (
     without_site,
 )
 from ontheclock.main import create_app
+from ontheclock.news import gdelt
 from ontheclock.news.gdelt import build_body, read_file
 
 NOW = datetime(2026, 12, 28, 18, 0, tzinfo=UTC)
@@ -171,6 +172,7 @@ def test_one_name_and_two_people() -> None:
 
 def test_a_title_is_one_plain_line() -> None:
     assert plain("Pass &amp; Runner\n lead\u202e the\x00 way\u200b") == "Pass & Runner lead the way"
+    assert plain("Ja\u0301n Pa" + "\u0301" * 199 + "ss") == "J\u00e1n P\u00e1\u0301\u0301ss"
     long = plain("Alan Pass " + "word " * 80)
     assert len(long) <= 200
     assert long.endswith("word\u2026")
@@ -190,6 +192,9 @@ def test_the_sites_own_name_goes_from_the_end() -> None:
         ("https://www.si.com/a?b=c#d", True),
         ("https://si.com:8443/a", False),
         ("https://user@si.com/a", False),
+        ("https://evil.example%2F.si.com/a", False),
+        ("https://.si.com/a", False),
+        ("https://a..si.com/a", False),
         ("https://notsi.com/a", False),
         ("https://evil.example/si.com", False),
         ("https://evil.example\\@si.com/a", False),
@@ -354,6 +359,45 @@ def test_a_silent_source_ends_the_round_and_one_bad_minute_is_given_up(
         assert held.read_to() == AT - timedelta(minutes=1)
     asyncio.run(keeping.tick())
     assert held.read_to() == NOW - timedelta(minutes=3)
+
+
+@pytest.mark.parametrize(
+    ("limit", "value"),
+    [("MOST_PACKED", 100), ("MOST_UNPACKED", 300), ("MOST_FOUND", 1), ("READ_DEADLINE_S", -1)],
+)
+def test_a_file_past_a_limit_is_left_out_at_once(
+    limit: str, value: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One no real minute has, sent to keep the server busy: nothing of it is kept, and the
+    next minute is read in the same round."""
+    monkeypatch.setattr(gdelt, "LOOK_UP_EVERY", 2)
+    after = stamp(AT + timedelta(minutes=1))
+    files: dict[str, bytes | int | Exception] = {
+        STAMP: packed(line("Alan Pass is out"), line("Bo Runner is in")),
+        after: 404,
+    }
+    held = Headlines()
+    asyncio.run(keeper(Source(files), held, Clock(NOW)).tick())
+    assert len(held.rows()) == 2
+    monkeypatch.setattr(module, limit, value)
+    held = Headlines()
+    asyncio.run(keeper(Source(files), held, Clock(NOW)).tick())
+    assert held.rows() == []
+    assert held.read_to() == NOW - timedelta(minutes=3)
+
+
+def test_reading_stops_when_the_server_closes(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(gdelt, "LOOK_UP_EVERY", 1)
+    keeping = keeper(Source({}), Headlines(), Clock(NOW))
+    data = packed(line("Alan Pass is out"))
+
+    def got(*_: Any) -> tuple[bytes, str]:
+        keeping._closing.set()
+        return data, "t"
+
+    monkeypatch.setattr(module, "download", got)
+    with pytest.raises(module._StoppedError), httpx.Client() as client:
+        keeping._minute(client, AT, PLAYERS)
 
 
 def test_nothing_is_asked_while_off_or_without_the_player_list() -> None:

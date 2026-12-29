@@ -322,7 +322,7 @@ async def _public_files_kept(app: FastAPI) -> AsyncIterator[None]:
     the news headlines (#3107)."""
     app.state.practice_days = PracticeDays(app.state.settings.kept_dir)
     app.state.headline_keeper = HeadlineKeeper(
-        app.state.headlines,
+        getattr(app.state, "headlines", None) or Headlines(),
         lambda: listed_players(app),
         lambda: app.state.features.level(HEADLINES) != "off",
     )
