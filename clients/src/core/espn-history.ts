@@ -631,7 +631,7 @@ function matchupWeeks(periods: Json): Record<string, number[]> | null {
   let long = false;
   for (const [key, value] of Object.entries(periods)) {
     const matchup = Number(key);
-    const weeks = list(value).map(int);
+    const weeks = list(value).map(intOrNull);
     if (!Number.isInteger(matchup) || matchup < 1 || matchup > MAX_WEEKS) return null;
     if (weeks.length < 1 || weeks.length > 4) return null;
     for (const week of weeks) {
