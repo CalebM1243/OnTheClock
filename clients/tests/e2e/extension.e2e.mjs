@@ -127,6 +127,11 @@ async function signedInSettings(context, extensionId) {
     await page.getByText("Signed out.").waitFor();
     await page.locator("#espn-empty").waitFor();
     check(true, "signing out forgets the leagues");
+    check(
+        (await page.locator("#signin svg").isVisible()) &&
+            (await page.locator("#signin").innerText()).trim() === "Sign in with Google",
+        "the Google mark stays on the button after the page has filled itself in",
+    );
     await page.close();
 }
 
