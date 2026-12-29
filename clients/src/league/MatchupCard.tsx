@@ -22,6 +22,7 @@ import { ChanceLine } from "./ChanceLine";
 import { aimWords, isSettled, standingLine, type Site } from "./guillotine-week";
 import { chance } from "./lineup-words";
 import { needOf } from "./need";
+import { NearLine } from "./NearLine";
 import { NeedLine } from "./NeedLine";
 import { dayAndTime } from "./move-row";
 import { useShort } from "./two-columns";
@@ -705,6 +706,7 @@ export function MatchupCard(props: {
         aside={props.aside}
       />
       <Sides lineup={lineup} stage={stage} />
+      {(stage === "live" || stage === "read") && <NearLine lineup={lineup} />}
       <Verdict
         lineup={lineup}
         changes={changes}
