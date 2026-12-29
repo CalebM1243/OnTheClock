@@ -12,6 +12,7 @@ import { useTags } from "../dashboard/useTags";
 import { PageHeader } from "../site/PageHeader";
 import { SiteFooter } from "../ui/SiteNav";
 import { LivePanel } from "../ui/LivePanel";
+import { planCard } from "../board/plan-now-later";
 import { useSiteTheme } from "../ui/useSiteTheme";
 import { AdvisedButton } from "./Advised";
 import { Bidding } from "./Auction";
@@ -112,6 +113,7 @@ function Advice(props: AdviceProps): JSX.Element {
         const { auto, alone } = props.session;
         return (
           <>
+            {planCard({ serverUrl, token: props.token }, state, view, slot)}
             <Tell view={view} state={state} draft={props.draft} onTell={props.session.tell} />
             <Autopilot
               {...same}
