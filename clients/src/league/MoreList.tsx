@@ -12,6 +12,7 @@ import { OnlyPages } from "./limit";
 import { loadMorePage } from "./more-loader";
 import { dynastyLeague, knownNoMoves, usePlay } from "./kind";
 import { ONE_SEASON, splitLine, useFirstLines, useLinesNow, type Lines } from "./more-facts";
+import { useDatesLine } from "./season-line";
 import { nowPages, SECTION_OF, SECTIONS } from "./more-layout";
 import { pressProps, TileGroup, type MoreEntry, type TileActions } from "./MoreTiles";
 import { OFF_SEASON } from "./off-season";
@@ -78,6 +79,11 @@ function useEditing(pinned: Pins) {
   };
 }
 
+function usePinning(storage: Props["storage"]) {
+  const pinned = usePins(storage);
+  return [pinned, useEditing(pinned)] as const;
+}
+
 /** Where each page of this list stands: pinned ones first, then what matters now, then the
  * groups. No page twice. */
 export function arrange(
@@ -137,10 +143,10 @@ export function MoreList(props: Props): JSX.Element {
   // Off the season, or before the draft, the first tab is called something else.
   const playing = props.firstTab === undefined || props.firstTab === FIRST_TAB.label;
   const read = useFirstLines(props, play !== null && playing && fromCard);
-  const pinned = usePins(props.storage);
-  const edit = useEditing(pinned);
+  const [pinned, edit] = usePinning(props.storage);
   const [typed, setTyped] = useState("");
   const found = useFinder(typed);
+  const dates = useDatesLine(props, items);
   // While the person reads the list: what every page here shares, and the one script behind
   // Standings and seven more of the pages (MovesPanel), so those open at once. The other
   // pages' code waits until theirs is opened.
@@ -152,7 +158,7 @@ export function MoreList(props: Props): JSX.Element {
     label: item.tab.label,
     about: item.about,
     icon: item.icon,
-    line: lines[item.page],
+    line: item.page === "rules" ? dates : lines[item.page],
   });
   const actions: TileActions = {
     onPick: props.onPick,

@@ -1160,10 +1160,39 @@ export function rivalries(extremes = false) {
 }
 
 /** Champions, all-time records and the best and worst of them, with the same names. */
+/** The dates card: the draft past, the deadline this week, the rest to come. */
+function seasonDates(extremes) {
+    const days = (n) => new Date(Date.now() + n * 864e5).toISOString();
+    const date = (key, label, more) => ({
+        ...{ key, label, at: null, firstWeek: null, lastWeek: null, weekEnds: null, note: null },
+        ...more,
+    });
+    const week = (key, label, lastWeek, n) => date(key, label, { lastWeek, weekEnds: days(n) });
+    return {
+        season: 2026,
+        leagueName: extremes
+            ? "The Longest League Name Anyone Would Ever Type Here"
+            : "Sunday Club",
+        dates: [
+            date("draft", "Draft", { at: days(-70) }),
+            date("pickups", "Pickups are decided", { note: "Wednesdays, early in the morning" }),
+            week("deadline", "Trade deadline", 11, 6),
+            week("regular_end", "Regular season ends", 14, 27),
+            date("playoffs-1", "Playoffs, round 1", {
+                firstWeek: 15,
+                lastWeek: 16,
+                weekEnds: days(41),
+            }),
+            week("final", "Championship", 17, 48),
+        ],
+    };
+}
+
 export function leagueRules(extremes = false) {
     const row = (label, value) => ({ label, value });
     const long = extremes ? "bonus_punt_return_yd_50p" : "punt_yd_avg_50p";
     return {
+        ...seasonDates(extremes),
         different: [
             "Tight ends get 0.5 points extra for a catch.",
             "Two quarterbacks can start.",

@@ -214,6 +214,88 @@
   }
  },
  "schemas": {
+  "DateRow": {
+   "additionalProperties": false,
+   "description": "One of the season's dates (:class:`ontheclock.season_dates.SeasonDate`).",
+   "properties": {
+    "at": {
+     "anyOf": [
+      {
+       "format": "date-time",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "At"
+    },
+    "firstWeek": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Firstweek"
+    },
+    "key": {
+     "title": "Key",
+     "type": "string"
+    },
+    "label": {
+     "title": "Label",
+     "type": "string"
+    },
+    "lastWeek": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Lastweek"
+    },
+    "note": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Note"
+    },
+    "weekEnds": {
+     "anyOf": [
+      {
+       "format": "date-time",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Weekends"
+    }
+   },
+   "required": [
+    "key",
+    "label",
+    "at",
+    "firstWeek",
+    "lastWeek",
+    "weekEnds",
+    "note"
+   ],
+   "title": "DateRow",
+   "type": "object"
+  },
   "LeagueOwners": {
    "additionalProperties": false,
    "properties": {
@@ -256,6 +338,13 @@
      "title": "Bestball",
      "type": "boolean"
     },
+    "dates": {
+     "items": {
+      "$ref": "#/components/schemas/DateRow"
+     },
+     "title": "Dates",
+     "type": "array"
+    },
     "different": {
      "items": {
       "type": "string"
@@ -269,6 +358,17 @@
      },
      "title": "Groups",
      "type": "array"
+    },
+    "leagueName": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Leaguename"
     },
     "partial": {
      "title": "Partial",
@@ -285,6 +385,17 @@
       }
      ],
      "title": "Readat"
+    },
+    "season": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Season"
     }
    },
    "required": [
@@ -292,7 +403,10 @@
     "groups",
     "partial",
     "bestBall",
-    "readAt"
+    "readAt",
+    "dates",
+    "season",
+    "leagueName"
    ],
    "title": "LeagueRulesAnswer",
    "type": "object"
