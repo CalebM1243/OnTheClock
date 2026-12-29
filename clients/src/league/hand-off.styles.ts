@@ -19,7 +19,7 @@ export const HAND_CSS = `
 .otl-set > .ot-btn { margin-top: var(--ot-space-4); }
 .otl-set-ask { margin-top: var(--ot-space-4); padding: var(--ot-space-4); border: 1px solid var(--ot-line-strong); border-radius: var(--ot-radius-md); }
 .ots-frame .otl-set-ask h3 { margin: 0 0 var(--ot-space-2); }
-.ots-frame .otl-set-moves { margin: 0; padding-left: 1.2em; }
+.ots-frame .otl-set-moves { margin: 0 0 var(--ot-space-3); padding-left: 1.2em; }
 .otl-hand-buttons { display: flex; flex-wrap: wrap; gap: var(--ot-space-2); margin-top: var(--ot-space-4); }
 .otl-hand-buttons textarea { width: 100%; }
 @media (max-width: 480px) { .otl-hand-buttons .ot-btn { width: 100%; } }
