@@ -9,6 +9,15 @@ export const OFF_SEASON_CSS = `
 .otl-off-text { color: var(--ot-text-2); }
 .otl-off-finish { font-family: var(--ot-font-head); font-size: min(var(--ot-text-xl), 11vw); line-height: 1.15; }
 .otl-off-champion { display: flex; align-items: center; gap: var(--ot-space-3); border-top: 1px solid var(--ot-line); padding-top: var(--ot-space-3); }
+.otl-news { display: flex; flex-direction: column; gap: var(--ot-space-3); }
+.otl-news h2 { display: flex; align-items: center; gap: var(--ot-space-2); margin: 0; }
+.otl-news-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ot-bad); }
+.otl-news p { margin: 0; }
+.otl-news-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); gap: var(--ot-space-2); }
+.otl-news-list li { min-width: 0; overflow-wrap: anywhere; display: flex; flex-direction: column; gap: var(--ot-space-1); padding: var(--ot-space-2) var(--ot-space-3); border-radius: var(--ot-radius-md); background: var(--ot-inset); }
+.otl-news-list li[data-mine] { box-shadow: inset 3px 0 0 var(--ot-good); }
+.otl-news-whose { color: var(--ot-text-2); font-size: var(--ot-text-sm); }
+.otl-news-step { display: flex; flex-wrap: wrap; gap: var(--ot-space-2); }
 .otl-off-cols { display: grid; gap: var(--ot-space-3); }
 .ots-frame .otl-off .otl-menu li > a, .ots-frame .otl-off .otl-menu li > button { display: flex; align-items: center; gap: var(--ot-space-3); min-height: 60px; padding: var(--ot-space-2) 0; box-sizing: border-box; border-bottom: 1px solid var(--ot-line); color: var(--ot-text); text-decoration: none; }
 .ots-frame .otl-off .otl-menu li:last-child > * { border-bottom: 0; }
