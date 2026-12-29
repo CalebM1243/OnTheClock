@@ -12,6 +12,7 @@ import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/rem
 import type { LeagueFetch } from "../league/load";
 import { hasSavedLeague, loadSetup } from "../site/league-setup";
 import { PageHeader } from "../site/PageHeader";
+import { Problem } from "../site/Problem";
 import { Locked, SignInPage, useSignedOut } from "../site/SignInGate";
 import { Skeleton } from "../site/Skeleton";
 import { PlayerPic } from "../ui/PlayerPic";
@@ -114,19 +115,15 @@ function Rounds(
       <Controls cut={cut} scoring={scoring} onCut={setCut} onScoring={setScoring} />
       {read === null && <Skeleton shape="rows" />}
       {read?.kind === "problem" && (
-        <section class="ots-card">
-          <p role="alert">{read.message}</p>
-          <button
-            type="button"
-            class="ot-btn"
-            onClick={() => {
-              setHeld(null);
-              setAttempt(attempt + 1);
-            }}
-          >
-            Try again
-          </button>
-        </section>
+        <Problem
+          page
+          what="what each round gives"
+          message={read.message}
+          onRetry={() => {
+            setHeld(null);
+            setAttempt(attempt + 1);
+          }}
+        />
       )}
       {read?.kind === "ok" && (
         <Table answer={read.answer} cut={cut} mine={mine} busy={held?.scoring !== scoring} />

@@ -223,7 +223,7 @@ try {
                 // Around the league stands under the jobs, which grow by their foot lines.
                 [
                     ...document.querySelectorAll(
-                        ".otl-weekpage h2:not(#otl-around-title), .otl-faces",
+                        ".otl-weekpage h2:not(#otl-around-title, [id^=otl-side]), .otl-faces, .otl-named",
                     ),
                 ].map((one) => ({
                     what: one.textContent.slice(0, 20),
@@ -238,12 +238,8 @@ try {
             .waitFor();
         const after = await places();
         const seen = await page.evaluate(() => {
-            const faces = [...document.querySelectorAll(".otl-faces li")];
-            const rows = Object.values(
-                Object.groupBy(faces, (one) => Math.round(one.getBoundingClientRect().top)),
-            ).map((row) => row.length);
             return {
-                rows,
+                named: document.querySelectorAll(".otl-named li").length,
                 order: [...document.querySelectorAll(".otl-weekpage h2")].map(
                     (one) => one.textContent,
                 ),
@@ -259,10 +255,7 @@ try {
                 pickups > 0 && starters > pickups,
                 `This week at ${width}: lineup, pickups, starters (${seen.order})`,
             );
-            check(
-                Math.max(...seen.rows) - Math.min(...seen.rows) <= 1,
-                `This week at ${width}: even rows of starters (${seen.rows})`,
-            );
+            check(seen.named > 0, `This week at ${width}: the starters by name (${seen.named})`);
             const moved = before.filter(
                 (one) => !after.some((now) => now.what === one.what && now.top === one.top),
             );

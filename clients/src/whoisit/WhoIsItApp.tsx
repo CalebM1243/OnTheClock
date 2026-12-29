@@ -10,6 +10,7 @@ import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/rem
 import type { LeagueFetch } from "../league/load";
 import { focusHeading, useHeadingOnNew } from "../site/AgainButton";
 import { PageHeader } from "../site/PageHeader";
+import { Problem } from "../site/Problem";
 import { Locked, SignInPage, useSignedOut } from "../site/SignInGate";
 import { Skeleton } from "../site/Skeleton";
 import { PlayerPic } from "../ui/PlayerPic";
@@ -88,14 +89,8 @@ function Today(
     return <Locked wrongKey={read.wrongKey} onLock={props.onLock} />;
   }
   if (read.kind === "problem") {
-    return (
-      <section class="ots-card">
-        <p role="alert">{read.message}</p>
-        <button type="button" class="ot-btn" onClick={() => setAttempt(attempt + 1)}>
-          Try again
-        </button>
-      </section>
-    );
+    const again = (): void => setAttempt(attempt + 1);
+    return <Problem page what="today's puzzle" message={read.message} onRetry={again} />;
   }
   const { puzzle } = read;
   const counts = puzzle.day === puzzle.today;
