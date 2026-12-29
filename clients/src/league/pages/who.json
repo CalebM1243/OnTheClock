@@ -11,5 +11,6 @@
   "linked": false,
   "on": "all",
   "what": "who's left",
-  "before": null
+  "before": null,
+  "related": ["all-rosters", "week-recap", "waivers"]
 }

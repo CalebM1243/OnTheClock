@@ -7,11 +7,12 @@
 import type { LineupOut, WaiverAdvice } from "../core/api.gen";
 import { loadRemembered, type TextStore } from "../dashboard/remembered";
 import { accountMark, probeAccount } from "../site/account-probe";
+import { keptEspnLeague } from "../site/espn-names";
 import type { KeptAnswers } from "./keep-current";
 import { forgetAnswer, keepAnswer, lastAnswer, type AnswerId } from "./last-answer";
 import { looksLikeLineup, type LoadedLineup } from "./lineup-load";
 import { looksLikeAdvice, type Loaded } from "./load";
-import { seenMark, type Platform } from "./choice";
+import { loadChoice, seenMark, type Platform } from "./choice";
 import { LINEUP_MAX_AGE_MS, sameGameWeek, stillGood } from "./stale-lineup";
 
 /** Whose answers they are: `username` is the Sleeper one, `null` on ESPN. */
@@ -125,6 +126,13 @@ export function stillGoodAdvice(
   };
 }
 
+/** The league's name, where this browser knows it, for the No signal screen (offline.js). */
+function leagueName({ storage, platform, leagueId }: Whose): string | undefined {
+  if (platform === "espn") return keptEspnLeague(storage, leagueId)?.name;
+  const choice = loadChoice(storage);
+  return choice?.leagueId === leagueId ? choice.name : undefined;
+}
+
 export function keptLineup(whose: Whose): KeptAnswers<LoadedLineup> {
   const { storage } = whose;
   return {
@@ -139,7 +147,7 @@ export function keptLineup(whose: Whose): KeptAnswers<LoadedLineup> {
     keep: (answer, now) => {
       const id = keepId(whose, "lineup");
       if (id === null) return;
-      if (answer.kind === "ok") keepAnswer(storage, id, answer.lineup, now);
+      if (answer.kind === "ok") keepAnswer(storage, id, answer.lineup, now, leagueName(whose));
       else if (answer.kind === "problem" && answer.gone === true) forgetAnswer(storage, id);
     },
   };

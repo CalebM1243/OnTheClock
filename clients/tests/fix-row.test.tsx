@@ -106,6 +106,29 @@ describe("a spot to fix in one row", () => {
     expect(screen.queryByText("Free")).toBeNull();
   });
 
+  it.each([
+    [
+      "on a known bye",
+      { onBye: true },
+      false,
+      "Teo Norwood is on a bye, so he can still be dropped.",
+    ],
+    ["with no bye known", {}, false, DROP_LOCKED],
+    ["on a bye and locked himself", { onBye: true }, true, DROP_LOCKED],
+  ])("says what the lock means for a player %s (#3006)", async (_, extra, locked, words) => {
+    const hole = { ...BYE, ...extra, player: { ...BYE.player!, locked } };
+    render(
+      <FixRow
+        hole={hole}
+        goal="win"
+        words={NOBODY}
+        locked
+        asking={asking(answer([free("Hollis Birch")]))}
+      />,
+    );
+    expect(await screen.findByText(words)).toBeTruthy();
+  });
+
   it("says the drops are locked only beside a named pickup", async () => {
     render(
       <FixRow

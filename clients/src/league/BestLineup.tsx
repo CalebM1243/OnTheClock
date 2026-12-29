@@ -5,6 +5,7 @@ import { Tap } from "../player/Tap";
 import type { LineupOut, LineupPlayerOut } from "../core/api.gen";
 import { PlayerMeta } from "../ui/PlayerMeta";
 import { ifHePlays, range, shownPoints } from "./counted";
+import { meetsOf } from "./Meets";
 import { SlotName } from "./slot-name";
 import { holeRowId, outWord } from "./fix-row";
 import { stageOf } from "./MatchupCard";
@@ -218,6 +219,7 @@ function SeatWho(props: {
           team: clock === null ? player.team : null,
           injury: started ? null : player.injury,
         }}
+        meets={clock === null && !started ? meetsOf(player) : undefined}
         notes={
           clock === null
             ? [

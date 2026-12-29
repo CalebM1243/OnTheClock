@@ -76,30 +76,52 @@ def _out_hurt(status: str, code: str, report: str | None) -> bool:
     return status == "INA" and report in ("Doubtful", "Questionable")
 
 
-def health_of(rosters: Rows, injuries: Rows, ids: str = "sleeper_id") -> Health:
-    """``ids``: the roster column that names the players, ``sleeper_id`` or ``espn_id``."""
+class _Kind:
+    """The players of one site, by its own ids, as the roster file is read."""
+
+    def __init__(self, ids: str) -> None:
+        self._ids = ids
+        self._hurt: dict[str, set[int]] = {}
+        self._clubs: dict[str, str] = {}
+        self._known: set[str] = set()
+
+    def add(self, row: Mapping[str, str], week: int, team: str | None, hurt: bool) -> None:
+        player = row[self._ids].split(".")[0]
+        if not player:
+            return
+        self._known.add(player)
+        if team:
+            self._clubs[player] = team
+        if hurt:
+            self._hurt.setdefault(player, set()).add(week)
+
+    def health(self, weeks: frozenset[int]) -> Health:
+        hurt = {p: frozenset(w) for p, w in self._hurt.items()}
+        return Health(hurt, frozenset(self._known), weeks, self._clubs)
+
+
+def healths_of(rosters: Rows, injuries: Rows, kinds: tuple[str, ...]) -> list[Health]:
+    """One :class:`Health` for each id column, from one reading of the files: the roster
+    file has some 40,000 rows, which are most of the work."""
     reports = _reports(injuries)
-    hurt: dict[str, set[int]] = {}
-    known: set[str] = set()
+    found = [_Kind(ids) for ids in kinds]
     weeks: set[int] = set()
-    clubs: dict[str, str] = {}
     for row in _only(rosters, _ROSTER):
         if row["game_type"] != "REG":
             continue
         week = int(row["week"])
         weeks.add(week)
-        player = row[ids].split(".")[0]
-        if not player:
-            continue
-        known.add(player)
-        if team := normalize_team(row["team"]):
-            clubs[player] = team
+        team = normalize_team(row["team"])
         report = reports.get((row["gsis_id"], week))
-        if _out_hurt(row["status"], row["status_description_abbr"], report):
-            hurt.setdefault(player, set()).add(week)
-    return Health(
-        {p: frozenset(w) for p, w in hurt.items()}, frozenset(known), frozenset(weeks), clubs
-    )
+        hurt = _out_hurt(row["status"], row["status_description_abbr"], report)
+        for kind in found:
+            kind.add(row, week, team, hurt)
+    return [kind.health(frozenset(weeks)) for kind in found]
+
+
+def health_of(rosters: Rows, injuries: Rows, ids: str = "sleeper_id") -> Health:
+    """``ids``: the roster column that names the players, ``sleeper_id`` or ``espn_id``."""
+    return healths_of(rosters, injuries, (ids,))[0]
 
 
 @dataclass(frozen=True)
@@ -115,9 +137,10 @@ def download(season: int) -> Files:
         cache = Cache(Path(folder))
         cache.fetch("weekly_rosters", season)
         cache.fetch("injuries", season)
-        sleeper, espn = (
-            health_of(cache.rows("weekly_rosters", season), cache.rows("injuries", season), ids)
-            for ids in ("sleeper_id", "espn_id")
+        sleeper, espn = healths_of(
+            cache.rows("weekly_rosters", season),
+            cache.rows("injuries", season),
+            ("sleeper_id", "espn_id"),
         )
     found = Files(sleeper, espn)
     if not sleeper.weeks:
