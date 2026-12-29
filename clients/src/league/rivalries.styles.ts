@@ -13,5 +13,14 @@ export const RIVALRIES_CSS = `
 .otv-all-words { flex: 1 1 10em; max-width: 360px; color: var(--ot-text-2); font-size: var(--ot-text-sm); }
 .otv-all .otl-meter { margin: 0 0 var(--ot-space-2); }
 .otv-all ~ .otl-halves { padding-top: var(--ot-space-4); border-top: 1px solid var(--ot-line); }
+.otl-teams > li.otv-item { flex-wrap: wrap; }
+.otl-teams > li.otv-item > .otv-open { display: flex; flex: 1 1 0; align-items: center; gap: var(--ot-space-3); min-width: 0; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.otl-teams > li.otv-item > .otv-open { flex-wrap: wrap; }
+.otv-open > .otl-team-words { flex: 1 1 9em; }
+.otv-open > .otl-team-right { margin-left: auto; }
+.otl-teams > li.otv-item > .otv-one { flex: 1 1 100%; min-width: 0; padding-top: var(--ot-space-3); }
+.otv-one .otv-series { display: flex; align-items: center; justify-content: center; gap: var(--ot-space-4); margin: 0 0 var(--ot-space-2); }
+.otv-series > strong { font-family: var(--ot-font-head); font-size: var(--ot-text-big); line-height: 1; font-variant-numeric: tabular-nums; }
+.otv-series-words { text-align: center; }
 @media ${WIDE_FROM} { .otv-all > strong { font-size: var(--ot-text-giant); } }
 `;
