@@ -29,6 +29,8 @@ const player = (name: string, injury: string | null = null) => ({
   averaged: false,
   statusChanged: false,
   updatedAt: null,
+  high: null,
+  low: null,
 });
 
 const free = (name: string): FreePlayerOut => ({
