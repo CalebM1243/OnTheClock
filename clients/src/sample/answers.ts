@@ -11,6 +11,7 @@ const race = () => import("./league/race");
 const recap = () => import("./league/recap");
 const scores = () => import("./league/scores");
 const taps = () => import("./league/taps");
+const players = () => import("./player-views");
 
 const ANSWERS: Readonly<Record<string, Answer>> = {
   format: async () => (await week()).format,
@@ -37,6 +38,7 @@ const ANSWERS: Readonly<Record<string, Answer>> = {
   drops: async (query) =>
     ((await taps()).drops as Readonly<Record<string, unknown>>)[query.get("add") ?? ""],
   rivalries: async () => (await race()).rivalries,
+  players: async (query) => (await players()).playerList(query),
   "trade-league": async () => (await trade()).tradeLeague,
   "trade-offers": async () => (await trade()).tradeOffers,
   transactions: async () => (await race()).transactions,
@@ -78,17 +80,25 @@ function missing(method: string, url: URL): Response {
   return reply(404, { detail: NOT_IN_SAMPLE });
 }
 
+/** What answers an address, or nothing: the league's own, one player's page, or one of the
+ * few outside them. */
+function answerFor(method: string, url: URL): Answer | undefined {
+  const name = /^\/api\/v1\/sleeper\/leagues\/[^/]+\/(.+)$/.exec(url.pathname)?.[1];
+  if (name === undefined) return method === "GET" ? ELSEWHERE[url.pathname] : undefined;
+  if (method === "POST") return SENT[name];
+  if (method !== "GET") return undefined;
+  const id = /^players\/([^/]+)$/.exec(name)?.[1];
+  if (id === undefined) return ANSWERS[name];
+  return async () => (await players()).playerView(id);
+}
+
 export const sampleFetch = async (
   address: string,
   init?: { method?: string },
 ): Promise<Response> => {
   const url = new URL(address, "https://sample.invalid");
-  const name = /^\/api\/v1\/sleeper\/leagues\/[^/]+\/(.+)$/.exec(url.pathname)?.[1];
   const method = init?.method ?? "GET";
-  const from = method === "GET" ? ANSWERS : method === "POST" ? SENT : {};
-  const elsewhere = method === "GET" ? ELSEWHERE[url.pathname] : undefined;
-  const answer = name === undefined ? elsewhere : from[name];
-  const body = await answer?.(url.searchParams);
+  const body = await answerFor(method, url)?.(url.searchParams);
   if (body !== undefined) return reply(200, body);
   // What would change something is refused in the words the pages show (422's `detail`).
   return method === "GET" ? missing(method, url) : reply(422, { detail: NOT_IN_SAMPLE });

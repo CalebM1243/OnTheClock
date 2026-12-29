@@ -314,6 +314,8 @@ export interface ReadyInput {
   readonly room?: Reading | null;
   /** How many players are on My list; left out when that isn't known. */
   readonly listed?: number;
+  /** How many rounds of this league's plan have a player; left out when that isn't known. */
+  readonly planned?: number;
   /** The reader's time zone (undefined: the browser's own). */
   readonly timeZone?: string;
 }
@@ -519,7 +521,7 @@ function roomItem(input: ReadyInput, room: Reading | null): Item {
 
 /** My list is one for the account, so it ticks for every league. Worth making, not needed. */
 function listItem(listed: number): Item {
-  const href = "/app/board/";
+  const href = listed > 0 ? "/app/board/" : "/app/this-or-that/";
   return listed > 0
     ? {
         mark: "done",
@@ -531,8 +533,30 @@ function listItem(listed: number): Item {
         mark: "todo",
         optional: true,
         task: "Make your list",
-        text: "Star the players you want on the Board.",
+        text: "Pick between two players at a time, or star them on the Board.",
         link: { href, label: "Make it" },
+      };
+}
+
+/** Rounds with a player that make a plan. */
+const PLANNED = 3;
+
+/** A plan is one a league. Worth making, not needed. */
+function planItem(planned: number): Item {
+  const href = "/app/board/";
+  return planned >= PLANNED
+    ? {
+        mark: "done",
+        optional: true,
+        text: `Plan for ${planned} rounds`,
+        link: { href, label: "See it" },
+      }
+    : {
+        mark: "todo",
+        optional: true,
+        task: "Plan your picks",
+        text: "Under My plan on the Board: who to take in each round.",
+        link: { href, label: "Plan" },
       };
 }
 
@@ -552,6 +576,8 @@ export function readyList(input: ReadyInput): Ready {
     ...(scoring === undefined ? [read] : first ? [scoring, read] : [read, scoring]),
     ...spot,
     ...(input.listed === undefined ? [] : [listItem(input.listed)]),
+    // An auction has no rounds to plan.
+    ...(input.planned === undefined || setup.auction ? [] : [planItem(input.planned)]),
     ...(input.room === undefined ? [] : [roomItem(input, input.room)]),
     // Never a next step for a league no practice draft can copy (#1566).
     ...(canPractice(input.shape) ? [practiceItem(input)] : []),

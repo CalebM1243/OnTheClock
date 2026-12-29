@@ -141,6 +141,22 @@ describe("the countdown", () => {
     expect(says(left)).toBe(words);
   });
 
+  it("never says 0 days, on the day the clocks fall back too", () => {
+    const zone = process.env["TZ"];
+    process.env["TZ"] = "America/Chicago";
+    try {
+      // 24 hours from half past midnight is still the same day there: that day has 25.
+      const now = new Date(2027, 10, 7, 0, 30).getTime();
+      expect(countdown(now + DAY + MINUTE, false, now).parts.map((p) => p.unit)).toEqual([
+        "h",
+        "min",
+      ]);
+    } finally {
+      if (zone === undefined) delete process.env["TZ"];
+      else process.env["TZ"] = zone;
+    }
+  });
+
   it("says a draft is on, whatever its date was", () => {
     expect(says(5 * HOUR, true)).toBe("On now");
     expect(says(null, true)).toBe("On now");

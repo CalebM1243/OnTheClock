@@ -73,7 +73,8 @@ export interface DraftNightProps {
   /** Reads what the server kept of the person's ESPN leagues. */
   readonly loadEspn?: ((token: string) => Promise<LoadedLeagues>) | undefined;
   /** Asks when draft rooms were last read on this account (the "Get ready" line). */
-  readonly loadReadings?: ((token: string) => Promise<Readings | undefined>) | undefined;
+  readonly loadReadings?:
+    ((token: string, league?: string) => Promise<Readings | undefined>) | undefined;
   /** Reads a league's draft date, spot and settings, and keeps them. */
   readonly loadDay?: LoadDay | undefined;
   /** Makes the card about the chosen Yahoo league. */
@@ -597,6 +598,8 @@ export interface DraftNight {
   readonly espnCard?: boolean;
   /** A live ESPN draft is shown inside the card, not above it. */
   readonly holdsLive?: boolean;
+  /** A draft to come has a date: its countdown leads, and nothing else is put beside it. */
+  readonly dated?: boolean;
   readonly top: JSX.Element | null;
 }
 
@@ -650,7 +653,11 @@ function Next(props: {
           storage={storage}
           league={`${league.platform}:${league.leagueId}`}
           spot={details.slot}
-          read={loadReadings !== undefined && ready ? () => loadReadings(token) : undefined}
+          read={
+            loadReadings !== undefined && ready
+              ? () => loadReadings(token, `${league.platform}:${league.leagueId}`)
+              : undefined
+          }
           onBoard={() => openBoard(page, league)}
         />
       )}
@@ -871,7 +878,8 @@ function yahooPage(
   }
   if (found === null) return null;
   const { stage, top } = found;
-  return { kind: "lobby", platform: "yahoo", stage, top };
+  // Its card says the date itself; one not yet drafted counts as dated.
+  return { kind: "lobby", platform: "yahoo", stage, dated: stage === "before", top };
 }
 
 /** The chosen league's own card: before its draft, or after it (or after its season). */
@@ -933,6 +941,16 @@ const spotToCome = (
 ): boolean =>
   first?.platform !== "espn" && first?.leagueId === props.leagueId && chosen === undefined;
 
+/** Whether the chosen league, with no draft in the list, holds its draft's date itself. */
+function ownDate(
+  finished: Finished | null | undefined,
+  chosen: SleeperLeagueRead | null | undefined,
+  espn: ListedEspnLeague | null | undefined,
+): boolean {
+  if (finished) return false;
+  return chosen?.coming?.start !== undefined || espn?.draftAt !== undefined;
+}
+
 /** The top of the page: the next draft, or what comes after it. */
 export function useDraftNight(props: DraftNightProps): DraftNight {
   const [due, setDue] = useState<number | null>(null);
@@ -980,7 +998,7 @@ export function useDraftNight(props: DraftNightProps): DraftNight {
       />
     );
     const espnCard = league.platform === "espn";
-    return { kind: "lobby", platform, stage: "before", espnCard, top };
+    return { kind: "lobby", platform, stage: "before", espnCard, dated: start !== null, top };
   }
   const pending = [waits || unsure ? undefined : null, list, finished].includes(undefined);
   const elsewhere = mayNameAnother(props, list, first);
@@ -993,7 +1011,7 @@ export function useDraftNight(props: DraftNightProps): DraftNight {
     renewed(false),
   );
   if (top === null) return noCard(props, platform, readFailure(props, platform, answers), again);
-  return lobbyOf(finished, platform, top);
+  return { ...lobbyOf(finished, platform, top), dated: ownDate(finished, chosen, espn) };
 }
 
 export const DRAFT_NIGHT_CSS =

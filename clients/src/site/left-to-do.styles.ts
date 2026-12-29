@@ -5,7 +5,7 @@
 export const LEFT_CSS = `
 .otd-left-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--ot-space-3); }
 .ots-card .otd-left-head h2, .otd-others h2 { margin: 0; font-size: var(--ot-text-lg); }
-.otd-left-head a { display: inline-flex; align-items: center; min-height: var(--ot-control); margin: -10px 0; font-size: var(--ot-text-sm); font-weight: 600; }
+.otd-left-head a { display: inline-flex; align-items: center; min-height: var(--ot-control); margin: -10px 0 0; font-size: var(--ot-text-sm); font-weight: 600; }
 .otd-rows { list-style: none; margin: var(--ot-space-1) 0 calc(-1 * var(--ot-space-2)); padding: 0; }
 .otd-rows li { position: relative; display: flex; align-items: center; gap: var(--ot-space-3); min-height: 52px; padding: var(--ot-space-1) 0; box-sizing: border-box; color: var(--ot-text); font-size: var(--ot-text-base); line-height: 1.35; }
 .otd-rows li + li { border-top: 1px solid var(--ot-line); }

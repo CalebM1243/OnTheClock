@@ -4,8 +4,9 @@
  * into the draft.
  */
 import type { JSX } from "preact";
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 
+import type { Readings } from "../site/draft-reading";
 import { LeftToDo, leftFor } from "../site/LeftToDo";
 import { LeadCard } from "./Lobby";
 import { useDetails, type NextLeague } from "./lobby-read";
@@ -31,7 +32,8 @@ function Opened(props: One): JSX.Element {
   const { storage, token, leagueUser, readLeague, loadDay } = page;
   const details = useDetails({ storage, token, leagueUser, readLeague, loadDay }, league);
   const { loadReadings, ready } = page;
-  const readings = loadReadings !== undefined && ready ? () => loadReadings(token) : undefined;
+  const key = `${league.platform}:${league.leagueId}`;
+  const read = loadReadings !== undefined && ready ? () => loadReadings(token, key) : undefined;
   if (details === undefined) return <p role="status">Reading this draft…</p>;
   return (
     <>
@@ -46,8 +48,8 @@ function Opened(props: One): JSX.Element {
       <LeftToDo
         storage={storage}
         of={league.name}
-        read={readings}
-        league={`${league.platform}:${league.leagueId}`}
+        read={read}
+        league={key}
         spot={details.slot}
         onBoard={() => props.onBoard(league)}
       />
@@ -55,11 +57,12 @@ function Opened(props: One): JSX.Element {
   );
 }
 
-function Fold(props: One): JSX.Element {
+function Fold(props: One & { readonly readings: Readings | undefined }): JSX.Element {
   const { draft, page, clashes } = props;
   const [open, setOpen] = useState(false);
   const left = leftFor({
     storage: page.storage,
+    readings: props.readings,
     league: `${draft.platform ?? "sleeper"}:${draft.leagueId}`,
   });
   const when = draftWhen(draft, Date.now());
@@ -78,15 +81,31 @@ function Fold(props: One): JSX.Element {
   );
 }
 
+/** When draft rooms were last read, so a folded card counts what the opened one does. */
+function useReadings({ loadReadings, token, ready }: OtherCardsProps["page"]) {
+  const [readings, setReadings] = useState<Readings | undefined>(undefined);
+  useEffect(() => {
+    let live = true;
+    if (ready) {
+      void loadReadings?.(token).then((found) => {
+        if (live) setReadings(found);
+      });
+    }
+    return () => void (live = false);
+  }, [loadReadings, token, ready]);
+  return readings;
+}
+
 export function OtherCards(
   props: OtherCardsProps & { readonly leagueFor: (draft: NextDraft) => NextLeague },
 ): JSX.Element {
+  const readings = useReadings(props.page);
   return (
     <section class="otd-others" aria-labelledby="otd-others-title">
       <style>{STYLES}</style>
       <h2 id="otd-others-title">Your other drafts</h2>
       {props.drafts.map((draft) => (
-        <Fold key={draft.leagueId} {...props} draft={draft} />
+        <Fold key={draft.leagueId} {...props} draft={draft} readings={readings} />
       ))}
     </section>
   );

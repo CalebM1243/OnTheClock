@@ -3,20 +3,17 @@
  * drops and trades, a day to a heading. ESPN gives its moves no times, so there they go
  * by week. A move not seen on this device before has a dot, said as "new".
  */
-import { Fragment, type ComponentChildren, type JSX } from "preact";
+import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
-import type { ActivityOut, ActivitySideOut, CardPlayerOut, LeagueActivity } from "../core/api.gen";
-import { ordinal } from "../core/ordinal";
+import type { ActivityOut, ActivitySideOut, LeagueActivity } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
-import { TapName } from "../player/Tap";
 import { ProblemRow } from "../site/Problem";
 import { loadActivity, type LoadedActivity } from "./activity-load";
 import type { LeagueFetch, Platform } from "./load";
-import { teamLabel, type TeamNames } from "./names";
+import { LatelyMove } from "./lately-move";
+import type { TeamNames } from "./names";
 import { ShowAll } from "./ShowAll";
-import { TeamTap } from "./TeamTap";
-import { Figure } from "./TeamRow";
 
 const FIRST = 5;
 
@@ -80,110 +77,39 @@ export function dayHeading(move: Pick<ActivityOut, "at" | "week">, now: number):
   });
 }
 
-/** "a", "a and b", "a, b and c". */
-function together(items: readonly ComponentChildren[]): ComponentChildren {
-  return items.map((item, i) => (
-    <Fragment key={i}>
-      {i === 0 ? "" : i === items.length - 1 ? " and " : ", "}
-      {item}
-    </Fragment>
-  ));
-}
-
-const named = (players: readonly CardPlayerOut[]): ComponentChildren[] =>
-  players.map((player) => <TapName key={player.playerId} player={player} />);
-
-function got(side: ActivitySideOut, names: TeamNames): ComponentChildren {
-  const picks = side.picks.map((pick) => {
-    const whose = pick.fromTeam === side.team ? "" : ` (${teamLabel(names, pick.fromTeam)}'s)`;
-    return `a ${pick.season} ${ordinal(pick.round)}-round pick${whose}`;
-  });
-  const money = side.money > 0 ? [`$${side.money}`] : [];
-  const all = [...named(side.gets), ...picks, ...money];
-  return all.length === 0 ? "Got nothing" : <>Got {together(all)}</>;
-}
-
-/** "Added X, dropped Y", and who did it where that wasn't the manager. */
-function changed(move: ActivityOut, side: ActivitySideOut): ComponentChildren {
-  const added = side.gets.length > 0;
-  return (
-    <>
-      {added && <>Added {together(named(side.gets))}</>}
-      {side.gives.length > 0 && (
-        <>
-          {added ? ", dropped " : "Dropped "}
-          {together(named(side.gives))}
-        </>
-      )}
-      {move.kind === "commissioner" && " by the commissioner"}
-    </>
-  );
-}
-
-function Move(props: {
-  readonly move: ActivityOut;
-  readonly names: TeamNames;
-  readonly fresh: boolean;
-  /** Its day, on the first move of each day. */
-  readonly heading: string | null;
-}): JSX.Element {
-  const { move, names, fresh, heading } = props;
-  return (
-    <li>
-      {heading !== null && <h3 class="otl-lately-day">{heading}</h3>}
-      <div class="otl-lately-row">
-        <div class="otl-lately-sides">
-          {move.sides.map((side, i) => (
-            <div key={side.team} class="otl-lately-side ot-taps">
-              <TeamTap team={side.team} name={teamLabel(names, side.team)} size="s" />
-              <span class="otl-team-words">
-                <strong class="otl-team-name">
-                  {teamLabel(names, side.team)}
-                  {fresh && i === 0 && (
-                    <>
-                      <span class="otl-new" aria-hidden="true" />
-                      <span class="otl-sr"> new</span>
-                    </>
-                  )}
-                </strong>
-                <span class="otl-team-sub">
-                  {move.kind === "trade" ? got(side, names) : changed(move, side)}
-                </span>
-              </span>
-            </div>
-          ))}
-        </div>
-        {move.paid !== null && (
-          <Figure tone="flat">
-            <span class="otl-sr">paid </span>${move.paid}
-          </Figure>
-        )}
-      </div>
-    </li>
-  );
-}
-
-/** One list, the day's heading inside its first row, so that "Show all" can take the
- * person to the first added row. */
+/** A list for each day, so that two columns read across within it. "Show all" counts the
+ * rows through them all (ui/added-rows). */
 function Days(props: {
   readonly moves: readonly ActivityOut[];
   readonly names: TeamNames;
   readonly now: number;
   readonly fresh: ReadonlySet<string>;
 }): JSX.Element {
-  const headings = props.moves.map((move) => dayHeading(move, props.now));
+  const days: { heading: string; moves: ActivityOut[] }[] = [];
+  for (const move of props.moves) {
+    const heading = dayHeading(move, props.now);
+    const last = days[days.length - 1];
+    if (last?.heading === heading) last.moves.push(move);
+    else days.push({ heading, moves: [move] });
+  }
   return (
-    <ol class="otl-lately-list">
-      {props.moves.map((move, i) => (
-        <Move
-          key={signature(move)}
-          move={move}
-          names={props.names}
-          fresh={props.fresh.has(signature(move))}
-          heading={headings[i] === headings[i - 1] ? null : (headings[i] ?? null)}
-        />
+    <div class="otl-lately-days">
+      {days.map((day) => (
+        <section key={day.heading}>
+          <h3 class="otl-lately-day">{day.heading}</h3>
+          <ol class="otl-lately-list">
+            {day.moves.map((move) => (
+              <LatelyMove
+                key={signature(move)}
+                move={move}
+                names={props.names}
+                fresh={props.fresh.has(signature(move))}
+              />
+            ))}
+          </ol>
+        </section>
       ))}
-    </ol>
+    </div>
   );
 }
 
@@ -211,7 +137,10 @@ function List(props: {
             aria-pressed={one.id === filter}
             onClick={() => setFilter(one.id)}
           >
-            {one.label}
+            {one.label}{" "}
+            <span class="otl-lately-count">
+              {props.activity.moves.filter((move) => passes(move, one.id)).length}
+            </span>
           </button>
         ))}
       </div>

@@ -35,6 +35,8 @@ export type LiveMessage = LiveDraft & {
   /** The server takes pick hints on the channel (older servers leave this out, and
    * close a channel that sends one). */
   readonly takesHints?: boolean;
+  /** The server takes "hidden" and "shown": whether the page is on the screen. */
+  readonly takesVisibility?: boolean;
   /** The longest the server lets the connection go without a message (older servers
    * leave this out, and send no beats). */
   readonly beatSeconds?: number;
@@ -602,6 +604,11 @@ function checkLive(problems: string[], value: Json): void {
     problems,
     isMissingOr(value.takesHints, (v) => typeof v === "boolean"),
     "takesHints",
+  );
+  need(
+    problems,
+    isMissingOr(value.takesVisibility, (v) => typeof v === "boolean"),
+    "takesVisibility",
   );
   need(problems, isMissingOr(value.beatSeconds, isNumber), "beatSeconds");
   need(problems, isMissingOr(value.sentAt, isTime), "sentAt");

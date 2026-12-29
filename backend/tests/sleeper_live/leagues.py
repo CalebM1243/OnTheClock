@@ -42,6 +42,7 @@ import ontheclock.main as server
 from ontheclock.adapters.ratelimit import Limiter
 from ontheclock.adapters.sleeper.client import SleeperClient
 from ontheclock.adapters.sleeper.seasons import GUILLOTINE_TYPE, finished_week
+from ontheclock.adapters.sleeper.weeks import NO_MATCHUPS, without_matchups
 from ontheclock.config import Settings
 from ontheclock.domain.enums import RosterSlot
 from ontheclock.transactions.service import MAX_WEEK
@@ -80,6 +81,9 @@ MAY_REFUSE = frozenset(
 finished draft, too few weeks played, not a dynasty league, no opponent this week). The
 in-season pages may not: the league is."""
 REFUSALS = frozenset({404, 409, 422})
+NEEDS_MATCHUPS = frozenset({"history", "records"})
+"""Pages made of games between two teams: a league with no matchups (guillotine, total
+points) is refused in those words, and that is its right answer."""
 HEALTHY_SHARE = 0.7
 """Of healthy starters whose team plays, the share that must have points."""
 
@@ -708,6 +712,16 @@ def finished_matchups(recorder: Recorder, league: League) -> dict[int, list[dict
     return {week: rows[week] for week in rows if week <= through}
 
 
+def no_matchups(response: httpx.Response, recorder: Recorder, league: League) -> bool:
+    """A 409 saying the teams don't play each other, borne out by the weeks Sleeper sent."""
+    if response.status_code != 409:
+        return False
+    said = str(_dict(response.json()).get("detail"))
+    return said.startswith(NO_MATCHUPS) and without_matchups(
+        finished_matchups(recorder, league).values()
+    )
+
+
 def weekly_scores(played: Mapping[int, list[dict[str, Any]]]) -> dict[int, dict[int, float]]:
     return {
         week: {
@@ -993,7 +1007,8 @@ async def check_league(
             context.bad("route-not-exercised", name)
             continue
         params = {"user": context.league.user_id} if takes_user else {}
-        body: dict[str, Any] | None = None
+        # An empty setup is a whole one: saving it is checked as reading is (issue #2207).
+        body: dict[str, Any] | None = {} if (method, name) == ("put", "prizes") else None
         if method == "post":
             if name == "trade-analysis":
                 body = context.analysis = context.trade_request()
@@ -1018,6 +1033,10 @@ async def check_league(
         status = response.status_code
         if status in REFUSALS and name in MAY_REFUSE:
             report.note("refused", league=label, route=name, detail=str(status))
+            report.passed[label] += 1
+            continue
+        if name in NEEDS_MATCHUPS and no_matchups(response, recorder, context.league):
+            report.note("no-matchups", league=label, route=name, detail=str(status))
             report.passed[label] += 1
             continue
         if status != 200:

@@ -33,6 +33,8 @@ const PAGES = [
     // A week is being played: the page opens on the standings if its scores hold.
     ["Standings", /Week 11, if scores hold/],
     ["Weeks ahead", /usual game/],
+    ["All rosters", /expected points over/],
+    ["Week by week", /Every score/],
     ["Playoff odds", /Playoff/],
     ["Luck", /Luck/],
     ["Power rankings", /Paper Lanterns/],
