@@ -11,19 +11,22 @@ export type SaveTag = (tag: PlayerTag) => Promise<boolean>;
 
 type Tags = ReadonlyMap<string, PlayerTag>;
 
+const NONE: Tags = new Map();
+
 /** `loaded` as read from the server, with this draft's stars over it; `onStar` is null
- * where there is no way to save. */
+ * where there is no way to save, and until the tags have been read (`loaded` undefined):
+ * a star pressed before that doesn't know what is kept on the player. */
 export function useStars(
-  loaded: Tags,
+  loaded: Tags | undefined,
   save: SaveTag | undefined,
 ): { readonly tags: Tags; readonly onStar: OnStar | null } {
-  const [tags, setTags] = useState(loaded);
+  const [tags, setTags] = useState(loaded ?? NONE);
   const now = useRef(tags);
   now.current = tags;
-  // The read can land after the first star: what was pressed here stays on top of it.
+  // The tags can be read again: what was pressed here stays on top of them.
   const pressed = useRef(new Map<string, PlayerTag>());
   useEffect(() => {
-    let next = loaded;
+    let next = loaded ?? NONE;
     for (const tag of pressed.current.values()) next = withTag(next, tag);
     setTags(next);
   }, [loaded]);
@@ -45,5 +48,5 @@ export function useStars(
     },
     [save],
   );
-  return { tags, onStar: save === undefined ? null : onStar };
+  return { tags, onStar: save === undefined || loaded === undefined ? null : onStar };
 }

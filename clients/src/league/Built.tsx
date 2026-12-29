@@ -24,7 +24,7 @@ import {
 } from "./built-words";
 import { usernameFor } from "./load";
 import { Loading } from "./Loading";
-import { MORE } from "./more-meta";
+import { meta } from "./more-meta";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { NeedsKey } from "./NeedsKey";
 import { Stale } from "./Stale";
@@ -234,6 +234,6 @@ function BuiltPanel(props: TabProps): JSX.Element {
 }
 
 export const builtTab: LeagueTab = {
-  ...MORE.built,
+  ...meta("built"),
   panel: (props) => <BuiltPanel {...props} />,
 };

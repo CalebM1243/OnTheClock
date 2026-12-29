@@ -30,6 +30,7 @@ from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import league_place
 from ontheclock.domain.models import DomainModel
 from ontheclock.inseason.seasons import finite_numbers
+from ontheclock.usage.features import Feature, counts_as
 from ontheclock.waivers import claims_night
 from ontheclock.waivers.service import budget_left_of
 
@@ -196,6 +197,7 @@ async def _night(
     response_model=ClaimsNightOut,
     dependencies=[Depends(league_place)],
 )
+@counts_as(Feature.WAIVERS)
 async def sleeper_claims(
     league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
     request: Request,

@@ -161,6 +161,19 @@ class LiveDay:
         self._held: dict[date, dict[str, Any]] = {}
         """Each player's numbers as last written by this process."""
         self._done: set[date] = set()
+        self._did = "not looked yet"
+        self._kept: tuple[date, int, str] | None = None
+        """The day last written to, how many reads its file holds and when the last was."""
+
+    def status(self) -> dict[str, str | int] | None:
+        """The next day to be kept (today's included) and how it is going, so it can be
+        watched without a key; ``None`` once no named day is left."""
+        today = self.clock().astimezone(EASTERN).date()
+        day = self._due(self.clock()) or min((d for d in self.days if d >= today), default=None)
+        if day is None:
+            return None
+        _, reads, at = self._kept if self._kept and self._kept[0] == day else (day, 0, "")
+        return {"day": day.isoformat(), "did": self._did, "reads": reads, "lastReadAt": at}
 
     def path(self, day: date) -> Path:
         return self.folder / f"{day.isoformat()}{SUFFIX}"
@@ -227,7 +240,10 @@ class LiveDay:
             "scores": scores,
             "last": last,
         }
-        return await asyncio.to_thread(self._keep, day, line, _rows(stats), bool(lines), good)
+        did = await asyncio.to_thread(self._keep, day, line, _rows(stats), bool(lines), good)
+        if did in ("kept", "last"):
+            self._kept = (day, len(lines) + 1, line["takenAt"])
+        return did
 
     async def _get(self, call: Any) -> Any:
         return await asyncio.wait_for(call, FETCH_SECONDS)
@@ -272,10 +288,11 @@ class LiveDay:
     async def run(self) -> None:
         while True:
             try:
-                did = await self.tick()
+                did = self._did = await self.tick()
                 if did not in ("off", "waiting"):
                     log.info("live day: %s", did)
             except Exception:  # one bad answer must not end the day
+                self._did = "failed"
                 log.exception("live day: a read failed")
             await asyncio.sleep(EVERY_SECONDS)
 

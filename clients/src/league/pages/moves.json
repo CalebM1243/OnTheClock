@@ -1,0 +1,21 @@
+{
+  "id": "moves",
+  "label": "Trades and pickups",
+  "needsOpponents": false,
+  "order": 200,
+  "group": "back",
+  "section": "The league",
+  "about": "Every trade and pickup, graded.",
+  "icon": "arrow-left-right",
+  "search": {
+    "order": 220,
+    "icon": "arrow-left-right",
+    "words": "transactions graded report card",
+    "group": "Your league",
+    "line": "Which adds and trades paid off?"
+  },
+  "linked": true,
+  "on": "all",
+  "what": "trades and pickups",
+  "before": "This page will grade your league's trades and pickups."
+}

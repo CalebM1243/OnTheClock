@@ -194,7 +194,7 @@ async function againOnYourOwn(page, practice, name) {
     const focus = await page.evaluate(() => document.activeElement?.id);
     check(focus === "otp-turn", `${name}: focus is on whose turn it is`);
     if (shots) await page.screenshot({ path: join(shots, `${name}-hidden.png`) });
-    await page.locator(".otp-players button:not(.ot-tap)").first().click();
+    await page.locator(".otp-players button:not(.ot-tap, .otc-star)").first().click();
     await page.getByText("On your own, you and the advice agreed on 1 of 1 pick.").waitFor();
     const said = await page.locator(".otp-finish").innerText();
     check(said.includes("your best in 2 drafts"), `${name}: the card compares the two drafts`);
@@ -211,7 +211,7 @@ async function differently(page, practice, name) {
     await page.getByRole("button", { name: /^Round 1 / }).click();
     await page.locator(".otp-finish").waitFor({ state: "detached" });
     check(practice.agains.at(-1).pickNo === 3, `${name}: a tap goes back to that pick`);
-    await page.locator(".otp-players button:not(.ot-tap)").first().click();
+    await page.locator(".otp-players button:not(.ot-tap, .otc-star)").first().click();
     await page.locator(".otp-since").waitFor();
     const since = await page.locator(".otp-since").innerText();
     check(since.includes("From round 1:"), `${name}: the end sets it beside the draft it left`);

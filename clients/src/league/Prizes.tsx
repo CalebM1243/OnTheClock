@@ -8,9 +8,10 @@ import { useEffect, useState } from "preact/hooks";
 import type { PrizeSetup, PrizesOut } from "../core/api.gen";
 import { Empty } from "../site/Empty";
 import { Problem } from "../site/Problem";
+import { TeamDisc } from "../site/TeamDisc";
 import { CopyText } from "./CopyText";
 import { Loading } from "./Loading";
-import { MORE } from "./more-meta";
+import { meta } from "./more-meta";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { NeedsKey } from "./NeedsKey";
 import { loadPrizes, savePrizes, type LoadedPrizes } from "./prizes-load";
@@ -111,30 +112,42 @@ function Results(props: { readonly prizes: PrizesOut; readonly onEdit: () => voi
             <li key={`${row.kind}-${row.week ?? ""}`} data-open={row.open ? "" : undefined}>
               <span class="otpz-what">{labelOf(row)}</span>
               <b>{money(prizes, row.amount)}</b>
+              {row.winners.length > 0 && (
+                <span class="otpz-discs">
+                  {row.winners.map((team) => (
+                    <TeamDisc key={team} team={team} name={nameOf(prizes, team)} size="s" />
+                  ))}
+                </span>
+              )}
               <span class="otpz-who">{resultOf(prizes, row)}</span>
             </li>
           ))}
         </ul>
       )}
-      {totals.length > 0 && (
-        <>
-          <h3 class="otl-group">Won so far</h3>
-          <ul class="otpz-totals">
-            {totals.map((t) => (
-              <li key={t.team}>
-                <span>{nameOf(prizes, t.team)}</span>
-                <b>{money(prizes, t.won)}</b>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      <h3 class="otl-group">Money</h3>
-      {moneyLines(prizes).map((line) => (
-        <p key={line} class="otpz-money">
-          {line}
-        </p>
-      ))}
+      <div class="otpz-sums">
+        {totals.length > 0 && (
+          <div>
+            <h3 class="otl-group">Won so far</h3>
+            <ul class="otpz-totals">
+              {totals.map((t) => (
+                <li key={t.team}>
+                  <TeamDisc team={t.team} name={nameOf(prizes, t.team)} size="s" />
+                  <span class="otpz-name">{nameOf(prizes, t.team)}</span>
+                  <b>{money(prizes, t.won)}</b>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <div>
+          <h3 class="otl-group">Money</h3>
+          {moneyLines(prizes).map((line) => (
+            <p key={line} class="otpz-money">
+              {line}
+            </p>
+          ))}
+        </div>
+      </div>
       <div class="otpz-actions">
         <button type="button" class="ot-btn" onClick={props.onEdit}>
           Edit
@@ -168,6 +181,6 @@ function PrizesPanel(props: TabProps): JSX.Element {
 }
 
 export const prizesTab: LeagueTab = {
-  ...MORE.prizes,
+  ...meta("prizes"),
   panel: (props) => <PrizesPanel {...props} />,
 };

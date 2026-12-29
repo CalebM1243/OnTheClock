@@ -207,7 +207,7 @@ try {
     await failed.close();
     // Drafting from the list of players switches its buttons off: focus isn't lost with them.
     const { page: list } = await open(browser, base, SIZES[0][1]);
-    await list.locator(".otp-players button:not(.ot-tap)").first().focus();
+    await list.locator(".otp-players button:not(.ot-tap, .otc-star)").first().focus();
     await list.keyboard.press("Enter");
     await list.waitForFunction(() => document.activeElement?.id === "otp-turn");
     check(true, "drafting from the list leaves focus on the turn line");

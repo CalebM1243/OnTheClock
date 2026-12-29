@@ -48,6 +48,7 @@ from ontheclock.rivalry.espn import EspnRivalrySnapshot, espn_rivalries
 from ontheclock.rivalry.history import Champion, History, Record, Run, history
 from ontheclock.rivalry.service import LeagueRivalries, RivalriesNotReadyError, RivalryService
 from ontheclock.rivalry.store import KEEP_SECONDS, KeptRivalries, RivalryStore
+from ontheclock.usage.features import UPLOAD, Feature, counts_as, not_counted
 
 router = APIRouter(
     prefix="/api/v1",
@@ -256,6 +257,7 @@ def get_service(request: Request) -> RivalryService:
     response_model=RivalriesOut,
     dependencies=[Depends(league_place)],
 )
+@counts_as(Feature.RIVALRIES)
 async def sleeper_rivalries(
     league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
     service: Annotated[RivalryService, Depends(get_service)],
@@ -273,6 +275,7 @@ async def sleeper_rivalries(
     response_model=RivalGamesOut,
     dependencies=[Depends(league_place)],
 )
+@counts_as(Feature.RIVALRIES)
 async def sleeper_rival_games(
     league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
     service: Annotated[RivalryService, Depends(get_service)],
@@ -287,6 +290,7 @@ async def sleeper_rival_games(
     response_model=HistoryOut,
     dependencies=[Depends(league_place)],
 )
+@counts_as(Feature.RIVALRIES)
 async def sleeper_history(
     league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
     service: Annotated[RivalryService, Depends(get_service)],
@@ -369,6 +373,7 @@ def _history_kept_for_months(request: Request, league_id: str, season: int) -> b
     # then known, and an older season is seen as older.
     dependencies=[restored(Kind.RIVALRIES, Kind.HISTORY)],
 )
+@not_counted(UPLOAD)
 async def espn_rivalries_from_games(
     request: Request,
     league_id: EspnLeagueId,
@@ -404,6 +409,7 @@ async def espn_rivalries_from_games(
     response_model=RivalriesOut,
     dependencies=[restored(Kind.RIVALRIES, Kind.HISTORY, Kind.WAIVERS)],
 )
+@counts_as(Feature.RIVALRIES)
 def espn_rivalries_kept(
     request: Request,
     league_id: EspnLeagueId,
@@ -418,6 +424,7 @@ def espn_rivalries_kept(
     response_model=RivalGamesOut,
     dependencies=[restored(Kind.RIVALRIES, Kind.HISTORY, Kind.WAIVERS)],
 )
+@counts_as(Feature.RIVALRIES)
 def espn_rival_games(
     request: Request,
     league_id: EspnLeagueId,
@@ -433,6 +440,7 @@ def espn_rival_games(
     response_model=HistoryOut,
     dependencies=[restored(Kind.RIVALRIES, Kind.HISTORY, Kind.WAIVERS)],
 )
+@counts_as(Feature.RIVALRIES)
 def espn_history_kept(
     request: Request,
     league_id: EspnLeagueId,

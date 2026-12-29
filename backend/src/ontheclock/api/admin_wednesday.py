@@ -14,6 +14,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 
+from ontheclock.api import placed_by_hand
 from ontheclock.api.admin_captures import require_captures_access
 from ontheclock.api.security import limit_client
 from ontheclock.waivers.wednesday.files import FILE_NAME
@@ -82,3 +83,6 @@ def wednesday_file(
     if not NAME.fullmatch(path) or not (root / path).is_file():
         raise HTTPException(status_code=404, detail="No such file.")
     return FileResponse(root / path, media_type="application/json", filename=path)
+
+
+INCLUDE = placed_by_hand

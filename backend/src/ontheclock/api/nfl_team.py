@@ -16,6 +16,7 @@ from ontheclock.api.waivers import Lines
 from ontheclock.domain.models import DomainModel
 from ontheclock.domain.nfl import NFL_TEAMS, normalize_team
 from ontheclock.sessions.espn_players import SleeperPlayerList
+from ontheclock.usage.features import ABOUT, not_counted
 from ontheclock.waivers.matchup import REGULAR_WEEKS, GameLines
 from ontheclock.waivers.player_games import opponent_of
 
@@ -66,6 +67,7 @@ class NflTeamOut(DomainModel):
 
 
 @router.get("/nfl/teams/{team}", response_model=NflTeamOut)
+@not_counted(ABOUT)
 async def get_nfl_team(
     request: Request,
     lines: Lines,

@@ -41,6 +41,7 @@ from ontheclock.rewind.espn import (
     notes,
 )
 from ontheclock.sessions.espn_players import SleeperPlayerList
+from ontheclock.usage.features import Feature, counts_as
 from ontheclock.waivers.espn_form import league_scoring_of
 
 router = APIRouter(
@@ -81,6 +82,7 @@ def _listed(league_id: str, draft: EspnDraft) -> RewindDraftOut:
 
 
 @router.get("/drafts", response_model=list[RewindDraftOut], dependencies=[restored(Kind.HISTORY)])
+@counts_as(Feature.REWIND)
 def espn_drafts(request: Request) -> list[RewindDraftOut]:
     found = [
         _listed(card.league_id, card.picks)
@@ -125,6 +127,7 @@ async def _read(request: Request, league_id: str, season: str) -> tuple[Matched,
     response_model=EspnRewindOut,
     dependencies=[restored(Kind.HISTORY, Kind.WAIVERS)],
 )
+@counts_as(Feature.REWIND)
 async def espn_rewind(request: Request, league_id: LeagueId, season: Season) -> EspnRewindOut:
     service = rewind_service(request)
     try:
@@ -143,6 +146,7 @@ async def espn_rewind(request: Request, league_id: LeagueId, season: Season) -> 
     response_model=EspnHindsightOut,
     dependencies=[restored(Kind.HISTORY, Kind.WAIVERS)],
 )
+@counts_as(Feature.REWIND)
 async def espn_hindsight(
     request: Request, service: Service, league_id: LeagueId, season: Season
 ) -> EspnHindsightOut:
@@ -152,3 +156,6 @@ async def espn_hindsight(
     except _HANDLED as exc:
         raise _platform_error(exc) from exc
     return EspnHindsightOut.model_validate({**answer.model_dump(), "notes": notes(read.unmatched)})
+
+
+ORDER = -1  # /rewind/espn/drafts also matches rewind's {platform} routes, so it comes before

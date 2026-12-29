@@ -485,6 +485,8 @@ describe("the toolbar", () => {
     expect([skip.mock.calls.length, start.mock.calls.length]).toEqual([1, 0]);
     press("Finish for me");
     expect(start).toHaveBeenCalledOnce();
+    // An auction takes minutes: the board is shown filling, not a list that stays still.
+    expect(button("Draft board").getAttribute("aria-pressed")).toBe("true");
     for (const draft of [state(), inAuction({ phase: "nominate", block: null })]) {
       shown(draft);
       expect(screen.queryByRole("button", { name: "Skip ahead" })).toBeNull();
