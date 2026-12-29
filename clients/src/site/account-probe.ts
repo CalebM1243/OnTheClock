@@ -10,7 +10,13 @@
 import { useEffect, useState } from "preact/hooks";
 
 import { browserStore } from "./browser-store";
-import { noteExtension, noteSignedIn, ranOut, wasSignedIn } from "./signed-in-note";
+import {
+  noteAccountMark,
+  noteExtension,
+  noteSignedIn,
+  ranOut,
+  wasSignedIn,
+} from "./signed-in-note";
 import { fetchEarly } from "../core/early";
 import { seenMark } from "../league/choice";
 
@@ -143,6 +149,7 @@ export function probeAccount(
       ended = !found.signedIn && (wasSignedIn(store) || ranOut(store));
       noteSignedIn(store, found.signedIn);
       noteExtension(store, found.extension === true);
+      noteAccountMark(store, mark);
       // Read by site search (Jump.tsx).
       if (found.gradeDraft && typeof document !== "undefined")
         document.documentElement.dataset.grades = "true";

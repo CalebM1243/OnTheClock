@@ -20,6 +20,22 @@ export function noteExtension(store: NoteStore, on: boolean): void {
   }
 }
 
+/** The short mark (league/choice.ts `seenMark`, never the address) of the account signed in
+ * here, for the No signal screen (offline.js), which can't ask the server whose kept lineup
+ * it may show. */
+export const ACCOUNT_MARK_KEY = "ontheclock.account.mark.v1";
+
+/** Keep the mark, or drop it when nobody is signed in. Never throws. */
+export function noteAccountMark(store: NoteStore, mark: string | null): void {
+  try {
+    if (mark !== null) store.setItem(ACCOUNT_MARK_KEY, mark);
+    else if (store.removeItem !== undefined) store.removeItem(ACCOUNT_MARK_KEY);
+    else store.setItem(ACCOUNT_MARK_KEY, "");
+  } catch {
+    // Blocked or full storage: the screen shows no lineup.
+  }
+}
+
 /** The newest change this browser has seen on What's new (whats-new.ts). */
 export const SEEN_KEY = "ontheclock.whatsnew.v1";
 
