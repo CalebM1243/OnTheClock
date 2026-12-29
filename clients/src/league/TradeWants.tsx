@@ -61,6 +61,9 @@ export function rememberKept(
   }
 }
 
+/** A position asked for from elsewhere on the page ("Teams"); a new object asks again. */
+export type Asked = { readonly wants: Wanted | null } | null;
+
 /** The position and kept players for the ideas of one team. A kept player who has left the
  * team is dropped; a named player wins over a position, so naming one clears it. */
 export function useNarrowed(from: {
@@ -68,9 +71,13 @@ export function useNarrowed(from: {
   readonly league: string;
   readonly players: readonly TradePlayerOut[];
   readonly named: boolean;
+  readonly asks?: Asked | undefined;
 }) {
-  const { storage, league, players, named } = from;
-  const [wants, setWants] = useState<Wanted | null>(null);
+  const { storage, league, players, named, asks } = from;
+  const [wants, setWants] = useState<Wanted | null>(asks?.wants ?? null);
+  useEffect(() => {
+    if (asks) setWants(asks.wants);
+  }, [asks]);
   const [kept, setKept] = useState(() => keptIn(storage, league));
   useEffect(() => {
     if (named) setWants(null);

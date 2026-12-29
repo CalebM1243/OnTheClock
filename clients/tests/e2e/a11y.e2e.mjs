@@ -556,7 +556,7 @@ const rewindNone = {
         await page.route("**/api/v1/rewind", (route) => route.fulfill(json([])));
     },
     act: async (page) => {
-        await page.getByText("No past season is ready to replay yet").waitFor();
+        await page.getByText("Replays aren't ready yet").waitFor();
     },
 };
 /** The lineup record with a right, a wrong and a replaced-out swap, a pickup, long names. */
@@ -2261,7 +2261,10 @@ async function main(colorScheme) {
         ]) {
             const url = `http://127.0.0.1:${dashboard.address().port}/with-without/?p=1`;
             const shown = (page) =>
-                page.getByRole("button", { name: "Alex Example", exact: true }).waitFor();
+                page
+                    .getByRole("group", { name: "Teammate" })
+                    .getByRole("button", { name: "Alex Example", exact: true })
+                    .waitFor();
             const at = `dashboard /with-without/ ${name}`;
             screen(at, url, device, null, withSplits, shown);
         }

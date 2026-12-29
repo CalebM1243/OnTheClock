@@ -12,11 +12,12 @@ from __future__ import annotations
 import json
 import sqlite3
 import threading
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+from ontheclock.board.mates import read as read_mates
 from ontheclock.damaged import verify
 from ontheclock.sealing import DataKey, SealError, is_sealed
 from ontheclock.sqlite_erase import erase_deleted, erase_earlier
@@ -28,6 +29,14 @@ MAX_NOTE = 500
 MAX_NOTES_PER_ACCOUNT = 400
 MAX_PLANS_PER_ACCOUNT = 5
 """The most leagues one account keeps a draft plan for (the plan itself: api/plan.py)."""
+MAX_MATE_LEAGUES_PER_ACCOUNT = 12
+"""The most leagues one account keeps notes on leaguemates for (the notes: board/mates.py)."""
+MAX_EMPTIED_MATE_LEAGUES = 24
+"""The most leagues remembered as emptied, so last season's notes don't come back; the
+oldest is forgotten first."""
+MAX_PREP_PER_ACCOUNT = 10
+"""The most leagues whose finished practice and printed sheet are kept, the newest
+(api/prep_done.py)."""
 NOTES_FILE = "notes.sqlite3"
 
 _SCHEMA = """
@@ -63,6 +72,21 @@ CREATE TABLE IF NOT EXISTS goals (
     body TEXT NOT NULL,
     PRIMARY KEY (account, league)
 );
+CREATE TABLE IF NOT EXISTS mates (
+    account TEXT NOT NULL,
+    league TEXT NOT NULL,
+    body TEXT NOT NULL,
+    emptied INTEGER NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (account, league)
+);
+CREATE TABLE IF NOT EXISTS prep_done (
+    account TEXT NOT NULL,
+    league TEXT NOT NULL,
+    body TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (account, league)
+);
 """
 
 
@@ -76,6 +100,10 @@ class Note:
     tag: str | None
     note: str
     updated_at: datetime
+
+
+class MateLimitError(ValueError):
+    """The account keeps notes on leaguemates for as many leagues as it may."""
 
 
 class PlanLimitError(ValueError):
@@ -356,15 +384,152 @@ class NoteStore:
                 (account, league, sealed),
             )
 
-    def count(self, account: str) -> int:
-        """Players with notes, and leagues with a plan or goals."""
+    def mates(self, account: str, league: str) -> str | None:
+        """The notes on a league's teams, as JSON text; ``None`` when none were ever kept."""
         with self._lock:
-            row = self._db.execute(
-                "SELECT COUNT(*) FROM (SELECT league FROM plans WHERE account = ? "
-                "UNION SELECT league FROM goals WHERE account = ?)",
-                (account, account),
+            return self._mates(account, league)
+
+    def _mates(self, account: str, league: str) -> str | None:
+        row = self._db.execute(
+            "SELECT body FROM mates WHERE account = ? AND league = ?", (account, league)
+        ).fetchone()
+        return None if row is None else self._open_as(row[0], f"mates:{account}:{league}")
+
+    def mate_leagues(self, account: str, *, emptied: bool = True) -> list[str]:
+        """The leagues with notes on leaguemates, the last changed first; with ``emptied``,
+        those whose notes were all removed too."""
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT league FROM mates WHERE account = ? AND emptied <= ? "
+                "ORDER BY updated_at DESC",
+                (account, int(emptied)),
+            ).fetchall()
+        return [row[0] for row in rows]
+
+    def change_mates(
+        self,
+        account: str,
+        league: str,
+        change: Callable[[str | None], str | None],
+        *,
+        in_place_of: str | None = None,
+    ) -> str | None:
+        """Replace a league's notes with what ``change`` makes of them, with no other change
+        in between; ``None`` removes them. With no room for one more league, the notes of
+        ``in_place_of`` make way. All of it is done or, whatever is raised, none of it."""
+        with self._lock:
+            self._db.execute("BEGIN IMMEDIATE")
+            try:
+                body = self._change_mates(account, league, change, in_place_of)
+                self._db.execute("COMMIT")
+            except BaseException:
+                self._db.execute("ROLLBACK")
+                raise
+        return body
+
+    def _change_mates(
+        self,
+        account: str,
+        league: str,
+        change: Callable[[str | None], str | None],
+        in_place_of: str | None,
+    ) -> str | None:
+        now = self._mates(account, league)
+        body = change(now)
+        if body == now:
+            return now
+        if body is None:
+            self._forget_mates(account, league)
+            return None
+        emptied = read_mates(body).held == 0
+        if not emptied and self._other_mates(account, league) >= MAX_MATE_LEAGUES_PER_ACCOUNT:
+            if in_place_of is not None and in_place_of != league:
+                self._forget_mates(account, in_place_of)
+            if self._other_mates(account, league) >= MAX_MATE_LEAGUES_PER_ACCOUNT:
+                raise MateLimitError(
+                    f"at most {MAX_MATE_LEAGUES_PER_ACCOUNT} leagues can have notes on leaguemates"
+                )
+        context = f"mates:{account}:{league}"
+        sealed = body if self._key is None else self._key.seal(body, context)
+        self._db.execute(
+            "INSERT INTO mates (account, league, body, emptied, updated_at) VALUES (?,?,?,?,?) "
+            "ON CONFLICT (account, league) DO UPDATE SET body = excluded.body, "
+            "emptied = excluded.emptied, updated_at = excluded.updated_at",
+            (account, league, sealed, int(emptied), datetime.now(UTC).isoformat()),
+        )
+        self._db.execute(
+            "DELETE FROM mates WHERE account = ? AND emptied = 1 AND league NOT IN (SELECT league "
+            "FROM mates WHERE account = ? AND emptied = 1 ORDER BY updated_at DESC LIMIT ?)",
+            (account, account, MAX_EMPTIED_MATE_LEAGUES),
+        )
+        return body
+
+    def _forget_mates(self, account: str, league: str) -> None:
+        self._db.execute("DELETE FROM mates WHERE account = ? AND league = ?", (account, league))
+
+    def _other_mates(self, account: str, league: str) -> int:
+        """How many other leagues have notes on leaguemates."""
+        query = "SELECT COUNT(*) FROM mates WHERE account = ? AND league != ? AND emptied = 0"
+        return int(self._db.execute(query, (account, league)).fetchone()[0])
+
+    def prep_done(self, account: str, league: str) -> str | None:
+        """What was done to prepare for a league's draft, as JSON text."""
+        with self._lock:
+            return self._prep_done(account, league)
+
+    def _prep_done(self, account: str, league: str) -> str | None:
+        row = self._db.execute(
+            "SELECT body FROM prep_done WHERE account = ? AND league = ?", (account, league)
+        ).fetchone()
+        return None if row is None else self._open_as(row[0], f"prep:{account}:{league}")
+
+    def preps_done(self, account: str) -> list[SavedPlan]:
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT league, body, updated_at FROM prep_done WHERE account = ? ORDER BY league",
+                (account,),
+            ).fetchall()
+        found = []
+        for league, sealed, at in rows:
+            text = self._open_as(sealed, f"prep:{account}:{league}")
+            if text is not None:
+                found.append(SavedPlan(league, text, datetime.fromisoformat(at)))
+        return found
+
+    def merge_prep_done(self, account: str, league: str, merge: Callable[[str | None], str]) -> str:
+        """Replace a league's row with ``merge`` of what is kept, in one step, so that two
+        devices saving at once lose nothing. Past the most leagues, the oldest goes."""
+        with self._lock:
+            body = merge(self._prep_done(account, league))
+            context = f"prep:{account}:{league}"
+            sealed = body if self._key is None else self._key.seal(body, context)
+            self._db.execute(
+                "INSERT INTO prep_done (account, league, body, updated_at) VALUES (?,?,?,?) "
+                "ON CONFLICT (account, league) DO UPDATE SET body = excluded.body, "
+                "updated_at = excluded.updated_at",
+                (account, league, sealed, datetime.now(UTC).isoformat()),
             )
-            return self._count(account) + int(row.fetchone()[0])
+            self._db.execute(
+                "DELETE FROM prep_done WHERE account = ? AND league NOT IN ("
+                "SELECT league FROM prep_done WHERE account = ? "
+                "ORDER BY updated_at DESC LIMIT ?)",
+                (account, account, MAX_PREP_PER_ACCOUNT),
+            )
+        return body
+
+    def count(self, account: str) -> int:
+        """Players with notes, and leagues with a plan or goals, notes on leaguemates or
+        finished preparation."""
+        with self._lock:
+            return self._count(account) + sum(
+                int(self._db.execute(query, (account,)).fetchone()[0])
+                for query in (
+                    "SELECT COUNT(*) FROM (SELECT league FROM plans WHERE account = ?1 "
+                    "UNION SELECT league FROM goals WHERE account = ?1)",
+                    "SELECT COUNT(*) FROM mates WHERE account = ? AND emptied = 0",
+                    "SELECT COUNT(*) FROM prep_done WHERE account = ?",
+                )
+            )
 
     def delete_account(self, account: str) -> int:
         with self._lock:
@@ -372,5 +537,8 @@ class NoteStore:
             self._db.execute("DELETE FROM looks WHERE account = ?", (account,))
             plans = self._db.execute("DELETE FROM plans WHERE account = ?", (account,))
             goals = self._db.execute("DELETE FROM goals WHERE account = ?", (account,))
+            mates = self._db.execute("DELETE FROM mates WHERE account = ?", (account,))
+            done = self._db.execute("DELETE FROM prep_done WHERE account = ?", (account,))
             cursor = self._db.execute("DELETE FROM notes WHERE account = ?", (account,))
-            return cursor.rowcount + plans.rowcount + goals.rowcount
+            removed = (plans, goals, mates, done, cursor)
+            return sum(query.rowcount for query in removed)

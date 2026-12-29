@@ -147,7 +147,7 @@ ${PLAN_TO_CSS}
 .otb-tagpick:has(input:checked)::before { background: currentColor; box-shadow: inset 0 0 0 2px var(--ot-bg); }
 .otb-tagpick.otb-tag-none { color: var(--ot-text-2); }
 .otb-tagpick:has(input:checked) { border-color: currentColor; box-shadow: inset 0 0 0 1px currentColor; }
-.otb-file { margin: 0 0 var(--ot-space-3, 12px); }
+.otb-file { margin: var(--ot-space-3, 12px) 0; }
 .otb-file-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .otb-file-confirm { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); }
 .otb-empty { color: var(--ot-muted); font-size: var(--ot-text-base); }
@@ -183,6 +183,15 @@ ${PLAN_TO_CSS}
 .otb-move:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
 .otb-handle { position: relative; z-index: 2; display: grid; place-items: center; width: 44px; height: 44px; margin-right: auto; color: var(--ot-muted); font-size: var(--ot-text-xl); cursor: grab; touch-action: none; user-select: none; }
 .otb-row[data-dragged] { outline: 2px dashed var(--ot-link); }
+.otb-mylist { margin-bottom: var(--ot-space-3); }
+/* A phone: the handle under the face and the arrows under the value, beside the tags, not on
+   a line of their own. The strip lies over the row, so only its buttons take a tap. */
+@media (max-width: 700px) { @container (min-width: 20em) {
+  .otb-mylist .otb-main { grid-area: 1 / 3 / 3 / 4; }
+  .otb-mylist .otb-moves { grid-area: 2 / 1 / 3 / -1; gap: 4px; margin: 4px 6px 0 0; pointer-events: none; }
+  .otb-mylist .otb-moves > * { pointer-events: auto; }
+  .otb-mylist .otb-move { width: 44px; padding: 0; }
+} }
 .otb-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .otb-chip:focus-visible, .otb-edit:focus-visible, .otb-search input:focus-visible, .otb-editor textarea:focus-visible, .otb-editor button:focus-visible, .otb-tagpick:has(input:focus-visible), .otb-links a:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
 @media (max-width: 520px) { .otb-views { flex-wrap: nowrap; width: 100%; overflow-x: auto; scrollbar-width: none; } .otb-views::-webkit-scrollbar { display: none; } .otb-views button { flex: 1 0 auto; min-width: 0; padding: 0 4px; font-size: var(--ot-text-sm); white-space: nowrap; } .otb-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 0 0 -2px; padding: 2px 0 2px 2px; } .otb-chips::-webkit-scrollbar { display: none; } .ot-chips.otb-chips { gap: 0; } .ot-chips .otb-chip { flex: 1 0 40px; min-width: 0; padding: 0; border-color: transparent; } .otb-search { position: relative; flex: 0 0 44px; min-width: 0; } .otb-search input { box-sizing: border-box; width: 100%; } :placeholder-shown::-webkit-search-cancel-button { display: none; } .otb-search input:not(:focus):placeholder-shown { padding: 0; color: transparent; cursor: pointer; background-position: center; } .otb-search input:not(:focus):placeholder-shown::placeholder { color: transparent; } .otb-search:focus-within, .otb-search[data-query] { position: absolute; inset: 4px 0 2px; z-index: 1; background: var(--ot-bg); align-items: center; } .otb-search:focus-within .otb-close, .otb-search[data-query] .otb-close { display: block; } .otb-search-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } }

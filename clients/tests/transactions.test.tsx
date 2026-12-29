@@ -1,6 +1,6 @@
 import { openTab } from "./more-tabs";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { TransactionCard } from "../src/core/api.gen";
 import type { TextStore } from "../src/dashboard/remembered";
@@ -8,6 +8,9 @@ import { LeagueApp } from "../src/league/LeagueApp";
 import { PicturesFrom } from "../src/league/pics";
 import { Transactions, points, sideText } from "../src/league/Transactions";
 import { loadTransactions, looksLikeCard, saveChoice, type LeagueFetch } from "../src/league/load";
+import { leagueCode } from "./league-code";
+
+beforeAll(leagueCode);
 
 afterEach(cleanup);
 
@@ -424,7 +427,7 @@ describe("transactions", () => {
     const urls: string[] = [];
     const fetch: LeagueFetch = (url) => {
       urls.push(url);
-      return Promise.resolve(answer(200, CARD));
+      return Promise.resolve(url.endsWith("/activity") ? answer(404, {}) : answer(200, CARD));
     };
     render(
       <LeagueApp serverUrl="https://example.test" storage={store} fetch={fetch} now={() => 0} />,

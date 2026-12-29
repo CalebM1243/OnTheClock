@@ -7,8 +7,16 @@ import type { LeagueFetch } from "../league/load";
 import { drawnNote, FillIn, useDrawn } from "./FillIn";
 
 import {
+  DEFAULT_BID_SECONDS,
+  DEFAULT_MIN_BID,
+  DEFAULT_MONEY,
+  MAX_MONEY,
+  newAuction,
+} from "./auction-model";
+import type { LeagueRules } from "./from-elsewhere";
+import type { Held } from "./keep";
+import {
   DEFAULT_LINEUP,
-  type Draft,
   MAX_ROUNDS,
   MAX_TEAMS,
   MIN_TEAMS,
@@ -29,7 +37,20 @@ const CLOCKS: readonly (readonly [number, string])[] = [
   [300, "5 minutes"],
 ];
 
+const BID_CLOCKS: readonly (readonly [number, string])[] = [
+  [0, "No clock"],
+  [5, "5 seconds"],
+  [10, "10 seconds"],
+  [15, "15 seconds"],
+  [20, "20 seconds"],
+  [30, "30 seconds"],
+];
+
 interface Form {
+  readonly auction: boolean;
+  readonly money: number;
+  readonly minBid: number;
+  readonly bidSeconds: number;
   /** One name a line, first pick first. */
   readonly names: string;
   readonly rounds: number;
@@ -39,6 +60,10 @@ interface Form {
 }
 
 const FRESH: Form = {
+  auction: false,
+  money: DEFAULT_MONEY,
+  minBid: DEFAULT_MIN_BID,
+  bidSeconds: DEFAULT_BID_SECONDS,
   names: Array.from({ length: 12 }, (_, at) => `Team ${at + 1}`).join("\n"),
   rounds: spotsOf(DEFAULT_LINEUP),
   snake: true,
@@ -82,40 +107,117 @@ function Count(props: {
   );
 }
 
-function Rules(props: { readonly form: Form; readonly set: (change: Partial<Form>) => void }) {
+type Change = (change: Partial<Form>) => void;
+
+function Choice<T extends string | number>(props: {
+  readonly label: string;
+  readonly value: T;
+  readonly options: readonly (readonly [T, string])[];
+  readonly onValue: (value: T) => void;
+}): JSX.Element {
+  return (
+    <label class="oth-number">
+      <span>{props.label}</span>
+      <select
+        value={String(props.value)}
+        onChange={(event) => {
+          const found = props.options.find(
+            ([value]) => String(value) === event.currentTarget.value,
+          );
+          if (found !== undefined) props.onValue(found[0]);
+        }}
+      >
+        {props.options.map(([value, label]) => (
+          <option key={value} value={String(value)}>
+            {label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function SnakeRules({ form, set }: { readonly form: Form; readonly set: Change }): JSX.Element {
+  return (
+    <>
+      <Count
+        label="Rounds"
+        value={form.rounds}
+        most={MAX_ROUNDS}
+        onValue={(rounds) => set({ rounds: Math.max(1, rounds) })}
+      />
+      <Choice
+        label="Order"
+        value={form.snake ? "snake" : "same"}
+        options={[
+          ["snake", "Snake"],
+          ["same", "The same each round"],
+        ]}
+        onValue={(order) => set({ snake: order === "snake" })}
+      />
+      <Choice
+        label="Clock"
+        value={form.seconds}
+        options={CLOCKS}
+        onValue={(seconds) => set({ seconds })}
+      />
+    </>
+  );
+}
+
+function AuctionRules({ form, set }: { readonly form: Form; readonly set: Change }): JSX.Element {
+  return (
+    <>
+      <Count
+        label="Money each ($)"
+        value={form.money}
+        most={MAX_MONEY}
+        onValue={(money) => set({ money })}
+      />
+      <Count
+        label="Smallest bid ($)"
+        value={form.minBid}
+        most={MAX_MONEY}
+        onValue={(minBid) => set({ minBid })}
+      />
+      <Count
+        label="Players each"
+        value={form.rounds}
+        most={MAX_ROUNDS}
+        onValue={(rounds) => set({ rounds: Math.max(1, rounds) })}
+      />
+      <Choice
+        label="Bid clock"
+        value={form.bidSeconds}
+        options={BID_CLOCKS}
+        onValue={(bidSeconds) => set({ bidSeconds })}
+      />
+    </>
+  );
+}
+
+function Rules(props: { readonly form: Form; readonly set: Change }): JSX.Element {
   const { form, set } = props;
   return (
     <>
+      <div class="ot-seg oth-switch" role="group" aria-label="Kind of draft">
+        {([false, true] as const).map((auction) => (
+          <button
+            key={String(auction)}
+            type="button"
+            aria-pressed={form.auction === auction}
+            onClick={() => set({ auction })}
+          >
+            {auction ? "Auction" : "Snake"}
+          </button>
+        ))}
+      </div>
       <div class="oth-row">
-        <Count
-          label="Rounds"
-          value={form.rounds}
-          most={MAX_ROUNDS}
-          onValue={(rounds) => set({ rounds: Math.max(1, rounds) })}
-        />
-        <label class="oth-number">
-          <span>Order</span>
-          <select
-            value={form.snake ? "snake" : "same"}
-            onChange={(event) => set({ snake: event.currentTarget.value === "snake" })}
-          >
-            <option value="snake">Snake</option>
-            <option value="same">The same each round</option>
-          </select>
-        </label>
-        <label class="oth-number">
-          <span>Clock</span>
-          <select
-            value={String(form.seconds)}
-            onChange={(event) => set({ seconds: Number(event.currentTarget.value) })}
-          >
-            {CLOCKS.map(([seconds, label]) => (
-              <option key={seconds} value={String(seconds)}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
+        {form.auction ? (
+          <AuctionRules form={form} set={set} />
+        ) : (
+          <SnakeRules form={form} set={set} />
+        )}
       </div>
       <fieldset class="oth-row">
         <legend>Lineup spots</legend>
@@ -133,9 +235,31 @@ function Rules(props: { readonly form: Form; readonly set: (change: Partial<Form
   );
 }
 
+/** The draft the form asks for. */
+function started(form: Form, now: number): Held {
+  const teams = teamsIn(form.names);
+  const { rounds, snake, lineup, seconds } = form;
+  if (!form.auction) return newDraft({ teams, rounds, snake, lineup, seconds }, now);
+  return newAuction({
+    teams,
+    money: teams.map(() => form.money),
+    minBid: form.minBid,
+    spots: rounds,
+    lineup,
+    seconds: form.bidSeconds,
+  });
+}
+
+/** What a league's rules change in the form. */
+function filledFrom(form: Form, rules: LeagueRules | null): Partial<Form> {
+  if (rules === null) return {};
+  const { lineup, rounds, snake, auction, budget } = rules;
+  return { lineup, rounds, snake, auction, money: auction ? budget : form.money };
+}
+
 export interface SetupProps {
   readonly now: () => number;
-  readonly onStart: (draft: Draft) => void;
+  readonly onStart: (draft: Held) => void;
   readonly storage: TextStore;
   /** The server, for reading a league's names; absent: no button. */
   readonly door?: { readonly serverUrl: string; readonly fetch: LeagueFetch } | undefined;
@@ -156,10 +280,7 @@ export function SetupView(props: SetupProps): JSX.Element {
   const set = (change: Partial<Form>): void => setForm((was) => ({ ...was, ...change }));
   const [filled, setFilled] = useState<string | null>(null);
   const problem = problemWith(form.names);
-  const start = (): void => {
-    const { names, ...rules } = form;
-    props.onStart(newDraft({ ...rules, teams: teamsIn(names) }, props.now()));
-  };
+  const start = (): void => props.onStart(started(form, props.now()));
   return (
     <div class="oth-setup">
       {props.door !== undefined && (
@@ -168,8 +289,7 @@ export function SetupView(props: SetupProps): JSX.Element {
           storage={props.storage}
           guard={form.names !== FRESH.names && form.names !== filled}
           onFill={({ names, rules }, line) => {
-            const { lineup, rounds, snake } = rules ?? form;
-            set({ names, lineup, rounds, snake });
+            set({ names, ...filledFrom(form, rules) });
             setFilled(names);
             setNote(line);
           }}
@@ -193,8 +313,9 @@ export function SetupView(props: SetupProps): JSX.Element {
       </label>
       <Rules form={form} set={set} />
       <p class="oth-note">
-        Kept players and traded picks go straight on the board: tap their square before the first
-        pick. Auction drafts aren't here yet.
+        {form.auction
+          ? "Add kept players with their prices, and change a team's money, once you start."
+          : "Kept players and traded picks go straight on the board: tap their square before the first pick."}
       </p>
       {problem !== null && <p role="alert">{problem}</p>}
       <div class="oth-row">

@@ -27,6 +27,7 @@ import { isRememberedDrafted, rememberDrafted } from "../league/drafted-leagues"
 import { openingThursday, isBetweenSeasons } from "../league/kickoff";
 import { GetReadyLineLater, readyLineSoon } from "../site/GetReadyLine";
 import { useLeftToDo } from "../site/LeftToDoLater";
+import { READY_HREF } from "../site/links-to";
 import { Skeleton } from "../site/Skeleton";
 import { Problem } from "../site/Problem";
 import { NO_CONNECTION, OUR_SIDE } from "../site/problem-words";
@@ -487,18 +488,18 @@ function openBoard(props: DraftNightProps, league: NextLeague): void {
   if (league.platform === "espn") {
     // The chosen league is the Board's already.
     if (league.chosen) {
-      location.assign("/app/board/");
+      location.assign(READY_HREF);
       return;
     }
     void import("../site/league-link").then((link) => {
       link.rememberEspn(storage, league.leagueId);
       link.rememberPlatform(storage, "espn");
-      location.assign("/app/board/");
+      location.assign(READY_HREF);
     });
     return;
   }
   if (leagueUser === null) {
-    location.assign("/app/board/");
+    location.assign(READY_HREF);
     return;
   }
   void import("../site/league-link").then((link) => {
@@ -508,7 +509,7 @@ function openBoard(props: DraftNightProps, league: NextLeague): void {
       name: league.name,
     });
     link.rememberPlatform(storage, "sleeper");
-    location.assign("/app/board/");
+    location.assign(READY_HREF);
   });
 }
 

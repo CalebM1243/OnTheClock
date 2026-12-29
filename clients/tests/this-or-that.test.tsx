@@ -196,6 +196,18 @@ const card = (letter: string) =>
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
 
 describe("the page", () => {
+  it("takes the keyboard on when a press takes its button away", async () => {
+    open(server().fetch);
+    await start();
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("This or that"));
+    screen.getByRole("button", { name: "Finish here" }).focus();
+    click("Finish here");
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("Your new order"));
+    screen.getByRole("button", { name: "Start over" }).focus();
+    click("Start over");
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("This or that"));
+  });
+
   it("asks, shows the new order, saves it and undoes it", async () => {
     const at = server();
     open(at.fetch);

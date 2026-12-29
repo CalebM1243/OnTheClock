@@ -14,5 +14,6 @@
     "group": "NFL",
     "line": "How does each offense play?"
   },
-  "description": "How each NFL offense plays: plays a game, pace, pass share, points, and how the ball is split."
+  "description": "How each NFL offense plays: plays a game, pace, pass share, points, and how the ball is split.",
+  "early": ["/api/v1/offenses"]
 }

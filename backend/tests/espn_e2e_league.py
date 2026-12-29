@@ -47,7 +47,7 @@ from ontheclock.prediction.corpus import CorpusDraft, CorpusPick
 from ontheclock.rewind.data import build_pack
 from ontheclock.rewind.service import InlineRunner, RewindService
 from ontheclock.waivers import espn_whole
-from ontheclock.waivers.matchup import Game, Venue, WeekLines
+from ontheclock.waivers.matchup import Game, ScheduledGame, Venue, WeekLines
 from tests.conftest import FakeSleeperAPI
 
 LEAGUE = "24681357"
@@ -285,6 +285,10 @@ class Lines:
 
     def now(self) -> datetime:
         return NOW
+
+    async def season_games(self, season: int) -> list[ScheduledGame]:
+        """No schedule file: League rules says its weeks without their dates."""
+        return []
 
     async def byes(self, season: int) -> dict[str, int]:
         return {PRO_TEAMS[p]: week for week, pros in BYES.items() for p in pros}
@@ -828,6 +832,8 @@ def answers(api: TestClient, season: Season) -> dict[str, Any]:
         ("season", 1, {"position": "DEF", "who": "free"}),
     ):
         keep(out, api, "players", **extra, over=over, sort="points", page=page)
+        # A wide screen asks for what each was given to do as well.
+        keep(out, api, "players", **extra, over=over, sort="points", show="all", page=page)
     # The top row of "All players" is opened too, whoever has him.
     top_listed = out["players?over=4&sort=points&page=1"]["players"][0]["playerId"]
     for name in ("draft-report", "trade-league"):

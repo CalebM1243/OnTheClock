@@ -105,14 +105,16 @@ def test_your_own_players_are_marked(league: FakeSleeperAPI) -> None:
 
 
 def test_the_route_is_closed_outside_the_season(league: FakeSleeperAPI) -> None:
-    for state in (
-        {"season": "2026", "season_type": "pre", "week": 1},
-        {"season": "2026", "season_type": "regular", "week": 17},
+    for state, words in (
+        ({"season": "2026", "season_type": "pre", "week": 1}, "opens with week 1"),
+        ({"season": "2027", "season_type": "off", "week": 0}, "opens with week 1"),
+        ({"season": "2026", "season_type": "regular", "week": 17}, "has ended for this season"),
+        ({"season": "2026", "season_type": "post", "week": 2}, "has ended for this season"),
     ):
         league.responses["/state/nfl"] = state
         with _api() as api:
             found = api.get(URL)
-        assert (found.status_code, "week 1" in found.json()["detail"]) == (409, True)
+        assert (found.status_code, words in found.json()["detail"]) == (409, True)
 
 
 @pytest.mark.parametrize("scoring", ["ppr", "half", "std"])

@@ -4,6 +4,7 @@
  * league picked here.
  */
 import type { JSX } from "preact";
+import { oneOf, useKept } from "../site/keep-choice";
 import { KeptLine, useLast } from "../site/use-kept";
 import { useEffect, useState } from "preact/hooks";
 
@@ -38,6 +39,7 @@ export interface TrendingAppProps {
 
 const POSITIONS = ["QB", "RB", "WR", "TE", "K", "DEF"] as const;
 type Which = "added" | "dropped";
+const AT_POSITION = oneOf<string>("", ...POSITIONS);
 
 /** The leagues of the two sites this page can answer for, over ones left out. */
 function useLeagues(at: Server, storage: TextStore): readonly MyLeague[] {
@@ -260,8 +262,8 @@ function Trending(props: {
   readonly lists: TrendingOut;
 }): JSX.Element {
   const { at, storage, lists } = props;
-  const [which, setWhich] = useState<Which>("added");
-  const [position, setPosition] = useState("");
+  const [which, setWhich] = useKept<Which>("trending.which", oneOf("added", "dropped"), "added");
+  const [position, setPosition] = useKept<string>("trending.position", AT_POSITION, "");
   const [, setRound] = useState(0);
   const leagues = useLeagues(at, storage);
   const free = useFree(at, leagues);

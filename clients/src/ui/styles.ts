@@ -178,7 +178,7 @@ export const PANEL_CSS = `
 .otc-spinner[data-size="small"] { width: 14px; height: 14px; border-width: 2px; flex-shrink: 0; }
 .otc-spinner { width: 24px; height: 24px; border-radius: 50%; border: 2.5px solid var(--line); border-top-color: var(--accent); animation: otc-spin 0.9s linear infinite; }
 @keyframes otc-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .otc-spinner { animation-duration: 4s; } .otc-clock { transition: none; } .otc-clock[data-mode="mine"] { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .otc-spinner { animation-duration: 4s; } .otc-block-time i, .otc-can-bar i { transition: none; } .otc-clock { transition: none; } .otc-clock[data-mode="mine"] { animation: none; } }
 
 .otc-label { font-size: calc(13 * var(--otc-u)); font-weight: 600; color: var(--muted); }
 /* The one answer: the lead card, lit from the left the way the season pages light theirs. */
@@ -348,11 +348,9 @@ export const PANEL_CSS = `
 .otc-money[data-bargain="true"] { color: var(--good); }
 .otc-row[data-letgo="true"] .otc-player-name, .otc-row[data-letgo="true"] .otc-money { color: var(--faint); }
 .otc-row[data-letgo="true"] .op-pic { opacity: 0.6; }
-.otc-budget { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; }
-.otc-budget div { display: flex; flex-direction: column; gap: 4px; }
-.otc-budget b { font-weight: 700; font-size: calc(24 * var(--otc-u)); line-height: 1; color: var(--text); }
-.otc-budget div + div b { color: var(--soft); }
-.otc-budget span { font-size: calc(13 * var(--otc-u)); line-height: 1.3; color: var(--muted); }
+.otc-most { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; font-size: calc(15 * var(--otc-u)); color: var(--soft); }
+.otc-money-card .otc-heat { text-wrap: pretty; }
+.otc-most b { font-weight: 700; font-size: calc(24 * var(--otc-u)); line-height: 1; color: var(--text); }
 .otc-money-card { background: var(--raised); }
 .otc-heat { margin: 0; font-size: calc(13 * var(--otc-u)); color: var(--soft); }
 .otc-dynasty { box-shadow: var(--card-shadow, none); display: flex; flex-direction: column; gap: 4px; padding: 12px 16px; border-radius: 14px; background: var(--raised); }
@@ -375,6 +373,35 @@ export const PANEL_CSS = `
 .otc-block[data-verdict="letGo"] .otc-block-verdict b { color: var(--soft); }
 .otc-block[data-verdict="lead"] .otc-block-verdict b { color: var(--good); }
 .otc-block-verdict span { font-size: calc(15 * var(--otc-u)); color: var(--soft); overflow-wrap: anywhere; text-wrap: balance; }
+/* The high bid is what changes while everyone bids: a number to read at a glance. */
+.otc-high { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; min-width: 0; margin-top: 4px; font-size: calc(15 * var(--otc-u)); line-height: 1.2; color: var(--soft); overflow-wrap: anywhere; }
+.otc-high b { font-size: calc(24 * var(--otc-u)); font-weight: 700; line-height: 1; color: var(--text); }
+.otc-high-by { display: inline-block; min-width: 0; }
+.otc-high[data-mine="true"] :is(b, .otc-high-by) { color: var(--good); }
+.otc-block-time { flex: none; height: 3px; margin-top: -4px; border-radius: 2px; background: color-mix(in srgb, var(--text) 12%, transparent); overflow: hidden; }
+.otc-block-time i { display: block; height: 100%; border-radius: inherit; background: var(--soft); transform: scaleX(var(--left)); transform-origin: 0 50%; transition: transform 1s linear; }
+.otc-block-time[data-low="true"] i { background: var(--low); }
+/* A sale has the block card's place and shape, so the list under it stays where it is. */
+.otc-sold { background: linear-gradient(160deg, color-mix(in srgb, var(--pick) 22%, var(--raised)), var(--raised) 60%); }
+.otc-sold[data-verdict="won"] { background: color-mix(in srgb, var(--good) 18%, var(--raised)); box-shadow: inset 0 0 0 2px var(--good); }
+.otc-sold[data-verdict="won"] :is(.otc-label, .otc-block-verdict b) { color: var(--good); }
+.otc-spent { display: flex; flex-direction: column; gap: 8px; font-size: calc(13 * var(--otc-u)); color: var(--soft); }
+.otc-spent-title { font-size: calc(15 * var(--otc-u)); color: var(--text); }
+.otc-spent-bar { display: flex; gap: 2px; height: 10px; border-radius: 5px; overflow: hidden; }
+.otc-spent-bar i { flex: 0 1 0; min-width: 3px; background: currentColor; }
+.otc-spent-bar i[data-left] { background: var(--line-soft); }
+.otc-spent ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; }
+/* What each team has left, its bar beside the richest team's; those who can't go over the
+   high bid step back. */
+.otc-left { flex: none; margin-left: auto; font-size: calc(19 * var(--otc-u)); font-weight: 700; line-height: 1.1; color: var(--text); }
+.otc-can { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 10px; font-size: calc(13 * var(--otc-u)); line-height: 1.3; color: var(--muted); }
+.otc-can-bar { flex: 1 1 0; min-width: 24px; height: 4px; border-radius: 2px; background: var(--line-soft); overflow: hidden; }
+.otc-can-bar i { display: block; height: 100%; border-radius: inherit; background: var(--faint); transform: scaleX(var(--left)); transform-origin: 0 50%; transition: transform 300ms ease-out; }
+.otc-can-words { flex: 0 0 auto; min-width: 8.4em; }
+[data-standing="in"] > * > .otc-can .otc-can-bar i, [data-standing="in"] > .otc-can .otc-can-bar i { background: var(--soft); }
+[data-standing="high"] .otc-can-bar i { background: var(--accent-mark); }
+[data-standing="high"] .otc-can-words { font-weight: 650; color: var(--accent-text); }
+[data-standing="out"] :is(.otc-left, .otc-turn-name, .otc-opp-name) { color: var(--muted); font-weight: 600; }
 .otc-nominate { display: flex; flex-direction: column; gap: 4px; padding: 0 4px; }
 .otc-nominate h3 { margin: 0; font-size: calc(20 * var(--otc-u)); font-weight: 700; line-height: 1.15; }
 .otc-nominate p { margin: 0 0 8px; font-size: calc(13 * var(--otc-u)); line-height: 1.35; color: var(--muted); }

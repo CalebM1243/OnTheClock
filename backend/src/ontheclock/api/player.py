@@ -76,6 +76,7 @@ from ontheclock.usage.features import ON_THE_WAY, not_counted
 from ontheclock.waivers.espn_form import league_scoring_of
 from ontheclock.waivers.espn_store import Kept
 from ontheclock.waivers.live import LivePlayer
+from ontheclock.waivers.live_form import week_to_read
 from ontheclock.waivers.matchup import WeekLines
 from ontheclock.waivers.player_games import (
     PlayedWeek,
@@ -87,7 +88,7 @@ from ontheclock.waivers.player_games import (
     played_weeks,
     season_line,
 )
-from ontheclock.waivers.service import MAX_WEEK, WaiverService
+from ontheclock.waivers.service import WaiverService
 from ontheclock.waivers.stats import SeasonStats
 from ontheclock.waivers.swap import Context, look
 from ontheclock.waivers.swap_sleeper import SwapReads
@@ -557,10 +558,8 @@ async def _sleeper_stats(
         season = str(league.get("season") or "")
         if not season.isdecimal():
             return None, None, False
-        if str(state.get("season")) != season or state.get("season_type") == "pre":
-            return int(season), None, False
-        week = state.get("week") if state.get("season_type") == "regular" else MAX_WEEK
-        if not isinstance(week, int) or not 1 <= week <= MAX_WEEK:
+        week = week_to_read(state)
+        if str(state.get("season")) != season or week is None:
             return int(season), None, False
         stats = await service.season_stats(season, week, sleeper_scoring(league))
         return int(season), stats, stats is None

@@ -591,6 +591,10 @@ describe("reading a Sleeper league", () => {
   });
 });
 
+/** Requests that read Sleeper: the bar's read of the league's ticks (#2979) is our own. */
+const sleeperReads = (seen: Seen[]) =>
+  seen.filter((r) => r.url.includes("sleeper") && !r.url.includes("/prep-done/"));
+
 describe("filling the list in one tap", () => {
   const LEAGUE = "1180000000000000001";
 
@@ -614,7 +618,7 @@ describe("filling the list in one tap", () => {
     const seen: Seen[] = [];
     open(known(), fake(ok, seen));
     expect(document.querySelector(".otk-fill-from")?.textContent).toBe("From Porch on Sleeper");
-    expect(seen.filter((r) => r.url.includes("sleeper"))).toEqual([]);
+    expect(sleeperReads(seen)).toEqual([]);
     expect(screen.getByText("Use another league or username")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", FILL));
     const note = await screen.findByText(/Costs are the 2026 draft's/);
@@ -658,7 +662,7 @@ describe("filling the list in one tap", () => {
       expect(screen.getByLabelText("Add a player (type a name)")).toBeTruthy();
       cleanup();
     }
-    expect(seen.filter((r) => r.url.includes("sleeper"))).toEqual([]);
+    expect(sleeperReads(seen)).toEqual([]);
   });
 
   it("says in one sentence what went wrong, and typing still works", async () => {

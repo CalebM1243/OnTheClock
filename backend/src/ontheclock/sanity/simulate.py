@@ -348,7 +348,7 @@ def run_draft(
             if player.platform_id in market:
                 ahead = market[player.platform_id] - clock.pick_no
                 seats[seat].ahead_of_market[player.platform_id] = ahead
-        engine.apply(_pick_made(context, clock, player))
+        engine.apply(pick_made(context, clock, player))
     for seat, adviser in advisers.items():
         seats[seat].fell_back = adviser.fell_back
         seats[seat].would_last = dict(adviser.would_last)
@@ -424,7 +424,7 @@ def _choose(
     return player
 
 
-def _pick_made(context: DraftContext, clock: UpcomingPick, player: PlayerRef) -> PickMade:
+def pick_made(context: DraftContext, clock: UpcomingPick, player: PlayerRef) -> PickMade:
     """The event of ``player`` taken at the pick on the clock."""
     return PickMade(
         pick=DraftPick(

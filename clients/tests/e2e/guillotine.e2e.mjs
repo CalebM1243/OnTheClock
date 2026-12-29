@@ -51,17 +51,42 @@ try {
             deviceScaleFactor: process.env.OTC_SHOTS ? 2 : 1,
         });
         await context.addInitScript(() => {
-            globalThis.shifted = 0;
+            globalThis.shifts = [];
             new globalThis.PerformanceObserver((list) => {
-                for (const entry of list.getEntries()) globalThis.shifted += entry.value;
+                for (const { startTime, value } of list.getEntries())
+                    globalThis.shifts.push([startTime, value]);
             }).observe({ type: "layout-shift", buffered: true });
         });
         page = await context.newPage();
         const errors = [];
         page.on("pageerror", (error) => errors.push(error.message));
-        await page.goto(url, { waitUntil: "networkidle" });
+        // The page's script waits until the page as sent has been drawn whole. A slow machine
+        // draws it half read (the logo before its word), which is not the script's doing.
+        let letGo;
+        const drawnWhole = new Promise((resolve) => (letGo = resolve));
+        await page.route("**/assets/*.js", async (route) => {
+            await drawnWhole;
+            await route.continue();
+        });
+        await page.goto(url, { waitUntil: "commit" });
+        await page.waitForFunction(() => document.readyState !== "loading");
+        const from = await page.evaluate(
+            () =>
+                new Promise((resolve) => {
+                    const frame = globalThis.requestAnimationFrame;
+                    frame(() => frame(() => resolve(globalThis.performance.now())));
+                }),
+        );
+        letGo();
+        await page.waitForLoadState("networkidle");
         const at = `${width}px ${scheme}`;
-        const shifted = await page.evaluate(() => globalThis.shifted);
+        const shifted = await page.evaluate(
+            (start) =>
+                globalThis.shifts
+                    .filter(([when]) => when >= start)
+                    .reduce((sum, [, value]) => sum + value, 0),
+            from,
+        );
         check(shifted === 0, `${at}: nothing moves when the script takes over`, shifted);
         const answer = await page.locator(".otgl-big").boundingBox();
         check(width < 390 || answer.y < 330, `${at}: the answer is near the top`, answer);

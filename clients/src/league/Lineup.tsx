@@ -12,7 +12,7 @@ import { Icon } from "../site/Icon";
 import { GoLink, type Go } from "./GoLink";
 import { HandPart, useHandOff, type Hand } from "./hand-off";
 import {
-  allMarkedText,
+  AllMarked,
   DoneButton,
   DoneLines,
   MarkNote,
@@ -38,6 +38,7 @@ import type {
   WaiverAdvice,
   WaiverMove,
 } from "../core/api.gen";
+import { spares } from "./Bench";
 import { BestLineupTable } from "./BestLineup";
 import { BothContext } from "./both";
 import { AFTER, AfterDrop, goUnder } from "./OverRosterCard";
@@ -451,6 +452,7 @@ export function shownPlayers(lineup: LineupOut): (LineupPlayerOut | null)[] {
   ];
   return [
     ...lineup.best.map((seat) => seat.player),
+    ...spares(lineup),
     ...lineup.holes.map((hole) => hole.player),
     ...swaps.flatMap(swapPlayers),
   ];
@@ -919,9 +921,7 @@ function Marked(props: {
   if (jobs.length === 0) return null;
   return (
     <section class="ots-card" aria-label="Marked done">
-      {left.holes.length === 0 && left.changes.length === 0 && (
-        <p class="otl-week-nothing">{allMarkedText(jobs.length)}</p>
-      )}
+      {left.holes.length === 0 && left.changes.length === 0 && <AllMarked count={jobs.length} />}
       <DoneLines jobs={jobs} />
     </section>
   );

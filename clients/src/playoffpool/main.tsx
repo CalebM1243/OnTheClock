@@ -1,4 +1,5 @@
 /** The playoff pool page: glue between the browser and `PoolApp`. */
+import { fetchEarly } from "../core/early";
 import { CLUB_LINK_CSS } from "../site/ClubLink";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { mountPage } from "../site/Guard";
@@ -14,11 +15,7 @@ if (host !== null) {
   style.textContent = DASHBOARD_CSS + PLAYER_PIC_CSS + CLUB_LOGO_CSS + CLUB_LINK_CSS + POOL_CSS;
   document.head.append(style);
   mountPage(
-    <PoolApp
-      serverUrl={location.origin}
-      storage={browserStore()}
-      fetch={(url, init) => fetch(url, init)}
-    />,
+    <PoolApp serverUrl={location.origin} storage={browserStore()} fetch={fetchEarly} />,
     host,
   );
 }
