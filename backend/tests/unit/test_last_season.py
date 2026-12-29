@@ -19,6 +19,7 @@ import time_machine
 from fastapi.testclient import TestClient
 
 from ontheclock import league_copies
+from ontheclock.account_data import forget_if_deleted
 from ontheclock.accounts import AccountStore
 from ontheclock.api import last_season as api_module
 from ontheclock.league_copies import COPIES_FILE, Kind, LeagueCopies
@@ -258,7 +259,7 @@ def test_one_leagues_failure_ends_neither_the_upload_nor_the_start(
 
     monkeypatch.setattr(api_module, "make", failing)
     checked: list[int] = []
-    check = api_module.forget_if_deleted
+    check = forget_if_deleted
 
     async def counted(app: Any, account: Any) -> bool:
         checked.append(account.id)
