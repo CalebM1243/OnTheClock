@@ -15,6 +15,7 @@ from ontheclock.api.security import limit_client, require_token
 from ontheclock.domain.models import DomainModel
 from ontheclock.lineups import offenses
 from ontheclock.lineups.play_reader import Fetch, PlayKeeper
+from ontheclock.usage.features import NFL_PLAYS, not_counted
 
 router = APIRouter(
     prefix="/api/v1",
@@ -125,6 +126,7 @@ def _answer(kept: Mapping[str, Any], before: Mapping[str, Any] | None) -> Offens
 
 
 @router.get("/offenses", response_model=OffensesOut)
+@not_counted(NFL_PLAYS)
 async def nfl_offenses(request: Request) -> OffensesOut:
     """Plays, pace, pass share, points and who gets the ball, for each offense."""
     now, then = _keepers(request.app)

@@ -11,7 +11,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
-from ontheclock.usage.features import COUNTED, PLATFORMS, Feature, name_of
+from ontheclock.usage.features import PLATFORMS, Feature, name_of
 from ontheclock.usage.store import ACTIVE, ACTIVE_7, ACTIVE_30, TRY_STEPS, Kept
 
 PERIODS = (7, 30, 90, 365)
@@ -24,11 +24,7 @@ LOOK_BACK = 30
 NEWCOMER_AGE = (8, 35)
 """Accounts made this many days ago (both ends) are newcomers."""
 REFUSALS = ("full", "full_today", "not_invited")
-SHOWN = tuple(
-    feature
-    for feature in Feature
-    if feature is Feature.CLAUDE_CONNECTOR or any(feature & used for used in COUNTED.values())
-)
+SHOWN = tuple(feature for feature in Feature if feature not in PLATFORMS.values())
 """The parts with something that can mark them."""
 
 

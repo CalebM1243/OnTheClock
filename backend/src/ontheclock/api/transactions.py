@@ -91,6 +91,7 @@ from ontheclock.transactions.report import Card, CardPlayer, card_of, counted_tr
 from ontheclock.transactions.service import TransactionService, TransactionsNotReadyError
 from ontheclock.transactions.store import CardStore
 from ontheclock.transactions.whatif import DEFAULT_REGULAR_WEEKS, WhatIf, whatif_of
+from ontheclock.usage.features import UPLOAD, Feature, counts_as, not_counted
 
 router = APIRouter(
     prefix="/api/v1",
@@ -666,6 +667,7 @@ async def sleeper_team(odds: OddsService, card: Card, user: str | None) -> int |
     response_model=TransactionCard,
     dependencies=[Depends(league_place)],
 )
+@counts_as(Feature.REPORT_CARDS)
 async def sleeper_transactions(
     league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
     service: Annotated[TransactionService, Depends(get_service)],
@@ -727,6 +729,7 @@ def _mine(request: Request, league_id: str, card: TransactionCard) -> Transactio
     # compared with it. Before the route takes the grading slot, which the restore uses.
     dependencies=[restored(Kind.HISTORY, Kind.SCORES)],
 )
+@not_counted(UPLOAD)
 async def espn_transactions_from_history(
     request: Request,
     league_id: EspnLeagueId,
@@ -1046,6 +1049,7 @@ async def restore_history(app: FastAPI, caller: str, copy: Copy, age: float) -> 
     response_model=TransactionCard,
     dependencies=[restored(Kind.HISTORY, Kind.WAIVERS)],
 )
+@counts_as(Feature.REPORT_CARDS)
 def espn_transactions_kept(
     request: Request,
     league_id: EspnLeagueId,

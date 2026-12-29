@@ -36,6 +36,7 @@ from ontheclock.backtest.scoring import league_scoring
 from ontheclock.domain.models import DomainModel, ScoringSettings
 from ontheclock.inseason.seasons import finite_numbers
 from ontheclock.league_copies import Kind, restored
+from ontheclock.usage.features import ON_THE_WAY, not_counted
 from ontheclock.waivers.espn_form import league_scoring_of
 from ontheclock.waivers.past_seasons import PastSeason, PastSeasons
 from ontheclock.waivers.player_games import stat_line
@@ -164,6 +165,7 @@ async def _answer(
 
 
 @router.get("/players/{player_id}/seasons", response_model=EarlierSeasons)
+@not_counted(ON_THE_WAY)
 async def player_seasons(
     request: Request,
     player_id: PlayerId,
@@ -185,6 +187,7 @@ async def player_seasons(
     response_model=EarlierSeasons,
     dependencies=[Depends(league_place)],
 )
+@not_counted(ON_THE_WAY)
 async def sleeper_player_seasons(
     request: Request,
     league_id: SleeperLeagueId,
@@ -206,6 +209,7 @@ async def sleeper_player_seasons(
     response_model=EarlierSeasons,
     dependencies=[restored(Kind.WAIVERS)],
 )
+@not_counted(ON_THE_WAY)
 async def espn_player_seasons(
     request: Request, league_id: EspnLeagueId, player_id: PlayerId
 ) -> EarlierSeasons:

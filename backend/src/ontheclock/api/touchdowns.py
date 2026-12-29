@@ -25,6 +25,7 @@ from ontheclock.league_copies import Kind, restored
 from ontheclock.nflverse.cache import Cache, NflverseError
 from ontheclock.trades.league import TradeLeague
 from ontheclock.trades.store import get_trade_store_of
+from ontheclock.usage.features import TABLE, not_counted
 from ontheclock.waivers.own_week.touchdowns import Game, Group, Total, read, totals
 
 _LOG = logging.getLogger(__name__)
@@ -130,6 +131,7 @@ def _answer(held: _Held, group: Group, *, recent: bool) -> TouchdownLuckOut:
 
 
 @router.get("/touchdown-luck", response_model=TouchdownLuckOut)
+@not_counted(TABLE)
 async def touchdown_luck(
     request: Request,
     position: Group = "all",
@@ -184,6 +186,7 @@ def rostered(league: TradeLeague, index: SleeperIndex) -> RosteredOut:
     response_model=RosteredOut,
     dependencies=[restored(Kind.WAIVERS)],
 )
+@not_counted(TABLE)
 async def espn_rostered(request: Request, league_id: EspnId) -> RosteredOut:
     league = get_trade_store_of(request.app).get(_caller_key(request), league_id)
     if league is None:
