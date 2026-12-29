@@ -19,6 +19,13 @@ BENCH = 20
 IR = 21
 
 
+MAX_TEAM = 150
+"""Players a team may have here: more than any real league allows (every change is kept)."""
+PLAYER_NUMBERS = range(-100_000, 100_000_001)
+"""ESPN's player numbers; a defense's is below zero."""
+SPOT_NUMBERS = range(26)
+
+
 class OrderError(ValueError):
     """Why the change can't be made, in words for the page."""
 
@@ -64,6 +71,9 @@ def team_spots(snapshot: EspnWaiverSnapshot) -> tuple[dict[int, int], frozenset[
         if seat.player_id not in spots:
             raise OrderError(READ_AGAIN)
         spots[seat.player_id] = seat.slot_id
+    known = all(p in PLAYER_NUMBERS and s in SPOT_NUMBERS for p, s in spots.items())
+    if len(spots) > MAX_TEAM or not known:
+        raise OrderError("We can't read this team well enough to change it. Set it on ESPN.")
     return spots, frozenset(s.player_id for s in snapshot.lineup if s.locked)
 
 

@@ -46,7 +46,15 @@ from ontheclock.lineup_orders import (
     Reason,
     State,
 )
-from ontheclock.lineups.espn_orders import Change, Move, OrderError, Step, change_of, undo_of
+from ontheclock.lineups.espn_orders import (
+    PLAYER_NUMBERS,
+    Change,
+    Move,
+    OrderError,
+    Step,
+    change_of,
+    undo_of,
+)
 from ontheclock.usage.features import ON_THE_WAY, UPLOAD, Feature, counts_as, not_counted
 
 MAX_STEPS = 30
@@ -64,7 +72,8 @@ router = APIRouter(
 )
 
 OrderId = Annotated[str, Path(pattern=r"^[A-Za-z0-9_-]{32}$")]
-PlayerNumber = Annotated[int, Field(ge=-100_000, le=100_000_000)]
+PlayerNumber = Annotated[int, Field(ge=PLAYER_NUMBERS[0], le=PLAYER_NUMBERS[-1])]
+MAX_NAME = 80
 
 
 class StepIn(DomainModel):
@@ -267,7 +276,7 @@ async def _asked(request: Request, league_id: str, body: OrderIn) -> KeptOrder:
         moves=[
             OrderMove(
                 player_id=m.player,
-                name=names.get(m.player, str(m.player)),
+                name=names.get(m.player, str(m.player))[:MAX_NAME],
                 from_slot=m.from_slot,
                 to_slot=m.to_slot,
             )

@@ -55,6 +55,7 @@ const order = (undoes: string | null): OrderOut => ({
 });
 
 let agreed: boolean;
+let off: boolean;
 let text: string;
 let kept: OrderOut["state"];
 let orderStatus: number;
@@ -73,6 +74,8 @@ const server = {
     const say = (status: number, body: unknown) =>
       Promise.resolve({ status, json: () => Promise.resolve(body) });
     if (path === "/lineup-notice") {
+      if (off) return say(404, {});
+      if (init.method === "PUT" && text !== NOTICE) return say(409, {});
       if (init.method === "PUT") agreed = true;
       return say(200, { text, version: "v1", agreed, extensions: [EXTENSION] });
     }
@@ -143,6 +146,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
   [agreed, text, kept, orderStatus] = [true, NOTICE, "waiting", 200];
+  off = false;
   [bodies, sent, checks] = [[], [], 0];
   there = { signedIn: true, allowed: true };
   reply = { state: "done" };
@@ -243,7 +247,7 @@ describe("setting it", () => {
     [{ state: "refused", reason: "started" }, /game has started/],
     [{ state: "refused", reason: "signed_out" }, /signed out of ESPN/],
     [{ state: "refused", reason: "not_yours" }, /Open this league on ESPN once/],
-    [{ state: "refused", reason: "off" }, /switched off/],
+    [{ state: "refused", reason: "off" }, /with the same account as here/],
     [{ state: "unknown", reason: "no_answer" }, /didn't answer\. Check your lineup/],
     [{ state: "unknown", reason: "not_shown" }, /doesn't show the change yet/],
     [{ state: "busy" }, /Another change/],
@@ -321,6 +325,44 @@ describe("the first time", () => {
     await open();
     await tap(SET);
     expect(said()).toMatch(/Sign in to the Handcuff extension first/);
+    expect(orders()).toEqual([]);
+  });
+});
+
+describe("while the page is open", () => {
+  it("the switch goes off: it says so and the sheet is as before", async () => {
+    await open();
+    [off, orderStatus] = [true, 404];
+    await tap(SET);
+    expect(said()).toMatch(/switched off for now/);
+    expect(button(SET)).toBeNull();
+    expect(document.querySelector<HTMLElement>("a.ot-btn")?.dataset.kind).toBe("primary");
+  });
+
+  it("the switch goes off after the list was shown", async () => {
+    reply = { state: "refused", reason: "off" };
+    await open();
+    await tap(SET);
+    off = true;
+    await tap("Yes, change it on ESPN");
+    expect(said()).toMatch(/switched off for now/);
+  });
+
+  it("the words change: the new ones are shown and need a yes", async () => {
+    await open();
+    [text, agreed, orderStatus] = ["Newer words.", false, 403];
+    await tap(SET);
+    expect(screen.getByText("Newer words.")).toBeTruthy();
+    expect(sets()).toEqual([]);
+  });
+
+  it("the words change while they are being read", async () => {
+    agreed = false;
+    await open();
+    await tap(SET);
+    text = "Newer words.";
+    await tap("I agree");
+    expect(screen.getByText("Newer words.")).toBeTruthy();
     expect(orders()).toEqual([]);
   });
 });

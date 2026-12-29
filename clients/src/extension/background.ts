@@ -543,6 +543,7 @@ const lineupRuns = new LineupRuns({
   espnRead: (url, init) => fetch(url, init),
   espnWrite: (url, init) => fetch(url, init),
   progress: () => background.progress(),
+  rest: () => background.rest(),
   wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   refresh: (league) => readLeagueNow(league, false),
 });

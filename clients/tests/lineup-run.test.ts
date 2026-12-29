@@ -45,6 +45,7 @@ class StandInServer {
 let espn: StandInEspn;
 let server: StandInServer;
 let refreshed: number;
+let rested: number;
 const mine = { leagueId: LEAGUE_ID, season: 2026, teamId: 3 };
 
 function runs(over: Partial<RunDeps> = {}): LineupRuns {
@@ -56,6 +57,7 @@ function runs(over: Partial<RunDeps> = {}): LineupRuns {
     espnRead: espn.read,
     espnWrite: espn.write,
     progress: () => Promise.resolve(),
+    rest: () => Promise.resolve((rested += 1)).then(() => undefined),
     wait: () => Promise.resolve(),
     refresh: () => Promise.resolve((refreshed += 1)),
     ...over,
@@ -67,6 +69,7 @@ beforeEach(() => {
   espn = new StandInEspn();
   server = new StandInServer(espn.order(SWAP));
   refreshed = 0;
+  rested = 0;
 });
 
 describe("a change", () => {
@@ -75,7 +78,7 @@ describe("a change", () => {
     expect(server.asked).toEqual(["read", "start", "result"]);
     expect(server.results).toEqual([{ outcome: "done" }]);
     expect(espn.team[11]?.slot).toBe(2);
-    expect([espn.requests.length, espn.reads, refreshed]).toEqual([1, 2, 1]);
+    expect([espn.requests.length, espn.reads, refreshed, rested]).toEqual([1, 2, 1, 1]);
   });
 
   it("can be put back the same way", async () => {
@@ -159,6 +162,51 @@ describe("nothing is sent", () => {
     };
     expect(await set({ espnRead: read })).toEqual({ state: "refused", reason: "off" });
     expect(espn.requests).toHaveLength(0);
+  });
+
+  /** Something the person does while ESPN is being read, or while leave is asked for. */
+  const during = (what: "read" | "start", then: () => void): Partial<RunDeps> =>
+    what === "read"
+      ? { espnRead: () => (then(), espn.read()) }
+      : {
+          serverFetch: (url, init) => {
+            if (url.endsWith("/start")) then();
+            return server.fetch(url, init);
+          },
+        };
+  it.each(["read", "start"] as const)("once the box is taken back (%s)", async (what) => {
+    let on = true;
+    const over = { ...during(what, () => (on = false)), allowed: () => Promise.resolve(on) };
+    expect(await set(over)).toEqual({ state: "not-allowed" });
+    expect([espn.requests.length, refreshed]).toEqual([0, 0]);
+    expect(server.asked.includes("start")).toBe(what === "start");
+  });
+
+  it.each([
+    ["signed out", { ok: true, url: SERVER, token: "" }],
+    ["signed in as someone else", { ok: true, url: SERVER, token: "another" }],
+    ["on another server", { ok: true, url: "https://b.example", token: "the-token" }],
+    ["without the agreement", { ok: false, problem: "not agreed" }],
+  ] as const)("once %s", async (_what, then) => {
+    for (const what of ["read", "start"] as const) {
+      server.order = { ...server.order, state: "waiting" };
+      let now: Awaited<ReturnType<RunDeps["server"]>> = {
+        ok: true,
+        url: SERVER,
+        token: "the-token",
+      };
+      const over = { ...during(what, () => (now = then)), server: () => Promise.resolve(now) };
+      expect(await set(over)).toEqual({ state: "signed-out" });
+      expect([espn.requests.length, refreshed]).toEqual([0, 0]);
+    }
+  });
+
+  it("when the server doesn't know the extension's sign-in", async () => {
+    const no = {
+      serverFetch: () => Promise.resolve({ status: 401, json: () => Promise.resolve({}) }),
+    };
+    expect(await set(no)).toEqual({ state: "signed-out" });
+    expect(espn.reads).toBe(0);
   });
 
   it("without an agreement to the words of today", async () => {

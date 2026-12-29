@@ -32,6 +32,8 @@ export interface RunDeps {
   readonly espnWrite: WriteFetch;
   /** Before each request: keeps Chrome from stopping the worker halfway. */
   readonly progress: () => Promise<void>;
+  /** After the last one. */
+  readonly rest: () => Promise<void>;
   readonly wait: (ms: number) => Promise<void>;
   /** Send the league to the server again, so the page shows it as it is now. */
   readonly refresh: (league: RememberedLeague) => Promise<unknown>;
@@ -52,8 +54,17 @@ function orderOf(body: unknown, leagueId: string, id: string): OrderOut | null {
 
 const refused = (reason: OrderReason): SetReply => ({ state: "refused", reason });
 
-/** What the server's no means: off or not this account's, or used or too old. */
-const noLeave = (status: number): OrderReason => (status === 409 ? "late" : "off");
+/** What the server's no means: signed out here; used or too old; or off, not agreed to, or
+ * another account's, which the page finds out (espn-set.ts). */
+function noLeave(status: number): SetReply {
+  if (status === 401) return { state: "signed-out" };
+  if (status === 0) return refused("no_leave");
+  return refused(status === 409 ? "late" : "off");
+}
+
+/** Taken back, or signed out: nothing more is read or sent for this change. */
+const isOver = (reply: SetReply): boolean =>
+  reply.state === "signed-out" || reply.state === "not-allowed";
 
 class Run {
   constructor(
@@ -113,16 +124,26 @@ class Run {
 
   async go(): Promise<SetReply> {
     const got = await this.ask("");
-    if (got.status !== 200) return refused(got.status === 0 ? "no_leave" : noLeave(got.status));
+    if (got.status !== 200) return noLeave(got.status);
     const order = orderOf(got.body, this.leagueId, this.id);
     if (order === null || order.state !== "waiting") return refused("late");
     const league = (await this.deps.leagues()).find((l) => l.leagueId === order.leagueId);
     if (league === undefined || league.teamId !== order.teamId || league.season !== order.season)
       return this.tell(refused("not_yours"));
     const reply = await this.tell(await this.change(order));
+    if (isOver(reply)) return reply;
     // The page's next look must not find the team as it was before.
     await this.deps.refresh(league).catch(() => undefined);
     return reply;
+  }
+
+  /** Whether the person signed out, signed in elsewhere or took the box back since this
+   * change began. */
+  private async takenBack(): Promise<SetReply | null> {
+    const now = await this.deps.server();
+    const same = now.ok && now.url === this.server.url && now.token === this.server.token;
+    if (!same) return { state: "signed-out" };
+    return (await this.deps.allowed()) ? null : { state: "not-allowed" };
   }
 
   private async change(order: OrderOut): Promise<SetReply> {
@@ -131,11 +152,15 @@ class Run {
     if (read.status !== 200) return refused("no_answer");
     const plan = planChange(order, read.body);
     if ("refused" in plan) return refused(plan.refused);
+    const before = await this.takenBack();
+    if (before !== null) return before;
     const leave = await this.ask("/start");
     // Nothing was sent to ESPN, also when the server's yes got lost on the way.
-    if (leave.status !== 200)
-      return refused(leave.status === 0 ? "no_leave" : noLeave(leave.status));
+    if (leave.status !== 200) return noLeave(leave.status);
     await this.deps.progress();
+    // Once more, as the last thing before the change is sent.
+    const now = await this.takenBack();
+    if (now !== null) return now;
     return this.outcome(order, await sendLineup(plan.change, this.deps.espnWrite));
   }
 
@@ -162,8 +187,9 @@ export class LineupRuns {
     if (this.going !== null) {
       return this.going.key === key ? this.going.reply : Promise.resolve({ state: "busy" });
     }
-    const reply = this.run(leagueId, order).finally(() => {
+    const reply = this.run(leagueId, order).finally(async () => {
       this.going = null;
+      await this.deps.rest().catch(() => undefined);
     });
     this.going = { key, reply };
     return reply;

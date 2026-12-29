@@ -28,6 +28,7 @@ from ontheclock.lineup_orders import (
 from ontheclock.lineups.espn_orders import (
     BENCH,
     IR,
+    MAX_TEAM,
     Change,
     Move,
     OrderError,
@@ -133,6 +134,26 @@ def test_two_flex_spots_of_different_kinds_are_told_apart() -> None:
 def test_what_does_not_fit_the_team_is_refused(team: EspnWaiverSnapshot, steps: Any) -> None:
     with pytest.raises(OrderError):
         change_of(team, steps)
+
+
+def test_a_team_unlike_any_real_one_is_not_kept() -> None:
+    """Every change keeps the whole team, so what an upload may hold must not decide its size."""
+    team = _model()
+    mine = next(t for t in team.teams if t.id == team.team_id)
+    others = [t for t in team.teams if t.id != team.team_id]
+
+    def bigger(*players: int) -> EspnWaiverSnapshot:
+        more = mine.model_copy(update={"players": (*mine.players, *players)})
+        return team.model_copy(update={"teams": (more, *others)})
+
+    swap = [Step(2, RosterSlot.RB, 7)]
+    assert change_of(bigger(-16012), swap).moves
+    for bad in ((10**9,), (-(10**6),), tuple(range(1000, 1000 + MAX_TEAM))):
+        with pytest.raises(OrderError, match="can't read this team"):
+            change_of(bigger(*bad), swap)
+    seats = tuple(s.model_copy(update={"slot_id": 10**6}) for s in team.lineup or ())
+    with pytest.raises(OrderError, match="can't read this team"):
+        change_of(team.model_copy(update={"lineup": seats}), swap)
 
 
 _players = st.integers(1, 7)

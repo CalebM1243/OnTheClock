@@ -58,10 +58,12 @@ function noticeOf(got: { status: number; body: unknown }): NoticeOut | null {
   return whole ? (body as unknown as NoticeOut) : null;
 }
 
-/** The words to agree to first; null when there are none, or the server can't say. */
-export async function loadNotice(server: Server): Promise<NoticeOut | null> {
-  const notice = noticeOf(await call(server, NOTICE, "GET"));
-  return notice === null || notice.text === "" ? null : notice;
+/** The words to agree to first; "off" when setting a lineup is switched off or there are no
+ * words; null when the server can't say. */
+export async function loadNotice(server: Server): Promise<NoticeOut | "off" | null> {
+  const got = await call(server, NOTICE, "GET");
+  const notice = noticeOf(got);
+  return got.status === 404 || notice?.text === "" ? "off" : notice;
 }
 
 export async function agree(server: Server, version: string): Promise<NoticeOut | null> {
@@ -80,7 +82,9 @@ function orderOf(body: unknown): OrderOut | null {
   return whole ? (body as unknown as OrderOut) : null;
 }
 
-export type Ordered = { readonly order: OrderOut } | { readonly problem: string };
+/** `no`: switched off, or the words have changed since; ask for them again. */
+export type Ordered =
+  { readonly order: OrderOut } | { readonly problem: string; readonly no: boolean };
 
 export const NOT_ORDERED = "Handcuff didn't answer, so nothing was changed. Try again.";
 
@@ -95,7 +99,8 @@ export async function order(
   const made = status === 200 ? orderOf(body) : null;
   if (made !== null && made.moves.length > 0) return { order: made };
   const said = isRecord(body) && status === 409 ? body.detail : undefined;
-  return { problem: typeof said === "string" && said !== "" ? said : NOT_ORDERED };
+  const problem = typeof said === "string" && said !== "" ? said : NOT_ORDERED;
+  return { problem, no: status === 403 || status === 404 };
 }
 
 export async function readOrder(server: Server, one: OrderOut): Promise<OrderOut | null> {
@@ -204,6 +209,10 @@ const REFUSED: Record<OrderReason, string> = {
   off: `Setting your lineup from here is switched off for now. ${NOTHING} Set it on ESPN.`,
   no_leave: `Handcuff didn't answer. ${NOTHING} Try again.`,
 };
+
+/** The extension was refused though all is on and agreed to for the person on this page. */
+export const OTHER_ACCOUNT = `Sign in to the Handcuff extension with the same account as here. ${NOTHING}`;
+export const SWITCHED_OFF = REFUSED.off;
 
 /** What came of it, in words, for every end but "done". */
 export function endWords(reply: Exclude<SetReply, { state: "done" }>): string {

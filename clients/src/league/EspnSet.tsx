@@ -19,8 +19,10 @@ import {
   NOT_ORDERED,
   order,
   orderSteps,
+  OTHER_ACCOUNT,
   type Server,
   setOnEspn,
+  SWITCHED_OFF,
 } from "./espn-set";
 import { planLineup } from "./hand-steps";
 
@@ -58,8 +60,9 @@ function useReady(server: Server) {
     let live = true;
     const look = async (known: NoticeOut | undefined): Promise<void> => {
       const notice = known ?? (await loadNotice(server));
-      const found = notice === null ? null : await findExtension(notice.extensions);
-      if (live && notice !== null && found !== null) {
+      if (notice === null || notice === "off") return;
+      const found = await findExtension(notice.extensions);
+      if (live && found !== null) {
         setReady((was) => ({ notice: was?.notice ?? notice, found }));
       }
     };
@@ -94,11 +97,23 @@ function useSetting(props: EspnSetProps) {
   };
   const steps = orderSteps(planLineup(todo));
 
+  /** The server said no: the switch or the words may have changed since the page asked. */
+  const askAgain = async (now: Ready, said: string): Promise<View> => {
+    const notice = await loadNotice(server);
+    if (notice === "off") {
+      setReady(null);
+      return { at: "start", said: SWITCHED_OFF };
+    }
+    if (notice === null) return { at: "start", said: NOT_ORDERED };
+    setReady({ ...now, notice });
+    return notice.agreed ? { at: "start", said } : { at: "agree" };
+  };
   const prepare = async (what: Parameters<typeof order>[2]): Promise<View> => {
     setView({ at: "busy", said: "Getting the moves ready…" });
     const made = await order(server, leagueId, what);
-    return "order" in made
-      ? { at: "confirm", order: made.order }
+    if ("order" in made) return { at: "confirm", order: made.order };
+    return made.no && ready !== null
+      ? askAgain(ready, made.problem)
       : { at: "start", said: made.problem };
   };
   const begin = async (now: Ready): Promise<View> => {
@@ -119,7 +134,7 @@ function useSetting(props: EspnSetProps) {
       ready !== null &&
       alone(async () => {
         const notice = await agree(server, ready.notice.version);
-        if (notice?.agreed !== true) return { at: "start", said: NOT_ORDERED };
+        if (notice?.agreed !== true) return askAgain(ready, NOT_ORDERED);
         const now = { ...ready, notice };
         setReady(now);
         return begin(now);
@@ -132,8 +147,9 @@ function useSetting(props: EspnSetProps) {
         setView({ at: "busy", said: "Setting your lineup on ESPN…" });
         const reply = await setOnEspn(server, ready.found.id, made);
         void props.check();
-        return reply.state === "done"
-          ? { at: "done", order: made }
+        if (reply.state === "done") return { at: "done", order: made };
+        return reply.state === "refused" && reply.reason === "off"
+          ? askAgain(ready, OTHER_ACCOUNT)
           : { at: "start", said: endWords(reply) };
       }),
   };

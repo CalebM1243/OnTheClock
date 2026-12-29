@@ -120,7 +120,8 @@ Before the switch is on for anyone:
 * The owner supplies the note.
 * One real swap and its Undo in the owner's own league, with the owner there: ESPN's format was
   worked out without sending anything, so this is the first time it is really tried. Check that
-  ESPN takes a request that comes from an extension, and a team with two managers.
+  ESPN takes a request that comes from an extension, and a team with two managers. Also with someone else signed in to ESPN in that browser: it must
+  refuse and change nothing.
 * `ONTHECLOCK_EXTENSION_IDS` has the Web Store copy's id, or the page can't find that copy.
 * The store's listing has the new host's reason (docs/STORE_LISTING.md).
 
