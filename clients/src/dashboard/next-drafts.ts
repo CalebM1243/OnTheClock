@@ -3,6 +3,7 @@
  * offers these, soonest first, so draft night never opens on the wrong league.
  */
 import type { SleeperUserLeague } from "../core/api.gen";
+import type { ListedEspnLeague } from "../league/load";
 
 export const MAX_NEXT_DRAFTS = 3;
 
@@ -11,6 +12,8 @@ export const MAX_NEXT_DRAFTS = 3;
 const LATE_MS = 24 * 60 * 60 * 1000;
 
 export interface NextDraft {
+  /** ESPN's drafts have no number to follow: `draftId` is "". Left out: Sleeper. */
+  readonly platform?: "espn";
   readonly leagueId: string;
   readonly draftId: string;
   readonly name: string;
@@ -52,8 +55,35 @@ export function nextDrafts(
       ...(league.teams === null ? {} : { teams: league.teams }),
     });
   }
-  const rank = (d: NextDraft): number => (d.onNow ? -1 : (d.start ?? Number.MAX_SAFE_INTEGER));
-  return open.sort((a, b) => rank(a) - rank(b)).slice(0, MAX_NEXT_DRAFTS);
+  return soonest(open);
+}
+
+const rank = (d: NextDraft): number => (d.onNow ? -1 : (d.start ?? Number.MAX_SAFE_INTEGER));
+
+/** One on now first, then by start time, then those without a date. */
+export const soonest = (drafts: readonly NextDraft[]): readonly NextDraft[] =>
+  [...drafts].sort((a, b) => rank(a) - rank(b)).slice(0, MAX_NEXT_DRAFTS);
+
+/** The ESPN leagues that haven't drafted, as drafts to come (#2377). */
+export function espnDrafts(
+  leagues: readonly ListedEspnLeague[],
+  now: number,
+): readonly NextDraft[] {
+  return leagues
+    .filter((league) => league.drafted === false && !league.seasonOver)
+    .map((league) => {
+      const due = league.draftAt ?? null;
+      return {
+        platform: "espn",
+        leagueId: league.leagueId,
+        draftId: "",
+        name: league.name ?? "Your ESPN league",
+        onNow: false,
+        start: due !== null && due > now - LATE_MS ? due : null,
+        due,
+        ...(league.teams === null ? {} : { teams: league.teams }),
+      };
+    });
 }
 
 /** "On now", "Today, 6:00 PM", "Sun, Sep 5, 6:00 PM", "No date yet", or "" when no date
@@ -76,4 +106,33 @@ export function draftWhen(draft: NextDraft, now: number, timeZone?: string): str
     ...zone,
   });
   return `${date}, ${time}`;
+}
+
+/** Two drafts closer together than this run into each other. */
+export const OVERLAP_MS = 3 * 60 * 60 * 1000;
+
+const atTime = (ms: number, timeZone?: string): string =>
+  new Date(ms).toLocaleTimeString("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+    ...(timeZone === undefined ? {} : { timeZone }),
+  });
+
+/** For each draft that runs into another, by league: the line both cards say. */
+export function overlapLines(
+  drafts: readonly Pick<NextDraft, "leagueId" | "start">[],
+  timeZone?: string,
+): ReadonlyMap<string, string> {
+  const dated = drafts
+    .flatMap((d) => (d.start === null ? [] : [{ id: d.leagueId, start: d.start }]))
+    .sort((a, b) => a.start - b.start);
+  const lines = new Map<string, string>();
+  dated.forEach((later, i) => {
+    const earlier = dated[i - 1];
+    if (earlier === undefined || later.start - earlier.start >= OVERLAP_MS) return;
+    const line = `Your two drafts overlap: ${atTime(earlier.start, timeZone)} and ${atTime(later.start, timeZone)}`;
+    if (!lines.has(earlier.id)) lines.set(earlier.id, line);
+    lines.set(later.id, line);
+  });
+  return lines;
 }

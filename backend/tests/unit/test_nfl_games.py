@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 
+from ontheclock.api import nfl_games
 from ontheclock.lineups.game_clock import GameClock, _time
 from ontheclock.lineups.nfl_games import NflGame, parse_games
 from tests.conftest import FakeSleeperAPI
@@ -65,6 +66,26 @@ def test_halftime_and_overtime(changes: dict[str, Any], time: str) -> None:
     assert _one(**changes).time == time
 
 
+def test_nobody_has_the_ball_at_the_half() -> None:
+    game = _one(quarter="HALF", quarter_num=2, time_remaining="00:00")
+    assert (game.ball, game.red_zone) == (None, False)
+
+
+@pytest.mark.parametrize(
+    ("sent", "shown"),
+    [
+        ("AMZN", "Prime Video"),
+        ("PEAK", "Peacock"),
+        ("NFLN", "NFL Network"),
+        ("NBC/Peacock", "NBC/Peacock"),
+        ("Netflix", "Netflix"),
+        (None, None),
+    ],
+)
+def test_a_channel_is_named_as_people_know_it(sent: str | None, shown: str | None) -> None:
+    assert _one(channel=sent).channel == shown
+
+
 def test_before_it_starts_there_is_no_score_ball_or_time() -> None:
     game = _one("pre_game", is_in_progress=False, away_score=0, home_score=0)
     assert (game.state, game.away_score, game.home_score) == ("before", None, None)
@@ -87,6 +108,13 @@ def test_a_finished_game_has_its_score_and_no_time() -> None:
 def test_a_game_called_off(status: str, changes: dict[str, Any], state: str) -> None:
     game = _one(status, is_in_progress=False, **changes)
     assert (game.state, game.away_score) == (state, None)
+
+
+def test_a_game_held_up_by_the_weather_is_not_called_off() -> None:
+    begun = _one("delayed", is_in_progress=False, quarter_num=2)
+    assert (begun.state, begun.away_score is None) == ("on", False)
+    waiting = _one("delayed", is_in_progress=False, quarter="", quarter_num=None)
+    assert (waiting.state, waiting.away_score) == ("before", None)
 
 
 def test_a_missing_field_costs_only_itself() -> None:
@@ -180,3 +208,26 @@ def test_after_the_regular_season_there_is_no_week(league: FakeSleeperAPI) -> No
     league.responses["/state/nfl"] = {"season": "2026", "season_type": "post", "week": 1}
     status, body = _ask(_clock(LIVE)[0])
     assert (status, body["week"], body["games"]) == (200, None, [])
+
+
+def test_the_last_read_week_stands_in_when_sleeper_is_too_slow(
+    league: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A busy server queues the read past the route's wait; the week hasn't changed."""
+    now = [1000.0]
+    monkeypatch.setattr(nfl_games, "_now", lambda: now[0])
+
+    async def too_slow() -> object:
+        raise TimeoutError
+
+    with _api() as api:
+        state = api.app.state  # type: ignore[attr-defined]
+        state.game_clock = _clock(LIVE)[0]
+        first = api.get("/api/v1/nfl/games")
+        monkeypatch.setattr(state.sleeper_client, "get_raw_nfl_state", too_slow)
+        now[0] += 3600
+        kept = api.get("/api/v1/nfl/games")
+        now[0] += 1
+        old = api.get("/api/v1/nfl/games")
+    assert (first.status_code, kept.status_code, old.status_code) == (200, 200, 503)
+    assert kept.json()["week"] == first.json()["week"] == 9

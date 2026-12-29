@@ -21,9 +21,9 @@ const KINDS = /drawn over|sticks out of|squeezed to|cut off/;
 const SHOTS = process.env.OTC_SHOTS;
 
 const watchdog = setTimeout(() => {
-    console.error("e2e: still running after three minutes, giving up");
+    console.error("e2e: still running after four minutes, giving up");
     process.exit(2);
-}, 180_000);
+}, 240_000);
 
 /** The browser's own font size, which every size of the site follows. In the demo the panel
  * stands alone and sets no unit, so what the site's pages give it is set here. */
@@ -40,8 +40,10 @@ const grow = (page, panel, times = 2) =>
         [panel === true, times],
     );
 
-/** Each phone with how much bigger the text is on it. */
-const SIZES = [...Object.keys(PHONES).map((width) => [width, 2]), ["320 px", 1.35]];
+/** How much bigger the text is on a phone, one after the other on the same opened page. */
+const timesOn = (width) => (width === "320 px" ? [1.35, 2] : [2]);
+/** The size in a fault's line. */
+const sized = (width, times) => (times === 2 ? width : `${width} at ${times * 100}%`);
 
 /** What large text breaks on the page as it stands. */
 async function broken(page) {
@@ -54,25 +56,41 @@ async function broken(page) {
     return wide === null ? words : [wide, ...words];
 }
 
-async function problemsOf(context, { name, url, before, act, panel }, width, times) {
+/** Its lines, each with the size it is of. */
+async function problemsOf(context, { name, url, before, act, panel }, width) {
     const page = await context.newPage();
     page.setDefaultTimeout(WAIT);
     try {
         await before?.(page);
         await page.goto(url);
-        await settled(page);
-        await act?.(page);
-        await grow(page, panel, times);
-        await settled(page);
-        if (SHOTS)
-            await page.screenshot({
-                path: join(SHOTS, `${width}-${name.replaceAll(/\W+/g, "-")}.png`),
-                fullPage: true,
-            });
-        const lines = await broken(page);
+        // What `act` presses is waited for by itself.
+        if (act === undefined) await settled(page);
+        else await act(page);
+        const lines = new Set();
+        const look = async (times, folds) => {
+            const size = sized(width, times);
+            for (const line of await broken(page)) lines.add(`${size}, ${name}: ${folds}${line}`);
+        };
+        for (const times of timesOn(width)) {
+            await grow(page, panel, times);
+            await settled(page);
+            if (SHOTS)
+                await page.screenshot({
+                    path: join(SHOTS, `${sized(width, times)}-${name.replaceAll(/\W+/g, "-")}.png`),
+                    fullPage: true,
+                });
+            await look(times, "");
+        }
         await openFolds(page);
-        lines.push(...(await broken(page)).map((line) => `folds open: ${line}`));
-        return [...new Set(lines)];
+        for (const [i, times] of timesOn(width).reverse().entries()) {
+            // The first is the size the page already has.
+            if (i > 0) {
+                await grow(page, panel, times);
+                await settled(page);
+            }
+            await look(times, "folds open: ");
+        }
+        return [...lines];
     } finally {
         await page.close();
     }
@@ -106,16 +124,15 @@ try {
     await context.close();
 
     const faults = [];
-    for (const [phoneWidth, times] of SIZES) {
-        const width = times === 2 ? phoneWidth : `${phoneWidth} at ${times * 100}%`;
-        const each = await phone(browser, PHONES[phoneWidth]);
+    for (const [width, settings] of Object.entries(PHONES)) {
+        const each = await phone(browser, settings);
         const queue = [...screens];
         const work = async () => {
             for (let screen = queue.shift(); screen !== undefined; screen = queue.shift()) {
-                const lines = await problemsOf(each, screen, width, times).catch((error) => [
-                    `did not open: ${error.message.split("\n")[0]}`,
+                const lines = await problemsOf(each, screen, width).catch((error) => [
+                    `${width}, ${screen.name}: did not open: ${error.message.split("\n")[0]}`,
                 ]);
-                for (const line of lines) faults.push(`${width}, ${screen.name}: ${line}`);
+                faults.push(...lines);
             }
         };
         await Promise.all(Array.from({ length: AT_ONCE }, work));

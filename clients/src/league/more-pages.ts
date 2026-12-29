@@ -1,43 +1,31 @@
-/** The pages under More, loaded as one extra script when one is wanted (more-loader.tsx),
- * so the four tabs open without them (issue #1072). Import this only with `import()`. */
-import { draftTab } from "./draft-tab";
-import { historyTab } from "./LeagueHistory";
-import { luckTab } from "./LuckTab";
+/** The code of each page under More: a script of its own, fetched when that page is opened and
+ * not before (more-loader.tsx), so the four tabs open without any of them (issue #1072) and
+ * one page doesn't cost the others. This module holds only how to fetch each, and every
+ * page's styles: a page may use a class another page's file defines, so those arrive
+ * together, with the first page opened. A page adds itself with pages/<page>.ts. */
 import type { MoreId } from "./more-meta";
-import { nflTab } from "./NflGames";
-import { managersTab, movesTab, recapTab } from "./MovesPanel";
-import { playersTab } from "./AllPlayers";
-import { oddsTab } from "./Odds";
-import { powerTab } from "./PowerRankings";
-import { rulesTab } from "./LeagueRules";
-import { regretTab } from "./RegretTab";
-import { rosterTab } from "./RosterTab";
-import { rivalriesTab } from "./RivalriesTab";
-import { standingsTab } from "./StandingsTab";
-import { storyTab } from "./StoryTab";
 import type { LeagueTab } from "./types";
-import { weeksTab } from "./WeeksAhead";
-import { whatifTab } from "./WhatIfTab";
-import { whosLeftTab } from "./WhosLeft";
 
-export const PAGES: Readonly<Record<MoreId, LeagueTab>> = {
-  nfl: nflTab,
-  players: playersTab,
-  who: whosLeftTab,
-  rules: rulesTab,
-  standings: standingsTab,
-  weeks: weeksTab,
-  odds: oddsTab,
-  power: powerTab,
-  luck: luckTab,
-  rivalries: rivalriesTab,
-  history: historyTab,
-  story: storyTab,
-  moves: movesTab,
-  whatif: whatifTab,
-  regret: regretTab,
-  recap: recapTab,
-  managers: managersTab,
-  draft: draftTab,
-  roster: rosterTab,
-};
+interface PageModule {
+  readonly css: string;
+  readonly load: () => Promise<LeagueTab>;
+}
+
+const FILES: Readonly<Record<string, PageModule>> = import.meta.glob("./pages/*.ts", {
+  eager: true,
+});
+
+const PAGES: readonly (readonly [MoreId, PageModule])[] = Object.entries(FILES).map(
+  ([file, page]) => [file.slice(file.lastIndexOf("/") + 1, -".ts".length), page],
+);
+
+export const PAGE_CODE: Readonly<Record<MoreId, PageModule["load"]>> = Object.fromEntries(
+  PAGES.map(([key, page]) => [key, page.load]),
+);
+
+/** Each page's own, by the page. */
+export const MORE_STYLES: Readonly<Record<MoreId, string>> = Object.fromEntries(
+  PAGES.map(([key, page]) => [key, page.css]),
+);
+
+export const MORE_CSS = Object.values(MORE_STYLES).join("");

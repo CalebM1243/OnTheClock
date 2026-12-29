@@ -3,7 +3,7 @@
  * `import()` (live-later.tsx). The connection itself (core/channel.ts) stays with the page, so
  * it opens without waiting. */
 import type { JSX } from "preact";
-import { useMemo } from "preact/hooks";
+import { useCallback, useMemo } from "preact/hooks";
 
 import { ESPN_FEED_ID } from "../core/ids";
 import { findPast, type LookPast } from "../core/find-past";
@@ -14,11 +14,21 @@ import type { TagsFetch } from "../core/tags";
 import { DraftPlayers } from "../player/draft-players";
 import { LookPastContext } from "../ui/FurtherDown";
 import { LivePanel, type LivePanelProps } from "../ui/LivePanel";
+import { planCard } from "../board/plan-now-later";
 import type { SaveTag } from "../ui/useStars";
+import { BigScreenLater, useBigScreen } from "./BigScreenLater";
 import { liveBoard } from "./live-board";
+import { PICK_STRIP_CSS } from "./pick-strip.styles";
+import { PAGE_PANEL_CSS } from "./sideways.styles";
+import type { BoardFetch } from "../board/load";
+import { BEFORE_YOU_CSS, MatesBeforeYou } from "../mates/BeforeYou";
+import { useSaid } from "../mates/use-said";
+import { MateSaidContext, WithAdvice } from "../ui/mate-said";
 
 export { draftRecordOf } from "./draft-record";
-export { PAGE_PANEL_CSS as PANEL_CSS } from "./sideways.styles";
+export { noteMyPicks } from "./pick-note-taker";
+/** The panel's styles, with the live page's own. */
+export const PANEL_CSS = `${PAGE_PANEL_CSS}${PICK_STRIP_CSS}${BEFORE_YOU_CSS}`;
 
 /** What the page itself was given and the panel asks with. */
 export interface LiveApp {
@@ -81,7 +91,10 @@ function LookUp(at: {
 }): JSX.Element {
   const look = useLookUp(at.app, at.token, at.draftId, at.slot);
   return (
-    <DraftPlayers place="rail">
+    <DraftPlayers
+      place="rail"
+      byes={{ serverUrl: at.app.serverUrl, token: at.token, fetch: at.app.fetch }}
+    >
       <h1 class="ot-sr">Live draft</h1>
       <LookPastContext.Provider value={look}>{at.children}</LookPastContext.Provider>
     </DraftPlayers>
@@ -94,9 +107,35 @@ const SITE_PAGES = { keepersPage: "keepers/", teamPage: "/app/league/" };
 export function LiveDraft(props: LiveDraftProps): JSX.Element {
   const { app, token, draftId, ...panel } = props;
   const save = useSaveTag(app, token);
+  const big = useBigScreen();
+  const openBig = big.open;
+  const ask = (app.fetch ?? window.fetch.bind(window)) as unknown as BoardFetch;
+  const said = useSaid({ serverUrl: app.serverUrl, fetch: ask, token }, panel.store);
+  const board = useCallback<NonNullable<LivePanelProps["board"]>>(
+    (snapshot, slot, usual) => liveBoard(snapshot, slot, usual, openBig),
+    [openBig],
+  );
   return (
-    <LookUp app={app} token={token} draftId={draftId} slot={panel.slot}>
-      <LivePanel wholePage ownPage {...panel} {...SITE_PAGES} board={liveBoard} saveTag={save} />
-    </LookUp>
+    <>
+      <LookUp app={app} token={token} draftId={draftId} slot={panel.slot}>
+        <MateSaidContext.Provider value={said}>
+          <WithAdvice.Provider value={MatesBeforeYou}>
+            <LivePanel
+              wholePage
+              ownPage
+              {...panel}
+              {...SITE_PAGES}
+              board={board}
+              saveTag={save}
+              underAdvice={(view, state) => planCard({ ...app, token }, state, view, panel.slot)}
+            />
+          </WithAdvice.Provider>
+        </MateSaidContext.Provider>
+      </LookUp>
+      {/* Outside the players' view: nothing on the TV opens one. */}
+      {big.isOpen ? (
+        <BigScreenLater store={panel.store} now={panel.now} onClose={big.close} />
+      ) : null}
+    </>
   );
 }

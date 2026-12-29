@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useState } from "preact/hooks";
 
 import type { DraftReport, DraftSnapshot } from "../core/api.gen";
+import { listChance } from "../core/my-list";
+import { bareId } from "../core/player-id";
 import type { DraftState } from "../core/state";
 import type { PanelView } from "../core/view";
 import type { TextStore } from "../dashboard/remembered";
@@ -15,6 +17,7 @@ import {
   freshLast,
   loadLast,
   loadPast,
+  finishedBoard,
   pastOf,
   rememberPast,
   saveLast,
@@ -30,9 +33,39 @@ export interface Told {
   readonly bid: number | null;
   /** The panel's first choice for the person's turn in a snake draft. */
   readonly top: Top | null;
+  /** The last chances worked out, kept until the next ones; null before the first. */
+  readonly chances?: Chances | null;
 }
 
-const NOTHING: Told = { snapshot: null, report: null, noReport: false, bid: null, top: null };
+/** Each player's chance to be there at one pick, and the board they are for. */
+export interface Chances {
+  /** The pick the chances are about ("9.02"). */
+  readonly label: string;
+  readonly picksMade: number;
+  /** By bare player id. */
+  readonly byId: ReadonlyMap<string, number>;
+}
+
+/** The chances in the panel's odds, when they are for the board as it is now. */
+function chancesOf(odds: PanelView["odds"], picksMade: number, boardPicks: number | null) {
+  const label = odds.showNext ? odds.nextLabel : odds.followingLabel;
+  if (odds.status !== "ready" || !odds.fresh || label === null || boardPicks !== picksMade)
+    return null;
+  const byId = new Map<string, number>();
+  for (const row of odds.rows) {
+    const chance = listChance(row, odds.showNext);
+    if (chance !== null) byId.set(bareId(row.playerId), chance);
+  }
+  return { label, picksMade, byId };
+}
+
+const NOTHING: Told = {
+  snapshot: null,
+  report: null,
+  noReport: false,
+  bid: null,
+  top: null,
+};
 
 export interface Session {
   readonly told: Told;
@@ -75,15 +108,23 @@ export function Tell(props: {
   const boardPicks = snapshot?.picksMade ?? null;
   const first = auction === null ? advisedPlayer(props.view, props.draft, boardPicks) : null;
   const { playerId = null, name = "" } = first ?? {};
+  const chances = auction === null ? chancesOf(props.view.odds, picksMade, boardPicks) : null;
+  // The view is made again every second: tell only when the figures themselves change.
+  const figures =
+    chances === null ? "" : JSON.stringify([chances.label, picksMade, [...chances.byId]]);
   useEffect(() => {
     const top = playerId === null ? null : { picksMade, playerId, name };
-    onTell({ snapshot, report, noReport, bid, top });
-  }, [onTell, snapshot, report, noReport, bid, playerId, name, picksMade]);
+    onTell({ snapshot, report, noReport, bid, top, chances });
+  }, [onTell, snapshot, report, noReport, bid, playerId, name, picksMade, figures]);
   return null;
 }
 
 export function useSession(storage: TextStore, draft: PracticeState, sender: Sender): Session {
-  const [told, tell] = useState(NOTHING);
+  const [told, setTold] = useState(NOTHING);
+  const tell = useCallback(
+    (next: Told) => setTold((old) => ({ ...next, chances: next.chances ?? old.chances ?? null })),
+    [],
+  );
   const [mode, setMode] = useState<Mode | null>(null);
   const [started, setStarted] = useState(0);
   const [skipped, setSkipped] = useState<Session["auto"]["skipped"]>(null);
@@ -97,7 +138,7 @@ export function useSession(storage: TextStore, draft: PracticeState, sender: Sen
   // The next draft starts with nothing heard and nobody at the wheel.
   useEffect(
     () => () => {
-      tell(NOTHING);
+      setTold(NOTHING);
       setMode(null);
     },
     [draftId],
@@ -121,8 +162,11 @@ export function useSession(storage: TextStore, draft: PracticeState, sender: Sen
     if (!complete || byHand || report?.draftId !== draftId) return;
     const own = report.teams.find((team) => team.managerId === draft.managerId);
     if (own === undefined) return;
-    setPast(rememberPast(storage, pastOf(draft, own, loadLast(storage, draftId), Date.now())));
-  }, [report, complete, draftId]);
+    const board = finishedBoard(draft, told.snapshot);
+    const kept = pastOf(draft, own, loadLast(storage, draftId), Date.now(), board);
+    setPast(rememberPast(storage, kept));
+    // The board's last picks can arrive after the report: then it is kept again, with them.
+  }, [report, complete, draftId, told.snapshot?.picks.length]);
   const stop = useCallback(
     (why: string | null) => {
       setMode(null);

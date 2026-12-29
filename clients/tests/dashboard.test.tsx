@@ -291,7 +291,7 @@ describe("the dashboard", () => {
     });
     const card = await screen.findByLabelText("On the block");
     expect(card.textContent).toContain(top.name);
-    expect(card.textContent).toContain("High bid $4 by");
+    expect(card.textContent).toContain("$4 high bid by");
     // (The panel last ticked a moment before the word came.)
     expect(card.textContent).toMatch(/0:(29|30|31) left/);
     // Sold: nobody is up until the next nomination.
@@ -484,6 +484,15 @@ describe("the dashboard", () => {
     expect(local.clients).toHaveLength(1);
   });
 
+  /** The byes, the person's draft plan and their notes on leaguemates are read as a draft
+   * opens: not what these two are about. */
+  const notByes =
+    (send: FetchLike): FetchLike =>
+    (url, init) =>
+      ["/nfl/byes", "/api/v1/plans/", "/api/v1/mate-notes/"].some((path) => url.includes(path))
+        ? Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) })
+        : send(url, init);
+
   it("sends the person's word on a team with the token, and shows the answer", async () => {
     let answer: (teams: unknown) => void = () => undefined;
     const fetch = vi.fn<FetchLike>(
@@ -492,7 +501,7 @@ describe("the dashboard", () => {
           answer = (body) => resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
         }),
     );
-    const { last } = show({ fetch });
+    const { last } = show({ fetch: notByes(fetch) });
     await follow("123");
     last().feed({ slot: null });
     await screen.findByText("Which team is yours?");
@@ -529,7 +538,7 @@ describe("the dashboard", () => {
             });
         }),
     );
-    const { last } = show({ fetch });
+    const { last } = show({ fetch: notByes(fetch) });
     await follow("123");
     last().feed({ slot: null });
     await screen.findByText("Which team is yours?");

@@ -1,0 +1,8 @@
+{
+  "name": "Your scoring",
+  "href": "/app/scoring/",
+  "answers": "Who is worth more or less under your league's scoring than usual.",
+  "read": "A player higher here gains from your rules.",
+  "source": "Season projections scored two ways.",
+  "limits": "It only shows what your scoring changes, not who is best."
+}

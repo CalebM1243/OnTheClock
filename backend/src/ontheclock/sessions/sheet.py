@@ -304,6 +304,10 @@ class SheetPlayer(DomainModel):
     injury: str | None = None
     """His injury status as the projections list it (``IR``, ``Out``, ``Questionable``
     ...); ``None``: healthy or not given."""
+    bye: int | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra={"x-omitted": True}
+    )
+    """His team's week off, from the season's schedule; left out when not known."""
     price: int | None = None
     """In an auction: what the room is likely to pay for him, in dollars."""
     bid_up_to: int | None = None
@@ -320,6 +324,8 @@ class Sheet(DomainModel):
     no_odds_because: str | None = None
     board: tuple[SheetPlayer, ...] = ()
     """Every projected player still on the board, most value first."""
+    picks_from: Literal["sleeper", "ffc"] = "sleeper"
+    """Whose average picks ``board`` holds (#2918)."""
 
 
 def sheet_board(

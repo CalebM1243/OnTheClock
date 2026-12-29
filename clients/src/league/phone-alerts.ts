@@ -4,9 +4,12 @@
  * stand in for it.
  */
 import { ask, noAnswerProblem, unanswered } from "../core/ask";
+import { withTimeout } from "../core/timeout";
 import { UNREACHABLE } from "../core/words";
 import type { AlertsOut } from "../core/api.gen";
 import { failure, LOAD_TIMEOUT_MS, request, UNEXPECTED, type LeagueFetch } from "./load";
+
+export { BROWSER_TIMEOUT_MS, withTimeout } from "../core/timeout";
 
 /** A browser's push subscription as the server takes it. */
 export interface Device {
@@ -22,22 +25,15 @@ export interface PushBrowser {
   blocked(): boolean;
   /** This phone's subscription under `publicKey`, or `null`. */
   current(publicKey: string): Promise<Device | null>;
-  /** Ask for permission (call straight from a tap) and subscribe; `null`: refused. */
-  subscribe(publicKey: string): Promise<Device | null>;
+  /**
+   * Ask for permission (call straight from a tap) and subscribe; `null`: refused. A
+   * subscription already held is kept, as other leagues' alerts go to it, unless `renew`:
+   * the server doesn't keep it, and a push service may have dropped it.
+   */
+  subscribe(publicKey: string, renew?: boolean): Promise<Device | null>;
   unsubscribe(): Promise<void>;
   /** Calls `heard` each time the worker says a test alert got here; returns the stop. */
   onTestArrived(heard: () => void): () => void;
-}
-
-export const BROWSER_TIMEOUT_MS = 20_000;
-
-/** Give up on a browser call that never answers. */
-export function withTimeout<T>(work: Promise<T>, ms = BROWSER_TIMEOUT_MS): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error("the browser didn't answer")), ms);
-  });
-  return Promise.race([work, late]).finally(() => clearTimeout(timer));
 }
 
 export function keyBytes(publicKey: string): Uint8Array<ArrayBuffer> {
@@ -99,7 +95,7 @@ export function pushBrowser(win: AlertsWindow): PushBrowser {
           s !== null && sameKey(s.options.applicationServerKey, publicKey) ? device(s) : null,
         ),
       ),
-    async subscribe(publicKey) {
+    async subscribe(publicKey, renew = false) {
       if (workers === undefined || notification === undefined) return null;
       // Before anything else: Safari only asks while the tap is being handled.
       if ((await notification.requestPermission()) !== "granted") return null;
@@ -108,7 +104,7 @@ export function pushBrowser(win: AlertsWindow): PushBrowser {
           await workers.register("../sw.js", { scope: "../" });
           const registration = await workers.ready;
           const old = await registration.pushManager.getSubscription();
-          if (old !== null && !sameKey(old.options.applicationServerKey, publicKey)) {
+          if (old !== null && (renew || !sameKey(old.options.applicationServerKey, publicKey))) {
             await old.unsubscribe();
           }
           return device(
@@ -165,6 +161,16 @@ export function loadAlerts(
   );
 }
 
+/** For a phone the push service dropped (`droppedAt`, epoch seconds): the person didn't
+ * turn it off, and nothing else tells them its alerts have stopped. */
+export function droppedWords(droppedAt: number): string {
+  const day = new Date(droppedAt * 1000).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+  });
+  return `Alerts to one of your phones stopped on ${day}. Turn them on again on that phone.`;
+}
+
 /** What `sendAlerts` says when no answer came: the change may or may not have been saved. */
 export const LOST = UNREACHABLE;
 
@@ -183,6 +189,8 @@ export async function sendAlerts(
     | "kinds"
     | "all"
     | "drafts"
+    | "near"
+    | "scores"
     | "off",
   body: object,
   timeoutMs = LOAD_TIMEOUT_MS,

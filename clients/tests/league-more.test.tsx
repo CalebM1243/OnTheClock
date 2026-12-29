@@ -1,11 +1,14 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/preact";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import type { TextStore } from "../src/dashboard/remembered";
 import { LeagueApp } from "../src/league/LeagueApp";
 import { saveChoice, type LeagueFetch } from "../src/league/load";
 import { FIRST_TAB, MAIN_TABS, MORE_GROUPS, TABS, isMoreTab, moreGroups } from "../src/league/tabs";
 import { openTab, startOn } from "./more-tabs";
+import { leagueCode } from "./league-code";
+
+beforeAll(leagueCode);
 
 afterEach(cleanup);
 
@@ -45,23 +48,37 @@ describe("the League page's buttons and the More list", () => {
   it("lists every page it had before, so none is lost, with ids that did not change", () => {
     expect(TABS.map((t) => t.id).sort()).toEqual(
       [
+        "built",
+        "defenses",
+        "all-league",
+        "who-is-hurt",
         "draft",
         "dynasty-roster",
+        "all-rosters",
         "lineup",
+        "injury-luck",
         "luck",
         "managers",
         "moves",
         "nfl-games",
         "odds",
+        "past-drafts",
+        "awards",
         "players",
         "power",
+        "prizes",
         "recap",
+        "records",
         "regret",
         "rivalries",
+        "season-preview",
         "league-history",
         "league-rules",
         "standings",
+        "week-by-week",
         "trade",
+        "waiver-results",
+        "two-teams",
         "waivers",
         "week",
         "week-recap",
@@ -91,6 +108,7 @@ describe("the League page's buttons and the More list", () => {
         "whos-left",
         "dynasty-roster",
         "players",
+        "two-teams",
       ].sort(),
     ).toEqual(TABS.map((t) => t.id).sort());
     for (const id of underMore) expect(isMoreTab(id)).toBe(true);
@@ -121,9 +139,11 @@ describe("the League page's buttons and the More list", () => {
     expect(pressed("Lineup")).toBe(false);
     expect(screen.getByRole("heading", { level: 1, name: "More" })).toBeTruthy();
     const list = screen.getByRole("region", { name: "More" });
-    expect(within(list).getByRole("heading", { level: 2, name: "The race" })).toBeTruthy();
-    expect(within(list).getByRole("heading", { level: 2, name: "Looking back" })).toBeTruthy();
-    expect(within(list).getAllByRole("button")).toHaveLength(16);
+    expect(within(list).getByRole("heading", { level: 2, name: "The league" })).toBeTruthy();
+    expect(within(list).getByRole("heading", { level: 2, name: "Look back" })).toBeTruthy();
+    // Every page once, and "Edit".
+    const listed = MORE_GROUPS.flatMap((g) => g.items);
+    expect(within(list).getAllByRole("button")).toHaveLength(listed.length + 1);
     const luck = within(list).getByRole("button", { name: "Luck" });
     expect(luck.textContent).toContain("Wins that luck gave or took");
     expect(luck.getAttribute("aria-describedby")).toBe("otl-about-luck");
@@ -135,7 +155,7 @@ describe("the League page's buttons and the More list", () => {
     await openTab("Luck");
     expect(pressed("More")).toBe(true);
     expect(screen.getByRole("button", { name: /^Back to More/ })).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "The race" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "The league" })).toBeNull();
     // On an upright phone the row is the page's title too: there the h1 is only heard.
     const back = screen.getByRole("button", { name: /^Back to More/ });
     expect(back.querySelector(".otl-back-title")?.textContent).toBe("Luck");
@@ -144,7 +164,7 @@ describe("the League page's buttons and the More list", () => {
       "Luck",
     ]);
     fireEvent.click(screen.getByRole("button", { name: /^Back to More/ }));
-    expect(screen.getByRole("heading", { name: "The race" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "The league" })).toBeTruthy();
   });
 
   it("shows no way back on a page that has a button of its own", () => {

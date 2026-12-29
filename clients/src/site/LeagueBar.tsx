@@ -8,14 +8,18 @@
 import { NewSeasonLater } from "./NewSeasonLater";
 import { AgainButton } from "./AgainButton";
 import { passes, useAskAgain } from "./ask-again";
-import type { JSX } from "preact";
+import { useAskedBesides, useFailureShown } from "./page-failed";
+import { isFailure } from "./problem-words";
+import type { RefObject, JSX } from "preact";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import type { DraftReminderProps } from "./DraftReminder";
 import { DraftReminderLater } from "./DraftReminderLater";
+import { LeagueSwitchLater } from "./LeagueSwitchLater";
+import { Icon } from "./Icon";
 import { RereadLater } from "./RereadLater";
 import type { TextStore } from "../dashboard/remembered";
-import { readLeague, type KeepersFetch } from "../keepers/load";
+import { readLeague, type KeepersFetch } from "../keepers/ask";
 import { GoogleButton } from "../ui/GoogleButton";
 import { IDP_NOTICE } from "../core/idp";
 import { currentPath, googleStartHref, useAccountProbe } from "./account-probe";
@@ -24,11 +28,12 @@ import { loadChoice, loadYahooSetup, type LeagueFetch } from "../league/load";
 import { platformLink } from "../league/platform-link";
 import { useLeagueForm } from "./league-form-later";
 import { useComeBack } from "./come-back";
+import { READY_HREF } from "./links-to";
 import { namedLeague } from "./named-league";
 import { useDraftReadings } from "./draft-reading";
 import { leftOf, readyFor, ReadyItems, ReadyTag } from "./GetReady";
 import { rememberRead } from "./last-read";
-import { loadReady, rememberFacts, setupItems, type Fix, type Item } from "./ready";
+import { leagueKey, loadReady, rememberFacts, setupItems, type Fix, type Item } from "./ready";
 import {
   syncWithEspn,
   loadKnownEspn,
@@ -72,6 +77,8 @@ export interface LeagueBarProps {
   /** Told once a league whose settings weren't here has been read, or can't be: a page
    * that draws from them waits for this (#1642). */
   readonly onSettled?: () => void;
+  /** A page beside League: the league as one chip that opens the same settings. */
+  readonly chip?: boolean;
 }
 
 /** A new source, or a draft type picked by hand, is no longer known to be linear. */
@@ -353,6 +360,14 @@ function useEspnWatch(props: PartProps): Offer | null {
     props.say(lines.join(" "));
     // Once per read: `set` and `setup` change with the fill itself.
   }, [known]);
+  // A league switched to on the page (LeagueSwitch.tsx) with nothing kept is filled in too.
+  const unread = setup.source.kind === "espn" && !setup.settingsRead ? setup.source.id : null;
+  useEffect(() => {
+    const mine = known?.find((l) => l.leagueId === unread);
+    if (mine === undefined) return;
+    applyEspn(set, setup, storage, mine);
+    props.say(quietWords(mine));
+  }, [unread]);
   const only = known === null ? undefined : onlyLeague(known, setup);
   if (only === undefined || !hasSavedLeague(storage)) return null;
   const size = only.teams === null ? "" : ` (${only.teams} teams)`;
@@ -370,12 +385,32 @@ export function knownUser(storage: LeagueBarProps["storage"], leagueId: string):
   return savedUser(storage).trim();
 }
 
+/** A read that failed for a league named on the League page (`again` asks it once more;
+ * `null`: there is none to ask): by itself once the connection is back, until when the page
+ * works with guessed numbers, and with the page's own "Try again", which leaves the bar
+ * quiet about this failure. */
+function useReadAgain(went: string, again: (() => void) | null, say: (words: string) => void) {
+  useAskAgain("the league's settings", again !== null && passes(went) ? again : undefined);
+  useAskedBesides(
+    again !== null && isFailure(went)
+      ? () => {
+          say("");
+          again();
+        }
+      : undefined,
+  );
+}
+
 /** A league named without its settings (chosen on the League page): they are read by
  * themselves when the name is known, else the open panel fills them in with one press. */
 function UnreadFill(props: PartProps & { readonly open: boolean; readonly onForm: () => void }) {
   const { setup, set } = props;
   const [busy, setBusy] = useState(false);
-  const [lost, setLost] = useState(false);
+  const [went, setWent] = useState("");
+  const read = (words: string): void => {
+    setWent(words);
+    props.say(words);
+  };
   const fill = async (auto = false): Promise<void> => {
     const { source } = setup;
     if (source.kind === "typed") return;
@@ -391,8 +426,7 @@ function UnreadFill(props: PartProps & { readonly open: boolean; readonly onForm
       };
       if (USERNAME.test(user)) {
         const words = await readSleeperInto(props, set, source.id, user, auto ? same : undefined);
-        setLost(passes(words));
-        props.say(words);
+        read(words);
       } else {
         props.say('Type your Sleeper username below and press "Fill in from Sleeper".');
         props.onForm();
@@ -403,8 +437,7 @@ function UnreadFill(props: PartProps & { readonly open: boolean; readonly onForm
         return now.source.kind === "yahoo" && now.source.id === source.id && !now.settingsRead;
       };
       const words = await readYahooInto(props, set, source.id, auto ? same : undefined);
-      setLost(passes(words));
-      props.say(words);
+      read(words);
     } else {
       const got = await loadKnownEspn(props.fetch, props.serverUrl, props.token);
       const league = got.find((l) => l.leagueId === source.id);
@@ -430,8 +463,7 @@ function UnreadFill(props: PartProps & { readonly open: boolean; readonly onForm
       void fill(true).finally(() => props.onSettled?.());
     } else props.onSettled?.();
   }, [named]);
-  // And again once the connection is back: until then the page works with guessed numbers.
-  useAskAgain("the league's settings", named !== null && lost ? () => void fill(true) : undefined);
+  useReadAgain(went, named === null ? null : () => void fill(true), props.say);
   if (setup.settingsRead || !props.open) return null;
   return (
     <div class="ots-league-fill">
@@ -455,8 +487,9 @@ function UnreadFill(props: PartProps & { readonly open: boolean; readonly onForm
 
 /** The settings, whole for a wide screen and screen readers, short for a phone. */
 function Settings(props: { readonly setup: LeagueSetup }): JSX.Element {
-  const whole = describeSetup(props.setup);
   const short = describeShort(props.setup);
+  // A size nobody read is not shown (#2980).
+  const whole = props.setup.settingsRead ? describeSetup(props.setup) : short;
   return (
     <>
       <span class="ots-league-set" data-short={short !== whole}>
@@ -472,7 +505,10 @@ function Settings(props: { readonly setup: LeagueSetup }): JSX.Element {
 }
 
 /** What is left to do for the league here, and the button that opens it. */
-function useTodo(props: LeagueBarProps, offer: Offer | null, looked: number) {
+function useTodo(
+  props: LeagueBarProps,
+  { offer, looked, open }: { offer: Offer | null; looked: number; open: boolean },
+) {
   const { setup, storage } = props;
   // A sheet printed or a practice finished on another page shows when the person is back.
   const back = useComeBack();
@@ -480,7 +516,9 @@ function useTodo(props: LeagueBarProps, offer: Offer | null, looked: number) {
   // Asked only for a chosen league: a typed one has no list to put the answer in.
   const { fetch, serverUrl, token } = props;
   const chosen = setup.source.kind !== "typed";
-  const readings = useDraftReadings(fetch, serverUrl, token, chosen);
+  const league = leagueKey(setup.source) ?? undefined;
+  // My list and the plan are asked for once the list is looked at.
+  const readings = useDraftReadings(fetch, serverUrl, token, chosen, { league, whole: open });
   const list = readyFor({ setup, ready, readings });
   // After the draft (or for typed settings) only what the settings themselves lack is left.
   const items: readonly Item[] =
@@ -536,6 +574,23 @@ function Change(props: PartProps & { readonly form: ReturnType<typeof useLeagueF
 
 type Open = "todo" | "form" | null;
 
+/** "The whole list" on the Draft and League pages leads here (READY_HREF): the address opens
+ * the list, also when it is followed on the page itself. */
+const readyAsked = (): boolean => location.hash === new URL(READY_HREF, location.href).hash;
+
+function useReadyAddress(section: RefObject<HTMLElement | null>, show: () => void): void {
+  useEffect(() => {
+    const look = (): void => {
+      if (!readyAsked()) return;
+      show();
+      section.current?.scrollIntoView?.({ block: "start" });
+    };
+    look();
+    addEventListener("hashchange", look);
+    return () => removeEventListener("hashchange", look);
+  }, []);
+}
+
 /** What the page, and a league that starts defenders, has to say under the row, and where a
  * Yahoo league's data is from. */
 function Notes(props: {
@@ -556,11 +611,60 @@ function Notes(props: {
   );
 }
 
+/** The league's name and settings, and what opens the form: a row with its button, or on a
+ * page beside League the whole of it as one chip. */
+function Line(
+  props: LeagueBarProps & {
+    readonly row: RefObject<HTMLButtonElement | null>;
+    readonly open: boolean;
+    readonly onOpen: () => void;
+    readonly tag: JSX.Element | null;
+  },
+): JSX.Element {
+  const { setup, chip, open } = props;
+  const name =
+    setup.source.kind === "typed" ? "Settings" : namedLeague(setup.source, props.storage);
+  const words = open ? "Done" : "Change";
+  const button = (
+    <button
+      ref={props.row}
+      type="button"
+      class={chip ? "ots-chip" : "ot-btn"}
+      aria-expanded={open}
+      onClick={props.onOpen}
+    >
+      {chip ? (
+        <>
+          <strong>{name}</strong>
+          <Settings setup={setup} />
+          <Icon name="chevron-down" />
+          <span class="ot-sr">{words}</span>
+        </>
+      ) : (
+        words
+      )}
+    </button>
+  );
+  return (
+    <div class="ots-league-line">
+      {chip ? null : (
+        <div>
+          <strong>{name}</strong>
+          <Settings setup={setup} />
+        </div>
+      )}
+      {chip ? button : props.tag}
+      {chip ? props.tag : button}
+    </div>
+  );
+}
+
 export function LeagueBar(props: LeagueBarProps): JSX.Element {
   const { setup } = props;
   const [open, setOpen] = useState<Open>(null);
   const [aim, setAim] = useState<Fix | null>(null);
   const [said, setSaid] = useState("");
+  const told = useFailureShown();
   const [looked, setLooked] = useState(0);
   const section = useRef<HTMLElement>(null);
   const part: PartProps = {
@@ -570,13 +674,14 @@ export function LeagueBar(props: LeagueBarProps): JSX.Element {
     onFacts: () => setLooked((n) => n + 1),
   };
   const offer = useEspnWatch(part);
-  const todo = useTodo(props, offer, looked);
+  const todo = useTodo(props, { offer, looked, open: open === "todo" });
   const form = useLeagueForm(open === "form");
   const toggle = (which: Open): void => setOpen(open === which ? null : which);
   const fix = (at: Fix): void => {
     setOpen("form");
     setAim(at);
   };
+  useReadyAddress(section, () => setOpen("todo"));
   useAsked(props.choose, () => fix("league"));
   useAsked(props.needSpot, () => fix("slot"));
   useEffect(() => {
@@ -587,28 +692,27 @@ export function LeagueBar(props: LeagueBarProps): JSX.Element {
   const tag = todo.left > 0 || todo.list !== null;
   const { row, onFocusIn } = useKeptPlace();
   return (
-    <section class="ots-league" aria-label="Your league" ref={section} onFocusIn={onFocusIn}>
-      <div class="ots-league-line">
-        <div>
-          <strong>
-            {setup.source.kind === "typed" ? "Settings" : namedLeague(setup.source, props.storage)}
-          </strong>
-          <Settings setup={setup} />
-        </div>
-        {tag ? (
-          <ReadyTag left={todo.left} open={open === "todo"} onToggle={() => toggle("todo")} />
-        ) : null}
-        <button
-          ref={row}
-          type="button"
-          class="ot-btn"
-          aria-expanded={open === "form"}
-          onClick={() => toggle("form")}
-        >
-          {open === "form" ? "Done" : "Change"}
-        </button>
-      </div>
-      <Said message={said} />
+    <section
+      class={props.chip ? "ots-league ots-leaguechip" : "ots-league"}
+      aria-label="Your league"
+      ref={section}
+      onFocusIn={onFocusIn}
+    >
+      <Line
+        {...props}
+        row={row}
+        open={open === "form"}
+        onOpen={() => toggle("form")}
+        tag={
+          tag ? (
+            <ReadyTag left={todo.left} open={open === "todo"} onToggle={() => toggle("todo")} />
+          ) : null
+        }
+      />
+      {/* A page beside League keeps one row: the other leagues are behind its chip. */}
+      {props.chip && open !== "form" ? null : <LeagueSwitchLater {...part} />}
+      {/* The page's own block has said it already (#2980). */}
+      <Said message={told && isFailure(said) ? "" : said} />
       <Notes note={props.note} defenders={setup.defenders} source={setup.source} />
       {tag ? (
         <Todo

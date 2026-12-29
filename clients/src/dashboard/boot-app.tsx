@@ -5,7 +5,8 @@ import { fetchEarly } from "../core/early";
 import { TAP_CSS } from "../player/Tap";
 import { fetchPlacedTags } from "../core/list-order";
 import { loadSleeperLeague } from "../league/draft-state";
-import { loadChoice, loadEspnLeagues, loadUserLeagues } from "../league/load";
+import { loadChoice, loadUserLeagues } from "../league/load";
+import { loadListedEspn } from "../league/espn-listed";
 import { readDraftReadings } from "../site/draft-reading";
 import { PicturesFrom } from "../ui/pics";
 import { endSession } from "../site/sign-out";
@@ -16,6 +17,8 @@ import { browserFeed } from "./page-feed";
 import { DRAFT_NIGHT_CSS } from "./draft-night";
 import { loadLive } from "./live-later";
 import { noteSignedIn } from "./front/stranger";
+import { noteExtension } from "../site/signed-in-note";
+import { markFor } from "../site/account-probe";
 import { PLAYER_PIC_CSS } from "../ui/player-pic.styles";
 import { DASHBOARD_CSS } from "./styles";
 import { mountPage } from "../site/Guard";
@@ -28,7 +31,9 @@ async function loadAccount(): Promise<Account> {
   const answer = await fetchEarly("/auth/me", { credentials: "same-origin", cache: "no-store" });
   if (!answer.ok) throw new Error(`/auth/me answered ${answer.status}`);
   const body = (await answer.json()) as Record<string, unknown>;
-  noteSignedIn(browserStore(), body.signedIn === true);
+  const signedIn = body.signedIn === true;
+  noteSignedIn(browserStore(), signedIn, signedIn ? markFor(body.email) : null);
+  noteExtension(browserStore(), body.extension === true);
   return {
     google: body.google === true,
     signedIn: body.signedIn === true,
@@ -41,8 +46,8 @@ async function signOut(): Promise<void> {
   noteSignedIn(browserStore(), false);
 }
 
-const loadReadings = (token: string) =>
-  readDraftReadings((url, init) => fetch(url, init), location.origin, token);
+const loadReadings = (token: string, league?: string) =>
+  readDraftReadings((url, init) => fetch(url, init), location.origin, token, league);
 
 /** The page's own styles, with a place between them for the panel's, which come with it. */
 function addStyles(): void {
@@ -117,7 +122,7 @@ function openApp(host: HTMLElement): void {
           loadUserLeagues((url, init) => fetch(url, init), location.origin, token, username)
         }
         loadEspn={(token) =>
-          loadEspnLeagues((url, init) => fetch(url, init), location.origin, token)
+          loadListedEspn((url, init) => fetch(url, init), location.origin, token)
         }
         loadDay={(league, token) =>
           import("../league/draft-day").then(({ loadDraftDay }) =>
@@ -132,6 +137,7 @@ function openApp(host: HTMLElement): void {
           )
         }
         loadYahoo={loadYahoo}
+        sinceFetch={(url, init) => fetch(url, init)}
         loadAccount={loadAccount}
         signOut={signOut}
         loadTags={(token) =>

@@ -440,6 +440,20 @@ describe("on the Prep board", () => {
     expect(screen.getByText(/Your draft: /)).toBeTruthy();
   });
 
+  it("opens at the address the Draft page's links lead to, also from the page itself", async () => {
+    const store = new Memory();
+    saveSetup(store, { ...espn, slot: 10 });
+    const tag = () => screen.findByRole("button", { name: /to do$/ });
+    app(store, server(500, [practiceRead()]));
+    expect((await tag()).getAttribute("aria-expanded")).toBe("false");
+    location.hash = "#get-ready";
+    await waitFor(async () => expect((await tag()).getAttribute("aria-expanded")).toBe("true"));
+    cleanup();
+    app(store, server(500, [practiceRead()]));
+    await waitFor(async () => expect((await tag()).getAttribute("aria-expanded")).toBe("true"));
+    history.replaceState(null, "", location.pathname);
+  });
+
   it("shows nothing for a league that was only typed", async () => {
     const store = new Memory();
     app(store, server(200, [practiceRead({ leagueId: "999" })]));
@@ -522,7 +536,7 @@ describe("on the other pages", () => {
       />,
     );
     const link = await screen.findByRole("link", { name: /Get ready: 2 things left/ });
-    expect(link.getAttribute("href")).toBe("/app/board/");
+    expect(link.getAttribute("href")).toBe("/app/board/#get-ready");
   });
 
   it("on the Draft page, a Sleeper league never read says so, with no date or count; the ESPN note goes under the link box", async () => {
@@ -536,7 +550,7 @@ describe("on the other pages", () => {
       />,
     );
     const link = await screen.findByRole("link", { name: "Get ready for your draft" });
-    expect(link.getAttribute("href")).toBe("/app/board/");
+    expect(link.getAttribute("href")).toBe("/app/board/#get-ready");
     expect(screen.queryByText(/No date set/)).toBeNull();
     expect(screen.queryByText(/things left/)).toBeNull();
   });
@@ -652,6 +666,8 @@ describe("proof that a draft room was read (#1358)", () => {
     expect(asked).toEqual([
       "https://otc.example/api/v1/account/draft-reading",
       { Accept: "application/json", Authorization: "Bearer key" },
+      "https://otc.example/api/v1/board/notes",
+      { Accept: "application/json", Authorization: "Bearer key" },
     ]);
     for (const [status, body] of [
       [401, {}],
@@ -661,7 +677,9 @@ describe("proof that a draft room was read (#1358)", () => {
       [200, { espn: { at: "soon", picks: 3 }, sleeper: null }],
       [200, []],
     ] as const) {
-      expect(await readDraftReadings(() => answer(status, body), "", "")).toBeUndefined();
+      const roomsOnly = (url: string) =>
+        url.endsWith("/notes") ? answer(500, {}) : answer(status, body);
+      expect(await readDraftReadings(roomsOnly, "", "")).toBeUndefined();
     }
     const down = () => Promise.reject(new Error("offline"));
     expect(await readDraftReadings(down, "", "")).toBeUndefined();

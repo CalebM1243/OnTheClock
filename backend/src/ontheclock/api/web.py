@@ -27,7 +27,11 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 from fastapi import FastAPI, Request, Response
-from fastapi.exception_handlers import http_exception_handler
+from fastapi.exception_handlers import (
+    http_exception_handler,
+    request_validation_exception_handler,
+)
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.requests import HTTPConnection
@@ -41,7 +45,7 @@ from ontheclock.config import Settings
 from ontheclock.usage.tags import link_tag
 
 DASHBOARD_PATH = "/app"
-THEME_INIT_HASH = "sha256-hRfMTc8xgWxE0ljFoXeOleDwq1mQD9FSxKjArphR3g4="
+THEME_INIT_HASH = "sha256-HDiS3/mjboqG7I1d/SR7kkLYZI5c4/ZuF+f0CMokv0s="
 """The one inline script the pages carry: it puts the saved light/dark choice on ``<html>``
 before the first paint, so there is no flash, and marks a browser that has used the app
 (``data-known``), whose phone header names the page instead of the product. Its source is
@@ -61,12 +65,15 @@ which a stranger gets at the same address, reads the visitor's own league for "S
 league first" (``clients/src/dashboard/front/peek-read.ts``)."""
 
 DRAFT_PAGE_PATHS = (DASHBOARD_PATH + "/", DASHBOARD_PATH + "/index.html")
+HOST_PAGE_PATHS = (DASHBOARD_PATH + "/host/", DASHBOARD_PATH + "/host/index.html")
+"""The page that hosts a living room draft: it reads Sleeper's list of players."""
 
 
 def dashboard_csp(*, pictures: bool = True, draft_page: bool = False) -> str:
     """The dashboard's policy. With ``pictures`` off, the image servers are left out, so
     the browser never asks them for anything and every player shows his letters. The
-    ``draft_page`` alone may also connect to Sleeper's API."""
+    ``draft_page`` kind (the draft page and the
+    one that hosts a draft) may also connect to Sleeper's API."""
     images = f"'self' data: {PICTURE_HOSTS}" if pictures else "'self' data:"
     connect = f"'self' {SLEEPER_API_HOST}" if draft_page else "'self'"
     return (
@@ -124,6 +131,7 @@ def add_security_headers(
     app: FastAPI, *, hsts: bool, listing: search.SearchListing, pictures: bool = True
 ) -> None:
     add_missing_page(app)
+    add_refusals(app)
     # The body ceiling first, so it runs inside the headers and a 413 carries them too.
     dashboard_policy = dashboard_csp(pictures=pictures)
     draft_policy = dashboard_csp(pictures=pictures, draft_page=True)
@@ -145,7 +153,7 @@ def add_security_headers(
         if getattr(request.state, "server_page", False):
             pass  # a page the server made (e.g. "no such page"): it set its own policy
         elif _is_dashboard(path):
-            draft = path in DRAFT_PAGE_PATHS
+            draft = path in DRAFT_PAGE_PATHS + HOST_PAGE_PATHS
             headers["Content-Security-Policy"] = draft_policy if draft else dashboard_policy
             # Built scripts carry a hash in their name, fonts a version: neither changes.
             kept = (DASHBOARD_PATH + "/assets/", DASHBOARD_PATH + "/fonts/")
@@ -242,6 +250,19 @@ def add_missing_page(app: FastAPI) -> None:
             request.state.server_page = True
             return missing_page()
         return await http_exception_handler(request, exc)
+
+
+def add_refusals(app: FastAPI) -> None:
+    """A request that doesn't fit gets FastAPI's own 422, or a shorter one (where, what
+    and why) if the full one can't be made."""
+
+    @app.exception_handler(RequestValidationError)
+    async def refused(request: Request, exc: RequestValidationError) -> Response:
+        try:
+            return await request_validation_exception_handler(request, exc)
+        except (ValueError, RecursionError):
+            detail = [{k: e[k] for k in ("type", "loc", "msg")} for e in exc.errors()]
+            return JSONResponse({"detail": detail}, status_code=422)
 
 
 FAVICON_FILE = "icons/icon-180.png"

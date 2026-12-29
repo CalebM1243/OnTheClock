@@ -135,13 +135,16 @@ describe("the line under the start page", () => {
       ["Practice draft", "/app/practice/"],
       ["Player tiers", "/app/board/"],
       ["Cheat sheet", "/app/cheatsheet/"],
+      ["walk through a sample league", "/app/sample/"],
     ]);
     expect(document.querySelectorAll(".otl-start-none")).toHaveLength(1);
   });
 
   it("keeps the old line for Sleeper", () => {
     render(<StartPage {...props({})} />);
-    expect(foot()?.textContent).toBe("No league yet? Try a practice draft");
+    expect(foot()?.textContent).toBe(
+      "No league yet?Try a practice draftWalk through a sample league",
+    );
   });
 });
 

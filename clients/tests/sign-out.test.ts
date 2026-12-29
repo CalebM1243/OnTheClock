@@ -1,11 +1,15 @@
 /** Sign-out: this phone's alerts first (at most 2 s), then the session, then the device. */
+import { TRADE_KEY } from "../src/league/trade-key";
+import { EXTENSION_NOTE } from "../src/site/signed-in-note";
+import { LATELY_PAGES_KEY } from "../src/site/lately-pages";
+import { PROGRESS_KEY } from "../src/this-or-that/key";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { REMEMBERED_KEY, type TextStore } from "../src/dashboard/remembered";
-import { FRONT_PEEK_KEY, SAVED_LEAGUE_KEYS } from "../src/site/saved-league";
+import { FRONT_PEEK_KEY, DRAFT_ORDER_KEY, SAVED_LEAGUE_KEYS } from "../src/site/saved-league";
 import {
   PHONE_WAIT_MS,
   SIGNED_IN_NOTE,
@@ -149,8 +153,16 @@ describe("signing out", () => {
 
 /** Browser-storage keys that hold nothing about a person (a setting of the page itself). */
 const HARMLESS: readonly string[] = [
+  // Addresses of pages opened lately on this device, for Everything's row.
+  "ontheclock.opened.v1",
+  // Addresses of pages pinned on this device (#2536): no league or name in them.
+  "ontheclock.pinned.v1",
+  // Sleeper's public list of players, for hosting a draft (#2236).
+  "ontheclock.host.players.v1",
   // How many broken-page reports were sent today (#1345): a date and a number.
   "ontheclock.pageErrors.v1",
+  // Team names starred on this device: words from our own list (#2235).
+  "ontheclock.teamnames.v1",
   // Tab session storage: the practice form's own choices, gone when the tab closes.
   "ontheclock.practice.before-sign-in.v1",
   // The colour choice says nothing about who used the browser.
@@ -181,6 +193,17 @@ const HARMLESS: readonly string[] = [
   "ontheclock.whatsnew.v1",
   // Which order the Board page lists players in: a view choice, not a league.
   "ontheclock.board.order.v1",
+  // Fingerprints of the name sets drawn and how often (the draft order draw): no names.
+  "ontheclock.draft-order.counts.v1",
+  "ontheclock.board.kind.v1",
+  // List or side by side on the Board: a view choice (#2954).
+  "ontheclock.board.side.v1",
+  // The number on the app's icon: sign-out empties its jobs; the switch is this device's.
+  "ontheclock.badge.v1",
+  // Whether this device's TV screens sound a pick: about the device (#2717).
+  "ontheclock.tvsound.v1",
+  // Who is it? results (#2880): a game's guesses and streak, not account data.
+  "ontheclock.whoisit.v1",
 ];
 
 describe("every ontheclock.* browser key", () => {
@@ -205,8 +228,14 @@ describe("every ontheclock.* browser key", () => {
     const cleared = new Set([
       ...SAVED_LEAGUE_KEYS,
       FRONT_PEEK_KEY,
+      DRAFT_ORDER_KEY,
+      LATELY_PAGES_KEY,
       REMEMBERED_KEY,
       SIGNED_IN_NOTE,
+      // The tab's own store, emptied of it by signing out (trade-kept.test.tsx).
+      TRADE_KEY,
+      PROGRESS_KEY,
+      EXTENSION_NOTE,
       ...HARMLESS,
     ]);
     expect([...found].filter((key) => !cleared.has(key)).sort()).toEqual([]);

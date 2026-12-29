@@ -5,8 +5,11 @@
  * state can't be read, gets the tab as before.
  */
 import type { JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 
+import { passes } from "../site/ask-again";
+import { Empty } from "../site/Empty";
+import { Instead } from "../site/instead";
 import { espnKindKey, rememberKind } from "../site/league-kind";
 import { DraftSoon } from "./DraftSoon";
 import {
@@ -16,16 +19,12 @@ import {
   type ComingDraft,
   type LeagueState,
 } from "./draft-state";
-import {
-  ESPN_CHOICE_KEY,
-  chosenLeague,
-  loadEspnLeagues,
-  type LeagueFetch,
-  type ServerRead,
-} from "./load";
+import { ESPN_CHOICE_KEY, chosenLeague, type LeagueFetch, type ServerRead } from "./load";
+import { loadListedEspn } from "./espn-listed";
 import { isRememberedDrafted, rememberDrafted } from "./drafted-leagues";
 import { chosenEspnLeague } from "./espn-choice";
 import { rememberPlay } from "./kind";
+import { platformLink } from "./platform-link";
 import { Loading } from "./Loading";
 import { BeforeDraftLater } from "./BeforeDraftLater";
 import { ClosedTab } from "./ClosedTab";
@@ -44,6 +43,10 @@ interface Known {
   readonly coming?: ComingDraft | undefined;
   /** The ESPN league the card is about (digits), when it is one. */
   readonly espnId?: string | null;
+  /** ESPN: drafted, with no week open there yet (#2435). */
+  readonly noWeek?: true;
+  /** Whether the season is over; unset when the read said nothing. */
+  readonly over?: boolean | undefined;
 }
 
 const ESPN_ID = /^\d{1,20}$/;
@@ -71,8 +74,12 @@ function remember(fetchFn: LeagueFetch, key: string, now: number, known: Known):
   kept.set(fetchFn, map);
 }
 
+/** Whether Sleeper's answer says the season is over; unset when there was none. */
+const isOverAnswer = (read: Awaited<ReturnType<typeof loadSleeperState>>): boolean | undefined =>
+  read === null ? undefined : read.state?.kind === "over";
+
 async function readSleeper(
-  props: TabProps & { readonly platform: ServerRead },
+  props: Omit<TabProps, "now"> & { readonly platform: ServerRead },
   league: string,
   sleeperId: string | null,
   open: () => boolean,
@@ -91,12 +98,18 @@ async function readSleeper(
   if (read?.play !== undefined) rememberPlay(storage, league, read.play);
   if (read?.inSeason === true) rememberDrafted(storage, sleeperId);
   if (open() && read?.leagueKind !== undefined) rememberKind(storage, sleeperId, read.leagueKind);
-  return { league, state: read?.state ?? null, name: read?.name ?? null, coming: read?.coming };
+  return {
+    league,
+    state: read?.state ?? null,
+    name: read?.name ?? null,
+    coming: read?.coming,
+    over: isOverAnswer(read),
+  };
 }
 
 /** Asks once where the league is in its year. A kind is kept only while the page is `open`. */
 async function readKnown(
-  props: TabProps,
+  props: Omit<TabProps, "now">,
   league: string,
   sleeperId: string | null,
   open: () => boolean,
@@ -107,7 +120,11 @@ async function readKnown(
   const late = new Promise<{ kind: "late" }>((r) =>
     setTimeout(() => r({ kind: "late" }), STATE_TIMEOUT_MS),
   );
-  const result = await Promise.race([loadEspnLeagues(fetch, serverUrl, token), late]);
+  const listed = loadListedEspn(fetch, serverUrl, token, {
+    shown: storage.getItem(ESPN_CHOICE_KEY),
+    quick: true,
+  });
+  const result = await Promise.race([listed, late]);
   const chosen = storage.getItem(ESPN_CHOICE_KEY);
   const shown =
     result.kind === "ok"
@@ -118,7 +135,15 @@ async function readKnown(
   if (open() && espnId !== null && (kind === "keeper" || kind === "redraft")) {
     rememberKind(storage, espnKindKey(espnId), kind);
   }
-  return { league, state: espnState(shown), name: null, espnId };
+  const noWeek = shown?.noWeek ? { noWeek: shown.noWeek } : {};
+  const over = shown?.seasonOver;
+  return { league, state: espnState(shown), name: null, espnId, over, ...noWeek };
+}
+
+/** The gate's own read, for a page it doesn't stand in front of. */
+export async function readOver(props: Omit<TabProps, "now">): Promise<boolean | undefined> {
+  const sleeperId = chosenLeague(props.storage, props.platform)?.leagueId ?? null;
+  return (await readKnown(props, props.platform, sleeperId, () => true)).over;
 }
 
 /** The league has no team yet: its draft is ahead, or on now. */
@@ -147,7 +172,7 @@ function useLeagueState(props: TabProps): Known | null {
       live = false;
     };
   }, [key, token, fetch, serverUrl]);
-  const waiting = known !== null && isWaiting(known.state);
+  const waiting = known !== null && (isWaiting(known.state) || known.noWeek === true);
   // No state is no reason to stop looking: Sleeper calls the playoffs something else.
   const playing = known !== null && !waiting && known.state?.kind !== "over" && platform !== "espn";
   // Back from the draft room, or after the last week: ask again, so the tabs open, or the
@@ -178,14 +203,14 @@ function useLeagueState(props: TabProps): Known | null {
 /** What stands in a tab's place once the season is over: the off-season page on the first
  * tab, a short word on the others. */
 function offPage(shared: TabProps, tab: string, known: Known | null): OffSeasonPage {
-  if (tab !== "week") {
-    return (message) => <ClosedTab {...shared} message={message} tab={tab} />;
-  }
   const { storage, platform } = shared;
   const leagueId =
     platform === "espn"
       ? (known?.espnId ?? chosenEspnLeague(storage))
       : (chosenLeague(storage, platform)?.leagueId ?? null);
+  if (tab !== "week") {
+    return (message) => <ClosedTab {...shared} message={message} tab={tab} leagueId={leagueId} />;
+  }
   return (message) => <OffSeasonLater {...shared} message={message} leagueId={leagueId} />;
 }
 
@@ -202,6 +227,61 @@ function underDraftDate(
       {tab}
     </>
   );
+}
+
+/** A drafted ESPN league before ESPN opens its first week: the tabs have nothing to read. */
+function NoWeek(props: {
+  readonly leagueId: string | null;
+  /** What starts then. */
+  readonly what?: string;
+}): JSX.Element {
+  const href =
+    (props.leagueId === null ? null : platformLink("espn", props.leagueId)) ??
+    "https://fantasy.espn.com/football/";
+  return (
+    <Empty
+      heading="Waiting for week 1"
+      action={{ label: "Open my league on ESPN", href, newTab: true }}
+    >
+      {props.what ?? "Your lineup, waivers and trades start"} with week 1. Open the league on ESPN
+      once week 1 is open there, and it shows up here.
+    </Empty>
+  );
+}
+
+/** A page under More of an ESPN league. Drafted, with no week open there yet, a page that
+ * finds nothing says so, where it would report a fault that isn't one. */
+export function EspnPageGate(
+  props: TabProps & { readonly children: () => JSX.Element },
+): JSX.Element {
+  const { children, ...shared } = props;
+  const known = useLeagueState(shared);
+  const waits = known?.noWeek === true;
+  const waited = useRef(false);
+  if (waits) waited.current = true;
+  const instead = (message: string): JSX.Element | null => {
+    // A lost request or a fault of ours is still said as one.
+    if (passes(message) || /^Too many tries|\(\d{3}\)$/.test(message)) return null;
+    if (known === null) return <Loading>Reading the league…</Loading>;
+    return waits ? <NoWeek leagueId={known.espnId ?? null} what="This page starts" /> : null;
+  };
+  // Once week 1 is here the page starts again, and reads it.
+  return (
+    <Instead.Provider key={waited.current && !waits ? "open" : "first"} value={instead}>
+      {children()}
+    </Instead.Provider>
+  );
+}
+
+/** The tab of a league that isn't waiting on its draft, unless it has no week to read yet. */
+function inSeason(
+  known: Known,
+  id: string,
+  tab: () => JSX.Element,
+  now: () => number,
+): JSX.Element {
+  if (known.noWeek) return <NoWeek leagueId={known.espnId ?? null} />;
+  return underDraftDate(tab(), id === "week" ? known.coming : undefined, now);
 }
 
 export function DraftGate(
@@ -222,16 +302,17 @@ export function DraftGate(
   const tab = (): JSX.Element => (
     <OffSeasonContext.Provider value={page}>{children()}</OffSeasonContext.Provider>
   );
-  const { onBeforeDraft } = shared;
+  const { onBeforeDraft, onSeasonRead } = shared;
   const waiting = known === null ? null : isWaiting(known.state);
   useEffect(() => {
     if (waiting !== null) onBeforeDraft?.(waiting);
   }, [waiting]);
+  useEffect(() => {
+    if (known?.over !== undefined) onSeasonRead?.(known.over);
+  }, [known?.league, known?.over]);
   if (known === null) return beside ? tab() : <Loading>Reading the league…</Loading>;
   const { state } = known;
-  if (state === null || state.kind === "drafted") {
-    return underDraftDate(tab(), id === "week" ? known.coming : undefined, shared.now);
-  }
+  if (state === null || state.kind === "drafted") return inSeason(known, id, tab, shared.now);
   if (state.kind === "over") return page(SEASON_OVER);
   const leagueId = chosenLeague(shared.storage, shared.platform)?.leagueId ?? null;
   return (

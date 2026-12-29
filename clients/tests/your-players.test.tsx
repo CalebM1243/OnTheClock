@@ -1,4 +1,5 @@
 /** "Your players" (issue #2036): how the leagues' answers join by player, and the page. */
+import { undraftedAll } from "../src/league/AllLeagues";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -240,6 +241,7 @@ function page(
     serverUrl: "https://example.test",
     token: "league-token-0123456789",
     fetch: fetch,
+    storage: { getItem: () => null },
     now: () => 1000,
     leagues: [OFFICE, FAMILY, SCHOOL],
     weekOf: (of) => weeks[of.leagueId] ?? null,
@@ -273,6 +275,33 @@ describe("the page", () => {
     const later = page(all, fine, { now: () => 1000 + KEEP_MS });
     await screen.findByText("Counted 3 of 3 leagues");
     expect(later.asked).toEqual(["1", "2", "3"]);
+  });
+
+  it.each([
+    [null, "Your players show here after your draft."],
+    [Date.UTC(2027, 7, 27, 18), /after your draft\. Your next draft is .*27/],
+  ])("before any league drafts, says so and counts nothing (%s)", (draftAt, words) => {
+    page({}, fine, { leagues: [], undrafted: { draftAt } });
+    expect(screen.getByText(words)).toBeTruthy();
+    expect(screen.queryByText(/Counted/)).toBeNull();
+  });
+
+  it("knows when no league has drafted, and the soonest draft", () => {
+    const later = { ...OFFICE, undrafted: true, draftAt: 9000 };
+    const soon = { ...FAMILY, undrafted: true, draftAt: 5000 };
+    const past = { ...SCHOOL, undrafted: true, draftAt: 10 };
+    expect(undraftedAll([later, soon, past], 1000)).toEqual({ draftAt: 5000 });
+    expect(undraftedAll([past], 1000)).toEqual({ draftAt: null });
+    expect(undraftedAll([later, OFFICE], 1000)).toBeUndefined();
+    expect(undraftedAll([], 1000)).toBeUndefined();
+  });
+
+  it("with one league, counts no leagues and has no list to cheer for", async () => {
+    page(all, fine, { leagues: [OFFICE] });
+    expect(await screen.findByText("Starting")).toBeTruthy();
+    expect(screen.getByText("On your bench")).toBeTruthy();
+    expect(screen.queryByText(/Counted|Starts in|Bench in/)).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Cheer for" })).toBeNull();
   });
 
   it("says which league is missing and tries it again", async () => {
@@ -315,5 +344,49 @@ describe("the page", () => {
     await waitFor(() => expect(screen.getByText("Counted 8 of 14 leagues")).toBeTruthy());
     // No opponent: nothing more to ask.
     expect(got.asked).toEqual([]);
+  });
+});
+
+describe("opening a player from the list", () => {
+  /** The page with a fetch that also notes which player was asked for, and from where. */
+  async function listed() {
+    const paths: string[] = [];
+    const fetch = (url: string) => {
+      const path = new URL(url).pathname + new URL(url).search;
+      paths.push(path);
+      const id = /leagues\/(\d+)\/lineup\/matchup/.exec(path)?.[1];
+      const [status, body] = id === undefined ? [404, {}] : fine(id);
+      return Promise.resolve({ status, ok: status === 200, json: () => Promise.resolve(body) });
+    };
+    // The page has another league chosen than any in the list.
+    const storage = {
+      getItem: (key: string) =>
+        key === "ontheclock.league.v1" ? '{"leagueId":"999999","username":"me"}' : null,
+    };
+    const got = page(all, fine, { fetch, storage, leagues: [FAMILY, OFFICE] });
+    await screen.findByText("Counted 2 of 2 leagues");
+    return { ...got, paths };
+  }
+
+  it("asks the league that has him, on its own site, from his picture or a short list", async () => {
+    const { container, paths } = await listed();
+    const heads = [...container.querySelectorAll<HTMLElement>(".olp-line .ot-tap")];
+    expect(heads.length).toBeGreaterThan(0);
+    expect(heads.every((tap) => tap.closest("summary") === null)).toBe(true);
+    for (const tap of [
+      heads[0]!,
+      container.querySelector<HTMLElement>(".olp-short .ot-tapname")!,
+    ]) {
+      fireEvent.click(tap);
+      const id = tap.getAttribute("data-player")!;
+      await waitFor(() => expect(paths.at(-1)).toContain(`/players/${id}`));
+      const site = /^\/api\/v1\/(\w+)\/leagues\/(\d+)\//.exec(paths.at(-1)!)!;
+      expect([
+        ["espn", "2"],
+        ["sleeper", "1"],
+      ]).toContainEqual([site[1], site[2]]);
+      fireEvent.click(await screen.findByRole("button", { name: "Close" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    }
   });
 });

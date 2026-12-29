@@ -1,4 +1,4 @@
-// The League pages under More come as one extra script (issue #1072): each one opens from
+// Each League page under More comes as a script of its own, fetched when opened: each opens from
 // the list and again after a reload, with its styles, and a script that doesn't arrive is
 // recovered from.
 //
@@ -24,7 +24,9 @@ const PAGES = [
     "Managers",
     "Draft vs reality",
 ];
-const SCRIPT = /\/assets\/more-pages-[\w-]+\.js$/;
+/** Scripts of pages none of the ones above needs. */
+const OTHERS = /\/assets\/(AllPlayers|WhosLeft|LeagueRules|WeeksAhead|RosterTab)-[\w-]+\.js$/;
+const SCRIPT = /\/assets\/LuckTab-[\w-]+\.js$/;
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const browser = await chromium.launch({ executablePath: process.env.OTC_CHROMIUM });
@@ -70,8 +72,13 @@ async function opened(page, name) {
 try {
     for (const name of PAGES) {
         const { context, page, errors } = await onMore();
+        const fetched = [];
+        page.on("request", (request) => fetched.push(request.url()));
         await page.getByRole("button", { name, exact: true }).click();
         check(await opened(page, name), `${name}: opens from More, with its styles`);
+        // Only the page opened: none of the others' code comes with it.
+        const others = fetched.filter((url) => OTHERS.test(url));
+        check(others.length === 0, `${name}: fetches no other page ${others.join(" ")}`);
         await page.reload();
         check(await opened(page, name), `${name}: opens again after a reload`);
         check(errors.length === 0, `${name}: no page errors ${errors.join("; ")}`);
@@ -110,12 +117,16 @@ try {
         page.setDefaultTimeout(WAIT);
         await page.goto(`${base}/league/`);
         await page.getByRole("button", { name: "More", exact: true }).click();
+        // The reload it does by itself: the page's styles are already in by then, so the
+        // title alone doesn't say the page's own code arrived.
+        const reloaded = page.waitForEvent("load");
         await page.getByRole("button", { name: "Luck", exact: true }).click();
         if (trouble === "cut off") {
             await page.getByText(/We couldn.t load/).waitFor();
             check(loads === 1, "cut off: the app stays up, with no reload of its own");
             await page.getByRole("button", { name: "Try again" }).click();
         }
+        await reloaded;
         check(await opened(page, "Luck"), `${trouble}: the page opens in the end`);
         check(loads === 2, `${trouble}: after one reload (${loads} loads)`);
         await context.close();
@@ -134,6 +145,10 @@ try {
             globalThis.localStorage.setItem(
                 "ontheclock.league.v1",
                 JSON.stringify({ leagueId: "1180208371531350016", username: "someone" }),
+            );
+            globalThis.localStorage.setItem(
+                "ontheclock.league.guillotine.v1",
+                JSON.stringify({ "sleeper:1180208371531350016": false }),
             );
         });
         await context.clock.setFixedTime("2026-10-07T18:00:00Z");
@@ -172,6 +187,18 @@ try {
                 }),
             );
         const before = await rows();
+        if (name === "phone") {
+            // However many pages there are, More is at most two screens (issue #2536). The
+            // league is a usual Sleeper one, so every page is on.
+            const [list, screen] = await page.evaluate(() => [
+                globalThis.document.querySelector(".otl-menu").getBoundingClientRect().height,
+                globalThis.innerHeight,
+            ]);
+            check(
+                list <= 2 * screen,
+                `More is at most two screens (${list} of ${screen} a screen)`,
+            );
+        }
         release();
         await page.locator(".otl-menu-figure").nth(2).waitFor();
         const after = await rows();

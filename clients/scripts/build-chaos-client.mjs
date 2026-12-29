@@ -5,6 +5,7 @@
 //
 //     node scripts/build-chaos-client.mjs OUT_DIR
 //         -> OUT_DIR/client.mjs, OUT_DIR/espn-client.mjs
+import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 import { build } from "vite";
 
@@ -13,6 +14,8 @@ if (!out) {
     console.error("usage: node scripts/build-chaos-client.mjs OUT_DIR");
     process.exit(2);
 }
+// The types are not committed. In a process of its own: it exits when they are current.
+execFileSync(process.execPath, [resolve(import.meta.dirname, "gen-api.mjs")], { stdio: "inherit" });
 await build({
     configFile: false,
     logLevel: "warn",

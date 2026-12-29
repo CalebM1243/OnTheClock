@@ -31,6 +31,7 @@ const own = (pickNo: number, name: string, extra: Partial<PracticePick> = {}): P
   round: Math.ceil(pickNo / 8),
   team: "You",
   isYou: true,
+  kept: false,
   name,
   position: "RB",
   price: null,
@@ -484,6 +485,8 @@ describe("the toolbar", () => {
     expect([skip.mock.calls.length, start.mock.calls.length]).toEqual([1, 0]);
     press("Finish for me");
     expect(start).toHaveBeenCalledOnce();
+    // An auction takes minutes: the board is shown filling, not a list that stays still.
+    expect(button("Draft board").getAttribute("aria-pressed")).toBe("true");
     for (const draft of [state(), inAuction({ phase: "nominate", block: null })]) {
       shown(draft);
       expect(screen.queryByRole("button", { name: "Skip ahead" })).toBeNull();
@@ -535,7 +538,7 @@ describe("the player taken back", () => {
 });
 
 describe("the team and the latest picks", () => {
-  const recent = [own(3, "Mine"), own(4, "Theirs", { isYou: false, team: "Team 4" })];
+  const recent = [own(3, "Mine"), own(4, "Theirs", { isYou: false, kept: false, team: "Team 4" })];
   const names = (label: string) =>
     within(screen.getByRole("region", { name: label }))
       .getAllByRole("listitem")

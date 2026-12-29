@@ -14,11 +14,14 @@ counts; the swap is priced for those alone, which bounds the work of one read.
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from datetime import datetime
+from typing import Literal
 
 from ontheclock.domain.enums import Position
 from ontheclock.waivers.addable import Add
 from ontheclock.waivers.helper import TIE, Helper, _Hold, _Worth
 from ontheclock.waivers.live import LivePlayer
+from ontheclock.waivers.matchup import WeekLines
 from ontheclock.waivers.replay import SeatView
 from ontheclock.waivers.rules import over_limit
 from ontheclock.waivers.swap import GUILLOTINE_WEEKS, Context, swap
@@ -31,6 +34,10 @@ ORDER = (Position.QB, Position.RB, Position.WR, Position.TE, Position.K, Positio
 """The positions a list may be asked for, in the order their tabs stand."""
 GAIN_STEP = 0.05
 """Gains closer than this rank as equal (they print the same): points then decide."""
+
+
+GameState = Literal["ahead", "started", "bye", "unknown"]
+"""His game this week: still to come, kicked off, none, or no schedule to say."""
 
 
 @dataclass(frozen=True)
@@ -50,6 +57,9 @@ class FreePlayer:
     """Who goes to an open IR slot to make room instead."""
     clears_floor: bool | None = None
     """The gain is enough for the page to suggest the move."""
+    kickoff: datetime | None = None
+    """His game this week; ``None`` on a bye or with no schedule."""
+    state: GameState = "unknown"
 
 
 @dataclass(frozen=True)
@@ -61,6 +71,26 @@ class FreeList:
     players: tuple[FreePlayer, ...]
     positions: tuple[Position, ...]
     """The positions with a free player to list, in :data:`ORDER`."""
+    in_play: bool = False
+    """Some of this week's games have kicked off and some have not."""
+
+
+def _game(
+    player: LivePlayer, games: WeekLines | None, now: datetime | None
+) -> tuple[GameState, datetime | None]:
+    if games is None or now is None or player.team is None:
+        return "unknown", None
+    game = games.games.get(player.team)
+    if game is None:
+        return "bye", None
+    return ("started" if game.kickoff <= now else "ahead"), game.kickoff
+
+
+def _in_play(games: WeekLines | None, now: datetime | None) -> bool:
+    if games is None or now is None:
+        return False
+    begun = {game.kickoff <= now for game in games.games.values()}
+    return begun == {True, False}
 
 
 def _weeks(ctx: Context) -> tuple[int, ...]:
@@ -92,6 +122,11 @@ def _row(ctx: Context, player: LivePlayer, weeks: tuple[int, ...]) -> FreePlayer
         ahead=sum(points),
         addable=ctx.addable.get(player.player_id),
     )
+
+
+def _timed(row: FreePlayer, games: WeekLines | None, now: datetime | None) -> FreePlayer:
+    state, kickoff = _game(row.player, games, now)
+    return replace(row, state=state, kickoff=kickoff)
 
 
 class _Pricer:
@@ -173,29 +208,68 @@ def _by_gain(row: FreePlayer) -> tuple[float, int, float, float, str]:
     return (-round(gain / GAIN_STEP), place, *_by_points(row))
 
 
-def free_players(ctx: Context, position: Position | None = None, limit: int = 25) -> FreeList:
+def _picked(rows: list[FreePlayer], limit: int, in_play: bool) -> list[FreePlayer]:
+    """The rows to price of one position, best by points first. While games are on, also
+    the best of those still to play, so the list isn't filled with men who have played."""
+    chosen = rows[:limit]
+    if in_play:
+        later = [row for row in rows[limit:] if row.state == "ahead"]
+        chosen += later[: limit - sum(row.state == "ahead" for row in chosen)]
+    return chosen
+
+
+def _still_first(rows: list[FreePlayer], limit: int) -> list[FreePlayer]:
+    """While games are on: those who don't help and can still play come before those
+    who don't help and can't; then at most ``limit`` of each position."""
+    ordered = sorted(
+        rows,
+        key=lambda row: (_by_gain(row)[0], _by_gain(row)[0] == 0 and row.state != "ahead"),
+    )
+    held: dict[Position | None, int] = {}
+    kept: list[FreePlayer] = []
+    for row in ordered:
+        held[row.player.position] = held.get(row.player.position, 0) + 1
+        if held[row.player.position] <= limit:
+            kept.append(row)
+    return kept
+
+
+def free_players(
+    ctx: Context,
+    position: Position | None = None,
+    limit: int = 25,
+    games: WeekLines | None = None,
+    now: datetime | None = None,
+) -> FreeList:
     """The free players to show: of ``position`` the ``limit`` expected to score most, or
     with no position the best :data:`EACH` of every one. They stand in the order of what
     each adds to this team, then of points. A team with no moves (``ctx.out``) gets the
-    players and their points, with no gains."""
+    players and their points, with no gains. ``games``: this week's schedule, for each
+    row's kickoff."""
     limit = max(1, min(limit, MAX_LIMIT))
     weeks = _weeks(ctx)
     rows = [_row(ctx, player, weeks) for player in _free(ctx)]
+    in_play = _in_play(games, now)
     by_position: dict[Position, list[FreePlayer]] = {}
     for row in sorted(rows, key=_by_points):
         if row.player.position is not None:
             by_position.setdefault(row.player.position, []).append(row)
-    if position is None:
-        chosen = [row for pos in ORDER for row in by_position.get(pos, [])[:EACH]][:MAX_LIMIT]
-    else:
-        chosen = by_position.get(position, [])[:limit]
+    for pos, found in by_position.items():
+        by_position[pos] = [_timed(row, games, now) for row in found]
+    each = EACH if position is None else limit
+    wanted = ORDER if position is None else (position,)
+    chosen = [row for pos in wanted for row in _picked(by_position.get(pos, []), each, in_play)]
     if ctx.out is None:
         pricer = None if ctx.helper is None else _Pricer(ctx.helper)
         chosen = [_priced(ctx, row, pricer) for row in chosen]
+    ordered = sorted(chosen, key=_by_gain)
+    if in_play:
+        ordered = _still_first(ordered, each)
     return FreeList(
         week=ctx.view.week,
         weeks=len(weeks),
         position=position,
-        players=tuple(sorted(chosen, key=_by_gain)),
+        players=tuple(ordered[:MAX_LIMIT]),
         positions=tuple(pos for pos in ORDER if by_position.get(pos)),
+        in_play=in_play,
     )

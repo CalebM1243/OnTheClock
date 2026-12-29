@@ -34,8 +34,10 @@ keys, has no account (409).
 from __future__ import annotations
 
 import asyncio
+import json
 import sqlite3
-from datetime import datetime
+import time
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
@@ -49,13 +51,16 @@ from ontheclock.accounts import (
     AccountStore,
     DeletedAccount,
 )
-from ontheclock.api.security import Caller, limit_client, require_token
+from ontheclock.api import placed_by_hand
+from ontheclock.api.listed import listed_players
+from ontheclock.api.security import Caller, bearer, cookie_session, limit_client, require_token
 from ontheclock.domain.models import DomainModel
 from ontheclock.draft_readings import DraftReadings, Pace, Platform
 from ontheclock.features import YAHOO_LEAGUES, feature_on
 from ontheclock.imports import ImportStore
 from ontheclock.saved_league import LeagueChoice, SavedLeagues
 from ontheclock.signin import SESSION_COOKIE
+from ontheclock.usage.features import ACCOUNT, not_counted
 from ontheclock.yahoo_accounts import YahooAccounts
 
 router = APIRouter(
@@ -66,6 +71,13 @@ router = APIRouter(
 
 
 class SessionOut(DomainModel):
+    id: int
+    """The sign-in's number, which ``POST /auth/signout-one`` takes. Not a secret: it
+    ends nothing without a sign-in of the same account."""
+    current: bool
+    """Whether this request was made with it."""
+    last_used_at: datetime
+    """When it was last used, written at most once an hour; its sign-in until then."""
     kind: str
     """``web`` (a browser) or ``extension``."""
     created_at: datetime
@@ -122,11 +134,14 @@ async def _own_account(request: Request) -> tuple[AccountStore, Account]:
 
 
 @router.get("/account", response_model=AccountDataOut)
+@not_counted(ACCOUNT)
 async def account_data(request: Request) -> AccountDataOut:
     """Everything the server keeps for the caller's account."""
     store, account = await _own_account(request)
     holders = _holders(request)
     sessions = await asyncio.to_thread(store.sessions_of, account.id)
+    token = bearer(request) or cookie_session(request)
+    this = await asyncio.to_thread(store.session_for, token) if token else None
     return AccountDataOut(
         name=account.name,
         sign_in="google" if account.key_hint == GOOGLE_KEY_HINT else "key",
@@ -134,13 +149,93 @@ async def account_data(request: Request) -> AccountDataOut:
         created_at=account.created_at,
         last_seen_at=account.last_seen_at,
         sessions=[
-            SessionOut(kind=s.kind, created_at=s.created_at, expires_at=s.expires_at)
+            SessionOut(
+                id=s.id,
+                current=this is not None and s.id == this.id,
+                last_used_at=s.renewed_at,
+                kind=s.kind,
+                created_at=s.created_at,
+                expires_at=s.expires_at,
+            )
             for s in sessions
         ],
         kept=[
             KeptOut(what=holders.label(name), count=count)
             for name, count in holders.counts(account.id).items()
         ],
+    )
+
+
+DOWNLOADS_AN_HOUR = 3
+
+
+def _download_room(request: Request, account_id: int) -> None:
+    """At most :data:`DOWNLOADS_AN_HOUR` downloads an hour for one person."""
+    state = request.app.state
+    made: dict[int, list[float]] | None = getattr(state, "data_downloads", None)
+    if made is None:
+        made = state.data_downloads = {}
+    now = time.monotonic()
+    for old in [a for a, times in made.items() if now - times[-1] >= 3600.0]:
+        del made[old]
+    times = [at for at in made.get(account_id, []) if now - at < 3600.0]
+    if len(times) >= DOWNLOADS_AN_HOUR:
+        raise HTTPException(
+            status_code=429,
+            detail="You've downloaded your data three times this hour. Try again later.",
+            headers={"Retry-After": str(int(3600.0 - (now - times[0])) + 1)},
+        )
+    made[account_id] = [*times, now]
+
+
+@router.get("/account/data")
+@not_counted(ACCOUNT)
+async def download_data(request: Request) -> Response:
+    """Everything kept under the caller's account, as a file a person can read
+    (:mod:`ontheclock.account_export`)."""
+    # Here and not at the top: it reads through the pages' own modules, which import this one.
+    from ontheclock import account_export
+
+    store, account = await _own_account(request)
+    _download_room(request, account.id)
+    holders = _holders(request)
+    sessions = await asyncio.to_thread(store.sessions_of, account.id)
+    names = listed_players(request.app)
+    kept = []
+    for name in holders.names:
+        asked = (request.app, holders, name, account.id, names)
+        if name in account_export.ON_THE_LOOP:  # in memory, and changed only there
+            kept.append(account_export.kept_for(*asked))
+        else:  # a file: off the event loop, holder by holder
+            kept.append(await asyncio.to_thread(account_export.kept_for, *asked))
+    body = {
+        "madeAt": datetime.now(UTC).isoformat(timespec="seconds"),
+        "account": {
+            "name": account.name,
+            "signIn": "google" if account.key_hint == GOOGLE_KEY_HINT else "key",
+            "email": account.email,
+            "createdAt": account.created_at.isoformat(),
+            "lastSeenAt": None
+            if account.last_seen_at is None
+            else account.last_seen_at.isoformat(),
+            "signIns": [
+                {
+                    "kind": s.kind,
+                    "createdAt": s.created_at.isoformat(),
+                    "expiresAt": s.expires_at.isoformat(),
+                }
+                for s in sessions
+            ],
+        },
+        "kept": kept,
+    }
+    return Response(
+        json.dumps(body, indent=2, ensure_ascii=False, default=str),
+        media_type="application/json",
+        headers={
+            "Content-Disposition": 'attachment; filename="handcuff-my-data.json"',
+            "Cache-Control": "no-store",
+        },
     )
 
 
@@ -167,6 +262,7 @@ def _delete_own(
 
 
 @router.delete("/account", response_model=DeletedOut)
+@not_counted(ACCOUNT)
 async def delete_account(request: Request, body: DeleteRequest, response: Response) -> DeletedOut:
     """Delete the caller's account and everything kept for it. Can't be undone."""
     store, account = await _own_account(request)
@@ -215,6 +311,7 @@ async def _keeps_yahoo(request: Request, account_id: int) -> bool:
 
 
 @router.get("/account/league", response_model=SavedLeagueOut)
+@not_counted(ACCOUNT)
 async def saved_league(request: Request, response: Response) -> SavedLeagueOut:
     """The league this account follows, as last chosen on any of its devices."""
     store, account = await _own_account(request)
@@ -228,6 +325,7 @@ async def saved_league(request: Request, response: Response) -> SavedLeagueOut:
 
 
 @router.put("/account/league", status_code=204)
+@not_counted(ACCOUNT)
 async def save_league(request: Request, choice: LeagueChoice) -> None:
     """Keep the league chosen on this device, for the account's other devices."""
     store, account = await _own_account(request)
@@ -276,6 +374,7 @@ class DraftReadingsOut(DomainModel):
 
 
 @router.get("/account/draft-reading", response_model=DraftReadingsOut)
+@not_counted(ACCOUNT)
 async def draft_reading(request: Request, response: Response) -> DraftReadingsOut:
     """When this account's browser last read a draft room on each platform."""
     store, account = await _own_account(request)
@@ -283,3 +382,6 @@ async def draft_reading(request: Request, response: Response) -> DraftReadingsOu
     found = await asyncio.to_thread(DraftReadings(store).get, account.id)
     out = {name: DraftReadingOut(at=at, picks=picks) for name, (at, picks) in found.items()}
     return DraftReadingsOut.model_validate(out)
+
+
+INCLUDE = placed_by_hand

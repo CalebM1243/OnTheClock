@@ -59,10 +59,20 @@ const SHEET: KeptSheet = {
   windows: [WINDOW],
   placed: [],
   notes: [],
+  file: { name: "handcuff-cheat-sheet-2027-08-28.csv", text: 'Rank,Player\r\n1,Ann "A"\r\n' },
   markOf: (r) => (r.name === "Ann Runner" ? "target" : undefined),
 };
 
 describe("the page that is kept", { timeout: 5000 }, () => {
+  it("saves the spreadsheet from the kept page itself, with no script", () => {
+    const page = new DOMParser().parseFromString(keptHtml(SHEET), "text/html");
+    const link = page.querySelector("a[download]");
+    expect(link?.textContent).toBe("Save as a spreadsheet");
+    expect(link?.getAttribute("download")).toBe(SHEET.file.name);
+    const data = link?.getAttribute("href")?.replace("data:text/csv;charset=utf-8,", "") ?? "";
+    expect(decodeURIComponent(data)).toBe(SHEET.file.text);
+    expect(page.querySelector("script")).toBeNull();
+  });
   it("has the title, when it was made, the picks, the tiers and the marks", () => {
     const html = keptHtml(SHEET);
     expect(html).toContain("Sunday Crew, pick 3");
@@ -161,7 +171,14 @@ describe("where it lies", () => {
 });
 
 describe("the button", { timeout: 10_000 }, () => {
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  /** A screen narrower than the white sheet's: a phone. */
+  const onAPhone = () =>
+    vi.spyOn(window, "matchMedia").mockReturnValue({ matches: false } as MediaQueryList);
 
   function browser(): Keeper & { register: ReturnType<typeof vi.fn> } {
     const register = vi.fn(() => Promise.resolve());
@@ -173,6 +190,7 @@ describe("the button", { timeout: 10_000 }, () => {
   }
 
   it("keeps the sheet, says so, and removes it", async () => {
+    onAPhone();
     const b = browser();
     const page = vi.fn(() => "<p>sheet</p>");
     render(<KeepSheet page={page} browser={b} />);
@@ -186,7 +204,14 @@ describe("the button", { timeout: 10_000 }, () => {
     expect(await keptSheetMade(b.caches)).toBeNull();
   });
 
+  it("calls a wide screen this device", async () => {
+    render(<KeepSheet page={() => "<p>sheet</p>"} browser={browser()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Keep on this device" }));
+    await screen.findByText(/Kept on this device, made /);
+  });
+
   it("says so when the browser won't keep it", async () => {
+    onAPhone();
     const b = browser();
     b.register.mockReturnValue(Promise.reject(new Error("no")));
     render(<KeepSheet page={() => ""} browser={b} />);

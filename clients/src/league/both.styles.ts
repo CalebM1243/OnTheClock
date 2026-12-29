@@ -1,13 +1,24 @@
 /** The styles of both lineups side by side, fetched with the page (Versus.tsx). */
-export const BOTH_CSS = `
+import { BOTH_MEETS_CSS, MEETS_CSS } from "./meets.styles";
+export const BOTH_CSS = `${MEETS_CSS}${BOTH_MEETS_CSS}
 .otvs-page { display: flex; flex-direction: column; gap: var(--ot-space-3); min-width: 0; }
 .otvs-card { container-type: inline-size; }
+.otvs-steps { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ot-space-2); }
+.ots-frame .otvs-step { display: inline-flex; align-items: center; gap: var(--ot-space-1); min-height: 44px; }
+/* A quiet pager, as in the player view: the game comes first. */
+:is(#app, .ots-frame) .otvs-step { border-color: transparent; background: transparent; box-shadow: none; color: var(--ot-link); }
+.ots-frame .otvs-step[aria-disabled="true"] { opacity: 0.45; cursor: default; }
+.otvs-at { color: var(--ot-muted); font-size: var(--ot-text-sm); font-variant-numeric: tabular-nums; }
+.ots-frame .otvs-home { flex: 1 0 100%; min-height: 44px; }
+.otvs-rival { display: flex; flex-direction: column; gap: var(--ot-space-3); }
+.otvs-rival > .otl-note { margin: 0; }
 .otvs-card > .otl-note { margin: 0 0 var(--ot-space-3); }
 .ots-frame .otvs-link { min-height: 44px; margin-block: -12px; padding: 0; border: 0; background: none; box-shadow: none; color: var(--ot-link); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .ots-card .otvs-table { --pic: 36px; display: table; width: 100%; max-width: 920px; margin: 0 auto; table-layout: fixed; border-collapse: collapse; }
 .otvs-table .op-pic { --d: var(--pic); }
 .ots-card .otvs-table :is(th, td) { padding: 0; vertical-align: middle; }
 .otvs-table :is(th, td):nth-child(2) { width: max(48px, 3 * var(--ot-text-xs)); }
+.otvs-table thead th > :first-child:not(:only-child) { margin-right: var(--ot-space-2); }
 .otvs-table thead th { white-space: normal; overflow-wrap: anywhere; padding-bottom: var(--ot-space-2); color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; text-align: left; text-transform: none; letter-spacing: 0; }
 .ots-card .otvs-table :is(th, td):last-child { text-align: right; }
 .ots-card .otvs-table tbody tr:last-child > * { border-bottom: 0; }
@@ -24,6 +35,7 @@ td:last-child > .otvs-man > .otvs-did { grid-row: 3; }
 .otvs-score { display: flex; align-items: baseline; gap: 4px; white-space: nowrap; }
 .otvs-off { color: var(--ot-bad); font-size: var(--ot-text-xs); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .otvs-off[data-up="true"] { color: var(--ot-good); }
+.ots-card .otvs-stood { width: 100%; max-width: 920px; margin-inline: auto; }
 .otvs-stood-one { display: inline-block; }
 .otvs-stood-who { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
 .otvs-man[data-lower="true"] .otvs-pts { color: var(--ot-muted); font-weight: 600; }

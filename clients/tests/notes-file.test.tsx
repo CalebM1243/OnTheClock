@@ -41,12 +41,14 @@ function player(n: number): BoardPlayer {
     label: null,
     adpChange: null,
     injury: null,
+    bye: null,
   };
 }
 
 const BOARD: BoardOut = {
   season: "2027",
   standsInFor: null,
+  picksFrom: "sleeper",
   unread: false,
   source: "madeup",
   teams: 12,
@@ -54,6 +56,7 @@ const BOARD: BoardOut = {
   passTd: 4,
   superflex: false,
   listField: "adp_ppr",
+  adpSeason: null,
   researchUsed: false,
   adpDays: 7,
   historyDays: 8,
@@ -313,6 +316,8 @@ describe("saving and loading on My notes", () => {
     const text = shared?.text ?? "";
     expect(text).toContain("Player 1");
     cleanup();
+    // A new visit: the address a tab left behind would open there again.
+    history.replaceState(null, "", " ");
 
     const fresh = server();
     await open(fresh);

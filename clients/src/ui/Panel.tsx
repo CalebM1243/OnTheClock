@@ -9,12 +9,14 @@
  * passed it as a plain http(s) address; the person sees its host name, and it opens
  * in a new tab with no referrer and no access back to this page.
  */
+import { tabKey } from "../core/tab-key";
 import { useLookPast, type Past } from "./FurtherDown";
+import { LimitNote, LimitsContext } from "./LimitNote";
 import { InjuryTag } from "./InjuryTag";
 import type { PicSize } from "./PlayerPic";
 import { Star, StarContext, StarShape, TagBadge, TagsContext } from "./tags";
 import { teamWash } from "./team-colors";
-import { createContext } from "preact";
+import { createContext, Fragment } from "preact";
 import type { ComponentChildren, HTMLAttributes, JSX } from "preact";
 import {
   useContext,
@@ -26,6 +28,7 @@ import {
   useState,
 } from "preact/hooks";
 
+import { saysWait } from "../core/wait-time";
 import type { Presence } from "../core/api.gen";
 import { clockText, percent, points, signedPoints } from "../core/format";
 import {
@@ -48,7 +51,9 @@ import {
   NIGHT_WORDS,
   agoWords,
   pastRow,
+  waitsUnderMore,
   leadPart,
+  surname,
 } from "../core/view";
 import type {
   AdviceView,
@@ -71,10 +76,12 @@ import type {
   PanelView,
 } from "../core/view";
 import { Empty, Logo, Notes, Waiting } from "./common";
+import { WithAdvice } from "./mate-said";
 import { Pos } from "./words";
 import { useBackCloses } from "./back-closes";
 import { FindToggle, Finder } from "./Finder";
 import { YourTeam } from "./YourTeam";
+import { HighBid, Sold, TimeLeft } from "./AuctionFloor";
 import { BlockCardRef, useBlockNow } from "./BlockNow";
 import { Face, MySheet, TeamFooter, TeamPlayersContext, TeamRail, useTeamSheet } from "./MyTeam";
 import { TurnRail, useRails, type Rails } from "./Rails";
@@ -95,6 +102,10 @@ export interface PanelBoard {
   /** "8 since your pick", beside the latest picks; "" when the room has made none while
    * the person waited (or the page can't tell). Left out: a page without that list. */
   readonly since?: string;
+  /** The same latest picks drawn, in place of the words, which stay for a screen reader. */
+  readonly strip?: JSX.Element | null;
+  /** Seconds a team has for a pick, for the bar that empties along the clock's foot. */
+  readonly pickSeconds?: number | null;
   readonly body: (view: BoardView, onView: (view: BoardView) => void) => JSX.Element;
 }
 
@@ -146,6 +157,8 @@ export interface PanelProps {
   /** The panel has a whole page to itself: on a computer's width the person's team, and on
    * a wide one the teams picking before their turn, stay beside the advice. */
   readonly wholePage?: boolean;
+  /** Stands under the advice, which scrolls above it. */
+  readonly underAdvice?: ComponentChildren;
   /** The website's live draft: the way out is an arrow called "Your drafts" (in the
    * extension it opens the settings, and says so). */
   readonly ownPage?: boolean;
@@ -257,6 +270,8 @@ export function Player(props: {
   readonly tagBelow?: boolean;
   /** The row, for the website's player view. */
   readonly of?: object;
+  /** Already drafted: a league limit is no longer anything to say. */
+  readonly gone?: boolean;
 }) {
   const tag =
     props.playerId === undefined ? null : (
@@ -294,14 +309,27 @@ export function Player(props: {
           ) : null}
           {props.tagBelow === true ? tag : null}
         </span>
+        {props.gone === true ? null : <LimitNote position={props.position} />}
       </span>
     </span>
   );
 }
 
+/** Which rows are up with `shown` asked for: all of them to there, less those that wait
+ * while only the first screenful is. The first screenful stays up after "Show more". */
+function upNow<T>(rows: readonly T[], shown: number, waits: (row: T) => boolean): T[] {
+  const first = new Set(rows.filter((row) => !waits(row)).slice(0, FIRST_ROWS));
+  return rows.filter((row, i) => first.has(row) || (shown > FIRST_ROWS && i < shown));
+}
+
+const noneWaits = (): boolean => false;
+
 /** The rows to show now, and the "Show more" button. Pressing it moves focus to the first row
  * it added (the button may be gone once everything shows, and focus would be lost). */
-function useShown(total: number): [number, JSX.Element | null] {
+function useShown<T>(
+  rows: readonly T[],
+  waits: (row: T) => boolean = noneWaits,
+): [T[], JSX.Element | null] {
   const [shown, setShown] = useState(FIRST_ROWS);
   const added = useRef<{ list: Element | null; from: number } | null>(null);
   useEffect(() => {
@@ -314,20 +342,25 @@ function useShown(total: number): [number, JSX.Element | null] {
     first.tabIndex = -1;
     first.focus();
   }, [shown]);
+  const up = upNow(rows, shown, waits);
   const more =
-    total > shown ? (
+    up.length < rows.length ? (
       <button
         type="button"
         class="otc-btn otc-more"
         onClick={(event) => {
-          added.current = { list: event.currentTarget.previousElementSibling, from: shown };
-          setShown(shown + MORE_ROWS);
+          // Past what is up already, or one press could add nothing.
+          const next = Math.max(shown, up.length) + MORE_ROWS;
+          // Where the first row it adds will stand: held rows return between others.
+          const from = upNow(rows, next, waits).findIndex((row) => !up.includes(row));
+          added.current = { list: event.currentTarget.previousElementSibling, from };
+          setShown(next);
         }}
       >
         Show more
       </button>
     ) : null;
-  return [shown, more];
+  return [up, more];
 }
 
 /** An auction's money, where the snake draft has its seconds. */
@@ -363,6 +396,17 @@ function ClockText({
   );
 }
 
+/** Set where the line under a waiting clock starts with words that need a second line. */
+function longLine(sub: string): "true" | undefined {
+  return sub.startsWith(NIGHT_WORDS) || saysWait(sub) ? "true" : undefined;
+}
+
+/** The share of the pick's time that is left, for the bar along the clock's foot. */
+function timeLeft(left: number | null, of: number | null): { "--left": number } | undefined {
+  if (left === null || of === null) return undefined;
+  return { "--left": Math.min(1, left / of) };
+}
+
 function Clock(props: {
   readonly clock: ClockView;
   readonly behind: boolean;
@@ -370,6 +414,7 @@ function Clock(props: {
   /** Stands over the headline and last sale, which keep their room under it. */
   readonly now?: JSX.Element | null;
   readonly other?: OtherDraftLine | undefined;
+  readonly pickSeconds: number | null;
 }) {
   const { clock } = props;
   const low = clock.secondsLeft !== null && clock.secondsLeft <= 15;
@@ -383,8 +428,9 @@ function Clock(props: {
       data-mode={clock.mode}
       data-behind={String(props.behind)}
       data-won={clock.won === true ? "true" : undefined}
-      data-night={clock.sub.startsWith(NIGHT_WORDS) ? "true" : undefined}
+      data-long={longLine(clock.sub)}
       aria-label="Draft clock"
+      style={timeLeft(clock.secondsLeft, props.pickSeconds)}
     >
       <ClockText clock={clock} now={props.now ?? null} />
       {clock.startSeconds === undefined ? null : (
@@ -602,8 +648,10 @@ function OptionRows(props: {
   readonly title?: string | undefined;
   /** On the person's turn, where a phone has no room for a second line of headings. */
   readonly turn?: boolean;
+  /** Rows that wait under "Show more" (the finder shows all it finds). */
+  readonly waits?: (row: OptionRow) => boolean;
 }) {
-  const [shown, more] = useShown(props.rows.length);
+  const [up, more] = useShown(props.rows, props.waits);
   if (props.rows.length === 0) return null;
   const label = props.label;
   return (
@@ -632,7 +680,7 @@ function OptionRows(props: {
             </span>
           )}
         </div>
-        {props.rows.slice(0, shown).map((row) => (
+        {up.map((row) => (
           <div class="otc-row" role="row" key={row.playerId}>
             <span class="otc-rank num" role="cell">
               {row.rank}
@@ -666,6 +714,11 @@ function OptionRows(props: {
         ))}
       </div>
       {more}
+      {up.some((row) => row.behind === null) && (
+        <p class="otc-found-note">
+          “–” means the player wasn’t compared closely, so no gap is given.
+        </p>
+      )}
     </>
   );
 }
@@ -759,7 +812,7 @@ function FurtherDown(props: {
 }
 
 function AuctionRows(props: { readonly rows: readonly AuctionRow[] }) {
-  const [shown, more] = useShown(props.rows.length);
+  const [up, more] = useShown(props.rows);
   if (props.rows.length === 0) return null;
   return (
     <>
@@ -773,7 +826,7 @@ function AuctionRows(props: { readonly rows: readonly AuctionRow[] }) {
             Bid up to
           </span>
         </div>
-        {props.rows.slice(0, shown).map((row) => (
+        {up.map((row) => (
           <div
             class="otc-row"
             role="row"
@@ -813,6 +866,8 @@ function Nominate(props: {
   readonly rows: readonly AuctionRow[];
   readonly putUp: readonly AuctionRow[];
   readonly words: string | null;
+  /** Someone else can still bid more than the person can. */
+  readonly outbid: boolean;
 }) {
   if (props.rows.length === 0 && props.putUp.length === 0 && props.words !== null) {
     return (
@@ -822,7 +877,7 @@ function Nominate(props: {
       </section>
     );
   }
-  // Nothing drains the others (they are short of money): put up a player you want.
+  // Nothing drains the others, short of money or not: put up a player you want.
   const drains = props.rows.length > 0;
   const rows = drains ? props.rows : props.putUp;
   if (rows.length === 0) return null;
@@ -832,7 +887,7 @@ function Nominate(props: {
       <p>
         {drains
           ? "Others should pay more for them than they are worth to you."
-          : "The others are short of money, so put up the player you want most."}
+          : `${props.outbid ? "Nobody left should cost the others much" : "The others are short of money"}, so put up the player you want most.`}
       </p>
       <div class="otc-table" data-cols="auction" role="table" aria-label="Put up next">
         <div class="otc-row-head otc-label" role="row">
@@ -884,7 +939,6 @@ function BlockPicture(props: { readonly block: OnBlockView; readonly name: strin
 /** The player up for bids, first: the moment the advice matters most. */
 function OnBlock({ block }: { readonly block: OnBlockView }) {
   const low = block.secondsLeft !== null && block.secondsLeft <= 10;
-  const bid = useMove<HTMLSpanElement>(`${block.playerId}|${block.bidLine}`, BEAT);
   const verdict = useMove<HTMLElement>(`${block.playerId}|${block.headline}`, RISE);
   return (
     <section
@@ -906,6 +960,7 @@ function OnBlock({ block }: { readonly block: OnBlockView }) {
           </span>
         )}
       </div>
+      <TimeLeft key={block.playerId} seconds={block.secondsLeft} />
       <div class="otc-best otc-lead">
         <div class="otc-lead-who">
           {block.name === null ? null : <BlockPicture block={block} name={block.name} />}
@@ -915,12 +970,10 @@ function OnBlock({ block }: { readonly block: OnBlockView }) {
               <InjuryTag key={block.playerId} injury={block.injury} />
             </span>
             <span class="otc-best-meta num">
-              <Pos position={block.position} />{" "}
-              {block.nflTeam === null ? "" : `${block.nflTeam} · `}
-              <span class="otc-bid" ref={bid}>
-                High bid {block.bidLine}
-              </span>
+              <Pos position={block.position} /> {block.nflTeam}
             </span>
+            <HighBid block={block} />
+            <LimitNote position={block.position} />
           </div>
         </div>
         <div class="otc-block-verdict">
@@ -991,39 +1044,42 @@ function AuctionSheet(props: {
 }) {
   const { sheet, finder } = props;
   const updating = useContext(UnderCard);
+  const nominate = (
+    <Nominate
+      rows={sheet.nominate}
+      putUp={sheet.putUp}
+      words={sheet.putUpWords}
+      outbid={(sheet.othersMaxBid ?? 0) > sheet.maxBid}
+    />
+  );
   const list = useBoxOnTop(
     finder.expanded,
     sheet.onBlock?.playerId ?? null,
     isFinding(finder.state),
   );
+  const theirs =
+    sheet.othersMaxBid === null ? null : `Anyone else can bid up to $${sheet.othersMaxBid}.`;
+  const others = [theirs, sheet.heat].filter(Boolean).join(" ");
   return (
     <div class="otc-fade" ref={list} data-open={finder.expanded || undefined}>
       {sheet.onBlock === null ? null : <OnBlock block={sheet.onBlock} />}
+      <Sold
+        sale={sheet.sold ?? null}
+        waiting={sheet.onBlock === null && !sheet.nominateFirst}
+        up={sheet.onBlock !== null}
+      />
       {sheet.onBlock === null ? null : updating}
-      {sheet.nominateFirst ? (
-        <Nominate rows={sheet.nominate} putUp={sheet.putUp} words={sheet.putUpWords} />
-      ) : null}
+      {sheet.nominateFirst ? nominate : null}
       {sheet.onBlock === null ? updating : null}
       <section class="otc-card otc-money-card" aria-label="Your budget">
-        <div class="otc-budget">
-          <div>
-            <b class="display num">${sheet.maxBid}</b>
-            <span>most you can bid on one player</span>
-          </div>
-          {sheet.othersMaxBid === null ? null : (
-            <div>
-              <b class="display num">${sheet.othersMaxBid}</b>
-              <span>most anyone else can bid</span>
-            </div>
-          )}
-        </div>
-        {sheet.heat === null ? null : <p class="otc-heat">{sheet.heat}</p>}
+        <p class="otc-most">
+          <b class="display num">${sheet.maxBid}</b> <span>most you can bid on one player</span>
+        </p>
+        {others === "" ? null : <p class="otc-heat num">{others}</p>}
       </section>
       <AuctionFinder sheet={sheet} finder={finder} />
       <AuctionFound sheet={sheet} finder={finder} />
-      {sheet.nominateFirst ? null : (
-        <Nominate rows={sheet.nominate} putUp={sheet.putUp} words={sheet.putUpWords} />
-      )}
+      {sheet.nominateFirst ? null : nominate}
       <Notes notes={props.notes} />
     </div>
   );
@@ -1103,7 +1159,8 @@ function useWas(
     const read = card.read;
     if (!settled || read === null) return;
     card.read = null;
-    if (read.id === best.playerId || taken.has(read.id)) return;
+    // Nor one still level with this one: the change between them means nothing.
+    if (read.id === best.playerId || taken.has(read.id) || best.level.includes(read.id)) return;
     setWas(read.name);
     timer.current = setTimeout(() => setWas(null), SAID_MS);
   }, [turn, best.playerId, settled]);
@@ -1150,8 +1207,11 @@ function fitReasons(list: HTMLUListElement): boolean {
 function Reasons(props: {
   readonly reasons: readonly string[];
   readonly more: boolean;
+  /** All of them show from the start, with no "Why". */
+  readonly all?: boolean;
 }): JSX.Element {
-  const [open, setOpen] = useContext(ReasonsOpen);
+  const [asked, setOpen] = useContext(ReasonsOpen);
+  const open = asked || props.all === true;
   const list = useRef<HTMLUListElement>(null);
   const [cut, setCut] = useState(false);
   useLayoutEffect(() => {
@@ -1251,9 +1311,108 @@ function LandedCard(props: {
   );
 }
 
+/** The most players a toss-up draws; any more are counted. */
+const TILES = 3;
+
+/** The players of a toss-up, the one on the card first; null where the card draws its
+ * ordinary band. While a pick is still being worked out, the level players it has so far
+ * hold the room (unseen), so the card doesn't jump when the answer comes. */
+function levelRows(advice: AdviceView, best: BestPick): readonly OptionRow[] | null {
+  const waiting = advice.pending !== null && best.band === null && best.level.length > 0;
+  if (best.band?.kind !== "toss" && !waiting) return null;
+  const rows = [best.playerId, ...best.level].flatMap(
+    (id) => advice.listed.find((row) => row.playerId === id) ?? [],
+  );
+  return rows.length > 1 ? rows : null;
+}
+
+function LevelTile(props: {
+  readonly row: OptionRow;
+  readonly onCard: boolean;
+  readonly odds: string | null;
+}) {
+  const { row, odds } = props;
+  const chance = odds === null || row.chance === null ? null : row.chance;
+  // "There at 9.08" reads "10% at 9.08" beside the figure.
+  const when = odds?.replace(/^There /, "") ?? "";
+  const said = [
+    row.name,
+    props.onCard ? "on the card" : null,
+    row.position,
+    row.nflTeam,
+    chance === null ? null : `${odds}: ${percent(chance)}`,
+  ];
+  return (
+    <li class="otc-level-tile" data-on={props.onCard ? "true" : undefined}>
+      <Face
+        of={row}
+        player={{
+          playerId: row.playerId,
+          name: row.name,
+          position: row.position,
+          team: row.nflTeam,
+        }}
+        size="s"
+      />
+      <span class="otc-sr">{said.filter(Boolean).join(", ")}</span>
+      <b class="otc-level-name" aria-hidden="true">
+        {surname(row.name, row.position)}
+      </b>
+      <span class="otc-level-meta num" aria-hidden="true">
+        <Pos position={row.position} /> {row.nflTeam}
+      </span>
+      {chance === null ? null : (
+        <span class="otc-level-odds num" data-level={chanceLevel(chance)} aria-hidden="true">
+          <b>{percent(chance)}</b> {when}
+        </span>
+      )}
+    </li>
+  );
+}
+
+/** A toss-up, drawn: the level players side by side, each with his chance to last. */
+function Level(props: {
+  readonly rows: readonly OptionRow[];
+  readonly best: BestPick;
+  readonly odds: string | null;
+}) {
+  const { rows, best } = props;
+  const shown = rows.slice(0, TILES);
+  const names = rows.map((row) => row.name);
+  const all = `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  return (
+    <div class="otc-level" data-wait={best.band?.kind === "toss" ? undefined : "true"}>
+      <div class="otc-level-head">
+        <b class="display" aria-hidden="true">
+          Toss-up
+        </b>
+        <span class="otc-sr">{`Toss-up: ${all}.`}</span>
+        {rows.length > TILES ? <span class="otc-level-more">+{rows.length - TILES}</span> : null}
+        <span class="otc-card-role">{best.role}</span>
+      </div>
+      <ul class="otc-level-tiles">
+        {shown.map((row) => (
+          <LevelTile
+            key={row.playerId}
+            row={row}
+            onCard={row.playerId === best.playerId}
+            odds={props.odds}
+          />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 /** Who the card is about and what they add: the name (a size smaller, "so far" beside it,
  * while the answer is unfinished) and the big number. */
-function LeadPick({ best, working }: { readonly best: BestPick; readonly working: boolean }) {
+function LeadPick(props: {
+  readonly best: BestPick;
+  readonly working: boolean;
+  readonly level: readonly OptionRow[] | null;
+  readonly odds: string | null;
+}) {
+  const { best, working, level } = props;
   return (
     <>
       <div class="otc-lead-who">
@@ -1284,16 +1443,44 @@ function LeadPick({ best, working }: { readonly best: BestPick; readonly working
           {best.dynastyLine === null ? null : (
             <span class="otc-dynasty-line num">{best.dynastyLine}</span>
           )}
+          <LimitNote position={best.position} />
           <NewsBadge news={best.news} />
         </div>
       </div>
-      <div class="otc-lead-band">
+      {level === null ? <Band best={best} /> : <Level rows={level} best={best} odds={props.odds} />}
+    </>
+  );
+}
+
+function Band({ best }: { readonly best: BestPick }): JSX.Element {
+  return (
+    <div class="otc-lead-band" data-band={best.band?.kind ?? "role"}>
+      {best.band === null ? null : (
         <div class="otc-best-value">
-          <b class="display num">{signedPoints(best.teamValue, MINUS)}</b>
-          <span>{best.dynastyLine === null ? "points added" : "team value"}</span>
+          <b class="display num">{best.band.big}</b>
+          <span>{best.band.words}</span>
+          {best.band.small === null ? null : <small>{best.band.small}</small>}
         </div>
-        <span class="otc-card-role">{best.role}</span>
-      </div>
+      )}
+      <span class="otc-card-role">{best.role}</span>
+    </div>
+  );
+}
+
+/** The reasons, under "Why a kicker now" or "The kicker can wait" on a turn that needs saying. */
+function CardReasons(props: {
+  readonly best: BestPick;
+  readonly mine: boolean;
+}): JSX.Element | null {
+  const { best } = props;
+  const more = props.mine && best.findings.length > 0;
+  const early = best.early ?? null;
+  return (
+    <>
+      {early === null ? null : <p class="otc-early">{early}</p>}
+      {best.reasons.length === 0 && !more ? null : (
+        <Reasons reasons={best.reasons} more={more} all={early !== null} />
+      )}
     </>
   );
 }
@@ -1349,10 +1536,17 @@ function BestCard(props: {
         </span>
       </div>
       <div class="otc-best otc-lead" ref={lead}>
-        <LeadPick best={best} working={working} />
+        <LeadPick
+          best={best}
+          working={working}
+          level={levelRows(advice, best)}
+          odds={advice.oddsLabel}
+        />
       </div>
-      {best.tossUp === null ? null : <p class="otc-tossup">{best.tossUp}</p>}
-      <Reasons reasons={best.reasons} more={mine && best.findings.length > 0} />
+      {best.tossUp === null || best.band?.kind === "toss" ? null : (
+        <p class="otc-tossup">{best.tossUp}</p>
+      )}
+      <CardReasons best={best} mine={mine} />
       {was === null ? null : <p class="otc-was">Was {was} a moment ago.</p>}
       <RowFindings findings={best.findings} named />
     </section>
@@ -1384,6 +1578,7 @@ function OtherOptions({ advice, mine }: { readonly advice: AdviceView; readonly 
       label={advice.oddsLabel}
       title={plan === null ? undefined : plan.afterLabel}
       turn={mine && plan === null}
+      waits={waitsUnderMore}
     />
   );
 }
@@ -1512,14 +1707,14 @@ function Elsewhere({ odds, rows }: { readonly odds: OddsView; readonly rows: rea
 
 /** Players already taken, and who took them. */
 function GoneList({ hits }: { readonly hits: readonly GoneHit[] }) {
-  const [shown, more] = useShown(hits.length);
+  const [up, more] = useShown(hits);
   if (hits.length === 0) return null;
   return (
     <>
       <ul class="otc-gonelist" aria-label="Already drafted">
-        {hits.slice(0, shown).map((hit) => (
+        {up.map((hit) => (
           <li key={`${hit.playerId}-${hit.by}`}>
-            <Player of={hit} name={hit.name} position={hit.position} playerId={hit.playerId} />
+            <Player of={hit} name={hit.name} position={hit.position} playerId={hit.playerId} gone />
             <span class="otc-gone-by">Gone: {hit.by}</span>
           </li>
         ))}
@@ -1744,7 +1939,7 @@ function OddsTable(props: {
   readonly name?: string;
 }) {
   const { odds } = props;
-  const [shown, more] = useShown(props.rows.length);
+  const [up, more] = useShown(props.rows);
   if (props.rows.length === 0) return null;
   const next = odds.nextLabel === null ? "Next pick" : `At ${odds.nextLabel}`;
   const following = odds.followingLabel === null ? "Pick after" : `At ${odds.followingLabel}`;
@@ -1766,7 +1961,7 @@ function OddsTable(props: {
           {odds.showNext ? <span role="columnheader">{next}</span> : null}
           <span role="columnheader">{following}</span>
         </div>
-        {props.rows.slice(0, shown).map((row) => (
+        {up.map((row) => (
           <div class="otc-row" role="row" key={row.playerId}>
             <span role="cell" class="otc-starred">
               <Player
@@ -1837,13 +2032,14 @@ const BOARD_TAB = { id: "board", label: "Board" } as const;
 
 const REPORT_TAB = { id: "report", label: "Report" } as const;
 
-/** The tabs a board has: all of them, but no "who lasts" in an auction, and the draft
- * report once the draft is over. */
+/** The tabs a board has: all of them, but no "who lasts" in an auction or once the draft
+ * is over, when the draft report takes its place. */
 function tabsFor(
   view: PanelView,
   hasBoardTab: boolean,
 ): readonly { readonly id: TabId; readonly label: string }[] {
-  const own = view.hasOdds ? TABS : TABS.filter((item) => item.id !== "odds");
+  const lasts = view.hasOdds && view.report === null;
+  const own = lasts ? TABS : TABS.filter((item) => item.id !== "odds");
   const tabs = hasBoardTab ? [...own, BOARD_TAB] : own;
   return view.report === null ? tabs : [...tabs, REPORT_TAB];
 }
@@ -1929,8 +2125,10 @@ function useFinder(
 /** What the panel shows, from the view and the tab the person chose. */
 function panelParts(view: PanelView, chosen: TabId, hasBoardTab: boolean) {
   const tabs = tabsFor(view, hasBoardTab);
-  // A tab the board doesn't have (the remembered "who lasts", in an auction) shows advice.
-  const tab = tabs.some((item) => item.id === chosen) ? chosen : "advice";
+  // A tab the board doesn't have (the remembered "who lasts", in an auction) shows advice;
+  // one left open as the draft ends shows the report.
+  const over = chosen === "odds" && view.hasOdds && view.report !== null;
+  const tab = tabs.some((item) => item.id === chosen) ? chosen : over ? "report" : "advice";
   const needsTeam = view.hasBoard && view.me === null && view.teams.length > 0;
   const hasTabs = view.hasBoard && (!needsTeam || view.report !== null || hasBoardTab);
   const behind = !view.advice.fresh && view.advice.landed === null;
@@ -1979,6 +2177,7 @@ function PanelClock(props: { readonly panel: PanelProps; readonly now: JSX.Eleme
       extra={clockExtra}
       now={props.now}
       other={other}
+      pickSeconds={props.panel.board?.pickSeconds ?? null}
     />
   );
 }
@@ -1989,7 +2188,9 @@ export function Panel(props: PanelProps): JSX.Element {
   const ways = useMemo(() => [boardView, setBoardView] as const, [boardView]);
   return (
     <BoardViewContext.Provider value={ways}>
-      <PanelFrame {...props} />
+      <LimitsContext.Provider value={props.view.limits ?? {}}>
+        <PanelFrame {...props} />
+      </LimitsContext.Provider>
     </BoardViewContext.Provider>
   );
 }
@@ -2057,6 +2258,7 @@ function PanelFrame(props: PanelProps): JSX.Element {
               ids={ids}
               finder={finder}
               hidden={open}
+              column={rails === "both"}
               picker={picker}
               onReport={() => setTab("report")}
             />
@@ -2064,6 +2266,7 @@ function PanelFrame(props: PanelProps): JSX.Element {
             {view.me !== null && open ? (
               <MySheet me={view.me} sheet={sheet} picker={picker} />
             ) : null}
+            {tab === "advice" && !open ? props.underAdvice : null}
           </div>
 
           {showsTeam ? null : <TeamSide me={view.me} {...{ rails, sheet, picker }} />}
@@ -2089,6 +2292,11 @@ function BoardTab({ board }: { readonly board: PanelBoard }): JSX.Element {
 /** The latest picks under the clock while it is someone else's turn; on the person's own
  * the advice keeps the room. It keeps its height, so a pick landing moves nothing. Not
  * announced: the clock already is, and a line per pick would talk over it. */
+/** The strip shows who is up before the first pick too: the button must have words. */
+function takenWords(taken: string, board: PanelBoard | undefined): string {
+  return taken || (board?.strip ? "No picks yet" : "");
+}
+
 function Taken(props: {
   readonly board: PanelBoard | undefined;
   readonly view: PanelView;
@@ -2103,6 +2311,7 @@ function Taken(props: {
       type="button"
       class="otc-taken"
       data-empty={taken === "" ? "true" : "false"}
+      data-strip={props.board?.strip ? "" : undefined}
       disabled={taken === ""}
       title={taken || undefined}
       onClick={() => {
@@ -2110,7 +2319,8 @@ function Taken(props: {
         props.onOpen();
       }}
     >
-      <span class="otc-taken-names">{taken}</span>
+      <span class="otc-taken-names">{takenWords(taken, props.board)}</span>
+      {props.board?.strip}
       {since === "" ? null : <span class="otc-taken-since">{since}</span>}
     </button>
   );
@@ -2144,6 +2354,20 @@ function leadsWithCard(advice: AdviceView): boolean {
   return advice.auction.onBlock !== null || advice.auction.nominateFirst;
 }
 
+/** What {@link WithAdvice} says: over the advice while others pick, and under it on the
+ * person's own turn, when the players lead. */
+export function BeforePick(props: {
+  readonly view: PanelView;
+  readonly shown: boolean;
+  readonly children: JSX.Element;
+}): JSX.Element {
+  const Said = useContext(WithAdvice);
+  if (Said === null || !props.shown) return props.children;
+  const said = <Said key="said" view={props.view} />;
+  const list = <Fragment key="list">{props.children}</Fragment>;
+  return <>{props.view.clock?.mode === "mine" ? [list, said] : [said, list]}</>;
+}
+
 /** The part that scrolls: the chosen tab, or the wait for a first board. */
 function Body(props: {
   readonly panel: PanelProps;
@@ -2151,6 +2375,8 @@ function Body(props: {
   readonly ids: string;
   readonly finder: FinderCtx;
   readonly hidden: boolean;
+  /** The column of teams picking before the person is on screen. */
+  readonly column: boolean;
   readonly picker: JSX.Element;
   readonly onReport: () => void;
 }): JSX.Element {
@@ -2179,14 +2405,17 @@ function Body(props: {
           {/* A tab that breaks leaves the tabs, the clock and the picks working, and
               another tab starts afresh. */}
           <PanelGuard key={tab} words={`${tabWords(tabs, tab)} stopped working`}>
-            <TabBody
-              view={view}
-              tab={tab}
-              needsTeam={needsTeam}
-              panel={panel}
-              finder={finder}
-              onReport={view.report === null ? null : props.onReport}
-            />
+            <BeforePick view={view} shown={tab === "advice" && !props.column}>
+              <TabBody
+                view={view}
+                tab={tab}
+                needsTeam={needsTeam}
+                column={props.column}
+                panel={panel}
+                finder={finder}
+                onReport={view.report === null ? null : props.onReport}
+              />
+            </BeforePick>
           </PanelGuard>
         </UnderCard.Provider>
       ) : (
@@ -2230,11 +2459,23 @@ function TabBody(props: {
   readonly view: PanelView;
   readonly tab: TabId;
   readonly needsTeam: boolean;
+  readonly column: boolean;
   readonly panel: PanelProps;
   readonly finder: FinderCtx;
   readonly onReport: (() => void) | null;
 }): JSX.Element {
-  return bodyFor(props.view, props.tab, props.needsTeam, props.panel, props.finder, props.onReport);
+  const panel = { ...props.panel, column: props.column };
+  return bodyFor(props.view, props.tab, props.needsTeam, panel, props.finder, props.onReport);
+}
+
+/** Where "See your team" leads: the league's own team for an ESPN draft, which choosing the
+ * league by its address brings up. None for a draft of no league. */
+function teamPageOf(
+  report: { readonly inLeague: boolean; readonly espnLeague?: string },
+  page: string | undefined,
+): string | null {
+  if (!report.inLeague || page === undefined) return null;
+  return report.espnLeague === undefined ? page : `${page}#lineup/espn/${report.espnLeague}`;
 }
 
 /** What the panel's body shows once there is a board: the team picker, or a tab. */
@@ -2242,13 +2483,18 @@ function bodyFor(
   view: PanelView,
   tab: TabId,
   needsTeam: boolean,
-  props: Pick<PanelProps, "onChooseSlot" | "onSayPresence" | "findingTeam" | "teamPage" | "board">,
+  props: Pick<
+    PanelProps,
+    "onChooseSlot" | "onSayPresence" | "findingTeam" | "teamPage" | "board"
+  > & {
+    readonly column: boolean;
+  },
   finder: FinderCtx,
   onReport: (() => void) | null,
 ): JSX.Element {
   const { onChooseSlot, onSayPresence } = props;
   if (tab === "report" && view.report !== null) {
-    const teamPage = view.report.inLeague ? (props.teamPage ?? null) : null;
+    const teamPage = teamPageOf(view.report, props.teamPage);
     return <ReportTab report={view.report} teamPage={teamPage} />;
   }
   if (tab === "board" && props.board !== undefined) return <BoardTab board={props.board} />;
@@ -2274,6 +2520,7 @@ function bodyFor(
       opponents={view.opponents}
       hasMe={view.me !== null}
       onSayPresence={onSayPresence}
+      column={props.column}
     />
   );
 }
@@ -2526,17 +2773,6 @@ function Tabs(props: {
   );
 }
 
-/** Where a key moves the choice in a list of `count` tabs from `at`; null for a key
- * that doesn't move it. */
-export function tabKey(key: string, at: number, count: number): number | null {
-  if (count === 0) return null;
-  if (key === "ArrowRight") return (at + 1) % count;
-  if (key === "ArrowLeft") return (at - 1 + count) % count;
-  if (key === "Home") return 0;
-  if (key === "End") return count - 1;
-  return null;
-}
-
 function Connecting(props: { readonly connection: ConnectionView }): JSX.Element {
   const { detail, label } = props.connection;
   const trying = label === "Reconnecting" ? label : "Connecting";
@@ -2652,3 +2888,5 @@ export function Pill(props: {
     </button>
   );
 }
+
+export { tabKey };

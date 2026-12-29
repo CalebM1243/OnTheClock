@@ -5,6 +5,44 @@
  * to the draft page and a signed-in person never sees the front page flash by. */
 export const SIGNED_IN_NOTE = "ontheclock.front.signedin.v1";
 
+/** Set while the signed-in account is one the browser extension has signed in to, so a
+ * page can say at once what is left to do instead of telling its owner to get it. */
+export const EXTENSION_NOTE = "ontheclock.front.extension.v1";
+
+/** Keep what the server said of the extension; `false` for nobody signed in too. Never throws. */
+export function noteExtension(store: NoteStore, on: boolean): void {
+  try {
+    if (on) store.setItem(EXTENSION_NOTE, "1");
+    else if (store.removeItem !== undefined) store.removeItem(EXTENSION_NOTE);
+    else store.setItem(EXTENSION_NOTE, "");
+  } catch {
+    // Blocked or full storage: the link to the extension shows, as before.
+  }
+}
+
+/** The short mark (league/choice.ts `seenMark`, never the address) of the account signed in
+ * here, for the No signal screen (offline.js), which can't ask the server whose kept lineup
+ * it may show. Written only together with the note (`noteSignedIn`), so that one person's
+ * mark never stands under another's sign-in. */
+export const ACCOUNT_MARK_KEY = "ontheclock.account.mark.v1";
+
+/** Keep the mark, or drop it. Never throws. */
+function noteMark(store: NoteStore, mark: string | null): void {
+  try {
+    if (mark !== null) store.setItem(ACCOUNT_MARK_KEY, mark);
+    else if (store.removeItem !== undefined) store.removeItem(ACCOUNT_MARK_KEY);
+    else store.setItem(ACCOUNT_MARK_KEY, "");
+  } catch {
+    // Blocked or full storage: the screen shows no lineup.
+  }
+}
+
+/** Someone is setting off to sign in, perhaps as somebody else: until the server says who,
+ * the mark is nobody's. */
+export function forgetAccountMark(store: NoteStore): void {
+  noteMark(store, null);
+}
+
 /** The newest change this browser has seen on What's new (whats-new.ts). */
 export const SEEN_KEY = "ontheclock.whatsnew.v1";
 
@@ -27,8 +65,10 @@ interface NoteStore {
   removeItem?(key: string): void;
 }
 
-/** Remember that this browser is signed in, or that it no longer is. Never throws. */
-export function noteSignedIn(store: NoteStore, on: boolean): void {
+/** Remember that this browser is signed in, and as whom, or that it no longer is. A caller
+ * who can't say whom leaves no mark. Never throws. */
+export function noteSignedIn(store: NoteStore, on: boolean, mark: string | null = null): void {
+  noteMark(store, on ? mark : null);
   try {
     if (on) startsSeen(store);
     if (on) store.setItem(SIGNED_IN_NOTE, "1");

@@ -3,13 +3,15 @@
  * number, then how often such trades went that way, then each team's own change. How the
  * numbers are made is folded at the end.
  */
+import { EVEN_POINTS } from "../core/even";
 import type { JSX } from "preact";
 import { Tap, withNames } from "../player/Tap";
 import { useEffect, useRef } from "preact/hooks";
 
 import type { StartOut, TradeAnalysisOut, TradeSideOut } from "../core/api.gen";
 import { listed, unratedWords } from "../core/idp";
-import { TeamDisc } from "../site/TeamDisc";
+import { ShareTrade } from "../share/ShareTrade";
+import { TeamTap } from "./TeamTap";
 import type { Go } from "./GoLink";
 import { More } from "./More";
 import { NeedsKey } from "./NeedsKey";
@@ -31,6 +33,8 @@ export function Result(props: {
   readonly go: Go;
   /** Ask for offers for one player; null (or left out) where the league has no ideas. */
   readonly onFind?: ((player: NamedPlayer) => void) | null;
+  /** Shown under the answer in one glance: the players who would bring it closer. */
+  readonly closer?: ((analysis: TradeAnalysisOut, you: string | null) => JSX.Element) | undefined;
 }): JSX.Element {
   const { result } = props;
   // The answer is below the two sides: bring it into view.
@@ -74,6 +78,7 @@ export function Result(props: {
           )}
         </p>
       )}
+      {props.closer?.(analysis, you)}
       <div class="otl-halves">
         {analysis.sides.map((side) => (
           <SideView
@@ -86,13 +91,14 @@ export function Result(props: {
         ))}
       </div>
       <Next {...props} analysis={analysis} you={you} judged={judged} />
+      <ShareTrade analysis={analysis} you={you} />
       {!analysis.byesKnown && counted && (
         <p class="otl-note">
           Byes are missing from the numbers: the season's schedule couldn't be read, so at most next
           week's bye is known.
         </p>
       )}
-      <Trust analysis={analysis} judged={judged} />
+      <Trust analysis={analysis} judged={judged} espn={props.go.platform === "espn"} />
     </section>
   );
 }
@@ -137,6 +143,7 @@ function Next(props: {
 function Trust(props: {
   readonly analysis: TradeAnalysisOut;
   readonly judged: boolean;
+  readonly espn: boolean;
 }): JSX.Element {
   const { analysis, judged } = props;
   return (
@@ -155,6 +162,7 @@ function Trust(props: {
           How far to trust it: on 8,116 real Sleeper trades from 2022 to 2025 with a clear winner,
           that weren't used to choose it, this number named the side that gained more 60% of the
           time. It's far from a sure call: injuries and the managers' later moves change a lot.
+          {props.espn ? " Not tested on ESPN leagues." : ""}
         </p>
       )}
     </More>
@@ -171,10 +179,7 @@ function leftOut(analysis: TradeAnalysisOut) {
   };
 }
 
-/** Below this many points the trade is about even for the person. */
-const EVEN_POINTS = 0.5;
-
-function toneFor(value: number): Tone {
+export function toneFor(value: number): Tone {
   return Math.abs(value) < EVEN_POINTS ? "flat" : value > 0 ? "up" : "down";
 }
 
@@ -195,7 +200,7 @@ function timeWords(weeks: number): string {
 
 /** A side's change: points a week large, as on a trade idea, and the whole stretch small
  * under it. */
-function Change(props: { readonly total: number; readonly weeks: number }): JSX.Element {
+export function Change(props: { readonly total: number; readonly weeks: number }): JSX.Element {
   const { total, weeks } = props;
   return (
     <span class="otl-change">
@@ -263,8 +268,8 @@ function SideView(props: {
   const { side, without } = props;
   return (
     <div class="otl-trade-side">
-      <div class="otl-half-team">
-        <TeamDisc team={teamNumber(side.teamId)} name={side.label} mine={props.you} />
+      <div class="otl-half-team ot-taps">
+        <TeamTap team={teamNumber(side.teamId)} name={side.label} mine={props.you} />
         <h3>{props.you ? `${side.label} (you)` : side.label}</h3>
         {/* The person's own numbers stand once, in the answer above. */}
         {without === null && !props.you && <Change total={side.value} weeks={props.weeksCounted} />}

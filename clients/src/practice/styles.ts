@@ -52,6 +52,9 @@ export const PRACTICE_CSS = `
 @media (forced-colors: active) { .otp-spots label:has(input:checked) { forced-color-adjust: none; background: Highlight; border-color: Highlight; color: HighlightText; } .otp-spots label:has(input:checked) small { color: HighlightText; } .otp-spots label[data-yours]::after { background: CanvasText; } }
 .otp-go { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ot-space-3); } .otp-go button[type="submit"] { height: auto; min-height: 50px; padding-block: var(--ot-space-2); white-space: normal; } .otp-go h2 { margin: 0; font-family: var(--ot-font-head); font-size: var(--ot-text-lg); }
 .otp-change > summary { min-height: 44px; display: flex; align-items: center; padding: 0 12px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line-strong); font-weight: 600; cursor: pointer; } .otp-change > :not(summary) { margin-top: var(--ot-space-3); }
+.otp-kept { display: grid; gap: var(--ot-space-1); } .otp-setup .otp-kept :is(summary, label) { display: flex; flex-direction: row; justify-content: flex-start; align-items: center; gap: var(--ot-space-2); min-height: 44px; cursor: pointer; } .otp-kept summary { font-weight: 700; color: var(--ot-link); } .otp-kept ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--ot-space-2); } .otp-kept li { display: grid; grid-template-columns: 2.4em minmax(0, 1fr) auto; column-gap: var(--ot-space-2); align-items: center; } .otp-kept li > .otc-pos { grid-area: 1 / 1 / 3; } .otp-kept li > b { grid-area: 1 / 2; } .otp-kept li > span:not(.otc-pos) { grid-area: 2 / 2; color: var(--ot-muted); } .otp-kept li > button { grid-area: 1 / 3 / 3; }
+.otp-setup .otp-kept button { height: auto; min-height: 44px; min-width: 44px; padding: 0 var(--ot-space-3); border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line-strong); background: var(--ot-surface); color: var(--ot-text); font: inherit; cursor: pointer; }
+.otp-kept-add { display: grid; gap: var(--ot-space-2); margin: var(--ot-space-3) 0 0; padding: var(--ot-space-3); border: 1px solid var(--ot-line-strong); border-radius: var(--ot-radius-md); min-width: 0; } .otp-setup .otp-kept .otp-kept-pick { display: grid; gap: var(--ot-space-1); } .otp-setup .otp-kept-add :is(select, input) { width: 100%; max-width: none; min-width: 0; min-height: 44px; box-sizing: border-box; } .otp-kept-add ul:empty { display: none; } .otp-kept-add li { display: block; } .otp-setup .otp-kept .otp-kept-add li button { width: 100%; text-align: left; }
 .otp-change select, .otp-go [data-choose] select { width: 100% } .otp-setup select[aria-invalid="true"] { border-color: var(--ot-bad); } .otp-go [data-choose] label { display: grid; gap: var(--ot-space-1); } .otp-go [data-choose] .otd-problem { margin: var(--ot-space-2) 0 0; color: var(--ot-bad); font-weight: 600; }
 .otp-setup select:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
 .otp-modes { display: flex; align-self: stretch; }
@@ -110,16 +113,43 @@ export const PRACTICE_CSS = `
 .otp-name small { font-weight: 400; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otp-name .op-pos { font-size: inherit; }
 .otp-go .otd-problem { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-2) var(--ot-space-3); }
-.otp-players button { height: 40px; padding: 0 16px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-btn-edge); background: var(--ot-btn); box-shadow: var(--ot-btn-shadow); color: var(--ot-text); font: inherit; font-size: var(--ot-text-sm); font-weight: 700; cursor: pointer; white-space: nowrap; }
-.otp-players button:hover:not(:disabled) { background: var(--ot-text); color: var(--ot-bg); }
-.otp-players button:disabled { background: transparent; color: var(--ot-faint); font-weight: 500; cursor: default; }
+.otp-players button:not(.ot-tap, .otc-star) { height: 40px; padding: 0 16px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-btn-edge); background: var(--ot-btn); box-shadow: var(--ot-btn-shadow); color: var(--ot-text); font: inherit; font-size: var(--ot-text-sm); font-weight: 700; cursor: pointer; white-space: nowrap; }
+.otp-players button:not(.ot-tap, .otc-star):hover:not(:disabled) { background: var(--ot-text); color: var(--ot-bg); }
+.otp-players button:not(.ot-tap, .otc-star):disabled { background: transparent; border-color: var(--ot-line); box-shadow: none; color: var(--ot-faint); font-weight: 500; cursor: default; }
 .otp-players button:focus-visible, .otp-secondary:focus-visible, .otp-filters input:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
 .otp-side { display: flex; flex-direction: column; gap: var(--ot-space-4); min-width: 0; }
 .otp-side:empty { display: none; }
 .otp-picks { padding: 12px 8px 8px; border-radius: var(--ot-radius-lg); background: var(--ot-surface); box-shadow: var(--ot-card-shadow); }
 .otp-picks h2 { margin: 0 8px 4px; font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; color: var(--ot-text); }
 .otp-picks:not([aria-label="Your team"]) .otp-me { background: var(--ot-accent-bg); border-radius: var(--ot-radius-sm); }
-@media (pointer: coarse) { .otp-players button { min-height: 44px; } }
+@media (pointer: coarse) { .otp-players button:not(.ot-tap, .otc-star) { min-height: 44px; } }
+/* A wide list says more beside each name (practice/Wide.tsx); a narrow one has the bye on
+   the name's second line. */
+.otp-wide { display: contents; }
+.otp-head-row, .otp-players .otp-bye, .otp-players .otp-there, .otp-players .otc-star { display: none; }
+@media (min-width: 1100px) {
+  .otp-bye-line { display: none; }
+  .otp-head-row { display: flex; flex: none; align-items: flex-end; gap: 12px; padding: 0 12px 0 var(--ot-space-4); overflow: hidden; scrollbar-gutter: stable; color: var(--ot-muted); font-size: var(--ot-text-sm); margin-bottom: -6px; }
+  .otp-head-name { flex: 1; min-width: 0; }
+  .otp-head-star { flex: none; width: 36px; }
+  .otp-head-act { flex: none; width: 76px; }
+  .otp-wide .otp-players { scrollbar-gutter: stable; }
+  .otp-head-row .otp-bye, .otp-players .otp-bye { display: block; flex: none; width: 32px; text-align: right; }
+  .otp-head-row .otp-there, .otp-players .otp-there { display: flex; flex-direction: column; align-items: flex-end; flex: none; width: 92px; text-align: right; }
+  .otp-players .otp-there { font-weight: 700; }
+  .otp-there[data-level="high"] { color: var(--ot-good); }
+  .otp-there[data-level="mid"] { color: var(--ot-accent-text); }
+  .otp-there[data-level="low"] { color: var(--ot-bad); }
+  .otp-there[data-stale] { opacity: .45; }
+  .otp-bar { display: block; width: 100%; height: 3px; border-radius: var(--ot-radius-sm); background: var(--ot-line); overflow: hidden; }
+  .otp-bar i { display: block; height: 100%; background: currentColor; }
+  .otp-players .otc-star { display: grid; width: 36px; height: 40px; color: var(--ot-muted); border-radius: var(--ot-radius-md); }
+  .otp-players .otc-star svg { width: 20px; height: 20px; }
+  .otp-players .otc-star[aria-pressed="true"] { color: var(--ot-accent-text); }
+  .otp-players .otc-star[data-failed="true"] { color: var(--ot-bad); }
+  .otp-players .otc-star:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 1px; }
+  .otp-players button:not(.ot-tap, .otc-star) { flex: none; width: 76px; padding: 0; }
+}
 .otp-no { min-width: 34px; color: var(--ot-muted); font-size: var(--ot-text-sm); font-variant-numeric: tabular-nums; }
 .otp-empty { color: var(--ot-muted); }
 /* The bid stands under the panel's answer, where a snake draft has its Draft button. */

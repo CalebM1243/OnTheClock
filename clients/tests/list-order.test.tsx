@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { BoardApp } from "../src/board/BoardApp";
 import { dropAt, moved } from "../src/board/MyListGroup";
@@ -140,10 +140,12 @@ const player = (n: number): BoardPlayer => ({
   label: null,
   adpChange: null,
   injury: null,
+  bye: null,
 });
 const BOARD: BoardOut = {
   season: "2027",
   standsInFor: null,
+  picksFrom: "sleeper",
   unread: false,
   source: "madeup",
   teams: 12,
@@ -151,6 +153,7 @@ const BOARD: BoardOut = {
   passTd: 4,
   superflex: false,
   listField: "adp_ppr",
+  adpSeason: null,
   researchUsed: false,
   adpDays: 7,
   historyDays: 8,
@@ -211,6 +214,29 @@ describe("My list on My notes", () => {
     expect(names()).toEqual(["Player 1", "Player 2", "Player 3"]);
     expect(document.querySelectorAll(".otb-mylist .otb-tag-target")).toHaveLength(3);
     expect(screen.getByText("Avoid", { selector: "h3", exact: false })).toBeTruthy();
+  });
+
+  it("numbers a row by its place on the list, and says our rank beside it", async () => {
+    await open(server(ids(3)).fetch);
+    await waitFor(() => expect(names()).toEqual(["Player 3", "Player 1", "Player 2"]));
+    const all = (of: string): string[] =>
+      [...document.querySelectorAll(`.otb-mylist ${of}`)].map((e) => e.textContent ?? "");
+    expect(all(".otb-rank")).toEqual(["1", "2", "3"]);
+    expect(all(".otb-ours")).toEqual(["our 3rd", "our 1st", "our 2nd"]);
+    fireEvent.click(button("up", 2));
+    expect(all(".otb-rank")).toEqual(["1", "2", "3"]);
+    expect(all(".otb-ours")).toEqual(["our 3rd", "our 2nd", "our 1st"]);
+  });
+
+  it("brings the list into sight when the address asks for it", async () => {
+    const seen = vi.fn();
+    Element.prototype.scrollIntoView = seen;
+    history.replaceState(null, "", "#my-list");
+    render(
+      <BoardApp serverUrl="https://otc.example" storage={new Memory()} fetch={server().fetch} />,
+    );
+    await screen.findByText("My list", { exact: false, selector: "h3" });
+    expect(seen).toHaveBeenCalled();
   });
 
   it("moves with the buttons, keeps the focus, and saves once after the last move", async () => {

@@ -1,0 +1,23 @@
+{
+  "id": "odds",
+  "label": "Playoff odds",
+  "needsOpponents": true,
+  "order": 80,
+  "group": "race",
+  "section": "The league",
+  "about": "Playoff and title chances.",
+  "icon": "trending-up",
+  "search": {
+    "order": 50,
+    "icon": "trending-up",
+    "words": "playoffs chances title championship bracket",
+    "group": "Your league",
+    "line": "Will my team make the playoffs?"
+  },
+  "linked": true,
+  "on": "all",
+  "what": "playoff odds",
+  "before": "This page will show each team's chances of making the playoffs.",
+  "early": ["{league}/playoff-odds{user}"],
+  "related": ["standings", "weeks-ahead", "whatif"]
+}

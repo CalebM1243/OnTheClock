@@ -1,9 +1,45 @@
 /** The Trades tab's own styles (after the league page's shared ones): the two sides with
  * their faces, the bar with "Analyze trade", the answer, and the ideas. */
 export const ANALYZER_CSS = `
+.otl-tt { display: flex; flex-direction: column; gap: var(--ot-space-3); }
+.otl-tt > h2, .otl-tt > p { margin: 0; }
+.otl-tt > h2 { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; }
+.otl-tt-sort { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-2); color: var(--ot-text-2); font-size: var(--ot-text-base); }
+.otl-tt-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ot-space-4); align-items: start; }
+@media (min-width: 900px) { .otl-tt-cols:has(.otl-opened) { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); } }
+:is(#app, .ots-frame) table.otl-tgrid { display: table; width: 100%; margin: 0; table-layout: fixed; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.otl-tgrid thead th { color: var(--ot-muted); font-size: var(--ot-text-xs); font-weight: 600; padding: 0 0 var(--ot-space-1); text-align: center; }
+.otl-tgrid thead th:first-child { width: 34%; text-align: start; }
+.otl-tgrid tbody tr { border-top: 1px solid var(--ot-line); cursor: pointer; }
+.otl-tgrid tbody tr[data-mine] { background: var(--ot-surface); }
+.otl-tgrid tbody tr[data-open] { background: var(--ot-accent-bg); }
+.otl-tgrid tbody th { padding: 0; font-weight: 600; text-align: start; }
+.otl-tgrid tbody th button { display: flex; align-items: center; gap: var(--ot-space-2); width: 100%; min-height: 48px; padding: 0; border: 0; background: transparent; color: var(--ot-text); font: inherit; font-size: var(--ot-text-sm); text-align: start; cursor: pointer; }
+.otl-tgrid-name { min-width: 0; white-space: normal; line-height: 1.2; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.otl-tgrid td { padding: 2px 1px; text-align: center; font-size: var(--ot-text-sm); }
+.otl-tgrid td > span { display: flex; align-items: center; justify-content: center; min-height: 36px; border-radius: var(--ot-radius-sm); }
+.otl-tgrid [data-third="top"] { background: color-mix(in srgb, var(--ot-gain) 28%, transparent); font-weight: 700; }
+.otl-tgrid [data-third="middle"] { background: var(--ot-raised); }
+.otl-tgrid [data-third="bottom"] { background: color-mix(in srgb, var(--ot-loss) 24%, transparent); box-shadow: inset 0 0 0 1px var(--ot-line-strong); }
+.otl-opened { display: flex; flex-direction: column; gap: var(--ot-space-3); scroll-margin: var(--ot-space-4); }
+.ots-card.otl-opened > h3, .ots-card.otl-opened > p { margin: 0; }
+.otl-posn h4 { margin: 0 0 var(--ot-space-1); color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; }
+.otl-posn-sides { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ot-space-3); }
+.otl-posn-sides[data-two] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ots-card .otl-posn-sides p { margin: 0; }
+.otl-posn-list { list-style: none; margin: 0; padding: 0; }
+.otl-posn-list li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--ot-space-1); min-height: 44px; font-size: var(--ot-text-sm); }
+.otl-posn-who { min-width: 0; line-height: 1.2; overflow-wrap: anywhere; }
+.otl-posn-pts { color: var(--ot-text-2); font-variant-numeric: tabular-nums; }
+.otl-start-over { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0 var(--ot-space-3); }
+.otl-start-over:empty { display: none; }
+.otl-start-over p { margin: 0; flex: 1 1 auto; color: var(--ot-text-2); font-size: var(--ot-text-base); }
 .otl-analyzer { display: flex; flex-direction: column; gap: var(--ot-space-3); }
+.otl-third { align-self: center; }
+.otl-unmet { list-style: none; margin: 0; padding: 0; text-align: center; color: var(--ot-text-2); }
 .otl-trade-cols { display: grid; gap: var(--ot-space-3); }
-@media (min-width: 700px) { .otl-trade-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--ot-space-4); } }
+@media (min-width: 700px) { .otl-trade-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--ot-space-4); } .otl-trade-cols .otl-side-top { min-height: 72px; } }
+@media (min-width: 1000px) { .otl-trade-cols.otl-trade-three, .otl-halves.otl-three-halves { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .otl-trade-team { min-width: 0; display: flex; flex-direction: column; gap: var(--ot-space-3); }
 .otl-side-top { display: flex; align-items: center; gap: var(--ot-space-3); min-width: 0; }
 .otl-side-top + * { margin-top: var(--ot-space-1); }
@@ -29,6 +65,7 @@ export const ANALYZER_CSS = `
 .otl-add-first .otl-add-mark { border: 0; background: var(--ot-raised); }
 .ots-card .otl-add-hint { margin: 0; color: var(--ot-text-2); font-size: var(--ot-text-base); line-height: 1.35; text-align: center; }
 .otl-find-row { display: flex; align-items: center; justify-content: center; gap: var(--ot-space-1); align-self: center; min-height: 48px; padding: 0 var(--ot-space-2); border: 0; background: transparent; color: var(--ot-link); font: inherit; font-weight: 600; text-align: center; cursor: pointer; }
+.otl-not-sure { display: flex; flex-wrap: wrap; justify-content: center; column-gap: var(--ot-space-4); }
 .otl-find-row:hover { text-decoration: underline; text-underline-offset: 3px; }
 .otl-roster { display: flex; flex-direction: column; gap: var(--ot-space-3); }
 .otl-roster-top { display: flex; gap: var(--ot-space-2); }
@@ -61,8 +98,8 @@ export const ANALYZER_CSS = `
 .otl-analyze-bar { display: flex; flex-direction: column; align-items: center; gap: var(--ot-space-2); }
 .otl-analyze-bar .ot-btn { width: 100%; min-height: 48px; }
 .otl-picked { margin: 0; max-width: 100%; color: var(--ot-text-2); font-size: var(--ot-text-base); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-/* On a phone "Analyze trade" is always in reach, however long the roster above it. */
-@media (max-width: 699px) { .otl-analyze-bar { position: sticky; bottom: 0; z-index: 3; margin: 0 calc(-1 * var(--ot-space-3)); padding: var(--ot-space-3) var(--ot-space-3) max(var(--ot-space-3), env(safe-area-inset-bottom, 0px)); background: linear-gradient(transparent, var(--ot-bg) 12px); } }
+/* "Analyze trade" is always in reach, however long the rosters above it. */
+.otl-analyze-bar { position: sticky; bottom: 0; z-index: 3; margin: 0 calc(-1 * var(--ot-space-3)); padding: var(--ot-space-3) var(--ot-space-3) max(var(--ot-space-3), env(safe-area-inset-bottom, 0px)); background: linear-gradient(transparent, var(--ot-bg) 12px); }
 /* With the keyboard up there is no room for it: it waits at its place under the teams. */
 .otl-analyzer:has(input[type="search"]:focus) .otl-analyze-bar { position: static; }
 @media (min-width: 700px) { .otl-analyze-bar .ot-btn { width: 320px; } }
@@ -78,6 +115,15 @@ export const ANALYZER_CSS = `
 .otl-their-loss:has(.otl-loss-find) { padding-bottom: var(--ot-space-1); }
 .otl-loss-find { display: inline-flex; align-items: center; gap: var(--ot-space-1); min-height: 44px; padding: 0; border: 0; background: transparent; color: var(--ot-link); font: inherit; font-weight: 600; text-align: start; cursor: pointer; }
 .otl-loss-find:hover { text-decoration: underline; text-underline-offset: 3px; }
+.otl-even { display: flex; flex-direction: column; gap: var(--ot-space-2); }
+.otl-even h3 { margin: 0; font-size: var(--ot-text-md); }
+.ots-card .otl-even p { margin: 0; }
+.otl-even-list { list-style: none; margin: 0; padding: 0; }
+.otl-even-list li { display: flex; align-items: center; gap: var(--ot-space-3); }
+.otl-even-list li + li { border-top: 1px solid var(--ot-line); }
+.otl-even-row { display: flex; align-items: center; flex: 1 1 0; min-width: 0; min-height: 56px; padding: var(--ot-space-1) 0; border: 0; background: transparent; color: var(--ot-text); font: inherit; text-align: start; cursor: pointer; }
+.otl-even-row:hover { background: var(--ot-raised); }
+.otl-even-added { display: flex; align-items: center; gap: var(--ot-space-2); }
 .otl-send { display: flex; flex-direction: column; gap: var(--ot-space-2); padding-top: var(--ot-space-3); border-top: 1px solid var(--ot-line); }
 .ots-card .otl-send h3, .ots-card .otl-send p { margin: 0; }
 .otl-send h3 { font-size: var(--ot-text-md); }
@@ -111,6 +157,9 @@ export const ANALYZER_CSS = `
 .otl-offers-found > h2, .otl-offers-found > p { margin: 0; }
 .otl-offers-found > h2 { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; }
 .otl-offers-found > .ot-btn { align-self: flex-start; }
+.ot-seg.otl-wants button { min-width: 44px; padding: 0 var(--ot-space-3); font-size: var(--ot-text-base); }
+.otl-spare { list-style: none; margin: 0; padding: 0; columns: 2 14em; }
+.otl-spare label { display: flex; align-items: center; gap: var(--ot-space-2); min-height: var(--ot-control); }
 .otl-ideas { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ot-space-3); }
 @media (min-width: 900px) { .otl-ideas { grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: var(--ot-space-4); } }
 .otl-idea { display: flex; flex-direction: column; gap: var(--ot-space-3); min-width: 0; }
@@ -131,4 +180,5 @@ export const ANALYZER_CSS = `
 .otl-offer-list > li + li { border-top: 1px solid var(--ot-line); }
 .otl-up { color: var(--ot-good); }
 .otl-down { color: var(--ot-bad); }
+@media (min-width: 900px) { .otl-send-row .ot-btn { min-width: 0; } .otl-send-row { align-items: flex-start; } }
 `;

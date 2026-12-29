@@ -25,6 +25,7 @@ const player = (n: number, tier: number, value = 200 - n): BoardPlayer => ({
   label: null,
   adpChange: null,
   injury: null,
+  bye: null,
 });
 const tier = (number: number, size: number): Tier => ({
   number,
@@ -40,6 +41,7 @@ const notes: NoteActions = {
 const board = (players: readonly BoardPlayer[]): BoardOut => ({
   season: "2027",
   standsInFor: null,
+  picksFrom: "sleeper",
   unread: false,
   source: "madeup",
   teams: 12,
@@ -47,6 +49,7 @@ const board = (players: readonly BoardPlayer[]): BoardOut => ({
   passTd: 4,
   superflex: false,
   listField: "adp_ppr",
+  adpSeason: null,
   researchUsed: false,
   adpDays: 7,
   historyDays: 8,

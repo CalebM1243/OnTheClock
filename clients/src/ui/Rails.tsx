@@ -6,8 +6,13 @@
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
-import type { OpponentRow, OpponentsView } from "../core/view";
-import { LikelyChips } from "./words";
+import type { LikelyView, OpponentRow, OpponentsView } from "../core/view";
+import { CanBid, MoneyLeft } from "./AuctionFloor";
+import { Notes } from "./common";
+import { percent, shortName } from "../core/format";
+import { Pic } from "./pics";
+import { MateSaid } from "./mate-said";
+import { LikelyName, Roster } from "./words";
 
 /** From these widths there is room for the team, and then for the other teams too. */
 const TEAM_FROM = "(min-width: 1000px) and (min-height: 480px)";
@@ -37,10 +42,74 @@ export function useRails(wanted: boolean): Rails {
   return wanted ? rails : "none";
 }
 
-/** "3 teams pick before your next turn"; before the draft, "3 teams pick before you". */
-export function beforeYou(teams: number, notStarted = false): string {
-  const when = notStarted ? "before you" : "before your next turn";
+/** "3 teams pick before your next turn"; before the draft, "3 teams pick before you";
+ * on the first of two turns in a row, "3 teams pick after your two picks". */
+export function beforeYou(teams: number, notStarted = false, twice = false): string {
+  let when = notStarted ? "before you" : "before your next turn";
+  if (twice) when = "after your two picks";
   return teams === 1 ? `1 team picks ${when}` : `${teams} teams pick ${when}`;
+}
+
+/** The column's title, short enough for one line of it. */
+function columnTitle(teams: number, opponents: OpponentsView): string {
+  const words = beforeYou(teams, opponents.notStarted, opponents.onMyTurn === "twice");
+  return opponents.notStarted ? words : words.replace(/ picks? (before your|after your)/, " $1");
+}
+
+/** The divider before the teams that pick later still. */
+export function laterTeams(opponents: OpponentsView): string {
+  return opponents.onMyTurn === "twice" ? "After that" : "After your next turn";
+}
+
+/** On the person's turn, what the likely picks suppose. */
+export function AsIf({ opponents }: { readonly opponents: OpponentsView }) {
+  return opponents.onMyTurn === undefined ? null : (
+    <Notes notes={["Counted as if you take nobody they want."]} />
+  );
+}
+
+/** Who a team will likely take, a row each: picture, short name, chance. With two picks
+ * before the person's turn it is the likeliest at each, led by the pick, so that four such
+ * teams fit a laptop's column. */
+function Likely({
+  groups,
+}: {
+  readonly groups: readonly {
+    readonly pick: string | null;
+    readonly likely: readonly LikelyView[];
+  }[];
+}) {
+  if (groups.every((group) => group.likely.length === 0)) return null;
+  const led = groups.some((group) => group.pick !== null);
+  return (
+    <ul class="otc-turn-likely" data-led={String(led)} aria-label="Likeliest picks">
+      {groups.flatMap((group) =>
+        group.likely.slice(0, led ? 1 : 2).map((one) => (
+          <li key={`${group.pick ?? ""}-${one.playerId}`}>
+            {group.pick === null ? null : (
+              <span class="otc-turn-at num">
+                <span class="otc-sr">At </span>
+                {group.pick}
+              </span>
+            )}
+            <Pic
+              size="s"
+              player={{
+                playerId: one.playerId,
+                name: one.name,
+                position: one.position,
+                team: one.nflTeam,
+              }}
+            />
+            <span class="otc-turn-player" title={[one.name, one.position, one.nflTeam].join(" · ")}>
+              <LikelyName one={one} words={shortName(one.name, one.position)} />
+            </span>
+            <b class="num">{percent(one.chance)}</b>
+          </li>
+        )),
+      )}
+    </ul>
+  );
 }
 
 function Team({
@@ -51,19 +120,25 @@ function Team({
   readonly opponents: OpponentsView;
 }) {
   const picks = opponents.upcoming.filter((pick) => pick.managerId === row.managerId);
+  const groups =
+    picks.length === 0
+      ? [{ pick: null, likely: row.likely }]
+      : picks.map((one) => ({ pick: picks.length > 1 ? one.pick : null, likely: one.likely }));
   return (
-    <li class="otc-turn" data-clock={String(row.onTheClock)}>
+    <li class="otc-turn" data-clock={String(row.onTheClock)} data-standing={row.money?.standing}>
       <span class="otc-turn-top">
         <span class="otc-turn-name" title={row.name}>
           {row.name}
         </span>
         {row.budget === null ? <span class="otc-turn-pick num">{row.nextPick ?? ""}</span> : null}
+        {row.money ? <MoneyLeft money={row.money} /> : null}
       </span>
       <span class="otc-turn-sub num">
         {row.onTheClock ? <b>On the clock</b> : null}
-        {row.budget ?? (/\d/.test(row.roster) ? `Has ${row.roster}` : row.roster)}
+        {row.money ? <CanBid money={row.money} /> : (row.budget ?? <Roster row={row} />)}
       </span>
-      <LikelyChips likely={(picks[0]?.likely ?? row.likely).slice(0, 2)} />
+      <MateSaid managerId={row.managerId} />
+      <Likely groups={groups} />
     </li>
   );
 }
@@ -78,7 +153,8 @@ export function TurnRail({ opponents }: { readonly opponents: OpponentsView }): 
     <aside class="otc-rail otc-rail-turns" aria-label="Other teams" tabIndex={0}>
       {before.length > 0 ? (
         <>
-          <p class="otc-rail-title">{beforeYou(before.length, opponents.notStarted)}</p>
+          <p class="otc-rail-title">{columnTitle(before.length, opponents)}</p>
+          <AsIf opponents={opponents} />
           <ol class="otc-turns">
             {before.map((row) => (
               <Team row={row} opponents={opponents} key={row.managerId} />
@@ -88,7 +164,7 @@ export function TurnRail({ opponents }: { readonly opponents: OpponentsView }): 
       ) : null}
       {after.length > 0 ? (
         <>
-          <p class="otc-rail-title">{auction ? "Other teams" : "After your next turn"}</p>
+          <p class="otc-rail-title">{auction ? "Other teams" : laterTeams(opponents)}</p>
           <ol class="otc-turns" data-after={String(!auction)}>
             {after.map((row) => (
               <Team row={row} opponents={opponents} key={row.managerId} />

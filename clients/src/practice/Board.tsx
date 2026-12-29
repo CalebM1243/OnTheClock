@@ -1,5 +1,6 @@
 /** The practice page's board: who is on the clock, the players left, the picks made. */
 import type { ComponentChildren, JSX } from "preact";
+import { PicksCredit } from "../site/PicksCredit";
 import { roundPick } from "../core/round-pick";
 import { Tap, type TapPlayer } from "../player/Tap";
 import { tappedPick } from "../player/draft-players";
@@ -7,6 +8,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 
 import { About } from "../site/About";
 import { PutUpFirst } from "./Auction";
+import { Cells, ColumnHead, useBye, type Columns } from "./Wide";
 import { DraftBoard } from "./DraftBoard";
 import { pickedAt } from "./past-list";
 import { Position } from "./Position";
@@ -82,7 +84,8 @@ function usePlayers(
   position: string | null,
   /** Not asked for again while the draft is being finished for the person. */
   still: boolean,
-): [readonly PracticePlayer[], string | null] {
+): [readonly PracticePlayer[], string | null, "ffc" | undefined] {
+  const [from, setFrom] = useState<"ffc">();
   const [players, setPlayers] = useState<readonly PracticePlayer[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
   useEffect(() => {
@@ -94,6 +97,7 @@ function usePlayers(
           if (!live) return;
           if (answer.ok) {
             setPlayers(answer.value);
+            setFrom(answer.picksFrom);
             setProblem(null);
           } else setProblem(answer.message);
         });
@@ -105,18 +109,29 @@ function usePlayers(
       clearTimeout(timer);
     };
   }, [api, draft.draftId, draft.picksMade, query, position, still]);
-  return [players, problem];
+  return [players, problem, from];
+}
+
+function usualPick(adp: number | null, teams: number | undefined): string | null {
+  if (adp === null) return null;
+  return teams === undefined ? `Avg pick ${adp.toFixed(1)}` : `Pick ${roundPick(adp, teams)}`;
 }
 
 /** A player still free, with the usual pick the row already says. */
 function listed(player: PracticePlayer, teams: number | undefined): TapPlayer {
-  const usual = teams === undefined ? player.adp.toFixed(1) : roundPick(player.adp, teams);
+  const { adp } = player;
+  const usual = adp === null ? null : teams === undefined ? adp.toFixed(1) : roundPick(adp, teams);
   return {
     playerId: player.playerId,
     name: player.name,
     position: player.position,
     team: player.nflTeam,
-    facts: { tiles: [{ name: teams === undefined ? "Avg pick" : "Usual pick", value: usual }] },
+    facts: {
+      tiles:
+        usual === null
+          ? []
+          : [{ name: teams === undefined ? "Avg pick" : "Usual pick", value: usual }],
+    },
   };
 }
 
@@ -127,9 +142,13 @@ export function PlayerList(props: {
   readonly onPick: (player: PracticePlayer) => void;
   /** A snake draft's teams, for the usual pick as round and pick; an auction has none. */
   readonly teams?: number | undefined;
+  /** A wide list's extra columns; left out where a row has no room for buttons of its own. */
+  readonly columns?: Columns | undefined;
 }): JSX.Element {
+  const { columns } = props;
+  const byeFor = useBye(columns);
   if (props.players.length === 0) return <p class="otp-empty">Nobody left that matches.</p>;
-  return (
+  const list = (
     // With no button in it to stop at, the list itself takes the keyboard, so it can be scrolled.
     <ol class="otp-players" aria-label="Players left" tabIndex={props.canPick ? undefined : 0}>
       {props.players.map((player) => (
@@ -139,16 +158,15 @@ export function PlayerList(props: {
             {player.name}
             <small>
               <Position position={player.position} />{" "}
-              {[
-                player.nflTeam,
-                props.teams === undefined
-                  ? `Avg pick ${player.adp.toFixed(1)}`
-                  : `Pick ${roundPick(player.adp, props.teams)}`,
-              ]
-                .filter(Boolean)
-                .join(" · ")}
+              {[player.nflTeam, usualPick(player.adp, props.teams)].filter(Boolean).join(" · ")}
+              {byeFor(player.nflTeam) === null ? null : (
+                <span class="otp-bye-line"> · Bye {byeFor(player.nflTeam)}</span>
+              )}
             </small>
           </span>
+          {columns === undefined ? null : (
+            <Cells columns={columns} player={player} bye={byeFor(player.nflTeam)} />
+          )}
           <button
             type="button"
             disabled={!props.canPick}
@@ -160,6 +178,13 @@ export function PlayerList(props: {
         </li>
       ))}
     </ol>
+  );
+  if (columns === undefined) return list;
+  return (
+    <div class="otp-wide">
+      <ColumnHead columns={columns} />
+      {list}
+    </div>
   );
 }
 
@@ -444,7 +469,15 @@ function Toolbar(props: {
         <button
           type="button"
           class="otp-secondary"
-          onClick={() => (auto.on ? auto.stop(null) : auto.start())}
+          onClick={() => {
+            if (auto.on) {
+              auto.stop(null);
+              return;
+            }
+            // An auction takes minutes and the list is not read meanwhile: show the board filling.
+            if (draft.auction !== null) props.onWhole(true);
+            auto.start();
+          }}
         >
           {auto.on ? "Stop" : "Finish for me"}
         </button>
@@ -467,7 +500,7 @@ function Toolbar(props: {
 function useList(api: Client, draft: PracticeState, sender: Sender, still: boolean) {
   const [query, setQuery] = useState("");
   const [position, setPosition] = useState<string | null>(null);
-  const [players, problem] = usePlayers(api, draft, query, position, still);
+  const [players, problem, picksFrom] = usePlayers(api, draft, query, position, still);
   const [said, wantCount] = useCountSaid(players);
   const filters = {
     query,
@@ -482,7 +515,7 @@ function useList(api: Client, draft: PracticeState, sender: Sender, still: boole
       setPosition(next);
     },
   };
-  return { players, problem, filters, ...usePick(api, draft, sender) };
+  return { players, problem, picksFrom, filters, ...usePick(api, draft, sender) };
 }
 
 function PlayersLeft(props: {
@@ -493,6 +526,7 @@ function PlayersLeft(props: {
    * panel's board (`snapshot`) has as taken since is left out here. */
   readonly still: boolean;
   readonly snapshot: DraftSnapshot | null;
+  readonly columns: Columns;
 }): JSX.Element {
   const { draft, list } = props;
   const taken = new Set(
@@ -515,9 +549,11 @@ function PlayersLeft(props: {
           canPick={canPick && !props.busy}
           action={auction === null ? "Draft" : "Put up"}
           teams={auction === null ? draft.teams : undefined}
+          columns={props.columns}
           onPick={list.pick}
         />
       )}
+      <PicksCredit from={list.picksFrom} class="otp-note" />
     </>
   );
 }
@@ -540,6 +576,16 @@ function SetupNotes(props: {
     </p>
   ));
   return props.atStart === true ? <>{lines}</> : <About label="How this works">{lines}</About>;
+}
+
+function columnsOf(draft: PracticeState, session: Session): Columns {
+  const { snapshot, chances = null } = session.told;
+  const hidden = draft.auction !== null || session.alone.on;
+  return {
+    season: snapshot?.context?.season ?? null,
+    chances: hidden ? null : chances,
+    stale: chances !== null && chances.picksMade !== draft.picksMade,
+  };
 }
 
 export function Board(props: {
@@ -601,6 +647,7 @@ export function Board(props: {
           busy={props.sender.busy || auto.on}
           still={auto.on}
           snapshot={session.told.snapshot}
+          columns={columnsOf(draft, session)}
         />
       )}
       <PicksSoFar draft={draft} latest={!draft.complete} />

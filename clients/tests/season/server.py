@@ -30,7 +30,11 @@ import ontheclock.signin  # noqa: E402
 import ontheclock.waivers.matchup  # noqa: E402
 from ontheclock.adapters.sleeper import whole  # noqa: E402
 from ontheclock.adapters.sleeper.client import SleeperClient  # noqa: E402
+from ontheclock.api import injury_luck  # noqa: E402
 from ontheclock.api.waivers import EspnWeekUpload, _LeagueKeepers, _LeagueName  # noqa: E402
+from ontheclock.luck.health import Files, HealthStore  # noqa: E402
+from ontheclock.luck.injuries import Health  # noqa: E402
+from ontheclock.practice.espn import EspnPracticeSnapshot  # noqa: E402
 from ontheclock.rivalry.espn import EspnRivalrySnapshot  # noqa: E402
 from ontheclock.transactions.espn import EspnHistorySnapshot  # noqa: E402
 
@@ -39,6 +43,7 @@ UPLOADS = {
     "waivers": (EspnWeekUpload, _LeagueName, _LeagueKeepers),
     "transactions": (EspnHistorySnapshot,),
     "rivalries": (EspnRivalrySnapshot,),
+    "practice": (EspnPracticeSnapshot,),
 }
 
 whole.MIN_PROJECTED = whole.MIN_INJURED = 0  # a made-up season has fewer players
@@ -48,6 +53,9 @@ SleeperClient.__init__.__kwdefaults__["weekly_projections_url"] = STAND_IN
 ontheclock.signin.GOOGLE_AUTH_URL = f"{STAND_IN}/google/auth"
 ontheclock.signin.GOOGLE_TOKEN_URL = f"{STAND_IN}/google/token"
 ontheclock.waivers.matchup.SOURCE_URL = f"{STAND_IN}/games.csv"
+# Injury luck downloads nflverse files: the made-up season has nobody hurt.
+HEALTHY = Health({}, frozenset(), frozenset(range(1, 19)))
+injury_luck.HealthStore = lambda: HealthStore(lambda _season: Files(HEALTHY, HEALTHY))
 
 from ontheclock.main import app  # noqa: E402
 

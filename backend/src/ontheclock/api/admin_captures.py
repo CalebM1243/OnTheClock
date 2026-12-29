@@ -15,6 +15,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 
+from ontheclock.api import placed_by_hand
 from ontheclock.api.admin import require_token
 from ontheclock.api.security import limit_client
 from ontheclock.inseason.service import CaptureLoop
@@ -86,3 +87,6 @@ def capture_file(
     if not target.is_file():
         raise HTTPException(status_code=404, detail="No such capture file.")
     return FileResponse(target, media_type="application/gzip", filename=target.name)
+
+
+INCLUDE = placed_by_hand

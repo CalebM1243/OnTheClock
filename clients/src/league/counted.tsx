@@ -1,5 +1,6 @@
 import type { JSX } from "preact";
 
+import { GAME_WEATHER } from "../site/links-to";
 import type { LineupPlayerOut } from "../core/api.gen";
 
 interface Doubtful {
@@ -75,5 +76,9 @@ export function RainNote(props: {
   readonly players: readonly (Doubtful | null)[];
 }): JSX.Element | null {
   if (!props.players.some((p) => p !== null && p.rain === true)) return null;
-  return <p class="otl-note otl-rain">{RAIN_NOTE}</p>;
+  return (
+    <p class="otl-note otl-rain">
+      <a href={GAME_WEATHER}>{RAIN_NOTE}</a>
+    </p>
+  );
 }

@@ -12,6 +12,7 @@ import { rememberDrafted } from "../src/league/drafted-leagues";
 import { ESPN_CHOICE_KEY, savePlatform } from "../src/league/load";
 import { DEFAULT_SETUP, saveSetup } from "../src/site/league-setup";
 import { loadReady, rememberFacts } from "../src/site/ready";
+import { leagueOver } from "../src/league/over-leagues";
 
 afterEach(cleanup);
 
@@ -150,6 +151,7 @@ describe("the Draft page with two leagues", () => {
 });
 
 describe("the Draft page after the draft (#1315)", () => {
+  afterEach(() => void vi.useRealTimers());
   const drafted = (kind: "drafted" | "over"): Partial<AppProps> => ({
     readLeague: () =>
       Promise.resolve({
@@ -236,6 +238,8 @@ describe("the Draft page after the draft (#1315)", () => {
     const recap = await screen.findByRole("link", { name: "See the season recap" });
     expect(recap.getAttribute("href")).toBe("/app/league/#recap");
     expect(screen.getByText("This season is over")).toBeTruthy();
+    // No week to speak of, and the draft prep pages are told too (#3006).
+    expect(screen.getByRole("link", { name: "Your league" })).toBeTruthy();
   });
 
   it("puts another league's draft that is still to come first", async () => {
@@ -249,6 +253,9 @@ describe("the Draft page after the draft (#1315)", () => {
     ["drafted", { drafted: true, seasonOver: false }, "See your week"],
     ["over", { drafted: true, seasonOver: true }, "See the season recap"],
   ])("does the same for an ESPN league that is %s", async (_, state, link) => {
+    // With the 2027 season under way: before its first week, the card leads to the new team.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2027-10-13T17:00:00Z"));
     const store = new Store();
     savePlatform(store, "espn");
     store.setItem(ESPN_CHOICE_KEY, "4242");
@@ -267,6 +274,7 @@ describe("the Draft page after the draft (#1315)", () => {
     await screen.findByRole("link", { name: link });
     expect(screen.getAllByText(/Kept League/).length).toBeGreaterThan(0); // the server had no name
     await waitFor(() => expect(loadReady(store).facts["espn:4242"]?.drafted).toBe(true));
+    expect(leagueOver({ storage: store, platform: "espn" }, "4242")).toBe(state.seasonOver);
   });
 });
 
@@ -277,5 +285,35 @@ describe("what the card says without a date from the list", () => {
     const [next] = nextDrafts([listed as object as SleeperUserLeague], 0);
     expect(next?.due).toBeUndefined();
     expect(next && draftWhen(next, 0)).toBe("");
+  });
+});
+
+describe("the road to the draft on the Draft page (#2706)", () => {
+  afterEach(() => void vi.useRealTimers());
+  const road = () => screen.queryByRole("heading", { name: "Road to the draft" });
+  const inJune = (): void => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2027-06-10T17:00:00Z"));
+  };
+
+  it("is there when no draft has a date", async () => {
+    inJune();
+    open([league(SOON, { draftStart: null }), league(LATER, { draftStart: null })]);
+    await openIt();
+    expect(await screen.findByRole("heading", { name: "Road to the draft" })).toBeTruthy();
+  });
+
+  it("is there with no league at all", async () => {
+    inJune();
+    open([], { leagueId: null, leagueUser: null });
+    expect(await screen.findByRole("heading", { name: "Road to the draft" })).toBeTruthy();
+  });
+
+  it("goes once a draft has a date, under its countdown", async () => {
+    inJune();
+    open([league(SOON)]);
+    await openIt();
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    expect(road()).toBeNull();
   });
 });

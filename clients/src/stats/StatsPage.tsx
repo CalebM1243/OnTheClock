@@ -141,10 +141,6 @@ function Hero(props: {
             {many ? " together" : ""}
           </p>
           <HeroFigures pooled={pooled} />
-          <p class="ots-sub ots-who">
-            The real manager is whoever drafted that team, of any skill. We have not shown that the
-            draft advice beats the most active managers.
-          </p>
           <p class="ots-sub">
             {many ? "All the seasons we measured, together, each scaled to 17 weeks. " : ""}
             {count(pooled.drafts)} real Sleeper drafts, {count(pooled.seats)} teams. The range is
@@ -359,7 +355,7 @@ function rateCell(rate: SeasonRate): string {
   return `${pct(rate.advice, 1)} vs ${pct(rate.manager, 1)} (${points(rate.advice - rate.manager)}, interval ${points(rate.low)} to ${points(rate.high)})`;
 }
 
-/** A season row's scope as a short chart label: "test part" or "12-team". */
+/** A season row's scope as a short chart label: "all leagues" or "12-team". */
 function scopeLabel(scope: string): string {
   const first = scope.split(",")[0] ?? scope;
   return first.replace(/-team leagues$/, "-team");
@@ -461,18 +457,18 @@ function SeasonsSection({ seasons }: { readonly seasons: Seasons }): JSX.Element
 
 /** How far over the price the real buyer would have gone: measured per band, or a flat share. */
 export const rival = (headroom: number | null): string =>
-  headroom === null ? "measured per price band" : `${pct(headroom)} over the price`;
+  headroom === null ? "measured by price" : `${pct(headroom)} over the price`;
 
 /** Chart label: the measured rows are the headline, the flat shares are sensitivity. */
 const rivalLabel = (headroom: number | null): string =>
-  headroom === null ? "rival as measured" : `rival +${pct(headroom)}`;
+  headroom === null ? "others pay as measured" : `others pay ${pct(headroom)} more`;
 
 function auctionRows(auction: Auction): IntervalRow[] {
   return auction.rows.map((row) => ({
     label: `${row.season}, ${rivalLabel(row.headroom)}`,
     series: row.headroom === null ? ("ours" as const) : ("other" as const),
     ...row.points,
-    tip: `${row.season} (${row.scope}), rival limit ${rival(row.headroom)}: ${signed(row.points.value)} [${signed(row.points.low)}, ${signed(row.points.high)}]`,
+    tip: `${row.season} (${row.scope}), margin ${rival(row.headroom)}: ${signed(row.points.value)} [${signed(row.points.low)}, ${signed(row.points.high)}]`,
   }));
 }
 
@@ -489,13 +485,9 @@ function AuctionSection({ auction }: { readonly auction: Auction }): JSX.Element
       <Head
         id="ots-auction"
         headline={auctionHeadline(auction)}
-        sub="Amber rows use the rival limit measured per price band; rows with a hollow dot test flat limits."
+        sub="Amber: what other teams would have paid, measured by price. Hollow dots: the same margin for every player."
       />
-      {flat && (
-        <Legend
-          names={["Rival limit measured per price band", "Flat rival limits (sensitivity)"]}
-        />
-      )}
+      {flat && <Legend names={["Margin measured by price", "Same margin for every player"]} />}
       <Sized>
         {(g) => (
           <IntervalChart
@@ -564,9 +556,9 @@ function PredictionTable(props: {
             <th>Picks</th>
             <th>Model</th>
             <th>How surprised the model was by the real pick (lower is better)</th>
-            <th>Top 1</th>
-            <th>Top 5</th>
-            <th>Brier</th>
+            <th>First guess right</th>
+            <th>Among its first five</th>
+            <th>How far off "still there" was (lower is better)</th>
           </tr>
         </thead>
         <tbody>
@@ -734,7 +726,7 @@ function titleLeader(rows: readonly Seasons["rows"][number][]): string | null {
 function HowWeTested(props: { readonly board: Scoreboard }): JSX.Element {
   const { seasons } = props.board;
   const head = headToHead(seasons);
-  const rows = seasons?.rows.filter((row) => row.scope.startsWith("test part")) ?? [];
+  const rows = seasons?.rows.filter((row) => row.scope.startsWith("all leagues")) ?? [];
   const target = useRef<HTMLElement>(null);
   // The section is drawn only after the numbers arrive, so the browser cannot jump to
   // `#how-we-tested` itself: scroll to it, and move focus, once it exists.
@@ -761,9 +753,7 @@ function HowWeTested(props: { readonly board: Scoreboard }): JSX.Element {
         <li>
           Draft claims come from replays of real Sleeper drafts: one team in each draft is drafted
           by our advice instead of the real manager, scored on real results. Same draft spot, no
-          trades or waiver claims for either side. The real managers are of any skill. We have not
-          shown that the draft advice beats the most active managers, and the replays are not
-          results users got.
+          trades or waiver claims for either side. The replays are not results users got.
         </li>
         {rows.map((row) => (
           <li key={`${row.season} ${row.scope}`}>

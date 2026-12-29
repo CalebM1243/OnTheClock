@@ -1,0 +1,17 @@
+{
+  "label": "Trade check",
+  "report": "Trade check",
+  "related": ["/app/trade-chart/", "/app/rankings/", "/app/how-long-out/"],
+  "menu": null,
+  "footer": null,
+  "search": {
+    "order": 133,
+    "icon": "arrow-left-right",
+    "words": "trade calculator analyzer offer deal"
+  },
+  "everything": {
+    "group": "Players",
+    "line": "Who gets more in this trade?"
+  },
+  "description": "Check a fantasy football trade: name the players on both sides and see who gets more. No league needed."
+}

@@ -1,0 +1,23 @@
+{
+  "id": "nfl-games",
+  "label": "NFL games",
+  "needsOpponents": false,
+  "order": 10,
+  "group": "now",
+  "section": "The season so far",
+  "about": "Scores, channels and who's playing.",
+  "icon": "clock",
+  "search": {
+    "order": 10,
+    "icon": "clock",
+    "words": "scores games channel tv kickoff red zone",
+    "group": "NFL",
+    "line": "Which games are on, and where?"
+  },
+  "linked": true,
+  "on": "all",
+  "what": "NFL games",
+  "before": null,
+  "early": ["{league}/lineup{user}", "/api/v1/nfl/games"],
+  "related": ["defenses", "who-is-hurt", "/app/sunday-plan/"]
+}

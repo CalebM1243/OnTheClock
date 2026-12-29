@@ -7,8 +7,8 @@
  * carries nothing that identifies the league beyond what the person chooses to post.
  */
 import { plural } from "./plural";
-import type { TransactionCard } from "../core/api.gen";
-import { hasExtras } from "./insights";
+import type { CardPlayerOut, TransactionCard } from "../core/api.gen";
+import { aboutEven, hasExtras } from "./insights";
 import type { Finish } from "./finish";
 
 /** Points a team's bench scored above what its starters did, summed over the season. */
@@ -45,6 +45,8 @@ export interface DraftPickResult {
   /** The team's number in the league. */
   readonly teamNo?: number;
   readonly player: string;
+  /** Himself, for his view, where the server said his id. */
+  readonly man?: CardPlayerOut;
   readonly round: number;
   /** Season points above (positive) or below (negative) the slot's expectation. */
   readonly surplus: number;
@@ -59,9 +61,17 @@ export interface RecapInput {
   readonly draft?: readonly DraftPickResult[];
   /** How the league ended, once it has. */
   readonly finish?: Finish | null;
+  /** The season is over, and how yours ended: set where the finish alone can't say
+   * (guillotine leagues and leagues without playoffs have none). */
+  readonly ended?: SeasonEnd | null;
   readonly records?: readonly SeasonRecord[];
   /** Display name for a team number in the transactions card. */
   readonly teamName?: (team: number) => string;
+}
+
+/** How your finished season ended, in words; `null` when the league can't say. */
+export interface SeasonEnd {
+  readonly words: string | null;
 }
 
 export type AwardTone = "gold" | "red" | "green" | "blue" | "violet";
@@ -77,6 +87,8 @@ export interface Award {
   /** Small under the figure: what would make it too wide beside the name. */
   readonly under?: string;
   readonly detail: string;
+  /** The players the detail names. */
+  readonly named?: readonly CardPlayerOut[];
   /** The person's own team: its disc wears the ring. */
   readonly mine?: string;
 }
@@ -94,13 +106,17 @@ type Namer = (team: number) => string;
 type Maybe = Award | undefined;
 
 function tradeAwards(card: TransactionCard, name: Namer): Maybe[] {
-  const sides: { week: number; side: Side }[] = [];
+  const sides: { week: number; side: Side; even: boolean }[] = [];
   for (const move of card.moves) {
     if (move.kind !== "trade" || move.winner === null || hasExtras(move)) continue;
-    for (const side of move.sides) sides.push({ week: move.week, side });
+    const even = aboutEven(move);
+    for (const side of move.sides) sides.push({ week: move.week, side, even });
   }
   const best = maxBy(sides, (e) => e.side.gain);
-  const worst = maxBy(sides, (e) => -e.side.gain);
+  const worst = maxBy(
+    sides.filter((e) => !e.even),
+    (e) => -e.side.gain,
+  );
   return [bestTrade(best?.week, best?.side, name), worstTrade(worst?.week, worst?.side, name)];
 }
 
@@ -118,6 +134,7 @@ function bestTrade(week: number | undefined, side: Side | undefined, name: Namer
     detail: sentence(
       `Week ${week}: got ${side.gets.join(", ") || "nothing"} for ${side.gives.join(", ") || "nothing"}`,
     ),
+    named: [...(side.getsPlayers ?? []), ...(side.givesPlayers ?? [])],
   };
 }
 
@@ -138,6 +155,7 @@ function worstTrade(week: number | undefined, side: Side | undefined, name: Name
     detail: sentence(
       `Week ${week}: got ${side.gets.join(", ") || "nothing"} for ${side.gives.join(", ") || "nothing"}`,
     ),
+    named: [...(side.getsPlayers ?? []), ...(side.givesPlayers ?? [])],
   };
 }
 
@@ -156,6 +174,7 @@ function pickupAward(card: TransactionCard, name: Namer): Maybe {
     team: side.team,
     stat: signed(pick.swing, "pts"),
     detail: sentence(`Week ${pick.week}: picked up ${side.gets.join(", ")}`),
+    named: side.getsPlayers ?? [],
   };
 }
 
@@ -270,6 +289,7 @@ function draftAward(draft: readonly DraftPickResult[], sign: 1 | -1): Maybe {
     ...(pick.teamNo === undefined ? {} : { team: pick.teamNo }),
     stat: signed(pick.surplus, "pts"),
     detail: `${pick.player}, round ${pick.round}.`,
+    ...(pick.man === undefined ? {} : { named: [pick.man] }),
   };
 }
 

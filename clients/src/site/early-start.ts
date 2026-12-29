@@ -5,7 +5,7 @@
  * answers over (core/early.ts). It draws nothing and changes nothing: without it, or when it
  * guesses wrong, the page asks for itself as before.
  */
-import { askEarly, lastBoardPath } from "../core/early";
+import { askEarly, askGuess, lastBoardPath } from "../core/early";
 import { loadRemembered, type TextStore } from "../dashboard/remembered";
 import { ESPN_CHOICE_KEY, loadChoice, loadPlatform } from "../league/choice";
 import { parseDeepLink } from "../league/deep-link";
@@ -49,9 +49,10 @@ function leaguePaths(store: TextStore, hash: string, savedTab: string | null): s
   return [formatPath(leagueId), ...reads.map((path) => path("sleeper", leagueId, username))];
 }
 
-/** The part of the League page each of its tabs is in; the More pages are one part. */
-const TAB_PARTS: Readonly<Record<string, string | null>> = {
-  week: null,
+/** The part of the League page each of its main tabs is in. A page under More is named by
+ * its tab, and the build knows its script (scripts/early-start-plugin.mjs). */
+const TAB_PARTS: Readonly<Record<string, string>> = {
+  week: "ThisWeek",
   lineup: "Lineup",
   waivers: "Waivers",
   trade: "TradeAnalyzer",
@@ -68,22 +69,56 @@ export function openingPart(
 ): string | null {
   if (!pathname.startsWith("/app/league/")) return /[?&]draft=./.test(search) ? "live-part" : null;
   const tab = parseDeepLink(hash)?.tab ?? savedTab ?? "week";
-  const own = TAB_PARTS[tab];
-  return own === undefined ? "more-pages" : own;
+  return TAB_PARTS[tab] ?? tab;
 }
+
+/** On the League page with no league chosen the start page stands in the tab's place. */
+const startsOver = (store: TextStore, hash: string, part: string | null): boolean =>
+  part === TAB_PARTS.week &&
+  loadPlatform(store) !== "yahoo" &&
+  forLeague("{league}/", store, hash) === null;
 
 /** Asks for the part's files, named on this script's own tag by the build. */
 function askForPart(page: Window, part: string | null): void {
   const tag = page.document.querySelector<HTMLScriptElement>("script[data-parts]");
   if (tag === null || part === null) return;
-  const parts = JSON.parse(tag.dataset.parts ?? "{}") as Record<string, readonly string[]>;
-  for (const file of parts[part] ?? []) {
+  const { parts, names = "", from = "" } = tag.dataset;
+  const files = names.split(" ");
+  for (const place of (JSON.parse(parts ?? "{}") as Record<string, readonly number[]>)[part] ??
+    []) {
     const link = page.document.createElement("link");
     link.rel = "modulepreload";
     link.crossOrigin = "";
-    link.href = file;
+    link.href = `${from}${files[place] ?? ""}.js`;
     page.document.head.append(link);
   }
+}
+
+/** What the page's own file says it asks for first (`early` in its page.json, or in the file of
+ * the page under More that opens), named on this script's own tag by the build. */
+function toldToAsk(page: Window, tab: string | null): readonly string[] {
+  const told = page.document.querySelector<HTMLScriptElement>("script[data-asks]")?.dataset.asks;
+  const asks = JSON.parse(told ?? "[]") as readonly string[] | Record<string, readonly string[]>;
+  return Array.isArray(asks)
+    ? (asks as readonly string[])
+    : ((asks as Record<string, readonly string[]>)[tab ?? ""] ?? []);
+}
+
+/** One of them for the league of this visit: `{league}` its address, `{user}` whose it is as
+ * the whole query, `{mine}` the same before the rest of one. `null` without a league. */
+export function forLeague(ask: string, store: TextStore, hash = ""): string | null {
+  if (!ask.startsWith("{league}/")) return ask;
+  const link = parseDeepLink(hash);
+  const platform = link?.platform ?? loadPlatform(store);
+  const espn = platform === "espn" ? (link?.leagueId ?? store.getItem(ESPN_CHOICE_KEY)) : null;
+  const choice = sleeperChoice(platform, link, store);
+  const id = choice?.leagueId ?? espn;
+  if (id === null || !/^\d{1,20}$/.test(id)) return null;
+  const user = choice === null ? "" : `user=${encodeURIComponent(choice.username)}`;
+  return ask
+    .replace("{league}", `/api/v1/${platform}/leagues/${id}`)
+    .replace("{user}", user === "" ? "" : `?${user}`)
+    .replace("{mine}", user === "" ? "" : `${user}&`);
 }
 
 /** What the page at `pathname` asks for first. */
@@ -123,7 +158,14 @@ export function startEarly(page: Window & typeof globalThis): void {
     const savedTab =
       browserTabHistory(page).current() ?? page.document.documentElement.dataset.tab ?? null;
     for (const path of firstPaths(pathname, store, hash, savedTab)) askEarly(origin, token, path);
-    askForPart(page, openingPart(pathname, search, hash, savedTab));
+    for (const ask of toldToAsk(page, parseDeepLink(hash)?.tab ?? savedTab)) {
+      const path = forLeague(ask, store, hash);
+      if (path === null) continue;
+      if (path === ask) askGuess(origin, token, path, store);
+      else askEarly(origin, token, path);
+    }
+    const part = openingPart(pathname, search, hash, savedTab);
+    askForPart(page, startsOver(store, hash, part) ? "StartPage" : part);
   } catch {
     // Blocked storage: the page asks for itself.
   }

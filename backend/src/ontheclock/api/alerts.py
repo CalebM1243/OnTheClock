@@ -9,11 +9,14 @@
 * ``POST /api/v1/alerts/leagues``: alerts before kickoff for one league, on or off,
   and with them the Sunday waiver alert.
 * ``POST /api/v1/alerts/leagues/leave``: leave a kept league out, or put it back.
-* ``POST /api/v1/alerts/kinds``: one kind of alert (before kickoff, waivers, week recap),
+* ``POST /api/v1/alerts/kinds``: one kind of alert (before kickoff, waivers, week recap,
+  a change of a player's status),
   on or off for every league.
 * ``POST /api/v1/alerts/off``: every alert off, by forgetting all the account's phones.
 * ``POST /api/v1/alerts/drafts``: "Remind me before my drafts", on or off
   (:mod:`ontheclock.alerts_push.draft_day`).
+* ``POST /api/v1/alerts/near``: "When my pick is near", on or off
+  (:mod:`ontheclock.alerts_push.pick_near`).
 * ``GET /api/v1/alerts/messages``: the messages of the last two weeks, newest first;
   ``DELETE`` empties the list.
 * ``POST /api/v1/alerts/all``: "Alert me for all my leagues", on or off, with the waiver
@@ -32,6 +35,7 @@ from typing import Annotated, Literal, cast, get_args
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import Field, model_validator
+from pydantic.config import JsonDict
 
 from ontheclock.account_data import caller_key, forget_if_deleted
 from ontheclock.accounts import Account
@@ -43,6 +47,7 @@ from ontheclock.api.security import Caller, limit_client, require_token
 from ontheclock.api.turns import places_of
 from ontheclock.api.yahoo_season import CONNECT_YAHOO, NOT_CONNECTED, accounts_of
 from ontheclock.domain.models import DomainModel
+from ontheclock.usage.features import ACCOUNT, not_counted
 
 log = logging.getLogger(__name__)
 LOOK_BUDGET = 12.0
@@ -60,6 +65,13 @@ router = APIRouter(
 SIGN_IN = "Phone alerts need your own account: sign in, or use your own access key."
 OFF = "Phone alerts are not set up on this server."
 TEST_TTL = 300
+
+
+_OMITTED: JsonDict = {"x-omitted": True}
+
+
+def _off(value: bool) -> bool:
+    return not value
 
 
 @dataclass(frozen=True)
@@ -83,6 +95,10 @@ class WatchedOut(DomainModel):
     """Found by "Alert me for all my leagues" rather than ticked by hand."""
     recap: bool = False
     """Also alerted on Tuesday when the week's recap is ready."""
+    status: bool = Field(default=False, exclude_if=_off, json_schema_extra=_OMITTED)
+    """Also alerted when a player on the team is ruled out or back (left out when not)."""
+    scores: bool = Field(default=False, exclude_if=_off, json_schema_extra=_OMITTED)
+    """Also alerted when a starter scores a touchdown (left out when not)."""
     kickoff: bool = True
     """Alerted before kickoff."""
     muted: bool = False
@@ -115,15 +131,38 @@ class AlertsOut(DomainModel):
     """Leagues found but not watched, because :data:`MAX_LEAGUES` are."""
     draft_reminders: bool = False
     """"Remind me before my drafts"."""
+    near_pick: bool = Field(default=False, exclude_if=_off, json_schema_extra=_OMITTED)
+    """"When my pick is near"."""
     all_kickoff: bool = True
     """With :attr:`all_waivers` and :attr:`all_recap`: what a league added later starts
     with."""
     all_recap: bool = False
+    all_status: bool = Field(default=False, exclude_if=_off, json_schema_extra=_OMITTED)
+    all_scores: bool = Field(default=False, exclude_if=_off, json_schema_extra=_OMITTED)
+    score_theirs: bool = Field(default=False, exclude_if=_off, json_schema_extra=_OMITTED)
+    """The touchdown alerts also say the opponent's."""
+    score_tens: bool = Field(default=False, exclude_if=_off, json_schema_extra=_OMITTED)
+    """And each ten points a starter of mine passes."""
+    dropped_at: int | None = Field(
+        default=None, exclude_if=lambda at: at is None, json_schema_extra=_OMITTED
+    )
+    """When a push service dropped one of the phones (epoch seconds), until one is added
+    again."""
 
 
 class KindIn(DomainModel):
-    kind: Literal["kickoff", "waivers", "recap"]
+    kind: Literal["kickoff", "waivers", "recap", "status", "scores"]
     on: bool
+
+
+class ScoresIn(DomainModel):
+    theirs: bool
+    tens: bool
+
+
+class ScoresOut(DomainModel):
+    score_theirs: bool
+    score_tens: bool
 
 
 class LeaveIn(DomainModel):
@@ -140,6 +179,16 @@ class DraftsIn(DomainModel):
 
 class DraftsOut(DomainModel):
     draft_reminders: bool
+
+
+class NearIn(DomainModel):
+    on: bool
+    username: Annotated[str, Field(pattern=r"^[A-Za-z0-9_]{0,40}$")] = ""
+    time_zone: Annotated[str, Field(pattern=r"^[A-Za-z0-9_+/-]{0,64}$")] = ""
+
+
+class NearOut(DomainModel):
+    near_pick: bool
 
 
 class AllIn(DomainModel):
@@ -213,7 +262,17 @@ class SentOut(DomainModel):
 
 
 MessageKind = Literal[
-    "kickoff", "saturday", "waivers", "evening", "midweek", "draft", "deadline", "recap"
+    "kickoff",
+    "saturday",
+    "waivers",
+    "evening",
+    "midweek",
+    "draft",
+    "deadline",
+    "recap",
+    "status",
+    "final",
+    "touchdown",
 ]
 
 
@@ -266,6 +325,8 @@ def _watched(alerts: Alerts, account: int) -> list[WatchedOut]:
             waivers=x.waivers,
             found=x.auto,
             recap=x.recap,
+            status=x.status and x.platform != "yahoo",  # none for Yahoo's leagues
+            scores=x.scores and x.platform != "yahoo",
             kickoff=x.kickoff,
             muted=x.muted,
             name=x.title,
@@ -322,6 +383,7 @@ async def _look(request: Request, alerts: Alerts, finder: Finder, account: int) 
 
 
 @router.get("", response_model=AlertsOut)
+@not_counted(ACCOUNT)
 async def alerts_status(request: Request) -> AlertsOut:
     account = _account(request)
     alerts: Alerts | None = getattr(request.app.state, "alerts", None)
@@ -338,6 +400,7 @@ async def alerts_status(request: Request) -> AlertsOut:
         # Opening the card looks again, so a league added today shows at once.
         await _look(request, alerts, alerts.finder, account.id)
         setting = await asyncio.to_thread(alerts.store.setting, account.id)
+    dropped = await asyncio.to_thread(alerts.store.dropped_at, account.id)
     return AlertsOut(
         available=True,
         reason=None,
@@ -348,8 +411,14 @@ async def alerts_status(request: Request) -> AlertsOut:
         all_waivers=setting.waivers,
         left_out=_left_out(setting),
         draft_reminders=setting.drafts,
+        near_pick=setting.near,
         all_kickoff=setting.kickoff,
         all_recap=setting.recap,
+        all_status=setting.status,
+        all_scores=setting.scores,
+        score_theirs=setting.score_theirs,
+        score_tens=setting.score_tens,
+        dropped_at=None if dropped is None else int(dropped),
     )
 
 
@@ -365,6 +434,7 @@ async def _look_drafts(alerts: Alerts, account: int) -> None:
 
 
 @router.post("/drafts", response_model=DraftsOut)
+@not_counted(ACCOUNT)
 async def remind_drafts(request: Request, body: DraftsIn) -> DraftsOut:
     alerts, account = _ready(request)
 
@@ -389,11 +459,34 @@ async def remind_drafts(request: Request, body: DraftsIn) -> DraftsOut:
     return DraftsOut(draft_reminders=setting.drafts)
 
 
+@router.post("/near", response_model=NearOut)
+@not_counted(ACCOUNT)
+async def alert_near_pick(request: Request, body: NearIn) -> NearOut:
+    alerts, account = _ready(request)
+
+    def change(now: Setting) -> Setting:
+        return replace(
+            now,
+            near=body.on,
+            username=body.username or now.username,
+            zone=body.time_zone or now.zone,
+        )
+
+    setting = await asyncio.to_thread(
+        partial(alerts.store.update_setting, account.id, change, create=True)
+    )
+    if await forget_if_deleted(request.app, account):
+        raise HTTPException(status_code=401, detail="That account was deleted.")
+    return NearOut(near_pick=setting.near)
+
+
 @router.post("/all", response_model=AllOut)
+@not_counted(ACCOUNT)
 async def watch_all(request: Request, body: AllIn) -> AllOut:
     alerts, account = _ready(request)
 
     look_drafts = False
+    new = await asyncio.to_thread(_new_to_alerts, alerts, account.id)
 
     def change(now: Setting) -> Setting:
         nonlocal look_drafts
@@ -409,6 +502,7 @@ async def watch_all(request: Request, body: AllIn) -> AllOut:
             drafts=drafts,
             drafts_looked=0.0 if look_drafts else now.drafts_looked,
             waivers=body.waivers if body.on else now.waivers,
+            status=now.status or (new and body.on),
             username=body.username or now.username,
             zone=body.time_zone or now.zone,
             looked=0.0,
@@ -438,6 +532,15 @@ async def watch_all(request: Request, body: AllIn) -> AllOut:
     )
 
 
+def _new_to_alerts(alerts: Alerts, account: int) -> bool:
+    """Nothing chosen, and no league kept without "status changes": it is then part of
+    turning alerts on. Someone who had alerts before it was there switches it on
+    themselves."""
+    if alerts.store.setting(account).chosen:
+        return False
+    return all(league.status for league in alerts.store.leagues(account))
+
+
 def _asked(alerts: Alerts, account: int, league: LeagueIn) -> League:
     """The league to keep: what the request names, else as it is kept, else as the account
     chose."""
@@ -453,11 +556,14 @@ def _asked(alerts: Alerts, account: int, league: LeagueIn) -> League:
         zone=league.time_zone,
         waivers=was.waivers if league.waivers is None else league.waivers,
         recap=was.recap if league.recap is None else league.recap,
+        status=was.status if kept else _new_to_alerts(alerts, account),
         kickoff=was.kickoff if league.kickoff is None else league.kickoff,
+        scores=was.scores,
     )
 
 
 @router.post("/kinds", response_model=LeaguesOut)
+@not_counted(ACCOUNT)
 async def switch_kind(request: Request, body: KindIn) -> LeaguesOut:
     alerts, account = _ready(request)
     await asyncio.to_thread(alerts.store.set_kind, account.id, body.kind, body.on)
@@ -466,7 +572,24 @@ async def switch_kind(request: Request, body: KindIn) -> LeaguesOut:
     return LeaguesOut(leagues=await asyncio.to_thread(_watched, alerts, account.id))
 
 
+@router.post("/scores", response_model=ScoresOut)
+@not_counted(ACCOUNT)
+async def score_choices(request: Request, body: ScoresIn) -> ScoresOut:
+    alerts, account = _ready(request)
+
+    def change(now: Setting) -> Setting:
+        return replace(now, score_theirs=body.theirs, score_tens=body.tens)
+
+    setting = await asyncio.to_thread(
+        partial(alerts.store.update_setting, account.id, change, create=True)
+    )
+    if await forget_if_deleted(request.app, account):
+        raise HTTPException(status_code=401, detail="That account was deleted.")
+    return ScoresOut(score_theirs=setting.score_theirs, score_tens=setting.score_tens)
+
+
 @router.post("/leagues/leave", response_model=LeaguesOut)
+@not_counted(ACCOUNT)
 async def leave_league(request: Request, body: LeaveIn) -> LeaguesOut:
     alerts, account = _ready(request)
     await asyncio.to_thread(alerts.store.mute, account.id, body.platform, body.league_id, body.out)
@@ -474,6 +597,7 @@ async def leave_league(request: Request, body: LeaveIn) -> LeaguesOut:
 
 
 @router.post("/off", response_model=DevicesOut)
+@not_counted(ACCOUNT)
 async def all_off(request: Request) -> DevicesOut:
     alerts, account = _ready(request)
     await asyncio.to_thread(alerts.store.remove_all, account.id)
@@ -481,6 +605,7 @@ async def all_off(request: Request) -> DevicesOut:
 
 
 @router.post("/leagues", response_model=LeaguesOut)
+@not_counted(ACCOUNT)
 async def watch_league(request: Request, league: LeagueIn) -> LeaguesOut:
     alerts, account = _ready(request)
     if league.on and league.platform == "yahoo":
@@ -520,6 +645,7 @@ async def _still_yahoo(request: Request, alerts: Alerts, account: int) -> None:
 
 
 @router.post("/devices", response_model=DevicesOut)
+@not_counted(ACCOUNT)
 async def add_device(request: Request, device: DeviceIn) -> DevicesOut:
     alerts, account = _ready(request)
     try:
@@ -537,6 +663,7 @@ async def add_device(request: Request, device: DeviceIn) -> DevicesOut:
 
 
 @router.post("/devices/check", response_model=KeptPhoneOut)
+@not_counted(ACCOUNT)
 async def check_device(request: Request, device: DeviceName) -> KeptPhoneOut:
     """Whether this account keeps the phone. Changes nothing."""
     alerts, account = _ready(request)
@@ -545,6 +672,7 @@ async def check_device(request: Request, device: DeviceName) -> KeptPhoneOut:
 
 
 @router.post("/devices/remove", response_model=DevicesOut)
+@not_counted(ACCOUNT)
 async def remove_device(request: Request, device: DeviceName) -> DevicesOut:
     alerts, account = _ready(request)
     await asyncio.to_thread(alerts.store.remove, account.id, device.endpoint)
@@ -552,6 +680,7 @@ async def remove_device(request: Request, device: DeviceName) -> DevicesOut:
 
 
 @router.post("/test", response_model=SentOut)
+@not_counted(ACCOUNT)
 async def send_test(request: Request, device: DeviceName) -> SentOut:
     alerts, account = _ready(request)
     held = await asyncio.to_thread(alerts.store.devices, account.id)
@@ -568,7 +697,7 @@ async def send_test(request: Request, device: DeviceName) -> SentOut:
     ).encode()
     outcome = await alerts.sender.send(subscription, payload, ttl=TEST_TTL)
     if outcome is Delivery.GONE:
-        await asyncio.to_thread(alerts.store.remove, account.id, device.endpoint)
+        await asyncio.to_thread(alerts.store.drop_gone, account.id, device.endpoint)
         raise HTTPException(
             status_code=404, detail="This phone stopped accepting alerts. Turn them on again."
         )
@@ -578,6 +707,7 @@ async def send_test(request: Request, device: DeviceName) -> SentOut:
 
 
 @router.get("/messages", response_model=MessagesOut)
+@not_counted(ACCOUNT)
 async def read_messages(request: Request) -> MessagesOut:
     alerts, account = _ready(request)
     kept = await asyncio.to_thread(alerts.store.messages, account.id)
@@ -585,6 +715,7 @@ async def read_messages(request: Request) -> MessagesOut:
 
 
 @router.delete("/messages", response_model=MessagesOut)
+@not_counted(ACCOUNT)
 async def clear_messages(request: Request) -> MessagesOut:
     alerts, account = _ready(request)
     await asyncio.to_thread(alerts.store.clear_messages, account.id)

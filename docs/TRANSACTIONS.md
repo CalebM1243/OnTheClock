@@ -2,7 +2,7 @@
 
 Grades every trade, waiver claim and free-agent add in a league by who really benefited. Shown on the League page, tab "Trades and pickups".
 
-**Method** (`backend/src/ontheclock/transactions/grade.py`). Raw point totals mislead (three bad players for one star is a win for the star's side). For each side of a move, from the first week the move shows in the team's real roster, compare the lineup a manager could have set from the real roster with the same roster as if the move never happened. Since 23 Dec 2026 (issue #777) starters are picked by each player's average over the weeks he played this season, then paid what they really scored that week (a missing entry or exactly 0 means he did not play: he can't start and the 0 does not enter his average); before, every lineup was set in hindsight by that week's real points, which made a deep bench look far more useful than any manager could make it. Both lineups may start a replacement-level player in any open slot (picked at that position's season-average level, paid that week's), so a spot freed by a many-for-one trade is filled at waiver level. The roster without the move is cut to the real roster's size, dropping its lowest averages (not for a side that only gives players away). The old rule is `hindsight_lineup_points` (the draft grade, and the second figure of `backtest trades`). A side's gain is the sum of the weekly differences. A trade's winner is the side with the larger gain (within 1 point: even). In a league with individual defender spots, a trade that moves a player we don't rate beside ones we do has no winner, adds to no team total and is left out of What if (issue #1657).
+**Method** (`backend/src/ontheclock/transactions/grade.py`). Raw point totals mislead (three bad players for one star is a win for the star's side). For each side of a move, from the first week the move shows in the team's real roster (`live_week`: a player received is newly on it, or failing that a player given is gone, looking no further than a week past the week the site filed; the sealed test keeps the older `effective_week`), compare the lineup a manager could have set from the real roster with the same roster as if the move never happened. Since 23 Dec 2026 (issue #777) starters are picked by each player's average over the weeks he played this season, then paid what they really scored that week (a missing entry or exactly 0 means he did not play: he can't start and the 0 does not enter his average); before, every lineup was set in hindsight by that week's real points, which made a deep bench look far more useful than any manager could make it. Both lineups may start a replacement-level player in any open slot (picked at that position's season-average level, paid that week's), so a spot freed by a many-for-one trade is filled at waiver level. The roster without the move is cut to the real roster's size, dropping its lowest averages (not for a side that only gives players away). The old rule is `hindsight_lineup_points` (the draft grade, and the second figure of `backtest trades`). A side's gain is the sum of the weekly differences. A trade's winner is the side with the larger gain (within 1 point: even). In a league with individual defender spots, a trade that moves a player we don't rate beside ones we do has no winner, adds to no team total and is left out of What if (issue #1657).
 
 **Replacement level**: the lower quartile of points of rostered players who played and sat on a bench that week at that position (free agents are not listed in a league's matchups).
 
@@ -17,6 +17,13 @@ Grades every trade, waiver claim and free-agent add in a league by who really be
 A player who left every roster counts with 0 points after he left (free agents are not in a league's matchups). Grading is capped at 800 moves per ESPN history and runs one at a time.
 
 Two inferred trades between the same pair of teams in one week are shown as one trade. Past 800 moves the oldest-listed pickups come first and later trades are cut.
+
+## Lately (issue #2045)
+
+`GET /api/v1/{sleeper|espn}/leagues/{id}/activity` (`api/activity.py`, `transactions/activity.py`): the newest 60 adds, drops and trades. Only completed moves; a lost claim is left out.
+
+- Sleeper: the finished weeks as the report card read them, plus one read of the running week's transactions, kept 2 minutes. Each move has its time; a claim has its price where waivers go to the highest bid.
+- ESPN: the moves of the kept history. It has each move's week but no time, no price and no commissioner changes, and reaches only the finished weeks.
 
 ## The page (12-16 redesign)
 
@@ -71,6 +78,15 @@ League page tab "Draft vs reality" (`GET /api/v1/{sleeper|espn}/leagues/{id}/dra
 
 A league with no trades (issue #1452): What if says there is nothing to undo and leads to the Trades tab, unless the card says `tradesClosed` (trades off, or past the league's deadline); Trades and pickups opens with the pickups.
 
+## Past drafts (issue #2715)
+
+`GET /api/v1/sleeper/leagues/{id}/past-drafts` gives every finished season's draft with what
+each pick went on to do. The drafts are read when asked (`adapters/sleeper/history.py`, five
+seasons at most) and kept in memory for an hour. A past season has no weekly lineups kept, so
+`transactions/past_drafts.py` values a pick as season points over a replacement at his
+position, from the season table of the player view, against the same slot curve as above.
+Managers are named only while they are in the league. ESPN is not built yet.
+
 ## Team names on Sleeper leagues (issue #752)
 
 Sleeper's rosters carry no names, so every League tab used to say "Team 7" on Sleeper. One helper, `adapters/sleeper/team_names.py`, now reads the league's `/users` list and maps each roster to the name its manager gave the **team** (`metadata.team_name`; the owner first, then co-owners). A team without a name has none and the pages say "Team N". These answers never hold the manager's own display name: only the "Which team is yours?" list shows it ([issue #1707](https://github.com/CalebM1243/OnTheClock/issues/1707)). Names are cut at 60 characters and shown as text only.
@@ -91,3 +107,14 @@ Hindsight lineups were too hard on the team that gives more players in an uneven
 The named winner changes in about 15% of trades; pickups (8,738 one-in-one-out moves) average +0.99 a week instead of +0.85. Managers' real lineups caught about none of the extra points hindsight promises (4,051 uneven trades). An honesty fix, not an edge. Left as they were: `best_lineup_points` (lineup regret and lineup accuracy are hindsight on purpose) and the draft grade. What-if standings use the same rule, including when the roster is cut (only when the trades undone bring that team a player), so with every trade on it is exactly the real score.
 
 Check in this PR (2025 tune part sample, 377 uneven trades up to 3 a side without picks, script in the project files under swarm-1222/trade-honest/card-fix): side giving more, hindsight -1.56, now +0.41 a week. On the larger run of 1,418 uneven 2025 trades: hindsight -1.42 [-1.73, -1.12], now +0.36 [+0.06, +0.66]. The range stays above 0, so a small lean toward the side giving more is left in 2025. The one-time 2026 test (#247) does not read this grade: `backtest/in_season/` uses `trades/backtest.py`, which keeps the hindsight figure for its second number (`grade_move(..., hindsight=True)`).
+
+## Your season in one minute (issue #3049)
+
+The Off-season tab's card splits the difference between your starting points and the
+champion's (second place's when you won) into draft, keepers, players already on the team,
+pickups, trades and lineups (`transactions/season_gap.py`, `league/season-gap.ts`). Each
+week's best legal lineup in hindsight is split by how each player came (as in "How teams
+were built"); "lineups" is the difference in what was left on the bench, so the parts add up
+to the difference in points scored. Regular season, kickers and defenses included; a move
+nothing explains counts as a pickup. There is no card without a draft, in a best ball or
+guillotine league, or before there is a champion.

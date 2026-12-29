@@ -8,8 +8,12 @@
 import { useEffect, useState } from "preact/hooks";
 import { ask, unanswered, type AskInit } from "../core/ask";
 import type { HostCheckable } from "../core/host-answer";
+import { readPrepDone, type PrepDone } from "./prep-done";
 
 export const DRAFT_READING = "/api/v1/account/draft-reading";
+/** The person's notes on players (core/tags.ts has the path; a test keeps the two alike). */
+export const NOTES = "/api/v1/board/notes";
+const PLANS = "/api/v1/plans";
 
 export interface Reading {
   /** When the room was read (epoch ms). */
@@ -17,10 +21,20 @@ export interface Reading {
   readonly picks: number;
 }
 
-/** Per platform: the last reading, or null for never. */
+/** What our server knows of the person's getting ready. A part it couldn't say is left out,
+ * and the list then says nothing of it. */
 export interface Readings {
-  readonly espn: Reading | null;
-  readonly sleeper: Reading | null;
+  /** Per platform: the last reading, or null for never. */
+  readonly espn?: Reading | null;
+  readonly sleeper?: Reading | null;
+  /** How many players are on My list. */
+  readonly listed?: number;
+  /** How many rounds of the league's own plan have a player. */
+  readonly planned?: number;
+  /** The same for the roster spots of an auction's plan. */
+  readonly plannedSpots?: number;
+  /** The league's practice draft and printed sheet as the account has them (#2979). */
+  readonly done?: PrepDone;
 }
 
 export type ReadingFetch = (url: string, init: AskInit<"GET">) => Promise<HostCheckable>;
@@ -39,7 +53,7 @@ function readingOf(value: unknown): Reading | null | undefined {
     : undefined;
 }
 
-export async function readDraftReadings(
+async function rooms(
   fetchFn: ReadingFetch,
   serverUrl: string,
   token: string,
@@ -54,23 +68,111 @@ export async function readDraftReadings(
   return unanswered(got) ? undefined : got;
 }
 
-/** The readings once they arrive; asked only when `wanted` (there is a list to put them in). */
+/** The size of My list, or nothing where the server couldn't say. The notes are read here
+ * with no more than that needs: every page's header carries this file. */
+async function listed(
+  fetchFn: ReadingFetch,
+  serverUrl: string,
+  token: string,
+): Promise<Pick<Readings, "listed"> | undefined> {
+  const got = await ask(fetchFn, serverUrl, token, NOTES, {}, WAIT_MS, async (answer) => {
+    const notes = answer.status === 200 ? await answer.json() : null;
+    if (!Array.isArray(notes)) return undefined;
+    // Target, My bargain and Watch are the list (core/my-list.ts); Avoid is not on it.
+    const on = notes.filter((one) =>
+      /^(target|sleeper|watch)$/.test(String((one as { tag?: unknown } | null)?.tag)),
+    );
+    return { listed: on.length };
+  });
+  return unanswered(got) ? undefined : got;
+}
+
+/** How many of these rounds, or spots, have a player. */
+const filled = (parts: unknown): number =>
+  !Array.isArray(parts)
+    ? 0
+    : parts.filter((part) => {
+        const players = (part as { players?: unknown } | null)?.players;
+        return Array.isArray(players) && players.length > 0;
+      }).length;
+
+/** How many rounds and spots of `league`'s plan have a player, or nothing where it couldn't be said. */
+async function planned(
+  fetchFn: ReadingFetch,
+  serverUrl: string,
+  token: string,
+  league: string,
+): Promise<Pick<Readings, "planned" | "plannedSpots"> | undefined> {
+  const path = `${PLANS}/${encodeURIComponent(league)}`;
+  const got = await ask(fetchFn, serverUrl, token, path, {}, WAIT_MS, async (answer) => {
+    const body = answer.status === 200 ? await answer.json() : null;
+    const { rounds, spots } = (body ?? {}) as { rounds?: unknown; spots?: unknown };
+    if (!Array.isArray(rounds)) return undefined;
+    return { planned: filled(rounds), plannedSpots: filled(spots) };
+  });
+  return unanswered(got) ? undefined : got;
+}
+
+async function done(
+  fetchFn: ReadingFetch,
+  serverUrl: string,
+  token: string,
+  league: string | undefined,
+): Promise<Pick<Readings, "done"> | undefined> {
+  if (league === undefined) return undefined;
+  const found = await readPrepDone(fetchFn, serverUrl, token, league);
+  return found === undefined ? undefined : { done: found };
+}
+
+/** What of `parts` could be said, as one; undefined when nothing could. */
+const joined = (parts: readonly (Readings | undefined)[]): Readings | undefined =>
+  parts.every((part) => part === undefined) ? undefined : (Object.assign({}, ...parts) as Readings);
+
+/** `league` (`sleeper:123`) is the one whose plan and ticks to read; without it neither is
+ * asked for. */
+export async function readDraftReadings(
+  fetchFn: ReadingFetch,
+  serverUrl: string,
+  token: string,
+  league?: string,
+): Promise<Readings | undefined> {
+  const parts = await Promise.all([
+    rooms(fetchFn, serverUrl, token),
+    listed(fetchFn, serverUrl, token),
+    league === undefined ? undefined : planned(fetchFn, serverUrl, token, league),
+    done(fetchFn, serverUrl, token, league),
+  ]);
+  return joined(parts);
+}
+
+/** The readings once they arrive; asked only when `wanted` (there is a list to put them in).
+ * With `whole` false only what a count of what is left needs is asked for: the draft rooms
+ * and the league's ticks. Every page has that count in its header. */
 export function useDraftReadings(
   fetchFn: ReadingFetch,
   serverUrl: string,
   token: string,
   wanted: boolean,
+  { league, whole }: { readonly league?: string | undefined; readonly whole: boolean },
 ): Readings | undefined {
-  const [found, setFound] = useState<Readings | undefined>(undefined);
+  // Kept with its league: another league's plan must not tick this one's. What was read of
+  // this one stays up while more is asked for.
+  const [found, setFound] = useState<{ league: string | undefined; readings?: Readings }>();
   useEffect(() => {
     if (!wanted) return undefined;
     let live = true;
-    void readDraftReadings(fetchFn, serverUrl, token).then((readings) => {
-      if (live) setFound(readings);
+    const read = whole
+      ? readDraftReadings(fetchFn, serverUrl, token, league)
+      : Promise.all([
+          rooms(fetchFn, serverUrl, token),
+          done(fetchFn, serverUrl, token, league),
+        ]).then(joined);
+    void read.then((readings) => {
+      if (live) setFound({ league, ...(readings === undefined ? {} : { readings }) });
     });
     return () => {
       live = false;
     };
-  }, [fetchFn, serverUrl, token, wanted]);
-  return found;
+  }, [fetchFn, serverUrl, token, wanted, league, whole]);
+  return found !== undefined && found.league === league ? found.readings : undefined;
 }

@@ -86,6 +86,7 @@ from ontheclock.trades.league import TradeLeague
 from ontheclock.trades.offers import YAHOO
 from ontheclock.trades.sleeper import TradeService
 from ontheclock.transactions.service import TransactionService
+from ontheclock.usage.features import ACCOUNT, ON_THE_WAY, Feature, counts_as, not_counted
 from ontheclock.waivers.matchup import GameLines
 from ontheclock.waivers.service import WaiverService
 from ontheclock.yahoo_accounts import (
@@ -205,6 +206,7 @@ class YahooConnect(DomainModel):
 
 
 @router.get("/account", response_model=YahooAccountOut)
+@not_counted(ACCOUNT)
 def yahoo_account(request: Request) -> YahooAccountOut:
     found: YahooAccounts | None = getattr(request.app.state, "yahoo_accounts", None)
     account = _caller_account(request)
@@ -220,6 +222,7 @@ def yahoo_account(request: Request) -> YahooAccountOut:
 
 
 @router.post("/account/connect", response_model=YahooConnect)
+@not_counted(ACCOUNT)
 def connect_yahoo(
     response: Response,
     accounts: Accounts,
@@ -242,6 +245,7 @@ def connect_yahoo(
 
 
 @router.delete("/account", response_model=YahooAccountOut)
+@not_counted(ACCOUNT)
 def disconnect_yahoo(request: Request, account: AccountId) -> YahooAccountOut:
     """Works with the feature switched off too: what was kept can always be removed."""
     found: YahooAccounts | None = getattr(request.app.state, "yahoo_accounts", None)
@@ -395,7 +399,7 @@ def services_for(app: FastAPI, me: Person, lines: GameLines) -> Services:
             lineups=lineups,
             trades=TradeService(own, lines),
             power=PowerService(me.points),
-            odds=OddsService(me.points, lines=playoff_odds._lines_of(lineups, lines)),
+            odds=OddsService(me.points, lines=playoff_odds._lines_of(lineups, lines, app)),
             transactions=TransactionService(me.client, name_of=me.client.name_of),
             rivalries=RivalryService(me.points),
         )
@@ -421,6 +425,7 @@ class YahooLeagueListed(DomainModel):
 
 
 @router.get("/leagues", response_model=list[YahooLeagueListed], dependencies=[place])
+@not_counted(ON_THE_WAY)
 async def yahoo_leagues(me: Me) -> list[YahooLeagueListed]:
     with yahoo_words():
         found = await me.client.my_leagues()
@@ -456,6 +461,7 @@ class YahooSetupOut(DomainModel):
 
 
 @router.get("/leagues/{league_id}/setup", response_model=YahooSetupOut, dependencies=[place])
+@not_counted(ON_THE_WAY)
 async def yahoo_setup(league_id: LeagueId, me: Me) -> YahooSetupOut:
     with yahoo_words():
         raw_league, fmt = await _format_of(me, league_id)
@@ -489,6 +495,7 @@ async def _format_of(me: Person, league_id: str) -> tuple[dict[str, Any], League
     response_model=keepers.LeagueReadOut,
     dependencies=[place],
 )
+@not_counted(ON_THE_WAY)
 async def yahoo_keepers(
     league_id: LeagueId,
     me: Me,
@@ -547,6 +554,7 @@ class YahooLeagueFormat(waivers.SleeperLeagueFormat):
 
 
 @router.get("/leagues/{league_id}/format", response_model=YahooLeagueFormat, dependencies=[place])
+@not_counted(ON_THE_WAY)
 async def yahoo_format(league_id: LeagueId, me: Me) -> YahooLeagueFormat:
     with yahoo_words():
         league: dict[str, Any] = await me.client.get_raw(f"/league/{league_id}")
@@ -563,38 +571,45 @@ async def yahoo_format(league_id: LeagueId, me: Me) -> YahooLeagueFormat:
 @router.get(
     "/leagues/{league_id}/waivers", response_model=waivers.WaiverAdvice, dependencies=[place]
 )
+@counts_as(Feature.WAIVERS)
 async def yahoo_waivers(
     request: Request, league_id: LeagueId, own: Season, lines: Lines, refresh: bool = False
 ) -> waivers.WaiverAdvice:
     with yahoo_words():
-        advice = await waivers.league_waivers(request, league_id, ME, own.waivers, lines, refresh)
+        advice = await waivers.sleeper_waivers(request, league_id, ME, own.waivers, lines, refresh)
         # Yahoo lists the claims that went through only: the lost ones would be missing.
         advice = advice.model_copy(update={"claims": None})
         return own.named(await with_tags(advice, own.client, league_id))
 
 
 @router.get("/leagues/{league_id}/lineup", response_model=lineup.LineupOut, dependencies=[place])
+@counts_as(Feature.LINEUP)
 async def yahoo_lineup(request: Request, league_id: LeagueId, own: Season) -> lineup.LineupOut:
     with yahoo_words():
-        return own.named(await lineup.sleeper_lineup(request, league_id, ME, own.lineups))
+        _, out = await lineup.sleeper_advice(request, league_id, ME, own.lineups)
+        return own.named(out)
 
 
 @router.get(
     "/leagues/{league_id}/lineup/matchup", response_model=lineup.MatchupOut, dependencies=[place]
 )
-async def yahoo_matchup(request: Request, league_id: LeagueId, own: Season) -> lineup.MatchupOut:
+@counts_as(Feature.LINEUP)
+async def yahoo_matchup(
+    request: Request, league_id: LeagueId, own: Season, team: lineup.OtherTeam = None
+) -> lineup.MatchupOut:
     with yahoo_words():
-        return own.named(await lineup.sleeper_matchup(request, league_id, ME, own.lineups))
+        return own.named(await lineup.sleeper_matchup(request, league_id, ME, own.lineups, team))
 
 
 @router.get(
     "/leagues/{league_id}/trade-league", response_model=trades.TradeLeagueOut, dependencies=[place]
 )
+@counts_as(Feature.TRADES)
 async def yahoo_trade_league(
     request: Request, league_id: LeagueId, own: Season
 ) -> trades.TradeLeagueOut:
     with yahoo_words():
-        return own.named(await trades.sleeper_trade_league(request, league_id, own.trades, ME))
+        return own.named(await trades.open_trade_league(request, league_id, own.trades, ME))
 
 
 @router.post(
@@ -602,6 +617,7 @@ async def yahoo_trade_league(
     response_model=trades.TradeAnalysisOut,
     dependencies=[place],
 )
+@counts_as(Feature.TRADES)
 async def yahoo_trade_analysis(
     request: Request, league_id: LeagueId, body: trades.TradeRequest, own: Season
 ) -> trades.TradeAnalysisOut:
@@ -610,6 +626,7 @@ async def yahoo_trade_analysis(
 
 
 @router.post("/leagues/{league_id}/trade-ideas", response_model=trades.TradeIdeasOut)
+@counts_as(Feature.TRADES)
 async def yahoo_trade_ideas(
     request: Request, league_id: LeagueId, body: trades.TradeIdeasRequest, own: Season
 ) -> trades.TradeIdeasOut:
@@ -627,6 +644,7 @@ async def _trade_league(request: Request, league_id: str, own: Services) -> Trad
 
 
 @router.get("/leagues/{league_id}/trade-offers", response_model=trades.OffersOut)
+@counts_as(Feature.TRADES)
 async def yahoo_trade_offers(
     request: Request,
     league_id: LeagueId,
@@ -639,6 +657,7 @@ async def yahoo_trade_offers(
 
 
 @router.put("/leagues/{league_id}/trade-offers", response_model=trades.OfferIn)
+@counts_as(Feature.TRADES)
 async def yahoo_mark_offer(
     request: Request,
     league_id: LeagueId,
@@ -656,6 +675,7 @@ async def yahoo_mark_offer(
 
 
 @router.delete("/leagues/{league_id}/trade-offers/{idea}", status_code=204)
+@counts_as(Feature.TRADES)
 async def yahoo_undo_offer(
     request: Request,
     league_id: LeagueId,
@@ -668,6 +688,7 @@ async def yahoo_undo_offer(
 @router.get(
     "/leagues/{league_id}/power", response_model=powerrank.PowerRankings, dependencies=[place]
 )
+@counts_as(Feature.POWER_RANKINGS)
 async def yahoo_power(
     request: Request, league_id: LeagueId, own: Season
 ) -> powerrank.PowerRankings:
@@ -681,6 +702,7 @@ async def yahoo_power(
     response_model=playoff_odds.PlayoffOdds,
     dependencies=[place],
 )
+@counts_as(Feature.PLAYOFF_ODDS)
 async def yahoo_playoff_odds(league_id: LeagueId, own: Season) -> playoff_odds.PlayoffOdds:
     with yahoo_words():
         return own.named(await playoff_odds.sleeper_playoff_odds(league_id, own.odds, ME))
@@ -691,6 +713,7 @@ async def yahoo_playoff_odds(league_id: LeagueId, own: Season) -> playoff_odds.P
     response_model=transactions.TransactionCard,
     dependencies=[place],
 )
+@counts_as(Feature.REPORT_CARDS)
 async def yahoo_transactions(league_id: LeagueId, own: Season) -> transactions.TransactionCard:
     with yahoo_words():
         return own.named(
@@ -703,6 +726,7 @@ async def yahoo_transactions(league_id: LeagueId, own: Season) -> transactions.T
     response_model=draft_report.SeasonDraftReport,
     dependencies=[place],
 )
+@counts_as(Feature.DRAFT_REPORT)
 async def yahoo_draft_report(
     request: Request, league_id: LeagueId, own: Season
 ) -> draft_report.SeasonDraftReport:
@@ -714,6 +738,7 @@ async def yahoo_draft_report(
 @router.get(
     "/leagues/{league_id}/rivalries", response_model=rivalries.RivalriesOut, dependencies=[place]
 )
+@counts_as(Feature.RIVALRIES)
 async def yahoo_rivalries(
     request: Request, league_id: LeagueId, own: Season
 ) -> rivalries.RivalriesOut:
@@ -725,7 +750,24 @@ async def yahoo_rivalries(
         return own.named(known)
 
 
+@router.get(
+    "/leagues/{league_id}/rivalries/{team}/games",
+    response_model=rivalries.RivalGamesOut,
+    dependencies=[place],
+)
+@counts_as(Feature.RIVALRIES)
+async def yahoo_rival_games(
+    league_id: LeagueId,
+    own: Season,
+    team: rivalries.TeamNumber,
+    rival: rivalries.RivalNumber,
+) -> rivalries.RivalGamesOut:
+    with yahoo_words():
+        return await rivalries.sleeper_rival_games(league_id, own.rivalries, team, rival)
+
+
 @router.get("/leagues/{league_id}/story", response_model=story.WeekStory, dependencies=[place])
+@counts_as(Feature.WEEK_RECAP)
 async def yahoo_story(
     request: Request,
     league_id: LeagueId,
@@ -743,6 +785,7 @@ async def yahoo_story(
 @router.get(
     "/leagues/{league_id}/last-week", response_model=story.LastWeekAnswer, dependencies=[place]
 )
+@not_counted(ON_THE_WAY)
 async def yahoo_last_week(
     request: Request, league_id: LeagueId, own: Season
 ) -> story.LastWeekAnswer:
@@ -751,6 +794,7 @@ async def yahoo_last_week(
 
 
 @router.get("/leagues/{league_id}/scouting", response_model=ScoutingReport, dependencies=[place])
+@counts_as(Feature.SCOUTING)
 async def yahoo_scouting(
     league_id: LeagueId,
     me: Me,
@@ -763,3 +807,7 @@ async def yahoo_scouting(
         own = me.services["scouting"] = shared.for_client(me.client)
     with yahoo_words():
         return await own.yahoo(league_id, lambda: me.left_out)
+
+
+ROUTERS = (router, callback_router)
+ORDER = -1  # its {platform} routes match /yahoo too, so they come before trades

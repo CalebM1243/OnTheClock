@@ -1,0 +1,20 @@
+{
+  "label": "Your scoring",
+  "report": "Your scoring",
+  "related": ["/app/rankings/", "/app/strategies/", "/app/cheatsheet/"],
+  "menu": {
+    "section": null,
+    "order": 123
+  },
+  "footer": null,
+  "search": {
+    "order": 123,
+    "icon": "trending-up",
+    "words": "ppr superflex te premium rankings values my league"
+  },
+  "everything": {
+    "group": "Getting ready to draft",
+    "line": "Who gains in my league's scoring?"
+  },
+  "description": "See which players your fantasy football league's scoring makes worth more, and which less."
+}

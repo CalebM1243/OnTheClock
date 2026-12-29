@@ -1,7 +1,7 @@
 /** A new person's first pages: finding the league, how an ESPN league gets here, and the
  * page of a league that hasn't drafted (their draft's date, their pick, who goes around it). */
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { BoardOut, BoardPlayer } from "../src/core/api.gen";
 import type { TextStore } from "../src/dashboard/remembered";
@@ -11,6 +11,9 @@ import { EspnSteps } from "../src/league/EspnSteps";
 import { LeagueApp } from "../src/league/LeagueApp";
 import { loadChoice, saveChoice, type LeagueFetch } from "../src/league/load";
 import { loadSetup, saveSetup } from "../src/site/league-setup";
+import { leagueCode } from "./league-code";
+
+beforeAll(leagueCode);
 
 afterEach(() => {
   cleanup();
@@ -43,6 +46,7 @@ const player = (n: number, adp: number | null): BoardPlayer => ({
   adpChange: null,
   adpGap: null,
   injury: null,
+  bye: null,
   label: null,
   name: `Player ${String(n)}`,
   overallTier: 1,
@@ -188,11 +192,17 @@ describe("the page before a draft", () => {
     expect(screen.getByText("3rd")).toBeTruthy();
     expect(screen.getByText("pick of 12")).toBeTruthy();
     expect(amber()).toEqual(["Practice in this league"]);
+    expect(screen.getByRole("button", { name: "Add to calendar" })).toBeTruthy();
     const around = await screen.findByRole("region", {
       name: "Who usually goes around your pick",
     });
-    expect(await within(around).findByText("Player 2")).toBeTruthy();
-    expect(within(around).queryByText("Player 1")).toBeNull();
+    // The open tab is the first pick: who should be there, and who is probably gone.
+    await within(around).findAllByRole("tab");
+    const open = around.querySelector("[role=tabpanel]:not([data-off])") as HTMLElement;
+    const [still, gone] = [...open.querySelectorAll("ul")].map((ul) => ul.textContent ?? "");
+    expect(still).toContain("Player 2");
+    expect(still).not.toContain("Player 1usual");
+    expect(gone).toContain("Player 1");
   });
 
   it("heads one column with the usual picks", async () => {
@@ -227,6 +237,16 @@ describe("the page before a draft", () => {
     expect(await screen.findByRole("heading", { name: "Who usually goes first" })).toBeTruthy();
   });
 
+  it("offers to play out the first six rounds, but not for an auction", async () => {
+    page(server().fetch);
+    const card = await screen.findByRole("region", { name: "Your first six rounds" });
+    expect(within(card).getByRole("button", { name: "Play it out" })).toBeTruthy();
+    cleanup();
+    page(server({ draftType: "auction" }).fetch);
+    await screen.findByRole("link", { name: "Practice in this league" });
+    expect(screen.queryByRole("region", { name: "Your first six rounds" })).toBeNull();
+  });
+
   it("on the day: following the draft is the one amber button", async () => {
     page(server({ draftDate: NOW + 3 * 3600 * 1000 }).fetch);
     await screen.findByRole("heading", { name: "Draft today" });
@@ -239,6 +259,8 @@ describe("the page before a draft", () => {
   it("without a date, or with nothing read, still leads to practice", async () => {
     page(server({ draftDate: null }).fetch);
     expect(await screen.findByText("No date set on Sleeper yet.")).toBeTruthy();
+    await screen.findByRole("link", { name: "Practice in this league" });
+    expect(screen.queryByRole("button", { name: "Add to calendar" })).toBeNull();
     cleanup();
     page(() => reply({}, 503));
     await screen.findByRole("heading", { name: "Not drafted yet" });

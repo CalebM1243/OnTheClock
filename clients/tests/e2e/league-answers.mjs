@@ -8,17 +8,28 @@ import { fileURLToPath } from "node:url";
 import {
     bothLineups,
     draftReport,
+    followedPlayers,
     freePlayers,
     keeperLeague,
     keeperPlan,
     guillotineLeague,
+    leagueActivity,
     lineupAdvice,
     playoffOdds,
     powerRankings,
     strengths,
     weeksAhead,
     rivalries,
+    rivalGames,
     history,
+    injuryLuck,
+    records,
+    claimsNight,
+    pastDrafts,
+    built,
+    awardShelves,
+    prizes,
+    seasonPreview,
     leagueRules,
     practicePlayers,
     practiceState,
@@ -28,7 +39,11 @@ import {
     transactionsCard,
     waiverAdvice,
     weekStory,
+    weekPreview,
     nflGames,
+    allowedByDefense,
+    whoIsHurt,
+    nflBox,
 } from "./league-fixture.mjs";
 import { SILHOUETTE } from "./trades-fixture.mjs";
 
@@ -56,6 +71,43 @@ export const userLeagues = (extremes) => [
     },
 ];
 
+function leagueNews(extremes) {
+    const long = extremes ? "W".repeat(40) : null;
+    const row = (playerId, name, over) => ({
+        playerId,
+        name: long ?? name,
+        position: "RB",
+        club: "NYJ",
+        kind: "club",
+        before: "KC",
+        after: "NYJ",
+        day: "2027-03-08",
+        team: long ?? "Waiver Wolves",
+        mine: true,
+        round: 7,
+        draftedBy: null,
+        beside: null,
+        ...over,
+    });
+    return {
+        state: "ok",
+        start: "2027-03-03",
+        end: "2027-03-09",
+        weeks: 40,
+        rows: [
+            row("p1", "Ada Example", {}),
+            row("p2", "Bo Sample", {
+                kind: "rose",
+                before: null,
+                after: null,
+                mine: false,
+                team: long ?? "Couch Coaches",
+                draftedBy: long ?? "Waiver Wolves",
+            }),
+        ],
+    };
+}
+
 /** Answers every API call the pages make, from the fixtures. */
 export async function answerAll(page, extremes, guillotine = false, fine = false, state = null) {
     await page.route("https://sleepercdn.com/**", (route) =>
@@ -76,15 +128,28 @@ export async function answerAll(page, extremes, guillotine = false, fine = false
                     knockedOut: { week: 8 },
                 });
             }
+            if (path.endsWith("/followed")) return json(route, followedPlayers());
             if (path.endsWith("/free"))
                 return json(route, freePlayers(url.searchParams.get("position")));
             if (path.endsWith("/weeks-ahead")) return json(route, weeksAhead(extremes));
             if (path.endsWith("/story")) return json(route, weekStory(extremes));
+            if (path.endsWith("/preview")) return json(route, weekPreview());
             if (path.endsWith("/lineup/matchup")) return json(route, bothLineups(extremes));
             if (path.endsWith("/power")) return json(route, powerRankings(extremes));
+            if (path.endsWith("/hurt")) return json(route, whoIsHurt(extremes));
+            if (path.endsWith("/allowed")) return json(route, allowedByDefense());
             if (path.endsWith("/strengths")) return json(route, strengths());
             if (path.endsWith("/rivalries")) return json(route, rivalries(extremes));
+            if (/\/rivalries\/\d+\/games$/.test(path)) return json(route, rivalGames());
+            if (path.endsWith("/injury-luck")) return json(route, injuryLuck(extremes));
             if (path.endsWith("/history")) return json(route, history(extremes));
+            if (path.endsWith("/records")) return json(route, records(extremes));
+            if (path.endsWith("/past-drafts")) return json(route, pastDrafts(extremes));
+            if (path.endsWith("/claims")) return json(route, claimsNight(extremes));
+            if (path.endsWith("/built")) return json(route, built(extremes));
+            if (path.endsWith("/awards")) return json(route, awardShelves(extremes));
+            if (path.endsWith("/prizes")) return json(route, prizes(extremes));
+            if (path.endsWith("/season-preview")) return json(route, seasonPreview(extremes));
             if (path.endsWith("/rules")) return json(route, leagueRules(extremes));
             if (path.endsWith("/playoff-odds")) return json(route, playoffOdds(extremes));
             if (path.endsWith("/trade-league")) return json(route, tradeLeague());
@@ -95,12 +160,17 @@ export async function answerAll(page, extremes, guillotine = false, fine = false
             if (path.endsWith("/scouting"))
                 return json(route, { detail: "Not in this test." }, 503);
             if (path.endsWith("/transactions")) return json(route, transactionsCard(extremes));
+            if (path.endsWith("/activity")) return json(route, leagueActivity(extremes));
             if (!guillotine) return json(route, waiverAdvice());
             if (path.endsWith("/format")) return json(route, { guillotine: true });
             const league = guillotineLeague(extremes, guillotine === "out");
             return json(route, { ...waiverAdvice(), guillotine: league });
         }
+        // The off-season card (#3046): unanswered, it shows a "Try again" of its own on the
+        // first tab, which a check of another tab can still see as it opens.
+        if (path === "/api/v1/league-news") return json(route, leagueNews(extremes));
         if (path === "/api/v1/nfl/games") return json(route, nflGames());
+        if (path.startsWith("/api/v1/nfl/games/")) return json(route, nflBox());
         if (path.startsWith("/api/v1/sleeper/users/")) return json(route, userLeagues(extremes));
         if (path.endsWith("/stats")) return json(route, showcase("scoreboard.json"));
         if (path.endsWith("/strategies")) return json(route, showcase("strategies.json"));
@@ -114,22 +184,31 @@ export async function answerAll(page, extremes, guillotine = false, fine = false
     });
 }
 
-/** A key, a chosen Sleeper league and a practice draft remembered from before. */
+/** What a browser keeps of a person with a key, a chosen Sleeper league and a practice draft. */
+const kept = () => ({
+    "ontheclock.dashboard.v1": JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
+    "ontheclock.league.v1": JSON.stringify({ leagueId: LEAGUE, username: "someone" }),
+    "ontheclock.practice.v1": practiceState().draftId,
+});
+
+/** {@link kept} remembered from before: call it before the page's first `goto`. Written once a
+ * tab, so what a page forgets stays forgotten when it is opened again. */
+export async function rememberFirst(page) {
+    await page.addInitScript((kept) => {
+        if (!globalThis.location.protocol.startsWith("http")) return;
+        if (globalThis.sessionStorage.getItem("otc-e2e-kept") !== null) return;
+        globalThis.sessionStorage.setItem("otc-e2e-kept", "1");
+        for (const [key, value] of Object.entries(kept))
+            globalThis.localStorage.setItem(key, value);
+    }, kept());
+}
+
+/** The same on a page that is already open, which then opens again. A walk of many screens
+ * uses `rememberFirst`: loading a page is most of what it costs. */
 export async function remember(page) {
-    await page.evaluate(
-        ({ league, draft }) => {
-            const store = globalThis.localStorage;
-            store.setItem(
-                "ontheclock.dashboard.v1",
-                JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
-            );
-            store.setItem(
-                "ontheclock.league.v1",
-                JSON.stringify({ leagueId: league, username: "someone" }),
-            );
-            store.setItem("ontheclock.practice.v1", draft);
-        },
-        { league: LEAGUE, draft: practiceState().draftId },
-    );
+    await page.evaluate((kept) => {
+        for (const [key, value] of Object.entries(kept))
+            globalThis.localStorage.setItem(key, value);
+    }, kept());
     await page.reload();
 }

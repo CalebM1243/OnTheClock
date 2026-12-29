@@ -27,6 +27,7 @@ from ontheclock.domain.models import DomainModel
 from ontheclock.imports import ImportStore
 from ontheclock.prediction.corpus import CorpusDraft
 from ontheclock.privacy import ExclusionList
+from ontheclock.usage.features import ACCOUNT, not_counted
 
 log = logging.getLogger(__name__)
 
@@ -60,6 +61,7 @@ AccountImports = Annotated[tuple[ImportStore, str], Depends(_account_store)]
 
 
 @router.get("", response_model=list[ImportedLeagueOut])
+@not_counted(ACCOUNT)
 async def list_imports(imports: AccountImports) -> list[ImportedLeagueOut]:
     """The leagues whose past drafts this account's extension sent."""
     store, account = imports
@@ -81,6 +83,7 @@ async def list_imports(imports: AccountImports) -> list[ImportedLeagueOut]:
 
 
 @router.delete("/{league}", status_code=204, responses={404: {"description": "Nothing imported."}})
+@not_counted(ACCOUNT)
 async def delete_import(league: LeaguePath, imports: AccountImports) -> Response:
     """Forget a league's imported drafts (this account's copy)."""
     store, account = imports
@@ -135,6 +138,7 @@ def save_drafts(
     drafts: Sequence[CorpusDraft],
     *,
     only_existing: bool = False,
+    wording: int = 0,
 ) -> int:
     """Store ``drafts`` for ``account``, the excluded managers as unknown. Blocking.
     ``only_existing`` refreshes a shared league and saves nothing otherwise."""
@@ -151,4 +155,5 @@ def save_drafts(
         drafts,
         excluded=excluded,
         only_existing=only_existing,
+        wording=wording,
     )

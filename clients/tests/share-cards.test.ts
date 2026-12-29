@@ -35,8 +35,8 @@ const odds = (over: Partial<PlayoffOdds> = {}): PlayoffOdds =>
     playoffTeams: 4,
     teamNames: NAMES,
     teams: [
-      { team: 1, playoffs: [0.4, 0.62], title: [0.03, 0.2] },
-      { team: 2, playoffs: [0.6, 0.38], title: [0.3, 0.2] },
+      { team: 1, playoffs: [0.4, 0.62], title: [0.03, 0.2], places: [] },
+      { team: 2, playoffs: [0.6, 0.38], title: [0.3, 0.2], places: [] },
     ],
     weeks: [4, 5],
     readAt: "2027-01-03T12:00:00Z",
@@ -133,7 +133,7 @@ describe("the chance and champion cards' words", () => {
       team: "Gridiron Ghosts",
       low: { chance: "3%", week: 4 },
     });
-    const favorite = [{ team: 1, playoffs: [1], title: [0.3, 0.6] }];
+    const favorite = [{ team: 1, playoffs: [1], title: [0.3, 0.6], places: [] }];
     const easy = odds({ teams: favorite, bracket: bracket("champion", 1) });
     expect(titleData(easy, 1)).toMatchObject({ low: null });
   });
@@ -151,7 +151,7 @@ describe("the chance and champion cards' words", () => {
     const none = [
       odds({ bracket: bracket("out", 0) }),
       odds({ bracket: bracket("in", 0.001) }),
-      odds({ teams: [{ team: 1, playoffs: [0.001], title: [0] }] }),
+      odds({ teams: [{ team: 1, playoffs: [0.001], title: [0], places: [] }] }),
       odds({ inSeason: false }),
       odds({ weeks: [], teams: [] }),
     ];
@@ -277,6 +277,12 @@ describe("the season card's words", () => {
     expect(data.headline).toBe("Missed the playoffs");
     expect(data.awards.map((a) => [a.title, a.stat])).toEqual([["Draft steal", "+80.0 pts"]]);
     inside(seasonCard(data));
+  });
+
+  it("starts the line under an award with a capital", () => {
+    const data = seasonData(seasonResult(champion, 1)!, new Set());
+    const lucky = data.awards.find((a) => a.title === "Luckiest team");
+    expect(lucky?.detail).toBe("Earned 8.0. More wins than their scores earned.");
   });
 
   it("leads with the record when there is no finish yet", () => {

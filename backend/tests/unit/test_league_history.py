@@ -138,6 +138,16 @@ class Chain:
         ]
 
 
+def test_a_league_that_names_no_winner_takes_it_from_the_final() -> None:
+    bracket = [{"p": 3, "w": 1}, {"p": 1, "w": 2}]
+    assert champion(2021, {}, ROSTERS, {"b": 6}, bracket) == champion(
+        2021, {"metadata": {"latest_league_winner_roster_id": "2"}}, ROSTERS, {"b": 6}
+    )
+    assert champion(2021, {}, ROSTERS, {}, [{"p": 1, "w": None}]) == Champion(2021, None)
+    said = {"metadata": {"latest_league_winner_roster_id": "1"}}
+    assert champion(2021, said, ROSTERS, {}, bracket) == champion(2021, said, ROSTERS, {})
+
+
 async def test_champions_follow_the_manager_and_a_loop_ends_the_chain() -> None:
     client = Chain()
     found = await read_games(cast(SleeperClient, client), "3")
@@ -162,6 +172,29 @@ def test_the_history_route_reads_no_more_than_rivalries_did() -> None:
     assert [r["team"] for r in body["records"]] == [1, 2]
     assert (body["firstSeason"], body["lastSeason"]) == (2024, 2026)
     assert "owner" not in got.text
+
+
+def test_a_league_without_matchups_is_told_so_in_each_pages_words() -> None:
+    class Points(Chain):
+        async def get_raw(self, path: str) -> Any:
+            got = await super().get_raw(path)
+            if "/matchups/" in path:
+                return [{**row, "matchup_id": None} for row in got]
+            return got
+
+    app = create_app(Settings(environment="test"))
+    with TestClient(app) as api:
+        app.state.rivalries = RivalryService(cast(SleeperClient, Points()))
+        said = {
+            page: api.get(f"/api/v1/sleeper/leagues/3/{page}")
+            for page in ("history", "records", "rivalries")
+        }
+    start = "Teams in this league don't play each other, so there "
+    assert {page: (got.status_code, got.json()["detail"]) for page, got in said.items()} == {
+        "history": (409, f"{start}is no league history."),
+        "records": (409, f"{start}is no record book."),
+        "rivalries": (409, f"{start}are no rivalries."),
+    }
 
 
 def test_an_espn_history_comes_from_the_kept_games_without_champions() -> None:

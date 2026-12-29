@@ -1,0 +1,22 @@
+{
+  "label": "Trending",
+  "report": "Trending",
+  "related": ["/app/today/", "/app/roles/", "/app/injuries/"],
+  "menu": {
+    "section": null,
+    "order": 127
+  },
+  "footer": null,
+  "search": {
+    "order": 127,
+    "icon": "trending-up",
+    "words": "adds drops hot pickups most added"
+  },
+  "preview": false,
+  "everything": {
+    "group": "Players",
+    "line": "Who is everybody adding and dropping?"
+  },
+  "description": "The fantasy football players everybody is adding and dropping today, and whether they are free in your leagues.",
+  "early": ["/api/v1/trending"]
+}

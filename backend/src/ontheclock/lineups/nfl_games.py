@@ -17,10 +17,15 @@ from ontheclock.domain.nfl import team_code
 State = Literal["before", "on", "over", "postponed", "canceled"]
 TimeOf = Callable[[dict[str, object]], str | None]
 
-_POSTPONED = frozenset({"postponed", "delayed", "suspended"})
+_POSTPONED = frozenset({"postponed", "suspended"})
+_DELAYED = "delayed"
+"""Held up for now, such as by lightning, and played the same day: before its kickoff or in
+the middle of it."""
 _CANCELED = frozenset({"canceled", "cancelled"})
 _MOST_POINTS = 200
 _LONGEST_CHANNEL = 40
+_CHANNELS = {"AMZN": "Prime Video", "PEAK": "Peacock", "NFLN": "NFL Network"}
+"""The feed's codes as people know them; any other channel is shown as sent."""
 
 
 @dataclass(frozen=True)
@@ -75,6 +80,8 @@ def _state(row: dict[str, object], game: dict[str, object]) -> State:
         return "canceled"
     if game.get("is_over") is True:
         return "over"
+    if _DELAYED in words and isinstance(number := game.get("quarter_num"), int) and number >= 1:
+        return "on"
     return "on" if game.get("is_in_progress") is True else "before"
 
 
@@ -87,19 +94,22 @@ def _game(row: object, time_of: TimeOf) -> NflGame | None:
         return None
     state = _state(row, game)
     played = state in ("on", "over")
-    ball = team_code(_text(game.get("possession"))) if state == "on" else None
+    time = time_of(game) if state == "on" else None
+    # Nobody has it at the half, whatever the feed still says.
+    playing = state == "on" and time != "Half"
+    ball = team_code(_text(game.get("possession"))) if playing else None
     channel = _text(game.get("channel"))
     return NflGame(
         away=away,
         home=home,
         kickoff=_kickoff(game.get("date_time")),
         state=state,
-        channel=None if channel is None else channel[:_LONGEST_CHANNEL],
+        channel=None if channel is None else _CHANNELS.get(channel, channel[:_LONGEST_CHANNEL]),
         away_score=_score(game.get("away_score")) if played else None,
         home_score=_score(game.get("home_score")) if played else None,
-        time=time_of(game) if state == "on" else None,
+        time=time,
         ball=ball if ball in (away, home) else None,
-        red_zone=state == "on" and team_code(_text(game.get("red_zone"))) in (away, home),
+        red_zone=playing and team_code(_text(game.get("red_zone"))) in (away, home),
         away_record=_record(game.get("away_record")),
         home_record=_record(game.get("home_record")),
     )

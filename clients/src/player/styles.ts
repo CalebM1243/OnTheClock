@@ -19,22 +19,34 @@ export const SHEET_CSS = `${SHEET_MOTION}
 .otv .otv-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--ot-space-2); margin-top: 6px; font-weight: 600; font-size: var(--ot-text-sm); color: var(--ot-text); }
 .otv-hurt { padding: 1px 7px; border-radius: var(--ot-radius-sm); background: var(--ot-bad-bg); color: var(--ot-bad); font-size: var(--ot-text-xs); font-weight: 700; line-height: 1.5; }
 .otv-hurt[data-quiet="true"] { background: var(--ot-raised); color: var(--ot-text); }
+/* Padding taken back by the margin: a 44 px tap area that takes no room, so the card can't grow. */
+.otv .otv-club { display: inline-block; box-sizing: content-box; min-width: 18px; padding: 12px 13px; margin: -12px -13px; color: var(--ot-link); text-align: center; text-decoration: underline; }
 .otv .otv-owner { margin-top: 6px; color: var(--ot-text); font-size: var(--ot-text-sm); font-weight: 600; overflow-wrap: anywhere; }
+.otv .otv-practice { margin-top: 6px; font-size: var(--ot-text-sm); }
+.otv .otv-practice a { display: inline-block; padding: 12px 0; margin: -12px 0; color: var(--ot-link); font-weight: 600; }
+.otv .otv-practice small { display: block; color: var(--ot-muted); font-size: var(--ot-text-xs); }
 .otv-close { align-self: start; display: grid; place-items: center; width: var(--ot-control); height: var(--ot-control); margin: -8px 0 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ot-text); cursor: pointer; }
 .otv-close svg { width: 22px; height: 22px; }
-.otv-tools { align-self: start; display: flex; flex-direction: column; margin: -8px 0 -12px; }
+/* Room for the star from the start: it comes a moment after his numbers. */
+.otv-tools { align-self: start; display: flex; flex-direction: column; min-height: calc(2 * var(--ot-control)); margin: -8px 0 -12px; }
 .otv-tools .otv-close { margin: 0; }
-.otv-compare[aria-pressed="true"] { background: color-mix(in srgb, var(--ot-text) 18%, transparent); }
+.otv-follow[aria-pressed="true"] svg { fill: currentColor; }
+.otv .otv-unsaved { margin: var(--ot-space-2) var(--ot-space-4) 0; }
 .otv-close:hover { background: color-mix(in srgb, var(--ot-text) 14%, transparent); }
 .otv :is(button, a, [tabindex]):focus-visible { outline: 2px solid var(--ot-focus); outline-offset: 2px; }
 /* His numbers came: the waiting shapes fade off them, so nothing is empty in between. */
 .otv-body[data-came] :is(.otv-tile, .otv-chart) { position: relative; }
 .otv-body[data-came] :is(.otv-tile, .otv-chart)::after { content: ""; position: absolute; inset: 0; border-radius: var(--ot-radius-md); background: var(--ot-raised); opacity: 0; pointer-events: none; animation: otv-off var(--ot-fast) ease-out; }
-.otv-body[data-came] :is(.otv-bars, .otv-actions, .otv-source) { animation: ot-in var(--ot-fast) ease-out; }
+.otv-body[data-came] :is(.otv-bars, .otv-actions, .otv-folds, .otv-source) { animation: ot-in var(--ot-fast) ease-out; }
 @keyframes otv-off { from { opacity: 1; } }
 .otv-body { display: flex; flex-direction: column; gap: var(--ot-space-5); padding: var(--ot-space-4) var(--ot-space-4) max(var(--ot-space-5), env(safe-area-inset-bottom)); }
-.otv-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(5.8em, 1fr)); gap: var(--ot-space-2); }
-.otv-tile { padding: var(--ot-space-3); border-radius: var(--ot-radius-md); background: var(--ot-tile); box-shadow: inset 0 0 0 1px var(--ot-tile-edge); min-width: 0; }
+.otv-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(5.8em, 1fr)); row-gap: var(--ot-space-3); padding-block: var(--ot-space-3); border-block: 1px solid var(--ot-line); }
+/* Four tiles stand two by two: three in a row would leave one alone under them. */
+.otv-tiles:has(> :nth-child(4)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* One strip of numbers with rules between them, not a box around each. */
+.otv-tile { padding: 0 var(--ot-space-3); box-shadow: -1px 0 0 var(--ot-line); min-width: 0; }
+/* The left column lines up with the text above and below it. */
+.otv-tiles > .otv-tile:first-child, .otv-tiles:has(> :nth-child(4)) > .otv-tile:nth-child(3) { padding-left: 0; box-shadow: none; }
 .otv-tile dt { color: var(--ot-muted); font-size: var(--ot-text-sm); line-height: 1.25; }
 .otv-tile strong { display: block; margin-top: 2px; font-family: var(--ot-font-head); font-size: var(--ot-text-xl); font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .otv-tile span { display: block; color: var(--ot-text-2); font-size: var(--ot-text-xs); line-height: 1.35; overflow-wrap: anywhere; }
@@ -47,7 +59,7 @@ export const SHEET_CSS = `${SHEET_MOTION}
 .otv-help[data-wait] { border-radius: var(--ot-radius-md); background: var(--ot-raised); }
 /* A short phone still shows the button to the site under it. */
 @media (max-width: 699px) and (max-height: 720px) { .otv-body:has(.otv-help) { gap: var(--ot-space-3); } .otv-body:has(.otv-help) .otv-plot { height: 90px; } .otv-body:has(.otv-help):has(.otv-did) .otv-plot { height: 72px; } .otv-body:has(.otv-help):has(.otv-latest) .otv-key { display: none; } .otv-body:has(.otv-help):has(.otv-latest) .otv-plot { height: 68px; } }
-.otv .otv-latest { display: flex; flex-wrap: wrap; gap: 0 0.35em; margin: calc(-1 * var(--ot-space-2)) 0; color: var(--ot-text-2); font-size: var(--ot-text-xs); font-variant-numeric: tabular-nums; }
+.otv .otv-latest { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.35em; margin: calc(-1 * var(--ot-space-2)) 0; color: var(--ot-text-2); font-size: var(--ot-text-xs); font-variant-numeric: tabular-nums; }
 /* The dot ends the part before it, so a second line never starts with one. */
 .otv-latest span:not(:last-child)::after { content: " \\00b7"; color: var(--ot-muted); }
 .otv-chart-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--ot-space-3); }
@@ -98,11 +110,14 @@ export const SHEET_CSS = `${SHEET_MOTION}
 .otv-near-name .otv-near-hurt { color: var(--ot-bad); font-weight: 700; }
 .otv-near-value { font-variant-numeric: tabular-nums; }
 .otv-actions { display: flex; flex-wrap: wrap; gap: var(--ot-space-2); }
-.otv-actions .ot-btn { flex: 1 1 150px; }
-.otv-log { border-top: 1px solid var(--ot-line); }
-.otv-log summary { display: flex; align-items: center; gap: var(--ot-space-2); min-height: var(--ot-control); font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; cursor: pointer; }
-.otv-log summary small { color: var(--ot-muted); font-family: var(--ot-font); font-size: var(--ot-text-xs); font-weight: 400; }
-.otv .otv-log summary:focus-visible { outline: 2px solid var(--ot-focus); outline-offset: 2px; border-radius: var(--ot-radius-sm); }
+.otv-actions .ot-btn { flex: 1 1 auto; }
+.otv-log, .otv-past-box { border-top: 1px solid var(--ot-line); }
+.otv-folds:has(details) { border-bottom: 1px solid var(--ot-line); }
+.otv-folds details[open] { padding-bottom: var(--ot-space-4); }
+.otv-log summary, .otv-past-box summary { display: flex; align-items: center; gap: var(--ot-space-2); min-height: var(--ot-control); font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; line-height: 1.2; cursor: pointer; }
+.otv-folds summary small { margin-left: auto; text-align: right; }
+.otv :is(.otv-log, .otv-past-box) summary small { color: var(--ot-muted); font-family: var(--ot-font); font-size: var(--ot-text-xs); font-weight: 400; }
+.otv .otv-log summary:focus-visible, .otv .otv-past-box summary:focus-visible { outline: 2px solid var(--ot-focus); outline-offset: 2px; border-radius: var(--ot-radius-sm); }
 .otv-log ol { margin: 0; padding: 0; list-style: none; font-variant-numeric: tabular-nums; }
 .otv-log li { display: grid; grid-template-columns: 4.6em minmax(0, 1fr) auto; gap: 0 var(--ot-space-2); align-items: baseline; padding: var(--ot-space-2) 0; border-top: 1px solid var(--ot-line); font-size: var(--ot-text-sm); }
 .otv-log-wk { color: var(--ot-text-2); }
@@ -110,9 +125,21 @@ export const SHEET_CSS = `${SHEET_MOTION}
 .otv-log li[data-none="true"] strong { color: var(--ot-muted); font-family: var(--ot-font); font-size: var(--ot-text-sm); font-weight: 400; }
 .otv-log-did { grid-column: 1 / -1; color: var(--ot-text-2); font-size: var(--ot-text-xs); line-height: 1.5; overflow-wrap: anywhere; }
 .otv .otv-note { color: var(--ot-text-2); }
+.otv .otv-tap-points { display: inline-flex; align-items: center; justify-content: end; min-height: 44px; min-width: 44px; margin: -10px 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.otv .otv-tap-points strong { text-decoration: underline dotted; text-underline-offset: 3px; }
+.otv .otv-tap-points:focus-visible { outline: 2px solid var(--ot-focus); outline-offset: 2px; border-radius: var(--ot-radius-sm); }
+.otv-parts { grid-column: 1 / -1; color: var(--ot-text-2); font-size: var(--ot-text-sm); }
+.otv .otv-parts dl { margin: 0; }
+.otv-parts dl div { display: flex; justify-content: space-between; gap: var(--ot-space-3); padding: 2px 0; }
+.otv .otv-parts dd { margin: 0; font-variant-numeric: tabular-nums; }
+.otv-parts .otv-parts-total { border-top: 1px solid var(--ot-line); color: var(--ot-text); font-weight: 700; }
+.otv .otv-parts p { margin: var(--ot-space-1) 0 0; }
 .otv .otv-source { color: var(--ot-muted); font-size: var(--ot-text-xs); }
-.otv-wait i { display: block; height: 94px; border-radius: var(--ot-radius-md); background: var(--ot-raised); }
-.otv-wait-chart i { height: 260px; }
+.otv .otv-steady-words { margin-top: var(--ot-space-2); color: var(--ot-text-2); font-size: var(--ot-text-sm); }
+/* As tall as four tiles, a row of buttons and his weeks. */
+.otv-wait i { display: block; height: 162px; border-radius: var(--ot-radius-md); background: var(--ot-raised); }
+.otv-wait-ways i { height: var(--ot-control); }
+.otv-wait-chart i { height: 236px; }
 /* A laptop: a panel down the right edge, from under the page's menu while that is in view. */
 @media (min-width: 700px) {
   .otv { inset: var(--otv-top, 0) 0 auto auto; width: 400px; height: fit-content; max-height: calc(100dvh - var(--otv-top, 0px)); border-radius: var(--ot-radius-lg) 0 0 var(--ot-radius-lg); box-shadow: 0 12px 40px rgb(0 0 0 / .35); animation-name: ot-side-in; }
@@ -125,4 +152,11 @@ export const SHEET_CSS = `${SHEET_MOTION}
   .otv[data-place]::backdrop { background: transparent; }
 }
 @media (forced-colors: active) { .otv { border: 1px solid CanvasText; } .otv-bar, .otv-key i, .otv-drop i { forced-color-adjust: none; } .otv-close { border: 1px solid; } }
+/* The Board's "Add to plan", under his head. */
+.otv-in > .otbp-to { padding: var(--ot-space-3) var(--ot-space-4) 0; }
+.otv-steps { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-2); padding: var(--ot-space-1) var(--ot-space-2) 0; }
+/* A quiet pager: the player comes first, the list he stands in second. */
+:is(#app, .ots-frame) .otv-steps .otv-step { border-color: transparent; background: transparent; box-shadow: none; color: var(--ot-link); }
+.otv-steps p { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.otv-step[aria-disabled="true"] { opacity: .45; cursor: default; }
 `;

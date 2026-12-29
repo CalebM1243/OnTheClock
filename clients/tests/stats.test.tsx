@@ -211,7 +211,7 @@ describe("StatsApp", () => {
       `${signed(auction.points.value)} [${signed(auction.points.low)}, ${signed(auction.points.high)}]`,
     );
     expect(document.body.textContent).toContain(rival(auction.headroom));
-    expect(document.body.textContent).toContain("Rival limit measured per price band");
+    expect(document.body.textContent).toContain("Margin measured by price");
   });
 
   it("leaves the auction section out when the server has none", async () => {
@@ -294,15 +294,8 @@ describe("answers first, in plain words", () => {
     await screen.findByText(/^The model's first five guesses/);
   }
 
-  it("says who the real manager is under the main number", async () => {
+  it("keeps the any-season range folded under the main number", async () => {
     await shownBoard();
-    expect(
-      screen
-        .getByText(
-          /The real manager is whoever drafted that team, of any skill\. We have not shown that the draft advice beats the most active managers\.$/,
-        )
-        .closest("details"),
-    ).toBeNull();
     // How far another season could fall is in the first chart's fold.
     const range = BOARD.edge.rows[0]!.withOddsAnySeason;
     const words = screen.getByText(new RegExp("In any season, with its own breakouts"));
@@ -422,8 +415,7 @@ describe("How we tested", () => {
     await screen.findByText("How fast the advice arrives");
     const section = document.getElementById("how-we-tested")!;
     const text = section.textContent ?? "";
-    expect(text).toContain("of any skill");
-    expect(text).toContain("most active managers");
+    expect(text).toContain("replays are not results users got");
     expect(text).toContain("0.7 points a week");
     const head = headToHead(BOARD.seasons)!;
     expect(Math.round(head.titleLift * 100)).toBe(69);
@@ -431,7 +423,7 @@ describe("How we tested", () => {
     expect(text).toContain("weeks 11 to 13 as the playoffs");
     expect(text).toContain("2025 did most of it");
     expect(document.querySelector(".ots-hero")?.textContent).toContain("69% more");
-    for (const row of BOARD.seasons!.rows.filter((r) => r.scope.startsWith("test part"))) {
+    for (const row of BOARD.seasons!.rows.filter((r) => r.scope.startsWith("all leagues"))) {
       expect(text).toContain(`${row.season}:`);
       expect(text).toContain(`won the title ${pct(row.title.advice, 1)} vs`);
     }

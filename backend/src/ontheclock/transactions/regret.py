@@ -41,9 +41,22 @@ class WeekRegret:
 
 
 @dataclass(frozen=True)
+class BestMan:
+    """The player who scored the most while in a team's starting lineup."""
+
+    player_id: str
+    name: str
+    points: float
+    starts: int
+    position: str | None = None
+    team: str | None = None
+
+
+@dataclass(frozen=True)
 class TeamRegret:
     team: int
     weeks: tuple[WeekRegret, ...]
+    best_man: BestMan | None = None
 
     @property
     def regret(self) -> float:
@@ -152,7 +165,7 @@ def _lost_by_matchup(
             if sum(r.actual for r in played) < score < sum(r.best for r in played):
                 lost.add((team, max(played, key=lambda r: (r.regret, -r.week)).week))
     teams = tuple(
-        TeamRegret(t.team, tuple(replace(w, lost_win=(t.team, w.week) in lost) for w in t.weeks))
+        replace(t, weeks=tuple(replace(w, lost_win=(t.team, w.week) in lost) for w in t.weeks))
         for t in card.teams
     )
     blunders = tuple(replace(b, lost_win=(b.team, b.week) in lost) for b in card.blunders)
@@ -171,6 +184,8 @@ def lineup_regret(
     wanted = set(weeks) if weeks is not None else None
     per_team: dict[int, list[WeekRegret]] = defaultdict(list)
     found: list[Blunder] = []
+    for_you: dict[int, dict[str, list[float]]] = defaultdict(lambda: defaultdict(list))
+    """Team -> player -> what he scored in each week it started him."""
     played = 0
     for week in data.weeks:
         if wanted is not None and week not in wanted:
@@ -185,7 +200,7 @@ def lineup_regret(
         best: dict[int, tuple[float, frozenset[str]]] = {}
         for team, roster in data.rosters[week].items():
             if team in started:  # a starter missing from the roster list still counts
-                best[team] = _best(data, week, roster | started[team], started[team])
+                best[team] = best_lineup(data, week, roster | started[team], started[team])
         for team, (best_points, best_set) in best.items():
             real = actual[team]
             # A week's best is never less than what was started (a starter whose position
@@ -199,6 +214,8 @@ def lineup_regret(
             if rival is not None and rival in actual and regret > 0:
                 lost = real < actual[rival] < best_points
             per_team[team].append(WeekRegret(week, real, best_points, regret, rival, lost))
+            for player in started[team]:
+                for_you[team][player].append(points.get(player, 0.0))
             if regret > 0:
                 found.append(
                     _blunder(
@@ -207,7 +224,10 @@ def lineup_regret(
                 )
     teams = tuple(
         sorted(
-            (TeamRegret(team, tuple(rows)) for team, rows in per_team.items()),
+            (
+                TeamRegret(team, tuple(rows), _best_man(for_you[team], names, about))
+                for team, rows in per_team.items()
+            ),
             key=lambda t: (-t.regret, t.team),
         )
     )
@@ -215,7 +235,21 @@ def lineup_regret(
     return RegretCard(teams, tuple(found[:TOP_BLUNDERS]), played, opponents_known=bool(opponents))
 
 
-def _best(
+def _best_man(
+    started: Mapping[str, list[float]], names: Mapping[str, str], about: About
+) -> BestMan | None:
+    """Ties go to the fewer starts, then the lower id, so the answer never wavers."""
+    if not started:
+        return None
+    player = min(started, key=lambda p: (-sum(started[p]), len(started[p]), p))
+    total = sum(started[player])
+    if total <= 0:
+        return None
+    name = names.get(player, "Unknown player")
+    return BestMan(player, name, round(total, 1), len(started[player]), *about(player))
+
+
+def best_lineup(
     data: SeasonData, week: int, roster: frozenset[str], started: frozenset[str]
 ) -> tuple[float, frozenset[str]]:
     """The best lineup of ``roster``, individual defenders included. In a league that starts

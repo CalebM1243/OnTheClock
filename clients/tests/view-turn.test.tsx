@@ -120,16 +120,32 @@ describe("toss-ups", () => {
     });
   });
 
+  it("keeps the sentence where no tiles are drawn", () => {
+    const state = withGap(0.9);
+    const options = state.advice!.advice.advice.options.map((option, i) => ({
+      ...option,
+      stays: i === 1 ? 0.1 : 0.9,
+    }));
+    const quick = {
+      ...state,
+      advice: {
+        ...state.advice!,
+        advice: { ...state.advice!.advice, advice: { ...state.advice!.advice.advice, options } },
+      },
+    };
+    const best = buildView(quick, 7, NOW).advice.best!;
+    expect(best.band?.kind).not.toBe("toss");
+    expect(best.reasons.join(" ")).toContain("likelier to be gone");
+  });
+
   it("says no 'points ahead' with a toss-up, and a far lead in whole points, as 'about'", () => {
     const tie = buildView(withGap(2.9, true), 7, NOW).advice.best!;
     expect(tie.reasons.join(" ")).not.toContain("ahead of");
     const far = buildView(withGap(5.6, true), 7, NOW).advice.best!;
     expect(far.tossUp).toBeNull();
-    expect(far.reasons.join(" ")).toContain(
-      "About 6 points a season better than Kyren Williams once we play out the rest of the draft.",
-    );
-    const near = buildView(withGap(3.4, true), 7, NOW).advice.best!;
-    expect(near.reasons.join(" ")).toContain("About 3 points a season better");
+    // The band says the lead; no sentence says it again.
+    expect(far.band).toMatchObject({ kind: "lead", big: "6", words: "better than Kyren Williams" });
+    expect(far.reasons.join(" ")).not.toContain("a season better than");
   });
 
   it("between turns, a whole-draft lead inside the line is 'about level', with no number", () => {
@@ -172,15 +188,71 @@ describe("toss-ups", () => {
     expect(buildView(stale, 7, NOW).advice.best?.tossUp).toBeNull();
   });
 
-  it("draws the badge in the card", () => {
-    render(
-      <Panel
-        view={buildView(withGap(0.9, true), 7, NOW)}
-        onChooseSlot={() => {}}
-        onRetry={() => {}}
-      />,
+  const draw = (state: DraftState) => {
+    const view = buildView(state, 7, NOW);
+    render(<Panel view={view} onChooseSlot={() => {}} onRetry={() => {}} />);
+    return view.advice;
+  };
+  const tiles = () => [...document.querySelectorAll(".otc-level-tile")];
+
+  /** A whole-draft toss-up of the first `level` options, each with a chance to last. */
+  function tied(level: number, stays: readonly (number | null)[]): DraftState {
+    const state = withGap(0.9, true);
+    const options = state.advice!.advice.advice.options.map((option, i) => ({
+      ...option,
+      behindBest: i === 0 ? 0 : i < level ? 0.9 : 8 + i,
+      stays: i < stays.length ? stays[i]! : option.stays,
+    }));
+    return {
+      ...state,
+      advice: {
+        ...state.advice!,
+        advice: { ...state.advice!.advice, advice: { ...state.advice!.advice.advice, options } },
+      },
+    };
+  }
+
+  it("draws two level players side by side, each with his chance, in place of the band", () => {
+    const advice = draw(tied(2, [0.98, 0.1]));
+    expect(document.querySelector(".otc-lead-band")).toBeNull();
+    expect(document.querySelector(".otc-tossup")).toBeNull();
+    expect(tiles()).toHaveLength(2);
+    expect(tiles()[0]!.getAttribute("data-on")).toBe("true");
+    expect(tiles()[1]!.getAttribute("data-on")).toBeNull();
+    const when = advice.oddsLabel!.replace(/^There /, "");
+    expect(tiles()[1]!.querySelector(".otc-level-odds")!.textContent).toBe(`10% ${when}`);
+    expect(tiles()[1]!.querySelector(".otc-level-odds")!.getAttribute("data-level")).toBe("low");
+    const [first, second] = [advice.best!.name, "Kyren Williams"];
+    expect(document.querySelector(".otc-level-head .otc-sr")!.textContent).toBe(
+      `Toss-up: ${first} and ${second}.`,
     );
-    expect(screen.getByText("Toss-up with Kyren Williams")).toBeTruthy();
+    expect(tiles()[1]!.querySelector(".otc-sr")!.textContent).toContain(`${advice.oddsLabel}: 10%`);
+    expect(document.querySelector(".otc-level-head .otc-card-role")!.textContent).toBe(
+      advice.best!.role,
+    );
+    // The tiles say it, so no sentence does.
+    expect(advice.best!.reasons.join(" ")).not.toContain("likelier to be gone");
+  });
+
+  it.each([
+    [3, 3, null],
+    [4, 3, "+1"],
+  ])("with %i level players draws %i tiles", (level, drawn, more) => {
+    draw(tied(level, [0.9, 0.5, 0.4, 0.3]));
+    expect(tiles()).toHaveLength(drawn);
+    expect(document.querySelector(".otc-level-more")?.textContent ?? null).toBe(more);
+  });
+
+  it("leaves a missing chance out, never 0%", () => {
+    draw(tied(2, [0.9, null]));
+    expect(tiles()[1]!.querySelector(".otc-level-odds")).toBeNull();
+    expect(tiles()[1]!.textContent).not.toContain("%");
+  });
+
+  it("keeps the ordinary band and the sentence without a tie", () => {
+    const advice = draw(withGap(9, true));
+    expect(document.querySelector(".otc-level")).toBeNull();
+    expect(advice.best!.band?.kind).toBe("lead");
   });
 });
 
@@ -199,7 +271,8 @@ describe("two turns in a row: the advice was for the first one", () => {
     expect(advice.title).toBe(WORKING);
     expect(adviceTitle(true, "3.07", null, true)).toBe("Your pick");
     expect(adviceTitle(true, "3.07", null)).toBe("Best pick now");
-    expect(advice.best?.reasons).toHaveLength(1);
+    // The band already says where he starts.
+    expect(advice.best?.reasons).toEqual([]);
   });
 
   it("is drawn without the amber edge while it is for the board before, amber once it is not", () => {
@@ -258,9 +331,9 @@ describe("your turn with advice for an earlier board", () => {
     expect(view.clock?.mode).toBe("mine");
     expect(view.advice.fresh).toBe(false);
     expect(view.advice.title).toBe(WORKING);
-    expect(view.advice.best?.reasons).toHaveLength(1);
-    expect(view.advice.best?.reasons[0]).toMatch(/slot|bench|backup/);
-    expect(view.advice.best?.reasons.join(" ")).not.toContain("to be there");
+    // Where he starts is in the role, so there is nothing more to say about the slot.
+    expect(view.advice.best?.role).toMatch(/^Starts/);
+    expect(view.advice.best?.reasons).toEqual([]);
     expect(view.advice.best?.tossUp).toBeNull();
   });
 
@@ -281,6 +354,35 @@ describe("your turn with advice for an earlier board", () => {
     render(<Panel view={view} onChooseSlot={() => {}} onRetry={() => {}} />);
     const line = screen.getByText(/Updating for the latest pick/);
     expect(line.getAttribute("data-quiet")).toBe("true");
+  });
+
+  /** The stale board where the first option was the last pick, with these positions for
+   * the first option and the one after him. */
+  function overtaken(first: string, next: string): DraftState {
+    const [live] = demoMessages(demo({ picksMade: 30 })) as any[];
+    const last = live.snapshot.picks.at(-1).player.playerKey;
+    const before = structuredClone(
+      demoMessages(demo({ picksMade: 29 })).find((m) => m.type === "advice"),
+    ) as any;
+    const options = before.advice.advice.options.filter((o: any) => o.playerId !== last);
+    Object.assign(options[0], { position: first, playerId: last, name: "Gone" });
+    Object.assign(options[1], { position: next, name: "Next", behindBest: 1 });
+    Object.assign(options[2], { position: "WR", name: "Receiver", behindBest: 4 });
+    before.advice.advice.options = options;
+    const state = reduce(demoState({ picksMade: 29 }), { kind: "message", message: before });
+    return reduce(state, { kind: "message", message: live });
+  }
+
+  it.each(["K", "DEF"])("never puts a %s first because the players above him went", (late) => {
+    const advice = buildView(overtaken("RB", late), 7, NOW).advice;
+    expect(advice.fresh).toBe(false);
+    expect(advice.best?.name).toBe("Receiver");
+    expect(advice.others.find((row) => row.name === "Next")?.behind).toBeNull();
+  });
+
+  it("keeps the order where a runner is next, or where a defense led the answer", () => {
+    expect(buildView(overtaken("RB", "RB"), 7, NOW).advice.best?.name).toBe("Next");
+    expect(buildView(overtaken("DEF", "K"), 7, NOW).advice.best?.name).toBe("Next");
   });
 
   it("is 'Plan for ...' for old advice while someone else is picking", () => {

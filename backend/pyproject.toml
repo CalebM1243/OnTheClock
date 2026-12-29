@@ -95,6 +95,8 @@ warn_required_dynamic_aliases = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# A passed test's temporary folder is removed at once: they are in memory (#2349).
+tmp_path_retention_policy = "failed"
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 # --no-loadscope-reorder: hand test files to the workers in collection order, slowest

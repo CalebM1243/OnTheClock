@@ -1,0 +1,8 @@
+{
+  "name": "Pick the winners",
+  "href": "/app/picks/",
+  "answers": "Who wins each NFL game this week, and how your picks have done.",
+  "read": "Pick a side before kickoff. The one game you mark as sure counts double.",
+  "source": "The NFL schedule, betting lines and final scores.",
+  "limits": "It gives no advice on whom to pick."
+}

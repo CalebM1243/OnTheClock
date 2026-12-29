@@ -86,6 +86,10 @@ export const COLOR = {
   teamWash: "100%",
   /** The shapes that stand in for what is still loading: quiet, on white too. */
   waiting: "#33251f",
+  /** A light page takes the outline off a white or pale picture: an edge round a club's
+   * logo, and a hairline round a picture a manager chose. */
+  logoEdge: "none",
+  pictureEdge: "transparent",
   /** The top of the card with this week's score: lighter than the page, never tan on white. */
   leadTop: "var(--ot-raised)",
   /** What sets a card off from the page. Dark cards are lighter than the page and need
@@ -207,6 +211,8 @@ export const LIGHT = {
     meterGap: "#fffdf9",
     teamWash: "55%",
     waiting: "#f4ead9",
+    logoEdge: "drop-shadow(0 0 1px rgb(42 25 17 / .65))",
+    pictureEdge: "rgb(94 58 22 / .3)",
     leadTop: "var(--ot-inset)",
     cardShadow:
       "0 0 0 1px rgb(94 58 22 / .08), 0 1px 2px rgb(94 58 22 / .08), 0 10px 24px -12px rgb(94 58 22 / .22)",
@@ -259,7 +265,7 @@ const colorVars = (set: ColorSet): string =>
   ].join(" ");
 
 const DARK_VARS = colorVars({ color: COLOR, chart: CHART, position: POSITION });
-const LIGHT_VARS = colorVars(LIGHT);
+export const LIGHT_VARS = colorVars(LIGHT);
 
 /**
  * The tokens as CSS custom properties, for the top of every page's stylesheet.
@@ -310,6 +316,7 @@ export const RESET_CSS = `
 html, body { margin: 0; min-height: 100%; background: var(--ot-bg); color: var(--ot-text); -webkit-font-smoothing: antialiased; }
 body { font: 400 var(--ot-text-base)/1.5 var(--ot-font); }
 :where(a) { color: var(--ot-link); text-underline-offset: 2px; }
+img[src*="teamlogos"] { filter: var(--ot-logo-edge); }
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible { outline: 2px solid var(--ot-focus); outline-offset: 2px; }
 ${TOUCHED_CSS}
 :where(h1, h2, h3, h4) { line-height: 1.25; text-wrap: balance; }

@@ -5,10 +5,12 @@
 import type { JSX } from "preact";
 import { useState } from "preact/hooks";
 
+import { SeasonCardsLink } from "../season/SeasonCardsLink";
 import { ShareSeason } from "../share/ShareSeason";
 import { TeamDisc } from "../site/TeamDisc";
 import { Figure } from "./TeamRow";
 import { seasonResult } from "./season-result";
+import { withNames } from "../player/Tap";
 import { buildAwards, recapText, type Award, type RecapInput } from "./recap-text";
 
 const YOU = " (you)";
@@ -53,7 +55,7 @@ function AwardCard(props: { readonly award: Award; readonly lead?: boolean }): J
       <span class="otl-team-words">
         <span class="otl-kicker">{a.title}</span>
         <strong class="otr-winner">{a.winner}</strong>
-        {a.detail !== "" && <span class="otl-team-sub">{a.detail}</span>}
+        {a.detail !== "" && <span class="otl-team-sub">{withNames(a.detail, a.named ?? [])}</span>}
       </span>
       <Stat award={a} />
     </>
@@ -83,7 +85,9 @@ function YourAwards(props: { readonly awards: readonly Award[] }): JSX.Element {
           <li key={a.id}>
             <span class="otl-team-words">
               <strong class="otl-team-name">{a.id === "your-season" ? a.winner : a.title}</strong>
-              {a.detail !== "" && <span class="otl-team-sub">{a.detail}</span>}
+              {a.detail !== "" && (
+                <span class="otl-team-sub">{withNames(a.detail, a.named ?? [])}</span>
+              )}
             </span>
             <Stat award={a} />
           </li>
@@ -97,8 +101,10 @@ export function Recap(props: {
   readonly input: RecapInput;
   /** The person's own team: marked in the cards, never in the text to paste. */
   readonly you?: number | null | undefined;
+  /** A season still being played isn't "the season's awards". */
+  readonly heading?: string | undefined;
 }): JSX.Element {
-  const { input, you } = props;
+  const { input, you, heading = "The season's awards" } = props;
   const awards = buildAwards(input);
   const [said, setSaid] = useState("");
   if (awards.length === 0) {
@@ -124,7 +130,7 @@ export function Recap(props: {
     <section class="otl-page otr-recap" aria-labelledby="otr-title">
       <div class="otl-headline">
         <h2 id="otr-title" data-page-heading>
-          The season's awards
+          {heading}
         </h2>
         <span class="otr-share">
           <span role="status">{said}</span>
@@ -132,6 +138,10 @@ export function Recap(props: {
             Copy as text
           </button>
           {season !== null && <ShareSeason result={season} />}
+          <SeasonCardsLink input={input} you={you} />
+          <a class="ot-btn" href="../record/">
+            Lineup record
+          </a>
         </span>
       </div>
       {mine.length > 0 ? <YourAwards awards={mine} /> : lead && <AwardCard award={lead} lead />}
@@ -144,6 +154,11 @@ export function Recap(props: {
           ))}
         </ul>
       )}
+      <p>
+        <a class="ot-btn" href="#all-league">
+          The all-league team
+        </a>
+      </p>
       <p class="otl-note">
         Hindsight: every award looks back at weeks already played. Trade and pickup awards use the
         grades on the Trades and pickups page. Bench points and luck count the regular season only.

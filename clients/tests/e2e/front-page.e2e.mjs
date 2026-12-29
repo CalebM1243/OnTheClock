@@ -11,6 +11,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+/* global performance */
 
 import { chromium } from "playwright-core";
 
@@ -118,6 +119,42 @@ async function playSleeper(target) {
     await target.route("https://sleepercdn.com/**", (route) =>
         route.fulfill({ contentType: "image/png", body: ONE_PIXEL }),
     );
+}
+
+/** On a slow connection the page can be read and typed in before its code is here: what was
+ * typed stays, and what was pressed is done once it can be. */
+async function beforeItsCode(browser, base) {
+    const context = await browser.newContext({
+        viewport: { width: 390, height: 844 },
+        isMobile: true,
+        hasTouch: true,
+        serviceWorkers: "block",
+    });
+    context.setDefaultTimeout(WAIT);
+    await playSleeper(context);
+    let arrive;
+    const here = new Promise((done) => (arrive = done));
+    await context.route("**/assets/*.js", async (route) => {
+        await here;
+        await route.continue();
+    });
+    const page = await context.newPage();
+    await page.goto(`${base}/`, { waitUntil: "commit" });
+    const field = page.locator("[data-boot] #otf-peek-name");
+    await field.fill("me_myself");
+    // The guard, a small file of its own, is what hears the press.
+    await page.waitForFunction(() =>
+        performance.getEntriesByType("resource").some((r) => r.name.endsWith("boot-guard.js")),
+    );
+    await page.locator("[data-boot] .otf-peek-row button").tap();
+    await page.locator("[data-boot] button[data-pressed]").waitFor();
+    arrive();
+    await page.locator(".otp footer").waitFor();
+    check(
+        (await page.locator("#otf-peek-name").inputValue()) === "me_myself",
+        "a name typed and sent before the page's code came is kept, and its league shown",
+    );
+    await context.close();
 }
 
 /** Waits until the page has asked for nothing for half a second, so what the league's own
@@ -328,16 +365,21 @@ async function main() {
         check(await page.getByLabel("Access key").isVisible(), "I have an access key opens it");
         await page.getByLabel("Access key").fill("otc_phone_key_0123456789");
         await page.getByRole("button", { name: "Use this key" }).tap();
+        await page.waitForURL(/\/league\//);
+        check(true, "a key leads to the League page, as Google's sign-in does");
+        await page.goto(`${run.url}/`);
         await page.getByRole("button", { name: "Follow the draft" }).waitFor();
         check(
             (await page.title()) === "Handcuff" &&
                 (await page.getByLabel("Access key").inputValue()) === "otc_phone_key_0123456789",
-            "a key leads to the draft page with the key saved, and its own title",
+            "with the key saved, this address is the draft page, with its own title",
         );
         await page.reload();
         await page.getByRole("button", { name: "Follow the draft" }).waitFor();
         check(true, "with a key saved, the next visit opens the draft page, not the front page");
         await page.context().close();
+
+        await beforeItsCode(browser, run.url);
 
         // Sent from the League page's "See your league without one": the name typed there is
         // saved, which alone would open the draft page; the link still gets the front page,
@@ -445,7 +487,7 @@ async function main() {
         );
         await slow.close();
 
-        // The three pictures of the app's own pages: the dark ones in a dark look, the light
+        // The six pictures of the app's own pages: the dark ones in a dark look, the light
         // ones in a light one, never both, and they load lazily.
         for (const scheme of ["dark", "light"]) {
             const look = await browser.newContext({
@@ -465,8 +507,8 @@ async function main() {
                         .map((img) => img.className),
                 );
             check(
-                shown.length === 3 && shown.every((name) => name === `otf-shot-${scheme}`),
-                `${scheme} look: the three pictures of the app are the ${scheme} ones`,
+                shown.length === 6 && shown.every((name) => name === `otf-shot-${scheme}`),
+                `${scheme} look: the six pictures of the app are the ${scheme} ones`,
             );
             await look.close();
         }
@@ -481,6 +523,15 @@ async function main() {
             );
             await run.page.getByRole("heading", { level: 1 }).waitFor();
             await run.page.waitForLoadState("networkidle");
+            const cards = await run.page
+                .locator(".otf-show")
+                .evaluateAll((all) =>
+                    all.map((card) => Math.round(card.getBoundingClientRect().y)),
+                );
+            check(
+                cards.length === 6 && [0, 2, 4].every((n) => cards[n] === cards[n + 1]),
+                `at ${width} px the six feature cards stand two to a row (${cards.join(" ")})`,
+            );
             const picture2 = await run.page.locator(".otf-picture").boundingBox();
             const band = await run.page.locator(".otf-result").boundingBox();
             check(
@@ -547,6 +598,21 @@ async function main() {
             "a server without Google sign-in shows the key box open and no Google button",
         );
         await phone4.close();
+
+        // Every free page on the front page opens signed out, with no sign-in screen.
+        const stranger = await browser.newContext({ viewport: { width: 390, height: 844 } });
+        stranger.setDefaultTimeout(WAIT);
+        for (const tool of ["host", "draft-order", "team-names", "guillotine", "handcuffs"]) {
+            run = await open(invited, stranger, `/${tool}/index.html`);
+            await run.page.getByRole("heading", { level: 1 }).first().waitFor();
+            await run.page.waitForLoadState("networkidle");
+            check(
+                (await run.page.getByRole("heading", { name: /Sign in to/ }).count()) === 0,
+                `${tool}: opens signed out without the sign-in screen`,
+            );
+            await run.page.close();
+        }
+        await stranger.close();
 
         // A laptop: the sentence, the picture and the sign-in button are all in the window.
         run = await open(invited, laptop);

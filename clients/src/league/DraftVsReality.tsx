@@ -4,7 +4,7 @@
  * draft slot returned across the league, and a hindsight grade per team.
  */
 import { Problem } from "../site/Problem";
-import { Tap, withNames } from "../player/Tap";
+import { Tap, TapName, withNames } from "../player/Tap";
 import { BeforeWeekOne } from "./BeforeWeekOne";
 import { Stale } from "./Stale";
 import type { JSX } from "preact";
@@ -18,6 +18,7 @@ import { ChartBox } from "./chartkit";
 import { More } from "./More";
 import { ShowAll } from "./ShowAll";
 import { Figure, TeamRow, toneOf } from "./TeamRow";
+import { ResultBoard } from "./ResultBoard";
 import { markMine, teamLabel, type TeamNames } from "./names";
 import { loadDraftReport, type LoadedDraft } from "./draft-load";
 import type { DraftPickResult } from "./recap-text";
@@ -77,6 +78,16 @@ export function recapDraft(report: SeasonDraftReport): DraftPickResult[] {
       player: p.name,
       round: p.round,
       surplus: p.over,
+      ...(p.playerId === undefined
+        ? {}
+        : {
+            man: {
+              name: p.name,
+              playerId: p.playerId,
+              position: p.position,
+              team: p.club ?? null,
+            },
+          }),
     }));
 }
 
@@ -291,7 +302,9 @@ function OwnPick(props: {
     <li class="ot-taps">
       <Tap player={player} />
       <span class="otl-team-words">
-        <strong class="otl-team-name">{pick.name}</strong>{" "}
+        <strong class="otl-team-name">
+          <TapName player={player} beside />
+        </strong>{" "}
         <span class="otl-team-sub">
           <span class="otl-whole">{pickWhere(pick, auction).replace(/^p/, "P")}</span> · {word}
         </span>
@@ -314,6 +327,7 @@ export function ReportView(props: { readonly report: SeasonDraftReport; readonly
   return (
     <div class="otl-page" data-cols="">
       {mine !== undefined && <YourDraft team={mine} report={report} />}
+      {report.picks.length > 0 && <ResultBoard report={report} names={names} />}
       <div class="otl-col">
         <section
           class={mine === undefined ? "ots-card otl-topcard" : "ots-card"}
@@ -407,7 +421,9 @@ function PickRow(props: {
       )}
       <Tap player={player} />
       <span class="otl-team-words">
-        <strong class="otl-team-name">{pick.name}</strong>{" "}
+        <strong class="otl-team-name">
+          <TapName player={player} beside />
+        </strong>{" "}
         <span class="otl-team-sub otv-by">
           <span class="otl-whole">{pickWhere(pick, props.auction).replace(/^p/, "P")}</span> ·{" "}
           <TeamDisc team={pick.team} name={team.replace(/ \(you\)$/, "")} size="s" />

@@ -988,9 +988,11 @@ class AdviceService:
         *,
         client: str | None = None,
         owner: bool = False,
+        plan: bool = True,
     ) -> ServedAdvice:
         """Advice for ``manager_id`` in the session's draft as it stands now.
         ``owner``: the caller is the server's operator (only then are the expert ranks mixed in).
+        ``plan``: False never starts the whole-draft check (a message to a phone).
 
         Raises :class:`AdviceUnavailableError` (no advice for this draft, with the
         reason; :class:`AdviceNotSetUpError` when it is the server that has none),
@@ -1043,6 +1045,8 @@ class AdviceService:
             )
 
         def planned(served: ServedAdvice) -> ServedAdvice:
+            if not plan:
+                return served
             return self._planned(
                 session, manager_id, served, payload, researched, report, stamp, client, words
             )
@@ -1168,6 +1172,19 @@ class AdviceService:
                 f"there is advice for drafts of the {seasons[0]} and {seasons[1]} seasons only"
             )
 
+    def playing_season(self) -> str:
+        """The season being played (or, from March, about to be): the one whose drafts
+        have numbers of their own."""
+        return seasons_with_projections(self._today())[0]
+
+    async def grading_inputs(self, context: DraftContext) -> Inputs:
+        """What a finished draft nobody follows is graded from (#2108): the same as
+        :meth:`inputs`, without the operator's own expert ranks. The caller has checked
+        that the draft is of :meth:`playing_season`."""
+        self._check_ready()
+        check_advisable(context)
+        return await self._inputs_of(context.season)
+
     def upcoming_season(self) -> str:
         """The season whose drafts are being held now (:func:`draft_season`): what a
         draft with no draft of its own is advised for."""
@@ -1180,6 +1197,14 @@ class AdviceService:
         season = season or self.upcoming_season()
         self._check_season(season)
         return await self._inputs_of(season)
+
+    async def own_rows(self, season: str) -> Payload:
+        """``season``'s own payload, with no stand-in: before anyone projects a season it
+        already lists where players go, which the early picks show (#2260)."""
+        self._check_ready()
+        self._check_season(season)
+        assert self._projections is not None  # noqa: S101 - _check_ready
+        return await self._projections.payload(season)
 
     async def inputs(
         self, session: DraftSession, *, live: bool = False, owner: bool = False

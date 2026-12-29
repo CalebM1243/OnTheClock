@@ -10,6 +10,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 
+from ontheclock.api import placed_by_hand
 from ontheclock.api.admin_captures import require_captures_access
 from ontheclock.api.security import limit_client
 from ontheclock.waivers.espn_numbers import EspnNumbers
@@ -61,3 +62,6 @@ def espn_numbers_file(
     if target is None:
         raise HTTPException(status_code=404, detail="No such file.")
     return FileResponse(target, media_type="application/gzip", filename=target.name)
+
+
+INCLUDE = placed_by_hand

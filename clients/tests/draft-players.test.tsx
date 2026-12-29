@@ -21,6 +21,7 @@ const PICK: RecentPickOut = {
   round: 2,
   team: "Punt Intended",
   isYou: false,
+  kept: false,
   name: "Ann Runner",
   nflTeam: "DET",
   playerId: "77",

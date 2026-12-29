@@ -6,7 +6,7 @@ seat, scored on the real season.
 * ``GET /api/v1/rewind/sleeper/drafts?user=``: the person's finished Sleeper drafts of
   the seasons rewinds cover.
 * ``GET /api/v1/rewind/{platform}/{draft_id}?user=`` (or ``&seat=``): the rewind.
-  Sleeper only for now; ESPN drafts the extension imported come next.
+  An ESPN league's draft is at ``/api/v1/rewind/espn/...`` (:mod:`ontheclock.api.rewind_espn`).
 * ``POST /api/v1/admin/rewind/{season}``: the operator's pack for a season (the ADP
   book and a held-out pick model; :mod:`ontheclock.rewind.data`).
 
@@ -47,6 +47,7 @@ from ontheclock.rewind.service import (
     RewindService,
     RewindTimeoutError,
 )
+from ontheclock.usage.features import Feature, counts_as
 
 router = APIRouter(
     prefix="/api/v1/rewind",
@@ -206,6 +207,7 @@ _HANDLED = (
 
 
 @router.get("", response_model=list[str])
+@counts_as(Feature.REWIND)
 async def rewind_seasons(request: Request) -> list[str]:
     """The seasons a draft can be rewound in right now; empty until the owner has put a
     season's files on the server."""
@@ -214,6 +216,7 @@ async def rewind_seasons(request: Request) -> list[str]:
 
 
 @router.get("/sleeper/drafts", response_model=list[RewindDraftOut])
+@counts_as(Feature.REWIND)
 async def rewind_drafts(service: Service, user: Username) -> list[RewindDraftOut]:
     try:
         drafts = await service.drafts(user)
@@ -223,6 +226,7 @@ async def rewind_drafts(service: Service, user: Username) -> list[RewindDraftOut
 
 
 @router.get("/{platform}/{draft_id}", response_model=DraftRewindOut)
+@counts_as(Feature.REWIND)
 async def rewind_draft(
     request: Request,
     platform: Annotated[str, Path(pattern=r"^(sleeper|espn)$")],
@@ -233,7 +237,7 @@ async def rewind_draft(
     if platform == "espn":
         raise HTTPException(
             status_code=501,
-            detail="ESPN drafts can't be rewound yet; Sleeper drafts can.",
+            detail="An ESPN draft is rewound by its league and season.",
         )
     if user is None and seat is None:
         raise HTTPException(status_code=422, detail="Say whose team to rewind (user or seat).")
@@ -274,3 +278,6 @@ async def upload_pack(
         except UploadRejectedError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
     return {"season": season, "files": sorted(names)}
+
+
+ROUTERS = (router,)

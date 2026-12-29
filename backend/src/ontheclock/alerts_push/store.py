@@ -74,6 +74,10 @@ CREATE TABLE IF NOT EXISTS drafts (
     data BLOB NOT NULL,
     PRIMARY KEY (account, draft)
 );
+CREATE TABLE IF NOT EXISTS dropped_phones (account INTEGER PRIMARY KEY, at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS statuses (account INTEGER PRIMARY KEY, data BLOB NOT NULL);
+CREATE TABLE IF NOT EXISTS finals (account INTEGER PRIMARY KEY, data BLOB NOT NULL);
+CREATE TABLE IF NOT EXISTS scores (account INTEGER PRIMARY KEY, data BLOB NOT NULL);
 CREATE TABLE IF NOT EXISTS messages (
     account INTEGER NOT NULL,
     at REAL NOT NULL,
@@ -128,6 +132,15 @@ class League:
     """Alerted before kickoff, and on Saturday evening."""
     muted: bool = False
     """Left out on the alerts settings: kept, so it can be put back, but nothing is sent."""
+    status: bool = False
+    """Also alert when a player on the team is ruled out or back (issue #2106)."""
+    scores: bool = False
+    """Also alert when a starter scores a touchdown (issue #2276)."""
+
+    @property
+    def wants_scores(self) -> bool:
+        """Not Yahoo's: what was told is kept, and nothing Yahoo said is."""
+        return self.scores and not self.muted and self.platform != "yahoo"
 
     @property
     def wants_kickoff(self) -> bool:
@@ -137,6 +150,11 @@ class League:
     def wants_waivers(self) -> bool:
         """The waiver alerts, and the message before the trade deadline."""
         return self.waivers and not self.muted
+
+    @property
+    def wants_status(self) -> bool:
+        """Not Yahoo's: what was last seen is kept, and nothing Yahoo said is."""
+        return self.status and not self.muted and self.platform != "yahoo"
 
     @property
     def wants_recap(self) -> bool:
@@ -170,9 +188,19 @@ class Setting:
     """"Remind me before my drafts"."""
     drafts_looked: float = 0.0
     """When the drafts' dates were last looked up."""
+    near: bool = False
+    """"When my pick is near" (:mod:`.pick_near`)."""
+    near_told: tuple[str, ...] = ()
+    """The turns already told of, ``<draft tag>:<pick>``, newest last."""
     kickoff: bool = True
     """With :attr:`waivers` and :attr:`recap`: what a league added later starts with."""
     recap: bool = False
+    status: bool = False
+    scores: bool = False
+    score_theirs: bool = False
+    """With :attr:`scores`: also the opponent's touchdowns."""
+    score_tens: bool = False
+    """With :attr:`scores`: also each ten points a starter of mine passes."""
     yahoo_told: tuple[tuple[str, str, float], ...] = ()
     """The reminders sent before a Yahoo draft: ``(hashed league tag, "day" or "hour",
     when it was sent)``. Nothing Yahoo said is in it."""
@@ -244,7 +272,7 @@ class Message:
     """When it was composed; set by the store."""
 
 
-Kind = Literal["kickoff", "waivers", "recap"]
+Kind = Literal["kickoff", "waivers", "recap", "status", "scores"]
 """One kind of league alert (draft reminders are their own switch)."""
 
 
@@ -253,7 +281,15 @@ def _with_kind[T: (League, Setting)](kept: T, kind: Kind, on: bool) -> T:
         return replace(kept, kickoff=on)
     if kind == "waivers":
         return replace(kept, waivers=on)
+    if kind == "status":
+        return replace(kept, status=on)
+    if kind == "scores":
+        return replace(kept, scores=on)
     return replace(kept, recap=on)
+
+
+def _memory_context(table: str, account: int) -> str:
+    return f"phone-alerts\n{table}\n{account}"
 
 
 def _number(league_id: str) -> int:
@@ -340,7 +376,18 @@ class PushStore:
             except SealError:
                 pass
             phones = int(db.execute("SELECT COUNT(*) FROM devices").fetchone()[0])
-            for table in ("devices", "leagues", "sent", "account_alerts", "drafts", "messages"):
+            for table in (
+                "devices",
+                "leagues",
+                "sent",
+                "account_alerts",
+                "drafts",
+                "messages",
+                "statuses",
+                "finals",
+                "scores",
+                "dropped_phones",
+            ):
                 db.execute(f"DELETE FROM {table}")  # noqa: S608
             self._new_key(db)
         self._erase()
@@ -390,6 +437,7 @@ class PushStore:
                 "devices WHERE account = ? ORDER BY added DESC, rowid DESC LIMIT ?)",
                 (account, account, MAX_DEVICES),
             )
+            db.execute("DELETE FROM dropped_phones WHERE account = ?", (account,))
         self._erase()
 
     def devices(self, account: int) -> list[Subscription]:
@@ -429,10 +477,37 @@ class PushStore:
             self._erase()
         return bool(gone)
 
+    def drop_gone(self, account: int, endpoint: str) -> None:
+        """Forget a phone the push service says is gone, and keep when, so the person
+        can be told. A phone turned off by the person goes through :meth:`remove`."""
+        with self._writing() as db:
+            gone = db.execute(
+                "DELETE FROM devices WHERE account = ? AND device = ?",
+                (account, self._key.tag(endpoint)),
+            ).rowcount
+            if gone:
+                db.execute(
+                    "INSERT OR REPLACE INTO dropped_phones VALUES (?, ?)",
+                    (account, self._clock()),
+                )
+        if gone:
+            self._erase()
+
+    def dropped_at(self, account: int) -> float | None:
+        """When a push service last dropped a phone of the account, since a phone was
+        last added; ``None``: none has."""
+        with self._lock:
+            row = self._db.execute(
+                "SELECT at FROM dropped_phones WHERE account = ?", (account,)
+            ).fetchone()
+        return None if row is None else float(row[0])
+
     def remove_all(self, account: int) -> int:
         """Forget every phone of the account (its leagues and settings stay). How many."""
         with self._writing() as db:
             gone = db.execute("DELETE FROM devices WHERE account = ?", (account,)).rowcount
+            # Turning alerts off everywhere is the person's own word: nothing left to tell.
+            db.execute("DELETE FROM dropped_phones WHERE account = ?", (account,))
         if gone:
             self._erase()
         return gone
@@ -528,6 +603,8 @@ class PushStore:
                 "recapWeek": league.recap_week,
                 "kickoff": league.kickoff,
                 "muted": league.muted,
+                "status": league.status,
+                "scores": league.scores,
             },
         )
 
@@ -553,6 +630,8 @@ class PushStore:
                     deadline=kept.deadline,
                     recap=kept.recap,
                     recap_week=kept.recap_week,
+                    status=kept.status,
+                    scores=kept.scores,
                 )
             sealed = self._sealed_league(db, account, tag, league)
             db.execute(
@@ -627,6 +706,56 @@ class PushStore:
                         "UPDATE leagues SET data = ? WHERE account = ? AND league = ?",
                         (sealed, account, tag),
                     )
+            if kind == "status" and not on:  # turned on again, it starts afresh
+                db.execute("DELETE FROM statuses WHERE account = ?", (account,))
+            if kind == "scores" and not on:
+                db.execute("DELETE FROM scores WHERE account = ?", (account,))
+
+    def score_memory(self, account: int) -> object:
+        """What the touchdown check has told the account, or ``None``."""
+        return self._memory("scores", account)
+
+    def keep_score_memory(self, account: int, memory: object) -> None:
+        self._keep_memory("scores", account, memory)
+
+    def status_memory(self, account: int) -> object:
+        """What the status check knew of the account's players, or ``None``."""
+        return self._memory("statuses", account)
+
+    def keep_status_memory(self, account: int, memory: object) -> None:
+        """Save ``memory`` (``None``: forget it)."""
+        self._keep_memory("statuses", account, memory)
+
+    def final_memory(self, account: int) -> object:
+        """What the final score check keeps for the account, or ``None``."""
+        return self._memory("finals", account)
+
+    def keep_final_memory(self, account: int, memory: object) -> None:
+        self._keep_memory("finals", account, memory)
+
+    def _memory(self, table: str, account: int) -> object:
+        with self._lock:
+            row = self._db.execute(
+                f"SELECT data FROM {table} WHERE account = ?",  # noqa: S608 - our own names
+                (account,),
+            ).fetchone()
+        if row is None:
+            return None
+        try:
+            return json.loads(self._key.open_bytes(row[0], _memory_context(table, account)))
+        except (SealError, ValueError):
+            log.warning("phone alerts: a check's memory can't be opened")
+            return None
+
+    def _keep_memory(self, table: str, account: int, memory: object) -> None:
+        with self._writing() as db:
+            if memory is None:
+                db.execute(f"DELETE FROM {table} WHERE account = ?", (account,))  # noqa: S608
+                return
+            sealed = self._key.seal_bytes(
+                json.dumps(memory).encode(), _memory_context(table, account)
+            )
+            db.execute(f"INSERT OR REPLACE INTO {table} VALUES (?, ?)", (account, sealed))  # noqa: S608
 
     def mute(self, account: int, platform: str, league_id: str, muted: bool) -> None:
         """Leave a kept league out, or put it back. Nothing for a league that isn't kept."""
@@ -663,6 +792,8 @@ class PushStore:
                 recap_week=int(told.get("recapWeek", 0)),
                 kickoff=bool(told.get("kickoff", True)),
                 muted=bool(told.get("muted", False)),
+                status=bool(told.get("status", False)),
+                scores=bool(told.get("scores", False)),
             )
         except (SealError, ValueError, KeyError, TypeError):
             log.warning("phone alerts: a saved league can't be opened")
@@ -873,8 +1004,14 @@ class PushStore:
                 left_out=tuple((str(a), str(b), str(c)) for a, b, c in told.get("leftOut", [])),
                 drafts=bool(told.get("drafts", False)),
                 drafts_looked=float(told.get("draftsLooked", 0.0)),
+                near=bool(told.get("near", False)),
+                near_told=tuple(str(x) for x in told.get("nearTold", [])),
                 kickoff=bool(told.get("kickoff", True)),
                 recap=bool(told.get("recap", False)),
+                status=bool(told.get("status", False)),
+                scores=bool(told.get("scores", False)),
+                score_theirs=bool(told.get("scoreTheirs", False)),
+                score_tens=bool(told.get("scoreTens", False)),
                 yahoo_told=tuple(
                     (str(a), str(b), float(c)) for a, b, c in told.get("yahooTold", [])
                 ),
@@ -900,8 +1037,14 @@ class PushStore:
                 "chosen": setting.chosen,
                 "drafts": setting.drafts,
                 "draftsLooked": setting.drafts_looked,
+                "near": setting.near,
+                "nearTold": list(setting.near_told),
                 "kickoff": setting.kickoff,
                 "recap": setting.recap,
+                "status": setting.status,
+                "scores": setting.scores,
+                "scoreTheirs": setting.score_theirs,
+                "scoreTens": setting.score_tens,
                 "yahooTold": [list(x) for x in setting.yahoo_told],
             },
         )
@@ -1044,6 +1187,8 @@ class PushStore:
                     recap=prev.recap if prev else setting.recap,
                     kickoff=prev.kickoff if prev else setting.kickoff,
                     muted=prev.muted if prev else False,
+                    status=prev.status if prev else setting.status,
+                    scores=prev.scores if prev else setting.scores,
                     recap_week=prev.recap_week if prev else 0,
                 )
                 db.execute(
@@ -1074,6 +1219,15 @@ class PushStore:
     @staticmethod
     def _draft_context(account: int, tag: str) -> str:
         return f"phone-alerts-draft\n{account}\n{tag}"
+
+    def near_accounts(self) -> list[int]:
+        """The accounts with "When my pick is near" on and a phone."""
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT account, data FROM account_alerts WHERE account IN "
+                "(SELECT account FROM devices) ORDER BY account"
+            ).fetchall()
+        return [int(a) for a, data in rows if self._opened_setting(int(a), data).near]
 
     def draft_notes(self, account: int) -> list[DraftNote]:
         with self._lock:
@@ -1171,6 +1325,10 @@ class PushStore:
             gone += db.execute("DELETE FROM account_alerts WHERE account = ?", (account,)).rowcount
             db.execute("DELETE FROM sent WHERE account = ?", (account,))
             db.execute("DELETE FROM drafts WHERE account = ?", (account,))
+            db.execute("DELETE FROM statuses WHERE account = ?", (account,))
+            db.execute("DELETE FROM finals WHERE account = ?", (account,))
+            db.execute("DELETE FROM scores WHERE account = ?", (account,))
+            db.execute("DELETE FROM dropped_phones WHERE account = ?", (account,))
             gone += db.execute("DELETE FROM messages WHERE account = ?", (account,)).rowcount
         self._erase()
         return gone

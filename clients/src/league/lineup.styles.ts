@@ -1,5 +1,8 @@
 /** The Lineup tab's own styles (after the league page's shared ones). */
-export const LINEUP_CSS = `
+import { MEETS_CSS } from "./meets.styles";
+import { FIX_CSS } from "./fix-row.styles";
+
+export const LINEUP_CSS = `${MEETS_CSS}${FIX_CSS}
 .otl-anyway { margin: var(--ot-space-2) 0 0; font-size: var(--ot-text-lg); }
 .otl-lineup, .otl-wv, .otl-lineup-left, .otl-lineup-right, .otl-lineup-low { display: flex; flex-direction: column; gap: var(--ot-space-3); min-width: 0; }
 .otl-wv-left, .otl-wv-right { display: flex; flex-direction: column; gap: var(--ot-space-3); min-width: 0; }
@@ -7,45 +10,47 @@ export const LINEUP_CSS = `
 .otl-lineup-low:empty { display: none; }
 /* With nothing in it to see, it takes no gap either. */
 .otl-wv-head:not(:has(> :not(.otl-sr))) { display: contents; }
+.otl-best-foot { display: contents; }
+.otl-seat-out { display: none; }
 @media (min-width: 900px) {
-  .otl-lineup[data-wide="true"], .otl-wv { display: grid; column-gap: var(--ot-space-4); grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; }
-  .otl-lineup[data-wide="true"] > *, .otl-wv > * { grid-column: 1 / -1; }
-  .otl-lineup[data-wide="true"] > .otl-lineup-left, .otl-wv > .otl-wv-left { grid-column: 1; }
-  .otl-lineup[data-wide="true"] > .otl-lineup-right, .otl-wv > .otl-wv-right { grid-column: 2; }
-  /* The matchup across the top, then what to change with the close calls under it, beside the
-     best lineup however tall that is. Row 1 is the notice's; without one the matchup starts there. */
-  .otl-lineup[data-wide="true"] { grid-template-rows: auto auto auto 1fr; }
-  .otl-lineup[data-wide="true"] > .otl-match { grid-row: 2; }
-  .otl-lineup[data-wide="true"] > .otl-lineup-left { grid-row: 3; }
-  .otl-lineup[data-wide="true"] > .otl-lineup-right { grid-row: 3 / span 2; }
-  .otl-lineup[data-wide="true"] > .otl-lineup-low { grid-column: 1; grid-row: 4; }
-  .otl-lineup[data-wide="true"] > .otl-notes { grid-row: 5; }
-  .otl-lineup[data-wide="true"] > .otl-lineup-about { grid-row: 6; }
-  .otl-lineup[data-wide="true"] > .otl-whatsnew { grid-row: 7; }
+  .otl-wv { display: grid; column-gap: var(--ot-space-4); grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; }
+  .otl-wv > * { grid-column: 1 / -1; }
+  .otl-wv > .otl-wv-left { grid-column: 1; }
+  .otl-wv > .otl-wv-right { grid-column: 2; }
   .otl-wv > .otl-whatsnew { grid-row: 4; }
-  .otl-lineup[data-wide="true"]:has(> .otl-match:first-child, > .otl-sr:first-child + .otl-match), .otl-wv:not(:has(> .otl-wv-head > :not(.otl-sr))) { margin-top: calc(-1 * var(--ot-space-3)); }
+  .otl-wv:not(:has(> .otl-wv-head > :not(.otl-sr))) { margin-top: calc(-1 * var(--ot-space-3)); }
   .otl-wv > .otl-wv-head { grid-row: 1; }
   .otl-wv > .otl-wv-left { grid-row: 2; }
-  /* The roster closes up under the moves, beside the defense and who is trending. */
+  /* The moves close up, beside the defense, who is trending and the roster. */
   .otl-wv { grid-template-rows: auto auto 1fr; }
   .otl-wv > .otl-wv-right { grid-row: 2 / span 2; }
-  .otl-wv > .otl-wv-roster { grid-column: 1; grid-row: 3; }
-}
-/* Room for three: changes, best lineup, close calls. */
-@media (min-width: 1360px) {
-  .otl-lineup[data-wide="true"]:has(> .otl-lineup-low:not(:empty)) { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: none; }
-  .otl-lineup[data-wide="true"] > .otl-lineup-right { grid-row: 3; }
-  .otl-lineup[data-wide="true"] > .otl-lineup-low { grid-column: 3; grid-row: 3; }
-}
-/* Nothing to change: that line runs across, and the best lineup takes the wide side, so no
-   column is left empty under one sentence. */
-@media (min-width: 900px) {
-  .otl-lineup[data-wide="true"]:has(> .otl-lineup-left > .otl-fine:only-child) { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); grid-template-rows: none; }
-  .otl-lineup[data-wide="true"]:has(> .otl-lineup-left > .otl-fine:only-child) > .otl-lineup-left { grid-column: 1 / -1; }
-  .otl-lineup[data-wide="true"]:has(> .otl-lineup-left > .otl-fine:only-child) > .otl-lineup-right { grid-column: 1; grid-row: 4; }
-  .otl-lineup[data-wide="true"]:has(> .otl-lineup-left > .otl-fine:only-child) > .otl-lineup-low { grid-column: 2; grid-row: 4; }
-  .otl-lineup[data-wide="true"]:has(> .otl-lineup-left > .otl-fine:only-child):has(> .otl-lineup-low:empty) > .otl-lineup-right { grid-column: 1 / -1; }
-  .ots-frame .otl-lineup-left > .otl-fine:only-child { max-width: none; }
+  /* The matchup and who could go out across the top; then your lineup, large, always on the
+     left, and on the right what to do, the other choices and the weeks ahead. No row gap: an
+     empty row (no notice, no one going out) would still take its own. */
+  .otl-lineup[data-wide="true"] { display: grid; column-gap: var(--ot-space-4); row-gap: 0; align-items: start; grid-template-columns: minmax(0, 8fr) minmax(0, 5fr); grid-template-rows: auto auto auto auto auto auto auto auto 1fr; }
+  .ots-frame .otl-lineup[data-wide="true"] > * { grid-column: 1 / -1; margin-bottom: var(--ot-space-3); }
+  .ots-frame .otl-lineup[data-wide="true"] > .otl-match { grid-row: 2; }
+  .ots-frame .otl-lineup[data-wide="true"] > .otl-lineup-risk { grid-row: 3; }
+  .ots-frame .otl-lineup[data-wide="true"] > .otl-lineup-right { grid-column: 1; grid-row: 4 / span 6; }
+  .ots-frame .otl-lineup[data-wide="true"] > .otl-lineup-left { grid-column: 2; grid-row: 4; }
+  .ots-frame .otl-lineup[data-wide="true"] > .otl-lineup-low { grid-column: 2; grid-row: 5; }
+  .ots-frame .otl-lineup[data-wide="true"] > .otl-lineup-ahead { grid-column: 2; grid-row: 6; }
+  .ots-frame .otl-lineup[data-wide="true"] > .otl-notes { grid-column: 2; grid-row: 7; }
+  .ots-frame .otl-lineup[data-wide="true"] > .otl-lineup-about { grid-column: 2; grid-row: 8; }
+  .ots-frame .otl-lineup[data-wide="true"] > .otl-whatsnew { grid-row: 10; }
+  .ots-frame .otl-lineup[data-wide="true"][data-busy] > .otl-lineup-right { grid-row: 4; }
+  .ots-frame .otl-lineup[data-wide="true"][data-busy] > .otl-lineup-left { grid-row: 4 / span 2; }
+  .ots-frame .otl-lineup[data-wide="true"][data-busy] > .otl-lineup-low { grid-column: 1; grid-row: 5 / span 5; }
+  /* Under the lineup they have its width: two stand side by side. */
+  .otl-lineup[data-wide="true"][data-busy] > .otl-lineup-low { flex-direction: row; flex-wrap: wrap; align-items: flex-start; }
+  .otl-lineup[data-wide="true"][data-busy] > .otl-lineup-low > * { flex: 1 1 18em; min-width: 0; }
+  .otl-best-foot { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--ot-space-3); margin-top: var(--ot-space-3); }
+  .ots-frame .otl-best-foot > * { margin-top: 0; margin-bottom: 0; }
+  .ots-frame .otl-best-foot > details.otl-any { flex: 1 1 14em; margin: 0; border-top: 0; }
+  .ots-frame .otl-best-foot > details.otl-any[open] { flex-basis: 100%; }
+  .otl-seat-out { display: inline-flex; align-items: center; min-height: 24px; margin-left: var(--ot-space-2); padding: 0 var(--ot-space-2); border: 1px solid var(--ot-bad); border-radius: var(--ot-radius-pill); background: none; color: var(--ot-bad); font: inherit; font-size: var(--ot-text-sm); font-weight: 700; cursor: pointer; position: relative; z-index: 2; }
+  .otl-seats .otl-slot.ot-hue { color: var(--pos, var(--ot-muted)); }
+  .ots-frame .otl-seats .otl-seat-pts { font-size: var(--ot-text-xl); }
 }
 .otl-lineup p.ots-card { margin: 0; }
 .otl-notes:empty { display: none; }
@@ -120,7 +125,13 @@ section.otl-danger { border: 2px solid var(--ot-bad); }
 }
 /* Large text. */
 @container (max-width: 17em) { .otl-seats :is(.otl-seat-under, .otl-seat-when) { white-space: normal; } }
+/* Very large text: the name goes under the slot and picture, so a long injury tag has the whole cell. */
+@container (max-width: 14em) { .otl-seats .otl-seat { flex-wrap: wrap; } .otl-seats .otl-seat .otl-seat-who { flex: 1 1 100%; } }
 .otl-benched { color: var(--ot-text); font-weight: 600; }
+/* Under the lineup: the bench and injured reserve, a little quieter than the starters. */
+.ots-frame .otl-seats .otl-group th { padding: var(--ot-space-3) 0 var(--ot-space-1); text-align: start; color: var(--ot-text); font-family: var(--ot-font-head); font-size: var(--ot-text-base); font-weight: 700; text-transform: none; border-bottom: 1px solid var(--ot-line); }
+.otl-spare strong { font-weight: 500; color: var(--ot-text-2); }
+.ots-frame .otl-seats .otl-spare .otl-seat-pts { font-weight: 500; color: var(--ot-text-2); }
 /* From the low to the high likely score, on one scale for the lineup; the mark is the points.
    In a narrow card it is a line under his name, in the room the row has anyway. */
 .otl-range-bar { position: relative; display: block; height: 10px; border-radius: var(--ot-radius-pill); }
@@ -169,7 +180,8 @@ section.otl-danger { border: 2px solid var(--ot-bad); }
   /* What follows a name stays together: where it does not fit, it all goes under the name. */
   .otl-row-words .op-meta { flex-shrink: 0; max-width: 100%; }
 }
-@media (min-width: 700px) { .otl-rows { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--ot-space-8); } }
+/* Two across only where each half holds a name and its number: a side column takes one. */
+@media (min-width: 700px) { .otl-rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, max(14rem, calc(50% - var(--ot-space-8)))), 1fr)); column-gap: var(--ot-space-8); } }
 .otl-seat-who { min-width: 0; }
 .otl-notes > * { margin: 0 0 var(--ot-space-2); font-size: var(--ot-text-base); color: var(--ot-muted); }
 .otl-alertlink { background: none; border: 0; padding: 0 var(--ot-space-1); min-height: 44px; flex: none; color: var(--ot-link); font: inherit; font-size: var(--ot-text-sm); text-decoration: underline; cursor: pointer; }

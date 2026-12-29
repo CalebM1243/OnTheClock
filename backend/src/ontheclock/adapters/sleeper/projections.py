@@ -71,7 +71,7 @@ from __future__ import annotations
 
 import math
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import datetime
 from types import MappingProxyType
 from typing import Annotated, Any
@@ -519,14 +519,28 @@ def unpaid_points(row: SleeperStatRow, table: Mapping[str, float]) -> float:
     * A league that pays for an individual defender's stats (``idp_*``) pays them to
       everyone who has them, a running back's tackle too, and a result's ``pts_std`` has
       none of them (every week of 2025)."""
-    if row.category == "proj":
-        return 0.0
-    stats = row.stats
+    return 0.0 if row.category == "proj" else _unpaid(row.stats, table)
+
+
+def _unpaid(stats: Mapping[str, float], table: Mapping[str, float]) -> float:
     return STANDARD[_UNPAID_ALLOWED] * stats.get(_UNPAID_ALLOWED, 0.0) + math.fsum(
         table[key] * amount
         for key, amount in stats.items()
         if key.startswith("idp_") and key in table
     )
+
+
+def played_scorer(table: Mapping[str, float]) -> Callable[[Mapping[str, float]], float]:
+    """:func:`result_points` for stats held without their row (a finished season kept
+    packed): the same number, with the league's differences worked out once. A game with
+    no ``pts_std`` scored nothing."""
+    differences, long_kick = _differences(table), _long_kick_rate(table)
+
+    def points(stats: Mapping[str, float]) -> float:
+        standard = stats.get("pts_std", 0.0)
+        return _points(standard, stats, differences, long_kick) + _unpaid(stats, table)
+
+    return points
 
 
 def _points(

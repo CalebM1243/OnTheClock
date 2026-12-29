@@ -11,13 +11,19 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import { ordinal } from "../core/format";
+import { AddToCalendar } from "../site/AddToCalendar";
 import { Empty } from "../site/Empty";
-import { Icon, type IconName } from "../site/Icon";
+import { readDraftReadings } from "../site/draft-reading";
+import { LeftToDo, type Also } from "../site/LeftToDo";
 import { TeamDisc } from "../site/TeamDisc";
 import { describeSetup, type LeagueSetup } from "../site/league-setup";
-import { ago, dateWords, daysBetween, leagueKey, loadReady, readyList } from "../site/ready";
-import { PlayerCell } from "../ui/PlayerPic";
-import { loadAroundPick, loadDraftDay, SHOWN, type AroundList, type DraftDay } from "./draft-day";
+import { ago, dateWords, daysBetween, leagueKey, loadReady } from "../site/ready";
+import { READY_HREF } from "../site/links-to";
+import { AroundPickCard } from "./AroundPick";
+import { FirstRounds } from "./FirstRounds";
+import type { PracticeFetch } from "../practice/load";
+import type { Asked } from "./first-rounds";
+import { loadDraftDay, type DraftDay } from "./draft-day";
 import { STATE_TIMEOUT_MS, type LeagueState } from "./draft-state";
 import { loadChoice, oldReadText } from "./load";
 import type { TabProps } from "./types";
@@ -182,6 +188,24 @@ function teamName(props: BeforeDraftProps, day: DraftDay | null): string {
   return day?.team ?? league ?? "Your team";
 }
 
+/** Only while the draft is ahead and has a date. */
+function DraftCalendar(
+  props: BeforeDraftProps & { readonly day: DraftDay | null },
+): JSX.Element | null {
+  const { day } = props;
+  const start = day?.facts.dateMs ?? null;
+  if (day === null || start === null || start <= props.now()) return null;
+  const { source } = day.setup;
+  if (source.kind === "typed") return null;
+  return (
+    <AddToCalendar
+      name={source.name ?? "Fantasy"}
+      league={`${source.kind}-${source.id}`}
+      startMs={start}
+    />
+  );
+}
+
 function Lead(props: BeforeDraftProps & { readonly read: Read }): JSX.Element {
   const { read, state, platform } = props;
   const drafting = state.kind === "drafting";
@@ -194,6 +218,7 @@ function Lead(props: BeforeDraftProps & { readonly read: Read }): JSX.Element {
         {headline(props, read.day)}
       </h2>
       <p class="otl-draft-date">{dateLine(props, read.day)}</p>
+      {drafting ? null : <DraftCalendar {...props} day={read.day} />}
       {read.day === null ? null : <MySpot setup={read.day.setup} name={name} />}
       <DraftLinks {...props} drafting={drafting} today={today} />
       {drafting && platform === "espn" ? (
@@ -216,156 +241,72 @@ function practiced(props: BeforeDraftProps, day: DraftDay): number | undefined {
   return loadReady(props.storage).practiced[leagueKey(day.setup.source) ?? ""];
 }
 
-/** The players who usually go around the person's first pick (who goes first while no order
- * is set; the league's best in an auction). */
-function AroundPick(props: BeforeDraftProps & { readonly day: DraftDay }): JSX.Element | null {
-  const { day, fetch, serverUrl, token } = props;
-  const [list, setList] = useState<AroundList | null>(null);
-  useEffect(() => {
-    let live = true;
-    void loadAroundPick({ fetch, serverUrl, token }, day.setup).then((found) => {
-      if (live) setList(found);
-    });
-    return () => {
-      live = false;
-    };
-  }, [day, fetch, serverUrl, token]);
-  const players = list?.players ?? null;
-  if (players !== null && players.length === 0) return null;
-  const { auction, slot } = day.setup;
-  return (
-    <section class="ots-card otl-around" aria-labelledby="otl-around-title">
-      <div class="otl-around-head">
-        <h2 id="otl-around-title">
-          {auction
-            ? "The top players in your scoring"
-            : slot === 0
-              ? "Who usually goes first"
-              : "Who usually goes around your pick"}
-        </h2>
-        {auction ? null : <span aria-hidden="true">Usual pick</span>}
-      </div>
-      {list?.standIn && <p class="otl-note">{list.standIn}</p>}
-      {players === null ? (
-        <span class="ots-skel" aria-hidden="true">
-          {Array.from({ length: SHOWN }, (_, i) => (
-            <i key={i} />
-          ))}
-        </span>
-      ) : (
-        <ul>
-          {players.map((player) => (
-            <li key={player.playerId}>
-              <PlayerCell player={player} source="sleeper" />
-              {auction || player.adp === null ? null : (
-                <span class="otl-usual">
-                  <span class="otl-sr">usual pick </span>
-                  {Math.max(1, Math.round(player.adp))}
-                </span>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      <a class="otl-around-all" href="/app/board/">
-        See every player, ranked for your league
-        <Icon name="chevron-right" />
-      </a>
-    </section>
-  );
-}
-
-interface Todo {
-  readonly icon: IconName;
-  readonly name: string;
-  readonly text: string;
-  readonly href?: string;
-}
-
-/** What is left before the night, beside the button in the lead card. */
-function todos(props: BeforeDraftProps, day: DraftDay | null): readonly Todo[] {
+/** The rows under the list with nothing to tick: what the night itself takes. */
+function nights(props: BeforeDraftProps, day: DraftDay | null): readonly Also[] {
+  if (props.platform === "espn") {
+    return [
+      {
+        icon: "timer",
+        name: "On draft night",
+        text: "Open the draft room on your computer with the extension on. The advice appears by itself.",
+      },
+    ];
+  }
   const follow = followHref(props);
-  const today = daysLeft(day, props.now()) === 0;
-  const sheet = day === null ? undefined : sheetOf(props, day);
+  if (follow === null || daysLeft(day, props.now()) === 0) return [];
   return [
     {
-      icon: "list-ordered",
-      name: "Look over the players",
-      text: "Mark the ones you want and the ones you don't",
-      href: "/app/board/",
+      icon: "timer",
+      name: "Follow this league's draft",
+      text: "On draft night, open it here. It tells you who to take.",
+      href: follow,
     },
-    {
-      icon: "printer",
-      name:
-        sheet?.link?.label === "Print again"
-          ? "Print the cheat sheet again"
-          : "Print a cheat sheet",
-      text:
-        sheet === undefined || sheet.link?.label === "Make the sheet"
-          ? "Your league's list on paper, just in case"
-          : sheet.text,
-      href: "/app/cheatsheet/",
-    },
-    ...(props.platform === "espn"
-      ? [
-          {
-            icon: "timer",
-            name: "On draft night",
-            text: "Open the draft room on your computer with the extension on. The advice appears by itself.",
-          } as const,
-        ]
-      : follow === null || today
-        ? []
-        : [
-            {
-              icon: "timer",
-              name: "Follow this league's draft",
-              text: "On draft night, open it here. It tells you who to take.",
-              href: follow,
-            } as const,
-          ]),
   ];
 }
 
-/** What the "Get ready" list says of the printed sheet. */
-function sheetOf(props: BeforeDraftProps, day: DraftDay) {
-  const key = leagueKey(day.setup.source);
-  if (key === null) return undefined;
-  const store = loadReady(props.storage);
-  return readyList({
-    setup: day.setup,
-    facts: day.facts,
-    printed: store.printed[key],
-    practicedAt: store.practiced[key],
-    now: props.now(),
-  }).items.at(-1);
+/** What is left before the night: the same list as the Draft page and the Board. */
+function Todos(props: BeforeDraftProps & { readonly day: DraftDay | null }): JSX.Element | null {
+  const { storage, platform, fetch, serverUrl, token, day } = props;
+  const id = platform === "espn" ? props.espnId : props.leagueId;
+  if (id === null) return null;
+  return (
+    <LeftToDo
+      storage={storage}
+      league={`${platform}:${id}`}
+      spot={day?.setup.slot}
+      read={() => readDraftReadings(fetch, serverUrl, token, `${platform}:${id}`)}
+      onBoard={() => location.assign(READY_HREF)}
+      also={nights(props, day)}
+      now={props.now()}
+    />
+  );
 }
 
-function Todos(props: BeforeDraftProps & { readonly day: DraftDay | null }): JSX.Element {
+/** Whose first rounds can be played out: a redraft snake or linear draft of a Sleeper or
+ * ESPN league; with no order set, the person's spot comes from what they chose, or none. */
+function playable(props: BeforeDraftProps, day: DraftDay | null): Asked | null {
+  const { platform, leagueId, espnId, storage } = props;
+  if (day === null || platform === "yahoo") return null;
+  const { setup } = day;
+  if (setup.auction || setup.formatName === "dynasty" || setup.rookie !== undefined) return null;
+  const id = platform === "espn" ? espnId : leagueId;
+  if (id === null) return null;
+  const user = loadChoice(storage)?.username ?? "";
+  const teams = setup.leagueTeams ?? setup.teams;
+  return { platform, leagueId: id, user, spot: setup.slot, teams };
+}
+
+/** The card asking for the first rounds, where they can be played. */
+function Rounds(props: BeforeDraftProps & { readonly day: DraftDay | null }): JSX.Element | null {
+  const { serverUrl, fetch, token } = props;
+  const asked = playable(props, props.day);
+  if (asked === null) return null;
   return (
-    <section class="ots-card otl-todos" aria-labelledby="otl-todos-title">
-      <h2 id="otl-todos-title">Before draft night</h2>
-      <ul>
-        {todos(props, props.day).map((todo, index) => (
-          <li key={todo.name}>
-            <span class="otl-give-icon">
-              <Icon name={todo.icon} />
-            </span>
-            <span class="otl-give-words">
-              {todo.href === undefined ? (
-                <strong>{todo.name}</strong>
-              ) : (
-                <a href={todo.href} aria-describedby={`otl-todo-${index}`}>
-                  {todo.name}
-                </a>
-              )}
-              <span id={`otl-todo-${index}`}>{todo.text}</span>
-            </span>
-            {todo.href === undefined ? null : <Icon name="chevron-right" />}
-          </li>
-        ))}
-      </ul>
-    </section>
+    <FirstRounds
+      key={`${asked.platform}:${asked.leagueId}`}
+      client={{ fetch: fetch as PracticeFetch, baseUrl: serverUrl, token }}
+      asked={asked}
+    />
   );
 }
 
@@ -389,8 +330,9 @@ export function BeforeDraft(props: BeforeDraftProps): JSX.Element {
   return (
     <div class="otl-predraft" data-cols={read.day === null ? undefined : ""}>
       <Lead {...props} read={read} />
-      {read.day === null || drafting ? null : <AroundPick {...props} day={read.day} />}
+      {read.day === null || drafting ? null : <AroundPickCard {...props} day={read.day} />}
       {drafting ? null : <Todos {...props} day={read.day} />}
+      {drafting ? null : <Rounds {...props} day={read.day} />}
     </div>
   );
 }

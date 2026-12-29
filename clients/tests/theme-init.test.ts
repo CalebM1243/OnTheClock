@@ -6,9 +6,10 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { rememberCount } from "../src/league/league-count";
+import { newsDay } from "../src/league/news-day";
 import { browserTabHistory } from "../src/league/tab-history";
 import { FRONT_PEEK_KEY, SAVED_LEAGUE_KEYS } from "../src/site/saved-league";
 import { SIGNED_IN_NOTE } from "../src/site/signed-in-note";
@@ -68,6 +69,26 @@ describe("theme-init.js", () => {
     expect(hash).toBe(mine);
     expect(themeInitHash()).toBe(mine);
     expect(themeInitScript()).toBe(script);
+  });
+
+  it("keeps a place for last week's result on the days it is told (news-day.ts)", () => {
+    // Midday of each day of a week, winter and summer: the hours by midnight don't matter.
+    for (const first of ["2026-12-27T17:00:00Z", "2026-09-20T17:00:00Z"])
+      for (let day = 0; day < 7; day += 1) {
+        const now = Date.parse(first) + day * 86_400_000;
+        vi.useFakeTimers({ now });
+        expect(attributes({}).has("data-news")).toBe(newsDay(now));
+        vi.useRealTimers();
+      }
+    // Out of season there is no week to tell of.
+    vi.useFakeTimers({ now: Date.parse("2027-07-20T12:00:00Z") });
+    expect(attributes({}).has("data-news")).toBe(false);
+    vi.useRealTimers();
+  });
+
+  it("does not take a visitor for a known one because of the pages they opened", () => {
+    const held = { "ontheclock.lately.pages.v1": '["/app/"]' };
+    expect(attributes(held).has("data-known")).toBe(false);
   });
 
   it("does not take a visitor who only looked at their league for a known one", () => {
@@ -251,6 +272,6 @@ describe("theme-init.js", () => {
   it("is small", () => {
     // Room for leaving drafts out of the page fade, which only a script here can do (#1503).
     // And for naming the bottom bar only during that fade, so it blurs what is behind it.
-    expect(script.length).toBeLessThan(1300);
+    expect(script.length).toBeLessThan(1400);
   });
 });

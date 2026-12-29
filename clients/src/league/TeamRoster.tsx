@@ -1,17 +1,16 @@
 /**
- * One team's players, under its row on Standings: who it has, best first by the points we
+ * One team's players, in its view (TeamSheet.tsx): who it has, best first by the points we
  * expect from each over the rest of the season, each opening his own view. The league's
  * rosters are read once, when the first team is opened (the answer the Trades page uses).
  */
 import type { JSX } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { TradePlayerOut, TradeTeamOut } from "../core/api.gen";
 import { Tap } from "../player/Tap";
 import { ProblemRow } from "../site/Problem";
 import { PlayerMeta } from "../ui/PlayerMeta";
 import type { LeagueFetch, Platform } from "./load";
-import { loadTradeLeague, type LoadedTradeLeague } from "./trade-load";
+import type { LoadedTradeLeague } from "./trade-load";
 
 /** What it takes to ask for the league's rosters. */
 export interface RosterAsking {
@@ -27,37 +26,31 @@ export interface RosterAsking {
 export interface Rosters {
   /** `undefined` until asked for, `null` while the answer is on its way. */
   readonly loaded: LoadedTradeLeague | null | undefined;
-  /** Asks, once; again after a failure. */
+  /** Asks again after a failure. */
   readonly ask: () => void;
 }
 
-/** The league's rosters, asked for when a team is first opened. */
-export function useRosters(asking: RosterAsking | undefined): Rosters {
-  const [loaded, setLoaded] = useState<LoadedTradeLeague | null | undefined>(undefined);
-  const live = useRef(true);
-  useEffect(() => () => void (live.current = false), []);
-  // Another league starts over.
-  useEffect(() => setLoaded(undefined), [asking?.platform, asking?.leagueId]);
-  const ask = (): void => {
-    if (asking === undefined || loaded === null || loaded?.kind === "ok") return;
-    setLoaded(null);
-    const { fetch, serverUrl, token, platform, leagueId } = asking;
-    void loadTradeLeague(fetch, serverUrl, token, platform, leagueId, asking.username ?? null).then(
-      (got) => {
-        if (live.current) setLoaded(got);
-      },
-    );
-  };
-  return { loaded, ask };
+/** His players, best first; those we don't rate after the rest, by name. A finished
+ * league's by the season's points, those without any known last. */
+export function rosterOrder(team: TradeTeamOut, over = false): TradePlayerOut[] {
+  const unknown = (p: TradePlayerOut): number =>
+    Number(over ? typeof p.seasonPoints !== "number" : p.unrated === true);
+  const points = (p: TradePlayerOut): number => (over ? (p.seasonPoints ?? 0) : p.rosPoints);
+  return [...team.players].sort(
+    (a, b) => unknown(a) - unknown(b) || points(b) - points(a) || a.name.localeCompare(b.name),
+  );
 }
 
-/** His players, best first; those we don't rate after the rest, by name. */
-export function rosterOrder(team: TradeTeamOut): TradePlayerOut[] {
-  return [...team.players].sort(
-    (a, b) =>
-      Number(a.unrated === true) - Number(b.unrated === true) ||
-      b.rosPoints - a.rosPoints ||
-      a.name.localeCompare(b.name),
+/** His number: the season's points once it is over, else what we expect. */
+function Points(props: { readonly player: TradePlayerOut; readonly over: boolean }) {
+  const { player, over } = props;
+  if (!over && player.unrated === true) return <span class="otl-fig-under">not rated</span>;
+  const value = over ? player.seasonPoints : player.rosPoints;
+  if (typeof value !== "number") return null;
+  return (
+    <span class="otl-fig">
+      <span class="otl-fig-num">{value.toFixed(0)}</span> <span class="otl-fig-under">pts</span>
+    </span>
   );
 }
 
@@ -86,10 +79,12 @@ export function TeamRoster(props: {
   if (team === undefined || team.players.length === 0)
     return <p class="otl-stand-wait">No players to show for {props.name}.</p>;
   const reserve = new Set(team.reserve);
+  const over = typeof loaded.league.over === "string";
+  const weeks = loaded.league.weeksCounted;
   return (
     <>
       <ul class="otl-stand-players" aria-label={`${props.name}'s players`}>
-        {rosterOrder(team).map((player) => (
+        {rosterOrder(team, over).map((player) => (
           <li key={player.playerId} class="ot-taps">
             <Tap player={player} />
             <span class="otl-stand-who">
@@ -99,20 +94,15 @@ export function TeamRoster(props: {
                 marks={reserve.has(player.playerId) && <span class="otl-stand-ir">Reserve</span>}
               />
             </span>
-            {player.unrated === true ? (
-              <span class="otl-fig-under">not rated</span>
-            ) : (
-              <span class="otl-fig">
-                <span class="otl-fig-num">{player.rosPoints.toFixed(0)}</span>{" "}
-                <span class="otl-fig-under">pts</span>
-              </span>
-            )}
+            <Points player={player} over={over} />
           </li>
         ))}
       </ul>
       <p class="otl-note">
-        Points expected over the next {loaded.league.weeksCounted}{" "}
-        {loaded.league.weeksCounted === 1 ? "week" : "weeks"}. Tap a player's picture for his view.
+        {over
+          ? "Points this season."
+          : `Points expected over the next ${weeks} ${weeks === 1 ? "week" : "weeks"}.`}{" "}
+        Tap a player's picture for his view.
       </p>
     </>
   );

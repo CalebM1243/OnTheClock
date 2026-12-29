@@ -2,7 +2,8 @@
  * The page /app/extension/: what the Chrome extension is for, the zip to download, the
  * steps to install and update it, and how to tell it worked. Open to anyone: the source is
  * public, and the server still lets in invited people only. On a phone it says a computer
- * is needed and offers the share sheet (copy link when the browser has none).
+ * is needed and offers the share sheet (copy link when the browser has none), with the
+ * download and the steps closed below (some tablets can use the file).
  */
 import { useEffect, useState } from "preact/hooks";
 import type { JSX } from "preact";
@@ -97,6 +98,49 @@ function PhoneNotice(props: {
   );
 }
 
+/** The zip, and its version and checksum. */
+function Download(props: {
+  readonly info: ExtensionInfo | null | undefined;
+  readonly primary: boolean;
+}): JSX.Element {
+  const { info } = props;
+  return (
+    <>
+      <p>
+        <a
+          class="ot-btn ote-download"
+          data-wrap="true"
+          data-kind={props.primary ? "primary" : undefined}
+          href={`./${ZIP_NAME}`}
+          download={DOWNLOAD_NAME}
+        >
+          Download the extension
+        </a>
+      </p>
+      <p class="ots-meaning" id="ote-version">
+        {info === undefined
+          ? "Looking up the version…"
+          : info === null
+            ? "A small zip file."
+            : `Version ${info.version}, ${sizeText(info.size)}. SHA-256 ${info.sha256}`}
+      </p>
+    </>
+  );
+}
+
+function Steps({ folder }: { readonly folder: string }): JSX.Element {
+  return (
+    <section class="ots-card" aria-labelledby="ote-install">
+      <h2 id="ote-install">Install it (about two minutes)</h2>
+      <ol class="ote-steps">
+        {installList(folder).map((step) => (
+          <li key={step}>{step}</li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
 export function GetExtensionApp(props: GetExtensionProps): JSX.Element {
   const [info, setInfo] = useState<ExtensionInfo | null | undefined>(undefined);
   useEffect(() => {
@@ -110,6 +154,9 @@ export function GetExtensionApp(props: GetExtensionProps): JSX.Element {
   }, [props.fetch]);
   const url = `${props.origin}${EXTENSION_PAGE}`;
   const folder = (props.folderFor ?? folderOf)(info?.version ?? "x.y.z");
+  // On a phone the file is no use to most: it waits, closed, under the way to a computer.
+  const download = <Download info={info} primary={!props.phone && props.chrome !== true} />;
+  const steps = <Steps folder={folder} />;
   return (
     <div class="ots-frame">
       <PageHeader page={null} heading={null} />
@@ -122,35 +169,19 @@ export function GetExtensionApp(props: GetExtensionProps): JSX.Element {
           </p>
           {props.phone && <PhoneNotice url={url} share={props.share} copy={props.copy} />}
           {props.chrome === true && <NeedsChrome class="ote-phone" url={url} copy={props.copy} />}
-          <p>
-            <a
-              class="ot-btn ote-download"
-              data-wrap="true"
-              data-kind={props.phone || props.chrome === true ? undefined : "primary"}
-              href={`./${ZIP_NAME}`}
-              download={DOWNLOAD_NAME}
-            >
-              Download the extension
-            </a>
-          </p>
-          <p class="ots-meaning" id="ote-version">
-            {info === undefined
-              ? "Looking up the version…"
-              : info === null
-                ? "A small zip file."
-                : `Version ${info.version}, ${sizeText(info.size)}. SHA-256 ${info.sha256}`}
-          </p>
+          {!props.phone && download}
         </div>
         <RoomArt />
       </section>
-      <section class="ots-card" aria-labelledby="ote-install">
-        <h2 id="ote-install">Install it (about two minutes)</h2>
-        <ol class="ote-steps">
-          {installList(folder).map((step) => (
-            <li key={step}>{step}</li>
-          ))}
-        </ol>
-      </section>
+      {props.phone ? (
+        <details class="ote-anyway">
+          <summary>Install it on this device anyway</summary>
+          {download}
+          {steps}
+        </details>
+      ) : (
+        steps
+      )}
       <div class="ote-after">
         <section class="ots-card" aria-labelledby="ote-worked">
           <h2 id="ote-worked">Check it worked</h2>

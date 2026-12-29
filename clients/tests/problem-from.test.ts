@@ -4,6 +4,8 @@ import { resolve } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { pageInputs } from "../scripts/pages.mjs";
+
 import { TABS } from "../src/league/tabs";
 import { MORE_ID } from "../src/league/MoreList";
 import {
@@ -20,26 +22,34 @@ import {
   problemFrom,
   problemPath,
 } from "../src/site/problem-from";
+import { LEAGUE_PAGES } from "../src/site/league-page-files";
+import { nameRows } from "../src/site/league-row-lists.mjs";
 
 const names = readFileSync(resolve("../backend/src/ontheclock/problems/names.py"), "utf8");
 
-/** The quoted strings of a Python tuple assignment, in order (`league-{tab}` stands for
- * the League tabs, as the file's own generator writes it). */
+/** The quoted strings of a Python tuple assignment, in order. */
 function tuple(name: string): string[] {
   const block = new RegExp(`^${name} = \\((.*?)\\)$`, "ms").exec(names);
-  const one = /^LEAGUE_TABS = \((.*?)\)$/ms.exec(names)?.[1];
-  if (block?.[1] === undefined || one === undefined) throw new Error(`no ${name} in names.py`);
-  const tabs = [...one.matchAll(/"([^"]+)"/g)].map((m) => m[1] as string);
-  return [...block[1].matchAll(/"([^"]+)"/g)].flatMap((m) =>
-    m[1] === "league-{tab}" ? tabs.map((tab) => `league-${tab}`) : [m[1] as string],
-  );
+  if (block?.[1] === undefined) throw new Error(`no ${name} in names.py`);
+  return [...block[1].matchAll(/"([^"]+)"/g)].map((m) => m[1] as string);
 }
 
 describe("the lists the server takes", () => {
+  // The pages' own names come from their page.json on both sides (pages.py reads them).
   it("are the same as the server's, in the same words", () => {
-    const tabs = tuple("LEAGUE_TABS");
-    expect([...LEAGUE_TAB_NAMES]).toEqual(tabs);
-    expect(tuple("PAGES")).toEqual([...PROBLEM_FROM]);
+    // The pages under More come from their own files on both sides.
+    expect([...LEAGUE_TAB_NAMES]).toEqual([
+      ...["week", "lineup", "waivers", "trade"],
+      ...nameRows(LEAGUE_PAGES),
+      "more",
+    ]);
+    expect(names).toContain(
+      'LEAGUE_TABS = ("week", "lineup", "waivers", "trade", *LEAGUE_PAGE_IDS, "more")',
+    );
+    const others = /^OTHER_LABELS = \{(.*?)\}$/ms.exec(names)?.[1] ?? "";
+    const theirs = [...others.matchAll(/"([^"]+)": "([^"]+)"/g)].map((m) => [m[1], m[2]]);
+    expect(theirs).toHaveLength(5);
+    for (const [name, words] of theirs) expect(fromWords(name as string)).toBe(words);
     expect([...BROWSER_NAMES]).toEqual(tuple("BROWSERS"));
     expect([...SYSTEM_NAMES]).toEqual(tuple("SYSTEMS"));
   });
@@ -77,10 +87,7 @@ describe("naming where a page is", () => {
   });
 
   it("has a name for every folder of the site, so a page's footer names it", () => {
-    const config = readFileSync(resolve("vite.dashboard.config.ts"), "utf8");
-    const folders = [...config.matchAll(/resolve\(root, "([a-z]+)\/index\.html"\)/g)].map(
-      (m) => m[1] as string,
-    );
+    const folders = Object.keys(pageInputs()).filter((name) => name !== "main");
     expect(folders.length).toBeGreaterThan(12);
     for (const folder of folders)
       expect(problemFrom(fromForPath(`/app/${folder}/`)), folder).not.toBe("other");

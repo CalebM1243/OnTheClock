@@ -166,6 +166,51 @@ def test_deleting(store: ImportStore) -> None:
     assert len(store) == 0
 
 
+def test_the_words_agreed_to_are_kept_with_a_league_and_go_with_it(
+    store: ImportStore,
+) -> None:
+    league = store.league_of("espn", LEAGUE)
+    store.add("a", "espn", LEAGUE, [], wording=2)
+    assert store.wording("a", league) == 0  # nothing saved, nothing agreed to
+    for account in ("a", "b", "c"):
+        store.add(account, "espn", LEAGUE, [draft()], wording=2)
+    store.add("a", "espn", LEAGUE, [draft("2025")])  # an older extension shares again
+    assert (store.wording("a", league), store.seasons("a", league)) == (2, ("2026", "2025"))
+
+    store.delete("a", league)
+    store.delete_account("b")
+    assert (store.wording("a", league), store.wording("b", league)) == (0, 0)
+    store.delete_league(league)
+    assert store.wording("c", league) == 0
+    store.add("c", "espn", LEAGUE, [draft()])
+    assert store.wording("c", league) == 0  # a later share starts afresh
+
+
+def test_newer_words_replace_what_was_shared_under_older_ones(store: ImportStore) -> None:
+    league = store.league_of("espn", LEAGUE)
+    store.add("a", "espn", LEAGUE, [draft("2024"), draft("2025")])
+    store.add("a", "espn", LEAGUE, [draft("2026")], only_existing=True)  # a refresh
+    assert store.wording("a", league) == 0  # a refresh never raises the words
+    store.add("a", "espn", LEAGUE, [draft("2026"), draft("2025")], wording=2)
+    assert (store.wording("a", league), store.seasons("a", league)) == (2, ("2026", "2025"))
+
+
+def test_a_share_that_fails_keeps_what_was_held(tmp_path: Path) -> None:
+    with ImportStore(tmp_path / IMPORTS_FILE, salt=b"s" * 32) as small:
+        small.add("a", "espn", LEAGUE, [draft("2024")])
+        small.max_account_bytes = 1
+        with pytest.raises(ImportLimitError):
+            small.add("a", "espn", LEAGUE, [draft("2025"), draft("2026")], wording=2)
+        league = small.league_of("espn", LEAGUE)
+        assert (small.wording("a", league), small.seasons("a", league)) == (0, ("2024",))
+
+
+def test_the_words_go_when_the_drafts_expire(store: ImportStore) -> None:
+    store.add("a", "espn", LEAGUE, [draft()], wording=2)
+    store.expire(datetime.now(UTC) + RETENTION + timedelta(days=1))
+    assert store.wording("a", store.league_of("espn", LEAGUE)) == 0
+
+
 def test_nothing_to_keep_writes_nothing(store: ImportStore) -> None:
     assert store.add("1", "espn", LEAGUE, []) == 0
     assert store.leagues("1") == []
@@ -295,6 +340,18 @@ def test_an_accounts_feed_keeps_its_leagues_past_drafts(
         assert api.delete(f"{IMPORTS}/{league['league']}", headers=caleb).status_code == 204
         assert api.delete(f"{IMPORTS}/{league['league']}", headers=caleb).status_code == 404
         assert api.get(IMPORTS, headers=caleb).json() == []
+
+
+@pytest.mark.parametrize(("sent", "kept"), [({}, 0), ({"wording": 2}, 2)])
+def test_a_share_records_which_words_were_agreed_to(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path, sent: dict[str, int], kept: int
+) -> None:
+    with imports_api(tmp_path) as api:
+        headers = new_account(api)
+        assert share(api, headers, **sent).json()["shared"] is True
+        store: ImportStore = api.app.state.imports  # type: ignore[attr-defined]
+        (account,) = {row[0] for row in store._db.execute("SELECT account FROM imports")}
+        assert store.wording(account, store.league_of("espn", LEAGUE)) == kept
 
 
 def test_the_operator_deletes_a_league_for_everyone_by_its_id(

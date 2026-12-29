@@ -1,6 +1,6 @@
 import { addLeague, startOn } from "./more-tabs";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { WaiverAdvice } from "../src/core/api.gen";
 import type { TextStore } from "../src/dashboard/remembered";
@@ -27,6 +27,9 @@ import {
 import { espnSourceLine, isAveraged } from "../src/league/Waivers";
 import { espnLeagueWasKnown, rememberEspnLeagues } from "../src/league/load";
 import { NEEDS_HTTPS } from "../src/stats/load";
+import { leagueCode } from "./league-code";
+
+beforeAll(leagueCode);
 
 afterEach(cleanup);
 
@@ -146,8 +149,9 @@ function answer(status: number, body: unknown = {}) {
   return { status, json: () => Promise.resolve(body) };
 }
 
-/** The address the "Best free players" card reads, and a league with nobody free. */
-const FREE_READ = /\/free(\?|$)/;
+/** The addresses the "Best free players" and "Players you follow" cards read, and an answer
+ * with nobody in it. */
+const FREE_READ = /\/(free|followed)(\?|$)/;
 const NOBODY_FREE = {
   week: 6,
   weeks: 4,

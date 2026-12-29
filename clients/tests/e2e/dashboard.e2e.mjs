@@ -50,7 +50,7 @@ function check(ok, what) {
 }
 
 /** A stranger (nothing saved) opens on the front page: this gives it a key, which takes
- * the person to the draft page. */
+ * the person to the League page, and then opens the draft page. */
 async function giveKey(page) {
     // The front page opens the key box by itself once the server says it has no Google sign-in.
     await page.getByRole("heading", { level: 1 }).waitFor();
@@ -59,7 +59,16 @@ async function giveKey(page) {
         await page.getByText("I have an access key").tap();
     }
     await page.getByLabel("Access key").fill(TOKEN);
+    // Where the key leads: a page this check has no answers for.
+    await page.route("**/league/", (route) =>
+        route.fulfill({
+            contentType: "text/html",
+            body: "<meta name=viewport content=width=device-width><title>League</title><style>@view-transition { navigation: auto }</style>",
+        }),
+    );
     await page.getByRole("button", { name: "Use this key" }).tap();
+    await page.waitForURL(/\/league\/$/);
+    await page.goto(new URL("../", page.url()).href);
     await page.getByRole("button", { name: "Follow the draft" }).waitFor();
 }
 
@@ -93,13 +102,15 @@ async function shortest(page, selector) {
 
 async function main() {
     check(existsSync(join(dashboard, "index.html")), "the dashboard has been built");
-    const { server, hellos } = standInServer(recorded, {
+    const answers = {
+        refuseChannel: false,
         staticDir: dashboard,
         askSleeper: true,
         stats: { body: scoreboard, token: TOKEN },
         strategies: { body: strategies, token: TOKEN },
         mine: { body: MINE, token: TOKEN },
-    });
+    };
+    const { server, hellos } = standInServer(recorded, answers);
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
     const serverUrl = `http://127.0.0.1:${server.address().port}`;
     const browser = await launchBrowser();
@@ -134,8 +145,17 @@ async function main() {
         const wakeLocks = () => page.evaluate(() => globalThis.__wakeLocks.size);
         const problems = [];
         page.on("pageerror", (error) => problems.push(String(error)));
+        let wentOffline = false;
+        let offline = false;
         page.on("console", (message) => {
-            if (message.type() === "error") problems.push(message.text());
+            // The tries the stand-in refuses while the phone is offline are meant to fail.
+            if (wentOffline && message.text().startsWith("WebSocket connection to ")) return;
+            // So is a read still on its way when it drops (the draft's plan, in WebKit).
+            if (offline && message.text().startsWith("Failed to load resource")) return;
+            // A failed load's words don't say what failed: the address does.
+            if (message.type() === "error") {
+                problems.push(`${message.text()} ${message.location().url}`);
+            }
         });
         // The pictures' two servers answer with an empty drawing: nothing leaves the test.
         await page.route(/^https:\/\/(sleepercdn\.com|a\.espncdn\.com)\//, (route) =>
@@ -343,24 +363,54 @@ async function main() {
         // after the 15 s of silence, and says it again as "now" once it is back. The
         // clock is shown from the board, before the advice has arrived: wait for the
         // advice too, or there is nothing on the card to age.
+        // And for the last board's advice: "Best pick now" is already up for the board before
+        // it, and with the last board in but not its advice the card says "Your pick", which
+        // is what a slow WebKit was cut off in the middle of (12-28).
+        await page
+            .getByText(/Round 2, pick 1/)
+            .first()
+            .waitFor();
         await page.getByLabel("Best pick now").waitFor();
+        // WebKit's offline does not hold back a live connection, and the panel tries again
+        // within a second: refused here too, or a slow runner looks once it is back.
+        answers.refuseChannel = true;
+        wentOffline = true;
+        offline = true;
         await context.setOffline(true);
         const lost = Date.now();
-        await page
-            .getByRole("alert")
-            .getByText(/Connection lost/)
-            .waitFor({ timeout: 2000 });
+        // The notice and the card read together, until both are right: read one after the
+        // other, WebKit once had the notice up and the check still failed (12-28), with
+        // nothing to say which half was wrong.
+        let lostSeen;
+        let right = false;
+        while (!right && Date.now() - lost < 2000) {
+            lostSeen = {
+                notice: await page
+                    .getByRole("alert")
+                    .getByText(/Connection lost/)
+                    .count(),
+                asOf: await page.getByLabel(/^Best pick as of /).count(),
+                now: await page.getByLabel("Best pick now").count(),
+            };
+            right = lostSeen.notice > 0 && lostSeen.asOf === 1 && lostSeen.now === 0;
+        }
+        const labels = right
+            ? []
+            : await page
+                  .locator("section[aria-label]")
+                  .evaluateAll((all) => all.map((one) => one.getAttribute("aria-label")));
         check(
-            Date.now() - lost < 2500 &&
-                (await page.getByLabel(/^Best pick as of /).count()) === 1 &&
-                (await page.getByLabel("Best pick now").count()) === 0,
-            "when the phone goes offline the panel says so within 2 s and ages the advice",
+            right,
+            "when the phone goes offline the panel says so within 2 s and ages the advice" +
+                (right ? "" : ` ${JSON.stringify({ ...lostSeen, labels })}`),
         );
         check(await fits(page), "the lost-connection notice fits a phone");
         if (process.env.OTC_SHOTS) {
             await page.screenshot({ path: join(process.env.OTC_SHOTS, "lost-connection.png") });
         }
+        answers.refuseChannel = false;
         await context.setOffline(false);
+        offline = false;
         await page.getByLabel("Best pick now").waitFor();
         check(true, "back online it reconnects at once and the advice is current again");
 

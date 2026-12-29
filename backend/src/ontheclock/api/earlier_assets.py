@@ -33,8 +33,11 @@ KEEP_SECONDS = 7 * 24 * 60 * 60
 RENEW_SECONDS = 24 * 60 * 60
 """How often a running server dates its own files again, so a version that ran for weeks
 still has them after the update."""
-MAX_BYTES = 60 * 1024 * 1024
-"""Above this the oldest go first. One version is about 2 MB."""
+MAX_BYTES = 28_000_000
+"""Above this, on disk (:func:`on_disk`), the oldest go first. It stays under the 30 MB
+``disk_stores.py`` expects. One version is about 3 MB of files and 4 on disk (400 small
+files), so file lengths would count a quarter too little. It was 60 MB of lengths, a
+seventh of the volume on the server."""
 MIN_FREE_BYTES = 100 * 1024 * 1024
 """Nothing is copied with less room than this left: the accounts live on the same volume."""
 
@@ -45,6 +48,11 @@ _PART = ".part"
 
 def is_asset_name(name: str) -> bool:
     return _NAME.fullmatch(name) is not None
+
+
+def on_disk(found: os.stat_result) -> int:
+    """The bytes a file takes on the volume: whole blocks, not its length."""
+    return found.st_blocks * 512
 
 
 def _plain_file(path: Path) -> os.stat_result | None:
@@ -68,12 +76,12 @@ def _clean(folder: Path, current: frozenset[str], now: float) -> None:
         if found is None or not ours:
             continue
         if path.name in current:
-            total += found.st_size
+            total += on_disk(found)
         elif now - found.st_mtime > KEEP_SECONDS:
             path.unlink(missing_ok=True)
         else:
-            total += found.st_size
-            older.append((found.st_mtime, found.st_size, path))
+            total += on_disk(found)
+            older.append((found.st_mtime, on_disk(found), path))
     for _, size, path in sorted(older):
         if total <= MAX_BYTES:
             break

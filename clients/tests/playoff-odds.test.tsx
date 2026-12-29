@@ -1,6 +1,6 @@
 import { openTab } from "./more-tabs";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { BracketOut, BracketTeamOut, PlayoffOdds as Odds } from "../src/core/api.gen";
 import type { TextStore } from "../src/dashboard/remembered";
@@ -25,6 +25,9 @@ import {
   yAt,
 } from "../src/league/oddsChart";
 import { loadPlayoffOdds, looksLikeOdds } from "../src/league/oddsLoad";
+import { leagueCode } from "./league-code";
+
+beforeAll(leagueCode);
 
 afterEach(cleanup);
 
@@ -47,10 +50,10 @@ const ODDS: Odds = {
   teamNames: {},
   readAt: "2026-12-16T03:00:00Z",
   teams: [
-    { team: 1, playoffs: [0.5, 0.7, 0.9], title: [0.25, 0.3, 0.45] },
-    { team: 2, playoffs: [0.5, 0.2, 0.15], title: [0.25, 0.1, 0.05] },
-    { team: 3, playoffs: [0.5, 0.6, 0.55], title: [0.25, 0.3, 0.3] },
-    { team: 4, playoffs: [0.5, 0.5, 0.4], title: [0.25, 0.3, 0.2] },
+    { team: 1, playoffs: [0.5, 0.7, 0.9], title: [0.25, 0.3, 0.45], places: [] },
+    { team: 2, playoffs: [0.5, 0.2, 0.15], title: [0.25, 0.1, 0.05], places: [] },
+    { team: 3, playoffs: [0.5, 0.6, 0.55], title: [0.25, 0.3, 0.3], places: [] },
+    { team: 4, playoffs: [0.5, 0.5, 0.4], title: [0.25, 0.3, 0.2], places: [] },
   ],
   swings: [{ team: 2, week: 2, change: -0.3 }],
   bracket: null,

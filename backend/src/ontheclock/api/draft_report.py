@@ -31,6 +31,7 @@ from ontheclock.league_copies import Kind, restored
 from ontheclock.transactions.draft import DraftCard, PickGrade, TeamDraft
 from ontheclock.transactions.service import TransactionService, TransactionsNotReadyError
 from ontheclock.transactions.store import CardStore
+from ontheclock.usage.features import Feature, counts_as
 
 router = APIRouter(
     prefix="/api/v1",
@@ -184,6 +185,7 @@ NO_DRAFT = "This league has no finished draft to grade."
     response_model=SeasonDraftReport,
     dependencies=[Depends(league_place)],
 )
+@counts_as(Feature.DRAFT_REPORT)
 async def sleeper_draft_report(
     league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
     service: Annotated[TransactionService, Depends(get_service)],
@@ -213,6 +215,7 @@ async def sleeper_draft_report(
     response_model=SeasonDraftReport,
     dependencies=[restored(Kind.HISTORY, Kind.WAIVERS)],
 )
+@counts_as(Feature.DRAFT_REPORT)
 def espn_draft_report(
     request: Request,
     league_id: EspnLeagueId,

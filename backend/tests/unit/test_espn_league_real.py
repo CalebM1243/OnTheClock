@@ -29,6 +29,8 @@ from pydantic import SecretStr
 
 from ontheclock.adapters.espn.players import SleeperIndex
 from ontheclock.config import Settings
+from ontheclock.luck.health import Files, HealthStore
+from ontheclock.luck.injuries import Health
 from ontheclock.main import create_app
 from ontheclock.trades import lineup
 from ontheclock.trades.analysis import analyze_trade
@@ -333,9 +335,15 @@ def test_every_espn_league_page_route_works_on_the_real_league(api: TestClient) 
         "swap": {"add": add},
         "drops": {"add": add},
         "player": {"name": waivers["roster"][0]["playerId"]},
+        "owners": {"ids": "KC"},
+        "games": {"with": "2"},
     }
     assert LEAGUE_ROUTES + "swap" in routes
     assert LEAGUE_ROUTES + "drops" in routes
+    # Injury luck reads nflverse's files: a season with nobody hurt stands in for them.
+    healthy = Health({}, frozenset(), frozenset(range(1, 19)))
+    app: Any = api.app
+    app.state.injury_health = HealthStore(lambda _season: Files(healthy, healthy))
     broken = {}
     for route in routes:
         params = re.findall(r"{(\w+)(?::[^}]*)?}", route)
@@ -345,6 +353,10 @@ def test_every_espn_league_page_route_works_on_the_real_league(api: TestClient) 
             continue
         url = re.sub(r"{(\w+)(?::[^}]*)?}", lambda m: example[m.group(1)], route)
         response = api.get(url, params=asked.get(route.rsplit("/", 1)[-1]))
+        # This league's season is under way, and a preview is only made before week 1.
+        if route.endswith("/season-preview") and response.status_code == 409:
+            assert "made before week 1" in response.json()["detail"]
+            continue
         if response.status_code != 200 or not _finite(response.json()):
             broken[route] = f"{response.status_code} {response.text[:300]}"
     assert broken == {}, f"League page routes broken on the real ESPN league: {broken}"

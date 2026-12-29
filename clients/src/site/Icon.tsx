@@ -30,12 +30,8 @@ const DRAWINGS: Record<string, readonly Part[]> = {
     "m5 21-2-2",
     "M7.5 16.5 4 20",
   ],
-  scale: [
-    "m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z",
-    "m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z",
-    "M7 21h10",
-    "M12 3v18",
-    "M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2",
+  star: [
+    "M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z",
   ],
   "arrow-left-right": ["M8 3 4 7l4 4", "M4 7h16", "m16 21 4-4-4-4", "M20 17H4"],
   trophy: [
@@ -77,6 +73,7 @@ const DRAWINGS: Record<string, readonly Part[]> = {
   ],
   "chevron-right": ["m9 18 6-6-6-6"],
   "chevron-left": ["m15 18-6-6 6-6"],
+  "chevron-down": ["m6 9 6 6 6-6"],
   x: ["M18 6 6 18", "m6 6 12 12"],
   plus: ["M5 12h14", "M12 5v14"],
   clock: ["M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z", "M12 7v5l3 2"],
@@ -105,7 +102,6 @@ export type IconName =
   | "list-ordered"
   | "clover"
   | "swords"
-  | "scale"
   | "arrow-left-right"
   | "trophy"
   | "award"
@@ -116,6 +112,7 @@ export type IconName =
   | "book-open"
   | "chevron-right"
   | "chevron-left"
+  | "chevron-down"
   | "x"
   | "plus"
   | "check"
@@ -123,7 +120,8 @@ export type IconName =
   | "circle"
   | "triangle-alert"
   | "printer"
-  | "timer";
+  | "timer"
+  | "star";
 
 export const ICON_NAMES = Object.keys(DRAWINGS) as readonly IconName[];
 

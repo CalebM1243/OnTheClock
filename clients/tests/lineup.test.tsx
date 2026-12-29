@@ -254,18 +254,18 @@ describe("the Lineup tab's words", () => {
     expect(text).not.toContain("-4–8");
   });
 
-  it("leads with the odds, then holes, changes, the upside swap and close calls", () => {
+  it("leads with the odds, then on a laptop the lineup, the other choices and what to do", () => {
     const text = view(LINEUP);
     const order = [
       "31% to win this week. 42% once you make the 2 lineup changes.",
+      "Best lineup",
+      "Close calls",
+      "Take more upside",
       "Fix first",
       "Fix RB: Hurt Back",
       "Fill K: the spot is empty",
       "No one on your bench",
       "Changes to make",
-      "Best lineup",
-      "Close calls",
-      "Take more upside",
     ].map((part) => text.indexOf(part));
     expect(order.every((at) => at >= 0)).toBe(true);
     expect(order).toEqual([...order].sort((a, b) => a - b));
@@ -544,22 +544,20 @@ const SURVIVING: LineupOut = {
 };
 
 describe("a guillotine league", () => {
-  it("leads with survival, then holes, changes and who could go out", () => {
+  it("leads with survival and, on a laptop, who could go out before the lineup", () => {
     const text = view(SURVIVING);
     const order = [
       "93% to survive this week. 97% once you make the 2 lineup changes.",
+      "Who could go out",
+      "Little Lambs (you)",
+      "Best lineup",
+      "Close calls",
+      "Take more upside",
       "Fix first",
       "can end your season",
       "survival chance +8%",
       "Changes to make",
       "survival chance +3%",
-      "Best lineup",
-      "Close calls",
-      "Take more upside",
-      "Who could go out",
-      "Rams",
-      "Bears",
-      "Little Lambs (you)",
     ].map((part) => text.indexOf(part));
     expect(order.every((at) => at >= 0)).toBe(true);
     expect(order).toEqual([...order].sort((a, b) => a - b));

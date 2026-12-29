@@ -199,7 +199,7 @@ describe("ScoutingApp", () => {
     // It stands in for this visit: nothing is saved by opening the page, and the bar says
     // the settings were not read from that league.
     expect(loadSetup(storage).source).toEqual({ kind: "typed" });
-    expect(screen.getByText(/settings: check these/)).toBeTruthy();
+    expect(screen.getByText("Settings not read yet")).toBeTruthy();
     // How sure is said once, at the top; the rows say how each one drafts.
     screen.getByText("From 2 past drafts, so these are likely, not sure.");
     expect(within(card).queryByText(/confidence/, { selector: ".osc-under" })).toBeNull();
@@ -388,9 +388,9 @@ describe("ESPN leagues", () => {
     const storage = chosen({ kind: "espn", id: ESPN });
     const missing = server(() => ({ status: 404, body: {} }), KEPT.slice(0, 1));
     render(<ScoutingApp serverUrl={SERVER} storage={storage} fetch={missing as LeagueFetch} />);
-    expect((await screen.findByRole("alert")).textContent).toMatch(
-      /We haven't read this league's past drafts yet/,
-    );
+    expect(await screen.findByRole("heading", { name: "No scouting report yet" })).toBeTruthy();
+    expect(screen.getByText(/We haven't read this league's past drafts yet/)).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("loads an ESPN report from its own path", async () => {
@@ -423,6 +423,7 @@ describe("ESPN leagues", () => {
       seasons: 0,
       habits: [],
       noPattern: [],
+      pastFirsts: [],
       earlyPicks: [],
     })),
     ...more,
@@ -490,6 +491,7 @@ describe("ESPN leagues", () => {
       confidenceText: "No past drafts in this league",
       habits: [],
       noPattern: [],
+      pastFirsts: [],
       earlyPicks: [i + 1, 2 * teams - i].map((pickNo, k) => ({
         ...REPORT.leaguemates[i % 12]!.earlyPicks[k]!,
         pickNo,

@@ -5,25 +5,36 @@
 //   npm run build:demo && npm run build:dashboard && node tests/e2e/focus-sweep.e2e.mjs
 //
 // The screens are screens.mjs's. Nothing reaches the internet: every call is answered here.
-// Every wait has a limit and the run stops after five minutes (it took up to three on CI,
-// 12-27; scripts/run-e2e.mjs gives the file a little longer than that).
+// Every wait has a limit and the run stops after seven minutes (it took over five on CI,
+// 12-28; scripts/run-e2e.mjs gives the file a little longer than that).
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright-core";
 
-import { DESKTOP, WAIT, check, lanes, serve } from "./audit.mjs";
-import { SCREENS, answers } from "./screens.mjs";
+import { DESKTOP, WAIT, check, drawn, lanes, serve } from "./audit.mjs";
+import { SCREENS, openScreen } from "./screens.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const watchdog = setTimeout(() => {
-    console.error("e2e: still running after five minutes, giving up");
+    console.error("e2e: still running after seven minutes, giving up");
     process.exit(2);
-}, 300_000);
+}, 420_000);
+
+/** Every other screen: the whole list in one file ran past its seven minutes on a loaded
+ * runner (12-28). focus-sweep-2.e2e.mjs takes the screens in between, as a file of its own
+ * in a job of its own; a control on the page's frame is then pressed once in each. */
+const HALF = Number(process.env.OTC_SWEEP_HALF ?? 0);
 
 const CONTROLS = "button, summary, [role=button], [role=tab], input[type=checkbox]";
 /** At most this many controls that look alike are pressed on one screen. */
 const ALIKE = 2;
+
+/** How long a page may take to load and go quiet. Longer than one action's limit (WAIT): a
+ * screen asks for a few hundred files, every one handled by this one Node process, and on a
+ * loaded runner, with other checks beside this one, that passed 15 s (12-28). A page that
+ * never goes quiet still fails. */
+const LOAD = 45_000;
 
 /** Presses that may drop focus, each with its reason. A control is named as the sweep prints it. */
 const ALLOWED = [];
@@ -52,10 +63,12 @@ const listed = (page) =>
 async function open(browser, bases, screen) {
     const page = await browser.newPage(DESKTOP);
     page.setDefaultTimeout(WAIT);
-    await answers(page);
-    await page.goto(`${screen.panel ? bases.demo : bases.dashboard}${screen.path}`);
-    await screen.act?.(page);
-    await page.waitForLoadState("networkidle");
+    try {
+        await openScreen(page, bases, screen, { timeout: LOAD });
+        await drawn(page, LOAD);
+    } catch (error) {
+        throw new Error(`${screen.name} did not open: ${error.message}`, { cause: error });
+    }
     return page;
 }
 
@@ -65,8 +78,12 @@ async function press(page, { at }) {
     await control.focus();
     const from = new URL(page.url()).pathname;
     const checkbox = await control.evaluate((e) => e.matches("input[type=checkbox]"));
+    // The page counts as drawn from the press on, not from when it opened.
+    await page.evaluate(() => delete globalThis.otcDrawn);
     await page.keyboard.press(checkbox ? "Space" : "Enter");
-    await page.waitForLoadState("networkidle");
+    // What the press asks for has come once the network is quiet. A busy runner may never report
+    // that (see `drawn`): then the page has to have stopped changing.
+    await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => drawn(page, LOAD));
     // What the press started has drawn once two frames have passed and focus has had its turn.
     await page.evaluate(
         () =>
@@ -124,7 +141,7 @@ async function main() {
         const lost = [];
         const jobs = [];
         let pressed = 0;
-        for (const screen of SCREENS) {
+        for (const screen of SCREENS.filter((_, at) => at % 2 === HALF)) {
             const first = await open(browser, bases, screen);
             const controls = pick(await listed(first), framed);
             await first.close();

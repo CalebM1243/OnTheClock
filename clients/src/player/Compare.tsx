@@ -16,7 +16,9 @@ import { sourceOf } from "../ui/pics";
 import { teamBar } from "../ui/team-colors";
 import { COMPARE_CSS } from "./compare.styles";
 import { compareRows, pairWeeks, type PairWeek } from "./compare-rows";
+import { InjuryBoth } from "./InjuryHistory";
 import { loadPlayer, type LoadedPlayer, type PlayerPlace } from "./load";
+import { SteadyBoth } from "./SteadyStrip";
 import type { Week } from "./WeekBars";
 
 export interface CompareProps {
@@ -209,6 +211,16 @@ function Both(props: CompareProps & { readonly other: Other }): JSX.Element {
       </div>
       {rows.length === 0 && <p class="otv-note">No numbers for either of them this season.</p>}
       {weeks.length > 0 && <Weeks weeks={weeks} top={top} names={[name, other.name]} />}
+      <SteadyBoth
+        games={[view.games, other.view.games]}
+        positions={[view.ahead?.player.position ?? view.unrated?.position, other.position]}
+        names={[name, other.name]}
+      />
+      <InjuryBoth
+        at={{ ...props.place, leagueId: props.leagueId }}
+        ids={[view.playerId, other.view.playerId]}
+        names={[name, other.name]}
+      />
     </div>
   );
 }

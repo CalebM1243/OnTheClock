@@ -1,0 +1,23 @@
+{
+  "id": "past-drafts",
+  "label": "Our drafts",
+  "needsOpponents": false,
+  "order": 285,
+  "group": "back",
+  "section": "Look back",
+  "about": "Every past draft, colored.",
+  "icon": "list-ordered",
+  "search": {
+    "order": 285,
+    "icon": "list-ordered",
+    "words": "past drafts boards history rounds old picks",
+    "group": "Your league",
+    "line": "What did we draft in past years?"
+  },
+  "linked": true,
+  "on": "sleeper",
+  "what": "your past drafts",
+  "before": null,
+  "early": ["{league}/past-drafts{user}"],
+  "related": ["draft", "/app/rewind/", "/app/scouting/"]
+}

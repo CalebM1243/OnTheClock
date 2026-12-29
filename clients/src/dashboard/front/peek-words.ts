@@ -10,8 +10,11 @@ export const PEEK_FIELD = "Sleeper username";
 export const PEEK_BUTTON = "See my league";
 /** True as long as the card asks only Sleeper: nothing typed here is sent to our server. */
 export const PEEK_PROMISE = "No account needed. Your browser asks Sleeper, not us.";
-export const PEEK_SAMPLE = "No Sleeper league? See a sample league";
+export const PEEK_SAMPLE = "See a sample league";
+/** ESPN leagues come through the extension: its page says how, on a phone too. */
+export const PEEK_ESPN = "On ESPN? Start here";
 export const PEEK_SAMPLE_NOTE = "A sample league with made-up teams.";
+export const WALK_SAMPLE = "Walk through this league";
 export const PEEK_WAITING = "Asking Sleeper for your leagues…";
 export const PEEK_LEAGUE_WAITING = "Reading your league…";
 export const PEEK_NO_TEAM = "You have no team in this league.";
@@ -24,7 +27,7 @@ export const PROBLEM_WORDS: Record<ReadProblem, string> = {
 };
 
 export const ESPN_TYPED =
-  "That's an ESPN league. ESPN keeps leagues private, so this preview is for Sleeper. See the sample league below.";
+  "That's an ESPN league. ESPN keeps leagues private, so it takes our Chrome extension. Tap “On ESPN? Start here” below.";
 export const LINK_TYPED = "Type your Sleeper username, not a link.";
 
 export function noLeagues(name: string): string {

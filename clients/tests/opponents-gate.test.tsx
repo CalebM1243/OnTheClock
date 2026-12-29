@@ -101,9 +101,12 @@ describe("OpponentsGate", () => {
       "luck",
       "odds",
       "power",
+      "records",
       "rivalries",
       "standings",
       "trade",
+      "two-teams",
+      "week-by-week",
       "whatif",
     ]);
   });

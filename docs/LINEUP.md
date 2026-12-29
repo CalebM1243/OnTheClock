@@ -42,6 +42,23 @@ week the Lineup tab already read (`GET .../lineup/matchup`) and gives no advice.
 whose lineup wasn't sent is shown with its best lineup, and the page says so.
 With no opponent (a bye, a guillotine league) there is nothing to open.
 
+**Just now** (issue #2007). Under the score on This week, while games are on: what changed for
+a starter of yours or of your opponent's, newest three, with "Show all". The server compares
+two reads of the week's stats it already makes (`lineups/moments.py`) and says only what the
+difference proves; the points are the change in the league's own scoring, and lines worth
+under 2 points are left out. A count that goes down takes the old line with it ("Taken
+back"). It starts when someone is looking: the first read, and the first after five quiet
+minutes, is a starting point, and a restart loses the list. It is `moments` on your own
+matchup answer (`api/moments.py`); an ESPN league has it only with our running count.
+
+**Every game of the league** (issue #2005). A tap on a score in "Around the league" opens both
+lineups of that game, and "Previous game" and "Next game" step through them, yours first
+(`both-games.ts`). The same route takes `team`, a team's number: the answer is that team's
+game, from the week already read (`side_by_side.py`, `of_team`), and 404 for a team that isn't
+in the league. A game that isn't yours is shown and never advised on, under its teams' names.
+The page keeps one answer a game while it is open and reads again only the one on screen. For
+ESPN a rival's lineup is as old as the last read, and the page says when that was.
+
 A player in an IR slot who is projected to play (and whose game hasn't started) is named
 in a note: he is left out of these lineups until he is moved off IR (the Waivers tab counts
 him as coming back).
@@ -52,6 +69,17 @@ A Questionable player is shown at what the advice counts him for, with his numbe
 beside it: "10.5 (Questionable, 16.7 if he plays)", or "(16.7 if he plays)" when the tag is
 already printed beside his name. The Waivers tab prints the same numbers and no longer has its
 own Start/Bench column; it points here.
+
+## Whom each player plays (issue #2947)
+
+Each row of the lineup, Both lineups, the free players and All players names the player's
+opponent that week ("vs" at home or on neutral ground, "at" away), from the schedule the
+pages already read for kickoffs. A bye, or a week whose schedule isn't known, leaves it out.
+From week 4 a mark follows for QB, RB, WR and TE: that defense's place in "What defenses give
+up", shaded for the ten that give up most and the ten that give up fewest, with an arrow so
+color isn't the only sign. It only describes games played: the projection already counts the
+opponent, and no number or order changes. On a phone the mark is left out where it would make
+a row taller.
 
 ## Making the changes on the league's site (#2003)
 
@@ -89,6 +117,24 @@ On This week such a spot and its pickup are one row (`joinPickups` in `this-week
 pickup's own row in the spot's place, with "Fills your QB spot. Start him after you add him."
 The spot stays a row of its own when the pickup isn't one This week lists, or has to wait for
 another pickup.
+
+**Who is free and still plays (#2571).** When the Waivers advice has no move for such a
+spot and some of the week's games have kicked off while others haven't, the Lineup and
+This week pages name the free player at that position with the most points this week whose
+game is still to come and who can be added now (not on waivers), and link to the Waivers
+list of that position with "Still to play this week" switched on. It names who is free, not
+whom to take: no gain and no suggestion. Best ball and guillotine leagues, and leagues with
+adds off, have no line. Each free player carries his kickoff and state (`ahead`, `started`,
+`bye`, `unknown`) from the schedule, and the list shows points only for a game still to come.
+
+**The whole move (#3074).** Under that pair the row says who makes room, from one rule
+(`league/spot-move.ts`) that This week, Lineup and Waivers share. Nobody goes where the
+roster has an open place. A player to injured reserve is named where that makes the room.
+Otherwise the player leaving the spot is named when he is on a bye or out, isn't locked, and
+no listed pickup already drops him; for positions other than kicker and defense only when the
+free players' list would drop him anyway, so a star on a bye is never told to go. In every
+other case the row says "Drop someone who has not played yet." While a spot has no fix and no
+listed pickup, the Waivers card begins with the same row, read from the lineup the device kept.
 
 ## Changes too small to act on
 
@@ -169,6 +215,12 @@ Once a game has kicked off (nflverse's schedule), its players are locked: they k
 slot and are never suggested in or out. What they have scored counts as it stands. In a
 game still being played, the projection and variance are multiplied by the share of the game
 left, taken as 195 minutes from kickoff, and the page calls the odds rough.
+
+A game is over when Sleeper's scores feed says so, two minutes later so that the last
+points are in (`lineups/game_ends.py`). Without the feed it is over four hours after
+kickoff: most end an hour before that. A game the feed says is far behind its usual time,
+such as after a weather delay, counts by the feed's own clock, and one it says is postponed
+is still to be played. An ESPN read from before a game's end keeps the game as it was then.
 
 * Scores: Sleeper's `players_points` in the week's matchups; ESPN's actual stats in the
   extension's read, so they are as old as that read (open the league page on ESPN for newer
@@ -274,7 +326,8 @@ This week shows it, my game first (`AroundLeague.tsx`, issue #1962):
 
 * In one column (a phone) it is a row of small score cards after the starters that scrolls
   sideways (`ScoreStrip.tsx`), without my own game, which is the matchup card. "All scores",
-  or a tap on a card, swaps the row for the full list. Before the first kickoff with a
+  or a tap on a card of a lone team, swaps the row for the full list. A tap on a game's card
+  opens its lineups. Before the first kickoff with a
   lineup change to make, the starters are held back and the row follows the changes.
 * In two columns (a computer) the full list stands open under the jobs, two games across.
 * Where teams have no known opponent (guillotine, an ESPN read without pairs), the row has a
@@ -577,6 +630,12 @@ line. **The table is checked every August**, with NOAA's model (below).
 | TAM00 | TB | Raymond James Stadium | Tampa | 1396, 177 |
 | WAS00 | WAS | Northwest Stadium | Landover | 1489, 611 |
 
+**The weather page** (`/app/outlook/`, `GET /api/v1/nfl/outlook`) shows the same forecast
+for every open-air home stadium from 42 hours before kickoff, as soon as a long run that
+reaches it has had two hours to be published, and each club's expected points from the line:
+(total plus or minus the spread) / 2. One answer for everybody, kept ten minutes (one minute
+with a forecast missing). It changes no number.
+
 **The forecast.** NOAA's HRRR model, read straight from NOAA's public files
 (`noaa-hrrr-bdp-pds.s3.amazonaws.com`, no key; free to use, credit asked, and we don't
 imply NOAA's endorsement or show changed data as NOAA's own). Open-Meteo was tried and
@@ -716,3 +775,37 @@ read, the games come from the schedule with no scores. The players in each game 
 this week's matchup answer (your own set starters where there is no matchup). The page asks
 again every 30 seconds only while a game is on. Betting lines in the feed are not read.
 
+Each game is one card, made to fit four on a phone's first screen (issue #3077): both clubs on a
+line with the state at its right, then up to three starters of each side with their points
+("proj" before their game). The games stand under On now, Later and Final; under each, those
+with a starter of either side come first. The points come from the same matchup answer, read at
+This week's pace. A tap on a face opens the player, on a logo the club, anywhere else the game.
+`tests/e2e/nfl-games.e2e.mjs` checks this on a full Sunday.
+
+
+## Who should I start
+
+`/app/start/` (issue #2137) answers two to four players by name, with no league. The person
+picks how a catch, a passing touchdown and a tight end's catch score; the address holds the
+choice (`?players=a.b&scoring=half&passTd=6&te=0.5`), so it can be sent. It needs a sign-in,
+and the choice survives it.
+
+`GET /api/v1/start` (`backend/src/ontheclock/api/start.py`) takes the numbers from the same
+copies as the Lineup tab (`WaiverService.league_players`), for a league whose table is
+Sleeper's standard scoring with the three choices on top, with the same ESPN average,
+Questionable share and rain rule. A test pins that the two agree. The search for names is the
+keeper page's (`GET /api/v1/keepers/players`).
+
+Under a point between the best two it says "Too close to call". A player on a bye, ruled
+out, whose game has started, with no projection or unknown is said so and put last. Outside
+the regular season it says when it opens and shows no numbers.
+
+## The bench and injured reserve (issue #2948)
+
+Under the starters, in the same table: **Bench**, everyone who could start and has no seat in the
+best lineup, most points first, then **Injured reserve** (with the taxi squad when there is one).
+The answer holds them as `bench` and `reserve`, in the shape of a starter, both left out when empty,
+so a lineup kept from before draws as it did. Bench points are never added to a total. They share the
+starters' points scale. A player the changes start says "start", one they sit says "sit". A bench
+player with no game says "Bye". In a best ball league, during games, the heading is "Not counted so
+far". "Compare two of your players" keeps its own row of faces.

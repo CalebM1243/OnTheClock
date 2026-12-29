@@ -112,11 +112,13 @@ const player = (n: number, adp: number | null): BoardPlayer => ({
   label: null,
   adpChange: null,
   injury: null,
+  bye: null,
 });
 
 const board = (players: BoardPlayer[]): BoardOut => ({
   season: "2027",
   standsInFor: null,
+  picksFrom: "sleeper",
   unread: false,
   source: "madeup",
   teams: 12,
@@ -124,6 +126,7 @@ const board = (players: BoardPlayer[]): BoardOut => ({
   passTd: 4,
   superflex: false,
   listField: "adp_ppr",
+  adpSeason: null,
   researchUsed: false,
   adpDays: 7,
   historyDays: 8,
@@ -188,7 +191,7 @@ describe("the Board before a rookie draft", () => {
     expect(screen.getByRole("button", { name: "Tier 1, 1 player" })).toBeDefined();
     expect(screen.getByRole("button", { name: "Tier 2, 2 players" })).toBeDefined();
     const chips = screen.getByRole("group", { name: "Position" });
-    expect([...chips.querySelectorAll("button")].map((b) => b.textContent)).toEqual([
+    expect([...chips.querySelectorAll("button[data-pos]")].map((b) => b.textContent)).toEqual([
       "All",
       "RB",
       "WR",
@@ -196,6 +199,7 @@ describe("the Board before a rookie draft", () => {
     fireEvent.click(screen.getByRole("button", { name: "RB" }));
     expect(screen.getByRole("button", { name: "Tier 2, 1 player" })).toBeDefined();
     cleanup();
+    sessionStorage.clear(); // a new visit: the position chosen above was kept for this one
     open({ ...league, slots: { QB: 1, K: 1, BN: 6 }, rookie: ROOKIE }, list);
     expect(await screen.findByText("Player 4")).toBeDefined();
   });

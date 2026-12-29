@@ -207,7 +207,7 @@ describe("trade analyzer data", () => {
       "123",
       "ignored",
     );
-    expect(espn).toEqual([`${SERVER}/api/v1/espn/leagues/123/trade-league`]);
+    expect(espn).toEqual([`${SERVER}/api/v1/espn/leagues/123/trade-league?rosters=true`]);
     const cases: [number, string][] = [
       [401, "needs-key"],
       [404, "wasn't found"],
@@ -735,6 +735,15 @@ describe("who tends to trade", () => {
     expect(screen.queryByText(/who to ask/)).toBeNull();
   });
 
+  it.each([
+    ["the deadline has passed", { deadlineWeek: 8 }],
+    ["trades are switched off", { tradesOff: true }],
+  ])("shows no label once %s, and the check stays (#3006)", async (_, extra) => {
+    show({ ...LABELLED, ...extra }, IDEAS);
+    await screen.findAllByRole("combobox");
+    expect(screen.queryByText(/Less likely to trade|More likely to trade/)).toBeNull();
+  });
+
   it("says how fast offers are accepted, under the ideas", async () => {
     show(TRADE_LEAGUE, IDEAS);
     await findView();
@@ -875,6 +884,7 @@ describe("who starts more or less", () => {
     expect(screen.getByText(/Byes are in the numbers \(from the season's schedule\)/)).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/Byes after next week/);
     cleanup();
+    sessionStorage.clear();
     await shown({ ...ANALYSIS, byesKnown: false });
     expect(
       screen.getByText(/Byes are missing from the numbers: the season's schedule couldn't be read/),
@@ -1413,6 +1423,7 @@ describe("checking an offer you received (#946)", () => {
     expect(find.getAttribute("aria-pressed")).toBe("true");
     expect(screen.queryByRole("button", { name: "Analyze trade" })).toBeNull();
     cleanup();
+    sessionStorage.clear();
     open({ ...IDEAS, hidden: true, ideas: [] });
     await sidesReady();
     await findView();
@@ -2041,5 +2052,58 @@ describe("from a trade to an offer (#1471)", () => {
     expect(screen.getByText("−6.2, next 6 weeks")).toBeTruthy();
     // a record ("6-2") and a name keep theirs: only a minus written as a hyphen counts
     expect(document.body.textContent).not.toMatch(/(?<![0-9A-Za-z])-\d/);
+  });
+});
+
+describe("an ESPN league's teams", () => {
+  it("are asked for after the season too, except to make a trade", async () => {
+    const asked: string[] = [];
+    const fetch = (url: string) => {
+      asked.push(url.slice(url.indexOf("/trade-league")));
+      return Promise.resolve({ status: 404, json: () => Promise.resolve({}) });
+    };
+    await loadTradeLeague(fetch, "https://ontheclock.example", "k", "espn", "123", null);
+    await loadTradeLeague(
+      fetch,
+      "https://ontheclock.example",
+      "k",
+      "espn",
+      "123",
+      null,
+      100,
+      false,
+      true,
+    );
+    expect(asked).toEqual(["/trade-league?rosters=true", "/trade-league"]);
+  });
+});
+
+describe("the links under the offers (#2643)", () => {
+  const chart = { name: "What everyone is worth" };
+
+  function show(platform: "sleeper" | "espn", status: number, body: unknown) {
+    const fetch: LeagueFetch = () => Promise.resolve(answer(status, body));
+    render(
+      <TradeAnalyzer
+        serverUrl={SERVER}
+        fetch={fetch}
+        token={TOKEN}
+        platform={platform}
+        leagueId={LEAGUE}
+        username="me_user"
+      />,
+    );
+  }
+
+  it.each(["sleeper", "espn"] as const)("offers the Trade chart on %s", async (platform) => {
+    show(platform, 200, TRADE_LEAGUE);
+    const link = await screen.findByRole("link", chart);
+    expect(link.getAttribute("href")).toBe("/app/trade-chart/");
+  });
+
+  it("offers it to no one after the season", async () => {
+    show("sleeper", 409, { detail: "The season is over." });
+    await screen.findByText("The season is over.", { exact: false });
+    expect(screen.queryByRole("link", chart)).toBeNull();
   });
 });

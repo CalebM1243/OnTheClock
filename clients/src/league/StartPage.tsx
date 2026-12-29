@@ -12,7 +12,8 @@ import { PageTitle } from "../site/PageTitle";
 import { useAccountProbe } from "../site/account-probe";
 import { isBetweenSeasons } from "./kickoff";
 import { LeagueChooser, type ChooserProps } from "./LeagueChooser";
-import { hasPlatform, loadEspnLeagues, TYPED_USER_KEY } from "./load";
+import { hasPlatform, TYPED_USER_KEY } from "./load";
+import { loadListedEspn } from "./espn-listed";
 import { NoLeagueYet } from "./StartFoot";
 
 const GIVES: readonly { readonly icon: IconName; readonly name: string; readonly text: string }[] =
@@ -73,10 +74,13 @@ function useEspnAlreadyRead(props: ChooserProps, ready: boolean): void {
   latest.current = props;
   useEffect(() => {
     const untouched = (): boolean =>
-      !hasPlatform(storage) && (storage.getItem(TYPED_USER_KEY) ?? "") === "";
+      !hasPlatform(storage) &&
+      (storage.getItem(TYPED_USER_KEY) ?? "") === "" &&
+      // The front page has just shown their Sleeper league: that one opens.
+      props.userShown !== true;
     if (!ready || !untouched()) return undefined;
     let live = true;
-    void loadEspnLeagues(fetch, serverUrl, token).then((result) => {
+    void loadListedEspn(fetch, serverUrl, token, { quick: true }).then((result) => {
       if (!live || result.kind !== "ok" || result.leagues.length === 0) return;
       if (untouched()) latest.current.onPlatform("espn");
     });
@@ -104,6 +108,9 @@ export function StartPage(props: ChooserProps): JSX.Element {
         </section>
         <WhatYouGet now={(props.now ?? Date.now)()} />
       </div>
+      <p class="otl-note otl-whostart">
+        <a href="/app/start/">No league? Compare any two to four players</a>
+      </p>
     </>
   );
 }

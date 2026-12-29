@@ -24,6 +24,7 @@ from ontheclock.config import Settings
 from ontheclock.domain.models import DomainModel, ExtensionModel
 from ontheclock.imports import ImportLimitError, ImportStore
 from ontheclock.sessions.espn_players import SleeperPlayerList
+from ontheclock.usage.features import ACCOUNT, ON_THE_WAY, UPLOAD, not_counted
 
 log = logging.getLogger(__name__)
 
@@ -51,6 +52,9 @@ class ShareSnapshot(ExtensionModel):
     season: int = Field(ge=2000, le=2100)
     """The season of the league page (its draft counts once it is done)."""
     seasons: list[EspnPastSeason] = Field(default_factory=list, max_length=MAX_PAST_SEASONS)
+    wording: int | None = Field(default=None, ge=1, le=1000)
+    """Which words of the consent box were agreed to; 2 is the first that says the drafts
+    are shown back. Absent from older extensions."""
 
 
 class LeagueShare(DomainModel):
@@ -85,6 +89,7 @@ SavingStore = Annotated[tuple[ImportStore, str], Depends(_saving_store)]
 
 
 @router.get("/{league_id}/share", response_model=LeagueShare)
+@not_counted(ON_THE_WAY)
 async def share_status(league_id: EspnLeagueId, saving: SavingStore) -> LeagueShare:
     store, account = saving
     seasons = await asyncio.to_thread(
@@ -94,6 +99,7 @@ async def share_status(league_id: EspnLeagueId, saving: SavingStore) -> LeagueSh
 
 
 @router.post("/{league_id}/share", response_model=LeagueShare)
+@not_counted(UPLOAD)
 async def share_league(
     request: Request, league_id: EspnLeagueId, saving: SavingStore
 ) -> LeagueShare:
@@ -113,7 +119,9 @@ async def share_league(
 
     def keep() -> tuple[str, ...]:
         if drafts:
-            save_drafts(store, settings, account, "espn", league_id, drafts)
+            save_drafts(
+                store, settings, account, "espn", league_id, drafts, wording=snapshot.wording or 0
+            )
         return store.seasons(account, store.league_of("espn", league_id))
 
     try:
@@ -130,6 +138,7 @@ async def share_league(
 
 
 @router.delete("/{league_id}/share", status_code=204)
+@not_counted(ACCOUNT)
 async def stop_sharing(request: Request, league_id: EspnLeagueId) -> Response:
     """Delete what this account holds of the league. Works while saving is off."""
     account = _account(request)

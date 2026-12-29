@@ -245,6 +245,36 @@ waits while a draft is under way (the server's `/healthz` `liveDrafts`): the req
 stays and the next run tries again. What happened goes to
 `data\promote\done\<id>.json` and `data\promote\task.log`.
 
+It also refuses a folder whose newest average-pick tables hold fewer players than a draft
+takes (224), or less than three quarters of what the folder sent before it had. Such
+tables make waiting look free, so a kicker can lead early
+([ROOM_LIST_ADP.md](ROOM_LIST_ADP.md)); a training run warns about them in its report. To
+send one all the same, for example to go back to an older folder, add
+`"short_tables": true` to the request.
+
+Then it replays 12 made-up drafts here, two in each of six leagues, with the new folder and
+with the live one (found by its hash among the `models-*` folders): same seat, same rooms,
+nobody's real draft. That takes about four minutes on four cores and needs Sleeper's season
+projections. The folder is refused when
+
+* its teams come out at least 10 season points a draft worse, and more than two standard
+  errors, or
+* a kicker or defense leads in the first 10 rounds in at least two more drafts than with
+  the live folder, or
+* the drafts can't be played (no projections, an error, under half done in ten minutes).
+
+A smaller loss goes through with a `WARNING` in the result. With the live folder not on this
+PC, only the kickers and defenses count. The models that went live on 24 December 2026 fail
+this (51 points a draft worse than the ones before). To send a folder without it, add
+`"skip_replay": true` to the request (`--skip-replay` on a push). To run it by hand,
+sending nothing (`--against` names another folder than the live one):
+
+```powershell
+ontheclock admin models replay data\models-<name> --server https://<your server>
+```
+
+A rollback and the hourly resend are never refused for either.
+
 **A server that lost its models.** If the server ever starts on an empty disk, its
 `/healthz` says `models: missing` and predictions get weaker until models are put back.
 After each send that worked the task remembers the folder and its hash
@@ -317,8 +347,9 @@ the old ones when a part of it is first used. So each start copies its scripts t
 `/data/earlier_assets` on the volume (`ONTHECLOCK_EARLIER_ASSETS_DIR`; the image sets it),
 and `/app/assets/` answers from there for a file the new build no longer has. A running
 server dates its own again once a day, so the 7 days start when its version is replaced: a
-file no server has used for 7 days is removed, and the oldest first above 60 MB (one
-version is about 2 MB). Only scripts and style sheets, never pages. Deleting the folder is safe.
+file no server has used for 7 days is removed, and the oldest first above 28 MB on disk
+(one version is about 3 MB of files and 4 on disk, as most are small). With under 200 MB
+free, those older than 2 days go too ([CAPACITY.md](CAPACITY.md#what-is-on-the-volume)). Only scripts and style sheets, never pages. Deleting the folder is safe.
 
 ## The stand-in for Sleeper's weekly numbers
 
@@ -336,7 +367,7 @@ turns it off. See [WAIVERS.md](WAIVERS.md), "This week's numbers without Sleeper
 
 After a merge to `main`, GitHub deploys the new code by itself
 (`.github/workflows/deploy.yml`, which runs `deploy/ci-deploy.sh`). A deploy that fails
-or rolls back opens a `deploy-alert` issue, which GitHub emails
+or rolls back opens a `deploy-alert` issue, and you are emailed if it stays open for 3 hours
 ([MONITORING.md](MONITORING.md)). The steps:
 
 1. it picks what to deploy: the **newest commit on main whose checks have all passed**,
@@ -483,10 +514,22 @@ them on, only the changed part is charged, a copy can be put back only inside th
 project, and wiping the volume deletes its copies. So they cover a damaged file or a bad
 release, not a deleted volume: for that there is [the section above](#server-back-with-an-empty-disk).
 
-**Turning them on** (once a plan is chosen;
-[#1351](https://github.com/CalebM1243/OnTheClock/issues/1351)): the service's volume,
-**Backups**, turn on **Daily** and **Weekly**. Leave **Monthly** off: a deleted account
-would stay in a monthly copy for 89 days. Not done yet, so today there are no copies.
+**Turning them on** (the owner;
+[#1351](https://github.com/CalebM1243/OnTheClock/issues/1351)). Not done yet, so today
+there are no copies, and a volume like ours starts with no schedule. Do it once a plan is
+chosen; the manual does not say a paid one is needed (read 29 December 2026).
+
+1. In the project on <https://railway.com/dashboard>, open the service `ontheclock`, then
+   its **Backups** tab.
+2. Edit the backup schedule and turn on **Daily** and **Weekly**. Leave **Monthly** off:
+   a deleted account would stay in a monthly copy for 89 days.
+3. Make one copy by hand on the same tab, so there is one today. (A copy by hand is
+   refused when the volume is more than half full.)
+
+**What it costs:** a copy is charged only for the data no other copy or the volume has, at
+the volume's own rate, $0.15 per GB-month. The volume is 0.5 GB, so even if all of it
+changed between every one of the 10 copies kept (6 daily, 4 weekly) it would be $0.75 a
+month. Expect a few cents. It counts toward the plan's usage.
 
 **A copy taken while the server writes is good.** The stores write through SQLite's
 write-ahead log, and a copy holds each file with its log as they stood at one moment.
@@ -520,8 +563,9 @@ first ([#1351](https://github.com/CalebM1243/OnTheClock/issues/1351), item 3).
    `.railway/railway.ts` owns the volume by its name: with the old name gone, a plan
    would delete or detach. So first give up the file's ownership (this changes nothing
    on Railway): `railway config partials release OnTheClock --resource volume.ontheclock-volume`.
-4. In Railway: the volume, **Backups**, the copy, **Restore**. The service restarts on
-   the restored volume.
+4. In Railway: the service's **Backups** tab, the copy, **Restore**. This only stages the
+   change: look at it under **Details** on the project's canvas, then **Deploy**. The
+   service restarts on the restored volume.
 5. Name the restored volume `ontheclock-volume` again (the volume's settings), or put its
    new name in `VOLUME_NAME` in `.railway/railway.ts`. Then `railway config plan`: **stop
    if it would delete or detach anything, or shows `→ null` on the attachment.** Only a
@@ -546,6 +590,53 @@ first ([#1351](https://github.com/CalebM1243/OnTheClock/issues/1351), item 3).
 7. Open sign-up again if you closed it. Whoever signed up after the copy was taken has
    no account any more and signs up again; notes, offers and alert settings changed since
    the copy are as they were then.
+
+#### Try a restore once
+
+Before sign-up opens ([#1351](https://github.com/CalebM1243/OnTheClock/issues/1351), item
+3), on a second service with a made-up account, so the live one is never touched. A copy
+can only be put back where it was made, so the trial makes its own. It costs cents. Write
+here how long it took. (`backend/tests/unit/test_restored_folder.py` already starts a
+server on a copy of the data folder; this tries Railway's part.) Not tried yet.
+
+1. In the `OnTheClock` project: **Create**, **Empty Service**, name it `restore-trial`.
+   Attach a volume at `/data`. (If Railway refuses a second volume, it needs the Hobby
+   plan.)
+2. Its **Variables**, **Raw Editor**, with a new secret from
+   `ontheclock.exe admin new-secret` as the token:
+
+   ```
+   ONTHECLOCK_ACCOUNTS_DB=/data/accounts.sqlite3
+   ONTHECLOCK_ADMIN_TOKEN=<the new secret>
+   ONTHECLOCK_ADVICE_PROJECTIONS=sleeper
+   RAILWAY_DOCKERFILE_PATH=backend/Dockerfile
+   ```
+
+3. **Settings**, **Source**: connect this repository, branch `main`, and deploy. Do not
+   `railway link` your PC's folder to it: the deploy script would then deploy there.
+4. **Settings**, **Networking**, **Generate Domain**.
+5. In PowerShell, in `backend`, make a made-up account and give it a note:
+
+   ```powershell
+   $env:ONTHECLOCK_ADMIN_TOKEN = Read-Host 'the trial token'
+   $trial = 'https://<the trial domain>'
+   .\.venv\Scripts\ontheclock.exe admin accounts create made-up --server $trial
+   $head = @{ Authorization = "Bearer $(Read-Host 'the key it printed')" }
+   $note = "$trial/api/v1/board/notes/sleeper:101"
+   Invoke-RestMethod -Method Put -Uri $note -Headers $head -ContentType application/json -Body '{"note":"before the copy"}'
+   ```
+
+6. On the trial service's **Backups** tab, make a copy by hand. Then delete the note:
+   `Invoke-RestMethod -Method Delete -Uri $note -Headers $head`.
+7. Note the time. **Restore** the copy, **Details**, **Deploy**. When the service is up:
+
+   ```powershell
+   Invoke-RestMethod "$trial/healthz" | Select-Object status, data, accounts
+   Invoke-RestMethod "$trial/api/v1/board/notes" -Headers $head
+   ```
+
+   It passed if this says `ok`, `ok`, `present` and lists the note "before the copy".
+8. Delete the service `restore-trial` and its volume (and close the PowerShell window).
 
 ## Railway settings
 
@@ -634,10 +725,16 @@ opened to (`owner`, `chosen` or `all`) and a default (normally `off`).
   (you: the shared token, or an account signed in with an admin email), `chosen` (you and the
   accounts you tick) and `all`. A feature not named keeps its default. A wrong name or level,
   or a level wider than the feature's `widest`, stops the server from starting and says why.
+* **Shared week recaps** (`recap_link`, default `off`): a recap as a link anyone can read,
+  so it puts team names on the open web. `recap_link=owner` to try it yourself signed in,
+  `recap_link=all` to open it to people without an account, `recap_link=off` to close every
+  link at once.
 * **The try-draft** (`try_draft`, default `off`) needs both `ONTHECLOCK_TRY_DRAFT_PACK=true`
   (makes the saved answers in quiet time; `/healthz` shows `tryDraftPack`) and the switch:
   `try_draft=owner` to see it yourself signed in, `try_draft=all` to open it to people without
   an account, `try_draft=off` to close it at once (a board already in a browser can stay a day).
+* **Grading a pasted draft** (`grade_draft`, default `off`): `grade_draft=owner` to try it
+  signed in, `grade_draft=all` to open it to people without an account.
 * **Chosen accounts.** With a feature at `chosen`, open `/admin`: each account has a button
   per such feature (`name: off` / `name: on`). The tick applies from that account's very next
   request; no sign-out, no restart. Deleting an account (by you or by the person) removes its
@@ -705,7 +802,7 @@ set:
 | `ONTHECLOCK_SIGNUP` | `open` (or `invite` to close it again) |
 | `ONTHECLOCK_MAX_ACCOUNTS` | accounts in all after which new people are told it is full (default 200, at most 5000) |
 | `ONTHECLOCK_NEW_ACCOUNTS_PER_DAY` | new accounts per UTC day (default 50) |
-| `ONTHECLOCK_ESPN_LEAGUES_IN_MEMORY` / `ONTHECLOCK_ESPN_LEAGUES_MEMORY_MB` | how many ESPN leagues, and how much memory in all (defaults 150 and 120 MB), stay in memory; the league unused for longest leaves it and comes back from `espn_leagues.sqlite3` on the next page or alert ([CAPACITY.md](CAPACITY.md#espn-leagues-in-memory-issue-1122-2026-12-24)). Needs the data key; without it nothing leaves |
+| `ONTHECLOCK_ESPN_LEAGUES_IN_MEMORY` / `ONTHECLOCK_ESPN_LEAGUES_MEMORY_MB` | how many ESPN leagues, and how much memory in all (defaults 150 and 60 MB), stay in memory; the league unused for longest leaves it and comes back from `espn_leagues.sqlite3` on the next page or alert ([CAPACITY.md](CAPACITY.md#espn-leagues-in-memory-issue-1122-2026-12-24)). Needs the data key; without it nothing leaves |
 | `ONTHECLOCK_LEAGUE_COPIES_TOTAL_MB` / `ONTHECLOCK_ESPN_UPLOADS_TOTAL_MB` / `ONTHECLOCK_ESPN_NUMBERS_TOTAL_MB` | the totals of the three saved-ESPN stores (defaults 50, 40, 20; the league pages are 20 on a volume of 1 GB or less; sizes in [CAPACITY.md](CAPACITY.md#saved-espn-data-accounts-against-disk-and-memory-issue-1109-2026-12-24)). While sign-up is open the dated numbers are kept for the operator's account only |
 | `ONTHECLOCK_IMPORTS_ACCOUNT_MB` / `ONTHECLOCK_IMPORTS_TOTAL_MB` / `ONTHECLOCK_IMPORTS_MIN_FREE_MB` | size limits for the shared past drafts: one account (default 10, or 3 on a volume of 1 GB or less), all accounts (100, or 20), and the free disk below which nothing new is saved (100). Not set, the server picks from its volume's size when it starts. A draft is at most 32 teams, 60 rounds and 2,000 picks |
 
@@ -914,7 +1011,7 @@ tags are counted a day; more go to `other`.
 * **Healthcheck fails / "OOM"**: open the deploy's logs in Railway. Out of memory on
   Free means switching to Hobby or lowering `ONTHECLOCK_PREDICTION_RUNS`.
 * **Alert "Data damaged"** (`data: damaged` on `/healthz`): one of the files beside the
-  accounts file (`notes.sqlite3`, `followed.sqlite3`, `imports.sqlite3`, `trade_offers.sqlite3`, `phone_alerts.sqlite3` or `accounts.sqlite3`) was not a
+  accounts file (`notes.sqlite3`, `followed.sqlite3`, `champions.sqlite3`, `advice_record.sqlite3`, `chance_lines.sqlite3`, `imports.sqlite3`, `trade_offers.sqlite3`, `phone_alerts.sqlite3` or `accounts.sqlite3`) was not a
   database, or its integrity check failed (`PRAGMA quick_check` also reports a NOT NULL or
   CHECK violation, so a healthy file with one odd row is moved aside too: look in the
   `.damaged-` file first). The server moved it aside as `<name>.damaged-<UTC time>` (at most two are

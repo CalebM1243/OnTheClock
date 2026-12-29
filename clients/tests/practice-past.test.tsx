@@ -176,13 +176,13 @@ describe("what is compared with what", () => {
   it("says how it went against the others of its kind", () => {
     const now = past(9, { playoffs: 0.7, rank: 1 });
     const other = past(8, { playoffs: 0.9, kind: "other" });
-    expect(compared(now, [now, other])).toMatch(/^1st of 12, with 70% playoff odds\. Draft again/);
+    expect(compared(now, [now, other])).toMatch(/^70% playoff odds\. Draft again/);
     expect(compared(now, [now, past(2), past(3)])).toContain("your best in 3 drafts");
     expect(compared(now, [now, past(2, { playoffs: 0.704 })])).toContain("level with your best");
     expect(compared(now, [now, past(2, { playoffs: 0.8 }), past(3)])).toBe(
-      "1st of 12, with 70% playoff odds. Your best of 3 is 80%, from spot 2.",
+      "70% playoff odds. Your best of 3 is 80%, from spot 2.",
     );
-    expect(compared(past(1, { playoffs: null }), [])).toBe("3rd of 12 in the power ranking.");
+    expect(compared(past(1, { playoffs: null }), [])).toBe("in the power ranking.");
   });
 
   it("knows the newest grade from each spot", () => {
@@ -225,7 +225,7 @@ describe("the list on the first screen", () => {
       fireEvent.click(button);
     };
     press("Show all 7");
-    expect(document.activeElement).toBe(container.querySelectorAll("summary")[5]);
+    expect(document.activeElement).toBe(container.querySelectorAll(".otp-past-list summary")[5]);
     const asked = (): HTMLElement =>
       screen.getByRole("group", { name: "Clear all 7? They are kept only in this browser." });
     press("Clear the list");
@@ -266,7 +266,7 @@ describe("the end of a draft", () => {
     return { fetch, client: { fetch, baseUrl: "https://otc.example", token: "k" } };
   }
   const settings = { ...DEFAULT_SETTINGS, slot: 4 };
-  const room = { teams: 12, auction: null, mine: [] };
+  const room = { draftId: id(4), teams: 12, auction: null, mine: [] };
 
   it("drafts again from the spot chosen, with the same settings", async () => {
     const { fetch, client } = api();

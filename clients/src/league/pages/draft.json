@@ -1,0 +1,23 @@
+{
+  "id": "draft",
+  "label": "Draft vs reality",
+  "needsOpponents": false,
+  "order": 270,
+  "group": "back",
+  "section": "Look back",
+  "about": "Drafts, graded on the season.",
+  "icon": "clipboard-list",
+  "search": {
+    "order": 280,
+    "icon": "clipboard-list",
+    "words": "grades picks steals busts",
+    "group": "After the season",
+    "line": "Who drafted well?"
+  },
+  "linked": true,
+  "on": "all",
+  "what": "draft vs reality",
+  "before": "This page will grade each draft pick against what the player scored.",
+  "early": ["{league}/draft-report{user}"],
+  "related": ["built", "past-drafts", "/app/hindsight/"]
+}

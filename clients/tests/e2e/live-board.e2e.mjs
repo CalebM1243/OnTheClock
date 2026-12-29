@@ -28,6 +28,20 @@ const LAPTOP = { viewport: { width: 1366, height: 768 } };
 const POSITIONS = ["RB", "WR", "WR", "RB", "TE", "QB", "WR", "RB", "K", "DEF"];
 const LAST = ["Gibbs", "St. Brown", "Nabers", "Smith-Njigba", "Hall", "Lamb", "Achane", "Bowers"];
 const CLUBS = ["KC", "DET", "NYG", "SEA", "CIN", "DAL", "MIA", "LV"];
+/** A plan for the rounds ahead: up to four players in each. */
+const PLAN = {
+    spot: 9,
+    rounds: [7, 8, 9, 10].map((round) => ({
+        round,
+        players: [0, 1, 2, 3].map((n) => ({
+            playerId: `sleeper:${5000 + round * 10 + n}`,
+            name: `Planned Player-Name ${round}${n}`,
+            position: "RB",
+            team: "KC",
+        })),
+        note: "a back if one falls",
+    })),
+};
 /** A face stands in for the pictures' two servers. */
 const FACE =
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="4" r="2" fill="#765"/><circle cx="5" cy="11" r="4" fill="#765"/></svg>';
@@ -118,6 +132,33 @@ function earlierReport() {
     return message;
 }
 
+/** The strip of picks under the clock: whole cells only, none over another, inside the page.
+ * Held sideways the words stand there instead. */
+async function stripProblems(page, settings) {
+    const seen = await page.evaluate(() => {
+        const box = document.querySelector(".otd-strip-taken").getBoundingClientRect();
+        const cells = [...document.querySelectorAll(".otd-strip-cell")]
+            .map((cell) => cell.getBoundingClientRect())
+            .filter((at) => at.width > 0 && at.top < box.bottom)
+            .sort((a, b) => a.left - b.left);
+        return {
+            drawn: box.width > 0,
+            cells: cells.length,
+            lapped: cells.some((at, i) => i > 0 && at.left < cells[i - 1].right - 0.5),
+            narrow: cells.some((at) => at.width < 72),
+            out: cells.some((at) => at.right > globalThis.innerWidth || at.left < 0),
+        };
+    });
+    if (settings === SIDEWAYS) return seen.drawn ? ["the strip shows on a sideways phone"] : [];
+    const least = settings.viewport.width > 1000 ? 5 : 2;
+    return [
+        ...(seen.cells < least ? [`the strip has ${seen.cells} cells, not ${least} or more`] : []),
+        ...(seen.lapped ? ["cells of the strip lie over each other"] : []),
+        ...(seen.narrow ? ["a cell of the strip is too narrow to read"] : []),
+        ...(seen.out ? ["the strip runs off the page"] : []),
+    ];
+}
+
 /** "Since your pick": the twelve picks made since ours (the 64th), with what stands out. */
 async function sinceProblems(page, settings) {
     const list = page.getByRole("list", { name: "Since your pick" });
@@ -162,6 +203,32 @@ const tabsCut = (page) =>
             .filter((tab) => tab.scrollWidth > tab.clientWidth)
             .map((tab) => `the tab "${tab.textContent}" is cut off`),
     );
+
+/** The person's own plan stands in the panel, under the advice: it takes neither the panel's
+ * width nor the advice's room. A phone held sideways has no room for it. */
+async function planProblems(page, settings) {
+    const card = page.getByRole("region", { name: "Your plan" });
+    if (settings === SIDEWAYS)
+        return (await card.isVisible()) ? ["the plan shows on a phone held sideways"] : [];
+    await card.waitFor();
+    const seen = await page.evaluate(() => {
+        const size = (part) => document.querySelector(part).getBoundingClientRect();
+        const [panel, plan, body] = [".otc", ".otc-plan", ".otc-body"].map(size);
+        return {
+            page: document.querySelector("#app").clientWidth,
+            panel: panel.width,
+            over: body.bottom - plan.top,
+            share: body.height / globalThis.innerHeight,
+        };
+    });
+    const problems = [];
+    if (settings.isMobile && seen.panel < seen.page)
+        problems.push(`with a plan the panel is ${seen.panel} px of ${seen.page}`);
+    if (seen.over > 1) problems.push("the plan covers the advice");
+    if (seen.share < 0.25)
+        problems.push(`the advice has ${Math.round(seen.share * 100)}% of the height`);
+    return problems;
+}
 
 async function boardProblems(page, settings) {
     const box = page.getByRole("region", { name: "Draft board" });
@@ -220,6 +287,57 @@ async function scrollProblems(page, tell) {
     return problems;
 }
 
+/** "Big screen", for a TV: the board alone, every team across, a new pick held up, and
+ * Escape back to the page. No button on a screen too narrow to be joined to one. */
+async function bigProblems(page, settings, tell, shot) {
+    const button = page.getByRole("button", { name: "Big screen" });
+    if (settings.viewport.width < 1024)
+        return (await button.isVisible()) ? ["a narrow screen offers the big screen"] : [];
+    const problems = [];
+    const choice = page.locator(".otd-board-switch");
+    if ((await choice.count()) > 0) {
+        const [a, b] = await Promise.all([choice.boundingBox(), button.boundingBox()]);
+        if (b.y > a.y + a.height || a.y > b.y + b.height)
+            problems.push("the big screen button is not on the choice's row");
+    }
+    for (const size of [settings.viewport, { width: 1920, height: 1080 }]) {
+        await page.setViewportSize(size);
+        tell(MADE, "drafting");
+        await button.click();
+        const screen = page.getByRole("dialog", { name: "Big screen draft board" });
+        await screen.locator("img.otp-face").first().waitFor();
+        tell(MADE + 1, "drafting");
+        await screen.locator(".otd-big-card").waitFor();
+        await page.waitForTimeout(400);
+        await shot(`big-pick-${size.width}`);
+        await screen.locator(".otd-big-card").waitFor({ state: "detached" });
+        const seen = await screen.evaluate((node) => {
+            const box = node.querySelector(".otp-grid-box");
+            return {
+                width: node.getBoundingClientRect().width,
+                over: box.scrollWidth - box.clientWidth,
+                private: node.querySelectorAll("[data-mine], [data-next], .otc, button").length,
+                board: box.clientHeight,
+                page: globalThis.innerWidth,
+            };
+        });
+        await shot(`big-${size.width}`);
+        if (seen.width < seen.page) problems.push("the big screen does not fill the window");
+        if (seen.over > 0) problems.push(`the big board runs ${seen.over} px over`);
+        if (seen.private !== 1)
+            problems.push(`${seen.private} marks or buttons on the TV, not Close alone`);
+        if (seen.board < size.height / 2) problems.push(`the big board is ${seen.board} px high`);
+        await page.keyboard.press("Escape");
+        await screen.waitFor({ state: "detached" });
+        const back = page.waitForFunction(
+            () => document.activeElement?.textContent === "Big screen",
+        );
+        if (!(await back.catch(() => null))) problems.push("focus did not return to the button");
+    }
+    await page.setViewportSize(settings.viewport);
+    return problems;
+}
+
 async function tour(browser, base, device, settings, scheme) {
     const context = await browser.newContext({ ...settings, colorScheme: scheme });
     const page = await context.newPage();
@@ -238,6 +356,7 @@ async function tour(browser, base, device, settings, scheme) {
             route.fulfill({ json: { google: false, signedIn: false, email: null } }),
         );
         await page.route("**/api/v1/**", (route) => route.fulfill({ json: [] }));
+        await page.route("**/api/v1/plans/*", (route) => route.fulfill({ json: PLAN }));
         await page.routeWebSocket(/\/channel$/, (ws) => {
             socket = ws;
             ws.onMessage(() => {
@@ -254,7 +373,9 @@ async function tour(browser, base, device, settings, scheme) {
         await page.goto(`${base}/?draft=900001`);
         const line = page.locator(".otc-taken");
         await line.waitFor();
+        problems.push(...(await planProblems(page, settings)));
         await shot("taken");
+        problems.push(...(await stripProblems(page, settings)));
         problems.push(...(await tabsCut(page)));
         // The line opens the picks since ours; the whole board is beside them.
         await line.click();
@@ -263,11 +384,10 @@ async function tour(browser, base, device, settings, scheme) {
         await page.getByRole("radio", { name: "Whole board" }).click();
         problems.push(...(await boardProblems(page, settings)));
         await shot("board");
-        problems.push(
-            ...(await scrollProblems(page, (made, status) => {
-                socket.send(JSON.stringify(live(made, status)));
-            })),
-        );
+        const tell = (made, status) => socket.send(JSON.stringify(live(made, status)));
+        problems.push(...(await bigProblems(page, settings, tell, shot)));
+        tell(MADE, "drafting");
+        problems.push(...(await scrollProblems(page, tell)));
         socket.send(JSON.stringify(live(TEAMS * ROUNDS, "complete")));
         socket.send(JSON.stringify(recorded.find((one) => one.type === "report")));
         await page.getByRole("tab", { name: "Report" }).waitFor();

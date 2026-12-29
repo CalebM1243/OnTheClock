@@ -897,8 +897,12 @@ describe("the page from league settings", () => {
   });
 
   it("keeps what the sheet was printed for, only for a league that was chosen", async () => {
-    const fn: SheetFetch = () =>
-      Promise.resolve({
+    const puts: string[] = [];
+    const fn: SheetFetch = (url, init) => {
+      if (url.includes("/prep-done/") && (init as { method?: string }).method === "PUT") {
+        puts.push(url);
+      }
+      return Promise.resolve({
         status: 200,
         json: () =>
           Promise.resolve({
@@ -909,10 +913,14 @@ describe("the page from league settings", () => {
             board: [],
           }),
       });
+    };
     vi.stubGlobal("print", vi.fn());
     const printFor = async (store: ReturnType<typeof memory>): Promise<void> => {
       render(<CheatSheetApp serverUrl="https://otc.example" storage={store} fetch={fn} />);
-      fireEvent.click(screen.getByText("Make my sheet"));
+      // A league that was read makes its own sheet; a typed one waits for the press.
+      if (loadSetup(store).source.kind === "typed") {
+        fireEvent.click(screen.getByText("Make my sheet"));
+      }
       await screen.findByLabelText("Draft cheat sheet");
       fireEvent.click(screen.getByText("Print or save as PDF"));
       cleanup();
@@ -920,6 +928,7 @@ describe("the page from league settings", () => {
     const typed = memory();
     await printFor(typed);
     expect(loadReady(typed).printed).toEqual({});
+    expect(puts).toEqual([]);
     const chosen = memory();
     saveSetup(chosen, {
       ...loadSetup(chosen),
@@ -936,6 +945,8 @@ describe("the page from league settings", () => {
       auction: false,
       lineup: "1qb",
     });
+    // And the account is told, so other devices tick it too (#2979).
+    expect(puts).toEqual(["https://otc.example/api/v1/prep-done/espn%3A111"]);
     vi.unstubAllGlobals();
   });
 
@@ -1191,16 +1202,52 @@ describe("with a league chosen", () => {
   const show = (store: ReturnType<typeof memory>) =>
     render(<CheatSheetApp serverUrl="https://otc.example" storage={store} fetch={fn} />);
 
-  it("takes one tap: what the row leaves out, the button, and the settings folded", async () => {
-    show(chosen());
+  it("makes itself, counts as not printed, and keeps the form once asked for", async () => {
+    sent.length = 0;
+    const store = chosen();
+    show(store);
+    const sheet = await screen.findByLabelText("Draft cheat sheet");
+    expect(sheet.querySelector("h2")?.textContent).toBe("Sunday Crew, pick 3");
+    expect(sent).toHaveLength(1);
+    expect(loadReady(store).printed).toEqual({});
+    fireEvent.click(screen.getByText("Change settings"));
     expect(screen.getByText("16 rounds, 7 bench")).toBeTruthy();
     const fold = screen.getByText("Change settings").closest("details") as HTMLDetailsElement;
     expect(fold.open).toBe(false);
     expect(fold.textContent).toContain("A Sleeper draft");
     expect(screen.queryByLabelText("Draft spot")).toBeNull();
+    await new Promise((done) => setTimeout(done, 20));
+    expect(sent).toHaveLength(1); // it does not make itself again
     fireEvent.click(screen.getByText("Make my sheet"));
-    const sheet = await screen.findByLabelText("Draft cheat sheet");
-    expect(sheet.querySelector("h2")?.textContent).toBe("Sunday Crew, pick 3");
+    await screen.findByLabelText("Draft cheat sheet");
+    expect(sent).toHaveLength(2);
+  });
+
+  it("shows a sheet that was asked for from its top, and leaves the page alone on opening", async () => {
+    const scrolled = vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
+    show(chosen());
+    await screen.findByLabelText("Draft cheat sheet");
+    expect(scrolled).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("Change settings"));
+    fireEvent.click(screen.getByText("Make my sheet"));
+    await screen.findByLabelText("Draft cheat sheet");
+    expect(scrolled.mock.calls).toEqual([[0, 0]]);
+    scrolled.mockRestore();
+  });
+
+  it.each([
+    ["an auction", { auction: true }],
+    ["a rookie draft", { rookie: { id: "111", rounds: 4, picks: [3, 15] } }],
+    ["a typed league", { source: { kind: "typed" } }],
+    ["settings not read", { settingsRead: false }],
+    ["scoring not checked", { scoringChecked: false }],
+    ["a draft spot nobody knows", { slot: 0 }],
+  ])("waits for a press with %s", async (_what, extra) => {
+    sent.length = 0;
+    show(chosen(extra));
+    await new Promise((done) => setTimeout(done, 20));
+    expect(sent).toEqual([]);
+    expect(screen.getByText("Make my sheet")).toBeTruthy();
   });
 
   it("leaves the pick out of an auction's title, and counts no rounds", () => {
@@ -1208,12 +1255,22 @@ describe("with a league chosen", () => {
     expect(screen.getByText("5 bench")).toBeTruthy();
   });
 
-  it("still opens the form when no league is chosen, or its settings were not read", () => {
-    show(chosen({ source: { kind: "typed" } }));
-    expect(screen.queryByText("Change settings")).toBeNull();
-    cleanup();
+  it("folds a typed league's settings too, and says the lineup it will use", () => {
+    show(chosen({ source: { kind: "typed" }, slots: { QB: 1, RB: 2, FLEX: 1, BN: 5 } }));
+    const used = screen.getByText("ESPN: QB, 2 RB, Flex");
+    const make = screen.getByRole("button", { name: "Make my sheet" });
+    const fold = screen.getByText("Change settings").closest("details");
+    expect(fold?.open).toBe(false);
+    // The words, the button, then the fold.
+    expect(used.compareDocumentPosition(make) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      make.compareDocumentPosition(fold as Node) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("still opens the form when a league's settings were not read", () => {
     show(chosen({ settingsRead: false }));
-    expect(screen.queryByText("Change settings")).toBeNull();
+    expect(screen.getByText("Change settings").closest("details")?.open).toBe(true);
   });
 });
 
@@ -1392,7 +1449,9 @@ describe("your targets and players to avoid on the sheet", () => {
     expect(screen.getAllByRole("img", { name: "avoid" })).toHaveLength(1);
     expect(screen.getByText(/Key: ★ your target · ✕ player to avoid/)).toBeTruthy();
     // Questionable is not out; the listed IR target is.
-    expect(screen.getByText("Your targets who are out: Hurt Wideout (IR)")).toBeTruthy();
+    expect(document.querySelector(".cs-marks .cs-hurt")?.textContent).toBe(
+      "Your targets who are out: Hurt Wideout (IR)",
+    );
     expect(screen.queryByText(/Maybe Wideout \(Questionable\)\)/)).toBeNull();
   });
 
@@ -1482,7 +1541,9 @@ describe("your targets and players to avoid on the sheet", () => {
         tags={tags(...many.map((p) => tag(p.playerId, "target")))}
       />,
     );
-    expect(screen.getByText(/Out 0 \(IR\).*Out 6 \(IR\)/)).toBeTruthy();
+    expect(document.querySelector(".cs-marks .cs-hurt")?.textContent).toMatch(
+      /Out 0 \(IR\).*Out 6 \(IR\)/,
+    );
   });
 
   it("marks players in the pick windows too", () => {

@@ -23,6 +23,7 @@ from ontheclock.luck.compute import LuckInputError, TeamLuck, luck_table
 from ontheclock.powerrank.rank import rank_through
 from ontheclock.rivalry.compute import EPS
 from ontheclock.rivalry.compute import Game as HistoryGame
+from ontheclock.rivalry.records import fallen
 from ontheclock.transactions.defenders import seated_as
 from ontheclock.transactions.grade import SeasonData
 from ontheclock.transactions.regret import NOT_REGRET, RegretCard, WeekRegret, lineup_regret
@@ -235,6 +236,8 @@ class WeekFacts:
     """The last team standing, in the league's last week."""
     finishes: tuple[ChopFinish, ...] = ()
     """In the league's last week: every team whose place is known."""
+    records_fell: tuple[tuple[str, int, float], ...] = ()
+    """The league records set this week, as ``(key, team, value)`` (rivalry.records)."""
 
 
 # ---------------------------------------------------------------- lineups
@@ -734,6 +737,8 @@ def _awards(
     started: Mapping[int, frozenset[str]],
 ) -> tuple[Award, ...]:
     out: list[Award] = []
+    if not scores:  # every team that scored is out of the week's awards
+        return ()
 
     def entries(teams: Iterable[int], **kw: object) -> tuple[AwardEntry, ...]:
         return tuple(AwardEntry(t, label[t], scores[t], **kw) for t in sorted(teams))  # type: ignore[arg-type]
@@ -875,7 +880,8 @@ def with_history(facts: WeekFacts, history: Sequence[HistoryGame]) -> WeekFacts:
         g if g.playoff else replace(g, series=_game_series(g, history, facts)) for g in facts.games
     )
     nxt = tuple(replace(n, series=_next_series(n, history, facts)) for n in facts.next_games)
-    return replace(facts, games=games, next_games=nxt)
+    fell = tuple(fallen(history, facts.season, facts.week))
+    return replace(facts, games=games, next_games=nxt, records_fell=fell)
 
 
 def _game_series(g: GameFacts, history: Sequence[HistoryGame], facts: WeekFacts) -> Series | None:
@@ -904,6 +910,8 @@ class StoryBook:
 
     season: int
     weeks: Mapping[int, WeekFacts] = field(default_factory=dict)
+    first_week: int = 1
+    """The league's first scored week: none before it can be missing."""
 
     @property
     def finished(self) -> list[int]:
@@ -948,6 +956,7 @@ def story_of(
     by_record: bool = True,
     nfl_teams: Mapping[str, str] | None = None,
     official: Mapping[tuple[int, int], float] | None = None,
+    first_week: int = 1,
 ) -> StoryBook:
     """Facts for every played week up to ``finished_through``. Weeks after it (a game
     still being played) are left out of the schedule too, so they cannot leak into a
@@ -977,4 +986,4 @@ def story_of(
         )
         if facts is not None:
             out[w] = _with_teams(facts, nfl_teams) if nfl_teams else facts
-    return StoryBook(season, out)
+    return StoryBook(season, out, first_week=first_week)

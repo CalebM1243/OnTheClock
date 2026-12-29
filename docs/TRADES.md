@@ -21,6 +21,59 @@ Trade ideas have their own section below.
 Code: `backend/src/ontheclock/trades/`, routes in `api/trades.py`, page in
 `clients/src/league/TradeAnalyzer.tsx` and `trade-load.ts`.
 
+## Teams
+
+A third view beside "Check a trade" and "Find a trade" (issue #2950): a row for each team,
+yours first, the rest by record (a tie counts as half; points for aren't in this answer), and a
+column for each position, holding the team's place from `GET .../strengths` (one read). "Strong
+at" sorts by a position. A tap opens the team's players beside yours, with "Check a trade with
+them" (nothing else filled in) and "Find a trade", narrowed to the sorted position (`wants`).
+
+It describes and advises nothing: a test on past seasons found no gain in aiming trades at
+another team's needs (`trades/strengths.py`), so it never ranks partners or says who needs
+what. Offered where the ideas are, and in leagues that keep their players until the deadline;
+not in best ball or guillotine leagues, nor on Yahoo. Code: `clients/src/league/TradeTeams.tsx`.
+
+## Closer to even
+
+Under a checked trade that costs one side more than 2 points a week by the shown number, and
+the other side nothing, `POST .../trade-even` (issue #2951) names at most three players the side
+ahead could add: "Closer to even" (yours) or "Ask for more" (theirs). One is named when you are
+then at 0 or better and the other side's loss is at most 2 points a week, or (when you add the
+player) at most half what it was. Never a player on your "Keep these" list, never one who makes
+the side receiving him drop a starter (in its best lineup half the weeks or more), and nothing
+after the deadline. Smallest cost to you first. A tap puts him in the trade and checks it; the
+row's numbers are the check's. At most 20 of the side's quarterbacks, running backs, receivers
+and tight ends are valued, those whose expected points are nearest the gap: that shortlist is a
+guess, not measured. **Closer is not accepted**: we have no data on refusals, so nothing calls a
+trade fair or says anyone will take it. Code: `trades/even.py`, `api/trade_even.py`,
+`clients/src/league/TradeEven.tsx`.
+
+## A half-made trade is kept (#2975)
+
+The page keeps the two teams, the picked players, the view and whether the
+trade was checked in the tab's session storage, one entry per league (the
+newest 10). Coming back to the tab or reloading puts them back, and a checked
+trade is asked again, so the answer is never an old one. A link that names a
+team or a player wins over what was kept. A player who has since changed team
+is taken out, with a line that says so. "Start over" clears the trade and can
+be undone, and signing out forgets it.
+
+## Three teams (#2982, Sleeper only)
+
+"Add a third team" under the two sides opens a third roster; its code is
+fetched then. Each picked player goes to the next team round, and one tap moves
+him to the other one. Every team has to give a player and get one, and what is
+missing is said in words. The answer has a line a team (gives, gets, who it must
+drop, the change in its best lineup), the person's own first, then who gains
+most and who loses. There is no "how often trades like this go that way" line:
+that was measured between two teams only. Sleeper's help says a trade may take
+more than two teams (support.sleeper.com, "How to Trade", read 29 Dec 2026).
+
+`POST /api/v1/sleeper/leagues/{league_id}/trade-three`, with each team and the
+players it gives, each with the team he goes to. Each side is worked out by the
+same function as a side of a two-team trade.
+
 ## Routes
 
 | Route | What |
@@ -339,6 +392,15 @@ ontheclock backtest trades --seasons <sleeper seasons dir> --season 2025 \
   --weekly-stats <dir of 2025-wNN.json> --projections <2025 season projections> --part test
 ```
 
+## A trade as a picture (#2046)
+
+"Share this trade", under a checked trade's verdict, draws "Would you make this trade?" with
+what each side gets (`clients/src/share/trade-card.ts`). The sides read "I get" and "They get"
+when one is mine, else "Side A" and "Side B": no team's, manager's or league's name. A rival
+may see it, so our numbers are on it only when "Show what Handcuff says" is switched on (off
+each time the sheet opens): each side's change in points a week. A trade that isn't judged has
+no switch.
+
 ## Trade ideas ("Trades worth offering")
 
 On Sleeper and ESPN redraft leagues the tab also lists up to three trades worth offering
@@ -550,6 +612,19 @@ stronger. When nothing passes, the page says so: "No offer for X passes our chec
 one hurts you, costs them more than 2 points a week, or doesn't look like trades people
 make." No new data is kept, and nothing is ever sent to the league.
 
+## A position back, and players to keep (#2316, 28 Dec 2026)
+
+"Find a trade" has a row, **Best overall / QB / RB / WR / TE** (the positions the league
+starts), with "thin" beside the person's weakest one when it is in the lower half of the
+league (from `GET .../strengths`; never chosen for them), and "Keep these": up to five of
+their players, remembered on the device for each league. `trade-ideas` takes `wants` and
+`keep`, on every platform. `keep` players are in no idea, given or dropped. With `wants`,
+every idea gets a player of that position who starts for the person, by the finder's own
+lineup, in at least half of the weeks counted, and one team may have two ideas. A named
+player wins over a position. The checks are the same, so with neither field the answer is
+as before, and nothing that would fail today can appear. The narrowed lists were **not
+measured** on past seasons, and the page says so.
+
 ## Who starts more or less (#781, 23 Dec 2026)
 
 The analyzer's number says how much a lineup changes, not where. Under each side's number
@@ -716,3 +791,46 @@ Client only: no number changes, and the first trade idea is the same.
   gain. Under 55% it is the coin-flip sentence, as
   before. The cards are headed "You" and the other team's name. With neither side yours,
   the wording is as before, with team names. Every note below the result is kept.
+
+## A trade without a league
+
+`POST /api/v1/trade-check` and the page `/app/trade-check/` check a trade from the names
+alone (`trades/no_league.py`): the league's size, scoring and lineup spots, up to five
+players a side, and if wanted the rest of your team. The numbers are the season's own that
+Trades reads, with the same injury return chances. Nobody says who is a free agent, so it
+is a guess: at each position the players with the most points still to come count as taken,
+and the rest set the free level. Fantasy weeks are 1 to 17.
+
+How many count as taken is fitted to the free level of 469 real 2025 Sleeper leagues at
+week 9 (418 of one paid contest and 51 others; a second contest with nine flex spots left
+out). It is fewer than real teams keep at running back and receiver, because they leave
+good players free that a list by points would take. On 60 of those leagues, against the
+free level of their real rosters:
+
+| | first guess (fill every roster spot) | fitted |
+|---|---|---|
+| Free level off, RB / WR (points a week) | 2.8 / 2.9 | 0.4 / 0.3 |
+| 1-for-1 answers with the wrong winner | 17% | 4% |
+| Answer off (points a week, 1-for-1) | 1.9 | 0.5 |
+
+Weeks 4 and 13, not used for the fit, gave 2 to 8% wrong winners and 0.6 points a week.
+The leagues were among those fitted, so expect a little worse elsewhere.
+
+Without your team each player is worth his points above that free level, week by week, so
+the spot a two-for-one frees counts as a free player. With your team it is the change in
+your best lineup, worked out as the Trades tab does; it equals that tab's answer when the
+free players are the same. Both are scaled by `SHOWN_SCALE`. Defensive players and draft
+picks are refused.
+
+## The trade chart
+
+`GET /api/v1/trade-chart` and the page `/app/trade-chart/` give every quarterback, running
+back, receiver and tight end one number, from the values a trade without a league is checked
+with (`trades/chart.py`): his points above the free level over the weeks left, on a scale
+where the best player is 100. The best 150 are listed. It is shown in weeks 1 to 16.
+
+"Since last week" compares with the numbers first seen the week before, kept for each
+scoring in leagues of 8, 10, 12 and 14 teams. Other sizes show no change.
+
+Adding up a side misleads when one side has more players, because a roster spot is used. The
+page says so and shows the trade check's answer beside the totals.

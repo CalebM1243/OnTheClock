@@ -1,10 +1,11 @@
 /**
- * "Your starters" on This week: the lineup as it is set, one face a starter, with a ring
- * on each one to take out and a dashed circle for an empty slot. The lineup's full table is
+ * "Your starters" on This week: the lineup as it is set, with a ring on each one to take out
+ * and a dashed circle for an empty slot. A phone shows one face a starter; with two columns
+ * each is a row with his name, game and points (#2952). The lineup's full table is
  * the Lineup tab's; this card opens it. Nothing here is new advice.
  */
 import type { JSX } from "preact";
-import { Tap, useOpens } from "../player/Tap";
+import { Tap, TapName, useOpens } from "../player/Tap";
 
 import type { LineupOut, LineupPlayerOut } from "../core/api.gen";
 import { statusWords } from "../core/injury-status";
@@ -15,6 +16,7 @@ import { shownPoints } from "./counted";
 import { stageOf } from "./MatchupCard";
 import { clockLine } from "./clock-line";
 import { Gain, useGain } from "./gain";
+import { type Drive, driveOf, NEAR_WORDS } from "./goal-line";
 import { onHisBye, ratedSeats, satOut, seatStage, seatWhen } from "./seat-game";
 
 /** One slot of the set lineup. */
@@ -166,8 +168,35 @@ export function faceScore(player: LineupPlayerOut, current: boolean): FaceScore 
   };
 }
 
-function Score(props: { readonly score: FaceScore; readonly playerId: string }): JSX.Element {
-  const { points, scored, tag, when, live } = props.score;
+/** Under his points: what he has just scored, else where he is in his game. A face is too
+ * narrow for all of "near the goal line". */
+function When(props: {
+  readonly score: FaceScore;
+  readonly gain: number | null;
+  readonly drive: Drive | undefined;
+}): JSX.Element {
+  const { gain, score } = props;
+  if (gain !== null) return <Gain by={gain} class="otl-face-when" />;
+  if (props.drive === "near")
+    return (
+      <span class="otl-face-when" data-near="">
+        <span aria-hidden="true">goal line</span>
+        <span class="ot-sr">{NEAR_WORDS}</span>
+      </span>
+    );
+  return (
+    <span class="otl-face-when" data-live={score.live}>
+      {score.when}
+    </span>
+  );
+}
+
+function Score(props: {
+  readonly score: FaceScore;
+  readonly playerId: string;
+  readonly drive: Drive | undefined;
+}): JSX.Element {
+  const { points, scored, tag } = props.score;
   // What he has just scored stands where his game's clock does, for a few seconds.
   const gain = useGain(props.playerId);
   // New points rise into place; they never count up.
@@ -187,13 +216,7 @@ function Score(props: { readonly score: FaceScore; readonly playerId: string }):
           {scored && <span class="ot-sr"> so far</span>}
         </span>
       )}
-      {gain === null ? (
-        <span class="otl-face-when" data-live={live}>
-          {when}
-        </span>
-      ) : (
-        <Gain by={gain} class="otl-face-when" />
-      )}
+      <When score={props.score} gain={gain} drive={props.drive} />
     </span>
   );
 }
@@ -220,11 +243,67 @@ function Face(props: {
   ]
     .filter(Boolean)
     .join(", ");
+  const drive = driveOf(player.drive);
   return (
-    <li data-change={change}>
+    <li data-change={change} data-drive={drive}>
       <Tap player={player} alone />
       {said !== "" && <span class="ot-sr">{said}</span>}
-      {score !== null && <Score score={score} playerId={player.playerId} />}
+      {drive === "ball" && <span class="ot-sr">has the ball</span>}
+      {score !== null && <Score score={score} playerId={player.playerId} drive={drive} />}
+    </li>
+  );
+}
+
+/** A starter by name: who he is, his game, and the points expected of him or scored. */
+function Row(props: { readonly starter: Starter; readonly score: FaceScore | null }): JSX.Element {
+  const { score } = props;
+  const { player, change } = props.starter;
+  if (player === null || score === null)
+    return (
+      <li data-change={change}>
+        <span class="otl-nobody" aria-hidden="true" />
+        <span class="otl-named-words">Empty slot</span>
+      </li>
+    );
+  return <NamedRow player={player} change={change} score={score} />;
+}
+
+function NamedRow(props: {
+  readonly player: LineupPlayerOut;
+  readonly change: boolean;
+  readonly score: FaceScore;
+}): JSX.Element {
+  const { player, change, score } = props;
+  const drive = driveOf(player.drive);
+  const gain = useGain(player.playerId);
+  const figure = useMove<HTMLSpanElement>(score.points, RISE);
+  return (
+    <li data-change={change} data-drive={drive}>
+      <Tap player={player} alone />
+      <span class="otl-named-words">
+        <strong>
+          <TapName player={player} beside />
+        </strong>
+        <span class="otl-named-meta">
+          {[player.position, player.team].filter(Boolean).join(" · ")}{" "}
+          <When score={score} gain={gain} drive={drive} />
+        </span>
+      </span>
+      {change && <span class="ot-sr">to change</span>}
+      {drive === "ball" && <span class="ot-sr">has the ball</span>}
+      {score.tag !== null && <StatusTag status={score.tag} />}
+      {score.points !== null && (
+        <span
+          ref={figure}
+          class="otl-face-pts"
+          data-scored={score.scored}
+          data-gain={gain === null ? undefined : gain > 0}
+        >
+          {!score.scored && <span class="ot-sr">projected </span>}
+          {score.points.toFixed(1)}
+          {score.scored && <span class="ot-sr"> so far</span>}
+        </span>
+      )}
     </li>
   );
 }
@@ -234,11 +313,35 @@ function titleOf(lineup: LineupOut): string {
   return lineup.startersKnown ? "Your starters" : "Best lineup";
 }
 
+function Faces(props: {
+  readonly starters: readonly Starter[];
+  readonly gameDay: boolean;
+  readonly current: boolean;
+}): JSX.Element {
+  const { starters, gameDay, current } = props;
+  return (
+    <ul
+      class="otl-faces"
+      style={{ "--all": starters.length, "--half": Math.ceil(starters.length / 2) }}
+    >
+      {starters.map((starter, i) => (
+        <Face
+          key={`${starter.player?.playerId ?? "empty"}-${i}`}
+          starter={starter}
+          score={gameDay && starter.player !== null ? faceScore(starter.player, current) : null}
+        />
+      ))}
+    </ul>
+  );
+}
+
 export function Starters(props: {
   readonly lineup: LineupOut;
   /** The last visit's answer: its games may have moved on. */
   readonly kept: boolean;
   readonly onOpen: () => void;
+  /** Named rows, where the page has two columns; otherwise faces. */
+  readonly rows?: boolean;
 }): JSX.Element {
   const { lineup } = props;
   // Without the set lineup the faces are the best lineup, and are named that.
@@ -267,18 +370,19 @@ export function Starters(props: {
         <h2 id="otl-starters-title">{title}</h2>
         <Icon name="chevron-right" />
       </div>
-      <ul
-        class="otl-faces"
-        style={{ "--all": starters.length, "--half": Math.ceil(starters.length / 2) }}
-      >
-        {starters.map((starter, i) => (
-          <Face
-            key={`${starter.player?.playerId ?? "empty"}-${i}`}
-            starter={starter}
-            score={gameDay && starter.player !== null ? faceScore(starter.player, current) : null}
-          />
-        ))}
-      </ul>
+      {props.rows === true ? (
+        <ul class="otl-named">
+          {starters.map((starter, i) => (
+            <Row
+              key={`${starter.player?.playerId ?? "empty"}-${i}`}
+              starter={starter}
+              score={starter.player === null ? null : faceScore(starter.player, current)}
+            />
+          ))}
+        </ul>
+      ) : (
+        <Faces starters={starters} gameDay={gameDay} current={current} />
+      )}
       <p class="otl-starters-line">{line}</p>
     </section>
   );

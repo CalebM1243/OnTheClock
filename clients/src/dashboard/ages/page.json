@@ -1,0 +1,19 @@
+{
+  "label": "How old the best are",
+  "report": "How old the best are",
+  "related": ["/app/seasons/", "/app/leaders/", "/app/board/"],
+  "menu": null,
+  "footer": null,
+  "search": {
+    "order": 175,
+    "icon": "clock",
+    "words": "age aging old young years decline back receiver quarterback"
+  },
+  "preview": false,
+  "everything": {
+    "group": "Players",
+    "line": "How old have the best players been?"
+  },
+  "description": "The ages of the best fantasy players at each position since 1999, with your own players marked.",
+  "early": ["{league}/trade-league{user}", "/api/v1/ages?scoring=ppr"]
+}

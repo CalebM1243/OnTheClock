@@ -17,7 +17,7 @@ import {
 
 /** The reads whose 404 means "no such league, or no team of yours in it". */
 const READS =
-  /\/api\/v1\/(sleeper|espn)\/leagues\/(\d+)\/(?:lineup|waivers|playoff-odds|transactions|rivalries|history|trade-league)(?=\?|$)/;
+  /\/api\/v1\/(sleeper|espn)\/leagues\/(\d+)\/(?:lineup|waivers|playoff-odds|transactions|rivalries|history|records|claims|built|awards|prizes|trade-league)(?=\?|$)/;
 
 export interface Gone {
   readonly platform: Platform;

@@ -55,6 +55,7 @@ READ_SOON_SECONDS = 900.0
 only minutes away is still told."""
 MOCK_STATUS = "pre_draft"
 """Sleeper's word for a draft that hasn't started."""
+UNDER_WAY = ("drafting", "paused")
 EXTENSION_LINE = "ESPN: use a computer with the Handcuff extension."
 VISIT_LINE = "Open your league on ESPN to check its date."
 
@@ -70,6 +71,11 @@ class Upcoming:
     start: float = 0.0
     slot: int = 0
     seen: float = 0.0
+    moved: float = 0.0
+    """While the draft runs or is paused: when its last pick was made, or its start before
+    the first one. 0: not under way."""
+    timer: int = 0
+    """While it is under way: the seconds a pick may take, 0 for no clock."""
 
 
 class DraftFinder(Protocol):
@@ -446,7 +452,7 @@ async def deliver(
         outcome = await sender.send(device, payload, ttl=ttl)
         outcomes.append(outcome)
         if outcome is Delivery.GONE:
-            await asyncio.to_thread(store.remove, account, device.endpoint)
+            await asyncio.to_thread(store.drop_gone, account, device.endpoint)
     await kept_messages.keep(
         store,
         account,
@@ -506,6 +512,10 @@ class AppDraftFinder:
         draft = await self._service.client.get_draft(draft_id, fresh=True)
         ahead = draft.status == MOCK_STATUS and draft.start_time is not None
         auction = draft.type == "auction"
+        moved, timer = 0.0, 0
+        if draft.status in UNDER_WAY:
+            timer = draft.settings.pick_timer or 0
+            moved = max(draft.last_picked or 0, draft.start_time or 0) / 1000 or self._clock()
         return Upcoming(
             "sleeper",
             league_id,
@@ -514,6 +524,8 @@ class AppDraftFinder:
             start=draft.start_time / 1000 if ahead and draft.start_time else 0.0,
             slot=0 if auction else (draft.draft_order or {}).get(user_id, 0),
             seen=self._clock(),
+            moved=moved,
+            timer=timer,
         )
 
     async def sleeper_draft(self, username: str, note: DraftNote) -> Upcoming | None:

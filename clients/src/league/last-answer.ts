@@ -10,8 +10,11 @@ import type { TextStore } from "../dashboard/remembered";
 export const LAST_ANSWER_KEY = "ontheclock.league.last.v1";
 /** Answers kept of each kind ("lineup", "waivers"), newest first. */
 export const KEPT_PER_KIND = 3;
-/** The longest entry kept, in characters. */
-export const LARGEST_ENTRY = 100_000;
+/** The longest entry kept, in characters: a whole season's plays near the goal line run past
+ * 100,000. */
+export const LARGEST_ENTRY = 400_000;
+/** All of them together: a browser gives a site about 5 million, shared with the rest. */
+export const MOST_KEPT = 1_500_000;
 
 /** Whose answer it is; every field must match to get it back. */
 export interface AnswerId {
@@ -33,6 +36,8 @@ export interface LastAnswer<T> {
 interface Entry extends AnswerId {
   readonly savedAt: number;
   readonly body: unknown;
+  /** The league's name, where it was known: the No signal screen titles its card with it. */
+  readonly name?: string;
 }
 
 function entries(store: TextStore): Entry[] {
@@ -56,20 +61,29 @@ const same = (a: AnswerId, b: AnswerId): boolean =>
 /** The newest first, at most `KEPT_PER_KIND` of each kind. */
 function newest(all: readonly Entry[]): Entry[] {
   const counts = new Map<string, number>();
+  let size = 0;
   return [...all]
     .sort((a, b) => b.savedAt - a.savedAt)
     .filter((e) => {
       const n = (counts.get(e.what) ?? 0) + 1;
       counts.set(e.what, n);
-      return n <= KEPT_PER_KIND;
+      if (n > KEPT_PER_KIND) return false;
+      size += JSON.stringify(e).length;
+      return size <= MOST_KEPT;
     });
 }
 
 /** Keeps a good answer (never an error or a "stale" one). One too long is not kept, and
  * the older one for the same league goes with it, so it can't pass for the newest. */
-export function keepAnswer(store: TextStore, id: AnswerId, body: unknown, now: number): void {
+export function keepAnswer(
+  store: TextStore,
+  id: AnswerId,
+  body: unknown,
+  now: number,
+  name?: string,
+): void {
   try {
-    const entry: Entry = { ...id, savedAt: now, body };
+    const entry: Entry = { ...id, savedAt: now, body, ...(name ? { name } : {}) };
     const rest = entries(store).filter((e) => !same(e, id));
     if (JSON.stringify(entry).length <= LARGEST_ENTRY) rest.push(entry);
     store.setItem(LAST_ANSWER_KEY, JSON.stringify(newest(rest)));

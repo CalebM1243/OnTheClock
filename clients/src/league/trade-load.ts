@@ -12,9 +12,13 @@ import type {
   OfferIn,
   OffersOut,
   TradeAnalysisOut,
+  TradeEvenOut,
+  TradeEvenRequest,
   TradeIdeasOut,
   TradeLeagueOut,
   TradeRequest,
+  TradeThreeOut,
+  TradeThreeRequest,
 } from "../core/api.gen";
 import {
   ESPN_404,
@@ -129,7 +133,11 @@ function base(platform: Platform, leagueId: string): string {
   return `/api/v1/${platform}/leagues/${encodeURIComponent(leagueId)}`;
 }
 
-/** Every team and its players. `username` (Sleeper) marks the person's own team. */
+/** Every team and its players. `username` (Sleeper) marks the person's own team.
+ * A finished Sleeper league's rosters are for looking back: only a page that asks
+ * (`lookBack`) gets them; every other one hears that the season is over. An ESPN league's
+ * teams are given after its season too, unless `trading`: there is nothing left to trade
+ * then, and the Trades tab says so. */
 export async function loadTradeLeague(
   fetchFn: LeagueFetch,
   baseUrl: string,
@@ -138,16 +146,20 @@ export async function loadTradeLeague(
   leagueId: string,
   username: string | null,
   timeoutMs = LOAD_TIMEOUT_MS,
+  lookBack = false,
+  trading = false,
 ): Promise<LoadedTradeLeague> {
   const user =
     platform === "sleeper" && username !== null ? `?user=${encodeURIComponent(username)}` : "";
-  const path = `${base(platform, leagueId)}/trade-league${user}`;
+  const rosters = platform === "espn" && !trading ? "?rosters=true" : "";
+  const path = `${base(platform, leagueId)}/trade-league${user}${rosters}`;
   const got = await call(fetchFn, baseUrl, token, path, null, timeoutMs);
   if ("kind" in got) return got;
   if (got.status !== 200) return failure(got.status, got.sent, got.json, platform);
-  return looksLikeTradeLeague(got.json)
-    ? { kind: "ok", league: got.json }
-    : { kind: "problem", message: UNEXPECTED };
+  if (!looksLikeTradeLeague(got.json)) return { kind: "problem", message: UNEXPECTED };
+  const { over } = got.json;
+  if (over !== undefined && over !== null && !lookBack) return { kind: "over", message: over };
+  return { kind: "ok", league: got.json };
 }
 
 /** What the trade does to both teams. */
@@ -169,6 +181,50 @@ export async function analyzeTrade(
     : { kind: "problem", message: UNEXPECTED };
 }
 
+export type LoadedThree = { readonly kind: "ok"; readonly answer: TradeThreeOut } | Problem;
+
+/** What a trade between three teams does to each (`POST .../trade-three`, Sleeper). */
+export async function analyzeThree(
+  fetchFn: LeagueFetch,
+  baseUrl: string,
+  token: string,
+  platform: Platform,
+  leagueId: string,
+  trade: TradeThreeRequest,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<LoadedThree> {
+  const path = `${base(platform, leagueId)}/trade-three`;
+  const got = await call(fetchFn, baseUrl, token, path, JSON.stringify(trade), timeoutMs);
+  if ("kind" in got) return got;
+  if (got.status !== 200) return failure(got.status, got.sent, got.json, platform);
+  const sides = (got.json as { sides?: unknown } | null)?.sides;
+  return Array.isArray(sides) && sides.length === 3
+    ? { kind: "ok", answer: got.json as TradeThreeOut }
+    : { kind: "problem", message: UNEXPECTED };
+}
+
+export type LoadedTradeEven = { readonly kind: "ok"; readonly even: TradeEvenOut } | Problem;
+
+/** One player who would bring this trade closer to even (`POST .../trade-even`). */
+export async function loadTradeEven(
+  fetchFn: LeagueFetch,
+  baseUrl: string,
+  token: string,
+  platform: Platform,
+  leagueId: string,
+  asked: TradeEvenRequest,
+  timeoutMs = IDEAS_TIMEOUT_MS,
+): Promise<LoadedTradeEven> {
+  const path = `${base(platform, leagueId)}/trade-even`;
+  const got = await call(fetchFn, baseUrl, token, path, JSON.stringify(asked), timeoutMs);
+  if ("kind" in got) return got;
+  if (got.status !== 200) return failure(got.status, got.sent, got.json, platform);
+  const players = (got.json as { players?: unknown } | null)?.players;
+  return Array.isArray(players)
+    ? { kind: "ok", even: got.json as TradeEvenOut }
+    : { kind: "problem", message: UNEXPECTED };
+}
+
 /** A player the person asked offers for: one to get (on another team) or to give (theirs). */
 export interface NamedPlayer {
   readonly kind: "get" | "give";
@@ -186,11 +242,18 @@ export async function loadTradeIdeas(
   teamId: string,
   timeoutMs = IDEAS_TIMEOUT_MS,
   named: NamedPlayer | null = null,
+  wants: string | null = null,
+  keep: readonly string[] = [],
 ): Promise<LoadedTradeIdeas> {
   const path = `${base(platform, leagueId)}/trade-ideas`;
-  const body = JSON.stringify(
-    named === null ? { team: teamId } : { team: teamId, [named.kind]: named.playerId },
-  );
+  // A player named to give is not also kept; a named player wins over a position.
+  const kept = keep.filter((id) => named?.kind !== "give" || id !== named.playerId);
+  const body = JSON.stringify({
+    team: teamId,
+    ...(named === null ? {} : { [named.kind]: named.playerId }),
+    ...(named === null && wants !== null ? { wants } : {}),
+    ...(kept.length === 0 ? {} : { keep: kept }),
+  });
   const got = await call(fetchFn, baseUrl, token, path, body, timeoutMs);
   if ("kind" in got) return got;
   if (got.status === 503) {

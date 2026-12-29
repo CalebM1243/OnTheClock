@@ -103,6 +103,11 @@ class AdpAccumulator:
         """Real drafts seen, whatever their weight."""
         return self._drafts
 
+    @property
+    def weight(self) -> float:
+        """How many drafts the ones seen so far count for."""
+        return self._n
+
     def decay(self, factor: float) -> None:
         """Weigh every draft seen so far ``factor`` times as much as before (0 < factor
         <= 1), so drafts added after count more: fresher ADP where it moves late."""
@@ -298,6 +303,22 @@ def _move_unlisted_last(
             entries[i] = e.model_copy(update={"adp": deepest + 1.0 + e.adp / 1000.0})
 
 
+def _listed_names(table: AdpTable, listed: Iterable[ListedPlayer]) -> AdpTable:
+    """``table`` with each player ``listed`` also names spelled as the list spells him:
+    the table was built from past drafts, whose names lack a "Jr." or "III" the lists
+    and the advice have. Matched by id only; no number changes."""
+    names = {p.player_id: p.name for p in listed if p.name}
+    entries = tuple(
+        e
+        if names.get(e.player_id, e.name) == e.name
+        else e.model_copy(update={"name": names[e.player_id]})
+        for e in table.entries
+    )
+    if all(a is b for a, b in zip(entries, table.entries, strict=True)):
+        return table
+    return table.model_copy(update={"entries": entries})
+
+
 def fill_from_list(
     table: AdpTable,
     listed: Iterable[ListedPlayer],
@@ -332,9 +353,13 @@ def fill_from_list(
     Only list places up to :data:`FILL_MAX_PLACE` are read, only players of
     :data:`FILL_POSITIONS` are added, and none listed deeper than the deepest player
     both share (the map can't place them). Fewer than :data:`FILL_MIN_SHARED` shared
-    players: the same table back."""
+    players: nobody is added or moved.
+
+    Whatever else happens, a player the list names takes the list's spelling."""
     if not 0.0 <= refresh <= 1.0:
         raise ValueError("refresh must be in [0, 1]")
+    listed = tuple(listed)
+    table = _listed_names(table, listed)
     known = {e.player_id: e for e in table.entries}
     shared: dict[str, float] = {}
     missing: dict[str, ListedPlayer] = {}

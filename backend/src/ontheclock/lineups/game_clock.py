@@ -1,8 +1,9 @@
 """The real score and game clock of each NFL game, from Sleeper's scores feed (issue #1501).
 
-Shown only: no projection, chance or advice reads it. The feed is read once per
-:data:`KEEP` however many ask, and an answer is never served older than that: when it
-can't be read there is no clock, and the page says what it says without one.
+The score is shown only. What is left of a game is read from it too, by
+:mod:`ontheclock.lineups.game_ends`. The feed is read once per :data:`KEEP` however many
+ask, and an answer is never served older than that: when it can't be read there is no
+clock, and the page says what it says without one.
 
 Games in progress and at halftime were seen live on 2026-12-25 and read as expected.
 Overtime has not been seen, so it is read from two fields.
@@ -13,10 +14,12 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
+from ontheclock import outside
+from ontheclock.adapters.read_status import ReadStatus
 from ontheclock.domain.nfl import team_code
 from ontheclock.lineups.nfl_games import NflGame, parse_games
 
@@ -26,10 +29,16 @@ KEEP = timedelta(seconds=30)
 """How long one read of the feed is used, a failed one too."""
 WAIT_SECONDS = 3.0
 """The longest a page waits for the feed."""
+SLOWEST_SECONDS = 30.0
+"""How long a read the page gave up on may still take to count as a good one."""
 MOST_POINTS = 200
 """More than any NFL team has scored; a higher number is a fault in the feed."""
 MOST_WEEKS_KEPT = 4
 """Callers ask for the week being played; anything past a few is not worth holding."""
+WATCHED = timedelta(minutes=2)
+"""Two reads no further apart than this saw a game end between them."""
+MOST_WEEKS_OVER = 30
+"""The weeks whose ended games are remembered: more than a season has."""
 _HALF = frozenset({"H", "HT", "HALF", "HALFTIME"})
 
 Feed = Callable[[int, int], Awaitable[Any]]
@@ -46,6 +55,10 @@ class Clock:
     time: str | None
     """While it is on: "Q3 4:12", "Half" or "OT 6:20"."""
     as_of: datetime
+    ball: bool = False
+    """The club has the ball, as far as the feed says."""
+    red_zone: bool = False
+    """It has it inside the other side's 20."""
 
 
 def _points(value: object) -> int | None:
@@ -127,8 +140,23 @@ def parse_clocks(raw: object, as_of: datetime) -> dict[str, Clock]:
         if not over and time is None:
             continue
         state: Literal["on", "over"] = "over" if over else "on"
-        clocks[away] = Clock(home, scored[0], scored[1], state, time, as_of)
-        clocks[home] = Clock(away, scored[1], scored[0], state, time, as_of)
+        # Seen in one live game only: any other value is "not known". Nobody has it at the
+        # half or once it is over.
+        playing = not over and time != "Half"
+        ball = team_code(_text(game.get("possession"))) if playing else None
+        near = team_code(_text(game.get("red_zone"))) if playing else None
+        points = (scored[0], scored[1])
+        for club, other, (mine, theirs) in ((away, home, points), (home, away, points[::-1])):
+            clocks[club] = Clock(
+                other,
+                mine,
+                theirs,
+                state,
+                time,
+                as_of,
+                ball=club == ball,
+                red_zone=club == ball and club == near,
+            )
     return clocks
 
 
@@ -145,6 +173,22 @@ class _Read:
     """``None``: the feed couldn't be read."""
 
 
+@dataclass(frozen=True)
+class Told:
+    """What the feed says about how far a week's games are, by team code."""
+
+    clocks: Mapping[str, Clock] = field(default_factory=dict)
+    """As :meth:`GameClock.week`."""
+    over: Mapping[str, datetime] = field(default_factory=dict)
+    """When each finished game was first seen to be over. Kept while the feed can't be
+    read, so that a finished game doesn't come back."""
+    postponed: frozenset[str] = frozenset()
+
+
+time_of = _time
+"""Where a game in progress stands, for the other readers of the scores feed."""
+
+
 class GameClock:
     """The shared read of the feed."""
 
@@ -152,7 +196,10 @@ class GameClock:
         self._feed = feed
         self._now = now
         self._kept: dict[tuple[int, int], tuple[datetime, _Read]] = {}
+        self._over: dict[tuple[int, int], dict[str, datetime]] = {}
         self._lock = asyncio.Lock()
+        self.status = ReadStatus(now, source=outside.SCORES)
+        self._asking: set[asyncio.Task[object]] = set()
 
     async def week(self, season: int, week: int) -> dict[str, Clock]:
         """By team code; empty when the feed can't be read."""
@@ -165,6 +212,27 @@ class GameClock:
         at, read = self._kept[(season, week)]
         return (at, read.games) if read.games else None
 
+    async def told(self, season: int, week: int) -> Told:
+        """How far each game is, from the same read as the clocks."""
+        read = await self._read(season, week)
+        off = {t for g in read.games or () if g.state == "postponed" for t in (g.away, g.home)}
+        return Told(read.clocks, dict(self._over.get((season, week), {})), frozenset(off))
+
+    def _note_over(self, week: tuple[int, int], clocks: Mapping[str, Clock], now: datetime) -> None:
+        """A game already over at the first look, or the first in a while, may have ended
+        long before: it counts as over since :data:`WATCHED` ago."""
+        kept = self._kept.get(week)
+        watched = kept is not None and now - kept[0] < WATCHED
+        since = now if watched else now - WATCHED
+        over = self._over.setdefault(week, {})
+        for team, clock in clocks.items():
+            if clock.state == "over":
+                over.setdefault(team, since)
+            else:  # said to be over by mistake
+                over.pop(team, None)
+        while len(self._over) > MOST_WEEKS_OVER:
+            del self._over[next(iter(self._over))]
+
     async def _read(self, season: int, week: int) -> _Read:
         async with self._lock:
             now = self._now()
@@ -172,12 +240,31 @@ class GameClock:
             if kept is not None and now - kept[0] < KEEP:
                 return kept[1]
             try:
-                raw = await asyncio.wait_for(self._feed(season, week), WAIT_SECONDS)
+                raw = await self._ask(season, week)
                 read = _Read(parse_clocks(raw, now), parse_games(raw, _time))
             except Exception:  # an extra line on a page: nothing here may cost the answer
                 _LOG.warning("game clock: the scores feed couldn't be read", exc_info=True)
                 read = _Read({}, None)
+            self._note_over((season, week), read.clocks, now)
             if len(self._kept) >= MOST_WEEKS_KEPT:
                 self._kept.clear()
             self._kept[(season, week)] = (now, read)
             return read
+
+    async def _ask(self, season: int, week: int) -> object:
+        """The feed's answer within the page's wait. The read itself goes on past it, so
+        that a slow answer is noted as good and only a lost one as bad."""
+        asked = asyncio.ensure_future(asyncio.wait_for(self._feed(season, week), SLOWEST_SECONDS))
+        self._asking.add(asked)
+        asked.add_done_callback(self._note)
+        return await asyncio.wait_for(asyncio.shield(asked), WAIT_SECONDS)
+
+    def _note(self, asked: asyncio.Task[object]) -> None:
+        """Every regular week has games: an answer that names none is a bad one."""
+        self._asking.discard(asked)
+        if asked.cancelled():
+            return
+        if asked.exception() is None and parse_games(asked.result(), _time):
+            self.status.good()
+        else:
+            self.status.bad()

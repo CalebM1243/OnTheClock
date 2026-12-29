@@ -13,6 +13,7 @@ import { useContext } from "preact/hooks";
 import type { LineupLiveOut, LineupNameOut, LineupOut } from "../core/api.gen";
 import { Icon } from "../site/Icon";
 import { RISE, SETTLE, useMove } from "../ui/motion";
+import { TeamTap } from "./TeamTap";
 import { BothContext, hasBoth } from "./both";
 import { ownName } from "./names";
 import { playoffWords, roundResult } from "./playoff-week";
@@ -20,6 +21,9 @@ import { ChanceContext, type Look, looksToday, type Moved, movedSince } from "./
 import { ChanceLine } from "./ChanceLine";
 import { aimWords, isSettled, standingLine, type Site } from "./guillotine-week";
 import { chance } from "./lineup-words";
+import { needOf } from "./need";
+import { NearLine } from "./NearLine";
+import { NeedLine } from "./NeedLine";
 import { dayAndTime } from "./move-row";
 import { useShort } from "./two-columns";
 import { shortName } from "../core/short-name";
@@ -276,14 +280,17 @@ function Side(props: {
   const shown = props.you === true ? ownName(name) : name;
   // A score that changes while the page is open rises into its place, never one just read.
   const score = useMove<HTMLSpanElement>(points, RISE);
+  const crest = (
+    <span
+      class="otl-crest"
+      data-letters={teamLetters(name)}
+      style={props.team ? { background: teamFill(Number(props.team)), color: "#fff" } : undefined}
+      aria-hidden="true"
+    />
+  );
   return (
     <div class="otl-mside" data-you={props.you === true}>
-      <span
-        class="otl-crest"
-        data-letters={teamLetters(name)}
-        style={props.team ? { background: teamFill(Number(props.team)), color: "#fff" } : undefined}
-        aria-hidden="true"
-      />
+      {props.team ? <TeamTap team={Number(props.team)} name={name} disc={crest} alone /> : crest}
       <span class="otl-mside-name">{shown}</span>
       {points !== null && (
         <span ref={score} class="otl-mside-pts">
@@ -586,7 +593,7 @@ function SeeBoth(props: { readonly lineup: LineupOut }): JSX.Element | null {
   const both = useContext(BothContext);
   if (both === null || both.shown || !hasBoth(props.lineup)) return null;
   return (
-    <button type="button" class="otl-seeboth" data-both-lineups onClick={both.open}>
+    <button type="button" class="otl-seeboth" data-both-lineups="" onClick={() => both.open()}>
       See both lineups
       <Icon name="chevron-right" />
     </button>
@@ -635,6 +642,23 @@ function Head(props: {
   );
 }
 
+/** Who is still to play: what is needed where that can be said, which says it better than
+ * the names alone. */
+function Left(props: { readonly lineup: LineupOut; readonly moved: boolean }): JSX.Element | null {
+  const { lineup, moved } = props;
+  const short = useShort();
+  const need = needOf(lineup, canStillFill);
+  if (need !== null) return <NeedLine need={need} />;
+  const left = leftLine(lineup, moved, short);
+  if (left === "") return null;
+  return (
+    // Names take the card's width, with the link under them.
+    <p class="otl-note otl-left" data-names={/still to play/i.test(left) || undefined}>
+      {left}
+    </p>
+  );
+}
+
 export function MatchupCard(props: {
   readonly lineup: LineupOut;
   readonly changes: number;
@@ -663,7 +687,6 @@ export function MatchupCard(props: {
   const standing = lineup.survive ? standingLine(lineup.survive, props.site) : null;
   const bar = shownBar(lineup, changes);
   const { moved, shown, held, looks } = useMoved(lineup, bar, stage, props.kept === true);
-  const left = leftLine(lineup, moved !== null, useShort());
   return (
     <section
       class="ots-card otl-match"
@@ -683,6 +706,7 @@ export function MatchupCard(props: {
         aside={props.aside}
       />
       <Sides lineup={lineup} stage={stage} />
+      {(stage === "live" || stage === "read") && <NearLine lineup={lineup} />}
       <Verdict
         lineup={lineup}
         changes={changes}
@@ -694,12 +718,7 @@ export function MatchupCard(props: {
       {stage !== "final" && <ChanceBar bar={bar} solo={Boolean(lineup.survive)} moved={shown} />}
       <ChanceLine looks={looks} small={props.small} startSaid={shown !== null} />
       {standing !== null && <p class="otl-standing">{standing}</p>}
-      {left !== "" && (
-        // Names take the card's width, with the link under them.
-        <p class="otl-note otl-left" data-names={/still to play/i.test(left) || undefined}>
-          {left}
-        </p>
-      )}
+      <Left lineup={lineup} moved={moved !== null} />
       {gap !== "" && <p class="otl-note">{gap}</p>}
       {props.scope !== undefined && props.scope !== "" && <p class="otl-note">{props.scope}</p>}
       {props.children}

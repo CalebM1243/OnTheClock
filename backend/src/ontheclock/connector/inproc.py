@@ -36,6 +36,14 @@ ALLOWED: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
     for method, pattern in (
         ("GET", rf"{_API}/espn/leagues"),
         ("GET", rf"{_API}/sleeper/users/{_USER}/leagues"),
+        # The draft tools' own (:mod:`ontheclock.connector.draft_tools`).
+        ("GET", rf"{_API}/board"),
+        ("GET", rf"{_API}/board/notes"),
+        ("GET", rf"{_API}/board/notes/order"),
+        ("GET", rf"{_API}/practice/espn-leagues"),
+        ("GET", rf"{_API}/sleeper/leagues/{_SEGMENT}/draft"),
+        ("GET", rf"{_API}/sleeper/drafts/{_SEGMENT}/sheet"),
+        ("POST", rf"{_API}/sheet"),
         *(
             ("GET", rf"{_API}/(?:sleeper|espn)/leagues/{_SEGMENT}/{tail}")
             for tail in (
@@ -49,6 +57,8 @@ ALLOWED: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
                 "transactions",
                 "swap",
                 "player",
+                "players",
+                "weeks-ahead",
             )
         ),
         ("POST", rf"{_API}/(?:sleeper|espn)/leagues/{_SEGMENT}/trade-analysis"),

@@ -37,6 +37,14 @@ export function LockNote(props: {
       </p>
     );
   }
+  if (props.hold === "open") {
+    return (
+      <p>
+        The players you would drop have games that have started, so {site} keeps them locked. You
+        could drop one who can't score this week, on {site}.
+      </p>
+    );
+  }
   if (props.hold === "drops") {
     return (
       <p>

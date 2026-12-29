@@ -1,5 +1,5 @@
 /** The Draft page after the draft (#1446): the record kept on the device, and the card. */
-import { cleanup, render, screen, waitFor } from "@testing-library/preact";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { EspnLeagueKept } from "../src/core/api.gen";
@@ -14,6 +14,7 @@ import {
   whoKey,
   type DraftRecord,
 } from "../src/dashboard/draft-record-store";
+import { DraftRecordCard } from "../src/dashboard/DraftRecordCard";
 import { weekPlayed } from "../src/dashboard/draft-night";
 import type { TextStore } from "../src/dashboard/remembered";
 import { demoDraftReport, demoMessages } from "../src/demo/scenario";
@@ -124,10 +125,27 @@ describe("the card after the draft", () => {
     expect(document.querySelectorAll(".otd-faces li")[0]?.textContent).toContain("1.03");
     expect(document.querySelectorAll(".otd-every li")).toHaveLength(14);
     expect(screen.getByRole("link", { name: "See your week" })).toBeTruthy();
-    expect(screen.getByText(/uses the same projections as the advice/)).toBeTruthy();
+    expect(screen.queryByText(/uses the same projections as the advice/)).toBeNull();
     expect(screen.getByText("There are no 2027 projections yet.")).toBeTruthy();
     expect(turnedOut()).toBeNull();
     expect(tiles()).toEqual([]);
+  });
+
+  it("opens a pick's view from a face and from every pick, asking no server", async () => {
+    render(<DraftRecordCard record={record()} name="Mine" over={false} />);
+    const asked = vi.fn(() => Promise.reject(new Error("the view must not ask")));
+    vi.stubGlobal("fetch", asked);
+    const buttons = screen.getAllByRole("button", { name: "Player Number1, player details" });
+    expect(buttons).toHaveLength(2);
+    for (const button of buttons) {
+      fireEvent.click(button);
+      const sheet = await waitFor(() => screen.getByRole("dialog"));
+      expect(sheet.querySelector(".otv-tile")?.textContent).toContain("1.03");
+      fireEvent.click(within(sheet).getByRole("button", { name: "Close" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    }
+    expect(asked).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 
   it("keeps the grade over the season recap once the season is over", async () => {

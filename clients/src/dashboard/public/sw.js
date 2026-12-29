@@ -10,7 +10,7 @@
 
 const HOME = "league/";
 // The name carries a hash of the two files (tests/offline.test.ts works it out).
-const CACHE = "otc-offline-20d35f345e91";
+const CACHE = "otc-offline-cec35dc09989";
 const PREFIX = "otc-offline-";
 const SCREEN = "offline.html";
 const FILES = [SCREEN, "offline.js"];
@@ -205,11 +205,11 @@ self.addEventListener("push", (event) => {
   const after =
     tag === "test"
       ? shown.then(arrived).catch(() => undefined)
-      : tidied.then(number).catch(() => undefined);
+      : tidied.then(() => number(tag)).catch(() => undefined);
   event.waitUntil(Promise.all([shown, tidied, after]));
 });
 
-/** app-mode.js asks when the app comes to the front. It clears the icon's number there,
+/** app-mode.js asks when the app comes to the front. It sets the icon's number there,
  * so none is set here. */
 self.addEventListener("message", (event) => {
   if (event.data?.type === "ontheclock-tidy") {
@@ -217,12 +217,15 @@ self.addEventListener("message", (event) => {
   }
 });
 
-/** The number on the home-screen icon (iPhone; Android shows its own dot): our alerts
- * still on the screen, the test alert not counted. */
-async function number() {
-  if (!self.navigator?.setAppBadge) return;
+/** The number on the app's icon: the alerts still shown that name a job, at least one.
+ * The pages put the true number there when they open (site/app-badge.ts). */
+const JOBS = /^(kickoff|saturday|evening|midweek|waivers)-/;
+async function number(tag) {
+  if (!self.navigator?.setAppBadge || !JOBS.test(tag)) return;
+  const off = caches.open(RECORD).then((cache) => cache.match(at("no-badge")));
+  if (await off.catch(() => undefined)) return; // switched off on the account page
   const still = await self.registration.getNotifications();
-  await self.navigator.setAppBadge(Math.max(1, still.filter((n) => n.tag !== "test").length));
+  await self.navigator.setAppBadge(Math.max(1, still.filter((n) => JOBS.test(n.tag)).length));
 }
 
 /** Whether a window is the home-screen app: its page answers (app-mode.js). No answer

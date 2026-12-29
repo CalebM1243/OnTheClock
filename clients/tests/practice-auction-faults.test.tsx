@@ -42,6 +42,7 @@ function auction(extra: Partial<PracticeState> = {}): PracticeState {
         round: 1,
         team: "You",
         isYou: true,
+        kept: false,
         name: "Bijan Robinson",
         position: "RB",
         price: 40,
@@ -223,7 +224,9 @@ describe("New draft in the middle of an auction", () => {
 describe("a finished draft the server has let go", () => {
   async function stillShown(state: PracticeState): Promise<void> {
     const { options } = page(normal(state));
-    await screen.findByText("Bijan Robinson");
+    // The team on the board, not the same names under "Try it differently".
+    const onBoard = { ignore: ".otp-differently *, script, style" };
+    await screen.findByText("Bijan Robinson", onBoard);
     await waitFor(() => expect(options()).not.toBeNull());
     options()?.onStatus({
       phase: "waiting",
@@ -239,7 +242,7 @@ describe("a finished draft the server has let go", () => {
     expect(screen.queryByText("This practice draft has ended")).toBeNull();
     expect(screen.queryByText(/Sleeper: check/)).toBeNull();
     expect(screen.queryByText("Not found")).toBeNull();
-    screen.getByText("Bijan Robinson");
+    screen.getByText("Bijan Robinson", onBoard);
   }
 
   it("keeps a finished auction's team", async () => {

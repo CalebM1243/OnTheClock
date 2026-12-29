@@ -22,6 +22,10 @@ const TYPES = {
     ".json": "application/json",
 };
 
+/** For a check that looks at a page once it stands still: opening a tab or closing a player's
+ * sheet then takes no 0.3 to 0.6 s of movement each time. player-view, page-fade and thumb
+ * check the movement itself. */
+export const CALM = { reducedMotion: "reduce" };
 export const DESKTOP = { viewport: { width: 1440, height: 900 } };
 export const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
 export const SMALL_PHONE = {
@@ -29,6 +33,24 @@ export const SMALL_PHONE = {
     hasTouch: true,
     isMobile: true,
 };
+
+/** Waits for the page to have drawn what a walk taps or reads: no loading bars, at least one
+ * control, and no control come or gone for half a second. Not for a quiet network: on a busy
+ * runner that may never come in time, and says nothing about the page. */
+export async function drawn(page, timeout = WAIT) {
+    await page.waitForFunction(
+        () => {
+            const controls = document.querySelectorAll("button, a[href], input, select, summary");
+            const count = controls.length;
+            const now = globalThis.performance.now();
+            if (globalThis.otcDrawn?.count !== count || document.querySelector(".ots-skel"))
+                globalThis.otcDrawn = { count, since: now };
+            return count > 0 && now - globalThis.otcDrawn.since >= 500;
+        },
+        undefined,
+        { polling: 100, timeout },
+    );
+}
 
 export function check(ok, what) {
     if (!ok) throw new Error(`e2e: ${what}`);
@@ -257,7 +279,7 @@ export async function still(page) {
  * Scrolling brings it out, so they are put back in their place before axe looks. */
 export function unpin(page) {
     return page.addStyleTag({
-        content: ".otl-stick, .ot-bar, .otl-go { position: static !important; }",
+        content: ".otl-stick, .ot-bar, .otl-go, .cs-jump { position: static !important; }",
     });
 }
 

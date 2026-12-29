@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import time_machine
 
 from ontheclock.keep_seconds import SEASON_OVER_SECONDS
 from ontheclock.league_copies import COPIES_FILE, Kind, LeagueCopies, family
@@ -26,6 +27,8 @@ from tests.unit.test_league_copies import (
 )
 
 __all__ = ["accounts"]  # the fixture, used by name
+# A day in the 2026 season: from 12 January the server takes that season as over.
+IN_SEASON = "2026-10-13T17:00:00Z"
 DAY = 24 * 3600.0
 
 
@@ -53,7 +56,7 @@ def test_the_rivalries_of_a_league_read_in_its_last_week_are_kept_for_months(
     with server(tmp_path) as api:
         _send(api, jake, 16)  # weeks 1 to 16 of a 17-week league
         assert api.get(ROUTES + "rivalries", headers=jake).status_code == 200
-    assert _kinds(tmp_path) == ["history_over", "rivalries_over"]
+    assert _kinds(tmp_path) == ["history_over", "rivalries_over", "scores"]
     with server(tmp_path) as api:  # a restart: the file brings it back
         assert api.get(ROUTES + "rivalries", headers=jake).status_code == 200
 
@@ -102,16 +105,17 @@ def test_another_seasons_games_do_not_borrow_this_seasons_long_history(
         said = api.post(ROUTES + "rivalries", json=games, headers=jake)
         assert said.status_code == 200, said.text
         assert _lives(api) == [KEEP_SECONDS]
-    assert _kinds(tmp_path) == ["history_over", "rivalries"]
+    assert _kinds(tmp_path) == ["history_over", "rivalries", "scores"]
 
 
+@time_machine.travel(IN_SEASON)
 def test_a_read_in_week_10_is_kept_for_a_week_only(
     tmp_path: Path, accounts: dict[str, dict[str, str]]
 ) -> None:
     jake = accounts["jake"]
     with server(tmp_path) as api:
         _send(api, jake, 10)
-    assert _kinds(tmp_path) == ["history", "rivalries"]
+    assert _kinds(tmp_path) == ["history", "rivalries", "scores"]
 
 
 def test_the_rivalries_alone_are_kept_for_a_week(

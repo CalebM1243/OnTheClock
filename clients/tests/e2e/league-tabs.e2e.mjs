@@ -41,6 +41,12 @@ async function open(browser, base, width, scheme, wait = 0) {
     });
     const page = await context.newPage();
     page.setDefaultTimeout(10_000);
+    // What the page has asked for and not been answered, for settled().
+    const waiting = new Set();
+    page.on("request", (request) => waiting.add(request));
+    page.on("response", (response) => waiting.delete(response.request()));
+    page.on("requestfailed", (request) => waiting.delete(request));
+    unanswered.set(page, waiting);
     await page.route("https://sleepercdn.com/**", (route) => route.abort());
     await page.route("https://a.espncdn.com/**", (route) => route.abort());
     await page.route("**/api/v1/**", async (route) => {
@@ -79,10 +85,20 @@ async function tab(page, name) {
     const { x, y, width, height } = await button.boundingBox();
     await page.mouse.click(x + width / 2, y + height / 2);
 }
-/** The named tab's answer is on the screen: its page is as tall as it will be. */
+/** Each page's requests still to be answered. */
+const unanswered = new WeakMap();
+/** The named tab's answers are on the screen: its page is as tall as it will be. No loading
+ * shape alone doesn't say so: some lines come with no shape before them, and one that came
+ * after the scroll to the end took 290 px off the page (12-28). */
 async function settled(page) {
-    await page.waitForFunction(() => !document.querySelector(".ots-frame .ots-skel"));
-    await page.waitForTimeout(150);
+    const waiting = unanswered.get(page);
+    const until = Date.now() + 10_000;
+    do {
+        await page.waitForFunction(() => !document.querySelector(".ots-frame .ots-skel"));
+        await page.waitForTimeout(150);
+        await stood(page.locator(".otl-stick"));
+        if (Date.now() > until) throw new Error(`the page never settled: ${waiting.size} asked`);
+    } while (waiting.size > 0);
 }
 /** Until the page's height, its scroll and where `el` stands are the same over two frames. */
 const stood = (el) =>
@@ -196,6 +212,8 @@ async function top(browser, base, scheme) {
 async function phone(browser, base, scheme) {
     const page = await open(browser, base, 390, scheme);
     await tab(page, "Waivers");
+    // The page follows the tap a moment later: not This week's answers.
+    await page.getByRole("heading", { level: 1, name: "Waivers" }).waitFor();
     await settled(page);
     await shot(page, `phone-${scheme}-top`);
     await toEnd(page);
@@ -209,6 +227,7 @@ async function phone(browser, base, scheme) {
     check((await scrollY(page)) === left, `${scheme}: focus on a stuck tab leaves the page`);
 
     await tab(page, "Lineup");
+    await page.getByRole("heading", { level: 1, name: "Lineup" }).waitFor();
     await settled(page);
     check((await rowTop(page)) === 0, `${scheme}: Lineup starts with the tabs at the top`);
     const first = await page
@@ -221,6 +240,7 @@ async function phone(browser, base, scheme) {
     await page.goBack();
     await page.waitForFunction((y) => Math.abs(globalThis.scrollY - y) < 2, left);
     check(true, `${scheme}: Back returns to the same place (${left})`);
+    await settled(page); // before the last card is picked: Back asks again
 
     // A jump to a card: whatever scrolls something to the top leaves room for the row.
     const headings = page.locator(".ots-card h2");
@@ -386,7 +406,7 @@ async function scores(browser, base) {
         asOf: null,
     };
     const page = await open(browser, base, 390, "dark");
-    await page.route("**/lineup*", (route) => json(route, advice));
+    await page.route("**/api/**/lineup*", (route) => json(route, advice));
     await page.reload();
     const strip = page.locator(".otl-strip");
     await strip.waitFor();

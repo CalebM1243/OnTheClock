@@ -2,7 +2,7 @@ dist/
 coverage/
 node_modules/
 package-lock.json
-api/openapi.json
+api/*.json
+src/core/api.gen.ts
 tests/fixtures/
 src/site/theme-init.js
-tests/e2e/espn-league.json

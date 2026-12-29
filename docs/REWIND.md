@@ -41,17 +41,17 @@ The backtest's rules, unchanged:
 
 ## On the server
 
-- `GET /api/v1/rewind`: the seasons whose files are on the server (the draft-position
-  pack plus the season's projections and stats), oldest first; `[]` when none are.
-  With none, the page says "No past season is ready to replay yet", asks for nothing,
+- `GET /api/v1/rewind`: the seasons whose draft-position pack is on the server, oldest
+  first; `[]` when none are. The season's projections and stats are read by its first
+  rewind.
+  With none, the page says "Replays aren't ready yet", asks for nothing,
   and the How it did pages leave "Your past draft" out of their row of links. A slow or
   failed answer keeps the link.
 - `GET /api/v1/rewind/sleeper/drafts?user=NAME`: your finished Sleeper drafts of 2025
   and 2026, with why any can't be rewound.
 - `GET /api/v1/rewind/sleeper/{draftId}?user=NAME` (or `&seat=N`): the rewind. Read
   with the same key as the rest of the API.
-- `GET /api/v1/rewind/espn/...` answers 501: ESPN drafts the extension imported come in
-  a follow-up.
+- ESPN leagues have their own addresses (see "ESPN leagues" below).
 
 The replay runs in **one worker process** at low priority, one rewind at a time, under a
 40 s limit (60 s for the first rewind of a season, which reads the season's files into
@@ -105,8 +105,34 @@ ontheclock admin models rewind data/rewind-pack-2025 --season 2025
 `rewind-pack` refuses a model whose training saw the season. For 2026,
 `models-train2025` (held out 2026) is the one; for 2025, `models-train2024`.
 
+## The best team you could have drafted (#2149)
+
+`/app/hindsight/` asks `GET /api/v1/rewind/sleeper/{draftId}/hindsight?user=`
+(`rewind/hindsight.py`): at each of the person's picks, the players still there then, and
+the team with the most points with the best lineup each week. Everyone else drafts as in a
+rewind. Kept players keep their pick, traded picks are whoever made them, auctions have no
+answer, and the season being played waits for week 17. The search goes pick by pick and
+then swaps one and two players: close to the best, not proved to be it. It runs in the
+rewind's worker with its limits; 14 teams and 16 rounds take a few seconds.
+
+## ESPN leagues (#2263)
+
+`GET /api/v1/rewind/espn/drafts` lists the drafts of the caller's kept ESPN leagues;
+`/espn/{league}/{season}` and `.../hindsight` answer as the Sleeper routes do, with
+`notes` for the page. Nothing new is read at ESPN: the draft is in the history read
+(kept a week, months once the season is over) and the scoring in the waivers read (kept
+a week), so without either the answer is "Open your league on ESPN once".
+
+- ESPN sends no draft date: the draft is taken as held the week before the season's first
+  game (`rewind/espn.py`, `ASSUMED_WEEK`).
+- ESPN sends no draft type: snake or straight is read from the order of the picks; a
+  traded pick moves nobody.
+- Players are matched to Sleeper's list. One that can't be matched is on the board with no
+  points; more than two in the first ten rounds and the draft is refused.
+- Pick odds were learned from Sleeper drafts, and the page says so.
+
 ## What it doesn't do (yet)
 
-- ESPN drafts (from the league-history import) and auctions.
+- Auctions.
 - Habits across seasons ("you took a TE early three years running").
 - Keepers, dynasty and traded picks are refused, as in the backtests.

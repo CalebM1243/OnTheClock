@@ -1,10 +1,12 @@
 /** The practice drafts already finished: a list on the first screen, and the small chart
  * of the last few beside a draft that has just ended. */
 import type { ComponentChildren, JSX } from "preact";
-import { useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import { gradeTone } from "../core/grade-tone";
+import { useKept, yesNo } from "../site/keep-choice";
 import { PlayerOpener, Tap } from "../player/Tap";
+import { BoardButton } from "../share/BoardButton";
 import { Position } from "./Position";
 import { useHeadingAfter, useQuestion } from "./place";
 import { agreedWords, helpedWords, type Choice, type PastDraft } from "./past-list";
@@ -76,6 +78,7 @@ function Row({ draft }: { readonly draft: PastDraft }): JSX.Element {
             {draft.auction ? "Auction" : `Spot ${draft.slot}`}
             <small>
               {draft.label} · {day(draft.at)}
+              {draft.again === undefined ? null : ` · from round ${draft.again.round}`}
             </small>
           </span>
           {share === null ? null : (
@@ -87,6 +90,7 @@ function Row({ draft }: { readonly draft: PastDraft }): JSX.Element {
         </summary>
         {draft.helped === 0 ? null : <p class="otp-note">{helpedWords(draft.helped)}</p>}
         {draft.choices.length === 0 ? null : <p class="otp-note">{agreedWords(draft.choices)}</p>}
+        {draft.board === undefined ? null : <BoardButton board={draft.board} />}
         <ol class="otp-past-team">
           {draft.team.map((p) => (
             <li key={`${p.at} ${p.name}`} class="ot-taps">
@@ -109,6 +113,47 @@ function Row({ draft }: { readonly draft: PastDraft }): JSX.Element {
         </ol>
       </details>
     </li>
+  );
+}
+
+type Body = typeof import("./HabitsView").HabitsBody;
+
+let body: Body | null = null;
+
+/** The closed row; what is behind it is asked for when it is first opened. */
+function SoFar({ past }: { readonly past: readonly PastDraft[] }): JSX.Element {
+  const [open, setOpen] = useState(false);
+  const [, arrived] = useState(body !== null);
+  const [lost, setLost] = useState(false);
+  useEffect(() => {
+    if (!open || body !== null) return undefined;
+    let live = true;
+    setLost(false);
+    import("./HabitsView").then(
+      (module) => {
+        body = module.HabitsBody;
+        if (live) arrived(true);
+      },
+      () => live && setLost(true),
+    );
+    return () => {
+      live = false;
+    };
+  }, [open]);
+  const Habits = body;
+  return (
+    <details class="otp-habits" onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>Your practice drafts so far</summary>
+      {!open ? null : Habits !== null ? (
+        <Habits past={past} />
+      ) : (
+        <p class="otp-note" role="status">
+          {lost
+            ? "This didn't load. Check your internet, then close it and open it again."
+            : "One moment…"}
+        </p>
+      )}
+    </details>
   );
 }
 
@@ -148,11 +193,12 @@ export function PastDrafts(props: {
   readonly onClear: () => void;
 }): JSX.Element | null {
   const { past } = props;
-  const [all, setAll] = useState(false);
+  const [all, setAll] = useKept("practice.past.all", yesNo, false);
   const list = useRef<HTMLOListElement>(null);
+  const pressed = useRef(false);
   // "Show all" goes: focus is on the first draft it brought.
   useLayoutEffect(() => {
-    if (all) list.current?.children[FIRST]?.querySelector("summary")?.focus();
+    if (pressed.current) list.current?.children[FIRST]?.querySelector("summary")?.focus();
   }, [all]);
   useHeadingAfter(past.length > 0);
   if (past.length === 0) return null;
@@ -160,6 +206,7 @@ export function PastDrafts(props: {
     <section class="otp-past" aria-labelledby="otp-past-title">
       <h2 id="otp-past-title">Your practice drafts</h2>
       <PlayerOpener platform="sleeper">
+        <SoFar past={past} />
         <ol class="otp-past-list" ref={list}>
           {(all ? past : past.slice(0, FIRST)).map((d) => (
             <Row draft={d} key={d.draftId} />
@@ -168,7 +215,14 @@ export function PastDrafts(props: {
       </PlayerOpener>
       <Clear count={past.length} onClear={props.onClear}>
         {all || past.length <= FIRST ? null : (
-          <button type="button" key="all" onClick={() => setAll(true)}>
+          <button
+            type="button"
+            key="all"
+            onClick={() => {
+              pressed.current = true;
+              setAll(true);
+            }}
+          >
             Show all {past.length}
           </button>
         )}

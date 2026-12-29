@@ -55,6 +55,7 @@ from ontheclock.problems.store import (
     ProblemStore,
 )
 from ontheclock.signin import SESSION_COOKIE
+from ontheclock.usage.features import ABOUT, not_counted
 
 OFF_MESSAGE = "Reports are switched off on this server."
 ADDRESS_MESSAGE = (
@@ -169,6 +170,7 @@ def _version(request: Request) -> str:
 
 
 @router.get("/about", response_model=ProblemsAbout)
+@not_counted(ABOUT)
 def about(request: Request) -> ProblemsAbout:
     store = _store(request)
     return ProblemsAbout(version=_version(request), on=store is not None and store.on)
@@ -177,6 +179,7 @@ def about(request: Request) -> ProblemsAbout:
 @router.get(
     "/mine", response_model=MyReports, dependencies=[Depends(require_token), Depends(limit_client)]
 )
+@not_counted(ABOUT)
 async def mine(request: Request, response: Response) -> MyReports:
     """The signed-in account's own reports. The account comes from the sign-in only,
     never from the request. The operator's shared token has none."""
@@ -205,6 +208,7 @@ def _account_of(request: Request) -> Account | None:
 
 
 @router.post("", response_model=ProblemSent, status_code=201)
+@not_counted(ABOUT)
 async def send(body: ProblemIn, request: Request) -> ProblemSent:
     if not same_origin(request):
         raise HTTPException(status_code=403, detail="Cross-site request refused.")

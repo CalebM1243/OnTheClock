@@ -1,0 +1,8 @@
+{
+  "name": "Player news",
+  "href": "/app/today/",
+  "answers": "What happened to players in the last week, your own first. Moves shows who changed clubs; Depth charts shows who moved up or down.",
+  "read": "Each line is something that changed: an injury word, a club, a depth chart place, playing time or adds. Moves goes back as far as we have kept, Depth charts 60 days.",
+  "source": "Sleeper's player list and counts, and this season's games.",
+  "limits": "Lists are read once a day, so a change can be a day behind."
+}

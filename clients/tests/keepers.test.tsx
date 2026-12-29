@@ -39,6 +39,7 @@ import {
 import { Panel } from "../src/ui/Panel";
 import { demo, demoState, NOW } from "./helpers";
 import { loadLeagueForm } from "../src/site/league-form-later";
+import { takeMine } from "../src/site/keepers-mine";
 
 // What "Change" opens is a script of its own: here before the page is drawn.
 beforeAll(async () => void (await loadLeagueForm()));
@@ -280,6 +281,32 @@ describe("the page", () => {
     // Another cost is another question: the old answer goes.
     fireEvent.input(screen.getByLabelText("Costs round"), { target: { value: "1" } });
     await waitFor(() => expect(screen.queryByText(/worth about/)).toBeNull());
+  });
+
+  it("saves the advice for the league's practice and leads there", async () => {
+    localStorage.clear();
+    const fetchFn = fake({
+      "/keepers/players": {
+        status: 200,
+        body: [{ playerId: "1", name: "Ann Back", position: "RB", team: "KC" }],
+      },
+      "/api/v1/keepers": { status: 200, body: PLAN },
+    });
+    const storage = store();
+    storage.setItem("ontheclock.setup.v1", JSON.stringify({ source: { kind: "espn", id: "77" } }));
+    render(<KeepersApp serverUrl={SERVER} storage={storage} fetch={fetchFn} />);
+    fireEvent.input(screen.getByLabelText("Add a player (type a name)"), {
+      target: { value: "ann" },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: /Ann Back/ }));
+    fireEvent.input(screen.getByLabelText("Costs round"), { target: { value: "8" } });
+    fireEvent.click(screen.getByRole("button", { name: "Compare my keepers" }));
+    const link = await screen.findByRole("link", { name: "Practice with these keepers" });
+    expect(link.getAttribute("href")).toBe("/app/practice/");
+    expect(takeMine("espn:77")).toEqual([
+      { player: "1", name: "Ann Back", position: "RB", round: 8 },
+    ]);
+    localStorage.clear();
   });
 
   it("drops a late answer to the old question and lets the new one be asked", async () => {
@@ -564,6 +591,10 @@ describe("reading a Sleeper league", () => {
   });
 });
 
+/** Requests that read Sleeper: the bar's read of the league's ticks (#2979) is our own. */
+const sleeperReads = (seen: Seen[]) =>
+  seen.filter((r) => r.url.includes("sleeper") && !r.url.includes("/prep-done/"));
+
 describe("filling the list in one tap", () => {
   const LEAGUE = "1180000000000000001";
 
@@ -587,7 +618,7 @@ describe("filling the list in one tap", () => {
     const seen: Seen[] = [];
     open(known(), fake(ok, seen));
     expect(document.querySelector(".otk-fill-from")?.textContent).toBe("From Porch on Sleeper");
-    expect(seen.filter((r) => r.url.includes("sleeper"))).toEqual([]);
+    expect(sleeperReads(seen)).toEqual([]);
     expect(screen.getByText("Use another league or username")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", FILL));
     const note = await screen.findByText(/Costs are the 2026 draft's/);
@@ -631,7 +662,7 @@ describe("filling the list in one tap", () => {
       expect(screen.getByLabelText("Add a player (type a name)")).toBeTruthy();
       cleanup();
     }
-    expect(seen.filter((r) => r.url.includes("sleeper"))).toEqual([]);
+    expect(sleeperReads(seen)).toEqual([]);
   });
 
   it("says in one sentence what went wrong, and typing still works", async () => {

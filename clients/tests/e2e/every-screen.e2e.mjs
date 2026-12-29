@@ -6,34 +6,38 @@
 // 3. one h1 and no skipped heading level, on the live draft page too;
 // 4. no two boxes or menus on a page share a name;
 // 5. This week and Lineup with games under way, and with the week over, pass the
-//    accessibility rules and the target sizes.
+//    accessibility rules and the target sizes;
+// 6. so do the screens of new-screens.mjs, in dark and in light (no other check holds them to
+//    the rules).
 //
 // A new page needs one line in SCREENS (screens.mjs).
 //
 //   npm run build:demo && npm run build:dashboard && node tests/e2e/every-screen.e2e.mjs
 //
-// Nothing reaches the internet. Every wait has a limit and the run stops after three minutes.
+// Nothing reaches the internet. Every wait has a limit and the run stops after five minutes (it took three on a slow CI runner,
+// 12-28).
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright-core";
 
-import { DESKTOP, PHONE, WAIT, check, lanes, pageProblems, serve } from "./audit.mjs";
+import { CALM, DESKTOP, PHONE, WAIT, check, drawn, lanes, pageProblems, serve } from "./audit.mjs";
 import { lineupAdvice } from "./league-fixture.mjs";
-import { json, remember } from "./league-answers.mjs";
-import { SCREENS, TOKEN, answers, noPictures, openTab } from "./screens.mjs";
+import { json, rememberFirst } from "./league-answers.mjs";
+import { NEW_SCREENS } from "./new-screens.mjs";
+import { SCREENS, TOKEN, answers, openScreen, noPictures, openTab } from "./screens.mjs";
 import { standInServer } from "./server.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const watchdog = setTimeout(() => {
-    console.error("e2e: still running after three minutes, giving up");
+    console.error("e2e: still running after five minutes, giving up");
     process.exit(2);
-}, 180_000);
+}, 300_000);
 
-/** Waits for the page to have what it asked for, and for fades and slides to end. */
+/** Waits for the page to have drawn, and for fades and slides to end. */
 async function settled(page) {
-    await page.waitForLoadState("networkidle");
+    await drawn(page);
     await page.evaluate(() => {
         for (const fade of document.getAnimations())
             if (fade.effect?.getComputedTiming().endTime < 5_000) fade.finish();
@@ -194,12 +198,19 @@ function nameProblems() {
 
 async function look(browser, bases, screen, device, scheme, forced) {
     const where = `${screen.name} (${scheme}, ${device === PHONE ? "phone" : "desktop"})`;
-    const page = await browser.newPage({ ...device, colorScheme: scheme, forcedColors: forced });
+    const page = await browser.newPage({
+        ...device,
+        ...CALM,
+        colorScheme: scheme,
+        forcedColors: forced,
+    });
     page.setDefaultTimeout(WAIT);
     try {
-        await answers(page);
-        await page.goto(`${screen.panel ? bases.demo : bases.dashboard}${screen.path}`);
-        await screen.act?.(page);
+        await openScreen(page, bases, screen);
+        await settled(page);
+        // The shapes shown while a tab loads have no words, so a page can look still with
+        // them on it: on a busy machine it was looked at then.
+        await page.waitForFunction(() => !document.querySelector(".ots-skel"));
         await settled(page);
         const found = [];
         if (forced === "active") {
@@ -209,6 +220,24 @@ async function look(browser, bases, screen, device, scheme, forced) {
         if (!screen.panel) found.push(...(await page.evaluate(titleProblems)));
         found.push(...(await page.evaluate(nameProblems)));
         return [...new Set(found)].map((line) => `${where}: ${line}`);
+    } catch (error) {
+        return [`${where}: could not be opened: ${error.message}`];
+    } finally {
+        await page.close();
+    }
+}
+
+/** 6: the usual accessibility rules and target sizes on one of new-screens.mjs's screens. */
+async function rules(browser, bases, screen, device, scheme) {
+    const where = `${screen.name}, rules (${scheme}, ${device === PHONE ? "phone" : "desktop"})`;
+    const page = await browser.newPage({ ...device, ...CALM, colorScheme: scheme });
+    page.setDefaultTimeout(WAIT);
+    try {
+        await openScreen(page, bases, screen);
+        await settled(page);
+        // An open sheet is the screen: what lies under it can't be reached.
+        const open = (await page.locator("dialog:modal").count()) > 0 ? "dialog:modal" : null;
+        return (await pageProblems(page, open, device)).map((line) => `${where}: ${line}`);
     } catch (error) {
         return [`${where}: could not be opened: ${error.message}`];
     } finally {
@@ -309,13 +338,13 @@ const SUNDAYS = [
 /** 5: the usual accessibility rules on those two, on a phone and a laptop. */
 async function sunday(browser, base, [what, stage, advice], label, device, scheme) {
     const where = `${label}, ${what} (${scheme}, ${device === PHONE ? "phone" : "desktop"})`;
-    const page = await browser.newPage({ ...device, colorScheme: scheme });
+    const page = await browser.newPage({ ...device, ...CALM, colorScheme: scheme });
     page.setDefaultTimeout(WAIT);
     try {
         await answers(page);
         await page.route(/\/sleeper\/leagues\/\d+\/lineup(\?|$)/, (route) => json(route, advice));
+        await rememberFirst(page);
         await page.goto(`${base}/app/league/`);
-        await remember(page);
         await openTab(page, label);
         await page.locator(`.otl-match[data-stage="${stage}"]`).first().waitFor();
         await settled(page);
@@ -355,6 +384,13 @@ async function main() {
                     jobs.push(
                         lane(() => sunday(browser, bases.dashboard, state, label, device, scheme)),
                     );
+        const added = new Set(NEW_SCREENS.map((screen) => screen.name));
+        for (const screen of SCREENS.filter((one) => added.has(one.name)))
+            for (const [device, scheme] of [
+                [PHONE, "dark"],
+                [DESKTOP, "light"],
+            ])
+                jobs.push(lane(() => rules(browser, bases, screen, device, scheme)));
         jobs.push(lane(() => liveDraft(browser)));
         const problems = (await Promise.all(jobs)).flat();
         check(

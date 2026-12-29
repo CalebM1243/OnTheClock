@@ -23,7 +23,7 @@ from ontheclock.engine import DraftEngine
 from ontheclock.engine.state import TeamState
 from ontheclock.prediction.live import AvailabilityReport, PlayerOdds
 from ontheclock.recommend.auction import AuctionAdvice, AuctionUnavailableError, advise_auction
-from ontheclock.recommend.limits import room_left
+from ontheclock.recommend.limits import has_a_use, room_left
 from ontheclock.recommend.picks import (
     LATER_WEIGHT,
     MAX_FINDING_LINKS,
@@ -362,6 +362,8 @@ def advise_draft(
     candidates: list[Candidate] = []
     for key, one in available.items():
         asset = _asset(key, one)
+        if not has_a_use(asset.position, context.roster.slots):
+            continue
         chance = odds.get(key)
         over = asset.points - levels.of(asset.position)
         candidates.append(

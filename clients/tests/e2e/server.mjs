@@ -125,7 +125,8 @@ export function standInServer(recorded, options = {}) {
         const path = new URL(request.url ?? "/", "http://stand-in").pathname;
         const name = path === "/" ? "/index.html" : path;
         const file = files.get(name);
-        const draftPage = options.askSleeper === true && name === "/index.html";
+        const draftPage =
+            options.askSleeper === true && ["/index.html", "/host/index.html"].includes(name);
         if (file !== undefined) {
             // The backend's CSP for the dashboard (api/web.py), so a page that breaks it
             // fails here as it would on the server.
@@ -161,10 +162,41 @@ export function standInServer(recorded, options = {}) {
             response.end(JSON.stringify({ players: [] }));
             return;
         }
+        if (path === "/api/v1/board/since") {
+            // "Since you last looked" (issue #2708): the season runs, so no card.
+            response.writeHead(200, { "content-type": "application/json" });
+            const since = { since: "2027-09-01", off: true, hasList: false, players: [] };
+            response.end(JSON.stringify(since));
+            return;
+        }
+        if (path === "/api/v1/nfl/byes") {
+            // Read as a draft opens (api/nfl_byes.py): none are known here.
+            response.writeHead(200, { "content-type": "application/json" });
+            response.end(JSON.stringify({ season: null, byes: {} }));
+            return;
+        }
+        if (path.startsWith("/api/v1/plans/")) {
+            // The person's draft plan (api/plan.py), read as a draft opens: they have none.
+            response.writeHead(200, { "content-type": "application/json" });
+            response.end(JSON.stringify({ rounds: [] }));
+            return;
+        }
+        if (path.startsWith("/api/v1/mate-notes/")) {
+            // The person's notes on leaguemates (api/mates.py): they have none.
+            response.writeHead(200, { "content-type": "application/json" });
+            response.end(JSON.stringify({ notes: [], questions: [] }));
+            return;
+        }
         if (path === "/api/v1/rewind") {
             // The seasons ready to replay (api/rewind.py): one, so the menu keeps its link.
             response.writeHead(200, { "content-type": "application/json" });
             response.end(JSON.stringify(["2025"]));
+            return;
+        }
+        if (path === "/api/v1/espn/leagues" || path === "/api/v1/practice/espn-leagues") {
+            // The Draft page asks for both (#2377): this account has no ESPN league.
+            response.writeHead(200, { "content-type": "application/json" });
+            response.end("[]");
             return;
         }
         const showcase =

@@ -18,7 +18,9 @@ lives in the server's memory only, ends when it is finished and left alone for a
 
 from __future__ import annotations
 
+import asyncio
 import logging
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
@@ -28,7 +30,9 @@ from pydantic import BaseModel, Field, ValidationError
 
 from ontheclock.account_data import forget_if_deleted
 from ontheclock.adapters.errors import AdapterError
+from ontheclock.adapters.sleeper.projections import LIST_FIELDS
 from ontheclock.api.channel import LiveChannels
+from ontheclock.api.scouting import get_report_store_of
 from ontheclock.api.security import (
     Caller,
     ClientRateLimit,
@@ -39,8 +43,12 @@ from ontheclock.api.security import (
     require_token,
     websocket_session,
 )
+from ontheclock.api.shown_picks import Source, picks_source, shown_picks
+from ontheclock.api.waivers import _caller_key
+from ontheclock.board.shown_picks import SITE, Ours
+from ontheclock.config import Settings
 from ontheclock.domain.enums import RosterSlot
-from ontheclock.domain.models import MAX_TEAMS, DomainModel
+from ontheclock.domain.models import MAX_TEAMS, DomainModel, DraftContext, PlayerRef
 from ontheclock.engine import UpcomingPick
 from ontheclock.features import TRY_DRAFT, feature_on
 from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restored
@@ -66,9 +74,12 @@ from ontheclock.practice.espn import (
     espn_facts,
 )
 from ontheclock.practice.league import PracticeSettings
+from ontheclock.practice.many import ROUNDS, SOON, FirstRounds, FirstRoundsFullError
+from ontheclock.prediction.corpus import scoring_bucket
 from ontheclock.prediction.live import PredictionUnavailableError
 from ontheclock.sessions.hub import DraftSession
 from ontheclock.trydraft.keeper import PackKeeper
+from ontheclock.usage.features import ON_THE_WAY, UPLOAD, Feature, counts_as, not_counted
 
 log = logging.getLogger(__name__)
 
@@ -100,6 +111,8 @@ class RecentPickOut(DomainModel):
     player_id: str | None = None
     """The platform's player id, for his picture."""
     nfl_team: str | None = None
+    kept: bool = False
+    """A kept player on the pick he cost: nobody chose him in this draft."""
 
 
 class LeaguemateOut(DomainModel):
@@ -182,11 +195,14 @@ class PracticePlayer(DomainModel):
     name: str
     position: str | None
     nfl_team: str | None
-    adp: float
+    adp: float | None
+    """``None``: the list the caller is shown (#2918) does not have him."""
 
 
 class PracticePlayers(DomainModel):
     players: list[PracticePlayer]
+    picks_from: Source = "sleeper"
+    """Whose average picks these are (#2918)."""
 
 
 class PracticePick(DomainModel):
@@ -209,6 +225,11 @@ class PracticeUndo(DomainModel):
     """The pick the page believes is the last; if it isn't, nothing changes (409)."""
 
 
+class PracticeAgain(DomainModel):
+    pick_no: int = Field(ge=1)
+    """One of the person's own picks in the finished draft."""
+
+
 class PracticeNominate(DomainModel):
     player_id: str = Field(min_length=1, max_length=40)
     max_bid: int = Field(ge=1, le=100_000)
@@ -225,11 +246,28 @@ class PracticeTeam(DomainModel):
     name: str
 
 
+class PracticeKept(DomainModel):
+    """A kept player a practice draft of the league would start with."""
+
+    team_id: str
+    player_id: str
+    name: str
+    position: str | None
+    nfl_team: str | None = None
+    round: int | None = None
+    """The round of the pick they cost; ``None``: they cost none."""
+
+
 class PracticeTeams(DomainModel):
     teams: list[PracticeTeam]
     defenders: int = 0
     """Starting spots for individual defenders (DL, LB, DB, IDP flex); 0: none. A league
     that starts any: the page offers the settings instead, as we don't predict its draft."""
+    kept: list[PracticeKept] = Field(default_factory=list)
+    rounds: int = 0
+    """Rounds of a snake draft (0 for an auction)."""
+    keeper_league: bool = False
+    """A keeper league with a snake draft: kept players can be typed in."""
 
 
 class EspnPracticeLeague(DomainModel):
@@ -258,9 +296,32 @@ class EspnPracticeLeague(DomainModel):
     """How long ago the extension sent this league."""
     drafted: bool = False
     """True once ESPN says the draft has started or is over."""
+    kept: list[PracticeKept] = Field(default_factory=list)
+    """The kept players a practice draft would start with (the list of leagues only)."""
+    kept_teams: list[PracticeTeam] = Field(default_factory=list)
+    """With ``kept``: the teams' names."""
+    your_team_id: str | None = None
+    rounds: int = 0
+    keeper_league: bool = False
+    team_names: list[str] = Field(default_factory=list)
+    """Every team's name, in ESPN's order (known before the season has any rosters)."""
 
 
 MAX_ESPN_NAME = 60
+
+
+def _kept_out(kept: Sequence[tuple[str, PlayerRef, int | None]]) -> list[PracticeKept]:
+    return [
+        PracticeKept(
+            team_id=team,
+            player_id=player.player_key.removeprefix("sleeper:"),
+            name=player.name,
+            position=player.position,
+            nfl_team=player.nfl_team,
+            round=round_no,
+        )
+        for team, player, round_no in kept
+    ]
 
 
 def _espn_out(kept: KeptLeague, age: float = 0.0) -> EspnPracticeLeague:
@@ -283,6 +344,7 @@ def _espn_out(kept: KeptLeague, age: float = 0.0) -> EspnPracticeLeague:
         draft_date=espn_draft_date(kept),
         read_age_seconds=max(0, int(age)),
         drafted=kept.league.draft_detail.drafted or kept.league.draft_detail.in_progress,
+        team_names=[(t.display_name or f"Team {t.id}")[:MAX_ESPN_NAME] for t in kept.league.teams],
     )
 
 
@@ -466,15 +528,25 @@ def _refused(exc: Exception) -> HTTPException:
 
 
 @router.post(
-    "", response_model=PracticeState, status_code=201, dependencies=[restored(Kind.PRACTICE)]
+    "",
+    response_model=PracticeState,
+    status_code=201,
+    dependencies=[restored(Kind.PRACTICE, Kind.SCOUTING)],
 )
+@counts_as(Feature.PRACTICE)
 async def start_practice(request: Request, drafts: Drafts) -> PracticeState:
     """Start a practice draft; the answer is its state at the person's first turn."""
     settings = _validate(await _body(request, MAX_START_BYTES), PracticeSettings)
     caller = getattr(request.state, "caller", None)
+    styles = None
+    if settings.espn_league is not None:
+        # Only this account's own read of the league's past drafts.
+        store = get_report_store_of(request.app)
+        styles = store.styles(_caller_key(request), settings.espn_league)
     try:
         draft = await drafts.create(
             settings,
+            styles=styles,
             owner=caller if isinstance(caller, Caller) else None,
             client=client_address(request),
         )
@@ -483,12 +555,83 @@ async def start_practice(request: Request, drafts: Drafts) -> PracticeState:
     return _state(await draft.view())
 
 
+class TookOut(DomainModel):
+    pick_no: int
+    round: int
+    player_id: str
+    name: str
+    position: str | None
+    nfl_team: str | None
+
+
+class FirstRoundsRun(DomainModel):
+    picks: list[TookOut]
+
+
+class FirstRoundsOut(DomainModel):
+    """Your first rounds, played out many times (:mod:`ontheclock.practice.many`)."""
+
+    state: Literal["working", "done", "failed"]
+    done: int
+    total: int
+    rounds: int
+    played_at: datetime | None = None
+    runs: list[FirstRoundsRun] = Field(default_factory=list)
+    """The person's picks in each run, in order; sent once a few are played, more each ask."""
+    message: str | None = None
+    left_out: list[str] = Field(default_factory=list)
+    """What the league has that these drafts don't, to show with the numbers."""
+
+
+@router.post(
+    "/first-rounds",
+    response_model=FirstRoundsOut,
+    dependencies=[restored(Kind.PRACTICE)],
+)
+@counts_as(Feature.PRACTICE)
+async def first_rounds(request: Request) -> FirstRoundsOut:
+    """Play the first rounds of the settings' draft many times, in the background. Ask
+    again for how far it is: the answer is kept for the day."""
+    settings = _validate(await _body(request, MAX_START_BYTES), PracticeSettings)
+    jobs: FirstRounds | None = getattr(request.app.state, "first_rounds", None)
+    if jobs is None:
+        raise HTTPException(status_code=503, detail="practice drafts are not available here")
+    try:
+        job = jobs.ask(settings, client_address(request))
+    except FirstRoundsFullError as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
+    runs = job.runs if job.state == "done" or len(job.runs) >= SOON else []
+    return FirstRoundsOut(
+        state=job.state,
+        done=len(job.runs),
+        total=job.total,
+        rounds=ROUNDS,
+        played_at=job.played,
+        runs=[
+            FirstRoundsRun(picks=[TookOut.model_validate(t, from_attributes=True) for t in run])
+            for run in runs
+        ],
+        message=job.error,
+        left_out=list(job.left_out),
+    )
+
+
+@router.delete("/first-rounds", status_code=204)
+@counts_as(Feature.PRACTICE)
+async def stop_first_rounds(request: Request) -> None:
+    """Stop playing out the caller's first rounds."""
+    jobs: FirstRounds | None = getattr(request.app.state, "first_rounds", None)
+    if jobs is not None:
+        jobs.cancel(client_address(request))
+
+
 @router.post(
     "/from-draft",
     response_model=PracticeState,
     status_code=201,
     dependencies=[restored(Kind.PRACTICE)],
 )
+@counts_as(Feature.PRACTICE)
 async def practice_from_draft(request: Request, drafts: Drafts) -> PracticeState:
     """Go on by hand from a draft being followed (the live feed died): a new by-hand
     draft with its settings, teams and picks so far. The followed draft keeps running."""
@@ -530,6 +673,7 @@ TRY_EXPIRED = "That draft has expired. Start one with the same settings."
     status_code=201,
     dependencies=[restored(Kind.PRACTICE)],
 )
+@counts_as(Feature.PRACTICE)
 async def practice_from_try(request: Request, drafts: Drafts) -> PracticeState:
     """Go on with the draft tried at ``/app/try/``: a practice draft with the pack's own
     picks on its board, at the person's fifth turn. The picks come from the server's
@@ -558,33 +702,79 @@ async def practice_from_try(request: Request, drafts: Drafts) -> PracticeState:
 
 
 @router.get("/leagues/{league_id}", response_model=PracticeTeams)
+@counts_as(Feature.PRACTICE)
 async def practice_league(league_id: SleeperLeagueId, drafts: Drafts) -> PracticeTeams:
     """A Sleeper league's teams, to choose which is yours."""
     try:
-        teams, defenders = await drafts.peek_league_lineup(league_id)
+        league = await drafts.peek_league_lineup(league_id)
     except (PracticeError, AdapterError) as exc:
         raise _refused(exc) from exc
     return PracticeTeams(
-        teams=[PracticeTeam(team_id=i, name=n) for i, n in teams], defenders=defenders
+        teams=[PracticeTeam(team_id=i, name=n) for i, n in league.teams],
+        defenders=league.defenders,
+        kept=_kept_out(league.kept.players),
+        rounds=league.kept.rounds,
+        keeper_league=league.kept.keeper_league,
     )
 
 
 @router.get(
     "/espn-leagues", response_model=list[EspnPracticeLeague], dependencies=[restored(Kind.PRACTICE)]
 )
+@not_counted(ON_THE_WAY)
 async def espn_practice_leagues(request: Request, drafts: Drafts) -> list[EspnPracticeLeague]:
     """The ESPN leagues this person's extension sent from league pages, most recent
     first (kept in memory for two weeks)."""
     leagues = drafts.espn_leagues
-    return [_espn_out(kept, leagues.age(kept)) for kept in leagues.leagues(client_address(request))]
+    out: list[EspnPracticeLeague] = []
+    for kept in leagues.leagues(client_address(request)):
+        setup = await drafts.espn_kept(kept)
+        listed = _espn_out(kept, leagues.age(kept))
+        out.append(
+            listed.model_copy(
+                update={
+                    "kept": _kept_out(setup.players),
+                    "rounds": setup.rounds,
+                    "keeper_league": setup.keeper_league,
+                    "kept_teams": [
+                        PracticeTeam(
+                            team_id=str(t.id),
+                            name=(t.display_name or f"Team {t.id}")[:MAX_ESPN_NAME],
+                        )
+                        for t in kept.league.teams
+                        if setup.rounds
+                    ],
+                    "your_team_id": str(kept.team_id),
+                }
+            )
+        )
+    return out
 
 
 @router.get("/{draft_id}", response_model=PracticeState)
+@counts_as(Feature.PRACTICE)
 async def practice_state(request: Request, draft_id: PracticeId, drafts: Drafts) -> PracticeState:
     return _state(await _mine(request, drafts, draft_id).view())
 
 
+async def _shown_adp(
+    request: Request, context: DraftContext, players: Sequence[PlayerRef]
+) -> dict[str, float] | None:
+    """``None``: the caller sees the list the draft runs on. Else their list's picks by
+    player id (#2918). The order of the players stays."""
+    if picks_source(request) == SITE:
+        return None
+    bucket = scoring_bucket(context.scoring.points_per_reception, context.roster.is_superflex)
+    ours = [
+        Ours(p.platform_id, p.name, p.position.value if p.position else "", p.nfl_team)
+        for p in players
+    ]
+    picks = shown_picks(request)
+    return await asyncio.to_thread(picks.places, context.season, LIST_FIELDS[bucket], ours)
+
+
 @router.get("/{draft_id}/players", response_model=PracticePlayers)
+@counts_as(Feature.PRACTICE)
 async def practice_players(
     request: Request,
     draft_id: PracticeId,
@@ -594,24 +784,26 @@ async def practice_players(
     limit: Annotated[int, Query(ge=1, le=300)] = 60,
 ) -> PracticePlayers:
     """The players still on the board, best by ADP first."""
-    found = await _mine(request, drafts, draft_id).available(
-        query=q, position=position, limit=limit
-    )
+    draft = _mine(request, drafts, draft_id)
+    found = await draft.available(query=q, position=position, limit=limit)
+    shown = await _shown_adp(request, draft.context, draft.everyone())
     return PracticePlayers(
+        picks_from=picks_source(request),
         players=[
             PracticePlayer(
                 player_id=p.player_id,
                 name=p.name,
                 position=p.position,
                 nfl_team=p.nfl_team,
-                adp=p.adp,
+                adp=p.adp if shown is None else shown.get(p.player_id),
             )
             for p in found
-        ]
+        ],
     )
 
 
 @router.post("/{draft_id}/pick", response_model=PracticeState)
+@counts_as(Feature.PRACTICE)
 async def practice_pick(request: Request, draft_id: PracticeId, drafts: Drafts) -> PracticeState:
     """The person's pick. The computer seats then draft to the person's next turn."""
     body = await _parse(request, PracticePick)
@@ -623,6 +815,7 @@ async def practice_pick(request: Request, draft_id: PracticeId, drafts: Drafts) 
 
 
 @router.post("/{draft_id}/undo", response_model=PracticeState)
+@counts_as(Feature.PRACTICE)
 async def practice_undo(request: Request, draft_id: PracticeId, drafts: Drafts) -> PracticeState:
     """Take a pick back: in a draft entered by hand the last one, in a snake draft against
     computer teams the person's own last one and every pick after it. An auction
@@ -635,7 +828,29 @@ async def practice_undo(request: Request, draft_id: PracticeId, drafts: Drafts) 
         raise _refused(exc) from exc
 
 
+@router.post("/{draft_id}/again", response_model=PracticeState, status_code=201)
+@counts_as(Feature.PRACTICE)
+async def practice_again(request: Request, draft_id: PracticeId, drafts: Drafts) -> PracticeState:
+    """Go back to one of the person's picks in a finished snake draft against computer
+    teams: a new draft with the same league, the picks before it as they were, and the
+    person on the clock. The finished draft stays."""
+    body = await _parse(request, PracticeAgain)
+    draft = _mine(request, drafts, draft_id)
+    caller = getattr(request.state, "caller", None)
+    try:
+        twin = await drafts.again(
+            draft,
+            body.pick_no,
+            owner=caller if isinstance(caller, Caller) else None,
+            client=client_address(request),
+        )
+    except PracticeError as exc:
+        raise _refused(exc) from exc
+    return _state(await twin.view())
+
+
 @router.post("/{draft_id}/nominate", response_model=PracticeState)
+@counts_as(Feature.PRACTICE)
 async def practice_nominate(
     request: Request, draft_id: PracticeId, drafts: Drafts
 ) -> PracticeState:
@@ -651,6 +866,7 @@ async def practice_nominate(
 
 
 @router.post("/{draft_id}/bid", response_model=PracticeState)
+@counts_as(Feature.PRACTICE)
 async def practice_bid(request: Request, draft_id: PracticeId, drafts: Drafts) -> PracticeState:
     """In an auction: the most the person will pay for the player up (0 passes). He
     goes to the highest bid at $1 over the next."""
@@ -667,6 +883,7 @@ class EndedByHand(DomainModel):
 
 
 @router.delete("/by-hand", response_model=EndedByHand)
+@counts_as(Feature.PRACTICE)
 async def practice_end_by_hand(request: Request, drafts: Drafts) -> EndedByHand:
     """Ends this client's drafts entered by hand, so a practice draft can start (the
     person confirmed: it can't be undone)."""
@@ -674,6 +891,7 @@ async def practice_end_by_hand(request: Request, drafts: Drafts) -> EndedByHand:
 
 
 @router.delete("/{draft_id}", status_code=204)
+@counts_as(Feature.PRACTICE)
 async def practice_end(request: Request, draft_id: PracticeId, drafts: Drafts) -> None:
     _mine(request, drafts, draft_id)
     drafts.end(draft_id)
@@ -692,6 +910,7 @@ espn_router = APIRouter(
     # After a restart the saved league is back first, so an older season is seen as older.
     dependencies=[restored(Kind.PRACTICE)],
 )
+@not_counted(UPLOAD)
 async def espn_practice_snapshot(
     request: Request, league_id: EspnLeagueId, drafts: Drafts
 ) -> EspnPracticeLeague:
@@ -742,3 +961,10 @@ async def restore_practice(app: FastAPI, caller: str, copy: Copy, age: float) ->
         drafts.espn_leagues.put(caller, copy.league_id, snapshot, age=age)
 
     return apply
+
+
+ROUTERS = (router, espn_router, channel_router)
+
+
+def install(app: FastAPI, settings: Settings) -> None:
+    add_coded_errors(app)

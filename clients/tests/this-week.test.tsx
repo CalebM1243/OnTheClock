@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
   LineupOut,
@@ -23,6 +23,9 @@ import { SEASON_OVER_START } from "../src/league/season-over";
 import { openTab } from "./more-tabs";
 import { MoveRow } from "../src/league/move-row";
 import { lineupJobs, MAX_PICKUPS, pickupJobs } from "../src/league/this-week";
+import { leagueCode } from "./league-code";
+
+beforeAll(leagueCode);
 
 afterEach(cleanup);
 
@@ -444,7 +447,7 @@ describe.each([["sleeper"], ["espn"]] as const)("the This week tab on %s", (plat
     app(ok(), platform);
     await screen.findByRole("heading", { name: "Do now, week 16" });
     expect(document.querySelector(".otl-match")?.textContent).toContain("Rams");
-    expect(document.querySelector(".otl-starters .otl-faces")).not.toBeNull();
+    expect(document.querySelector(".otl-starters :is(.otl-faces, .otl-named)")).not.toBeNull();
     expect(document.querySelector(".otl-weekpage table")).toBeNull();
     const match = document.querySelector(".otl-match") as Node;
     expect(match.compareDocumentPosition(document.querySelector(".otl-week") as Node)).toBe(
@@ -1108,5 +1111,33 @@ describe("an alert that reached no phone", () => {
     app(ok(missedAlertAt === undefined ? LINEUP : { ...LINEUP, missedAlertAt }));
     await screen.findByRole("heading", { name: "Do now, week 16" });
     expect(line()).toBeNull();
+  });
+});
+
+describe("the number on the app's icon (issue #2041)", () => {
+  afterEach(() => Reflect.deleteProperty(navigator, "setAppBadge"));
+
+  const badge = () => {
+    const set = vi.fn((_n: number) => Promise.resolve());
+    Object.defineProperty(navigator, "setAppBadge", { value: set, configurable: true });
+    return set;
+  };
+  const claims: WaiverAdvice = {
+    ...ADVICE,
+    moves: [
+      { ...move("Claim Me", "Drop Me", 3), addable: "claim", claimRuns: "2026-12-30T09:00:00Z" },
+    ],
+    irReturns: [{ player: wp("Back Again"), drop: null, toIr: null, noRoom: true }],
+  };
+
+  it.each([
+    ["holes, lineup changes, pickups and a defense", ADVICE],
+    ["a claim and a player to take out of IR", claims],
+  ])("is the number of jobs listed: %s", async (_what, advice) => {
+    const set = badge();
+    app(ok(LINEUP, advice));
+    await screen.findByRole("heading", { name: "Do now, week 16" });
+    await waitFor(() => expect(rows().length).toBeGreaterThan(2));
+    await waitFor(() => expect(set).toHaveBeenLastCalledWith(rows().length));
   });
 });

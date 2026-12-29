@@ -10,8 +10,10 @@ import { percent } from "../core/format";
 import type { OpponentRow, OpponentsView, UpcomingView } from "../core/view";
 import { Empty, Notes } from "./common";
 import type { SayPresence } from "./Panel";
-import { beforeYou } from "./Rails";
-import { LikelyChips, Pos } from "./words";
+import { AsIf, beforeYou, laterTeams } from "./Rails";
+import { CanBid, MoneyLeft } from "./AuctionFloor";
+import { MateSaid } from "./mate-said";
+import { LikelyChips, Roster } from "./words";
 
 const PRESENCE_CHOICES: readonly {
   readonly value: Presence;
@@ -96,20 +98,6 @@ function PresenceControl({
   );
 }
 
-function Roster({ row }: { readonly row: OpponentRow }) {
-  return (
-    <span class="otc-opp-roster num">
-      {row.counts.length === 0
-        ? "No picks yet"
-        : row.counts.map(({ position, count }) => (
-            <span class="otc-opp-count" key={position} data-none={count === 0 ? "true" : "false"}>
-              <Pos position={position} /> {count}
-            </span>
-          ))}
-    </span>
-  );
-}
-
 /** The button that opens the switch, its state as its words. */
 function WhoButton(props: {
   readonly row: OpponentRow;
@@ -163,6 +151,8 @@ interface RowProps {
   readonly row: OpponentRow;
   /** This team's picks before the person's next turn, with who it will likely take. */
   readonly picks: readonly UpcomingView[];
+  /** Likely picks as plain words, not chips: on the person's turn every team has them. */
+  readonly brief: boolean;
   readonly busy: boolean;
   readonly onSay: SayPresence | null;
   /** Set while this row's switch is open. */
@@ -170,6 +160,8 @@ interface RowProps {
   readonly setOpen: (open: Open | null) => void;
   /** Why the last word did not reach the server, said in the open row. */
   readonly problem: string | null;
+  /** The column beside the tab already names who each team will likely take. */
+  readonly column?: boolean;
 }
 
 /** The row's switch: opening it, choosing in it, and closing once the answer is in. */
@@ -219,9 +211,10 @@ function RowEnd(props: {
 }
 
 /** What stays under a row: habits from past drafts (when `habits`), and likely picks. */
-function Under({ row, picks, habits }: RowProps & { readonly habits: boolean }) {
+function Under({ row, picks, habits, brief, column }: RowProps & { readonly habits: boolean }) {
   return (
     <>
+      {column ? null : <MateSaid managerId={row.managerId} />}
       {habits && row.habits.length > 0 ? (
         <ul class="otc-opp-habits" aria-label={`${row.name} in past drafts`}>
           {row.habits.map((habit) => (
@@ -229,15 +222,22 @@ function Under({ row, picks, habits }: RowProps & { readonly habits: boolean }) 
           ))}
         </ul>
       ) : null}
-      <LikelyChips likely={row.likely} />
+      <LikelyChips likely={column ? [] : row.likely} />
       {picks.map((pick) => (
-        <div class="otc-opp-likely" key={pick.pickNo}>
+        <div class="otc-opp-likely" key={pick.pickNo} data-brief={String(brief)}>
           {picks.length > 1 ? <span class="otc-opp-at num">At {pick.pick}</span> : null}
-          <LikelyChips likely={pick.likely} />
+          <LikelyChips likely={pick.likely} short={brief} />
         </div>
       ))}
     </>
   );
+}
+
+/** When the team picks next; in an auction, what it has left. */
+function TopEnd({ row }: { readonly row: OpponentRow }): JSX.Element {
+  if (row.money) return <MoneyLeft money={row.money} />;
+  const next = row.nextPick === null ? "no picks left" : `picks ${row.nextPick}`;
+  return <span class="otc-opp-pick num">{row.budget ?? next}</span>;
 }
 
 function Opponent(props: RowProps) {
@@ -250,6 +250,7 @@ function Opponent(props: RowProps) {
       aria-label={row.name}
       data-clock={row.onTheClock ? "true" : "false"}
       data-after={row.beforeMe || row.onTheClock ? "false" : "true"}
+      data-standing={row.money?.standing}
     >
       <div class="otc-opp-top">
         <span class="otc-opp-name" title={row.name}>
@@ -260,10 +261,9 @@ function Opponent(props: RowProps) {
             On the clock
           </span>
         ) : null}
-        <span class="otc-opp-pick num">
-          {row.budget ?? (row.nextPick === null ? "no picks left" : `picks ${row.nextPick}`)}
-        </span>
+        <TopEnd row={row} />
       </div>
+      {row.money ? <CanBid money={row.money} /> : null}
       <div class="otc-opp-sub">
         <Roster row={row} />
         <RowEnd row={row} sayable={sayable} open={open !== null} onClick={toggle} button={button} />
@@ -279,8 +279,28 @@ function Opponent(props: RowProps) {
         </div>
       ) : null}
       {/* With no switch to open, habits have nowhere to wait, so they stay in view. */}
-      <Under {...props} habits={!sayable || open !== null || row.onTheClock} />
+      <Under {...props} habits={props.column || !sayable || open !== null || row.onTheClock} />
     </article>
+  );
+}
+
+/** Every team in one list beside the column; otherwise those before the person's next
+ * turn, then the rest under a divider. */
+function Lists(props: {
+  readonly column: boolean;
+  readonly all: readonly OpponentRow[];
+  readonly before: JSX.Element | null;
+  readonly after: JSX.Element | null;
+  readonly divider: string | null;
+  readonly list: (rows: readonly OpponentRow[], later: boolean) => JSX.Element | null;
+}): JSX.Element | null {
+  if (props.column) return props.list(props.all, false);
+  return (
+    <>
+      {props.before}
+      {props.divider === null ? null : <span class="otc-divider otc-label">{props.divider}</span>}
+      {props.after}
+    </>
   );
 }
 
@@ -288,10 +308,14 @@ export function OpponentsTab({
   opponents,
   hasMe,
   onSayPresence,
+  column = false,
 }: {
   readonly opponents: OpponentsView;
   readonly hasMe: boolean;
   readonly onSayPresence: SayPresence | undefined;
+  /** The column of teams picking before the person is on screen (`Rails.tsx`): the tab
+   * then repeats none of it, and shows every team in two columns. */
+  readonly column?: boolean;
 }): JSX.Element {
   // Kept by team, not by place: the list is redrawn and reordered at every pick.
   const [open, setOpen] = useState<Open | null>(null);
@@ -304,12 +328,16 @@ export function OpponentsTab({
   const inRow = opponents.rows.some((row) => row.managerId === open?.id && row.slot !== null);
   const list = (rows: readonly OpponentRow[], later: boolean): JSX.Element | null =>
     rows.length === 0 ? null : (
-      <div class="otc-opps" data-after={later ? "true" : "false"}>
+      <div class="otc-opps" data-after={later ? "true" : "false"} data-column={String(column)}>
         {rows.map((row) => (
           <Opponent
             row={row}
-            picks={later ? [] : opponents.upcoming.filter((p) => p.managerId === row.managerId)}
+            column={column}
+            picks={
+              later || column ? [] : opponents.upcoming.filter((p) => p.managerId === row.managerId)
+            }
             key={row.managerId}
+            brief={opponents.onMyTurn !== undefined}
             busy={busy}
             onSay={onSay}
             open={open?.id === row.managerId ? open : null}
@@ -321,19 +349,27 @@ export function OpponentsTab({
     );
   return (
     <div class="otc-fade">
-      {hasMe && before.length > 0 ? (
-        <span class="otc-label">{beforeYou(before.length, opponents.notStarted)}</span>
+      {!column && hasMe && before.length > 0 ? (
+        <>
+          <span class="otc-label">
+            {beforeYou(before.length, opponents.notStarted, opponents.onMyTurn === "twice")}
+          </span>
+          <AsIf opponents={opponents} />
+        </>
       ) : null}
       {problem !== null && !inRow ? (
         <div class="otc-notice" data-kind="problem" role="alert">
           {problem}
         </div>
       ) : null}
-      {list(before, false)}
-      {hasMe && before.length > 0 && after.length > 0 ? (
-        <span class="otc-divider otc-label">After your next turn</span>
-      ) : null}
-      {list(after, true)}
+      <Lists
+        column={column}
+        all={opponents.rows}
+        before={list(before, false)}
+        after={list(after, true)}
+        divider={hasMe && before.length > 0 && after.length > 0 ? laterTeams(opponents) : null}
+        list={list}
+      />
       {opponents.note ? <Notes notes={[opponents.note]} /> : null}
     </div>
   );

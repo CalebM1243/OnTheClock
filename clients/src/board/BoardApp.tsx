@@ -8,22 +8,30 @@
  */
 import { SignInPage, useSignedOut } from "../site/SignInGate";
 import { Problem } from "../site/Problem";
-import type { JSX } from "preact";
+import type { ComponentChildren, ComponentProps, JSX } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 
 import { rememberBoardPath } from "../core/early";
-import type { BoardOut, BoardPlayer, SheetSettings } from "../core/api.gen";
+import type { BoardOut, BoardPlayer } from "../core/api.gen";
 import { sourceName } from "../core/words";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { boardPath, loadBoard, type BoardFetch, type Format, type Result } from "./load";
-import { rookieBoard } from "./model";
+import { rookieBoard, listIsNewer } from "./model";
+import { listTag } from "../core/my-list";
 import { useNotes, type NotesState } from "./use-notes";
+import { useView, type View } from "./use-view";
 import { DraftSpotContext, type DraftSpot } from "./DraftOrder";
 import { spotPicks } from "../core/pick-order";
 import { StarContext } from "../ui/tags";
-import { NotesView } from "./NotesView";
+import { KindStore } from "./ChartChoice";
+import { PasteHost } from "./paste-host";
+import { NotesLater } from "./notes-later";
+import { SinceLookedLater } from "./since-later";
+import { PlanLater } from "./plan-later";
+import { PlanAdding } from "./plan-add-later";
 import {
   AuctionContext,
+  CompareHost,
   GapsView,
   KeptContext,
   MoversView,
@@ -32,8 +40,10 @@ import {
   type Auction,
   type NoteActions,
 } from "./views";
+import { usePrices } from "../site/use-prices";
 import { KEEPERS_UNSET } from "../league/keeping";
 import type { Kept } from "./keeping-read";
+import { PicksCredit } from "../site/PicksCredit";
 import { PageHeader } from "../site/PageHeader";
 import { Loading } from "../league/Loading";
 import { KeyForm } from "../site/KeyForm";
@@ -49,7 +59,9 @@ import {
 import { sourceIsDynasty } from "../site/league-kind";
 import { loadSetupWithLeague } from "../site/league-link";
 import { PlayerOpener } from "../player/Tap";
+import { PickSource } from "./AveragePickLine";
 import { SiteFooter } from "../ui/SiteNav";
+import { HOST_DRAFT } from "../site/links-to";
 
 export interface BoardAppProps {
   readonly serverUrl: string;
@@ -59,7 +71,6 @@ export interface BoardAppProps {
   readonly wait?: (ms: number) => Promise<void>;
 }
 
-type View = "tiers" | "gaps" | "movers" | "notes";
 /** The page's views, in the order of their buttons. One word or two each, so all four are in
 sight on a phone; each view's own headings say the rest. */
 export const VIEWS: readonly { readonly id: View; readonly label: string }[] = [
@@ -67,6 +78,7 @@ export const VIEWS: readonly { readonly id: View; readonly label: string }[] = [
   { id: "gaps", label: "Bargains" },
   { id: "movers", label: "Movers" },
   { id: "notes", label: "My notes" },
+  { id: "plan", label: "My plan" },
 ];
 
 /** The longest the list waits for the league's settings before it stands in. */
@@ -160,41 +172,25 @@ function useKeeping(props: BoardAppProps, token: string, setup: LeagueSetup): Ke
 /** The cheat sheet's prices for an auction "Your league" (#1541); `null` otherwise. The list
  * is shown meanwhile. */
 function useAuction(props: BoardAppProps, token: string, setup: LeagueSetup): Auction | null {
-  const { serverUrl, fetch } = props;
-  // In an auction every team starts alike: the spot changes nothing.
-  const asked = setup.auction ? JSON.stringify({ ...sheetSettings(setup), slot: 1 }) : null;
-  const [found, setFound] = useState<({ asked: string } & Read) | null>(null);
-  useEffect(() => {
-    if (asked === null) return undefined;
-    let live = true;
-    const answered = (prices: Read["prices"]): void => {
-      if (live) setFound({ asked, prices, failed: prices === null });
-    };
-    // A sheet we can't read counts as no prices too.
-    void import("./prices")
-      .then((code) => code.loadPrices(fetch, serverUrl, token, JSON.parse(asked) as SheetSettings))
-      .then(answered, () => answered(null));
-    return () => {
-      live = false;
-    };
-  }, [fetch, serverUrl, token, asked]);
-  return useMemo(() => {
-    if (asked === null) return null;
-    const read = found?.asked === asked ? found : { prices: null, failed: false };
-    return { ...read, words: priceWords(read, setup) };
-  }, [asked, found, setup]);
+  const { serverUrl, fetch, storage } = props;
+  const read = usePrices({ fetch, serverUrl, token }, storage, setup);
+  return useMemo(
+    () => (read === null ? null : { ...read, words: priceWords(read, setup) }),
+    [read, setup],
+  );
 }
 
 type Read = Pick<Auction, "prices" | "failed">;
 
 /** Whose money the prices are for. Said before they are in, so nothing moves. */
 function priceWords(read: Read, setup: LeagueSetup): string {
-  if (read.failed) return "prices can't be read right now";
+  if (read.failed && read.prices === null) return "prices can't be read right now";
   const settings = sheetSettings(setup);
   const budget = read.prices?.budget ?? settings.budget ?? setup.budget;
   const money = "$";
   const yours = budget === setup.budget ? "" : `; your league has ${money}${setup.budget}`;
-  return `prices for ${settings.teams} teams with ${money}${budget} each${yours}`;
+  const old = read.failed ? "; the newest can't be read right now" : "";
+  return `prices for ${settings.teams} teams with ${money}${budget} each${yours}${old}`;
 }
 
 /** Whose money the prices are for, over every view. */
@@ -230,6 +226,49 @@ function useBoard(
   return board;
 }
 
+/** What the views below read from around them. */
+function Sources(props: {
+  readonly storage: BoardAppProps["storage"];
+  readonly server: ComponentProps<typeof PickSource.Provider>["value"];
+  readonly children: ComponentChildren;
+}): JSX.Element {
+  return (
+    <KindStore.Provider value={props.storage}>
+      <PickSource.Provider value={props.server}>{props.children}</PickSource.Provider>
+    </KindStore.Provider>
+  );
+}
+
+/** The other pages about drafts, as small links in one place. */
+function BoardLinks(): JSX.Element {
+  return (
+    <nav class="otb-under" aria-label="More draft pages">
+      <a href="/app/schedule/">NFL schedule and byes</a>
+      <a href="/app/this-or-that/">Build your list: this or that</a>
+      <a href="/app/scoring/">What your scoring changes</a>
+      <a href="/app/draft-order/">Draw the draft order</a>
+      <a href="/app/away/">Can't make your draft?</a>
+      {/* Next season's picks are of interest once this one is over: January to June. */}
+      {new Date().getMonth() < 6 && <a href="/app/next-season/">Next season's first picks</a>}
+      <a href={HOST_DRAFT}>Run the draft here</a>
+    </nav>
+  );
+}
+
+/** Whether anyone is on the person's list, a star just given included. */
+const hasList = ({ byId }: NotesState): boolean =>
+  [...byId.keys()].some((id) => listTag(byId, id) !== null);
+
+/** The header, and under it what changed on the person's list. */
+function Top(props: ComponentProps<typeof SinceLookedLater>): JSX.Element {
+  return (
+    <>
+      <PageHeader page={"board"} />
+      <SinceLookedLater {...props} />
+    </>
+  );
+}
+
 export function BoardApp(props: BoardAppProps): JSX.Element {
   const { serverUrl, storage, fetch } = props;
   const [token, setToken] = useState(() => loadRemembered(storage).token);
@@ -239,15 +278,15 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
   const rookies = setup.rookie !== undefined && !every;
   const format = useFormat(setup, rookies);
   const [waiting, settle] = useAwaiting(setup, storage);
-  const [view, setView] = useState<View>("tiers");
+  const [view, setView] = useView();
   const [attempt, setAttempt] = useState(0);
   const notes = useNotes(props, token, attempt);
   const keeping = useKeeping(props, token, setup);
   const kept = useMemo(() => new Set(keeping?.kept), [keeping]);
   const auction = useAuction(props, token, setup);
-  // Bargains compare the two prices: without them there is no such tab.
+  // Bargains compare the two prices: when they can't be read there is no such tab.
   // Nor before a rookie draft: the average picks come from full drafts.
-  const noGaps = rookies || (auction !== null && auction.prices === null);
+  const noGaps = rookies || (auction !== null && auction.failed && auction.prices === null);
   const shown: View = noGaps && view === "gaps" ? "tiers" : view;
 
   const board = useBoard(props, token, format, attempt, waiting);
@@ -268,47 +307,51 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
   }
   return (
     <div class="ots-frame">
-      <PlayerOpener platform="sleeper">
-        <PageHeader page={"board"} />
-        <LeagueBar
-          setup={setup}
-          onChange={setSetup}
-          onSettled={settle}
-          storage={storage}
-          serverUrl={serverUrl}
-          token={token}
-          fetch={fetch}
-          needSpot={needSpot}
-        />
-        <DraftsOnly setup={setup} storage={storage} />
-        <ViewChoice shown={shown} noGaps={noGaps} onView={setView} />
-        {setup.rookie !== undefined && (
-          <PoolLine rookies={rookies} onChange={() => setEvery((on) => !on)} />
-        )}
-        <KeptNotes keeping={keeping} />
-        {auction !== null && <PriceLine words={auction.words} />}
-        <StarContext.Provider value={notes.star}>
-          <DraftSpotContext.Provider value={spot}>
-            <AuctionContext.Provider value={auction}>
-              <KeptContext.Provider value={kept}>
-                <RookiesContext.Provider value={rookies}>
-                  <Body
-                    board={listed}
-                    view={shown}
-                    twoQb={lineupOf(setup.slots) === "2qb"}
-                    dynasty={sourceIsDynasty(storage, setup.source)}
-                    notes={notes}
-                    onKey={useKey}
-                    onSeeNotes={() => setView("notes")}
-                    onRetry={() => setAttempt((n) => n + 1)}
-                  />
-                </RookiesContext.Provider>
-              </KeptContext.Provider>
-            </AuctionContext.Provider>
-          </DraftSpotContext.Provider>
-        </StarContext.Provider>
-        <SiteFooter />
-      </PlayerOpener>
+      <Sources storage={props.storage} server={{ fetch, serverUrl, token }}>
+        <PlanAdding setup={setup} server={{ fetch, serverUrl, token }} board={board}>
+          <PlayerOpener platform="sleeper">
+            <Top serverUrl={serverUrl} token={token} fetch={fetch} listed={hasList(notes)} />
+            <LeagueBar
+              setup={setup}
+              onChange={setSetup}
+              onSettled={settle}
+              storage={storage}
+              serverUrl={serverUrl}
+              token={token}
+              fetch={fetch}
+              needSpot={needSpot}
+            />
+            <DraftsOnly setup={setup} storage={storage} />
+            <ViewChoice shown={shown} noGaps={noGaps} onView={setView} />
+            <PoolLine setup={setup} rookies={rookies} onChange={() => setEvery((on) => !on)} />
+            <KeptNotes keeping={keeping} />
+            {auction !== null && <PriceLine words={auction.words} />}
+            <StarContext.Provider value={notes.star}>
+              <DraftSpotContext.Provider value={spot}>
+                <AuctionContext.Provider value={auction}>
+                  <KeptContext.Provider value={kept}>
+                    <RookiesContext.Provider value={rookies}>
+                      <Body
+                        board={listed}
+                        view={shown}
+                        twoQb={lineupOf(setup.slots) === "2qb"}
+                        dynasty={sourceIsDynasty(storage, setup.source)}
+                        notes={notes}
+                        onKey={useKey}
+                        onSeeNotes={() => setView("notes")}
+                        onRetry={() => setAttempt((n) => n + 1)}
+                        plan={{ setup, server: { fetch, serverUrl, token }, storage }}
+                      />
+                    </RookiesContext.Provider>
+                  </KeptContext.Provider>
+                </AuctionContext.Provider>
+              </DraftSpotContext.Provider>
+            </StarContext.Provider>
+            <BoardLinks />
+            <SiteFooter />
+          </PlayerOpener>
+        </PlanAdding>
+      </Sources>
     </div>
   );
 }
@@ -353,9 +396,11 @@ function ViewChoice(props: {
 
 /** The one way from the rookies to everyone, and back. */
 function PoolLine(props: {
+  readonly setup: LeagueSetup;
   readonly rookies: boolean;
   readonly onChange: () => void;
-}): JSX.Element {
+}): JSX.Element | null {
+  if (props.setup.rookie === undefined) return null;
   return (
     <p class="otb-count">
       <button type="button" class="otb-link" onClick={props.onChange}>
@@ -364,6 +409,8 @@ function PoolLine(props: {
     </p>
   );
 }
+
+type PlanNeeds = Pick<ComponentProps<typeof PlanLater>, "setup" | "server" | "storage">;
 
 function Body(props: {
   readonly board: Result<BoardOut> | null;
@@ -376,6 +423,7 @@ function Body(props: {
   readonly onKey: (key: string) => void;
   readonly onSeeNotes: () => void;
   readonly onRetry: () => void;
+  readonly plan: PlanNeeds;
 }): JSX.Element {
   const { board, notes } = props;
   if (board === null) return <Loading shape="rows">Building your board…</Loading>;
@@ -390,14 +438,20 @@ function Body(props: {
         </p>
       )}
       <StandIn board={board.value} />
-      <Chosen
-        board={board.value}
-        view={props.view}
-        twoQb={props.twoQb}
-        dynasty={props.dynasty}
-        notes={notes}
-        onSeeNotes={props.onSeeNotes}
-      />
+      <PasteHost board={board.value} notes={notes}>
+        <CompareHost board={board.value} notes={notes}>
+          <Chosen
+            board={board.value}
+            view={props.view}
+            twoQb={props.twoQb}
+            dynasty={props.dynasty}
+            notes={notes}
+            onSeeNotes={props.onSeeNotes}
+            plan={props.plan}
+          />
+        </CompareHost>
+      </PasteHost>
+      <PicksCredit from={board.value.picksFrom} class="otb-count" />
       <About board={board.value} twoQb={props.twoQb} />
     </>
   );
@@ -410,6 +464,7 @@ function Chosen(props: {
   readonly dynasty: boolean;
   readonly notes: NoteActions;
   readonly onSeeNotes: () => void;
+  readonly plan: PlanNeeds;
 }): JSX.Element {
   const { board, view, notes } = props;
   const byId = useMemo(
@@ -432,7 +487,9 @@ function Chosen(props: {
     case "movers":
       return <MoversView board={board} notes={notes} />;
     case "notes":
-      return <NotesView board={board} players={byId} notes={notes} />;
+      return <NotesLater board={board} players={byId} notes={notes} />;
+    case "plan":
+      return <PlanLater board={board} notes={notes} {...props.plan} />;
   }
 }
 
@@ -441,6 +498,13 @@ function Chosen(props: {
 function StandIn(props: { readonly board: BoardOut }): JSX.Element | null {
   const { board } = props;
   if (!board.standsInFor) return null;
+  if (listIsNewer(board))
+    return (
+      <p class="otb-count">
+        Average picks are from early {board.adpSeason} drafts. Points are {board.season}&#39;s until
+        the new ones are out.
+      </p>
+    );
   return (
     <p class="otb-count">
       These are {board.season ?? "last"} season projections,{" "}
@@ -474,7 +538,9 @@ function About(props: { readonly board: BoardOut; readonly twoQb: boolean }): JS
         {season}
         {board.source ? ` from ${sourceName(board.source)}` : ""}, valued for your format the way
         the live advice does it{board.researchUsed ? ", with our research applied" : ""}. The
-        average pick, also called ADP, is from Sleeper's list for the format.
+        average pick, also called ADP, is from{" "}
+        {board.picksFrom === "ffc" ? "Fantasy Football Calculator's" : "Sleeper's"}
+        {listIsNewer(board) ? ` ${board.adpSeason}` : ""} list for the format.
         {props.twoQb ? " There is no 2-QB list: this is the superflex one." : ""}
       </p>
       <p>

@@ -157,10 +157,27 @@ def _numbers_in(db: sqlite3.Connection, sql: str) -> set[int]:
 _QUERIES: tuple[tuple[str, tuple[str, ...]], ...] = (
     (
         "notes.sqlite3",
-        ("SELECT DISTINCT account FROM notes", "SELECT DISTINCT account FROM list_order"),
+        (
+            "SELECT DISTINCT account FROM notes",
+            "SELECT DISTINCT account FROM list_order",
+            "SELECT DISTINCT account FROM plans",
+            "SELECT DISTINCT account FROM prep_done",
+            "SELECT DISTINCT account FROM looks",
+            "SELECT DISTINCT account FROM mates",
+        ),
     ),
     ("followed.sqlite3", ("SELECT DISTINCT account FROM followed",)),
-    ("imports.sqlite3", ("SELECT DISTINCT account FROM imports",)),
+    ("shared_recaps.sqlite3", ("SELECT DISTINCT account FROM recaps",)),
+    ("champions.sqlite3", ("SELECT DISTINCT account FROM champions",)),
+    ("advice_record.sqlite3", ("SELECT DISTINCT account FROM weeks",)),
+    ("chance_lines.sqlite3", ("SELECT DISTINCT account FROM lines",)),
+    ("pickup_record.sqlite3", ("SELECT DISTINCT account FROM weeks",)),
+    ("prizes.sqlite3", ("SELECT DISTINCT account FROM prizes",)),
+    ("season_previews.sqlite3", ("SELECT DISTINCT account FROM previews",)),
+    (
+        "imports.sqlite3",
+        ("SELECT DISTINCT account FROM imports", "SELECT DISTINCT account FROM agreed"),
+    ),
     (
         "phone_alerts.sqlite3",
         (
@@ -170,12 +187,17 @@ _QUERIES: tuple[tuple[str, tuple[str, ...]], ...] = (
             "SELECT DISTINCT account FROM account_alerts",
             "SELECT DISTINCT account FROM drafts",
             "SELECT DISTINCT account FROM messages",
+            "SELECT DISTINCT account FROM statuses",
+            "SELECT DISTINCT account FROM finals",
+            "SELECT DISTINCT account FROM scores",
+            "SELECT DISTINCT account FROM dropped_phones",
         ),
     ),
     (
         "espn_leagues.sqlite3",
         ("SELECT DISTINCT account FROM copies", "SELECT DISTINCT account FROM gone"),
     ),
+    ("picks.sqlite3", ("SELECT DISTINCT account FROM picks",)),
     ("trade_offers.sqlite3", ("SELECT DISTINCT account FROM offers",)),
     (
         "connector.sqlite3",

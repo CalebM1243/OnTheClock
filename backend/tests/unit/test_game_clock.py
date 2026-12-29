@@ -15,11 +15,12 @@ import pytest
 
 from ontheclock.api.lineup import CLOCK_READ, shown_clocks
 from ontheclock.api.security import Caller
+from ontheclock.lineups import game_clock
 from ontheclock.lineups.game_clock import KEEP, Clock, GameClock, parse_clocks
 from ontheclock.waivers.matchup import WeekLines
 from tests.conftest import FakeSleeperAPI
 from tests.unit.test_lineup_api import _api, _matchups, league
-from tests.unit.test_lineup_live import AFTER, THURSDAY, _games, _Lines
+from tests.unit.test_lineup_live import THURSDAY, _games, _Lines
 from tests.unit.test_trades_api import LEAGUE, ROUTE
 
 __all__ = ["league"]  # the Sleeper fixture, used by name
@@ -143,6 +144,10 @@ def test_a_feed_that_fails_is_not_answered_from_an_older_read() -> None:
     asyncio.run(run())
 
 
+IN_Q3 = THURSDAY + timedelta(minutes=130)
+"""When a game that runs on time is where :data:`ON` has it."""
+
+
 def _answer(league: FakeSleeperAPI, clock: GameClock) -> dict[str, Any]:
     teams = {t: THURSDAY for t in ("KC", "BUF", "SF", "DAL", "PHI", "MIA")}
     matchups = _matchups(["q1", "r1", "w1", "0"], ["q2", "r2", "w2", "0"])
@@ -150,7 +155,7 @@ def _answer(league: FakeSleeperAPI, clock: GameClock) -> dict[str, Any]:
     matchups[1]["players_points"] = {"q2": 10.0, "r2": 1.0}
     league.responses[f"/league/{LEAGUE}/matchups/9"] = matchups
     with _api() as api:
-        api.app.state.game_lines = _Lines(_games(**teams), AFTER)  # type: ignore[attr-defined]
+        api.app.state.game_lines = _Lines(_games(**teams), IN_Q3)  # type: ignore[attr-defined]
         api.app.state.game_clock = clock  # type: ignore[attr-defined]
         response = api.get(f"{ROUTE}/lineup", params={"user": "me_user"})
     assert response.status_code == 200, response.text
@@ -186,6 +191,11 @@ def test_the_lineup_shows_the_score_and_no_other_number_changes(league: FakeSlee
     stripped = copy.deepcopy(with_scores)
     for player in _players(stripped):
         player.pop("game", None)
+    # The minutes left are the clock's own, and are said only with it.
+    minutes = [stripped["live"].pop(k) for k in ("minutesLeft", "opponentMinutesLeft")]
+    assert all(minutes)
+    for k in ("minutesLeft", "opponentMinutesLeft"):
+        assert k not in without["live"]
     assert stripped == without
 
 
@@ -244,3 +254,80 @@ def test_the_feed_as_it_looked_on_a_live_day(
     clock = parse_clocks(json.loads(path.read_text())[stage], AT).get(away)
     found = None if clock is None else (clock.state, clock.time, clock.points, clock.against)
     assert found == said
+
+
+def _noted(clock: GameClock, *, raw: object = None, fails: bool = False) -> str:
+    async def feed(season: int, week: int) -> object:
+        if fails:
+            raise OSError("down")
+        return raw
+
+    clock._feed = feed
+
+    async def run() -> None:
+        await clock.week(2026, 9)
+
+    asyncio.run(run())
+    return clock.status.state
+
+
+def test_the_owner_hears_of_a_feed_that_fails_or_names_no_game() -> None:
+    now = [AT]
+
+    async def unused(season: int, week: int) -> object:
+        return None
+
+    clock = GameClock(unused, lambda: now[0])
+    assert clock.status.state == "not tried yet"
+    answers: list[tuple[dict[str, Any], str]] = [
+        ({"raw": _feed()}, "ok"),
+        ({"fails": True}, "failed"),
+        ({"raw": []}, "failed"),
+        ({"raw": {"error": "nope"}}, "failed"),
+        # One game in a state never seen is not a bad read.
+        ({"raw": _feed(quarter="OTX", quarter_num=9)}, "ok"),
+    ]
+    for answer, state in answers:
+        now[0] += KEEP
+        assert _noted(clock, **answer) == state, answer
+
+
+@pytest.mark.parametrize(("lost", "state"), [(False, "ok"), (True, "failed")])
+def test_a_slow_answer_counts_as_what_it_turns_out_to_be(
+    monkeypatch: pytest.MonkeyPatch, lost: bool, state: str
+) -> None:
+    monkeypatch.setattr(game_clock, "WAIT_SECONDS", 0.01)
+
+    async def feed(season: int, week: int) -> object:
+        await asyncio.sleep(0.05)
+        if lost:
+            raise OSError("lost")
+        return _feed()
+
+    clock = GameClock(feed, lambda: AT)
+
+    async def run() -> None:
+        assert await clock.week(2026, 9) == {}  # the page gave up
+        assert clock.status.state == "not tried yet"
+        await asyncio.sleep(0.1)
+
+    asyncio.run(run())
+    assert clock.status.state == state
+
+
+def test_a_read_that_never_ends_is_a_bad_one(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(game_clock, "WAIT_SECONDS", 0.01)
+    monkeypatch.setattr(game_clock, "SLOWEST_SECONDS", 0.02)
+
+    async def feed(season: int, week: int) -> object:
+        await asyncio.sleep(60)
+        return _feed()
+
+    clock = GameClock(feed, lambda: AT)
+
+    async def run() -> None:
+        await clock.week(2026, 9)
+        await asyncio.sleep(0.1)
+
+    asyncio.run(run())
+    assert clock.status.state == "failed"

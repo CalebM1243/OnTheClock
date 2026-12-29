@@ -6,8 +6,10 @@ import type { ComponentChildren, JSX } from "preact";
 import { useEffect } from "preact/hooks";
 
 import { accountWords } from "../dashboard/front/account-words";
+import { sampleAddress } from "../sample/pages";
 import { SiteFooter } from "../ui/SiteNav";
 import { askAccountAgain, signInEnded, useProbeState, type Signup } from "./account-probe";
+import { GatePicture } from "./GatePicture";
 import { EndedWords, KeyForm } from "./KeyForm";
 import { PageHeader, saidAbove } from "./PageHeader";
 import { PageTitle } from "./PageTitle";
@@ -49,14 +51,74 @@ const WORDS = {
     "You'll come back to this draft once you're signed in.",
   ],
   league: ["League", "Sign in to see your league", "Works with Sleeper and ESPN leagues."],
+  moves: [
+    "Who went where",
+    "Sign in to see who went where",
+    "Every NFL player Sleeper lists somewhere new.",
+  ],
+  touchdowns: [
+    "Touchdown luck",
+    "Sign in to see touchdown luck",
+    "Who has scored more or fewer than his chances were worth.",
+  ],
+  start: [
+    "Who to start",
+    "Sign in to compare players",
+    "This week's expected points for any two to four players.",
+  ],
   board: ["Board", "Sign in to see your tiers", "Every player ranked for your league's scoring."],
+  rookies: ["Rookies", "Sign in to see this year's rookies", "Depth chart, rank and average pick."],
   scouting: ["Scouting", "Sign in to scout your league", "How each manager in your league drafts."],
+  survivor: ["Survivor pool", "Sign in to plan your pool", "Every club's chance, week by week."],
+  leaders: ["Best of the week", "Sign in to see the week's best", "The best team and the leaders."],
+  schedule: ["Schedule", "Sign in to see the schedule", "Every club's opponents and byes."],
+  teams: ["Depth charts", "Sign in to see depth charts", "Every NFL team and who is hurt."],
+  scoring: ["Your scoring", "Sign in to see your scoring", "Who is worth more in your league."],
+  corrections: [
+    "Score corrections",
+    "Sign in to see corrections",
+    "What changed after your games were over.",
+  ],
+  career: ["Your career", "Sign in to see your career", "Your leagues, season by season."],
+  standings: ["Standings", "Sign in to see the standings", "The NFL's eight divisions."],
   rewind: [
     "Past draft",
     "Sign in to replay a draft",
     "See how your draft would have gone with Handcuff.",
   ],
+  picks: ["Pick the winners", "Sign in to pick the winners", "Your record is kept for you."],
+  "nfl-playoffs": ["Playoffs", "Sign in to see the playoff bracket", ""],
+  "playoff-pool": ["Playoff pool", "Sign in to see the playoff pool", ""],
+  "season-values": [
+    "Steals and busts",
+    "Sign in to see the steals and busts",
+    "Who gave more or less than his usual pick.",
+  ],
   dynasty: ["Dynasty values", "Sign in to see dynasty values", ""],
+  outlook: ["Game weather", "Sign in to see this week's weather", ""],
+  "next-season": [
+    "Draft picks",
+    "Sign in to see next season's picks",
+    "Where players go in next season's drafts so far.",
+  ],
+  injuries: [
+    "Practice report",
+    "Sign in to see the practice report",
+    "Who practiced on which day.",
+  ],
+  preseason: [
+    "Preseason",
+    "Sign in to see the preseason games",
+    "Who played, and who got the ball.",
+  ],
+  sunday: ["Your Sunday", "Sign in to see your Sunday", "Which game to turn on."],
+  rankings: ["Rankings", "Sign in to see the rankings", "This week and the rest of the season."],
+  "player-stats": ["Player stats", "Sign in to see player stats", "Any season since 1999."],
+  timeout: [
+    "How long out",
+    "Sign in to see how long players miss",
+    "What happened to others with the same injury.",
+  ],
   stats: [
     "How it did",
     "Sign in to see how it did",
@@ -67,6 +129,70 @@ const WORDS = {
     "Sign in to see which strategies work",
     "Well-known plans, tested against the advice.",
   ],
+  seasons: [
+    "Best seasons",
+    "Sign in to see the best seasons",
+    "Every year since 1999, in your league's scoring.",
+  ],
+  rounds: [
+    "What each round gives",
+    "Sign in to see what each round gives",
+    "How often a pick paid off, round by round.",
+  ],
+  away: [
+    "Set up your draft",
+    "Sign in to see your list",
+    "Made from your plan and your list on the Board.",
+  ],
+  ages: ["How old the best are", "Sign in to see how old the best are", "By position, since 1999."],
+  "who-is-it": [
+    // No "?": the small cut of the headline font has no such letter.
+    "Who is it",
+    "Sign in to play today's puzzle",
+    "Name a player from his best fantasy season, in six guesses.",
+  ],
+  roles: ["Playing time", "Sign in to see who is playing more", "Snaps, targets and carries."],
+  offenses: [
+    "How offenses play",
+    "Sign in to see how each team plays",
+    "Pace, pass share and who gets the ball.",
+  ],
+  "with-without": [
+    "With and without",
+    "Sign in to see who does better when a teammate is out",
+    "Both averages, and every game behind them.",
+  ],
+  "near-the-goal": [
+    "Chances near the goal line",
+    "Sign in to see who gets the ball there",
+    "Carries and targets inside the 20.",
+  ],
+  depth: [
+    "Depth chart watch",
+    "Sign in to see who moved on the depth charts",
+    "Who went up or down each NFL team's chart, day by day.",
+  ],
+  trending: [
+    "Trending",
+    "Sign in to see who is trending",
+    "Whom everybody is adding and dropping, and whether he is free in your leagues.",
+  ],
+  today: [
+    "Player news",
+    "Sign in to see what changed",
+    "Injuries, moves and playing time, your players first.",
+  ],
+  record: [
+    "Lineup record",
+    "Sign in to see your lineup record",
+    "Every swap we advised, and how it came out.",
+  ],
+  season: ["Your season", "Sign in to see your season", "Your season as a few cards to send."],
+  yearbook: [
+    "Yearbook",
+    "Sign in to see your yearbook",
+    "Your season in one book, to print or keep.",
+  ],
   account: [
     "Account",
     "Sign in to see your account",
@@ -75,6 +201,53 @@ const WORDS = {
 } as const;
 
 export type GatedPage = keyof typeof WORDS;
+
+/** The page the header marks as open. Some are in no part of the menu: "Who should I start?",
+ * and the weather, injury, best seasons, rounds, ages, puzzle, touchdown, club change, picks, lineup record and
+ * season cards pages, so none for them. */
+type Unlisted =
+  | "start"
+  | "outlook"
+  | "injuries"
+  | "preseason"
+  | "seasons"
+  | "ages"
+  | "rounds"
+  | "who-is-it"
+  | "touchdowns"
+  | "moves"
+  | "away"
+  | "today"
+  | "depth"
+  | "picks"
+  | "record"
+  | "season"
+  | "player-stats"
+  | "yearbook";
+const UNLISTED: ReadonlySet<GatedPage> = new Set<Unlisted>([
+  "start",
+  "outlook",
+  "injuries",
+  "preseason",
+  "seasons",
+  "rounds",
+  "ages",
+  "who-is-it",
+  "touchdowns",
+  "moves",
+  "away",
+  "today",
+  "depth",
+  "picks",
+  "record",
+  "season",
+  "player-stats",
+  "yearbook",
+]);
+export const headerOf = (page: GatedPage): Exclude<GatedPage, Unlisted | "sunday"> | null => {
+  if (page === "sunday") return "league";
+  return UNLISTED.has(page) ? null : (page as Exclude<GatedPage, Unlisted | "sunday">);
+};
 
 /** The title over the sign-in card. */
 export const gateTitle = (page: GatedPage): string => WORDS[page][0];
@@ -101,6 +274,17 @@ function Offer(props: {
       {props.sentence !== "" && <p>{props.sentence}</p>}
       {gate !== null && <p>{gate}</p>}
     </>
+  );
+}
+
+/** A look at the sample league before signing in, on the tab that was asked for: the one
+ * in the address, or the one the person will be brought back to. */
+function SampleFirst(): JSX.Element {
+  const asked = window.location.hash.replace(/^#/, "").split("/")[0] || returnTab(window);
+  return (
+    <a class="ots-gate-sample" href={sampleAddress(asked)}>
+      See a sample league first
+    </a>
   );
 }
 
@@ -131,8 +315,8 @@ export function SignInPage(props: {
   const trade = ended && props.page === "league" && returnTab(window) === "trade";
   return (
     <div class="ots-frame">
-      <PageHeader page={props.page} heading={null} />
-      <PageTitle said={saidAbove(props.page, title)}>{title}</PageTitle>
+      <PageHeader page={headerOf(props.page)} heading={null} />
+      <PageTitle said={saidAbove(headerOf(props.page), title)}>{title}</PageTitle>
       {props.note !== undefined && (
         <p class="ots-status" role="status">
           {props.note}
@@ -155,6 +339,9 @@ export function SignInPage(props: {
             <Offer sentence={sentence} signup={probe?.signup} />
           )}
           <KeyForm bare wrongKey={props.wrongKey} onKey={props.onKey} />
+          {/* Not for someone whose sign-in just ran out: they know the app. */}
+          {props.page === "league" && !ended && <SampleFirst />}
+          <GatePicture page={props.page} ended={ended} />
         </section>
       )}
       {props.children}

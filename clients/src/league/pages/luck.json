@@ -1,0 +1,23 @@
+{
+  "id": "luck",
+  "label": "Luck",
+  "needsOpponents": true,
+  "order": 110,
+  "group": "race",
+  "section": "The season so far",
+  "about": "Wins that luck gave or took.",
+  "icon": "clover",
+  "search": {
+    "order": 130,
+    "icon": "clover",
+    "words": "schedule lucky robbed",
+    "group": "For fun",
+    "line": "Who has had the luck?"
+  },
+  "linked": true,
+  "on": "all",
+  "what": "the luck page",
+  "before": "This page will show which teams the schedule has helped and hurt.",
+  "early": ["{league}/transactions{user}"],
+  "related": ["injury-luck", "week-by-week", "records"]
+}

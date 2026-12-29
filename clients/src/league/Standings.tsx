@@ -8,6 +8,22 @@ import { useState } from "preact/hooks";
 
 import type { LineupOut, LuckOut, LuckTeamOut, RegretOut } from "../core/api.gen";
 import { asOfWords } from "./AroundLeague";
+import {
+  HowItEnded,
+  myEnd,
+  PlayoffsOn,
+  type SeasonEnd,
+  useLastStanding,
+  useSeasonEnd,
+} from "./HowItEnded";
+import { ChatCopy } from "./ChatCopy";
+import {
+  ChanceTap,
+  OwnChanceLine,
+  type StandingChances,
+  useStandingChances,
+} from "./StandingChance";
+import { type ChatFacts, standingsText } from "./chat-text";
 import { Freshness } from "./keep-current";
 import { canHold, type Held, liveStandings, standingsOrder, USUAL_WEEKS } from "./live-standings";
 import { stageOf } from "./MatchupCard";
@@ -15,12 +31,11 @@ import { useWeekLineup } from "./use-week-lineup";
 import type { TabProps } from "./types";
 import { NO_LUCK, NO_LUCK_SLEEPER, record } from "./Luck";
 import { ordinal } from "../core/ordinal";
-import { formWords, type NextGame, type SeasonGame, seasonGames } from "./season-games";
-import { useNextGames } from "./use-next-games";
-import { Icon } from "../site/Icon";
+import { formWords, type SeasonGame, seasonGames } from "./season-games";
 import { Stale } from "./Stale";
-import { type RosterAsking, type Rosters, TeamRoster, useRosters } from "./TeamRoster";
+import type { RosterAsking } from "./TeamRoster";
 import { Figure, TeamRow } from "./TeamRow";
+import { useTwoColumns } from "./two-columns";
 
 export { standingsOrder };
 
@@ -47,12 +62,18 @@ interface PanelProps {
   readonly mine?: number | null | undefined;
   /** How many teams make the playoffs, where the answer says. */
   readonly playoffTeams?: number | null | undefined;
-  /** How to ask for the league's rosters; without it a team's row does not open. */
-  readonly asking?: RosterAsking | undefined;
   /** The card's lineup figures, which hold every week's scores and opponents. */
   readonly regret?: RegretOut | null | undefined;
   /** This week as it stands, where its scores can be added (live-standings.ts). */
   readonly week?: Week | null | undefined;
+  /** How the season ended, or that the playoffs are on (HowItEnded.tsx). */
+  readonly end?: SeasonEnd | null | undefined;
+  /** To Playoff odds: its bracket, and the chances' own page. */
+  readonly onOdds?: (() => void) | undefined;
+  /** Each team's chance of the playoffs (StandingChance.tsx). */
+  readonly chances?: StandingChances | undefined;
+  /** For "Copy for the chat"; without it there is no button. */
+  readonly chat?: ChatFacts | undefined;
 }
 
 /** What "If scores hold" is worked out from. */
@@ -66,9 +87,9 @@ export interface Week {
 
 /** The Standings page with this week's scores, from the lineup answer. */
 export function LiveStandingsPanel(
-  props: Omit<PanelProps, "week" | "asking"> & {
+  props: Omit<PanelProps, "week"> & {
     readonly asking: RosterAsking;
-    readonly page: Pick<TabProps, "storage" | "now">;
+    readonly page: Pick<TabProps, "storage" | "now" | "onOpenTab">;
     readonly regularWeeks: number | undefined;
   },
 ): JSX.Element {
@@ -89,8 +110,34 @@ export function LiveStandingsPanel(
           notice: <Freshness read={read} what="newer scores" />,
         }
       : null;
-  return <StandingsPanel {...props} week={week} />;
+  const end = useSeasonEnd(asking, luck ?? null, regularWeeks);
+  const last = useLastStanding(asking, !luck);
+  const chances = useStandingChances(asking, inRegularSeason(luck, regularWeeks));
+  const open = page.onOpenTab;
+  return (
+    <>
+      {last !== null && (
+        <HowItEnded
+          end={{ champion: last, out: new Map(), notes: [] }}
+          label={props.label}
+          mine={props.mine}
+          guillotine
+        />
+      )}
+      <StandingsPanel
+        {...props}
+        week={week}
+        end={end}
+        chances={chances}
+        onOdds={open && (() => open("odds"))}
+      />
+    </>
+  );
 }
+
+/** A finished week behind, and a regular-season week still ahead. */
+const inRegularSeason = (luck: LuckOut | null | undefined, regularWeeks: number): boolean =>
+  !!luck && luck.weeks.length > 0 && Math.max(...luck.weeks) < regularWeeks;
 
 /** Whether starters in this week's games still have some of them to play. */
 const gamesOn = (lineup: LineupOut): boolean =>
@@ -122,15 +169,23 @@ function useRace(luck: LuckOut | null | undefined, week: Week | null | undefined
 
 export function StandingsPanel(props: PanelProps): JSX.Element {
   const { week } = props;
-  const rosters = useRosters(props.asking);
-  const next = useNextGames(props.asking);
   const race = useRace(props.luck, week);
   if (race === null)
     return <Stale message={props.platform === "sleeper" ? NO_LUCK_SLEEPER : NO_LUCK} />;
-  const { luck, now, held, view, setView, shown, teams } = race;
+  const { luck, now, held, shown, teams } = race;
   const own = teams.findIndex((team) => team.team === props.mine);
-  const cut = props.playoffTeams ?? null;
-  const games = seasonGames(props.regret);
+  const end = props.end ?? null;
+  const chances = props.chances ?? null;
+  const champion = end?.champion ?? null;
+  const copy = props.chat && (
+    <StandingsCopy
+      chat={props.chat}
+      teams={teams}
+      after={luck.weeks.length}
+      held={shown?.week}
+      champion={champion}
+    />
+  );
   return (
     <div class="otl-page">
       {own !== -1 && (
@@ -140,61 +195,134 @@ export function StandingsPanel(props: PanelProps): JSX.Element {
           leader={teams[0] as LuckTeamOut}
           of={teams.length}
           held={shown !== null}
+          ended={end === null ? null : myEnd(end, props.mine as number)}
         >
           {held !== null && <HeldLine held={held} now={now} mine={props.mine as number} />}
+          <OwnChanceLine
+            chances={chances}
+            team={props.mine as number}
+            held={shown !== null}
+            onOdds={props.onOdds}
+          />
+          {copy}
         </Yours>
       )}
-      <section class="ots-card" aria-labelledby="otl-stand-title">
-        <h2 id="otl-stand-title" data-page-heading>
-          {shown === null ? afterWords(luck.weeks.length) : `Week ${shown.week}, if scores hold`}
-        </h2>
-        {held !== null && week && <Switch view={view} onPick={setView} week={week} />}
-        <p class="otl-stand-heads" data-opens={props.asking !== undefined} aria-hidden="true">
-          <span>Points for</span>
-          <span>Points against</span>
-          <span>Record</span>
-        </p>
-        <Table
-          {...props}
-          teams={teams}
-          moved={shown?.moved}
-          twoViews={held !== null}
-          rosters={rosters}
-          games={games}
-          next={next}
-        />
-        <Notes
-          cut={cut !== null && cut < teams.length ? cut : null}
-          opens={props.asking !== undefined}
-          games={games.size > 0}
-          median={luck.medianGame === true}
-          held={shown !== null}
-        />
-      </section>
+      {end !== null && champion !== null && (
+        <HowItEnded end={{ ...end, champion }} label={props.label} mine={props.mine} />
+      )}
+      <RaceCard panel={props} race={race} end={end}>
+        {own === -1 && copy}
+      </RaceCard>
     </div>
   );
 }
 
-const afterWords = (weeks: number): string =>
-  `Standings after ${weeks} ${weeks === 1 ? "week" : "weeks"}`;
+/** The table itself, under its heading. `children`: what goes at its foot. */
+function RaceCard(props: {
+  readonly panel: PanelProps;
+  readonly race: NonNullable<ReturnType<typeof useRace>>;
+  readonly end: SeasonEnd | null;
+  readonly children: ComponentChildren;
+}): JSX.Element {
+  const { panel, end } = props;
+  const { luck, held, view, setView, shown, teams } = props.race;
+  const { week } = panel;
+  const cut = panel.playoffTeams ?? null;
+  const games = seasonGames(panel.regret);
+  const chances = panel.chances ?? null;
+  const asOf = chances !== null && chances !== "wait" ? chances.week : null;
+  return (
+    <section class="ots-card" aria-labelledby="otl-stand-title">
+      <h2 id="otl-stand-title" class="otl-once" data-page-heading>
+        {shown !== null
+          ? `Week ${shown.week}, if scores hold`
+          : headingWords(luck.weeks.length, end !== null)}
+      </h2>
+      {end !== null && end.champion === null && <PlayoffsOn onBracket={panel.onOdds} />}
+      {held !== null && week && <Switch view={view} onPick={setView} week={week} />}
+      <Heads form={games.size > 0} chances={chances} held={shown !== null} />
+      <Table {...panel} teams={teams} moved={shown?.moved} twoViews={held !== null} games={games} />
+      <Notes
+        cut={cut !== null && cut < teams.length ? cut : null}
+        games={games.size > 0}
+        median={luck.medianGame === true}
+        held={shown !== null}
+        chancesWeek={asOf}
+      />
+      {props.children}
+    </section>
+  );
+}
+
+/** The names of a laptop's columns. */
+function Heads(props: {
+  readonly form: boolean;
+  readonly chances: StandingChances;
+  /** "If scores hold": the chances are from before this week, so their heading says when. */
+  readonly held: boolean;
+}): JSX.Element {
+  const { chances } = props;
+  return (
+    <p class="otl-stand-heads" aria-hidden="true">
+      {props.form && <span class="otl-stand-last-head">Last five</span>}
+      <span>Points for</span>
+      <span>Points against</span>
+      {chances !== null && (
+        <span class="otl-stand-odds-head">
+          {props.held && chances !== "wait" ? `Playoffs, after week ${chances.week}` : "Playoffs"}
+        </span>
+      )}
+      <span>Record</span>
+    </p>
+  );
+}
+
+function StandingsCopy(props: {
+  readonly chat: ChatFacts;
+  readonly teams: readonly LuckTeamOut[];
+  readonly after: number;
+  readonly held: number | undefined;
+  readonly champion: number | null;
+}): JSX.Element {
+  const { chat, teams, after, held, champion } = props;
+  return (
+    <ChatCopy
+      tab="standings"
+      league={chat.league}
+      text={(head) =>
+        standingsText(head, teams, chat.label, { after, held: held ?? null, champion })
+      }
+    />
+  );
+}
+
+const headingWords = (weeks: number, playoffs: boolean): JSX.Element | string => {
+  const words = `${weeks} ${weeks === 1 ? "week" : "weeks"}`;
+  if (playoffs) return `Regular season, ${words}`;
+  // An upright phone says "Standings" just above (league/styles.ts).
+  return (
+    <>
+      <span class="otl-again">Standings </span>after {words}
+    </>
+  );
+};
 
 /** Every team's row, in the order given. */
 function Table(
-  props: Pick<PanelProps, "label" | "mine" | "playoffTeams" | "asking"> & {
+  props: Pick<PanelProps, "label" | "mine" | "playoffTeams" | "chances" | "onOdds"> & {
     readonly teams: readonly LuckTeamOut[];
     /** Places gained, in the view that moves teams. */
     readonly moved: Held["moved"] | undefined;
     /** There is a switch: rows are laid out so both views give a row one height. */
     readonly twoViews: boolean;
-    readonly rosters: Rosters;
     readonly games: ReturnType<typeof seasonGames>;
-    readonly next: ReturnType<typeof useNextGames>;
   },
 ): JSX.Element {
-  const { teams, label, next } = props;
+  const { teams, label } = props;
   const leader = teams[0] as LuckTeamOut;
   const cut = props.playoffTeams ?? null;
   const most = Math.max(...teams.map((team) => team.pointsFor), 1);
+  const chances = props.chances ?? null;
   return (
     <ol class="otl-teams otl-stand" data-views={props.twoViews ? "two" : undefined}>
       {teams.map((team, at) => (
@@ -208,11 +336,10 @@ function Table(
           behind={at === 0 ? "first" : backWords(gamesBehind(team, leader))}
           share={Math.max(0, team.pointsFor) / most}
           cut={cut !== null && at === cut - 1 && at < teams.length - 1}
-          rosters={props.asking === undefined ? undefined : props.rosters}
           games={props.games.get(team.team) ?? NO_GAMES}
-          next={next.games.get(team.team)}
-          onOpen={next.ask}
-          label={label}
+          odds={chances !== null}
+          chance={chances === "wait" ? undefined : chances?.of.get(team.team)}
+          onOdds={props.onOdds}
         />
       ))}
     </ol>
@@ -269,19 +396,24 @@ function HeldLine(props: {
 function Notes(props: {
   /** The playoff places, where the line is drawn. */
   readonly cut: number | null;
-  readonly opens: boolean;
   readonly games: boolean;
   readonly median: boolean;
   readonly held: boolean;
+  /** The week the playoff chances beside the rows are after, where there are some. */
+  readonly chancesWeek: number | null;
 }): JSX.Element {
+  const forecast =
+    props.chancesWeek === null
+      ? "No forecast is in it. "
+      : `The playoff chances are a forecast from after week ${props.chancesWeek}, without these scores. `;
   return (
     <p class="otl-note">
       {props.held &&
         `"If scores hold" adds this week's scores, as they stand, to each team's record${
           props.median ? ", with its result against the league's median score" : ""
-        }. No forecast is in it. `}
+        }. ${forecast}`}
       {props.cut !== null && `The line is under the last of the ${props.cut} playoff places. `}
-      {props.opens && `Tap a team to see its ${props.games ? "games and " : ""}players. `}
+      Tap a team to see its players and season.{" "}
       {props.games && "The letters are its last five results, newest last. "}
       Ordered by record, then by points for; your league's own tiebreak may differ. "2 back" is two
       games behind first. The bar is a team's points for against the league's most.
@@ -319,6 +451,9 @@ function Move(props: { readonly moved: number }): JSX.Element {
 
 const NO_GAMES: readonly SeasonGame[] = [];
 
+/** From here the results and points have columns of their own (standings.styles.ts). */
+const LAPTOP = "(min-width: 900px)";
+
 /** The last five results as letters, newest last. */
 function Form(props: { readonly games: readonly SeasonGame[] }): JSX.Element | null {
   const last = props.games.slice(-5);
@@ -334,45 +469,7 @@ function Form(props: { readonly games: readonly SeasonGame[] }): JSX.Element | n
   );
 }
 
-const VERB = { W: "Beat", L: "Lost to", T: "Tied" } as const;
-
-/** Every game so far: the week, who it was against and the score. */
-function Games(props: {
-  readonly games: readonly SeasonGame[];
-  readonly next: NextGame | undefined;
-  readonly name: string;
-  readonly label: Label;
-}): JSX.Element | null {
-  const { next } = props;
-  if (props.games.length === 0 && next === undefined) return null;
-  return (
-    <ul class="otl-stand-games" aria-label={`${props.name}'s games`}>
-      {props.games.map((game) => (
-        <li key={game.week}>
-          <span class="otl-stand-week">Week {game.week}</span>
-          <span class="otl-stand-who2">
-            <span data-result={game.result}>{VERB[game.result]}</span> {props.label(game.opponent)}
-          </span>
-          <span class="otl-stand-score">
-            {points(game.points)}
-            <span aria-hidden="true">–</span>
-            <span class="otl-sr"> to </span>
-            {points(game.against)}
-          </span>
-        </li>
-      ))}
-      {next !== undefined && (
-        <li data-next>
-          <span class="otl-stand-week">Week {next.week}</span>
-          <span class="otl-stand-who2">Plays {props.label(next.opponent)}</span>
-          <span class="otl-stand-score">next</span>
-        </li>
-      )}
-    </ul>
-  );
-}
-
-/** One team's line; with rosters to ask for, a button that opens its players under it. */
+/** One team's line; its disc opens the team's view, the row is its touch area. */
 function Row(props: {
   readonly team: LuckTeamOut;
   readonly place: number;
@@ -384,70 +481,63 @@ function Row(props: {
   /** Its points for, as a share of the league's most. */
   readonly share: number;
   readonly cut: boolean;
-  readonly rosters: Rosters | undefined;
   readonly games: readonly SeasonGame[];
-  readonly next: NextGame | undefined;
-  /** Called when the row is opened, to read what only an opened row shows. */
-  readonly onOpen: () => void;
-  readonly label: Label;
+  /** The rows carry playoff chances; `chance` is this one's, once read. */
+  readonly odds: boolean;
+  readonly chance: number | undefined;
+  readonly onOdds: (() => void) | undefined;
 }): JSX.Element {
-  const { team, name, rosters } = props;
-  const [open, setOpen] = useState(false);
-  const line = (
-    <TeamRow
-      team={team.team}
-      name={name}
-      mine={props.mine}
-      place={<Place place={props.place} moved={props.moved} />}
-      right={
-        <span class="otl-stand-cols">
-          {/* A laptop has room for the points in columns of their own. */}
-          <span class="otl-stand-wide">
-            {points(team.pointsFor)}
-            <span class="otl-sr"> points for, </span>
-          </span>
-          <span class="otl-stand-wide">
-            {points(team.pointsAgainst)}
-            <span class="otl-sr"> against, </span>
-          </span>
-          <Figure under={props.behind}>{record(team.wins, team.losses, team.ties)}</Figure>
-        </span>
-      }
-    >
-      <span class="otl-meter" data-mine={props.mine ? "" : undefined}>
-        <span style={{ width: `${props.share * 100}%` }} />
-      </span>
-      <span class="otl-team-sub otl-stand-sub">
-        <span class="otl-stand-pts">
-          <span>{points(team.pointsFor)} for</span>{" "}
-          <span>{points(team.pointsAgainst)} against</span>
-        </span>
-        <Form games={props.games} />
-      </span>
-    </TeamRow>
-  );
-  if (rosters === undefined) return <li data-cut={props.cut}>{line}</li>;
-  const toggle = (): void => {
-    if (!open) {
-      rosters.ask();
-      props.onOpen();
-    }
-    setOpen(!open);
-  };
+  const { team, name } = props;
+  const wide = useTwoColumns(LAPTOP);
   return (
-    <li data-cut={props.cut} data-opens>
-      <button type="button" class="otl-stand-row" aria-expanded={open} onClick={toggle}>
-        {line}
-        <Icon name="chevron-right" size={16} />
-      </button>
-      {open && (
-        <div class="otl-stand-roster">
-          <Games games={props.games} next={props.next} name={name} label={props.label} />
-          <div>
-            <TeamRoster team={team.team} name={name} rosters={rosters} />
-          </div>
-        </div>
-      )}
+    <li class="ot-taps" data-cut={props.cut}>
+      <TeamRow
+        team={team.team}
+        name={name}
+        mine={props.mine}
+        opens
+        place={<Place place={props.place} moved={props.moved} />}
+        right={
+          <span class="otl-stand-cols">
+            {/* A laptop has room for the results and points in columns of their own. */}
+            {wide && props.games.length > 0 && (
+              <span class="otl-stand-wide otl-stand-last">
+                <Form games={props.games} />
+              </span>
+            )}
+            <span class="otl-stand-wide">
+              {points(team.pointsFor)}
+              <span class="otl-sr"> points for, </span>
+            </span>
+            <span class="otl-stand-wide">
+              {points(team.pointsAgainst)}
+              <span class="otl-sr"> against, </span>
+            </span>
+            {wide && props.odds && (
+              <span class="otl-stand-wide otl-stand-odds">
+                <ChanceTap chance={props.chance} onOdds={props.onOdds} />
+              </span>
+            )}
+            <Figure under={props.behind}>{record(team.wins, team.losses, team.ties)}</Figure>
+          </span>
+        }
+      >
+        <span class="otl-meter" data-mine={props.mine ? "" : undefined}>
+          <span style={{ width: `${props.share * 100}%` }} />
+        </span>
+        <span class="otl-team-sub otl-stand-sub">
+          <span class="otl-stand-pts">
+            <span>{points(team.pointsFor)} for</span>{" "}
+            {/* On a phone the chance takes the line's room; the team's view has both. */}
+            {props.odds && !wide ? (
+              <ChanceTap chance={props.chance} after=" playoffs" onOdds={props.onOdds} />
+            ) : (
+              <span>{points(team.pointsAgainst)} against</span>
+            )}
+          </span>
+          {!wide && <Form games={props.games} />}
+        </span>
+      </TeamRow>
     </li>
   );
 }
@@ -459,6 +549,8 @@ function Yours(props: {
   readonly leader: LuckTeamOut;
   /** The record and place are what they would be if this week's scores held. */
   readonly held: boolean;
+  /** How the playoffs ended for it, once they have. */
+  readonly ended: string | null;
   readonly children?: ComponentChildren;
 }): JSX.Element {
   const { team, place, leader } = props;
@@ -471,8 +563,12 @@ function Yours(props: {
       </p>
       <p class="otl-team-sub">
         {record(team.wins, team.losses, team.ties)}
-        {place === 1 ? ", in first" : `, ${behindWords(games)}`} · {points(team.pointsFor)} points
-        for
+        {props.ended !== null
+          ? `, ${ordinal(place)} in the regular season, ${props.ended}`
+          : place === 1
+            ? ", in first"
+            : `, ${behindWords(games)}`}{" "}
+        · {points(team.pointsFor)} points for
       </p>
       {props.children}
     </section>

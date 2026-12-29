@@ -1,6 +1,6 @@
 import { openTab } from "./more-tabs";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { TransactionCard } from "../src/core/api.gen";
 import type { TextStore } from "../src/dashboard/remembered";
@@ -8,6 +8,9 @@ import { LeagueApp } from "../src/league/LeagueApp";
 import { PicturesFrom } from "../src/league/pics";
 import { Transactions, points, sideText } from "../src/league/Transactions";
 import { loadTransactions, looksLikeCard, saveChoice, type LeagueFetch } from "../src/league/load";
+import { leagueCode } from "./league-code";
+
+beforeAll(leagueCode);
 
 afterEach(cleanup);
 
@@ -424,7 +427,7 @@ describe("transactions", () => {
     const urls: string[] = [];
     const fetch: LeagueFetch = (url) => {
       urls.push(url);
-      return Promise.resolve(answer(200, CARD));
+      return Promise.resolve(url.endsWith("/activity") ? answer(404, {}) : answer(200, CARD));
     };
     render(
       <LeagueApp serverUrl="https://example.test" storage={store} fetch={fetch} now={() => 0} />,
@@ -467,6 +470,39 @@ describe("Transactions as the season recap", () => {
     );
     expect((await screen.findAllByText("Gridiron Gang")).length).toBeGreaterThan(0);
     expect(screen.getAllByText("Team 5").length).toBeGreaterThan(0);
+  });
+});
+
+describe("Transactions as the all-league team", () => {
+  it('says "(you)" once on the person\'s own team', async () => {
+    const player = { playerId: "1", name: "Ace Alder", position: "QB", team: "CHI" };
+    const card = {
+      ...CARD,
+      teamNames: { "3": "Gridiron Gang" },
+      mine: 3,
+      allLeague: {
+        first: [{ ...player, fantasyTeam: 3, points: 99, weeks: 1, slot: "QB" }],
+        second: [],
+        pickup: null,
+        benched: null,
+        weeks: 9,
+        over: false,
+      },
+    };
+    const { container } = render(
+      <Transactions
+        serverUrl="https://example.test"
+        fetch={() => Promise.resolve(answer(200, card))}
+        token={TOKEN}
+        platform="sleeper"
+        leagueId={LEAGUE}
+        onKey={() => undefined}
+        as="stars"
+      />,
+    );
+    await screen.findByText("Ace Alder");
+    expect(container.textContent).toContain("Gridiron Gang (you)");
+    expect(container.textContent).not.toContain("(you) (you)");
   });
 });
 
@@ -534,7 +570,8 @@ describe("every trade and pickup can be seen", () => {
       removeEventListener: () => undefined,
     }));
     const trade = CARD.moves[0]!;
-    const even = { ...trade, swing: 0, sides: trade.sides.map((side) => ({ ...side, gain: 0 })) };
+    // A gap of 9 with no points to either team: nothing for the other tiles to say.
+    const even = { ...trade, swing: 9, sides: trade.sides.map((side) => ({ ...side, gain: 0 })) };
     const { container } = show({ ...CARD, moves: [even] });
     await screen.findByRole("heading", { name: "Trades, biggest gap first" });
     expect(container.querySelector(".otl-leadcard") === null).toBe(cards === 0);

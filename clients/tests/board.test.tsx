@@ -50,6 +50,7 @@ function player(n: number, extra: Partial<BoardPlayer> = {}): BoardPlayer {
     label: null,
     adpChange: null,
     injury: null,
+    bye: null,
     ...extra,
   };
 }
@@ -57,6 +58,7 @@ function player(n: number, extra: Partial<BoardPlayer> = {}): BoardPlayer {
 const BOARD: BoardOut = {
   season: "2027",
   standsInFor: null,
+  picksFrom: "sleeper",
   unread: false,
   source: "madeup",
   teams: 12,
@@ -64,6 +66,7 @@ const BOARD: BoardOut = {
   passTd: 4,
   superflex: false,
   listField: "adp_ppr",
+  adpSeason: "2027",
   researchUsed: false,
   adpDays: 7,
   historyDays: 8,
@@ -88,6 +91,26 @@ class Memory {
     this.items.delete(key);
   }
 }
+
+describe("the links under the Board", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it.each([
+    ["2026-12-27", false],
+    ["2027-01-02", true],
+    ["2027-06-30", true],
+    ["2027-08-20", false],
+  ])("on %s offers next season's first picks: %s", (day, offered) => {
+    vi.useFakeTimers({ now: new Date(`${day}T12:00:00`), toFake: ["Date"] });
+    const fetch: BoardFetch = () => new Promise(() => {});
+    const storage = new Memory();
+    storage.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: "k".repeat(24) }));
+    render(<BoardApp serverUrl="https://otc.example" storage={storage} fetch={fetch} />);
+    const under = screen.getByRole("navigation", { name: "More draft pages" });
+    expect(within(under).queryByText("Next season's first picks") !== null).toBe(offered);
+    expect(within(under).getByText("NFL schedule and byes")).toBeTruthy();
+  });
+});
 
 describe("board model", () => {
   it("filters by position and search, and groups tiers in order", () => {
@@ -306,9 +329,9 @@ describe("BoardApp", () => {
       within(screen.getByRole("region", { name: /Rising/ })).getByText("Player 2"),
     ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "My notes" }));
-    expect(
-      within(screen.getByRole("region", { name: "My notes" })).getByText("Player 1"),
-    ).toBeTruthy();
+    // The view's script comes on the first open.
+    const mine = await screen.findByRole("region", { name: "My notes" });
+    expect(within(mine).getByText("Player 1")).toBeTruthy();
   });
 
   it("draws an empty list for a search with no match, and compares no tiers while searching", async () => {
@@ -362,6 +385,7 @@ describe("BoardApp", () => {
       ...BOARD,
       season: "2026",
       standsInFor: "2027",
+      adpSeason: "2026", // the new season's list couldn't be read either
       players: [player(1), player(5, { name: "Hurt Star", injury: "IR" })],
     };
     const { fetch } = server(injured);
@@ -375,6 +399,21 @@ describe("BoardApp", () => {
     expect(screen.getByText("IR, 2026")).toBeTruthy();
     expect(screen.getByTitle(/Hurt Star was listed IR last season: still ranked/)).toBeTruthy();
     expect(screen.queryByText("Injured, not tiered")).toBeNull();
+  });
+
+  it("says when the average picks are newer than the points, and shows no bargains", async () => {
+    const winter: BoardOut = { ...BOARD, season: "2026", standsInFor: "2027", adpSeason: "2027" };
+    const { fetch } = server(winter);
+    render(<BoardApp serverUrl="https://otc.example" storage={new Memory()} fetch={fetch} />);
+    await screen.findByText("Overall tiers");
+    expect(
+      screen.getByText(
+        "Average picks are from early 2027 drafts. Points are 2026's until the new ones are out.",
+      ),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Bargains" }));
+    expect(screen.getByText("Bargains show once the 2027 projections are out.")).toBeTruthy();
+    expect(screen.queryByText("Overpriced")).toBeNull();
   });
 
   it("remembers the format and asks again when it changes", async () => {
@@ -886,14 +925,15 @@ describe("where a player stands at his position, in his view (#1967)", { timeout
     return await screen.findByRole("dialog", { name });
   }
 
-  it("shows the chart, the sentences, those around him and where he goes", async () => {
+  it("shows the chart, the sentences, those around him and his usual pick once", async () => {
     const sheet = await view("Player 1");
     expect(within(sheet).getByText("Running backs by value")).toBeTruthy();
     expect(sheet.querySelectorAll(".otv-drop")).toHaveLength(5);
     expect(sheet.querySelector(".otv-drop-chart")?.getAttribute("aria-hidden")).toBe("true");
     expect(within(sheet).getByText("Next: Player 2, 10 points of value less.")).toBeTruthy();
     expect(within(sheet).getByText("1 more in his tier after him.")).toBeTruthy();
-    expect(within(sheet).getByText(/^Usually goes at 1\.01\./)).toBeTruthy();
+    expect(within(sheet).getByText("1.01")).toBeTruthy(); // his usual pick, once
+    expect(within(sheet).queryByText(/^Usually goes at/)).toBeNull();
     expect(within(sheet).getByRole("list").querySelectorAll("li")).toHaveLength(3);
   });
 

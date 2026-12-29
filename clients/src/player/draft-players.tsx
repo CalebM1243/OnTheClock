@@ -4,13 +4,16 @@
  * The extension never imports this.
  */
 import type { ComponentChildren, JSX } from "preact";
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 
 import type { RecentPickOut } from "../core/api.gen";
+import { loadByes, type ByeList } from "../core/byes";
+import { checkServerUrl } from "../core/server-url";
+import type { TagsFetch } from "../core/tags";
 import type { LikelyView, OnBlockView } from "../core/view";
 import { browserTabHistory } from "../league/tab-history";
 import { OverContext } from "../ui/back-closes";
-import { TeamPlayersContext } from "../ui/MyTeam";
+import { ByesContext, TeamPlayersContext } from "../ui/MyTeam";
 import { LikelyNameContext } from "../ui/words";
 import { PlayerOpener, Tap, TapName, useLeavePlayer, type Fact, type TapPlayer } from "./Tap";
 
@@ -73,6 +76,7 @@ function Team(props: { readonly children: ComponentChildren }): JSX.Element {
     <TeamPlayersContext.Provider
       value={{
         myTurn: () => leave(toBestPick),
+        name: (player) => <TapName player={player} />,
         face: (player, size, of) => (
           <Tap
             size={size}
@@ -124,22 +128,53 @@ function Team(props: { readonly children: ComponentChildren }): JSX.Element {
 }
 
 /** A likely pick's name in its chip: who he is is all the panel holds of him. */
-function likelyName(one: LikelyView): JSX.Element {
+function likelyName(one: LikelyView, words?: string): JSX.Element {
   const { playerId, name, position, nflTeam } = one;
-  return <TapName player={{ playerId, name, position, team: nflTeam, facts: { tiles: [] } }} />;
+  return (
+    <TapName player={{ playerId, name, position, team: nflTeam, facts: { tiles: [] } }}>
+      {words}
+    </TapName>
+  );
+}
+
+/** How the byes are asked for. */
+export interface ByesFrom {
+  readonly serverUrl: string;
+  readonly token: string;
+  readonly fetch?: unknown;
+}
+
+/** Read once as the draft opens; the panel never waits for it. */
+function useByes(from: ByesFrom | undefined): ByeList | null {
+  const [byes, setByes] = useState<ByeList | null>(null);
+  useEffect(() => {
+    if (from === undefined) return;
+    const checked = checkServerUrl(from.serverUrl);
+    if (!checked.ok) return;
+    const get = (from.fetch ?? fetch) as TagsFetch;
+    // Same origin only: a signed-in page's cookie goes with it, nowhere else.
+    const ask: TagsFetch = (url, init) =>
+      get(url, { ...init, credentials: "same-origin" } as typeof init);
+    void loadByes(ask, checked.url, from.token).then(setByes);
+  }, []);
+  return byes;
 }
 
 export function DraftPlayers(props: {
+  readonly byes?: ByesFrom;
   readonly place: "left" | "rail";
   readonly children: ComponentChildren;
 }): JSX.Element {
   // "My team" and Find close on Back, as the player view does.
   const [over] = useState(() => browserTabHistory(window).over ?? null);
+  const byes = useByes(props.byes);
   return (
     <OverContext.Provider value={over}>
-      <PlayerOpener platform="sleeper" place={props.place}>
+      <PlayerOpener platform="sleeper" place={props.place} noPeek>
         <LikelyNameContext.Provider value={likelyName}>
-          <Team>{props.children}</Team>
+          <ByesContext.Provider value={byes}>
+            <Team>{props.children}</Team>
+          </ByesContext.Provider>
         </LikelyNameContext.Provider>
       </PlayerOpener>
     </OverContext.Provider>

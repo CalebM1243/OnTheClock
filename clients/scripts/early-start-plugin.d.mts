@@ -30,3 +30,14 @@ export function withParts(
     path: string,
     parts: Readonly<Record<string, readonly string[]>>,
 ): string;
+
+/** The parts the build made no script for. */
+export function partsNotBuilt(bundle: Bundle, path: string): string[];
+
+/** What a page asks for first: a list, or on the League page one for each page under More. */
+type Asks = readonly string[] | Readonly<Record<string, readonly string[]>>;
+export function withAsks(html: string, path: string, asks: Asks): string;
+export function pageAsks(
+    path: string,
+    pages?: readonly { file: string; early?: readonly string[] }[],
+): Asks;

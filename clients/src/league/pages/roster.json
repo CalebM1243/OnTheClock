@@ -1,0 +1,16 @@
+{
+  "id": "dynasty-roster",
+  "label": "Your dynasty roster",
+  "needsOpponents": false,
+  "order": null,
+  "group": null,
+  "section": "Your team",
+  "about": "What your players are worth over the next seasons.",
+  "icon": "clock",
+  "search": null,
+  "linked": false,
+  "on": "all",
+  "what": "your dynasty roster",
+  "before": null,
+  "related": ["trade", "/app/dynasty/", "/app/ages/"]
+}

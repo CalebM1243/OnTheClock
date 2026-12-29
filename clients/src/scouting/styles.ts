@@ -19,6 +19,8 @@ summary.osc-row .osc-slot { margin-left: -10px; }
 .osc-who { flex: 1; min-width: 0; }
 .ots-card .osc-who h2 { margin: 0; font: 700 var(--ot-text-lg)/1.2 var(--ot-font-head); letter-spacing: 0; overflow-wrap: anywhere; }
 .osc-under { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--ot-space-2); margin-top: 2px; font-size: var(--ot-text-xs); color: var(--ot-muted); }
+.osc-own { display: block; color: var(--ot-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } details[open] .osc-own { display: none; }
+.ots-card .osc-open .omn h3 { margin: 0; }
 .osc-mate { position: relative; } .osc-mate:has(> .osc-top) .osc-row { padding-right: 92px; }
 .osc-top { position: absolute; top: 0; right: 0; height: 56px; display: flex; align-items: center; gap: var(--ot-space-2); pointer-events: none; } .osc-top .ot-tap { pointer-events: auto; } .osc-top b { min-width: 36px; text-align: right; font-weight: 650; font-variant-numeric: tabular-nums; }
 .osc-open { display: flex; flex-direction: column; gap: var(--ot-space-3); padding: var(--ot-space-1) 0 var(--ot-space-4); }
@@ -54,5 +56,12 @@ summary.osc-row .osc-slot { margin-left: -10px; }
 .osc-first-name { font: 700 var(--ot-text-lg)/1.05 var(--ot-font-head); overflow-wrap: anywhere; }
 .osc-first-name small { display: block; margin-top: 4px; font: 500 var(--ot-text-sm)/1 var(--ot-font); color: var(--ot-text-2); font-variant-numeric: tabular-nums; }
 @media (max-width: 360px) { .osc-first .op-pic { --d: 28px; } .osc-first-name { font-size: var(--ot-text-base); } }
+.ots-card .osc-took h3 { margin: 0; }
+.osc-took h4 { margin: var(--ot-space-3) 0 var(--ot-space-1); color: var(--ot-muted); font-size: var(--ot-text-xs); font-variant-numeric: tabular-nums; }
+.osc-took ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ot-space-2); font-size: var(--ot-text-sm); }
+.osc-took li { display: flex; align-items: center; gap: var(--ot-space-2); }
+.osc-took-name { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.3; } .osc-took-name small { color: var(--ot-muted); font-size: var(--ot-text-xs); }
+.osc-took-at { flex: none; color: var(--ot-text-2); font-variant-numeric: tabular-nums; }
+@media (pointer: coarse) { .osc-took li { min-height: 40px; } .osc-took ul { gap: 3px; } }
 @media (forced-colors: active) { .osc-lp-bar, .osc-dots i { border: 1px solid; } .osc-lp-bar i, .osc-dots-1 i:nth-child(-n+1), .osc-dots-2 i:nth-child(-n+2), .osc-dots-3 i { forced-color-adjust: none; background: CanvasText; } }
 `;

@@ -3,7 +3,7 @@
 Draft night allows no second chance. If the server is down, slow or failing, the owner
 needs to hear about it before the next draft, not from a friend in the middle of one.
 Everything here is free: it uses GitHub Actions (free on a public repository) and
-GitHub issues. GitHub emails each new issue and comment, and its phone app sends
+GitHub issues. GitHub emails you about issues assigned to you, and its phone app sends
 notifications.
 
 ## What raises an alert
@@ -15,13 +15,14 @@ notifications.
 | **Models** | the server has no models it can read (`models` is not `present`), so predictions fall back to ADP order | same |
 | **Errors** | the server logged 3 or more errors in the last hour: an exception in a request, a websocket, a feed or a background task, or a "failed" line of its own | the server itself (`backend/src/ontheclock/monitor.py`), shown on `/healthz` |
 | **Slow advice** | in the last hour, at least 5 pieces of advice were timed and more than one in ten had people waiting over 8 s for it: from a new board on the live channel to the first advice on that board (waiting for the odds, a full queue and picks coming faster than the advice all count) | same |
+| **Slow pages** | in the last hour, a page was asked for at least 20 times and more than one in ten answers took over 8 s (`slowPages`; the first two minutes after a start don't count, nor do refusals). `/admin/usage` has each page's usual and slow time for 24 hours and 7 days, and what was waited for | the server itself (`route_times.py`), shown on `/healthz` |
 | **Unused accounts** | the daily check removed nobody because the clock, the data or the number due looked wrong (`unusedAccounts` is `stopped` on `/healthz`). Only while `ONTHECLOCK_FORGET_AFTER_DAYS` is set. See the log for `unused accounts:` lines ([DEPLOY.md](DEPLOY.md#unused-accounts)) | the server itself (`unused_accounts.py`) |
 | **Weekly files late** | the Wednesday forecast's files and Sleeper's weekly stand-in (`/data/own_week`) were not fully refreshed in over 36 hours (`weeklyFiles` is `late` on `/healthz`; 2 hours after a first start, 36 hours after 1 August). Look at the server log for `weekly stand-in:` lines: not enough disk (the two numbers are logged), or a download that failed. The dated Wednesday copies are overwritten at their source, so each missed week is lost | the server itself (`waivers/stand_in.py`), shown on `/healthz` |
 | **Data damaged** | a side file on the volume (notes, imports or accounts) was not a database and was moved aside as `<name>.damaged-<time>` in the last 7 days, or a store is off because its file is locked or the disk is full (`data` is `damaged` on `/healthz`). The server started without it | the server itself (`damaged.py`), shown on `/healthz` |
 | **No accounts** | the accounts file holds no account, so every key answers 401 (`accounts` is `none`): the file was lost or replaced, or this is a new server | same |
 | **Accounts at 80% / full / day cap** | only while sign-up is open (`signup` is `open` or `full`): `accountCount` is 80% or more of `accountMax`, or all of it, or `newToday` reached `newTodayMax`. Raise `ONTHECLOCK_MAX_ACCOUNTS` or close sign-up ([DEPLOY.md](DEPLOY.md#opening-sign-up-to-anyone)). `/healthz` shows these four numbers only to readers of the details | `server-health.yml`, every 15 min |
 | **ESPN store at 80%** | `storeUse` in `/healthz` (readers of the details): `leagueCopies`, `espnUploads`, `espnNumbers` or `sharedDrafts` has `share` 0.8 or more of its total. Raise `ONTHECLOCK_LEAGUE_COPIES_TOTAL_MB`, `ONTHECLOCK_ESPN_UPLOADS_TOTAL_MB`, `ONTHECLOCK_ESPN_NUMBERS_TOTAL_MB` or `ONTHECLOCK_IMPORTS_TOTAL_MB`, or the volume ([CAPACITY.md](CAPACITY.md#saved-espn-data-accounts-against-disk-and-memory-issue-1109-2026-12-24)) | `server-health.yml`, every 15 min |
-| **Disk nearly full** | `diskFreeMb` in `/healthz` (readers of the details) is under 200. Saving to the shared past drafts, the ESPN dated numbers and the in-season captures stops at 100 MB free; deleting still works. Free space or raise the volume | `server-health.yml`, every 15 min |
+| **Disk nearly full** | `diskFreeMb` in `/healthz` (readers of the details) is under 200 (the notice names the three largest stores, and the server has cleared what can be made again: [CAPACITY.md](CAPACITY.md#what-is-on-the-volume)). A store 30% over its limit in `diskUse` alerts too. Saving to the shared past drafts, the ESPN dated numbers and the in-season captures stops at 100 MB free; deleting still works. Free space or raise the volume | `server-health.yml`, every 15 min |
 | **Deploy** | an automatic deploy failed, was rolled back, or did not run because a check failed on main | `deploy.yml`, after each deploy |
 | **ESPN mock** | the nightly live ESPN mock draft failed two drafting runs in a row: ESPN changed its draft page, or our board, panel or advice fell behind it ([ESPN_MOCK_TEST.md](ESPN_MOCK_TEST.md)) | `espn-mock.yml`, nightly |
 | **Sleeper mock** | the nightly live Sleeper check failed two runs in a row: Sleeper changed its API or draft page addresses, stopped letting the extension read it, or our board fell out of step with Sleeper's ([SLEEPER_MOCK_TEST.md](SLEEPER_MOCK_TEST.md)) | `sleeper-mock.yml`, nightly |
@@ -35,12 +36,15 @@ notifications.
 | **ESPN untested** | the nightly ESPN mock was skipped seven nights in a row between 1 July and 15 September: no test account is set up | `espn-mock.yml` |
 
 **The sites we depend on.** `/healthz` shows `outside`: for each of Sleeper, Sleeper's
-numbers and calendar, the NFL schedule file, ESPN's numbers, the rain forecast and
-Google sign-in, `ok`, `failed` or `not tried yet` (`backend/src/ontheclock/outside.py`). The
+numbers and calendar, the NFL schedule file, ESPN's numbers, the rain forecast,
+Google sign-in, the live scores feed and the depth charts, `ok`, `failed` or `not tried yet` (`backend/src/ontheclock/outside.py`). The
 server asks Sleeper itself every three hours, and every ten minutes while something is
 wrong. The alert waits until a site has been failing for its time: Sleeper 1 hour from
 Thursday to Monday in season, else 6; Sleeper's numbers 6 hours; the schedule
-file, ESPN and rain 48 hours, as a stand-in does their work; Google sign-in at once. From
+file, ESPN and rain 48 hours, as a stand-in does their work; Google sign-in at once; live
+scores 1 hour from Thursday to Monday, else 24; depth charts 72 hours. The last two are not
+looked at from February to August. Live scores are read only while someone looks, so an
+unread feed is `not tried yet` and never alarms; an answer with no games is a bad read. From
 February to April an empty projections list is normal and not looked at.
 
 **Dated reminders.** The few things only the owner can do, with their days, are in
@@ -58,7 +62,7 @@ never at night. Only the health check counts: its requests name themselves
 alarm". An issue opens, and the next check closes it.
 
 `/healthz` is public, so it shows the server's own alerts only as short names:
-`"health": "ok"` or `"degraded"`, and `"alerts": ["errors", "slowAdvice", "placesFull", "pages"]` (`pages`:
+`"health": "ok"` or `"degraded"`, and `"alerts": ["errors", "slowAdvice", "placesFull", "pages", "slowPages"]` (`pages`:
 browsers reported five or more broken pages in the last hour, #1345; `/admin/usage` lists them.
 `placesFull`: a draft was refused in the
 last 15 minutes because the server follows as many as it allows, docs/CAPACITY.md). It never
@@ -134,18 +138,23 @@ details to everyone, token or not. To turn it off, delete the Railway variable.
 server, `deploy-alert` for deploys, `espn-mock-alert` for the nightly ESPN mock draft,
 `sleeper-mock-alert` for the nightly Sleeper check (both open only after a second failure
 in a row) and `check-alert`, one for each daily, weekly or monthly check. Each is assigned to the
-repository's owner, and starts with what people notice, then what to do.
+Each starts with what people notice, then what to do.
 
-- **Trouble starts:** an issue opens, saying what is wrong and linking here. GitHub
-  emails it.
-- **Trouble continues:** nothing new is sent while the problem stays the same, so an
-  outage is not an email every 15 minutes. If what is wrong changes (for example, it
-  was down and now only slow), one comment says so.
-- **All is well again:** a comment says when, and the issue closes itself.
+Most trouble clears by itself (of the 19 alerts from 26 to 28 December 2026, 18 did
+within about two hours), so you are told only about what lasts:
 
-You get these emails because the issues are assigned to you, and because you watch the
-repository, which is the default for its owner. To check, open the repository on GitHub and look at the **Watch** button. It
-should show "All Activity", or "Custom" with Issues ticked.
+- **Trouble starts:** an issue opens, saying what is wrong and linking here. It is not
+  assigned to anyone, so no email goes out.
+- **Still open after 3 hours:** the health check (every 15 minutes) assigns the issue to
+  you, and GitHub emails you once. From then on, changes go into the issue's text without
+  comments.
+- **The site is down:** you are assigned at once, also if an open issue changes to Down.
+- **All is well again:** the issue's text says when, and it closes itself. If you were
+  never told, you hear nothing. If you were, GitHub emails you that it closed.
+
+Reminders and the test alarm are assigned at once. This relies on you not watching every
+issue: open the repository on GitHub and look at the **Watch** button. It should show
+"Participating and @mentions".
 
 ## When an alert fires
 

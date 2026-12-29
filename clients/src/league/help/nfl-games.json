@@ -1,0 +1,8 @@
+{
+  "name": "NFL games",
+  "href": "/app/league/#nfl-games",
+  "answers": "The week's NFL games and your players in them.",
+  "read": "Your games come first, with your starters, your opponent's and their points. A dot marks who has the ball. Tap a game for every player.",
+  "source": "Live scores, read while the page is open.",
+  "limits": "Scores can lag the television by a little."
+}

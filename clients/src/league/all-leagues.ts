@@ -12,19 +12,18 @@ import { loadLineup, type LoadedLineup } from "./lineup-load";
 import {
   loadAdvice,
   loadEspnAdvice,
-  loadEspnLeagues,
   loadUserLeagues,
   loadYahooAdvice,
   loadYahooLeagues,
   YAHOO_DOWN,
   LOAD_TIMEOUT_MS,
-  request,
   TOO_MANY,
   type Failure,
   type LeagueFetch,
   type Loaded,
   type Platform,
 } from "./load";
+import { loadListedEspn } from "./espn-listed";
 import { dueFirst, dueOf, nothingToDo, workOut, type Job, type Work } from "./this-week";
 
 /** At most this many leagues are read by themselves; the rest wait for a tap. */
@@ -48,6 +47,8 @@ export interface MyLeague {
   /** Its draft is still to come; `draftAt` (ms) when a date is set. */
   readonly undrafted: boolean;
   readonly draftAt: number | null;
+  /** ESPN: drafted, with no week open there yet. */
+  readonly noWeek?: true;
   /** Sleeper: its draft, and whether the site says it is running (OtherDraft.tsx). */
   readonly draftId?: string | null;
   readonly onNow?: boolean;
@@ -99,48 +100,19 @@ interface Server {
   readonly token: string;
 }
 
-interface EspnMore {
-  readonly name: string | null;
-  readonly draftAt: number | null;
-}
-
-/** Name and draft date from the copy kept for practice drafts, by league. */
-async function espnMore(at: Server): Promise<ReadonlyMap<string, EspnMore>> {
-  const found = await request<unknown>(
-    at.fetch,
-    at.serverUrl,
-    at.token,
-    "/api/v1/practice/espn-leagues",
-    async (answer) => (answer.status === 200 ? answer.json() : []),
-    LOAD_TIMEOUT_MS,
-  );
-  const more = new Map<string, EspnMore>();
-  for (const one of Array.isArray(found) ? found : []) {
-    const { leagueId, name, draftDate } = (one ?? {}) as Record<string, unknown>;
-    if (typeof leagueId !== "string") continue;
-    const said = typeof name === "string" ? name.trim() : "";
-    more.set(leagueId, {
-      name: said === "" || said === `ESPN league ${leagueId}` ? null : said,
-      draftAt: typeof draftDate === "number" ? draftDate : null,
-    });
-  }
-  return more;
-}
-
 async function espnLeagues(at: Server): Promise<MyLeagues> {
-  const kept = await loadEspnLeagues(at.fetch, at.serverUrl, at.token);
+  const kept = await loadListedEspn(at.fetch, at.serverUrl, at.token);
   if (kept.kind === "needs-key") return { leagues: [], failed: [], needsKey: kept };
   if (kept.kind !== "ok") return { leagues: [], failed: ["espn"], needsKey: null };
-  const more = kept.leagues.length > 0 ? await espnMore(at) : new Map<string, EspnMore>();
   const leagues = kept.leagues.map((l) => ({
     platform: "espn" as const,
     leagueId: l.leagueId,
-    // The list itself names a league the practice copy no longer has.
-    name: l.name ?? more.get(l.leagueId)?.name ?? (l.name || `ESPN league ${l.leagueId}`),
+    name: l.name || `ESPN league ${l.leagueId}`,
     teams: l.teams ?? null,
     username: null,
     undrafted: l.drafted === false,
-    draftAt: more.get(l.leagueId)?.draftAt ?? null,
+    draftAt: l.draftAt ?? null,
+    ...(l.noWeek ? { noWeek: l.noWeek } : {}),
     over: l.seasonOver,
     ended: l.seasonOver ? l.season : undefined,
     readAt: l.readAt,
@@ -330,10 +302,14 @@ export const jobsOf = (work: Work): readonly Job[] => [
 /** Nothing is left to do there, by the advice or by what is marked done. */
 const quiet = (work: Work): boolean => allSet(work) || allMarked(work);
 
+/** Where a league with no week stands among the others: by its draft's date. */
+const waitsUntil = (league: MyLeague): number =>
+  league.undrafted ? (league.draftAt ?? Infinity) : Infinity;
+
 /** Leagues with something to do first, the one with the job due first on top; then the ones
  * not known yet or unreadable, the ones that are set, and those that haven't drafted. */
 function place(league: MyLeague, week: LeagueWeek | null, now: number): readonly [number, number] {
-  if (league.undrafted) return [3, league.draftAt ?? Infinity];
+  if (league.undrafted || league.noWeek) return [3, waitsUntil(league)];
   if (week?.kind !== "ok") return [1, 0];
   const { work } = week;
   // Knocked out: under every league still being played.

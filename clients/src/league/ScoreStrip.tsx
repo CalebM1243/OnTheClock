@@ -1,14 +1,16 @@
 /** "Around the league" on a phone (issue #1962): the other games as small score cards in a
- * row that scrolls sideways, so they are seen without a tap. "All scores", or a tap on a
- * card, swaps the row for the full list. Your own game is left out: the matchup card over
+ * row that scrolls sideways, so they are seen without a tap. A tap on a game opens both its
+ * lineups (issue #2005); "All scores", or a tap on a lone team, swaps the row for the full
+ * list. Your own game is left out: the matchup card over
  * this one is that game. */
 import type { ComponentChildren, JSX } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useContext, useEffect, useRef, useState } from "preact/hooks";
 
 import type { AroundOut, LeagueGameOut, TeamScoreOut } from "../core/api.gen";
 import { percent } from "../core/format";
 import { TeamDisc } from "../site/TeamDisc";
-import { callOf, score, winnerOf } from "./around-words";
+import { BothContext } from "./both";
+import { callOf, chanceOf, score, winnerOf } from "./around-words";
 
 /** One card of the row: a game, or one team where nobody knows who plays whom. */
 export interface Tile {
@@ -57,6 +59,8 @@ const behind = (side: TeamScoreOut, teams: readonly TeamScoreOut[]): boolean =>
   teams.some((other) => other.points !== null && other.points > (side.points ?? 0));
 
 function Card(props: {
+  /** A tap opens both lineups of the game, not its row of the list. */
+  readonly lineups?: boolean;
   readonly tile: Tile;
   readonly mine: number | null;
   readonly before: boolean;
@@ -70,6 +74,7 @@ function Card(props: {
       <button
         type="button"
         class="otl-tile"
+        data-both-lineups={props.lineups === true ? id : undefined}
         onClick={() => props.onOpen(id)}
         onFocus={(event) =>
           event.currentTarget.scrollIntoView?.({ block: "nearest", inline: "nearest" })
@@ -81,6 +86,8 @@ function Card(props: {
             class="otl-tile-side"
             data-behind={game !== undefined && behind(side, teams)}
             data-won={winner === Number(side.teamId)}
+            data-odds={game !== undefined && !props.before && chanceOf(game, side) !== null}
+            style={game === undefined ? undefined : { "--p": chanceOf(game, side) ?? 0 }}
           >
             {place !== undefined && <span class="otl-tile-place">{place}</span>}{" "}
             <TeamDisc
@@ -117,6 +124,11 @@ export function ScoreStrip(props: {
     rows.find((row) => row.dataset.game === open)?.focus();
   }, [open]);
   const shown = open !== false;
+  const both = useContext(BothContext);
+  const onTile = (tile: Tile): void => {
+    if (both !== null && tile.game !== undefined) both.open(tile.id);
+    else setOpen(tile.id);
+  };
   return (
     <section ref={card} class="ots-card otl-otherscores" aria-labelledby="otl-around-title">
       <div class="otl-scoresbar">
@@ -141,7 +153,8 @@ export function ScoreStrip(props: {
               tile={tile}
               mine={props.mine}
               before={props.before}
-              onOpen={setOpen}
+              lineups={both !== null && tile.game !== undefined}
+              onOpen={() => onTile(tile)}
             />
           ))}
         </ul>

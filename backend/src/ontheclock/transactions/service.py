@@ -21,19 +21,30 @@ from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.adapters.sleeper.projections import position_of
 from ontheclock.adapters.sleeper.seasons import finished_week, obj, to_league_season
 from ontheclock.adapters.sleeper.team_names import read_team_names, rosters_by_owner
-from ontheclock.adapters.sleeper.weeks import read_week, with_set_scores
+from ontheclock.adapters.sleeper.weeks import in_week_order, read_week, with_set_scores
 from ontheclock.domain.enums import Position
-from ontheclock.inseason.seasons import LeagueKindCode, LeagueSeason, finite_numbers
+from ontheclock.inseason.seasons import (
+    LeagueKindCode,
+    LeagueSeason,
+    TransactionStatus,
+    finite_numbers,
+)
 from ontheclock.luck.compute import Standing, luck_of
+from ontheclock.luck.injuries import InjuryBase
 from ontheclock.shared_read import SharedReads
 from ontheclock.story.facts import story_of
 from ontheclock.trades.deadline import closes_at
+from ontheclock.transactions.activity import UNKNOWN_PLAYER, Activity, newest, sleeper_moves
+from ontheclock.transactions.all_league import all_league_of
+from ontheclock.transactions.built import built_of
 from ontheclock.transactions.defenders import with_defenders
 from ontheclock.transactions.draft import DraftCard, grade_draft, picks_of
 from ontheclock.transactions.extras import beside_players, extras_of
 from ontheclock.transactions.grade import Move, Report, SeasonData, grade_season
+from ontheclock.transactions.late_start import first_week, since_start
+from ontheclock.transactions.player_path import PlayerPath, paths_of
 from ontheclock.transactions.regret import regret_of
-from ontheclock.transactions.report import Card, card_of, counted_trades
+from ontheclock.transactions.report import Card, CardPlayer, card_of, counted_trades
 from ontheclock.transactions.season import (
     pairings_as_read,
     season_input,
@@ -41,6 +52,7 @@ from ontheclock.transactions.season import (
     sleeper_pairings,
     sleeper_schedule,
 )
+from ontheclock.transactions.season_gap import GapTeam, gap_of
 from ontheclock.transactions.whatif import whatif_of
 from ontheclock.waivers.replay import ReplayError
 from ontheclock.waivers.rules import VALUED
@@ -50,6 +62,10 @@ MAX_WEEK = 18
 KEEP_SECONDS = 600.0
 """A graded league is kept this long (a read is about 35 Sleeper calls)."""
 MAX_KEPT = 50
+BIDDING = 2
+"""Sleeper's ``waiver_type`` for waivers that go to the highest bid."""
+LATEST_SECONDS = 120.0
+"""How long "Lately" keeps the running week's moves."""
 _SEASON = re.compile(r"\d{4}")
 
 
@@ -63,6 +79,18 @@ class _Kept:
     at: float
 
 
+@dataclass(frozen=True)
+class _Seen:
+    """What the report card read of a league's moves, for "Lately"."""
+
+    finished: tuple[Activity, ...]
+    """The newest moves of the finished weeks."""
+    upto: int
+    bids: bool
+    """Whether waivers go to the highest bid."""
+    season: str
+
+
 def _standings(season: LeagueSeason) -> dict[int, Standing]:
     return {
         r.roster_id: Standing(r.wins, r.losses, r.ties or 0, r.points_for, r.points_against)
@@ -74,6 +102,47 @@ def _standings(season: LeagueSeason) -> dict[int, Standing]:
 def _knocked_out(season: LeagueSeason) -> dict[int, int]:
     """In a guillotine league: team -> the week it went out."""
     return {r.roster_id: r.eliminated_week for r in season.rosters if r.eliminated_week}
+
+
+def _sleeper_paths(
+    data: SeasonData, moves: list[Move], season: LeagueSeason
+) -> dict[str, PlayerPath]:
+    bids = {
+        (week.week, team, player): t.bid
+        for week in season.weeks
+        for t in week.transactions
+        if t.status is TransactionStatus.COMPLETE and t.bid is not None
+        for player, team in t.adds.items()
+    }
+    draft = season.draft
+    picks = [] if draft is None else picks_of(draft)
+    auction = draft is not None and draft.type == "auction"
+    return paths_of(data, moves, picks, bids=bids, auction=auction)
+
+
+async def _gap(
+    data: SeasonData,
+    moves: list[Move],
+    season: LeagueSeason,
+    last_week: int,
+    names: Mapping[str, str],
+    about: Callable[[str], tuple[str | None, str | None]],
+) -> tuple[GapTeam, ...] | None:
+    """What each team could have started (:mod:`.season_gap`); none in best ball, where
+    there is no lineup to set."""
+    if season.best_ball:
+        return None
+    return await asyncio.to_thread(
+        gap_of,
+        data,
+        moves,
+        [] if season.draft is None else picks_of(season.draft),
+        last_week=last_week,
+        dynasty=season.kind is LeagueKindCode.DYNASTY,
+        names=names,
+        about=about,
+        first_week=first_week(season),
+    )
 
 
 def trades_closed(league: Mapping[str, Any], finished: int) -> bool:
@@ -107,6 +176,8 @@ class TransactionService:
         self._listed = listed
         self._monotonic = monotonic
         self._kept: dict[str, _Kept] = {}
+        self._seen: dict[str, _Seen] = {}
+        self._latest: dict[str, tuple[tuple[Activity, ...], float]] = {}
         self._lock = asyncio.Lock()
         self._reading = SharedReads[Card]()
         self._names: tuple[Mapping[str, str], Mapping[str, Position], Mapping[str, str]] | None = (
@@ -124,9 +195,67 @@ class TransactionService:
     async def _read_and_keep(self, league_id: str) -> Card:
         card = await self._read(league_id)
         if len(self._kept) >= MAX_KEPT:
-            self._kept.pop(next(iter(self._kept)))
+            oldest = next(iter(self._kept))
+            self._kept.pop(oldest)
+            self._seen.pop(oldest, None)
+            self._latest.pop(oldest, None)
         self._kept[league_id] = _Kept(card, self._monotonic())
         return card
+
+    async def activity(self, league_id: str) -> tuple[Activity, ...]:
+        """The league's newest moves (:mod:`.activity`): the finished weeks as the report
+        card read them, and the running week, which the card does not grade, read here."""
+        await self.report(league_id)
+        seen = self._seen[league_id]
+        if seen.upto >= MAX_WEEK:
+            return seen.finished
+        return newest(await self._running_week(league_id, seen), seen.finished)
+
+    async def all_claims(self, league_id: str, league: Any, state: Any) -> tuple[Activity, ...]:
+        """Every completed move of the season so far, the running week too, for the biggest
+        winning bids (:mod:`ontheclock.waivers.money`). Finished weeks come from what the
+        client keeps."""
+        upto = min(finished_week(league, state, max_week=MAX_WEEK) + 1, MAX_WEEK)
+        weeks: dict[int, Any] = {}
+        for number in range(1, upto + 1):
+            payload = await self._week(league_id, "transactions", number, league, state)
+            if not isinstance(payload, list):
+                raise UnexpectedPayloadError("a week is not a list")
+            weeks[number] = payload
+        about = await self._about(str(obj(league).get("season") or ""))
+        return sleeper_moves(weeks, about, bids=True, every=True)
+
+    async def _running_week(self, league_id: str, seen: _Seen) -> tuple[Activity, ...]:
+        found = self._latest.get(league_id)
+        if found is not None and self._monotonic() < found[1]:
+            return found[0]
+        week = seen.upto + 1
+        payload = await self._client.get_raw(f"/league/{league_id}/transactions/{week}")
+        if not isinstance(payload, list):
+            raise UnexpectedPayloadError("a week is not a list")
+        about = await self._about(seen.season)
+        moves = sleeper_moves({week: payload}, about, bids=seen.bids)
+        self._latest[league_id] = (moves, self._monotonic() + LATEST_SECONDS)
+        return moves
+
+    async def _about(self, season: str) -> Callable[[str], CardPlayer]:
+        names, positions, teams = await self._named(season)
+        positions = {**positions, **self._defenders()}
+        return lambda player: self._player(player, names, positions, teams)
+
+    def _player(
+        self,
+        player: str,
+        names: Mapping[str, str],
+        positions: Mapping[str, Position],
+        teams: Mapping[str, str],
+    ) -> CardPlayer:
+        """A player of a move: the running week can name one the card has not met."""
+        listed = self._listed().get(player)
+        name = names.get(player) or (listed and listed.name) or self._name_of(player)
+        position = positions.get(player) or (listed and listed.position)
+        team = teams.get(player) or (listed and listed.team)
+        return CardPlayer(player, name or UNKNOWN_PLAYER, position or None, team or None)
 
     async def draft(self, league_id: str) -> DraftCard | None:
         """The league's draft graded against its season (read with the report card, so
@@ -229,13 +358,7 @@ class TransactionService:
         rosters = await self._client.get_raw(f"/league/{league_id}/rosters")
         if not isinstance(rosters, list):
             raise UnexpectedPayloadError("rosters are not a list")
-        weeks: dict[int, tuple[Any, Any]] = {}
-        for number in range(1, upto + 1):
-            matchups = await self._week(league_id, "matchups", number, league, state)
-            moves = await self._week(league_id, "transactions", number, league, state)
-            if not isinstance(matchups, list) or not isinstance(moves, list):
-                raise UnexpectedPayloadError("a week is not a list")
-            weeks[number] = (with_set_scores(matchups), moves)
+        weeks = await self._weeks_of(league_id, upto, league, state)
         coming = await self._coming(league_id, upto + 1, league, state)
         draft, picks = await self._draft_of(league_id)
         try:
@@ -244,6 +367,7 @@ class TransactionService:
             )
         except ValueError as exc:
             raise TransactionsNotReadyError(str(exc)) from exc
+        league_season = since_start(league_season)
         team_names = await read_team_names(self._client, league_id, rosters)
         names, positions, teams = await self._named(season)
         try:
@@ -260,11 +384,17 @@ class TransactionService:
         def about(player: str) -> tuple[str | None, str | None]:
             return positions.get(player), teams.get(player)
 
+        bids = obj(league.get("settings")).get("waiver_type") == BIDDING
+        transactions = {number: moves for number, (_, moves) in weeks.items()}
+        finished = sleeper_moves(transactions, await self._about(season), bids=bids)
+        self._seen[league_id] = _Seen(finished, upto, bids, season)
+
         schedule = sleeper_schedule(league_season)
         extras = extras_of(league_season)
         counted = counted_trades(moves_in, data)
         whatif = await asyncio.to_thread(whatif_of, data, counted, schedule, names)
         regret = await asyncio.to_thread(regret_of, data, names, schedule, None, about)
+        stars = await asyncio.to_thread(all_league_of, data, moves_in, names, schedule, None, about)
         story = await asyncio.to_thread(
             story_of,
             data,
@@ -278,12 +408,24 @@ class TransactionService:
             long_matchups=sleeper_long_matchups(league_season.settings, league_season.teams),
             by_record=league_season.settings.get("divisions", 0) < 2,
             nfl_teams=teams,
+            first_week=first_week(league_season),
         )
         if league_season.best_ball:
             regret = replace(regret, best_ball=True)
         if len(self._drafts) >= MAX_KEPT:
             self._drafts.pop(next(iter(self._drafts)))
         self._drafts[league_id] = graded
+        built = await asyncio.to_thread(
+            built_of,
+            data,
+            moves_in,
+            [] if league_season.draft is None else picks_of(league_season.draft),
+            last_week=schedule.regular_weeks,
+            dynasty=league_season.kind is LeagueKindCode.DYNASTY,
+            names=names,
+            about=about,
+            first_week=first_week(league_season),
+        )
         card = card_of(
             report,
             names,
@@ -297,14 +439,40 @@ class TransactionService:
             story=story,
             extras=extras,
             season=int(season),
+            built=built,
+            all_league=stars,
+            gap=await _gap(data, moves_in, league_season, schedule.regular_weeks, names, about),
         )
         return replace(
             card,
             trades_closed=trades_closed(league, upto),
+            injuries=InjuryBase(
+                data, tuple(w for w in data.weeks if w <= schedule.regular_weeks), names
+            ),
+            paths=await asyncio.to_thread(_sleeper_paths, data, moves_in, league_season),
             whatif_extras=beside_players(counted, extras.money),
             owners=rosters_by_owner(rosters),
             long_matchups=sleeper_long_matchups(league_season.settings, league_season.teams),
         )
+
+    async def _weeks_of(
+        self, league_id: str, upto: int, league: Any, state: Any
+    ) -> dict[int, tuple[Any, Any]]:
+        """Each finished week's matchups and transactions."""
+        weeks: dict[int, tuple[Any, Any]] = {}
+        got = await in_week_order(
+            self._client,
+            (
+                self._week(league_id, kind, number, league, state)
+                for number in range(1, upto + 1)
+                for kind in ("matchups", "transactions")
+            ),
+        )
+        for number, matchups, moves in zip(range(1, upto + 1), got[::2], got[1::2], strict=True):
+            if not isinstance(matchups, list) or not isinstance(moves, list):
+                raise UnexpectedPayloadError("a week is not a list")
+            weeks[number] = (with_set_scores(matchups), moves)
+        return weeks
 
     async def _week(self, league_id: str, kind: str, number: int, league: Any, state: Any) -> Any:
         return await read_week(

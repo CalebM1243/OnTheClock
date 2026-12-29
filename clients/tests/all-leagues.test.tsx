@@ -27,6 +27,10 @@ import { forgetWeeks } from "../src/league/AllLeagues";
 import { keptHeight, ORDER_KEY, readOrder } from "../src/league/card-order";
 import { LeagueApp } from "../src/league/LeagueApp";
 import { loadLeagueSheet } from "../src/league/more-loader";
+// This week's side cards are a script of their own, loaded in real time on a wide page: a
+// test on the fake clock would otherwise wait for it to be built (#2952).
+import "../src/league/WeekSide";
+import { forgetLastWeek } from "../src/league/news-day";
 import { RAIN_RETRY_MS } from "../src/league/lineup-words";
 import { ESPN_REOPEN, loadChoice, saveChoice, TOO_MANY } from "../src/league/load";
 
@@ -244,6 +248,21 @@ describe("the page of all leagues", () => {
     const first = document.querySelector(".otl-job")?.textContent ?? "";
     expect(first).toContain("Start Two Starter");
     expect(first).toContain("Sit Two Sitter");
+  });
+
+  it("opens a player from a card as that card's league has him, choosing nothing", async () => {
+    const at = server({ [id(1)]: change("One", SUNDAY), [id(2)]: change("Two", FRIDAY) });
+    const store = visit(at);
+    await waitFor(() => expect(sum()).toBe("Both leagues need something"));
+    const picture = screen.getByRole("button", { name: "Two Starter, player details" });
+    // Not the whole card: the league's name must stay tappable.
+    expect(picture.dataset.alone).toBe("true");
+    fireEvent.click(picture);
+    await screen.findByRole("dialog");
+    await waitFor(() =>
+      expect(at.urls.some((url) => url.includes(`/leagues/${id(2)}/players/`))).toBe(true),
+    );
+    expect(loadChoice(store)?.leagueId).toBe(id(80));
   });
 
   it("shows the others when one league fails, and reads that one again", async () => {
@@ -605,6 +624,7 @@ describe("the page of all leagues", () => {
   });
 
   it("isn't there for someone in one league", async () => {
+    // This server answers 404 to what only This week's side cards ask for (#2952).
     vi.useFakeTimers();
     const at = server({ [id(80)]: change("Only", SUNDAY) });
     const store = visit(at, false);
@@ -913,6 +933,55 @@ describe("last week's line", () => {
   });
 });
 
+describe("a week with no last week to tell of", () => {
+  /** A Tuesday, when a card holds a place for the line while it is read. */
+  const TUESDAY = Date.parse("2026-12-29T19:20:00Z");
+  const two = () => server({ [id(1)]: change("One", SUNDAY), [id(2)]: change("Two", SUNDAY) });
+  const held = () => document.querySelectorAll(".ola-news[data-wait]").length;
+
+  it("holds no place for it on the next visit, so the card doesn't grow and shrink", async () => {
+    forgetLastWeek();
+    const first = visit(two(), true, () => TUESDAY);
+    await waitFor(() =>
+      expect(JSON.parse(first.getItem(ORDER_KEY) ?? "null")?.playing.bare).toHaveLength(2),
+    );
+    cleanup();
+    forgetWeeks();
+    forgetLastWeek();
+    const at = two();
+    render(
+      <LeagueApp
+        serverUrl="https://x.test"
+        storage={first}
+        // Still being asked: the moment the place would be held.
+        fetch={(url: string) =>
+          url.includes("/last-week") ? new Promise<never>(() => undefined) : at.fetch(url)
+        }
+        now={() => TUESDAY}
+      />,
+    );
+    await waitFor(() => expect(said("Two")).toContain("Two Starter"));
+    expect(held()).toBe(0);
+    // Nothing forgets it while the answer is on its way.
+    expect(JSON.parse(first.getItem(ORDER_KEY) ?? "null").playing.bare).toHaveLength(2);
+  });
+
+  it("holds the place on a first visit, when nothing is noted", async () => {
+    forgetLastWeek();
+    const at = two();
+    visit(
+      {
+        ...at,
+        fetch: (url: string) =>
+          url.includes("/last-week") ? new Promise<never>(() => undefined) : at.fetch(url),
+      },
+      true,
+      () => TUESDAY,
+    );
+    await waitFor(() => expect(held()).toBeGreaterThan(0));
+  });
+});
+
 describe("when a second league is connected", () => {
   const DAY = 86_400_000;
   const two = () =>
@@ -1040,5 +1109,21 @@ describe("when a second league is connected", () => {
     expect(myUsername(store)).toBe("typed");
     chosen(store);
     expect(myUsername(store)).toBe("me");
+  });
+});
+
+describe("the number on the app's icon (issue #2041)", () => {
+  afterEach(() => Reflect.deleteProperty(navigator, "setAppBadge"));
+
+  it("adds up the jobs of every league", async () => {
+    const set = vi.fn((_n: number) => Promise.resolve());
+    Object.defineProperty(navigator, "setAppBadge", { value: set, configurable: true });
+    visit(
+      server({
+        [id(1)]: change("One", "2026-12-27T18:00:00Z"),
+        [id(2)]: change("Two", "2026-12-27T18:00:00Z"),
+      }),
+    );
+    await waitFor(() => expect(set).toHaveBeenLastCalledWith(2));
   });
 });

@@ -10,12 +10,13 @@ import { outOf } from "./guillotine-week";
 import { Figure } from "./TeamRow";
 import { PicturesFrom } from "./pics";
 import { Half, PlayerRow, Tag } from "./PlayerRow";
+import { MoneySheet, MoneyTag } from "./MoneyTag";
 import { PlayerMeta } from "../ui/PlayerMeta";
 import { GoLink, type Go } from "./GoLink";
 import { HandPart, useHandOff, type Hand } from "./hand-off";
 import type { Pickup } from "./hand-steps";
 import {
-  allMarkedText,
+  AllMarked,
   DoneButton,
   DoneLines,
   isMarked,
@@ -33,6 +34,7 @@ import { FindPlayer } from "./FindPlayer";
 import { DropChoices, DropsLeague } from "./DropChoices";
 import type { Asking } from "./find-player";
 import { FreePlayers } from "./FreePlayers";
+import { Followed } from "./Followed";
 import { CalmMark } from "./calm";
 import { useContext, useEffect, useMemo, useState } from "preact/hooks";
 
@@ -44,7 +46,6 @@ import type {
   WaiverTrend,
 } from "../core/api.gen";
 import { ratesDefenders } from "../core/idp";
-import { GetExtension } from "../ui/GetExtension";
 import { about, asShown, ifHePlays, shownPoints, sinceRead } from "./counted";
 import {
   howToAdd,
@@ -64,21 +65,18 @@ import {
   loadLeagueAdvice,
   chosenLeague,
   loadEspnAdvice,
-  espnLeagueWasKnown,
-  EXPIRED_VISIT,
-  dropEspnListRead,
-  loadEspnLeagues,
   rememberEspnLeagues,
   newsWindowText,
   type Loaded,
   type LoadedLeagues,
   type ServerRead,
 } from "./load";
+import { loadListedEspn, dropListedRead } from "./espn-listed";
 
 import { About } from "../site/About";
 import { useSlide } from "../ui/motion";
 import {
-  ALERTS_HOW,
+  alertsHow,
   AlertsFold,
   AlertsSection,
   moveId,
@@ -98,6 +96,9 @@ import { Sure } from "./Sure";
 import { useTwoColumns } from "./two-columns";
 import { nextWeeks } from "./weeks";
 import { autoRefreshMs, LockNote, lookAgainText } from "./waiver-words";
+import { WHY_WAIVERS } from "../site/why-differ";
+import { NoEspnLeague } from "./NoEspnLeague";
+import { SpotLineup, SpotRows } from "./spot-rows";
 
 export interface PanelProps extends Omit<TabProps, "platform" | "token"> {
   readonly token: string;
@@ -160,28 +161,35 @@ function ServerPanel(props: PanelProps & { readonly platform: ServerRead }): JSX
     waiverItemHolds,
   );
   if (choice === null) return <></>;
+  // Yahoo's money is not read: its tag stays words.
+  const money =
+    platform === "sleeper"
+      ? { ...props, platform, leagueId: choice.leagueId, username: choice.username }
+      : null;
   return (
     <HandOver hand={hand} read={read} now={now} platform={platform}>
-      <Body
-        loaded={read.loaded}
-        fresh={read}
-        news={<WhatChanged news={news.news} now={now()} onDismiss={news.dismiss} />}
-        now={now()}
-        onKey={props.onKey}
-        onRetry={retry}
-        onOpenTab={props.onOpenTab}
-        go={{ platform, leagueId: choice.leagueId }}
-        find={<FindPlayer key={choice.leagueId} {...props} {...choice} />}
-        free={freeCard(props, platform, choice.leagueId, choice.username)}
-        marks={{ storage, token, platform, leagueId: choice.leagueId, username: choice.username }}
-        onAgain={read.restart}
-        // So there "new" can't be told either.
-        seen={
-          platform === "yahoo"
-            ? undefined
-            : { storage, key: `${platform}:${choice.leagueId}:${choice.username.toLowerCase()}` }
-        }
-      />
+      <MoneySheet place={money}>
+        <Body
+          loaded={read.loaded}
+          fresh={read}
+          news={<WhatChanged news={news.news} now={now()} onDismiss={news.dismiss} />}
+          now={now()}
+          onKey={props.onKey}
+          onRetry={retry}
+          onOpenTab={props.onOpenTab}
+          go={{ platform, leagueId: choice.leagueId }}
+          find={<FindPlayer key={choice.leagueId} {...props} {...choice} />}
+          free={freeCard(props, platform, choice.leagueId, choice.username)}
+          marks={{ storage, token, platform, leagueId: choice.leagueId, username: choice.username }}
+          onAgain={read.restart}
+          // So there "new" can't be told either.
+          seen={
+            platform === "yahoo"
+              ? undefined
+              : { storage, key: `${platform}:${choice.leagueId}:${choice.username.toLowerCase()}` }
+          }
+        />
+      </MoneySheet>
     </HandOver>
   );
 }
@@ -206,38 +214,6 @@ function freeCard(
 }
 
 export { ESPN_CHOICE_KEY } from "./load";
-
-function NoEspnLeague(props: {
-  readonly onRetry: () => void;
-  readonly storage: { getItem(key: string): string | null };
-  readonly token: string;
-}): JSX.Element {
-  const { storage, token, onRetry } = props;
-  if (espnLeagueWasKnown(storage, token)) {
-    return <Stale message={EXPIRED_VISIT} leagueId={chosenEspnLeague(storage)} onAgain={onRetry} />;
-  }
-  return (
-    <section class="ots-card" aria-labelledby="otl-espn-title">
-      <h2 id="otl-espn-title" data-page-heading>
-        No ESPN league yet
-      </h2>
-      <p>
-        Open your league on ESPN in the browser that has the Handcuff extension. It is here a few
-        seconds later.
-        <GetExtension />
-      </p>
-      {token !== "" && (
-        <p>
-          Sign in with your own account on both the extension and this page: with a shared access
-          key, a phone only sees leagues sent from the same network.
-        </p>
-      )}
-      <button type="button" class="otl-refresh" onClick={onRetry}>
-        Look again
-      </button>
-    </section>
-  );
-}
 
 /** The ESPN league's pickups, and the sheet of moves for them. */
 function useEspnRead(props: PanelProps, leagueId: string | null) {
@@ -268,7 +244,10 @@ export function EspnPanel(props: PanelProps): JSX.Element {
   useEffect(() => {
     let live = true;
     setLeagues(null);
-    void loadEspnLeagues(fetch, serverUrl, token).then((result) => {
+    void loadListedEspn(fetch, serverUrl, token, {
+      shown: chosenEspnLeague(storage),
+      quick: true,
+    }).then((result) => {
       if (!live) return;
       rememberEspnLeagues(storage, result, token);
       const first = result.kind === "ok" ? result.leagues[0] : undefined;
@@ -293,42 +272,48 @@ export function EspnPanel(props: PanelProps): JSX.Element {
   );
 
   const retryList = (): void => {
-    dropEspnListRead(fetch);
+    dropListedRead(fetch);
     setAttempt((n) => n + 1);
   };
   if (leagues === null)
-    return <Loading onAgain={retryList}>Looking for your ESPN leagues…</Loading>;
+    return (
+      <Loading shape="tab" onAgain={retryList}>
+        Looking for your ESPN leagues…
+      </Loading>
+    );
   if (leagues.kind !== "ok") {
     return <Body loaded={leagues} now={now()} onKey={props.onKey} onRetry={retryList} />;
   }
   if (league === null) return <NoEspnLeague onRetry={retryList} storage={storage} token={token} />;
   return (
     <HandOver hand={hand} read={read} now={now} platform="espn">
-      <Body
-        loaded={loaded}
-        fresh={read}
-        news={<WhatChanged news={news.news} now={now()} onDismiss={news.dismiss} />}
-        now={now()}
-        onKey={props.onKey}
-        onRetry={read.refresh}
-        onOpenTab={props.onOpenTab}
-        go={{ platform: "espn", leagueId: league.leagueId }}
-        find={
-          <FindPlayer
-            key={league.leagueId}
-            {...props}
-            platform="espn"
-            leagueId={league.leagueId}
-            username={null}
-          />
-        }
-        free={freeCard(props, "espn", league.leagueId, null)}
-        onAgain={read.restart}
-        seen={{ storage, key: `espn:${league.leagueId}` }}
-        marks={{ storage, token, platform: "espn", leagueId: league.leagueId, username: null }}
-        sources={espnSources(loaded, league.readAt, now())}
-        visit={league.readAt}
-      />
+      <MoneySheet place={{ ...props, platform: "espn", leagueId: league.leagueId, username: null }}>
+        <Body
+          loaded={loaded}
+          fresh={read}
+          news={<WhatChanged news={news.news} now={now()} onDismiss={news.dismiss} />}
+          now={now()}
+          onKey={props.onKey}
+          onRetry={read.refresh}
+          onOpenTab={props.onOpenTab}
+          go={{ platform: "espn", leagueId: league.leagueId }}
+          find={
+            <FindPlayer
+              key={league.leagueId}
+              {...props}
+              platform="espn"
+              leagueId={league.leagueId}
+              username={null}
+            />
+          }
+          free={freeCard(props, "espn", league.leagueId, null)}
+          onAgain={read.restart}
+          seen={{ storage, key: `espn:${league.leagueId}` }}
+          marks={{ storage, token, platform: "espn", leagueId: league.leagueId, username: null }}
+          sources={espnSources(loaded, league.readAt, now())}
+          visit={league.readAt}
+        />
+      </MoneySheet>
     </HandOver>
   );
 }
@@ -393,11 +378,12 @@ function marked(
 ): JSX.Element {
   if (marks === undefined) return page;
   const kept = keptLineup(marks).find(now)?.answer;
-  const one = kept?.kind === "ok" && startsOneDefense(kept.lineup);
+  const lineup = kept?.kind === "ok" ? kept.lineup : null;
+  const one = lineup !== null && startsOneDefense(lineup);
   return (
     <OneDefense.Provider value={one}>
       <MarkedLeague {...marks} advice={advice} now={now}>
-        {page}
+        <SpotLineup.Provider value={lineup}>{page}</SpotLineup.Provider>
       </MarkedLeague>
     </OneDefense.Provider>
   );
@@ -429,7 +415,12 @@ function Body(props: {
   readonly visit?: string | undefined;
 }): JSX.Element {
   const { loaded } = props;
-  if (loaded === null) return <Loading onAgain={props.onAgain}>Reading your league…</Loading>;
+  if (loaded === null)
+    return (
+      <Loading shape="tab" onAgain={props.onAgain}>
+        Reading your league…
+      </Loading>
+    );
   if (loaded.kind === "ok")
     return marked(
       props.marks,
@@ -494,12 +485,7 @@ function MoveTags(props: {
   const Box = props.inline === true ? "span" : "p";
   return (
     <Box class="otl-heading-tags">
-      {advice.budgetLeft !== null && (
-        <Tag
-          short={`$${advice.budgetLeft} left to bid`}
-          full={`Waiver money (FAAB) left: $${advice.budgetLeft}.`}
-        />
-      )}
+      <MoneyTag advice={advice} />
       {isOld(advice.projectionsAt, props.now) && (
         <Tag short={ageText(advice.projectionsAt, props.now)} />
       )}
@@ -534,6 +520,7 @@ function QuietMoves(props: {
       <h2 id="otl-moves-title" class="ot-sr" tabIndex={-1} data-page-heading>
         {movesTitle(advice)}
       </h2>
+      <SpotRows advice={advice} />
       <div class="otl-calm">
         <CalmMark />
         <p class="otl-calm-words">
@@ -577,6 +564,7 @@ function MovesSection(props: {
       <h2 id="otl-moves-title" tabIndex={-1} data-page-heading>
         {movesTitle(advice)}
       </h2>
+      <SpotRows advice={advice} />
       {[...(advice.notes ?? []), ...(advice.resting ?? [])].map((line) => (
         <p key={line} class="otl-window">
           {line}
@@ -615,9 +603,9 @@ function MovesSection(props: {
           </ol>
         </>
       )}
-      {marks !== null && all && <p class="otl-week-nothing">{allMarkedText(marked.length)}</p>}
+      {marks !== null && all && <AllMarked count={marked.length} />}
       <DoneLines jobs={marked} />
-      <GoLink go={props.go} onSet={props.onSet} />
+      <GoLink go={props.go} onSet={props.onSet} plain={all} />
       {advice.lookAgain && <p class="otl-window">{lookAgainText(advice.lookAgain)}</p>}
       {props.children}
     </section>
@@ -630,6 +618,12 @@ function leagueOf(card: JSX.Element | undefined): Asking | null {
   return typeof given?.fetch === "function" && typeof given.leagueId === "string"
     ? (given as Asking)
     : null;
+}
+
+/** "Players you follow", under the free players and in their league. */
+function FollowedHere(): JSX.Element | null {
+  const league = useContext(DropsLeague);
+  return league === null ? null : <Followed key={league.leagueId} asking={league} />;
 }
 
 /** "Drop someone else" under the first move, whose number is the one the list starts from
@@ -688,6 +682,7 @@ function AboutWaivers(props: {
       ? "For quarterbacks, running backs, receivers and tight ends, this week's points are Sleeper's and the weeks after come from our Wednesday forecast."
       : "",
     advice.lookAgain && !out ? "Late news often changes this: look again then." : "",
+    hasShownNumbers(advice) || isAveraged(advice) ? WHY_WAIVERS : "",
   ].filter((line) => line !== "");
   return (
     <About
@@ -719,7 +714,7 @@ function AboutWaivers(props: {
           {suggestedAges(advice, now).map(({ add, line }) => (
             <p key={add.playerId}>{withNames(line, [add])}</p>
           ))}
-          <p>{ALERTS_HOW}</p>
+          <p>{alertsHow(props.platform)}</p>
           <StreamSource advice={advice} now={now} />
         </>
       )}
@@ -865,6 +860,7 @@ function PlayingView(props: {
   // On a phone the defense follows the moves; with a second column it stands beside them.
   const beside = useTwoColumns();
   const defense = !out && !quiet && <StreamSection advice={advice} />;
+  const [rosterBelow, rosterAside] = rosterPlace(advice, beside);
   const { free, foot, find } = freeCards(props, advice, out, about);
   return (
     <div class="otl-wv">
@@ -900,14 +896,25 @@ function PlayingView(props: {
           {later}
           {/* A knocked-out team has no moves card to hold it. */}
           {out && <div class="ots-card">{about}</div>}
+          {/* The moves and free players run long beside it: the roster fills this side. */}
+          {rosterAside}
         </WaiverAside>
       </div>
-      <div class="otl-wv-roster">
-        <RosterSection advice={advice} />
-      </div>
+      {rosterBelow}
       {props.news}
     </div>
   );
+}
+
+/** The roster's card, under the moves in one column; with a second column it fills the side
+ * one, as the moves and free players run long beside it. [below, aside]. */
+function rosterPlace(advice: WaiverAdvice, beside: boolean) {
+  const card = (
+    <div class="otl-wv-roster">
+      <RosterSection advice={advice} />
+    </div>
+  );
+  return beside ? [null, card] : [card, null];
 }
 
 /** The free players card (null where there is none), which takes the tab's fold where the
@@ -926,7 +933,17 @@ function freeCards(
   const card = freeFor(cards, advice, out);
   if (card === null) return { free: null, foot: false, find: findFor(cards.find, advice, out) };
   const foot = nothingToClaim(advice);
-  return { free: foot ? cloneElement(card, { foot: about }) : card, foot, find: null };
+  const list = foot ? cloneElement(card, { foot: about }) : card;
+  return {
+    free: (
+      <>
+        {list}
+        <FollowedHere />
+      </>
+    ),
+    foot,
+    find: null,
+  };
 }
 
 /** The news card and where it goes: news that asks for something leads the tab (`first`),
@@ -978,10 +995,10 @@ function doable(advice: WaiverAdvice): boolean {
 
 /** The pickups still to make, one of each: a defense stream stands aside where a move above
  * already adds a defense. */
-function toMake(advice: WaiverAdvice, moves: readonly WaiverMove[]): readonly Pickup[] {
+function toMake(moves: readonly WaiverMove[], streams: readonly WaiverStream[]): readonly Pickup[] {
   const open = (p: Pickup): boolean => p.addable !== "no";
   const defense = moves.some((m) => m.add.position === "DEF" && open(m));
-  return [...moves.filter(open), ...(defense ? [] : streamed(advice).filter(open))];
+  return [...moves.filter(open), ...(defense ? [] : streams.filter(open))];
 }
 
 /** The hand-off for the pickups: what opens it, and the sheet while it is open. */
@@ -990,7 +1007,8 @@ function usePickupSheet(
   go: Go | undefined,
 ): { readonly onSet: (() => void) | undefined; readonly sheet: JSX.Element | null } {
   const over = useContext(HandContext);
-  const moves = toMake(advice, useWaiverMarks(advice).moves);
+  const left = useWaiverMarks(advice);
+  const moves = toMake(left.moves, left.streams);
   if (over === null || go === undefined) return { onSet: undefined, sheet: null };
   const { hand, check, now } = over;
   const sheet = hand.open ? (
@@ -1020,6 +1038,8 @@ function MovesColumn(props: {
   const go = doable(advice) ? props.go : undefined;
   const last = props.beside || streamed(advice).length === 0;
   const { onSet, sheet } = usePickupSheet(advice, props.go);
+  // With every move marked done the way to the league is no longer the next step.
+  const { all } = useWaiverMarks(advice);
   return (
     <>
       <MovesSection
@@ -1032,7 +1052,7 @@ function MovesColumn(props: {
         {props.about}
       </MovesSection>
       {props.children}
-      {!last && <GoLink go={go} onSet={onSet} />}
+      {!last && <GoLink go={go} onSet={onSet} plain={all} />}
       {sheet}
     </>
   );
@@ -1126,23 +1146,28 @@ function useWaiverMarks(advice: WaiverAdvice) {
     marks !== null && isMarked(marks, job);
   const back = advice.irReturns ?? [];
   const streams = streamed(advice);
-  const added = (p: WaiverMove | WaiverStream): string =>
-    `${p.addable === "claim" ? "Claim" : "Add"} ${p.add.name}`;
+  const added = (mark: string, p: WaiverMove | WaiverStream): MarkedJob => ({
+    mark,
+    what: `${p.addable === "claim" ? "Claim" : "Add"} ${p.add.name}`,
+    player: p.add,
+  });
   const marked: MarkedJob[] = [
     ...back.flatMap((b) => {
       const mark = `ir-${b.player.playerId}`;
-      return isDone({ mark }) ? [{ mark, what: `Move ${b.player.name} out of IR` }] : [];
+      const what = `Move ${b.player.name} out of IR`;
+      return isDone({ mark }) ? [{ mark, what, player: b.player }] : [];
     }),
     ...advice.moves
       .filter((move) => isDone(moveJob(move)))
-      .map((move) => ({ mark: pickupMark(move), what: added(move) })),
+      .map((move) => added(pickupMark(move), move)),
     ...streams
       .filter((stream) => isDone(streamJob(stream)))
-      .map((stream) => ({ mark: streamMark(stream), what: added(stream) })),
+      .map((stream) => added(streamMark(stream), stream)),
   ];
   const moves = advice.moves.filter((move) => !isDone(moveJob(move)));
   const listed = back.length + advice.moves.length + streams.length;
-  return { moves, marked, all: marked.length > 0 && marked.length === listed };
+  const left = streams.filter((stream) => !isDone(streamJob(stream)));
+  return { moves, streams: left, marked, all: marked.length > 0 && marked.length === listed };
 }
 
 /** "Instead of the Steelers claim above, ..." where a move above already adds another
@@ -1281,6 +1306,11 @@ function TrendingSection(props: { readonly advice: WaiverAdvice; readonly now: n
           </ol>
         </>
       )}
+      <p>
+        <a class="ot-btn" data-wrap="true" href="/app/trending/">
+          Everybody's adds and drops
+        </a>
+      </p>
     </section>
   );
 }

@@ -42,6 +42,7 @@ import ontheclock.main as server
 from ontheclock.adapters.ratelimit import Limiter
 from ontheclock.adapters.sleeper.client import SleeperClient
 from ontheclock.adapters.sleeper.seasons import GUILLOTINE_TYPE, finished_week
+from ontheclock.adapters.sleeper.weeks import NO_MATCHUPS, without_matchups
 from ontheclock.config import Settings
 from ontheclock.domain.enums import RosterSlot
 from ontheclock.transactions.service import MAX_WEEK
@@ -68,18 +69,23 @@ ROUTE_LIMITS = {
     "lineup": 35.0,
     "matchup": 35.0,
     "trade-analysis": 35.0,
+    "trade-even": 35.0,
     "trade-ideas": 35.0,
     "trade-league": 35.0,
+    "trade-three": 35.0,
     "waivers": 45.0,
 }
 MAY_REFUSE = frozenset(
     {"draft", "draft-report", "dynasty-roster", "keepers", "matchup", "playoff-odds",
-     "power", "practice", "rivalries", "scouting", "transactions"}
+     "power", "practice", "rivalries", "scouting", "season-preview", "transactions"}
 )  # fmt: skip
 """History and draft routes may answer with their documented refusal (a league with no
 finished draft, too few weeks played, not a dynasty league, no opponent this week). The
 in-season pages may not: the league is."""
 REFUSALS = frozenset({404, 409, 422})
+NEEDS_MATCHUPS = frozenset({"history", "records"})
+"""Pages made of games between two teams: a league with no matchups (guillotine, total
+points) is refused in those words, and that is its right answer."""
 HEALTHY_SHARE = 0.7
 """Of healthy starters whose team plays, the share that must have points."""
 
@@ -395,6 +401,8 @@ def league_routes(openapi: Mapping[str, Any]) -> list[tuple[str, str, str, bool]
             continue
         if path.endswith("/trade-offers") or "/trade-offers/" in path:
             continue  # kept per signed-in account (issue #780), not a read of the league
+        if path.endswith("/recaps"):
+            continue  # makes a shared link for a signed-in account (#2151), not a page read
         if "{player_id}" in path:
             continue  # a question about one player, not a page read
         for method, operation in operations.items():
@@ -405,8 +413,9 @@ def league_routes(openapi: Mapping[str, Any]) -> list[tuple[str, str, str, bool]
                 continue  # a question about named players (swap, player), not a page read
             user = any(p["name"] == "user" for p in parameters)
             routes.append((route_name(path), method, path, user))
-    # The analysis takes its players from the trade league.
-    return sorted(routes, key=lambda r: r[0] == "trade-analysis")
+    # The trade checks take their players from the trade league.
+    checks = ("trade-analysis", "trade-even", "trade-three")
+    return sorted(routes, key=lambda r: r[0] in checks)
 
 
 def players_in(value: object) -> Iterator[dict[str, Any]]:
@@ -554,6 +563,23 @@ class Context:
                 (a, gives), (b, gets) = sides
                 return {"teamA": a, "teamB": b, "aGives": [gives], "bGives": [gets]}
         return None
+
+    def three_request(self) -> dict[str, Any] | None:
+        """One player from each of three teams to the next, or ``None`` without three."""
+        sides: list[tuple[str, str]] = []
+        for team in _dicts(self.trade.get("teams")):
+            away = set(team.get("reserve") or [])
+            players = [p for p in _dicts(team.get("players")) if p.get("playerId") not in away]
+            if players and len(sides) < 3:
+                sides.append((str(team.get("teamId")), str(players[0].get("playerId"))))
+        if len(sides) < 3:
+            return None
+        return {
+            "sides": [
+                {"team": team, "gives": [{"player": player, "to": sides[(i + 1) % 3][0]}]}
+                for i, (team, player) in enumerate(sides)
+            ]
+        }
 
     def trade_analysis(self, body: dict[str, Any]) -> None:
         self.week_is(body, "trade-analysis")
@@ -704,6 +730,16 @@ def finished_matchups(recorder: Recorder, league: League) -> dict[int, list[dict
         for match, data in recorder.seen(rf"/league/{league.league_id}/matchups/(\d+)")
     }
     return {week: rows[week] for week in rows if week <= through}
+
+
+def no_matchups(response: httpx.Response, recorder: Recorder, league: League) -> bool:
+    """A 409 saying the teams don't play each other, borne out by the weeks Sleeper sent."""
+    if response.status_code != 409:
+        return False
+    said = str(_dict(response.json()).get("detail"))
+    return said.startswith(NO_MATCHUPS) and without_matchups(
+        finished_matchups(recorder, league).values()
+    )
 
 
 def weekly_scores(played: Mapping[int, list[dict[str, Any]]]) -> dict[int, dict[int, float]]:
@@ -991,10 +1027,18 @@ async def check_league(
             context.bad("route-not-exercised", name)
             continue
         params = {"user": context.league.user_id} if takes_user else {}
-        body: dict[str, Any] | None = None
+        # An empty setup is a whole one: saving it is checked as reading is (issue #2207).
+        body: dict[str, Any] | None = {} if (method, name) == ("put", "prizes") else None
         if method == "post":
             if name == "trade-analysis":
                 body = context.analysis = context.trade_request()
+            elif name == "trade-even":
+                asked = context.trade_request()
+                body = None if asked is None else {**asked, "team": asked["teamA"]}
+            elif name == "trade-three":
+                body = context.three_request()
+                if body is None:
+                    continue  # a league of two teams has no three-team trade
             elif name == "trade-ideas":
                 number = context.mine.get("roster_id")
                 body = None if number is None else {"team": str(number)}
@@ -1016,6 +1060,10 @@ async def check_league(
         status = response.status_code
         if status in REFUSALS and name in MAY_REFUSE:
             report.note("refused", league=label, route=name, detail=str(status))
+            report.passed[label] += 1
+            continue
+        if name in NEEDS_MATCHUPS and no_matchups(response, recorder, context.league):
+            report.note("no-matchups", league=label, route=name, detail=str(status))
             report.passed[label] += 1
             continue
         if status != 200:

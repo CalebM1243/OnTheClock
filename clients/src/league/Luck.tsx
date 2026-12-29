@@ -5,9 +5,12 @@
 import type { JSX } from "preact";
 
 import type { LuckOut, LuckTeamOut } from "../core/api.gen";
+import { ChatCopy } from "./ChatCopy";
+import { type ChatFacts, luckText } from "./chat-text";
 import { NO_MATCHUPS_START } from "./season-over";
 import { Stale } from "./Stale";
 import { TeamDisc } from "../site/TeamDisc";
+import { TeamTap } from "./TeamTap";
 import { DivergingBars } from "./DivergingBars";
 import { LuckLines } from "./LuckLines";
 import { More } from "./More";
@@ -34,12 +37,14 @@ export function LuckPanel(props: {
   readonly platform?: "sleeper" | "espn" | "yahoo";
   /** Your team, where the answer knows it: its line is amber. */
   readonly mine?: number | null | undefined;
+  /** For "Copy for the chat"; without it there is no button. */
+  readonly chat?: ChatFacts | undefined;
 }): JSX.Element {
   const { luck } = props;
   if (luck === null || luck === undefined || luck.teams.length === 0) {
     return <Stale message={props.platform === "sleeper" ? NO_LUCK_SLEEPER : NO_LUCK} />;
   }
-  return <LuckView luck={luck} label={props.label} mine={props.mine ?? null} />;
+  return <LuckView luck={luck} label={props.label} mine={props.mine ?? null} chat={props.chat} />;
 }
 
 type Label = (team: number) => string;
@@ -70,8 +75,9 @@ function LuckView(props: {
   readonly luck: LuckOut;
   readonly label: Label;
   readonly mine: number | null;
+  readonly chat: ChatFacts | undefined;
 }): JSX.Element {
-  const { luck, label: teamLabel } = props;
+  const { luck, label: teamLabel, chat } = props;
   const first = luck.teams[0] as LuckTeamOut;
   const last = luck.teams[luck.teams.length - 1] as LuckTeamOut;
   const differ = luck.standingsDiffer === true;
@@ -85,6 +91,13 @@ function LuckView(props: {
           <LuckHalf kicker="Luckiest" team={first} name={teamLabel(first.team)} />
           <LuckHalf kicker="Unluckiest" team={last} name={teamLabel(last.team)} />
         </ul>
+        {chat && (
+          <ChatCopy
+            tab="luck"
+            league={chat.league}
+            text={(head) => luckText(head, luck.teams, chat.label, luck.weeks.length)}
+          />
+        )}
       </section>
       <div class="otl-col">
         <section class="ots-card" aria-labelledby="otl-luckbars-title">
@@ -114,8 +127,8 @@ function LuckHalf(props: {
 }): JSX.Element {
   const { team, name } = props;
   return (
-    <li class="otl-half-team">
-      <TeamDisc team={team.team} name={name} size="l" />
+    <li class="otl-half-team ot-taps">
+      <TeamTap team={team.team} name={name} size="l" />
       <span class="otl-team-words">
         <span class="otl-kicker">{props.kicker}</span>
         <strong class="otl-team-name">{name}</strong>

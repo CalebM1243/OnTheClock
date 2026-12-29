@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
+import { cleanup, fireEvent, render, screen, within, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { WeekStory } from "../src/core/api.gen";
@@ -256,7 +256,7 @@ describe("the Week recap page", () => {
     });
     render(<Story {...props(() => Promise.resolve(answer(200, STORY)))} />);
     fireEvent.click(await screen.findByRole("button", { name: "Copy for the chat" }));
-    await waitFor(() => expect(said()).toMatch(/Copied the group chat/));
+    expect(await screen.findByRole("button", { name: "Copied" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Copy for your own AI" }));
     await waitFor(() => expect(said()).toMatch(/Copied the facts/));
     expect(written).toEqual([STORY.recap.chat, STORY.recap.ai]);
@@ -268,7 +268,11 @@ describe("the Week recap page", () => {
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
     render(<Story {...props(() => Promise.resolve(answer(200, STORY)))} />);
     fireEvent.click(await screen.findByRole("button", { name: "Copy for the chat" }));
-    expect(said()).toMatch(/isn't available/);
+    // The words themselves then, to copy by hand.
+    expect(screen.getByRole("textbox", { name: "Text for the chat" })).toHaveProperty(
+      "value",
+      STORY.recap.chat,
+    );
     Object.defineProperty(navigator, "clipboard", {
       configurable: true,
       value: { writeText: () => Promise.reject(new Error("no")) },
@@ -349,7 +353,7 @@ describe("the Week recap page", () => {
     expect(looksLikeStory({ ...STORY, recap: null })).toBe(false);
   });
 
-  it("is the first page under More, 'Looking back', and loads its code when opened", async () => {
+  it("is a tile under More, 'The season so far', and loads its code when opened", async () => {
     const store = new Store();
     saveChoice(store, { leagueId: LEAGUE, username: "someone" });
     const urls: string[] = [];
@@ -361,10 +365,8 @@ describe("the Week recap page", () => {
       <LeagueApp serverUrl="https://example.test" storage={store} fetch={fetch} now={() => 0} />,
     );
     fireEvent.click(screen.getByRole("button", { name: "More" }));
-    const items = screen
-      .getByRole("heading", { name: "Looking back" })
-      .parentElement!.querySelectorAll("li button strong");
-    expect(items[0]!.textContent).toBe("Week recap");
+    const group = screen.getByRole("heading", { name: "The season so far" }).parentElement!;
+    expect(within(group).getByRole("button", { name: "Week recap" })).toBeTruthy();
     expect(urls.some((u) => u.includes("/story"))).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Week recap" }));
     await waitFor(() =>

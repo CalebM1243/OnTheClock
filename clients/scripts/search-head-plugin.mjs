@@ -10,57 +10,41 @@ import { resolve } from "node:path";
 
 import { runnerImport } from "vite";
 
-/** One sentence or two for each page but the front page, which has its own in its index.html.
- * A link to any page gets sent to a friend, so each one says what it is, and never anything
- * about a person or their league. Under 160 characters: the rest is cut off. */
-export const DESCRIPTIONS = {
-    "/guide/index.html":
-        "How to use Handcuff in a Sleeper or ESPN league: set it up, read the live draft advice, then your lineup, waivers and trades all season.",
-    "/privacy/index.html":
-        "What Handcuff keeps about you and your fantasy football leagues, how long, and how to have it removed.",
-    "/terms/index.html": "The terms of use of Handcuff, a free fantasy football helper.",
-    "/new/index.html":
-        "What changed lately in Handcuff, the free fantasy football helper, in plain words.",
-    "/stats/index.html":
-        "How Handcuff's fantasy football advice did in replays of real Sleeper drafts, with the range for every number and how we tested it.",
-    "/guillotine/index.html":
-        "Free guillotine league survival calculator: type a few projections and see your chance of scoring lowest this week. Also Chopped and Knockout.",
-    "/strategies/index.html":
-        "Zero RB, Hero RB, late quarterback, handcuffs and more: fantasy football draft strategies tested on real Sleeper drafts and real results.",
-    "/handcuffs/index.html":
-        "Should you handcuff your running back? Tested on real drafts, with every NFL team's starter and backup, refreshed daily.",
-    "/league/index.html":
-        "Your fantasy football week in one place: lineup, waivers, trades and matchup, for Sleeper and ESPN leagues.",
-    "/board/index.html":
-        "Rank players into your own fantasy football tiers for your league's scoring, ready for draft night.",
-    "/practice/index.html":
-        "Practice your fantasy football draft against computer managers, with your league's settings.",
-    "/keepers/index.html":
-        "Which players to keep in your fantasy football league, and what each one costs you in the draft.",
-    "/scouting/index.html":
-        "See how each manager in your fantasy football league has drafted in past seasons.",
-    "/cheatsheet/index.html":
-        "A fantasy football draft cheat sheet for your league's scoring, ready to print.",
-    "/rewind/index.html":
-        "Replay your past fantasy football draft and see how it would have gone with Handcuff's advice.",
-    "/dynasty/index.html":
-        "Dynasty fantasy football player values, to check a trade before you offer it.",
-    "/extension/index.html":
-        "Get the Handcuff Chrome extension: live draft advice beside your Sleeper or ESPN draft.",
-    "/account/index.html": "Your Handcuff account: what is kept about you, and how to delete it.",
-    "/try/index.html":
-        "A short fantasy football mock draft, no sign-up: make four picks in a 12-team draft and see how they turn out. About a minute.",
-    "/problem/index.html": "Tell us what went wrong in Handcuff, a free fantasy football helper.",
-};
+import { readPages } from "./pages.mjs";
+
+/** Each page's one or two sentences, from its own file (`page.json`, "description"; the
+ * front page has its words in its index.html). A link to any page gets sent to a friend, so
+ * each says what it is, and never anything about a person or their league. Under 160
+ * characters: the rest is cut off. */
+export const DESCRIPTIONS = Object.fromEntries(
+    readPages()
+        .filter((page) => page.description !== undefined)
+        .map((page) => [`/${page.file}`, page.description]),
+);
 
 const FRONT = "/index.html";
-const PICTURE = [
-    '<meta property="og:image" content="/app/share.png" />',
-    '<meta property="og:image:width" content="1200" />',
-    '<meta property="og:image:height" content="630" />',
-    '<meta property="og:image:alt" content="Handcuff: built to help you win your league, beside the draft panel." />',
-    '<meta name="twitter:card" content="summary_large_image" />',
-];
+
+/** The pictures a page names for itself (`sharePicture`, drawn by scripts/share-images.mjs),
+ * with what each shows. */
+const OWN_PICTURES = Object.fromEntries(
+    readPages()
+        .filter((page) => page.sharePicture !== undefined)
+        .map((page) => [`/${page.file}`, page]),
+);
+const EVERY_PAGE = "built to help you win your league, beside the draft panel";
+
+/** A link's picture: the page's own, or the one every page shares. */
+function picture(path) {
+    const own = OWN_PICTURES[path];
+    const alt = own === undefined ? EVERY_PAGE : own.label;
+    return [
+        `<meta property="og:image" content="/app/${own?.sharePicture ?? "share.png"}" />`,
+        '<meta property="og:image:width" content="1200" />',
+        '<meta property="og:image:height" content="630" />',
+        `<meta property="og:image:alt" content="Handcuff: ${escaped(alt)}." />`,
+        '<meta name="twitter:card" content="summary_large_image" />',
+    ];
+}
 
 const escaped = (text) =>
     text
@@ -81,13 +65,22 @@ export function withDescription(html, path) {
             '<meta property="og:site_name" content="Handcuff" />',
             `<meta property="og:title" content="${name.trim().replaceAll('"', "&quot;")}" />`,
             `<meta property="og:description" content="${escaped(text)}" />`,
-            ...PICTURE,
+            ...picture(path),
         ].join("\n"),
     );
 }
 
+/** A page that is now a view of another (`opens` in its page.json), with scripts off: a
+ * plain link to where it went. */
+export function withOnward(html, path, pages = readPages()) {
+    const page = pages.find((p) => p.opens !== undefined && `/${p.file}` === path);
+    if (page === undefined) return html;
+    const link = `<noscript><style>.otc-boot{display:none}</style><p><a href="${escaped(page.opens)}">${escaped(page.label)}</a></p></noscript>`;
+    return html.replace("</body>", `${link}\n</body>`);
+}
+
 /** The front page in plain HTML, from the words its code shows. */
-export function plainFront({ HEADLINE, LEDE, WORKS_WITH, LIMITS, RESULT, COVERS }) {
+export function plainFront({ HEADLINE, LEDE, WORKS_WITH, LIMITS, RESULT, COVERS, ...front }) {
     const { championships, playoffs, qualifier, how } = RESULT;
     const covers = COVERS.map(({ title, text, number }) => {
         const extra = number === undefined ? "" : ` ${escaped(`${number.line} ${number.note}`)}`;
@@ -104,6 +97,10 @@ export function plainFront({ HEADLINE, LEDE, WORKS_WITH, LIMITS, RESULT, COVERS 
         `<p><strong>${escaped(`${championships.value} ${championships.label}`)}.</strong> ${escaped(championships.rates)}. ` +
             `${escaped(playoffs.title)}: ${escaped(`${playoffs.ours.value} ${playoffs.ours.label}, ${playoffs.without.value} ${playoffs.without.label}`)}. ` +
             `${escaped(qualifier)} <a href="${escaped(how.href)}">${escaped(how.label)}</a></p>`,
+        `<h2>${escaped(front.FREE_TOOLS_TITLE)}</h2>`,
+        `<p>${front.FREE_TOOLS.filter((tool) => !tool.results)
+            .map((tool) => `<a href="${tool.href}">${escaped(tool.title)}</a>`)
+            .join(" ")}</p>`,
         "<ul>",
         ...covers,
         "</ul>",
@@ -126,7 +123,8 @@ export function searchHeadPlugin() {
         transformIndexHtml: {
             order: "post",
             handler: async (html, context) => {
-                if (context.path !== FRONT) return withDescription(html, context.path);
+                if (context.path !== FRONT)
+                    return withOnward(withDescription(html, context.path), context.path);
                 return html.replace("</body>", `${plainFront(await frontWords())}\n</body>`);
             },
         },

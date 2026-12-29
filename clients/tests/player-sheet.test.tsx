@@ -10,6 +10,7 @@ import { PlayerOpener, Tap } from "../src/player/Tap";
 import { takeTradeWish } from "../src/player/trade-wish";
 import { loggedWeeks } from "../src/player/GameLog";
 import { agoWords, latestWords } from "../src/player/latest";
+import { dots } from "../src/player/SteadyStrip";
 import { weeksOf } from "../src/player/WeekBars";
 
 const HIM = { playerId: "77", name: "Ann Runner", position: "RB", team: "DET", injury: null };
@@ -246,7 +247,7 @@ describe("the player view", () => {
     Element.prototype.getAnimations = running;
     try {
       const { sheet, onOpenTab } = await open();
-      fireEvent.click(await within(sheet).findByRole("button", { name: "See your lineup" }));
+      fireEvent.click(await within(sheet).findByRole("button", { name: "Your lineup" }));
       expect(sheet.hasAttribute("data-leaving")).toBe(true);
       fireEvent.click(within(sheet).getByRole("button", { name: "Close" }));
       fireEvent(sheet, new Event("cancel", { cancelable: true }));
@@ -285,11 +286,17 @@ describe("the player view", () => {
     // Closed by its own button, the entry goes too; a tab is opened only after that.
     fireEvent.click(button);
     const again = await screen.findByRole("dialog");
-    fireEvent.click(await within(again).findByRole("button", { name: "See your lineup" }));
+    fireEvent.click(await within(again).findByRole("button", { name: "Your lineup" }));
     await waitFor(() => expect(onOpenTab).toHaveBeenCalledWith("lineup"));
     expect(entries).toHaveLength(1);
     expect(tabs).toEqual(["lineup", "lineup"]);
     expect(sheet.isConnected).toBe(false);
+  });
+
+  it("is closed by Back off the League page too, which stays on the page", async () => {
+    await open();
+    window.history.back();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
   it("offers the ways on that fit who has him and where you are", async () => {
@@ -300,21 +307,22 @@ describe("the player view", () => {
       cleanup();
       return found;
     };
-    expect(await buttons(VIEW, "week")).toEqual(["See your lineup", "Find a trade for him"]);
-    expect(await buttons(VIEW, "lineup")).toEqual(["Find a trade for him"]);
-    expect(await buttons(TAKEN, "trade")).toEqual([]);
+    expect(await buttons(VIEW, "week")).toEqual(["Your lineup", "Find a trade", "Compare"]);
+    expect(await buttons(VIEW, "lineup")).toEqual(["Find a trade", "Compare"]);
+    expect(await buttons(TAKEN, "trade")).toEqual(["Compare"]);
     expect(await buttons(FREE, "week")).toEqual([
       "Open your team on Sleeper",
       "See him on Waivers",
+      "Compare",
     ]);
     const locked = { ...FREE, ahead: { ...FREE.ahead!, addable: "no" as const } };
-    expect(await buttons(locked, "waivers")).toEqual([]);
+    expect(await buttons(locked, "waivers")).toEqual(["Compare"]);
   });
 
   it("hands him to the Trades tab, once", async () => {
     const { sheet, onOpenTab } = await open({ fetch: answers(TAKEN) });
     await within(sheet).findByText("On Punt Intended");
-    fireEvent.click(within(sheet).getByRole("button", { name: "Find a trade for him" }));
+    fireEvent.click(within(sheet).getByRole("button", { name: "Find a trade" }));
     expect(onOpenTab).toHaveBeenCalledWith("trade");
     expect(takeTradeWish()).toEqual({ kind: "get", playerId: "77", name: "Ann Runner" });
     expect(takeTradeWish()).toBeNull();
@@ -386,10 +394,16 @@ describe("the player view", () => {
       closed: "this league's season is over",
     };
     const { sheet } = await open({ fetch: answers(over) });
-    await within(sheet).findByText(/^This season is over\./);
-    expect(sheet.querySelectorAll(".otv-tile")).toHaveLength(1);
+    await within(sheet).findByRole("group", { name: "Points each week" });
+    const tiles = [...sheet.querySelectorAll(".otv-tile")].map((tile) => tile.textContent);
+    expect(tiles).toEqual(["This seasonRB4 of 80 ", "Points21.4 21.4 a game ", "Games1 played "]);
+    // His season stands there whole: that it is over needs no words.
+    expect(within(sheet).queryByText(/season is over/)).toBeNull();
     expect(sheet.querySelectorAll(".otv-col")).toHaveLength(4);
-    expect(sheet.querySelector(".otv-actions")).toBeNull();
+    const ways = [...sheet.querySelectorAll(".otv-actions button")].map((b) => b.textContent);
+    expect(ways).toEqual(["Compare"]);
+    // The seasons it is held against come first.
+    expect(sheet.querySelector(".otv-folds summary")?.textContent).toBe("Earlier seasons");
   });
 });
 
@@ -654,5 +668,292 @@ describe("once his game has started (issue #1440)", () => {
       live: false,
     });
     expect(weeksOf(during({}))[3]).toMatchObject({ points: null, live: true });
+  });
+});
+
+describe("the club's letters (issue #2040)", () => {
+  it("link to that club's depth chart", async () => {
+    const { sheet } = await open();
+    const link = within(sheet).getByRole("link", { name: "DET depth chart" });
+    expect(link.getAttribute("href")).toBe("/app/teams/#team/DET");
+  });
+
+  it("only close the card on that club's own page", async () => {
+    window.history.replaceState(null, "", "/app/teams/#team/DET");
+    const { sheet } = await open();
+    const link = within(sheet).getByRole("link", { name: "DET depth chart" });
+    expect(fireEvent.click(link)).toBe(false);
+    window.history.replaceState(null, "", "/app/teams/#team/GB");
+    expect(fireEvent.click(link)).toBe(true);
+    window.history.replaceState(null, "", "/");
+  });
+});
+
+describe("how owned he is", () => {
+  const owned: PlayerView = { ...FREE, owned: 62, started: 41, ownedChange: 12 };
+  const tile = (sheet: HTMLElement, name: string) =>
+    within(sheet).getByText(name, { selector: "dt" }).parentElement!.textContent;
+
+  it("is a tile of its own, with his starts and a change worth naming", async () => {
+    const { sheet } = await open({ fetch: answers(owned) });
+    await within(sheet).findByText("Owned", { selector: "dt" });
+    expect(tile(sheet, "Owned")).toBe("Owned62% Started in 41% Up 12 since last week ");
+  });
+
+  it("is called Sleeper's in an ESPN league", async () => {
+    const league = { leagueId: "123", season: 2026, readAt: "2026-10-01T00:00:00Z" };
+    const fetch = answers([league], owned);
+    const { sheet } = await open({ fetch, platform: "espn", storage: store({}) });
+    await within(sheet).findByText("Owned on Sleeper", { selector: "dt" });
+  });
+
+  it("is left out without a number", async () => {
+    const { sheet } = await open({ fetch: answers(FREE) });
+    await within(sheet).findByText("This season", { selector: "dt" });
+    expect(within(sheet).queryByText(/^Owned/, { selector: "dt" })).toBeNull();
+  });
+});
+
+describe("what a week's points are made of (#2043)", () => {
+  const PARTS = {
+    week: 1,
+    parts: [
+      { what: "6 catches", points: 6 },
+      { what: "263 passing yards", points: 10.52 },
+    ],
+    total: 16.52,
+    differs: false,
+  };
+
+  it("lists the parts under a tapped week of the game log, and takes them away again", async () => {
+    const fetch = answers(VIEW, PARTS);
+    const { sheet } = await open({ fetch });
+    const tap = await within(sheet).findByRole("button", { name: /^21\.4 points in week 1/ });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    fireEvent.click(tap);
+    const list = await within(sheet).findByRole("status", { name: "Week 1 points" });
+    await waitFor(() => expect(list.textContent).toContain("Total16.52"));
+    expect(list.textContent).toContain("6 catches6.0");
+    expect(list.textContent).not.toContain("differently");
+    // His injuries are asked for as the view opens, so the order of the asks isn't fixed.
+    expect(fetch.mock.calls.map((call) => call[0])).toContainEqual(
+      expect.stringContaining("/players/77/weeks/1/points"),
+    );
+    fireEvent.click(tap);
+    expect(within(sheet).queryByRole("status", { name: "Week 1 points" })).toBeNull();
+  });
+
+  it("says when the site counts it differently, or it can't be taken apart", async () => {
+    const differs = await open({ fetch: answers(VIEW, { ...PARTS, differs: true }) });
+    fireEvent.click(await within(differs.sheet).findByRole("button", { name: /in week 1/ }));
+    await within(differs.sheet).findByText("The site counts it a little differently.");
+    cleanup();
+    const none = await open({
+      fetch: answers(VIEW, { week: 1, parts: [], total: null, differs: false }),
+    });
+    fireEvent.click(await within(none.sheet).findByRole("button", { name: /in week 1/ }));
+    await within(none.sheet).findByText("His points for that week can’t be taken apart.");
+  });
+
+  it("opens this week's from the tile during his game, as a total so far", async () => {
+    const view: PlayerView = {
+      ...VIEW,
+      matchup: { ...VIEW.matchup!, started: true, scored: 17.4 },
+    };
+    const { sheet } = await open({ fetch: answers(view, { ...PARTS, week: 4, total: 17.4 }) });
+    fireEvent.click(await within(sheet).findByRole("button", { name: /^17\.4 points:/ }));
+    const list = await within(sheet).findByRole("status", { name: "Week 4 points" });
+    await waitFor(() => expect(list.textContent).toContain("So far17.4"));
+  });
+
+  it("offers nothing on the tile before his game", async () => {
+    const { sheet } = await open();
+    await within(sheet).findByText("This week");
+    expect(sheet.querySelector(".otv-tile button")).toBeNull();
+  });
+});
+
+describe("his good weeks (#2077)", () => {
+  const games = [12, 8, 22, 16].map((points, i) => ({ week: i + 1, points, bye: false }));
+
+  it("says under the bars how often he reached the level", async () => {
+    const { sheet } = await open({ fetch: answers({ ...VIEW, games }) });
+    await within(sheet).findByText(/^10 or more in 3 of 4 games\./);
+    // The bars already show each week: no second drawing of them.
+    expect(sheet.querySelector(".otv-steady-dot")).toBeNull();
+  });
+
+  it("says nothing under four games, or before the first", async () => {
+    const few = await open({ fetch: answers({ ...VIEW, games: games.slice(0, 2) }) });
+    await within(few.sheet).findByRole("group", { name: "Points each week" });
+    expect(few.sheet.querySelector(".otv-steady-words")).toBeNull();
+    cleanup();
+    const none = await open({ fetch: answers({ ...VIEW, games: [] }) });
+    await within(none.sheet).findByText("This week");
+    expect(none.sheet.querySelector(".otv-steady-words")).toBeNull();
+  });
+
+  it("stacks dots that would sit on each other", () => {
+    const found = dots(
+      [
+        { week: 1, points: 10 },
+        { week: 2, points: 10 },
+        { week: 3, points: 20 },
+      ],
+      [0, 20],
+    );
+    expect(found.map((dot) => dot.up)).toEqual([0, 1, 0]);
+    expect(found.map((dot) => dot.at)).toEqual([50, 50, 100]);
+  });
+});
+
+describe("the order he is read in", () => {
+  it("is what is ahead, what to do, his weeks, what stands out, then the folds", async () => {
+    const usage = [{ week: 1, snaps: 60 }];
+    const standsOut = [{ kind: "ahead", way: "most", count: 2, of: 3 }] as const;
+    const { sheet } = await open({ fetch: answers({ ...VIEW, usage, standsOut }) });
+    const body = await waitFor(() => {
+      const found = sheet.querySelector(".otv-body[data-came]");
+      expect(found).not.toBeNull();
+      return found!;
+    });
+    const parts = [".otv-tiles", ".otv-actions", ".otv-chart", ".otv-stands", ".otv-folds"];
+    // All there with the numbers: nothing comes later and pushes them down.
+    const found = parts.map((part) => body.querySelector(part)!);
+    expect(found.every(Boolean)).toBe(true);
+    found.slice(1).forEach((part, i) => {
+      const after = found[i]!.compareDocumentPosition(part) & Node.DOCUMENT_POSITION_FOLLOWING;
+      expect(after, parts[i + 1]).toBeTruthy();
+    });
+    expect([...body.querySelectorAll("details")].every((fold) => !fold.open)).toBe(true);
+  });
+
+  it("points the arrow down for one who has less to do", async () => {
+    const less = {
+      kind: "role", way: "down", by: "snaps", snapsBefore: 78, snapsNow: 55,
+      targetsBefore: 4, targetsNow: 4, carriesBefore: 0, carriesNow: 0,
+    } as const; // prettier-ignore
+    const { sheet } = await open({ fetch: answers({ ...VIEW, standsOut: [less] }) });
+    const row = (await within(sheet).findByText(/^On the field for 55%/)).closest("li");
+    expect(row?.getAttribute("data-down")).toBe("true");
+  });
+});
+
+describe("links where the view raises a question (#2535)", () => {
+  const HOW_LONG = { name: "How long this usually takes" };
+
+  it("offers how long for an injury to a part of the body, on his position", async () => {
+    const hurt: PlayerView = { ...VIEW, injuryPart: "knee" };
+    const { sheet } = await open({ fetch: answers(hurt) });
+    const link = await within(sheet).findByRole("link", HOW_LONG);
+    expect(link.getAttribute("href")).toBe("/app/how-long-out/?part=knee&position=RB");
+  });
+
+  it("offers nothing when the injury names no part", async () => {
+    const { sheet } = await open();
+    await waitFor(() => expect(sheet.querySelector(".otv-body[data-came]")).not.toBeNull());
+    expect(within(sheet).queryByRole("link", HOW_LONG)).toBeNull();
+  });
+
+  it("links who is playing more under how he is used, only while the season is on", async () => {
+    const usage = [{ week: 1, snaps: 60 }];
+    const { sheet } = await open({ fetch: answers({ ...VIEW, usage }) });
+    const fold = (await within(sheet).findByText("60% of snaps in week 1")).closest("details")!;
+    expect(fold.open).toBe(false);
+    expect(within(sheet).queryByRole("link", { name: /playing more/ })).toBeNull();
+    fold.open = true;
+    fireEvent(fold, new Event("toggle"));
+    const link = await within(sheet).findByRole("link", { name: "Who is playing more or less" });
+    expect(link.getAttribute("href")).toBe("/app/roles/");
+  });
+});
+
+describe("what stands out (#2539)", () => {
+  const TD = { kind: "touchdowns", scored: 9, expected: 6.2, thrown: false } as const;
+  const ROLE = {
+    kind: "role", way: "up", by: "snaps", snapsBefore: 55, snapsNow: 78,
+    targetsBefore: 4, targetsNow: 8, carriesBefore: 0, carriesNow: 0,
+  } as const; // prettier-ignore
+  const AHEAD = { kind: "ahead", way: "most", count: 2, of: 3 } as const;
+  const block = (sheet: HTMLElement) =>
+    within(sheet).findByRole("region", { name: "What stands out" });
+  const view = (standsOut: NonNullable<PlayerView["standsOut"]>): PlayerView => ({
+    ...VIEW,
+    standsOut,
+  });
+
+  it("says each fact with a link to its page, and credits the touchdown numbers", async () => {
+    const { sheet } = await open({ fetch: answers(view([TD, ROLE, AHEAD])) });
+    const stands = await block(sheet);
+    const rows = [...stands.querySelectorAll("li")].map((li) => li.textContent);
+    expect(rows).toEqual([
+      "9 touchdowns on chances worth about 6. Touchdown luck",
+      "On the field for 78% of plays in the last two games, 55% before. Playing time",
+      "Two of his next three opponents are among the ten that give up the most to running backs. What defenses give up",
+    ]);
+    const hrefs = [...stands.querySelectorAll("li a")].map((a) => a.getAttribute("href"));
+    expect(hrefs).toEqual(["/app/touchdowns/", "/app/roles/", "/app/league/#allowed"]);
+    expect(stands.textContent).toContain("CC BY-SA 4.0");
+  });
+
+  it("has no credit without the touchdown row, and says touches when they changed", async () => {
+    const role = { ...ROLE, by: "touches" } as const;
+    const { sheet } = await open({ fetch: answers(view([role])) });
+    const stands = await block(sheet);
+    expect(stands.textContent).toContain("8 targets and carries a game in the last two, 4 before.");
+    expect(stands.textContent).not.toContain("CC BY-SA");
+  });
+
+  it("opens the defenses tab from League", async () => {
+    const { sheet, onOpenTab } = await open({ fetch: answers(view([AHEAD])) });
+    const stands = await block(sheet);
+    fireEvent.click(within(stands).getByRole("link", { name: "What defenses give up" }));
+    await waitFor(() => expect(onOpenTab).toHaveBeenCalledWith("allowed"));
+  });
+
+  it("is not there when nothing stands out", async () => {
+    const { sheet } = await open();
+    await waitFor(() => expect(sheet.querySelector(".otv-body[data-came]")).not.toBeNull());
+    expect(within(sheet).queryByText("What stands out")).toBeNull();
+  });
+});
+
+describe("earlier seasons of a player a page knows by its own key (#2773)", () => {
+  it("asks by the number the answer gives, not the Board's `sleeper:` id", async () => {
+    const asked: string[] = [];
+    const fetch = vi.fn<LeagueFetch>((url) => {
+      asked.push(url);
+      return Promise.resolve({ status: 200, json: () => Promise.resolve(VIEW) });
+    });
+    render(
+      <PlayerOpener
+        serverUrl="https://x.test"
+        storage={SLEEPER}
+        fetch={fetch}
+        token="k"
+        platform="sleeper"
+        view="week"
+      >
+        <Tap player={{ ...HIM, playerId: "sleeper:77" }} />
+      </PlayerOpener>,
+    );
+    fireEvent.click(screen.getByRole("button", OPEN));
+    const summary = await screen.findByText("Earlier seasons");
+    const box = summary.closest("details")!;
+    box.open = true;
+    fireEvent(box, new Event("toggle"));
+    await waitFor(() => expect(asked.some((url) => url.includes("/seasons"))).toBe(true));
+    expect(asked.find((url) => url.includes("/seasons"))).toContain("/players/77/seasons");
+  });
+});
+
+describe("the way to the stats table (issue #2879)", () => {
+  it("opens it at his row, among his position", async () => {
+    const { sheet } = await open();
+    const link = await within(sheet).findByRole("link", { name: "See him among all backs" });
+    const address = new URL(link.getAttribute("href") ?? "", "https://x.test");
+    expect(address.pathname).toBe("/app/player-stats/");
+    expect(address.searchParams.get("position")).toBe("RB");
+    expect(address.searchParams.get("player")).toBe(VIEW.playerId);
   });
 });

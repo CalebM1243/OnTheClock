@@ -4,15 +4,19 @@
  * week, the rest of the season, his points week by week. It gives no advice of its own; its
  * buttons lead to the pages that do. Loaded with `import()` by Tap.tsx, never by a page.
  */
+import { PlanAddRow } from "./plan-add";
 import type { JSX } from "preact";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import type { PlayerView } from "../core/api.gen";
 import { clock, weekday } from "../core/clock";
 import { injuryView } from "../core/injury";
+import { bareId } from "../core/player-id";
 import { notReady } from "../league/load";
 import { platformLink, siteName } from "../league/platform-link";
 import { clockLine } from "../league/clock-line";
+import { OnlyPages } from "../league/limit";
+import { ownedNotes, percent } from "../league/owned";
 import { browserTabHistory, type TabHistory } from "../league/tab-history";
 import { Icon } from "../site/Icon";
 import { showDialog, type Slide, useOverPage, useSlide } from "../site/over-page";
@@ -22,16 +26,29 @@ import { sourceOf } from "../ui/pics";
 import { teamWash } from "../ui/team-colors";
 import { showRow } from "./find-row";
 import { loadPlayer, type LoadedPlayer, type PlayerPlace } from "./load";
+import { ESPN_CHOICE_KEY, saveChoice, saveYahooChoice } from "../league/load";
+import { Splits } from "./Splits";
 import { GameLog } from "./GameLog";
+import { howLong, PLAYING_TIME } from "../site/links-to";
 import { latestWords } from "./latest";
+import { hasPath, InLeague } from "./Path";
+import { Practice } from "./Practice";
+import { Preseason } from "./Preseason";
 import { StandingPart } from "./Standing";
+import { StandsOut } from "./StandsOut";
+import { missedWords, steady } from "./steady";
 import { SHEET_CSS } from "./styles";
-import type { Facts, TapPlayer } from "./Tap";
+import type { Facts, PlayerLeague, TapPlayer } from "./Tap";
 import { wishTrade } from "./trade-wish";
-import { type Now, nowOf, satOut, WeekBars, weeksOf } from "./WeekBars";
+import { type Now, nowOf, satOut, type Week, WeekBars, weeksOf } from "./WeekBars";
+import { playerHash } from "./address";
+import { rememberOpened } from "../site/lately";
+import { browserStore } from "../site/browser-store";
+import type { Around } from "./list";
+import { arrowStep, stepAt, Steps } from "./Steps";
 
-/** The League page gives all of these, to ask the server about him; a prep page gives only
- * `platform`, because its player brings his own `facts`. */
+/** The League page gives all of these, to ask the server about him. `PlayerOpener` fills
+ * them in for a page that gives only `platform`, except during a live draft. */
 export interface SheetProps extends Partial<Omit<PlayerPlace, "platform">> {
   readonly platform: PlayerPlace["platform"];
   readonly player: TapPlayer;
@@ -40,6 +57,8 @@ export interface SheetProps extends Partial<Omit<PlayerPlace, "platform">> {
   readonly onOpenTab?: (id: string) => void;
   /** The picture that was tapped: the view opens beside its row and gives it the focus back. */
   readonly from: HTMLElement;
+  /** The list he stood in, for Previous and Next. */
+  readonly list?: Around | undefined;
   readonly onClose: () => void;
   readonly tabHistory?: TabHistory | undefined;
   /** Where it sits on a computer: the right edge, or so as to leave the draft's advice in
@@ -85,15 +104,33 @@ function keepInWindow(dialog: HTMLElement | null): void {
   dialog.style.setProperty("top", `${Math.round(top)}px`);
 }
 
+/** His own address on League; none for a man of another league, or off the League page. */
+function addressOf(props: SheetProps, player: TapPlayer): string | undefined {
+  const { view, tabHistory } = props;
+  if (view === undefined || tabHistory === undefined) return undefined;
+  if (player.at !== undefined || player.facts !== undefined) return undefined;
+  // A reload would read a Sleeper id as the league's own.
+  if (player.bySleeperId === true && props.platform !== "sleeper") return undefined;
+  return `${location.pathname}${location.search}${playerHash(view, player.playerId)}`;
+}
+
+function onScreen(button: HTMLElement | null): HTMLElement | null {
+  const at = button?.getBoundingClientRect();
+  return at !== undefined && at.bottom > 0 && at.top < globalThis.innerHeight ? button : null;
+}
+
 /** Where the sheet stands, and how it opens and closes (site/over-page.ts). */
-function useSheet(props: SheetProps) {
-  // A prep page keeps no tab history; Back still closes the view there.
+function useSheet(props: SheetProps, shown: { readonly current: TapPlayer }) {
+  // Off the League page there is no tab history; Back still closes the view there.
   const own = useRef<TabHistory | undefined>(undefined);
-  if (own.current === undefined && props.player.facts !== undefined)
+  if (own.current === undefined && props.tabHistory === undefined)
     own.current = browserTabHistory(window);
   return useOverPage({
     tabHistory: props.tabHistory ?? own.current,
     from: props.from,
+    // The row of the player now shown, if it is on screen; else the one first tapped.
+    returnTo: () => onScreen(props.list?.button(shown.current.playerId) ?? null),
+    url: addressOf(props, props.player),
     onClose: props.onClose,
     show: (dialog) => {
       // Shown first, then measured: the other way round the whole page is laid out twice
@@ -153,14 +190,36 @@ function known(player: TapPlayer, view: PlayerView | null): TapPlayer {
   };
 }
 
+/** His club's letters, leading to its depth chart (issue #2040). */
+function ClubLink(props: { readonly team: string; readonly onClose: () => void }): JSX.Element {
+  const { team, onClose } = props;
+  // A made-up league (limit.ts) has no page about his club.
+  const whole = useContext(OnlyPages) === null;
+  if (!whole || !/^[A-Z]{2,3}$/.test(team) || team === "FA") return <span>{team}</span>;
+  const tap = (event: MouseEvent): void => {
+    // Opened from that club's own page: closing is all there is to do.
+    const here = `${location.pathname}${location.hash}` === `/app/teams/#team/${team}`;
+    if (!here) return;
+    event.preventDefault();
+    onClose();
+  };
+  return (
+    <a class="otv-club" href={`/app/teams/#team/${team}`} onClick={tap}>
+      {team}
+      <span class="ot-sr"> depth chart</span>
+    </a>
+  );
+}
+
 function Head(props: {
   readonly place: SheetProps;
   readonly view: PlayerView | null;
   readonly onClose: () => void;
   readonly slide: Slide;
-  /** Puts another player beside him; not there when he has no numbers to compare. */
-  readonly onCompare?: (() => void) | undefined;
-  readonly comparing?: boolean;
+  /** Who has him is being asked: its line keeps its place. */
+  readonly waiting?: boolean;
+  /** The star, where he can be followed. */
+  readonly follow?: JSX.Element | null;
 }): JSX.Element {
   const { view, place } = props;
   const player = known(place.player, view);
@@ -172,7 +231,7 @@ function Head(props: {
       <PlayerPic player={player} source={sourceOf(place.platform)} size="l" />
       <div class="otv-who">
         <h2 id="otv-name" tabIndex={-1}>
-          {player.name}
+          {player.name === "" ? "Player" : player.name}
         </h2>
         <p class="otv-meta">
           {position !== null && (
@@ -180,12 +239,19 @@ function Head(props: {
               {position}
             </span>
           )}
-          {team !== null && <span>{team}</span>}
+          {team !== null && <ClubLink team={team} onClose={props.onClose} />}
           <Injury status={player.injury ?? null} part={view?.bodyPart ?? null} />
         </p>
+        <Practice line={view?.practice} team={team} />
+        <Preseason brief={view?.preseason} />
         {owner !== null && (
           <p class="otv-owner" data-status={view?.status}>
             {owner}
+          </p>
+        )}
+        {props.waiting === true && (
+          <p class="otv-owner" aria-hidden="true">
+            &nbsp;
           </p>
         )}
       </div>
@@ -193,18 +259,7 @@ function Head(props: {
         <button type="button" class="otv-close" aria-label="Close" onClick={props.onClose}>
           <Icon name="x" />
         </button>
-        {props.onCompare !== undefined && (
-          <button
-            type="button"
-            class="otv-close otv-compare"
-            aria-label="Compare with another player"
-            title="Compare"
-            aria-pressed={props.comparing === true}
-            onClick={props.onCompare}
-          >
-            <Icon name="scale" />
-          </button>
-        )}
+        {props.follow}
       </span>
     </div>
   );
@@ -217,12 +272,27 @@ function Tile(props: {
   readonly under: readonly string[];
   /** The line saying where a game still on stands, which is colored. */
   readonly live?: string | undefined;
+  /** Tapping the number shows what it is made of. */
+  readonly tap?: { readonly open: boolean; readonly toggle: () => void } | undefined;
 }): JSX.Element {
+  const { tap } = props;
   return (
     <div class="otv-tile">
       <dt>{props.name}</dt>
       <dd>
-        <strong>{props.value}</strong>{" "}
+        {tap === undefined ? (
+          <strong>{props.value}</strong>
+        ) : (
+          <button
+            type="button"
+            class="otv-tap-points"
+            aria-label={`${props.value} points: what they are made of`}
+            aria-expanded={tap.open}
+            onClick={tap.toggle}
+          >
+            <strong>{props.value}</strong>
+          </button>
+        )}{" "}
         {props.under.map((line) => (
           <span key={line} data-live={line === props.live}>
             {line}{" "}
@@ -302,17 +372,75 @@ function laterWords(view: PlayerView): string {
   return first === last ? `Week ${first}` : `Weeks ${first}–${last}`;
 }
 
+/** This week's number can be taken apart once he has points in his game. */
+function scoredSoFar(view: PlayerView): Now | null {
+  const now = nowOf(view);
+  return now === null || now.points === null || satOut(view, now) ? null : now;
+}
+
+const AMONG: Readonly<Record<string, string>> = {
+  QB: "quarterbacks",
+  RB: "backs",
+  WR: "receivers",
+  TE: "tight ends",
+};
+
+/** From his season line to the stats table, open at his row (#2879). Another site numbers
+ * players its own way, so there the table finds him by name. */
+function AmongAll(props: {
+  readonly place: SheetProps;
+  readonly view: Ready["view"];
+}): JSX.Element | null {
+  const { place, view } = props;
+  // The sample league has no stats table to open.
+  const whole = useContext(OnlyPages) === null;
+  const position = view.ahead?.player.position ?? place.player.position ?? "";
+  const who = place.platform === "sleeper" ? view.playerId : place.player.name;
+  if (!whole || view.season === null || !Object.hasOwn(AMONG, position) || !who) return null;
+  return (
+    <p class="otv-note">
+      <a
+        class="ots-asked"
+        href={`/app/player-stats/?position=${position}&player=${encodeURIComponent(who)}`}
+      >
+        See him among all {AMONG[position]}
+      </a>
+    </p>
+  );
+}
+
+/** Where he stands this season. With nothing ahead of him it is all there is to say of
+ * him, so his total and his games stand beside it. */
+function seasonTiles(view: PlayerView, position: string | null): JSX.Element[] {
+  const { ahead, season } = view;
+  if (season === null) return [];
+  const perGame = `${season.perGame.toFixed(1)} a game`;
+  const place = `${position ?? "No. "}${season.rank}`;
+  if (ahead !== null)
+    return [<Tile key="season" name="This season" value={place} under={[perGame]} />];
+  return [
+    <Tile key="season" name="This season" value={place} under={[`of ${season.ranked}`]} />,
+    <Tile key="points" name="Points" value={season.points.toFixed(1)} under={[perGame]} />,
+    <Tile key="games" name="Games" value={String(season.games)} under={["played"]} />,
+  ];
+}
+
 function Tiles(props: {
   readonly view: PlayerView;
   readonly team: string | null;
   readonly position: string | null;
+  readonly platform: SheetProps["platform"];
+  readonly parts?: Parts | undefined;
 }): JSX.Element | null {
   const { view, position } = props;
-  const { ahead, season } = view;
+  const { ahead } = view;
   const thisWeek = ahead?.weeks.find((w) => w.week === ahead.week);
+  const [open, setOpen] = useState(false);
+  const now = props.parts === undefined ? null : scoredSoFar(view);
+  const tap = now === null ? undefined : { open, toggle: () => setOpen(!open) };
   const tiles = [
     thisWeek !== undefined && (
-      <Tile key="now" name="This week" {...nowWords(view, thisWeek, props.team)} />
+      <Tile key="now" name="This week" {...nowWords(view, thisWeek, props.team)} tap={tap} />
     ),
     view.restPoints !== null && (
       <Tile
@@ -322,16 +450,65 @@ function Tiles(props: {
         under={["expected"]}
       />
     ),
-    season !== null && (
+    ...seasonTiles(view, position),
+    view.owned !== undefined && (
       <Tile
-        key="season"
-        name="This season"
-        value={`${position ?? "No. "}${season.rank}`}
-        under={[`${season.perGame.toFixed(1)} a game`]}
+        key="owned"
+        // Sleeper's numbers: another site's league is told whose they are.
+        name={props.platform === "sleeper" ? "Owned" : "Owned on Sleeper"}
+        value={percent(view.owned)}
+        under={ownedNotes(view.started, view.ownedChange)}
       />
     ),
   ].filter((tile) => tile !== false);
-  return tiles.length === 0 ? null : <dl class="otv-tiles">{tiles}</dl>;
+  if (tiles.length === 0) return null;
+  return (
+    <>
+      <dl class="otv-tiles">{tiles}</dl>
+      {open && now !== null && thisWeek !== undefined && props.parts?.(thisWeek.week, !now.final)}
+    </>
+  );
+}
+
+type Parts = (week: number, soFar?: boolean) => JSX.Element;
+
+/** What a week's points are made of; its script comes at the first tap. */
+function PartsSlot(props: {
+  readonly place: PlayerPlace;
+  readonly leagueId: string;
+  readonly playerId: string;
+  readonly week: number;
+  readonly soFar: boolean;
+}): JSX.Element | null {
+  const [Part, setPart] = useState<(typeof import("./PointsFrom"))["PointsFrom"] | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    import("./PointsFrom").then(
+      (module) => setPart(() => module.PointsFrom),
+      () => setFailed(true),
+    );
+  }, []);
+  if (failed) return <p class="otv-note">That didn't load. Try again later.</p>;
+  return Part === null ? null : <Part {...props} />;
+}
+
+/** The way to ask what his points are made of; Yahoo has no answer to ask for. */
+function partsFor(place: SheetProps, leagueId: string): Parts | undefined {
+  const { fetch, serverUrl, storage, token, platform, player } = place;
+  if (fetch === undefined || serverUrl === undefined) return undefined;
+  if (storage === undefined || token === undefined || platform === "yahoo") return undefined;
+  if (leagueId === "") return undefined; // no league: nothing to take his points apart by
+  const at = { fetch, serverUrl, storage, token, platform };
+  return (week, soFar = false) => (
+    <PartsSlot
+      key={week}
+      place={at}
+      leagueId={leagueId}
+      playerId={player.playerId}
+      week={week}
+      soFar={soFar}
+    />
+  );
 }
 
 type Ready = Extract<LoadedPlayer, { kind: "ok" }>;
@@ -345,19 +522,20 @@ function siteLink(place: SheetProps, loaded: Ready): string | null {
   return platformLink(place.platform, loaded.leagueId);
 }
 
-/** One or two ways on: to the page of ours that decides, or to the site where a free
- * player is added. */
-function Actions(props: {
-  readonly place: SheetProps;
-  readonly loaded: Ready;
-  readonly close: (next?: () => void) => void;
-}): JSX.Element | null {
-  const { place, loaded, close } = props;
-  const { player, platform, view: tab } = place;
-  const { status, ahead } = loaded.view;
-  if (ahead === null || status === null) return null; // out of season: nothing to do
+/** The pages of ours that decide about him, by who has him and where the person is. Out of
+ * season there is nobody to start, trade for or pick up. */
+function leagueWays(
+  place: SheetProps,
+  view: PlayerView,
+  close: (next?: () => void) => void,
+): JSX.Element[] {
+  const { player, view: tab } = place;
+  const { status, ahead } = view;
+  // Our other pages show the chosen league, which may not be his.
+  if (ahead === null || status === null || player.at !== undefined) return [];
   const go = (id: string) => () => close(() => place.onOpenTab?.(id));
-  const trade = (kind: "get" | "give") => () => {
+  const trade = (): void => {
+    const kind = status === "yours" ? "give" : "get";
     wishTrade({ kind, playerId: player.playerId, name: player.name });
     go("trade")();
   };
@@ -366,44 +544,78 @@ function Actions(props: {
       place.onOpenTab?.("waivers");
       showRow(player.playerId);
     });
+  const lineup = (
+    <button key="lineup" type="button" class="ot-btn" onClick={go("lineup")}>
+      Your lineup
+    </button>
+  );
+  const offer = (
+    <button key="trade" type="button" class="ot-btn" onClick={trade}>
+      Find a trade
+    </button>
+  );
+  const waivers = (
+    <button key="waivers" type="button" class="ot-btn" onClick={seeOnWaivers}>
+      See him on Waivers
+    </button>
+  );
+  if (status === "free") return tab === "waivers" ? [] : [waivers];
   const canTrade = tab !== "trade" && TRADED.has(ahead.player.position ?? "");
-  const site = siteLink(place, loaded);
-  const buttons = [
-    status === "yours" && tab !== "lineup" && (
-      <button key="lineup" type="button" class="ot-btn" onClick={go("lineup")}>
-        See your lineup
-      </button>
-    ),
-    status !== "free" && canTrade && (
-      <button
-        key="trade"
-        type="button"
-        class="ot-btn"
-        onClick={trade(status === "yours" ? "give" : "get")}
-      >
-        Find a trade for him
-      </button>
-    ),
-    // First, so it is on the first screen of a short phone.
-    site !== null && (
-      <a key="site" class="ot-btn" href={site} target="_blank" rel="noopener noreferrer">
-        Open your team on {siteName(platform)}
-      </a>
-    ),
-    status === "free" && tab !== "waivers" && (
-      <button key="waivers" type="button" class="ot-btn" onClick={seeOnWaivers}>
-        See him on Waivers
-      </button>
-    ),
-  ].filter((button) => button !== false && button !== null);
-  return buttons.length === 0 ? null : <div class="otv-actions">{buttons}</div>;
+  return [
+    ...(status === "yours" && tab !== "lineup" ? [lineup] : []),
+    ...(canTrade ? [offer] : []),
+  ];
+}
+
+/** The Board and other pages bring a comparison of their own. */
+const comparesItself = (player: TapPlayer): boolean =>
+  player.facts?.ways?.some((way) => way.label === "Compare") === true;
+
+/** What can be done about him: the site where a free player is added, the pages of ours that
+ * decide, and another player beside him. */
+function Actions(props: {
+  readonly place: SheetProps;
+  readonly loaded: Ready;
+  readonly close: (next?: () => void) => void;
+  readonly onCompare: () => void;
+}): JSX.Element | null {
+  const { place, loaded, close } = props;
+  const whole = useContext(OnlyPages) === null;
+  const site = whole ? siteLink(place, loaded) : null;
+  // Where no tab can be opened, a button to one would do nothing.
+  const ours = place.onOpenTab === undefined ? [] : leagueWays(place, loaded.view, close);
+  const compares = whole && canCompare(loaded) && !comparesItself(place.player);
+  if (site === null && ours.length === 0 && !compares) return null;
+  return (
+    <div class="otv-actions">
+      {/* First, so it is on the first screen of a short phone. */}
+      {site !== null && (
+        <a class="ot-btn" href={site} target="_blank" rel="noopener noreferrer">
+          Open your team on {siteName(place.platform)}
+        </a>
+      )}
+      {ours}
+      {compares && (
+        <button
+          type="button"
+          class="ot-btn"
+          aria-label="Compare with another player"
+          onClick={props.onCompare}
+        >
+          Compare
+        </button>
+      )}
+    </div>
+  );
 }
 
 /** Whether he would help, for a free player: its script comes only when it is needed. */
 function Help(props: { readonly place: SheetProps; readonly loaded: Ready }): JSX.Element | null {
   const { status, ahead } = props.loaded.view;
   // Yahoo has no answer to ask for, nor has any league out of season.
-  const asked = status === "free" && ahead !== null && props.place.platform !== "yahoo";
+  // Nor has the sample league (limit.ts).
+  const whole = useContext(OnlyPages) === null;
+  const asked = whole && status === "free" && ahead !== null && props.place.platform !== "yahoo";
   const [Words, setWords] = useState<(typeof import("./WouldHelp"))["WouldHelp"] | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -418,19 +630,187 @@ function Help(props: { readonly place: SheetProps; readonly loaded: Ready }): JS
   return Words === null ? waiting : <Words {...props} waiting={waiting} />;
 }
 
-/** How he is used, under his games: its script comes only when there is something to show. */
-function Used(props: { readonly usage: PlayerView["usage"] }): JSX.Element | null {
-  const [Part, setPart] = useState<(typeof import("./Usage"))["Usage"] | null>(null);
-  const asked = (props.usage?.length ?? 0) > 0;
+function Unsaved({ why }: { readonly why: string | null }): JSX.Element | null {
+  if (why === null) return null;
+  return (
+    <p class="otv-note otv-unsaved" role="alert">
+      {why}
+    </p>
+  );
+}
+
+/** Follow, on a League page: its script comes only there, so a prep page's view stays light. */
+function Star(props: {
+  readonly place: SheetProps;
+  readonly loaded: Ready;
+  /** Said under the head when a press didn't save; null when it did. */
+  readonly onSaved: (why: string | null) => void;
+}): JSX.Element | null {
+  const [Button, setButton] = useState<(typeof import("./FollowStar"))["FollowStar"] | null>(null);
   useEffect(() => {
-    if (!asked) return;
-    // It adds to the view: without it, the rest is all there.
+    // Without it the view does as it did: nothing to say.
+    import("./FollowStar").then(
+      (module) => setButton(() => module.FollowStar),
+      () => undefined,
+    );
+  }, []);
+  if (Button === null) return null;
+  // Followed in the league that answered, which may not be the page's.
+  const place =
+    props.loaded?.kind === "ok" ? placeOfAnswer(props.place, props.loaded) : props.place;
+  return <Button {...props} place={place} />;
+}
+
+const TIMED = new Set(["QB", "RB", "WR", "TE"]);
+
+/** For an injury that names a part of the body: the page on what others with it missed. */
+function howLongPage(view: PlayerView): string | null {
+  const position = view.ahead?.player.position ?? "";
+  return view.injuryPart && TIMED.has(position) ? howLong(view.injuryPart, position) : null;
+}
+
+/** What stands out about him, under his weeks. */
+function Stands(props: {
+  readonly place: SheetProps;
+  readonly loaded: Ready;
+  readonly close: (next?: () => void) => void;
+}): JSX.Element | null {
+  const { view } = props.loaded;
+  const facts = view.standsOut;
+  if (facts === undefined || facts.length === 0) return null;
+  const open = props.place.onOpenTab;
+  return (
+    <StandsOut
+      facts={facts}
+      position={view.ahead?.player.position ?? props.place.player.position ?? ""}
+      onDefenses={open === undefined ? undefined : () => props.close(() => open("allowed"))}
+    />
+  );
+}
+
+/** How he is used, folded: his last share of the snaps is said on the fold, and the script
+ * for the rest comes when it is opened. */
+function Used(props: {
+  readonly usage: PlayerView["usage"];
+  /** The season is on, so there is a page on who is playing more. */
+  readonly inSeason: boolean;
+}): JSX.Element | null {
+  const [Part, setPart] = useState<(typeof import("./Usage"))["Usage"] | null>(null);
+  const { usage } = props;
+  if (usage === undefined || usage.length === 0) return null;
+  const last = usage.filter((week) => week.snaps !== undefined).at(-1);
+  const open = (event: Event): void => {
+    if (Part !== null || !(event.currentTarget as HTMLDetailsElement).open) return;
     import("./Usage").then(
       (module) => setPart(() => module.Usage),
       () => undefined,
     );
+  };
+  return (
+    <details class="otv-past-box" onToggle={open}>
+      <summary>
+        How he is used{" "}
+        {last !== undefined && (
+          <small>
+            {last.snaps}% of snaps in week {last.week}
+          </small>
+        )}
+      </summary>
+      {Part !== null && (
+        <>
+          <Part usage={usage} />
+          {props.inSeason && (
+            <p class="otv-note">
+              <a class="ots-asked" href={PLAYING_TIME}>
+                Who is playing more or less
+              </a>
+            </p>
+          )}
+        </>
+      )}
+    </details>
+  );
+}
+
+/** His club and position, as the league's answer has them, else as the row had them. */
+function teamOf(player: TapPlayer, view: Ready["view"] | undefined): string | null {
+  return (view === undefined ? player : known(player, view)).team ?? null;
+}
+
+function positionOf(player: TapPlayer, view: Ready["view"] | undefined) {
+  return view?.ahead?.player.position ?? player.position;
+}
+
+/** His earlier seasons, folded: the script and the numbers come when it is opened. */
+function Earlier(props: {
+  readonly place: SheetProps;
+  /** His league's answer; none before a draft, when the prep pages' scoring is used. */
+  readonly loaded?: Ready;
+}): JSX.Element | null {
+  const [Part, setPart] = useState<(typeof import("./EarlierSeasons"))["Past"] | null>(null);
+  const { fetch, serverUrl, storage, token, platform, player } = props.place;
+  const view = props.loaded?.view;
+  const leagueId = props.loaded?.leagueId ?? "";
+  if (fetch === undefined || serverUrl === undefined) return null;
+  if (storage === undefined || token === undefined || platform === "yahoo") return null;
+  const open = (event: Event): void => {
+    if (Part !== null || !(event.currentTarget as HTMLDetailsElement).open) return;
+    import("./EarlierSeasons").then(
+      (module) => setPart(() => module.Past),
+      () => undefined,
+    );
+  };
+  return (
+    <details class="otv-past-box" onToggle={open}>
+      <summary>Earlier seasons</summary>
+      {Part !== null && (
+        <Part
+          key={player.playerId}
+          at={{ fetch, serverUrl, storage, token, platform, leagueId }}
+          // The answer's own number: the Board's ids carry "sleeper:", which the route refuses.
+          playerId={view?.playerId ?? bareId(player.playerId)}
+          now={view?.season ?? null}
+          team={teamOf(player, view)}
+          position={positionOf(player, view)}
+        />
+      )}
+    </details>
+  );
+}
+
+/** The games he has missed hurt, under his earlier seasons; a defense has none. */
+function Hurt(props: { readonly place: SheetProps; readonly loaded: Ready }): JSX.Element | null {
+  const [Part, setPart] = useState<(typeof import("./InjuryHistory"))["InjuryPast"] | null>(null);
+  const { fetch, serverUrl, token, platform, player } = props.place;
+  const position = props.loaded.view.ahead?.player.position ?? player.position;
+  const asked = position !== "DEF" && !DEFENDERS.has(props.loaded.view.unrated?.position ?? "");
+  useEffect(() => {
+    if (!asked) return;
+    // It adds to the view: without it, the rest is all there.
+    import("./InjuryHistory").then(
+      (module) => setPart(() => module.InjuryPast),
+      () => undefined,
+    );
   }, [asked]);
-  return Part === null ? null : <Part usage={props.usage} />;
+  if (Part === null || fetch === undefined || serverUrl === undefined) return null;
+  if (token === undefined || !asked) return null;
+  return (
+    <Part
+      key={player.playerId}
+      at={{ fetch, serverUrl, token, platform, leagueId: props.loaded.leagueId }}
+      playerId={player.playerId}
+    />
+  );
+}
+
+/** How often he has had a good week, in words under the bars that show it. */
+function GoodWeeks(props: {
+  readonly view: PlayerView;
+  readonly position: string | null | undefined;
+}): JSX.Element | null {
+  const said = steady(props.view.games, props.position);
+  const words = [said?.sentence, missedWords(said?.missed ?? 0)].filter(Boolean).join(" ");
+  return words === "" ? null : <p class="otv-steady-words">{words}</p>;
 }
 
 /** The server's words for where a number comes from, without what it adds in brackets. */
@@ -440,6 +820,7 @@ function plain(source: string): string {
 
 /** Whose numbers these are. */
 function sourceWords(view: PlayerView): string {
+  if (view.status === null && view.closed === null) return "Points in full-PPR scoring.";
   if (view.ahead === null) return "Points as your league scores them.";
   const later = view.restWeeks > 0 && `Later weeks: ${plain(view.ahead.laterWeeksSource)}.`;
   // Once he plays, this week's number is what he scored and no projection.
@@ -453,9 +834,10 @@ function sourceWords(view: PlayerView): string {
 function Waiting(): JSX.Element {
   return (
     <div class="otv-body" data-wait>
-      <div class="otv-tiles otv-wait" aria-hidden="true">
+      <div class="otv-wait" aria-hidden="true">
         <i />
-        <i />
+      </div>
+      <div class="otv-wait otv-wait-ways" aria-hidden="true">
         <i />
       </div>
       <div class="otv-wait otv-wait-chart" aria-hidden="true">
@@ -472,41 +854,117 @@ const DEFENDERS = new Set(["DL", "LB", "DB"]);
 
 /** What stands where his numbers would, when there are none. */
 function nothing(view: PlayerView): string {
-  return DEFENDERS.has(view.unrated?.position ?? "")
-    ? "Handcuff doesn't rate defenders."
-    : "No points this season.";
+  if (DEFENDERS.has(view.unrated?.position ?? "")) return "Handcuff doesn't rate defenders.";
+  return view.gamesUnread ? "His games can't be read just now." : "No points this season.";
 }
 
+/** His way through this league, where the server can tell it. */
+function League(props: { readonly place: SheetProps; readonly loaded: Ready }): JSX.Element | null {
+  const { fetch, serverUrl, storage, token, platform, player } = props.place;
+  if (!hasPath(platform) || fetch === undefined || serverUrl === undefined) return null;
+  if (storage === undefined || token === undefined) return null;
+  return (
+    <InLeague
+      key={player.playerId}
+      place={{ fetch, serverUrl, storage, token, platform }}
+      leagueId={props.loaded.leagueId}
+      playerId={player.playerId}
+    />
+  );
+}
+
+/** Why nothing is ahead of him, unless his season is simply over: it stands whole below. */
+function Closed({ view }: { readonly view: PlayerView }): JSX.Element | null {
+  if (view.closed === null) return null;
+  const said = notReady({ detail: view.closed });
+  if (said.mode === "over" && view.season !== null) return null;
+  return <p class="otv-note">{said.message}</p>;
+}
+
+/** Under his numbers, in one small line: his place on his club, and what is new. */
+function Latest({ view }: { readonly view: PlayerView }): JSX.Element | null {
+  const words = latestWords(view.latest);
+  const page = howLongPage(view);
+  if (words.length === 0 && page === null) return null;
+  return (
+    <p class="otv-latest">
+      {words.map((part) => (
+        <span key={part}>{part}</span>
+      ))}
+      {page !== null && (
+        <span>
+          <a class="ots-asked" href={page}>
+            How long this usually takes
+          </a>
+        </span>
+      )}
+    </p>
+  );
+}
+
+/** All that is behind him, one line each until it is opened. */
+function Folds(props: {
+  readonly place: SheetProps;
+  readonly loaded: Ready;
+  readonly weeks: readonly Week[];
+  readonly parts: Parts | undefined;
+}): JSX.Element {
+  const { place, loaded, weeks, parts } = props;
+  const { view } = loaded;
+  // The sample league has no answers for his way through the league or earlier seasons.
+  const whole = useContext(OnlyPages) === null;
+  const earlier = whole && <Earlier place={place} loaded={loaded} />;
+  // Once the season is over, the ones before it are what it is held against.
+  const over = view.ahead === null;
+  return (
+    <div class="otv-folds">
+      {over && earlier}
+      <GameLog weeks={weeks} parts={parts} />
+      <Used usage={view.usage} inSeason={!over} />
+      <Splits at={{ ...place, leagueId: loaded.leagueId }} view={view} />
+      {whole && <League place={place} loaded={loaded} />}
+      {!over && earlier}
+      {whole && <Hurt place={place} loaded={loaded} />}
+    </div>
+  );
+}
+
+/** What is asked first comes first: this week and what is ahead, what can be done about him,
+ * his weeks, what stands out in them; the rest is folded. */
 function Body(props: {
   readonly place: SheetProps;
   readonly loaded: Ready;
   readonly close: (next?: () => void) => void;
+  readonly onCompare: () => void;
 }): JSX.Element {
-  const { view } = props.loaded;
+  const { place, loaded } = props;
+  const { view } = loaded;
+  // The sample league has no answers for what his points are made of.
+  const whole = useContext(OnlyPages) === null;
   const weeks = weeksOf(view);
   const empty = view.ahead === null && view.season === null;
-  const latest = latestWords(view.latest);
+  const parts = whole ? partsFor(place, loaded.leagueId) : undefined;
+  const team = teamOf(place.player, view);
+  const position = positionOf(place.player, view);
   return (
     <div class="otv-body" data-came>
-      {view.closed !== null && <p class="otv-note">{notReady({ detail: view.closed }).message}</p>}
-      <Tiles
-        view={view}
-        team={known(props.place.player, view).team ?? null}
-        position={view.ahead?.player.position ?? props.place.player.position}
-      />
-      {latest.length > 0 && (
-        <p class="otv-latest">
-          {latest.map((part) => (
-            <span key={part}>{part}</span>
-          ))}
-        </p>
-      )}
-      <Help place={props.place} loaded={props.loaded} />
-      {weeks.length > 0 && <WeekBars weeks={weeks} team={known(props.place.player, view).team} />}
-      {weeks.length === 0 && empty && <p class="otv-note">{nothing(view)}</p>}
+      <Closed view={view} />
+      <Tiles view={view} team={team} position={position} platform={place.platform} parts={parts} />
+      <Latest view={view} />
+      <Help place={place} loaded={loaded} />
       <Actions {...props} />
-      <GameLog weeks={weeks} />
-      <Used usage={view.usage} />
+      {weeks.length > 0 && (
+        <div>
+          <WeekBars weeks={weeks} team={team} />
+          <GoodWeeks view={view} position={position} />
+        </div>
+      )}
+      {weeks.length === 0 && empty && view.closed === null && (
+        <p class="otv-note">{nothing(view)}</p>
+      )}
+      <Stands {...props} />
+      <Folds place={place} loaded={loaded} weeks={weeks} parts={parts} />
+      <AmongAll place={place} view={view} />
       {!empty && <p class="otv-source">{sourceWords(view)}</p>}
     </div>
   );
@@ -537,6 +995,7 @@ function FactsBody(props: {
           ))}
         </dl>
       )}
+      {facts.extra}
       {standing !== undefined && (
         <StandingPart
           standing={standing}
@@ -593,87 +1052,206 @@ function Compared(props: {
   );
 }
 
-/** Under the head: his facts from the page, the wait, his numbers, the comparison, or why not. */
+/** The place as the answer was read: the league it came from, and his id there. */
+function placeOfAnswer(place: SheetProps, ready: Ready): SheetProps {
+  if (ready.platform === undefined) return place;
+  const player = { ...place.player, playerId: ready.view.playerId };
+  return { ...place, platform: ready.platform, player };
+}
+
+/** His numbers from the server, or why not. Under a page's own facts only good numbers are
+ * said: the facts stand without them. */
+function Asked(props: {
+  readonly place: SheetProps;
+  readonly loaded: LoadedPlayer | null;
+  readonly comparing: boolean;
+  readonly close: (next?: () => void) => void;
+  readonly onCompare: () => void;
+  readonly onBack: () => void;
+  readonly onRetry: () => void;
+}): JSX.Element | null {
+  const { loaded, comparing, close } = props;
+  if (loaded?.kind === "ok") {
+    const place = placeOfAnswer(props.place, loaded);
+    return comparing ? (
+      <Compared place={place} loaded={loaded} onBack={props.onBack} />
+    ) : (
+      <Body place={place} loaded={loaded} close={close} onCompare={props.onCompare} />
+    );
+  }
+  if (props.place.player.facts?.earlier === true)
+    return (
+      <div class="otv-body">
+        <Earlier place={props.place} />
+      </div>
+    );
+  if (props.place.player.facts !== undefined) return null;
+  if (loaded === null) return <Waiting />;
+  return (
+    <div class="otv-body">
+      {loaded.kind === "none" ? (
+        <p class="otv-note" role="status">
+          {loaded.message}
+        </p>
+      ) : (
+        <Problem what="his numbers" message={loaded.message} onRetry={props.onRetry} />
+      )}
+    </div>
+  );
+}
+
+/** Under the head: his facts from the page, then what the server says of him. */
 function Shown(props: {
   readonly place: SheetProps;
   readonly loaded: LoadedPlayer | null;
   readonly comparing: boolean;
   readonly close: (next?: () => void) => void;
+  readonly onCompare: () => void;
   readonly onBack: () => void;
   readonly onRetry: () => void;
   readonly onStep: (player: TapPlayer) => void;
 }): JSX.Element {
-  const { place, loaded, comparing, close } = props;
+  const { place, comparing, close } = props;
   const { facts } = place.player;
-  const ready = loaded?.kind === "ok" ? loaded : null;
   return (
     <>
-      {facts !== undefined && (
+      <PlanAddRow player={place.player} />
+      {facts !== undefined && !comparing && (
         <FactsBody facts={facts} platform={place.platform} onStep={props.onStep} close={close} />
       )}
-      {facts === undefined && loaded === null && <Waiting />}
-      {ready !== null && !comparing && <Body place={place} loaded={ready} close={close} />}
-      {ready !== null && comparing && (
-        <Compared place={place} loaded={ready} onBack={props.onBack} />
-      )}
-      {loaded?.kind === "none" && (
-        <div class="otv-body">
-          <p class="otv-note" role="status">
-            {loaded.message}
-          </p>
-        </div>
-      )}
-      {loaded?.kind === "problem" && (
-        <div class="otv-body">
-          <Problem what="his numbers" message={loaded.message} onRetry={props.onRetry} />
-        </div>
-      )}
+      <Asked {...props} />
     </>
   );
 }
 
-export function PlayerSheet(props: SheetProps): JSX.Element {
-  const { fetch, serverUrl, storage, token, platform } = props;
-  // A player around him, chosen in the view: the sheet stays and shows that one.
-  const [stepped, setStepped] = useState<{ from: TapPlayer; to: TapPlayer } | null>(null);
-  const player = stepped?.from === props.player ? stepped.to : props.player;
-  const place = { ...props, player };
-  const { box, close } = useSheet(props);
-  useEffect(() => {
-    if (props.leaving === true) close(props.onLeft);
-  }, [props.leaving]);
-  const slide = useSlide(box, () => close());
+/** Where the focus goes when the sheet shows another player. */
+function useSheetFocus(
+  box: { readonly current: HTMLDialogElement | null },
+  playerId: string,
+  stepped: { readonly to: TapPlayer; readonly stay?: boolean } | null,
+): void {
   // Another player, chosen by a name inside the view: what was pressed is gone with the old
   // one, so the focus goes to Close and not to the page under the sheet.
-  const first = useRef(props.player.playerId);
+  const first = useRef(playerId);
   useEffect(() => {
-    if (first.current === props.player.playerId) return;
+    if (first.current === playerId) return;
     first.current = "";
     box.current?.querySelector<HTMLElement>(".otv-close")?.focus();
-  }, [props.player.playerId]);
+  }, [playerId]);
   useLayoutEffect(() => {
     if (stepped === null || box.current === null) return;
     box.current.scrollTop = 0;
+    if (stepped.stay === true) return; // Previous and Next keep the focus
     box.current.querySelector<HTMLElement>("#otv-name")?.focus({ preventScroll: true });
   }, [stepped]);
+}
+
+/** The page's storage, saying `at` is the league chosen: whatever reads the choice then
+ * reads that one. Nothing is written. */
+function storageAt(
+  storage: NonNullable<SheetProps["storage"]>,
+  at: PlayerLeague,
+): NonNullable<SheetProps["storage"]> {
+  const chosen = new Map<string, string>();
+  const over = { setItem: (key: string, value: string) => void chosen.set(key, value) };
+  if (at.platform === "sleeper") saveChoice(over, at);
+  else if (at.platform === "yahoo") saveYahooChoice(over, { leagueId: at.leagueId, name: "" });
+  else over.setItem(ESPN_CHOICE_KEY, at.leagueId);
+  return { getItem: (key) => chosen.get(key) ?? storage.getItem(key) };
+}
+
+/** A player an address asked for has only his id until the answer says who he is. */
+function named(player: TapPlayer, loaded: LoadedPlayer | null): TapPlayer {
+  if (player.name !== "" || loaded === null) return player;
+  const who = loaded.kind === "ok" ? loaded.view.who : undefined;
+  if (who === undefined) return player;
+  return loaded.kind === "ok" && loaded.view.playerId === player.playerId
+    ? { ...player, ...who }
+    : player;
+}
+
+/** Kept for site search's "Opened lately". A page that brings its own numbers is a prep
+ * page, whose ids are Sleeper's. */
+function useOpenedLately(place: SheetProps): SheetProps {
+  const { player, platform } = place;
+  useEffect(() => {
+    const { playerId, name, position, team, facts } = player;
+    const whose = facts === undefined ? platform : "sleeper";
+    rememberOpened(browserStore(), { playerId, name, position, team, platform: whose });
+  }, [player.playerId, player.name, platform]);
+  return place;
+}
+
+/** Where to ask about him: his own league, when the list he stands in spans several. */
+function placeFor(props: SheetProps, player: TapPlayer): SheetProps {
+  const { at } = player;
+  // A Sleeper id asks the chosen league to match it (`?from=sleeper` on ESPN).
+  if (player.bySleeperId === true) return { ...props, player, chosen: true };
+  if (at === undefined) return { ...props, player };
+  const { storage } = props;
+  const his = storage === undefined ? {} : { storage: storageAt(storage, at) };
+  return { ...props, ...his, player, platform: at.platform };
+}
+
+/** Only a league's numbers can be set beside another player's. */
+const canCompare = (ready: Ready | null): boolean =>
+  ready !== null &&
+  ready.leagueId !== "" &&
+  (ready.view.ahead !== null || ready.view.season !== null);
+
+/** The player the view shows now (the one tapped, or one reached from him), on a sheet
+ * whose address follows him. */
+function useShownPlayer(props: SheetProps) {
+  // Another player, chosen in the view: the sheet stays and shows that one.
+  const [stepped, setStepped] = useState<{
+    from: TapPlayer;
+    to: TapPlayer;
+    stay?: boolean;
+  } | null>(null);
+  const player = stepped?.from === props.player ? stepped.to : props.player;
+  const shown = useRef(player);
+  shown.current = player;
+  const { box, close, readdress } = useSheet(props, shown);
+  useEffect(() => {
+    const url = addressOf(props, player);
+    if (url !== undefined) readdress(url);
+  }, [player.playerId]);
+  useEffect(() => {
+    if (props.leaving === true) close(props.onLeft);
+  }, [props.leaving]);
+  return { player, stepped, setStepped, box, close };
+}
+
+export function PlayerSheet(props: SheetProps): JSX.Element {
+  const { fetch, serverUrl, token } = props;
+  const { player, stepped, setStepped, box, close } = useShownPlayer(props);
   const [loaded, setLoaded] = useState<LoadedPlayer | null>(null);
+  const place = placeFor(props, named(player, loaded));
+  const { platform, storage } = useOpenedLately(place);
+  const slide = useSlide(box, () => close());
+  useSheetFocus(box, props.player.playerId, stepped);
+  const step = stepAt(props.list?.players ?? [], player.playerId);
+  const stepTo = (to: TapPlayer): void => setStepped({ from: props.player, to, stay: true });
   const [attempt, setAttempt] = useState(0);
   const [comparing, setComparing] = useState(false);
   const ready = loaded?.kind === "ok" ? loaded : null;
-  const comparable = ready !== null && (ready.view.ahead !== null || ready.view.season !== null);
+  const [unsaved, setUnsaved] = useState<string | null>(null);
+  const whole = useContext(OnlyPages) === null;
   useEffect(() => {
     let live = true;
     setLoaded(null);
+    setUnsaved(null);
     setComparing(false);
-    if (player.facts !== undefined || fetch === undefined || serverUrl === undefined) return;
-    if (storage === undefined || token === undefined) return;
-    void loadPlayer({ fetch, serverUrl, storage, token, platform }, player.playerId).then((got) => {
+    if (fetch === undefined || serverUrl === undefined) return;
+    if (storage === undefined || token === undefined || player.facts?.earlier === true) return;
+    const from = { fetch, serverUrl, storage, token, platform, chosen: place.chosen === true };
+    void loadPlayer(from, player.playerId).then((got) => {
       if (live) setLoaded(got);
     });
     return () => {
       live = false;
     };
-  }, [player.playerId, platform, attempt]);
+  }, [player.playerId, platform, player.at?.leagueId, attempt]);
   return (
     <dialog
       ref={box}
@@ -687,6 +1265,10 @@ export function PlayerSheet(props: SheetProps): JSX.Element {
       onClick={(e) => {
         if (e.target === box.current) close(); // the shade around it
       }}
+      onKeyDown={(e) => {
+        const to = arrowStep(e, step);
+        if (to !== null) stepTo(to);
+      }}
     >
       <style>{SHEET_CSS}</style>
       <div class="otv-in">
@@ -695,14 +1277,21 @@ export function PlayerSheet(props: SheetProps): JSX.Element {
           view={ready?.view ?? null}
           onClose={() => close()}
           slide={slide}
-          onCompare={comparable ? () => setComparing((on) => !on) : undefined}
-          comparing={comparing}
+          waiting={loaded === null && token !== undefined && player.facts === undefined}
+          follow={
+            whole && ready ? (
+              <Star key={player.playerId} place={place} loaded={ready} onSaved={setUnsaved} />
+            ) : null
+          }
         />
+        {step !== null && <Steps step={step} onStep={stepTo} />}
+        <Unsaved why={unsaved} />
         <Shown
           place={place}
           loaded={loaded}
           comparing={comparing}
           close={close}
+          onCompare={() => setComparing(true)}
           onBack={() => setComparing(false)}
           onRetry={() => setAttempt((n) => n + 1)}
           onStep={(to) => setStepped({ from: props.player, to })}

@@ -61,6 +61,10 @@ class HistoryWeek(ExtensionModel):
     teams: Annotated[list[HistoryTeamWeek], Field(max_length=MAX_TEAMS)]
 
 
+MAX_TIME_MS = 10**13
+"""Late 2286: a time past it is not one."""
+
+
 class HistorySide(ExtensionModel):
     team: Annotated[int, Field(ge=0, le=1000)]
     gets: Annotated[list[PlayerId], Field(max_length=MAX_MOVE_PLAYERS)]
@@ -71,6 +75,9 @@ class HistoryMove(ExtensionModel):
     kind: Literal["trade", "waiver", "free_agent"]
     week: Annotated[int, Field(ge=0, le=MAX_WEEKS)]
     sides: Annotated[list[HistorySide], Field(min_length=1, max_length=2)]
+    at: Annotated[int, Field(ge=0, le=MAX_TIME_MS)] | None = None
+    """When ESPN says it went through, in Unix milliseconds (absent from older
+    extensions, and for a trade worked out from the rosters)."""
 
     @model_validator(mode="after")
     def _sides(self) -> HistoryMove:
@@ -133,6 +140,12 @@ class EspnHistorySnapshot(ExtensionModel):
     weeks: Annotated[list[HistoryWeek], Field(min_length=1, max_length=MAX_WEEKS)]
     moves: Annotated[list[HistoryMove], Field(max_length=MAX_MOVES)]
     players: Annotated[list[HistoryPlayer], Field(max_length=MAX_PLAYERS)]
+    running: Annotated[list[HistoryMove], Field(max_length=MAX_MOVES)] = Field(default_factory=list)
+    """The moves of the week under way, for "Lately" alone: nothing is graded from them
+    (absent from older extensions)."""
+    read_at: Annotated[int, Field(ge=0, le=MAX_TIME_MS)] | None = None
+    """When the extension read this from ESPN, in Unix milliseconds. It sends a kept
+    read again for hours, so the upload's own time says nothing about that."""
     draft: Annotated[list[HistoryPick], Field(max_length=MAX_DRAFT_PICKS)] = Field(
         default_factory=list
     )
@@ -227,6 +240,7 @@ def without_later_weeks(snapshot: EspnHistorySnapshot) -> EspnHistorySnapshot:
         update={
             "weeks": [w for w in snapshot.weeks if w.week <= last],
             "moves": [m for m in snapshot.moves if m.week <= last],
+            "running": [m for m in snapshot.running if m.week <= last],
             "games": [g for g in snapshot.games if g.week <= last],
             "pairings": [p for p in snapshot.pairings if p.week <= last],
         }
@@ -277,6 +291,26 @@ def espn_teams(snapshot: EspnHistorySnapshot, index: SleeperIndex | None) -> dic
         if team is not None:
             teams[str(espn_id)] = team
     return teams
+
+
+def espn_sleeper_ids(snapshot: EspnHistorySnapshot, index: SleeperIndex | None) -> dict[str, str]:
+    """Sleeper's number for each player of the history, by ESPN id (a defense's is its
+    club). No sure match, or no list: no entry."""
+    if index is None:
+        return {}
+    found: dict[str, str] = {}
+    for player in snapshot.players:
+        club = defense_team(player.id)
+        if club is not None:
+            found[str(player.id)] = club
+            continue
+        match = index.by_espn_id(player.id)
+        position = POSITIONS.get(player.default_position_id)
+        if match is None and position is not None:
+            match = index.by_name(player.full_name, position, None)
+        if match is not None:
+            found[str(player.id)] = match.player_id
+    return found
 
 
 def espn_about(

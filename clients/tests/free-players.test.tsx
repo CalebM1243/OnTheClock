@@ -1,5 +1,5 @@
 /** "Best free players" on Waivers: what is asked for and when, and what each answer shows. */
-import { cleanup, fireEvent, render } from "@testing-library/preact";
+import { act, cleanup, fireEvent, render } from "@testing-library/preact";
 import type { ComponentChildren } from "preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -10,6 +10,7 @@ import type {
   WaiverPlayer,
 } from "../src/core/api.gen";
 import { freeLead, FreePlayers, freeWorth } from "../src/league/FreePlayers";
+import { takeFindWish, wishFind } from "../src/league/find-wish";
 import { forgetFree, freePath, keptFree, loadFree, loadFreeKept } from "../src/league/free-load";
 import type { LeagueFetch } from "../src/league/load";
 import { AdviceView } from "../src/league/Waivers";
@@ -44,6 +45,8 @@ const row = (name: string, over: Partial<FreePlayerOut> = {}): FreePlayerOut => 
   drop: null,
   toIr: null,
   clearsFloor: null,
+  kickoff: null,
+  state: "unknown",
   ...over,
 });
 
@@ -54,6 +57,7 @@ const answer = (over: Partial<FreePlayersAnswer> = {}): FreePlayersAnswer => ({
   players: [row("Kenny Gainwell")],
   positions: ["QB", "RB", "WR", "TE", "K", "DEF"],
   projectionsAt: null,
+  inPlay: false,
   ...over,
 });
 
@@ -214,9 +218,19 @@ describe("the line over the list", () => {
     expect(freeLead(open)).toBe("Gains are over the next 4 weeks.");
   });
   it("says so when nobody helps", () => {
-    expect(
-      freeLead(answer({ players: [row("A", { gain: 0.01 }), row("B", { gain: -1 })] })),
-    ).toMatch(/^None of these would improve your lineup/);
+    expect(freeLead(answer({ players: [row("A", { gain: 0.01 }), row("B", { gain: -1 })] }))).toBe(
+      "Nobody free would improve your lineup. Best by position:",
+    );
+  });
+  it("says what one position's list is ordered by", () => {
+    const at = (weeks: number, players: FreePlayerOut[]) =>
+      freeLead(answer({ position: "RB", weeks, players }));
+    expect(at(4, [row("A")])).toBe(
+      "None of these would improve your lineup. In order of expected points over the next 4 weeks.",
+    );
+    expect(at(1, [row("A"), row("B", { state: "bye" })])).toBe(
+      "None of these would improve your lineup. In order of expected points this week. Those done for this week are last.",
+    );
   });
   it("says so when nobody is free", () => {
     expect(freeLead(answer({ players: [] }))).toMatch(/^Nobody we have numbers for/);
@@ -235,6 +249,15 @@ describe("the card", () => {
     expect(view.rows()[0]).toContain("9.4");
     expect(view.rows()[0]).toContain("points this week");
     expect(view.tab("All").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("leads to the free players over the rest of the season, the position kept", async () => {
+    const view = card({ "/free?user=Me_1": reply(200, answer()) });
+    await settled();
+    const link = () => view.getByRole("link", { name: "Rest of the season" });
+    expect(link().getAttribute("href")).toBe("/app/rankings/?show=free&span=rest");
+    fireEvent.click(view.tab("RB"));
+    expect(link().getAttribute("href")).toBe("/app/rankings/?show=free&span=rest&position=RB");
   });
 
   it("asks for a position when its button is pressed, once", async () => {
@@ -284,7 +307,8 @@ describe("the card", () => {
       "DEF",
     ]);
     await settled();
-    expect(view.getAllByRole("button").map((b) => b.textContent)).toEqual(["All", "RB", "K"]);
+    const tabs = view.getByRole("group", { name: "Position" }).querySelectorAll("button");
+    expect([...tabs].map((b) => b.textContent)).toEqual(["All", "RB", "K"]);
   });
 
   it("shows a slim row, and opens it on its figures", async () => {
@@ -300,9 +324,9 @@ describe("the card", () => {
     expect(first).not.toContain("dropping");
     expect(view.queryByRole("button", { name: "Drop someone else for Kenny Gainwell" })).toBeNull();
     expect(third).not.toContain("for you");
-    // A man who doesn't help has no button.
+    // Every row opens, whether he helps or not.
     const opens = () => view.getAllByRole("button", { name: /points this week/ });
-    expect(opens()).toHaveLength(2);
+    expect(opens()).toHaveLength(3);
     const [one, two] = opens() as [HTMLElement, HTMLElement];
     expect(one.textContent?.startsWith("9.4 +4.2 for you")).toBe(true);
     expect(one.getAttribute("aria-expanded")).toBe("false");
@@ -340,10 +364,11 @@ describe("the card", () => {
     });
     const view = card({ "/free?user=Me_1": reply(200, answer({ players: [shown, doubt] })) });
     await settled();
-    expect(view.rows()[0]).toContain("5.1");
-    expect(view.rows()[0]).not.toContain("4.4");
-    expect(view.rows()[1]).toContain("7.2");
-    expect(view.rows()[1]).toContain("12.0 if he plays");
+    // The higher number stands first, whatever order the answer had them in.
+    expect(view.rows()[1]).toContain("5.1");
+    expect(view.rows()[1]).not.toContain("4.4");
+    expect(view.rows()[0]).toContain("7.2");
+    expect(view.rows()[0]).toContain("12.0 if he plays");
   });
 
   it("says so when nobody is free at a position", async () => {
@@ -632,5 +657,109 @@ describe("the moves card with nothing to claim", () => {
     const view = tab(given);
     expect(flat(view)).toBeNull();
     expect(view.queryByTestId("foot")?.textContent ?? "").toBe("");
+  });
+});
+
+describe("how owned a free player is", () => {
+  const listed = answer({
+    players: [
+      row("Kenny Gainwell", { owned: 62, started: 41, gain: 0.9, addable: "now" }),
+      row("Not Listed", { gain: null }),
+    ],
+  });
+
+  it("stands on his row, and with his starts in the opened one", async () => {
+    const view = card({ "free?user=Me_1": reply(200, listed) });
+    await settled();
+    const [first, second] = view.rows();
+    expect(first).toContain("62% owned");
+    expect(second).not.toContain("owned");
+    fireEvent.click(view.getByRole("button", { name: /points this week, Kenny Gainwell/ }));
+    expect(view.rows()[0]).toContain("Owned in 62%, started in 41%.");
+    expect(view.container.textContent).not.toContain("Owned is on Sleeper");
+  });
+
+  it("is called Sleeper's in an ESPN league", async () => {
+    const view = card({ "leagues/12/free": reply(200, listed) }, "espn");
+    await settled();
+    expect(view.container.textContent).toContain("Owned is on Sleeper.");
+    fireEvent.click(view.getByRole("button", { name: /points this week, Kenny Gainwell/ }));
+    expect(view.rows()[0]).toContain("Owned on Sleeper in 62%, started in 41%.");
+  });
+
+  it("says nothing without a number", async () => {
+    const view = card({ "leagues/12/free": reply(200, answer()) }, "espn");
+    await settled();
+    expect(view.container.textContent).not.toMatch(/owned|Owned/);
+  });
+});
+
+describe("the groups", () => {
+  const at = (name: string, position: WaiverPlayer["position"], points: number, over = {}) =>
+    row(name, { player: player(name, { position, projected: points }), ...over });
+  const players = [
+    at("Low Back", "RB", 4),
+    at("High Back", "RB", 11),
+    at("Off Back", "RB", 15, { state: "bye" }),
+    at("Done Catch", "WR", 9, { state: "started", kickoff: "2020-09-13T17:00:00Z" }),
+    at("Helper", "WR", 6, { gain: 1.5, clearsFloor: true }),
+    at("Big Helper", "TE", 5, { gain: 3, clearsFloor: true }),
+  ];
+
+  async function shown(over: Partial<FreePlayersAnswer> = {}) {
+    const view = card({ "/free?user=Me_1": reply(200, answer({ players, ...over })) });
+    await settled();
+    const groups = () =>
+      [...view.container.querySelectorAll(".otl-free-group")].map((group) => [
+        group.querySelector("h3")?.textContent,
+        ...[...group.querySelectorAll(".otl-job-title")].map((name) => name.textContent),
+      ]);
+    return { ...view, groups };
+  }
+
+  it("puts those who would help first, then each position by points, the done ones last", async () => {
+    const view = await shown();
+    expect(view.groups()).toEqual([
+      ["Would help you", "Big Helper", "Helper"],
+      ["Running backs", "High Back", "Low Back", "Off Back"],
+      ["Receivers", "Done Catch"],
+    ]);
+    expect(view.rows()[4]).toMatch(/Bye\s+this week/);
+    expect(view.rows()[4]).not.toContain("–");
+    expect(view.rows()[5]).toMatch(/Played\s+this week/);
+  });
+
+  it("opens a position's tab from its group, as one plain list", async () => {
+    const view = await shown();
+    fireEvent.click(view.getByRole("button", { name: "All running backs" }));
+    expect(view.tab("RB").getAttribute("aria-pressed")).toBe("true");
+    expect(document.activeElement).toBe(view.tab("RB"));
+    await settled();
+    expect(view.groups()).toEqual([]);
+    expect(view.asked[1]).toContain("position=RB");
+  });
+
+  it("keeps the look-up field shut until the magnifier or a name from site search", () => {
+    const find = <input aria-label="field" />;
+    const asking = {
+      fetch: (() => Promise.resolve(reply(500, null))) as unknown as LeagueFetch,
+      serverUrl: "https://s",
+      token: "t",
+      platform: "sleeper" as const,
+      leagueId: "12",
+      username: "Me_1",
+    };
+    const view = render(<FreePlayers {...asking} find={find} />);
+    const field = () => view.container.querySelector<HTMLElement>(".otl-free-field")!;
+    const look = view.getByRole("button", { name: "Look up a player" });
+    expect(field().hidden).toBe(true);
+    fireEvent.click(look);
+    expect(field().hidden).toBe(false);
+    expect(look.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(look);
+    expect(field().hidden).toBe(true);
+    void act(() => wishFind("Kenny"));
+    expect(field().hidden).toBe(false);
+    takeFindWish();
   });
 });

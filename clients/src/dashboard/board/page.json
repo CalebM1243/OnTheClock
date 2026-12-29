@@ -1,0 +1,21 @@
+{
+  "label": "Board",
+  "report": "Board",
+  "related": ["/app/cheatsheet/", "/app/steady/", "/app/practice/"],
+  "menu": {
+    "section": "Prep",
+    "order": 30
+  },
+  "footer": null,
+  "search": {
+    "order": 30,
+    "icon": "clipboard-list",
+    "words": "tiers rankings players prep",
+    "where": "Prep"
+  },
+  "everything": {
+    "group": "Getting ready to draft",
+    "line": "How would I rank the players?"
+  },
+  "description": "Rank players into your own fantasy football tiers for your league's scoring, ready for draft night."
+}

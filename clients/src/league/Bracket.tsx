@@ -13,13 +13,18 @@ import type {
   PlayoffOdds as Odds,
 } from "../core/api.gen";
 import { TeamDisc } from "../site/TeamDisc";
+import { TeamTap } from "./TeamTap";
 import { teamLabel, teamLabelFor } from "./names";
 import { percent } from "./oddsChart";
 import { gamePts } from "./pts";
 import { useTwoColumns } from "./two-columns";
 
 /** The bracket on the page's first card, once the playoffs have started. */
-export function Bracket(props: { readonly odds: Odds }): JSX.Element | null {
+export function Bracket(props: {
+  readonly odds: Odds;
+  /** Every round at once, as on paper: the yearbook. */
+  readonly whole?: boolean;
+}): JSX.Element | null {
   const { odds } = props;
   const rounds = odds.bracket?.rounds ?? [];
   const playing = rounds.findIndex((round) => round.current);
@@ -31,7 +36,7 @@ export function Bracket(props: { readonly odds: Odds }): JSX.Element | null {
   return (
     <div class="otl-br">
       <Champion odds={odds} final={rounds[rounds.length - 1]} />
-      {!wide && (
+      {!wide && !props.whole && (
         <div class="otl-platforms otl-br-pick" role="group" aria-label="Rounds">
           {rounds.map((round, i) => (
             <button
@@ -57,7 +62,7 @@ export function Bracket(props: { readonly odds: Odds }): JSX.Element | null {
             odds={odds}
             round={round}
             before={reseed ? undefined : rounds[i - 1]}
-            hidden={!wide && i !== shown}
+            hidden={!wide && !props.whole && i !== shown}
           />
         ))}
       </ol>
@@ -93,7 +98,7 @@ function Champion(props: {
   const mine = team === odds.mine;
   return (
     <p class="otl-br-champion">
-      <TeamDisc team={team} name={teamLabel(odds.teamNames, team)} mine={mine} size="m" />
+      <TeamTap team={team} name={teamLabel(odds.teamNames, team)} mine={mine} size="m" alone />
       <span>
         <span class="otl-br-small">Champion</span>
         <strong>{teamLabelFor(odds.teamNames, team, odds.mine)}</strong>

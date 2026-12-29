@@ -178,11 +178,38 @@ def test_bad_requests(league: FakeSleeperAPI, body: dict[str, Any], status: int)
         assert api.post(f"{ROUTE}/trade-analysis", json=body).status_code == status
 
 
+def test_a_three_team_trade_through_the_route(league: FakeSleeperAPI) -> None:
+    body = {
+        "sides": [
+            {"team": "1", "gives": [{"player": "w1", "to": "2"}]},
+            {"team": "2", "gives": [{"player": "r2", "to": "1"}]},
+        ]
+    }
+    with _api() as api:
+        # The fake league has two teams, so a third one is not in it.
+        assert api.post(f"{ROUTE}/trade-three", json=body).status_code == 422
+        third = body["sides"] + [{"team": "3", "gives": [{"player": "q1", "to": "1"}]}]
+        refused = api.post(f"{ROUTE}/trade-three", json={"sides": third})
+        assert refused.status_code == 422
+        assert refused.json()["detail"] == "that team is not in the league"
+
+
+def test_the_player_who_evens_a_trade(league: FakeSleeperAPI) -> None:
+    body = {"teamA": "1", "teamB": "2", "aGives": ["w1"], "bGives": ["r2"], "team": "1"}
+    with _api() as api:
+        done = api.post(f"{ROUTE}/trade-even", json=body)
+        assert done.status_code == 200, done.text
+        assert done.json()["weeksCounted"] > 0
+        assert api.post(f"{ROUTE}/trade-even", json=body | {"team": "3"}).status_code == 422
+        assert api.post(f"{ROUTE}/trade-even", json=body | {"aGives": ["r2"]}).status_code == 422
+
+
 @pytest.mark.parametrize(
     ("change", "status"),
     [
-        ({"/state/nfl": {"season": "2026", "season_type": "post", "week": 18}}, 409),
-        ({"/state/nfl": {"season": "2027", "season_type": "regular", "week": 1}}, 409),
+        # over: the rosters to look back at (#2497)
+        ({"/state/nfl": {"season": "2026", "season_type": "post", "week": 18}}, 200),
+        ({"/state/nfl": {"season": "2027", "season_type": "regular", "week": 1}}, 200),
         ({f"/league/{LEAGUE}/rosters": {"oops": 1}}, 502),
         ({"/user/me_user": {"user_id": "999", "username": "me_user"}}, 200),
     ],
@@ -233,6 +260,11 @@ def test_an_espn_league_is_kept_for_the_analyzer() -> None:
         )
         other = "/api/v1/espn/leagues/999/trade-analysis"
         assert api.post(other, json=trade).status_code == 404
+        mine = trade | {"team": "3"}
+        assert api.post(f"{route}/trade-even", json=mine).status_code == 200
+        # The server's copy of that league is gone.
+        gone = "/api/v1/espn/leagues/999/trade-even"
+        assert api.post(gone, json=mine).status_code == 404
 
 
 def test_an_espn_snapshot_without_records_still_makes_a_league() -> None:

@@ -9,9 +9,12 @@ import { ChannelClient, type ChannelOptions, type ChannelStatus } from "../core/
 import { DraftStore } from "../core/state";
 import type { PlayerTag } from "../core/tags";
 import { useTags } from "../dashboard/useTags";
+import { StarContext, TagsContext } from "../ui/tags";
+import { useStars, type SaveTag } from "../ui/useStars";
 import { PageHeader } from "../site/PageHeader";
 import { SiteFooter } from "../ui/SiteNav";
 import { LivePanel } from "../ui/LivePanel";
+import { planCard } from "../board/plan-now-later";
 import { useSiteTheme } from "../ui/useSiteTheme";
 import { AdvisedButton } from "./Advised";
 import { Bidding } from "./Auction";
@@ -20,11 +23,13 @@ import { Board } from "./Board";
 import { HEADING_ID, TURN_ID } from "./place";
 import { Covered } from "./Covered";
 import { Finished } from "./Finished";
+import { finishedBoard } from "./past-list";
 import { HandBoard } from "./Hand";
 import type { Client, PracticeSettings, PracticeState } from "./load";
 import { loadLast } from "./past-list";
 import type { Sender } from "./sender";
 import type { PracticeAppProps } from "./PracticeApp";
+import { useNotedPicks } from "./noted-picks";
 import { Tell, useSession, type Session } from "./session";
 
 export { PAGE_PANEL_CSS as PANEL_CSS } from "../dashboard/sideways.styles";
@@ -38,6 +43,9 @@ interface AdviceProps {
   readonly api: Client;
   readonly sender: Sender;
   readonly session: Session;
+  /** The person's tags and stars, shared by the panel and the list of players. */
+  readonly stars: ReturnType<typeof useStars>;
+  readonly save: SaveTag | undefined;
   /** The channel says the server has no such draft. */
   readonly onGone: (status: number) => void;
 }
@@ -60,12 +68,6 @@ function Advice(props: AdviceProps): JSX.Element {
   const finished = useRef(props.draft.complete);
   finished.current = props.draft.complete;
   const { serverUrl, createClient } = props.props;
-  const tags = useTags(props.props.loadTags, props.token);
-  const { saveTag } = props.props;
-  const save = useMemo(
-    () => (saveTag === undefined ? undefined : (tag: PlayerTag) => saveTag(props.token, tag)),
-    [saveTag, props.token],
-  );
   useEffect(() => {
     const options: ChannelOptions = {
       baseUrl: serverUrl,
@@ -88,14 +90,16 @@ function Advice(props: AdviceProps): JSX.Element {
     setClient(made);
     return () => made.stop();
   }, [serverUrl, createClient, draftId, slot, props.token, store]);
+  useNotedPicks(store, draftId, slot, props.session.auto.mode !== null);
   return (
     <LivePanel
       turnSignal={{}}
       theme={useSiteTheme()}
       store={store}
       slot={slot}
-      tags={tags}
-      saveTag={save}
+      tags={props.stars.tags}
+      stars={props.stars}
+      saveTag={props.save}
       onChooseSlot={() => undefined}
       onRetry={() => client?.retry()}
       below={(view, state) => {
@@ -109,6 +113,7 @@ function Advice(props: AdviceProps): JSX.Element {
         const { auto, alone } = props.session;
         return (
           <>
+            {planCard({ serverUrl, token: props.token }, state, view, slot)}
             <Tell view={view} state={state} draft={props.draft} onTell={props.session.tell} />
             <Autopilot
               {...same}
@@ -132,7 +137,7 @@ function End(props: {
   readonly draft: PracticeState;
   readonly session: Session;
   readonly storage: PracticeAppProps["storage"];
-  readonly onStarted: (draft: PracticeState, settings: PracticeSettings) => void;
+  readonly onStarted: (draft: PracticeState, settings?: PracticeSettings) => void;
 }): JSX.Element | null {
   const { draft, session } = props;
   if (!draft.complete || draft.byHand) return null;
@@ -140,9 +145,11 @@ function End(props: {
     <Finished
       key={draft.draftId}
       api={props.api}
+      draftId={draft.draftId}
       teams={draft.teams}
       auction={draft.auction}
       mine={draft.mine}
+      board={finishedBoard(draft, session.told.snapshot)}
       result={session.result}
       noReport={session.told.noReport}
       past={session.past}
@@ -177,6 +184,31 @@ function showAdvice(session: Session): void {
 }
 
 /** The draft being played: the board to pick on (or enter picks on) and the advice. */
+/** The board, its list of players showing and changing the same stars as the panel. */
+function StarredBoard({
+  stars,
+  ...board
+}: Parameters<typeof Board>[0] & { readonly stars: ReturnType<typeof useStars> }) {
+  return (
+    <TagsContext.Provider value={stars.tags}>
+      <StarContext.Provider value={stars.onStar}>
+        <Board {...board} />
+      </StarContext.Provider>
+    </TagsContext.Provider>
+  );
+}
+
+/** The person's tags and stars, read once for the panel and the list of players. */
+function useDraftStars(props: PracticeAppProps, token: string) {
+  const loaded = useTags(props.loadTags, token);
+  const { saveTag } = props;
+  const save = useMemo(
+    () => (saveTag === undefined ? undefined : (tag: PlayerTag) => saveTag(token, tag)),
+    [saveTag, token],
+  );
+  return { stars: useStars(loaded, save), save };
+}
+
 export function ActiveDraft(a: {
   readonly props: PracticeAppProps;
   readonly token: string;
@@ -185,7 +217,7 @@ export function ActiveDraft(a: {
   readonly sender: Sender;
   readonly onChange: (draft: PracticeState) => void;
   /** The next draft, from the end of this one. */
-  readonly onStarted: (draft: PracticeState, settings: PracticeSettings) => void;
+  readonly onStarted: (draft: PracticeState, settings?: PracticeSettings) => void;
   readonly onNew: () => void;
   readonly onDrop: () => void;
   readonly onGone: (status: number) => void;
@@ -193,6 +225,7 @@ export function ActiveDraft(a: {
 }): JSX.Element {
   const { draft, api, sender } = a;
   const session = useSession(a.props.storage, draft, sender);
+  const tagged = useDraftStars(a.props, a.token);
   // A new draft opens at the top, where the advice is (the setup form was scrolled down on
   // a phone). Once per draft: never again on a pick, so the page doesn't move under a finger.
   // Focus goes to the draft's heading (without scrolling, so the scroll above wins): the
@@ -204,7 +237,10 @@ export function ActiveDraft(a: {
   // The advice comes first in the page, so a keyboard reaches the recommended pick before the
   // list of players; on a computer the grid still puts it in the right-hand column.
   return (
-    <DraftPlayers place="left">
+    <DraftPlayers
+      place="left"
+      byes={{ serverUrl: a.props.serverUrl, token: a.token, fetch: a.props.fetch }}
+    >
       <NoFade />
       {draft.complete ? <Top onForm={a.onNew} /> : null}
       <div class="otp-draft" data-alone={session.alone.on ? "" : undefined}>
@@ -224,6 +260,7 @@ export function ActiveDraft(a: {
             api={api}
             sender={sender}
             session={session}
+            {...tagged}
             onGone={a.onGone}
           />
           <Bidding
@@ -244,7 +281,8 @@ export function ActiveDraft(a: {
             keyForm={a.keyForm}
           />
         ) : (
-          <Board
+          <StarredBoard
+            stars={tagged.stars}
             api={api}
             draft={draft}
             onNew={a.onNew}

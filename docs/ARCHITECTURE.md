@@ -936,6 +936,9 @@ the corpus records as `start_week`), so a draft is never scored with what later 
 did, the same as live; a draft held before enough ADP drafts exist is left out and
 counted in the report. The saved `adp.json` holds the whole-season tables a live draft
 uses.
+With `--adp-week-decay` below 1 newer weeks count more, but the older ones together never
+for less than `DatasetConfig.adp_kept_drafts` (100) drafts, so a couple of drafts in
+December can't replace the season's ([ROOM_LIST_ADP.md](ROOM_LIST_ADP.md)).
 
 What counts as a usable draft is one function (`dataset.left_out_reason`), shared by
 ADP, training, testing, the history check and the live history and profile readers:
@@ -2645,13 +2648,26 @@ How the extension is built, and why:
   addresses with no user name in them; the person sees the host name, and the link
   opens in a new tab with no referrer and no `opener`.
 
-**The contract.** `clients/api/openapi.json` is the backend's OpenAPI document and
-`src/core/api.gen.ts` the types generated from it; both are committed. The types say
+**The contract.** `clients/api/` holds the backend's OpenAPI document, a file per area
+(a route's first tag) and `shared.json` for the shapes two areas use. It is committed;
+the types made from it (`api.gen.ts`) are not, so two pull requests with new answers in
+different areas don't collide (#2172). npm makes them after an install and before a
+build or a check, with Node alone, as the image's first stage has no Python. The types say
 that every property of a response is present, which is what the server does (it writes
 every field, defaults included) and which a test holds recorded channel messages to.
-CI regenerates both files from the backend in the same commit and fails when they
-differ, and runs the clients' contract tests on a fresh recording of the channel. A
+CI writes the folder again from the backend in the same commit and fails when it
+differs, and runs the clients' contract tests on a fresh recording of the channel. A
 response shape can therefore not change without the clients' type-check seeing it.
+
+**Renaming a field.** A page that was open before an update keeps its old scripts, and an
+installed extension can be weeks old, so CI also compares the document with main's
+(`clients/scripts/api-kept.mjs`) and fails when an answer drops or changes something, or a
+request asks for more. Rename in two steps: send both names and have the pages read the
+new one, then drop the old one in a later pull request with a file
+`clients/api/dropped/<name>.json` (`name` as the check prints it, `reason`, and
+`safeFrom`, the first day the drop is safe). The file is removed 30 days after that day;
+the check says when. A new word in a fixed list only warns, and the admin addresses, which
+only the owner's own pages read, are left out.
 
 ### Beyond the draft room (Built): the other pages and the League page
 
@@ -2662,14 +2678,18 @@ tokens, page header and menu, buttons, tabs, chart colours): see
 
 | Page | What it does | Code | Doc |
 |---|---|---|---|
-| League rules (under More) | The league's lineup, scoring, pickups, trades and season in plain words; nothing is guessed, a rule with no words is listed under Other | `league_rules.py`, `league_facts.py`, `api/league_rules.py` | |
+| League rules (under More) | The season's dates on top (with one calendar file of the coming ones), then the league's lineup, scoring, pickups, trades and season in plain words; nothing is guessed, a rule with no words is listed under Other | `league_rules.py`, `league_facts.py`, `season_dates.py`, `api/league_rules.py` | |
 | `/app/practice/` | A whole draft (snake or auction, Sleeper or ESPN settings) against computer leaguemates | `practice/`, `api/practice.py` | [PRACTICE.md](PRACTICE.md) |
+| `/app/start/` | Who to start of two to four players, with no league | `api/start.py` | [LINEUP.md](LINEUP.md) |
+| `/app/touchdowns/` | Touchdown luck: who scored more or fewer touchdowns than expected | `waivers/own_week/touchdowns.py`, `api/touchdowns.py` | [PROJECTIONS.md](PROJECTIONS.md) |
+| `/app/moves/` | Sends on to Player news' Moves view (`/app/today/?view=moves`); the same for `/app/depth-watch/` (`opens` in page.json) | `club_changes.py`, `api/club_changes.py` | [PREP_BOARD.md](PREP_BOARD.md) |
 | `/app/keepers/` | Which keepers to keep, from surplus value over the round they cost | `recommend/keepers*.py`, `api/keepers.py` | [KEEPERS.md](KEEPERS.md) |
 | `/app/board/` | The pre-draft prep board: value tiers, ADP sleepers and movers, notes shown as panel badges | `board/`, `api/board.py` | [PREP_BOARD.md](PREP_BOARD.md) |
 | `/app/scouting/` | The pre-draft scouting report: which leaguemate habits repeat | `scouting/`, `api/scouting.py` | [SCOUTING.md](SCOUTING.md) |
 | `/app/rewind/` | A past draft replayed against the advice, scored on the real season | `rewind/`, `api/rewind.py` | [REWIND.md](REWIND.md) |
 | `/app/dynasty/` | The dynasty trade value chart and trade checker | `dynasty/`, `api/dynasty.py` | [DYNASTY_TRADES.md](DYNASTY_TRADES.md) |
 | `/app/cheatsheet/` | A printable backup cheat sheet for any league | `api/sheet.py` | |
+| `/app/milestones/` | Who is close to a round number or their best season, birthdays, former clubs. Public; past seasons ship in `lineups/career.json`, written after each season by `lineups/career_build.py` | `lineups/milestones.py`, `api/milestones.py` | |
 | `/app/strategies/`, `/app/stats/` | Draft strategies tested on real drafts; the measured numbers as charts | `showcase/` | [STRATEGIES.md](STRATEGIES.md), [SCOREBOARD.md](SCOREBOARD.md) |
 | `/app/account/`, `/app/privacy/`, `/app/terms/`, `/app/guide/` | Delete-my-data, the policy pages, the user guide | `api/account.py`, `account_data.py` | [SECURITY.md](SECURITY.md), [STORE_LISTING.md](STORE_LISTING.md) |
 | `/app/league/` | The League page, for a Sleeper league or an ESPN league the extension read | `clients/src/league/` (one file per tab, listed in `tabs.ts`) | below |
@@ -2741,6 +2761,14 @@ deploy/             PC scripts (deploy, setup, job runner, model promote, snapsh
                     After main's checks: deploy. Scheduled: server-health and captures-health
                     (docs/MONITORING.md), espn-mock (docs/ESPN_MOCK_TEST.md)
 ```
+
+### Adding a server route
+
+A route is written in its own file. Every file in `api/` with a `router` is served
+(`api/__init__.py` says what else a file may declare: `ROUTERS`, `ORDER`, `INCLUDE`,
+`install`), and what using it counts as stands on its function, `@counts_as(...)` or
+`@not_counted(...)` from `usage/features.py`. A route open to anyone is still listed by
+hand in `test_route_auth.py`.
 
 ## Testing strategy
 

@@ -1,0 +1,25 @@
+{
+  "label": "Extension page",
+  "report": "Extension page",
+  "related": ["/app/practice/", "/app/"],
+  "menu": null,
+  "footer": null,
+  "search": {
+    "order": 154,
+    "icon": "plus",
+    "label": "Get the extension",
+    "words": "chrome espn connect install computer",
+    "where": "Page"
+  },
+  "everything": {
+    "group": "Getting ready to draft",
+    "line": "Can I see advice beside my draft room?",
+    "icon": "arrow-left-right"
+  },
+  "checks": {
+    "phone": false,
+    "a11y": false
+  },
+  "description": "Get the Handcuff Chrome extension: live draft advice beside your Sleeper or ESPN draft.",
+  "open": true
+}

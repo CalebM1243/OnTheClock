@@ -22,18 +22,30 @@ describe("the footer", () => {
     expect(links).toEqual(SITE_FOOTER.map((f) => f.label));
   });
 
+  it("lists the redraft pages before Dynasty trades (#2535)", () => {
+    const labels = SITE_FOOTER.map((f) => f.label);
+    for (const redraft of ["Playoffs", "NFL teams", "Rankings"]) {
+      expect(labels.indexOf(redraft)).toBeLessThan(labels.indexOf("Dynasty trades"));
+    }
+  });
+
   it("stays whole for someone signed out", () => {
     render(<SiteFooter />);
     expect(screen.queryByRole("button", { name: "More links" })).toBeNull();
     expect(folded()).toBe(false);
   });
 
-  it("keeps Guide and Report a problem in sight for someone signed in", () => {
+  it("keeps Everything and Report a problem in sight for someone signed in (#2820)", () => {
     localStorage.setItem(SIGNED_IN_NOTE, "1");
     render(<SiteFooter />);
     expect(folded()).toBe(true);
     const away = [...document.querySelectorAll("footer a[data-folds]")].map((a) => a.textContent);
-    expect(away).toEqual(SITE_FOOTER.map((f) => f.label).slice(1, -1));
+    expect(away).toContain("Guide");
+    expect(away).toEqual(
+      SITE_FOOTER.map((f) => f.label).filter(
+        (label) => label !== "Everything" && label !== "Report a problem",
+      ),
+    );
   });
 
   it("opens the rest in place, with focus on the first of them, and shuts again", async () => {
@@ -42,7 +54,7 @@ describe("the footer", () => {
     const more = screen.getByRole("button", { name: "More links" });
     expect(more.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(more);
-    await vi.waitFor(() => expect(document.activeElement?.textContent).toBe("Dynasty trades"));
+    await vi.waitFor(() => expect(document.activeElement?.textContent).toBe("Guide"));
     expect(more.getAttribute("aria-expanded")).toBe("true");
     expect(folded()).toBe(false);
     fireEvent.click(more);

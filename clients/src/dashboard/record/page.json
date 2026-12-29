@@ -1,0 +1,14 @@
+{
+  "label": "Lineup record",
+  "report": "Lineup record",
+  "related": ["/app/stats/", "/app/corrections/", "/app/career/"],
+  "menu": null,
+  "footer": null,
+  "search": null,
+  "everything": {
+    "group": "Your league",
+    "line": "How did your lineup advice come out?"
+  },
+  "description": "Every lineup swap Handcuff advised in your fantasy football league, and how it came out.",
+  "early": ["{league}/advice-record"]
+}
