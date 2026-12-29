@@ -1,7 +1,7 @@
 """``GET /api/v1/today`` (issue #2875): what happened to players in the last days, from the
-stores the server keeps (injury words, club changes), the week's snap shares and Sleeper's
-most added. No league in it, so one answer serves everybody. A source that is off or can't
-be read is left out and named in ``missing``. Signed in, as the other routes."""
+stores the server keeps (injury words, club changes, depth charts), the week's snap shares and
+Sleeper's most added. No league in it, so one answer serves everybody. A source that is off or
+can't be read is left out and named in ``missing``. Signed in, as the other routes."""
 
 from __future__ import annotations
 
@@ -86,6 +86,13 @@ def _moves(request: Request) -> list[player_news.Seen]:
     return player_news.moves(held.rows())
 
 
+def _depth(request: Request) -> list[player_news.Seen]:
+    held = getattr(request.app.state, "depth_changes", None)
+    if held is None:
+        raise LookupError
+    return player_news.depth(held.rows())
+
+
 async def _snaps(request: Request) -> list[player_news.Seen]:
     """The last week read, dated the day after its last game; nothing out of season."""
     found = await nfl_roles.nfl_roles(request, position=None, way=None)
@@ -162,6 +169,7 @@ async def _stored(request: Request, today: date) -> tuple[list[player_news.Seen]
     sources = {
         "injuries": asyncio.to_thread(_injuries, request),
         "moves": asyncio.to_thread(_moves, request),
+        "depth": asyncio.to_thread(_depth, request),
         "snaps": _snaps(request),
         "adds": _added(request, today),
     }

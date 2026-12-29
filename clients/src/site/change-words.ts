@@ -3,7 +3,7 @@
 import { clubOf } from "../teams/clubs";
 
 export interface Change {
-  readonly kind: "injury" | "club" | "snaps" | "adds";
+  readonly kind: "injury" | "club" | "depth" | "snaps" | "adds";
   readonly before: string | null;
   readonly after: string | null;
 }
@@ -24,9 +24,22 @@ function clubWords({ before, after }: Change): string {
     : `Now with ${club(after)}, was with ${club(before)}.`;
 }
 
-export function changeWords(change: Change): string {
+const PLACES: Readonly<Record<string, string>> = { 1: "1st", 2: "2nd", 3: "3rd" };
+
+const place = (at: string): string => PLACES[at] ?? `${at}th`;
+
+/** `position`: what he plays, as "WR". The chart is its club's first four at each. */
+function depthWords({ before, after }: Change, position: string): string {
+  if (after === null) return `Off the depth chart, was ${place(before ?? "")} ${position}.`;
+  return before === null
+    ? `Now ${place(after)} ${position} on the depth chart.`
+    : `Now ${place(after)} ${position} on the depth chart, was ${place(before)}.`;
+}
+
+export function changeWords(change: Change, position = ""): string {
   if (change.kind === "injury") return injuryWords(change);
   if (change.kind === "club") return clubWords(change);
+  if (change.kind === "depth") return depthWords(change, position);
   if (change.kind === "snaps") {
     return `Played ${change.after}% of the snaps in his last two games, ${change.before}% before.`;
   }

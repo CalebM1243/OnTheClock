@@ -82,10 +82,13 @@ describe("the words", () => {
       { kind: "snaps", before: "41", after: "78" },
       "Played 78% of the snaps in his last two games, 41% before.",
     ],
+    [{ kind: "depth", before: "3", after: "1" }, "Now 1st WR on the depth chart, was 3rd."],
+    [{ kind: "depth", before: null, after: "2" }, "Now 2nd WR on the depth chart."],
+    [{ kind: "depth", before: "4", after: null }, "Off the depth chart, was 4th WR."],
     [{ kind: "adds", before: null, after: "1" }, "The most added player today."],
     [{ kind: "adds", before: null, after: "3" }, "One of the most added today."],
   ] as const)("say %o", (change, words) => {
-    expect(changeWords(change)).toBe(words);
+    expect(changeWords(change, "WR")).toBe(words);
   });
 
   it("name days, the quiet week and what couldn't be read", () => {
