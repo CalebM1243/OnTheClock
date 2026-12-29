@@ -42,8 +42,22 @@ from tests.two_people import (
 )
 from tests.unit.test_route_auth import concrete, every_route
 
-OWN_PAGES = {route: ask for route, ask in TRIED.items() if route[0] == "GET"}
-"""What shows a person their own things: asked again to see whether anything changed."""
+OWN_PAGES = {
+    route: ask
+    for route, ask in TRIED.items()
+    if route[0] == "GET" and not route[1].endswith("account/data")
+}
+"""What shows a person their own things: asked again to see whether anything changed. The
+download of everything is only tried by Bob: it is slow, and holds nothing else."""
+NOTHING_HERE: dict[Route, str] = {
+    ("GET", f"{ESPN}/season-preview"): "is made before week 1",
+    ("GET", f"{API}/keepers/espn/{{league_id}}/everyone"): "the league here keeps no players",
+    ("GET", f"{API}/picks"): "needs the NFL schedule",
+    ("GET", f"{API}/picks/{{season}}/{{week}}"): "needs the NFL schedule",
+    ("GET", f"{API}/rewind/espn/{{league_id}}/{{season}}"): "needs Sleeper's player list",
+    ("GET", f"{API}/rewind/espn/{{league_id}}/{{season}}/hindsight"): "needs Sleeper's list",
+}
+"""What even Ann can't see on this server, and why."""
 
 FOR_NOBODY_ELSE = re.compile(r"\{(feed_id|draft_id|connection_id|league)\}|^/api/v1/espn/leagues/")
 """Addresses with an id of one person's own. Someone else gets a refusal there, not only
@@ -52,6 +66,28 @@ ANSWERS_ANYONE: dict[Route, str] = {
     ("GET", f"{ESPN}/share"): "says that the caller shared nothing",
     ("DELETE", f"{ESPN}/share"): "takes back nothing",
     ("DELETE", f"{ESPN}/followed/{{player_id}}"): "takes out nothing",
+    **{
+        ("GET", f"{ESPN}/{page}"): "says that the caller has none, or tells only of the player"
+        for page in (
+            "advice-record",
+            "owners",
+            "pickup-record",
+            "players/{player_id}/seasons",
+            "players/{player_id}/splits",
+            "players/{player_id}/weeks/{week}/points",
+        )
+    },
+    **{
+        (method, f"{API}/{path}"): "the caller's own for that league, empty until they write it"
+        for method, path in (
+            ("GET", "mate-notes/{league}"),
+            ("PUT", "mate-notes/{league}/teams/{manager_id}"),
+            ("GET", "plans/{league}"),
+            ("PUT", "plans/{league}"),
+            ("GET", "prep-done/{league}"),
+            ("PUT", "prep-done/{league}"),
+        )
+    },
 }
 
 
@@ -72,9 +108,11 @@ def _area(route: Route) -> str:
 
 
 def _shown(answer: httpx2.Response) -> str:
-    """An answer without the times that go on by themselves: how long ago something was
-    read, and when the person was last here."""
+    """An answer without what goes on by itself: how long ago something was read, when the
+    person was last here, and that a draft's feed has been quiet for a while."""
     text = re.sub(r'"\w*Seconds":[\d.]+|"lastSeenAt":"[^"]*"', "", answer.text)
+    text = re.sub(r'"madeAt":\s*"[^"]*"|"used": \[[^\]]*\]', "", text)
+    text = re.sub(r'"stale":(true|false)|"version":\d+', "", text)
     return f"{answer.status_code} {text}"
 
 
@@ -146,8 +184,8 @@ def test_ann_has_something_in_every_store(world: World) -> None:
 def test_ann_gets_her_own_things(world: World) -> None:
     """Without this, a refusal to everyone would pass for privacy."""
     pages = own_pages(world, world.ann)
-    refused = [f"{_name(r)}: {text[:200]}" for r, text in pages.items() if text[0] != "2"]
-    assert refused == []
+    refused = {r: text[:200] for r, text in pages.items() if text[0] != "2"}
+    assert refused.keys() == NOTHING_HERE.keys(), refused
     named = [route for route, text in pages.items() if world.ann.marker in text]
     assert len(named) >= 20, "her word is in too few answers for this file to prove much"
     assert changed(pages, own_pages(world, world.ann)) == [], "asking again must change nothing"
@@ -203,7 +241,8 @@ def test_both_are_refused_what_is_the_operators(world: World) -> None:
                     follow_redirects=False,
                 )
                 asked += 1
-                if answer.status_code not in {303, 307, 401, 403}:
+                wrong_keys = answer.status_code == 429 and "Too many wrong keys" in answer.text
+                if answer.status_code not in {303, 307, 401, 403} and not wrong_keys:
                     let_in.append(f"{method} {path}: {answer.status_code} for {who.name}")
     assert asked >= 20
     assert let_in == []

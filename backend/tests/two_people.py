@@ -36,13 +36,19 @@ from pydantic import SecretStr
 from ontheclock.adapters.sleeper import whole
 from ontheclock.alerts_push.store import Message
 from ontheclock.api.search import PAGES
+from ontheclock.lineups.chance_line import Line, Point
+from ontheclock.lineups.record import Advised, KeptWeek, Man
 from ontheclock.main import create_app
+from ontheclock.picks import WeekPicks
+from ontheclock.playoffodds.champions import Titled
 from ontheclock.sealing import DataKey
 from ontheclock.waivers import espn_whole
+from ontheclock.waivers.record import KeptPickups, Look, Pickup
 from tests.conftest import FakeSleeperAPI
 from tests.espn_helpers import espn_league, espn_players
 from tests.prediction_helpers import add_adp_season, write_sleeper_models
 from tests.swap_helpers import LEAGUE as SLEEPER_LEAGUE
+from tests.swap_helpers import MINE
 from tests.swap_helpers import install as install_sleeper
 from tests.unit.test_alerts_webpush import AUTH, UA_PUBLIC
 from tests.unit.test_route_auth import every_feature
@@ -215,11 +221,75 @@ TRIED: dict[Route, Ask] = {
             "player": {"name": "{free_name}"},
             "players/{player_id}": {},
             "followed": {},
+            "activity": {},
+            "advice-record": {},
+            "allowed": {},
+            "awards": {},
+            "built": {},
+            "hurt": {},
+            "injury-luck": {},
+            "owners": {"ids": "4046"},
+            "pickup-record": {},
+            "players/{player_id}/path": {},
+            "players/{player_id}/seasons": {},
+            "players/{player_id}/splits": {},
+            "players/{player_id}/weeks/{week}/points": {},
+            "preview": {},
+            "prizes": {},
+            "records": {},
+            "rivalries/{team}/games": {"with": "1"},
+            "season-leaders": {},
+            "season-preview": {},
+            "steady": {},
+            "streamers": {},
+            "waiver-money": {},
+            "week-leaders": {},
         }.items()
     },
+    ("GET", f"{API}/account/data"): NOTHING,
+    ("GET", f"{API}/ages/yours"): Ask(query={"players": "4046"}),
+    ("POST", f"{API}/alerts/near"): Ask(body={"on": False}),
+    ("POST", f"{API}/alerts/scores"): Ask(body={"theirs": True, "tens": True}),
+    ("GET", f"{API}/board/since"): NOTHING,
+    ("POST", f"{API}/board/since/got-it"): NOTHING,
+    ("GET", f"{API}/corrections/espn"): NOTHING,
+    ("GET", f"{API}/espn/career"): NOTHING,
+    ("GET", f"{API}/sleeper/career"): NOTHING,
+    ("GET", f"{API}/keepers/espn/{{league_id}}/everyone"): NOTHING,
+    ("GET", f"{API}/nfl/playoffs/mine"): NOTHING,
+    ("GET", f"{API}/picks"): NOTHING,
+    ("GET", f"{API}/picks/{{season}}/{{week}}"): NOTHING,
+    ("PUT", f"{API}/picks/{{season}}/{{week}}"): Ask(body={"picks": []}),
+    ("GET", f"{API}/plans/{{league}}"): Ask(ids={"league": "{plan}"}),
+    ("PUT", f"{API}/plans/{{league}}"): Ask(body={"rounds": []}, ids={"league": "{plan}"}),
+    ("POST", f"{API}/practice/{{draft_id}}/again"): Ask(body={"pickNo": 3}),
+    ("DELETE", f"{API}/practice/first-rounds"): NOTHING,
+    ("GET", f"{API}/recaps"): NOTHING,
+    ("DELETE", f"{API}/recaps/{{recap_id}}"): NOTHING,
+    ("GET", f"{API}/rewind/espn/drafts"): NOTHING,
+    ("GET", f"{API}/rewind/espn/{{league_id}}/{{season}}"): NOTHING,
+    ("GET", f"{API}/rewind/espn/{{league_id}}/{{season}}/hindsight"): NOTHING,
+    ("GET", f"{API}/trending/leagues"): NOTHING,
+    ("PUT", f"{ESPN}/prizes"): Ask(body={"fee": 1}),
+    ("PUT", f"{SLEEPER}/prizes"): Ask(body={"fee": 1}),
+    ("GET", f"{SLEEPER}/prizes"): NOTHING,
     ("POST", f"{ESPN}/trade-ideas"): Ask(body=_TEAM),
     ("POST", f"{ESPN}/trade-analysis"): Ask(
         body={"teamA": "1", "teamB": "2", "aGives": ["3117251"], "bGives": ["{theirs}"]}
+    ),
+    ("POST", f"{ESPN}/trade-even"): Ask(
+        body={"teamA": "1", "teamB": "2", "aGives": ["3117251"], "bGives": ["{theirs}"], **_TEAM}
+    ),
+    ("GET", f"{API}/mate-notes/{{league}}"): Ask(ids={"league": "{plan}"}),
+    ("PUT", f"{API}/mate-notes/{{league}}/teams/{{manager_id}}"): Ask(
+        body={"name": "A rival", "note": "not yours"}, ids={"league": "{plan}", "manager_id": "2"}
+    ),
+    ("PUT", f"{API}/mate-notes/{{league}}/questions/{{question}}"): Ask(
+        body={"managerId": None}, ids={"league": "{plan}", "question": "00000000"}
+    ),
+    ("GET", f"{API}/prep-done/{{league}}"): Ask(ids={"league": "{plan}"}),
+    ("PUT", f"{API}/prep-done/{{league}}"): Ask(
+        body={"practicedAt": None, "printed": None}, ids={"league": "{plan}"}
     ),
     ("PUT", f"{ESPN}/followed/{{player_id}}"): NOTHING,
     ("DELETE", f"{ESPN}/followed/{{player_id}}"): NOTHING,
@@ -253,11 +323,65 @@ FILLED_BY: frozenset[Route] = frozenset(
         ("POST", f"{ESPN}/scouting"),
         ("POST", f"{ESPN}/practice"),
         ("POST", f"{ESPN}/share"),
+        ("POST", f"{ESPN}/recaps"),
+        ("POST", f"{SLEEPER}/recaps"),
     }
 )
 """Both people send these for one league, each with their own names in it."""
 
 _USER = {"user": SLEEPER_USER}
+_PAGES: dict[str, Mapping[str, str | int]] = {
+    "ages": {},
+    "ages/seasons": {},
+    "board/players/{player_id}/average-picks": {"list": "adp_ppr"},
+    "club-changes": {},
+    "corrections": {},
+    "corrections/league": {"league_id": SLEEPER_LEAGUE, "user": SLEEPER_USER, "week": 3},
+    "depth-changes": {},
+    "draft-class": {},
+    "draft-rounds": {},
+    "early-picks": {},
+    "grade": {},
+    "injuries": {},
+    "keepers/sleeper/{league_id}/everyone": {},
+    "milestones": {},
+    "near-goal": {},
+    "nfl/byes": {},
+    "nfl/games/{week}/{home}": {},
+    "nfl/open-work": {},
+    "nfl/outlook": {},
+    "nfl/players/names": {},
+    "nfl/playoffs": {},
+    "nfl/roles": {},
+    "nfl/schedule": {},
+    "nfl/splits": {},
+    "nfl/standings": {},
+    "nfl/teams/{team}": {},
+    "offenses": {},
+    "players/{player_id}": {},
+    "players/{player_id}/injury-history": {},
+    "players/{player_id}/seasons": {},
+    "players/{player_id}/splits": {},
+    "playoff-pool": {},
+    "preseason": {},
+    "puzzle": {},
+    "rankings": {},
+    "rewind/sleeper/{draft_id}/hindsight": {},
+    "rookies": {},
+    "season-leaders": {},
+    "season-values": {},
+    "start": {},
+    "stats/players": {},
+    "steady": {},
+    "streamers": {},
+    "time-out": {},
+    "today": {},
+    "touchdown-luck": {},
+    "trade-chart": {},
+    "trending": {},
+    "week-leaders": {},
+    "win-chances": {},
+}
 PUBLIC_SLEEPER: dict[Route, Ask] = {
     **{
         ("GET", f"{SLEEPER}/{page}"): Ask(query=query)
@@ -289,11 +413,51 @@ PUBLIC_SLEEPER: dict[Route, Ask] = {
             "swap": {**_USER, "add": FOLLOWED_SLEEPER},
             "player": {**_USER, "name": "Fay Free"},
             "players/{player_id}": _USER,
+            "activity": {},
+            "advice-record": _USER,
+            "allowed": _USER,
+            "awards": {},
+            "built": {},
+            "claims": _USER,
+            "hurt": _USER,
+            "injury-luck": {},
+            "owners": {**_USER, "ids": "r1"},
+            "past-drafts": _USER,
+            "pickup-record": _USER,
+            "players/{player_id}/path": {},
+            "players/{player_id}/seasons": _USER,
+            "players/{player_id}/splits": _USER,
+            "players/{player_id}/weeks/{week}/points": _USER,
+            "preview": _USER,
+            "records": _USER,
+            "rivalries/{team}/games": {"with": "1"},
+            "season-leaders": _USER,
+            "season-preview": _USER,
+            "steady": _USER,
+            "streamers": _USER,
+            "waiver-money": _USER,
+            "week-leaders": _USER,
         }.items()
     },
+    **{("GET", f"{API}/{path}"): Ask(query=query) for path, query in _PAGES.items()},
     ("POST", f"{SLEEPER}/trade-ideas"): Ask(body={"team": "1"}),
     ("POST", f"{SLEEPER}/trade-analysis"): Ask(
         body={"teamA": "1", "teamB": "2", "aGives": ["r1"], "bGives": ["theirs"]}
+    ),
+    ("POST", f"{SLEEPER}/trade-even"): Ask(
+        body={"teamA": "1", "teamB": "2", "aGives": ["r1"], "bGives": ["theirs"], "team": "1"}
+    ),
+    ("POST", f"{SLEEPER}/trade-three"): Ask(
+        body={
+            "sides": [
+                {"team": "1", "gives": [{"player": "r1", "to": "2"}]},
+                {"team": "2", "gives": [{"player": "theirs", "to": "3"}]},
+                {"team": "3", "gives": []},
+            ]
+        }
+    ),
+    ("GET", f"{API}/league-news"): Ask(
+        query={"platform": "sleeper", "league": SLEEPER_LEAGUE, **_USER}
     ),
     ("GET", f"{API}/sleeper/users/{{username}}/leagues"): NOTHING,
     ("GET", f"{API}/practice/leagues/{{league_id}}"): NOTHING,
@@ -325,7 +489,8 @@ NOT_TRIED: dict[Route, str] = {
         for method, pages in {
             "GET": (
                 "draft-report format keepers last-week lineup lineup/matchup playoff-odds power "
-                "rivalries scouting setup story trade-league trade-offers transactions waivers"
+                "rivalries rivalries/{team}/games scouting setup story trade-league "
+                "trade-offers transactions waivers"
             ),
             "POST": "trade-analysis trade-ideas",
             "PUT": "trade-offers",
@@ -352,6 +517,10 @@ NOT_TRIED: dict[Route, str] = {
             ("POST", "page-errors"),
             ("GET", "try"),
             ("GET", "try/{pack}/{path}"),
+            ("POST", "grade"),
+            ("GET", "recaps/{recap_id}"),
+            ("POST", "trade-check"),
+            ("POST", "practice/first-rounds"),
         )
     },
     **{
@@ -383,6 +552,7 @@ NOT_TRIED: dict[Route, str] = {
             ("GET", "/auth/me"),
             ("POST", "/auth/signout"),
             ("POST", "/auth/signout-others"),
+            ("POST", "/auth/signout-one"),
             ("POST", "/auth/extension/token"),
         )
     },
@@ -578,7 +748,86 @@ class World:
             "draftId"
         ]
 
+    def _newer(self, who: Person) -> None:
+        plan = f"espn:{who.ids['league_id']}"
+        who.ids |= {"plan": plan, "season": "2026", "week": "3", "home": "KC", "rival": "2"}
+        self.send(
+            who,
+            "PUT",
+            f"/plans/{plan}",
+            {"rounds": [{"round": 1, "players": [], "note": f"{who.marker} plan"}]},
+        )
+        note = {"name": f"{who.marker} rival", "note": f"{who.marker} mate"}
+        self.send(who, "PUT", f"/mate-notes/{plan}/teams/2", note)
+        self.send(who, "PUT", f"/prep-done/{plan}", {"practicedAt": 1_790_000_000_000})
+        self.send(
+            who,
+            "PUT",
+            f"/espn/leagues/{who.ids['league_id']}/prizes",
+            {"fee": 40 + who.team, "paid": [1]},
+        )
+        self.send(
+            who,
+            "PUT",
+            f"/sleeper/leagues/{SLEEPER_LEAGUE}/prizes",
+            {"fee": 40 + who.team, "paid": [1]},
+        )
+        self.send(who, "POST", "/alerts/near", {"on": True, "username": who.marker})
+        made = self.send(
+            who,
+            "POST",
+            f"/espn/leagues/{who.ids['league_id']}/recaps",
+            {"week": 3, "leagueName": f"{who.marker} L"},
+        )
+        who.ids["recap_id"] = made["id"]
+        self._kept_by_the_server(who)
+
+    def _kept_by_the_server(self, who: Person) -> None:
+        """What is written down while pages are read or by the alerts' loop."""
+        state, me, league, now = (
+            self.app.state,
+            f"account:{who.account}",
+            who.ids["league_id"],
+            datetime.now(UTC),
+        )
+        man = Man("4046", f"{who.marker} man", "QB", "KC")
+        state.advice_record.update(
+            me,
+            "espn",
+            league,
+            2026,
+            3,
+            lambda _: KeptWeek(str(who.team), ("4046",), (Advised(man, None, 1.0, False, None),)),
+            now.date(),
+        )
+        look = Look((Pickup(man, None, 1.0, None),), now)
+        state.pickup_record.update(
+            me,
+            "espn",
+            league,
+            2026,
+            3,
+            lambda _: KeptPickups(str(who.team), look, None, ("4046",), ()),
+            now.date(),
+        )
+        state.chance_lines.update(
+            me,
+            "espn",
+            league,
+            2026,
+            3,
+            lambda _: Line(str(who.team), (Point(now, now, 1.0, 2.0, 0.5),), {"4046": who.marker}),
+            now.date(),
+        )
+        state.champions.put(me, league, Titled(2025, who.team, who.marker, True))
+        state.picks.change(me, 2026, 3, lambda _: WeekPicks({"KC@BUF": "KC"}, None))
+        state.season_previews.put(me, "espn", league, json.dumps({"season": who.marker}))
+        state.career.save(
+            who.account, {"username": who.marker, "userId": "1", "leagues": {}, "lists": {}}
+        )
+
     def _own_choices(self, who: Person) -> None:
+        self._newer(who)
         note = {"tag": "target", "note": f"{who.marker} note"}
         self.send(who, "PUT", f"/board/notes/{DRAFT_ORDER_NOTE}", note)
         self.send(who, "PUT", "/board/notes/order", {"players": [DRAFT_ORDER_NOTE]})
@@ -635,7 +884,7 @@ def two_people(tmp_path: Path) -> Iterator[World]:
             "profile_exclusions_file": exclusions,
             "yahoo_client_id": "client",
             "yahoo_client_secret": SecretStr("client-secret"),
-            "features": "yahoo_leagues=all",
+            "features": "yahoo_leagues=all,recap_link=all,grade_draft=all",
         }
     )
     kept = (
@@ -651,6 +900,26 @@ def two_people(tmp_path: Path) -> Iterator[World]:
         ):
             fake = FakeSleeperAPI(router)
             install_sleeper(fake)
+            league = f"/league/{SLEEPER_LEAGUE}"
+            fake.responses[f"{league}/transactions/1"] = []
+            for week in range(1, 19):
+                fake.responses[f"{league}/transactions/{week}"] = []
+                fake.responses[f"{league}/matchups/{week}"] = [
+                    {
+                        "roster_id": team,
+                        "matchup_id": 1,
+                        "points": 90.0 + team + week,
+                        "players": players,
+                        "starters": players[:5],
+                        "players_points": dict.fromkeys(players, 9.0),
+                    }
+                    for team, players in ((1, list(MINE)), (2, ["theirs"]))
+                ]
+            fake.responses[f"{league}/winners_bracket"] = []
+            for kind in ("add", "drop"):
+                fake.responses[f"/players/nfl/trending/{kind}"] = [
+                    {"player_id": "4046", "count": 9}
+                ]
             # Every other site answers that it has nothing. Last: respx asks in order.
             router.route().mock(return_value=httpx.Response(404))
             app = create_app(settings)
