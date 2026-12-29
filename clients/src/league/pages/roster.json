@@ -11,5 +11,6 @@
   "linked": false,
   "on": "all",
   "what": "your dynasty roster",
-  "before": null
+  "before": null,
+  "related": ["/app/dynasty/", "/app/ages/", "/app/rookies/"]
 }

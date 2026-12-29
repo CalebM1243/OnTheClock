@@ -3,7 +3,7 @@
  * and the pages beside them as each describes itself (page.json). No third list.
  */
 import type { IconName } from "../site/Icon";
-import { LEAGUE_PLACES } from "../site/jump-list";
+import { find, LEAGUE_PLACES, PLACES } from "../site/jump-list";
 import { addressOf } from "../site/page-address";
 import { EVERYTHING } from "../site/page-everything-rows";
 
@@ -62,11 +62,15 @@ export function isNew(entry: Entry, now: Date): boolean {
   return age >= 0 && age < 14 * 86_400_000;
 }
 
-/** Entries whose name or question holds every typed word. */
+/** The pages a question or a word finds, as site search finds them, best first; then those
+ * whose name, question or group holds every typed word. */
 export function matching(typed: string, entries: readonly Entry[] = ENTRIES): readonly Entry[] {
+  const places = PLACES.filter((place) => entries.some((e) => e.href === place.href));
+  const found = find(typed, places).flatMap(({ href }) => entries.filter((e) => e.href === href));
   const asked = typed.toLowerCase().split(/\s+/).filter(Boolean);
-  return entries.filter((entry) => {
+  const said = entries.filter((entry) => {
     const text = `${entry.label} ${entry.line} ${entry.group}`.toLowerCase();
     return asked.every((word) => text.includes(word));
   });
+  return [...new Set([...found, ...said])];
 }
