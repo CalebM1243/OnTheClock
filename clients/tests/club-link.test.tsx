@@ -24,6 +24,7 @@ const NO_LINK: Readonly<Record<string, string>> = {
   "teams/ClubLogo.tsx": "the picture itself; whoever places it links it",
   "teams/TeamList.tsx": "every logo stands inside the club's own link",
   "teams/TeamPage.tsx": "the club's own page",
+  "site/tv-sound.tsx": "the club is read aloud, not drawn",
   "ui/PlayerPic.tsx": "a player's face, in a row that opens the player",
   "ui/DraftBoard.tsx": "a pick's cell, which is about the player",
   "host/ClubMark.tsx": "a logo in a pick's cell, where a tap changes the pick",
