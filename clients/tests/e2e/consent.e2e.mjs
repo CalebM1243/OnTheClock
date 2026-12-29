@@ -232,6 +232,17 @@ async function main() {
             reads.length === readsThen && sent().length === sentThen,
             `after withdrawing nothing more is read or sent (${JSON.stringify(sent().slice(sentThen))})`,
         );
+
+        // An old note still on ESPN's page asks for a sign-in while the settings page is open.
+        const askedThen = sent().length;
+        await settings.evaluate(() =>
+            globalThis.chrome.storage.session.set({ pageHint: "sign-in" }),
+        );
+        await sleep(3_000);
+        check(
+            sent().length === askedThen,
+            `the sign-in hint sends nothing before agreeing (${JSON.stringify(sent().slice(askedThen))})`,
+        );
     } finally {
         await context.close();
         espn.close();

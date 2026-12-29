@@ -16,6 +16,8 @@ export type PageHint =
   | "welcome"
   /** Sent from the league page's offer: the switch that keeps ESPN leagues current. */
   | "keep-espn"
+  /** Sent from the league page's note: the sign-in ran out, so the usual one starts. */
+  | "sign-in"
   /** A Sleeper draft page or an ESPN draft room: the panel should be on it. */
   | "draft"
   /** Sleeper, but not a draft page. */
@@ -33,6 +35,7 @@ export const PAGE_READ_KEY = "pageHintRead";
 const HINTS: readonly PageHint[] = [
   "welcome",
   "keep-espn",
+  "sign-in",
   "draft",
   "sleeper",
   "espn-league",
@@ -68,6 +71,11 @@ export interface HintText {
 /** What the settings page says for a hint. Plain text: rendered with textContent. */
 export function hintText(hint: PageHint, read?: number | "never", now = Date.now()): HintText {
   switch (hint) {
+    case "sign-in":
+      return {
+        title: "Sign in again or enter a new key",
+        lines: ["Do that in step 1 below, then go back to ESPN: your league is sent by itself."],
+      };
     case "keep-espn":
       return {
         title: "Keep your league up to date",

@@ -29,7 +29,7 @@ import {
   turnOn,
   type KeepRunningDeps,
 } from "./keep-running";
-import { hintText, PAGE_HINT_KEY, PAGE_READ_KEY, readHint } from "./page-hint";
+import { hintText, PAGE_HINT_KEY, PAGE_READ_KEY, readHint, type PageHint } from "./page-hint";
 import {
   DEFAULT_SERVER_URL,
   loadPanelMemory,
@@ -185,16 +185,16 @@ async function refresh(show: { fields: boolean }): Promise<void> {
 
 /** Say why the page was opened (just installed, or from the toolbar button on some
  * page), once: the hint is cleared as soon as it is read. */
-async function showHint(): Promise<void> {
+async function showHint(): Promise<PageHint | null> {
   let kept: Record<string, unknown>;
   try {
     kept = await chrome.storage.session.get([PAGE_HINT_KEY, PAGE_READ_KEY]);
     await chrome.storage.session.remove([PAGE_HINT_KEY, PAGE_READ_KEY]);
   } catch {
-    return;
+    return null;
   }
   const hint = readHint(kept[PAGE_HINT_KEY]);
-  if (hint === null) return;
+  if (hint === null) return null;
   const read = kept[PAGE_READ_KEY];
   const text = hintText(hint, typeof read === "number" ? read : "never");
   element("hint-title", HTMLHeadingElement).textContent = text.title;
@@ -207,6 +207,15 @@ async function showHint(): Promise<void> {
     }),
   );
   element("hint", HTMLElement).hidden = false;
+  return hint;
+}
+
+/** The note on ESPN's page asked for a sign-in: start the usual one, but only if the
+ * server still refuses what is saved. */
+function signInIfAsked(hint: PageHint | null): void {
+  // With only an access key there is no sign-in to start: the key box says what to do.
+  if (hint === "sign-in" && ended && !signInButton.hidden)
+    void busy(accountResult, () => signIn(deps), true);
 }
 
 form.addEventListener("submit", (event) => {
@@ -288,7 +297,12 @@ chrome.storage.onChanged.addListener((changes, area) => {
 // The toolbar button pressed again while this page is open: say what that page is.
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "session" && PAGE_HINT_KEY in changes && changes[PAGE_HINT_KEY]?.newValue)
-    void showHint();
+    void showHint().then(async (hint) => {
+      // As when the page opens: before agreeing, nothing is asked of the server.
+      if (hint !== "sign-in" || !(await showConsent())) return;
+      await checkWhatIsSaved();
+      signInIfAsked(hint);
+    });
 });
 
 /** Ask the saved server whether it offers Sign in with Google; without it, step 1 asks
@@ -300,10 +314,12 @@ async function learnSignIn(): Promise<void> {
 }
 
 void refresh({ fields: true }).then(async () => {
-  await showHint();
+  const hint = await showHint();
   await learnSignIn();
   // Before agreeing, the server is asked nothing but whether it offers a sign-in.
-  if (await showConsent()) await checkWhatIsSaved();
+  if (!(await showConsent())) return;
+  await checkWhatIsSaved();
+  signInIfAsked(hint);
 });
 
 /** "ESPN leagues kept up to date": the switch, and each league with a Stop button. */
