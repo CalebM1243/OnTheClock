@@ -3052,6 +3052,12 @@
       }
      ]
     },
+    "onBye": {
+     "default": false,
+     "title": "Onbye",
+     "type": "boolean",
+     "x-omitted": true
+    },
     "player": {
      "anyOf": [
       {

@@ -8,6 +8,8 @@
 import { NewSeasonLater } from "./NewSeasonLater";
 import { AgainButton } from "./AgainButton";
 import { passes, useAskAgain } from "./ask-again";
+import { useAskedBesides, useFailureShown } from "./page-failed";
+import { isFailure } from "./problem-words";
 import type { RefObject, JSX } from "preact";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 
@@ -382,12 +384,32 @@ export function knownUser(storage: LeagueBarProps["storage"], leagueId: string):
   return savedUser(storage).trim();
 }
 
+/** A read that failed for a league named on the League page (`again` asks it once more;
+ * `null`: there is none to ask): by itself once the connection is back, until when the page
+ * works with guessed numbers, and with the page's own "Try again", which leaves the bar
+ * quiet about this failure. */
+function useReadAgain(went: string, again: (() => void) | null, say: (words: string) => void) {
+  useAskAgain("the league's settings", again !== null && passes(went) ? again : undefined);
+  useAskedBesides(
+    again !== null && isFailure(went)
+      ? () => {
+          say("");
+          again();
+        }
+      : undefined,
+  );
+}
+
 /** A league named without its settings (chosen on the League page): they are read by
  * themselves when the name is known, else the open panel fills them in with one press. */
 function UnreadFill(props: PartProps & { readonly open: boolean; readonly onForm: () => void }) {
   const { setup, set } = props;
   const [busy, setBusy] = useState(false);
-  const [lost, setLost] = useState(false);
+  const [went, setWent] = useState("");
+  const read = (words: string): void => {
+    setWent(words);
+    props.say(words);
+  };
   const fill = async (auto = false): Promise<void> => {
     const { source } = setup;
     if (source.kind === "typed") return;
@@ -403,8 +425,7 @@ function UnreadFill(props: PartProps & { readonly open: boolean; readonly onForm
       };
       if (USERNAME.test(user)) {
         const words = await readSleeperInto(props, set, source.id, user, auto ? same : undefined);
-        setLost(passes(words));
-        props.say(words);
+        read(words);
       } else {
         props.say('Type your Sleeper username below and press "Fill in from Sleeper".');
         props.onForm();
@@ -415,8 +436,7 @@ function UnreadFill(props: PartProps & { readonly open: boolean; readonly onForm
         return now.source.kind === "yahoo" && now.source.id === source.id && !now.settingsRead;
       };
       const words = await readYahooInto(props, set, source.id, auto ? same : undefined);
-      setLost(passes(words));
-      props.say(words);
+      read(words);
     } else {
       const got = await loadKnownEspn(props.fetch, props.serverUrl, props.token);
       const league = got.find((l) => l.leagueId === source.id);
@@ -442,8 +462,7 @@ function UnreadFill(props: PartProps & { readonly open: boolean; readonly onForm
       void fill(true).finally(() => props.onSettled?.());
     } else props.onSettled?.();
   }, [named]);
-  // And again once the connection is back: until then the page works with guessed numbers.
-  useAskAgain("the league's settings", named !== null && lost ? () => void fill(true) : undefined);
+  useReadAgain(went, named === null ? null : () => void fill(true), props.say);
   if (setup.settingsRead || !props.open) return null;
   return (
     <div class="ots-league-fill">
@@ -467,8 +486,9 @@ function UnreadFill(props: PartProps & { readonly open: boolean; readonly onForm
 
 /** The settings, whole for a wide screen and screen readers, short for a phone. */
 function Settings(props: { readonly setup: LeagueSetup }): JSX.Element {
-  const whole = describeSetup(props.setup);
   const short = describeShort(props.setup);
+  // A size nobody read is not shown (#2980).
+  const whole = props.setup.settingsRead ? describeSetup(props.setup) : short;
   return (
     <>
       <span class="ots-league-set" data-short={short !== whole}>
@@ -626,6 +646,7 @@ export function LeagueBar(props: LeagueBarProps): JSX.Element {
   const [open, setOpen] = useState<Open>(null);
   const [aim, setAim] = useState<Fix | null>(null);
   const [said, setSaid] = useState("");
+  const told = useFailureShown();
   const [looked, setLooked] = useState(0);
   const section = useRef<HTMLElement>(null);
   const part: PartProps = {
@@ -671,7 +692,8 @@ export function LeagueBar(props: LeagueBarProps): JSX.Element {
       />
       {/* A page beside League keeps one row: the other leagues are behind its chip. */}
       {props.chip && open !== "form" ? null : <LeagueSwitchLater {...part} />}
-      <Said message={said} />
+      {/* The page's own block has said it already (#2980). */}
+      <Said message={told && isFailure(said) ? "" : said} />
       <Notes note={props.note} defenders={setup.defenders} source={setup.source} />
       {tag ? (
         <Todo

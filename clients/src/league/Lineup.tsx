@@ -368,7 +368,12 @@ export function Lineup(props: LineupProps): JSX.Element {
   useEffect(() => {
     if (settled) props.onSettled?.(gone, failed);
   }, [settled, gone, failed]);
-  if (loaded === null) return <Loading onAgain={read.restart}>Working out your lineup…</Loading>;
+  if (loaded === null)
+    return (
+      <Loading shape="tab" onAgain={read.restart}>
+        Working out your lineup…
+      </Loading>
+    );
   if (loaded.kind === "needs-key") return <NeedsKey wrongKey={loaded.wrongKey} />;
   if (loaded.kind === "stale")
     return (

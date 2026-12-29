@@ -22,6 +22,7 @@ export function MilestonesApp(props: {
   const [found, setFound] = useState<Milestones | null>(null);
   const [missing, setMissing] = useState(false);
   const [yours, setYours] = useState<Yours | null>(null);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -40,7 +41,7 @@ export function MilestonesApp(props: {
       live = false;
       clearTimeout(timer);
     };
-  }, [fetch, serverUrl]);
+  }, [fetch, serverUrl, attempt]);
   useEffect(() => {
     let live = true;
     void import("./yours")
@@ -53,5 +54,9 @@ export function MilestonesApp(props: {
       live = false;
     };
   }, [fetch, serverUrl, storage]);
-  return <MilestonesPage found={found} missing={missing} yours={yours} />;
+  const again = (): void => {
+    setMissing(false);
+    setAttempt((n) => n + 1);
+  };
+  return <MilestonesPage found={found} missing={missing} yours={yours} onRetry={again} />;
 }

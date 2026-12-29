@@ -17,5 +17,6 @@
   "linked": true,
   "on": "all",
   "what": "the injury luck page",
-  "before": "This page will show the points each team lost to players out hurt."
+  "before": "This page will show the points each team lost to players out hurt.",
+  "related": ["/app/how-long-out/", "/app/injuries/"]
 }

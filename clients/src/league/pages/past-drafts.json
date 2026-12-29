@@ -17,5 +17,6 @@
   "linked": true,
   "on": "sleeper",
   "what": "your past drafts",
-  "before": null
+  "before": null,
+  "related": ["/app/rewind/", "/app/hindsight/", "/app/scouting/"]
 }
