@@ -1,13 +1,16 @@
 /** The news line (NewsLine.tsx); its script is fetched only once This week has its answers. */
 import type { JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useContext, useEffect, useState } from "preact/hooks";
 
+import { OnlyPages } from "./limit";
 import type { NewsLineProps } from "./NewsLine";
 
 type Code = typeof import("./NewsLine");
 
 export function NewsLineLater(props: NewsLineProps & { readonly ready: boolean }) {
-  const { ready } = props;
+  // The sample league answers only its own pages' questions: no line there.
+  const whole = useContext(OnlyPages) === null;
+  const ready = whole && props.ready;
   const [code, setCode] = useState<Code | null>(null);
   useEffect(() => {
     if (!ready) return undefined;
