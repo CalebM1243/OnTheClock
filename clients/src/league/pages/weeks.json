@@ -18,5 +18,5 @@
   "on": "not-yahoo",
   "what": "the weeks ahead",
   "before": null,
-  "related": ["/app/schedule/", "/app/streamers/"]
+  "related": ["who-is-hurt", "defenses", "waivers"]
 }

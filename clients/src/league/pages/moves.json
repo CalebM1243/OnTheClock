@@ -18,5 +18,5 @@
   "on": "all",
   "what": "trades and pickups",
   "before": "This page will grade your league's trades and pickups.",
-  "related": ["/app/trade-chart/", "/app/trending/"]
+  "related": ["managers", "all-rosters", "trade"]
 }
