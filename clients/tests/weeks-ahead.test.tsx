@@ -328,12 +328,16 @@ describe("a name in a week's lineup", () => {
       lineup: [{ slot: "QB", points: 1, player: { ...player("No Id", "QB"), playerId: "" } }],
     });
     const { container } = render(
-      <PlayerOpener platform="sleeper">
-        <WeeksView ahead={answer([week(10), none])} toWaivers={undefined} />
-      </PlayerOpener>,
+      <PlayerOpener platform="sleeper">{view(answer([week(10), none]))}</PlayerOpener>,
     );
-    const names = [...container.querySelectorAll(".otl-wk-who .ot-tapname")];
-    expect(names.map((name) => name.textContent)).toEqual(["Quinn Alpha"]);
+    // One tile's best lineup is open at a time: read each in turn.
+    const names: (string | null)[] = [];
+    for (const tile of container.querySelectorAll<HTMLElement>(".otl-wk-press")) {
+      fireEvent.click(tile);
+      const open = container.querySelectorAll(".otl-wk-lineup .otl-wk-who .ot-tapname");
+      names.push(...[...open].map((name) => name.textContent));
+    }
+    expect(names).toEqual(["Quinn Alpha"]);
     expect(container.textContent).toContain("No Id");
   });
 });
