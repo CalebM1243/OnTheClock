@@ -1,13 +1,23 @@
 /** The Rookies page (issue #2146), on made-up players. */
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { BoardFetch } from "../src/board/load";
 import type { Rookie, RookiesOut } from "../src/core/api.gen";
 import { RookiesApp } from "../src/rookies/RookiesApp";
-import { chartWords, inOrder, movedWords, whereWords } from "../src/rookies/words";
+import { chartWords, depthWords, draftWords, inOrder, movedWords } from "../src/rookies/words";
 
 afterEach(cleanup);
+afterEach(() => vi.unstubAllGlobals());
+
+/** A laptop or a phone, as the page asks. */
+const window_ = (wide: boolean): void => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: wide && query === "(min-width: 900px)",
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
+};
 
 class Memory {
   private readonly data = new Map<string, string>([
@@ -92,16 +102,13 @@ const names = (): string[] =>
   [...document.querySelectorAll(".otr-name b")].map((b) => b.textContent);
 
 describe("the words", () => {
-  it("says where he stands, leaving out what isn't known", () => {
-    expect(whereWords(rookie(1, { adp: 61, valueRank: 48 }))).toBe(
-      "2nd on the depth chart · picked 12th by his club · usually goes 61st · we rank him 48th",
-    );
-    expect(
-      whereWords(rookie(1, { depth: null, draftPick: null, undrafted: true, adp: null })),
-    ).toBe("Not drafted by a club · we rank him 10th");
-    expect(
-      whereWords(rookie(1, { depth: null, draftPick: null, adp: null, valueRank: null })),
-    ).toBe("");
+  it("says his place on the chart and in the NFL draft, leaving out what isn't known", () => {
+    expect(depthWords(rookie(1, { depth: 1 }))).toBe("RB1");
+    expect(depthWords(rookie(1, { depth: null }))).toBe("");
+    expect(draftWords(rookie(1, { draftPick: 4 }))).toBe("Round 1, 4th");
+    expect(draftWords(rookie(1, { draftPick: 4, draftRound: null }))).toBe("4th");
+    expect(draftWords(rookie(1, { draftPick: null, undrafted: true }))).toBe("Undrafted");
+    expect(draftWords(rookie(1, { draftPick: null }))).toBe("");
   });
 
   it("says how the average pick moved", () => {
@@ -115,10 +122,20 @@ describe("the words", () => {
     expect(movedWords(rookie(1, { adpChange: 4 }), null)).toBe("");
   });
 
-  it("orders by average pick with the never-picked last, and dates the charts", () => {
-    const list = [rookie(1, { adp: null }), rookie(2, { adp: 50 }), rookie(3, { adp: 5 })];
-    expect(inOrder(list, "adp").map((r) => r.name)).toEqual(["Rook 3", "Rook 2", "Rook 1"]);
-    expect(inOrder(list, "rank")).toBe(list);
+  it("orders each way, with the missing last both times, and dates the charts", () => {
+    const list = [
+      rookie(1, { valueRank: null, adp: null, points: null, draftPick: null }),
+      rookie(2, { valueRank: 20, adp: 50, points: 90, draftPick: 40 }),
+      rookie(3, { valueRank: 30, adp: 5, points: 200, draftPick: 3 }),
+    ];
+    const by = (order: Parameters<typeof inOrder>[1], reversed = false): string =>
+      inOrder(list, order, reversed)
+        .map((r) => r.name.slice(-1))
+        .join("");
+    expect([by("rank"), by("rank", true)]).toEqual(["231", "321"]);
+    expect([by("adp"), by("adp", true)]).toEqual(["321", "231"]);
+    expect([by("points"), by("points", true)]).toEqual(["321", "231"]);
+    expect([by("draft"), by("draft", true)]).toEqual(["321", "231"]);
     expect(chartWords(LIST)).toContain("as of August 19.");
     expect(chartWords({ ...LIST, depthDate: null })).toBe("Depth charts can't be read right now.");
   });
@@ -126,6 +143,7 @@ describe("the words", () => {
 
 describe("RookiesApp", () => {
   it("lists them by rank, switches to average pick and filters by position", async () => {
+    window_(false);
     const { fetch, asked } = server();
     show(fetch);
     await screen.findByRole("heading", { name: "2027 rookies" });
@@ -135,7 +153,7 @@ describe("RookiesApp", () => {
     expect(names()).toEqual(["Rook 1", "Rook 2", "Late Arrival"]);
     expect(screen.getByRole("heading", { name: "No numbers yet" })).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "Average pick" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Average pick/ }));
     expect(names()).toEqual(["Rook 2", "Rook 1", "Late Arrival"]);
 
     const positions = screen.getByRole("group", { name: "Position" });
@@ -160,5 +178,62 @@ describe("RookiesApp", () => {
     cleanup();
     show(server(LIST, 503).fetch);
     expect(await screen.findByRole("button", { name: /try again/i })).toBeTruthy();
+  });
+});
+
+describe("a rookie's facts", () => {
+  const card = (name: string): string =>
+    screen.getByText(name).closest("li, tr")?.textContent ?? "";
+
+  it("are all on a phone's card, and dashes where there are none", async () => {
+    window_(false);
+    show(server({ ...LIST, players: [rookie(1, { depth: 1, adpChange: -6 })] }).fetch);
+    await screen.findByText("Rook 1");
+    expect(card("Rook 1")).toContain("RB1 on the chart · Round 1, 12th");
+    expect(card("Rook 1")).toContain("Our rank10Avg pick12 ▼ 66 picks laterPoints150");
+    expect(card("Late Arrival")).toContain("Our rank—Avg pick—");
+  });
+
+  describe("on a laptop", () => {
+    const head = (name: RegExp): HTMLElement => screen.getAllByRole("columnheader", { name })[0]!;
+
+    it("are each in their own column, ordered by the column's head, both ways", async () => {
+      window_(true);
+      show(server().fetch);
+      await screen.findByRole("table", { name: "2027 rookies" });
+      expect(screen.queryByRole("group", { name: "Order by" })).toBeNull();
+      expect(card("Rook 1")).toContain("1090150RB2Round 1, 12th");
+      expect(card("Late Arrival")).toContain("————Round 1, 12th");
+      expect(head(/Our rank/).getAttribute("aria-sort")).toBe("ascending");
+
+      const points = (): HTMLElement => within(head(/Points/)).getByRole("button");
+      fireEvent.click(points());
+      expect(head(/Points/).getAttribute("aria-sort")).toBe("descending");
+      fireEvent.click(points());
+      expect(head(/Points/).getAttribute("aria-sort")).toBe("ascending");
+      fireEvent.click(within(head(/Average pick/)).getByRole("button"));
+      expect(names().slice(0, 2)).toEqual(["Rook 2", "Rook 1"]);
+    });
+
+    it("opens him from anywhere on his row, but not from the star", async () => {
+      window_(true);
+      const { fetch, puts } = server();
+      show(fetch);
+      const star = await screen.findByRole("button", { name: "Rook 1 on my list" });
+      fireEvent.click(star);
+      await waitFor(() => expect(puts).toHaveLength(1));
+      expect(screen.queryByRole("dialog")).toBeNull();
+      const row = star.closest("tr") as HTMLElement;
+      fireEvent.click(row.querySelector("td") as HTMLElement);
+      expect(await screen.findByRole("dialog", { name: "Rook 1" })).toBeTruthy();
+    });
+
+    it("has no depth column when the charts can't be read, nor one for no change", async () => {
+      window_(true);
+      show(server({ ...LIST, depthDate: null, adpDays: null }).fetch);
+      await screen.findByRole("table", { name: "2027 rookies" });
+      expect(screen.queryByRole("columnheader", { name: "Depth chart" })).toBeNull();
+      expect(screen.queryByRole("columnheader", { name: /^Moved/ })).toBeNull();
+    });
   });
 });
