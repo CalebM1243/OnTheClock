@@ -36,6 +36,7 @@ from ontheclock.sessions.advice import (
     AdviceService,
     ProjectionsUnavailableError,
 )
+from ontheclock.usage.features import Feature, counts_as
 
 log = logging.getLogger(__name__)
 
@@ -185,6 +186,7 @@ def _out(one: Early, births: Mapping[str, date], today: date) -> EarlyPlayer:
     response_model=EarlyPicksOut,
     responses={409: {"description": "No list for next season."}},
 )
+@counts_as(Feature.PREP_BOARD)
 async def early_picks(
     request: Request,
     scoring: Annotated[Literal["ppr", "half", "std"], Query()] = "ppr",

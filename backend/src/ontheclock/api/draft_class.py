@@ -16,6 +16,7 @@ from typing import Final
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 
 from ontheclock import nfl_team
+from ontheclock.api import placed_by_hand
 from ontheclock.api.listed import listed_players
 from ontheclock.api.security import bearer, cookie_session, limit_client, require_token
 from ontheclock.domain.models import DomainModel
@@ -23,6 +24,7 @@ from ontheclock.domain.nfl import Match, listed_match, name_key
 from ontheclock.draft_class import FIRST_YEAR, TESTS, DraftClasses, Prospect
 from ontheclock.rookies.draft_picks import club_code
 from ontheclock.sessions.espn_players import SleeperPlayerList
+from ontheclock.usage.features import ABOUT, not_counted
 
 CACHE: Final = "public, max-age=3600"
 OWN_CACHE: Final = "private, max-age=3600"
@@ -184,6 +186,7 @@ def _signed_in(request: Request) -> bool:
 
 
 @router.get("/draft-class", response_model=DraftClass, dependencies=[Depends(limit_client)])
+@not_counted(ABOUT)
 async def draft_class(
     request: Request,
     response: Response,
@@ -197,3 +200,6 @@ async def draft_class(
     response.headers["Cache-Control"] = kept if found.players else "no-store"
     response.headers["Vary"] = "Authorization, Cookie"
     return found
+
+
+INCLUDE = placed_by_hand

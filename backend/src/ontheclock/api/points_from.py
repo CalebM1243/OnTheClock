@@ -36,6 +36,7 @@ from ontheclock.api.waivers import (
 from ontheclock.domain.models import DomainModel, ScoringSettings
 from ontheclock.features import STAT_LINES, feature_on
 from ontheclock.league_copies import Kind, restored
+from ontheclock.usage.features import ON_THE_WAY, not_counted
 from ontheclock.waivers.espn_form import league_scoring_of
 from ontheclock.waivers.points_from import points_from
 from ontheclock.waivers.service import MAX_WEEK, WaiverService
@@ -115,6 +116,7 @@ async def _row(
     response_model=PointsFrom,
     dependencies=[Depends(league_place)],
 )
+@not_counted(ON_THE_WAY)
 async def sleeper_points_from(
     request: Request,
     league_id: SleeperLeagueId,
@@ -153,6 +155,7 @@ async def sleeper_points_from(
     response_model=PointsFrom,
     dependencies=[restored(Kind.WAIVERS)],
 )
+@not_counted(ON_THE_WAY)
 async def espn_points_from(
     request: Request,
     league_id: EspnLeagueId,

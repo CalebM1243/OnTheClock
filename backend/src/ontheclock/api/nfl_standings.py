@@ -24,6 +24,7 @@ from ontheclock.lineups.nfl_standings import (
     standings,
     weeks_to_ask,
 )
+from ontheclock.usage.features import not_counted
 from ontheclock.waivers.matchup import GameLines
 
 _SORRY = "Couldn't read the standings. Try again."
@@ -105,6 +106,7 @@ def _counts(games: list[Game]) -> bool:
 
 
 @router.get("/standings", response_model=NflStandingsOut)
+@not_counted("the NFL's own standings: no league in it")
 async def nfl_standings(request: Request, lines: Lines) -> NflStandingsOut:
     season, _ = await current_week(request)
     now = lines.now()

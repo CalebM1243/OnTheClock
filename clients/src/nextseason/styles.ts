@@ -5,6 +5,10 @@ export const NEXT_SEASON_CSS =
   `
 #app { height: auto; display: block; }
 .ots-card h2 { margin: 0 0 var(--ot-space-2); font-size: var(--ot-text-lg); line-height: 1.25; }
+.ot-chips .otns-chip { min-width: 44px; padding: 0 var(--ot-space-2); }
+.otns-rounds { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ot-space-3); margin-top: var(--ot-space-3); }
+@media (min-width: 900px) { .otns-rounds { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } }
+.otns-rounds .otns-round { margin: 0; }
 .otns-bar { display: flex; flex-wrap: wrap; gap: var(--ot-space-2) var(--ot-space-4); }
 .otns-notes p { margin: 0 0 var(--ot-space-1); }
 .otns-notes a { display: inline-flex; align-items: center; min-height: 44px; }

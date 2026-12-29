@@ -21,6 +21,7 @@ from ontheclock.club_changes import Change, ClubChanges
 from ontheclock.domain.models import DomainModel
 from ontheclock.domain.nfl import normalize_team
 from ontheclock.nflverse.cache import Cache, NflverseError
+from ontheclock.usage.features import TABLE, not_counted
 
 _LOG = logging.getLogger(__name__)
 
@@ -168,6 +169,7 @@ def answer(rows: list[Change], year: _Year | None, today: date) -> list[ClubChan
 
 
 @router.get("/club-changes", response_model=ClubChangesOut)
+@not_counted(TABLE)
 async def club_changes(request: Request) -> ClubChangesOut:
     held: ClubChanges | None = getattr(request.app.state, "club_changes", None)
     if held is None:

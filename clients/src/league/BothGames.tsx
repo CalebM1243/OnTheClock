@@ -5,10 +5,9 @@ import type { JSX } from "preact";
 
 import type { AroundOut, LeagueGameOut } from "../core/api.gen";
 import { Icon } from "../site/Icon";
-import { asOfWords } from "./AroundLeague";
-import { callOf, leftText, score, winnerOf } from "./around-words";
+import { asOfWords, Side } from "./AroundLeague";
+import { stateOf } from "./around-words";
 import type { Step } from "./both-games";
-import { GameRows } from "./GameRows";
 
 export function GameSteps(props: {
   readonly steps: readonly Step[];
@@ -51,37 +50,23 @@ export function GameSteps(props: {
   );
 }
 
-/** A rival game's two teams, their scores and who is left to play, and its forecast where
- * "Around the league" has one: the same numbers as there. */
+/** A rival game's two teams, as their panel in "Around the league" has them: the same
+ * scores, chances and projections. */
 export function RivalScore(props: {
   readonly game: LeagueGameOut;
   readonly around: AroundOut | null;
 }): JSX.Element {
   const { game, around } = props;
   const before = around?.before ?? false;
-  const call = callOf(game);
+  const state = stateOf(game, before);
   const asOf = around?.asOf ?? null;
   const [a, b] = [game.first, game.second];
   return (
-    <section class="ots-card otvs-rival" aria-label={`${a.name} and ${b.name}`}>
-      <div class="otl-game">
-        <GameRows
-          sides={[a, b].map((side) => ({
-            team: Number(side.teamId),
-            name: side.name,
-            points: before ? null : score(side.points),
-            left: before ? null : leftText(side),
-          }))}
-          winner={winnerOf(game)}
-          mine={null}
-          opens
-        />
-        {call !== null && (
-          <p class="otl-gamecall">
-            {call.lead !== null && <b>{call.lead}</b>} {call.rest}
-          </p>
-        )}
-      </div>
+    <section class="ots-card otvs-rival otl-panel" aria-label={`${a.name} and ${b.name}`}>
+      {state !== null && <div class="otl-gamehead">{state}</div>}
+      {[a, b].map((side) => (
+        <Side key={side.teamId} game={game} side={side} mine={null} before={before} opens />
+      ))}
       {asOf !== null && <p class="otl-note">{asOfWords(asOf, Date.now(), "the league")}</p>}
     </section>
   );
