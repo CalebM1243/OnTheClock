@@ -124,7 +124,7 @@ function Race(props: {
       <Controls made={made} player={player} />
       <ol class="otl-wbw-race" ref={list}>
         {(made.tables[player.at] as readonly LuckTeamOut[]).map((team, place) => (
-          <li key={team.team} data-team={team.team} data-mine={team.team === mine}>
+          <li key={team.team} class="ot-taps" data-team={team.team} data-mine={team.team === mine}>
             <span class="otl-wbw-place">{place + 1}</span>
             <TeamTap
               team={team.team}

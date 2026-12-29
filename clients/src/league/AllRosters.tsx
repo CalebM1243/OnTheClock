@@ -180,7 +180,7 @@ function Team(props: {
       data-mine={team.mine}
       aria-labelledby={head}
     >
-      <header>
+      <header class="ot-taps">
         <TeamTap team={Number(team.teamId)} name={team.label} mine={team.mine} />
         <h3 id={head} tabIndex={-1}>
           {team.label}
