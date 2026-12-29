@@ -18,7 +18,13 @@ afterEach(() => {
 
 const PAGES = [
   ...ALL_PAGES.filter((p) => p.page !== "guide" && p.page !== "league").map((p) =>
-    p.page === "panel" ? "dashboard" : p.page === "draft-order" ? "order" : p.page,
+    p.page === "panel"
+      ? "dashboard"
+      : p.page === "draft-order"
+        ? "order"
+        : p.page === "player-stats"
+          ? "playerstats"
+          : p.page,
   ),
   "guillotine",
   "handcuffs",
