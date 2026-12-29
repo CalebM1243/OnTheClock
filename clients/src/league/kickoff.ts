@@ -54,8 +54,9 @@ export type TimeOfYear = "season" | "january" | "off" | "august";
 
 export function timeOf(now: number): TimeOfYear {
   if (isSeasonOn(now)) return "season";
-  if (!isBetweenSeasons(now)) return "august";
   const date = new Date(now);
+  // All of August, though its first days are more than a month before kickoff.
+  if (!isBetweenSeasons(now) || date.getMonth() === 7) return "august";
   // The Super Bowl is on the second Sunday of February.
   const playoffs = date.getMonth() === 0 || (date.getMonth() === 1 && date.getDate() < 15);
   return playoffs ? "january" : "off";

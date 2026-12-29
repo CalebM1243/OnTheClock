@@ -84,6 +84,11 @@ HOLDERS: dict[str, str] = {
     "ontheclock.yahoo_accounts.YahooStore": "yahoo-sign-in",
 }
 
+# holder -> why no class of its own keeps it.
+PART_OF: dict[str, str] = {
+    "espn-last-season": "one kind of copy in LeagueCopies, counted and deleted by itself",
+}
+
 # class -> why it is not a store of someone's data.
 NOT_ACCOUNT_DATA: dict[str, str] = {
     "ontheclock.account_data.AccountDataHolders": "the registry itself",
@@ -135,7 +140,7 @@ def app(tmp_path: Path) -> Iterator[FastAPI]:
 def test_every_holder_named_here_is_registered_and_counts_an_empty_account(app: FastAPI) -> None:
     holders = app.state.account_data
     registered = set(holders.names)
-    named = set(HOLDERS.values())
+    named = set(HOLDERS.values()) | set(PART_OF)
     assert named <= registered, f"not registered in the app: {sorted(named - registered)}"
     # A holder nobody maps to a class: still fine, but say so, so the table stays whole.
     assert registered <= named, (

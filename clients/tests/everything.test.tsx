@@ -177,9 +177,13 @@ describe("the page", () => {
     show();
     const box = screen.getByRole("searchbox", { name: "Find a page" });
     fireEvent.input(box, { target: { value: "bench" } });
-    expect(matching("bench").map((e) => e.label)).toEqual(["Lineup", "Lineup regret"]);
+    expect(matching("bench").map((e) => e.label)).toEqual([
+      "Lineup",
+      "League rules",
+      "Lineup regret",
+    ]);
     expect(within(screen.getByRole("region", { name: "Found" })).getAllByRole("link")).toHaveLength(
-      2,
+      3,
     );
     fireEvent.input(box, { target: { value: "zzzz" } });
     expect(screen.getByRole("status").textContent).toContain("No page fits that");

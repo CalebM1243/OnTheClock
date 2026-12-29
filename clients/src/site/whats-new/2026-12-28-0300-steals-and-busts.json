@@ -1,5 +1,6 @@
 {
   "title": "Steals and busts of the season",
   "text": "A new page under Prep shows who gave more or less than his usual pick.",
-  "href": "/app/season-values/"
+  "href": "/app/season-values/",
+  "adds": true
 }

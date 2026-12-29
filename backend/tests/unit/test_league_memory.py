@@ -1357,7 +1357,7 @@ def test_every_kind_of_read_is_taken_out_of_its_stores_when_it_is_let_go(
     ):
         monkeypatch.setattr(module, name, lambda _app, name=name: Stores(name))
     for kind in Kind:
-        if kind is Kind.PRACTICE:
+        if kind in (Kind.PRACTICE, Kind.LAST_SEASON):  # the second is never in memory
             continue
         seen.clear()
         restore.release_league(FastAPI(), "account:1", "1", frozenset({kind}))
