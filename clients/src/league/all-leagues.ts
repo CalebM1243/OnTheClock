@@ -47,6 +47,8 @@ export interface MyLeague {
   /** Its draft is still to come; `draftAt` (ms) when a date is set. */
   readonly undrafted: boolean;
   readonly draftAt: number | null;
+  /** ESPN: drafted, with no week open there yet. */
+  readonly noWeek?: true;
   /** Sleeper: its draft, and whether the site says it is running (OtherDraft.tsx). */
   readonly draftId?: string | null;
   readonly onNow?: boolean;
@@ -110,6 +112,7 @@ async function espnLeagues(at: Server): Promise<MyLeagues> {
     username: null,
     undrafted: l.drafted === false,
     draftAt: l.draftAt ?? null,
+    ...(l.noWeek ? { noWeek: l.noWeek } : {}),
     over: l.seasonOver,
     ended: l.seasonOver ? l.season : undefined,
     readAt: l.readAt,
@@ -299,10 +302,14 @@ export const jobsOf = (work: Work): readonly Job[] => [
 /** Nothing is left to do there, by the advice or by what is marked done. */
 const quiet = (work: Work): boolean => allSet(work) || allMarked(work);
 
+/** Where a league with no week stands among the others: by its draft's date. */
+const waitsUntil = (league: MyLeague): number =>
+  league.undrafted ? (league.draftAt ?? Infinity) : Infinity;
+
 /** Leagues with something to do first, the one with the job due first on top; then the ones
  * not known yet or unreadable, the ones that are set, and those that haven't drafted. */
 function place(league: MyLeague, week: LeagueWeek | null, now: number): readonly [number, number] {
-  if (league.undrafted) return [3, league.draftAt ?? Infinity];
+  if (league.undrafted || league.noWeek) return [3, waitsUntil(league)];
   if (week?.kind !== "ok") return [1, 0];
   const { work } = week;
   // Knocked out: under every league still being played.

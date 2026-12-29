@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { EarlyPicksOut, EarlyPlayer } from "../src/core/api.gen";
 import { keptLeague, loadEarly, path, type EarlyFetch } from "../src/nextseason/load";
 import { NextSeasonApp } from "../src/nextseason/NextSeasonApp";
-import { change, day, finish, lastPick, roundOf, who } from "../src/nextseason/words";
+import { change, day, finish, lastPick, roundOf } from "../src/nextseason/words";
 
 afterEach(cleanup);
 
@@ -132,10 +132,18 @@ describe("the call", () => {
   });
 });
 
+describe("a row", () => {
+  it("colors the position and labels the age", async () => {
+    const { container } = draw(server().fetch);
+    await screen.findByText("Round 1");
+    const meta = container.querySelector(".otns-list .op-meta");
+    expect(meta?.querySelector("[data-pos]")?.textContent).toBe("RB");
+    expect(meta?.textContent).toContain("age 24");
+  });
+});
+
 describe("the words", () => {
-  it("says who a player is, what he went for and how he finished", () => {
-    expect(who(player("a", 1))).toBe("RB · DET · 24");
-    expect(who(player("a", 1, { team: null, age: null }))).toBe("RB · no club");
+  it("says what he went for and how he finished", () => {
     expect(lastPick(player("a", 1), "2026")).toBe("2026 average pick 4.4");
     expect(lastPick(player("a", 1, { lastAveragePick: null }), "2026")).toBe("new since 2026");
     expect(finish(player("a", 1), "2026")).toBe("RB2 in 2026");

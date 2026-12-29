@@ -255,6 +255,8 @@ function looksLikeUserLeague(value: unknown): value is SleeperUserLeague {
 /** A league of the list; `draftAt` (ms) is known only where the two lists were joined. */
 export type ListedEspnLeague = EspnLeagueKept & {
   readonly draftAt?: number | null;
+  /** Drafted, and ESPN had no week to read at the last visit (#2435). */
+  readonly noWeek?: true;
   /** The person's first-round spot; `null`: ESPN has no whole order. */
   readonly draftSlot?: number | null;
   /** "snake", "auction" or "offline", as the practice copy says. */
