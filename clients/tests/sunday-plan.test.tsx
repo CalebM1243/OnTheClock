@@ -288,7 +288,7 @@ describe("the game cards", () => {
 
   const draw = (weeks: readonly Week[], more: Partial<NflGameOut> = {}, many = true) => {
     const [row] = gameRows([game("BUF", "KC", more)], men(weeks));
-    render(<Game row={row!} top many={many} most={row!.expected} />);
+    render(<Game row={row!} top fresh turn={undefined} many={many} most={row!.expected} />);
   };
 
   const faces = (): string[] =>

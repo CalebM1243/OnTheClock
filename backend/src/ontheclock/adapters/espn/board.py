@@ -888,7 +888,7 @@ class PickTracker:
             elif any(not p.is_keeper for p in self.picks.values()):
                 self._exact = False  # a list we should have had: picks may be missing
             events = self._init(frame.picks, observed_at)
-            return events
+            return events + self._under_way(bool(frame.picks))
         self.stats.boards += 1
         self._note_list_end({b.pick_no for b in board if b.player_id is not None})
         events = self._adopt_order(board)
@@ -901,7 +901,16 @@ class PickTracker:
         events += self._init(frame.picks, observed_at)
         if first_empty is not None:
             events += self.keepers([m for m in made if m[0] > first_empty], observed_at)
-        return events
+        return events + self._under_way(bool(made))
+
+    def _under_way(self, holds_picks: bool) -> list[DraftEvent]:
+        """A browser that reconnects mid-draft gets the picks before any clock line: with
+        no keepers, they say the draft has started. A pause or a finished draft stays."""
+        if not holds_picks or self.status is not DraftStatus.PRE_DRAFT:
+            return []
+        if self.context.league_kind is LeagueKind.KEEPER:
+            return []
+        return self.drafting()
 
     def _note_list_end(self, listed: set[int]) -> None:
         """Remember where the room's list ends if that is before our latest pick. It ends

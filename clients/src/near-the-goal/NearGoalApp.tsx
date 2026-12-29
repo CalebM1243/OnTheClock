@@ -1,6 +1,7 @@
 /** The page on chances near the goal line (`/app/near-the-goal/`). */
 import type { JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { KeptLine, useLast } from "../site/use-kept";
+import { useState } from "preact/hooks";
 
 import type { NearGoalOut, NearGoalRow, ZoneOut } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
@@ -9,6 +10,7 @@ import { Loading } from "../league/Loading";
 import { PlayerOpener, TapName, type TapPlayer } from "../player/Tap";
 import type { Owner } from "../roles/owners";
 import { useOwners, type OwnerOf } from "../roles/use-owners";
+import { MoreRight } from "../site/MoreRight";
 import { PageHeader } from "../site/PageHeader";
 import { Problem } from "../site/Problem";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
@@ -56,20 +58,17 @@ export function NearGoalApp(props: NearGoalAppProps): JSX.Element {
   const { storage } = props;
   const [token, setToken] = useState(() => loadRemembered(storage).token);
   const [weeks, setWeeks] = useState<Weeks>("season");
-  const [loaded, setLoaded] = useState<LoadedNearGoal | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const { loaded, kept } = useLast({
+    storage,
+    token,
+    what: "near-the-goal",
+    of: weeks,
+    read: () => loadNearGoal(props.fetch, props.serverUrl, token, weeks),
+    again: [attempt],
+  });
   const signedOut = useSignedOut(token, loaded?.kind === "needs-key");
   const owners = useOwners(props, token);
-  useEffect(() => {
-    let live = true;
-    setLoaded(null);
-    void loadNearGoal(props.fetch, props.serverUrl, token, weeks).then((result) => {
-      if (live) setLoaded(result);
-    });
-    return () => {
-      live = false;
-    };
-  }, [token, weeks, attempt]);
   const useKey = (key: string): void => {
     saveRemembered(storage, { ...loadRemembered(storage), token: key });
     setToken(key);
@@ -85,6 +84,7 @@ export function NearGoalApp(props: NearGoalAppProps): JSX.Element {
         <div class="ots-page otng">
           <p class="otng-note">{words.EXPLAINED}</p>
           <Chips label="Weeks" choices={SPANS} chosen={weeks} onChoose={setWeeks} />
+          <KeptLine shown={kept} what="these chances" onRetry={() => setAttempt((n) => n + 1)} />
           <Body loaded={loaded} owners={owners} onRetry={() => setAttempt((n) => n + 1)} />
         </div>
       </PlayerOpener>
@@ -167,26 +167,33 @@ function List(props: {
         {shown.length === 0 ? (
           <p>{words.NOBODY}</p>
         ) : (
-          <table class="otng-table" aria-label="Chances near the goal line">
-            <thead>
-              <tr>
-                <th scope="col">Player</th>
-                <th scope="col">
-                  <abbr title="Carries">Car</abbr>
-                </th>
-                <th scope="col">
-                  <abbr title="Targets">Tgt</abbr>
-                </th>
-                <th scope="col">TDs</th>
-                <th scope="col">Share</th>
-              </tr>
-            </thead>
-            <tbody>
-              {shown.map((row) => (
-                <Line key={row.playerId} row={row} zone={row[zone]} owner={owners?.(row) ?? null} />
-              ))}
-            </tbody>
-          </table>
+          <MoreRight scroll="otng-scroll" label="Chances table">
+            <table class="otng-table" aria-label="Chances near the goal line">
+              <thead>
+                <tr>
+                  <th scope="col">Player</th>
+                  <th scope="col">
+                    <abbr title="Carries">Car</abbr>
+                  </th>
+                  <th scope="col">
+                    <abbr title="Targets">Tgt</abbr>
+                  </th>
+                  <th scope="col">TDs</th>
+                  <th scope="col">Share</th>
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((row) => (
+                  <Line
+                    key={row.playerId}
+                    row={row}
+                    zone={row[zone]}
+                    owner={owners?.(row) ?? null}
+                  />
+                ))}
+              </tbody>
+            </table>
+          </MoreRight>
         )}
         {rows.length > SHOWN && !all && (
           <button type="button" class="ot-btn" onClick={() => setAll(true)}>

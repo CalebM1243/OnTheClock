@@ -31,6 +31,7 @@ const PAGES = [
   // Pages kept out of the menu's list.
   "outlook",
   "injuries",
+  "preseason",
   "today",
   "roles",
   "tradecheck",
@@ -46,6 +47,7 @@ const PAGES = [
   "steady",
   "record",
   "season",
+  "yearbook",
   "near-the-goal",
   "offenses",
   "with-without",

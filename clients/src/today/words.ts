@@ -28,6 +28,7 @@ const SOURCES: Readonly<Record<string, string>> = {
   players: "the player list",
   injuries: "injuries",
   moves: "club changes",
+  depth: "depth charts",
   snaps: "playing time",
   adds: "today's adds",
 };

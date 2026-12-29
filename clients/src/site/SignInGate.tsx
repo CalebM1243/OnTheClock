@@ -106,6 +106,11 @@ const WORDS = {
     "Sign in to see the practice report",
     "Who practiced on which day.",
   ],
+  preseason: [
+    "Preseason",
+    "Sign in to see the preseason games",
+    "Who played, and who got the ball.",
+  ],
   sunday: ["Your Sunday", "Sign in to see your Sunday", "Which game to turn on."],
   rankings: ["Rankings", "Sign in to see the rankings", "This week and the rest of the season."],
   "player-stats": ["Player stats", "Sign in to see player stats", "Any season since 1999."],
@@ -178,6 +183,11 @@ const WORDS = {
     "Every swap we advised, and how it came out.",
   ],
   season: ["Your season", "Sign in to see your season", "Your season as a few cards to send."],
+  yearbook: [
+    "Yearbook",
+    "Sign in to see your yearbook",
+    "Your season in one book, to print or keep.",
+  ],
   account: [
     "Account",
     "Sign in to see your account",
@@ -194,6 +204,7 @@ type Unlisted =
   | "start"
   | "outlook"
   | "injuries"
+  | "preseason"
   | "seasons"
   | "ages"
   | "rounds"
@@ -205,11 +216,13 @@ type Unlisted =
   | "picks"
   | "record"
   | "season"
-  | "player-stats";
+  | "player-stats"
+  | "yearbook";
 const UNLISTED: ReadonlySet<GatedPage> = new Set<Unlisted>([
   "start",
   "outlook",
   "injuries",
+  "preseason",
   "seasons",
   "rounds",
   "ages",
@@ -222,6 +235,7 @@ const UNLISTED: ReadonlySet<GatedPage> = new Set<Unlisted>([
   "record",
   "season",
   "player-stats",
+  "yearbook",
 ]);
 export const headerOf = (page: GatedPage): Exclude<GatedPage, Unlisted | "sunday"> | null => {
   if (page === "sunday") return "league";

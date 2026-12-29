@@ -13,7 +13,15 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from ontheclock.adapters.errors import AdapterError
 from ontheclock.adapters.sleeper.seasons import obj
 from ontheclock.api.listed import list_missing, not_read, read_players
-from ontheclock.api.player import PlayerId, PlayerView, _latest, _matchup, _past, _view
+from ontheclock.api.player import (
+    PlayerId,
+    PlayerView,
+    _latest,
+    _matchup,
+    _past,
+    _view,
+    _with_preseason,
+)
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.standsout import stands_out
 from ontheclock.api.waivers import Lines, get_waivers
@@ -95,4 +103,5 @@ async def plain_player_view(
             matchup = await _matchup(games, team, lines.now(), scored, week)
             view = view.model_copy(update={"matchup": matchup})
     view = await _latest(request, service, player_id, view)
+    view = await _with_preseason(request, view, player_id)
     return view.model_copy(update={"stands_out": await stands_out(request, player_id)})

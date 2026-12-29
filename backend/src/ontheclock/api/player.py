@@ -40,6 +40,7 @@ from ontheclock.api.listed import (
 )
 from ontheclock.api.ownership import owned_now
 from ontheclock.api.practice_line import PracticeLine, has_days, practice_line
+from ontheclock.api.preseason import PreseasonBrief, preseason_brief
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.standsout import StandOut, stands_out
 from ontheclock.api.swap import (
@@ -263,6 +264,10 @@ class PlayerView(DomainModel):
         default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
     )
     """His days of practice before this week's game; left out when there are none."""
+    preseason: PreseasonBrief | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """His summer's games (#2710), from the first one until week 1."""
 
 
 AVERAGED_SOURCE = "average of Sleeper's and ESPN's projections"
@@ -515,6 +520,11 @@ async def _with_practice(
     return view.model_copy(update={"practice": line})
 
 
+async def _with_preseason(request: Request, view: PlayerView, key: str | None) -> PlayerView:
+    brief = await preseason_brief(request.app, key) if key else None
+    return view if brief is None else view.model_copy(update={"preseason": brief})
+
+
 # -------------------------------------------------------------------------- Sleeper
 
 DEFENDERS = frozenset({Position.DL, Position.LB, Position.DB})
@@ -614,6 +624,7 @@ async def sleeper_player_view(
     view = await _with_game(request, view, context, season, lines, None)
     view = await _latest(request, service, player_id, view)
     view = await _with_practice(request, view, context, season, lines, player_id)
+    view = await _with_preseason(request, view, player_id)
     facts = await stands_out(request, player_id, lines=lines, season=season, stats=stats)
     view = view.model_copy(update={"stands_out": facts})
     if view.ahead is None or context is None:
@@ -790,6 +801,7 @@ async def espn_player_view(
     view = await _espn_latest(request, service, kept, view)
     key = await _espn_key(request, kept, view.player_id)
     view = await _with_practice(request, view, context, season, lines, key)
+    view = await _with_preseason(request, view, key)
     facts = await stands_out(request, matched.key, lines=lines, season=season, stats=matched.stats)
     return view.model_copy(update={"stands_out": facts})
 

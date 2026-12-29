@@ -10,6 +10,7 @@ import { loadRemembered, type TextStore } from "../dashboard/remembered";
 import { ESPN_404, type LeagueFetch } from "../league/load";
 import { NoEspnLeague, UNREAD_HEADING } from "../league/NoEspnLeague";
 import { Loading } from "../league/Loading";
+import { LeagueLine } from "../site/LeagueLine";
 import { Empty } from "../site/Empty";
 import { PageHeader } from "../site/PageHeader";
 import { Problem } from "../site/Problem";
@@ -82,6 +83,7 @@ export function StreamersApp(props: StreamersAppProps): JSX.Element {
         heading="Defenses and kickers"
         line="Four weeks at once, so you can pick up one that is good now and next week."
       />
+      <LeagueLine storage={props.storage} />
       <div class="ots-page">
         {spots.length > 1 && (
           <div class="ot-seg" role="group" aria-label="Position">
@@ -214,6 +216,12 @@ function Sort(props: {
   );
 }
 
+/** What the table holds and how it is ordered; a week of null is two weeks together. */
+function sortedBy(count: number, spot: Spot, week: number | null): string {
+  const what = spot === "DEF" ? "defenses" : "kickers";
+  return `${count} ${what}, ${week === null ? "best two weeks together" : `best in week ${week} first`}`;
+}
+
 function Grid({ answer, spot }: { readonly answer: StreamersAnswer; readonly spot: Spot }) {
   const [order, setOrder] = useState<Order>(0);
   const rows = sorted(answer.rows, order);
@@ -223,8 +231,15 @@ function Grid({ answer, spot }: { readonly answer: StreamersAnswer; readonly spo
     <>
       {why !== null && <p class="ost-why">{why}</p>}
       <Sort order={order} two={answer.weeks.length > 1} onOrder={setOrder} />
+      {/* A new order moves every row: a screen reader is told which it is now. */}
+      <p class="ost-said" role="status">
+        {sortedBy(rows.length, spot, order === "two" ? null : (answer.weeks[order] ?? null))}
+      </p>
       <MoreRight scroll="ost-scroll" label="Weeks ahead">
-        <table class="ost-grid">
+        <table
+          class="ost-grid"
+          aria-label={spot === "DEF" ? "Defenses by week" : "Kickers by week"}
+        >
           <thead>
             <tr>
               <th scope="col">{spot === "DEF" ? "Defense" : "Kicker"}</th>
