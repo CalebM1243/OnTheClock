@@ -128,21 +128,21 @@ export function useDraftReadings(
   wanted: boolean,
   { league, whole }: { readonly league?: string | undefined; readonly whole: boolean },
 ): Readings | undefined {
-  const [found, setFound] = useState<Readings | undefined>(undefined);
+  // Kept with its league: another league's plan must not tick this one's. What was read of
+  // this one stays up while more is asked for.
+  const [found, setFound] = useState<{ league: string | undefined; readings?: Readings }>();
   useEffect(() => {
     if (!wanted) return undefined;
     let live = true;
-    // Another league's plan must not tick this one's.
-    setFound(undefined);
     const read = whole
       ? readDraftReadings(fetchFn, serverUrl, token, league)
       : rooms(fetchFn, serverUrl, token);
     void read.then((readings) => {
-      if (live) setFound(readings);
+      if (live) setFound({ league, ...(readings === undefined ? {} : { readings }) });
     });
     return () => {
       live = false;
     };
   }, [fetchFn, serverUrl, token, wanted, league, whole]);
-  return found;
+  return found !== undefined && found.league === league ? found.readings : undefined;
 }
