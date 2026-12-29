@@ -10,10 +10,6 @@
     "words": "rain expected points forecast temperature"
   },
   "preview": false,
-  "checks": {
-    "phone": false,
-    "a11y": false
-  },
   "everything": {
     "group": "NFL",
     "line": "Will the weather matter this week?"

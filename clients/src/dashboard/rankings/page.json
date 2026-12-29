@@ -15,10 +15,6 @@
     "words": "start this week rest of season best players"
   },
   "preview": false,
-  "checks": {
-    "phone": false,
-    "a11y": false
-  },
   "everything": {
     "group": "Players",
     "line": "Who are the best players this week?"

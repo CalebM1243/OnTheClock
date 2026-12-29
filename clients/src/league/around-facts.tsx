@@ -1,5 +1,5 @@
 /** Before the draft a player's view shows what the Board knows of him, with a star for My
- * list: the league has no numbers of its own yet. The scripts come once the list is up. */
+ * list and "Add to plan": the league has no numbers of its own yet. The scripts come once the list is up. */
 import type { JSX, FunctionComponent } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
@@ -8,8 +8,9 @@ import { spotPicks, type Pick } from "../core/pick-order";
 import type { TapPlayer } from "../player/Tap";
 import type { Auction } from "../board/views";
 import { sheetSettings, type LeagueSetup } from "../site/league-setup";
+import type { AroundPlanProps } from "./AroundPlan";
 import type { AroundStarProps } from "./AroundStar";
-import type { DraftDay, DraftDayAsk } from "./draft-day";
+import type { DraftDayAsk } from "./draft-day";
 
 export type ViewFacts = (player: BoardPlayer) => TapPlayer;
 
@@ -46,6 +47,18 @@ function useAuction(ask: Ask, setup: LeagueSetup): Auction | null {
   return found;
 }
 
+/** "Add to plan", whose script comes when a view first opens. */
+function LazyPlan(props: AroundPlanProps): JSX.Element | null {
+  const [Part, setPart] = useState<FunctionComponent<AroundPlanProps> | null>(null);
+  useEffect(() => {
+    void import("./AroundPlan").then(
+      (module) => setPart(() => module.AroundPlan),
+      () => undefined,
+    );
+  }, []);
+  return Part === null ? null : <Part {...props} />;
+}
+
 /** The star, whose script comes when a view first opens. */
 function LazyStar(props: AroundStarProps): JSX.Element | null {
   const [Part, setPart] = useState<FunctionComponent<AroundStarProps> | null>(null);
@@ -59,9 +72,10 @@ function LazyStar(props: AroundStarProps): JSX.Element | null {
 }
 
 export function useViewFacts(
-  props: Ask & { readonly day: DraftDay },
+  props: Ask & { readonly day: { readonly setup: LeagueSetup } },
   board: BoardOut | null,
-  onMarked: AroundStarProps["onMarked"],
+  /** Null: the tiles alone, for a page that keeps My list its own way (This or that). */
+  onMarked: AroundStarProps["onMarked"] | null,
 ): ViewFacts | null {
   const [code, setCode] = useState<Code | null>(null);
   const { setup } = props.day;
@@ -73,8 +87,8 @@ export function useViewFacts(
   }, [board]);
   if (code === null || board === null) return null;
   const picks = picksOf(setup);
-  const view: ViewFacts = (player) => {
-    const base = code.boardFacts(player, board, () => undefined, auction, picks);
+  const actions = (player: BoardPlayer): JSX.Element | undefined => {
+    if (onMarked === null) return undefined;
     const star = (
       <LazyStar
         key={player.playerId}
@@ -86,6 +100,19 @@ export function useViewFacts(
         onMarked={onMarked}
       />
     );
+    const server = { fetch: props.fetch, serverUrl: props.serverUrl, token: props.token };
+    return (
+      <>
+        {star}
+        <LazyPlan player={{ ...player, injury: null }} setup={setup} server={server} />
+      </>
+    );
+  };
+  const view: ViewFacts = (player) => {
+    // This or that showed no average pick or price before, so its Details doesn't either.
+    const read = onMarked === null ? { ...player, adp: null } : player;
+    const paid = onMarked === null ? null : auction;
+    const base = code.boardFacts(read, board, () => undefined, paid, picks);
     const open = (playerId: string): TapPlayer | null => {
       const other = board.players.find((p) => p.playerId === playerId);
       return other === undefined ? null : view(other);
@@ -97,7 +124,8 @@ export function useViewFacts(
         ? { name: tile.name, value: tile.value }
         : tile,
     );
-    const facts = { ...base, tiles, ways: [], extra: star, open, earlier: true };
+    const extra = actions(player);
+    const facts = { ...base, tiles, ways: [], extra, open, earlier: true };
     return { ...player, injury: null, bySleeperId: true, facts };
   };
   return view;

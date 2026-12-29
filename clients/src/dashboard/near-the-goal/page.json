@@ -10,10 +10,6 @@
     "words": "red zone carries targets touchdowns inside 20 10 5"
   },
   "preview": false,
-  "checks": {
-    "phone": false,
-    "a11y": false
-  },
   "everything": {
     "group": "Players",
     "line": "Who gets the ball near the goal line?"

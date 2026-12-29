@@ -640,6 +640,9 @@ export function GapsView(props: ListProps): JSX.Element {
 
 export function MoversView(props: ListProps): JSX.Element {
   const { board, notes } = props;
+  // Moves are counted on Sleeper's days only.
+  if (board.adpDays === null && board.picksFrom === "ffc")
+    return <p class="ots-card">Moves aren't shown for these average picks.</p>;
   if (board.adpDays === null)
     return (
       <section class="ots-card otb-section" data-plain="true" aria-labelledby="otb-movers-title">

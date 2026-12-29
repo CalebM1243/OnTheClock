@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { answerAll, json, remember } from "./league-answers.mjs";
+import { HINDSIGHT_PATH, NEWER } from "./newer-answers.mjs";
 import { NEW_SCREENS } from "./new-screens.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -380,6 +381,7 @@ export const PUZZLE = {
 export async function answers(page) {
     await answerAll(page, false);
     await noPictures(page);
+    for (const [address, body] of NEWER) await page.route(address, (route) => json(route, body));
     await page.route("**/api/v1/recaps/demo", (route) => json(route, SHARED));
     await page.route("**/api/v1/board?**", (route) => json(route, BOARD));
     await page.route("**/api/v1/season-values?**", (route) => json(route, SEASON_VALUES));
@@ -537,6 +539,9 @@ export const SCREENS = [
         "schedule",
         "scoring",
         "corrections",
+        "streamers",
+        "roles",
+        "outlook",
         "career",
         "standings",
         "stats",
@@ -554,6 +559,7 @@ export const SCREENS = [
         "terms",
     ].map((page) => ({ name: page, path: `/app/${page}/` })),
     { name: "front page", path: "/app/" },
+    { name: "best possible draft", path: HINDSIGHT_PATH },
     { name: "shared recap", path: "/app/recap/?id=demo" },
     // Either name of a view: PR 1956 shortens the first two.
     ...[/^Bargains( & overpriced)?$/, /^(Movers|Moving up & down)$/, /^My notes$/].map((view) => ({

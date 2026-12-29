@@ -144,6 +144,15 @@
      ],
      "title": "Nooddsbecause"
     },
+    "picksFrom": {
+     "default": "sleeper",
+     "enum": [
+      "sleeper",
+      "ffc"
+     ],
+     "title": "Picksfrom",
+     "type": "string"
+    },
     "snapshot": {
      "$ref": "#/components/schemas/DraftSnapshot"
     }

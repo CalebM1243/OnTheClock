@@ -4,7 +4,7 @@ import { PLAYER_PIC_CSS } from "../ui/player-pic.styles";
 export const RANKINGS_CSS = `
 #app { height: auto; display: block; }
 .otrk-pickers { display: flex; flex-direction: column; gap: var(--ot-space-2); margin-bottom: var(--ot-space-3); }
-.otrk-pickers [aria-label="Position"] { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(44px, 2.6em), 1fr)); gap: var(--ot-space-1); }
+.otrk-pickers [aria-label="Position"] { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(44px, 2.6em), 1fr)); gap: var(--ot-space-2); }
 .otrk-pickers [aria-label="Position"] button { padding-inline: 0; min-width: 44px; }
 .otrk-show { margin-bottom: var(--ot-space-3); }
 .otrk-among { margin: 0 0 var(--ot-space-2); color: var(--ot-text-2); }
