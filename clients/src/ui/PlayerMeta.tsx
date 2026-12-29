@@ -10,6 +10,8 @@ export function PlayerMeta(props: {
     readonly team?: string | null;
     readonly injury?: string | null;
   };
+  /** Whom he plays, standing where his club does (league/Meets.tsx). */
+  readonly meets?: ComponentChildren;
   /** Under a face: the few-letter status, and no line of its own for what follows. */
   readonly short?: boolean;
   /** What is said to do with him, where that stands beside this line (StatusTag). */
@@ -28,7 +30,7 @@ export function PlayerMeta(props: {
           {position}
         </span>
       )}{" "}
-      {team && <span>{team}</span>}{" "}
+      {props.meets ?? (team && <span>{team}</span>)}{" "}
       {injury && <StatusTag status={injury} short={props.short} beside={props.beside} />}{" "}
       {props.marks}
       {injury && !props.short && notes.length > 0 && <span class="op-turn" />}

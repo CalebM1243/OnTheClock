@@ -8,7 +8,7 @@ import { useEffect, useState } from "preact/hooks";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { chosenLeague, loadPlatform } from "../league/choice";
 import { useEspnChoice } from "../league/espn-choice";
-import type { LeagueFetch, Platform } from "../league/load";
+import { ESPN_HISTORY_404, type LeagueFetch, type Platform } from "../league/load";
 import { Loading } from "../league/Loading";
 import { teamLabel } from "../league/names";
 import { Empty } from "../site/Empty";
@@ -87,6 +87,14 @@ function Body(props: {
     return <Said heading="Which team is yours?">Pick your team on the League page first.</Said>;
   }
   if (loaded.kind === "stale") return <Said heading="No cards yet">{loaded.message}</Said>;
+  // Nothing sent yet, as all through September: no fault, and asking again can't help.
+  if (loaded.kind === "problem" && loaded.message === ESPN_HISTORY_404) {
+    return (
+      <Said heading="No cards yet">
+        They open after your league&apos;s last game, once Handcuff has read it on ESPN.
+      </Said>
+    );
+  }
   if (loaded.kind !== "ok") {
     const message = loaded.kind === "problem" ? loaded.message : "";
     return <Problem page what="your season" message={message} onRetry={props.onRetry} />;

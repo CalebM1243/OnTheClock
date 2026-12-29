@@ -70,6 +70,17 @@ beside it: "10.5 (Questionable, 16.7 if he plays)", or "(16.7 if he plays)" when
 already printed beside his name. The Waivers tab prints the same numbers and no longer has its
 own Start/Bench column; it points here.
 
+## Whom each player plays (issue #2947)
+
+Each row of the lineup, Both lineups, the free players and All players names the player's
+opponent that week ("vs" at home or on neutral ground, "at" away), from the schedule the
+pages already read for kickoffs. A bye, or a week whose schedule isn't known, leaves it out.
+From week 4 a mark follows for QB, RB, WR and TE: that defense's place in "What defenses give
+up", shaded for the ten that give up most and the ten that give up fewest, with an arrow so
+color isn't the only sign. It only describes games played: the projection already counts the
+opponent, and no number or order changes. On a phone the mark is left out where it would make
+a row taller.
+
 ## Making the changes on the league's site (#2003)
 
 The page never changes a lineup. In a Sleeper or ESPN league with a player to start, the
@@ -195,6 +206,12 @@ Once a game has kicked off (nflverse's schedule), its players are locked: they k
 slot and are never suggested in or out. What they have scored counts as it stands. In a
 game still being played, the projection and variance are multiplied by the share of the game
 left, taken as 195 minutes from kickoff, and the page calls the odds rough.
+
+A game is over when Sleeper's scores feed says so, two minutes later so that the last
+points are in (`lineups/game_ends.py`). Without the feed it is over four hours after
+kickoff: most end an hour before that. A game the feed says is far behind its usual time,
+such as after a weather delay, counts by the feed's own clock, and one it says is postponed
+is still to be played. An ESPN read from before a game's end keeps the game as it was then.
 
 * Scores: Sleeper's `players_points` in the week's matchups; ESPN's actual stats in the
   extension's read, so they are as old as that read (open the league page on ESPN for newer

@@ -57,7 +57,7 @@ import { reportView, type ReportView } from "./report-view";
 import { aheadOfSleeper, pickIds, planIsPending, type DraftState } from "./state";
 import { unappliedNote } from "./unapplied";
 import { rookieDraft } from "./rookie";
-import { EARLY_HEADINGS, earlyPick, saysEarly, type EarlyPick } from "./early-pick";
+import { EARLY_HEADINGS, WAIT_HEADINGS, earlyPick, saysEarly, type EarlyPick } from "./early-pick";
 import { bareId } from "./player-id";
 
 export type Tone = "live" | "busy" | "problem" | "ended";
@@ -220,7 +220,8 @@ export interface BestPick {
    * (`tossUpLine`: 1 point for a quick answer, 3 for a whole-draft one): "Toss-up with
    * Saquon Barkley (0.9 points)", or "Toss-up with A and B" for a whole-draft answer; else null. */
   readonly tossUp: string | null;
-  /** On a kicker, defense or second quarterback suggested early, "Why a kicker now":
+  /** On a kicker, defense or second quarterback suggested early, "Why a kicker now" (or
+   * "The kicker can wait", when he is likely to last and another is as good a pick):
    * stands over the reasons, which then all show at once. Else null or left out. */
   readonly early?: string | null;
 }
@@ -1270,8 +1271,8 @@ export interface ReasonExtras {
   readonly unpredicted?: boolean;
   /** A rookie draft: no word about starting slots or depth. */
   readonly rookie?: boolean;
-  /** On an early pick, a level running back, receiver or tight end: said in place of
-   * the reason about the slot. */
+  /** On an early pick, the sentence about a level running back, receiver or tight end:
+   * said in place of the reason about the slot. */
   readonly asGood?: string | null;
 }
 
@@ -1459,11 +1460,10 @@ export function reasonsFor(
     ? lastingReasons(best, runnerUp, followingLabel, planned, extra)
     : thereReasons(best, pickLabelText, extra);
   const role =
-    (extra.asGood ?? null) !== null
-      ? `${extra.asGood} is as good a pick.`
-      : extra.rookie === true
-        ? null
-        : roleReason(best, openSlots, extra.teamOpen, extra.roleShown === true);
+    extra.asGood ??
+    (extra.rookie === true
+      ? null
+      : roleReason(best, openSlots, extra.teamOpen, extra.roleShown === true));
   if (role !== null) reasons.push(role);
   if (extra.open !== undefined && extra.open !== null) reasons.push(openSpotReason(extra.open));
   // A toss-up is said once, in its own badge; "x points ahead" would say the opposite.
@@ -2163,6 +2163,25 @@ function nominations(
   return { nominate, putUp: wanted.map(row) };
 }
 
+const WAITS_LONGEST: ReadonlySet<string | null> = new Set(["K", "DEF"]);
+
+/** The options left of an answer for an earlier board. When picks come fast, everyone
+ * at its top can be gone while its kickers and defenses, whom nobody takes yet, are
+ * still there. They never lead what is left unless they led the answer itself: "Brandon
+ * Aubrey so far" in round 4 would only say that the others were taken. */
+function stillOpen(
+  options: readonly Option[],
+  fresh: boolean,
+  taken: ReadonlySet<string>,
+): readonly Option[] {
+  const left = withoutTaken(options, fresh, taken);
+  const late = (option: Option | undefined) => WAITS_LONGEST.has(option?.position ?? null);
+  if (fresh || late(options[0]) || !late(left[0])) return left;
+  // Their gaps were measured from the others who are gone, so none is given.
+  const after = left.filter(late).map((option) => ({ ...option, behindBest: null }));
+  return [...left.filter((option) => !late(option)), ...after];
+}
+
 /** Options with "behind the best" measured from the first of them, which is the
  * best that is left once taken players are dropped. */
 function rebased(options: readonly Option[]): readonly Option[] {
@@ -2529,8 +2548,7 @@ function adviceViewFor(
   }
   const sheet = served.advice.auction ?? null;
   // An auction's advice is the sheet (the server sends none for picks): none now is a fault.
-  const isAuction = snapshot.context.settings.draftType === "auction";
-  if (sheet === null && (isAuction || auctionUnreadable(served))) {
+  if (sheet === null && (isAuctionBoard(snapshot) || auctionUnreadable(served))) {
     return noAdvice("none", AUCTION_UNREADABLE);
   }
   if (sheet !== null)
@@ -2665,12 +2683,34 @@ function asGoodAs(
   options: readonly Option[],
   level: readonly string[],
   open: OpenSpots | null,
-): string | null {
+): Option | null {
   const other = options.find(
     (option) =>
       level.includes(option.playerId) && ["RB", "WR", "TE"].includes(option.position ?? ""),
   );
-  return other === undefined || other.name === open?.rival?.name ? null : other.name;
+  return other === undefined || other.name === open?.rival?.name ? null : other;
+}
+
+/** The words of an early pick: its heading, and the sentence about a level player at
+ * another position. With one level and the early pick likely to last (`oddsShown`: the
+ * card says his chance), he can wait, and the heading says so. */
+function earlyWords(
+  early: EarlyPick,
+  best: Option,
+  other: Option | null,
+  oddsShown: boolean,
+): { readonly heading: string; readonly asGood: string | null; readonly waits: boolean } {
+  if (other === null) return { heading: EARLY_HEADINGS[early], asGood: null, waits: false };
+  const shown = (option: Option) => Math.round((option.stays ?? 0) * 100);
+  const asGood = `${other.name} is as good a pick`;
+  const waits = oddsShown && best.stays !== null && shown(best) >= LIKELY_TO_LAST;
+  if (!waits) return { heading: EARLY_HEADINGS[early], asGood: `${asGood}.`, waits };
+  const sooner = other.stays !== null && shown(other) <= shown(best) - LIKELIER_GONE_BY;
+  return {
+    heading: WAIT_HEADINGS[early],
+    asGood: sooner ? `${asGood}, and likelier to be gone.` : `${asGood}.`,
+    waits,
+  };
 }
 
 /** The open starting spots the best pick leaves open, from the board's own count of the
@@ -2722,6 +2762,18 @@ function waitingFor(draft: ServedAdvice["advice"], teams: number): Waiting {
   return { label: pickLabel(waiting, teams), pair: true, nextTurn: false };
 }
 
+/** What a kicker, defense or second quarterback suggested early needs said; nothing for
+ * any other best pick. */
+function earlyOn(
+  at: CardMoment,
+  options: readonly Option[],
+  level: readonly string[],
+): { readonly heading: string | null; readonly asGood: string | null; readonly waits: boolean } {
+  if (at.early === null) return { heading: null, asGood: null, waits: false };
+  const other = asGoodAs(options, level, at.open);
+  return earlyWords(at.early, options[0] as Option, other, at.hasOdds);
+}
+
 /** The toss-up badge and the reasons of the best-pick card. On the person's turn with
  * advice for an earlier board only the reason about the slot is given, since "x% to be
  * there" would be about another pick. */
@@ -2750,6 +2802,7 @@ function cardWords(
     const role = rookie ? null : roleReason(first, draft.advice.openSlots, at.teamOpen, true);
     return { tossUp, band, level, reasons: role === null ? [] : [role], early: null };
   }
+  const early = earlyOn(at, options, level);
   const reasons = reasonsFor(
     first,
     options[1],
@@ -2770,16 +2823,16 @@ function cardWords(
       teamOpen: at.teamOpen,
       unpredicted: served.noOddsBecause !== null,
       rookie,
-      asGood: at.early === null ? null : asGoodAs(options, level, at.open),
+      asGood: early.asGood,
     },
   );
-  // Where the band doesn't say what he adds, "Why" does.
+  // Where the band doesn't say what he adds, "Why" does; not for one who can wait.
   return {
     tossUp,
     band,
     level,
-    reasons: withAdds(reasons, first, band, served, at.fresh),
-    early: at.early === null ? null : EARLY_HEADINGS[at.early],
+    reasons: early.waits ? reasons : withAdds(reasons, first, band, served, at.fresh),
+    early: early.heading,
   };
 }
 
@@ -2981,7 +3034,7 @@ function snakeAdvice(
   const teams = snapshot.context.settings.teams;
   const draft = served.advice;
   const fresh = draft.engineVersion === snapshot.version;
-  const options = rebased(withoutTaken(draft.advice.options, fresh, takenPlayers(snapshot)));
+  const options = rebased(stillOpen(draft.advice.options, fresh, takenPlayers(snapshot)));
   const onTheClock = draft.onTheClock;
   const mine = draft.pickNo === null ? null : pickLabel(draft.pickNo, teams);
   const waiting = waitingFor(draft, teams);
@@ -3368,6 +3421,21 @@ function boardless(connection: ConnectionView, slot: number | null): PanelView {
   };
 }
 
+const isAuctionBoard = (snapshot: DraftSnapshot): boolean =>
+  snapshot.context.settings.draftType === "auction";
+
+/** In an auction the warnings say "bid", since nobody there makes a pick in turn. */
+function bidWords(connection: ConnectionView, snapshot: DraftSnapshot | null): ConnectionView {
+  if (snapshot === null || !isAuctionBoard(snapshot)) return connection;
+  const bid = (text: string) => text.replace("before you pick", "before you bid");
+  const { detail, alert } = connection;
+  return {
+    ...connection,
+    detail: detail === null ? null : bid(detail),
+    ...(alert === undefined ? {} : { alert: bid(alert) }),
+  };
+}
+
 /** What the person should know about the board itself: that it may be behind.
  * (An auction's lack of pick odds needs no notice: it has no "who lasts" tab, and the
  * notice cost a phone a third of its screen on every tab.) */
@@ -3378,10 +3446,11 @@ function boardNotices(live: LiveMessage): string[] {
     const why = live.feedError ? `: ${live.feedError}` : "";
     notices.push(`We lost track of this draft${why}. This is the last board we saw.`);
   } else if (snapshot.stale) {
+    const auction = isAuctionBoard(snapshot);
     notices.push(
       snapshot.context.platform === "espn"
-        ? "Handcuff isn't hearing everything from ESPN's draft room, so this board may be behind. Check ESPN's own board before you pick."
-        : "Sleeper can't be reached right now. This board may be a few picks behind.",
+        ? `Handcuff isn't hearing everything from ESPN's draft room, so this board may be behind. Check ESPN's own board before you ${auction ? "bid" : "pick"}.`
+        : `Sleeper can't be reached right now. This board may be a few ${auction ? "sales" : "picks"} behind.`,
     );
   }
   if (mostlyUnmatched(snapshot)) {
@@ -3537,7 +3606,8 @@ export function buildView(
     statusAt: state.statusAt,
     troubleSince: state.troubleSince,
   });
-  const connection = notLiveWhenBehind(refind !== null ? refindView(refind) : base, state.live);
+  const told = bidWords(base, snapshot);
+  const connection = notLiveWhenBehind(refind !== null ? refindView(refind) : told, state.live);
   if (snapshot === null || state.live === null) return boardless(connection, slot);
   const managerId = slot === null ? null : (snapshot.context.slotToManagerId[String(slot)] ?? null);
   const nflTeams = knownNflTeams(snapshot, state.advice);

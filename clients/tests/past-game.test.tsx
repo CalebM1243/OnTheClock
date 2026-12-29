@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { StoryPlayerLineOut, WeekStory } from "../src/core/api.gen";
 import type { LeagueFetch } from "../src/league/load";
-import { addsUp, pairUp } from "../src/league/past-game";
+import { addsUp, pairStarters, pairUp } from "../src/league/past-game";
 import { PastGame } from "../src/league/PastGame";
 import { Story } from "../src/league/Story";
 import fixture from "./fixtures/story-week.json";
@@ -174,5 +174,85 @@ describe("Both lineups on the Week recap", () => {
     const { container } = render(page(answer(GAME.first.team)));
     await waitFor(() => expect(container.querySelector(".otw-past")).toBeTruthy());
     expect(container.querySelectorAll(".otw-past").length).toBe(1);
+  });
+});
+
+describe("starters filled differently", () => {
+  const side = (...who: [string, string, number][]) => who.map((w) => man(w[0], w[1], w[2]));
+  const once = (rows: ReturnType<typeof pairStarters>, players: StoryPlayerLineOut[]): void => {
+    const shown = rows.flatMap((r) => [r.first, r.second]).filter((p) => p !== null);
+    expect(shown.length).toBe(players.length);
+    expect(new Set(shown)).toEqual(new Set(players));
+  };
+
+  it("faces a third back with a third receiver, after the tight ends and before K and DEF", () => {
+    const first = side(
+      ["r1", "RB", 20],
+      ["r2", "RB", 15],
+      ["r3", "RB", 9],
+      ["w1", "WR", 12],
+      ["w2", "WR", 6],
+      ["t1", "TE", 4],
+      ["k1", "K", 7],
+      ["d1", "DEF", 5],
+    );
+    const second = side(
+      ["s1", "RB", 11],
+      ["s2", "RB", 3],
+      ["x1", "WR", 18],
+      ["x2", "WR", 10],
+      ["x3", "WR", 2],
+      ["u1", "TE", 8],
+      ["k2", "K", 9],
+      ["d2", "DEF", 1],
+    );
+    const rows = pairStarters(first, second);
+    expect(names(rows)).toEqual([
+      "r1|s1",
+      "r2|s2",
+      "w1|x1",
+      "w2|x2",
+      "t1|u1",
+      "r3|x3",
+      "k1|k2",
+      "d1|d2",
+    ]);
+    once(rows, [...first, ...second]);
+  });
+
+  it("faces a second quarterback with the other side's left-over player", () => {
+    const first = side(["q1", "QB", 25], ["q2", "QB", 14], ["r", "RB", 8]);
+    const second = side(["q3", "QB", 19], ["r2", "RB", 10], ["w", "WR", 22]);
+    expect(names(pairStarters(first, second))).toEqual(["q1|q3", "r|r2", "q2|w"]);
+  });
+
+  it("leaves one blank where a side is a man short, and pairs defenders", () => {
+    const first = side(["r", "RB", 8], ["w", "WR", 3], ["t", "TE", 2], ["lb", "LB", 6]);
+    const second = side(["r2", "RB", 4], ["r3", "RB", 1], ["dl", "DL", 5]);
+    const rows = pairStarters(first, second);
+    expect(names(rows)).toEqual(["r|r2", "w|r3", "t|-", "lb|dl"]);
+    once(rows, [...first, ...second]);
+  });
+
+  it("says Flex between two positions, only in the starters", () => {
+    const shown = game({
+      starters: side(["Back One", "RB", 9], ["Back Two", "RB", 8]),
+      bench: side(["Sat Back", "RB", 2]),
+    });
+    shown.second = {
+      ...shown.second,
+      starters: side(["Other Back", "RB", 7], ["Other Wideout", "WR", 6]),
+      bench: side(["Sat Wideout", "WR", 1]),
+    };
+    render(<PastGame game={shown} mine={shown.first.team} />);
+    const [starters, bench] = screen.getAllByRole("table", { hidden: true });
+    const slots = (table: HTMLElement): (string | null)[] =>
+      [...table.querySelectorAll("tbody th")].map((th) => th.textContent);
+    expect(slots(starters!)).toEqual(["RB", "Flex"]);
+    expect([...starters!.querySelectorAll(".op-pos")].map((p) => p.textContent)).toEqual([
+      "RB",
+      "WR",
+    ]);
+    expect(slots(bench!)).toEqual(["RB", "WR"]);
   });
 });

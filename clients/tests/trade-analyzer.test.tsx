@@ -735,6 +735,15 @@ describe("who tends to trade", () => {
     expect(screen.queryByText(/who to ask/)).toBeNull();
   });
 
+  it.each([
+    ["the deadline has passed", { deadlineWeek: 8 }],
+    ["trades are switched off", { tradesOff: true }],
+  ])("shows no label once %s, and the check stays (#3006)", async (_, extra) => {
+    show({ ...LABELLED, ...extra }, IDEAS);
+    await screen.findAllByRole("combobox");
+    expect(screen.queryByText(/Less likely to trade|More likely to trade/)).toBeNull();
+  });
+
   it("says how fast offers are accepted, under the ideas", async () => {
     show(TRADE_LEAGUE, IDEAS);
     await findView();

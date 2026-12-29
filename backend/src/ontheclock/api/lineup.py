@@ -35,6 +35,7 @@ from ontheclock.api.advice_record import keep_after
 from ontheclock.api.chance_line import chance_after
 from ontheclock.api.espn_count import counted, espn_lined, espn_scorer
 from ontheclock.api.listed import DEFENDER, listed_players, with_names
+from ontheclock.api.meets import MeetsOut, meets_field, meets_of, with_meets
 from ontheclock.api.moments import MomentOut, moments_of
 from ontheclock.api.need import espn_games, needed, sleeper_games
 from ontheclock.api.over_roster import OverRosterOut, over_roster_out
@@ -69,6 +70,7 @@ from ontheclock.lineups.around import TeamScore, around_league
 from ontheclock.lineups.espn import get_lineup_store_of
 from ontheclock.lineups.espn_count import Count
 from ontheclock.lineups.game_clock import GAME_MINUTES, Clock, GameClock, minutes_left
+from ontheclock.lineups.game_ends import as_told
 from ontheclock.lineups.league import LineupWeek
 from ontheclock.lineups.live import live_week
 from ontheclock.lineups.moments import Stats
@@ -190,6 +192,8 @@ class LineupPlayerOut(DomainModel):
         default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
     )
     """Set while his club has the ball."""
+    meets: MeetsOut | None = meets_field()
+    """Whom he plays in the week shown."""
 
 
 class LineupMoveOut(DomainModel):
@@ -213,6 +217,13 @@ class LineupHoleOut(DomainModel):
     player: LineupPlayerOut | None
     reason: str
     fix: LineupSwapOut | None
+    on_bye: bool = Field(default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED)
+    """His club is known to be on its bye this week, so a locked drop doesn't hold him."""
+
+
+def _on_bye(week: LineupWeek, player_id: str | None) -> bool:
+    known = week.players.get(player_id or "") or week.defenders.get(player_id or "")
+    return known is not None and known.bye_week == week.week
 
 
 class LineupUpsideOut(DomainModel):
@@ -725,12 +736,19 @@ def lineup_out(
                 slot=h.slot,
                 player=player(h.player),
                 reason=h.reason,
+                on_bye=_on_bye(week, h.player),
                 fix=None if h.fix is None else swap(h.fix),
             )
             for h in advice.holes
         ]
         + [
-            LineupHoleOut(slot=slot, player=player(player_id), reason=reason, fix=None)
+            LineupHoleOut(
+                slot=slot,
+                player=player(player_id),
+                reason=reason,
+                on_bye=_on_bye(week, player_id),
+                fix=None,
+            )
             for slot, player_id, reason in out_defenders(week)
         ],
         changes=[swap(s) for s in advice.changes],
@@ -855,6 +873,22 @@ def game_clock_of(app: FastAPI) -> GameClock:
     return clock
 
 
+def _being_played(games: WeekLines | None, now: datetime) -> bool:
+    return games is not None and any(
+        now - CLOCK_WEEK < game.kickoff <= now for game in games.games.values()
+    )
+
+
+async def games_told(
+    app: FastAPI, games: WeekLines | None, week: LineupWeek, now: datetime
+) -> WeekLines | None:
+    """``games`` for judging what is left of each, by what the scores feed says of it."""
+    if not _being_played(games, now):
+        return games
+    told = await game_clock_of(app).told(week.season, week.week)
+    return as_told(games, told, now, week.scored_at)
+
+
 async def shown_clocks(
     request: Request, season: int, week: int, read_at: datetime | None, now: datetime
 ) -> dict[str, Clock]:
@@ -864,10 +898,7 @@ async def shown_clocks(
     being played: one whose schedule is here and in which a game has kicked off."""
     if not feature_on(request, GAME_CLOCK):
         return {}
-    games = await get_game_lines(request).week(season, week)
-    if games is None or not any(
-        now - CLOCK_WEEK < game.kickoff <= now for game in games.games.values()
-    ):
+    if not _being_played(await get_game_lines(request).week(season, week), now):
         return {}
     clocks = await game_clock_of(request.app).week(season, week)
     if read_at is None or now - read_at <= CLOCK_READ:
@@ -1011,17 +1042,21 @@ class _Now:
     ahead: Mapping[str, datetime]
     """The games still to start, by NFL team."""
     games: WeekLines | None
+    """For judging what is left of each game; its times are not for showing."""
     at: datetime
 
 
 async def _now(request: Request, week: LineupWeek) -> _Now:
     lines = get_game_lines(request)
     games, now = await lines.week(week.season, week.week), lines.now()
-    week = live_week(week, games, now)
+    told = await games_told(request.app, games, week, now)
+    week = live_week(week, told, now)
     week = await rained(week, games, hrrr_of(request.app), now)
-    kickoffs = {} if games is None else {t: g.kickoff for t, g in games.games.items()}
-    ahead = {t: kickoff for t, kickoff in kickoffs.items() if kickoff > now}
-    return _Now(week, lines, ahead, games, now)
+    # Times as they are listed. A postponed game's old one is not to be shown.
+    off = () if told is None else [t for t, g in told.games.items() if g.postponed]
+    listed = {} if games is None else games.games
+    ahead = {t: g.kickoff for t, g in listed.items() if g.kickoff > now and t not in off}
+    return _Now(week, lines, ahead, told, now)
 
 
 async def _worked_out[T](app: FastAPI, work: Callable[[], T]) -> T:
@@ -1046,6 +1081,7 @@ async def _answer(
     )
     out = out.model_copy(update={"around": around_out(now.week, now.games, now.at, out, drives)})
     out = with_names(out, listed)
+    out = with_meets(out, meets_of(now.games))
     return await _rested(out, now.week, now.lines)
 
 
@@ -1079,7 +1115,7 @@ async def _matchup(
     out = await _worked_out(request.app, partial(matchup_out, now.week, now.ahead, drives=drives))
     if out is None:
         raise HTTPException(status_code=409, detail=NO_MATCHUP)
-    return with_names(out, listed)
+    return with_meets(with_names(out, listed), meets_of(now.games))
 
 
 async def _with_moments(

@@ -18,5 +18,9 @@
     "line": "What has every player done?",
     "added": "2026-12-29"
   },
-  "description": "Fantasy football player stats for any season since 1999, to sort, filter and save as a spreadsheet."
+  "description": "Fantasy football player stats for any season since 1999, to sort, filter and save as a spreadsheet.",
+  "more": {
+    "order": 150,
+    "when": ["off"]
+  }
 }

@@ -14,6 +14,12 @@ export const STANDINGS_CSS = `
 .otl-stand > li[data-cut="true"] { box-shadow: 0 2px 0 var(--ot-accent-mark); }
 .otl-stand-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px .9em; }
 .otl-stand-pts { display: flex; flex-wrap: wrap; gap: 0 .7em; font-variant-numeric: tabular-nums; }
+/* A chance is a way to Playoff odds: a target bigger than its line, which it doesn't raise. */
+.otl-stand-chance { white-space: nowrap; font-variant-numeric: tabular-nums; }
+:is(#app, .ots-frame) button.otl-stand-chance { min-height: 0; margin: -13px -6px; padding: 13px 6px; border: 0; background: none; color: var(--ot-link); font: inherit; font-weight: 600; cursor: pointer; }
+/* Room held while the number is on its way. */
+span.otl-stand-chance:empty { display: inline-block; min-width: 6.5em; }
+.ots-frame .otl-stand-mychance { min-height: 44px; margin: 0; }
 /* With two views, a row's height must not hang on how wide this week's numbers are. */
 @media (max-width: 899.9px) {
   .otl-stand[data-views] .otl-stand-pts { flex-direction: column; }
@@ -30,13 +36,17 @@ export const STANDINGS_CSS = `
 .otl-stand-wide, .otl-stand-heads { display: none; }
 @media (min-width: 900px) {
   .otl-stand-cols { display: flex; align-items: center; }
-  .otl-stand-wide { display: block; width: 8.5rem; font-variant-numeric: tabular-nums; color: var(--ot-text-2); }
+  /* Never wider than a share of the window, so large text leaves the name its room. */
+  .otl-stand-wide { display: block; width: min(8.5rem, 9.5vw); font-variant-numeric: tabular-nums; color: var(--ot-text-2); }
   .otl-stand-cols .otl-fig { width: 6.5rem; }
   .otl-stand .otl-stand-pts { display: none; }
   .otl-stand .otl-meter { max-width: 30rem; }
   .ots-frame .otl-stand-heads { display: flex; justify-content: flex-end; max-width: none; margin: var(--ot-space-2) 0; color: var(--ot-muted); font-size: var(--ot-text-xs); text-align: right; }
-  .otl-stand-heads span { width: 8.5rem; }
+  .otl-stand-heads span { width: min(8.5rem, 9.5vw); }
   .otl-stand-heads span:last-child { width: 6.5rem; }
+  /* Five letters stay on one line on a narrow laptop. */
+  .otl-stand-wide.otl-stand-last, .otl-stand-heads span.otl-stand-last-head { width: min(8.5rem, max(9.5vw, 106px)); }
+  .otl-stand-wide.otl-stand-odds, .otl-stand-heads span.otl-stand-odds-head { width: min(6rem, 7.5vw); }
 }
 /* Large text on a phone (#1018): a narrow row, in the text's own units. The record goes
  * under the team, the points may break, and the name keeps a line's worth of room. */

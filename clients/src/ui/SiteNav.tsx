@@ -14,7 +14,7 @@ import { Icon, type IconName } from "../site/Icon";
 import { openJump, watchJumpKeys } from "../site/jump-open";
 import { openedPage } from "../site/lately-pages";
 import { HelpButton } from "../site/help-button";
-import { SeeAlsoSlot } from "../site/see-also-slot";
+import { SeeAlsoSlot, type LeagueLinks } from "../site/see-also-slot";
 import { addressOf } from "../site/page-address";
 import { FOOTER, MENU } from "../site/page-menu-rows";
 import { wasSignedIn } from "../site/signed-in-note";
@@ -294,8 +294,11 @@ export function SiteFooter({
   current,
   from,
   lead,
+  league,
 }: {
   readonly current?: string;
+  /** The League page's own pages, for "See also". */
+  readonly league?: LeagueLinks | undefined;
   /** What the footer opens with: where a page's data is from, if its source asks for that. */
   readonly lead?: ComponentChildren;
   /** Where "Report a problem" says it was written from: a name from the fixed list. Left
@@ -316,7 +319,10 @@ export function SiteFooter({
         aria-label="More Handcuff pages"
       >
         {lead ? <p class="ot-sitefoot-lead">{lead}</p> : null}
-        <SeeAlsoSlot />
+        <SeeAlsoSlot
+          view={from?.startsWith("league-") ? from.slice(7) : undefined}
+          league={league}
+        />
         <div class="ot-theme-foot">
           <ThemeSwitch idPrefix="foot" />
         </div>

@@ -256,7 +256,7 @@ describe("the Week recap page", () => {
     });
     render(<Story {...props(() => Promise.resolve(answer(200, STORY)))} />);
     fireEvent.click(await screen.findByRole("button", { name: "Copy for the chat" }));
-    await waitFor(() => expect(said()).toMatch(/Copied the group chat/));
+    expect(await screen.findByRole("button", { name: "Copied" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Copy for your own AI" }));
     await waitFor(() => expect(said()).toMatch(/Copied the facts/));
     expect(written).toEqual([STORY.recap.chat, STORY.recap.ai]);
@@ -268,7 +268,11 @@ describe("the Week recap page", () => {
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
     render(<Story {...props(() => Promise.resolve(answer(200, STORY)))} />);
     fireEvent.click(await screen.findByRole("button", { name: "Copy for the chat" }));
-    expect(said()).toMatch(/isn't available/);
+    // The words themselves then, to copy by hand.
+    expect(screen.getByRole("textbox", { name: "Text for the chat" })).toHaveProperty(
+      "value",
+      STORY.recap.chat,
+    );
     Object.defineProperty(navigator, "clipboard", {
       configurable: true,
       value: { writeText: () => Promise.reject(new Error("no")) },

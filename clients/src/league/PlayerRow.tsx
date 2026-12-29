@@ -27,6 +27,8 @@ export function Half(props: {
   readonly marks?: readonly RowTag[];
   /** A last thing on his second line, after the marks. */
   readonly extra?: ComponentChildren;
+  /** Whom he plays, where his club would stand. */
+  readonly meets?: ComponentChildren;
   /** The second half: smaller and greyer, the player who makes way. */
   readonly out?: boolean;
   /** The rest of the row does something else, so only his picture opens him. */
@@ -46,6 +48,7 @@ export function Half(props: {
         <span class={out ? "otl-job-detail" : "otl-job-title"}>{props.text}</span>{" "}
         {player !== null && (
           <PlayerMeta
+            meets={props.meets}
             player={player}
             beside={props.text}
             marks={[

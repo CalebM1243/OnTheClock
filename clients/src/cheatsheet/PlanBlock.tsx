@@ -3,11 +3,12 @@
 import { createContext, type ComponentChildren, type JSX } from "preact";
 import { useContext } from "preact/hooks";
 
-import type { PlanPlayer, PlanRound } from "../core/api.gen";
+import type { DraftContext, PlanPlayer, PlanRound } from "../core/api.gen";
 import type { PlanServer } from "../board/plan/load";
 import { leagueKey, planRows, type PlanRow } from "../board/plan/model";
 import { useOwnPicks } from "../board/plan/use-own-picks";
 import { usePlan } from "../board/plan/use-plan";
+import { phoneKey, useTaken, type MoneyState } from "../board/plan/use-money";
 import { bareId } from "../core/player-id";
 import type { TextStore } from "../dashboard/remembered";
 import type { LeagueSetup } from "../site/league-setup";
@@ -18,20 +19,32 @@ import { useBoardNames, type LoadNames } from "./use-board-names";
 const PlanContext = createContext<{
   readonly rounds: readonly PlanRound[];
   readonly rows: readonly PlanRow[];
-}>({ rounds: [], rows: [] });
+  /** The auction's part; `null` where there is no account to read it from. */
+  readonly money: MoneyState | null;
+}>({ rounds: [], rows: [], money: null });
+
+/** The money plan of the account, for "Your money". */
+export const useSheetMoney = (): MoneyState | null => useContext(PlanContext).money;
 
 export function SheetPlan(props: {
   /** The sheet's own server and storage. */
   readonly at: Omit<PlanServer, "token"> & { readonly storage: TextStore };
   readonly token: string;
   readonly setup: LeagueSetup;
+  /** An auction's sheet made from a draft link: whose plan it is, and where this browser
+   * kept one for that draft. */
+  readonly draft?: { readonly league: string; readonly kept: string } | undefined;
   readonly children: ComponentChildren;
 }): JSX.Element {
+  const { setup, draft } = props;
   const { serverUrl, fetch, storage } = props.at;
   const server = { serverUrl, fetch, token: props.token };
-  const plan = usePlan(server, leagueKey(props.setup.source));
-  const own = useOwnPicks(props.setup, server, storage);
-  const value = { rounds: plan.rounds ?? [], rows: planRows(props.setup, own) };
+  const league = draft?.league ?? leagueKey(setup.source);
+  const plan = usePlan(server, league);
+  const kept = draft?.kept ?? (setup.auction ? phoneKey(league) : undefined);
+  const money = useTaken(plan, league, storage, kept);
+  const own = useOwnPicks(setup, server, storage);
+  const value = { rounds: plan.rounds ?? [], rows: planRows(setup, own), money };
   return <PlanContext.Provider value={value}>{props.children}</PlanContext.Provider>;
 }
 
@@ -44,15 +57,18 @@ const pickWords = (picks: readonly number[] | null): string => {
 export function PlanBlock(props: {
   /** The sheet's own players, for byes. */
   readonly players: readonly Row[];
-  readonly season: string;
+  readonly at: Pick<DraftContext, "season" | "settings">;
   readonly loadNames: LoadNames | undefined;
 }): JSX.Element | null {
   const plan = useContext(PlanContext);
-  const rounds = plan.rounds.filter((r) => (r.players ?? []).length > 0);
+  const { season, settings } = props.at;
+  // An auction has no rounds: its plan is "Your money".
+  const auction = settings.draftType === "auction";
+  const rounds = auction ? [] : plan.rounds.filter((r) => (r.players ?? []).length > 0);
   const byes = new Map(props.players.map((r) => [bareId(r.id), r.bye]));
   const planned = rounds.flatMap((r) => r.players ?? []);
   const missing = planned.some((p) => !byes.has(bareId(p.playerId)));
-  for (const p of useBoardNames(missing, props.season, props.loadNames)) {
+  for (const p of useBoardNames(missing, season, props.loadNames)) {
     if (!byes.has(bareId(p.playerId))) byes.set(bareId(p.playerId), p.bye ?? undefined);
   }
   if (rounds.length === 0) return null;
