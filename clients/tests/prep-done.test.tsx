@@ -97,7 +97,9 @@ describe("the two requests", () => {
       ),
     );
     const got = await readDraftReadings(fetch, SERVER, "k", LEAGUE);
-    expect(got?.done).toEqual({ league: LEAGUE, practicedAt: NOW });
+    expect(got?.done).toMatchObject({ league: LEAGUE, practicedAt: NOW });
+    // A sheet that makes no sense is left out of the list.
+    expect(texts(EMPTY, got)).toContain("Cheat sheet not printed yet");
     expect(fetch.mock.calls.map(([url]) => url)).toContain(
       `${SERVER}/api/v1/prep-done/sleeper%3A1180000000000000001`,
     );

@@ -11,7 +11,9 @@ import { READY_HREF } from "./links-to";
 import type { LeagueSetup } from "./league-setup";
 import {
   isOpen,
+  isTime,
   leagueKey,
+  printedOf,
   readyList,
   type Fix,
   type Item,
@@ -88,10 +90,11 @@ function marksOf({ ready, readings }: GetReadyProps, key: string) {
   const here = { printed: ready.printed[key], practicedAt: ready.practiced[key] };
   const kept = readings?.done;
   if (kept === undefined || kept.league !== key) return here;
-  const { printed, practicedAt } = kept;
+  const sheet = printedOf(kept.printed);
+  const practiced = isTime(kept.practicedAt) ? kept.practicedAt : 0;
   return {
-    printed: (printed?.at ?? 0) > (here.printed?.at ?? 0) ? printed : here.printed,
-    practicedAt: (practicedAt ?? 0) > (here.practicedAt ?? 0) ? practicedAt : here.practicedAt,
+    printed: sheet !== null && sheet.at > (here.printed?.at ?? 0) ? sheet : here.printed,
+    practicedAt: practiced > (here.practicedAt ?? 0) ? practiced : here.practicedAt,
   };
 }
 

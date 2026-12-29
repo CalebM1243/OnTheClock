@@ -5,13 +5,15 @@
  */
 import { ask, unanswered, type AskInit } from "../core/ask";
 import type { HostCheckable } from "../core/host-answer";
-import { isTime, printedOf, type Printed } from "./ready";
+// Types only: ready.ts must not ride along into the start page's download.
+import type { Printed } from "./ready";
 
 export interface PrepDone {
   /** The league these are for, so another league's are never shown as this one's. */
   readonly league: string;
-  readonly practicedAt?: number;
-  readonly printed?: Printed;
+  /** As the server sent them: GetReady.tsx checks each as it checks the browser's own. */
+  readonly practicedAt?: unknown;
+  readonly printed?: unknown;
 }
 
 type FetchOf<M extends "GET" | "PUT"> = (url: string, init: AskInit<M>) => Promise<HostCheckable>;
@@ -43,13 +45,8 @@ export async function readPrepDone(
   const got = await ask(fetchFn, serverUrl, token, path(league), {}, WAIT_MS, async (answer) => {
     const body = answer.status === 200 ? await answer.json() : null;
     const { practicedAt, printed } = (body ?? {}) as { practicedAt?: unknown; printed?: unknown };
-    const sheet = printedOf(printed);
-    if (!isTime(practicedAt) && sheet === null) return undefined;
-    return {
-      league,
-      ...(isTime(practicedAt) ? { practicedAt } : {}),
-      ...(sheet === null ? {} : { printed: sheet }),
-    };
+    if ((practicedAt ?? printed ?? null) === null) return undefined;
+    return { league, practicedAt, printed };
   });
   return unanswered(got) ? undefined : got;
 }
