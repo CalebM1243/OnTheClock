@@ -8,6 +8,7 @@ ${CLUB_LINK_CSS}
 .ot-news-views { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--ot-space-2); margin-bottom: var(--ot-space-3); }
 .ot-news-views a, .ot-news-further a { display: inline-flex; align-items: center; min-height: var(--ot-control); padding: 0 var(--ot-space-3); border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); color: var(--ot-text-2); text-decoration: none; }
 .ot-news-views a[aria-current] { background: var(--ot-inset); border-color: var(--ot-line-strong); color: var(--ot-text); font-weight: 700; }
+@media (forced-colors: active) { .ot-news-views a[aria-current] { background: Highlight; color: HighlightText; forced-color-adjust: none; } }
 .ot-news-further { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--ot-space-2); }
 .ot-news-picks { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-2); margin-bottom: var(--ot-space-3); }
 .ot-news-mine { display: inline-flex; align-items: center; gap: var(--ot-space-2); min-height: var(--ot-control); }
