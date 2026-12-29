@@ -369,6 +369,15 @@ function beginWith(picks: ReturnType<typeof useTradePicks>, mine: string, teamId
   requestAnimationFrame(() => document.getElementById("otl-side-you-get")?.focus());
 }
 
+/** To "Teams" from under an empty side. That button goes with its view, so the keyboard's
+ * place moves to the chosen view's button. */
+function showTeams(setView: (view: View) => void): void {
+  setView("teams");
+  requestAnimationFrame(() =>
+    document.querySelector<HTMLElement>('[aria-label="Trades"] [aria-pressed="true"]')?.focus(),
+  );
+}
+
 function TradeBuilder(props: TradeAnalyzerProps & { readonly league: TradeLeagueOut }) {
   const { league } = props;
   const find = useFind(props);
@@ -409,7 +418,7 @@ function TradeBuilder(props: TradeAnalyzerProps & { readonly league: TradeLeague
           walls={{ first: mine !== undefined, second: mine !== undefined && wide, nothing }}
           onFind={findFor}
           onIdeas={canFind && nothing ? find.openIdeas : null}
-          onTeams={canTeams && picks.givesB.size === 0 ? () => find.setView("teams") : null}
+          onTeams={canTeams && picks.givesB.size === 0 ? () => showTeams(find.setView) : null}
           named={find.named}
           picked={picked}
           busy={result === "busy"}
