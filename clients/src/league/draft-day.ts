@@ -6,7 +6,7 @@
  */
 import type { BoardOut, BoardPlayer, YahooSetupOut } from "../core/api.gen";
 import { loadBoard } from "../board/load";
-import { readLeague, type KeepersFetch } from "../keepers/load";
+import { readLeague, type KeepersFetch } from "../keepers/ask";
 import { loadKnownEspn, rememberSeen, setupFromKnown } from "../site/espn-known";
 import { sameSource, SLEEPER_USER_KEY } from "../site/league-link";
 import {

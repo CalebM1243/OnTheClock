@@ -1,7 +1,7 @@
 /** Reads the lineup of a league that was only named on the League page. Its own file, so the
  * page loads it only when it is needed. */
 import type { TextStore } from "../dashboard/remembered";
-import { readLeague, type KeepersFetch } from "../keepers/load";
+import { readLeague, type KeepersFetch } from "../keepers/ask";
 import { loadChoice, type LeagueFetch } from "../league/load";
 import { loadKnownEspn } from "../site/espn-known";
 import { loadSetup, sleeperFormat } from "../site/league-setup";
