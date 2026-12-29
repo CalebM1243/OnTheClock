@@ -1035,8 +1035,10 @@ async def _now(request: Request, week: LineupWeek) -> _Now:
     told = await games_told(request.app, games, week, now)
     week = live_week(week, told, now)
     week = await rained(week, games, hrrr_of(request.app), now)
-    kickoffs = {} if games is None else {t: g.kickoff for t, g in games.games.items()}
-    ahead = {t: kickoff for t, kickoff in kickoffs.items() if kickoff > now}
+    # Times as they are listed. A postponed game's old one is not to be shown.
+    off = () if told is None else [t for t, g in told.games.items() if g.postponed]
+    listed = {} if games is None else games.games
+    ahead = {t: g.kickoff for t, g in listed.items() if g.kickoff > now and t not in off}
     return _Now(week, lines, ahead, told, now)
 
 

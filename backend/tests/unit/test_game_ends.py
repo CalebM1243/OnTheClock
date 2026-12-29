@@ -162,6 +162,39 @@ def test_the_end_is_when_it_was_first_seen_and_outlives_a_failed_read() -> None:
     assert feed.told([_row(True)]).over == {"KC": feed.now, "BUF": feed.now}
 
 
+def test_a_game_over_at_the_first_look_ended_before_it() -> None:
+    """Somebody opens the app an hour after the noon games: nobody is left."""
+    feed = _Feed()
+    told = feed.told([_row(True)])
+    assert told.over == {"KC": feed.now - SETTLE, "BUF": feed.now - SETTLE}
+    late = _Feed()
+    late.told([_row(False)])
+    late.now += timedelta(hours=1)
+    assert set(late.told([_row(True)]).over.values()) == {late.now - SETTLE}
+
+
+def test_a_postponed_games_old_time_is_not_shown(league: FakeSleeperAPI) -> None:
+    clubs = ("KC", "BUF", "SF", "DAL", "PHI", "MIA")
+    games = _games(**{**dict.fromkeys(clubs, SUNDAY_1), "KC": SUNDAY_4, "BUF": SUNDAY_4})
+    matchups = _matchups(["q1", "r1", "w1", "0"], ["q2", "r2", "w2", "0"])
+    league.responses[f"/league/{LEAGUE}/matchups/9"] = matchups
+
+    def shown(status: str) -> set[str]:
+        async def feed(season: int, week: int) -> object:
+            return [_row(False, away_team="KC", home_team="BUF", status=status,
+                         is_in_progress=False)]  # fmt: skip
+
+        with _api() as api:
+            api.app.state.game_lines = _Lines(games, SUNDAY_1 + timedelta(hours=1))  # type: ignore[attr-defined]
+            api.app.state.game_clock = GameClock(feed)  # type: ignore[attr-defined]
+            body = api.get(f"{ROUTE}/lineup", params={"user": "me_user"}).json()
+        seats = [seat["player"] for seat in body["best"] if seat["player"]]
+        return {p["team"] for p in seats if p.get("kickoff")}
+
+    assert shown("pre_game") == {"KC"}
+    assert shown("postponed") == set()
+
+
 def test_a_postponed_game_is_told() -> None:
     row = _row(False, status="postponed", is_in_progress=False)
     assert _Feed().told([row]).postponed == {"KC", "BUF"}

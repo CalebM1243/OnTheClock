@@ -35,6 +35,8 @@ MOST_POINTS = 200
 """More than any NFL team has scored; a higher number is a fault in the feed."""
 MOST_WEEKS_KEPT = 4
 """Callers ask for the week being played; anything past a few is not worth holding."""
+WATCHED = timedelta(minutes=2)
+"""Two reads no further apart than this saw a game end between them."""
 MOST_WEEKS_OVER = 30
 """The weeks whose ended games are remembered: more than a season has."""
 _HALF = frozenset({"H", "HT", "HALF", "HALFTIME"})
@@ -217,10 +219,15 @@ class GameClock:
         return Told(read.clocks, dict(self._over.get((season, week), {})), frozenset(off))
 
     def _note_over(self, week: tuple[int, int], clocks: Mapping[str, Clock], now: datetime) -> None:
+        """A game already over at the first look, or the first in a while, may have ended
+        long before: it counts as over since :data:`WATCHED` ago."""
+        kept = self._kept.get(week)
+        watched = kept is not None and now - kept[0] < WATCHED
+        since = now if watched else now - WATCHED
         over = self._over.setdefault(week, {})
         for team, clock in clocks.items():
             if clock.state == "over":
-                over.setdefault(team, now)
+                over.setdefault(team, since)
             else:  # said to be over by mistake
                 over.pop(team, None)
         while len(self._over) > MOST_WEEKS_OVER:
