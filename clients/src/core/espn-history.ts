@@ -62,6 +62,8 @@ export interface HistorySnapshot {
   readonly lineupSlotCounts: Record<string, number>;
   readonly weeks: { week: number; teams: HistoryTeamWeek[] }[];
   readonly moves: HistoryMove[];
+  /** When ESPN was read, in Unix milliseconds: a kept history is sent again for hours. */
+  readonly readAt?: number;
   /** The moves of the week under way, for "Lately" alone: nothing is graded from them. */
   readonly running?: HistoryMove[];
   readonly players: { id: number; fullName: string; defaultPositionId: number }[];
@@ -302,12 +304,12 @@ export function parseActivity(payload: unknown): ActivityTrade[] {
   return out;
 }
 
-/** A trade from the feed: two teams, each getting something, or null. */
 /** A time the server takes, as the `at` of a move; nothing for one that isn't. */
 function atPart(time: number | null): { at?: number } {
   return time !== null && time >= 0 && time <= 1e13 ? { at: time } : {};
 }
 
+/** A trade from the feed: two teams, each getting something, or null. */
 function activityMove(trade: ActivityTrade, week: number): HistoryMove | null {
   const teams = [...new Set(trade.items.flatMap((i) => [i.from, i.to]))].sort((a, b) => a - b);
   if (teams.length !== 2) return null;
