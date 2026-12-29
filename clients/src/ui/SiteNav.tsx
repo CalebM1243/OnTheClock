@@ -153,7 +153,7 @@ export const SITE_NAV_CSS = `
   .ot-sitefoot-fold:not(.ot-sitefoot-account) .ot-theme-foot, .ots-frame:has(.ota-colors) .ot-theme-foot { display: none; }
   /* Signed in, the foot is one row until "More links" opens the rest in place. */
   .ot-sitefoot-more { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 var(--ot-space-1, 4px); border: 0; background: none; color: var(--ot-muted); font: inherit; cursor: pointer; }
-  footer.ot-sitefoot-fold:not([data-open]) { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--ot-space-3, 12px); }
+  footer.ot-sitefoot-fold:not([data-open]) { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--ot-space-1, 4px); }
   .ot-sitefoot-fold:not([data-open]) :is(.ot-sitefoot-mark, a[data-folds]) { display: none; }
   .ot-sitefoot-fold[data-open] .ot-sitefoot-more { grid-column: 1 / -1; }
   .ot-bar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; height: calc(68px + ${SAFE}); padding: 0 env(safe-area-inset-right, 0px) ${SAFE} env(safe-area-inset-left, 0px); box-sizing: border-box; background: var(--ot-surface); border-top: 1px solid var(--ot-line); }
@@ -269,7 +269,7 @@ export function SiteBar({ page }: { readonly page?: SitePage | null }): JSX.Elem
 const folder = (path: string): string => /^\/app\/([a-z-]+)/.exec(path)?.[1] ?? "panel";
 
 /** What a signed-in person's phone keeps in sight; the rest is behind "More links". */
-const IN_SIGHT: ReadonlySet<string> = new Set(["/app/guide/", PROBLEM_HREF]);
+const IN_SIGHT: ReadonlySet<string> = new Set([SITE_ALL.href, PROBLEM_HREF]);
 
 /** Whether the phone's foot folds, and whether it is opened. Opening moves focus to the
  * first link that appears, which lies above the button that was pressed. */
