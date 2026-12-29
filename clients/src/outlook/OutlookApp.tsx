@@ -181,6 +181,7 @@ export function OutlookApp(props: OutlookProps): JSX.Element {
     <div class="ots-frame">
       <PageHeader
         page={null}
+        back
         heading="Game weather"
         help="outlook"
         line="Rain, temperature and the points each club is expected to score."

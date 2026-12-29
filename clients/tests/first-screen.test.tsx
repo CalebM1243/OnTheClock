@@ -45,10 +45,8 @@ const WITHOUT = [
   "guillotine",
   "team-names",
   "try",
-  "hindsight",
   "sunday",
   "host",
-  "streamers",
   "grade",
 ];
 

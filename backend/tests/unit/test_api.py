@@ -1307,6 +1307,7 @@ def test_the_channel_pushes_the_board_and_predictions_as_picks_are_made(
         assert abs((datetime.now(UTC) - sent_at).total_seconds()) < 60
         assert board == {
             "type": "live",
+            "takesVisibility": True,
             "takesHints": True,
             "beatSeconds": 5.0,
             **api.get(LIVE).json(),

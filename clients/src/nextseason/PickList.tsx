@@ -4,7 +4,8 @@ import type { JSX } from "preact";
 
 import type { EarlyPicksOut, EarlyPlayer } from "../core/api.gen";
 import { Tap } from "../player/Tap";
-import { change, finish, lastPick, pick, roundOf, who } from "./words";
+import { PlayerMeta } from "../ui/PlayerMeta";
+import { change, finish, lastPick, pick, roundOf } from "./words";
 
 function rounds(players: readonly EarlyPlayer[]): [number, EarlyPlayer[]][] {
   const out = new Map<number, EarlyPlayer[]>();
@@ -24,7 +25,7 @@ export function PickList(props: {
     return <p class="ots-meaning">Nobody at this position is in the first 200 yet.</p>;
   }
   return (
-    <>
+    <div class="otns-rounds">
       {rounds(props.players).map(([round, players]) => (
         <section key={round} class="ots-card otns-round">
           <h2>Round {round}</h2>
@@ -41,7 +42,7 @@ export function PickList(props: {
           </ol>
         </section>
       ))}
-    </>
+    </div>
   );
 }
 
@@ -62,7 +63,10 @@ function Row(props: {
           {player.name}
           {props.yours && <em class="otns-yours">Yours</em>}
         </span>
-        <small>{who(player)}</small>
+        <PlayerMeta
+          player={{ position: player.position, team: player.team ?? "no club" }}
+          notes={[player.age === null ? null : `age ${player.age}`]}
+        />
         <small>
           {lastPick(player, season)} · {finish(player, season)}
         </small>

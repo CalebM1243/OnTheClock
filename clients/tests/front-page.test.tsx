@@ -155,15 +155,15 @@ describe("the front page", () => {
     const shown = [...list.querySelectorAll("li.otf-show h3")].map((e) => e.textContent);
     expect(shown).toEqual([
       "Your week at a glance",
-      "Your lineup, player by player",
       "Will you make the playoffs?",
+      "Your lineup, player by player",
       "The week in one card",
       "Every NFL game",
       "Any player, one tap away",
     ]);
     const pictures = [...list.querySelectorAll("li.otf-show img")];
     expect(pictures.map((img) => img.getAttribute("src"))).toEqual(
-      ["week", "lineup", "chances", "recap", "game", "player"].flatMap((id) => [
+      ["week", "chances", "lineup", "recap", "game", "player"].flatMap((id) => [
         `front-${id}-dark.jpg`,
         `front-${id}-light.jpg`,
       ]),
