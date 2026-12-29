@@ -18,7 +18,8 @@ import { StarShape } from "../ui/tags";
 import { DraftSpotContext } from "./DraftOrder";
 import type { PositionFilter } from "./model";
 import { chartOf, type Chart, type ChartRow } from "./tier-chart";
-import { AuctionContext, boardFacts, KeptContext, type NoteActions } from "./views";
+import { boardFacts } from "./facts";
+import { AuctionContext, KeptContext, type NoteActions } from "./views";
 
 export interface TierChartProps {
   readonly board: BoardOut;
