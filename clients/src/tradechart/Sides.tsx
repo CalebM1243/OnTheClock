@@ -1,125 +1,181 @@
-/** The two sides of a trade with their sums, and the way on to the trade check. */
+/** Your trade: the two sides with their sums, and the check's answer right under them. */
 import type { JSX } from "preact";
 
-import type { ChartPlayer, TradeChartOut } from "../core/api.gen";
-import type { TextStore } from "../dashboard/remembered";
-import type { KeepersFetch } from "../keepers/ask";
-import { TapName } from "../player/Tap";
+import type { FoundPlayer, TradeChartOut } from "../core/api.gen";
+import { PlayerCell, PlayerPic } from "../ui/PlayerPic";
+import { Tap } from "../player/Tap";
 import { ShareButton } from "../share/OpenShare";
 import type { LeagueSetup } from "../site/league-setup";
-import { leaveTrade } from "../tradecheck/carry";
-import { verdict } from "../tradecheck/load";
-import { total, weeksWords } from "./load";
-import type { RowProps, Side } from "./Rows";
-import { useCheck } from "./use";
+import { Answer } from "../tradecheck/Answer";
+import { MAX_SIDE, requestBody, verdict } from "../tradecheck/load";
+import { Picker, type Finder } from "../tradecheck/Picker";
+import { useAnswer, type Result } from "../tradecheck/use";
+import { missingWords, total, weeksWords } from "./load";
+import type { Side } from "./Rows";
+import type { Trade } from "./trade";
+import { useUneven } from "./use";
 
-export interface Picked {
-  readonly give: readonly ChartPlayer[];
-  readonly get: readonly ChartPlayer[];
-  readonly onPut: RowProps["onPut"];
-  readonly clear: () => void;
-}
+const MAX_TEAM = 25;
 
 interface SidesProps {
-  readonly sides: Picked;
-  readonly chart: TradeChartOut;
+  readonly trade: Trade;
+  /** `null` while there is no chart: only the values are missing then. */
+  readonly chart: TradeChartOut | null;
   readonly setup: LeagueSetup;
-  readonly token: string;
-  readonly serverUrl: string;
-  readonly fetch: KeepersFetch;
-  readonly storage: TextStore;
+  readonly finder: Finder;
 }
 
-function One(props: {
-  readonly title: string;
-  readonly side: Side;
-  readonly sides: Picked;
-}): JSX.Element {
-  const players = props.sides[props.side];
+/** A player's chart value, or `null` when he isn't on it. */
+const valueIn = (chart: TradeChartOut, id: string): number | null =>
+  chart.players.find((p) => p.playerId === id)?.value ?? null;
+
+function One(
+  props: SidesProps & { readonly title: string; readonly side: Side; readonly label: string },
+): JSX.Element {
+  const { chart, trade } = props;
+  const players = trade[props.side];
+  const row = (p: FoundPlayer): JSX.Element => {
+    const value = chart === null ? null : valueIn(chart, p.playerId);
+    return (
+      <>
+        <PlayerCell
+          source="sleeper"
+          player={p}
+          class="ottb-who ot-taps"
+          pic={<Tap player={p} pic={<PlayerPic source="sleeper" player={p} />} />}
+        />
+        {chart !== null && (
+          <span class="ottb-worth">
+            {value === null ? <small>Not on the chart</small> : <strong>{value}</strong>}
+          </span>
+        )}
+      </>
+    );
+  };
+  const sum = chart === null ? null : total(players.map((p) => valueIn(chart, p.playerId)));
   return (
     <div class="ottb-pick">
-      <h3>{props.title}</h3>
-      <ul>
-        {players.map((p) => (
-          <li key={p.playerId}>
-            <span>
-              <TapName player={p} /> <strong>{p.value}</strong>
-            </span>
-            <button
-              type="button"
-              class="ottb-drop"
-              aria-label={`Remove ${p.name}`}
-              onClick={() => props.sides.onPut(p, props.side)}
-            >
-              ×
-            </button>
-          </li>
-        ))}
-      </ul>
-      {players.length === 0 && <p class="otl-note">Nobody yet.</p>}
-      <p class="ottb-sum">
-        Total <strong>{total(players)}</strong>
-      </p>
-    </div>
-  );
-}
-
-/** Two thirties are not a sixty when one side fills more spots: said with the check's answer. */
-function Uneven(props: SidesProps): JSX.Element | null {
-  const { give, get } = props.sides;
-  const uneven = give.length > 0 && get.length > 0 && give.length !== get.length;
-  const ids = (players: readonly ChartPlayer[]): string[] => players.map((p) => p.playerId);
-  const answer = useCheck(props, props.token, props.setup, ids(give), ids(get), uneven);
-  if (!uneven) return null;
-  return (
-    <div class="ottb-uneven">
-      <p>Two times 30 isn't 60, because a roster spot is used. Don't go by the totals alone.</p>
-      {answer !== null && (
-        <p>
-          <strong>The trade check says: {verdict(answer.change, answer.weeksCounted)}.</strong>
+      <Picker
+        finder={props.finder}
+        heading="h3"
+        title={props.title}
+        label={props.label}
+        picked={players}
+        most={MAX_SIDE}
+        onChange={(next) => trade.set(props.side, next)}
+        row={row}
+        empty="Nobody yet."
+      />
+      {sum !== null && (
+        <p class="ottb-sum">
+          Total <strong>{sum.sum}</strong>
+          {missingWords(sum.missing)}
         </p>
       )}
     </div>
   );
 }
 
-export function Sides(props: SidesProps): JSX.Element {
-  const { give, get, clear } = props.sides;
-  const any = give.length + get.length > 0;
+/** Two thirties are not a sixty when one side fills more spots: said with the check's
+ * answer, until the button gives the whole answer. */
+function Uneven(props: SidesProps & { readonly asked: boolean }): JSX.Element | null {
+  const { give, get, team } = props.trade;
+  const uneven =
+    props.chart !== null && give.length > 0 && get.length > 0 && give.length !== get.length;
+  const ids = (players: readonly FoundPlayer[]): string[] => players.map((p) => p.playerId);
+  const body = requestBody(props.setup, ids(give), ids(get), ids(team));
+  const answer = useUneven(props.finder, body, uneven);
+  if (!uneven) return null;
   return (
-    <section class="ots-card" aria-labelledby="ottb-trade">
-      <h2 id="ottb-trade">Your trade</h2>
-      <p class="otl-note">Tap Give or Get beside a player below.</p>
-      <div class="ottb-two" aria-live="polite">
-        <One title="You give" side="give" sides={props.sides} />
-        <One title="You get" side="get" sides={props.sides} />
-      </div>
-      <Uneven {...props} />
+    <div class="ottb-uneven">
+      <p>Two times 30 isn't 60, because a roster spot is used. Don't go by the totals alone.</p>
+      {answer !== null && !props.asked && (
+        <p>
+          <strong>The check says: {verdict(answer.change, answer.weeksCounted)}.</strong>
+        </p>
+      )}
+    </div>
+  );
+}
+
+function Actions(
+  props: SidesProps & { readonly result: Result; readonly run: () => void },
+): JSX.Element {
+  const { chart, result } = props;
+  const { give, get, clear } = props.trade;
+  const ready = give.length > 0 && get.length > 0;
+  const weighed = (players: readonly FoundPlayer[], of: TradeChartOut) =>
+    players.map((p) => ({ name: p.name, playerId: p.playerId, value: valueIn(of, p.playerId) }));
+  return (
+    <>
       <div class="ottb-do">
-        {give.length > 0 && get.length > 0 && (
-          <a
-            class="ot-btn"
-            data-kind="primary"
-            href="/app/trade-check/"
-            onClick={() => leaveTrade(props.storage, { give, get })}
-          >
-            Check it fully
-          </a>
+        <button
+          type="button"
+          class="ot-btn"
+          data-kind="primary"
+          disabled={!ready}
+          onClick={props.run}
+        >
+          {result.state === "working" ? "Working it out…" : "Check the trade"}
+        </button>
+        {chart !== null && (
+          <ShareButton
+            load={() => import("../share/TradeChartSheet").then((m) => m.TradeChartSheet)}
+            sheet={{
+              give: weighed(give, chart),
+              get: weighed(get, chart),
+              players: chart.players,
+              weeks: weeksWords(chart.weeksCounted),
+            }}
+          />
         )}
-        <ShareButton
-          load={() => import("../share/TradeChartSheet").then((m) => m.TradeChartSheet)}
-          sheet={{
-            give,
-            get,
-            players: props.chart.players,
-            weeks: weeksWords(props.chart.weeksCounted),
-          }}
-        />
-        {any && (
+        {give.length + get.length > 0 && (
           <button type="button" class="ot-btn" data-kind="quiet" onClick={clear}>
             Clear
           </button>
         )}
+      </div>
+      {!ready && <p class="otl-note">Add at least one player to each side.</p>}
+    </>
+  );
+}
+
+export function Sides(props: SidesProps): JSX.Element {
+  const { give, get, team, set } = props.trade;
+  const ids = (players: readonly FoundPlayer[]): string[] => players.map((p) => p.playerId);
+  const { result, run } = useAnswer(
+    props.finder,
+    requestBody(props.setup, ids(give), ids(get), ids(team)),
+  );
+  return (
+    <section class="ots-card" aria-labelledby="ottb-trade">
+      <h2 id="ottb-trade">Your trade</h2>
+      <p class="otl-note">Tap Give or Get beside a player below, or find him by name.</p>
+      <div class="ottb-two">
+        <One {...props} title="You give" side="give" label="Add a player you give" />
+        <One {...props} title="You get" side="get" label="Add a player you get" />
+      </div>
+      <details class="ottc-team">
+        <summary>Add your team for a better answer</summary>
+        <Picker
+          finder={props.finder}
+          heading="h3"
+          title="The rest of your team"
+          label="Add a player you keep"
+          picked={team}
+          most={MAX_TEAM}
+          onChange={(next) => set("team", next)}
+        />
+      </details>
+      <Uneven {...props} asked={result.state !== "idle"} />
+      <Actions {...props} result={result} run={run} />
+      <div aria-live="polite">
+        {result.state === "problem" && (
+          <p class="otd-problem" role="alert">
+            {result.message}
+          </p>
+        )}
+        {result.state === "ok" && <Answer answer={result.answer} />}
       </div>
     </section>
   );

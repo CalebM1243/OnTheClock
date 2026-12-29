@@ -94,7 +94,9 @@ export const ALSO: Readonly<Record<string, string>> = {
   "/app/nfl-playoffs/": "nfl playoffs,playoff bracket,super bowl",
   "/app/survivor/": "survivor",
   "/app/trade-check/": "is this trade fair,trade calculator,who wins this trade",
-  "/app/trade-chart/": "trade value,trade values,player value",
+  "/app/trade-chart/":
+    "trade value,trade values,player value,trade chart,trade check,is this trade fair," +
+    "trade calculator,who wins this trade",
   "/app/sunday-plan/": "what should i watch,which game should i watch,what do i need on sunday",
   "/app/career/": "my championships,how many titles do i have,all my seasons",
   "/app/handcuffs/": "backup,backups,who is the backup",

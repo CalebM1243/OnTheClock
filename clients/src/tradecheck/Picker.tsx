@@ -1,5 +1,5 @@
 /** One list of players in the trade, with the box that finds them by name. */
-import type { JSX } from "preact";
+import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { FoundPlayer } from "../core/api.gen";
@@ -81,7 +81,14 @@ export function Picker(props: {
   readonly picked: readonly FoundPlayer[];
   readonly most: number;
   readonly onChange: (picked: readonly FoundPlayer[]) => void;
+  /** A smaller heading, where the two lists stand under one of their own. */
+  readonly heading?: "h2" | "h3";
+  /** What a picked player's row holds, where it is more than his picture and name. */
+  readonly row?: (player: FoundPlayer) => ComponentChildren;
+  /** Said while the list is empty. */
+  readonly empty?: string;
 }): JSX.Element {
+  const Heading = props.heading ?? "h2";
   const [text, setText] = useState("");
   const [found, clear] = useFound(props.finder, text);
   const add = (player: FoundPlayer): void => {
@@ -93,11 +100,11 @@ export function Picker(props: {
   };
   return (
     <div class="ottc-side">
-      <h2>{props.title}</h2>
+      <Heading>{props.title}</Heading>
       <ul class="ottc-picked ot-keeps">
         {props.picked.map((p) => (
           <li key={p.playerId}>
-            <PlayerCell source="sleeper" player={p} />
+            {props.row?.(p) ?? <PlayerCell source="sleeper" player={p} />}
             <button
               type="button"
               class="otk-remove"
@@ -109,6 +116,9 @@ export function Picker(props: {
           </li>
         ))}
       </ul>
+      {props.picked.length === 0 && props.empty !== undefined && (
+        <p class="otl-note">{props.empty}</p>
+      )}
       {props.picked.length < props.most && (
         <div class="otk-search">
           <label>

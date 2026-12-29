@@ -794,7 +794,7 @@ Client only: no number changes, and the first trade idea is the same.
 
 ## A trade without a league
 
-`POST /api/v1/trade-check` and the page `/app/trade-check/` check a trade from the names
+`POST /api/v1/trade-check` checks a trade from the names
 alone (`trades/no_league.py`): the league's size, scoring and lineup spots, up to five
 players a side, and if wanted the rest of your team. The numbers are the season's own that
 Trades reads, with the same injury return chances. Nobody says who is a free agent, so it
@@ -822,9 +822,13 @@ your best lineup, worked out as the Trades tab does; it equals that tab's answer
 free players are the same. Both are scaled by `SHOWN_SCALE`. Defensive players and draft
 picks are refused.
 
-## The trade chart
+## Trade values
 
-`GET /api/v1/trade-chart` and the page `/app/trade-chart/` give every quarterback, running
+The page `/app/trade-chart/` (issue #3009) holds both: your two sides, the check's answer
+under them and the chart to browse. `/app/trade-check/` sends visitors there while
+`opens` stands in its `page.json`; delete that line and the old page draws as before.
+
+`GET /api/v1/trade-chart` gives every quarterback, running
 back, receiver and tight end one number, from the values a trade without a league is checked
 with (`trades/chart.py`): his points above the free level over the weeks left, on a scale
 where the best player is 100. The best 150 are listed. It is shown in weeks 1 to 16.
@@ -833,4 +837,7 @@ where the best player is 100. The best 150 are listed. It is shown in weeks 1 to
 scoring in leagues of 8, 10, 12 and 14 teams. Other sizes show no change.
 
 Adding up a side misleads when one side has more players, because a roster spot is used. The
-page says so and shows the trade check's answer beside the totals.
+page says so and shows the trade check's answer beside the totals. A player who isn't on the
+chart (any kicker or defense, or one past the best 150) is said to be left out of the total.
+The chart counts 4-point passing touchdowns and no tight end bonus; the check uses the
+league's rules, and the page says so when they differ.

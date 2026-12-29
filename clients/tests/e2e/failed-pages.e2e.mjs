@@ -82,7 +82,9 @@ const SAYS = {
     "this-or-that": "the players",
     today: "the news",
     touchdowns: "the touchdown numbers",
-    "trade-chart": "the trade chart",
+    // The old address is now the Trade values page.
+    "trade-check": "the trade values",
+    "trade-chart": "the trade values",
     trending: "today's adds and drops",
     try: "the quick draft",
     "who-is-it": "today's puzzle",
