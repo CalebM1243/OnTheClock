@@ -1,7 +1,7 @@
 {
   "name": "What each round gives",
   "href": "/app/rounds/",
-  "answers": "How often each position paid off, round by round since 2015.",
+  "answers": "How often each position paid off, round by round in past seasons.",
   "read": "65% for backs in round 3 means 65 of every 100 finished among the best 24 backs. Tap a number for the names.",
   "source": "Usual draft spots from Fantasy Football Calculator, finishes from NFL game records.",
   "limits": "It is what happened, not who to draft."
