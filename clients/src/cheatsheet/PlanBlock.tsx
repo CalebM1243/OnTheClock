@@ -1,39 +1,102 @@
-/** My plan on the cheat sheet and its print (#2712): each round's choices, in order. */
+/** My plan on the cheat sheet and its print (#2712, #2774): a line a round, each choice
+ * with a box to tick and a name that opens, as My list has them. */
 import { createContext, type ComponentChildren, type JSX } from "preact";
 import { useContext } from "preact/hooks";
 
-import type { PlanRound } from "../core/api.gen";
+import type { PlanPlayer, PlanRound } from "../core/api.gen";
 import type { PlanServer } from "../board/plan/load";
-import { leagueKey } from "../board/plan/model";
+import { leagueKey, planRows, type PlanRow } from "../board/plan/model";
+import { useOwnPicks } from "../board/plan/use-own-picks";
 import { usePlan } from "../board/plan/use-plan";
+import { bareId } from "../core/player-id";
+import type { TextStore } from "../dashboard/remembered";
 import type { LeagueSetup } from "../site/league-setup";
+import type { Row } from "./sheet";
+import { SheetName } from "./SheetName";
+import { useBoardNames, type LoadNames } from "./use-board-names";
 
-const PlanContext = createContext<readonly PlanRound[]>([]);
+const PlanContext = createContext<{
+  readonly rounds: readonly PlanRound[];
+  readonly rows: readonly PlanRow[];
+}>({ rounds: [], rows: [] });
 
 export function SheetPlan(props: {
   readonly server: PlanServer;
   readonly setup: LeagueSetup;
+  readonly storage: TextStore;
   readonly children: ComponentChildren;
 }): JSX.Element {
   const plan = usePlan(props.server, leagueKey(props.setup.source));
-  return <PlanContext.Provider value={plan.rounds ?? []}>{props.children}</PlanContext.Provider>;
+  const own = useOwnPicks(props.setup, props.server, props.storage);
+  const value = { rounds: plan.rounds ?? [], rows: planRows(props.setup, own) };
+  return <PlanContext.Provider value={value}>{props.children}</PlanContext.Provider>;
 }
 
-export function PlanBlock(): JSX.Element | null {
-  const rounds = useContext(PlanContext).filter((r) => (r.players ?? []).length > 0);
+const pickWords = (picks: readonly number[] | null): string => {
+  if (picks === null) return "";
+  if (picks.length === 0) return " · no pick";
+  return ` · pick${picks.length === 1 ? "" : "s"} ${picks.join(" and ")}`;
+};
+
+export function PlanBlock(props: {
+  /** The sheet's own players, for byes. */
+  readonly players: readonly Row[];
+  readonly season: string;
+  readonly loadNames: LoadNames | undefined;
+}): JSX.Element | null {
+  const plan = useContext(PlanContext);
+  const rounds = plan.rounds.filter((r) => (r.players ?? []).length > 0);
+  const byes = new Map(props.players.map((r) => [bareId(r.id), r.bye]));
+  const planned = rounds.flatMap((r) => r.players ?? []);
+  const missing = planned.some((p) => !byes.has(bareId(p.playerId)));
+  for (const p of useBoardNames(missing, props.season, props.loadNames)) {
+    if (!byes.has(bareId(p.playerId))) byes.set(bareId(p.playerId), p.bye ?? undefined);
+  }
   if (rounds.length === 0) return null;
   return (
-    <section class="cs-mine" data-two={rounds.length > 6 || undefined}>
+    <section class="cs-mine cs-plan">
       <h3>My plan</h3>
       <ol>
         {rounds.map((round) => (
           <li key={round.round}>
-            <span class="cs-mine-n">R{round.round}</span>
-            <strong>{(round.players ?? []).map((p) => p.name).join(", then ")}</strong>
+            <span class="cs-plan-round">
+              R{round.round}
+              {pickWords(plan.rows.find((row) => row.round === round.round)?.picks ?? null)}
+            </span>
+            {(round.players ?? []).map((player) => (
+              <Choice
+                key={player.playerId}
+                player={player}
+                bye={byes.get(bareId(player.playerId))}
+              />
+            ))}
             {round.note ? <span class="cs-mine-note">{round.note}</span> : null}
           </li>
         ))}
       </ol>
     </section>
+  );
+}
+
+function Choice({
+  player,
+  bye,
+}: {
+  readonly player: PlanPlayer;
+  readonly bye: number | undefined;
+}): JSX.Element {
+  return (
+    <span class="cs-plan-choice">
+      <span class="cs-tick" aria-hidden="true" />
+      <strong>
+        <SheetName
+          id={player.playerId}
+          name={player.name}
+          position={player.position}
+          team={player.team}
+        />
+      </strong>
+      <small>{[player.position ?? "–", player.team ?? "–", `bye ${bye ?? "–"}`].join(" · ")}</small>
+    </span>
   );
 }

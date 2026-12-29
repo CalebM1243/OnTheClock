@@ -313,7 +313,11 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
   return (
     <div class="ots-frame">
       <Sources storage={props.storage} server={{ fetch, serverUrl, token }}>
-        <PlanAdding setup={setup} server={{ fetch, serverUrl, token }}>
+        <PlanAdding
+          setup={setup}
+          server={{ fetch, serverUrl, token }}
+          usual={usualPick(board?.kind === "ok" ? board.value : null)}
+        >
           <PlayerOpener platform="sleeper">
             <PageHeader page={"board"} />
             <LeagueBar
@@ -413,6 +417,11 @@ function PoolLine(props: {
       </button>
     </p>
   );
+}
+
+/** A player's usual pick, for the round "Add to plan" starts at. */
+function usualPick(board: BoardOut | null): (playerId: string) => number | null {
+  return (playerId) => board?.players.find((p) => p.playerId === playerId)?.adp ?? null;
 }
 
 type PlanNeeds = Pick<ComponentProps<typeof PlanLater>, "setup" | "server" | "storage">;

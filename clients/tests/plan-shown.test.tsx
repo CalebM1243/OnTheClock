@@ -31,6 +31,8 @@ function server(rounds: PlanRound[]) {
 
 const setup = { ...DEFAULT_SETUP, teams: 12, slot: 5 };
 
+const STORE = { getItem: () => null, setItem: () => undefined, removeItem: () => undefined };
+
 describe("Add to plan", () => {
   it("puts the player at the end of the round chosen", async () => {
     const s = server([{ round: 2, players: [who(1)], note: "" }]);
@@ -44,7 +46,10 @@ describe("Add to plan", () => {
   it("says when the player is in the round, or the round is full", async () => {
     const full = { round: 1, players: [who(1), who(2), who(3), who(4)], note: "" };
     render(<AddToPlan player={who(9)} setup={setup} server={server([full]).server} />);
-    expect(await screen.findByRole("button", { name: "Round is full" })).toBeTruthy();
+    // It starts at a round with room; the full one says so when chosen.
+    expect(await screen.findByRole<HTMLSelectElement>("combobox")).toHaveProperty("value", "2");
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "1" } });
+    expect(screen.getByRole("button", { name: "Round is full" })).toBeTruthy();
     cleanup();
     render(<AddToPlan player={who(1)} setup={setup} server={server([full]).server} />);
     expect(await screen.findByRole("button", { name: "In your plan" })).toBeTruthy();
@@ -55,12 +60,15 @@ describe("the cheat sheet", () => {
   it("lists each round's choices in order, and nothing without a plan", async () => {
     const draw = (rounds: PlanRound[]) =>
       render(
-        <SheetPlan server={server(rounds).server} setup={setup}>
-          <PlanBlock />
+        <SheetPlan server={server(rounds).server} setup={setup} storage={STORE}>
+          <PlanBlock players={[]} season="2027" loadNames={undefined} />
         </SheetPlan>,
       );
     draw([{ round: 3, players: [who(1), who(2)], note: "a back" }]);
-    expect(await screen.findByText("Player 1, then Player 2")).toBeTruthy();
+    expect(await screen.findByText("R3 · pick 29", { exact: false })).toBeTruthy();
+    expect(screen.getByText("Player 1")).toBeTruthy();
+    expect(screen.getAllByText("RB · KC · bye –")).toHaveLength(2);
+    expect(screen.getByText("a back")).toBeTruthy();
     cleanup();
     const { container } = draw([]);
     await Promise.resolve();
