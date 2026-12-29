@@ -242,6 +242,44 @@ describe("the card", () => {
     expect(screen.queryByRole("progressbar")).toBeNull();
   });
 
+  /** A server whose answers to `held` asks wait until let go. */
+  function slow(held: string, sent: Sent[]) {
+    const gate: { open?: () => void } = {};
+    const answered = server([[200, played("working", 2)]], sent);
+    const fetch: PracticeFetch = (url, init) => {
+      const answer = answered(url, init);
+      if (!url.includes(held) || init.method === "DELETE") return answer;
+      return new Promise((done) => {
+        gate.open = () => done(answer);
+      });
+    };
+    return { fetch, gate };
+  }
+
+  it("starts nothing when stopped while the league is still read", async () => {
+    const sent: Sent[] = [];
+    const { fetch, gate } = slow("/leagues/", sent);
+    draw(fetch);
+    await press();
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    gate.open?.();
+    await pass(60_000);
+    expect(firstRounds(sent).map((s) => s.method)).toEqual(["DELETE"]);
+  });
+
+  it("tells the server to stop only after the ask in flight is answered", async () => {
+    const sent: Sent[] = [];
+    const { fetch, gate } = slow("first-rounds", sent);
+    draw(fetch);
+    await press();
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    await pass(1_000);
+    expect(firstRounds(sent).map((s) => s.method)).toEqual(["POST"]);
+    gate.open?.();
+    await pass(60_000);
+    expect(firstRounds(sent).map((s) => s.method)).toEqual(["POST", "DELETE"]);
+  });
+
   it("stops asking when it goes", async () => {
     const sent: Sent[] = [];
     const view = draw(server([[200, played("working", 1)]], sent));

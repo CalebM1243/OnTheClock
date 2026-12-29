@@ -37,8 +37,11 @@ async function play(
   asked: Asked,
   tell: (phase: Phase) => void,
   wait: (ms: number) => Promise<boolean>,
+  live: () => boolean,
 ): Promise<void> {
   const ready = await settingsFor(client, asked);
+  // Dropped while the league was read: nothing may be started.
+  if (!live()) return;
   if (!ready.ok) return void tell({ kind: "failed", message: ready.message });
   let waited = 0;
   for (let asks = 0; waited <= GIVE_UP_MS; asks += 1) {
@@ -57,14 +60,20 @@ async function play(
   tell({ kind: "failed", message: TOO_LONG });
 }
 
-/** The work of one press, dropped when the card goes. */
+/** The work of one press, dropped when the card goes. A stop is told to the server only
+ * once the ask in flight has ended, so that ask can't start the work again after it; and
+ * the next press waits for the stop. */
 function usePlay(client: Client, asked: Asked) {
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const gone = useRef<(() => void) | null>(null);
+  const turn = useRef<Promise<unknown>>(Promise.resolve());
   useEffect(() => () => gone.current?.(), []);
-  const drop = (): void => {
-    gone.current?.();
+  const stop = (): void => {
+    if (gone.current === null) return;
+    gone.current();
+    gone.current = null;
     setPhase({ kind: "idle" });
+    turn.current = turn.current.then(() => stopFirstRounds(client));
   };
   const start = (): void => {
     gone.current?.();
@@ -78,13 +87,19 @@ function usePlay(client: Client, asked: Asked) {
     };
     const wait = (ms: number): Promise<boolean> =>
       new Promise((resolve) => {
+        if (!live) return void resolve(false);
         woken = resolve;
         timer = setTimeout(() => resolve(true), ms);
       });
     setPhase({ kind: "working", done: 0, total: 0 });
-    void play(client, asked, (next) => live && setPhase(next), wait);
+    const tell = (next: Phase): void => {
+      if (live) setPhase(next);
+    };
+    turn.current = turn.current.then(() =>
+      live ? play(client, asked, tell, wait, () => live) : undefined,
+    );
   };
-  return { phase, start, drop };
+  return { phase, start, stop };
 }
 
 /** The spot to draft from, asked of the person while the league has set no order. */
@@ -205,7 +220,7 @@ export function FirstRounds(props: {
 }): JSX.Element {
   const [chosen, setChosen] = useState(0);
   const spot = props.asked.spot > 0 ? props.asked.spot : chosen;
-  const { phase, start, drop } = usePlay(props.client, { ...props.asked, spot });
+  const { phase, start, stop } = usePlay(props.client, { ...props.asked, spot });
   return (
     <section class="ots-card otl-first" aria-labelledby="otl-first-title">
       <h2 id="otl-first-title">Your first six rounds</h2>
@@ -217,7 +232,7 @@ export function FirstRounds(props: {
           teams={props.asked.teams}
           spot={chosen}
           onPick={(next) => {
-            drop();
+            stop();
             setChosen(next);
           }}
         />
@@ -232,14 +247,7 @@ export function FirstRounds(props: {
             <progress value={phase.done} max={phase.total} aria-label="Drafts played" />
           )}
           <p class="otl-note">This takes a few minutes, and waits while a live draft is on.</p>
-          <button
-            type="button"
-            class="ot-btn"
-            onClick={() => {
-              drop();
-              void stopFirstRounds(props.client);
-            }}
-          >
+          <button type="button" class="ot-btn" onClick={stop}>
             Stop
           </button>
         </>
