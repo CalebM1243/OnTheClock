@@ -1,14 +1,25 @@
 {
-  ". +boot-app": 600,
+  ". +boot-app": 800,
+  ". +open": 200,
   "board+later": 400,
   "career+later": 300,
+  "cheatsheet+later": 300,
+  "corrections": 200,
+  "extension": 200,
   "hindsight+later": 350,
-  "keepers": 100,
+  "injuries": 300,
+  "injuries+later": 200,
+  "keepers": 300,
   "moves+later": 500,
   "nfl-playoffs+later": 200,
+  "practice+later": 400,
   "rookies+later": 500,
   "sample+later": 800,
+  "scouting": 300,
   "streamers+later": 500,
   "team-names+later": 350,
-  "touchdowns+later": 350
+  "this-or-that": 400,
+  "this-or-that+later": 2600,
+  "touchdowns+later": 350,
+  "trending+later": 300
 }
