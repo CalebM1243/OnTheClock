@@ -23,7 +23,7 @@ export function BeforeWeekOne(props: {
   const preview = PREVIEWED.has(props.page) && home?.platform !== "yahoo";
   return (
     <Empty
-      heading={`Starts with week ${week}`}
+      heading={`Opens after week ${week}`}
       {...(open === undefined
         ? {}
         : {

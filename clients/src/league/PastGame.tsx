@@ -11,7 +11,7 @@ import { Tap } from "../player/Tap";
 import { BOTH_CSS } from "./both.styles";
 import { pictured } from "./LeadGame";
 import { More } from "./More";
-import { addsUp, pairUp, type PastRow } from "./past-game";
+import { addsUp, pairStarters, pairUp, type PastRow } from "./past-game";
 import { gamePts, pts } from "./pts";
 import { TeamTap } from "./TeamTap";
 
@@ -67,10 +67,12 @@ function Man({
   );
 }
 
-/** The position between the columns: the one both share, or the only player's. */
-function shared({ first, second }: PastRow): string | null {
+/** The position between the columns: the one both share, or the only player's. "Flex" where a
+ * left-over row pairs two positions. */
+function shared({ first, second, flex }: PastRow): string | null {
   if (first === null) return second?.position ?? null;
-  return second === null || second.position === first.position ? first.position : null;
+  if (second === null || second.position === first.position) return first.position;
+  return flex === true ? "Flex" : null;
 }
 
 interface Head {
@@ -176,7 +178,7 @@ export function PastGame({ game, mine }: PastGameProps): JSX.Element {
       <Columns
         caption="Starters"
         heads={heads}
-        rows={pairUp(sides[0].starters, sides[1].starters)}
+        rows={pairStarters(sides[0].starters, sides[1].starters)}
       />
       {bench.length > 0 && (
         <More label="Bench">
