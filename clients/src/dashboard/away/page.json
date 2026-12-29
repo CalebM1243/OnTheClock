@@ -1,0 +1,20 @@
+{
+  "label": "Can't make it",
+  "report": "Draft list",
+  "related": ["/app/board/", "/app/cheatsheet/", "/app/practice/"],
+  "menu": null,
+  "footer": null,
+  "search": {
+    "order": 176,
+    "icon": "clock",
+    "words": "miss draft away autopick queue absent pre draft rankings",
+    "label": "Can't make your draft",
+    "where": "Prep"
+  },
+  "everything": {
+    "group": "Getting ready to draft",
+    "line": "What if I can't make my draft?",
+    "added": "2026-12-29"
+  },
+  "description": "Set up your fantasy football draft beforehand when you can't be there: your list in order for ESPN or Sleeper."
+}
