@@ -1,8 +1,9 @@
 """The real score and game clock of each NFL game, from Sleeper's scores feed (issue #1501).
 
-Shown only: no projection, chance or advice reads it. The feed is read once per
-:data:`KEEP` however many ask, and an answer is never served older than that: when it
-can't be read there is no clock, and the page says what it says without one.
+The score is shown only. What is left of a game is read from it too, by
+:mod:`ontheclock.lineups.game_ends`. The feed is read once per :data:`KEEP` however many
+ask, and an answer is never served older than that: when it can't be read there is no
+clock, and the page says what it says without one.
 
 Games in progress and at halftime were seen live on 2026-12-25 and read as expected.
 Overtime has not been seen, so it is read from two fields.
@@ -13,7 +14,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
@@ -34,6 +35,8 @@ MOST_POINTS = 200
 """More than any NFL team has scored; a higher number is a fault in the feed."""
 MOST_WEEKS_KEPT = 4
 """Callers ask for the week being played; anything past a few is not worth holding."""
+MOST_WEEKS_OVER = 30
+"""The weeks whose ended games are remembered: more than a season has."""
 _HALF = frozenset({"H", "HT", "HALF", "HALFTIME"})
 
 Feed = Callable[[int, int], Awaitable[Any]]
@@ -168,6 +171,18 @@ class _Read:
     """``None``: the feed couldn't be read."""
 
 
+@dataclass(frozen=True)
+class Told:
+    """What the feed says about how far a week's games are, by team code."""
+
+    clocks: Mapping[str, Clock] = field(default_factory=dict)
+    """As :meth:`GameClock.week`."""
+    over: Mapping[str, datetime] = field(default_factory=dict)
+    """When each finished game was first seen to be over. Kept while the feed can't be
+    read, so that a finished game doesn't come back."""
+    postponed: frozenset[str] = frozenset()
+
+
 time_of = _time
 """Where a game in progress stands, for the other readers of the scores feed."""
 
@@ -179,6 +194,7 @@ class GameClock:
         self._feed = feed
         self._now = now
         self._kept: dict[tuple[int, int], tuple[datetime, _Read]] = {}
+        self._over: dict[tuple[int, int], dict[str, datetime]] = {}
         self._lock = asyncio.Lock()
         self.status = ReadStatus(now, source=outside.SCORES)
         self._asking: set[asyncio.Task[object]] = set()
@@ -194,6 +210,22 @@ class GameClock:
         at, read = self._kept[(season, week)]
         return (at, read.games) if read.games else None
 
+    async def told(self, season: int, week: int) -> Told:
+        """How far each game is, from the same read as the clocks."""
+        read = await self._read(season, week)
+        off = {t for g in read.games or () if g.state == "postponed" for t in (g.away, g.home)}
+        return Told(read.clocks, dict(self._over.get((season, week), {})), frozenset(off))
+
+    def _note_over(self, week: tuple[int, int], clocks: Mapping[str, Clock], now: datetime) -> None:
+        over = self._over.setdefault(week, {})
+        for team, clock in clocks.items():
+            if clock.state == "over":
+                over.setdefault(team, now)
+            else:  # said to be over by mistake
+                over.pop(team, None)
+        while len(self._over) > MOST_WEEKS_OVER:
+            del self._over[next(iter(self._over))]
+
     async def _read(self, season: int, week: int) -> _Read:
         async with self._lock:
             now = self._now()
@@ -206,6 +238,7 @@ class GameClock:
             except Exception:  # an extra line on a page: nothing here may cost the answer
                 _LOG.warning("game clock: the scores feed couldn't be read", exc_info=True)
                 read = _Read({}, None)
+            self._note_over((season, week), read.clocks, now)
             if len(self._kept) >= MOST_WEEKS_KEPT:
                 self._kept.clear()
             self._kept[(season, week)] = (now, read)

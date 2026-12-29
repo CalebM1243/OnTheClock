@@ -69,6 +69,7 @@ from ontheclock.lineups.around import TeamScore, around_league
 from ontheclock.lineups.espn import get_lineup_store_of
 from ontheclock.lineups.espn_count import Count
 from ontheclock.lineups.game_clock import GAME_MINUTES, Clock, GameClock, minutes_left
+from ontheclock.lineups.game_ends import as_told
 from ontheclock.lineups.league import LineupWeek
 from ontheclock.lineups.live import live_week
 from ontheclock.lineups.moments import Stats
@@ -855,6 +856,22 @@ def game_clock_of(app: FastAPI) -> GameClock:
     return clock
 
 
+def _being_played(games: WeekLines | None, now: datetime) -> bool:
+    return games is not None and any(
+        now - CLOCK_WEEK < game.kickoff <= now for game in games.games.values()
+    )
+
+
+async def games_told(
+    app: FastAPI, games: WeekLines | None, week: LineupWeek, now: datetime
+) -> WeekLines | None:
+    """``games`` for judging what is left of each, by what the scores feed says of it."""
+    if not _being_played(games, now):
+        return games
+    told = await game_clock_of(app).told(week.season, week.week)
+    return as_told(games, told, now, week.scored_at)
+
+
 async def shown_clocks(
     request: Request, season: int, week: int, read_at: datetime | None, now: datetime
 ) -> dict[str, Clock]:
@@ -864,10 +881,7 @@ async def shown_clocks(
     being played: one whose schedule is here and in which a game has kicked off."""
     if not feature_on(request, GAME_CLOCK):
         return {}
-    games = await get_game_lines(request).week(season, week)
-    if games is None or not any(
-        now - CLOCK_WEEK < game.kickoff <= now for game in games.games.values()
-    ):
+    if not _being_played(await get_game_lines(request).week(season, week), now):
         return {}
     clocks = await game_clock_of(request.app).week(season, week)
     if read_at is None or now - read_at <= CLOCK_READ:
@@ -1011,17 +1025,19 @@ class _Now:
     ahead: Mapping[str, datetime]
     """The games still to start, by NFL team."""
     games: WeekLines | None
+    """For judging what is left of each game; its times are not for showing."""
     at: datetime
 
 
 async def _now(request: Request, week: LineupWeek) -> _Now:
     lines = get_game_lines(request)
     games, now = await lines.week(week.season, week.week), lines.now()
-    week = live_week(week, games, now)
+    told = await games_told(request.app, games, week, now)
+    week = live_week(week, told, now)
     week = await rained(week, games, hrrr_of(request.app), now)
     kickoffs = {} if games is None else {t: g.kickoff for t, g in games.games.items()}
     ahead = {t: kickoff for t, kickoff in kickoffs.items() if kickoff > now}
-    return _Now(week, lines, ahead, games, now)
+    return _Now(week, lines, ahead, told, now)
 
 
 async def _worked_out[T](app: FastAPI, work: Callable[[], T]) -> T:
