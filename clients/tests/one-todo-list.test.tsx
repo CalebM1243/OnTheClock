@@ -81,8 +81,54 @@ describe("making your list", () => {
     expect(NOTES).toBe(TAGS_PATH);
   });
 
+  it("sends an empty list to This or that, and one with players to the Board", () => {
+    expect(item(0)?.link?.href).toBe("/app/this-or-that/");
+    expect(item(3)?.link?.href).toBe("/app/board/");
+  });
+
   it("is left out until the server has said", () => {
     expect(item()).toBeUndefined();
+  });
+});
+
+describe("planning your picks", () => {
+  const item = (planned?: number, auction = false) =>
+    readyList({
+      ...input(),
+      setup: { ...setup, auction },
+      ...(planned === undefined ? {} : { planned }),
+    }).items.find((one) => /^Plan |My plan/.test(one.text));
+
+  it("is done from three rounds with a player, and never counted as left", () => {
+    expect(item(2)).toMatchObject({ mark: "todo", optional: true, task: "Plan your picks" });
+    expect(item(6)).toMatchObject({ mark: "done", text: "Plan for 6 rounds" });
+    expect(leftOf(readyList({ ...input(), planned: 0 }).items)).toBe(
+      leftOf(readyList(input()).items),
+    );
+  });
+
+  it("is left out until the server has said, and for an auction", () => {
+    expect(item()).toBeUndefined();
+    expect(item(6, true)).toBeUndefined();
+  });
+
+  it("reads the plan of the league asked about, counting rounds with a player", async () => {
+    const asked: string[] = [];
+    const rounds = [{ round: 1, players: [{}] }, { round: 2, players: [] }, { round: 3 }];
+    const got = await readDraftReadings(
+      (url) => {
+        asked.push(url);
+        return Promise.resolve({
+          status: url.includes("/plans/") ? 200 : 500,
+          json: () => Promise.resolve({ rounds }),
+        });
+      },
+      "",
+      "key",
+      "espn:111",
+    );
+    expect(got).toEqual({ planned: 1 });
+    expect(asked).toContain("/api/v1/plans/espn%3A111");
   });
 });
 
@@ -102,7 +148,7 @@ describe("the list on a page", () => {
     const made = store();
     shown(made, 0);
     const link = await screen.findByRole("link", { name: /^Make your list/ });
-    expect(link.getAttribute("href")).toBe("/app/board/");
+    expect(link.getAttribute("href")).toBe("/app/this-or-that/");
     const count = leftFor({ storage: made, league: "espn:111" });
     expect(screen.getByRole("heading").textContent).toBe(`${count} things left to do`);
   });

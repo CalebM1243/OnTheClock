@@ -67,7 +67,7 @@ function Row(props: { readonly item: Item; readonly onFix: (at: Fix) => void }):
 /** What the server said: the last room read for the league's platform, and My list. */
 function saidOf({ setup, readings }: GetReadyProps) {
   if (readings === undefined) return {};
-  const { listed } = readings;
+  const { listed, planned } = readings;
   // We can't read a Yahoo draft room, so none is asked for.
   const room =
     setup.source.kind === "yahoo"
@@ -76,6 +76,7 @@ function saidOf({ setup, readings }: GetReadyProps) {
   return {
     ...(room === undefined ? {} : { room }),
     ...(listed === undefined ? {} : { listed }),
+    ...(planned === undefined ? {} : { planned }),
   };
 }
 

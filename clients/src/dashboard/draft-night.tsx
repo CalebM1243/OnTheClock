@@ -73,7 +73,8 @@ export interface DraftNightProps {
   /** Reads what the server kept of the person's ESPN leagues. */
   readonly loadEspn?: ((token: string) => Promise<LoadedLeagues>) | undefined;
   /** Asks when draft rooms were last read on this account (the "Get ready" line). */
-  readonly loadReadings?: ((token: string) => Promise<Readings | undefined>) | undefined;
+  readonly loadReadings?:
+    ((token: string, league?: string) => Promise<Readings | undefined>) | undefined;
   /** Reads a league's draft date, spot and settings, and keeps them. */
   readonly loadDay?: LoadDay | undefined;
   /** Makes the card about the chosen Yahoo league. */
@@ -652,7 +653,11 @@ function Next(props: {
           storage={storage}
           league={`${league.platform}:${league.leagueId}`}
           spot={details.slot}
-          read={loadReadings !== undefined && ready ? () => loadReadings(token) : undefined}
+          read={
+            loadReadings !== undefined && ready
+              ? () => loadReadings(token, `${league.platform}:${league.leagueId}`)
+              : undefined
+          }
           onBoard={() => openBoard(page, league)}
         />
       )}

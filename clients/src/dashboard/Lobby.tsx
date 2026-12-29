@@ -211,11 +211,6 @@ export function LeadCard(props: {
             Cheat sheet
           </button>
         )}
-        {near(shown.kind) ? null : (
-          <p class="otd-espn-how otd-ownlist">
-            <a href="/app/this-or-that/">Build your list: this or that</a>
-          </p>
-        )}
         {props.after}
       </div>
     </Box>

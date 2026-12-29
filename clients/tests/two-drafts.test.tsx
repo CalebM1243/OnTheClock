@@ -145,6 +145,6 @@ describe("a folded draft's count", () => {
     const of = { storage, league: "espn:77" };
     const without = leftFor(of);
     expect(without).not.toBeNull();
-    expect(leftFor(of, { espn: null, sleeper: null })).toBe((without ?? 0) + 1);
+    expect(leftFor({ ...of, readings: { espn: null, sleeper: null } })).toBe((without ?? 0) + 1);
   });
 });

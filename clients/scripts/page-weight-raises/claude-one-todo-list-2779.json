@@ -1,12 +1,11 @@
 {
-  ". +boot-app": 580,
-  "board": 1050,
-  "career+later": 560,
-  "hindsight+later": 560,
-  "keepers": 1040,
-  "leaders": 1040,
-  "league+later": 4280,
-  "rookies+later": 1860,
-  "sample+later": 4280,
-  "scouting": 1050
+  ". +boot-app": 650,
+  "board+later": 30,
+  "handcuffs+later": 20,
+  "keepers+later": 20,
+  "keepers": 530,
+  "leaders+later": 20,
+  "league+later": 4460,
+  "new": 90,
+  "rookies+later": 20
 }

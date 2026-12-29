@@ -270,7 +270,7 @@ function Todos(props: BeforeDraftProps & { readonly day: DraftDay | null }): JSX
       storage={storage}
       league={`${platform}:${id}`}
       spot={day?.setup.slot}
-      read={() => readDraftReadings(fetch, serverUrl, token)}
+      read={() => readDraftReadings(fetch, serverUrl, token, `${platform}:${id}`)}
       onBoard={() => location.assign("/app/board/")}
       also={nights(props, day)}
       now={props.now()}

@@ -32,7 +32,8 @@ function Opened(props: One): JSX.Element {
   const { storage, token, leagueUser, readLeague, loadDay } = page;
   const details = useDetails({ storage, token, leagueUser, readLeague, loadDay }, league);
   const { loadReadings, ready } = page;
-  const readings = loadReadings !== undefined && ready ? () => loadReadings(token) : undefined;
+  const key = `${league.platform}:${league.leagueId}`;
+  const read = loadReadings !== undefined && ready ? () => loadReadings(token, key) : undefined;
   if (details === undefined) return <p role="status">Reading this draft…</p>;
   return (
     <>
@@ -47,8 +48,8 @@ function Opened(props: One): JSX.Element {
       <LeftToDo
         storage={storage}
         of={league.name}
-        read={readings}
-        league={`${league.platform}:${league.leagueId}`}
+        read={read}
+        league={key}
         spot={details.slot}
         onBoard={() => props.onBoard(league)}
       />
@@ -56,31 +57,14 @@ function Opened(props: One): JSX.Element {
   );
 }
 
-/** What the server knows of getting ready, so a folded card counts what an opened one does. */
-function useReadings({ loadReadings, token, ready }: One["page"]): Readings | undefined {
-  const [readings, setReadings] = useState<Readings | undefined>(undefined);
-  useEffect(() => {
-    if (loadReadings === undefined || !ready) return undefined;
-    let live = true;
-    void loadReadings(token).then((got) => {
-      if (live) setReadings(got);
-    });
-    return () => void (live = false);
-    // The page may hand a new function each draw: asked once per key.
-  }, [token, ready]);
-  return readings;
-}
-
 function Fold(props: One & { readonly readings: Readings | undefined }): JSX.Element {
-  const { draft, page, clashes, readings } = props;
+  const { draft, page, clashes } = props;
   const [open, setOpen] = useState(false);
-  const left = leftFor(
-    {
-      storage: page.storage,
-      league: `${draft.platform ?? "sleeper"}:${draft.leagueId}`,
-    },
-    readings,
-  );
+  const left = leftFor({
+    storage: page.storage,
+    readings: props.readings,
+    league: `${draft.platform ?? "sleeper"}:${draft.leagueId}`,
+  });
   const when = draftWhen(draft, Date.now());
   const clash = clashes.get(draft.leagueId);
   return (
@@ -95,6 +79,21 @@ function Fold(props: One & { readonly readings: Readings | undefined }): JSX.Ele
       {open ? <Opened {...props} /> : null}
     </details>
   );
+}
+
+/** When draft rooms were last read, so a folded card counts what the opened one does. */
+function useReadings({ loadReadings, token, ready }: OtherCardsProps["page"]) {
+  const [readings, setReadings] = useState<Readings | undefined>(undefined);
+  useEffect(() => {
+    let live = true;
+    if (ready) {
+      void loadReadings?.(token).then((found) => {
+        if (live) setReadings(found);
+      });
+    }
+    return () => void (live = false);
+  }, [loadReadings, token, ready]);
+  return readings;
 }
 
 export function OtherCards(

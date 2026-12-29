@@ -12,6 +12,7 @@ import type { HostCheckable } from "../core/host-answer";
 export const DRAFT_READING = "/api/v1/account/draft-reading";
 /** The person's notes on players (core/tags.ts has the path; a test keeps the two alike). */
 export const NOTES = "/api/v1/board/notes";
+const PLANS = "/api/v1/plans";
 
 export interface Reading {
   /** When the room was read (epoch ms). */
@@ -27,6 +28,8 @@ export interface Readings {
   readonly sleeper?: Reading | null;
   /** How many players are on My list. */
   readonly listed?: number;
+  /** How many rounds of the league's own plan have a player. */
+  readonly planned?: number;
 }
 
 export type ReadingFetch = (url: string, init: AskInit<"GET">) => Promise<HostCheckable>;
@@ -79,35 +82,67 @@ async function listed(
   return unanswered(got) ? undefined : got;
 }
 
+/** How many rounds of `league`'s plan have a player, or nothing where it couldn't be said. */
+async function planned(
+  fetchFn: ReadingFetch,
+  serverUrl: string,
+  token: string,
+  league: string,
+): Promise<Pick<Readings, "planned"> | undefined> {
+  const path = `${PLANS}/${encodeURIComponent(league)}`;
+  const got = await ask(fetchFn, serverUrl, token, path, {}, WAIT_MS, async (answer) => {
+    const body = answer.status === 200 ? await answer.json() : null;
+    const rounds = (body as { rounds?: unknown } | null)?.rounds;
+    if (!Array.isArray(rounds)) return undefined;
+    const filled = rounds.filter((round) => {
+      const players = (round as { players?: unknown } | null)?.players;
+      return Array.isArray(players) && players.length > 0;
+    });
+    return { planned: filled.length };
+  });
+  return unanswered(got) ? undefined : got;
+}
+
+/** `league` (`sleeper:123`) is the one whose plan to read; without it no plan is asked for. */
 export async function readDraftReadings(
   fetchFn: ReadingFetch,
   serverUrl: string,
   token: string,
+  league?: string,
 ): Promise<Readings | undefined> {
-  const [room, list] = await Promise.all([
+  const parts = await Promise.all([
     rooms(fetchFn, serverUrl, token),
     listed(fetchFn, serverUrl, token),
+    league === undefined ? undefined : planned(fetchFn, serverUrl, token, league),
   ]);
-  return room === undefined && list === undefined ? undefined : { ...room, ...list };
+  return parts.every((part) => part === undefined) ? undefined : Object.assign({}, ...parts);
 }
 
-/** The readings once they arrive; asked only when `wanted` (there is a list to put them in). */
+/** The readings once they arrive; asked only when `wanted` (there is a list to put them in).
+ * With `whole` false only the draft rooms are asked for: a count of what is left needs no
+ * more, and every page has that count in its header. */
 export function useDraftReadings(
   fetchFn: ReadingFetch,
   serverUrl: string,
   token: string,
   wanted: boolean,
+  { league, whole }: { readonly league?: string | undefined; readonly whole: boolean },
 ): Readings | undefined {
-  const [found, setFound] = useState<Readings | undefined>(undefined);
+  // Kept with its league: another league's plan must not tick this one's. What was read of
+  // this one stays up while more is asked for.
+  const [found, setFound] = useState<{ league: string | undefined; readings?: Readings }>();
   useEffect(() => {
     if (!wanted) return undefined;
     let live = true;
-    void readDraftReadings(fetchFn, serverUrl, token).then((readings) => {
-      if (live) setFound(readings);
+    const read = whole
+      ? readDraftReadings(fetchFn, serverUrl, token, league)
+      : rooms(fetchFn, serverUrl, token);
+    void read.then((readings) => {
+      if (live) setFound({ league, ...(readings === undefined ? {} : { readings }) });
     });
     return () => {
       live = false;
     };
-  }, [fetchFn, serverUrl, token, wanted]);
-  return found;
+  }, [fetchFn, serverUrl, token, wanted, league, whole]);
+  return found !== undefined && found.league === league ? found.readings : undefined;
 }

@@ -152,12 +152,13 @@ function setupNow({ storage, spot, league }: LeftToDoProps): LeagueSetup {
 
 /** How many things are left for a league's draft, or null where nothing was read of it. */
 export function leftFor(
-  props: Pick<LeftToDoProps, "storage" | "league">,
-  readings?: Readings,
+  props: Pick<LeftToDoProps, "storage" | "league"> & {
+    readonly readings?: Readings | undefined;
+  },
 ): number | null {
   const setup = setupNow({ ...props, onBoard: () => undefined });
   if (leagueKey(setup.source) !== props.league) return null;
-  const ready = readyFor({ setup, ready: loadReady(props.storage), readings });
+  const ready = readyFor({ setup, ready: loadReady(props.storage), readings: props.readings });
   return ready === null || !ready.checked ? null : ready.items.filter(isOpen).length;
 }
 
