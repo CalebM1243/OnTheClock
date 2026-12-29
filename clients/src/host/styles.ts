@@ -12,6 +12,8 @@ export const HOST_CSS = `
   .oth-setup > * { grid-column: 2; }
   .oth-setup > .oth-names { grid-column: 1; grid-row: 1 / span 5; align-self: start; }
 }
+.oth-number { min-width: 0; max-width: 100%; }
+.oth-number select { max-width: 100%; }
 .oth-number input { width: 72px; }
 .oth-note { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .oth-check { display: flex; align-items: center; gap: var(--ot-space-2); min-height: 44px; }

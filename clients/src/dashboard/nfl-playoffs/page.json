@@ -14,10 +14,6 @@
     "icon": "trophy",
     "words": "bracket super bowl january"
   },
-  "checks": {
-    "phone": false,
-    "a11y": false
-  },
   "everything": {
     "group": "NFL",
     "line": "Who is left in the playoffs?"

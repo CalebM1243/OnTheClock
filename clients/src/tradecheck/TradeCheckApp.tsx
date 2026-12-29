@@ -125,7 +125,7 @@ function Trade(
         )}
         {result.state === "ok" && <Answer answer={result.answer} />}
       </section>
-      <p class="otl-note">
+      <p class="otl-note ottc-dynasty">
         For draft picks and future years, use <a href="/app/dynasty/">Dynasty trades</a>.
       </p>
     </>
