@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import threading
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -28,6 +28,8 @@ MAX_NOTE = 500
 MAX_NOTES_PER_ACCOUNT = 400
 MAX_PLANS_PER_ACCOUNT = 5
 """The most leagues one account keeps a draft plan for (the plan itself: api/plan.py)."""
+MAX_MATE_LEAGUES_PER_ACCOUNT = 12
+"""The most leagues one account keeps notes on leaguemates for (the notes: board/mates.py)."""
 NOTES_FILE = "notes.sqlite3"
 
 _SCHEMA = """
@@ -57,6 +59,13 @@ CREATE TABLE IF NOT EXISTS plans (
     updated_at TEXT NOT NULL,
     PRIMARY KEY (account, league)
 );
+CREATE TABLE IF NOT EXISTS mates (
+    account TEXT NOT NULL,
+    league TEXT NOT NULL,
+    body TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (account, league)
+);
 """
 
 
@@ -70,6 +79,10 @@ class Note:
     tag: str | None
     note: str
     updated_at: datetime
+
+
+class MateLimitError(ValueError):
+    """The account keeps notes on leaguemates for as many leagues as it may."""
 
 
 class PlanLimitError(ValueError):
@@ -313,16 +326,70 @@ class NoteStore:
             )
         return SavedPlan(league, body, now)
 
-    def count(self, account: str) -> int:
-        """Players with notes, and leagues with a plan."""
+    def mates(self, account: str, league: str) -> str | None:
+        """The notes on a league's teams, as JSON text; ``None`` when none were ever kept."""
         with self._lock:
-            row = self._db.execute("SELECT COUNT(*) FROM plans WHERE account = ?", (account,))
-            return self._count(account) + int(row.fetchone()[0])
+            return self._mates(account, league)
+
+    def _mates(self, account: str, league: str) -> str | None:
+        row = self._db.execute(
+            "SELECT body FROM mates WHERE account = ? AND league = ?", (account, league)
+        ).fetchone()
+        return None if row is None else self._open_as(row[0], f"mates:{account}:{league}")
+
+    def mate_leagues(self, account: str) -> list[str]:
+        """The leagues with notes on leaguemates, the last changed first."""
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT league FROM mates WHERE account = ? ORDER BY updated_at DESC", (account,)
+            ).fetchall()
+        return [row[0] for row in rows]
+
+    def change_mates(
+        self, account: str, league: str, change: Callable[[str | None], str | None]
+    ) -> str | None:
+        """Replace a league's notes with what ``change`` makes of them, with no other change
+        in between; ``None`` removes them. Whatever ``change`` raises, nothing is changed."""
+        with self._lock:
+            body = change(self._mates(account, league))
+            if body is None:
+                self._db.execute(
+                    "DELETE FROM mates WHERE account = ? AND league = ?", (account, league)
+                )
+                return None
+            others = self._db.execute(
+                "SELECT COUNT(*) FROM mates WHERE account = ? AND league != ?", (account, league)
+            ).fetchone()[0]
+            if others >= MAX_MATE_LEAGUES_PER_ACCOUNT:
+                raise MateLimitError(
+                    f"at most {MAX_MATE_LEAGUES_PER_ACCOUNT} leagues can have notes on leaguemates"
+                )
+            context = f"mates:{account}:{league}"
+            sealed = body if self._key is None else self._key.seal(body, context)
+            self._db.execute(
+                "INSERT INTO mates (account, league, body, updated_at) VALUES (?,?,?,?) "
+                "ON CONFLICT (account, league) DO UPDATE SET body = excluded.body, "
+                "updated_at = excluded.updated_at",
+                (account, league, sealed, datetime.now(UTC).isoformat()),
+            )
+        return body
+
+    def count(self, account: str) -> int:
+        """Players with notes, and leagues with a plan or notes on leaguemates."""
+        with self._lock:
+            return self._count(account) + sum(
+                int(self._db.execute(query, (account,)).fetchone()[0])
+                for query in (
+                    "SELECT COUNT(*) FROM plans WHERE account = ?",
+                    "SELECT COUNT(*) FROM mates WHERE account = ?",
+                )
+            )
 
     def delete_account(self, account: str) -> int:
         with self._lock:
             self._db.execute("DELETE FROM list_order WHERE account = ?", (account,))
             self._db.execute("DELETE FROM looks WHERE account = ?", (account,))
             plans = self._db.execute("DELETE FROM plans WHERE account = ?", (account,))
+            mates = self._db.execute("DELETE FROM mates WHERE account = ?", (account,))
             cursor = self._db.execute("DELETE FROM notes WHERE account = ?", (account,))
-            return cursor.rowcount + plans.rowcount
+            return cursor.rowcount + plans.rowcount + mates.rowcount

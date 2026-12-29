@@ -49,6 +49,7 @@ import { SaveSheet } from "./SaveSheet";
 import { MyListBlock, MyListSwitch, useMyList, type MyListState } from "./MyListBlock";
 import { PlayerOpener } from "../player/Tap";
 import { PlanBlock, SheetPlan } from "./PlanBlock";
+import { MatesPage, MatesSwitch, SheetMates } from "./MatesPage";
 import { SheetName } from "./SheetName";
 import { sheetFileName, sheetFileText } from "./sheet-file";
 import type { BoardPlayer } from "../core/api.gen";
@@ -252,30 +253,35 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
     <div class="ots-frame cs-frame">
       <Header />
       <SheetPlan at={props} token={token} setup={setup}>
-        <View
-          step={step}
-          text={text}
-          onText={setText}
-          onFind={findTeams}
-          onAgain={again}
-          onMake={make}
-          onKey={keep}
-          storage={storage}
-          mode={mode}
-          onMode={(next) => {
-            byItself.stop();
-            setMode(next);
-            setStep({ kind: "idle" });
-          }}
-          onSettings={fromSettings}
-          onSpot={spotChoice(setup, changeSetup, fromSettings)}
-          setup={setup}
-          onSetup={changeSetup}
-          bar={{ serverUrl: props.serverUrl, token, fetch: props.fetch }}
-          tags={tags}
-          dynasty={dynasty}
-          loadNames={(season) => loadListNames(server(), season)}
-        />
+        <SheetMates
+          server={{ fetch: props.fetch, serverUrl: props.serverUrl, token }}
+          source={setup.source}
+        >
+          <View
+            step={step}
+            text={text}
+            onText={setText}
+            onFind={findTeams}
+            onAgain={again}
+            onMake={make}
+            onKey={keep}
+            storage={storage}
+            mode={mode}
+            onMode={(next) => {
+              byItself.stop();
+              setMode(next);
+              setStep({ kind: "idle" });
+            }}
+            onSettings={fromSettings}
+            onSpot={spotChoice(setup, changeSetup, fromSettings)}
+            setup={setup}
+            onSetup={changeSetup}
+            bar={{ serverUrl: props.serverUrl, token, fetch: props.fetch }}
+            tags={tags}
+            dynasty={dynasty}
+            loadNames={(season) => loadListNames(server(), season)}
+          />
+        </SheetMates>
       </SheetPlan>
       <SiteFooter />
     </div>
@@ -973,6 +979,7 @@ function SheetHead(props: {
           </button>
         )}
         <MyListSwitch mine={props.mine} />
+        <MatesSwitch league={context.leagueId} />
         <a class="ot-btn cs-noprint" data-wrap="true" href="/app/this-or-that/">
           Build your list: this or that
         </a>
@@ -1329,6 +1336,7 @@ export function Sheet(props: {
             "; prices run from what others will likely pay to the most worth bidding"}
           .
         </p>
+        <MatesPage league={snapshot.context.leagueId} />
       </article>
     </PlayerOpener>
   );

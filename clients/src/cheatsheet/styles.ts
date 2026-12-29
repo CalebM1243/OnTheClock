@@ -142,6 +142,10 @@ export const CHEATSHEET_CSS = `
 .cs-plan-choice { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 4px; }
 .cs-mine-switch { display: inline-flex; align-items: center; gap: var(--ot-space-2); min-height: 44px; font-weight: 600; cursor: pointer; }
 .cs-mine-switch input { width: 20px; height: 20px; margin: 0; }
+.cs-mates { margin-top: 20px; }
+.cs-mates h3 { margin: 0 0 4px; border-bottom: 1px solid currentColor; }
+.cs-mates dl { margin: 0; } .cs-mates div { padding: 4px 0; break-inside: avoid; }
+.cs-mates dt { font-weight: 700; } .cs-mates dd { margin: 0; overflow-wrap: anywhere; }
 @media screen { .cs-mine h3 { padding-bottom: 3px; border-bottom-width: 3px; font: 700 calc(20 * var(--ot-u))/1.1 var(--ot-font-head); } .cs-mine li { padding: 4px 0; } }
 @media screen and (max-width: 720px) {
   .cs-mine h3 { border-bottom-color: var(--ot-text); }
@@ -189,5 +193,6 @@ export const CHEATSHEET_CSS = `
   .cs-sheet:has(.cs-mine) .cs-foot { margin-top: 3px; }
   .cs-mine li { padding: 0; font-size: 8pt; line-height: 1.08; }
   .cs-tick { width: .8em; height: .8em; }
+  .cs-mates { margin: 0; break-before: page; font-size: 11pt; line-height: 1.35; }
 }
 `;
