@@ -353,6 +353,10 @@ def test_every_espn_league_page_route_works_on_the_real_league(api: TestClient) 
             continue
         url = re.sub(r"{(\w+)(?::[^}]*)?}", lambda m: example[m.group(1)], route)
         response = api.get(url, params=asked.get(route.rsplit("/", 1)[-1]))
+        # This league's season is under way, and a preview is only made before week 1.
+        if route.endswith("/season-preview") and response.status_code == 409:
+            assert "made before week 1" in response.json()["detail"]
+            continue
         if response.status_code != 200 or not _finite(response.json()):
             broken[route] = f"{response.status_code} {response.text[:300]}"
     assert broken == {}, f"League page routes broken on the real ESPN league: {broken}"

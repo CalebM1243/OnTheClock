@@ -119,6 +119,12 @@ def _answers(api: TestClient, who: dict[str, str]) -> dict[str, Any]:
     return out
 
 
+def _refused(answers: dict[str, Any]) -> set[int]:
+    """The statuses of every page but the season preview, which is only made before week 1
+    and rightly refuses this league, its season under way (#2714)."""
+    return {s for path, (s, _) in answers.items() if not path.endswith("/season-preview")}
+
+
 def test_every_league_page_answers_the_same_after_a_restart(
     tmp_path: Path, accounts: dict[str, dict[str, str]]
 ) -> None:
@@ -126,7 +132,7 @@ def test_every_league_page_answers_the_same_after_a_restart(
     with server(tmp_path) as api:
         _send(api, jake)
         before = _answers(api, jake)
-    assert {status for status, _ in before.values()} == {200}, before
+    assert _refused(before) == {200}, before
     with server(tmp_path) as api:
         after = _answers(api, jake)
     for path, answer in before.items():
