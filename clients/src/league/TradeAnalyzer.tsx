@@ -550,10 +550,12 @@ function useThird(
 ) {
   const { league, platform } = props;
   const [three, setThree] = useState<KeptThree | null>(start.three);
+  const tapped = useRef(false);
   const [cleared, setCleared] = useState<readonly string[]>([]);
   const { picks, over } = checking;
   const open = (): void => {
     const free = league.teams.find((t) => ![picks.teamA, picks.teamB].includes(t.teamId));
+    tapped.current = true;
     setThree({ teamC: free?.teamId ?? "", givesC: [], to: {}, checked: false });
   };
   const close = (): void => {
@@ -565,6 +567,7 @@ function useThird(
   return {
     three: offered ? three : null,
     setThree,
+    takeFocus: tapped.current,
     open: offered ? open : null,
     close: (): void => {
       if (three !== null) close();
@@ -614,6 +617,7 @@ function CheckView(
             three={third.three}
             onThree={third.setThree}
             onRemove={third.close}
+            takeFocus={third.takeFocus}
           />
         ) : (
           <AnalyzerCards

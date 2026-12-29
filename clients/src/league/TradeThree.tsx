@@ -49,6 +49,8 @@ export interface ThreeProps {
   readonly three: KeptThree;
   readonly onThree: (next: KeptThree) => void;
   readonly onRemove: () => void;
+  /** Opened by its button just now (not restored with the tab): it takes the keyboard. */
+  readonly takeFocus: boolean;
 }
 
 interface Side {
@@ -132,15 +134,14 @@ export function TradeThree(props: ThreeProps): JSX.Element {
   const request = requestOf(sides, props.three);
   const lines = missing(sides, request);
   const { result, check } = useThreeCheck(props, request, lines.length === 0);
-  // The third side opens: its heading is where the keyboard goes on from.
+  // The button that opened the third side left with the two: its heading goes on.
+  const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (props.three.givesC.length === 0) {
-      document.getElementById("otl-side-third")?.focus?.({ preventScroll: true });
-    }
+    if (props.takeFocus) box.current?.querySelectorAll("h2")[2]?.focus();
   }, []);
   const busy = result === "busy";
   return (
-    <div class="otl-analyzer" data-analyzer>
+    <div ref={box} class="otl-analyzer" data-analyzer>
       <Sides {...props} sides={sides} />
       <button type="button" class="otl-loss-find otl-third" onClick={props.onRemove}>
         Remove the third team

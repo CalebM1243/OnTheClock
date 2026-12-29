@@ -161,6 +161,14 @@ describe("three teams", () => {
     ]);
   });
 
+  it("hands the keyboard to the third side, and back", async () => {
+    show();
+    await open();
+    expect(document.activeElement?.textContent).toBe("Third team gives");
+    fireEvent.click(screen.getByRole("button", { name: "Remove the third team" }));
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("Add a third team"));
+  });
+
   it("moves a player to the other team with one tap", async () => {
     await build();
     fireEvent.click(
