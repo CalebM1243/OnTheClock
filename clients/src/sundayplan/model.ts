@@ -7,7 +7,7 @@
 import { owned } from "../league/swap-words";
 import type { LineupOut, LineupPlayerOut, MatchupOut, NflGameOut } from "../core/api.gen";
 import { leagueKey, type MyLeague } from "../league/all-leagues";
-import { byMan, type Seen, type Who } from "../league/all-players";
+import { byMan, type Seen, type Who } from "../league/same-man";
 
 /** What one league adds. */
 export interface Week {

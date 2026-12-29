@@ -30,13 +30,13 @@ import {
   joinPlayers,
   type LeagueRoster,
   type PlayerRow,
-  type Who,
 } from "./all-players";
 import { loadBoth, type LoadedBoth } from "./both-load";
 import { LEAGUES_LABEL } from "./league-count";
 import { BEFORE_WEEK_ONE, TOO_MANY, type LeagueFetch } from "./load";
 import { Loading } from "./Loading";
 import { PicturesFrom } from "./pics";
+import type { Who } from "./same-man";
 import { Row, tapped } from "./YourPlayerRow";
 
 interface Asked {

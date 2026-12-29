@@ -1,10 +1,6 @@
 /**
  * "Your players" (issue #2036): every league's answers joined by player, to say whom you
  * have the most of and whom you also play against. No browser globals here.
- *
- * Sites number players differently, so two leagues' player is one man only where name,
- * position and club all agree. Where one site has two of them that agree, nothing says
- * which is the other site's man, and each stays apart.
  */
 import type { LineupOut, LineupPlayerOut, MatchupOut, WaiverPlayer } from "../core/api.gen";
 import { outOf } from "./guillotine-week";
@@ -12,16 +8,8 @@ import { leagueKey, type MyLeague } from "./all-leagues";
 import { shownPoints } from "./counted";
 import type { Platform } from "./load";
 import { onHisBye, seatStage } from "./seat-game";
+import { byMan, type Part, type Seen, type Who } from "./same-man";
 import type { Work } from "./this-week";
-
-/** A player as one league names him. */
-export interface Who {
-  readonly playerId: string;
-  readonly name: string;
-  readonly position: string | null;
-  readonly team: string | null;
-  readonly injury: string | null;
-}
 
 export interface Held extends Who {
   /** What he has scored this week; `null` before his game. */
@@ -153,57 +141,8 @@ export interface Span {
 export type State = "on" | "ahead" | "done";
 const STATES: readonly State[] = ["on", "ahead", "done"];
 
-type Part = "starts" | "bench" | "against";
-export interface Seen {
-  readonly part: Part;
-  readonly league: MyLeague;
-  readonly player: Who;
-}
 interface SeenHeld extends Seen {
   readonly player: Held;
-}
-
-const SUFFIX = /\s+(jr|sr|ii|iii|iv|v)$/;
-/** The clubs the two sites write differently. */
-const CLUBS: Readonly<Record<string, string>> = { WSH: "WAS", JAC: "JAX", LA: "LAR" };
-
-const plain = (name: string): string =>
-  name
-    .toLowerCase()
-    .replace(/[^a-z0-9 ]/g, "")
-    .trim()
-    .replace(SUFFIX, "");
-
-/** Who he is by name, position and club; `null` when one of them is missing. A defense is
- * its club: the sites name it "Kansas City Chiefs" and "Chiefs D/ST". */
-function identity({ name, position, team }: Who): string | null {
-  if (position === null || team === null) return null;
-  const club = CLUBS[team] ?? team;
-  return `${position} ${club} ${position === "DEF" ? "" : plain(name)}`;
-}
-
-const own = (seen: Seen): string => `${seen.league.platform}:${seen.player.playerId}`;
-
-/** The sightings by man: across sites by identity, unless one site has two who share it. */
-export function byMan<S extends Seen>(all: readonly S[]): ReadonlyMap<string, S[]> {
-  const ids = new Map<string, Map<Platform, Set<string>>>();
-  for (const seen of all) {
-    const who = identity(seen.player);
-    if (who === null) continue;
-    const sites = ids.get(who) ?? new Map<Platform, Set<string>>();
-    ids.set(who, sites);
-    const mine = sites.get(seen.league.platform) ?? new Set<string>();
-    sites.set(seen.league.platform, mine.add(seen.player.playerId));
-  }
-  const rows = new Map<string, S[]>();
-  for (const seen of all) {
-    const who = identity(seen.player);
-    const sites = who === null ? undefined : ids.get(who);
-    const shared = sites !== undefined && [...sites.values()].every((set) => set.size === 1);
-    const key = who !== null && shared ? who : own(seen);
-    rows.set(key, [...(rows.get(key) ?? []), seen]);
-  }
-  return rows;
 }
 
 /** The leagues' answers can be of different moments: a game begun in one has begun. */
