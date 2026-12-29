@@ -8,6 +8,7 @@ import { LeftOver } from "../ui/LeftOver";
 import { PlayerOpener, Tap, TapName, type TapPlayer } from "../player/Tap";
 import { PlayerCell, PlayerPic, type PicSource } from "../ui/PlayerPic";
 import type { DraftRecord, RecordPick } from "./draft-record-store";
+import { PlanFirsts } from "./PlanFirsts";
 
 const FIRST = 5;
 
@@ -126,6 +127,7 @@ function Card(props: {
             <div class="otd-record-words">
               <p>{done}</p>
               <p class="otd-done-says">{place}</p>
+              <PlanFirsts record={record} />
               <p>in the power ranking</p>
             </div>
           </div>

@@ -36,7 +36,7 @@ export const START_CSS = `${TEAM_DISC_CSS}${CALENDAR_CSS}
 .otl-start .otd-setup { margin: 0; padding: 0; max-width: none; }
 .otl-gives { padding: var(--ot-space-3) var(--ot-space-4); }
 .otl-gives h2 { margin: 0 0 var(--ot-space-3); }
-.otl-gives ul, .otl-todos ul, .otl-around ul { list-style: none; margin: 0; padding: 0; }
+.otl-gives ul, .otl-around ul { list-style: none; margin: 0; padding: 0; }
 .otl-gives ul { display: grid; gap: var(--ot-space-4); }
 .otl-gives li { display: flex; align-items: center; gap: var(--ot-space-3); }
 .otl-give-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: var(--ot-tile); box-shadow: inset 0 0 0 1px var(--ot-tile-edge); color: var(--ot-text-2); }
@@ -109,15 +109,7 @@ export const START_CSS = `${TEAM_DISC_CSS}${CALENDAR_CSS}
 :is(#app, .ots-frame) .otl-first-pick { display: flex; flex: 1; flex-direction: column; align-items: center; align-self: stretch; min-width: 0; min-height: 44px; margin: 0; padding: var(--ot-space-1) var(--ot-space-2); border: 1px solid transparent; border-radius: var(--ot-radius-md); background: none; color: inherit; font: inherit; font-size: var(--ot-text-sm); text-align: center; overflow-wrap: anywhere; cursor: pointer; }
 :is(#app, .ots-frame) .otl-first-pick[aria-pressed="true"] { border-color: var(--ot-text); background: var(--ot-inset); font-weight: 650; }
 .otl-first-times { color: var(--ot-muted); }
-.otl-todos li { position: relative; display: flex; align-items: center; gap: var(--ot-space-3); min-height: 60px; padding: var(--ot-space-2) 0; box-sizing: border-box; }
-.otl-todos li + li { border-top: 1px solid var(--ot-line); }
-.otl-todos li > .ots-icon { flex: none; color: var(--ot-muted); }
 /* The whole row is the link. */
-.otl-todos a { display: block; padding: 12px 0; margin: -12px 0; text-decoration: none; }
-.otl-todos a::after { content: ""; position: absolute; inset: 0; border-radius: var(--ot-radius-sm); }
-.otl-todos li:hover a { text-decoration: underline; }
-.otl-todos a:focus-visible { outline: none; }
-.otl-todos a:focus-visible::after { outline: 2px solid var(--ot-focus); outline-offset: 2px; }
 @media (min-width: 900px) {
   .otl-start { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--ot-space-6); }
   .otl-start .otl-start-card { padding: var(--ot-space-6); }
@@ -126,7 +118,7 @@ export const START_CSS = `${TEAM_DISC_CSS}${CALENDAR_CSS}
   .otl-predraft[data-cols] { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .otl-predraft[data-cols] > .otl-around { grid-row: 1 / span 2; grid-column: 2; }
   .otl-predraft[data-cols] > .otl-first { grid-column: 1 / -1; }
-  .otl-predraft[data-cols] > .otl-todos, .otl-predraft[data-cols] > .otl-draft-lead { grid-column: 1; }
+  .otl-predraft[data-cols] > .otd-left, .otl-predraft[data-cols] > .otl-draft-lead { grid-column: 1; }
 }
 @media (prefers-reduced-motion: reduce) { .ots-frame .otl-sites button { transition: none; } }
 `;

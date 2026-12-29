@@ -168,6 +168,12 @@ export function standInServer(recorded, options = {}) {
             response.end(JSON.stringify({ season: null, byes: {} }));
             return;
         }
+        if (path.startsWith("/api/v1/plans/")) {
+            // The person's draft plan (api/plan.py), read as a draft opens: they have none.
+            response.writeHead(200, { "content-type": "application/json" });
+            response.end(JSON.stringify({ rounds: [] }));
+            return;
+        }
         if (path === "/api/v1/rewind") {
             // The seasons ready to replay (api/rewind.py): one, so the menu keeps its link.
             response.writeHead(200, { "content-type": "application/json" });
