@@ -110,6 +110,15 @@ describe("the steals and busts page", () => {
     expect(asked.at(-1)).toContain("scoring=std&teams=10");
   });
 
+  it("shows each player's picture, which opens him", async () => {
+    app(serve({ ...VALUES, players: [player(1, { playerId: "101", over: 5 })] }));
+    await screen.findByText("Made Up1");
+    const tap = screen.getByRole("button", { name: "Made Up1, player details" });
+    expect(
+      tap.querySelector('img[src*="sleepercdn.com/content/nfl/players/thumb/101.jpg"]'),
+    ).toBeTruthy();
+  });
+
   it("draws 25 rows until all are asked for", async () => {
     const many = Array.from({ length: 30 }, (_, i) => player(i + 1, { over: 100 - i }));
     app(serve({ ...VALUES, players: many }));

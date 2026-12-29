@@ -1,6 +1,7 @@
 {
   "label": "Your scoring",
   "report": "Your scoring",
+  "related": ["/app/rankings/", "/app/strategies/", "/app/cheatsheet/"],
   "menu": {
     "section": null,
     "order": 123

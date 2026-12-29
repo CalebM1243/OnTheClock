@@ -57,6 +57,19 @@ const CLUBS: Readonly<Record<string, string>> = {
   WAS: "Commanders",
 };
 
+/** The file's letters where the site's differ: the pictures go by the site's. */
+const OURS: Readonly<Record<string, string>> = {
+  GNB: "GB",
+  KAN: "KC",
+  LVR: "LV",
+  NWE: "NE",
+  NOR: "NO",
+  SFO: "SF",
+  TAM: "TB",
+};
+export const clubCode = (code: string | null): string | null =>
+  code === null ? null : (OURS[code] ?? code);
+
 /** A club in words; the combine file already writes some in full. */
 export const clubName = (code: string): string => CLUBS[code] ?? code;
 
@@ -85,6 +98,12 @@ export function pickedWords(p: {
   if (p.round === null) return "Not drafted";
   const at = p.pick === null ? "" : `, pick ${p.pick}`;
   return `Round ${p.round}${at}${p.club === null ? "" : ` · ${clubName(p.club)}`}`;
+}
+
+/** "Also at WR on the Chiefs now: A, B". */
+export function teammateWords(p: ClassPlayer): string {
+  const club = p.club === null ? "" : ` on the ${clubName(p.club)}`;
+  return `Also at ${p.position}${club} now: ${(p.teammates ?? []).join(", ")}`;
 }
 
 /** What an earlier player became, good or bad, in counts. */

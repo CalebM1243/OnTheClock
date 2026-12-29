@@ -1,6 +1,7 @@
 {
   "label": "How it did",
   "report": "How it did",
+  "related": ["/app/record/", "/app/strategies/"],
   "menu": {
     "section": "How it did",
     "order": 80

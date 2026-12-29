@@ -194,3 +194,25 @@ describe("the page", () => {
     expect(screen.queryByRole("button", { name: /try again/i })).toBeNull();
   });
 });
+
+describe("an ESPN league the server has not read", () => {
+  const chosen = (): void => {
+    localStorage.setItem("ontheclock.league.platform.v1", "espn");
+    localStorage.setItem("ontheclock.league.espn.v1", "4242");
+  };
+
+  it("says how to get it here, with no Try again", async () => {
+    chosen();
+    app(() => json(404, {}));
+    expect(await screen.findByText("We haven't read this league yet")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Get the extension" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
+  it("keeps Try again when the server is down", async () => {
+    chosen();
+    app(() => json(503, {}));
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Get the extension" })).toBeNull();
+  });
+});

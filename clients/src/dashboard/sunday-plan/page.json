@@ -1,6 +1,7 @@
 {
   "label": "Your Sunday",
   "report": "Your Sunday",
+  "related": ["/app/sunday/", "/app/outlook/", "/app/schedule/"],
   "menu": null,
   "footer": null,
   "search": null,
