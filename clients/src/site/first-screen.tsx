@@ -331,6 +331,10 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     }),
     css: DASHBOARD_CSS + PRACTICE_CSS,
   },
+  "/depth-watch/index.html": gated(
+    "depth",
+    plain(null, "Depth chart watch", "Who moved up or down.", "rows"),
+  ),
   "/moves/index.html": gated(
     "moves",
     plain(null, "Who went where", "Since we started looking.", "rows"),
@@ -423,6 +427,11 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
   "/seasons/index.html": gated(
     "seasons",
     plain(null, "Best seasons", "The best fantasy seasons of every year since 1999.", "rows"),
+  ),
+  "/who-is-it/index.html": gated(
+    "who-is-it",
+    // No "?": the small cut of the headline font has no such letter.
+    plain(null, "Who is it", "One great fantasy player a day. Six guesses.", "card"),
   ),
   "/leaders/index.html": gated(
     "leaders",

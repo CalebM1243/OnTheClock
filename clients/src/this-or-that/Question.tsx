@@ -1,11 +1,12 @@
 /** The two cards and the buttons under them. */
-import type { JSX } from "preact";
+import { Fragment, type JSX } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 
 import type { BoardPlayer } from "../core/api.gen";
 import { Tap } from "../player/Tap";
 import { Pic } from "../ui/pics";
-import { teamColor } from "../ui/team-colors";
+import { teamWash } from "../ui/team-colors";
+import { Bar } from "./Bar";
 import type { Answer, Pair } from "./model";
 
 interface Props {
@@ -13,6 +14,8 @@ interface Props {
   readonly players: ReadonlyMap<string, BoardPlayer>;
   readonly points: ReadonlyMap<string, string>;
   readonly answered: number;
+  readonly reached: number;
+  readonly total: number;
   readonly onAnswer: (answer: Answer) => void;
   readonly onUndo: () => void;
   readonly onDone: () => void;
@@ -30,16 +33,9 @@ function Card(props: {
   readonly button: (element: HTMLButtonElement | null) => void;
 }): JSX.Element {
   const { player } = props;
-  const colors = teamColor(player.team);
   return (
-    <div class="ott-side">
-      <button
-        type="button"
-        class="ott-card"
-        ref={props.button}
-        style={{ borderTopColor: colors.fill }}
-        onClick={props.onPick}
-      >
+    <div class="ott-side" style={{ "--team": teamWash(player.team) }}>
+      <button type="button" class="ott-card" ref={props.button} onClick={props.onPick}>
         <Pic player={player} size="l" />
         <strong>{player.name}</strong>
         <small>{about(player)}</small>
@@ -77,16 +73,23 @@ export function Question(props: Props): JSX.Element {
   return (
     <section class="ott-ask" aria-labelledby="ott-ask">
       <h2 id="ott-ask">Which would you rather have?</h2>
+      <Bar reached={props.reached} total={props.total} />
       <div class="ott-cards ot-taps-each">
         {both.map((player, at) => (
-          <Card
-            // By side, not by player: the focus stays where the thumb or the keys left it.
-            key={at}
-            player={player}
-            points={points.get(player.playerId) ?? ""}
-            button={card(at)}
-            onPick={() => props.onAnswer(at === 0 ? "keep" : "up")}
-          />
+          // By side, not by player: the focus stays where the thumb or the keys left it.
+          <Fragment key={at}>
+            {at === 1 && (
+              <span class="ott-or" aria-hidden="true">
+                or
+              </span>
+            )}
+            <Card
+              player={player}
+              points={points.get(player.playerId) ?? ""}
+              button={card(at)}
+              onPick={() => props.onAnswer(at === 0 ? "keep" : "up")}
+            />
+          </Fragment>
         ))}
       </div>
       <p class="ot-sr" role="status">
@@ -104,6 +107,9 @@ export function Question(props: Props): JSX.Element {
         </button>
       </div>
       <p class="ott-count">{`${props.answered} answered`}</p>
+      <p class="ott-count ott-keys" aria-hidden="true">
+        ← → then Enter
+      </p>
     </section>
   );
 }

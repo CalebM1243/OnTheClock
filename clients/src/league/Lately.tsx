@@ -1,7 +1,7 @@
 /**
  * "Lately", at the top of Trades and pickups (issue #2045): the league's newest adds,
- * drops and trades, a day to a heading. ESPN gives its moves no times, so there they go
- * by week. A move not seen on this device before has a dot, said as "new".
+ * drops and trades, a day to a heading. Where ESPN's moves come without times (an older
+ * extension), they go by week. A move not seen on this device before has a dot, said as "new".
  */
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
@@ -77,6 +77,22 @@ export function dayHeading(move: Pick<ActivityOut, "at" | "week">, now: number):
   });
 }
 
+/** What an ESPN list reaches: without times, finished weeks; with them, the last read. */
+export function espnNote(activity: LeagueActivity, now: number): string {
+  const readAt = activity.readAt;
+  if (activity.moves.every((move) => move.at === null)) {
+    return "ESPN gives no times for moves, so they're listed by week, once the week is over.";
+  }
+  if (readAt === null) return "As of the last read of your league on ESPN.";
+  const day = dayHeading({ at: readAt, week: 0 }, now);
+  const time = new Date(readAt).toLocaleTimeString("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  const when = day === "Today" || day === "Yesterday" ? day.toLowerCase() : `on ${day}`;
+  return `As of the last read of your league on ESPN, ${when} at ${time}.`;
+}
+
 /** A list for each day, so that two columns read across within it. "Show all" counts the
  * rows through them all (ui/added-rows). */
 function Days(props: {
@@ -124,11 +140,7 @@ function List(props: {
   const shown = props.activity.moves.filter((move) => passes(move, filter));
   return (
     <>
-      {props.platform === "espn" && (
-        <p class="otl-note">
-          ESPN gives no times for moves, so they're listed by week, once the week is over.
-        </p>
-      )}
+      {props.platform === "espn" && <p class="otl-note">{espnNote(props.activity, props.now)}</p>}
       <div class="otl-lately-tabs" role="group" aria-label="Kind of move">
         {FILTERS.map((one) => (
           <button

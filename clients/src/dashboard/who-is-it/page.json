@@ -1,0 +1,19 @@
+{
+  "label": "Who is it?",
+  "report": "Who is it?",
+  "related": ["/app/seasons/", "/app/leaders/"],
+  "menu": null,
+  "footer": null,
+  "search": {
+    "order": 167,
+    "icon": "trophy",
+    "words": "puzzle game daily guess quiz wordle"
+  },
+  "preview": false,
+  "everything": {
+    "group": "For fun",
+    "line": "Can you name him from his seasons?",
+    "added": "2026-12-29"
+  },
+  "description": "A daily puzzle: name the player from his best fantasy season, in six guesses."
+}

@@ -124,7 +124,7 @@ export interface AppProps {
    * (page-feed.ts). Without it the server reads Sleeper itself. */
   readonly sleeperFeed?: PageFeedDeps;
   /** Asks when draft rooms were last read on this account, for the "Get ready" line. */
-  readonly loadReadings?: (token: string) => Promise<Readings | undefined>;
+  readonly loadReadings?: (token: string, league?: string) => Promise<Readings | undefined>;
   /** Lists the saved username's leagues, so the next drafts can be offered. */
   readonly loadLeagues?: LoadLeagues;
   /** Reads the ESPN leagues the server keeps, to know which have drafted. */
@@ -560,7 +560,6 @@ function Setup(props: SetupProps): JSX.Element {
             Follow the draft
           </button>
         </Lead>
-        <RoadLater night={night} />
         <Place at="foot" away={sleeper}>
           {espn}
         </Place>
@@ -568,6 +567,8 @@ function Setup(props: SetupProps): JSX.Element {
           {who}
         </Place>
         <PageLinks league={night.stage !== "after"} practice={practiceFrom(night, props)} />
+        {/* Its code comes late: last, so that nothing above it moves. */}
+        <RoadLater night={night} />
       </form>
       <SiteFooter />
     </div>

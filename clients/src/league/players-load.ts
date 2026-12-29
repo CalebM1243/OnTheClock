@@ -31,6 +31,8 @@ export interface Choices {
   readonly sort: ListSort;
   /** Fantasy points, or what each player was given to do. */
   readonly show: "points" | "use";
+  /** The person chose the sort by a column's heading: it is kept as it is. */
+  readonly picked?: boolean;
 }
 
 export type ListRead =

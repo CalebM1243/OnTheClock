@@ -123,8 +123,11 @@ describe("after the person's last purchase in an auction", () => {
 
   it("shows the team and waits for the last sale", () => {
     expect(view(auction(0)).yourTeam).toEqual({
-      line: "Your grade comes when the last player is sold.",
+      line: "You finished with $140 unspent. Your grade comes when the last player is sold.",
     });
+    const broke = structuredClone(auction(0)) as any;
+    for (const team of broke.live.snapshot.teams) team.budgetLeft = 0;
+    expect(view(broke).yourTeam?.line).toMatch(/^You spent all your money\. Your grade/);
     expect(view(auction(3)).yourTeam).toBeNull();
   });
 });
