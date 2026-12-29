@@ -50,6 +50,7 @@ const TEAM: NflTeamOut = {
   ],
   bye: 8,
   readAt: "2026-12-27T12:00:00Z",
+  offSeason: null,
 };
 
 const trader = (playerId: string, name: string, position = "RB", team = "LAR") => ({
