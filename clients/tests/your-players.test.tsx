@@ -1,4 +1,5 @@
 /** "Your players" (issue #2036): how the leagues' answers join by player, and the page. */
+import { undraftedAll } from "../src/league/AllLeagues";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -274,6 +275,25 @@ describe("the page", () => {
     const later = page(all, fine, { now: () => 1000 + KEEP_MS });
     await screen.findByText("Counted 3 of 3 leagues");
     expect(later.asked).toEqual(["1", "2", "3"]);
+  });
+
+  it.each([
+    [null, "Your players show here after your draft."],
+    [Date.UTC(2027, 7, 27, 18), /after your draft\. Your next draft is .*27/],
+  ])("before any league drafts, says so and counts nothing (%s)", (draftAt, words) => {
+    page({}, fine, { leagues: [], undrafted: { draftAt } });
+    expect(screen.getByText(words)).toBeTruthy();
+    expect(screen.queryByText(/Counted/)).toBeNull();
+  });
+
+  it("knows when no league has drafted, and the soonest draft", () => {
+    const later = { ...OFFICE, undrafted: true, draftAt: 9000 };
+    const soon = { ...FAMILY, undrafted: true, draftAt: 5000 };
+    const past = { ...SCHOOL, undrafted: true, draftAt: 10 };
+    expect(undraftedAll([later, soon, past], 1000)).toEqual({ draftAt: 5000 });
+    expect(undraftedAll([past], 1000)).toEqual({ draftAt: null });
+    expect(undraftedAll([later, OFFICE], 1000)).toBeUndefined();
+    expect(undraftedAll([], 1000)).toBeUndefined();
   });
 
   it("with one league, counts no leagues and has no list to cheer for", async () => {
