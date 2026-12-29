@@ -70,6 +70,8 @@ import { kindKnown, rememberKind, sourceIsDynasty } from "../site/league-kind";
 import { ThisSeasonOnly } from "../site/ThisSeasonOnly";
 import { SiteFooter } from "../ui/SiteNav";
 
+const NO_MARKS: ReadonlyMap<string, PlayerTag> = new Map();
+
 export interface CheatSheetProps {
   readonly serverUrl: string;
   readonly storage: TextStore;
@@ -175,7 +177,7 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
   // With no league saved by a prep page yet, the League page's league stands in, as on the
   // Board, Scouting and Practice: every prep page starts from the same league.
   const [setup, setSetup] = useState<LeagueSetup>(() => loadSetupWithLeague(storage));
-  const tags = useTags(props.loadTags, token);
+  const tags = useTags(props.loadTags, token) ?? NO_MARKS;
   const dynasty = useDynastyLeague(props, token, setup.source);
   const changeSetup = (next: LeagueSetup): void => {
     // Kept as typed (a lineup with no starters says so and can't be sent); what is saved
