@@ -20,6 +20,7 @@ import { useEffect, useState } from "preact/hooks";
 
 import type { CardMoveOut, TransactionCard } from "../core/api.gen";
 import { TeamDisc } from "../site/TeamDisc";
+import { WHAT } from "../site/league-what-rows";
 import { TeamTap } from "./TeamTap";
 import { Faces, Face } from "./faces";
 import { withNames } from "../player/Tap";
@@ -249,7 +250,9 @@ function NoCard(props: {
   readonly onRetry: () => void;
 }): JSX.Element {
   const { loaded } = props;
-  if (loaded === null) return <Loading>Grading your league's moves…</Loading>;
+  // The page's own name, from its row, so no page speaks in another's words (#2980).
+  const what = WHAT[props.page ?? "moves"]!;
+  if (loaded === null) return <Loading>{`Reading ${what}…`}</Loading>;
   if (loaded.kind === "needs-key") return <NeedsKey wrongKey={loaded.wrongKey} />;
   if (loaded.kind === "stale") {
     return loaded.waiting === true ? (
@@ -258,9 +261,7 @@ function NoCard(props: {
       <Stale message={loaded.message} />
     );
   }
-  return (
-    <Problem page what="your league's moves" message={loaded.message} onRetry={props.onRetry} />
-  );
+  return <Problem page what={what} message={loaded.message} onRetry={props.onRetry} />;
 }
 
 export function pickedUp(move: CardMoveOut): string {

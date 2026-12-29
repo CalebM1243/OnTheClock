@@ -6,6 +6,7 @@ import type { JSX } from "preact";
 import { AgainButton } from "./AgainButton";
 import { askedLately, CHECK_INTERNET, passes, useAskAgain } from "./ask-again";
 import { ConnectYahoo } from "./ConnectYahoo";
+import { askBesides, useShowsFailure } from "./page-failed";
 import { needsYahoo, NO_CONNECTION, OUR_SIDE, siteWhy } from "./problem-words";
 
 export { NO_CONNECTION, OUR_SIDE };
@@ -64,6 +65,12 @@ export function Problem(props: {
 }): JSX.Element {
   const { sentence, code, offline } = plainProblem(props.message);
   useAskAgain(props.what, passes(props.message) ? props.onRetry : undefined);
+  useShowsFailure();
+  const { onRetry } = props;
+  const again = (): void => {
+    onRetry?.();
+    askBesides();
+  };
   return (
     // Heard once: not again each time it asked by itself and failed.
     <div class="ots-problem" role={askedLately(props.what) ? undefined : "alert"}>
@@ -78,7 +85,7 @@ export function Problem(props: {
         <AgainButton
           what={props.what}
           kind={props.page === true ? "primary" : undefined}
-          onClick={props.onRetry}
+          onClick={again}
         >
           {props.button}
         </AgainButton>

@@ -193,14 +193,18 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
     setToken(key);
     setStep({ kind: "idle" });
   };
+  // What a failed step's "Try again" does: the last thing asked for.
+  const again = useRef<() => void>(() => undefined);
   const findTeams = async (): Promise<void> => {
+    again.current = () => void findTeams();
     const draftId = draftIdFromInput(text);
     if (draftId === null) return void setStep(NOT_A_LINK);
     setStep({ kind: "working", what: "Reading the draft" });
     const board = await loadBoard(server(), draftId);
     setStep(board.kind === "ok" ? { kind: "teams", draftId, snapshot: board.value } : board);
   };
-  const make = async (draftId: string, _snapshot: DraftSnapshot, slot: number): Promise<void> => {
+  const make = async (draftId: string, snapshot: DraftSnapshot, slot: number): Promise<void> => {
+    again.current = () => void make(draftId, snapshot, slot);
     const remembered = loadRemembered(storage);
     saveRemembered(storage, {
       ...remembered,
@@ -211,6 +215,7 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
     setStep(await build(server(), draftId, slot));
   };
   const fromSettings = async (settings: SheetSettings, told = setup): Promise<void> => {
+    again.current = () => void fromSettings(settings, told);
     setStep({ kind: "working", what: "Working out your sheet (this can take a few seconds)" });
     const answer = await loadSheetFromSettings(server(), settings);
     if (answer.kind !== "ok") {
@@ -230,6 +235,7 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
           text={text}
           onText={setText}
           onFind={findTeams}
+          onAgain={() => again.current()}
           onMake={make}
           onKey={keep}
           storage={storage}
@@ -376,6 +382,7 @@ interface StepProps {
   readonly step: Step;
   readonly text: string;
   readonly onText: (text: string) => void;
+  readonly onAgain: () => void;
   readonly onFind: () => Promise<void>;
   readonly onMake: (draftId: string, snapshot: DraftSnapshot, slot: number) => Promise<void>;
   readonly onKey: (key: string) => void;
@@ -544,7 +551,7 @@ function Progress(props: StepProps): JSX.Element | null {
   const { step } = props;
   if (step.kind === "working") return <p role="status">{step.what}…</p>;
   if (step.kind === "problem") {
-    return <Problem what="the cheat sheet" message={step.message} />;
+    return <Problem what="the cheat sheet" message={step.message} onRetry={props.onAgain} />;
   }
   if (step.kind === "needs-key") {
     return (
