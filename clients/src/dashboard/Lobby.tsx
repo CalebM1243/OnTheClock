@@ -12,7 +12,7 @@ import { ordinal } from "../core/ordinal";
 import { Icon } from "../site/Icon";
 import { canPractice } from "../site/can-practice";
 import { practiceHref } from "../site/practice-link";
-import { LaterRoad } from "../site/road-later";
+import { LaterRoad, inRoadMonths } from "../site/road-later";
 import type { DraftNight } from "./draft-night";
 import { useCountdown, type Countdown } from "./countdown";
 import type { LeagueDetails, NextLeague } from "./lobby-read";
@@ -283,5 +283,11 @@ export function RoadLater(props: {
 }): JSX.Element | null {
   const { kind, stage, dated } = props.night;
   const [now] = useState(() => Date.now());
-  return <LaterRoad now={now} wanted={kind !== "reading" && stage !== "after" && dated !== true} />;
+  if (!inRoadMonths(now) || stage === "after" || dated === true) return null;
+  // Its room is kept from the first draw, so the page's foot never shows and then moves down.
+  return (
+    <div class="otd-road-room">
+      <LaterRoad now={now} wanted={kind !== "reading"} />
+    </div>
+  );
 }

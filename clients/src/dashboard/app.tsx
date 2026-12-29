@@ -560,7 +560,6 @@ function Setup(props: SetupProps): JSX.Element {
             Follow the draft
           </button>
         </Lead>
-        <RoadLater night={night} />
         <Place at="foot" away={sleeper}>
           {espn}
         </Place>
@@ -568,6 +567,8 @@ function Setup(props: SetupProps): JSX.Element {
           {who}
         </Place>
         <PageLinks league={night.stage !== "after"} practice={practiceFrom(night, props)} />
+        {/* Its code comes late: last, so that nothing above it moves. */}
+        <RoadLater night={night} />
       </form>
       <SiteFooter />
     </div>

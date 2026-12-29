@@ -8,6 +8,7 @@ export const LOBBY_CSS = `${CALENDAR_CSS}
    for four seconds at most (also with less motion: this is a delay, not a movement). */
 .otd-lobby:has(> .ots-skel) > :is(.otd-other, .otd-who-foot, .otd-privacy), .otd-lobby:has(> .ots-skel) ~ :is(.otd-tiles, .ot-sitefoot) { animation: otd-late 1ms 4s both !important; }
 @keyframes otd-late { from { visibility: hidden; } to { visibility: visible; } }
+.otd-road-room { min-height: 60vh; }
 .otd-lobby p { margin: 0; }
 .otd-lobby p.ot-calendar { margin: var(--ot-space-3) 0 0; }
 .otd-lead { display: flex; flex-direction: column; gap: var(--ot-space-4); }
