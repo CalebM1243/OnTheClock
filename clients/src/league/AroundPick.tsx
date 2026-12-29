@@ -10,6 +10,7 @@ import { useContext, useEffect, useState } from "preact/hooks";
 
 import type { BoardOut, BoardPlayer } from "../core/api.gen";
 import { ordinal } from "../core/format";
+import { noteId, starred, withTag } from "../core/my-list";
 import { tabKey } from "../core/tab-key";
 import { fetchTags, tagOf, tagsById, TAG_WORDS, type PlayerTag } from "../core/tags";
 import { Icon } from "../site/Icon";
@@ -51,13 +52,8 @@ function useMarks({ fetch, serverUrl, token }: AroundPickProps) {
     };
   }, [fetch, serverUrl, token]);
   const mark = (playerId: string, on: boolean): void => {
-    setMarks((was) => {
-      const next = new Map(was);
-      const old = next.get(playerId);
-      const tag = on ? (old?.tag ?? "target") : null;
-      next.set(playerId, { playerId, note: old?.note ?? "", tag });
-      return next;
-    });
+    const id = noteId(playerId) ?? playerId;
+    setMarks((was) => withTag(was, starred(was, id, on)));
   };
   return { marks, mark };
 }

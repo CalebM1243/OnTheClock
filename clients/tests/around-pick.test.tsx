@@ -243,4 +243,13 @@ describe("his view before the draft", () => {
     expect(within(opened.view).getByText("On my list")).toBeTruthy();
     expect(opened.asked.some((a) => a.startsWith("PUT"))).toBe(true);
   });
+
+  it("turns an Avoid into a Target on his row when starred, as the save does", async () => {
+    const opened = await view([{ playerId: "sleeper:1004", tag: "avoid", note: "" }]);
+    await screen.findAllByText("Avoid");
+    const star = await within(opened.view).findByRole("button", { name: "Player 4 on my list" });
+    fireEvent.click(star);
+    expect((await screen.findAllByText("Target")).length).toBeGreaterThan(0);
+    expect(screen.queryByText("Avoid")).toBeNull();
+  });
 });
