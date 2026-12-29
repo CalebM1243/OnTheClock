@@ -89,6 +89,8 @@ def _reads(api: TestClient) -> list[str]:
         and "get" in methods
         # Past drafts kept with consent: already on disk (test_league_imports.py).
         and not path.endswith("/share")
+        # One lineup change, there only once it was asked for (test_lineup_orders.py).
+        and "/lineup/orders/" not in path
         and "{player_id}" not in path  # one player's view (test_api_player_view.py)
         # Questions about named players (swap, player): worked out from the waivers read
         # (test_api_swap_espn.py), and they need a name to ask about.
