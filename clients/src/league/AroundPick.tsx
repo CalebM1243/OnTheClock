@@ -5,14 +5,16 @@
  * draft) it is one list.
  */
 import type { JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { createContext } from "preact";
+import { useContext, useEffect, useState } from "preact/hooks";
 
 import type { BoardOut, BoardPlayer } from "../core/api.gen";
 import { ordinal } from "../core/format";
+import { noteId, starred, withTag } from "../core/my-list";
 import { tabKey } from "../core/tab-key";
 import { fetchTags, tagOf, tagsById, TAG_WORDS, type PlayerTag } from "../core/tags";
 import { Icon } from "../site/Icon";
-import { Tap, TapName } from "../player/Tap";
+import { Tap, TapName, type TapPlayer } from "../player/Tap";
 import { PlayerPic } from "../ui/PlayerPic";
 import {
   aroundPick,
@@ -25,6 +27,7 @@ import {
   type DraftDayAsk,
   type MyPick,
 } from "./draft-day";
+import { useViewFacts, type ViewFacts } from "./around-facts";
 
 export type AroundPickProps = Pick<DraftDayAsk, "fetch" | "serverUrl" | "token"> & {
   readonly day: DraftDay;
@@ -32,8 +35,12 @@ export type AroundPickProps = Pick<DraftDayAsk, "fetch" | "serverUrl" | "token">
 
 type Tags = ReadonlyMap<string, PlayerTag>;
 
-/** The person's marks from the Board; none when they can't be read. */
-function useMarks({ fetch, serverUrl, token }: AroundPickProps): Tags {
+/** What a tapped player's view shows: the Board's facts, once their script is in. */
+const FactsContext = createContext<ViewFacts | null>(null);
+
+/** The person's marks from the Board (none when they can't be read), and a way to note one
+ * pressed in a player's view, so his row says it at once. */
+function useMarks({ fetch, serverUrl, token }: AroundPickProps) {
   const [marks, setMarks] = useState<Tags>(new Map());
   useEffect(() => {
     let live = true;
@@ -44,13 +51,18 @@ function useMarks({ fetch, serverUrl, token }: AroundPickProps): Tags {
       live = false;
     };
   }, [fetch, serverUrl, token]);
-  return marks;
+  const mark = (playerId: string, on: boolean): void => {
+    const id = noteId(playerId) ?? playerId;
+    setMarks((was) => withTag(was, starred(was, id, on)));
+  };
+  return { marks, mark };
 }
 
 /** Picture and name, either of which opens him. His id is Sleeper's even in an ESPN
  * league. `PlayerCell`'s look, with the name as a tap. */
 function Player({ player }: { readonly player: BoardPlayer }): JSX.Element {
-  const tapped = { ...player, injury: null, bySleeperId: true };
+  const facts = useContext(FactsContext);
+  const tapped: TapPlayer = facts?.(player) ?? { ...player, injury: null, bySleeperId: true };
   return (
     <span class="op-cell">
       <Tap player={tapped} pic={<PlayerPic source="sleeper" player={player} />} />
@@ -207,7 +219,7 @@ function heading(day: DraftDay): string {
 export function AroundPickCard(props: AroundPickProps): JSX.Element | null {
   const { day, fetch, serverUrl, token } = props;
   const [list, setList] = useState<AroundList | null>(null);
-  const marks = useMarks(props);
+  const { marks, mark } = useMarks(props);
   useEffect(() => {
     let live = true;
     void loadAroundPick({ fetch, serverUrl, token }, day.setup).then((found) => {
@@ -217,6 +229,7 @@ export function AroundPickCard(props: AroundPickProps): JSX.Element | null {
       live = false;
     };
   }, [day, fetch, serverUrl, token]);
+  const facts = useViewFacts(props, list?.board ?? null, mark);
   const players = list?.players ?? null;
   if (players !== null && players.length === 0) return null;
   const { auction } = day.setup;
@@ -248,7 +261,7 @@ export function AroundPickCard(props: AroundPickProps): JSX.Element | null {
         {auction ? null : <span aria-hidden="true">Usual pick</span>}
       </div>
       {list?.standIn && <p class="otl-note">{list.standIn}</p>}
-      {body}
+      <FactsContext.Provider value={facts}>{body}</FactsContext.Provider>
       <a class="otl-around-all" href="/app/board/">
         See every player, ranked for your league
         <Icon name="chevron-right" />
