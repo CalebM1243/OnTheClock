@@ -30,6 +30,8 @@ export interface Readings {
   readonly listed?: number;
   /** How many rounds of the league's own plan have a player. */
   readonly planned?: number;
+  /** The same for the roster spots of an auction's plan. */
+  readonly plannedSpots?: number;
 }
 
 export type ReadingFetch = (url: string, init: AskInit<"GET">) => Promise<HostCheckable>;
@@ -82,23 +84,28 @@ async function listed(
   return unanswered(got) ? undefined : got;
 }
 
-/** How many rounds of `league`'s plan have a player, or nothing where it couldn't be said. */
+/** How many of these rounds, or spots, have a player. */
+const filled = (parts: unknown): number =>
+  !Array.isArray(parts)
+    ? 0
+    : parts.filter((part) => {
+        const players = (part as { players?: unknown } | null)?.players;
+        return Array.isArray(players) && players.length > 0;
+      }).length;
+
+/** How many rounds and spots of `league`'s plan have a player, or nothing where it couldn't be said. */
 async function planned(
   fetchFn: ReadingFetch,
   serverUrl: string,
   token: string,
   league: string,
-): Promise<Pick<Readings, "planned"> | undefined> {
+): Promise<Pick<Readings, "planned" | "plannedSpots"> | undefined> {
   const path = `${PLANS}/${encodeURIComponent(league)}`;
   const got = await ask(fetchFn, serverUrl, token, path, {}, WAIT_MS, async (answer) => {
     const body = answer.status === 200 ? await answer.json() : null;
-    const rounds = (body as { rounds?: unknown } | null)?.rounds;
+    const { rounds, spots } = (body ?? {}) as { rounds?: unknown; spots?: unknown };
     if (!Array.isArray(rounds)) return undefined;
-    const filled = rounds.filter((round) => {
-      const players = (round as { players?: unknown } | null)?.players;
-      return Array.isArray(players) && players.length > 0;
-    });
-    return { planned: filled.length };
+    return { planned: filled(rounds), plannedSpots: filled(spots) };
   });
   return unanswered(got) ? undefined : got;
 }

@@ -28,6 +28,7 @@ sealed. Nothing here trains or tunes anything.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import logging
 import os
@@ -458,22 +459,21 @@ class CalledService:
         first: LivePredictor | None = None
         basis: RoomBasis | None = None
         while True:
-            changed = session.wait_changed()
-            over = session.engine.is_complete()
-            basis = self._predictions.room_basis(session) or basis
-            if basis is not None and (first is None or over):
-                context = session.engine.context
-                predictor = await loop.run_in_executor(self._pool, basis.predictor_for, context)
-                if first is None:
-                    first = predictor
-                elif predictor.model is not first.model or predictor.adp != first.adp:
-                    log.info("no count of the calls: the model changed during the draft")
-                    changed.close()
-                    return None
-            if over or session.ended:
-                changed.close()
-                break
-            await changed
+            # Closed on every way out: a wait nobody awaited is a warning, not an end.
+            with contextlib.closing(session.wait_changed()) as changed:
+                over = session.engine.is_complete()
+                basis = self._predictions.room_basis(session) or basis
+                if basis is not None and (first is None or over):
+                    context = session.engine.context
+                    predictor = await loop.run_in_executor(self._pool, basis.predictor_for, context)
+                    if first is None:
+                        first = predictor
+                    elif predictor.model is not first.model or predictor.adp != first.adp:
+                        log.info("no count of the calls: the model changed during the draft")
+                        return None
+                if over or session.ended:
+                    break
+                await changed
         if not over or first is None or basis is None:
             return None
         return _Watched(session, since, first, basis)

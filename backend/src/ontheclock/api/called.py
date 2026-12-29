@@ -15,6 +15,7 @@ from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import _caller_key
 from ontheclock.called import Called, CalledService, CalledStore, Count, Line
 from ontheclock.domain.models import DomainModel
+from ontheclock.usage.features import ON_THE_WAY, not_counted
 
 router = APIRouter(
     prefix="/api/v1/called",
@@ -105,6 +106,7 @@ def _card(kept: Called) -> CalledCard:
 
 
 @router.get("/{platform}/{draft}", response_model=CalledAnswer)
+@not_counted(ON_THE_WAY)
 async def called(
     request: Request,
     platform: Literal["sleeper", "espn", "yahoo"],

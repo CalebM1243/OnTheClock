@@ -120,7 +120,7 @@ export function LiveDraft(props: LiveDraftProps): JSX.Element {
             {...SITE_PAGES}
             board={board}
             saveTag={save}
-            below={(view, state) => planCard({ ...app, token }, state, view, panel.slot)}
+            underAdvice={(view, state) => planCard({ ...app, token }, state, view, panel.slot)}
           />
         </ReportExtraContext.Provider>
       </LookUp>
