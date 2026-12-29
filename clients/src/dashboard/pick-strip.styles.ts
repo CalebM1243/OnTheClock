@@ -3,9 +3,9 @@ import { SIDEWAYS_DRAFT } from "../site/wide";
 /** The strip of picks under the live clock (`PickStrip.tsx`), and the bar along the clock's
  * foot that empties with the time. The live Draft page only. */
 export const PICK_STRIP_CSS = `
-.otc-clock[style] { position: relative; }
-.otc-clock[style]::after { content: ""; position: absolute; left: 16px; right: 16px; bottom: 5px; height: 2px; border-radius: 2px; background: var(--strong-line); transform: scaleX(var(--left)); transform-origin: 0 50%; transition: transform 1s linear; pointer-events: none; }
-.otc-clock[data-mode="mine"][style]::after { height: 3px; background: currentColor; }
+.otc-clock[style*="--left"] { position: relative; }
+.otc-clock[style*="--left"]::after { content: ""; position: absolute; left: 16px; right: 16px; bottom: 5px; height: 2px; border-radius: 2px; background: var(--strong-line); transform: scaleX(var(--left)); transform-origin: 0 50%; transition: transform 1s linear; pointer-events: none; }
+.otc-clock[data-mode="mine"][style*="--left"]::after { height: 3px; background: currentColor; }
 .otc-taken[data-strip] { visibility: visible; height: 60px; gap: 6px; padding: 0; }
 .otc-taken[data-strip] .otc-taken-names { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
 .otc-taken[data-strip] .otc-taken-since { order: -1; max-width: 5.4em; line-height: 1.25; white-space: normal; }
