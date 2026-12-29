@@ -66,6 +66,11 @@ def test_halftime_and_overtime(changes: dict[str, Any], time: str) -> None:
     assert _one(**changes).time == time
 
 
+def test_nobody_has_the_ball_at_the_half() -> None:
+    game = _one(quarter="HALF", quarter_num=2, time_remaining="00:00")
+    assert (game.ball, game.red_zone) == (None, False)
+
+
 @pytest.mark.parametrize(
     ("sent", "shown"),
     [
