@@ -4,7 +4,7 @@ seed, settings and picks always give the same draft and the same season.
 The computer teams don't know how the year went. The seed shuffles the usual picks once,
 each man by as much as his own pick varied, and that is the room's list: every computer team
 takes the first man on it who fills a starting spot, then its bench. The page draws the same
-draft from the list (``clients/src/past-year/draft.ts``; a test holds the two together).
+draft from the list (``clients/src/past-year/rules.ts``; a test holds the two together).
 
 Line-ups are set the same way for all, from what was known by then: points a game so far, or
 until he has played three games, what his usual pick promised. Nobody starts on his bye. A

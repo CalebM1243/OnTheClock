@@ -45,7 +45,7 @@ SEED = r"^[a-z0-9]{8,32}$"
 NO_HALF = f"Half a point a catch starts in {NO_HALF_BEFORE}. Choose another scoring or year."
 
 
-class PastPlayer(DomainModel):
+class PastYearPlayer(DomainModel):
     id: str
     name: str
     position: str
@@ -56,7 +56,7 @@ class PastPlayer(DomainModel):
     """His usual pick in drafts of twelve teams."""
 
 
-class PastBoard(DomainModel):
+class PastYearBoard(DomainModel):
     seed: str
     year: int | None
     """``None``: a surprise, told with the season."""
@@ -64,13 +64,13 @@ class PastBoard(DomainModel):
     teams: int
     seat: int
     rounds: int = play.ROUNDS
-    players: list[PastPlayer]
+    players: list[PastYearPlayer]
     """By usual pick."""
     room: list[int]
     """The order the computer teams want them in: places in ``players``."""
 
 
-class PastDraft(DomainModel):
+class PastYearDraft(DomainModel):
     """A finished draft: what :func:`board` was asked for, and the person's picks."""
 
     seed: str = Field(pattern=SEED)
@@ -83,14 +83,14 @@ class PastDraft(DomainModel):
     )
 
 
-class PastStarter(DomainModel):
+class PastYearStarter(DomainModel):
     slot: str
     player: str | None
     """``None``: nobody could play there."""
     points: float
 
 
-class PastGame(DomainModel):
+class PastYearGame(DomainModel):
     home: int
     away: int
     home_points: float
@@ -99,7 +99,7 @@ class PastGame(DomainModel):
     """``None``: a tie."""
 
 
-class PastStanding(DomainModel):
+class PastYearStanding(DomainModel):
     seat: int
     wins: int
     losses: int
@@ -107,16 +107,16 @@ class PastStanding(DomainModel):
     points: float
 
 
-class PastWeek(DomainModel):
+class PastYearWeek(DomainModel):
     week: int
     playoffs: bool
-    games: list[PastGame]
-    lineup: list[PastStarter]
-    table: list[PastStanding]
+    games: list[PastYearGame]
+    lineup: list[PastYearStarter]
+    table: list[PastYearStanding]
     """After the week, best first."""
 
 
-class PastPick(DomainModel):
+class PastYearPick(DomainModel):
     no: int
     round: int
     seat: int
@@ -131,25 +131,25 @@ class PastPick(DomainModel):
     """At his position, over the whole season. ``None``: he never played."""
 
 
-class PastPassedOn(DomainModel):
-    mine: PastPick
-    man: PastPick
+class PastYearPassedOn(DomainModel):
+    mine: PastYearPick
+    man: PastYearPick
 
 
-class PastSeason(DomainModel):
+class PastYearSeason(DomainModel):
     year: int
-    weeks: list[PastWeek]
+    weeks: list[PastYearWeek]
     champion: int
     place: int
     order: list[int]
     """Every seat, best first."""
-    team: list[PastPick]
-    best: PastPick
-    worst: PastPick
-    passed_on: PastPassedOn | None
+    team: list[PastYearPick]
+    best: PastYearPick
+    worst: PastYearPick
+    passed_on: PastYearPassedOn | None
 
 
-class PastResult(DomainModel):
+class PastYearResult(DomainModel):
     year: int
     scoring: Scoring
     teams: int
@@ -160,8 +160,8 @@ class PastResult(DomainModel):
     at: datetime
 
 
-class PastResults(DomainModel):
-    drafts: list[PastResult]
+class PastYearResults(DomainModel):
+    drafts: list[PastYearResult]
     """Newest first, at most twenty."""
 
 
@@ -232,7 +232,7 @@ def _size(teams: int, seat: int) -> None:
         raise HTTPException(status_code=422, detail="Choose 8, 10 or 12 teams and a spot in it.")
 
 
-@router.get("", response_model=PastBoard)
+@router.get("", response_model=PastYearBoard)
 @not_counted(LOOKUP_PAGE)
 async def board(
     request: Request,
@@ -241,7 +241,7 @@ async def board(
     teams: Annotated[int, Query(ge=min(play.SIZES), le=max(play.SIZES))] = 12,
     seat: Annotated[int, Query(ge=0, le=max(play.SIZES))] = 0,
     seed: Annotated[str | None, Query(pattern=SEED)] = None,
-) -> PastBoard:
+) -> PastYearBoard:
     """The board of ``year`` (none: a surprise) for ``seat`` (0: drawn). The same ``seed``
     gives the same draft again."""
     _size(teams, seat)
@@ -249,7 +249,7 @@ async def board(
     found = await _asked(request, year, scoring, seed)
     setup = play.Setup(seed, found.year, scoring, teams, seat or play.random_seat(seed, teams))
     listed, room = await turns_of(request.app).run(_caller_key(request), _lists, found, setup)
-    return PastBoard(
+    return PastYearBoard(
         seed=seed,
         year=year,
         scoring=scoring,
@@ -260,11 +260,11 @@ async def board(
     )
 
 
-def _lists(year: Year, setup: play.Setup) -> tuple[list[PastPlayer], list[int]]:
+def _lists(year: Year, setup: play.Setup) -> tuple[list[PastYearPlayer], list[int]]:
     usual = play.by_usual_pick(year, setup.scoring)
     at = {man.id: place for place, man in enumerate(usual)}
     listed = [
-        PastPlayer(
+        PastYearPlayer(
             id=m.id,
             name=m.name,
             position=m.position,
@@ -277,9 +277,9 @@ def _lists(year: Year, setup: play.Setup) -> tuple[list[PastPlayer], list[int]]:
     return listed, [at[man.id] for man in play.room_list(year, setup)]
 
 
-@router.post("/season", response_model=PastSeason)
+@router.post("/season", response_model=PastYearSeason)
 @not_counted(LOOKUP_PAGE)
-async def season(request: Request, body: PastDraft) -> PastSeason:
+async def season(request: Request, body: PastYearDraft) -> PastYearSeason:
     """How the drafted team did, week by week. Kept for the account."""
     _size(body.teams, body.seat)
     found = await _asked(request, body.year, body.scoring, body.seed)
@@ -293,7 +293,7 @@ async def season(request: Request, body: PastDraft) -> PastSeason:
         ) from None
     place = played.order.index(setup.seat) + 1
     mine = next(s for s in played.weeks[-1].table if s.seat == setup.seat)
-    result = PastResult(
+    result = PastYearResult(
         year=found.year,
         scoring=body.scoring,
         teams=body.teams,
@@ -306,7 +306,7 @@ async def season(request: Request, body: PastDraft) -> PastSeason:
     drafts = get_past_years_of(request.app).drafts
     await asyncio.to_thread(drafts.put, key, body.seed, result.model_dump_json(by_alias=True))
     await forget_if_deleted(request.app, _caller_account(request))
-    return PastSeason(
+    return PastYearSeason(
         year=found.year,
         weeks=[_week(w) for w in played.weeks],
         champion=played.champion,
@@ -317,16 +317,16 @@ async def season(request: Request, body: PastDraft) -> PastSeason:
         worst=_pick(played.worst),
         passed_on=None
         if played.passed_on is None
-        else PastPassedOn(mine=_pick(played.passed_on.mine), man=_pick(played.passed_on.man)),
+        else PastYearPassedOn(mine=_pick(played.passed_on.mine), man=_pick(played.passed_on.man)),
     )
 
 
-def _week(week: play.Week) -> PastWeek:
-    return PastWeek(
+def _week(week: play.Week) -> PastYearWeek:
+    return PastYearWeek(
         week=week.week,
         playoffs=week.playoffs,
         games=[
-            PastGame(
+            PastYearGame(
                 home=g.home,
                 away=g.away,
                 home_points=g.home_points,
@@ -336,18 +336,22 @@ def _week(week: play.Week) -> PastWeek:
             for g in week.games
         ],
         lineup=[
-            PastStarter(slot=s.slot, player=None if s.man is None else s.man.id, points=s.points)
+            PastYearStarter(
+                slot=s.slot, player=None if s.man is None else s.man.id, points=s.points
+            )
             for s in week.lineup
         ],
         table=[
-            PastStanding(seat=s.seat, wins=s.wins, losses=s.losses, ties=s.ties, points=s.points)
+            PastYearStanding(
+                seat=s.seat, wins=s.wins, losses=s.losses, ties=s.ties, points=s.points
+            )
             for s in week.table
         ],
     )
 
 
-def _pick(pick: play.PickResult) -> PastPick:
-    return PastPick(
+def _pick(pick: play.PickResult) -> PastYearPick:
+    return PastYearPick(
         no=pick.taken.no,
         round=pick.taken.round,
         seat=pick.taken.seat,
@@ -361,14 +365,16 @@ def _pick(pick: play.PickResult) -> PastPick:
     )
 
 
-def _picks(picks: Sequence[play.PickResult]) -> list[PastPick]:
+def _picks(picks: Sequence[play.PickResult]) -> list[PastYearPick]:
     return [_pick(p) for p in picks]
 
 
-@router.get("/drafts", response_model=PastResults)
+@router.get("/drafts", response_model=PastYearResults)
 @not_counted(LOOKUP_PAGE)
-async def drafts(request: Request) -> PastResults:
+async def drafts(request: Request) -> PastYearResults:
     """The past years this account has drafted."""
     store = get_past_years_of(request.app).drafts
     found = await asyncio.to_thread(store.everything, _caller_key(request))
-    return PastResults(drafts=[PastResult.model_validate(json.loads(text)) for text in found])
+    return PastYearResults(
+        drafts=[PastYearResult.model_validate(json.loads(text)) for text in found]
+    )

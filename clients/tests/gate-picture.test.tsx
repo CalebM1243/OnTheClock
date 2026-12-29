@@ -17,6 +17,7 @@ const WITHOUT = [
   "away",
   "account",
   "next-season",
+  "past-year",
   "player-stats",
   "preseason",
   "who-is-it",

@@ -151,6 +151,11 @@ const WORDS = {
     "Sign in to play today's puzzle",
     "Name a player from his best fantasy season, in six guesses.",
   ],
+  "past-year": [
+    "Draft a past year",
+    "Sign in to draft an old season",
+    "Pick a year from 2015 to 2025 and see how your team did.",
+  ],
   roles: ["Playing time", "Sign in to see who is playing more", "Snaps, targets and carries."],
   offenses: [
     "How offenses play",
@@ -214,6 +219,7 @@ type Unlisted =
   | "ages"
   | "rounds"
   | "who-is-it"
+  | "past-year"
   | "touchdowns"
   | "moves"
   | "away"
@@ -233,6 +239,7 @@ const UNLISTED: ReadonlySet<GatedPage> = new Set<Unlisted>([
   "rounds",
   "ages",
   "who-is-it",
+  "past-year",
   "touchdowns",
   "moves",
   "away",

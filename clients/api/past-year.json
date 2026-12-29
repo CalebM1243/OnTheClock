@@ -1,0 +1,733 @@
+{
+ "paths": {
+  "/api/v1/past-year": {
+   "get": {
+    "description": "The board of ``year`` (none: a surprise) for ``seat`` (0: drawn). The same ``seed``\ngives the same draft again.",
+    "operationId": "board_api_v1_past_year_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "year",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 2025,
+         "minimum": 2015,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Year"
+      }
+     },
+     {
+      "in": "query",
+      "name": "scoring",
+      "required": false,
+      "schema": {
+       "default": "ppr",
+       "enum": [
+        "ppr",
+        "half",
+        "std"
+       ],
+       "title": "Scoring",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "teams",
+      "required": false,
+      "schema": {
+       "default": 12,
+       "maximum": 12,
+       "minimum": 8,
+       "title": "Teams",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "seat",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "maximum": 12,
+       "minimum": 0,
+       "title": "Seat",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "seed",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^[a-z0-9]{8,32}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Seed"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PastYearBoard"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Board",
+    "tags": [
+     "past year"
+    ]
+   }
+  },
+  "/api/v1/past-year/drafts": {
+   "get": {
+    "description": "The past years this account has drafted.",
+    "operationId": "drafts_api_v1_past_year_drafts_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PastYearResults"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Drafts",
+    "tags": [
+     "past year"
+    ]
+   }
+  },
+  "/api/v1/past-year/season": {
+   "post": {
+    "description": "How the drafted team did, week by week. Kept for the account.",
+    "operationId": "season_api_v1_past_year_season_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PastYearDraft"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PastYearSeason"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Season",
+    "tags": [
+     "past year"
+    ]
+   }
+  }
+ },
+ "schemas": {
+  "PastYearBoard": {
+   "additionalProperties": false,
+   "properties": {
+    "players": {
+     "items": {
+      "$ref": "#/components/schemas/PastYearPlayer"
+     },
+     "title": "Players",
+     "type": "array"
+    },
+    "room": {
+     "items": {
+      "type": "integer"
+     },
+     "title": "Room",
+     "type": "array"
+    },
+    "rounds": {
+     "default": 13,
+     "title": "Rounds",
+     "type": "integer"
+    },
+    "scoring": {
+     "enum": [
+      "ppr",
+      "half",
+      "std"
+     ],
+     "title": "Scoring",
+     "type": "string"
+    },
+    "seat": {
+     "title": "Seat",
+     "type": "integer"
+    },
+    "seed": {
+     "title": "Seed",
+     "type": "string"
+    },
+    "teams": {
+     "title": "Teams",
+     "type": "integer"
+    },
+    "year": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Year"
+    }
+   },
+   "required": [
+    "seed",
+    "year",
+    "scoring",
+    "teams",
+    "seat",
+    "players",
+    "room"
+   ],
+   "title": "PastYearBoard",
+   "type": "object"
+  },
+  "PastYearDraft": {
+   "additionalProperties": false,
+   "description": "A finished draft: what :func:`board` was asked for, and the person's picks.",
+   "properties": {
+    "picks": {
+     "items": {
+      "maxLength": 40,
+      "type": "string"
+     },
+     "maxItems": 13,
+     "minItems": 13,
+     "title": "Picks",
+     "type": "array"
+    },
+    "scoring": {
+     "default": "ppr",
+     "enum": [
+      "ppr",
+      "half",
+      "std"
+     ],
+     "title": "Scoring",
+     "type": "string"
+    },
+    "seat": {
+     "maximum": 12.0,
+     "minimum": 1.0,
+     "title": "Seat",
+     "type": "integer"
+    },
+    "seed": {
+     "pattern": "^[a-z0-9]{8,32}$",
+     "title": "Seed",
+     "type": "string"
+    },
+    "teams": {
+     "maximum": 12.0,
+     "minimum": 8.0,
+     "title": "Teams",
+     "type": "integer"
+    },
+    "year": {
+     "anyOf": [
+      {
+       "maximum": 2025.0,
+       "minimum": 2015.0,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Year"
+    }
+   },
+   "required": [
+    "seed",
+    "teams",
+    "seat",
+    "picks"
+   ],
+   "title": "PastYearDraft",
+   "type": "object"
+  },
+  "PastYearGame": {
+   "additionalProperties": false,
+   "properties": {
+    "away": {
+     "title": "Away",
+     "type": "integer"
+    },
+    "awayPoints": {
+     "title": "Awaypoints",
+     "type": "number"
+    },
+    "home": {
+     "title": "Home",
+     "type": "integer"
+    },
+    "homePoints": {
+     "title": "Homepoints",
+     "type": "number"
+    },
+    "winner": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Winner"
+    }
+   },
+   "required": [
+    "home",
+    "away",
+    "homePoints",
+    "awayPoints",
+    "winner"
+   ],
+   "title": "PastYearGame",
+   "type": "object"
+  },
+  "PastYearPassedOn": {
+   "additionalProperties": false,
+   "properties": {
+    "man": {
+     "$ref": "#/components/schemas/PastYearPick"
+    },
+    "mine": {
+     "$ref": "#/components/schemas/PastYearPick"
+    }
+   },
+   "required": [
+    "mine",
+    "man"
+   ],
+   "title": "PastYearPassedOn",
+   "type": "object"
+  },
+  "PastYearPick": {
+   "additionalProperties": false,
+   "properties": {
+    "draftedAs": {
+     "title": "Draftedas",
+     "type": "integer"
+    },
+    "finished": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Finished"
+    },
+    "games": {
+     "title": "Games",
+     "type": "integer"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "no": {
+     "title": "No",
+     "type": "integer"
+    },
+    "player": {
+     "title": "Player",
+     "type": "string"
+    },
+    "points": {
+     "title": "Points",
+     "type": "number"
+    },
+    "position": {
+     "title": "Position",
+     "type": "string"
+    },
+    "round": {
+     "title": "Round",
+     "type": "integer"
+    },
+    "seat": {
+     "title": "Seat",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "no",
+    "round",
+    "seat",
+    "player",
+    "name",
+    "position",
+    "points",
+    "games",
+    "draftedAs",
+    "finished"
+   ],
+   "title": "PastYearPick",
+   "type": "object"
+  },
+  "PastYearPlayer": {
+   "additionalProperties": false,
+   "properties": {
+    "bye": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Bye"
+    },
+    "club": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Club"
+    },
+    "id": {
+     "title": "Id",
+     "type": "string"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "pick": {
+     "title": "Pick",
+     "type": "number"
+    },
+    "position": {
+     "title": "Position",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "name",
+    "position",
+    "club",
+    "bye",
+    "pick"
+   ],
+   "title": "PastYearPlayer",
+   "type": "object"
+  },
+  "PastYearResult": {
+   "additionalProperties": false,
+   "properties": {
+    "at": {
+     "format": "date-time",
+     "title": "At",
+     "type": "string"
+    },
+    "losses": {
+     "title": "Losses",
+     "type": "integer"
+    },
+    "place": {
+     "title": "Place",
+     "type": "integer"
+    },
+    "scoring": {
+     "enum": [
+      "ppr",
+      "half",
+      "std"
+     ],
+     "title": "Scoring",
+     "type": "string"
+    },
+    "teams": {
+     "title": "Teams",
+     "type": "integer"
+    },
+    "ties": {
+     "title": "Ties",
+     "type": "integer"
+    },
+    "wins": {
+     "title": "Wins",
+     "type": "integer"
+    },
+    "year": {
+     "title": "Year",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "year",
+    "scoring",
+    "teams",
+    "place",
+    "wins",
+    "losses",
+    "ties",
+    "at"
+   ],
+   "title": "PastYearResult",
+   "type": "object"
+  },
+  "PastYearResults": {
+   "additionalProperties": false,
+   "properties": {
+    "drafts": {
+     "items": {
+      "$ref": "#/components/schemas/PastYearResult"
+     },
+     "title": "Drafts",
+     "type": "array"
+    }
+   },
+   "required": [
+    "drafts"
+   ],
+   "title": "PastYearResults",
+   "type": "object"
+  },
+  "PastYearSeason": {
+   "additionalProperties": false,
+   "properties": {
+    "best": {
+     "$ref": "#/components/schemas/PastYearPick"
+    },
+    "champion": {
+     "title": "Champion",
+     "type": "integer"
+    },
+    "order": {
+     "items": {
+      "type": "integer"
+     },
+     "title": "Order",
+     "type": "array"
+    },
+    "passedOn": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/PastYearPassedOn"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "place": {
+     "title": "Place",
+     "type": "integer"
+    },
+    "team": {
+     "items": {
+      "$ref": "#/components/schemas/PastYearPick"
+     },
+     "title": "Team",
+     "type": "array"
+    },
+    "weeks": {
+     "items": {
+      "$ref": "#/components/schemas/PastYearWeek"
+     },
+     "title": "Weeks",
+     "type": "array"
+    },
+    "worst": {
+     "$ref": "#/components/schemas/PastYearPick"
+    },
+    "year": {
+     "title": "Year",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "year",
+    "weeks",
+    "champion",
+    "place",
+    "order",
+    "team",
+    "best",
+    "worst",
+    "passedOn"
+   ],
+   "title": "PastYearSeason",
+   "type": "object"
+  },
+  "PastYearStanding": {
+   "additionalProperties": false,
+   "properties": {
+    "losses": {
+     "title": "Losses",
+     "type": "integer"
+    },
+    "points": {
+     "title": "Points",
+     "type": "number"
+    },
+    "seat": {
+     "title": "Seat",
+     "type": "integer"
+    },
+    "ties": {
+     "title": "Ties",
+     "type": "integer"
+    },
+    "wins": {
+     "title": "Wins",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "seat",
+    "wins",
+    "losses",
+    "ties",
+    "points"
+   ],
+   "title": "PastYearStanding",
+   "type": "object"
+  },
+  "PastYearStarter": {
+   "additionalProperties": false,
+   "properties": {
+    "player": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Player"
+    },
+    "points": {
+     "title": "Points",
+     "type": "number"
+    },
+    "slot": {
+     "title": "Slot",
+     "type": "string"
+    }
+   },
+   "required": [
+    "slot",
+    "player",
+    "points"
+   ],
+   "title": "PastYearStarter",
+   "type": "object"
+  },
+  "PastYearWeek": {
+   "additionalProperties": false,
+   "properties": {
+    "games": {
+     "items": {
+      "$ref": "#/components/schemas/PastYearGame"
+     },
+     "title": "Games",
+     "type": "array"
+    },
+    "lineup": {
+     "items": {
+      "$ref": "#/components/schemas/PastYearStarter"
+     },
+     "title": "Lineup",
+     "type": "array"
+    },
+    "playoffs": {
+     "title": "Playoffs",
+     "type": "boolean"
+    },
+    "table": {
+     "items": {
+      "$ref": "#/components/schemas/PastYearStanding"
+     },
+     "title": "Table",
+     "type": "array"
+    },
+    "week": {
+     "title": "Week",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "week",
+    "playoffs",
+    "games",
+    "lineup",
+    "table"
+   ],
+   "title": "PastYearWeek",
+   "type": "object"
+  }
+ }
+}
