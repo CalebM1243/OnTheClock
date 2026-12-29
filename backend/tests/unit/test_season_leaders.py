@@ -113,6 +113,7 @@ def test_the_command_makes_the_same_bytes_twice(tmp_path: Path) -> None:
         writer = csv.writer(file)
         writer.writerow([*columns, "rushing_yards", "season_type"])
         writer.writerows([*row, "REG"] for row in rows)
+    (tmp_path / "players.csv").write_text("gsis_id,birth_date\n")
     for out in ("one", "two"):
         args = ["--from", str(tmp_path), "--out", str(tmp_path / out), "--years", "2001"]
         build.main(args)

@@ -1186,8 +1186,11 @@ function fitReasons(list: HTMLUListElement): boolean {
 function Reasons(props: {
   readonly reasons: readonly string[];
   readonly more: boolean;
+  /** All of them show from the start, with no "Why". */
+  readonly all?: boolean;
 }): JSX.Element {
-  const [open, setOpen] = useContext(ReasonsOpen);
+  const [asked, setOpen] = useContext(ReasonsOpen);
+  const open = asked || props.all === true;
   const list = useRef<HTMLUListElement>(null);
   const [cut, setCut] = useState(false);
   useLayoutEffect(() => {
@@ -1459,6 +1462,24 @@ function Band({ best }: { readonly best: BestPick }): JSX.Element {
   );
 }
 
+/** The reasons, under "Why a kicker now" on a turn that needs saying. */
+function CardReasons(props: {
+  readonly best: BestPick;
+  readonly mine: boolean;
+}): JSX.Element | null {
+  const { best } = props;
+  const more = props.mine && best.findings.length > 0;
+  const early = best.early ?? null;
+  return (
+    <>
+      {early === null ? null : <p class="otc-early">{early}</p>}
+      {best.reasons.length === 0 && !more ? null : (
+        <Reasons reasons={best.reasons} more={more} all={early !== null} />
+      )}
+    </>
+  );
+}
+
 /** The card's title; while the pick is being worked out it has a shorter form. */
 function CardTitle({ title, working }: { readonly title: string; readonly working: boolean }) {
   return working ? <Fitted full={title} tight="Finding your pick…" /> : <>{title}</>;
@@ -1520,9 +1541,7 @@ function BestCard(props: {
       {best.tossUp === null || best.band?.kind === "toss" ? null : (
         <p class="otc-tossup">{best.tossUp}</p>
       )}
-      {best.reasons.length === 0 && !(mine && best.findings.length > 0) ? null : (
-        <Reasons reasons={best.reasons} more={mine && best.findings.length > 0} />
-      )}
+      <CardReasons best={best} mine={mine} />
       {was === null ? null : <p class="otc-was">Was {was} a moment ago.</p>}
       <RowFindings findings={best.findings} named />
     </section>
@@ -2009,13 +2028,14 @@ const BOARD_TAB = { id: "board", label: "Board" } as const;
 
 const REPORT_TAB = { id: "report", label: "Report" } as const;
 
-/** The tabs a board has: all of them, but no "who lasts" in an auction, and the draft
- * report once the draft is over. */
+/** The tabs a board has: all of them, but no "who lasts" in an auction or once the draft
+ * is over, when the draft report takes its place. */
 function tabsFor(
   view: PanelView,
   hasBoardTab: boolean,
 ): readonly { readonly id: TabId; readonly label: string }[] {
-  const own = view.hasOdds ? TABS : TABS.filter((item) => item.id !== "odds");
+  const lasts = view.hasOdds && view.report === null;
+  const own = lasts ? TABS : TABS.filter((item) => item.id !== "odds");
   const tabs = hasBoardTab ? [...own, BOARD_TAB] : own;
   return view.report === null ? tabs : [...tabs, REPORT_TAB];
 }
@@ -2101,8 +2121,10 @@ function useFinder(
 /** What the panel shows, from the view and the tab the person chose. */
 function panelParts(view: PanelView, chosen: TabId, hasBoardTab: boolean) {
   const tabs = tabsFor(view, hasBoardTab);
-  // A tab the board doesn't have (the remembered "who lasts", in an auction) shows advice.
-  const tab = tabs.some((item) => item.id === chosen) ? chosen : "advice";
+  // A tab the board doesn't have (the remembered "who lasts", in an auction) shows advice;
+  // one left open as the draft ends shows the report.
+  const over = chosen === "odds" && view.hasOdds && view.report !== null;
+  const tab = tabs.some((item) => item.id === chosen) ? chosen : over ? "report" : "advice";
   const needsTeam = view.hasBoard && view.me === null && view.teams.length > 0;
   const hasTabs = view.hasBoard && (!needsTeam || view.report !== null || hasBoardTab);
   const behind = !view.advice.fresh && view.advice.landed === null;

@@ -906,6 +906,8 @@ BESIDE = (
     "/api/v1/rankings?scoring=ppr&te_premium=0&position=FLEX&span=week",
     f"/api/v1/espn/leagues/{LEAGUE}/week-leaders",
     f"/api/v1/espn/leagues/{LEAGUE}/streamers?position=DEF",
+    "/api/v1/today",
+    "/api/v1/stats/players",
 )
 """What the pages beside League ask that this server can say (espn-pages.e2e.mjs, #2264)."""
 

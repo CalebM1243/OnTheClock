@@ -1,0 +1,380 @@
+{
+ "paths": {
+  "/api/v1/espn/leagues/{league_id}/season-preview": {
+   "get": {
+    "operationId": "espn_season_preview_api_v1_espn_leagues__league_id__season_preview_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,20}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SeasonPreviewOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Season Preview",
+    "tags": [
+     "season preview"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/season-preview": {
+   "get": {
+    "operationId": "sleeper_season_preview_api_v1_sleeper_leagues__league_id__season_preview_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^\\w{1,40}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "User"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SeasonPreviewOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Season Preview",
+    "tags": [
+     "season preview"
+    ]
+   }
+  }
+ },
+ "schemas": {
+  "PreviewSeat": {
+   "additionalProperties": false,
+   "properties": {
+    "club": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Club"
+    },
+    "label": {
+     "title": "Label",
+     "type": "string"
+    },
+    "leagueRank": {
+     "title": "Leaguerank",
+     "type": "integer"
+    },
+    "playerId": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Playerid"
+    },
+    "playerName": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Playername"
+    },
+    "points": {
+     "title": "Points",
+     "type": "number"
+    },
+    "position": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Position"
+    }
+   },
+   "required": [
+    "label",
+    "playerId",
+    "playerName",
+    "position",
+    "club",
+    "points",
+    "leagueRank"
+   ],
+   "title": "PreviewSeat",
+   "type": "object"
+  },
+  "PreviewTeamOut": {
+   "additionalProperties": false,
+   "properties": {
+    "bye": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Bye"
+    },
+    "finishBest": {
+     "title": "Finishbest",
+     "type": "integer"
+    },
+    "finishWorst": {
+     "title": "Finishworst",
+     "type": "integer"
+    },
+    "lineup": {
+     "items": {
+      "$ref": "#/components/schemas/PreviewSeat"
+     },
+     "title": "Lineup",
+     "type": "array"
+    },
+    "lossesNow": {
+     "default": 0,
+     "title": "Lossesnow",
+     "type": "number"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "opponent": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Opponent"
+    },
+    "playoffs": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Playoffs"
+    },
+    "points": {
+     "title": "Points",
+     "type": "number"
+    },
+    "strongest": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Strongest"
+    },
+    "team": {
+     "title": "Team",
+     "type": "integer"
+    },
+    "tiesNow": {
+     "default": 0,
+     "title": "Tiesnow",
+     "type": "number"
+    },
+    "title": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Title"
+    },
+    "weakest": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Weakest"
+    },
+    "wins": {
+     "title": "Wins",
+     "type": "number"
+    },
+    "winsNow": {
+     "default": 0,
+     "title": "Winsnow",
+     "type": "number"
+    }
+   },
+   "required": [
+    "team",
+    "playoffs",
+    "bye",
+    "title",
+    "finishBest",
+    "finishWorst",
+    "wins",
+    "points",
+    "strongest",
+    "weakest",
+    "lineup",
+    "name"
+   ],
+   "title": "PreviewTeamOut",
+   "type": "object"
+  },
+  "SeasonPreviewOut": {
+   "additionalProperties": false,
+   "properties": {
+    "frozen": {
+     "default": false,
+     "title": "Frozen",
+     "type": "boolean"
+    },
+    "leagueSettings": {
+     "title": "Leaguesettings",
+     "type": "boolean"
+    },
+    "madeAt": {
+     "format": "date-time",
+     "title": "Madeat",
+     "type": "string"
+    },
+    "myTeam": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Myteam"
+    },
+    "playoffTeams": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Playoffteams"
+    },
+    "regularWeeks": {
+     "title": "Regularweeks",
+     "type": "integer"
+    },
+    "season": {
+     "title": "Season",
+     "type": "string"
+    },
+    "teams": {
+     "items": {
+      "$ref": "#/components/schemas/PreviewTeamOut"
+     },
+     "title": "Teams",
+     "type": "array"
+    }
+   },
+   "required": [
+    "season",
+    "madeAt",
+    "regularWeeks",
+    "playoffTeams",
+    "leagueSettings",
+    "teams"
+   ],
+   "title": "SeasonPreviewOut",
+   "type": "object"
+  }
+ }
+}

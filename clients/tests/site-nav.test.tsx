@@ -64,6 +64,7 @@ describe("SiteNav", () => {
           "standings",
           "survivor",
           "season-values",
+          "player-stats",
         ].includes(p.page),
     ).map((p) => p.page),
   )("from %s marks its own section", (current) => {

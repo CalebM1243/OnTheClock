@@ -69,4 +69,7 @@ export function clubFromHash(hash: string): Club | null {
   return code === undefined ? null : clubOf(code);
 }
 
+/** `#free` is the table of every club's free work (#2716). */
+export const isFreeWork = (hash: string): boolean => hash === "#free";
+
 export const teamHref = (code: string): string => `#team/${code}`;

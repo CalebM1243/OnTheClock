@@ -7,6 +7,7 @@ import { teamWash } from "../ui/team-colors";
 import { type Club } from "./clubs";
 import { ClubLogo } from "./ClubLogo";
 import { DepthRow, type LeagueView } from "./DepthRow";
+import { OffSeason } from "./OffSeason";
 import { YOURS } from "./owners";
 import { GROUP_TITLES, kickoffWords, opponentWords, readWords } from "./words";
 
@@ -102,6 +103,7 @@ export function TeamPage(props: {
           Who has each player can't be read: {props.rostersProblem}
         </p>
       )}
+      {team.offSeason && <OffSeason found={team.offSeason} team={club.code} league={rosters} />}
       {team.positions.map((group) => (
         <section
           key={group.position}

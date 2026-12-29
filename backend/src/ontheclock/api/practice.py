@@ -70,7 +70,7 @@ from ontheclock.practice.espn import (
     espn_facts,
 )
 from ontheclock.practice.league import PracticeSettings
-from ontheclock.practice.many import ROUNDS, FirstRounds, FirstRoundsFullError
+from ontheclock.practice.many import ROUNDS, SOON, FirstRounds, FirstRoundsFullError
 from ontheclock.prediction.live import PredictionUnavailableError
 from ontheclock.sessions.hub import DraftSession
 from ontheclock.trydraft.keeper import PackKeeper
@@ -569,7 +569,7 @@ class FirstRoundsOut(DomainModel):
     rounds: int
     played_at: datetime | None = None
     runs: list[FirstRoundsRun] = Field(default_factory=list)
-    """The person's picks in each run, in order; sent once every run is played."""
+    """The person's picks in each run, in order; sent once a few are played, more each ask."""
     message: str | None = None
     left_out: list[str] = Field(default_factory=list)
     """What the league has that these drafts don't, to show with the numbers."""
@@ -592,7 +592,7 @@ async def first_rounds(request: Request) -> FirstRoundsOut:
         job = jobs.ask(settings, client_address(request))
     except FirstRoundsFullError as exc:
         raise HTTPException(status_code=429, detail=str(exc)) from exc
-    runs = job.runs if job.state == "done" else []
+    runs = job.runs if job.state == "done" or len(job.runs) >= SOON else []
     return FirstRoundsOut(
         state=job.state,
         done=len(job.runs),

@@ -1,0 +1,196 @@
+{
+ "paths": {
+  "/api/v1/today": {
+   "get": {
+    "operationId": "today_news_api_v1_today_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "days",
+      "required": false,
+      "schema": {
+       "default": 7,
+       "maximum": 14,
+       "minimum": 1,
+       "title": "Days",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TodayOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Today News",
+    "tags": [
+     "today"
+    ]
+   }
+  }
+ },
+ "schemas": {
+  "FactOut": {
+   "additionalProperties": false,
+   "properties": {
+    "after": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "After"
+    },
+    "before": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Before"
+    },
+    "kind": {
+     "enum": [
+      "injury",
+      "club",
+      "snaps",
+      "adds"
+     ],
+     "title": "Kind",
+     "type": "string"
+    }
+   },
+   "required": [
+    "kind",
+    "before",
+    "after"
+   ],
+   "title": "FactOut",
+   "type": "object"
+  },
+  "NewsOut": {
+   "additionalProperties": false,
+   "properties": {
+    "day": {
+     "title": "Day",
+     "type": "string"
+    },
+    "espnId": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Espnid"
+    },
+    "facts": {
+     "items": {
+      "$ref": "#/components/schemas/FactOut"
+     },
+     "title": "Facts",
+     "type": "array"
+    },
+    "known": {
+     "title": "Known",
+     "type": "boolean"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "playerId": {
+     "title": "Playerid",
+     "type": "string"
+    },
+    "position": {
+     "title": "Position",
+     "type": "string"
+    },
+    "team": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Team"
+    }
+   },
+   "required": [
+    "day",
+    "playerId",
+    "espnId",
+    "name",
+    "position",
+    "team",
+    "known",
+    "facts"
+   ],
+   "title": "NewsOut",
+   "type": "object"
+  },
+  "TodayOut": {
+   "additionalProperties": false,
+   "properties": {
+    "days": {
+     "title": "Days",
+     "type": "integer"
+    },
+    "missing": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Missing",
+     "type": "array"
+    },
+    "rows": {
+     "items": {
+      "$ref": "#/components/schemas/NewsOut"
+     },
+     "title": "Rows",
+     "type": "array"
+    },
+    "today": {
+     "title": "Today",
+     "type": "string"
+    }
+   },
+   "required": [
+    "today",
+    "days",
+    "rows",
+    "missing"
+   ],
+   "title": "TodayOut",
+   "type": "object"
+  }
+ }
+}

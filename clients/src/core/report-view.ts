@@ -12,7 +12,6 @@ import type {
   ServedReport,
   TeamReport,
 } from "./api.gen";
-import { RUNS_HIGH } from "./runs-high";
 import { gradeTone, type GradeTone } from "./grade-tone";
 import { leftRows, type LeftRow } from "./left-over";
 import { Position_VALUES } from "./api.gen";
@@ -116,9 +115,6 @@ export interface ReportView {
   readonly headline: string | null;
   /** In a dynasty league, the one season the grades are for; else null. */
   readonly onlySeason: string | null;
-  /** Under the person's own team: why its grade runs generous when they followed
-   * the advice, in a sentence. The measured numbers are in `how` (see GENEROUS). */
-  readonly caveat: string | null;
   /** What is unusual about this report's numbers: always in view. */
   readonly notes: readonly string[];
   /** How the grades work, for the fold. */
@@ -517,7 +513,6 @@ function gradedView(state: DraftState, slot: number | null): ReportView | null {
     weeks: report.regularWeeks,
     headline: headline(mine, teams),
     onlySeason: onlySeason(state),
-    caveat: mine === null ? null : RUNS_HIGH,
     notes: notes(served),
     how: how(served, mine !== null),
     ...league,
@@ -543,7 +538,6 @@ function empty(status: "waiting" | "none", message: string): ReportView {
     gradeCard: null,
     headline: null,
     onlySeason: null,
-    caveat: null,
     notes: [],
     how: [],
     shareText: "",

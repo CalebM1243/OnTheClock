@@ -125,10 +125,10 @@ export const LEAGUE_CSS = `
 .ots-frame .otl-bar-line > .otl-back { align-self: center; margin: 0; }
 .otl-bar-line > .otl-back svg { display: none; }
 .ots-cardshare-open { align-self: flex-start; margin-top: var(--ot-space-3); }
-/* "Copy for the chat" and the Share beside it: as they come on a phone, and on a laptop the
+/* "Copy for the chat" and the Share beside it: as they come on a phone, and from a tablet up the
    size of their words at the card's top right. Words shown to copy by hand go under, full width. */
 .otl-tools { display: contents; }
-@media (min-width: 900px) {
+@media (min-width: 760px) {
   .ots-frame .ots-card:has(.otl-tools) { position: relative; }
   .ots-frame .ots-card:has(.otl-tools button) > h2:first-of-type { padding-right: 20rem; }
   .otl-tools { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--ot-space-2); position: absolute; top: var(--ot-space-3); right: var(--ot-space-4); }

@@ -15,7 +15,8 @@ import { PageHeader } from "../site/PageHeader";
 import { Problem } from "../site/Problem";
 import { Locked, SignInPage, useSignedOut } from "../site/SignInGate";
 import { SiteFooter } from "../ui/SiteNav";
-import { clubFromHash, type Club } from "./clubs";
+import { clubFromHash, isFreeWork, type Club } from "./clubs";
+import { FreeWork } from "./FreeWork";
 import { GivenUp, useAllowed } from "./GivenUp";
 import { loadTeam, type LoadedTeam } from "./load";
 import { ownersOf } from "./owners";
@@ -36,10 +37,29 @@ export interface TeamsAppProps {
   readonly now?: () => number;
 }
 
-function useClub(hash: Hash): Club | null {
-  const [club, setClub] = useState(() => clubFromHash(hash.read()));
-  useEffect(() => hash.watch(() => setClub(clubFromHash(hash.read()))), [hash]);
-  return club;
+/** A club's page, the table of free work, or (both `null`/false) the list of clubs. */
+function useView(hash: Hash): { readonly club: Club | null; readonly free: boolean } {
+  const read = (): { club: Club | null; free: boolean } => {
+    const at = hash.read();
+    return { club: clubFromHash(at), free: isFreeWork(at) };
+  };
+  const [view, setView] = useState(read);
+  useEffect(() => hash.watch(() => setView(read())), [hash]);
+  return view;
+}
+
+/** The two views of all the clubs. */
+function Views(props: { readonly free: boolean }): JSX.Element {
+  return (
+    <nav class="ont-views" aria-label="Views">
+      <a href="#" aria-current={props.free ? undefined : "page"}>
+        Depth charts
+      </a>
+      <a href="#free" aria-current={props.free ? "page" : undefined}>
+        Free work
+      </a>
+    </nav>
+  );
 }
 
 /** One club, read again when it (or the key) changes. */
@@ -155,7 +175,7 @@ export function TeamsApp(props: TeamsAppProps): JSX.Element {
   const [setup, setSetup] = useState(() => loadSetupWithLeague(storage));
   const [locked, setLocked] = useState<boolean | null>(null);
   const signedOut = useSignedOut(token, locked !== null);
-  const club = useClub(props.hash);
+  const { club, free } = useView(props.hash);
   const useKey = (key: string): void => {
     saveRemembered(storage, { ...loadRemembered(storage), token: key });
     setSetup(loadSetupWithLeague(storage));
@@ -192,7 +212,10 @@ export function TeamsApp(props: TeamsAppProps): JSX.Element {
           fetch={props.fetch}
         />
         {club === null ? (
-          <TeamList />
+          <>
+            <Views free={free} />
+            {free ? <FreeWork {...props} token={token} onLock={setLocked} /> : <TeamList />}
+          </>
         ) : (
           <ClubView {...props} club={club} token={token} setup={setup} onLock={setLocked} />
         )}
