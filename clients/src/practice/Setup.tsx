@@ -38,6 +38,7 @@ import {
   type PracticeState,
   type Team,
 } from "./load";
+import { teamOf } from "./team-of";
 import type { KeptPlayer } from "./load";
 import { KeptPlayers, type KeptLeague } from "./Kept";
 import { useFromKeepers, useTypedKept, withKept } from "./kept-typed";
@@ -95,14 +96,6 @@ function Choice<T extends string | number>(props: {
       </select>
     </label>
   );
-}
-
-/** The one team that goes by the person's username, or null (they choose it). */
-function teamOf(teams: readonly Team[], user: string | null): string | null {
-  const name = (user ?? "").trim().toLowerCase();
-  if (name === "") return null;
-  const mine = teams.filter((t) => t.name.trim().toLowerCase() === name);
-  return mine.length === 1 ? (mine[0]?.teamId ?? null) : null;
 }
 
 /** What was read of a Sleeper league. */

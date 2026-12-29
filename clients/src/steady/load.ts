@@ -79,7 +79,8 @@ async function get(
   return unanswered(got) ? noAnswerProblem(got) : got;
 }
 
-/** The league's list; where the league can't be read, the open list in its scoring. */
+/** The league's list; where the league can't be read, the open list in its scoring.
+ * `season` asks for one of the two a page can switch between. */
 export async function loadSteady(
   fetchFn: SteadyFetch,
   baseUrl: string,
@@ -87,15 +88,18 @@ export async function loadSteady(
   setup: LeagueSetup,
   user: string,
   position: Position,
+  season: number | null = null,
 ): Promise<Loaded> {
+  const which = season === null ? "" : `&season=${season}`;
+  const everyone = openPath(setup, position) + which;
   const own = leaguePath(setup, user, position);
   if (own !== null) {
-    const found = await get(fetchFn, baseUrl, token, own, true);
+    const found = await get(fetchFn, baseUrl, token, own + which, true);
     if (found.kind !== "problem") return found;
-    const open = await get(fetchFn, baseUrl, token, openPath(setup, position), false);
+    const open = await get(fetchFn, baseUrl, token, everyone, false);
     return open.kind === "ok" ? { ...open, unread: true } : open;
   }
-  return get(fetchFn, baseUrl, token, openPath(setup, position), false);
+  return get(fetchFn, baseUrl, token, everyone, false);
 }
 
 export type Sort = "steady" | "median" | 0 | 1 | 2;
@@ -124,6 +128,22 @@ const TEAM_LINES = {
 
 export function teamLine(list: SteadyListOut): string | null {
   return list.team === null ? null : TEAM_LINES[list.team];
+}
+
+const SCORING_WORDS = { standard: "standard", half: "half-PPR", ppr: "PPR" } as const;
+
+/** For a league that scores its own way, what last season is counted in. */
+export function countedLine(list: SteadyListOut): string | null {
+  return list.countedIn === null
+    ? null
+    : `Counted in ${SCORING_WORDS[list.countedIn]} scoring. Your league's scoring is different.`;
+}
+
+/** The line under the page's name. */
+export function topLine(list: SteadyListOut | null): string {
+  return list?.last && list.season !== null
+    ? `How often each player gave a good week in the ${list.season} season.`
+    : "How often each player has given a good week so far.";
 }
 
 /** Why there is nothing to list. */
