@@ -723,6 +723,11 @@ const steadyShown = {
                     marks: [10, 15, 20],
                     starters: 24,
                     team: "steadier",
+                    season: 2026,
+                    last: false,
+                    seasons: [2025, 2026],
+                    started: true,
+                    countedIn: "half",
                     players: ["Ada Example-Longname", "Bo Sample"].map((name, i) => ({
                         playerId: `p${i}`,
                         name,

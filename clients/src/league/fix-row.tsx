@@ -14,13 +14,22 @@ import { useFreeAt } from "./StillFree";
 
 export const DROP_LOCKED = "Your usual drops are locked. Drop someone on a bye.";
 
-/** Why the player in the spot won't score, where his status tag doesn't already say it. */
-function reasonTag(hole: LineupHoleOut): JSX.Element | null {
+/** The row in To do of a spot whose player won't score. */
+export const holeRowId = (playerId: string): string => `otl-hole-${playerId}`;
+
+/** Why the player in the spot won't score, in a word or two. */
+export function outWord(hole: LineupHoleOut): string | null {
   // An older answer kept on the device may lack the reason.
   const why: string | undefined = hole.reason;
-  if (hole.player === null || !why || hole.player.injury) return null;
+  if (hole.player === null || !why) return null;
   const word = why === "no game or no points projected" ? "No points" : why;
-  return <span class="otl-tag">{word.charAt(0).toUpperCase() + word.slice(1)}</span>;
+  return word.charAt(0).toUpperCase() + word.slice(1);
+}
+
+/** The word for why, where his status tag doesn't already say it. */
+function reasonTag(hole: LineupHoleOut): JSX.Element | null {
+  const word = hole.player?.injury ? null : outWord(hole);
+  return word === null ? null : <span class="otl-tag">{word}</span>;
 }
 
 export interface FixRowProps {

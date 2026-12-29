@@ -1,7 +1,7 @@
 /** Byes on the Board (issue #2105): shown when known, silent when not. */
 import { describe, expect, it } from "vitest";
 
-import { boardFacts } from "../src/board/views";
+import { boardFacts } from "../src/board/facts";
 import type { BoardOut, BoardPlayer } from "../src/core/api.gen";
 
 const player = (bye: number | null): BoardPlayer => ({
