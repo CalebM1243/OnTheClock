@@ -49,7 +49,7 @@ const DRAFT = () => ({
     clock: { ...practiceState().clock, pickNo: 3, slot: 2, managerId: "m2" },
 });
 
-async function open(browser, base, viewport, yourTurn, extra = {}) {
+async function open(browser, base, viewport, yourTurn, extra = {}, state = {}) {
     const page = await browser.newPage({ viewport, ...extra });
     page.setDefaultTimeout(WAIT);
     const picks = [];
@@ -62,7 +62,7 @@ async function open(browser, base, viewport, yourTurn, extra = {}) {
                 setTimeout(() => done(json(route, { ...DRAFT(), yourTurn: false })), 600),
             );
         }
-        return json(route, { ...DRAFT(), yourTurn });
+        return json(route, { ...DRAFT(), yourTurn, ...state });
     });
     await page.goto(`${base}/practice/index.html`);
     await page.evaluate((draft) => {
@@ -152,6 +152,60 @@ try {
             }
             await page.close();
         }
+    }
+    // A row of the list: picture and name share a middle line, and a wide screen says more
+    // beside each name (#2806).
+    for (const [width, height] of [
+        [1440, 900],
+        [1100, 800],
+        [390, 844],
+    ]) {
+        const { page } = await open(browser, base, { width, height }, true);
+        await page.locator(".otp-players li").first().waitFor();
+        const row = await page.evaluate(() => {
+            const li = document.querySelector(".otp-players li");
+            const middle = (selector) => {
+                const box = li.querySelector(selector).getBoundingClientRect();
+                return box.top + box.height / 2;
+            };
+            const shown = (selector) => (li.querySelector(selector)?.offsetWidth ?? 0) > 0;
+            return {
+                off: Math.abs(middle(".ot-tap") - middle(".otp-name")),
+                columns: [".otp-bye", ".otp-there", ".otc-star"].filter(shown).length,
+                head: document.querySelector(".otp-head-row")?.getBoundingClientRect().height ?? 0,
+                wide: document.scrollingElement.scrollWidth <= document.documentElement.clientWidth,
+            };
+        });
+        check(row.off <= 1, `${width} px: the picture is level with the name (${row.off} px)`);
+        check(
+            row.columns === (width >= 1100 ? 3 : 0) && row.head > 10 === width >= 1100 && row.wide,
+            `${width} px: the row's columns ${JSON.stringify(row)}`,
+        );
+        if (shots) await page.screenshot({ path: join(shots, `list-${width}.png`) });
+        await page.close();
+    }
+    // The finished board shows every team of a 12-team draft, the report under it (#2806).
+    {
+        const viewport = { width: 1440, height: 900 };
+        const { page } = await open(browser, base, viewport, false, {}, { complete: true });
+        await page.locator(".otp-grid-box").waitFor();
+        const end = await page.evaluate(() => {
+            const box = document.querySelector(".otp-grid-box");
+            const board = document.querySelector(".otp-board").getBoundingClientRect();
+            const advice = document.querySelector(".otp-advice").getBoundingClientRect();
+            return {
+                teams: box.querySelectorAll("thead th").length,
+                sideways: box.scrollWidth - box.clientWidth,
+                under: advice.top >= board.bottom - 1,
+            };
+        });
+        check(
+            end.teams >= 12 && end.sideways <= 0 && end.under,
+            `1440 px finished: the whole board, the report under it ${JSON.stringify(end)}`,
+        );
+        if (shots)
+            await page.screenshot({ path: join(shots, "finished-1440.png"), fullPage: true });
+        await page.close();
     }
     // "My team" open: the button is still on top.
     {
