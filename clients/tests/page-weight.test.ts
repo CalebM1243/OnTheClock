@@ -146,8 +146,8 @@ describe("limits and their raises", () => {
     });
     // A new page has no limit and no size before.
     expect(raiseFor({ c: 95 }, {}, {})).toEqual({ c: 100 });
-    // Over already before this change: at least back within the limit.
-    expect(raiseFor({ a: 1100 }, { a: 1095 }, { a: 1000 })).toEqual({ a: 100 });
+    // Far past the limit before this change: at least back within the 3% of drift.
+    expect(raiseFor({ a: 1100 }, { a: 1095 }, { a: 1000 })).toEqual({ a: 70 });
   });
 
   it("keeps two changes, each raised on its own, within the limit together", () => {
@@ -197,9 +197,20 @@ describe("pages filled by several changes together", () => {
     expect(judge(limit + room(limit) + 1, limit, undefined, true)).toBe("OVER");
   });
 
-  it("gives a small page at least a change's worth of room", () => {
+  it("gives every page 3% and no more, however small", () => {
     expect(room(limit)).toBe(3000);
-    expect(room(20_000)).toBe(free);
+    expect(room(7_000)).toBe(210);
+  });
+
+  it("never lets a later raise take in what others had drifted", () => {
+    const raise = (now: number, before: number): number | undefined =>
+      (raiseFor as (...of: object[]) => { a?: number })({ a: now }, { a: before }, { a: limit }).a;
+    // Drifted 2,000 over; a change adding 1,500 raises by its own 1,500 and leaves the 2,000.
+    expect(raise(limit + 3500, limit + 2000)).toBe(1500);
+    expect(judge(limit + 3500, limit + 1500, limit + 2000, false, 1500)).toBe("drift");
+    expect(judge(limit + 3500, limit, limit + 2000, false)).toBe("OVER");
+    // Added nothing, within the 3%: nothing to raise.
+    expect(raise(limit + 2000, limit + 2000)).toBeUndefined();
   });
 });
 
