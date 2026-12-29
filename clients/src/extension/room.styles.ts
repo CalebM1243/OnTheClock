@@ -83,11 +83,9 @@ button.otc-foot { position: relative; }
   .otc-player { gap: 8px; }
   .otc-player .op-pic { --d: 28px; }
   .otc-row, .otc-row-head { gap: 0 8px; }
-  .otc-table[data-cols^="options"] .otc-rank, .otc-plan-row > .otc-rank, .otc-table[data-cols^="options"] .otc-row-head > :first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .otc-table[data-cols="options"] .otc-row, .otc-table[data-cols="options"] .otc-row-head { grid-template-columns: minmax(0, 1fr) 40px 56px; }
   .otc-table[data-cols="options-plain"] .otc-row, .otc-table[data-cols="options-plain"] .otc-row-head { grid-template-columns: minmax(0, 1fr) 40px; }
   .otc-table[data-cols="odds"] .otc-row, .otc-table[data-cols="odds"] .otc-row-head { grid-template-columns: minmax(0, 1fr) 32px 48px 48px; }
-  .otc-plan-row { grid-template-columns: minmax(0, 1fr) 72px; }
   .otc-budget { grid-template-columns: 1fr 1fr; }
   .otc-lineup td.num { white-space: normal; }
   .otc-plan-who > .otc-dynasty-line, [role="cell"] > .otc-dynasty-line, .otc-plan-who > .otc-why, [role="cell"] > .otc-why, .otc-plan-who > .otc-news, [role="cell"] > .otc-news { margin-left: 36px; }

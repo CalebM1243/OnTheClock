@@ -82,6 +82,7 @@ import { FindToggle, Finder } from "./Finder";
 import { YourTeam } from "./YourTeam";
 import { BlockCardRef, useBlockNow } from "./BlockNow";
 import { Face, MySheet, TeamFooter, TeamPlayersContext, TeamRail, useTeamSheet } from "./MyTeam";
+import { AdviceByesProvider, byeWords, useAdviceByes } from "./advice-byes";
 import { TurnRail, useRails, type Rails } from "./Rails";
 import { OpponentsTab } from "./Opponents";
 import { ReportTab } from "./ReportTab";
@@ -555,6 +556,7 @@ function PlanCard(props: {
   readonly finder: FinderCtx;
 }) {
   const { advice, plan, finder } = props;
+  const { week } = useAdviceByes();
   const label = advice.oddsLabel ?? "There at your pick";
   return (
     <section class="otc-card otc-plan" data-mine="false" aria-label={advice.title}>
@@ -580,10 +582,6 @@ function PlanCard(props: {
               data-apart={plan.apart === index ? "true" : "false"}
             >
               {plan.apart === index ? <span class="otc-plan-apart">{IF_GONE}</span> : null}
-              <span class="otc-rank num">
-                <span class="otc-sr">Rank </span>
-                {row.rank}
-              </span>
               <span class="otc-plan-who">
                 <Player
                   of={row}
@@ -593,7 +591,9 @@ function PlanCard(props: {
                   name={row.name}
                   position={row.position}
                   team={row.nflTeam}
-                  sub={[row.nflTeam, row.role].filter(Boolean).join(" · ")}
+                  sub={[row.nflTeam, byeWords(week(row.nflTeam)), row.role]
+                    .filter(Boolean)
+                    .join(" · ")}
                   tight={tightSub(row.nflTeam, row.role, row.position)}
                 />
                 {row.dynastyLine === null ? null : (
@@ -636,6 +636,7 @@ function OptionRows(props: {
   readonly waits?: (row: OptionRow) => boolean;
 }) {
   const [up, more] = useShown(props.rows, props.waits);
+  const { week } = useAdviceByes();
   if (props.rows.length === 0) return null;
   const label = props.label;
   return (
@@ -648,9 +649,6 @@ function OptionRows(props: {
         data-turn={props.turn === true ? "true" : "false"}
       >
         <div class="otc-row-head otc-label" role="row">
-          <span role="columnheader">
-            <span class="otc-sr">Rank</span>
-          </span>
           <span role="columnheader">{props.title ?? "Other options"}</span>
           <span role="columnheader" class="otc-right">
             vs best
@@ -666,9 +664,6 @@ function OptionRows(props: {
         </div>
         {up.map((row) => (
           <div class="otc-row" role="row" key={row.playerId}>
-            <span class="otc-rank num" role="cell">
-              {row.rank}
-            </span>
             <span role="cell">
               <Player
                 of={row}
@@ -677,7 +672,9 @@ function OptionRows(props: {
                 name={row.name}
                 position={row.position}
                 team={row.nflTeam}
-                sub={[row.nflTeam, row.role].filter(Boolean).join(" · ")}
+                sub={[row.nflTeam, byeWords(week(row.nflTeam)), row.role]
+                  .filter(Boolean)
+                  .join(" · ")}
                 tight={tightSub(row.nflTeam, row.role, row.position)}
               />
               {row.dynastyLine === null ? null : (
@@ -1189,8 +1186,11 @@ function fitReasons(list: HTMLUListElement): boolean {
 function Reasons(props: {
   readonly reasons: readonly string[];
   readonly more: boolean;
+  /** All of them show from the start, with no "Why". */
+  readonly all?: boolean;
 }): JSX.Element {
-  const [open, setOpen] = useContext(ReasonsOpen);
+  const [asked, setOpen] = useContext(ReasonsOpen);
+  const open = asked || props.all === true;
   const list = useRef<HTMLUListElement>(null);
   const [cut, setCut] = useState(false);
   useLayoutEffect(() => {
@@ -1311,6 +1311,7 @@ function LevelTile(props: {
   readonly odds: string | null;
 }) {
   const { row, odds } = props;
+  const bye = byeWords(useAdviceByes().week(row.nflTeam));
   const chance = odds === null || row.chance === null ? null : row.chance;
   // "There at 9.08" reads "10% at 9.08" beside the figure.
   const when = odds?.replace(/^There /, "") ?? "";
@@ -1319,6 +1320,7 @@ function LevelTile(props: {
     props.onCard ? "on the card" : null,
     row.position,
     row.nflTeam,
+    bye,
     chance === null ? null : `${odds}: ${percent(chance)}`,
   ];
   return (
@@ -1338,7 +1340,9 @@ function LevelTile(props: {
         {surname(row.name, row.position)}
       </b>
       <span class="otc-level-meta num" aria-hidden="true">
-        <Pos position={row.position} /> {row.nflTeam}
+        {/* The bye goes to the next line whole, in a tile too narrow for it. */}
+        <Pos position={row.position} />{" "}
+        {[row.nflTeam, bye?.replace(" ", "\u00a0")].filter(Boolean).join(" · ")}
       </span>
       {chance === null ? null : (
         <span class="otc-level-odds num" data-level={chanceLevel(chance)} aria-hidden="true">
@@ -1392,6 +1396,7 @@ function LeadPick(props: {
   readonly odds: string | null;
 }) {
   const { best, working, level } = props;
+  const byes = useAdviceByes();
   return (
     <>
       <div class="otc-lead-who">
@@ -1415,10 +1420,15 @@ function LeadPick(props: {
           </span>
           <span class="otc-best-meta num">
             <Pos position={best.position} />{" "}
-            {[best.nflTeam, `${points(best.projectedPoints)} projected points`]
+            {[
+              best.nflTeam,
+              byeWords(byes.week(best.nflTeam)),
+              `${points(best.projectedPoints)} projected points`,
+            ]
               .filter(Boolean)
               .join(" · ")}
           </span>
+          <SameBye names={byes.sameWeek(best)} />
           {best.dynastyLine === null ? null : (
             <span class="otc-dynasty-line num">{best.dynastyLine}</span>
           )}
@@ -1429,6 +1439,12 @@ function LeadPick(props: {
       {level === null ? <Band best={best} /> : <Level rows={level} best={best} odds={props.odds} />}
     </>
   );
+}
+
+/** One quiet line, on the best pick only: it changes no order and no number. */
+function SameBye({ names }: { readonly names: readonly string[] }): JSX.Element | null {
+  if (names.length === 0) return null;
+  return <span class="otc-best-meta">Same bye as {names.join(" and ")}</span>;
 }
 
 function Band({ best }: { readonly best: BestPick }): JSX.Element {
@@ -1443,6 +1459,24 @@ function Band({ best }: { readonly best: BestPick }): JSX.Element {
       )}
       <span class="otc-card-role">{best.role}</span>
     </div>
+  );
+}
+
+/** The reasons, under "Why a kicker now" on a turn that needs saying. */
+function CardReasons(props: {
+  readonly best: BestPick;
+  readonly mine: boolean;
+}): JSX.Element | null {
+  const { best } = props;
+  const more = props.mine && best.findings.length > 0;
+  const early = best.early ?? null;
+  return (
+    <>
+      {early === null ? null : <p class="otc-early">{early}</p>}
+      {best.reasons.length === 0 && !more ? null : (
+        <Reasons reasons={best.reasons} more={more} all={early !== null} />
+      )}
+    </>
   );
 }
 
@@ -1507,9 +1541,7 @@ function BestCard(props: {
       {best.tossUp === null || best.band?.kind === "toss" ? null : (
         <p class="otc-tossup">{best.tossUp}</p>
       )}
-      {best.reasons.length === 0 && !(mine && best.findings.length > 0) ? null : (
-        <Reasons reasons={best.reasons} more={mine && best.findings.length > 0} />
-      )}
+      <CardReasons best={best} mine={mine} />
       {was === null ? null : <p class="otc-was">Was {was} a moment ago.</p>}
       <RowFindings findings={best.findings} named />
     </section>
@@ -1903,6 +1935,7 @@ function OddsTable(props: {
 }) {
   const { odds } = props;
   const [up, more] = useShown(props.rows);
+  const { week } = useAdviceByes();
   if (props.rows.length === 0) return null;
   const next = odds.nextLabel === null ? "Next pick" : `At ${odds.nextLabel}`;
   const following = odds.followingLabel === null ? "Pick after" : `At ${odds.followingLabel}`;
@@ -1934,7 +1967,7 @@ function OddsTable(props: {
                 position={row.position}
                 injury={row.injury}
                 team={row.nflTeam}
-                sub={row.nflTeam}
+                sub={[row.nflTeam, byeWords(week(row.nflTeam))].filter(Boolean).join(" · ")}
                 tagBelow
               />
               <Star playerId={row.playerId} name={row.name} />
@@ -1995,13 +2028,14 @@ const BOARD_TAB = { id: "board", label: "Board" } as const;
 
 const REPORT_TAB = { id: "report", label: "Report" } as const;
 
-/** The tabs a board has: all of them, but no "who lasts" in an auction, and the draft
- * report once the draft is over. */
+/** The tabs a board has: all of them, but no "who lasts" in an auction or once the draft
+ * is over, when the draft report takes its place. */
 function tabsFor(
   view: PanelView,
   hasBoardTab: boolean,
 ): readonly { readonly id: TabId; readonly label: string }[] {
-  const own = view.hasOdds ? TABS : TABS.filter((item) => item.id !== "odds");
+  const lasts = view.hasOdds && view.report === null;
+  const own = lasts ? TABS : TABS.filter((item) => item.id !== "odds");
   const tabs = hasBoardTab ? [...own, BOARD_TAB] : own;
   return view.report === null ? tabs : [...tabs, REPORT_TAB];
 }
@@ -2087,8 +2121,10 @@ function useFinder(
 /** What the panel shows, from the view and the tab the person chose. */
 function panelParts(view: PanelView, chosen: TabId, hasBoardTab: boolean) {
   const tabs = tabsFor(view, hasBoardTab);
-  // A tab the board doesn't have (the remembered "who lasts", in an auction) shows advice.
-  const tab = tabs.some((item) => item.id === chosen) ? chosen : "advice";
+  // A tab the board doesn't have (the remembered "who lasts", in an auction) shows advice;
+  // one left open as the draft ends shows the report.
+  const over = chosen === "odds" && view.hasOdds && view.report !== null;
+  const tab = tabs.some((item) => item.id === chosen) ? chosen : over ? "report" : "advice";
   const needsTeam = view.hasBoard && view.me === null && view.teams.length > 0;
   const hasTabs = view.hasBoard && (!needsTeam || view.report !== null || hasBoardTab);
   const behind = !view.advice.fresh && view.advice.landed === null;
@@ -2181,55 +2217,57 @@ function PanelFrame(props: PanelProps): JSX.Element {
   return (
     <BlockCardRef.Provider value={now.watch}>
       <ReasonsOpen.Provider value={reasons}>
-        <section
-          class="otc"
-          data-theme={props.theme}
-          data-rails={rails}
-          data-testid="otc-panel"
-          aria-label="Handcuff"
-          onKeyDown={sheet.onKeyDown}
-        >
-          <Header
-            connection={view.connection}
-            onOpenSettings={props.onOpenSettings}
-            onCollapse={props.onCollapse}
-            ownPage={props.ownPage}
-            leagueName={props.leagueName}
-          />
-
-          <PanelClock panel={props} now={now.line} />
-          <div class="otc-main">
-            <Taken board={props.board} view={view} onOpen={() => setTab("board")} />
-            <Notices
-              view={view}
-              onRetry={props.onRetry}
-              onCopy={props.onCopyDiagnostics}
+        <AdviceByesProvider view={view}>
+          <section
+            class="otc"
+            data-theme={props.theme}
+            data-rails={rails}
+            data-testid="otc-panel"
+            aria-label="Handcuff"
+            onKeyDown={sheet.onKeyDown}
+          >
+            <Header
+              connection={view.connection}
               onOpenSettings={props.onOpenSettings}
-            />
-            <KeeperHint query={view.keepers} page={props.keepersPage} />
-            <ByHandHint offer={view.byHand} onGo={props.onGoByHand} />
-
-            {hasTabs ? <Tabs tabs={tabs} tab={tab} onChoose={setTab} ids={ids} /> : null}
-
-            <Body
-              panel={props}
-              parts={parts}
-              ids={ids}
-              finder={finder}
-              hidden={open}
-              column={rails === "both"}
-              picker={picker}
-              onReport={() => setTab("report")}
+              onCollapse={props.onCollapse}
+              ownPage={props.ownPage}
+              leagueName={props.leagueName}
             />
 
-            {view.me !== null && open ? (
-              <MySheet me={view.me} sheet={sheet} picker={picker} />
-            ) : null}
-          </div>
+            <PanelClock panel={props} now={now.line} />
+            <div class="otc-main">
+              <Taken board={props.board} view={view} onOpen={() => setTab("board")} />
+              <Notices
+                view={view}
+                onRetry={props.onRetry}
+                onCopy={props.onCopyDiagnostics}
+                onOpenSettings={props.onOpenSettings}
+              />
+              <KeeperHint query={view.keepers} page={props.keepersPage} />
+              <ByHandHint offer={view.byHand} onGo={props.onGoByHand} />
 
-          {showsTeam ? null : <TeamSide me={view.me} {...{ rails, sheet, picker }} />}
-          {rails === "both" ? <TurnRail opponents={view.opponents} /> : null}
-        </section>
+              {hasTabs ? <Tabs tabs={tabs} tab={tab} onChoose={setTab} ids={ids} /> : null}
+
+              <Body
+                panel={props}
+                parts={parts}
+                ids={ids}
+                finder={finder}
+                hidden={open}
+                column={rails === "both"}
+                picker={picker}
+                onReport={() => setTab("report")}
+              />
+
+              {view.me !== null && open ? (
+                <MySheet me={view.me} sheet={sheet} picker={picker} />
+              ) : null}
+            </div>
+
+            {showsTeam ? null : <TeamSide me={view.me} {...{ rails, sheet, picker }} />}
+            {rails === "both" ? <TurnRail opponents={view.opponents} /> : null}
+          </section>
+        </AdviceByesProvider>
       </ReasonsOpen.Provider>
     </BlockCardRef.Provider>
   );
