@@ -1,6 +1,7 @@
 /** The playing time page (`/app/roles/`): whose snaps, targets and carries changed. */
 import type { ComponentChildren, JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { KeptLine, useLast } from "../site/use-kept";
+import { useState } from "preact/hooks";
 
 import type { NewTeamOut, NflRolesOut, RoleOut } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
@@ -30,20 +31,16 @@ export interface RolesAppProps {
 export function RolesApp(props: RolesAppProps): JSX.Element {
   const { storage } = props;
   const [token, setToken] = useState(() => loadRemembered(storage).token);
-  const [loaded, setLoaded] = useState<LoadedRoles | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const { loaded, kept } = useLast({
+    storage,
+    token,
+    what: "roles",
+    read: () => loadRoles(props.fetch, props.serverUrl, token),
+    again: [attempt],
+  });
   const signedOut = useSignedOut(token, loaded?.kind === "needs-key");
   const owners = useOwners(props, token);
-  useEffect(() => {
-    let live = true;
-    setLoaded(null);
-    void loadRoles(props.fetch, props.serverUrl, token).then((result) => {
-      if (live) setLoaded(result);
-    });
-    return () => {
-      live = false;
-    };
-  }, [token, attempt]);
   const useKey = (key: string): void => {
     saveRemembered(storage, { ...loadRemembered(storage), token: key });
     setToken(key);
@@ -57,6 +54,7 @@ export function RolesApp(props: RolesAppProps): JSX.Element {
       <PlayerOpener platform="sleeper">
         <PageHeader page={null} back title={words.HEADING} help="roles" line={words.LINE} />
         <div class="ots-page otro">
+          <KeptLine shown={kept} what="playing time" onRetry={() => setAttempt((n) => n + 1)} />
           <Body loaded={loaded} owners={owners} onRetry={() => setAttempt((n) => n + 1)} />
         </div>
       </PlayerOpener>

@@ -5,6 +5,7 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import { sinceText } from "../core/clock";
+import { has } from "../core/has";
 import { loadRemembered, type TextStore } from "../dashboard/remembered";
 import { seenMark } from "../league/choice";
 import { keepAnswer, lastAnswer, type AnswerId } from "../league/last-answer";
@@ -71,6 +72,73 @@ export function useKept<T>(asking: Asking<T>): Shown<T> {
     };
   }, again);
   return shown;
+}
+
+/** The script that drew the page. Its name changes with any change to the page's code, so an
+ * answer another version kept, in a shape this one may not draw, is left alone. */
+function buildMark(): string {
+  if (typeof document === "undefined") return "";
+  return document.querySelector("script[type=module][src]")?.getAttribute("src") ?? "";
+}
+
+interface Stamped<L> {
+  readonly build: string;
+  readonly got: L;
+}
+
+interface Question<L> {
+  readonly storage: TextStore;
+  readonly token: string;
+  /** The page, such as "rankings". */
+  readonly what: string;
+  /** Everything else the answer depends on (a league, the weeks asked): another question
+   * never gets this one's answer. */
+  readonly of?: string;
+  /** How old a kept answer may be shown. */
+  readonly keptFor?: number;
+  /** Ask nothing yet. */
+  readonly waiting?: boolean;
+  readonly read: () => Promise<L>;
+  /** Anything more that means: read again. */
+  readonly again?: readonly unknown[];
+}
+
+/** As `useKept`, for a page that keeps its loader's own answers: one of kind "ok" is kept,
+ * whole, and shown at once next time. It needs no check of each field (see `buildMark`). */
+export function useLast<L extends { readonly kind: string }>(
+  asking: Question<L>,
+): { readonly loaded: L | null; readonly kept: Kept } {
+  const { storage, token, what, of = "", keptFor = KEPT_FOR_MS, waiting = false } = asking;
+  const [shown, setShown] = useState<{ key: string; loaded: L | null; kept: Kept } | null>(null);
+  const key = JSON.stringify([what, of, token]);
+  useEffect(() => {
+    if (waiting) return undefined;
+    let live = true;
+    const who = idOf(token, what);
+    const id = who === null ? null : { ...who, league: of };
+    const check = (value: unknown): value is Stamped<L> =>
+      has(value, ["build", "got"]) && (value as Stamped<L>).build === buildMark();
+    const found = id === null ? null : lastAnswer(storage, id, keptFor, Date.now(), check);
+    const before = found === null ? null : { loaded: found.body.got, since: found.savedAt };
+    const show = (loaded: L | null, kept: Kept): void => setShown({ key, loaded, kept });
+    if (before === null) show(null, {});
+    else show(before.loaded, { since: before.since, state: "checking" });
+    void asking.read().then((got) => {
+      if (!live) return;
+      // Signed out in another tab meanwhile: nothing of theirs goes back on the device.
+      const stillTheirs = token === "" || loadRemembered(storage).token === token;
+      if (got.kind === "ok" && id !== null && stillTheirs)
+        keepAnswer(storage, id, { build: buildMark(), got }, Date.now());
+      if (before === null || got.kind === "needs-key") show(got, {});
+      else if (got.kind === "ok") show(got, { since: Date.now(), state: "current" });
+      else show(before.loaded, { since: before.since, state: "lost" });
+    });
+    return () => {
+      live = false;
+    };
+  }, [key, waiting, ...(asking.again ?? [])]);
+  // Never another question's answer, not even for the moment before the effect runs.
+  return shown?.key === key ? shown : { loaded: null, kept: {} };
 }
 
 /** The line that says how old the page is. It stays once the new answer is in, so nothing

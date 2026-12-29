@@ -1,9 +1,10 @@
 /** Who went where (issue #2209): what Sleeper's list has moved, newest first. */
 import type { JSX } from "preact";
+import { KeptLine, useLast } from "../site/use-kept";
 import { useEffect, useState } from "preact/hooks";
 
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
-import type { KeepersFetch, Loaded } from "../keepers/ask";
+import type { KeepersFetch } from "../keepers/ask";
 import { Loading } from "../league/Loading";
 import { PageHeader } from "../site/PageHeader";
 import { Problem } from "../site/Problem";
@@ -30,21 +31,17 @@ interface Chosen {
 const EVERY: Chosen = { position: "", club: "", mine: false };
 
 function useMoves(props: MovesAppProps, token: string, waiting: boolean) {
-  const { fetch, serverUrl } = props;
-  const [result, setResult] = useState<Loaded<ClubChangesOut> | null>(null);
+  const { fetch, serverUrl, storage } = props;
   const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    if (waiting) return undefined;
-    let live = true;
-    setResult(null);
-    void askMoves(fetch, serverUrl, token).then((got) => {
-      if (live) setResult(got);
-    });
-    return () => {
-      live = false;
-    };
-  }, [fetch, serverUrl, token, waiting, attempt]);
-  return { result, retry: (): void => setAttempt((n) => n + 1) };
+  const { loaded, kept } = useLast({
+    storage,
+    token,
+    what: "moves",
+    waiting,
+    read: () => askMoves(fetch, serverUrl, token),
+    again: [fetch, serverUrl, attempt],
+  });
+  return { result: loaded, kept, retry: (): void => setAttempt((n) => n + 1) };
 }
 
 export function MovesApp(props: MovesAppProps): JSX.Element {
@@ -52,7 +49,7 @@ export function MovesApp(props: MovesAppProps): JSX.Element {
   const [token, setToken] = useState(() => loadRemembered(storage).token);
   const [locked, setLocked] = useState(false);
   const signedOut = useSignedOut(token, locked);
-  const { result, retry } = useMoves(props, token, signedOut);
+  const { result, kept, retry } = useMoves(props, token, signedOut);
   const rosters = useRosters(props.fetch, props.serverUrl, token, storage, signedOut);
   useEffect(() => {
     if (result?.kind === "needs-key") setLocked(true);
@@ -72,6 +69,7 @@ export function MovesApp(props: MovesAppProps): JSX.Element {
       {result?.kind === "problem" && (
         <Problem page what="the list of moves" message={result.message} onRetry={retry} />
       )}
+      <KeptLine shown={kept} what="the list of moves" onRetry={retry} />
       {result?.kind === "ok" && <List out={result.value} rosters={rosters} />}
       <SiteFooter from="moves" />
     </div>

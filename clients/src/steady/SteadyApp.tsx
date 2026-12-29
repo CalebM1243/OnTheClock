@@ -4,8 +4,9 @@
  * nothing about next week.
  */
 import type { JSX } from "preact";
+import { KeptLine, useLast } from "../site/use-kept";
 import { PlayerOpener } from "../player/Tap";
-import { useEffect, useState } from "preact/hooks";
+import { useState } from "preact/hooks";
 
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { KeyForm, SignInRanOut } from "../site/KeyForm";
@@ -40,20 +41,16 @@ function useList(
   attempt: number,
 ) {
   const { serverUrl, storage, fetch } = props;
-  const [loaded, setLoaded] = useState<Loaded | null>(null);
-  useEffect(() => {
-    let live = true;
-    setLoaded(null);
-    const setup = loadSetupWithLeague(storage);
-    const user = sleeperUserOf(storage) ?? "";
-    void loadSteady(fetch, serverUrl, token, setup, user, position, season).then((found) => {
-      if (live) setLoaded(found);
-    });
-    return () => {
-      live = false;
-    };
-  }, [fetch, serverUrl, storage, token, position, season, attempt]);
-  return loaded;
+  const setup = loadSetupWithLeague(storage);
+  const user = sleeperUserOf(storage) ?? "";
+  return useLast<Loaded>({
+    storage,
+    token,
+    what: "steady",
+    of: JSON.stringify([setup, user, position, season]),
+    read: () => loadSteady(fetch, serverUrl, token, setup, user, position, season),
+    again: [fetch, serverUrl, attempt],
+  });
 }
 
 /** The season the list is of, with a switch once this one and last both have a list. */
@@ -128,7 +125,7 @@ export function SteadyApp(props: SteadyAppProps): JSX.Element {
   const [position, setPosition] = useState<Position>("RB");
   const [season, setSeason] = useState<number | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const loaded = useList(props, token, position, season, attempt);
+  const { loaded, kept } = useList(props, token, position, season, attempt);
   const useKey = (key: string): void => {
     saveRemembered(storage, { ...loadRemembered(storage), token: key });
     setToken(key);
@@ -155,6 +152,7 @@ export function SteadyApp(props: SteadyAppProps): JSX.Element {
             </button>
           ))}
         </div>
+        <KeptLine shown={kept} what="these players" onRetry={() => setAttempt((n) => n + 1)} />
         <Body
           loaded={loaded}
           onKey={useKey}

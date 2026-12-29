@@ -4,7 +4,8 @@
  * top. With a league chosen, your starters stand under their game. Read-only.
  */
 import type { JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { KeptLine, useLast } from "../site/use-kept";
+import { useState } from "preact/hooks";
 
 import type { LineupPlayerOut, OutlookGame, OutlookOut } from "../core/api.gen";
 import { shortName } from "../core/short-name";
@@ -16,7 +17,7 @@ import { ClubLink } from "../site/ClubLink";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
 import { ClubLogo } from "../teams/ClubLogo";
 import { SiteFooter } from "../ui/SiteNav";
-import { loadOutlook, type LoadedOutlook } from "./load";
+import { loadOutlook } from "./load";
 import { useStarters } from "./mine";
 import { ageWords, byKickoff, clubsByPoints, kickoffWords, roofWords, skyWords } from "./words";
 
@@ -154,18 +155,14 @@ function Week(props: {
 export function OutlookApp(props: OutlookProps): JSX.Element {
   const { storage, serverUrl, fetch } = props;
   const [token, setToken] = useState(() => loadRemembered(storage).token);
-  const [loaded, setLoaded] = useState<LoadedOutlook | null>(null);
   const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    let live = true;
-    setLoaded(null);
-    void loadOutlook(fetch, serverUrl, token).then((answer) => {
-      if (live) setLoaded(answer);
-    });
-    return () => {
-      live = false;
-    };
-  }, [fetch, serverUrl, token, attempt]);
+  const { loaded, kept } = useLast({
+    storage,
+    token,
+    what: "outlook",
+    read: () => loadOutlook(fetch, serverUrl, token),
+    again: [fetch, serverUrl, attempt],
+  });
   const week = loaded?.kind === "ok" ? loaded.outlook.week : null;
   const mine = useStarters(fetch, serverUrl, token, storage, week);
   const signedOut = useSignedOut(token, loaded?.kind === "needs-key");
@@ -191,6 +188,7 @@ export function OutlookApp(props: OutlookProps): JSX.Element {
           Reading this week's games…
         </p>
       )}
+      <KeptLine shown={kept} what="game weather" onRetry={() => setAttempt((n) => n + 1)} />
       {loaded?.kind === "ok" && (
         <Week outlook={loaded.outlook} mine={mine} now={(props.now ?? Date.now)()} />
       )}

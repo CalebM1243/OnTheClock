@@ -3,10 +3,11 @@
  * player would have from the same spots. Something to read, not advice.
  */
 import type { JSX } from "preact";
+import { KeptLine, useLast } from "../site/use-kept";
 import { useEffect, useState } from "preact/hooks";
 
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
-import type { KeepersFetch, Loaded } from "../keepers/ask";
+import type { KeepersFetch } from "../keepers/ask";
 import { Loading } from "../league/Loading";
 import { PageHeader } from "../site/PageHeader";
 import { Problem } from "../site/Problem";
@@ -31,24 +32,34 @@ function useLuck(
   weeks: Weeks,
   waiting: boolean,
 ) {
-  const { fetch, serverUrl } = props;
-  const [got, setGot] = useState<{ question: string; result: Loaded<TouchdownLuckOut> }>();
+  const { fetch, serverUrl, storage } = props;
   const [attempt, setAttempt] = useState(0);
-  const question = `${group}|${weeks}|${token}|${attempt}`;
-  useEffect(() => {
-    if (waiting) return undefined;
-    let live = true;
-    void askLuck(fetch, serverUrl, token, group, weeks).then((result) => {
-      if (live) setGot({ question, result });
-    });
-    return () => {
-      live = false;
-    };
-  }, [question, waiting]);
-  return {
-    result: got?.question === question ? got.result : null,
-    retry: (): void => setAttempt((n) => n + 1),
-  };
+  const { loaded, kept } = useLast({
+    storage,
+    token,
+    what: "touchdowns",
+    of: `${group}|${weeks}`,
+    waiting,
+    read: () => askLuck(fetch, serverUrl, token, group, weeks),
+    again: [fetch, serverUrl, attempt],
+  });
+  return { result: loaded, kept, retry: (): void => setAttempt((n) => n + 1) };
+}
+
+/** Under the tables, once there is something over it. */
+function Credit(): JSX.Element {
+  return (
+    <>
+      <p class="otl-note">
+        Expected touchdowns by ffopportunity (ffverse), from nflverse play data, under CC BY-SA 4.0.
+        These tables are shared under the same licence.
+      </p>
+      <p class="ot-td-credit">
+        <a href="https://github.com/ffverse/ffopportunity">About ffopportunity</a>
+        <a href="https://creativecommons.org/licenses/by-sa/4.0/">The licence</a>
+      </p>
+    </>
+  );
 }
 
 export function TouchdownsApp(props: TouchdownsAppProps): JSX.Element {
@@ -58,7 +69,7 @@ export function TouchdownsApp(props: TouchdownsAppProps): JSX.Element {
   const [weeks, setWeeks] = useState<Weeks>("season");
   const [locked, setLocked] = useState(false);
   const signedOut = useSignedOut(token, locked);
-  const { result, retry } = useLuck(props, token, group, weeks, signedOut);
+  const { result, kept, retry } = useLuck(props, token, group, weeks, signedOut);
   const rosters = useRosters(props.fetch, props.serverUrl, token, storage, signedOut);
   useEffect(() => {
     if (result?.kind === "needs-key") setLocked(true);
@@ -79,15 +90,9 @@ export function TouchdownsApp(props: TouchdownsAppProps): JSX.Element {
       {result?.kind === "problem" && (
         <Problem page what="the touchdown numbers" message={result.message} onRetry={retry} />
       )}
+      <KeptLine shown={kept} what="the touchdown numbers" onRetry={retry} />
       {result?.kind === "ok" && <Both out={result.value} weeks={weeks} rosters={rosters} />}
-      <p class="otl-note">
-        Expected touchdowns by ffopportunity (ffverse), from nflverse play data, under CC BY-SA 4.0.
-        These tables are shared under the same licence.
-      </p>
-      <p class="ot-td-credit">
-        <a href="https://github.com/ffverse/ffopportunity">About ffopportunity</a>
-        <a href="https://creativecommons.org/licenses/by-sa/4.0/">The licence</a>
-      </p>
+      {result !== null && <Credit />}
       <SiteFooter from="touchdowns" />
     </div>
   );
