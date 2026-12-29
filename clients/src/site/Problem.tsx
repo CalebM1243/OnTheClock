@@ -2,10 +2,12 @@
  * for one part of a card (#1305). The words are ours; what the server said is never shown,
  * only its status number for someone reporting it. */
 import type { JSX } from "preact";
+import { useContext } from "preact/hooks";
 
 import { AgainButton } from "./AgainButton";
 import { askedLately, CHECK_INTERNET, passes, useAskAgain } from "./ask-again";
 import { ConnectYahoo } from "./ConnectYahoo";
+import { Instead } from "./instead";
 import { askBesides, useShowsFailure } from "./page-failed";
 import { needsYahoo, NO_CONNECTION, OUR_SIDE, siteWhy } from "./problem-words";
 
@@ -71,6 +73,8 @@ export function Problem(props: {
     onRetry?.();
     askBesides();
   };
+  const calm = useContext(Instead)?.(props.message) ?? null;
+  if (calm !== null) return calm;
   return (
     // Heard once: not again each time it asked by itself and failed.
     <div class="ots-problem" role={askedLately(props.what) ? undefined : "alert"}>
