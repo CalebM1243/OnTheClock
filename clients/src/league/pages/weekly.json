@@ -1,0 +1,21 @@
+{
+  "id": "week-by-week",
+  "label": "Week by week",
+  "needsOpponents": true,
+  "order": 100,
+  "group": "race",
+  "section": "The season so far",
+  "about": "The season's table as a race.",
+  "icon": "trending-up",
+  "search": {
+    "order": 100,
+    "icon": "trending-up",
+    "words": "week by week race results history chart",
+    "group": "Your league",
+    "line": "Who led after each week?"
+  },
+  "linked": true,
+  "on": "all",
+  "what": "the week by week race",
+  "before": "This page will play the season's table back, week by week."
+}

@@ -14,4 +14,5 @@ export const HISTORY_CSS = `
 .otlh-marks { margin: 0; display: grid; gap: var(--ot-space-3); }
 .otlh-marks dt { color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; }
 .otlh-marks dd { margin: 0; overflow-wrap: anywhere; }
+@media (min-width: 900px) { .otlh > .ot-btn { justify-self: start; align-self: start; } }
 `;

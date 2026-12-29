@@ -12,7 +12,7 @@ import { PlayerMeta } from "../ui/PlayerMeta";
 import { choices, columns, hasPoints, type Choice, type Column, type Order } from "./all-rosters";
 import { usernameFor } from "./load";
 import { Loading } from "./Loading";
-import { MORE } from "./more-meta";
+import { meta } from "./more-meta";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { NeedsKey } from "./NeedsKey";
 import { PicturesFrom } from "./pics";
@@ -244,6 +244,6 @@ function Players(props: {
 }
 
 export const rostersTab: LeagueTab = {
-  ...MORE.rosters,
+  ...meta("rosters"),
   panel: (props) => <RostersPanel {...props} />,
 };

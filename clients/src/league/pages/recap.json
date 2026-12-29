@@ -1,0 +1,21 @@
+{
+  "id": "recap",
+  "label": "Season recap",
+  "needsOpponents": false,
+  "order": 230,
+  "group": "back",
+  "section": "Look back",
+  "about": "The season's awards.",
+  "icon": "award",
+  "search": {
+    "order": 250,
+    "icon": "award",
+    "words": "awards year share season",
+    "group": "After the season",
+    "line": "Who won what this season?"
+  },
+  "linked": true,
+  "on": "all",
+  "what": "the season recap",
+  "before": "This page will hand out your season's awards."
+}

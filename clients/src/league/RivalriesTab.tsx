@@ -4,7 +4,7 @@ import type { JSX } from "preact";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { Rivalries } from "./Rivalries";
 import type { LeagueTab, TabProps } from "./types";
-import { MORE } from "./more-meta";
+import { meta } from "./more-meta";
 
 function RivalriesPanel(props: TabProps): JSX.Element {
   const leagueId = useChosenLeague(props);
@@ -31,6 +31,6 @@ function RivalriesPanel(props: TabProps): JSX.Element {
 }
 
 export const rivalriesTab: LeagueTab = {
-  ...MORE.rivalries,
+  ...meta("rivalries"),
   panel: (props) => <RivalriesPanel {...props} />,
 };
