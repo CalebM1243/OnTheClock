@@ -174,6 +174,15 @@ async function boardAndFinish(page, practice, name) {
     const said = await page.locator(".otp-finish").innerText();
     check(said.includes("50% playoff odds"), `${name}: the card has the odds`);
     check(said.includes("1 player was picked for you"), `${name}: the card says who picked`);
+    const place = await page.locator(".otp-finish-place").innerText();
+    check(/^\d+\w\w of \d+$/.test(place), `${name}: the place is said large`);
+    const face = page.locator(".otp-finish-team li").first();
+    check((await face.innerText()).includes("C. Player"), `${name}: the card shows the team`);
+    // The spot's words grew when the grade came: "Draft again" is still beside it.
+    const tops = await page
+        .locator(".otp-again :is(select, button[type=submit])")
+        .evaluateAll((all) => all.map((one) => Math.round(one.getBoundingClientRect().top)));
+    check(Math.abs(tops[0] - tops[1]) < 4, `${name}: the spot and its button share a line`);
 }
 
 async function againOnYourOwn(page, practice, name) {

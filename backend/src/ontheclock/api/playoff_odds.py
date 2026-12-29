@@ -27,7 +27,7 @@ from ontheclock.adapters.errors import (
     UnexpectedPayloadError,
 )
 from ontheclock.api.league_names import own_team
-from ontheclock.api.lineup import get_lineups
+from ontheclock.api.lineup import games_told, get_lineups
 from ontheclock.api.look_back import history_is_current
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import _caller_key, get_game_lines, league_place
@@ -258,10 +258,11 @@ class PlayoffOdds(DomainModel):
         )
 
 
-def _lines_of(lineups: LineupService, lines: GameLines) -> LineRead:
+def _lines_of(lineups: LineupService, lines: GameLines, app: FastAPI | None = None) -> LineRead:
     """How the odds read every team's roster: the Lineup tab's own reading, games already
-    played included. Holds the services only (they live as long as the app, a request
-    must not)."""
+    played included. ``app``: whose read of the scores feed says which games are over;
+    without it they are judged by their kickoffs. Holds the services only (they live as
+    long as the app, a request must not)."""
 
     async def read(league_id: str) -> tuple[int, Mapping[int, TeamLine], str | None]:
         weeks = await lineups.team_weeks(league_id)
@@ -273,6 +274,8 @@ def _lines_of(lineups: LineupService, lines: GameLines) -> LineRead:
         except Exception:
             games = None  # no schedule: the lineups count as before kickoff
         now = lines.now()
+        if app is not None:
+            games = await games_told(app, games, first, now)
 
         def work() -> tuple[dict[int, TeamLine], str | None]:
             made, note = {}, None
@@ -297,7 +300,7 @@ def get_service(request: Request) -> OddsService:
     if service is None:
         service = OddsService(
             request.app.state.sleeper_client,
-            lines=_lines_of(get_lineups(request), get_game_lines(request)),
+            lines=_lines_of(get_lineups(request), get_game_lines(request), request.app),
         )
         request.app.state.playoff_odds = service
     return service
