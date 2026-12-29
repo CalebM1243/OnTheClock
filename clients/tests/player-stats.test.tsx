@@ -195,7 +195,6 @@ describe("the page", () => {
     await screen.findByText(/only about the best 60/);
     expect(screen.queryByLabelText("From week")).toBeNull();
     expect(screen.queryByRole("group", { name: "Whose players" })).toBeNull();
-    expect(screen.queryByRole("button", { name: /player details/ })).toBeNull();
   });
 
   it.each([
@@ -208,6 +207,14 @@ describe("the page", () => {
     expect(names()).toEqual(["Player 1"]);
     fireEvent.click(screen.getByRole("button", { name: "Free in my league" }));
     expect(names()).toEqual(["Player 3"]);
+  });
+
+  it("gives a face and a view in an old season to whoever is still around", async () => {
+    const players = [row(1), row(2, { playerId: "00-0026158" })];
+    page(stats({ season: 2019, source: "best", latestWeek: 0, players }), "?season=2019");
+    await screen.findByText("Player 1");
+    screen.getByRole("button", { name: "Player 1, player details" });
+    expect(screen.queryByRole("button", { name: "Player 2, player details" })).toBeNull();
   });
 
   it("shows 50 at first, and opens at the player the address asks for", async () => {

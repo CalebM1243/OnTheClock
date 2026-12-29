@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 
 from ontheclock.adapters.espn.players import SleeperPlayer
 from ontheclock.domain.enums import Position
-from ontheclock.seasons_past import leaders
+from ontheclock.seasons_past import build, leaders
 from ontheclock.waivers.stat_table import SHOWN, Line, per_game, summed, table, weekly_rows
 from tests.conftest import FakeSleeperAPI
 from tests.swap_helpers import install
@@ -193,3 +193,39 @@ def test_no_more_than_the_best_are_listed() -> None:
     found, _ = table(lines, "FLEX", "total", 17)
     assert (len(found), found[0].points) == (SHOWN, SHOWN + 4)
     assert table(lines, "QB", "total", 17)[0] == []
+
+
+def test_a_player_still_around_goes_by_his_sleeper_number(league: FakeSleeperAPI) -> None:
+    held = {s.player_id for s in leaders.every_season()[2019] if s.position == "RB"}
+    ids = leaders.sleeper_ids()
+    around, gone = sorted(held & set(ids))[:2]
+    with _api() as api:
+        listed = {ids[around]: SleeperPlayer(ids[around], "Still Here", Position.RB, "KC")}
+        api.app.state.sleeper_players = SimpleNamespace(positions=lambda: listed)  # type: ignore[attr-defined]
+        found = _by_id(_get(api, season=2019, position="RB"))
+    assert ids[around] in found and around not in found
+    # One who is not on today's list keeps the files' number.
+    assert gone in found and ids[gone] not in found
+
+
+def test_numbers_are_matched_only_one_to_one() -> None:
+    def row(gsis: str, sleeper: str) -> dict[str, str]:
+        return {"gsis_id": gsis, "sleeper_id": sleeper}
+
+    rows = [
+        row("a", "1.0"),
+        row("a", "1"),
+        row("two", "2"),
+        row("two", "3"),
+        row("x", "4"),
+        row("y", "4"),
+        row("none", ""),
+        row("unasked", "5"),
+    ]
+    assert build.ids_of(rows, ["a", "two", "x", "y", "none"]) == {"a": "1"}
+
+
+def test_the_ids_file_is_one_to_one() -> None:
+    ids = leaders.sleeper_ids()
+    assert len(set(ids.values())) == len(ids) > 500
+    assert all(value.isdigit() for value in ids.values())

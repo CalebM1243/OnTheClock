@@ -13,7 +13,7 @@ from __future__ import annotations
 import logging
 import time
 from collections import OrderedDict
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Annotated, Literal, cast
 
@@ -198,10 +198,20 @@ def _season_lines(
     return found
 
 
-def _best_lines(year: int, score: Callable[[Mapping[str, float]], float]) -> list[Line]:
+def _best_lines(
+    year: int, score: Callable[[Mapping[str, float]], float], listed: Collection[str]
+) -> list[Line]:
+    """A player still on Sleeper's list goes by his number there, so his face and his view
+    work; the others keep the files' number."""
+    ids = leaders.sleeper_ids()
+
+    def number(player_id: str) -> str:
+        found = ids.get(player_id)
+        return found if found is not None and found in listed else player_id
+
     return [
         Line(
-            one.player_id,
+            number(one.player_id),
             one.name,
             one.position,
             one.team,
@@ -278,12 +288,16 @@ async def _past_answer(
     request: Request, asked: Asked, year: int, newest: int, season: PastSeason | None
 ) -> PlayerStatsOut:
     score = played_scorer(league_table(_settings(asked)))
-    listed = await read_players(request.app) if season is not None else {}
+    listed = await read_players(request.app)
     names = {p: entry.name for p, entry in listed.items() if entry.name}
     shell = _shell(asked, year, newest, "season" if season is not None else "best")
 
     def made() -> PlayerStatsOut:
-        lines = _best_lines(year, score) if season is None else _season_lines(season, names, score)
+        lines = (
+            _best_lines(year, score, listed)
+            if season is None
+            else _season_lines(season, names, score)
+        )
         return _answer(lines, asked, shell, 16 if year < 2021 else 17)
 
     return await turns_of(request.app).run(_caller_key(request), made)
