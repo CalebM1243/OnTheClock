@@ -18,6 +18,7 @@ from ontheclock.api.player import PlayerId
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.domain.models import DomainModel
 from ontheclock.time_out import history
+from ontheclock.usage.features import ON_THE_WAY, not_counted
 from ontheclock.waivers.past_seasons import PastSeasons
 
 FILE = Path(__file__).parents[1] / "time_out" / "history.json.gz"
@@ -111,6 +112,7 @@ def _rookie_year(request: Request, key: str) -> int | None:
 
 
 @router.get("/players/{player_id}/injury-history", response_model=InjuryHistory)
+@not_counted(ON_THE_WAY)
 async def player_injury_history(
     request: Request,
     player_id: PlayerId,

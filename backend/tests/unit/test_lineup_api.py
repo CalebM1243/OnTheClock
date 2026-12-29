@@ -76,21 +76,27 @@ def test_the_sleeper_week_shows_odds_holes_and_the_opponent(league: FakeSleeperA
     assert player["low"] < player["projected"] < player["high"]
 
 
+_A_GAME = [{"roster_id": number, "matchup_id": 2} for number in (3, 4)]
+_BYE = "No opponent this week."
+
+
 @pytest.mark.parametrize(
-    "matchups",
+    ("matchups", "said"),
     [
-        _matchups(["q1"], ["q2"], other=None),
-        _matchups(["q1"], ["q2"], other=2),
-        [],
-        {"oops": 1},
+        (_matchups(["q1"], ["q2"], other=None) + _A_GAME, _BYE),
+        (_matchups(["q1"], ["q2"], other=3) + _A_GAME, _BYE),
+        # Every team alone in a matchup of its own: the league has no games.
+        (_matchups(["q1"], ["q2"], other=2), "Teams in this league don't play each other."),
+        ([], _BYE),
+        ({"oops": 1}, _BYE),
     ],
 )
-def test_no_opponent_still_gets_advice(league: FakeSleeperAPI, matchups: object) -> None:
+def test_no_opponent_still_gets_advice(league: FakeSleeperAPI, matchups: object, said: str) -> None:
     response = _read(league, matchups)
     assert response.status_code == 200, response.text
     body = response.json()
     assert (body["opponent"], body["oddsSet"], body["oddsBest"]) == (None, None, None)
-    assert body["noOdds"] == "No opponent this week."
+    assert body["noOdds"] == said
     assert body["best"]
 
 

@@ -27,6 +27,7 @@ from ontheclock.api.waivers import (
 )
 from ontheclock.domain.models import DomainModel
 from ontheclock.league_copies import Kind, restored
+from ontheclock.usage.features import Feature, counts_as
 from ontheclock.waivers.allowed import MIN_WEEKS, allowed
 from ontheclock.waivers.matchup import GameLines
 from ontheclock.waivers.service import MAX_WEEK, WaiverService
@@ -142,6 +143,7 @@ async def _looking_back(service: WaiverService, lines: GameLines, back: LookBack
     response_model=AllowedOut,
     dependencies=[Depends(league_place)],
 )
+@counts_as(Feature.WAIVERS)
 async def sleeper_allowed(
     league_id: SleeperLeagueId,
     service: Annotated[WaiverService, Depends(get_waivers)],
@@ -158,6 +160,7 @@ async def sleeper_allowed(
     response_model=AllowedOut,
     dependencies=[restored(Kind.WAIVERS, Kind.RULES)],
 )
+@counts_as(Feature.WAIVERS)
 async def espn_allowed(
     request: Request,
     league_id: EspnLeagueId,

@@ -29,6 +29,7 @@ from ontheclock.powerrank.blurb import blurb
 from ontheclock.powerrank.rank import Ranking, rank_through
 from ontheclock.powerrank.service import LeagueWeeks, PowerNotReadyError, PowerService
 from ontheclock.powerrank.store import PowerStore
+from ontheclock.usage.features import Feature, counts_as
 
 router = APIRouter(
     prefix="/api/v1",
@@ -137,6 +138,7 @@ def get_store(request: Request) -> PowerStore:
     response_model=PowerRankings,
     dependencies=[Depends(league_place)],
 )
+@counts_as(Feature.POWER_RANKINGS)
 async def sleeper_power(
     league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
     service: Annotated[PowerService, Depends(get_service)],
@@ -162,6 +164,7 @@ async def sleeper_power(
     response_model=PowerRankings,
     dependencies=[restored(Kind.HISTORY, Kind.WAIVERS)],
 )
+@counts_as(Feature.POWER_RANKINGS)
 def espn_power(
     request: Request,
     league_id: Annotated[str, Path(pattern=r"^\d{1,12}$")],
