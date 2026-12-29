@@ -153,7 +153,7 @@ describe("RookiesApp", () => {
     expect(names()).toEqual(["Rook 1", "Rook 2", "Late Arrival"]);
     expect(screen.getByRole("heading", { name: "No numbers yet" })).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: /^Average pick/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Avg pick/ }));
     expect(names()).toEqual(["Rook 2", "Rook 1", "Late Arrival"]);
 
     const positions = screen.getByRole("group", { name: "Position" });
