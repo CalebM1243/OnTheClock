@@ -97,7 +97,6 @@ async function check(first: TradeAnalysisOut, rows: unknown[], more: Partial<Tra
   );
   fireEvent.click(await screen.findByRole("checkbox", { name: /Ann Give/ }));
   fireEvent.click(screen.getByRole("checkbox", { name: /Bo Get/ }));
-  fireEvent.click(screen.getByRole("button", { name: "Analyze trade" }));
   await screen.findByRole("heading", { name: "What this trade changes" });
   return { sent };
 }
@@ -118,7 +117,10 @@ describe("closer to even", () => {
     const checked = () => sent.filter((s) => s.url.endsWith("/trade-analysis"));
     await waitFor(() => expect(checked().at(-1)!.body.aGives).toEqual(["a", "x"]));
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
-    await waitFor(() => expect(checked().at(-1)!.body.aGives).toEqual(["a"]));
+    // Back to a trade already asked: its answer returns, and nothing is sent.
+    await waitFor(() => expect(screen.queryByText(/Added Quill Ingram/)).toBeNull());
+    expect(screen.queryByText("Checking…")).toBeNull();
+    expect(checked()).toHaveLength(2);
     expect(sent.find((s) => s.url.endsWith("/trade-even"))!.body).toMatchObject({
       team: "1",
       keep: [],

@@ -30,15 +30,15 @@ async function phoneTradeFits(page) {
     const bar = await page.locator(".otl-analyze-bar").boundingBox();
     const height = page.viewportSize()?.height ?? 0;
     if (bar === null || bar.y + bar.height > height + 1 || bar.y < 0)
-        throw new Error("the Analyze trade bar is not in view");
+        throw new Error("the trade bar is not in view");
     // In view is not enough: the app bar at the foot of the screen is drawn over the page.
-    const covered = await page.getByRole("button", { name: "Analyze trade" }).evaluate((button) => {
+    const covered = await page.locator("[data-analyze]").evaluate((button) => {
         const box = button.getBoundingClientRect();
         const over = document.elementFromPoint(box.x + box.width / 2, box.bottom - 4);
         return button.contains(over) ? null : (over?.closest("nav")?.className ?? "something");
     });
-    if (covered !== null) throw new Error(`Analyze trade is under ${covered}`);
-    await page.getByText(/^You give .*, get /).waitFor();
+    if (covered !== null) throw new Error(`the trade bar is under ${covered}`);
+    await page.locator("[data-analyze]").getByText(/ for /).waitFor();
 }
 
 /** A name typed for "You get" finds its man on other teams too, and one tap takes him and
@@ -76,7 +76,6 @@ export default function screens() {
                     await team.locator(".otl-trade-players input[type=checkbox]").last().uncheck();
                 }
                 if (phone) await phoneTradeFits(page);
-                await page.getByRole("button", { name: "Analyze trade" }).click();
                 await page.getByRole("heading", { name: "What this trade changes" }).waitFor();
                 await page
                     .getByText(/^(Better|Worse|About even) for you$/)
