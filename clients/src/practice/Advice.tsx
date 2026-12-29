@@ -9,6 +9,8 @@ import { ChannelClient, type ChannelOptions, type ChannelStatus } from "../core/
 import { DraftStore } from "../core/state";
 import type { PlayerTag } from "../core/tags";
 import { useTags } from "../dashboard/useTags";
+import { StarContext, TagsContext } from "../ui/tags";
+import { useStars, type SaveTag } from "../ui/useStars";
 import { PageHeader } from "../site/PageHeader";
 import { SiteFooter } from "../ui/SiteNav";
 import { LivePanel } from "../ui/LivePanel";
@@ -40,6 +42,9 @@ interface AdviceProps {
   readonly api: Client;
   readonly sender: Sender;
   readonly session: Session;
+  /** The person's tags and stars, shared by the panel and the list of players. */
+  readonly stars: ReturnType<typeof useStars>;
+  readonly save: SaveTag | undefined;
   /** The channel says the server has no such draft. */
   readonly onGone: (status: number) => void;
 }
@@ -62,12 +67,6 @@ function Advice(props: AdviceProps): JSX.Element {
   const finished = useRef(props.draft.complete);
   finished.current = props.draft.complete;
   const { serverUrl, createClient } = props.props;
-  const tags = useTags(props.props.loadTags, props.token);
-  const { saveTag } = props.props;
-  const save = useMemo(
-    () => (saveTag === undefined ? undefined : (tag: PlayerTag) => saveTag(props.token, tag)),
-    [saveTag, props.token],
-  );
   useEffect(() => {
     const options: ChannelOptions = {
       baseUrl: serverUrl,
@@ -97,8 +96,9 @@ function Advice(props: AdviceProps): JSX.Element {
       theme={useSiteTheme()}
       store={store}
       slot={slot}
-      tags={tags}
-      saveTag={save}
+      tags={props.stars.tags}
+      stars={props.stars}
+      saveTag={props.save}
       onChooseSlot={() => undefined}
       onRetry={() => client?.retry()}
       below={(view, state) => {
@@ -182,6 +182,31 @@ function showAdvice(session: Session): void {
 }
 
 /** The draft being played: the board to pick on (or enter picks on) and the advice. */
+/** The board, its list of players showing and changing the same stars as the panel. */
+function StarredBoard({
+  stars,
+  ...board
+}: Parameters<typeof Board>[0] & { readonly stars: ReturnType<typeof useStars> }) {
+  return (
+    <TagsContext.Provider value={stars.tags}>
+      <StarContext.Provider value={stars.onStar}>
+        <Board {...board} />
+      </StarContext.Provider>
+    </TagsContext.Provider>
+  );
+}
+
+/** The person's tags and stars, read once for the panel and the list of players. */
+function useDraftStars(props: PracticeAppProps, token: string) {
+  const loaded = useTags(props.loadTags, token);
+  const { saveTag } = props;
+  const save = useMemo(
+    () => (saveTag === undefined ? undefined : (tag: PlayerTag) => saveTag(token, tag)),
+    [saveTag, token],
+  );
+  return { stars: useStars(loaded, save), save };
+}
+
 export function ActiveDraft(a: {
   readonly props: PracticeAppProps;
   readonly token: string;
@@ -198,6 +223,7 @@ export function ActiveDraft(a: {
 }): JSX.Element {
   const { draft, api, sender } = a;
   const session = useSession(a.props.storage, draft, sender);
+  const tagged = useDraftStars(a.props, a.token);
   // A new draft opens at the top, where the advice is (the setup form was scrolled down on
   // a phone). Once per draft: never again on a pick, so the page doesn't move under a finger.
   // Focus goes to the draft's heading (without scrolling, so the scroll above wins): the
@@ -232,6 +258,7 @@ export function ActiveDraft(a: {
             api={api}
             sender={sender}
             session={session}
+            {...tagged}
             onGone={a.onGone}
           />
           <Bidding
@@ -252,7 +279,8 @@ export function ActiveDraft(a: {
             keyForm={a.keyForm}
           />
         ) : (
-          <Board
+          <StarredBoard
+            stars={tagged.stars}
             api={api}
             draft={draft}
             onNew={a.onNew}
