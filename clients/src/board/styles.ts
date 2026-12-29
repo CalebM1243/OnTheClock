@@ -32,6 +32,7 @@ export const BOARD_CSS = `
 .otbp-choice[data-first] strong { font-size: var(--ot-text-md); }
 .otbp-n { min-width: 1em; color: var(--ot-muted); font-weight: 700; font-variant-numeric: tabular-nums; }
 .otbp-who { display: flex; flex: 1 1 0; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+:is(#app, .ots-frame) :is(.otbp-icon, .otbp-chip, .otbp-found button) { border: 1px solid var(--ot-line-strong); border-radius: var(--ot-radius-md); background: transparent; box-shadow: none; color: var(--ot-text); font: inherit; cursor: pointer; }
 :is(#app, .ots-frame) .otbp-icon { display: inline-flex; flex: none; align-items: center; justify-content: center; width: var(--ot-control); min-width: 0; min-height: var(--ot-control); padding: 0; }
 .otbp-up .ots-icon { transform: rotate(90deg); }
 .otbp-add { display: grid; gap: var(--ot-space-2); }

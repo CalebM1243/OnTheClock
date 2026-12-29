@@ -65,10 +65,10 @@ export function Round(props: RoundProps): JSX.Element {
         Round {row.round}
         {pick !== null && <span class="otbp-pick">{pick}</span>}
       </h3>
-      {players.length > 0 && <Choices {...props} players={players} onSet={set} focus={focus} />}
-      {players.length < CHOICES && (
-        <Open {...props} players={props.players} held={players} title={title} onAdd={add} />
+      {players.length > 0 && (
+        <Choices {...props} all={props.players} players={players} onSet={set} focus={focus} />
       )}
+      {players.length < CHOICES && <Open {...props} held={players} title={title} onAdd={add} />}
       <Note title={title} note={mine.note ?? ""} onNote={(note) => onChange({ ...mine, note })} />
     </li>
   );
@@ -79,7 +79,8 @@ function Choices(
     readonly players: readonly PlanPlayer[];
     readonly onSet: (players: readonly PlanPlayer[]) => void;
     readonly focus: (selector: string) => void;
-  } & { readonly all?: readonly BoardPlayer[] },
+    readonly all: readonly BoardPlayer[];
+  },
 ): JSX.Element {
   return (
     <ol class="otbp-choices">
@@ -95,12 +96,14 @@ function Choice(
     readonly players: readonly PlanPlayer[];
     readonly onSet: (players: readonly PlanPlayer[]) => void;
     readonly focus: (selector: string) => void;
+    readonly all: readonly BoardPlayer[];
     readonly player: PlanPlayer;
     readonly at: number;
   },
 ): JSX.Element {
   const { players, player, at, onSet, focus } = props;
   const twice = alsoIn(props.rounds, props.row.round, player.playerId);
+  const bye = props.all.find((p) => p.playerId === player.playerId)?.bye ?? null;
   const up = (): void => {
     const next = [...players];
     next.splice(at - 1, 2, player, ...players.slice(at - 1, at));
@@ -121,7 +124,10 @@ function Choice(
         </strong>
         <PlayerMeta
           player={player}
-          notes={[twice.length > 0 && <span>also round {twice.join(", ")}</span>]}
+          notes={[
+            bye !== null && <span>bye {bye}</span>,
+            twice.length > 0 && <span>also round {twice.join(", ")}</span>,
+          ]}
         />
       </span>
       {at > 0 && (
