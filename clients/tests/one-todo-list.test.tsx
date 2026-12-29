@@ -107,6 +107,15 @@ describe("the list on a page", () => {
     expect(screen.getByRole("heading").textContent).toBe(`${count} things left to do`);
   });
 
+  it("takes no other row's place with a list still to make", async () => {
+    const made = store();
+    shown(made, 0);
+    await screen.findByRole("link", { name: /^Make your list/ });
+    const links = screen.getAllByRole("link").map((one) => one.textContent ?? "");
+    expect(links.some((words) => words.startsWith("Print your cheat sheet"))).toBe(true);
+    expect(links.some((words) => words.startsWith("Practice this draft"))).toBe(true);
+  });
+
   it("keeps what is done behind its count", async () => {
     shown(store(), 24);
     const summary = await screen.findByText(/\d done/, { selector: "summary" });

@@ -165,13 +165,17 @@ export function leftFor(props: Pick<LeftToDoProps, "storage" | "league">): numbe
  * whatever the page needs saying once), and what is done. */
 function shown(items: readonly Item[]) {
   const count = items.filter(isOpen).length;
-  const open = items.filter((item) => item.mark === "todo" || item.mark === "warn");
+  // What is worth making (it has a `task`) is shown without counting, and takes no other
+  // row's place.
+  const open = items.filter((item) => isOpen(item) || item.task !== undefined);
+  let counted = 0;
+  const first = open.filter((item) => item.task !== undefined || ++counted <= MOST);
   const all: readonly Item[] =
-    count === 0 ? [{ mark: "done", text: "You're all set for draft night" }, ...open] : open;
+    count === 0 ? [{ mark: "done", text: "You're all set for draft night" }, ...first] : first;
   const notes = items.filter((item) => item.mark === "note");
   return {
     count,
-    rows: [...all.slice(0, MOST), ...notes],
+    rows: [...all, ...notes],
     done: items.filter((item) => item.mark === "done"),
   };
 }
