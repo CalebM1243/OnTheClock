@@ -74,6 +74,8 @@ class Upcoming:
     moved: float = 0.0
     """While the draft runs or is paused: when its last pick was made, or its start before
     the first one. 0: not under way."""
+    timer: int = 0
+    """While it is under way: the seconds a pick may take, 0 for no clock."""
 
 
 class DraftFinder(Protocol):
@@ -510,8 +512,9 @@ class AppDraftFinder:
         draft = await self._service.client.get_draft(draft_id, fresh=True)
         ahead = draft.status == MOCK_STATUS and draft.start_time is not None
         auction = draft.type == "auction"
-        moved = 0.0
+        moved, timer = 0.0, 0
         if draft.status in UNDER_WAY:
+            timer = draft.settings.pick_timer or 0
             moved = max(draft.last_picked or 0, draft.start_time or 0) / 1000 or self._clock()
         return Upcoming(
             "sleeper",
@@ -522,6 +525,7 @@ class AppDraftFinder:
             slot=0 if auction else (draft.draft_order or {}).get(user_id, 0),
             seen=self._clock(),
             moved=moved,
+            timer=timer,
         )
 
     async def sleeper_draft(self, username: str, note: DraftNote) -> Upcoming | None:

@@ -171,18 +171,21 @@ export function MilestonesPage(props: {
           ) : (
             <Skeleton shape="rows" />
           )}
-          <details class="ots-card oms-fold">
-            <summary>How this works</summary>
-            <p>
-              Regular season only, from Sleeper's stats. A mark is listed when a player is within
-              two of their average games of it, or one touchdown away. Before week 12, a season mark
-              is shown only as the pace a player is on.
-            </p>
-            <p>
-              Career numbers and best seasons are counted from 2009 on, so a player who started
-              earlier has none here.
-            </p>
-          </details>
+          {/* Not under the grey shapes: the list would push it off the screen. */}
+          {(found !== null || missing) && (
+            <details class="ots-card oms-fold">
+              <summary>How this works</summary>
+              <p>
+                Regular season only, from Sleeper's stats. A mark is listed when a player is within
+                two of their average games of it, or one touchdown away. Before week 12, a season
+                mark is shown only as the pace a player is on.
+              </p>
+              <p>
+                Career numbers and best seasons are counted from 2009 on, so a player who started
+                earlier has none here.
+              </p>
+            </details>
+          )}
         </div>
         <SiteFooter from="milestones" />
       </div>
