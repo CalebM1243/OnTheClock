@@ -12,7 +12,7 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      max-parallel: 14
+      max-parallel: 10
       matrix:
         date: ["2027-01-01", "2027-01-03", "2027-01-02", "2026-12-31", "2027-01-04", "2027-01-05", "2026-12-30", "2027-01-12", "2027-08-01"]
         suite: [server-1, server-2, server-3, server-4, server-5, server-6, a11y, keys, league, slow, walks, text, boards, rest, espn, season-1, season-2, replay]

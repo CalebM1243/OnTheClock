@@ -8,23 +8,17 @@ try {
     found = null;
 }
 if (offset && found) {
-    const script = `(() => {
-        const Real = globalThis.Date;
-        function Moved(...a) {
-            if (!new.target) return new Real(Real.now() + ${offset}).toString();
-            return Reflect.construct(Real, a.length ? a : [Real.now() + ${offset}], new.target);
-        }
-        Moved.prototype = Real.prototype;
-        Object.setPrototypeOf(Moved, Real);
-        Moved.now = () => Real.now() + ${offset};
-        globalThis.Date = Moved;
-    })()`;
     const clean = (options = {}) => {
         const env = { ...process.env, ...options.env };
         delete env.LD_PRELOAD;
         return { ...options, env };
     };
-    const moved = async (context) => (await context.addInitScript(script), context);
+    // Playwright's own clock, started at the moved time and running on. A check that sets
+    // its own clock afterwards wins, as it does on a real day.
+    const moved = async (context) => {
+        await context.clock.setSystemTime(Date.now());
+        return context;
+    };
     for (const type of [found.chromium, found.webkit]) {
         const launch = type.launch.bind(type);
         type.launch = async (options) => {
