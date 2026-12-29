@@ -1,0 +1,17 @@
+{
+  ". +open": 60,
+  "account": 30,
+  "board": 60,
+  "depth-watch": 80,
+  "extension": 60,
+  "handcuffs": 50,
+  "keepers": 70,
+  "leaders+later": 170,
+  "league+later": 4570,
+  "league": 240,
+  "new": 220,
+  "privacy": 740,
+  "seasons": 90,
+  "try": 80,
+  "who-is-it": 90
+}
