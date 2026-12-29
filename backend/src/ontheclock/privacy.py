@@ -119,6 +119,23 @@ class ExclusionList:
         """The accounts among ``accounts`` that are on the list."""
         return frozenset(a for a in accounts if a and self.excludes(a))
 
+    def mark(self, account: str | None) -> str | None:
+        """What to keep of an account whose id is not kept, so that a later request not to
+        be profiled still finds it: its keyed hash, after the salt's check value. ``None``
+        for no account, or while there is no salt (it is not made for this)."""
+        file = self._salt_file or DEFAULT_SALT_FILE
+        if not account or not (os.environ.get(SALT_ENV) or file.exists()):
+            return None
+        return f"{self.salt_check()}{self._hash(account)}"
+
+    def excludes_mark(self, mark: str | None) -> bool:
+        """Whether the account behind ``mark`` is on the list. One that can't be told (no
+        mark, or another salt's) counts as on it, unless the list is empty."""
+        if not self._hashes:
+            return False
+        check = self.salt_check()
+        return mark is None or mark[: len(check)] != check or mark[len(check) :] in self._hashes
+
     def add(self, account: str) -> bool:
         """Put an account on the list. Returns False if it was already there."""
         hashed = self._hash(account)

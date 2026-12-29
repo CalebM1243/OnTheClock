@@ -355,3 +355,9 @@ export function dollars(text: string, most: number): number | null {
 export function espnLeagues(client: Client): Promise<Answer<readonly EspnLeague[]>> {
   return call<EspnLeague[]>(client, "/espn-leagues");
 }
+
+/** Those whose newer read has run out, as their last season ended. A failed read is none. */
+export async function lastSeasonLeagues(client: Client): Promise<readonly EspnLeague[]> {
+  const answer = await call<EspnLeague[]>(client, "/last-season");
+  return answer.ok && Array.isArray(answer.value) ? answer.value : [];
+}

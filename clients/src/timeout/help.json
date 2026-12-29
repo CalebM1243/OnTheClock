@@ -1,0 +1,8 @@
+{
+  "name": "How long out",
+  "href": "/app/how-long-out/",
+  "answers": "How many weeks others with the same injury missed.",
+  "read": "Choose the injury and position, or a hurt player. The curve shows how many were back by each week.",
+  "source": "The NFL's past injury reports and games.",
+  "limits": "It is about others, never a forecast for one player."
+}

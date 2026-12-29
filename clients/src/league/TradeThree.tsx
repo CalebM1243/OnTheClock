@@ -4,7 +4,7 @@
  * Fetched when "Add a third team" is first tapped. Nothing is sent to the league.
  */
 import type { JSX } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useRef } from "preact/hooks";
 
 import type {
   TradeLeagueOut,
@@ -21,7 +21,8 @@ import { NeedsKey } from "./NeedsKey";
 import { Change, toneFor } from "./TradeAnswer";
 import { TeamCard, type Goes } from "./TradePicker";
 import { Faces, names, teamNumber } from "./TradePieces";
-import { analyzeThree, type LoadedThree, type LoadedTradeLeague } from "./trade-load";
+import { AnswerBar, AnswerBox, useAuto, type Auto } from "./auto-answer";
+import { analyzeThree, signed, type LoadedThree, type LoadedTradeLeague } from "./trade-load";
 import type { LeagueFetch, Platform } from "./load";
 import type { KeptThree } from "./trade-kept";
 
@@ -102,82 +103,76 @@ export function missing(sides: readonly Side[], request: TradeThreeRequest): rea
   });
 }
 
-/** The newest question's answer, shown only while the sides are as they were asked. */
-function useThreeCheck(props: ThreeProps, request: TradeThreeRequest, ready: boolean) {
-  const key = JSON.stringify(request);
-  const [got, setGot] = useState<{ key: string; result: LoadedThree | "busy" } | null>(null);
-  const latest = useRef("");
-  const check = (): void => {
-    const { fetch, serverUrl, token, platform, leagueId } = props.from;
-    latest.current = key;
-    setGot({ key, result: "busy" });
-    void analyzeThree(fetch, serverUrl, token, platform, leagueId, request).then((result) => {
-      if (latest.current === key) setGot({ key, result });
-    });
-  };
-  // Back in the tab with a trade that had its answer: ask once more, so it is never old.
-  useEffect(() => {
-    if (props.three.checked && ready) check();
-  }, []);
-  const result = got?.key === key ? got.result : null;
-  const answered = result !== null && result !== "busy" && result.kind === "ok";
-  // Written down as it changes, like the two-team check.
-  const checked = answered || (props.three.checked && result === "busy");
-  useEffect(() => {
-    if (props.three.checked !== checked) props.onThree({ ...props.three, checked });
-  }, [checked]);
-  return { result, check };
-}
-
 export function TradeThree(props: ThreeProps): JSX.Element {
   const sides = sidesOf(props);
   const request = requestOf(sides, props.three);
   const lines = missing(sides, request);
-  const { result, check } = useThreeCheck(props, request, lines.length === 0);
+  const ready = lines.length === 0;
+  const answer = useAuto<LoadedThree>(ready ? JSON.stringify(request) : null, () => {
+    const { fetch, serverUrl, token, platform, leagueId } = props.from;
+    return analyzeThree(fetch, serverUrl, token, platform, leagueId, request);
+  });
+  const { result, fresh } = answer;
+  useWrittenDown(props, fresh && result?.kind === "ok", fresh);
+  const you = props.league.teams.find((t) => t.mine)?.teamId ?? null;
   // The button that opened the third side left with the two: its heading goes on.
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (props.takeFocus) box.current?.querySelectorAll("h2")[2]?.focus();
   }, []);
-  const busy = result === "busy";
+  const failed = fresh && result?.kind === "problem";
   return (
     <div ref={box} class="otl-analyzer" data-analyzer>
       <Sides {...props} sides={sides} />
       <button type="button" class="otl-loss-find otl-third" onClick={props.onRemove}>
         Remove the third team
       </button>
-      {lines.length > 0 ? (
+      {!ready ? (
         <ul class="otl-unmet" aria-live="polite">
           {lines.map((line) => (
             <li key={line}>{line}</li>
           ))}
         </ul>
       ) : (
-        (result === null || busy) && (
-          <div class="otl-analyze-bar otl-picking">
-            <button
-              type="button"
-              class="ot-btn"
-              data-kind="primary"
-              data-analyze
-              disabled={busy}
-              data-busy={busy}
-              onClick={check}
-            >
-              {busy ? "Analyzing…" : "Check the trade"}
-            </button>
-          </div>
-        )
-      )}
-      {result !== null && result !== "busy" && (
-        <ThreeResult
-          result={result}
-          league={props.league}
-          go={{ platform: props.from.platform, leagueId: props.from.leagueId }}
+        <AnswerBar
+          line="Three-team trade"
+          figure={barFigure(answer, you)}
+          again={failed ? answer.again : null}
         />
       )}
+      <AnswerBox stale={!fresh} said={fresh ? saidOf(result, you) : ""}>
+        {result === null ? null : (
+          <ThreeResult
+            result={result}
+            league={props.league}
+            go={{ platform: props.from.platform, leagueId: props.from.leagueId }}
+          />
+        )}
+      </AnswerBox>
     </div>
   );
+}
+
+/** Keeps with the tab whether this trade had its answer, like the two-team check. */
+function useWrittenDown(props: ThreeProps, answered: boolean, fresh: boolean): void {
+  const checked = answered || (props.three.checked && !fresh);
+  useEffect(() => {
+    if (props.three.checked !== checked) props.onThree({ ...props.three, checked });
+  }, [checked]);
+}
+
+function barFigure(answer: Auto<LoadedThree>, you: string | null): string {
+  if (!answer.fresh) return "Checking…";
+  if (answer.result?.kind !== "ok") return "Not checked";
+  const { sides, weeksCounted } = answer.result.answer;
+  if (sides.some((s) => s.gets.some((p) => p.unrated === true))) return "Not judged";
+  const mine = sides.find((s) => s.teamId === you);
+  if (mine === undefined) return "Answer below";
+  return `${signed(mine.value / Math.max(weeksCounted, 1))} a week`;
+}
+
+function saidOf(result: LoadedThree | null, you: string | null): string {
+  return result?.kind === "ok" ? whoWins(result.answer.sides, you) : "";
 }
 
 /** The three rosters, each chosen player saying where he goes. */
@@ -282,11 +277,6 @@ function ThreeResult(props: {
   readonly go: Go;
 }): JSX.Element {
   const { result, league, go } = props;
-  const shown = useRef<HTMLElement>(null);
-  useEffect(() => {
-    shown.current?.scrollIntoView?.({ block: "nearest" });
-    if (document.activeElement === document.body) shown.current?.focus({ preventScroll: true });
-  }, [result]);
   if (result.kind === "needs-key") return <NeedsKey wrongKey={result.wrongKey} />;
   if (result.kind !== "ok") {
     return (
@@ -304,10 +294,8 @@ function ThreeResult(props: {
   );
   return (
     <section
-      ref={shown}
       class="ots-card otl-topcard otl-answer"
       aria-labelledby="otl-three-result"
-      aria-live="polite"
       tabIndex={-1}
     >
       <h2 id="otl-three-result">{judged ? "What this trade changes" : "Not judged"}</h2>
