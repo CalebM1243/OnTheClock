@@ -30,6 +30,7 @@ from ontheclock.adapters.errors import (
     PlatformUnavailableError,
     UnexpectedPayloadError,
 )
+from ontheclock.adapters.sleeper.weeks import NO_MATCHUPS
 from ontheclock.api.espn import _body, _parse
 from ontheclock.api.league_names import team_names_of_league
 from ontheclock.api.look_back import ANY_SEASON, history_is_current
@@ -292,26 +293,33 @@ async def sleeper_history(
     request: Request,
     user: MyUser = None,
 ) -> HistoryOut:
-    value = await sleeper_read(service, league_id)
+    value = await sleeper_read(service, league_id, never="there is no league history")
     return HistoryOut.of(value, await sleeper_mine(request, league_id, user))
 
 
 @contextmanager
-def _sleeper_errors() -> Iterator[None]:
+def _sleeper_errors(never: str | None = None) -> Iterator[None]:
     try:
         yield
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except RivalriesNotReadyError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+        said = str(exc)
+        if never is not None and said.startswith(NO_MATCHUPS):
+            said = f"{NO_MATCHUPS}, so {never}."
+        raise HTTPException(status_code=409, detail=said) from exc
     except UnexpectedPayloadError as exc:
         raise HTTPException(status_code=502, detail="Unexpected data from Sleeper") from exc
     except PlatformUnavailableError as exc:
         raise HTTPException(status_code=503, detail="Sleeper is unavailable") from exc
 
 
-async def sleeper_read(service: RivalryService, league_id: str) -> LeagueRivalries:
-    with _sleeper_errors():
+async def sleeper_read(
+    service: RivalryService, league_id: str, *, never: str | None = None
+) -> LeagueRivalries:
+    """``never``: what a page other than Rivalries says of a league whose teams don't play
+    each other, after "Teams in this league don't play each other, so"."""
+    with _sleeper_errors(never):
         return await service.report(league_id)
 
 

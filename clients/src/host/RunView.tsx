@@ -7,6 +7,7 @@ import { download, drawBoard, teamList, toCsv } from "./exports";
 import {
   clockWords,
   type Draft,
+  endBreak,
   enter,
   onClock,
   ownerOf,
@@ -16,6 +17,7 @@ import {
   queue,
   remove,
   skip,
+  startBreak,
   teamName,
   trade,
   undo,
@@ -117,6 +119,48 @@ function Change(props: RunProps & { readonly pickNo: number; readonly close: () 
   );
 }
 
+const BREAKS = [5, 10, 15];
+
+/** Break for some minutes, or back to the draft. */
+function Break(props: RunProps): JSX.Element {
+  const { draft, set, now } = props;
+  const [choosing, setChoosing] = useState(false);
+  if (draft.recess) {
+    return (
+      <button type="button" class="ot-btn" onClick={() => set(endBreak(draft, now()))}>
+        Resume
+      </button>
+    );
+  }
+  return (
+    <>
+      <button
+        type="button"
+        class="ot-btn"
+        aria-expanded={choosing}
+        disabled={onClock(draft) === null}
+        onClick={() => setChoosing(!choosing)}
+      >
+        Break
+      </button>
+      {choosing &&
+        BREAKS.map((minutes) => (
+          <button
+            key={minutes}
+            type="button"
+            class="ot-btn"
+            onClick={() => {
+              setChoosing(false);
+              set(startBreak(draft, minutes, now()));
+            }}
+          >
+            {minutes} minutes
+          </button>
+        ))}
+    </>
+  );
+}
+
 function Controls(props: RunProps): JSX.Element {
   const { draft, set, now } = props;
   const running = draft.clock.endsAt !== null || draft.clock.left !== null;
@@ -138,11 +182,12 @@ function Controls(props: RunProps): JSX.Element {
       >
         Skip for now
       </button>
-      {running && (
+      {running && !draft.recess && (
         <button type="button" class="ot-btn" onClick={() => set(pause(draft, now()))}>
           {draft.clock.left === null ? "Pause" : "Go on"}
         </button>
       )}
+      <Break {...props} />
       <button
         type="button"
         class="ot-btn"

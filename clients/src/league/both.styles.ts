@@ -7,7 +7,8 @@ export const BOTH_CSS = `
 .ots-frame .otvs-step[aria-disabled="true"] { opacity: 0.45; cursor: default; }
 .otvs-at { color: var(--ot-muted); font-size: var(--ot-text-sm); font-variant-numeric: tabular-nums; }
 .ots-frame .otvs-home { flex: 1 0 100%; min-height: 44px; }
-.otvs-rival > .otl-note { margin: var(--ot-space-2) 0 0; }
+.otvs-rival { display: flex; flex-direction: column; gap: var(--ot-space-3); }
+.otvs-rival > .otl-note { margin: 0; }
 .otvs-card > .otl-note { margin: 0 0 var(--ot-space-3); }
 .ots-frame .otvs-link { min-height: 44px; margin-block: -12px; padding: 0; border: 0; background: none; box-shadow: none; color: var(--ot-link); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .ots-card .otvs-table { --pic: 36px; display: table; width: 100%; max-width: 920px; margin: 0 auto; table-layout: fixed; border-collapse: collapse; }

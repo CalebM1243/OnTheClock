@@ -3,7 +3,7 @@ import { useEffect, useState } from "preact/hooks";
 
 import type { BoardOut, LeagueFormat } from "../core/api.gen";
 import { loadBoard, boardPath, type BoardFetch, type Format, type Result } from "../board/load";
-import { readLeague, type KeepersFetch } from "../keepers/load";
+import { readLeague, type KeepersFetch } from "../keepers/ask";
 import type { TextStore } from "../dashboard/remembered";
 
 const SLEEPER_USER = "ontheclock.keepers.sleeperUser.v1";

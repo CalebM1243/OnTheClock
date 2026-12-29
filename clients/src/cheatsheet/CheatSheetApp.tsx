@@ -941,6 +941,9 @@ function SheetHead(props: {
           </button>
         )}
         <MyListSwitch mine={props.mine} />
+        <a class="ot-btn cs-noprint" data-wrap="true" href="/app/this-or-that/">
+          Build your list: this or that
+        </a>
         <KeepSheet page={props.keep} />
       </div>
     </header>

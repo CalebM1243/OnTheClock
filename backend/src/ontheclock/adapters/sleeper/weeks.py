@@ -142,14 +142,19 @@ NO_MATCHUPS = "Teams in this league don't play each other"
 
 def without_matchups(weeks: Iterable[Any]) -> bool:
     """Whether teams have scored in ``weeks`` (each a week's ``matchups``) and no two of them
-    ever shared a matchup: a guillotine league, or one played for total points."""
+    ever shared a matchup: a guillotine league, or one played for total points. Sleeper
+    gives such a league's teams no ``matchup_id``, or each team one of its own."""
     scored = False
     for rows in weeks:
+        taken: set[object] = set()
         for row in rows if isinstance(rows, list) else ():
             if not isinstance(row, Mapping):
                 continue
-            if row.get("matchup_id") is not None:
-                return False
+            matchup = row.get("matchup_id")
+            if isinstance(matchup, int):
+                if matchup in taken:
+                    return False
+                taken.add(matchup)
             points = row.get("points")
             scored = scored or (isinstance(points, int | float) and points > 0)
     return scored

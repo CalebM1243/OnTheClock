@@ -128,7 +128,7 @@ export const tradeLeague = {
           name: "Gus Yardley",
           position: "TE",
           team: "JAX",
-          injury: null,
+          injury: "Out",
           rosPoints: 60,
         },
         {

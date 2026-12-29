@@ -53,6 +53,7 @@ export function ScoringApp(props: ScoringAppProps): JSX.Element {
             line="Who is worth more or less in your league than usual."
           />
           <LeagueBar
+            chip
             setup={setup}
             onChange={setSetup}
             storage={storage}
