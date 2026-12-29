@@ -68,6 +68,8 @@ import { KeyContext, LockContext } from "./NeedsKey";
 import { StartPage } from "./StartPage";
 import { OFF_SEASON } from "./off-season";
 import { OpponentsGate } from "./OpponentsGate";
+import { useOverSeason } from "./over-leagues";
+import { useAskSeason } from "./season-ask";
 import { OtherDraft } from "./other-draft-gate";
 import type { Props as OtherDraftProps } from "./OtherDraft";
 import { BOTH_LABEL, BothContext, bothOver, splitBoth } from "./both";
@@ -231,23 +233,22 @@ function usePageBehaviour(
   view: string,
   open: (id: string) => void,
   league: string,
+  at: Omit<TabProps, "now">,
   thumb: {
     readonly both: { readonly shown: boolean };
     readonly pick: (id: string, frame: HTMLElement | null) => void;
     readonly setEpoch: (next: (n: number) => number) => void;
   },
 ) {
-  // The league (as opened) whose tabs said its season is over: it stays so on every page,
-  // until another league is opened.
-  const [offLeague, setOff] = useState<string | null>(null);
   // The same for a league that hasn't drafted, until its tabs say that it has.
   const [draftLeague, setDraft] = useState<string | null>(null);
-  const first =
-    draftLeague === league ? YOUR_DRAFT : offLeague === league ? OFF_SEASON : FIRST_TAB.label;
+  const season = useOverSeason(at, league);
+  const first = draftLeague === league ? YOUR_DRAFT : season.over ? OFF_SEASON : FIRST_TAB.label;
   const frame = useRef<HTMLDivElement>(null);
   const arm = usePageFocus(view, frame);
   useThumb(frame, view, thumb.both.shown, thumb.pick, () => thumb.setEpoch((n) => n + 1));
   useTabTitle(view, first);
+  useAskSeason(at, view, frame, season.say);
   const openPage = (id: string): void => {
     if (id !== view) arm(id);
     open(id);
@@ -259,7 +260,8 @@ function usePageBehaviour(
   };
   const says = {
     firstTab: first,
-    onOffSeason: () => setOff(league),
+    onOffSeason: () => season.say(true),
+    onSeasonRead: season.say,
     onBeforeDraft: (waiting: boolean) => setDraft(waiting ? league : null),
   };
   return { frame, openPage, readAgain, first, says };
@@ -826,7 +828,8 @@ function LeaguePage(
   const [starting, setStarting] = useState(platform !== "espn" && choice === null);
   const { view, open, show, pick, both, stay } = useOpenTab(props, startLink?.tab ?? null);
   const [epoch, setEpoch] = useState(0); // league changes and tapped alerts: tabs read again
-  const page = usePageBehaviour(view, open, `${platform}|${epoch}`, { both, pick, setEpoch });
+  const at = { platform, token, storage, serverUrl, fetch: watch.fetch, onKey: useKey };
+  const page = usePageBehaviour(view, open, `${platform}|${epoch}`, at, { both, pick, setEpoch });
   const { frame, openPage, readAgain, first } = page;
   const changed = (): void => {
     reload(); // what is saved now: a different key may have cleared the league
@@ -849,7 +852,6 @@ function LeaguePage(
   const { several, onListed } = useSeveral(props, token, needsLeague, view, openPage);
   const toAll = useWaysToAll(several, view, openPage);
   const platformFocus = useKeepPlatformFocus(platform, frame);
-  const at = { platform, token, storage, serverUrl, fetch: watch.fetch, onKey: useKey };
   const ways = { view, onOpen: openPage, onReplace: show, onLeagueChanged: picked, ...page.says };
   const chooser: ChooserProps = {
     ...at,

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { PlayoffOdds, TransactionCard } from "../src/core/api.gen";
 import type { TextStore } from "../src/dashboard/remembered";
+import { keepEspnLeagues } from "../src/site/espn-names";
 import { nextKickoff, toKickoff } from "../src/league/kickoff";
 import { KIND_KEY, NO_MOVES_KEY } from "../src/league/kind";
 import { LeagueApp } from "../src/league/LeagueApp";
@@ -423,5 +424,80 @@ describe("what the closed tabs offer (#2819)", () => {
     for (const path of ["/playoff-odds", "/transactions"]) {
       expect(seen.filter((url) => url.includes(path))).toHaveLength(1);
     }
+  });
+});
+
+describe("one name for the first tab (#2819)", () => {
+  const firstTab = (): string =>
+    screen.getByRole("group", { name: "Section" }).querySelector("button")?.textContent ?? "";
+  const name = (label: string) => waitFor(() => expect(firstTab()).toBe(label));
+
+  function visit(store: Store, ask: Server, tab: string, platform = "sleeper"): void {
+    cleanup();
+    if (platform === "sleeper")
+      saveChoice(store, { leagueId: OLD, username: "me", name: "Office" });
+    store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
+    render(
+      <LeagueApp
+        serverUrl="https://x.test"
+        storage={store}
+        fetch={server(ask)}
+        now={() => at("2027-01-20")}
+        tabHistory={startOn(tab)}
+      />,
+    );
+  }
+
+  it("is Off-season when a page under More opens first", async () => {
+    const store = new Store();
+    visit(store, { format: over }, "regret");
+    await name("Off-season");
+    expect(store.getItem("ontheclock.league.over.v1")).toContain(OLD);
+  });
+
+  it("stays after a reload, before anything is read, and not for another league", async () => {
+    const store = new Store();
+    visit(store, { format: over }, "lineup");
+    await name("Off-season");
+    visit(store, {}, "regret");
+    expect(firstTab()).toBe("Off-season");
+    cleanup();
+    saveChoice(store, { leagueId: "1180208371531350099", username: "me", name: "Other" });
+    store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
+    render(
+      <LeagueApp
+        serverUrl="https://x.test"
+        storage={store}
+        fetch={server({})}
+        now={() => at("2027-01-20")}
+        tabHistory={startOn("regret")}
+      />,
+    );
+    expect(firstTab()).toBe("This week");
+  });
+
+  it("is forgotten once the gate reads any other state", async () => {
+    const store = new Store();
+    visit(store, { format: over }, "lineup");
+    await name("Off-season");
+    visit(store, { format: { status: "in_season", name: "Office" } }, "lineup");
+    await name("This week");
+    expect(store.getItem("ontheclock.league.over.v1")).toBe("[]");
+  });
+
+  it("is kept per season for an ESPN league, which keeps its id", async () => {
+    const store = new Store();
+    savePlatform(store, "espn");
+    store.setItem(ESPN_CHOICE_KEY, "4455");
+    const listed = (season: number) =>
+      keepEspnLeagues(store, [{ id: "4455", season, name: "Office" }]);
+    listed(2026);
+    store.setItem("ontheclock.league.over.v1", JSON.stringify(["espn:4455:2026"]));
+    visit(store, {}, "regret", "espn");
+    expect(firstTab()).toBe("Off-season");
+    cleanup();
+    listed(2027);
+    visit(store, {}, "regret", "espn");
+    expect(firstTab()).toBe("This week");
   });
 });
