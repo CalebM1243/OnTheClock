@@ -77,15 +77,9 @@ function Chips<T extends string>(props: {
   readonly items: readonly (readonly [T, string])[];
   readonly chosen: T;
   readonly onChoose: (value: T) => void;
-  /** Kept on one line on an upright phone (all-rosters.styles.ts). */
-  readonly oneRow?: boolean;
 }): JSX.Element {
   return (
-    <div
-      class={props.oneRow ? "ot-chips otl-ros-one" : "ot-chips"}
-      role="group"
-      aria-label={props.label}
-    >
+    <div class="ot-chips" role="group" aria-label={props.label}>
       {props.items.map(([value, words]) => (
         <button
           key={value}
@@ -125,7 +119,6 @@ export function RostersBoard(props: TabProps & { readonly league: TradeLeagueOut
       </h2>
       <Chips
         label="Position"
-        oneRow
         items={choices(league).map((c) => [c, c] as const)}
         chosen={choice}
         onChoose={setChoice}
