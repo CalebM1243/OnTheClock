@@ -61,6 +61,10 @@ class HistoryWeek(ExtensionModel):
     teams: Annotated[list[HistoryTeamWeek], Field(max_length=MAX_TEAMS)]
 
 
+MAX_TIME_MS = 10**13
+"""Late 2286: a time past it is not one."""
+
+
 class HistorySide(ExtensionModel):
     team: Annotated[int, Field(ge=0, le=1000)]
     gets: Annotated[list[PlayerId], Field(max_length=MAX_MOVE_PLAYERS)]
@@ -71,6 +75,9 @@ class HistoryMove(ExtensionModel):
     kind: Literal["trade", "waiver", "free_agent"]
     week: Annotated[int, Field(ge=0, le=MAX_WEEKS)]
     sides: Annotated[list[HistorySide], Field(min_length=1, max_length=2)]
+    at: Annotated[int, Field(ge=0, le=MAX_TIME_MS)] | None = None
+    """When ESPN says it went through, in Unix milliseconds (absent from older
+    extensions, and for a trade worked out from the rosters)."""
 
     @model_validator(mode="after")
     def _sides(self) -> HistoryMove:
@@ -133,6 +140,9 @@ class EspnHistorySnapshot(ExtensionModel):
     weeks: Annotated[list[HistoryWeek], Field(min_length=1, max_length=MAX_WEEKS)]
     moves: Annotated[list[HistoryMove], Field(max_length=MAX_MOVES)]
     players: Annotated[list[HistoryPlayer], Field(max_length=MAX_PLAYERS)]
+    running: Annotated[list[HistoryMove], Field(max_length=MAX_MOVES)] = Field(default_factory=list)
+    """The moves of the week under way, for "Lately" alone: nothing is graded from them
+    (absent from older extensions)."""
     draft: Annotated[list[HistoryPick], Field(max_length=MAX_DRAFT_PICKS)] = Field(
         default_factory=list
     )
@@ -227,6 +237,7 @@ def without_later_weeks(snapshot: EspnHistorySnapshot) -> EspnHistorySnapshot:
         update={
             "weeks": [w for w in snapshot.weeks if w.week <= last],
             "moves": [m for m in snapshot.moves if m.week <= last],
+            "running": [m for m in snapshot.running if m.week <= last],
             "games": [g for g in snapshot.games if g.week <= last],
             "pairings": [p for p in snapshot.pairings if p.week <= last],
         }

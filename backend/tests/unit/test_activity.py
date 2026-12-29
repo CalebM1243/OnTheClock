@@ -167,7 +167,7 @@ def test_a_player_nobody_lists_and_a_league_with_no_moves(league: FakeSleeperAPI
         league.responses[f"/league/{LEAGUE}/transactions/{week}"] = []
     league.responses[RUNNING] = []
     with _api() as api:
-        assert api.get(ROUTE).json() == {"moves": []}
+        assert api.get(ROUTE).json() == {"moves": [], "readAt": None}
     league.responses[RUNNING] = [_move("free_agent", adds={"999": 2})]
     with _api() as api:
         (move,) = api.get(ROUTE).json()["moves"]

@@ -953,7 +953,7 @@ async def _grade(
         champion=champion,
         picks=draft_of(snapshot),
         events=tendency_events(snapshot),
-        activity=espn_moves(snapshot.moves, _as_player(names, about)),
+        activity=espn_moves([*snapshot.moves, *snapshot.running], _as_player(names, about)),
         last_week=last_week_in(snapshot),
         final_week=league_last_week(snapshot),
         name=league_name(snapshot),
