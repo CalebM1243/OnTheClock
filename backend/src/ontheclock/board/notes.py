@@ -121,15 +121,19 @@ class NoteStore:
         except SealError:
             return None
 
-    def put(self, account: str, player: str, tag: str | None, note: str) -> Note:
-        """Save (replace) the note on a player. Both empty deletes it instead."""
+    def put(self, account: str, player: str, tag: str | None, note: str | None) -> Note:
+        """Save (replace) the tag and note on a player; a ``note`` of None keeps the one
+        stored. Both empty deletes it instead."""
         if tag is not None and tag not in TAGS:
             raise ValueError(f"tag must be one of {', '.join(TAGS)}")
-        note = note.strip()
-        if len(note) > MAX_NOTE:
-            raise ValueError(f"a note is at most {MAX_NOTE} characters")
+        if note is not None:
+            note = note.strip()
+            if len(note) > MAX_NOTE:
+                raise ValueError(f"a note is at most {MAX_NOTE} characters")
         now = datetime.now(UTC)
         with self._lock:
+            if note is None:
+                note = self._note(account, player)
             if tag not in LIST_TAGS:
                 self._unplace(account, player)  # coming back, he goes to the end
             if tag is None and not note:
@@ -149,6 +153,13 @@ class NoteStore:
                 (account, player, tag, self._seal(account, player, note), now.isoformat()),
             )
         return Note(player, tag, note, now)
+
+    def _note(self, account: str, player: str) -> str:
+        """The note kept on a player; empty when there is none or it can't be opened."""
+        row = self._db.execute(
+            "SELECT note FROM notes WHERE account = ? AND player = ?", (account, player)
+        ).fetchone()
+        return "" if row is None else self._open(account, player, row[0]) or ""
 
     def all(self, account: str) -> list[Note]:
         with self._lock:

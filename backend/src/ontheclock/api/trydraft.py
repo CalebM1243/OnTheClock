@@ -23,6 +23,7 @@ from ontheclock.signin import SESSION_COOKIE
 from ontheclock.trydraft.answers import Body
 from ontheclock.trydraft.keeper import PackKeeper
 from ontheclock.trydraft.pack import TURNS
+from ontheclock.usage.features import TRY, not_counted
 
 router = APIRouter(prefix="/api/v1/try", tags=["try"], dependencies=[Depends(limit_client)])
 
@@ -57,6 +58,7 @@ def _count(request: Request, step: str) -> None:
 
 
 @router.get("", response_class=Response)
+@not_counted(TRY)
 def first(request: Request) -> Response:
     """The newest pack's id, how old its numbers are and its first board."""
     newest = _keeper(request).newest_answers
@@ -67,6 +69,7 @@ def first(request: Request) -> Response:
 
 
 @router.get("/{pack}/{path}", response_class=Response)
+@not_counted(TRY)
 def answer(pack: str, path: str, request: Request) -> Response:
     """The board or the ending at ``path`` (1 to 4 of the digits 0 to 3)."""
     answers = _keeper(request).answers.get(pack)

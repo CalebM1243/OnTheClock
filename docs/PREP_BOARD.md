@@ -147,11 +147,12 @@ No reminders, alerts or emails.
   ("Gone: Team 4, 3.07"). A star beside every player in Who lasts puts him on the list or
   takes him off, by writing the Target tag through the same `PUT /board/notes/{id}`
   (`core/save-tag.ts`, `ui/useStars.ts`): the star turns at once and turns back if the
-  save fails. Taking the star off a player keeps his note text. In the panel beside ESPN or
-  Sleeper (the extension) the star asks the background worker to make the same write with
-  the person's key (`saveTag` / `tagSaved` in `clients/src/extension/protocol.ts`; the
-  worker checks the id, tag and note before sending anything). Like the tags, the list is
-  only shown: it changes no advice, value or order.
+  save fails. No star shows until the tags have been read. The star sends only the tag, and
+  a save without `note` keeps the stored one, so it never writes over a note. In the panel
+  beside ESPN or Sleeper (the extension) the star asks the background worker to make the
+  same write with the person's key (`saveTag` / `tagSaved` in
+  `clients/src/extension/protocol.ts`; the worker checks the id, tag and note before sending
+  anything). Like the tags, the list is only shown: it changes no advice, value or order.
 
 Next season's list is kept apart (`board/early_picks.py`, `early_picks.json`): one copy a
 week of the top 300 of each list, all year, for the early picks page (#2260).

@@ -22,6 +22,7 @@ from ontheclock.api.waivers import game_lines_of, get_waivers, league_place
 from ontheclock.domain.enums import Position
 from ontheclock.domain.models import DomainModel
 from ontheclock.shared_read import SharedReads
+from ontheclock.usage.features import Feature, counts_as
 from ontheclock.waivers.rankings import FLEX, Ranked, Span, State, ranking, weeks_left
 from ontheclock.waivers.rankings_kept import Places
 from ontheclock.waivers.service import WaiverService
@@ -199,6 +200,7 @@ def _wanted(row: Ranked, position: Shown) -> bool:
 
 
 @router.get("/rankings", response_model=Rankings, dependencies=[Depends(league_place)])
+@counts_as(Feature.WAIVERS)
 async def rankings(
     request: Request,
     service: Annotated[WaiverService, Depends(get_waivers)],

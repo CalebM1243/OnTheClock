@@ -43,6 +43,7 @@ from ontheclock.api.waivers import (
 from ontheclock.backtest.scoring import league_scoring
 from ontheclock.domain.models import DomainModel
 from ontheclock.league_copies import Kind, restored
+from ontheclock.usage.features import Feature, counts_as
 from ontheclock.waivers import steady as counting
 from ontheclock.waivers.service import MAX_WEEK, WaiverService
 from ontheclock.waivers.stats import SeasonStats
@@ -185,6 +186,7 @@ async def _season(service: WaiverService, scoring: Scoring) -> SeasonStats | Non
 
 
 @router.get("/steady", response_model=SteadyListOut)
+@counts_as(Feature.WAIVERS)
 async def steady(
     request: Request,
     service: Annotated[WaiverService, Depends(get_waivers)],
@@ -203,6 +205,7 @@ async def steady(
     response_model=SteadyListOut,
     dependencies=[Depends(league_place)],
 )
+@counts_as(Feature.WAIVERS)
 async def sleeper_steady(
     request: Request,
     league_id: SleeperLeagueId,
@@ -236,6 +239,7 @@ async def sleeper_steady(
     response_model=SteadyListOut,
     dependencies=[restored(Kind.WAIVERS)],
 )
+@counts_as(Feature.WAIVERS)
 async def espn_steady(
     request: Request,
     league_id: EspnLeagueId,

@@ -156,8 +156,8 @@ function OddsView(props: {
         <Bracket odds={odds} />
         {drawn && <h3 class="otl-bk-title">Chances at the title</h3>}
         <BracketList odds={odds} picked={picked} />
-        <ShareChance odds={odds} team={subjectOf(odds, picked)} />
         <ChatCopy
+          beside={<ShareChance odds={odds} team={subjectOf(odds, picked)} />}
           tab="odds"
           league={chatLeague(storage, source.platform, leagueId)}
           text={(head) => oddsText(head, odds)}

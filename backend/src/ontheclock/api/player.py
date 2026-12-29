@@ -70,6 +70,7 @@ from ontheclock.inseason.seasons import finite_numbers
 from ontheclock.league_copies import Kind, restored
 from ontheclock.lineups.live import share_left
 from ontheclock.time_out.parts import part_of
+from ontheclock.usage.features import ON_THE_WAY, not_counted
 from ontheclock.waivers.espn_form import league_scoring_of
 from ontheclock.waivers.espn_store import Kept
 from ontheclock.waivers.live import LivePlayer
@@ -559,6 +560,7 @@ async def _sleeper_stats(
     response_model=PlayerView,
     dependencies=[Depends(league_place)],
 )
+@not_counted(ON_THE_WAY)
 async def sleeper_player_view(
     request: Request,
     league_id: SleeperLeagueId,
@@ -746,6 +748,7 @@ async def _key_of_number(request: Request, player_id: str) -> str | None:
     response_model=PlayerView,
     dependencies=[restored(Kind.WAIVERS, Kind.RULES)],
 )
+@not_counted(ON_THE_WAY)
 async def espn_player_view(
     request: Request,
     league_id: EspnLeagueId,

@@ -24,6 +24,7 @@ from ontheclock.config import Settings
 from ontheclock.domain.models import DomainModel, ExtensionModel
 from ontheclock.imports import ImportLimitError, ImportStore
 from ontheclock.sessions.espn_players import SleeperPlayerList
+from ontheclock.usage.features import ACCOUNT, ON_THE_WAY, UPLOAD, not_counted
 
 log = logging.getLogger(__name__)
 
@@ -85,6 +86,7 @@ SavingStore = Annotated[tuple[ImportStore, str], Depends(_saving_store)]
 
 
 @router.get("/{league_id}/share", response_model=LeagueShare)
+@not_counted(ON_THE_WAY)
 async def share_status(league_id: EspnLeagueId, saving: SavingStore) -> LeagueShare:
     store, account = saving
     seasons = await asyncio.to_thread(
@@ -94,6 +96,7 @@ async def share_status(league_id: EspnLeagueId, saving: SavingStore) -> LeagueSh
 
 
 @router.post("/{league_id}/share", response_model=LeagueShare)
+@not_counted(UPLOAD)
 async def share_league(
     request: Request, league_id: EspnLeagueId, saving: SavingStore
 ) -> LeagueShare:
@@ -130,6 +133,7 @@ async def share_league(
 
 
 @router.delete("/{league_id}/share", status_code=204)
+@not_counted(ACCOUNT)
 async def stop_sharing(request: Request, league_id: EspnLeagueId) -> Response:
     """Delete what this account holds of the league. Works while saving is off."""
     account = _account(request)
