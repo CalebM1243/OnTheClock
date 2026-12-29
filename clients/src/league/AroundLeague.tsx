@@ -94,7 +94,7 @@ export function Side(props: {
   const points = shownPoints(side, before);
   return (
     <span
-      class="otl-gameside"
+      class={props.opens === true ? "otl-gameside ot-taps" : "otl-gameside"}
       data-lost={winner !== null && winner !== Number(side.teamId)}
       data-behind={!before && (side.points ?? Infinity) < (other.points ?? -Infinity)}
       data-forecast={before}
