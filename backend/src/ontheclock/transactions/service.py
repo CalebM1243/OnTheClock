@@ -41,6 +41,7 @@ from ontheclock.transactions.defenders import with_defenders
 from ontheclock.transactions.draft import DraftCard, grade_draft, picks_of
 from ontheclock.transactions.extras import beside_players, extras_of
 from ontheclock.transactions.grade import Move, Report, SeasonData, grade_season
+from ontheclock.transactions.late_start import first_week, since_start
 from ontheclock.transactions.player_path import PlayerPath, paths_of
 from ontheclock.transactions.regret import regret_of
 from ontheclock.transactions.report import Card, CardPlayer, card_of, counted_trades
@@ -340,6 +341,7 @@ class TransactionService:
             )
         except ValueError as exc:
             raise TransactionsNotReadyError(str(exc)) from exc
+        league_season = since_start(league_season)
         team_names = await read_team_names(self._client, league_id, rosters)
         names, positions, teams = await self._named(season)
         try:
@@ -380,6 +382,7 @@ class TransactionService:
             long_matchups=sleeper_long_matchups(league_season.settings, league_season.teams),
             by_record=league_season.settings.get("divisions", 0) < 2,
             nfl_teams=teams,
+            first_week=first_week(league_season),
         )
         if league_season.best_ball:
             regret = replace(regret, best_ball=True)
@@ -395,6 +398,7 @@ class TransactionService:
             dynasty=league_season.kind is LeagueKindCode.DYNASTY,
             names=names,
             about=about,
+            first_week=first_week(league_season),
         )
         card = card_of(
             report,
