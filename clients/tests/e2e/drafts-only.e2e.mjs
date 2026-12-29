@@ -36,9 +36,16 @@ try {
                 route.fulfill({ json: { ...read, league: { ...read.league, drafted: true } } }),
             );
             // The built folder has no /app in it; the server that serves it does.
+            // The page may still be fetching a file ahead when the check is over and closes
+            // it: only then is an answer that can't be given no fault.
+            let over = false;
             await page.route(`${base}/app/**`, async (route) => {
                 const url = route.request().url().replace("/app/", "/");
-                await route.fulfill({ response: await route.fetch({ url }) });
+                try {
+                    await route.fulfill({ response: await route.fetch({ url }) });
+                } catch (error) {
+                    if (!over) throw error;
+                }
             });
             await page.goto(`${base}/scouting/`);
             await remember(page);
@@ -52,6 +59,7 @@ try {
                 globalThis.localStorage.getItem("ontheclock.league.v1"),
             );
             check(league.includes(LEAGUE), `${name}: ${link} opens the ${tab} tab of the league`);
+            over = true;
             await context.close();
         }
     }
