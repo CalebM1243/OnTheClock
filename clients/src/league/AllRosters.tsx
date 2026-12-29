@@ -12,7 +12,7 @@ import { PlayerMeta } from "../ui/PlayerMeta";
 import { choices, columns, hasPoints, type Choice, type Column, type Order } from "./all-rosters";
 import { usernameFor } from "./load";
 import { Loading } from "./Loading";
-import { meta } from "./more-meta";
+import { MORE } from "./more-meta";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { NeedsKey } from "./NeedsKey";
 import { PicturesFrom } from "./pics";
@@ -77,9 +77,15 @@ function Chips<T extends string>(props: {
   readonly items: readonly (readonly [T, string])[];
   readonly chosen: T;
   readonly onChoose: (value: T) => void;
+  /** Kept on one line on an upright phone (all-rosters.styles.ts). */
+  readonly oneRow?: boolean;
 }): JSX.Element {
   return (
-    <div class="ot-chips" role="group" aria-label={props.label}>
+    <div
+      class={props.oneRow ? "ot-chips otl-ros-one" : "ot-chips"}
+      role="group"
+      aria-label={props.label}
+    >
       {props.items.map(([value, words]) => (
         <button
           key={value}
@@ -119,6 +125,7 @@ export function RostersBoard(props: TabProps & { readonly league: TradeLeagueOut
       </h2>
       <Chips
         label="Position"
+        oneRow
         items={choices(league).map((c) => [c, c] as const)}
         chosen={choice}
         onChoose={setChoice}
@@ -237,6 +244,6 @@ function Players(props: {
 }
 
 export const rostersTab: LeagueTab = {
-  ...meta("rosters"),
+  ...MORE.rosters,
   panel: (props) => <RostersPanel {...props} />,
 };
