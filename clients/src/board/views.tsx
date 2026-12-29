@@ -34,7 +34,7 @@ import { useFilter, type Filtering } from "./use-filter";
 import type { Pick } from "../core/pick-order";
 import { orderBlocks } from "./draft-order";
 import type { ListOrder } from "./use-list-order";
-import { boardFacts, noteFieldId, priceLine } from "./facts";
+import { boardFacts, noteFieldId, PriceTag } from "./facts";
 import {
   DraftSpotContext,
   OrderChoice,
@@ -608,12 +608,21 @@ export function dropText(
 
 export function GapsView(props: ListProps): JSX.Element {
   const { board, notes } = props;
-  const by = useContext(AuctionContext)?.prices?.by;
+  const auction = useContext(AuctionContext);
+  const by = auction?.prices?.by;
   const keeping = useContext(KeptContext);
   // Nobody can draft a kept player, whatever he would go for.
   const players = board.players.filter((p) => !keeping.has(bareId(p.playerId)));
   const { sleepers, overvalued } =
     by === undefined ? gaps(players) : priceGaps(players, (p) => by.get(bareId(p.playerId)));
+  // Opened before the prices are in: the picks say nothing about an auction.
+  if (auction !== null && by === undefined)
+    return (
+      <section class="ots-card otb-section" data-plain="true" aria-labelledby="otb-sleepers-title">
+        <h2 id="otb-sleepers-title">Bargains</h2>
+        <p role="status">Prices are on their way.</p>
+      </section>
+    );
   // An auction compares prices, so only the list's places can be a year out of step.
   if (by === undefined && listIsNewer(board))
     return (
@@ -840,7 +849,8 @@ export const RookiesContext = createContext(false);
  * grayed (#1539). */
 export const KeptContext = createContext<ReadonlySet<string>>(new Set());
 
-/** What he goes for, on his row: his average pick, or in an auction his prices. */
+/** What he goes for, on his row: his average pick. In an auction the price is the row's
+ * large number, and our value stands here instead. */
 function Cost(props: {
   readonly player: BoardPlayer;
   readonly board: BoardOut;
@@ -849,15 +859,17 @@ function Cost(props: {
 }): JSX.Element | null {
   const auction = useContext(AuctionContext);
   if (props.kept) return <span class="otb-badge otb-kept">Kept</span>;
-  // No usual draft spot (no rookie has one): nothing to say, rather than a dash.
-  if (auction === null && props.player.adp === null) return null;
   if (auction !== null) {
+    // With no price to lead with, the value is still the large number.
+    if (auction.failed && auction.prices === null) return null;
     return (
-      <span class="otb-num otb-price" title="Likely price, and the most worth bidding">
-        {priceLine(auction, props.player)}
+      <span class="otb-num" title="Our value">
+        value {props.player.value.toFixed(0)}
       </span>
     );
   }
+  // No usual draft spot (no rookie has one): nothing to say, rather than a dash.
+  if (props.player.adp === null) return null;
   return (
     <span class="otb-num" title="Average draft position">
       <span class="otb-avg">avg </span>pick {roundPick(props.player.adp, props.board.teams)}
@@ -965,7 +977,13 @@ export function PlayerRow(props: {
         />
         {note !== undefined && note.note !== "" && <span class="otb-note">“{note.note}”</span>}
       </span>
-      <Value player={player} top={top} />
+      {auction === null || kept || (auction.failed && auction.prices === null) ? (
+        <Value player={player} top={top} />
+      ) : (
+        <span class="otb-val">
+          <PriceTag auction={auction} player={player} />
+        </span>
+      )}
       <RowStar player={player} note={note} />
       <NoteButton
         player={player}
