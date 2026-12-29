@@ -1,13 +1,13 @@
 /** How the draft class page says what the server sends. */
 import type { Alike, ClassPlayer, ClassTest } from "../core/api.gen";
 
-export const TESTS: Readonly<Record<string, { readonly name: string; readonly unit: string }>> = {
-  forty: { name: "40-yard dash", unit: " s" },
-  bench: { name: "Bench press", unit: " reps" },
-  vertical: { name: "Vertical jump", unit: " in" },
-  broad_jump: { name: "Broad jump", unit: " in" },
-  cone: { name: "Three-cone drill", unit: " s" },
-  shuttle: { name: "Short shuttle", unit: " s" },
+export const TESTS: Readonly<Record<string, { readonly name: string; readonly short: string }>> = {
+  forty: { name: "40-yard dash", short: "40" },
+  bench: { name: "Bench press", short: "Bench" },
+  vertical: { name: "Vertical jump", short: "Vertical" },
+  broad_jump: { name: "Broad jump", short: "Broad" },
+  cone: { name: "Three-cone drill", short: "3-cone" },
+  shuttle: { name: "Short shuttle", short: "Shuttle" },
 };
 export const LOWER: ReadonlySet<string> = new Set(["forty", "cone", "shuttle"]);
 
@@ -81,7 +81,14 @@ export const sizeWords = (p: Pick<ClassPlayer, "height" | "weight">): string =>
     .join(" · ");
 
 export const testWords = (test: ClassTest): string =>
-  `${LOWER.has(test.test) ? test.value.toFixed(2) : test.value}${TESTS[test.test]?.unit ?? ""}`;
+  LOWER.has(test.test) ? test.value.toFixed(2) : String(test.value);
+
+/** "1st", "22nd", "13th". */
+export function ordinal(n: number): string {
+  const ends = ["th", "st", "nd", "rd"];
+  const teen = n % 100 >= 11 && n % 100 <= 13;
+  return `${n}${(teen ? undefined : ends[n % 10]) ?? "th"}`;
+}
 
 /** "faster than 84% of receivers since 2000". */
 export function beaten(test: ClassTest, position: string): string | null {
@@ -98,12 +105,6 @@ export function pickedWords(p: {
   if (p.round === null) return "Not drafted";
   const at = p.pick === null ? "" : `, pick ${p.pick}`;
   return `Round ${p.round}${at}${p.club === null ? "" : ` · ${clubName(p.club)}`}`;
-}
-
-/** "Also at WR on the Chiefs now: A, B". */
-export function teammateWords(p: ClassPlayer): string {
-  const club = p.club === null ? "" : ` on the ${clubName(p.club)}`;
-  return `Also at ${p.position}${club} now: ${(p.teammates ?? []).join(", ")}`;
 }
 
 /** What an earlier player became, good or bad, in counts. */

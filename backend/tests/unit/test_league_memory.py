@@ -792,6 +792,8 @@ def test_a_phone_alert_for_a_league_that_left_memory_is_still_sent(
         assert kept.upload
 
 
+# Six uploads and a read back: 4 s here, over 30 s on a loaded CI runner (12-29).
+@pytest.mark.timeout(90)
 def test_a_phone_alert_finds_its_league_when_the_size_is_full_of_leagues_in_use(
     tmp_path: Path,
 ) -> None:
