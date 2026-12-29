@@ -20,7 +20,7 @@ const player = (n: number): BoardPlayer => ({
   label: null,
   name: `Player ${String(n)}`,
   overallTier: 1,
-  playerId: String(1000 + n),
+  playerId: `sleeper:${String(1000 + n)}`,
   points: 200,
   position: "RB",
   positionTier: 1,
@@ -112,7 +112,7 @@ describe("the card", () => {
   });
 
   it("marks the players marked on the Board", async () => {
-    draw(day(), [{ playerId: "1005", tag: "target", note: "" }]);
+    draw(day(), [{ playerId: "sleeper:1005", tag: "target", note: "" }]);
     expect((await screen.findAllByText("Target")).length).toBeGreaterThan(0);
   });
 
@@ -216,7 +216,13 @@ describe("his view before the draft", () => {
     const opened = await view();
     for (const name of ["Value rank", "Projected", "Avg pick"])
       expect(within(opened.view).getByText(name)).toBeTruthy();
-    expect(within(opened.view).getByText("Earlier seasons")).toBeTruthy();
+    const earlier = within(opened.view).getByText("Earlier seasons").closest("details")!;
+    earlier.open = true;
+    fireEvent(earlier, new Event("toggle"));
+    await within(opened.view).findByText(/earlier seasons|Reading/i, { selector: "p" });
+    await new Promise((done) => setTimeout(done, 20));
+    // The route takes the bare number, without the Board's "sleeper:".
+    expect(opened.asked.some((a) => a.includes("/api/v1/players/1004/seasons"))).toBe(true);
     expect(within(opened.view).queryByText("Write a note")).toBeNull();
     expect(opened.view.textContent).not.toMatch(/average pick/i);
     expect(opened.asked.filter((a) => a.includes("/leagues/"))).toEqual([]);

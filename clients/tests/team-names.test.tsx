@@ -13,6 +13,7 @@ import {
   tooLong,
   withName,
 } from "../src/teamnames/ideas";
+import { PLAYERS_LATER } from "../src/league/before-start";
 import { KEPT_KEY, loadKept, toggleKept } from "../src/teamnames/kept";
 import { PATTERNS, PLAYER_NAMES, THEMES } from "../src/teamnames/names";
 import { COPIED, NOT_COPIED, TeamNamesPage } from "../src/teamnames/TeamNamesPage";
@@ -235,10 +236,12 @@ function withLeague() {
   return store;
 }
 
-function mount(props: { status?: number; store?: ReturnType<typeof memoryStore> } = {}) {
+function mount(
+  props: { status?: number; detail?: string; store?: ReturnType<typeof memoryStore> } = {},
+) {
   const fetch = vi.fn(async (_url: string, _init?: RequestInit) =>
     Promise.resolve(
-      Response.json(props.status === undefined ? LEAGUE : { detail: "no" }, {
+      Response.json(props.status === undefined ? LEAGUE : { detail: props.detail ?? "no" }, {
         status: props.status ?? 200,
       }),
     ),
@@ -275,6 +278,18 @@ describe("the page", () => {
     render(<TeamNamesPage copy={() => Promise.reject(new Error("no"))} />);
     fireEvent.click(screen.getByText("Ring Shopping"));
     expect(await screen.findByText(NOT_COPIED)).toBeTruthy();
+  });
+
+  it.each([
+    ["not drafted", { status: 409, detail: "this league hasn't drafted yet" }],
+    ["not begun", { status: 409, detail: "trades are analyzed in the regular season" }],
+  ])("starts on any player when the league is %s", async (_when, answer) => {
+    mount(answer);
+    expect(await screen.findByLabelText("A player's name")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Your players" }));
+    expect(await screen.findByText(PLAYERS_LATER)).toBeTruthy();
+    // Tapped now: the page leaves the person there.
+    expect(screen.queryByLabelText("A player's name")).toBeNull();
   });
 
   it("asks to sign in when the server wants a key", async () => {

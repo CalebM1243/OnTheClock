@@ -10,6 +10,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/ho
 import type { PlayerView } from "../core/api.gen";
 import { clock, weekday } from "../core/clock";
 import { injuryView } from "../core/injury";
+import { bareId } from "../core/player-id";
 import { notReady } from "../league/load";
 import { platformLink, siteName } from "../league/platform-link";
 import { clockLine } from "../league/clock-line";
@@ -706,7 +707,8 @@ function Earlier(props: {
         <Part
           key={player.playerId}
           at={{ fetch, serverUrl, storage, token, platform, leagueId }}
-          playerId={player.playerId}
+          // The answer's own number: the Board's ids carry "sleeper:", which the route refuses.
+          playerId={view?.playerId ?? bareId(player.playerId)}
           now={view?.season ?? null}
           team={teamOf(player, view)}
           position={positionOf(player, view)}
