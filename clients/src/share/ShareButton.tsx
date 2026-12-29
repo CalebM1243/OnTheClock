@@ -14,10 +14,18 @@ export function ShareRivalry(props: {
   readonly team: number;
   readonly rows: readonly VersusRow[];
   readonly storage: TextStore;
+  /** The rival the sheet starts on (the one opened on the page). */
+  readonly against?: number;
+  readonly label?: string;
 }): JSX.Element | null {
   if (rivals(props.rows).length === 0) return null;
+  const { label, ...sheet } = props;
   return (
-    <ShareButton load={() => import("./sheets").then((m) => m.RivalrySheet)} sheet={{ ...props }} />
+    <ShareButton
+      load={() => import("./sheets").then((m) => m.RivalrySheet)}
+      sheet={sheet}
+      {...(label === undefined ? {} : { label })}
+    />
   );
 }
 
