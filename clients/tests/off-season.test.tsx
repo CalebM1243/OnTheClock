@@ -299,6 +299,28 @@ describe("a league whose season is over", () => {
   });
 });
 
+describe("the road to the draft under how the season ended (#2706)", () => {
+  const road = { name: "Road to the draft" };
+
+  it("is there in the road's months, after the ending and before the numbers", async () => {
+    open({ format: over, odds: ODDS, card: CARD }, "2027-03-15");
+    const card = await screen.findByRole("heading", road);
+    const titles = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    expect(titles.indexOf(card.textContent)).toBe(titles.indexOf("This season is over") + 1);
+    screen.getByRole("link", { name: "See who changed clubs" });
+  });
+
+  it("is away in January and after August", async () => {
+    for (const day of ["2027-01-20", "2027-09-01"]) {
+      open({ format: over, odds: ODDS, card: CARD }, day);
+      await screen.findByText("Missed the playoffs");
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(screen.queryByRole("heading", road)).toBeNull();
+      cleanup();
+    }
+  });
+});
+
 describe("Lineup, Waivers and Trades with no games to play", () => {
   it.each([
     ["lineup", "Lineups open"],
@@ -424,6 +446,18 @@ describe("what the closed tabs offer (#2819)", () => {
     for (const path of ["/playoff-odds", "/transactions"]) {
       expect(seen.filter((url) => url.includes(path))).toHaveLength(1);
     }
+  });
+});
+
+describe("under a finished season's Lineup", () => {
+  it("offers no weeks ahead", async () => {
+    const detail = "This league's season ended after week 17. The pages under More still work.";
+    const seen: string[] = [];
+    open({ format: { status: "in_season" }, detail }, "2027-01-20", "lineup", seen);
+    await screen.findByRole("heading", { name: "This season is over" });
+    await new Promise((done) => setTimeout(done, 50)); // the page below is told after the card
+    expect(seen.some((url) => url.includes("/lineup"))).toBe(true);
+    expect(screen.queryByRole("button", { name: "Weeks ahead" })).toBeNull();
   });
 });
 

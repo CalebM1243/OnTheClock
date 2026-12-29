@@ -54,7 +54,7 @@ export function badge(man: Man): string {
 export function shortName(name: string): string {
   const [first, ...rest] = name.split(" ");
   // A name with a number is a made-up one, and "R. 1" says nothing.
-  if (first === undefined || rest.length === 0 || name.endsWith("D/ST") || /\d/.test(name))
+  if (first === undefined || rest.length === 0 || / (D\/ST|Defense)$/.test(name) || /\d/.test(name))
     return name;
   return `${first.charAt(0)}. ${rest.join(" ")}`;
 }
