@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import time_machine
 
 from ontheclock.keep_seconds import SEASON_OVER_SECONDS
 from ontheclock.league_copies import COPIES_FILE, Kind, LeagueCopies, family
@@ -26,6 +27,8 @@ from tests.unit.test_league_copies import (
 )
 
 __all__ = ["accounts"]  # the fixture, used by name
+# A day in the 2026 season: from 12 January the server takes that season as over.
+IN_SEASON = "2026-10-13T17:00:00Z"
 DAY = 24 * 3600.0
 
 
@@ -105,6 +108,7 @@ def test_another_seasons_games_do_not_borrow_this_seasons_long_history(
     assert _kinds(tmp_path) == ["history_over", "rivalries", "scores"]
 
 
+@time_machine.travel(IN_SEASON)
 def test_a_read_in_week_10_is_kept_for_a_week_only(
     tmp_path: Path, accounts: dict[str, dict[str, str]]
 ) -> None:
