@@ -36,6 +36,8 @@ export const BIG_SCREEN_CSS = `
 .otd-big-card p.otd-big-player { font-family: var(--ot-font-head); font-size: var(--ot-text-hero); font-weight: 700; line-height: 1.05; color: var(--ot-text); }
 @media (prefers-reduced-motion: no-preference) { .otd-big-card { animation: otd-big-in var(--ot-slow) ease-out; } }
 @keyframes otd-big-in { from { opacity: 0; transform: translateY(24px); } }
+.otd-big-sound { position: absolute; bottom: var(--ot-space-2); right: 20px; z-index: 3; }
+.otd-big[data-idle] .otd-big-sound:not(:focus-within) { opacity: 0; }
 .otd-big-close { position: absolute; top: var(--ot-space-4); right: 20px; z-index: 3; }
 .otd-big[data-idle] { cursor: none; }
 .otd-big[data-idle] .otd-big-close:not(:focus-visible) { opacity: 0; }

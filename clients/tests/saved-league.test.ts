@@ -126,6 +126,8 @@ KEPT.push("ontheclock.draft-order.counts.v1", "ontheclock.draft-order.v1");
 /** The number on the app's icon: forgetting a league empties its jobs (site/app-badge.ts),
  * and what stays is this device's switch. */
 KEPT.push("ontheclock.badge.v1");
+/** Whether this device's draft TV sounds a pick is about the device (#2717). */
+KEPT.push("ontheclock.tvsound.v1");
 
 /** Starred team names: the person's own list on this device, like a bookmark (#2235). */
 KEPT.push("ontheclock.teamnames.v1");
