@@ -40,7 +40,7 @@ import {
   type MyLeagues,
   withLastWeek,
 } from "./all-leagues";
-import { lastShown } from "./news-day";
+import { lastShown, newsDay } from "./news-day";
 import type { LastWeek } from "./last-week";
 import { isOld } from "./age";
 import { keepLeagues } from "../site/app-badge";
@@ -479,14 +479,34 @@ function toSay(work: Work, now: number) {
   return { first: dueFirst(jobs, now), listed, more: listed - 1 };
 }
 
+/** The leagues whose "Last week" line turned out to have nothing to say, on a day it could
+ * have: next time no place is held for it, so the card doesn't grow and shrink again. One
+ * still being read keeps what was noted `before`. */
+function bareOf(
+  leagues: readonly MyLeague[],
+  weekOf: Reading["weekOf"],
+  now: number,
+  before: readonly string[],
+): readonly string[] {
+  if (!newsDay(now)) return before;
+  return leagues.flatMap((league) => {
+    const key = leagueKey(league);
+    const week = weekOf(league);
+    const last = week?.kind === "ok" ? week.last : undefined;
+    return last === null || (last === undefined && before.includes(key)) ? [key] : [];
+  });
+}
+
 /** How last week ended, or its place until that is read. */
 function LastNews(props: {
   readonly last: LastWeek | null | undefined;
   readonly week: number | undefined;
   readonly now: number;
+  /** There was none last time: no place is held for it. */
+  readonly bare: boolean;
 }): JSX.Element | null {
   const { last, lastComing } = lastShown(props.last, props.now, props.week);
-  if (lastComing)
+  if (lastComing && !props.bare)
     return (
       <p class="ola-news" data-wait aria-hidden="true">
         <span>Last week: won 111.1 to 111.1</span>
@@ -504,6 +524,7 @@ function WeekPart(props: {
   readonly now: number;
   readonly onAgain: () => void;
   readonly Face: Face;
+  readonly bare: boolean;
 }): JSX.Element {
   const { week, onAgain, Face } = props;
   if (week.kind === "over") return <Quiet>The season is over.</Quiet>;
@@ -518,7 +539,7 @@ function WeekPart(props: {
   const { first, listed, more } = toSay(work, props.now);
   return (
     <>
-      <LastNews last={last} week={work.mine?.week} now={props.now} />
+      <LastNews last={last} week={work.mine?.week} now={props.now} bare={props.bare} />
       <Match work={work} />
       {listed === 0 && allMarked(work) && <Quiet>{allMarkedText(work.done.length)}</Quiet>}
       {work.over ? (
@@ -634,6 +655,8 @@ function LeagueCard(props: {
   readonly onTap: () => void;
   /** How tall the card was on the last visit, while its week is on the way; else `null`. */
   readonly tall: number | null;
+  /** It had no "Last week" line last time. */
+  readonly bare: boolean;
 }): JSX.Element {
   const { league, reading, now } = props;
   const week = reading.weekOf(league);
@@ -678,6 +701,7 @@ function LeagueCard(props: {
             now={now}
             onAgain={() => reading.read(league)}
             Face={faceOn(league.platform)}
+            bare={props.bare}
           />
         ) : props.byHand ? (
           <button type="button" class="ot-btn ola-check" onClick={() => reading.read(league)}>
@@ -841,7 +865,8 @@ function Cards(props: AllLeaguesProps & { readonly mine: MyLeagues }): JSX.Eleme
   const playing = active.filter(canRead);
   const settled = !first.some((league) => isWaiting(reading.weekOf(league)));
   const best = inOrder(active, reading.weekOf, props.now());
-  const { shown, kept, list } = useOrder(active, best, settled, props.storage, "playing");
+  const bare = (before: readonly string[]) => bareOf(active, read.weekOf, props.now(), before);
+  const { shown, kept, list } = useOrder(active, best, settled, props.storage, "playing", bare);
   // Shapes stand in the card until its week is in: only then is its old height held.
   const waits = (league: MyLeague): boolean =>
     reading.weekOf(league) === null && first.includes(league) && canRead(league);
@@ -855,6 +880,7 @@ function Cards(props: AllLeaguesProps & { readonly mine: MyLeagues }): JSX.Eleme
       now={props.now()}
       onOpen={() => props.onOpen(league)}
       tall={waits(league) ? keptHeight(kept, leagueKey(league), innerWidth) : null}
+      bare={kept?.bare?.includes(leagueKey(league)) ?? false}
     />
   );
   if (props.players) {

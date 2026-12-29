@@ -315,6 +315,8 @@ describe("saving and loading on My notes", () => {
     const text = shared?.text ?? "";
     expect(text).toContain("Player 1");
     cleanup();
+    // A new visit: the address a tab left behind would open there again.
+    history.replaceState(null, "", " ");
 
     const fresh = server();
     await open(fresh);
