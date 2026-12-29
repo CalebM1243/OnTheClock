@@ -520,6 +520,16 @@ async function seeAlsoOpens(browser, base) {
                 null,
                 { timeout: 5000 },
             );
+            // Injury luck shares Luck's code, so its heading is not behind a loading line.
+            await see.getByRole("button", { name: "Injury luck", exact: true }).click();
+            await page.locator('.ots-frame[data-view="injury-luck"] [data-page-heading]').waitFor();
+            await page.waitForFunction(
+                () => document.activeElement?.textContent === "Injury luck",
+                null,
+                { timeout: 5000 },
+            );
+            await page.goBack();
+            await page.locator('.ots-frame[data-view="luck"]').waitFor();
             await page.goBack();
             await page.locator('.ots-frame[data-view="standings"]').waitFor();
         } catch (error) {
