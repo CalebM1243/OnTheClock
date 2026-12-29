@@ -135,6 +135,7 @@ function openApp(host: HTMLElement): void {
           )
         }
         loadYahoo={loadYahoo}
+        sinceFetch={(url, init) => fetch(url, init)}
         loadAccount={loadAccount}
         signOut={signOut}
         loadTags={(token) =>

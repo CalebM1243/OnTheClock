@@ -210,6 +210,7 @@ const GENERAL = {
     "/api/v1/alerts": { available: false },
     "/api/v1/board": BOARD,
     "/api/v1/board/notes": [],
+    "/api/v1/board/since": { since: "2027-07-04", off: false, hasList: false, players: [] },
     "/api/v1/dynasty/trade-values": DYNASTY,
     "/api/v1/rewind": ["2025"],
     "/api/v1/nfl/outlook": OUTLOOK,

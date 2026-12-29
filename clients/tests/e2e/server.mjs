@@ -162,6 +162,13 @@ export function standInServer(recorded, options = {}) {
             response.end(JSON.stringify({ players: [] }));
             return;
         }
+        if (path === "/api/v1/board/since") {
+            // "Since you last looked" (issue #2708): the season runs, so no card.
+            response.writeHead(200, { "content-type": "application/json" });
+            const since = { since: "2027-09-01", off: true, hasList: false, players: [] };
+            response.end(JSON.stringify(since));
+            return;
+        }
         if (path === "/api/v1/nfl/byes") {
             // Read as a draft opens (api/nfl_byes.py): none are known here.
             response.writeHead(200, { "content-type": "application/json" });
