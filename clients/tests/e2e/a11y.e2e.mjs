@@ -2112,7 +2112,8 @@ async function main(colorScheme) {
             ["phone", PHONE],
         ]) {
             const url = `http://127.0.0.1:${dashboard.address().port}/with-without/?p=1`;
-            const shown = (page) => page.getByRole("button", { name: "Alex Example" }).waitFor();
+            const shown = (page) =>
+                page.getByRole("button", { name: "Alex Example", exact: true }).waitFor();
             const at = `dashboard /with-without/ ${name}`;
             screen(at, url, device, null, withSplits, shown);
         }
