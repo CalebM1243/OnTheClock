@@ -3,6 +3,7 @@ import type { JSX } from "preact";
 import { useState } from "preact/hooks";
 
 import type { PrizeSetup, PrizesOut } from "../core/api.gen";
+import { TeamDisc } from "../site/TeamDisc";
 import { CURRENCIES, formOf, PLACES, setupOf, type Currency, type Form } from "./prizes-form";
 import { KINDS, nameOf, PRIZE } from "./prizes-words";
 
@@ -76,12 +77,15 @@ function Paid({ prizes, form, change }: PartProps): JSX.Element {
           onInput={(e) => change({ fee: e.currentTarget.value })}
         />
       </label>
-      {prizes.teams.map((team) => (
-        <label key={team} class="otpz-check">
-          <input type="checkbox" checked={form.paid.has(team)} onChange={() => toggle(team)} />
-          {nameOf(prizes, team)}
-        </label>
-      ))}
+      <div class="otpz-paid">
+        {prizes.teams.map((team) => (
+          <label key={team} class="otpz-check">
+            <input type="checkbox" checked={form.paid.has(team)} onChange={() => toggle(team)} />
+            <TeamDisc team={team} name={nameOf(prizes, team)} size="s" />
+            {nameOf(prizes, team)}
+          </label>
+        ))}
+      </div>
     </fieldset>
   );
 }
@@ -89,7 +93,7 @@ function Paid({ prizes, form, change }: PartProps): JSX.Element {
 /** Where the platform doesn't say who finished where. */
 function Finish({ prizes, form, change }: PartProps): JSX.Element {
   return (
-    <fieldset>
+    <fieldset class="otpz-finish">
       <legend>Who finished where</legend>
       {PLACES.map((place) => (
         <label key={place} class="otpz-field">
@@ -142,7 +146,7 @@ export function PrizesEdit(props: {
       {!prizes.finishKnown && <Finish {...parts} />}
       {props.problem !== null && <p role="alert">{props.problem}</p>}
       <div class="otpz-actions">
-        <button type="submit" class="ot-btn ot-btn-primary" disabled={props.saving}>
+        <button type="submit" class="ot-btn" data-kind="primary" disabled={props.saving}>
           {props.saving ? "Saving…" : "Save"}
         </button>
         {props.onCancel !== null && (
