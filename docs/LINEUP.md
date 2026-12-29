@@ -766,6 +766,13 @@ read, the games come from the schedule with no scores. The players in each game 
 this week's matchup answer (your own set starters where there is no matchup). The page asks
 again every 30 seconds only while a game is on. Betting lines in the feed are not read.
 
+Each game is one card, made to fit four on a phone's first screen (issue #3077): both clubs on a
+line with the state at its right, then up to three starters of each side with their points
+("proj" before their game). The games stand under On now, Later and Final; under each, those
+with a starter of either side come first. The points come from the same matchup answer, read at
+This week's pace. A tap on a face opens the player, on a logo the club, anywhere else the game.
+`tests/e2e/nfl-games.e2e.mjs` checks this on a full Sunday.
+
 
 ## Who should I start
 
