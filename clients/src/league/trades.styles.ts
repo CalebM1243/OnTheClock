@@ -73,6 +73,9 @@ export const TRADES_CSS = `${BARS_CSS}
 .otl-mv-side { display: flex; flex-direction: column; min-width: 0; }
 .otl-mv-got { margin: var(--ot-space-1) 0 0; font-size: var(--ot-text-xs); color: var(--ot-muted); }
 .otl-mv-arrow { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); color: var(--ot-text-2); }
+/* With larger text two sides squeeze each name into a column of letters: one under the other. */
+.otl-mv-trade { container-type: inline-size; }
+@container (max-width: 15rem) { .otl-mv-sides { grid-template-columns: minmax(0, 1fr); } .otl-mv-arrow { display: none; } }
 @media (forced-colors: active) { .otl-move[data-mine] { border: 2px solid Highlight; } }
 .otl-new { display: inline-block; width: 8px; height: 8px; margin-left: 6px; border-radius: 50%; background: var(--ot-accent-mark); vertical-align: middle; }
 @media (forced-colors: active) { .otl-new { background: CanvasText; } }

@@ -34,6 +34,6 @@ export const WEEKS_AHEAD_CSS = `
   .otl-wk-list { grid-template-columns: minmax(0, 1fr); }
   .otl-wk-tile.otl-wk-folded { display: none; }
   .otl-wk-run { display: block; }
-  :is(#app, .ots-frame) .otl-wk-run button { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-2); width: 100%; min-height: 44px; margin: 0; padding: 0 var(--ot-space-3); border: 1px dashed var(--ot-line); border-radius: var(--ot-radius-md); background: none; color: var(--ot-muted); font: inherit; font-size: var(--ot-text-sm); text-align: left; cursor: pointer; }
+  :is(#app, .ots-frame) .otl-wk-run button { display: flex; flex-wrap: wrap; white-space: normal; overflow-wrap: anywhere; align-items: center; gap: var(--ot-space-2); width: 100%; min-height: 44px; margin: 0; padding: 0 var(--ot-space-3); border: 1px dashed var(--ot-line); border-radius: var(--ot-radius-md); background: none; color: var(--ot-muted); font: inherit; font-size: var(--ot-text-sm); text-align: left; cursor: pointer; }
 }
 `;
