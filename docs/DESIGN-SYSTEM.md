@@ -333,6 +333,13 @@ accessibility checks need (`clients/scripts/pages.mjs` checks it). Ten lines:
 
 - `everything` puts it on Everything (/app/all/): its group, the question it answers, and the
   day it was added (marked New for two weeks). A page under More says these in its own file.
+- `related` (up to three addresses under /app/): the "See also" links at its foot, the pages
+  that answer the next question someone has there.
+- `more` (`{ "order": 40, "when": ["season", "january"] }`) also gives it a tile under More of
+  the League page, at those times of year (`timeOf` in `league/kickoff.ts`: `season`,
+  `january`, `off`, `august`). For a page someone in a league looks for there.
+- How people ask for a page in their own words ("who is hurt") goes in `site/search-also.ts`;
+  `tests/search-words.test.ts` holds the everyday questions to the page they should find.
 
 ## A new League page
 
@@ -347,6 +354,10 @@ A page under More on the League page is three new files and no line in a shared 
   - `search`: `order`, `icon`, `words`, and `group` and `line` for Everything.
   - `linked` (an address or site search may open it), `on` (whose list has the row: `"all"`,
     `"not-yahoo"` or `"sleeper"`).
+  - `related`, the one field that may be left out: the "See also" links at its foot, two or
+    three of them: other League pages by id (or a tab: `lineup`, `waivers`, `trade`), and
+    pages outside by address. A League page opens in place, and is left out in a league that
+    doesn't have it.
   - `what` (after "We couldn't load "), `before` (what it will show before week 1).
 - `clients/src/league/pages/<name>.ts`: `css`, and `load` to fetch the page's code.
 - `clients/src/league/help/<id>.json`: its help.

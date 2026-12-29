@@ -17,5 +17,6 @@
   "linked": true,
   "on": "not-yahoo",
   "what": "the weeks ahead",
-  "before": null
+  "before": null,
+  "related": ["who-is-hurt", "defenses", "waivers"]
 }

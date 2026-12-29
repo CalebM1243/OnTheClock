@@ -18,7 +18,9 @@ export function NoEspnLeague(props: {
 }): JSX.Element {
   const { storage, token, onRetry } = props;
   const has = useHasExtension();
-  if (espnLeagueWasKnown(storage, token)) {
+  // A page that names itself has its own answer for a read that ran out (a 410), so here none
+  // was ever kept: a league that drafted days ago is not "over a week" old.
+  if (props.heading === undefined && espnLeagueWasKnown(storage, token)) {
     return <Stale message={EXPIRED_VISIT} leagueId={chosenEspnLeague(storage)} onAgain={onRetry} />;
   }
   return (

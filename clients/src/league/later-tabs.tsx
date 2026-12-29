@@ -19,7 +19,7 @@ type TabId = "lineup" | "waivers" | "trade";
 
 /** A tab whose page is brought by `bring`; `what` as it reads after "We couldn't load ". */
 function laterTab(tab: Omit<LeagueTab, "panel">, what: string, bring: () => Promise<Page>) {
-  const code = part(tab.id, bring, () => "", <Loading>{`Opening ${what}…`}</Loading>);
+  const code = part(tab.id, bring, () => "", <Loading shape="tab">{`Opening ${what}…`}</Loading>);
   function Later(props: TabProps): JSX.Element {
     const it = code.useIt(what);
     // Called, not mounted, as every tab is.
