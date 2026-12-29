@@ -15,6 +15,7 @@ const CSS = `
 .otv .otv-stands h3 { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; line-height: 1.3; }
 .otv .otv-stands ul { margin: var(--ot-space-1) 0 0; padding: 0; list-style: none; }
 .otv-stands li { display: flex; gap: var(--ot-space-2); padding: var(--ot-space-2) 0; border-top: 1px solid var(--ot-line); font-size: var(--ot-text-base); line-height: 1.45; }
+.otv-stands li[data-down="true"] > svg { transform: scaleY(-1); }
 .otv-stands li > svg { flex: none; margin-top: 3px; color: var(--ot-muted); }
 .otv .otv-stands .otv-credit { color: var(--ot-muted); font-size: var(--ot-text-xs); }
 `;
@@ -65,6 +66,8 @@ interface Row {
   readonly words: string;
   readonly href: string;
   readonly page: string;
+  /** He has less to do than before: the arrow points down. */
+  readonly down?: boolean;
 }
 
 function rowOf(fact: StandOut, people: string): Row | null {
@@ -80,7 +83,13 @@ function rowOf(fact: StandOut, people: string): Row | null {
     const words = roleWords(fact);
     return words === null
       ? null
-      : { icon: "trending-up", words, href: PLAYING_TIME, page: "Playing time" };
+      : {
+          icon: "trending-up",
+          words,
+          href: PLAYING_TIME,
+          page: "Playing time",
+          down: fact.way === "down",
+        };
   }
   return {
     icon: "swords",
@@ -110,7 +119,7 @@ export function StandsOut(props: {
       <h3>What stands out</h3>
       <ul>
         {rows.map((row) => (
-          <li key={row.page}>
+          <li key={row.page} data-down={row.down}>
             <Icon name={row.icon} />
             <span>
               {row.words}{" "}
