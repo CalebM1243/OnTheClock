@@ -11,7 +11,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from ontheclock.accounts import AccountStore
-from ontheclock.practice.many import MAX_WAITING, ROUNDS, FirstRounds
+from ontheclock.practice import many
+from ontheclock.practice.many import MAX_WAITING, ROUNDS, SOON, FirstRounds
+from ontheclock.recommend import live
 from tests.conftest import FakeSleeperAPI
 from tests.unit.test_api import serve_projections
 from tests.unit.test_api_practice import LEAGUE, PRACTICE, practice_api, season
@@ -45,7 +47,7 @@ def finished(api: TestClient, body: dict[str, Any], **kwargs: Any) -> dict[str, 
         got: dict[str, Any] = answer.json()
         if got["state"] != "working":
             return got
-        assert got["runs"] == []
+        assert got["runs"] == [] or got["done"] >= SOON
         time.sleep(0.05)
     raise AssertionError("never finished")
 
@@ -71,6 +73,63 @@ def test_every_run_holds_the_persons_picks_of_the_first_rounds(
     with serving(tmp_path / "restarted") as api:
         jobs(api)
         assert finished(api, {"teams": 8, "slot": 3})["runs"] == got["runs"]
+
+
+@pytest.mark.timeout(150)  # seven whole runs of real advice
+def test_the_runs_in_hand_are_sent_while_the_rest_are_played(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    body = {"teams": 8, "slot": 3}
+    with serving(tmp_path) as api:
+        held = jobs(api, runs=SOON + 1)
+        hold = [SOON - 1]
+        held._busy = lambda: any(len(job.runs) >= hold[0] for job in held._jobs.values())
+
+        def waiting(done: int) -> dict[str, Any]:
+            end = time.monotonic() + 60
+            while time.monotonic() < end:
+                got: dict[str, Any] = api.post(ROUTE, json=body).json()
+                if got["done"] == done:
+                    return got
+                time.sleep(0.05)
+            raise AssertionError(f"never reached {done}")
+
+        assert waiting(SOON - 1)["runs"] == []
+        hold[0] = SOON
+        early = waiting(SOON)
+        assert (early["state"], len(early["runs"]), early["playedAt"]) == ("working", SOON, None)
+        hold[0] = SOON + 1
+        got = finished(api, body)
+        assert got["runs"][:SOON] == early["runs"]
+
+
+@pytest.mark.timeout(150)  # eight whole runs of real advice
+def test_advice_reused_for_a_board_already_seen_changes_no_pick(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The first spot: every run asks about the same empty board for its first pick.
+    body = {"teams": 8, "slot": 1}
+    asked: list[int] = []
+    advise = live.advise_draft
+
+    def counted(engine: Any, *args: Any) -> Any:
+        asked.append(len(engine.picks))
+        return advise(engine, *args)
+
+    monkeypatch.setattr(many, "advise_draft", counted)
+    with serving(tmp_path) as api:
+        jobs(api)
+        reused = finished(api, body)["runs"]
+    assert asked.count(0) == 1
+    asked.clear()
+    with serving(tmp_path / "afresh") as api:
+        held = jobs(api)
+        one = held._one
+        monkeypatch.setattr(
+            held, "_one", lambda job, draft, room, inputs, _: one(job, draft, room, inputs, {})
+        )
+        assert finished(api, body)["runs"] == reused
+    assert asked.count(0) == len(reused)
 
 
 def test_a_live_draft_holds_it_back(fake_sleeper: FakeSleeperAPI, tmp_path: Path) -> None:

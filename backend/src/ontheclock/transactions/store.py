@@ -52,6 +52,9 @@ record page reads it."""
         data: SeasonData = pickle.loads(zlib.decompress(self.packed_data))  # noqa: S301
         return data
 
+    activity_read_at: datetime | None = None
+    """When ESPN was read for the moves (None: the extension didn't say)."""
+
 
 class CardStore(LeagueMemory[KeptCard]):
     def _limits(self) -> tuple[int, int]:
@@ -71,6 +74,7 @@ class CardStore(LeagueMemory[KeptCard]):
         activity: tuple[Activity, ...] = (),
         picks: EspnDraft | None = None,
         season_data: SeasonData | None = None,
+        activity_read_at: datetime | None = None,
     ) -> None:
         self._keep(
             caller,
@@ -87,6 +91,7 @@ class CardStore(LeagueMemory[KeptCard]):
                 activity,
                 picks,
                 None if season_data is None else zlib.compress(pickle.dumps(season_data), 1),
+                activity_read_at,
             ),
         )
 

@@ -120,6 +120,24 @@ describe("toss-ups", () => {
     });
   });
 
+  it("keeps the sentence where no tiles are drawn", () => {
+    const state = withGap(0.9);
+    const options = state.advice!.advice.advice.options.map((option, i) => ({
+      ...option,
+      stays: i === 1 ? 0.1 : 0.9,
+    }));
+    const quick = {
+      ...state,
+      advice: {
+        ...state.advice!,
+        advice: { ...state.advice!.advice, advice: { ...state.advice!.advice.advice, options } },
+      },
+    };
+    const best = buildView(quick, 7, NOW).advice.best!;
+    expect(best.band?.kind).not.toBe("toss");
+    expect(best.reasons.join(" ")).toContain("likelier to be gone");
+  });
+
   it("says no 'points ahead' with a toss-up, and a far lead in whole points, as 'about'", () => {
     const tie = buildView(withGap(2.9, true), 7, NOW).advice.best!;
     expect(tie.reasons.join(" ")).not.toContain("ahead of");
@@ -170,17 +188,71 @@ describe("toss-ups", () => {
     expect(buildView(stale, 7, NOW).advice.best?.tossUp).toBeNull();
   });
 
-  it("draws the badge in the card", () => {
-    render(
-      <Panel
-        view={buildView(withGap(0.9, true), 7, NOW)}
-        onChooseSlot={() => {}}
-        onRetry={() => {}}
-      />,
-    );
-    const value = document.querySelector(".otc-best-value")?.textContent;
-    expect(value).toBe("Toss-upwith Kyren Williams");
+  const draw = (state: DraftState) => {
+    const view = buildView(state, 7, NOW);
+    render(<Panel view={view} onChooseSlot={() => {}} onRetry={() => {}} />);
+    return view.advice;
+  };
+  const tiles = () => [...document.querySelectorAll(".otc-level-tile")];
+
+  /** A whole-draft toss-up of the first `level` options, each with a chance to last. */
+  function tied(level: number, stays: readonly (number | null)[]): DraftState {
+    const state = withGap(0.9, true);
+    const options = state.advice!.advice.advice.options.map((option, i) => ({
+      ...option,
+      behindBest: i === 0 ? 0 : i < level ? 0.9 : 8 + i,
+      stays: i < stays.length ? stays[i]! : option.stays,
+    }));
+    return {
+      ...state,
+      advice: {
+        ...state.advice!,
+        advice: { ...state.advice!.advice, advice: { ...state.advice!.advice.advice, options } },
+      },
+    };
+  }
+
+  it("draws two level players side by side, each with his chance, in place of the band", () => {
+    const advice = draw(tied(2, [0.98, 0.1]));
+    expect(document.querySelector(".otc-lead-band")).toBeNull();
     expect(document.querySelector(".otc-tossup")).toBeNull();
+    expect(tiles()).toHaveLength(2);
+    expect(tiles()[0]!.getAttribute("data-on")).toBe("true");
+    expect(tiles()[1]!.getAttribute("data-on")).toBeNull();
+    const when = advice.oddsLabel!.replace(/^There /, "");
+    expect(tiles()[1]!.querySelector(".otc-level-odds")!.textContent).toBe(`10% ${when}`);
+    expect(tiles()[1]!.querySelector(".otc-level-odds")!.getAttribute("data-level")).toBe("low");
+    const [first, second] = [advice.best!.name, "Kyren Williams"];
+    expect(document.querySelector(".otc-level-head .otc-sr")!.textContent).toBe(
+      `Toss-up: ${first} and ${second}.`,
+    );
+    expect(tiles()[1]!.querySelector(".otc-sr")!.textContent).toContain(`${advice.oddsLabel}: 10%`);
+    expect(document.querySelector(".otc-level-head .otc-card-role")!.textContent).toBe(
+      advice.best!.role,
+    );
+    // The tiles say it, so no sentence does.
+    expect(advice.best!.reasons.join(" ")).not.toContain("likelier to be gone");
+  });
+
+  it.each([
+    [3, 3, null],
+    [4, 3, "+1"],
+  ])("with %i level players draws %i tiles", (level, drawn, more) => {
+    draw(tied(level, [0.9, 0.5, 0.4, 0.3]));
+    expect(tiles()).toHaveLength(drawn);
+    expect(document.querySelector(".otc-level-more")?.textContent ?? null).toBe(more);
+  });
+
+  it("leaves a missing chance out, never 0%", () => {
+    draw(tied(2, [0.9, null]));
+    expect(tiles()[1]!.querySelector(".otc-level-odds")).toBeNull();
+    expect(tiles()[1]!.textContent).not.toContain("%");
+  });
+
+  it("keeps the ordinary band and the sentence without a tie", () => {
+    const advice = draw(withGap(9, true));
+    expect(document.querySelector(".otc-level")).toBeNull();
+    expect(advice.best!.band?.kind).toBe("lead");
   });
 });
 

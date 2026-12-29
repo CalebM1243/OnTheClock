@@ -2,7 +2,7 @@
 
 Read-only and pure. Sleeper gives every move a time and a status; only completed ones
 are taken (a lost claim or a refused trade changed no roster). ESPN's kept history has
-each move's week but no time, so those are in week order only.
+each move's week, and its time where the extension sends one.
 """
 
 from __future__ import annotations
@@ -186,11 +186,12 @@ def _espn_move(move: HistoryMove, about: About) -> Activity:
         kind = ActivityKind.DROP
     else:
         kind = ActivityKind.CLAIM if move.kind == "waiver" else ActivityKind.FREE_AGENT
-    return Activity(kind, move.week, sides)
+    return Activity(kind, move.week, sides, move.at)
 
 
 def espn_moves(moves: Sequence[HistoryMove], about: About) -> tuple[Activity, ...]:
-    """The kept history's moves, newest week first. ESPN lists a week's moves as they
-    came, so within a week the later of the list goes first."""
-    newest = sorted(reversed(moves), key=lambda m: m.week, reverse=True)
+    """The kept history's moves, newest week first, and by time within a week. Where
+    there is no time (an older extension), ESPN lists a week's moves as they came, so
+    the later of the list goes first."""
+    newest = sorted(reversed(moves), key=lambda m: (m.week, m.at or 0), reverse=True)
     return tuple(_espn_move(move, about) for move in newest[:MAX_MOVES])

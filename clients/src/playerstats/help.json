@@ -1,0 +1,8 @@
+{
+  "name": "Player stats",
+  "href": "/app/player-stats/",
+  "answers": "Every player's numbers, for any season since 1999 and any weeks of this one.",
+  "read": "Press a column to sort by it, and again to turn it round. A dash is a number we don't have.",
+  "source": "NFL game records, added up in the scoring you choose.",
+  "limits": "Weeks can be picked for this season only, and the oldest years list only the best players."
+}

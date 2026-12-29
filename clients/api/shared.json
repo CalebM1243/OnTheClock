@@ -3246,9 +3246,33 @@
    "additionalProperties": false,
    "description": "A player by name, as much as a line of text needs.",
    "properties": {
+    "games": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Games",
+     "x-omitted": true
+    },
     "name": {
      "title": "Name",
      "type": "string"
+    },
+    "playerId": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Playerid",
+     "x-omitted": true
     },
     "position": {
      "anyOf": [
@@ -3260,6 +3284,42 @@
       }
      ],
      "title": "Position"
+    },
+    "reached": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Reached",
+     "x-omitted": true
+    },
+    "scored": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Scored",
+     "x-omitted": true
+    },
+    "team": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Team",
+     "x-omitted": true
     }
    },
    "required": [
@@ -8219,6 +8279,17 @@
       }
      ],
      "title": "Chance"
+    },
+    "last": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/LineupNameOut"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "x-omitted": true
     },
     "left": {
      "anyOf": [

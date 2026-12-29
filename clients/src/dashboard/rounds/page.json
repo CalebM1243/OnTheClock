@@ -1,0 +1,18 @@
+{
+  "label": "What each round gives",
+  "report": "What each round gives",
+  "related": ["/app/strategies/", "/app/seasons/", "/app/cheatsheet/"],
+  "menu": null,
+  "footer": null,
+  "search": {
+    "order": 91,
+    "icon": "trending-up",
+    "words": "rounds when to take a back receiver quarterback hit rate history draft"
+  },
+  "preview": false,
+  "everything": {
+    "group": "Getting ready to draft",
+    "line": "When do I take a running back?"
+  },
+  "description": "How often quarterbacks, running backs, receivers and tight ends paid off in each draft round since 2015."
+}

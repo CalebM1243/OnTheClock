@@ -37,6 +37,8 @@ log = logging.getLogger(__name__)
 
 ROUNDS = 6
 RUNS = 40
+SOON = 5
+"""Runs in hand before an answer shows them, while the rest are played."""
 PAUSE_SECONDS = 0.25
 """Rest after each draft."""
 QUIET_SECONDS = 5.0
@@ -195,6 +197,9 @@ class FirstRounds:
         job.left_out = rehearsals.left_out
         inputs = await self._advice.season_inputs(rehearsals.context.season)
         loop = asyncio.get_running_loop()
+        # Whom the person's seat took, by the board it was asked at: runs that reach the
+        # same board get the same advice, so it is worked out once.
+        advised: dict[tuple[str, ...], str] = {}
         while len(job.runs) < job.total and not job.cancelled:
             if self._busy():
                 await self._sleep(self._quiet)
@@ -203,7 +208,7 @@ class FirstRounds:
             draft = rehearsals.new(rng)
             try:
                 took = await loop.run_in_executor(
-                    self._pool, self._one, job, draft, rehearsals, inputs
+                    self._pool, self._one, job, draft, rehearsals, inputs, advised
                 )
             except _LiveDraftError:
                 continue
@@ -212,7 +217,12 @@ class FirstRounds:
         job.state, job.played = "done", self._now()
 
     def _one(
-        self, job: Job, draft: PracticeDraft, rehearsals: Rehearsals, inputs: Inputs
+        self,
+        job: Job,
+        draft: PracticeDraft,
+        rehearsals: Rehearsals,
+        inputs: Inputs,
+        advised: dict[tuple[str, ...], str],
     ) -> tuple[Took, ...]:
         """One run, on the worker thread."""
         store, payload, researched = inputs
@@ -222,6 +232,9 @@ class FirstRounds:
         me = draft.me.platform_id
 
         def choose(engine: DraftEngine) -> str:
+            board = tuple(pick.player.platform_id for pick in engine.picks)
+            if (known := advised.get(board)) is not None:
+                return known
             seed = hashlib.sha256(f"{context.draft_id}:{me}:{engine.version}".encode()).digest()
             report = rehearsals.predictor.predict(
                 engine,
@@ -233,7 +246,8 @@ class FirstRounds:
             options = advise_draft(engine, me, baselines, findings, report).advice.options
             if not options:
                 raise PracticeError("There is no advice for this league's draft yet.")
-            return options[0].player_id.split(":", 1)[-1]
+            advised[board] = options[0].player_id.split(":", 1)[-1]
+            return advised[board]
 
         def stopped() -> bool:
             return self._stop.is_set() or job.cancelled or self._busy()
@@ -265,6 +279,7 @@ __all__ = [
     "MAX_WAITING",
     "ROUNDS",
     "RUNS",
+    "SOON",
     "FirstRounds",
     "FirstRoundsFullError",
     "Job",

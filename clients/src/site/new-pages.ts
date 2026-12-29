@@ -15,6 +15,7 @@ export const ADDED_PAGES: readonly NewPage[] = [
   { date: "2026-12-27", page: "/app/league/#league-rules" },
   { date: "2026-12-27", page: "/app/league/#nfl-games" },
   { date: "2026-12-27", page: "/app/league/#players" },
+  { date: "2026-12-29", page: "/app/today/" },
 ];
 
 const DAY_MS = 86_400_000;

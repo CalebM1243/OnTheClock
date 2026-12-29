@@ -63,7 +63,7 @@ class ClubChangesOut(DomainModel):
 
 
 @dataclass
-class _Year:
+class SeasonTotals:
     points: dict[str, float] = field(default_factory=dict)
     """Sleeper id -> PPR points."""
     places: dict[str, int] = field(default_factory=dict)
@@ -76,7 +76,7 @@ class _Year:
 @dataclass(frozen=True)
 class _Held:
     key: tuple[int, str, str]
-    year: _Year
+    year: SeasonTotals
 
 
 def _number(value: str | None) -> float:
@@ -86,8 +86,8 @@ def _number(value: str | None) -> float:
         return 0.0
 
 
-def _year(cache: Cache, season: int, ids: dict[str, str]) -> _Year:
-    year = _Year()
+def season_totals(cache: Cache, season: int, ids: dict[str, str]) -> SeasonTotals:
+    year = SeasonTotals()
     positions: dict[str, str] = {}
     for row in cache.rows("player_stats", season):
         if row.get("season_type") != "REG":
@@ -128,23 +128,23 @@ def _load(root: Path, today: date, held: _Held | None) -> _Held | None:
         key = (season, entry.sha256, ids.sha256)
         if held is not None and held.key == key:
             return held
-        return _Held(key, _year(cache, season, gsis_ids(cache)))
+        return _Held(key, season_totals(cache, season, gsis_ids(cache)))
     return None
 
 
-def _share(used: float, total: float) -> float | None:
+def share_of(used: float, total: float) -> float | None:
     return round(used / total, 3) if total > 0 else None
 
 
-def _out(row: Change, year: _Year | None) -> ClubChangeOut:
+def _out(row: Change, year: SeasonTotals | None) -> ClubChangeOut:
     points = place = targets = carries = None
     if year is not None and row.player_id in year.points:
         points = round(year.points[row.player_id], 1)
         place = year.places[row.player_id]
         used = year.used.get((row.player_id, row.before or ""))
         if used is not None and row.before:
-            targets = _share(used[0], year.clubs[row.before][0])
-            carries = _share(used[1], year.clubs[row.before][1])
+            targets = share_of(used[0], year.clubs[row.before][0])
+            carries = share_of(used[1], year.clubs[row.before][1])
     return ClubChangeOut(
         player_id=row.player_id,
         name=row.name,
@@ -159,7 +159,7 @@ def _out(row: Change, year: _Year | None) -> ClubChangeOut:
     )
 
 
-def answer(rows: list[Change], year: _Year | None, today: date) -> list[ClubChangeOut]:
+def answer(rows: list[Change], year: SeasonTotals | None, today: date) -> list[ClubChangeOut]:
     """Newest first; in the season only players who have scored."""
     out = [_out(row, year) for row in reversed(rows)]
     out.sort(key=lambda c: c.day, reverse=True)
