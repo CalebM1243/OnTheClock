@@ -40,6 +40,7 @@ import {
 } from "./views";
 import { KEEPERS_UNSET } from "../league/keeping";
 import type { Kept } from "./keeping-read";
+import { PicksCredit } from "../site/PicksCredit";
 import { PageHeader } from "../site/PageHeader";
 import { Loading } from "../league/Loading";
 import { KeyForm } from "../site/KeyForm";
@@ -448,6 +449,7 @@ function Body(props: {
           />
         </CompareHost>
       </PasteHost>
+      <PicksCredit from={board.value.picksFrom} class="otb-count" />
       <About board={board.value} twoQb={props.twoQb} />
     </>
   );
@@ -534,7 +536,8 @@ function About(props: { readonly board: BoardOut; readonly twoQb: boolean }): JS
         {season}
         {board.source ? ` from ${sourceName(board.source)}` : ""}, valued for your format the way
         the live advice does it{board.researchUsed ? ", with our research applied" : ""}. The
-        average pick, also called ADP, is from Sleeper's
+        average pick, also called ADP, is from{" "}
+        {board.picksFrom === "ffc" ? "Fantasy Football Calculator's" : "Sleeper's"}
         {listIsNewer(board) ? ` ${board.adpSeason}` : ""} list for the format.
         {props.twoQb ? " There is no 2-QB list: this is the superflex one." : ""}
       </p>

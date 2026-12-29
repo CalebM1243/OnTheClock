@@ -4,7 +4,8 @@
   season, where they went for this one, how they finished, and the change since a week
   ago. With ``league`` and ``user`` (Sleeper), the person's own players are named.
 
-Sleeper's numbers only; no advice and no value of ours. Reading it changes nothing: the
+Sleeper's numbers for the owner and Fantasy Football Calculator's for everyone else
+(#2918); no advice and no value of ours. Reading it changes nothing: the
 weekly copies are kept by the server's hourly look (:mod:`ontheclock.board.snapshots`)."""
 
 from __future__ import annotations
@@ -26,8 +27,10 @@ from ontheclock.adapters.sleeper.projections import STAT_ROWS
 from ontheclock.adapters.sleeper.team_names import rosters_by_owner
 from ontheclock.api.my_team import MyUser
 from ontheclock.api.security import limit_client, require_token
+from ontheclock.api.shown_picks import Source, picks_source, rows_to_show, shown_picks
 from ontheclock.board.early_picks import EarlyPicks
 from ontheclock.board.early_view import Early, Listing, early_view, finishes, places, season_over
+from ontheclock.board.shown_picks import SITE, Ours, ShownPicks, our_players
 from ontheclock.domain.models import DomainModel
 from ontheclock.dynasty.roster_value import age_at
 from ontheclock.recommend.live import AdviceUnavailableError
@@ -77,6 +80,7 @@ class EarlyPicksOut(DomainModel):
     season: str
     last_season: str
     source: str = "Sleeper"
+    picks_from: Source = "sleeper"
     last_read: bool = True
     """False: last season couldn't be read, so its columns are empty."""
     finish_final: bool
@@ -98,6 +102,8 @@ class Last:
 
     places: Mapping[str, Mapping[str, Listing]]
     finishes: Mapping[str, Mapping[str, int]]
+    listed: tuple[Ours, ...] = ()
+    """The players Sleeper's lists place, to find them on another list."""
 
 
 class LastSeason:
@@ -137,7 +143,15 @@ async def _read(client: SleeperClient, season: str) -> Last:
     return Last(
         places={field: places(rows, field) for field in fields},
         finishes={scoring: finishes(results, scoring) for scoring in LIST_FIELD},
+        listed=tuple(our_players(row for row in rows if any(f in row.stats for f in fields))),
     )
+
+
+def _their_places(picks: ShownPicks, season: str, field: str, last: Last) -> dict[str, Listing]:
+    """Last season's places on Fantasy Football Calculator's list. Blocks on a read."""
+    found = picks.places(season, field, last.listed)
+    ordered = sorted(found.items(), key=lambda kv: (kv[1], kv[0]))
+    return {pid: Listing(place, at) for place, (pid, at) in enumerate(ordered, start=1)}
 
 
 def _last_season(request: Request) -> LastSeason:
@@ -217,14 +231,22 @@ async def early_picks(
     list_field = "adp_2qb" if superflex else LIST_FIELD[scoring]
     today = datetime.now(UTC).date()
     store: EarlyPicks | None = getattr(request.app.state, "early_picks", None)
-    copy = None if store is None else store.week_ago(season, list_field, today)
+    source = picks_source(request)
+    # The weekly copies are Sleeper's: they are compared with Sleeper's list only.
+    kept = store if source == SITE else None
+    copy = None if kept is None else kept.week_ago(season, list_field, today)
+    rows = await rows_to_show(request, season, payload.rows, [list_field])
+    last_places = {} if last is None else last.places.get(list_field, {})
+    if source != SITE and last is not None:
+        last_places = await asyncio.to_thread(
+            _their_places, shown_picks(request), last_season, list_field, last
+        )
 
     def work() -> EarlyPicksOut:
-        rows = payload.rows
         view = early_view(
             rows,
             list_field,
-            {} if last is None else last.places.get(list_field, {}),
+            last_places,
             {} if last is None else last.finishes[scoring],
             None if copy is None else copy.places,
         )
@@ -235,6 +257,8 @@ async def early_picks(
             finish_final=season_over(int(last_season), today),
             since=None if copy is None else copy.day,
             board_ready=any("pts_std" in row.stats for row in rows),
+            source="Sleeper" if source == SITE else "Fantasy Football Calculator",
+            picks_from=source,
             players=[_out(one, births, today) for one in view.players],
             risers=[_out(one, births, today) for one in view.risers],
             fallers=[_out(one, births, today) for one in view.fallers],

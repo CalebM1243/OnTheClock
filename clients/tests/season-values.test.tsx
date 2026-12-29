@@ -66,6 +66,7 @@ const VALUES: SeasonValuesOut = {
   season: "2026",
   weeks: 17,
   teams: 12,
+  picksFrom: "sleeper",
   readOn: "2027-01-05",
   players: PLAYERS,
 };

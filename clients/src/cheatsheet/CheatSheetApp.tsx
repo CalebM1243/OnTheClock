@@ -56,6 +56,7 @@ import { roundPick } from "../core/round-pick";
 import { drafted } from "../core/drafted";
 import { NO_ROOKIES } from "../core/no-rookies";
 import { useHeadingOnNew } from "../site/AgainButton";
+import { PicksCredit } from "../site/PicksCredit";
 import { PageHeader } from "../site/PageHeader";
 import { ScheduleLink } from "../schedule/ScheduleLink";
 import { KeyForm, SignInRanOut } from "../site/KeyForm";
@@ -1291,6 +1292,7 @@ export function Sheet(props: {
             {note}
           </p>
         ))}
+        <PicksCredit from={props.made.sheet.picksFrom} class="cs-foot" />
         <p class="cs-foot">
           Players in a tier are about equal: take the last one of a tier before you move to another
           position. Printed from Handcuff

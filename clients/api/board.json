@@ -562,6 +562,15 @@
      "title": "Passtd",
      "type": "integer"
     },
+    "picksFrom": {
+     "default": "sleeper",
+     "enum": [
+      "sleeper",
+      "ffc"
+     ],
+     "title": "Picksfrom",
+     "type": "string"
+    },
     "players": {
      "items": {
       "$ref": "#/components/schemas/BoardPlayer"
@@ -841,6 +850,15 @@
     },
     "lastSeason": {
      "title": "Lastseason",
+     "type": "string"
+    },
+    "picksFrom": {
+     "default": "sleeper",
+     "enum": [
+      "sleeper",
+      "ffc"
+     ],
+     "title": "Picksfrom",
      "type": "string"
     },
     "players": {

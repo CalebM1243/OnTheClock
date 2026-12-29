@@ -98,6 +98,7 @@ describe("the Board's filters", () => {
 const BOARD: BoardOut = {
   season: "2027",
   standsInFor: null,
+  picksFrom: "sleeper",
   adpSeason: null,
   unread: false,
   source: "madeup",
