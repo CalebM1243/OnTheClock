@@ -18,10 +18,15 @@ import { planCard } from "../board/plan-now-later";
 import type { SaveTag } from "../ui/useStars";
 import { BigScreenLater, useBigScreen } from "./BigScreenLater";
 import { liveBoard } from "./live-board";
+import { PAGE_PANEL_CSS } from "./sideways.styles";
+import type { BoardFetch } from "../board/load";
+import { BEFORE_YOU_CSS, MatesBeforeYou } from "../mates/BeforeYou";
+import { useSaid } from "../mates/use-said";
+import { MateSaidContext, WithAdvice } from "../ui/mate-said";
 
 export { draftRecordOf } from "./draft-record";
 export { noteMyPicks } from "./pick-note-taker";
-export { PAGE_PANEL_CSS as PANEL_CSS } from "./sideways.styles";
+export const PANEL_CSS = PAGE_PANEL_CSS + BEFORE_YOU_CSS;
 
 /** What the page itself was given and the panel asks with. */
 export interface LiveApp {
@@ -102,6 +107,8 @@ export function LiveDraft(props: LiveDraftProps): JSX.Element {
   const save = useSaveTag(app, token);
   const big = useBigScreen();
   const openBig = big.open;
+  const ask = (app.fetch ?? window.fetch.bind(window)) as unknown as BoardFetch;
+  const said = useSaid({ serverUrl: app.serverUrl, fetch: ask, token }, panel.store);
   const board = useCallback<NonNullable<LivePanelProps["board"]>>(
     (snapshot, slot, usual) => liveBoard(snapshot, slot, usual, openBig),
     [openBig],
@@ -109,15 +116,19 @@ export function LiveDraft(props: LiveDraftProps): JSX.Element {
   return (
     <>
       <LookUp app={app} token={token} draftId={draftId} slot={panel.slot}>
-        <LivePanel
-          wholePage
-          ownPage
-          {...panel}
-          {...SITE_PAGES}
-          board={board}
-          saveTag={save}
-          underAdvice={(view, state) => planCard({ ...app, token }, state, view, panel.slot)}
-        />
+        <MateSaidContext.Provider value={said}>
+          <WithAdvice.Provider value={MatesBeforeYou}>
+            <LivePanel
+              wholePage
+              ownPage
+              {...panel}
+              {...SITE_PAGES}
+              board={board}
+              saveTag={save}
+              underAdvice={(view, state) => planCard({ ...app, token }, state, view, panel.slot)}
+            />
+          </WithAdvice.Provider>
+        </MateSaidContext.Provider>
       </LookUp>
       {/* Outside the players' view: nothing on the TV opens one. */}
       {big.isOpen ? (

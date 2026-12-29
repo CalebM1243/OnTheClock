@@ -37,6 +37,8 @@ from ontheclock.api import (
     trades,
     waivers,
 )
+from ontheclock.board.mates import Mate
+from ontheclock.board.mates import read as read_mates
 from ontheclock.board.notes import Look
 from ontheclock.draft_readings import DraftReadings
 from ontheclock.saved_league import SavedLeagues
@@ -122,11 +124,25 @@ def _board_notes(app: FastAPI, account_id: int, names: Names) -> Any:
             {"league": p.league, "plan": json.loads(p.body), "updatedAt": p.updated_at.isoformat()}
             for p in notes.plans(key)
         ],
+        "leaguemates": [
+            {
+                "league": league,
+                "notes": [_mate(m) for m in (*kept.mates.values(), *kept.asked)],
+            }
+            for league in notes.mate_leagues(key)
+            if (kept := read_mates(notes.mates(key, league))).held
+        ],
         "draftPrep": [
             {"league": p.league, "done": json.loads(p.body), "updatedAt": p.updated_at.isoformat()}
             for p in notes.preps_done(key)
         ],
     }
+
+
+def _mate(mate: Mate) -> dict[str, Any]:
+    marks = [m.model_dump(mode="json", exclude_none=True) for m in mate.marks]
+    kept = {"team": mate.name, "note": mate.note, "marks": marks, "season": mate.season}
+    return kept if mate.person is None else {**kept, "sleeperUserId": mate.person}
 
 
 def _looked(look: Look) -> dict[str, str | None]:
@@ -447,6 +463,7 @@ TABLES: Mapping[str, str] = {
     "list_order": "board-notes",
     "plans": "board-notes",
     "looks": "board-notes",
+    "mates": "board-notes",
     "prep_done": "board-notes",
     "followed": "followed-players",
     "champions": "espn-champions",
