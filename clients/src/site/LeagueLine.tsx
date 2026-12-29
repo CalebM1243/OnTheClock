@@ -13,6 +13,7 @@ import { switchEntries } from "./switch-entries";
 
 const CSS = `.ots-leagueline { display: grid; align-content: center; justify-items: start; min-height: var(--ot-control); gap: var(--ot-space-2); margin: 0 0 var(--ot-space-3); }
 .ots-leagueline p { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.ots-leagueline p a { display: inline-block; line-height: var(--ot-control); }
 .ots-leagueline > button { display: inline-flex; align-items: center; gap: var(--ot-space-2); min-height: var(--ot-control); padding: 0 var(--ot-space-3); border: 1px solid var(--ot-line-strong); border-radius: var(--ot-radius-pill); background: var(--ot-raised); color: var(--ot-text); font: inherit; font-size: var(--ot-text-sm); font-weight: 700; cursor: pointer; }
 .ots-leagueline .ots-switch { width: 100%; }`;
 
