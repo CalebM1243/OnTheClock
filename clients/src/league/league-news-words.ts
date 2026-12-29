@@ -14,7 +14,8 @@ const WORDS_OF = {
 
 export function whatHappened(row: LeagueNewsRow): string {
   if (row.kind === "rose" || row.kind === "fell") {
-    return `Average pick is now ${row.after}, was ${row.before}.`;
+    const way = row.kind === "rose" ? "earlier" : "later";
+    return `Now picked a round or more ${way} than a week before.`;
   }
   if (row.kind === "rookie") {
     return `A rookie ${row.position}, drafted by ${row.after}, where ${row.beside} plays.`;

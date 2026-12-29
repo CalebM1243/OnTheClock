@@ -166,7 +166,8 @@ def _injuries(rows: Iterable[injury_changes.Change], first: str, last: str) -> l
 
 
 def _averages(saved: Saved, round_size: int, first: str) -> list[_Found]:
-    """Moved a round or more since the week before."""
+    """Moved a round or more since the week before. Which way, never where to: the numbers
+    are Sleeper's and aren't shown on this route."""
     now, before = saved.now, saved.before
     if now is None or before is None or now.day.isoformat() < first or round_size < 1:
         return []
@@ -176,7 +177,7 @@ def _averages(saved: Saved, round_size: int, first: str) -> list[_Found]:
         if was is None or abs(place - was) < round_size:
             continue
         kind: Kind = "rose" if place < was else "fell"
-        out.append(_Found(player_id, kind, f"{was:.0f}", f"{place:.0f}", now.day.isoformat()))
+        out.append(_Found(player_id, kind, None, None, now.day.isoformat()))
     return out
 
 

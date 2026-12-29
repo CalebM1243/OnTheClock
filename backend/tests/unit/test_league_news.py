@@ -77,6 +77,15 @@ def test_the_measure() -> None:
     ]
 
 
+def test_no_average_pick_number_is_given_out() -> None:
+    """Sleeper's numbers: any signed-in account can ask about any league."""
+    held = held_by(DRAFTED, ROSTERS)
+    rows = week_of_news(_saved(), held, PLAYERS, end=END, mine=None, round_size=12)
+    moved = [r for r in rows if r.kind in ("rose", "fell")]
+    assert moved
+    assert [(r.before, r.after) for r in moved] == [(None, None)] * len(moved)
+
+
 def test_an_empty_week() -> None:
     assert _week(Saved()) == []
     assert _week(_saved(), end=date(2027, 6, 1)) == []

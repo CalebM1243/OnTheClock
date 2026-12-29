@@ -70,8 +70,8 @@ describe("the words", () => {
     expect(whatHappened(row({ kind: "hurt", before: null, after: "IR" }))).toBe(
       "Now listed as IR.",
     );
-    expect(whatHappened(row({ kind: "rose", before: "55", after: "40" }))).toBe(
-      "Average pick is now 40, was 55.",
+    expect(whatHappened(row({ kind: "rose", before: null, after: null }))).toBe(
+      "Now picked a round or more earlier than a week before.",
     );
     expect(whatHappened(row({ kind: "rookie", before: null, beside: "Old Hand" }))).toBe(
       "A rookie RB, drafted by KC, where Old Hand plays.",
