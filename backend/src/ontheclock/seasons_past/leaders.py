@@ -148,5 +148,16 @@ def of_player(player_id: str, scoring: ScoringSettings, per: Per) -> list[Placed
     return found
 
 
+def totals(scoring: ScoringSettings) -> dict[str, list[tuple[Season, float]]]:
+    """Everyone's seasons with their points, oldest first, by player. For work on all the
+    players at once: :func:`of_player` ranks each of a player's seasons anew."""
+    score = _scorer(scoring)
+    found: dict[str, list[tuple[Season, float]]] = {}
+    for _, seasons in sorted(every_season().items()):
+        for season in seasons:
+            found.setdefault(season.player_id, []).append((season, round(score(season)[0], 1)))
+    return found
+
+
 def line_of(season: Season) -> str | None:
     return stat_line(season.stats, short=True)
