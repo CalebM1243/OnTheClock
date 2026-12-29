@@ -12,6 +12,7 @@ from ontheclock import player_news
 from ontheclock.adapters.espn.players import SleeperPlayer
 from ontheclock.club_changes import Change as Move
 from ontheclock.config import Settings
+from ontheclock.depth_changes import Change as Charted
 from ontheclock.domain.enums import Position
 from ontheclock.injury_changes import Change as Hurt
 from ontheclock.main import create_app
@@ -86,3 +87,14 @@ def test_without_the_player_list_nothing_is_said() -> None:
 
 def test_days_have_a_limit() -> None:
     assert serve({"sleeper_players": None}, "/api/v1/today?days=15").status_code == 422
+
+
+def test_a_place_on_the_chart_is_a_fact_of_its_own() -> None:
+    rows = [
+        Charted("a", "A", "WR", "KC", None, 3, 1, "2027-01-04"),
+        Charted("b", "B", "RB", "KC", None, 2, None, "2027-01-04"),
+    ]
+    assert [(s.player_id, s.fact.before, s.fact.after) for s in player_news.depth(rows)] == [
+        ("a", "3", "1"),
+        ("b", "2", None),
+    ]

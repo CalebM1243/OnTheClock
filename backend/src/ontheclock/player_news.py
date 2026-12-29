@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Literal
 
-from ontheclock import club_changes, injury_changes
+from ontheclock import club_changes, depth_changes, injury_changes
 from ontheclock.adapters.espn.players import SleeperPlayer
 from ontheclock.domain.enums import Position
 
@@ -17,14 +17,15 @@ MOST_ROWS = 200
 MOST_ADDED = 5
 _FANTASY = frozenset({Position.QB, Position.RB, Position.WR, Position.TE, Position.K})
 
-Kind = Literal["injury", "club", "snaps", "adds"]
+Kind = Literal["injury", "club", "depth", "snaps", "adds"]
 
 
 @dataclass(frozen=True, slots=True)
 class Fact:
     kind: Kind
     before: str | None
-    """The injury word, club or snap share before; ``None``: none, or not this kind."""
+    """The injury word, club, place on the depth chart or snap share before;
+    ``None``: none, or not this kind."""
     after: str | None
     """For ``adds``: his place among the most added, ``"1"`` first."""
 
@@ -51,6 +52,22 @@ def injuries(rows: Iterable[injury_changes.Change]) -> list[Seen]:
 
 def moves(rows: Iterable[club_changes.Change]) -> list[Seen]:
     return [Seen(r.player_id, r.day, Fact("club", r.before, r.after)) for r in rows]
+
+
+def depth(rows: Iterable[depth_changes.Change]) -> list[Seen]:
+    """Places on the club's chart at his position, 1 first; ``None``: not on it."""
+    return [
+        Seen(
+            r.player_id,
+            r.day,
+            Fact(
+                "depth",
+                None if r.before is None else str(r.before),
+                None if r.after is None else str(r.after),
+            ),
+        )
+        for r in rows
+    ]
 
 
 def snaps(shares: Iterable[tuple[str, int, int]], day: str, least: float) -> list[Seen]:

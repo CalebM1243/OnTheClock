@@ -32,6 +32,7 @@ export interface TodayProps {
 const KINDS: readonly (readonly [Change["kind"], string])[] = [
   ["injury", "Injuries"],
   ["club", "Moves"],
+  ["depth", "Depth"],
   ["snaps", "Playing time"],
   ["adds", "Adds"],
 ];
@@ -98,7 +99,7 @@ function Row(props: { readonly line: Line; readonly several: boolean }): JSX.Ele
       <Tap player={player} pic={<PlayerPic source="sleeper" player={player} />} />
       <span class="ot-news-words">
         <strong>{row.name}</strong>
-        <span>{facts.map(changeWords).join(" ")}</span>
+        <span>{facts.map((f) => changeWords(f, row.position)).join(" ")}</span>
         {at.rank === 0 && (
           <span class="ot-news-yours">
             {props.several ? `Yours in ${at.yours.join(", ")}` : "Yours"}
