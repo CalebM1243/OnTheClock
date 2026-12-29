@@ -40,10 +40,13 @@ export const SHEET_CSS = `${SHEET_MOTION}
 .otv-body[data-came] :is(.otv-bars, .otv-actions, .otv-source) { animation: ot-in var(--ot-fast) ease-out; }
 @keyframes otv-off { from { opacity: 1; } }
 .otv-body { display: flex; flex-direction: column; gap: var(--ot-space-5); padding: var(--ot-space-4) var(--ot-space-4) max(var(--ot-space-5), env(safe-area-inset-bottom)); }
-.otv-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(5.8em, 1fr)); gap: var(--ot-space-2); }
+.otv-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(5.8em, 1fr)); row-gap: var(--ot-space-3); padding-block: var(--ot-space-3); border-block: 1px solid var(--ot-line); }
 /* Four tiles stand two by two: three in a row would leave one alone under them. */
 .otv-tiles:has(> :nth-child(4)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.otv-tile { padding: var(--ot-space-3); border-radius: var(--ot-radius-md); background: var(--ot-tile); box-shadow: inset 0 0 0 1px var(--ot-tile-edge); min-width: 0; }
+/* One strip of numbers with rules between them, not a box around each. */
+.otv-tile { padding: 0 var(--ot-space-3); box-shadow: -1px 0 0 var(--ot-line); min-width: 0; }
+/* The left column lines up with the text above and below it. */
+.otv-tiles > .otv-tile:first-child, .otv-tiles:has(> :nth-child(4)) > .otv-tile:nth-child(3) { padding-left: 0; box-shadow: none; }
 .otv-tile dt { color: var(--ot-muted); font-size: var(--ot-text-sm); line-height: 1.25; }
 .otv-tile strong { display: block; margin-top: 2px; font-family: var(--ot-font-head); font-size: var(--ot-text-xl); font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .otv-tile span { display: block; color: var(--ot-text-2); font-size: var(--ot-text-xs); line-height: 1.35; overflow-wrap: anywhere; }
@@ -143,7 +146,9 @@ export const SHEET_CSS = `${SHEET_MOTION}
   .otv[data-place]::backdrop { background: transparent; }
 }
 @media (forced-colors: active) { .otv { border: 1px solid CanvasText; } .otv-bar, .otv-key i, .otv-drop i { forced-color-adjust: none; } .otv-close { border: 1px solid; } }
-.otv-steps { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-2); padding: var(--ot-space-3) var(--ot-space-4) 0; }
+.otv-steps { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-2); padding: var(--ot-space-1) var(--ot-space-2) 0; }
+/* A quiet pager: the player comes first, the list he stands in second. */
+:is(#app, .ots-frame) .otv-steps .otv-step { border-color: transparent; background: transparent; box-shadow: none; color: var(--ot-link); }
 .otv-steps p { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otv-step[aria-disabled="true"] { opacity: .45; cursor: default; }
 `;
