@@ -183,13 +183,10 @@ async def _keep(
         return kept_mates.write(after) if now == was else now
 
     try:
-        await asyncio.to_thread(store.change_mates, caller, league, change)
-    except MateLimitError:
-        if old is None:
-            raise
-        # No room for one more league: the new season's notes take last season's place.
-        await asyncio.to_thread(store.change_mates, caller, old, lambda _: None)
-        await asyncio.to_thread(store.change_mates, caller, league, change)
+        # With no room for one more league, the new season's notes take last season's place.
+        await asyncio.to_thread(store.change_mates, caller, league, change, in_place_of=old)
+    except MateLimitError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     await forget_if_deleted(request.app, _caller_account(request))
 
 
@@ -216,7 +213,7 @@ async def _save(
     request: Request, store: NoteStore, league: str, change: Callable[[Mates], Mates]
 ) -> MateNotes:
     caller = _caller_key(request)
-    others = await asyncio.to_thread(store.mate_leagues, caller)
+    others = await asyncio.to_thread(store.mate_leagues, caller, emptied=False)
     # An emptied league is remembered as empty, or last season's notes would come back.
     remember = any(o.startswith("sleeper:") and o != league for o in others)
     remember = remember and league.startswith("sleeper:")

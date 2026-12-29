@@ -137,7 +137,8 @@ def _board_notes(app: FastAPI, account_id: int, names: Names) -> Any:
 
 def _mate(mate: Mate) -> dict[str, Any]:
     marks = [m.model_dump(mode="json", exclude_none=True) for m in mate.marks]
-    return {"team": mate.name, "note": mate.note, "marks": marks, "season": mate.season}
+    kept = {"team": mate.name, "note": mate.note, "marks": marks, "season": mate.season}
+    return kept if mate.person is None else {**kept, "sleeperUserId": mate.person}
 
 
 def _looked(look: Look) -> dict[str, str | None]:

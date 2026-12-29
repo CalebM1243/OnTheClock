@@ -3,6 +3,7 @@ from season to season."""
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
@@ -11,9 +12,16 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from ontheclock import damaged
+from ontheclock.account_data import caller_key
 from ontheclock.adapters.errors import NotFoundError, PlatformUnavailableError
-from ontheclock.board.mates import MAX_MATES, League, Mate, Mates, settle
-from ontheclock.board.notes import MAX_MATE_LEAGUES_PER_ACCOUNT, MateLimitError, NoteStore
+from ontheclock.board.mates import MAX_MATES, League, Mate, Mates, settle, write
+from ontheclock.board.notes import (
+    MAX_EMPTIED_MATE_LEAGUES,
+    MAX_MATE_LEAGUES_PER_ACCOUNT,
+    MateLimitError,
+    NoteStore,
+)
 from ontheclock.sealing import DataKey
 from tests.unit.test_league_imports import imports_api, new_account
 
@@ -229,16 +237,107 @@ def test_the_espn_question_is_answered(api: TestClient, auth: dict[str, str]) ->
     assert done.json()["questions"] == []
 
 
+def kept(*names: str) -> str:
+    return write(Mates(mates={str(n): mate(name) for n, name in enumerate(names, 1)}))
+
+
 def test_the_store_seals_and_forgets(tmp_path: Path) -> None:
     store = NoteStore(tmp_path / "notes.sqlite3", key=DataKey("k" * 43))
     for n in range(MAX_MATE_LEAGUES_PER_ACCOUNT):
-        store.change_mates("a", f"espn:{n}", lambda _: "always reaches")
+        store.change_mates("a", f"espn:{n}", lambda _: kept("always reaches"))
     with pytest.raises(MateLimitError):
-        store.change_mates("a", "espn:99", lambda _: "x")
-    assert store.mates("a", "espn:0") == "always reaches"
+        store.change_mates("a", "espn:99", lambda _: kept("x"))
+    assert store.mates("a", "espn:0") == kept("always reaches")
     assert store.mates("b", "espn:0") is None
     assert b"always" not in (tmp_path / "notes.sqlite3").read_bytes()
     assert store.count("a") == MAX_MATE_LEAGUES_PER_ACCOUNT
     assert store.delete_account("a") == MAX_MATE_LEAGUES_PER_ACCOUNT
     assert store.mate_leagues("a") == []
     store.close()
+
+
+def test_emptied_leagues_take_no_place_and_are_bounded() -> None:
+    store = NoteStore(None)
+    store.change_mates("b", "sleeper:1", lambda _: kept())
+    for n in range(MAX_EMPTIED_MATE_LEAGUES + 3):
+        store.change_mates("a", f"sleeper:{n}", lambda _: kept())
+    assert store.count("a") == 0
+    left = store.mate_leagues("a")
+    assert len(left) == MAX_EMPTIED_MATE_LEAGUES
+    assert "sleeper:0" not in left
+    assert store.mate_leagues("b") == ["sleeper:1"]
+    for n in range(100, 100 + MAX_MATE_LEAGUES_PER_ACCOUNT):
+        store.change_mates("a", f"sleeper:{n}", lambda _: kept("x"))
+    assert store.count("a") == MAX_MATE_LEAGUES_PER_ACCOUNT
+    assert len(store.mate_leagues("a", emptied=False)) == MAX_MATE_LEAGUES_PER_ACCOUNT
+    store.close()
+
+
+def test_a_full_account_moves_last_seasons_notes_in_one_step() -> None:
+    store = NoteStore(None)
+    for n in range(MAX_MATE_LEAGUES_PER_ACCOUNT):
+        store.change_mates("a", f"sleeper:{n}", lambda _: kept("x"))
+
+    def fails(_: str | None) -> str | None:
+        raise RuntimeError("no")
+
+    with pytest.raises(RuntimeError):
+        store.change_mates("a", "sleeper:50", fails, in_place_of="sleeper:0")
+    # A league that has no notes makes no room: neither copy is lost.
+    with pytest.raises(MateLimitError):
+        store.change_mates("a", "sleeper:50", lambda _: kept("y"), in_place_of="sleeper:77")
+    assert store.mates("a", "sleeper:0") == kept("x")
+    # Somebody else's write came first: nothing is carried over, so nothing makes way.
+    store.change_mates("a", "sleeper:50", lambda now: now, in_place_of="sleeper:0")
+    assert store.mates("a", "sleeper:0") == kept("x")
+    store.change_mates("a", "sleeper:50", lambda _: kept("y"), in_place_of="sleeper:0")
+    assert store.mates("a", "sleeper:50") == kept("y")
+    assert store.mates("a", "sleeper:0") is None
+    assert store.count("a") == MAX_MATE_LEAGUES_PER_ACCOUNT
+    store.close()
+
+
+def test_a_full_account_keeps_its_notes_into_next_season(
+    api: TestClient, auth: dict[str, str]
+) -> None:
+    use(api, Sleeper(L10=({1: "ann"}, None), L11=({2: "ann"}, "10")))
+    api.put("/api/v1/mate-notes/sleeper:10/teams/1", json=body("Ann"), headers=auth)
+    for n in range(MAX_MATE_LEAGUES_PER_ACCOUNT - 1):
+        put = api.put(f"/api/v1/mate-notes/espn:{n}/teams/1", json=body("x"), headers=auth)
+        assert put.status_code == 200
+    full = api.put("/api/v1/mate-notes/espn:99/teams/1", json=body("x"), headers=auth)
+    assert full.status_code == 409
+    new = "/api/v1/mate-notes/sleeper:11"
+    assert notes(api.get(new, headers=auth)) == {"2": "Ann"}
+    assert notes(api.get(new, headers=auth)) == {"2": "Ann"}
+
+
+def test_leagues_emptied_one_after_another_leave_room(
+    api: TestClient, auth: dict[str, str]
+) -> None:
+    leagues: dict[str, Any] = {f"L{n}": ({1: "ann"}, None) for n in range(20, 40)}
+    use(api, Sleeper(L10=({1: "ann"}, None), **leagues))
+    api.put("/api/v1/mate-notes/sleeper:10/teams/1", json=body("Ann"), headers=auth)
+    for n in range(20, 40):
+        for text in ("x", ""):
+            path = f"/api/v1/mate-notes/sleeper:{n}/teams/1"
+            assert api.put(path, json=body(text), headers=auth).status_code == 200
+
+
+def test_an_account_with_only_a_mate_note_is_found_at_start(tmp_path: Path) -> None:
+    store = NoteStore(tmp_path / "notes.sqlite3")
+    store.change_mates(caller_key(41), "espn:1", lambda _: kept("x"))
+    store.close()
+    assert damaged.highest_account_number(tmp_path) == 41
+
+
+def test_the_persons_copy_of_their_data_has_all_that_is_kept(
+    api: TestClient, auth: dict[str, str]
+) -> None:
+    use(api, Sleeper(L10=({1: "ann"}, None)))
+    api.put("/api/v1/mate-notes/sleeper:10/teams/1", json=body("Ann"), headers=auth)
+    api.put(f"{ESPN}/teams/3", json=body("x"), headers=auth)
+    found = api.get("/api/v1/account/data", headers=auth).json()
+    text = json.dumps(found)
+    assert '"sleeperUserId": "ann"' in text
+    assert text.count("sleeperUserId") == 1  # ESPN's note has no person
