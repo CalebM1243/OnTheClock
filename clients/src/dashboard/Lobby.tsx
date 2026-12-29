@@ -114,8 +114,11 @@ const ESPN_OPENS = "Open the draft room on your computer. Your draft appears her
 const near = (kind: Countdown["kind"]): boolean =>
   kind === "clock" || kind === "starting" || kind === "late" || kind === "on";
 
-/** The one amber button: the draft, or practice for an ESPN league, whose draft shows up here
- * once its room is open on ESPN. Close to the draft that room is all there is to say. */
+/** A day or more ahead, or with no date yet: the draft's room has nothing in it to follow. */
+const early = (kind: Countdown["kind"]): boolean => kind === "days" || kind === "none";
+
+/** The one amber button: the draft on its day, practice before it. An ESPN draft shows up here
+ * once its room is open on ESPN: close to the draft that room is all there is to say. */
 function MainButton(props: {
   readonly league: NextLeague;
   readonly kind: Countdown["kind"];
@@ -124,20 +127,31 @@ function MainButton(props: {
 }): JSX.Element {
   const { leagueId, draftId, platform, offline } = props.league;
   if (props.live !== null) return props.live;
+  // A league no practice draft can copy gets the Board instead, not a dead end (#1566).
+  const practice = canPractice({ teams: props.league.teams, ...props.league.shape });
   if (draftId !== null) {
-    return (
+    const first = practice && early(props.kind);
+    const open = (
       <button
         type="button"
-        class="otd-follow-league"
+        class={first ? "ot-btn otd-sheet" : "otd-follow-league"}
         onClick={() => props.onFollow(draftId, leagueId)}
       >
         Open the draft
       </button>
     );
+    return first ? (
+      <>
+        <a class="otd-follow-league" href={practiceHref(platform, leagueId)}>
+          Practice this draft
+        </a>
+        {open}
+      </>
+    ) : (
+      open
+    );
   }
   if (near(props.kind) && !offline) return <p class="otd-espn-now">{ESPN_OPENS}</p>;
-  // A league no practice draft can copy gets the Board instead, not a dead end (#1566).
-  const practice = canPractice({ teams: props.league.teams, ...props.league.shape });
   return (
     <>
       <a

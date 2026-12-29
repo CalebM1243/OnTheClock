@@ -1450,6 +1450,17 @@ const previewShown = {
             );
         });
         await page.reload();
+        // The card's two links end it on one line.
+        await page.locator(".otl-seeboth").waitFor();
+        await page.getByRole("button", { name: "Read the preview" }).waitFor();
+        const apart = await page.evaluate(() => {
+            const [a, b] = [".otl-preview-link", ".otl-seeboth"].map((one) => {
+                const box = document.querySelector(one).getBoundingClientRect();
+                return box.top + box.height / 2;
+            });
+            return Math.abs(a - b);
+        });
+        if (apart > 2) throw new Error(`the matchup card's two links stand ${apart} px apart`);
         await page.getByRole("button", { name: "Read the preview" }).click();
         // The matchup card's other link is pressed anywhere on its card (a ::after), which the
         // size check can't see; the card is behind the preview here.
@@ -2250,7 +2261,10 @@ async function main(colorScheme) {
         ]) {
             const url = `http://127.0.0.1:${dashboard.address().port}/with-without/?p=1`;
             const shown = (page) =>
-                page.getByRole("button", { name: "Alex Example", exact: true }).waitFor();
+                page
+                    .getByRole("group", { name: "Teammate" })
+                    .getByRole("button", { name: "Alex Example", exact: true })
+                    .waitFor();
             const at = `dashboard /with-without/ ${name}`;
             screen(at, url, device, null, withSplits, shown);
         }

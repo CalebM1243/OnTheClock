@@ -25,7 +25,8 @@ export const OWN_PARTS = {
     // browser without a pause, so whatever walks beside it halves both: beside the other half,
     // and then beside a11y, it reached its 7 minutes (12-28). Put no second long walk here.
     keys: ["focus-sweep-2.e2e.mjs"],
-    league: ["league-pages.e2e.mjs", "league-behaviour.e2e.mjs"],
+    // row-taps came from "rest", where it took 236 to 240 of its 240 s (12-29).
+    league: ["league-pages.e2e.mjs", "league-behaviour.e2e.mjs", "row-taps.e2e.mjs"],
     // Its own job: the server writes its answers first, so it needs Python (uv).
     espn: ["espn-league.e2e.mjs", "espn-pages.e2e.mjs"],
     // The long walks drive the browser without a pause and a runner has four processors: more
@@ -89,7 +90,8 @@ const LONGER_LIMITS_MS = {
     "focus-sweep.e2e.mjs": 7.5 * 60 * 1000,
     "focus-sweep-2.e2e.mjs": 7.5 * 60 * 1000,
     "league-pages-2.e2e.mjs": 8 * 60 * 1000,
-    // These two stop themselves at 5 and 4 minutes.
+    // These three stop themselves at 5, 5 and 4 minutes.
+    "row-taps.e2e.mjs": 5.5 * 60 * 1000,
     "every-screen.e2e.mjs": 5.5 * 60 * 1000,
     "player-view.e2e.mjs": 4.5 * 60 * 1000,
 };

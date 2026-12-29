@@ -2,7 +2,7 @@
 // answers (src/site/early-start.ts) ahead of the page's own code, `async`, so it runs as soon
 // as it is here instead of waiting its turn behind a script thirty times its size.
 
-import { leagueScripts } from "./pages.mjs";
+import { leagueAsks, leagueScripts, readPages } from "./pages.mjs";
 
 /** The built file called `name` and everything it loads, itself first. `later`: also what it
  * loads only when it is needed (the More pages, the draft page behind the front door). */
@@ -55,12 +55,10 @@ export function pageParts(bundle, path) {
     const own = new Set(files(bundle, page));
     const unread = (name) => files(bundle, name).filter((file) => !own.has(file));
     const named = parts.map((part) => [part, unread(part)]);
-    // A page under More: its own script and what all of them share. The rest follows the
-    // script, so this page's HTML doesn't name every file of eighteen pages.
-    for (const [tab, name] of page === "league" ? Object.entries(leagueScripts()) : []) {
-        const first = [name, ...MORE_SHARED].flatMap((one) => unread(one).slice(0, 1));
-        named.push([tab, first]);
-    }
+    // A page under More: every file it needs, too. Named only by its first script, the other
+    // 20 to 30 were asked for after the page was up, half a second later on a phone.
+    for (const [tab, name] of page === "league" ? Object.entries(leagueScripts()) : [])
+        named.push([tab, [...new Set([name, ...MORE_SHARED].flatMap(unread))]]);
     return Object.fromEntries(named);
 }
 
@@ -71,17 +69,37 @@ export function partsNotBuilt(bundle, path) {
     return [...new Set([...parts, ...more])].filter((name) => files(bundle, name).length === 0);
 }
 
-/** The page's parts, named on the early script: it asks at once for the one the page opens on. */
+/** The page's parts, named on the early script: it asks at once for the one the page opens on.
+ * Each file is named once, without its folder and ending, and each part lists their places. */
 export function withParts(html, path, parts) {
     if (Object.keys(parts).length === 0) return html;
     const up = "../".repeat(path.split("/").filter(Boolean).length - 1) || "./";
-    const named = Object.fromEntries(
-        Object.entries(parts).map(([part, names]) => [part, names.map((name) => `${up}${name}`)]),
+    const names = [...new Set(Object.values(parts).flat())];
+    const short = names.map((name) => name.replace(/^assets\/(.*)\.js$/, "$1")).join(" ");
+    const places = Object.fromEntries(
+        Object.entries(parts).map(([part, its]) => [part, its.map((name) => names.indexOf(name))]),
     );
     return html.replace(
         '<script type="module" async ',
-        `<script type="module" async data-parts='${JSON.stringify(named)}' `,
+        `<script type="module" async data-from="${up}assets/" data-names="${short}" data-parts='${JSON.stringify(places)}' `,
     );
+}
+
+/** What the page at `path` asks the server for first, named on the early script, which asks
+ * while the page's code is on its way: a list, or on the League page one for each page under
+ * More. */
+export function withAsks(html, path, asks) {
+    if (Object.keys(asks).length === 0) return html;
+    return html.replace(
+        '<script type="module" async ',
+        `<script type="module" async data-asks='${JSON.stringify(asks)}' `,
+    );
+}
+
+/** The same as the page's own file says it (`early`). */
+export function pageAsks(path, pages = readPages()) {
+    if (path === "/league/index.html") return leagueAsks();
+    return pages.find((page) => `/${page.file}` === path)?.early ?? [];
 }
 
 /** Plain pages: they ask the server for nothing (scripts/site-chrome-plugin.mjs). */
@@ -132,7 +150,11 @@ export function earlyStartPlugin() {
                     throw new Error(`early-start: no script is named ${lost.join(", ")}`);
                 const page = withFilesForKnown(html, path, files(bundle, "boot-app"));
                 const early = withEarlyStart(page, path, files(bundle, "early"));
-                return withParts(early, path, pageParts(bundle, path));
+                return withParts(
+                    withAsks(early, path, pageAsks(path)),
+                    path,
+                    pageParts(bundle, path),
+                );
             },
         },
     };

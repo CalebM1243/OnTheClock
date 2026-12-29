@@ -17,5 +17,6 @@
     "group": "Players",
     "line": "Who is everybody adding and dropping?"
   },
-  "description": "The fantasy football players everybody is adding and dropping today, and whether they are free in your leagues."
+  "description": "The fantasy football players everybody is adding and dropping today, and whether they are free in your leagues.",
+  "early": ["/api/v1/trending"]
 }

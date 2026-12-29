@@ -78,6 +78,8 @@ export interface LivePanelProps {
   /** Drawn right under the panel, from the view it shows (the practice page's button
    * that takes the advised player). */
   readonly below?: (view: PanelView, state: DraftState) => ComponentChildren;
+  /** What stands inside the panel, under the advice (the person's own plan). */
+  readonly underAdvice?: (view: PanelView, state: DraftState) => ComponentChildren;
   /** The tab title says when it is the person's turn, with a buzz and sound if they ask.
    * Left out (the extension, on the draft room's own page): nothing of the kind. */
   readonly turnSignal?: TurnSignalOptions;
@@ -202,6 +204,7 @@ export function LivePanel(props: LivePanelProps): JSX.Element {
               {...(props.initialTab ? { initialTab: props.initialTab } : {})}
               {...(props.initialFinder ? { initialFinder: props.initialFinder } : {})}
               {...linkProps(props)}
+              underAdvice={props.underAdvice?.(view, state)}
             />
             {props.below?.(view, state)}
           </>

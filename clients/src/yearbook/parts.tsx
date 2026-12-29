@@ -20,7 +20,7 @@ import { resultBoard } from "../league/result-board";
 import { Grid } from "../league/ResultBoard";
 import { seasonGames, type SeasonGame } from "../league/season-games";
 import { places, type Season } from "../league/week-by-week";
-import { Tap } from "../player/Tap";
+import { Tap, withNames } from "../player/Tap";
 import type { Ended } from "../season/end";
 import { TeamDisc } from "../site/TeamDisc";
 import { againstEach, bestPickups, bestTrades, namesOf, tally, type Trade } from "./facts";
@@ -246,6 +246,9 @@ export function Awards(props: {
   );
 }
 
+/** The names of a move, each a way into his player view. */
+const namesOpen = (players: Trade["gets"]) => withNames(namesOf(players), players);
+
 function TradeList(props: {
   readonly title: string;
   readonly list: readonly Trade[];
@@ -258,7 +261,7 @@ function TradeList(props: {
       <ol>
         {props.list.map((t) => (
           <li key={`${t.week}-${t.team}-${t.gain}`}>
-            <Team card={props.card} team={t.team} /> got {namesOf(t.gets)} in week {t.week}, +
+            <Team card={props.card} team={t.team} /> got {namesOpen(t.gets)} in week {t.week}, +
             {t.gain.toFixed(1)} points
           </li>
         ))}
@@ -371,7 +374,7 @@ function TeamPage(props: {
           <>
             <dt>Best pickup</dt>
             <dd>
-              {namesOf(pickup.gets)}, week {pickup.week}
+              {namesOpen(pickup.gets)}, week {pickup.week}
             </dd>
           </>
         )}

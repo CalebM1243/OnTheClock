@@ -14,5 +14,6 @@
     "group": "Getting ready to draft",
     "line": "When do I take a running back?"
   },
-  "description": "How often quarterbacks, running backs, receivers and tight ends paid off in each draft round since 2015."
+  "description": "How often quarterbacks, running backs, receivers and tight ends paid off in each draft round since 2015.",
+  "early": ["/api/v1/draft-rounds?scoring=half"]
 }

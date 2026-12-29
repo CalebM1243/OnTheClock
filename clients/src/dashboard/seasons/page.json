@@ -15,6 +15,7 @@
     "line": "Who had the best seasons ever?"
   },
   "description": "The best fantasy football seasons of every year since 1999, at each position and in your scoring.",
+  "early": ["{league}/season-leaders?view=season&position=RB&per=total"],
   "more": {
     "order": 160,
     "when": ["off"]

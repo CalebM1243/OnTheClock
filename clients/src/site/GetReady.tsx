@@ -7,6 +7,7 @@ import type { JSX } from "preact";
 
 import type { Readings } from "./draft-reading";
 import { Icon } from "./Icon";
+import { READY_HREF } from "./links-to";
 import type { LeagueSetup } from "./league-setup";
 import {
   isOpen,
@@ -67,7 +68,8 @@ function Row(props: { readonly item: Item; readonly onFix: (at: Fix) => void }):
 /** What the server said: the last room read for the league's platform, and My list. */
 function saidOf({ setup, readings }: GetReadyProps) {
   if (readings === undefined) return {};
-  const { listed, planned } = readings;
+  const { listed } = readings;
+  const planned = setup.auction ? readings.plannedSpots : readings.planned;
   // We can't read a Yahoo draft room, so none is asked for.
   const room =
     setup.source.kind === "yahoo"
@@ -164,7 +166,7 @@ export function GetReadyLine(props: GetReadyProps): JSX.Element | null {
   if (!list.checked) {
     return (
       <p class="ots-ready-line">
-        <a href="/app/board/">
+        <a href={READY_HREF}>
           {props.name === undefined
             ? "Get ready for your draft"
             : `Get ready for ${props.name}'s draft`}
@@ -177,7 +179,7 @@ export function GetReadyLine(props: GetReadyProps): JSX.Element | null {
   return (
     <>
       <p class="ots-ready-line">
-        <a href="/app/board/">
+        <a href={READY_HREF}>
           {whose}Get ready:{" "}
           {list.done ? "all set" : left === 1 ? "1 thing left" : `${left} things left`}
         </a>
