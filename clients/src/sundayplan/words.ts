@@ -53,7 +53,9 @@ export function badge(man: Man): string {
 /** "J. Harlow" for half a phone's width; a defense keeps its name. */
 export function shortName(name: string): string {
   const [first, ...rest] = name.split(" ");
-  if (first === undefined || rest.length === 0 || name.endsWith("D/ST")) return name;
+  // A name with a number is a made-up one, and "R. 1" says nothing.
+  if (first === undefined || rest.length === 0 || name.endsWith("D/ST") || /\d/.test(name))
+    return name;
   return `${first.charAt(0)}. ${rest.join(" ")}`;
 }
 
