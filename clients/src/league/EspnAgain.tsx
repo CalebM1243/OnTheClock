@@ -36,6 +36,29 @@ function maybeOver(now: Date): string {
   return now.getMonth() < 7 ? " If your season is over, there is nothing left to do." : "";
 }
 
+/** When the person last asked for a fresh look, for this browser tab. The look takes the
+ * page away and brings it back, so it is kept outside the component. */
+const LOOKED_KEY = "otc-espn-looked:";
+const LOOK_COUNTS_MS = 10 * 60_000;
+
+/** Whether a look a moment ago is why this still says the same. */
+function lookedInVain(league: string): boolean {
+  try {
+    const at = Number(sessionStorage.getItem(LOOKED_KEY + league));
+    return at > 0 && Date.now() - at < LOOK_COUNTS_MS;
+  } catch {
+    return false;
+  }
+}
+
+function noteLook(league: string): void {
+  try {
+    sessionStorage.setItem(LOOKED_KEY + league, String(Date.now()));
+  } catch {
+    // Storage is off: the page looks again and says nothing more.
+  }
+}
+
 export function EspnAgain(props: {
   readonly why: EspnOld;
   /** `null` when it isn't known: the button then opens ESPN's own list of leagues. */
@@ -50,7 +73,13 @@ export function EspnAgain(props: {
   const link =
     (props.leagueId === null ? null : platformLink("espn", props.leagueId)) ??
     "https://fantasy.espn.com/football/";
-  useLookOnReturn(onAgain);
+  const league = props.leagueId ?? "";
+  const [vain] = useState(() => lookedInVain(league));
+  const look = (): void => {
+    noteLook(league);
+    onAgain();
+  };
+  useLookOnReturn(look);
   const send = (): void => {
     void shareLink({ url: link, title: "My league on ESPN", ...sharing() }).then(setSaid);
   };
@@ -69,11 +98,18 @@ export function EspnAgain(props: {
           ? { label: "Send the link to my computer", onClick: send }
           : { label: "Open my league on ESPN", href: link, newTab: true }
       }
-      link={{ label: "Look again", onClick: onAgain }}
+      link={{ label: "Look again", onClick: look }}
     >
       {SAYS[why]} Open it on ESPN {phone ? "on the computer" : "in the browser"} that has the
       Handcuff extension, and it is up to date here a few seconds later.
       {maybeOver(new Date())}
+      {vain && (
+        <span class="otl-again-vain">
+          {" "}
+          Nothing new came. The extension{phone ? " on your computer" : ""} may need you to sign in
+          again: click its button in Chrome.
+        </span>
+      )}
     </Empty>
   );
 }
