@@ -18,5 +18,5 @@
   "on": "not-yahoo",
   "what": "the league's rules",
   "before": null,
-  "related": ["/app/scoring/", "/app/corrections/"]
+  "related": ["prizes", "/app/scoring/", "/app/corrections/"]
 }

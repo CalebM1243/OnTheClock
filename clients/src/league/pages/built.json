@@ -17,5 +17,6 @@
   "linked": true,
   "on": "not-yahoo",
   "what": "how teams were built",
-  "before": "This page will add up where each team's points came from."
+  "before": "This page will add up where each team's points came from.",
+  "related": ["draft", "moves", "managers"]
 }
