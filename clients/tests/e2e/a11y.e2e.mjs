@@ -33,7 +33,7 @@ import {
     weekPreview,
 } from "./league-fixture.mjs";
 import { answerAll } from "./league-answers.mjs";
-import { answers, noPictures } from "./screens.mjs";
+import { PUZZLE, answers, noPictures } from "./screens.mjs";
 import { SILHOUETTE, TRADES_CARD } from "./trades-fixture.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -702,6 +702,21 @@ const steadyShown = {
     act: async (page) => {
         await page.getByText("His games").first().click();
         await page.getByRole("table").waitFor();
+    },
+};
+
+/** Who is it? with made-up players, played through: a miss, then the answer. */
+const puzzleSolved = {
+    prepare: (page) =>
+        page.route("**/api/v1/puzzle**", (route) =>
+            route.fulfill({ contentType: "application/json", body: JSON.stringify(PUZZLE) }),
+        ),
+    act: async (page) => {
+        for (const name of ["Bo Sample", "Ada Example"]) {
+            await page.getByRole("searchbox").fill(name);
+            await page.getByRole("searchbox").press("Enter");
+        }
+        await page.getByRole("button", { name: "Share" }).waitFor();
     },
 };
 
@@ -1824,6 +1839,15 @@ async function main(colorScheme) {
             const url = `http://127.0.0.1:${dashboard.address().port}/steady/`;
             const { prepare, act } = steadyShown;
             screen(`dashboard /steady/ ${name}`, url, device, null, prepare, act);
+        }
+        // Who is it? with a wrong guess and then the right one.
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/who-is-it/`;
+            const { prepare, act } = puzzleSolved;
+            screen(`dashboard /who-is-it/ solved ${name}`, url, device, null, prepare, act);
         }
         // The dynasty trade page with its chart and a checked trade.
         for (const [name, device] of [

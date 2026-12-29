@@ -199,6 +199,8 @@ const HARMLESS: readonly string[] = [
   "ontheclock.badge.v1",
   // Whether this device's TV screens sound a pick: about the device (#2717).
   "ontheclock.tvsound.v1",
+  // Who is it? results (#2880): a game's guesses and streak, not account data.
+  "ontheclock.whoisit.v1",
 ];
 
 describe("every ontheclock.* browser key", () => {

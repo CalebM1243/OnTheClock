@@ -34,17 +34,32 @@ KickoffTimes = Callable[[int, int], Awaitable[Mapping[Matchup, datetime]]]
 """``(season, week)`` -> the week's kickoffs. Raises when they can't be read."""
 
 
+class Times(dict[Matchup, datetime]):
+    """A week's kickoffs, with the games Sleeper has as postponed. Such a game keeps its old
+    time until it has a new one (PIT at TEN, week 4 of 2020), so the time alone would pass
+    it off as played."""
+
+    postponed: frozenset[Matchup] = frozenset()
+
+
+def _postponed(game: dict[str, object], data: dict[str, object]) -> bool:
+    words = {str(game.get("status") or "").lower(), str(data.get("status") or "").lower()}
+    played = data.get("is_over") is True or data.get("is_in_progress") is True
+    return "postponed" in words and data.get("canceled") is not True and not played
+
+
 class ScoresReader(Protocol):
     async def get_raw_scores(self, season: int, week: int) -> Any: ...
 
 
-def parse_times(raw: object) -> dict[Matchup, datetime]:
+def parse_times(raw: object) -> Times:
     """The kickoffs in Sleeper's list of a week's games; games it can't place or has no
     real time for are left out. Raises ``ValueError`` when it isn't such a list, or
     fewer than half its games can be read (a changed feed, not a week's news)."""
     if not isinstance(raw, list) or not 0 < len(raw) <= MAX_GAMES:
         raise ValueError("not a list of one week's games")
-    found: dict[Matchup, datetime] = {}
+    found = Times()
+    postponed: set[Matchup] = set()
     for game in raw:
         data = game.get("metadata") if isinstance(game, dict) else None
         if not isinstance(data, dict):
@@ -63,8 +78,11 @@ def parse_times(raw: object) -> dict[Matchup, datetime]:
         kickoff = kickoff.astimezone(EASTERN)
         if kickoff.hour >= EARLIEST_HOUR:
             found[(away_code, home_code)] = kickoff
+            if _postponed(game, data):
+                postponed.add((away_code, home_code))
     if 2 * len(found) < len(raw):
         raise ValueError(f"only {len(found)} of {len(raw)} games could be read")
+    found.postponed = frozenset(postponed)
     return found
 
 
