@@ -847,6 +847,7 @@ function PlayingView(props: {
   // On a phone the defense follows the moves; with a second column it stands beside them.
   const beside = useTwoColumns();
   const defense = !out && !quiet && <StreamSection advice={advice} />;
+  const [rosterBelow, rosterAside] = rosterPlace(advice, beside);
   const { free, foot, find } = freeCards(props, advice, out, about);
   return (
     <div class="otl-wv">
@@ -882,14 +883,25 @@ function PlayingView(props: {
           {later}
           {/* A knocked-out team has no moves card to hold it. */}
           {out && <div class="ots-card">{about}</div>}
+          {/* The moves and free players run long beside it: the roster fills this side. */}
+          {rosterAside}
         </WaiverAside>
       </div>
-      <div class="otl-wv-roster">
-        <RosterSection advice={advice} />
-      </div>
+      {rosterBelow}
       {props.news}
     </div>
   );
+}
+
+/** The roster's card, under the moves in one column; with a second column it fills the side
+ * one, as the moves and free players run long beside it. [below, aside]. */
+function rosterPlace(advice: WaiverAdvice, beside: boolean) {
+  const card = (
+    <div class="otl-wv-roster">
+      <RosterSection advice={advice} />
+    </div>
+  );
+  return beside ? [null, card] : [card, null];
 }
 
 /** The free players card (null where there is none), which takes the tab's fold where the
