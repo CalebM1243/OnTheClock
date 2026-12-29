@@ -1,5 +1,37 @@
 // Made by scripts/sample-league.mjs. Don't edit by hand.
-import type { PlayoffOdds, PowerRankings, StrengthsOut, TransactionCard } from "../../core/api.gen";
+import type {
+  PlayoffOdds,
+  PowerRankings,
+  RivalriesOut,
+  StrengthsOut,
+  TransactionCard,
+} from "../../core/api.gen";
+
+export const rivalries = {
+  myTeam: 1,
+  pairs: [],
+  games: 0,
+  seasons: 0,
+  teams: [],
+  teamNames: {
+    "1": "Sunday Scaries",
+    "2": "Gridiron Gurus",
+    "3": "Bench Mob",
+    "4": "Hail Marys",
+    "5": "Fourth and Long",
+    "6": "Lucky Bounce",
+    "7": "End Zone Dance",
+    "8": "Two-Minute Drill",
+    "9": "Red Zone Regulars",
+    "10": "Blitz Happens",
+    "11": "Monday Miracles",
+    "12": "Flex Appeal",
+  },
+  closest: [],
+  blowouts: [],
+  leftOut: 0,
+  readAt: "2026-11-10T15:30:00Z",
+} satisfies RivalriesOut;
 
 export const transactions = {
   season: 2026,

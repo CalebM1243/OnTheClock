@@ -1,15 +1,17 @@
 /**
  * Sunday on the TV (#2150): every matchup of the league, live, from the same answer the
  * Lineup tab reads. Nothing of the person's is drawn: no advice, no swaps, no claims, and
- * no mark on their own team.
+ * no mark on their own team, except in a phone's list (#2579).
  */
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
+import type { AroundOut } from "../core/api.gen";
 import { sinceText } from "../core/clock";
 import { loadRemembered, type TextStore } from "../dashboard/remembered";
 import { asOfWords } from "../league/AroundLeague";
 import { BEFORE_WEEK_ONE, loadPlatform, type LeagueFetch } from "../league/load";
+import type { LoadedLineup } from "../league/lineup-load";
 import { LeaguePictures } from "../league/team-pictures";
 import { Empty } from "../site/Empty";
 import { PageHeader } from "../site/PageHeader";
@@ -67,6 +69,14 @@ function useNotBegun(props: SundayAppProps, token: string, leagueId: string | nu
   return early;
 }
 
+/** The week's games and your team, from an answer that has them. */
+function gamesOf(loaded: LoadedLineup): {
+  around?: AroundOut | undefined;
+  teamId?: string | undefined;
+} {
+  return loaded.kind === "ok" ? loaded.lineup : {};
+}
+
 export function SundayApp(props: SundayAppProps): JSX.Element {
   const { storage, serverUrl, fetch } = props;
   const now = props.now ?? Date.now;
@@ -104,7 +114,7 @@ export function SundayApp(props: SundayAppProps): JSX.Element {
       </Plain>
     );
   }
-  const around = loaded.kind === "ok" ? loaded.lineup.around : undefined;
+  const { around, teamId } = gamesOf(loaded);
   if (around === undefined) {
     return (
       <ToLeague heading="No scores yet" words="There are no games to show for this week yet." />
@@ -122,6 +132,7 @@ export function SundayApp(props: SundayAppProps): JSX.Element {
     >
       <Board
         around={around}
+        mine={teamId}
         now={now}
         age={ageLine(read, around.asOf ?? null, now())}
         back={

@@ -11,12 +11,14 @@ import { usernameProblem } from "../core/username";
 import { Loading } from "../league/Loading";
 import { KeyForm } from "../site/KeyForm";
 import { Problem } from "../site/Problem";
+import { loadChoice } from "../league/choice";
 import { isSleeperId } from "../site/sleeper-id";
 import {
   heldOn,
   loadDrafts,
   loadEspnDrafts,
   SITE_NAMES,
+  validUsername,
   type Failure,
   type LoadedDrafts,
   type RewindFetch,
@@ -26,6 +28,18 @@ import {
 
 /** The username last looked up, shared by both pages. */
 export const USER_KEY = "ontheclock.rewind.user.v1";
+
+/** Whose drafts to open with: the name last looked up here, else the one the League page
+ * or a prep page was told, so nobody types it twice. "" for neither. */
+export function keptUser(storage: { getItem(key: string): string | null }): string {
+  // The last key is where the prep pages keep it (site/league-link.ts, too big to load).
+  const kept =
+    storage.getItem(USER_KEY) ??
+    loadChoice(storage)?.username ??
+    storage.getItem("ontheclock.keepers.sleeperUser.v1") ??
+    "";
+  return validUsername(kept.trim()) ? kept.trim() : "";
+}
 
 export function UserForm(props: {
   readonly user: string;

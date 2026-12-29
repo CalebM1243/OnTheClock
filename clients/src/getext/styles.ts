@@ -11,6 +11,8 @@ export const GETEXT_CSS = `
 .ote-download { display: inline-flex; align-items: center; min-height: 48px; text-decoration: none; }
 .ote-get #ote-version { margin: 0; overflow-wrap: anywhere; font-size: var(--ot-text-xs); }
 .ote-phone { border-radius: var(--ot-radius-lg); padding: var(--ot-space-4); margin-bottom: var(--ot-space-4); background: var(--ot-surface); box-shadow: var(--ot-card-shadow); }
+.ote-anyway { margin: 0 0 var(--ot-space-5); } .ote-anyway > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.ote-anyway #ote-version { overflow-wrap: anywhere; font-size: var(--ot-text-xs); }
 .ote-phone [role="status"] { margin: var(--ot-space-2) 0 0; } .ote-phone [role="status"]:empty { display: none; }
 /* The drawing: a window, the room's board and our panel. Decoration only. */
 .ote-art { align-self: center; display: grid; grid-template-columns: minmax(0, 1fr) 34%; gap: 10px; padding: 0 12px 12px; border-radius: var(--ot-radius-lg); background: var(--ot-inset); box-shadow: 0 0 0 1px var(--ot-line); font-style: normal; }
