@@ -16,7 +16,7 @@ when the Lineup tab is closed:
   tap turns everything off, and what was chosen is kept). Opening a page never turns a
   phone on: the pages ask whether the server keeps it, and only a tap saves it;
 - one switch for each kind: **Before kickoff and Saturday evening**, **Waivers and trade
-  deadline**, **Your final score, and Tuesday's recap**, **When my player's status changes**, **Before my drafts**, **When my pick is near**. The
+  deadline**, **Your final score, and Tuesday's recap**, **When my player's status changes**, **Before my drafts**, **When my pick is near**, **Off-season news in my leagues**. The
   first four set every league, and what a league added later starts with. When leagues differ, the line under the switch
   says for how many it is on;
 - **All my leagues** (below), and a tick for each league, to leave one out. A league left
@@ -769,6 +769,23 @@ phone in a pocket during a live draft.
 
 The code is `backend/src/ontheclock/alerts_push/pick_near.py` (with `pick_rooms.py`), looked
 at every three seconds.
+
+## Off-season news in my leagues (issue #3046)
+
+A switch on the Account page, **Off-season news in my leagues**, off until you turn it on.
+
+- **At most one a week**, on Tuesday from 9 AM the phone's time (none after 9 PM), February
+  to September and only until the league is in season.
+- **Only when there's something**: the week's rows (the ones "This week in your league"
+  shows) hold at least one of your own players, or two of your leaguemates'.
+- The title is the first row ("Al Runner: now with the Jets"); the line under it says whose
+  he is and how many more there are. A tap opens the card. With more than one league, the
+  one with the most of your own players is told. No row says whether a change is good.
+- **Which leagues**: the Sleeper leagues ticked on the Account page (the first five read).
+  ESPN waits for the winter copy of its leagues ([issue #3044](https://github.com/CalebM1243/OnTheClock/issues/3044)).
+- The week told is saved before the message is sent, so a restart doesn't send it again.
+
+The code is `backend/src/ontheclock/alerts_push/news_day.py`.
 
 ## Week recap (issue #1107)
 
