@@ -34,3 +34,21 @@ export function callOf(game: LeagueGameOut): { lead: string | null; rest: string
     rest: `${percent(ahead ? chance : 1 - chance)} to win, ${rest}`,
   };
 }
+
+/** A side's chance to win, for its meter: null once nobody is left to play, and where the
+ * server gave no forecast. A game all but decided keeps it, shown as ">99%" and "<1%". */
+export function chanceOf(game: LeagueGameOut, side: TeamScoreOut): number | null {
+  const { first: a, second: b } = game;
+  const chance = side.chance ?? null;
+  if (chance === null || (a.left === 0 && b.left === 0)) return null;
+  return Math.min(0.999, Math.max(0.001, chance));
+}
+
+/** Where a game stands, over its two teams: null where the players left aren't known. */
+export function stateOf(game: LeagueGameOut, before: boolean): string | null {
+  const { first: a, second: b } = game;
+  if (before) return "Projected";
+  if (a.left === null || b.left === null) return null;
+  const left = a.left + b.left;
+  return left === 0 ? "Final" : `${left} left to play`;
+}

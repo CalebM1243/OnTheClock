@@ -84,7 +84,7 @@ function useRecord(
 
 function Week({ week }: { readonly week: AdviceWeekOut }): JSX.Element {
   return (
-    <section class="otrc-week">
+    <section class="ots-card otrc-week">
       <h2>Week {week.week}</h2>
       {week.state === "waiting" && <p class="otrc-note">{WAITING}</p>}
       {week.state === "unread" && <p class="otrc-note">{UNREAD}</p>}
@@ -116,17 +116,19 @@ function Record({ record }: { readonly record: AdviceRecordOut }): JSX.Element {
   return (
     <>
       {(total.advised > 0 || total.outReplaced > 0) && (
-        <div>
+        <div class="ots-card otl-leadcard otrc-lead">
           <p class="otrc-total">{headline(total)}</p>
           <p class="otrc-note">{rest(total)}</p>
           {total.advised > 0 && <p class="otrc-note">{howSure(total)}</p>}
           {total.outReplaced > 0 && <p class="otrc-note">{outLine(total)}</p>}
         </div>
       )}
-      {weeks.map((week) => (
-        <Week key={week.week} week={week} />
-      ))}
-      {missing.length > 0 && <p class="otrc-note">{missingLine(missing)}</p>}
+      <div class="otrc-weeks">
+        {weeks.map((week) => (
+          <Week key={week.week} week={week} />
+        ))}
+        {missing.length > 0 && <p class="otrc-note">{missingLine(missing)}</p>}
+      </div>
     </>
   );
 }
@@ -157,7 +159,7 @@ function Page(
   }
   if (loaded === null) return <Loading shape="rows">Reading your record…</Loading>;
   return (
-    <>
+    <div class="otrc-page">
       <Body loaded={loaded} onRetry={props.onRetry} />
       {league !== null && loaded.kind === "ok" && (
         <Pickups
@@ -168,7 +170,7 @@ function Page(
           leagueId={league.leagueId}
         />
       )}
-    </>
+    </div>
   );
 }
 
