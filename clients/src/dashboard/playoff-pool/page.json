@@ -16,5 +16,9 @@
     "group": "NFL",
     "line": "Who will score most in the playoffs?"
   },
-  "description": "Who will score most over the whole NFL playoffs, for your playoff pool."
+  "description": "Who will score most over the whole NFL playoffs, for your playoff pool.",
+  "more": {
+    "order": 6,
+    "when": ["january"]
+  }
 }

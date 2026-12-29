@@ -8,6 +8,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { TextStore } from "../dashboard/remembered";
 import type { LeagueFetch } from "../league/load";
 import { PageHeader } from "../site/PageHeader";
+import { NO_CONNECTION, Problem } from "../site/Problem";
 import { SiteFooter } from "../ui/SiteNav";
 import { LazyAuctionRun, LazyAuctionTv } from "./auction-later";
 import { type Held, isAuction } from "./keep";
@@ -28,17 +29,24 @@ export interface HostAppProps {
   readonly now?: () => number;
 }
 
-function usePlayers(props: HostAppProps, now: () => number): readonly Listed[] | null {
+function usePlayers(props: HostAppProps, now: () => number) {
   const [players, setPlayers] = useState<readonly Listed[] | null>(() => {
     const kept = keptPlayers(props.storage).players;
     return kept.length > 0 ? kept : null;
   });
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (props.tv) return;
     void loadPlayers(props.fetch, props.storage, now()).then(setPlayers);
-  }, []);
-  return players;
+  }, [attempt]);
+  const again = (): void => {
+    setPlayers(null);
+    setAttempt((n) => n + 1);
+  };
+  return { players, again };
 }
+
+const SLEEPER_DOWN = "Sleeper isn't answering right now. Try again in a minute.";
 
 /** The draft as it goes, snake or auction. */
 function Running(props: Omit<RunProps, "draft"> & { readonly draft: Held }): JSX.Element {
@@ -63,7 +71,7 @@ function Television(props: {
 export function HostApp(props: HostAppProps): JSX.Element {
   const now = props.now ?? Date.now;
   const { draft, saved, set } = useDraft(props.storage, props.tv);
-  const players = usePlayers(props, now);
+  const { players, again } = usePlayers(props, now);
   if (props.tv) return <Television {...props} draft={draft} now={now} />;
   return (
     <div class="ots-frame oth-frame">
@@ -78,9 +86,14 @@ export function HostApp(props: HostAppProps): JSX.Element {
           <p role="alert">This browser isn't keeping the draft. Save a file before you close it.</p>
         )}
         {players !== null && players.length === 0 && (
-          <p role="alert">
-            The player list couldn't be read. Reload once you're online, or add players by name.
-          </p>
+          <>
+            <Problem
+              what="the player list"
+              message={navigator.onLine ? SLEEPER_DOWN : NO_CONNECTION}
+              onRetry={again}
+            />
+            <p>You can still add players by name.</p>
+          </>
         )}
         {draft === null ? (
           <SetupView now={now} onStart={set} storage={props.storage} door={props.door} />

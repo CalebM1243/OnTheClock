@@ -1,5 +1,5 @@
 /** `GET` and `PUT /api/v1/plans/{league}`, bounded and never throwing as the board's are. */
-import type { PlanOut, PlanRound } from "../../core/api.gen";
+import type { PlanIn, PlanOut } from "../../core/api.gen";
 import { call, LOAD_TIMEOUT_MS, type BoardFetch, type Result } from "../load";
 
 export interface PlanServer {
@@ -21,7 +21,7 @@ export function loadPlan(server: PlanServer, league: string): Promise<Result<Pla
 export function savePlan(
   server: PlanServer,
   league: string,
-  body: { spot: number | null; rounds: readonly PlanRound[]; base: string | null },
+  body: PlanIn,
 ): Promise<Result<PlanOut>> {
   const { fetch, serverUrl, token } = server;
   const init = { method: "PUT" as const, body };

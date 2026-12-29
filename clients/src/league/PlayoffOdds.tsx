@@ -105,7 +105,7 @@ export function PlayoffOdds(props: PlayoffOddsProps): JSX.Element {
     };
   }, [fetch, serverUrl, token, platform, leagueId, username, attempt]);
   useMoreLines(leagueId, loaded?.kind === "ok" ? { odds: oddsLine(loaded.odds) } : undefined);
-  if (loaded === null) return <Loading>Playing out your league's season…</Loading>;
+  if (loaded === null) return <Loading shape="tab">Playing out your league's season…</Loading>;
   if (loaded.kind === "needs-key") {
     return <NeedsKey wrongKey={loaded.wrongKey} />;
   }

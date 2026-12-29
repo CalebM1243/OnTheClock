@@ -245,7 +245,7 @@ export function GradeApp(props: { readonly get: GradeFetch }): JSX.Element {
       {found?.kind === "failed" && (
         <Problem
           page
-          what="this page"
+          what="your grade"
           message={found.message}
           onRetry={() => setTries((n) => n + 1)}
         />

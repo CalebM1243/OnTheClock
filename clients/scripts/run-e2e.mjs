@@ -55,6 +55,7 @@ export const OWN_PARTS = {
         "league-tabs.e2e.mjs",
         "first-row.e2e.mjs",
         "draft-players.e2e.mjs",
+        "failed-pages.e2e.mjs",
         // Runs last and alone (CAREFUL), so it is in the part with the most room.
         "offline.e2e.mjs",
     ],

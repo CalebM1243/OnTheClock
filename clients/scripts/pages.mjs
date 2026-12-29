@@ -9,10 +9,14 @@ import {
     relatedRows,
     footerRows,
     menuRows,
+    moreRows,
     reportRows,
     searchRows,
 } from "../src/site/page-row-lists.mjs";
 import * as league from "../src/site/league-row-lists.mjs";
+
+/** A page of the site's address, from its folder under src/dashboard. */
+const addressOfFolder = (folder) => (folder === "" ? "/app/" : `/app/${folder}/`);
 
 export const PAGES_ROOT = resolve(import.meta.dirname, "../src/dashboard");
 export const SECTIONS = ["League", "Draft", "Prep", "How it did", "Guide"];
@@ -26,6 +30,9 @@ export const GROUPS = [
     "For fun",
     "After the season",
 ];
+
+/** The times of year a page's tile can stand under More (src/league/kickoff.ts, `timeOf`). */
+export const WHEN = ["season", "january", "off", "august"];
 
 const text = (value) => typeof value === "string" && value !== "";
 const order = (value) => Number.isInteger(value?.order);
@@ -47,6 +54,12 @@ const OPTIONAL = {
     listed: (v) => order(v) && (v.when === undefined || v.when === "stats_public"),
     preview: flag,
     related: (v) => Array.isArray(v) && v.every((a) => /^\/app\/([a-z-]+\/)?$/.test(a)),
+    /** Its tile under More of the League page, and the times of year it is there. */
+    more: (v) =>
+        order(v) &&
+        Array.isArray(v.when) &&
+        v.when.length > 0 &&
+        v.when.every((w) => WHEN.includes(w)),
     /** Opens without an account; tests/e2e/open-pages.e2e.mjs holds it true. */
     open: flag,
     sharePicture: (v) => /^share-[a-z-]+\.png$/.test(v),
@@ -79,7 +92,7 @@ function read(root, folder) {
 
 /** No two pages may claim one place in the menu, the footer, the search or the sitemap. */
 function distinct(pages) {
-    for (const name of ["menu", "footer", "search", "listed"]) {
+    for (const name of ["menu", "footer", "search", "listed", "more"]) {
         const taken = new Map();
         for (const page of pages) {
             const at = page[name]?.order;
@@ -146,6 +159,7 @@ export const LEAGUE_ROOT = resolve(import.meta.dirname, "../src/league/pages");
 /** The groups of More's tiles, as src/league/more-layout.ts draws them. */
 export const LEAGUE_SECTIONS = [
     "Your team",
+    "Players and the NFL",
     "The league",
     "The season so far",
     "Look back",
@@ -171,6 +185,23 @@ const LEAGUE_FIELDS = {
     what: text,
     before: nullable(text),
 };
+/** The pages "See also" offers at a League page's foot: League pages by id, and pages outside
+ * by address. */
+const LEAGUE_RELATED = (v) => Array.isArray(v) && v.length <= 3 && v.every(text);
+/** The four tabs, which a list may name too. */
+const LEAGUE_TABS = ["week", "lineup", "waivers", "trade"];
+
+/** Each name in a League page's list is a page that is there, and not the page itself. */
+function leagueLinksExist(pages, root) {
+    const ids = new Set([...LEAGUE_TABS, ...pages.map((p) => p.id)]);
+    const outside = new Set(readPages().map((p) => addressOfFolder(p.folder)));
+    for (const page of pages)
+        for (const name of page.related ?? []) {
+            const there = name.startsWith("/") ? outside.has(name) : ids.has(name);
+            if (!there || name === page.id)
+                throw new Error(`${join(root, `${page.key}.json`)}: no page to link, "${name}"`);
+        }
+}
 
 /** Every page under More of the League page, from its file in src/league/pages. */
 export function readLeaguePages(root = LEAGUE_ROOT) {
@@ -183,13 +214,17 @@ export function readLeaguePages(root = LEAGUE_ROOT) {
             for (const [field, fits] of Object.entries(LEAGUE_FIELDS))
                 if (!(field in page) || !fits(page[field]))
                     throw new Error(`${file}: wrong "${field}"`);
+            if ("related" in page && !LEAGUE_RELATED(page.related))
+                throw new Error(`${file}: wrong "related"`);
             for (const field of Object.keys(page))
-                if (!(field in LEAGUE_FIELDS)) throw new Error(`${file}: wrong "${field}"`);
+                if (!(field in LEAGUE_FIELDS) && field !== "related")
+                    throw new Error(`${file}: wrong "${field}"`);
             const key = name.slice(0, -".json".length);
             const code = join(root, `${key}.ts`);
             if (!existsSync(code)) throw new Error(`${code} is missing: the page's code`);
             return { ...page, key };
         });
+    leagueLinksExist(pages, root);
     for (const [name, at] of [
         ["order", (p) => p.order],
         ["search order", (p) => p.search?.order],
@@ -227,6 +262,7 @@ const LEAGUE_ROWS = {
     "league-before-rows.ts": ["WILL_SHOW", league.beforeRows],
     "league-link-rows.ts": ["LINKED", league.linkRows],
     "league-name-rows.ts": ["NAMES", league.nameRows],
+    "league-related-rows.ts": ["LEAGUE_RELATED", league.relatedRows],
 };
 
 /** The modules under src/site that would read every page's file, and the rows each holds. */
@@ -236,6 +272,7 @@ const ROWS = {
     "page-report-rows.ts": { REPORTS: reportRows },
     "page-everything-rows.ts": { EVERYTHING: everythingRows },
     "page-related-rows.ts": { RELATED: relatedRows },
+    "page-more-rows.ts": { BESIDE: moreRows },
 };
 
 /** One of them written out as short lists. */
