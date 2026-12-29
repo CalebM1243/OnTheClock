@@ -4,7 +4,7 @@ import type { PlayerGameOut } from "../core/api.gen";
 import type { SeatStage } from "./seat-game";
 
 /** A score older than this says nothing about the game now. */
-const CLOCK_KEPT_MS = 180_000;
+export const CLOCK_KEPT_MS = 180_000;
 
 /** His club's real game, as a row says it: "PHI 17-10 TB", then "Q3 4:12" or "final". */
 export interface ClockLine {
