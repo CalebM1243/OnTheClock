@@ -132,7 +132,7 @@ function Head(props: {
   );
 }
 
-function Grid(props: {
+export function Grid(props: {
   readonly board: Board;
   readonly names: TeamNames;
   readonly auction: boolean;
