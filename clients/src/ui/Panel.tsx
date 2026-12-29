@@ -80,6 +80,7 @@ import { Pos } from "./words";
 import { useBackCloses } from "./back-closes";
 import { FindToggle, Finder } from "./Finder";
 import { YourTeam } from "./YourTeam";
+import { HighBid, Sold, TimeLeft } from "./AuctionFloor";
 import { BlockCardRef, useBlockNow } from "./BlockNow";
 import { Face, MySheet, TeamFooter, TeamPlayersContext, TeamRail, useTeamSheet } from "./MyTeam";
 import { TurnRail, useRails, type Rails } from "./Rails";
@@ -921,7 +922,6 @@ function BlockPicture(props: { readonly block: OnBlockView; readonly name: strin
 /** The player up for bids, first: the moment the advice matters most. */
 function OnBlock({ block }: { readonly block: OnBlockView }) {
   const low = block.secondsLeft !== null && block.secondsLeft <= 10;
-  const bid = useMove<HTMLSpanElement>(`${block.playerId}|${block.bidLine}`, BEAT);
   const verdict = useMove<HTMLElement>(`${block.playerId}|${block.headline}`, RISE);
   return (
     <section
@@ -943,6 +943,7 @@ function OnBlock({ block }: { readonly block: OnBlockView }) {
           </span>
         )}
       </div>
+      <TimeLeft key={block.playerId} seconds={block.secondsLeft} />
       <div class="otc-best otc-lead">
         <div class="otc-lead-who">
           {block.name === null ? null : <BlockPicture block={block} name={block.name} />}
@@ -952,12 +953,9 @@ function OnBlock({ block }: { readonly block: OnBlockView }) {
               <InjuryTag key={block.playerId} injury={block.injury} />
             </span>
             <span class="otc-best-meta num">
-              <Pos position={block.position} />{" "}
-              {block.nflTeam === null ? "" : `${block.nflTeam} · `}
-              <span class="otc-bid" ref={bid}>
-                High bid {block.bidLine}
-              </span>
+              <Pos position={block.position} /> {block.nflTeam}
             </span>
+            <HighBid block={block} />
             <LimitNote position={block.position} />
           </div>
         </div>
@@ -1034,28 +1032,27 @@ function AuctionSheet(props: {
     sheet.onBlock?.playerId ?? null,
     isFinding(finder.state),
   );
+  const theirs =
+    sheet.othersMaxBid === null ? null : `Anyone else can bid up to $${sheet.othersMaxBid}.`;
+  const others = [theirs, sheet.heat].filter(Boolean).join(" ");
   return (
     <div class="otc-fade" ref={list} data-open={finder.expanded || undefined}>
       {sheet.onBlock === null ? null : <OnBlock block={sheet.onBlock} />}
+      <Sold
+        sale={sheet.sold ?? null}
+        waiting={sheet.onBlock === null && !sheet.nominateFirst}
+        up={sheet.onBlock !== null}
+      />
       {sheet.onBlock === null ? null : updating}
       {sheet.nominateFirst ? (
         <Nominate rows={sheet.nominate} putUp={sheet.putUp} words={sheet.putUpWords} />
       ) : null}
       {sheet.onBlock === null ? updating : null}
       <section class="otc-card otc-money-card" aria-label="Your budget">
-        <div class="otc-budget">
-          <div>
-            <b class="display num">${sheet.maxBid}</b>
-            <span>most you can bid on one player</span>
-          </div>
-          {sheet.othersMaxBid === null ? null : (
-            <div>
-              <b class="display num">${sheet.othersMaxBid}</b>
-              <span>most anyone else can bid</span>
-            </div>
-          )}
-        </div>
-        {sheet.heat === null ? null : <p class="otc-heat">{sheet.heat}</p>}
+        <p class="otc-most">
+          <b class="display num">${sheet.maxBid}</b> <span>most you can bid on one player</span>
+        </p>
+        {others === "" ? null : <p class="otc-heat num">{others}</p>}
       </section>
       <AuctionFinder sheet={sheet} finder={finder} />
       <AuctionFound sheet={sheet} finder={finder} />

@@ -1193,6 +1193,7 @@ describe("buildView: the player on the block", () => {
       position: "RB",
       nflTeam: "KC",
       bidLine: `$10 by ${team3}`,
+      bidBy: `by ${team3}`,
       secondsLeft: 31,
       verdict: "bid",
       headline: "Bid up to $60",

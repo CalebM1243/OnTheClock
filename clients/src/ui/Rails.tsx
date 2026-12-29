@@ -7,6 +7,7 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { LikelyView, OpponentRow, OpponentsView } from "../core/view";
+import { CanBid, MoneyLeft } from "./AuctionFloor";
 import { Notes } from "./common";
 import { percent, shortName } from "../core/format";
 import { Pic } from "./pics";
@@ -123,16 +124,17 @@ function Team({
       ? [{ pick: null, likely: row.likely }]
       : picks.map((one) => ({ pick: picks.length > 1 ? one.pick : null, likely: one.likely }));
   return (
-    <li class="otc-turn" data-clock={String(row.onTheClock)}>
+    <li class="otc-turn" data-clock={String(row.onTheClock)} data-standing={row.money?.standing}>
       <span class="otc-turn-top">
         <span class="otc-turn-name" title={row.name}>
           {row.name}
         </span>
         {row.budget === null ? <span class="otc-turn-pick num">{row.nextPick ?? ""}</span> : null}
+        {row.money ? <MoneyLeft money={row.money} /> : null}
       </span>
       <span class="otc-turn-sub num">
         {row.onTheClock ? <b>On the clock</b> : null}
-        {row.budget ?? <Roster row={row} />}
+        {row.money ? <CanBid money={row.money} /> : (row.budget ?? <Roster row={row} />)}
       </span>
       <Likely groups={groups} />
     </li>
