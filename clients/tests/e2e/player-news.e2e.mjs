@@ -137,6 +137,8 @@ try {
             (await page.getByLabel("Club").inputValue()) === "KC",
             "the team asked for is chosen",
         );
+        const link = await page.getByRole("link", { name: "Who went where" }).boundingBox();
+        check(link !== null && link.height >= 24, `${width} px: the link is big enough to tap`);
         const wide = await page.evaluate(() => {
             const { scrollWidth, clientWidth } = globalThis.document.documentElement;
             return scrollWidth - clientWidth;
