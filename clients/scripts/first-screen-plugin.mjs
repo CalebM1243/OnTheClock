@@ -159,6 +159,9 @@ export const TITLE_CSS =
     // Someone in several leagues: the line back to them, or, on their own page, only its title.
     ":root:not([data-several]) .otc-first-all,:root[data-tab=leagues] :is(.otc-first-all,.otc-first-known .otl-tabs,.otc-first-league .ots-skel-bar,.otc-first-tab),:root:not([data-tab=leagues]) .otc-first-list{display:none}" +
     ":root[data-tab=leagues] .otc-first-league .otl-bar-line{min-height:0}" +
+    // With two columns the way back stands beside "Switch league" (LeagueChooser.tsx), so
+    // nothing is above the name.
+    "@media(min-width:900px){.otc-first-all{display:none}}" +
     // The list stands as near its title as in the app (.ola).
     "@media(min-width:721px){:root[data-tab=leagues] .otc-first-league{margin-bottom:calc(var(--ot-space-3) - var(--ot-space-4))}}" +
     // An upright phone: no title over the tabs, which say it (league/styles.ts).
