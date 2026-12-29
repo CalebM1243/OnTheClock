@@ -80,6 +80,8 @@ ANSWERS_ANYONE: dict[Route, str] = {
     **{
         (method, f"{API}/{path}"): "the caller's own for that league, empty until they write it"
         for method, path in (
+            ("GET", "goals/{league}"),
+            ("PUT", "goals/{league}"),
             ("GET", "mate-notes/{league}"),
             ("PUT", "mate-notes/{league}/teams/{manager_id}"),
             ("GET", "plans/{league}"),

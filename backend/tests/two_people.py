@@ -36,11 +36,15 @@ from pydantic import SecretStr
 from ontheclock.adapters.sleeper import whole
 from ontheclock.alerts_push.store import Message
 from ontheclock.api.search import PAGES
+from ontheclock.called import Called
+from ontheclock.called import Line as CalledLine
+from ontheclock.league_copies import Kind
 from ontheclock.lineups.chance_line import Line, Point
 from ontheclock.lineups.record import Advised, KeptWeek, Man
 from ontheclock.main import create_app
 from ontheclock.picks import WeekPicks
 from ontheclock.playoffodds.champions import Titled
+from ontheclock.practice.last_season import LastSeason
 from ontheclock.sealing import DataKey
 from ontheclock.waivers import espn_whole
 from ontheclock.waivers.record import KeptPickups, Look, Pickup
@@ -63,6 +67,8 @@ OPERATOR_TOKEN = "a" * 43
 SLEEPER_USER = "me_user"
 SHARED_LEAGUE = "11111111"
 """The ESPN league both people are in."""
+LAST_SEASON_LEAGUE = "22222222"
+"""An ESPN league known only as its last season ended."""
 YAHOO_LEAGUE_ID = "4710000062"
 DRAFT_ORDER_NOTE = "sleeper:4046"
 FOLLOWED_SLEEPER = "fa"
@@ -286,6 +292,16 @@ TRIED: dict[Route, Ask] = {
     ),
     ("PUT", f"{API}/mate-notes/{{league}}/questions/{{question}}"): Ask(
         body={"managerId": None}, ids={"league": "{plan}", "question": "00000000"}
+    ),
+    ("GET", f"{API}/last-season"): NOTHING,
+    ("DELETE", f"{API}/last-season/{{league}}"): Ask(ids={"league": "{last_season}"}),
+    ("GET", f"{API}/practice/last-season"): NOTHING,
+    ("GET", f"{API}/called/{{platform}}/{{draft}}"): Ask(
+        query={"season": 2026}, ids={"platform": "espn", "draft": SHARED_LEAGUE}
+    ),
+    ("GET", f"{API}/goals/{{league}}"): Ask(ids={"league": "{plan}"}),
+    ("PUT", f"{API}/goals/{{league}}"): Ask(
+        body={"season": 2026, "goals": []}, ids={"league": "{plan}"}
     ),
     ("GET", f"{API}/prep-done/{{league}}"): Ask(ids={"league": "{plan}"}),
     ("PUT", f"{API}/prep-done/{{league}}"): Ask(
@@ -759,6 +775,8 @@ class World:
         )
         note = {"name": f"{who.marker} rival", "note": f"{who.marker} mate"}
         self.send(who, "PUT", f"/mate-notes/{plan}/teams/2", note)
+        goals = [{"id": "drafted", "text": f"{who.marker} goal"}]
+        self.send(who, "PUT", f"/goals/{plan}", {"season": 2026, "goals": goals})
         self.send(who, "PUT", f"/prep-done/{plan}", {"practicedAt": 1_790_000_000_000})
         self.send(
             who,
@@ -822,6 +840,24 @@ class World:
         state.champions.put(me, league, Titled(2025, who.team, who.marker, True))
         state.picks.change(me, 2026, 3, lambda _: WeekPicks({"KC@BUF": "KC"}, None))
         state.season_previews.put(me, "espn", league, json.dumps({"season": who.marker}))
+        calls = {"picks": 1, "first": 1, "three": 1, "average_first": 0, "average_three": 0}
+        best = (CalledLine(1, 1, f"{who.marker} man", "QB", 0.5),)
+        card = Called("league", "m", 1, **calls, rounds=(), teams=(), best=best, missed=(), made="")
+        state.called.keep(me, "espn", league, 2026, card, now.date())
+        copies, ended = state.league_restorer.store, LAST_SEASON_LEAGUE
+        whole = espn_league()
+        whole["settings"]["name"] = f"{who.marker} League"
+        last = LastSeason.model_validate(
+            {
+                "season": 2026,
+                "teamId": who.team,
+                "readAt": now.isoformat(),
+                "league": whole,
+                **{"players": [], "owners": {}, "places": [], "rosters": {}},
+            }
+        )
+        assert copies.save(who.account, ended, Kind.LAST_SEASON, last.saved(), now)
+        who.ids["last_season"] = copies.tag(ended)
         state.career.save(
             who.account, {"username": who.marker, "userId": "1", "leagues": {}, "lists": {}}
         )
