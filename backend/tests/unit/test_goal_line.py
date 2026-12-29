@@ -57,6 +57,9 @@ def test_only_those_who_score_are_on_the_field() -> None:
     for position, team in (("DEF", "GB"), ("LB", "GB"), (None, "GB"), ("RB", "CHI"), ("RB", None)):
         assert drive_of(position, team, clocks) is None
     assert drive_of("RB", "GB", None) is None
+    # Ruled out: he is not on the field.
+    assert drive_of("RB", "GB", clocks, "Out") is None
+    assert drive_of("RB", "GB", clocks, "Questionable") is not None
 
 
 def test_the_score_beside_his_name_says_nothing_of_the_ball() -> None:

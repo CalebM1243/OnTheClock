@@ -79,6 +79,7 @@ from ontheclock.lineups.side_by_side import Side, of_team, side_by_side
 from ontheclock.lineups.sleeper import LineupService
 from ontheclock.lineups.subs import auto_subs
 from ontheclock.usage.features import Feature, counts_as
+from ontheclock.waivers.defenders import SITS_OUT
 from ontheclock.waivers.matchup import GameLines, WeekLines
 from ontheclock.waivers.resting import LAST_WEEK, settled_notes
 from ontheclock.waivers.service import LeagueNotReadyError
@@ -129,10 +130,13 @@ _SCORERS = frozenset({"QB", "RB", "WR", "TE", "K"})
 
 
 def drive_of(
-    position: str | None, team: str | None, clocks: Mapping[str, Clock] | None
+    position: str | None,
+    team: str | None,
+    clocks: Mapping[str, Clock] | None,
+    injury: str | None = None,
 ) -> DriveOut | None:
     clock = (clocks or {}).get(team or "")
-    if clock is None or not clock.ball or position not in _SCORERS:
+    if clock is None or not clock.ball or position not in _SCORERS or injury in SITS_OUT:
         return None
     return DriveOut(red_zone=clock.red_zone, as_of=clock.as_of)
 
@@ -540,7 +544,10 @@ def player_out(
         before=before,
         kickoff=None if known.team is None else (kickoffs or {}).get(known.team),
         drive=drive_of(
-            None if known.position is None else known.position.value, known.team, drives
+            None if known.position is None else known.position.value,
+            known.team,
+            drives,
+            known.injury,
         ),
         game=game_out(
             (clocks or {}).get(known.team or ""),

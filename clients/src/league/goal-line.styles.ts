@@ -10,5 +10,7 @@ export const GOAL_CSS = `
 @keyframes otl-near-glow { from { box-shadow: 0 0 0 0 var(--ot-accent-mark); } 40% { box-shadow: 0 0 12px 6px var(--ot-accent-mark); } to { box-shadow: 0 0 0 0 transparent; } }
 .otl-face-when[data-near], .otvs-near, .otl-near { color: var(--ot-accent-text); font-weight: 700; }
 [data-theirs] .otvs-near { color: var(--ot-muted); }
+/* The words wrap: beside a position tag they would run into the other side on a phone. */
+.otvs-meta:has(.otvs-near) { white-space: normal; }
 .ots-card .otl-near { margin: 0; min-height: 1.4em; font-size: var(--ot-text-sm); line-height: 1.4; }
 `;
