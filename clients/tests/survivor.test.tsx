@@ -242,6 +242,9 @@ describe("the page", () => {
     show({ ...DATA, status: "over" });
     await screen.findByRole("table");
     expect(screen.queryByRole("button", { name: "Plan it for me" })).toBeNull();
+    expect(
+      screen.getByText("This season is over. The next one opens with the 2027 schedule in May."),
+    ).toBeTruthy();
   });
 
   it("offers to try again", async () => {
