@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { NflScheduleOut, TradeLeagueOut } from "../src/core/api.gen";
 import { saveRemembered } from "../src/dashboard/remembered";
+import { PLAYERS_LATER } from "../src/league/before-start";
 import { saveChoice, type LeagueFetch } from "../src/league/load";
 import { loadSchedule } from "../src/schedule/load";
 import { mineByClub } from "../src/schedule/mine";
@@ -239,5 +240,25 @@ describe("a finished league", () => {
     await new Promise((done) => setTimeout(done, 50));
     expect(screen.queryByText(/couldn't be read/)).toBeNull();
     expect(screen.queryByRole("button", { name: "My players'" })).toBeNull();
+  });
+});
+
+describe("a league that has not started", () => {
+  const answering =
+    (detail: string): LeagueFetch =>
+    (url) =>
+      Promise.resolve({
+        status: url.includes("/nfl/schedule") ? 200 : 409,
+        json: () => Promise.resolve(url.includes("/nfl/schedule") ? SCHEDULE : { detail }),
+      });
+
+  it.each([
+    ["before the draft", "this league hasn't drafted yet"],
+    ["after it", "trades are analyzed in the regular season"],
+  ])("says once what is missing, %s", async (_when, detail) => {
+    show(true, answering(detail));
+    await grid();
+    expect(await screen.findAllByText(PLAYERS_LATER)).toHaveLength(1);
+    expect(screen.queryByText(/This page opens then|couldn't be read/)).toBeNull();
   });
 });
