@@ -524,7 +524,6 @@ async function judge(page: Page, moment: Moment, name: string, run: Run): Promis
     faults.push(
       ...earlyFaults({
         where: `${moment.name}, ${name}`,
-        stage: moment.stage,
         page: name,
         text: all,
         errorCards: errors,
