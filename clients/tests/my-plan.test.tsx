@@ -158,7 +158,9 @@ it("opens the draft spot where the page asks for it", async () => {
 const search = async (): Promise<HTMLElement> => {
   const shut = screen.queryByRole("searchbox", { name: /Add a player to Round 1,/ });
   if (shut !== null) return shut;
-  fireEvent.click(await screen.findByRole("button", { name: /^Search players for Round 1,/ }));
+  fireEvent.click(
+    await screen.findByRole("button", { name: /^(More players for|Add a player to) Round 1,/ }),
+  );
   return screen.getByRole("searchbox", { name: /Add a player to Round 1,/ });
 };
 
@@ -226,7 +228,7 @@ describe("the page", () => {
 
   it("offers no one without a spot", async () => {
     draw(server(), { slot: 0 });
-    await screen.findByRole("button", { name: "Search players for Round 1" });
+    await screen.findByRole("button", { name: "Add a player to Round 1" });
     expect(screen.queryByRole("list", { name: /^Likely there/ })).toBeNull();
     expect(screen.getByText(/pick numbers show here once your draft spot is set/)).toBeTruthy();
   });
@@ -256,8 +258,9 @@ describe("the page", () => {
     expect(screen.queryByRole("button", { name: /Search players/ })).toBeNull();
   });
 
-  it("points an auction to the price list", () => {
+  it("plans an auction by roster spot, not by round", async () => {
     draw(server(), { auction: true });
-    expect(screen.getByRole("link", { name: "See the price list." })).toBeTruthy();
+    expect(await screen.findByRole("group", { name: "Start the plan from" })).toBeTruthy();
+    expect(screen.queryByText("Round 1")).toBeNull();
   });
 });
