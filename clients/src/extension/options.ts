@@ -163,7 +163,10 @@ async function refresh(show: { fields: boolean }): Promise<void> {
   element("key-saved", HTMLParagraphElement).hidden = !keyOnly || settings.token === "";
   element("email", HTMLElement).textContent = email;
   signInButton.hidden = (email !== "" && !again) || keyOnly;
-  signInButton.textContent = again ? "Sign in again" : "Sign in with Google";
+  // Its own element: setting the button's text would remove the Google mark beside it.
+  element("signin-words", HTMLSpanElement).textContent = again
+    ? "Sign in again"
+    : "Sign in with Google";
   signOutButton.hidden = email === "" || again;
   element("privacy", HTMLAnchorElement).href = serverPageHref(settings.serverUrl, "/app/privacy/");
   element("guide", HTMLAnchorElement).href = serverPageHref(settings.serverUrl, "/app/guide/");
