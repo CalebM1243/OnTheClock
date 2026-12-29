@@ -191,6 +191,8 @@ COUNTED: Mapping[tuple[str, str], Feature] = {
         "PUT /board/notes/order",
         "PUT /board/notes/{player_id}",
         "DELETE /board/notes/{player_id}",
+        "GET /plans/{league}",
+        "PUT /plans/{league}",
         "GET /board/players/{player_id}/average-picks",
     ),
     **_each(Feature.CHEAT_SHEET, "POST /sheet", "GET /sleeper/drafts/{draft_id}/sheet"),

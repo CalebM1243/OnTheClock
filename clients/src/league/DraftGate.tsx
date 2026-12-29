@@ -7,6 +7,7 @@
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
+import { Empty } from "../site/Empty";
 import { espnKindKey, rememberKind } from "../site/league-kind";
 import { DraftSoon } from "./DraftSoon";
 import {
@@ -21,6 +22,7 @@ import { loadListedEspn } from "./espn-listed";
 import { isRememberedDrafted, rememberDrafted } from "./drafted-leagues";
 import { chosenEspnLeague } from "./espn-choice";
 import { rememberPlay } from "./kind";
+import { platformLink } from "./platform-link";
 import { Loading } from "./Loading";
 import { BeforeDraftLater } from "./BeforeDraftLater";
 import { ClosedTab } from "./ClosedTab";
@@ -39,6 +41,8 @@ interface Known {
   readonly coming?: ComingDraft | undefined;
   /** The ESPN league the card is about (digits), when it is one. */
   readonly espnId?: string | null;
+  /** ESPN: drafted, with no week open there yet (#2435). */
+  readonly noWeek?: true;
 }
 
 const ESPN_ID = /^\d{1,20}$/;
@@ -117,7 +121,8 @@ async function readKnown(
   if (open() && espnId !== null && (kind === "keeper" || kind === "redraft")) {
     rememberKind(storage, espnKindKey(espnId), kind);
   }
-  return { league, state: espnState(shown), name: null, espnId };
+  const noWeek = shown?.noWeek ? { noWeek: shown.noWeek } : {};
+  return { league, state: espnState(shown), name: null, espnId, ...noWeek };
 }
 
 /** The league has no team yet: its draft is ahead, or on now. */
@@ -146,7 +151,7 @@ function useLeagueState(props: TabProps): Known | null {
       live = false;
     };
   }, [key, token, fetch, serverUrl]);
-  const waiting = known !== null && isWaiting(known.state);
+  const waiting = known !== null && (isWaiting(known.state) || known.noWeek === true);
   // No state is no reason to stop looking: Sleeper calls the playoffs something else.
   const playing = known !== null && !waiting && known.state?.kind !== "over" && platform !== "espn";
   // Back from the draft room, or after the last week: ask again, so the tabs open, or the
@@ -203,6 +208,33 @@ function underDraftDate(
   );
 }
 
+/** A drafted ESPN league before ESPN opens its first week: the tabs have nothing to read. */
+function NoWeek(props: { readonly leagueId: string | null }): JSX.Element {
+  const href =
+    (props.leagueId === null ? null : platformLink("espn", props.leagueId)) ??
+    "https://fantasy.espn.com/football/";
+  return (
+    <Empty
+      heading="Week 1 isn't open yet"
+      action={{ label: "Open my league on ESPN", href, newTab: true }}
+    >
+      Your lineup, waivers and trades start when ESPN opens week 1. Open the league on ESPN then,
+      and it shows up here.
+    </Empty>
+  );
+}
+
+/** The tab of a league that isn't waiting on its draft, unless it has no week to read yet. */
+function inSeason(
+  known: Known,
+  id: string,
+  tab: () => JSX.Element,
+  now: () => number,
+): JSX.Element {
+  if (known.noWeek) return <NoWeek leagueId={known.espnId ?? null} />;
+  return underDraftDate(tab(), id === "week" ? known.coming : undefined, now);
+}
+
 export function DraftGate(
   props: TabProps & { readonly tab: string; readonly children: () => JSX.Element },
 ): JSX.Element {
@@ -228,9 +260,7 @@ export function DraftGate(
   }, [waiting]);
   if (known === null) return beside ? tab() : <Loading>Reading the league…</Loading>;
   const { state } = known;
-  if (state === null || state.kind === "drafted") {
-    return underDraftDate(tab(), id === "week" ? known.coming : undefined, shared.now);
-  }
+  if (state === null || state.kind === "drafted") return inSeason(known, id, tab, shared.now);
   if (state.kind === "over") return page(SEASON_OVER);
   const leagueId = chosenLeague(shared.storage, shared.platform)?.leagueId ?? null;
   return (
