@@ -131,7 +131,7 @@ for (const colorScheme of ["light", "dark"]) {
     await page.goto(`${base}/app/rankings/`);
     await page.getByRole("button", { name: "WR", exact: true }).click();
     await page.getByRole("button", { name: "Rest of season" }).click();
-    await page.getByRole("button", { name: "Standard" }).click();
+    await page.getByLabel("Scoring").selectOption({ label: "Standard" });
     await page.getByRole("button", { name: /Show more/ }).click();
     await page.getByText("Made Up80").first().waitFor();
     const address = new URL(page.url()).search;
@@ -140,9 +140,11 @@ for (const colorScheme of ["light", "dark"]) {
         `Rankings: the address says ${address}`,
     );
     await reloadAt(page, `Rankings ${colorScheme}`);
-    for (const name of ["WR", "Rest of season", "Standard"]) {
+    for (const name of ["WR", "Rest of season"]) {
         check((await pressed(page, name)) === "true", `Rankings: ${name} is gone after a reload`);
     }
+    const scoring = await page.getByLabel("Scoring").inputValue();
+    check(scoring === "std", `Rankings: the scoring is ${scoring} after a reload`);
     const axe = await axeProblems(page, ".otrk-pickers");
     check(axe.length === 0, `${colorScheme}: ${JSON.stringify(axe)}`);
     const wide = await page.evaluate(() => document.documentElement.scrollWidth);
