@@ -18,6 +18,9 @@ export function toneOf(gain: number): "up" | "down" | "flat" {
   return Math.abs(gain) < NOTHING ? "flat" : gain > 0 ? "up" : "down";
 }
 
+/** At least one choice under one number. */
+export type DropGroup = [DropChoiceOut, ...DropChoiceOut[]];
+
 /** What a choice's number prints as; who can't go has none, and is never grouped. */
 const printed = (choice: DropChoiceOut): string | null =>
   choice.gain === null ? null : dropGain(choice.gain);
@@ -27,8 +30,8 @@ const printed = (choice: DropChoiceOut): string | null =>
 export function orderDrops(choices: readonly DropChoiceOut[]): readonly DropChoiceOut[] {
   const ours = choices.find((c) => c.pages && c.gain !== null);
   const lead = ours === undefined ? null : printed(ours);
-  const ourGroup = (group: readonly DropChoiceOut[]): number =>
-    lead !== null && printed(group[0]!) === lead ? 1 : 0;
+  const ourGroup = ([first]: DropGroup): number =>
+    lead !== null && printed(first) === lead ? 1 : 0;
   return groupDrops(choices)
     .sort((a, b) => ourGroup(b) - ourGroup(a))
     .flatMap((group) =>
@@ -39,12 +42,12 @@ export function orderDrops(choices: readonly DropChoiceOut[]): readonly DropChoi
 }
 
 /** Runs of choices whose number prints the same; each who can't go is alone. */
-export function groupDrops(choices: readonly DropChoiceOut[]): DropChoiceOut[][] {
-  const groups: DropChoiceOut[][] = [];
+export function groupDrops(choices: readonly DropChoiceOut[]): DropGroup[] {
+  const groups: DropGroup[] = [];
   for (const choice of choices) {
     const last = groups.at(-1);
     const number = printed(choice);
-    if (last !== undefined && number !== null && printed(last[0]!) === number) last.push(choice);
+    if (last !== undefined && number !== null && printed(last[0]) === number) last.push(choice);
     else groups.push([choice]);
   }
   return groups;

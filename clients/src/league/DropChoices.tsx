@@ -10,7 +10,7 @@ import { useContext, useEffect, useState } from "preact/hooks";
 import type { DropChoiceOut, DropChoicesAnswer } from "../core/api.gen";
 import { Tap, TapName } from "../player/Tap";
 import { ProblemRow } from "../site/Problem";
-import { dropGain, groupDrops, orderDrops, toneOf } from "./drop-groups";
+import { dropGain, groupDrops, orderDrops, toneOf, type DropGroup } from "./drop-groups";
 import { loadDrops, type DropsRead } from "./drops-load";
 import type { Asking } from "./find-player";
 import { ShowAll } from "./ShowAll";
@@ -89,9 +89,9 @@ function Choice(props: {
 }
 
 /** One choice by itself, or the players one number stands for under it. */
-function Group(props: { readonly group: readonly DropChoiceOut[] }): JSX.Element {
+function Group(props: { readonly group: DropGroup }): JSX.Element {
   const { group } = props;
-  const [first] = group as [DropChoiceOut];
+  const [first] = group;
   if (group.length === 1) return <Choice choice={first} numbered />;
   return (
     <li class="otl-drop-group">
@@ -117,7 +117,7 @@ function Choices(props: { readonly answer: DropChoicesAnswer }): JSX.Element {
           {(shown) => (
             <ol class="otl-drops">
               {groupDrops(shown).map((group) => (
-                <Group key={group[0]!.player.playerId} group={group} />
+                <Group key={group[0].player.playerId} group={group} />
               ))}
             </ol>
           )}
