@@ -1,0 +1,22 @@
+{
+  "label": "With and without",
+  "report": "With and without",
+  "related": ["/app/roles/", "/app/handcuffs/", "/app/offenses/"],
+  "menu": null,
+  "footer": null,
+  "search": {
+    "order": 165,
+    "icon": "trending-up",
+    "words": "teammate hurt out splits quarterback backfield targets"
+  },
+  "preview": false,
+  "checks": {
+    "phone": false,
+    "a11y": false
+  },
+  "everything": {
+    "group": "NFL",
+    "line": "How does he do when a teammate is out?"
+  },
+  "description": "How a player does with and without a teammate: points, targets and carries a game, and every game behind them."
+}

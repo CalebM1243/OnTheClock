@@ -25,6 +25,7 @@ import { teamWash } from "../ui/team-colors";
 import { showRow } from "./find-row";
 import { loadPlayer, type LoadedPlayer, type PlayerPlace } from "./load";
 import { ESPN_CHOICE_KEY, saveChoice, saveYahooChoice } from "../league/load";
+import { Splits } from "./Splits";
 import { GameLog } from "./GameLog";
 import { howLong, PLAYING_TIME } from "../site/links-to";
 import { latestWords } from "./latest";
@@ -868,6 +869,7 @@ function Body(props: {
         position={view.ahead?.player.position ?? props.place.player.position}
       />
       <Used usage={view.usage} inSeason={view.ahead !== null} />
+      <Splits at={{ ...props.place, leagueId: props.loaded.leagueId }} view={view} />
       {whole && <Beyond {...props} />}
       {!empty && <p class="otv-source">{sourceWords(view)}</p>}
     </div>

@@ -1,5 +1,58 @@
 {
  "paths": {
+  "/api/v1/espn/leagues/{league_id}/players/{player_id}/splits": {
+   "get": {
+    "operationId": "espn_player_splits_api_v1_espn_leagues__league_id__players__player_id__splits_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "player_id",
+      "required": true,
+      "schema": {
+       "pattern": "^-?[A-Za-z0-9]{1,20}$",
+       "title": "Player Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PlayerSplits"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Player Splits",
+    "tags": [
+     "nfl"
+    ]
+   }
+  },
   "/api/v1/near-goal": {
    "get": {
     "description": "Carries and targets close to the goal line, most inside the 20 first.",
@@ -451,6 +504,81 @@
     ]
    }
   },
+  "/api/v1/nfl/splits": {
+   "get": {
+    "description": "This season's biggest differences with and without a teammate.",
+    "operationId": "top_splits_api_v1_nfl_splits_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "scoring",
+      "required": false,
+      "schema": {
+       "default": "half",
+       "enum": [
+        "ppr",
+        "half",
+        "std"
+       ],
+       "title": "Scoring",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "passTd",
+      "required": false,
+      "schema": {
+       "default": 4,
+       "enum": [
+        4,
+        6
+       ],
+       "title": "Passtd",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "tePremium",
+      "required": false,
+      "schema": {
+       "default": 0.0,
+       "maximum": 2.0,
+       "minimum": 0.0,
+       "title": "Tepremium",
+       "type": "number"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TopSplits"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Top Splits",
+    "tags": [
+     "nfl"
+    ]
+   }
+  },
   "/api/v1/nfl/standings": {
    "get": {
     "operationId": "nfl_standings_api_v1_nfl_standings_get",
@@ -538,6 +666,90 @@
     ]
    }
   },
+  "/api/v1/players/{player_id}/splits": {
+   "get": {
+    "operationId": "player_splits_api_v1_players__player_id__splits_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "player_id",
+      "required": true,
+      "schema": {
+       "pattern": "^-?[A-Za-z0-9]{1,20}$",
+       "title": "Player Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "scoring",
+      "required": false,
+      "schema": {
+       "default": "half",
+       "enum": [
+        "ppr",
+        "half",
+        "std"
+       ],
+       "title": "Scoring",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "passTd",
+      "required": false,
+      "schema": {
+       "default": 4,
+       "enum": [
+        4,
+        6
+       ],
+       "title": "Passtd",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "tePremium",
+      "required": false,
+      "schema": {
+       "default": 0.0,
+       "maximum": 2.0,
+       "minimum": 0.0,
+       "title": "Tepremium",
+       "type": "number"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PlayerSplits"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Player Splits",
+    "tags": [
+     "nfl"
+    ]
+   }
+  },
   "/api/v1/playoff-pool": {
    "get": {
     "operationId": "playoff_pool_route_api_v1_playoff_pool_get",
@@ -581,6 +793,59 @@
      }
     },
     "summary": "Playoff Pool Route",
+    "tags": [
+     "nfl"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/players/{player_id}/splits": {
+   "get": {
+    "operationId": "sleeper_player_splits_api_v1_sleeper_leagues__league_id__players__player_id__splits_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "player_id",
+      "required": true,
+      "schema": {
+       "pattern": "^-?[A-Za-z0-9]{1,20}$",
+       "title": "Player Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PlayerSplits"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Player Splits",
     "tags": [
      "nfl"
     ]
@@ -2085,6 +2350,68 @@
    "title": "OutlookOut",
    "type": "object"
   },
+  "PlayerSplits": {
+   "additionalProperties": false,
+   "properties": {
+    "away": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/SplitSide"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "closed": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Closed"
+    },
+    "games": {
+     "items": {
+      "$ref": "#/components/schemas/SplitGame"
+     },
+     "title": "Games",
+     "type": "array"
+    },
+    "home": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/SplitSide"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "player": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/SplitPlayer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "teammates": {
+     "items": {
+      "$ref": "#/components/schemas/TeammateSplit"
+     },
+     "title": "Teammates",
+     "type": "array"
+    }
+   },
+   "title": "PlayerSplits",
+   "type": "object"
+  },
   "PlayoffGameOut": {
    "additionalProperties": false,
    "properties": {
@@ -2639,6 +2966,146 @@
    "title": "RoleOut",
    "type": "object"
   },
+  "SplitGame": {
+   "additionalProperties": false,
+   "properties": {
+    "carries": {
+     "title": "Carries",
+     "type": "integer"
+    },
+    "home": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Home"
+    },
+    "leftEarly": {
+     "title": "Leftearly",
+     "type": "boolean"
+    },
+    "opponent": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Opponent"
+    },
+    "points": {
+     "title": "Points",
+     "type": "number"
+    },
+    "snaps": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Snaps"
+    },
+    "targets": {
+     "title": "Targets",
+     "type": "integer"
+    },
+    "week": {
+     "title": "Week",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "week",
+    "points",
+    "targets",
+    "carries",
+    "snaps",
+    "home",
+    "opponent",
+    "leftEarly"
+   ],
+   "title": "SplitGame",
+   "type": "object"
+  },
+  "SplitPlayer": {
+   "additionalProperties": false,
+   "properties": {
+    "espnId": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Espnid"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "playerId": {
+     "title": "Playerid",
+     "type": "string"
+    },
+    "position": {
+     "title": "Position",
+     "type": "string"
+    },
+    "team": {
+     "title": "Team",
+     "type": "string"
+    }
+   },
+   "required": [
+    "playerId",
+    "espnId",
+    "name",
+    "position",
+    "team"
+   ],
+   "title": "SplitPlayer",
+   "type": "object"
+  },
+  "SplitSide": {
+   "additionalProperties": false,
+   "properties": {
+    "carries": {
+     "title": "Carries",
+     "type": "number"
+    },
+    "games": {
+     "title": "Games",
+     "type": "integer"
+    },
+    "points": {
+     "title": "Points",
+     "type": "number"
+    },
+    "targets": {
+     "title": "Targets",
+     "type": "number"
+    }
+   },
+   "required": [
+    "games",
+    "points",
+    "targets",
+    "carries"
+   ],
+   "title": "SplitSide",
+   "type": "object"
+  },
   "SpotOut": {
    "additionalProperties": false,
    "properties": {
@@ -2743,6 +3210,85 @@
     "percent"
    ],
    "title": "StandingRecordOut",
+   "type": "object"
+  },
+  "TeammateSplit": {
+   "additionalProperties": false,
+   "properties": {
+    "player": {
+     "$ref": "#/components/schemas/SplitPlayer"
+    },
+    "weeksWith": {
+     "items": {
+      "type": "integer"
+     },
+     "title": "Weekswith",
+     "type": "array"
+    },
+    "weeksWithout": {
+     "items": {
+      "type": "integer"
+     },
+     "title": "Weekswithout",
+     "type": "array"
+    },
+    "withHim": {
+     "$ref": "#/components/schemas/SplitSide"
+    },
+    "withoutHim": {
+     "$ref": "#/components/schemas/SplitSide"
+    }
+   },
+   "required": [
+    "player",
+    "withHim",
+    "withoutHim",
+    "weeksWith",
+    "weeksWithout"
+   ],
+   "title": "TeammateSplit",
+   "type": "object"
+  },
+  "TopSplit": {
+   "additionalProperties": false,
+   "properties": {
+    "player": {
+     "$ref": "#/components/schemas/SplitPlayer"
+    },
+    "teammate": {
+     "$ref": "#/components/schemas/TeammateSplit"
+    }
+   },
+   "required": [
+    "player",
+    "teammate"
+   ],
+   "title": "TopSplit",
+   "type": "object"
+  },
+  "TopSplits": {
+   "additionalProperties": false,
+   "properties": {
+    "closed": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Closed"
+    },
+    "rows": {
+     "items": {
+      "$ref": "#/components/schemas/TopSplit"
+     },
+     "title": "Rows",
+     "type": "array"
+    }
+   },
+   "title": "TopSplits",
    "type": "object"
   },
   "WinCellOut": {

@@ -584,6 +584,12 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     }),
   ),
   "/rankings/index.html": gated("rankings", plain(null, "Rankings", undefined, "rows")),
+  "/with-without/index.html": gated(
+    "with-without",
+    titled(null, "With and without", "How a player does when a teammate is out.", {
+      shape: "rows",
+    }),
+  ),
   "/how-long-out/index.html": gated("timeout", plain(null, "How long out", undefined, "rows")),
   "/trending/index.html": gated(
     "trending",

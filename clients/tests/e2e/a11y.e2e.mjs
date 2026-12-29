@@ -204,6 +204,58 @@ const withNearGoal = (page) =>
         route.fulfill({ contentType: "application/json", body: JSON.stringify(NEAR_GOAL) }),
     );
 
+/** With and without: one player's two teammates and the season's list. */
+const SPLIT_SIDE = (games, points) => ({ games, points, targets: 6.5, carries: 1 });
+const SPLIT_MAN = (playerId, name) => ({
+    playerId,
+    espnId: null,
+    name,
+    position: "WR",
+    team: "SEA",
+});
+const SPLIT = {
+    player: SPLIT_MAN("1", "Sam Sample"),
+    teammate: undefined,
+    withHim: SPLIT_SIDE(4, 10.5),
+    withoutHim: SPLIT_SIDE(2, 30.1),
+    weeksWith: [1, 2, 3, 4],
+    weeksWithout: [5, 6],
+};
+const MATE = { ...SPLIT, player: SPLIT_MAN("2", "Alex Example") };
+const withSplits = async (page) => {
+    await page.route("**/api/v1/nfl/splits?**", (route) =>
+        route.fulfill({
+            contentType: "application/json",
+            body: JSON.stringify({
+                closed: null,
+                rows: [{ player: SPLIT_MAN("1", "Sam Sample"), teammate: MATE }],
+            }),
+        }),
+    );
+    await page.route("**/api/v1/players/1/splits?**", (route) =>
+        route.fulfill({
+            contentType: "application/json",
+            body: JSON.stringify({
+                player: SPLIT_MAN("1", "Sam Sample"),
+                teammates: [MATE],
+                games: [1, 2, 3, 4, 5, 6].map((week) => ({
+                    week,
+                    points: week * 4,
+                    targets: week,
+                    carries: 0,
+                    snaps: 70,
+                    home: week % 2 === 0,
+                    opponent: "KC",
+                    leftEarly: false,
+                })),
+                home: SPLIT_SIDE(3, 16),
+                away: SPLIT_SIDE(3, 12),
+                closed: null,
+            }),
+        }),
+    );
+};
+
 /** How offenses play: two teams, one with no last season. */
 const FIGURES = {
     games: 15,
@@ -2049,6 +2101,15 @@ async function main(colorScheme) {
             };
             const at = `dashboard /offenses/ ${name}`;
             screen(at, url, device, null, withOffenses, chosen);
+        }
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/with-without/?p=1`;
+            const shown = (page) => page.getByRole("button", { name: "Alex Example" }).waitFor();
+            const at = `dashboard /with-without/ ${name}`;
+            screen(at, url, device, null, withSplits, shown);
         }
         // The account page: signed out, and signed in with what is kept and the delete form.
         for (const [state, prepare] of Object.entries(ACCOUNT_STATES))

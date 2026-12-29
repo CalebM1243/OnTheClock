@@ -134,6 +134,11 @@ const WORDS = {
     "Sign in to see how each team plays",
     "Pace, pass share and who gets the ball.",
   ],
+  "with-without": [
+    "With and without",
+    "Sign in to see who does better when a teammate is out",
+    "Both averages, and every game behind them.",
+  ],
   "near-the-goal": [
     "Chances near the goal line",
     "Sign in to see who gets the ball there",
