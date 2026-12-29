@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Sequence
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 from ontheclock.api import need as route
 from ontheclock.api import player as player_view
@@ -28,13 +28,21 @@ def test_what_he_needs() -> None:
     assert at_least(80.0, 90.0, 0.0, 0.1, ours=False) is None
 
 
+def _asked(games: route.Games, player_id: str) -> list[float]:
+    async def ask() -> list[float]:
+        return list(await games(player_id))
+
+    return asyncio.run(ask())
+
+
 def test_games_reaching_it() -> None:
     assert reached([13.6, 13.5, 20.0, -1.0], 13.6) == 2
 
 
 def _out(left: int, theirs: int | None, **live: object) -> LineupOut:
     one = LineupNameOut(name="A. Quarles", position="WR", player_id="7", team="BUF")
-    board = LineupLiveOut.model_construct(
+    # Built without checks: only the fields read here are given.
+    board = cast("Any", LineupLiveOut).model_construct(
         points=80.0,
         opponent_points=93.5,
         left=left,
@@ -44,7 +52,7 @@ def _out(left: int, theirs: int | None, **live: object) -> LineupOut:
         known=True,
         **live,
     )
-    return LineupOut.model_construct(live=board, survive=None)
+    return cast("LineupOut", cast("Any", LineupOut).model_construct(live=board, survive=None))
 
 
 def _season(*points: float) -> route.Games:
@@ -92,8 +100,8 @@ def test_an_espn_leagues_games_come_from_the_callers_own_read(monkeypatch: Any) 
     )
     request: Any = SimpleNamespace(app=None)
     service: Any = None
-    assert asyncio.run(route.espn_games(request, service, "55")("7")) == [12.0, 3.5]
-    assert asyncio.run(route.espn_games(request, service, "56")("7")) == []
+    assert _asked(route.espn_games(request, service, "55"), "7") == [12.0, 3.5]
+    assert _asked(route.espn_games(request, service, "56"), "7") == []
 
 
 def test_a_sleeper_leagues_games_are_the_weeks_he_scored(monkeypatch: Any) -> None:
@@ -104,5 +112,5 @@ def test_a_sleeper_leagues_games_are_the_weeks_he_scored(monkeypatch: Any) -> No
     monkeypatch.setattr(player_view, "_sleeper_stats", stats)
     monkeypatch.setattr(route, "played_weeks", lambda stats, player_id: weeks)
     service: Any = None
-    assert asyncio.run(route.sleeper_games(service, "1")("7")) == [8.0]
-    assert asyncio.run(route.sleeper_games(service, "2")("7")) == []
+    assert _asked(route.sleeper_games(service, "1"), "7") == [8.0]
+    assert _asked(route.sleeper_games(service, "2"), "7") == []
