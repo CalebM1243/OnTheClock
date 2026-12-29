@@ -29,4 +29,9 @@ export interface FrontWords {
 }
 export function plainFront(words: FrontWords): string;
 export function frontWords(): Promise<FrontWords>;
+export function withOnward(
+    html: string,
+    path: string,
+    pages?: readonly { readonly file: string; readonly label: string; readonly opens?: string }[],
+): string;
 export function searchHeadPlugin(): Plugin;

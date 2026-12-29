@@ -1284,6 +1284,29 @@ const movesShown = {
         await page.getByRole("heading", { name: "March 14, 2027" }).waitFor();
     },
 };
+const depthShown = {
+    prepare: (page) =>
+        page.route("**/api/v1/depth-changes?**", (route) =>
+            route.fulfill({
+                json: {
+                    since: "2027-03-01",
+                    changes: [
+                        {
+                            day: "2027-03-14",
+                            playerId: "1",
+                            name: "Alexander Longname-Fieldingham",
+                            position: "RB",
+                            club: "KC",
+                            wasClub: "NYJ",
+                            before: 2,
+                            after: 1,
+                        },
+                    ],
+                },
+            }),
+        ),
+    act: movesShown.act,
+};
 // Player news (#2875): a change of each kind, one of them on the ESPN team of a made-up league.
 const news = (id, name, day, fact) => ({
     day,
@@ -1947,9 +1970,33 @@ async function main(colorScheme) {
             ["phone", PHONE],
             ["360px", SMALL_PHONE],
         ]) {
-            const url = `http://127.0.0.1:${dashboard.address().port}/moves/`;
+            const url = `http://127.0.0.1:${dashboard.address().port}/today/?view=moves`;
             const { prepare, act } = movesShown;
-            screen(`dashboard /moves/ answered ${name}`, url, device, null, prepare, act);
+            screen(
+                `dashboard /today/?view=moves answered ${name}`,
+                url,
+                device,
+                null,
+                prepare,
+                act,
+            );
+        }
+        // Depth charts, with a player who moved up.
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+            ["360px", SMALL_PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/today/?view=depth`;
+            const { prepare, act } = depthShown;
+            screen(
+                `dashboard /today/?view=depth answered ${name}`,
+                url,
+                device,
+                null,
+                prepare,
+                act,
+            );
         }
         // Player news with the days' changes, one of them on your team.
         for (const [name, device] of [

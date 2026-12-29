@@ -43,14 +43,14 @@ export function besidePages(
 ): readonly BesidePage[] {
   const time = timeOf(now);
   const when = over && time === "season" ? "january" : time;
-  return BESIDE.filter(([href, , , , times]) => times.includes(when) || pinned.includes(href)).map(
-    ([href, label, about, icon]) => ({
-      href,
-      label,
-      about,
-      icon,
-    }),
-  );
+  return BESIDE.filter(
+    ([href, , , , times, inside]) => pinned.includes(href) || (!inside && times.includes(when)),
+  ).map(([href, label, about, icon]) => ({
+    href,
+    label,
+    about,
+    icon,
+  }));
 }
 
 /** The week of the NFL season from which fantasy playoffs are on. */
