@@ -171,7 +171,10 @@ describe("the card's height", () => {
 });
 
 describe("his view before the draft", () => {
-  const view = async (notes: unknown = []): Promise<{ asked: string[]; view: HTMLElement }> => {
+  const view = async (
+    notes: unknown = [],
+    d: DraftDay = day(),
+  ): Promise<{ asked: string[]; view: HTMLElement }> => {
     const asked: string[] = [];
     const fetch: LeagueFetch = (url, init) => {
       asked.push(`${init?.method ?? "GET"} ${url}`);
@@ -199,10 +202,10 @@ describe("his view before the draft", () => {
         token={token}
         storage={{ getItem: (k) => storage.get(k) ?? null }}
       >
-        <AroundPickCard day={day()} fetch={fetch} serverUrl="https://x.test" token={token} />
+        <AroundPickCard day={d} fetch={fetch} serverUrl="https://x.test" token={token} />
       </PlayerOpener>,
     );
-    await screen.findAllByRole("tab");
+    await screen.findAllByText(/^Player \d+$/);
     // The Board's facts come after the list: until then a view would ask the league.
     await new Promise((done) => setTimeout(done, 50));
     fireEvent.click(screen.getAllByRole("button", { name: "Player 4, player details" })[0]!);
@@ -215,7 +218,14 @@ describe("his view before the draft", () => {
       expect(within(opened.view).getByText(name)).toBeTruthy();
     expect(within(opened.view).getByText("Earlier seasons")).toBeTruthy();
     expect(within(opened.view).queryByText("Write a note")).toBeNull();
+    expect(opened.view.textContent).not.toMatch(/average pick/i);
     expect(opened.asked.filter((a) => a.includes("/leagues/"))).toEqual([]);
+  });
+
+  it("shows no average pick in an auction", async () => {
+    const opened = await view([], day({ auction: true }));
+    expect(within(opened.view).getByText("Value rank")).toBeTruthy();
+    expect(within(opened.view).queryByText("Avg pick")).toBeNull();
   });
 
   it("stars him, and his row says it at once", async () => {

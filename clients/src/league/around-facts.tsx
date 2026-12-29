@@ -90,13 +90,14 @@ export function useViewFacts(
       const other = board.players.find((p) => p.playerId === playerId);
       return other === undefined ? null : view(other);
     };
-    const extra = (
-      <>
-        {base.extra}
-        {star}
-      </>
+    // The tiles keep the number his row shows. How the average pick has moved stays on the
+    // Board, so the Board's history line and the move under the tile are left out.
+    const tiles = base.tiles.map((tile) =>
+      tile.name === "Avg pick" || tile.name === "Price"
+        ? { name: tile.name, value: tile.value }
+        : tile,
     );
-    const facts = { ...base, ways: [], extra, open, earlier: true };
+    const facts = { ...base, tiles, ways: [], extra: star, open, earlier: true };
     return { ...player, injury: null, bySleeperId: true, facts };
   };
   return view;
