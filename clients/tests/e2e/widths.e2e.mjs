@@ -38,6 +38,12 @@ const players = Array.from({ length: 8 }, (_, i) => ({
     injury: null,
     place: i + 1,
 }));
+const LAST_WEEK = {
+    won: true,
+    points: 111.1,
+    opponentPoints: 101.1,
+    until: "2100-01-01T00:00:00Z",
+};
 const ANSWERS = {
     "board?": {
         season: "2027",
@@ -202,6 +208,10 @@ try {
         await page.route("**/api/v1/sleeper/leagues/**", async (route) => {
             const { pathname } = new URL(route.request().url());
             if (pathname.endsWith("/lineup")) return route.fulfill({ json: lineupAdvice() });
+            // Tuesday to Thursday a place is held for last week's line until this answers. With
+            // no line to give, its leaving would be read as the pickups moving the page.
+            if (pathname.endsWith("/last-week"))
+                return route.fulfill({ json: { week: 8, lastWeek: LAST_WEEK } });
             if (!pathname.endsWith("/waivers")) return route.fulfill({ status: 404, body: "{}" });
             await asked;
             return route.fulfill({ json: waiverAdvice() });
