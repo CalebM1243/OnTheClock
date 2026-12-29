@@ -9,7 +9,7 @@ import { NEWS_CSS } from "./news.styles";
 import { TEAM_CSS } from "./team.styles";
 
 /** A phone: narrow, or a touch screen on its side. */
-const PHONE = "(max-width: 720px), (max-height: 450px) and (pointer: coarse)";
+export const PHONE = "(max-width: 720px), (max-height: 450px) and (pointer: coarse)";
 
 export const LEAGUE_CSS = `
 #app { height: auto; display: block; }
