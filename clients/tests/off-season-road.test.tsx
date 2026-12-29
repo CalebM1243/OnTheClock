@@ -106,4 +106,11 @@ describe("the road's card", () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(container.textContent).toBe("");
   });
+
+  it("offers what each round gives in draft season", () => {
+    const { container } = render(<RoadToDraft now={noon("2027-08-10")} />);
+    expect(container.querySelector('a[href="/app/rounds/"]')?.textContent).toBe(
+      "What each round gives",
+    );
+  });
 });
