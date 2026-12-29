@@ -211,9 +211,11 @@ def test_the_changes_hold_no_league_after_they_are_listed(
         assert before
     with server(tmp_path) as api:  # server limits: one league in memory at a time
         assert api.get(CHANGES, headers=jake).json() == before
-        assert api.get(CHANGES, headers=jake).json() == before  # from what it remembers
+        assert api.get(CHANGES, headers=jake).json() == before
         state = api.app.state  # type: ignore[attr-defined]
         assert not any(state.espn_changes._by_caller.values())
+        # Server limits: none of it is remembered outside the league memory either.
+        assert not any(state.league_restorer._listed.values())
 
 
 def test_server_limits_on_what_a_season_keeps() -> None:

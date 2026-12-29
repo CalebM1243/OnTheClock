@@ -227,19 +227,7 @@ async def espn_changes(request: Request) -> list[EspnLeagueChanges]:
     caller = _caller_key(request)
     store = get_change_store_of(request.app)
 
-    def few(read: Read) -> Read:
-        return read.model_copy(update={"matchups": []})
-
-    def look(league_id: str) -> tuple[str, Read] | None:
-        read = store.get(caller, league_id)
-        return None if read is None or not read.changes else (league_id, few(read))
-
-    # One league at a time, so that several big ones don't have to fit in memory at once.
-    reads = {league_id: few(read) for league_id, read in store.leagues(caller)}
-    reads = dict(await restore_each(request, Kind.SCORES, look, name="changes")) | reads
-    reads |= {league_id: few(read) for league_id, read in store.leagues(caller)}
-    found = []
-    for league_id, read in sorted(reads.items()):
+    def shown(league_id: str, read: Read) -> EspnLeagueChanges | None:
         own = own_team(request.app, caller, league_id)
         team = read.team if own is None else own
         changes = [_espn_change(c, read, team) for c in reversed(read.changes)]
@@ -248,13 +236,26 @@ async def espn_changes(request: Request) -> list[EspnLeagueChanges]:
             for c in changes
             if c.home.mine or (c.away is not None and c.away.mine) or c.winner_changed
         ]
-        if told:
-            found.append(
-                EspnLeagueChanges(
-                    league_id=league_id, name=read.name, season=read.season, changes=told
-                )
-            )
-    return found
+        if not told:
+            return None
+        return EspnLeagueChanges(
+            league_id=league_id, name=read.name, season=read.season, changes=told
+        )
+
+    def look(league_id: str) -> EspnLeagueChanges | None:
+        read = store.get(caller, league_id)
+        return None if read is None else shown(league_id, read)
+
+    def in_memory() -> dict[str, EspnLeagueChanges]:
+        rows = (shown(league_id, read) for league_id, read in store.leagues(caller))
+        return {one.league_id: one for one in rows if one is not None}
+
+    # One league at a time, so that several big ones don't have to fit in memory at once.
+    # Nothing is remembered between asks: a league's changes can be big.
+    found = in_memory()
+    on_file = await restore_each(request, Kind.SCORES, look, name=None)
+    found = {one.league_id: one for one in on_file} | found | in_memory()
+    return [found[league_id] for league_id in sorted(found)]
 
 
 @router.get("/league", response_model=MatchupChange)

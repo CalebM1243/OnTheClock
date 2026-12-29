@@ -570,11 +570,11 @@ def age_of(copy: Copy) -> float:
 class _Look:
     """A list that looks at each league once: what it says about the league is the few
     fields the list shows (``None``: not one it lists). ``name`` keeps one list's fields
-    apart from another's of the same read."""
+    apart from another's of the same read; with no name nothing is remembered."""
 
     visit: Callable[[str], object]
     found: list[object]
-    name: str = ""
+    name: str | None = ""
 
 
 @dataclass(frozen=True)
@@ -959,7 +959,7 @@ class Restorer:
         """Of ``wanted``, the reads a list has seen before and that are still the same on
         the file: their fields go to ``look`` without unpacking them."""
         listed = self._listed.get(account)
-        if not listed:
+        if not listed or look.name is None:
             return set()
         stamps = await asyncio.to_thread(self.store.stamps, account)
         if stamps is None:
@@ -986,7 +986,7 @@ class Restorer:
         if facts is not None:
             look.found.append(facts)
         tag = self.store.tag(copy.league_id)
-        if tag is not None:
+        if tag is not None and look.name is not None:
             seen = self._listed.setdefault(account, {})
             seen[(tag, copy.kind, look.name)] = _Listed(copy.read_at.timestamp(), facts)
 
@@ -1370,13 +1370,14 @@ async def restore_each[T](
     kind: Kind,
     visit: Callable[[str], T | None],
     *,
-    name: str,
+    name: str | None,
     exact: bool = True,
 ) -> list[T]:
     """Look at every league of this person that is only on the file, one at a time (``visit``
     is called with its id while it is in memory, and returns the few fields a list shows)
     and let each go again at once. A league seen before, with the same read on the file, is
-    not unpacked again."""
+    not unpacked again. ``name=None`` remembers nothing, for a list whose rows can be big:
+    server limits on what is held outside the league memory."""
     restorer: Restorer | None = getattr(request.app.state, "league_restorer", None)
     account = _account_id(request)
     look = _Look(visit, [], name)
