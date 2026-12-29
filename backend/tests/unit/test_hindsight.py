@@ -211,18 +211,19 @@ def test_fourteen_teams_and_sixteen_rounds_in_the_time_and_memory_it_has() -> No
     draft, made = big_league()
     made.players()
     tracemalloc.start()
-    started = time.monotonic()
     out = best_team(draft, 3, made)
-    took = time.monotonic() - started
     _, peak = tracemalloc.get_traced_memory()
     tracemalloc.stop()
-    assert took < 25  # the worker's limit is 40; measured with memory tracing on
     assert peak < 50 * 1024 * 1024
     assert len(out.picks) == 16
     _check(out, draft)
+    # Timed without tracing, which makes the search several times slower: the worker's
+    # limit is 40 s and the server traces nothing.
     started = time.monotonic()
-    best_team(draft, 9, made)
-    print(f"untraced: {time.monotonic() - started:.1f}s", out.points, out.real_points)
+    best_team(draft, 3, made)
+    took = time.monotonic() - started
+    assert took < 25
+    print(f"untraced: {took:.1f}s", out.points, out.real_points)
 
 
 def test_the_route(
