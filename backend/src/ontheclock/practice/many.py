@@ -37,6 +37,8 @@ log = logging.getLogger(__name__)
 
 ROUNDS = 6
 RUNS = 40
+SOON = 5
+"""Runs in hand before an answer shows them, while the rest are played."""
 PAUSE_SECONDS = 0.25
 """Rest after each draft."""
 QUIET_SECONDS = 5.0
@@ -265,6 +267,7 @@ __all__ = [
     "MAX_WAITING",
     "ROUNDS",
     "RUNS",
+    "SOON",
     "FirstRounds",
     "FirstRoundsFullError",
     "Job",
