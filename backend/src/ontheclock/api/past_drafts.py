@@ -27,10 +27,10 @@ from ontheclock.adapters.errors import (
 )
 from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.adapters.sleeper.history import MAX_SEASONS, LeagueHistory, load_league_history
-from ontheclock.api.share import NEEDS_ACCOUNT
 from ontheclock.api.league_names import own_team
 from ontheclock.api.my_team import MyUser
 from ontheclock.api.security import Caller, limit_client, require_token
+from ontheclock.api.share import NEEDS_ACCOUNT
 from ontheclock.api.turns import turns_of
 from ontheclock.api.waivers import _caller_key, league_place
 from ontheclock.domain.models import DomainModel

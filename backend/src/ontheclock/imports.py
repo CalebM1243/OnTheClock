@@ -512,7 +512,9 @@ class ImportStore:
 
         ``wording``: which words of the consent box the person just agreed to (only a
         share says). Newer words than the league was held under replace everything held
-        of it, so nothing shared under older words is ever counted under newer ones."""
+        of it, so nothing shared under older words is ever counted under newer ones. An
+        older share after a newer one is kept under the newer mark: it is the same
+        account's own, pressed from an older extension."""
         self._require_readable()
         self.expire()
         league = self.league_of(platform, league_id)
