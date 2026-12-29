@@ -184,7 +184,7 @@ describe("the draft spot above Start", () => {
     });
     expect(chosen()).toBe("Same as league");
     expect(screen.queryByText("Random spot")).toBeNull();
-    expect(picks()).toBe("We'll use your league's order, or a random spot if it isn't set yet.");
+    expect(picks()).toBe("Your league's order, or random if unset.");
     await start(starts);
     expect(starts[0]?.slot).toBeNull();
   });

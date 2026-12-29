@@ -75,7 +75,7 @@ export function SpotButtons(props: {
       <p class="otp-spots-picks" aria-live="polite">
         {value === NO_SPOT
           ? inLeague
-            ? "We'll use your league's order, or a random spot if it isn't set yet."
+            ? "Your league's order, or random if unset."
             : "You'll get a spot when the draft starts."
           : `Your picks: ${ROUNDS.map((round) =>
               pickAt({ teams, slot: value, linear: linear === true }, round, value),
