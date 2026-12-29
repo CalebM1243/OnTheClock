@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { keptFilters, NO_FILTERS } from "../src/board/filters";
+import { keptChoices } from "../src/league/kept-choices";
 import {
   inAddress,
   keepChoice,
@@ -99,6 +100,31 @@ describe("the address", () => {
     expect(sidesIn("?give=1,2,2,%3Cb%3E&get=2,3")).toEqual({ give: ["1", "2"], get: ["3"] });
     expect(sidesIn("?give=1,2,3,4,5,6").give).toHaveLength(5);
     expect(sidesIn("")).toEqual({ give: [], get: [] });
+  });
+});
+
+describe("kept choices of All players", () => {
+  const chosen = {
+    position: null,
+    freeOnly: true,
+    over: "1",
+    sort: "name",
+    show: "points",
+    picked: true,
+    flipped: false,
+    all: false,
+  };
+
+  it("come back whole, with All as a position", () => {
+    expect(keptChoices(chosen)).toEqual(chosen);
+    expect(keptChoices({ ...chosen, position: "RB" })?.position).toBe("RB");
+  });
+
+  it("are not read when any part makes no sense", () => {
+    const { position: _, ...missing } = chosen;
+    for (const damaged of [null, missing, { ...chosen, sort: "x" }, { ...chosen, over: "9" }]) {
+      expect(keptChoices(damaged)).toBeUndefined();
+    }
   });
 });
 

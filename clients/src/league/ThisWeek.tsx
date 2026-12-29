@@ -1049,6 +1049,21 @@ function laterCards(
   );
 }
 
+/** The card's own numbers for the preview of the same game. */
+function sameGame(mine: LineupOut | null, kept: boolean | undefined) {
+  if (kept === true || mine?.teamId === undefined || mine.opponentId === undefined)
+    return undefined;
+  return {
+    week: mine.week,
+    mineTeam: Number(mine.teamId),
+    theirTeam: Number(mine.opponentId),
+    chance: mine.oddsSet,
+    others: (mine.around?.games ?? []).filter(
+      (game) => ![game.first.teamId, game.second.teamId].includes(mine.teamId ?? ""),
+    ),
+  };
+}
+
 function WeekLoaded(props: TabProps & { readonly leagueId: string }): JSX.Element {
   const { lineup, advice, again } = useAnswers(props, props.leagueId);
   const { serverUrl, fetch, token, platform, storage, leagueId } = props;
@@ -1096,7 +1111,11 @@ function WeekLoaded(props: TabProps & { readonly leagueId: string }): JSX.Elemen
               keep={keepCard(props, leagueId, [lineup.loaded, advice.loaded])}
               news={newsLine(props, username, lineup.loaded, advice.loaded)}
               later={laterCards(props, username, lineup.loaded, advice.loaded)}
-              preview={platform === "yahoo" ? null : <PreviewLink {...props} leagueId={leagueId} />}
+              preview={
+                platform === "yahoo" ? null : (
+                  <PreviewLink {...props} leagueId={leagueId} page={sameGame(mine, lineup.kept)} />
+                )
+              }
               asking={{ fetch, serverUrl, token, platform, leagueId, username }}
               justNow={
                 <JustNowLater

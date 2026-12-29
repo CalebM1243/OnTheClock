@@ -19,6 +19,17 @@ export interface KeptTrade {
   readonly view: KeptView;
   /** The last check had its answer: it is asked for again on the way back. */
   readonly checked: boolean;
+  /** The third team, while a three-team trade is open. */
+  readonly three?: KeptThree | undefined;
+}
+
+/** What a third team adds to the two sides. */
+export interface KeptThree {
+  readonly teamC: string;
+  readonly givesC: readonly string[];
+  /** Player id -> the team he goes to, where that isn't the next one round. */
+  readonly to: Readonly<Record<string, string>>;
+  readonly checked: boolean;
 }
 
 function all(store: TextStore | undefined): Record<string, unknown> {
@@ -35,6 +46,18 @@ const ids = (value: unknown): string[] =>
 
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
 
+function three(value: unknown): KeptThree | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const k = value as Record<string, unknown>;
+  const to = typeof k["to"] === "object" && k["to"] !== null ? Object.entries(k["to"]) : [];
+  return {
+    teamC: text(k["teamC"]),
+    givesC: ids(k["givesC"]),
+    to: Object.fromEntries(to.filter((e): e is [string, string] => typeof e[1] === "string")),
+    checked: k["checked"] === true,
+  };
+}
+
 /** The trade kept for a league ("sleeper:123"), or null. */
 export function readKept(store: TextStore | undefined, league: string): KeptTrade | null {
   const found = all(store)[league];
@@ -48,6 +71,7 @@ export function readKept(store: TextStore | undefined, league: string): KeptTrad
     givesB: ids(k["givesB"]),
     view: view === "find" || view === "teams" ? view : "check",
     checked: k["checked"] === true,
+    three: three(k["three"]),
   };
 }
 
@@ -82,6 +106,8 @@ export function tidy(kept: KeptTrade, league: TradeLeagueOut): Tidied {
     });
   const givesA = still(a, kept.givesA);
   const givesB = still(b, kept.givesB);
+  const c = thirdOf(league, kept.three, [a?.teamId, b?.teamId]);
+  const givesC = kept.three === undefined ? [] : still(c, kept.three.givesC);
   const trade = {
     ...kept,
     teamA: a?.teamId ?? "",
@@ -89,9 +115,25 @@ export function tidy(kept: KeptTrade, league: TradeLeagueOut): Tidied {
     givesA,
     givesB,
     checked: kept.checked && gone.length === 0,
+    three:
+      c === undefined || kept.three === undefined
+        ? undefined
+        : { ...kept.three, teamC: c.teamId, givesC, checked: kept.three.checked && !gone.length },
   };
-  const left = givesA.length + givesB.length > 0;
+  const left = givesA.length + givesB.length + givesC.length > 0;
   return { trade, removed: left && gone.length > 0 ? removedLine(league, gone) : null };
+}
+
+/** The third team kept, or another when it is one of the two by now; undefined when no
+ * three-team trade was open or the league has no third team. */
+function thirdOf(
+  league: TradeLeagueOut,
+  kept: KeptThree | undefined,
+  two: readonly (string | undefined)[],
+) {
+  if (kept === undefined) return undefined;
+  const free = league.teams.filter((t) => !two.includes(t.teamId));
+  return free.find((t) => t.teamId === kept.teamC) ?? free[0];
 }
 
 function removedLine(league: TradeLeagueOut, gone: readonly string[]): string {

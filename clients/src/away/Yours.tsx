@@ -10,7 +10,9 @@ import { leagueKey, planRows, roundOf } from "../board/plan/model";
 import { useOwnPicks } from "../board/plan/use-own-picks";
 import { siteName } from "../league/platform-link";
 import type { LeagueSetup } from "../site/league-setup";
+import { Empty } from "../site/Empty";
 import { dateWords, type Facts } from "../site/ready";
+import { PlayerCell } from "../ui/PlayerPic";
 import {
   ESPN_CLOSES_MS,
   espnPosition,
@@ -76,7 +78,7 @@ export function Yours(props: YoursProps): JSX.Element {
   const own = useOwnPicks(setup, props.server, props.storage);
   const rows = planRows(setup, own);
   const first = rows.flatMap((row) => row.picks ?? [])[0];
-  if (lines.entries.length === 0) return <Empty unknown={lines.unknown} />;
+  if (lines.entries.length === 0) return <NoList unknown={lines.unknown} />;
   return (
     <>
       <section class="ots-card otaw-when" aria-labelledby="otaw-when">
@@ -101,20 +103,16 @@ export function Yours(props: YoursProps): JSX.Element {
   );
 }
 
-function Empty(props: { readonly unknown: number }): JSX.Element {
-  return (
-    <section class="ots-card">
-      <p>
-        {props.unknown > 0
-          ? "We can't name the players on your list right now. Add some on the Board."
-          : "This page makes your list from My plan and My list. Add players to either on the Board first."}
-      </p>
-      <p class="otaw-actions">
-        <a class="ot-btn" data-kind="primary" href="/app/board/#my-plan">
-          Open the Board
-        </a>
-      </p>
-    </section>
+function NoList(props: { readonly unknown: number }): JSX.Element {
+  const action = { label: "Open the Board", href: "/app/board/#my-plan" };
+  return props.unknown > 0 ? (
+    <Empty heading="We can't name your players now" action={action}>
+      Look again later, or add some on the Board.
+    </Empty>
+  ) : (
+    <Empty heading="Your list is empty" action={action}>
+      This page makes your list from My plan and My list. Add players to either on the Board first.
+    </Empty>
   );
 }
 
@@ -194,13 +192,11 @@ function Line(props: {
           onChange={(event) => props.onTick((event.target as HTMLInputElement).checked)}
         />
         <span class="otaw-n">{props.n}</span>
-        <span class="otaw-who">
-          <strong>{entry.name}</strong>
-          <small>
-            {[entry.position, entry.team].filter(Boolean).join(" · ")}
-            {props.gone !== null && ` · usually gone before your pick ${props.gone}`}
-          </small>
-        </span>
+        <PlayerCell
+          player={{ ...entry, playerId: entry.id }}
+          source="sleeper"
+          more={props.gone !== null && <span>usually gone before your pick {props.gone}</span>}
+        />
       </label>
     </li>
   );

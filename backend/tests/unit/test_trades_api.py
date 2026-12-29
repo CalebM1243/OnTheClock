@@ -178,6 +178,22 @@ def test_bad_requests(league: FakeSleeperAPI, body: dict[str, Any], status: int)
         assert api.post(f"{ROUTE}/trade-analysis", json=body).status_code == status
 
 
+def test_a_three_team_trade_through_the_route(league: FakeSleeperAPI) -> None:
+    body = {
+        "sides": [
+            {"team": "1", "gives": [{"player": "w1", "to": "2"}]},
+            {"team": "2", "gives": [{"player": "r2", "to": "1"}]},
+        ]
+    }
+    with _api() as api:
+        # The fake league has two teams, so a third one is not in it.
+        assert api.post(f"{ROUTE}/trade-three", json=body).status_code == 422
+        third = body["sides"] + [{"team": "3", "gives": [{"player": "q1", "to": "1"}]}]
+        refused = api.post(f"{ROUTE}/trade-three", json={"sides": third})
+        assert refused.status_code == 422
+        assert refused.json()["detail"] == "that team is not in the league"
+
+
 def test_the_player_who_evens_a_trade(league: FakeSleeperAPI) -> None:
     body = {"teamA": "1", "teamB": "2", "aGives": ["w1"], "bGives": ["r2"], "team": "1"}
     with _api() as api:

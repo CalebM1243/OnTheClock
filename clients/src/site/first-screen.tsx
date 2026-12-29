@@ -450,7 +450,7 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
   ),
   "/away/index.html": gated(
     "away",
-    plain(null, "Can't make your draft", "Your list to type into ESPN or Sleeper.", "card"),
+    plain(null, "Can't make your draft", "Your list to type in before the draft.", "card"),
   ),
   "/ages/index.html": gated(
     "ages",
