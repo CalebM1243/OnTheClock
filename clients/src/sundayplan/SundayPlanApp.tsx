@@ -24,7 +24,9 @@ import { SiteFooter } from "../ui/SiteNav";
 import { byWeight, early, gameRows, men, slots, todos, type GameRow, type ToDo } from "./model";
 import { playing, useLeagues, useWeeks, type Source } from "./use-weeks";
 import { Game } from "./GameCard";
-import { countedLine, lineupHref } from "./words";
+import { countedLine, lineupHref, shortName } from "./words";
+import { isFresh, nearNow, staleAt, turnWords, usePinned, withPinned } from "./near";
+import { useCalmly } from "../league/goal-line";
 import type { NflGamesOut } from "../core/api.gen";
 
 export interface SundayPlanProps {
@@ -164,7 +166,14 @@ function Plan(props: PlanProps): JSX.Element {
           Put what matters most first
         </button>
       )}
-      <Times rows={rows} rank={order.rank} ranked={order.ranked} many={leagues.length > 1} />
+      <Times
+        rows={rows}
+        rank={order.rank}
+        ranked={order.ranked}
+        many={leagues.length > 1}
+        now={now()}
+        asOf={games.asOf}
+      />
       {games.games.some((game) => game.channel !== null) && rows.length > 0 && (
         <p class="osp-note">Channels are the ones most places get.</p>
       )}
@@ -238,15 +247,31 @@ function Times(props: {
   readonly rank: readonly string[];
   readonly ranked: boolean;
   readonly many: boolean;
+  readonly now: number;
+  /** When the scores were read: old news says nothing of the goal line. */
+  readonly asOf: string | null;
 }): JSX.Element {
   const most = Math.max(0, ...props.rows.map((row) => row.expected));
+  const fresh = isFresh(props.asOf, props.now);
+  const near = nearNow(props.rows, fresh);
+  const pinned = usePinned(props.rows, near, props.now, staleAt(props.asOf));
+  const turn = (row: GameRow): string | undefined => {
+    const man = near.get(row.game.home);
+    return man && turnWords(shortName(man.player.name), row.game.channel);
+  };
+  const first = props.rows.find((row) => near.has(row.game.home));
+  const said = useCalmly(first === undefined ? "" : (turn(first) ?? ""));
+  const shown = withPinned(props.rows, pinned, (rest) => slots(rest, kickoffHeading, props.rank));
   return (
     <>
-      {slots(props.rows, kickoffHeading, props.rank).map((slot) => (
+      <p class="ot-sr" role="status">
+        {said}
+      </p>
+      {shown.map((slot) => (
         <section key={slot.head} class="osp-slot">
           <h2>
             {slot.head}
-            {slot.rows.some((row) => row.game.state === "on") && (
+            {!slot.pinned && slot.rows.some((row) => row.game.state === "on") && (
               <span class="osp-live">On now</span>
             )}
           </h2>
@@ -255,7 +280,9 @@ function Times(props: {
               <Game
                 key={row.game.home}
                 row={row}
-                top={props.ranked && i === 0 && slot.rows.length > 1}
+                top={!slot.pinned && props.ranked && i === 0 && slot.rows.length > 1}
+                turn={turn(row)}
+                fresh={fresh}
                 most={most}
                 many={props.many}
               />
