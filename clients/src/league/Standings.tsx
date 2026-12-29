@@ -17,6 +17,12 @@ import {
   useSeasonEnd,
 } from "./HowItEnded";
 import { ChatCopy } from "./ChatCopy";
+import {
+  ChanceTap,
+  OwnChanceLine,
+  type StandingChances,
+  useStandingChances,
+} from "./StandingChance";
 import { type ChatFacts, standingsText } from "./chat-text";
 import { Freshness } from "./keep-current";
 import { canHold, type Held, liveStandings, standingsOrder, USUAL_WEEKS } from "./live-standings";
@@ -62,8 +68,10 @@ interface PanelProps {
   readonly week?: Week | null | undefined;
   /** How the season ended, or that the playoffs are on (HowItEnded.tsx). */
   readonly end?: SeasonEnd | null | undefined;
-  /** To the bracket, on Playoff odds. */
-  readonly onBracket?: (() => void) | undefined;
+  /** To Playoff odds: its bracket, and the chances' own page. */
+  readonly onOdds?: (() => void) | undefined;
+  /** Each team's chance of the playoffs (StandingChance.tsx). */
+  readonly chances?: StandingChances | undefined;
   /** For "Copy for the chat"; without it there is no button. */
   readonly chat?: ChatFacts | undefined;
 }
@@ -104,6 +112,7 @@ export function LiveStandingsPanel(
       : null;
   const end = useSeasonEnd(asking, luck ?? null, regularWeeks);
   const last = useLastStanding(asking, !luck);
+  const chances = useStandingChances(asking, inRegularSeason(luck, regularWeeks));
   const open = page.onOpenTab;
   return (
     <>
@@ -115,10 +124,20 @@ export function LiveStandingsPanel(
           guillotine
         />
       )}
-      <StandingsPanel {...props} week={week} end={end} onBracket={open && (() => open("odds"))} />
+      <StandingsPanel
+        {...props}
+        week={week}
+        end={end}
+        chances={chances}
+        onOdds={open && (() => open("odds"))}
+      />
     </>
   );
 }
+
+/** A finished week behind, and a regular-season week still ahead. */
+const inRegularSeason = (luck: LuckOut | null | undefined, regularWeeks: number): boolean =>
+  !!luck && luck.weeks.length > 0 && Math.max(...luck.weeks) < regularWeeks;
 
 /** Whether starters in this week's games still have some of them to play. */
 const gamesOn = (lineup: LineupOut): boolean =>
@@ -156,6 +175,7 @@ export function StandingsPanel(props: PanelProps): JSX.Element {
   const { luck, now, held, shown, teams } = race;
   const own = teams.findIndex((team) => team.team === props.mine);
   const end = props.end ?? null;
+  const chances = props.chances ?? null;
   const champion = end?.champion ?? null;
   const copy = props.chat && (
     <StandingsCopy
@@ -178,6 +198,12 @@ export function StandingsPanel(props: PanelProps): JSX.Element {
           ended={end === null ? null : myEnd(end, props.mine as number)}
         >
           {held !== null && <HeldLine held={held} now={now} mine={props.mine as number} />}
+          <OwnChanceLine
+            chances={chances}
+            team={props.mine as number}
+            held={shown !== null}
+            onOdds={props.onOdds}
+          />
           {copy}
         </Yours>
       )}
@@ -203,6 +229,8 @@ function RaceCard(props: {
   const { week } = panel;
   const cut = panel.playoffTeams ?? null;
   const games = seasonGames(panel.regret);
+  const chances = panel.chances ?? null;
+  const asOf = chances !== null && chances !== "wait" ? chances.week : null;
   return (
     <section class="ots-card" aria-labelledby="otl-stand-title">
       <h2 id="otl-stand-title" class="otl-once" data-page-heading>
@@ -210,23 +238,42 @@ function RaceCard(props: {
           ? `Week ${shown.week}, if scores hold`
           : headingWords(luck.weeks.length, end !== null)}
       </h2>
-      {end !== null && end.champion === null && <PlayoffsOn onBracket={panel.onBracket} />}
+      {end !== null && end.champion === null && <PlayoffsOn onBracket={panel.onOdds} />}
       {held !== null && week && <Switch view={view} onPick={setView} week={week} />}
-      <p class="otl-stand-heads" aria-hidden="true">
-        {games.size > 0 && <span>Last five</span>}
-        <span>Points for</span>
-        <span>Points against</span>
-        <span>Record</span>
-      </p>
+      <Heads form={games.size > 0} chances={chances} held={shown !== null} />
       <Table {...panel} teams={teams} moved={shown?.moved} twoViews={held !== null} games={games} />
       <Notes
         cut={cut !== null && cut < teams.length ? cut : null}
         games={games.size > 0}
         median={luck.medianGame === true}
         held={shown !== null}
+        chancesWeek={asOf}
       />
       {props.children}
     </section>
+  );
+}
+
+/** The names of a laptop's columns. */
+function Heads(props: {
+  readonly form: boolean;
+  readonly chances: StandingChances;
+  /** "If scores hold": the chances are from before this week, so their heading says when. */
+  readonly held: boolean;
+}): JSX.Element {
+  const { chances } = props;
+  return (
+    <p class="otl-stand-heads" aria-hidden="true">
+      {props.form && <span class="otl-stand-last-head">Last five</span>}
+      <span>Points for</span>
+      <span>Points against</span>
+      {chances !== null && (
+        <span class="otl-stand-odds-head">
+          {props.held && chances !== "wait" ? `Playoffs, after week ${chances.week}` : "Playoffs"}
+        </span>
+      )}
+      <span>Record</span>
+    </p>
   );
 }
 
@@ -262,7 +309,7 @@ const headingWords = (weeks: number, playoffs: boolean): JSX.Element | string =>
 
 /** Every team's row, in the order given. */
 function Table(
-  props: Pick<PanelProps, "label" | "mine" | "playoffTeams"> & {
+  props: Pick<PanelProps, "label" | "mine" | "playoffTeams" | "chances" | "onOdds"> & {
     readonly teams: readonly LuckTeamOut[];
     /** Places gained, in the view that moves teams. */
     readonly moved: Held["moved"] | undefined;
@@ -275,6 +322,7 @@ function Table(
   const leader = teams[0] as LuckTeamOut;
   const cut = props.playoffTeams ?? null;
   const most = Math.max(...teams.map((team) => team.pointsFor), 1);
+  const chances = props.chances ?? null;
   return (
     <ol class="otl-teams otl-stand" data-views={props.twoViews ? "two" : undefined}>
       {teams.map((team, at) => (
@@ -289,6 +337,9 @@ function Table(
           share={Math.max(0, team.pointsFor) / most}
           cut={cut !== null && at === cut - 1 && at < teams.length - 1}
           games={props.games.get(team.team) ?? NO_GAMES}
+          odds={chances !== null}
+          chance={chances === "wait" ? undefined : chances?.of.get(team.team)}
+          onOdds={props.onOdds}
         />
       ))}
     </ol>
@@ -348,13 +399,19 @@ function Notes(props: {
   readonly games: boolean;
   readonly median: boolean;
   readonly held: boolean;
+  /** The week the playoff chances beside the rows are after, where there are some. */
+  readonly chancesWeek: number | null;
 }): JSX.Element {
+  const forecast =
+    props.chancesWeek === null
+      ? "No forecast is in it. "
+      : `The playoff chances are a forecast from after week ${props.chancesWeek}, without these scores. `;
   return (
     <p class="otl-note">
       {props.held &&
         `"If scores hold" adds this week's scores, as they stand, to each team's record${
           props.median ? ", with its result against the league's median score" : ""
-        }. No forecast is in it. `}
+        }. ${forecast}`}
       {props.cut !== null && `The line is under the last of the ${props.cut} playoff places. `}
       Tap a team to see its players and season.{" "}
       {props.games && "The letters are its last five results, newest last. "}
@@ -425,6 +482,10 @@ function Row(props: {
   readonly share: number;
   readonly cut: boolean;
   readonly games: readonly SeasonGame[];
+  /** The rows carry playoff chances; `chance` is this one's, once read. */
+  readonly odds: boolean;
+  readonly chance: number | undefined;
+  readonly onOdds: (() => void) | undefined;
 }): JSX.Element {
   const { team, name } = props;
   const wide = useTwoColumns(LAPTOP);
@@ -440,7 +501,7 @@ function Row(props: {
           <span class="otl-stand-cols">
             {/* A laptop has room for the results and points in columns of their own. */}
             {wide && props.games.length > 0 && (
-              <span class="otl-stand-wide">
+              <span class="otl-stand-wide otl-stand-last">
                 <Form games={props.games} />
               </span>
             )}
@@ -452,6 +513,11 @@ function Row(props: {
               {points(team.pointsAgainst)}
               <span class="otl-sr"> against, </span>
             </span>
+            {wide && props.odds && (
+              <span class="otl-stand-wide otl-stand-odds">
+                <ChanceTap chance={props.chance} onOdds={props.onOdds} />
+              </span>
+            )}
             <Figure under={props.behind}>{record(team.wins, team.losses, team.ties)}</Figure>
           </span>
         }
@@ -462,7 +528,12 @@ function Row(props: {
         <span class="otl-team-sub otl-stand-sub">
           <span class="otl-stand-pts">
             <span>{points(team.pointsFor)} for</span>{" "}
-            <span>{points(team.pointsAgainst)} against</span>
+            {/* On a phone the chance takes the line's room; the team's view has both. */}
+            {props.odds && !wide ? (
+              <ChanceTap chance={props.chance} after=" playoffs" onOdds={props.onOdds} />
+            ) : (
+              <span>{points(team.pointsAgainst)} against</span>
+            )}
           </span>
           {!wide && <Form games={props.games} />}
         </span>

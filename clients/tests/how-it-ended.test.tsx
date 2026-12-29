@@ -140,9 +140,10 @@ const oddsAnswer = (found: PlayoffOdds) => (url: string) =>
 const oddsReads = (asked: readonly string[]) => asked.filter((u) => u.includes("playoff-odds"));
 
 describe.each(["sleeper", "espn"] as const)("Standings around the playoffs on %s", (platform) => {
-  it("reads nothing about playoffs while the regular season goes on", () => {
+  it("says nothing about the end while the regular season goes on", () => {
     const { asked } = show(oddsAnswer(DONE), { weeks: 13, platform });
-    expect(oddsReads(asked)).toEqual([]);
+    // One read, for the chances beside the records (standings-chances.test.tsx).
+    expect(oddsReads(asked)).toHaveLength(1);
     expect(screen.getByRole("heading", { name: "Standings after 13 weeks" })).toBeTruthy();
     expect(screen.queryByRole("region", { name: "How it ended" })).toBeNull();
   });
