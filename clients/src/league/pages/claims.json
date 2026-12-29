@@ -18,5 +18,5 @@
   "on": "sleeper",
   "what": "the waiver results",
   "before": "This page will show who won each waiver claim in your league.",
-  "related": ["/app/trending/", "/app/today/"]
+  "related": ["waivers", "moves", "/app/trending/"]
 }

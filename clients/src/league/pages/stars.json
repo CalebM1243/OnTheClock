@@ -18,5 +18,5 @@
   "on": "all",
   "what": "the all-league team",
   "before": "This page will name the best starter at every spot, and who started him.",
-  "related": ["/app/leaders/", "/app/seasons/"]
+  "related": ["awards", "built", "/app/leaders/"]
 }
