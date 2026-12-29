@@ -76,6 +76,43 @@ export const PLAYERS_CSS = `${MEETS_CSS}${ALL_MEETS_CSS}
   .otl-all-name { max-width: 100%; }
   .otl-all-name > * { min-width: 0; max-width: 100%; }
 }
+/* A phone: who has him is his team's disc alone, and the three use figures stand under the
+ * name, each with its label, so no word of it is broken. */
+@media ${PHONE} {
+  .otl-all-owner-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .otl-all-owner .otl-all-badge { min-width: 20px; height: 20px; }
+  .otl-all tbody th, .otl-all tbody td { padding-top: var(--ot-space-1); padding-bottom: var(--ot-space-1); }
+  .otl-all .otl-all-place { display: none; }
+  .otl-all .otl-all-who { gap: var(--ot-space-2); }
+  /* A row stays within two lines of name and two beside it (76 px). */
+  .otl-all .otl-all-name, .otl-all .otl-all-name * { line-height: 1.2; }
+  .otl-all .otl-all-name .op-meta { row-gap: 0; }
+  .otl-all-use, .otl-all-use thead, .otl-all-use tbody { display: block; }
+  .otl-all-use tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: var(--ot-space-2); border-top: 1px solid var(--ot-line); }
+  .otl-all-use thead tr { border-top: 0; }
+  .otl-all-use th, .otl-all-use td, .otl-all-use th:first-child { display: block; width: auto; max-width: none; padding: var(--ot-space-1) 0; border-top: 0; text-align: left; }
+  .otl-all-use tbody th, .otl-all-use tbody th:first-child { padding-bottom: 0; }
+  .otl-all-use tbody td { padding-top: 0; }
+  .otl-all-use tr > th:first-child { grid-column: 1 / -1; }
+  .otl-all-use .otl-all-wide { display: none; }
+  .otl-all-use td[data-label]::before { content: attr(data-short) " "; color: var(--ot-muted); font-size: var(--ot-text-xs); font-weight: 500; }
+  .otl-all-use td.otl-all-by { font-size: var(--ot-text-base); }
+  .otl-all-use thead th { position: static; }
+  .otl-all-use .otl-all-name { flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: var(--ot-space-2); }
+}
+/* A laptop (AllWide.tsx): every column at once, under its group. */
+.otl-all-full th, .otl-all-full td { padding-left: 6px; white-space: nowrap; }
+.otl-all-full th:first-child { width: 1%; max-width: none; min-width: 190px; }
+.otl-all-full tbody th[scope="row"] { white-space: nowrap; }
+.otl-all-full thead { position: sticky; top: calc(var(--all-top) + var(--all-bar)); z-index: 2; background: var(--ot-surface); }
+.otl-all-full thead th { position: static; }
+.otl-all-full .otl-all-groups > * { height: 0; border-top: 0; padding-bottom: 0; text-align: center; font-size: var(--ot-text-xs); }
+.otl-all-full .otl-all-groups th { border-bottom: 1px solid var(--ot-line); }
+.otl-all-full thead button { min-width: 32px; }
+.otl-all-full td.otl-all-by { font-size: var(--ot-text-base); }
+.otl-all-full td.otl-all-meets, .otl-all-full thead th.otl-all-meets { text-align: left; }
+/* One long team name must not push every figure away from the names. */
+.otl-all-full .otl-all-owner-name { max-width: 11em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* A short screen (a phone on its side) has no room to spare either. */
 @media (max-height: 500px) { .otl-all-bar, .otl-all thead th { position: static; } }
 @media (forced-colors: active) { .otl-all-chip[aria-pressed="true"], .otl-all-tabs button[aria-pressed="true"] { background: Highlight; color: HighlightText; forced-color-adjust: none; } }

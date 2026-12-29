@@ -2232,6 +2232,7 @@ export function playerList(page = 1) {
             games: 4,
             expected: at === 5 ? null : 14.2,
             bye: at === 4 ? null : 9,
+            ...(at === 5 ? {} : { last: 21.4, owned: 100 - (at % 90), started: 62, change: -12 }),
             // Big figures, as a whole season has, so a narrow phone is tried with them.
             use:
                 at % 6 >= 4
