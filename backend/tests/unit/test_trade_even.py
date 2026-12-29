@@ -9,8 +9,7 @@ import pytest
 from ontheclock.api.trade_even import TradeEvenRequest, even_out
 from ontheclock.api.trades import analysis_out
 from ontheclock.domain.enums import Position
-from ontheclock.trades import even
-from ontheclock.trades.analysis import analyze_trade
+from ontheclock.trades.analysis import analyze_trade, trade_sides
 from ontheclock.trades.even import MAX_CHECKED, NAMED, THEIR_LIMIT, closer, weekly
 from ontheclock.trades.league import TradeLeague
 from tests.trade_helpers import make_league, player
@@ -77,13 +76,12 @@ def test_kept_players_are_never_named() -> None:
 def test_at_most_twenty_of_many_are_valued(monkeypatch: pytest.MonkeyPatch) -> None:
     found = league(tuple(f"x{i}" for i in range(30)))
     valued: list[object] = []
-    real = even.trade_sides
 
     def counted(*args: object) -> object:
         valued.append(args)
-        return real(*args)  # type: ignore[arg-type]
+        return trade_sides(*args)  # type: ignore[arg-type]
 
-    monkeypatch.setattr(even, "trade_sides", counted)
+    monkeypatch.setattr("ontheclock.trades.even.trade_sides", counted)
     closer(found, "1", "2", ["w5"], ["r2"], mine="1")
     assert len(valued) == MAX_CHECKED
 
