@@ -32,8 +32,9 @@ export const OWN_PARTS = {
     // than two or three in a job slow each other until one reaches the limit it stops itself at
     // (large-text 240 of 240 s, crowding 181 of 180, every-screen 299 of 300 on 12-28). So they
     // are spread: give a new long walk to the part with the fewest.
-    text: ["large-text.e2e.mjs", "keepers-fill.e2e.mjs"],
-    boards: ["crowding.e2e.mjs", "live-board.e2e.mjs", "prep-players.e2e.mjs"],
+    // sample and all-leagues came from "rest" when it took 460 of its 600 s.
+    text: ["large-text.e2e.mjs", "all-leagues.e2e.mjs", "keepers-fill.e2e.mjs"],
+    boards: ["sample.e2e.mjs", "crowding.e2e.mjs", "live-board.e2e.mjs", "prep-players.e2e.mjs"],
     // Slowest first, so the last file started is a short one (23 to 76 s each, 12-26).
     slow: [
         // Walks every screen (screens.mjs); every-screen, its other half, is in "walks".
@@ -78,14 +79,12 @@ export const WEBKIT_FILES = [
 const SIZE_LIMIT_MS = 4 * 60 * 1000;
 // a11y walks every screen in dark and in light (about 3.5 minutes on four cores). focus-sweep
 // presses every control on every screen, half in each of its two files, in different jobs (the
-// whole took over 7 minutes on a loaded runner); each stops itself at 8.
+// whole took over 7 minutes on a loaded runner); each stops itself at 7.
 const LONGER_LIMITS_MS = {
     "a11y.e2e.mjs": 8 * 60 * 1000,
     "league-pages.e2e.mjs": 8 * 60 * 1000,
-    "focus-sweep.e2e.mjs": 8.5 * 60 * 1000,
-    "focus-sweep-2.e2e.mjs": 8.5 * 60 * 1000,
-    // It stops itself at 6.
-    "large-text.e2e.mjs": 6.5 * 60 * 1000,
+    "focus-sweep.e2e.mjs": 7.5 * 60 * 1000,
+    "focus-sweep-2.e2e.mjs": 7.5 * 60 * 1000,
     // These two stop themselves at 5 and 4 minutes.
     "every-screen.e2e.mjs": 5.5 * 60 * 1000,
     "player-view.e2e.mjs": 4.5 * 60 * 1000,
