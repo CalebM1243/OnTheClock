@@ -60,6 +60,8 @@ FAST_CLOCK = 30
 LIKELY_GONE_UNDER = 0.05
 """As the live page's plan leaves a player out (clients/src/core/view.ts)."""
 MOST_TOLD = 60
+MOST_FOLLOWED = 3
+"""Server limits: Sleeper drafts followed for one account, as for its live pages."""
 MINE = 2
 WORDS = {1: "One pick", 2: "Two picks", 3: "Three picks"}
 
@@ -179,6 +181,7 @@ class PickNear:
         setting = await asyncio.to_thread(self.store.setting, account)
         key = caller_key(account)
         out = await self.rooms.espn_rooms(key)
+        espn = len(out)
         now = self.clock()
         drafts = await self._sleeper(account, setting)
         await self._slow(account, key, setting, [d for d in drafts if is_slow(d)])
@@ -192,6 +195,8 @@ class PickNear:
                 room = await self.rooms.sleeper_room(key, draft)
                 if room is not None:
                     out.append(room)
+                if len(out) - espn >= MOST_FOLLOWED:
+                    break
         return out
 
     async def _slow(self, account: int, key: str, setting: Setting, drafts: list[Upcoming]) -> None:
