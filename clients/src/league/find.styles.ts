@@ -1,6 +1,7 @@
 /** Styles of the Waivers tab's "Look up a player" card (FindPlayer.tsx). The field is at least
  * 16 px so an iPhone doesn't zoom in on it. */
-export const FIND_CSS = `
+import { FREE_MEETS_CSS, MEETS_CSS } from "./meets.styles";
+export const FIND_CSS = `${MEETS_CSS}${FREE_MEETS_CSS}
 /* One column: a card with a form otherwise puts its heading beside it on a wide screen, and
  * a column as wide as the field wants to be runs off a narrow one. */
 .ots-frame .otl-find { grid-template-columns: minmax(0, 1fr); }
