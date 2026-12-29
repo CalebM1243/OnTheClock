@@ -240,11 +240,11 @@ const MORE_ON = {
         const faults = await playerView(page, rows.first().locator(".ot-tap"), width, false);
         await page.getByRole("button", { name: /^Show more/ }).click();
         await rows.nth(50).waitFor();
-        await page.getByRole("button", { name: "Season", exact: true }).click();
+        await page.getByLabel("Period").selectOption("season");
         await page.getByText(/^Points scored in weeks 1 to /).waitFor();
         const card = page.getByRole("region", { name: "All players" });
         await card.getByRole("button", { name: "DEF", exact: true }).click();
-        await card.getByLabel("Free players only").check();
+        await card.getByRole("button", { name: "Free only" }).click();
         await page.waitForLoadState("networkidle");
         const names = await rows.locator("th strong").allInnerTexts();
         if (names.length === 0 || !names.every((name) => name.endsWith("D/ST")))
