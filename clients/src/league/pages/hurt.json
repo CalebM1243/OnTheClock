@@ -17,5 +17,6 @@
   "linked": true,
   "on": "not-yahoo",
   "what": "who is hurt",
-  "before": null
+  "before": null,
+  "early": ["{league}/hurt{user}"]
 }

@@ -17,5 +17,6 @@
   "linked": true,
   "on": "all",
   "what": "the managers page",
-  "before": "This page will show how each manager trades and picks up players."
+  "before": "This page will show how each manager trades and picks up players.",
+  "early": ["{league}/transactions{user}"]
 }

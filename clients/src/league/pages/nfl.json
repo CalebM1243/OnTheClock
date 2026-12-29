@@ -17,5 +17,6 @@
   "linked": true,
   "on": "all",
   "what": "NFL games",
-  "before": null
+  "before": null,
+  "early": ["{league}/lineup{user}", "/api/v1/nfl/games"]
 }
