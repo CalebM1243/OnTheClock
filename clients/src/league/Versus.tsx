@@ -553,7 +553,7 @@ function Body(props: BodyProps): JSX.Element {
       return (
         <Problem what="both lineups" message={read.why ?? NO_CONNECTION} onRetry={read.refresh} />
       );
-    return <Loading>Reading both lineups…</Loading>;
+    return <Loading shape="rows">Reading both lineups…</Loading>;
   }
   return (
     <>

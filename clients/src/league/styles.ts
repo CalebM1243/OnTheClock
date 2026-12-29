@@ -125,6 +125,8 @@ export const LEAGUE_CSS = `
   .ots-frame[data-view="week"] .ots-skel-tab, :root[data-tab="week"] .otc-first-known .ots-skel-tab { --skel-side: ""; --skel-two: minmax(0, 3fr) minmax(0, 2fr); }
   .ots-frame[data-view="lineup"] .ots-skel-tab, :root[data-tab="lineup"] .otc-first-known .ots-skel-tab { --skel-side: ""; --skel-two: minmax(0, 8fr) minmax(0, 5fr); }
   .ots-frame[data-view="waivers"] .ots-skel-tab, :root[data-tab="waivers"] .otc-first-known .ots-skel-tab { --skel-side: ""; --skel-two: minmax(0, 3fr) minmax(0, 2fr); --skel-first: 1; --skel-beside: 1 / span 2; }
+  .ots-frame[data-view="odds"] .ots-skel-tab { --skel-side: ""; --skel-two: minmax(0, 3fr) minmax(0, 2fr); }
+  .ots-frame[data-view="week-recap"] .ots-skel-tab { --skel-side: ""; --skel-two: minmax(0, 3fr) minmax(0, 2fr); --skel-first: 1; --skel-beside: 1 / span 2; margin-top: 60px; }
   .ots-skel-tab { display: grid; grid-template-columns: var(--skel-two, minmax(0, 1fr)); column-gap: var(--ot-space-4); }
   .ots-skel-tab > .ots-skel-card { grid-row: 1; grid-column: var(--skel-first, 1 / -1); }
   .ots-frame[data-view="week"] .ots-skel-card, :root[data-tab="week"] .otc-first-known .ots-skel-card { min-height: 272px; }
@@ -148,6 +150,12 @@ export const LEAGUE_CSS = `
 /* "Copy for the chat" and the Share beside it: as they come on a phone, and from a tablet up the
    size of their words at the card's top right. Words shown to copy by hand go under, full width. */
 .otl-tools { display: contents; }
+/* A Share and a Copy stand side by side on a phone, as wide as the card. */
+@media (max-width: 759.98px) {
+  .otl-tools:has(> .ots-cardshare-open) { display: flex; flex-wrap: wrap; gap: var(--ot-space-2); margin-top: var(--ot-space-3); }
+  .otl-tools:has(> .ots-cardshare-open) > * { flex: 1 1 auto; margin: 0; }
+  .otl-tools > .otl-foot:has(textarea) { flex-basis: 100%; }
+}
 @media (min-width: 760px) {
   .ots-frame .ots-card:has(.otl-tools) { position: relative; }
   .ots-frame .ots-card:has(.otl-tools button) > h2:first-of-type { padding-right: 20rem; }

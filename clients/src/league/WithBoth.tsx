@@ -78,7 +78,11 @@ function VersusLater(props: VersusProps): JSX.Element {
         </p>
       </>
     );
-  return code === null ? <Loading>Reading both lineups…</Loading> : <code.Versus {...props} />;
+  return code === null ? (
+    <Loading shape="rows">Reading both lineups…</Loading>
+  ) : (
+    <code.Versus {...props} />
+  );
 }
 
 export function WithBoth(props: WithBothProps): JSX.Element {
