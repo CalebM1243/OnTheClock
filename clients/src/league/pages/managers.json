@@ -18,5 +18,5 @@
   "on": "all",
   "what": "the managers page",
   "before": "This page will show how each manager trades and picks up players.",
-  "related": ["/app/scouting/", "/app/career/"]
+  "related": ["moves", "rivalries", "/app/scouting/"]
 }

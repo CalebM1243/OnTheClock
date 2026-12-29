@@ -18,5 +18,5 @@
   "on": "all",
   "what": "NFL games",
   "before": null,
-  "related": ["/app/sunday-plan/", "/app/standings/", "/app/outlook/"]
+  "related": ["defenses", "who-is-hurt", "/app/sunday-plan/"]
 }
