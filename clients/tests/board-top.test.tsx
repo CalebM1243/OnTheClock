@@ -166,7 +166,10 @@ describe("the top of the Board", () => {
     wide(1440);
     let come = (_: unknown): void => {};
     await open(new Promise((done) => (come = done)));
-    await act(async () => come(SINCE));
+    await act(() => {
+      come(SINCE);
+      return Promise.resolve();
+    });
     expect(await views().findByRole("button", { name: /^My notes ?, 2 changes$/ })).toBeTruthy();
     expect(card()).toBeNull();
   });

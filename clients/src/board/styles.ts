@@ -112,7 +112,7 @@ ${PLAN_TO_CSS}
 .otb-chartrow .ot-chips { flex: 0 0 auto; margin: 0; }
 .otb-chartrow .otb-chip { white-space: nowrap; }
 .otb-strip { display: flex; gap: 4px; margin: var(--ot-space-2) 0; }
-.otb-chartrow .otb-strip { flex: 1 1 200px; min-width: 0; margin: 0; }
+.otb-chartrow .otb-strip { flex: 1 1 232px; min-width: 0; margin: 0; }
 @media (max-width: 700px) { .otb-chartrow + .otb-tier { margin-top: 0; } }
 .otb-strip-tier { display: flex; flex-direction: column; flex: 1 1 24px; min-width: 24px; padding: 0; border: 0; background: none; cursor: pointer; border-radius: var(--ot-radius-sm); }
 .otb-strip-tier.otb-tier-1 { --tier: var(--ot-accent-mark); } .otb-strip-tier { margin: 0; }
