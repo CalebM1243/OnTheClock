@@ -4,12 +4,13 @@
  */
 import type { JSX } from "preact";
 import { PlayerOpener } from "../player/Tap";
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 
 import type { ChartPlayer, TradeChartOut } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import type { KeepersFetch } from "../keepers/ask";
 import { loadChoice } from "../league/choice";
+import { inAddress } from "../site/keep-choice";
 import { KeyForm, SignInRanOut } from "../site/KeyForm";
 import { LeagueBar } from "../site/LeagueBar";
 import { loadSetup, type LeagueSetup } from "../site/league-setup";
@@ -35,9 +36,22 @@ export interface TradeChartProps {
 type Picked = Readonly<Record<Side, readonly string[]>>;
 const EMPTY: Picked = { give: [], get: [] };
 
+/** The players an address names for the two sides; what makes no sense is left out. */
+export function sidesIn(search: string): Picked {
+  const query = new URLSearchParams(search);
+  const ids = (side: Side): string[] =>
+    (query.get(side) ?? "").split(",").filter((id) => /^[\w-]{1,12}$/.test(id));
+  const give = [...new Set(ids("give"))].slice(0, MOST);
+  const get = [...new Set(ids("get"))].filter((id) => !give.includes(id)).slice(0, MOST);
+  return { give, get };
+}
+
 /** The two sides: a tap puts a player on one, takes him off it, or moves him across. */
 function useSides(players: readonly ChartPlayer[]) {
-  const [picked, setPicked] = useState<Picked>(EMPTY);
+  const [picked, setPicked] = useState<Picked>(() => sidesIn(location.search));
+  useEffect(() => {
+    inAddress({ give: picked.give.join(",") || null, get: picked.get.join(",") || null });
+  }, [picked]);
   const byId = new Map(players.map((p) => [p.playerId, p]));
   const side = (which: Side): ChartPlayer[] => picked[which].flatMap((id) => byId.get(id) ?? []);
   const give = side("give");

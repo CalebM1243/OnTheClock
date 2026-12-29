@@ -3,6 +3,8 @@ import { ordinal } from "../core/ordinal";
 import { createContext, type ComponentChildren, type FunctionComponent, type JSX } from "preact";
 import { useCallback, useContext, useMemo, useRef, useState } from "preact/hooks";
 
+import { oneOf, useKept } from "../site/keep-choice";
+
 import type { BoardOut, BoardPlayer, NoteOut } from "../core/api.gen";
 import { EmptyState } from "../site/PageTitle";
 import { PlayerPic } from "../ui/PlayerPic";
@@ -135,6 +137,8 @@ export function numbersFrom(board: BoardOut, twoQb: boolean): string {
   return `${season}${why}${twoQb ? " · superflex list" : ""}`;
 }
 
+const AT_POSITION = oneOf<PositionFilter>("all", ...POSITIONS);
+
 export function TiersView(
   props: ListProps & {
     readonly twoQb?: boolean;
@@ -143,7 +147,7 @@ export function TiersView(
 ): JSX.Element {
   const { board, notes, onSeeNotes } = props;
   const rookies = useContext(RookiesContext);
-  const [position, setPosition] = useState<PositionFilter>("all");
+  const [position, setPosition] = useKept<PositionFilter>("board.position", AT_POSITION, "all");
   const [query, setQuery] = useState("");
   const searching = query.trim() !== "";
   const spot = useContext(DraftSpotContext);
