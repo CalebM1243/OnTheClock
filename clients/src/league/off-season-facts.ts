@@ -146,6 +146,6 @@ export const NEXT_THINGS = [
     icon: "arrow-left-right",
     name: "Who went where",
     about: "Who Sleeper lists somewhere new",
-    href: "/app/moves/",
+    href: "/app/today/?view=moves",
   },
 ] as const;
