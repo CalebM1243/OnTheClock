@@ -30,4 +30,6 @@ export const GETEXT_CSS = `
   .ote-steps, .ote-after { grid-template-columns: 1fr 1fr; }
 }
 @media ${WIDE_FROM} { .ote-steps { grid-template-columns: repeat(3, 1fr); } }
+.ote-check summary { cursor: pointer; min-height: var(--ot-control); display: flex; align-items: center; font-size: var(--ot-text-xs); }
+.ote-check p { overflow-wrap: anywhere; font-size: var(--ot-text-xs); }
 `;

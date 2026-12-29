@@ -86,6 +86,8 @@ KNOWN_FAKES: dict[str, tuple[str, ...]] = {
         "clients/tests/e2e/espn-background.e2e.mjs",
         "clients/tests/e2e/espn-league-note.e2e.mjs",
         "clients/tests/espn-league-note.test.ts",
+        "clients/tests/e2e/consent.e2e.mjs",
+        "clients/tests/e2e/espn-access.e2e.mjs",
     ),
     "00000000-0000-4000-8000-000000000001": ("clients/scripts/espn-league-capture.mjs",),
 }

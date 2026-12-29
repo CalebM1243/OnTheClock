@@ -997,7 +997,8 @@ describe("the history in the reader and the worker", () => {
     const { reader, urls, sent } = run(true);
     await reader.check();
     expect(urls.filter((u) => u.includes("mRoster&scoringPeriodId"))).toHaveLength(2);
-    expect(urls.filter((u) => u.includes("mTransactions2"))).toHaveLength(2);
+    // The two finished weeks, and the running one for "Lately".
+    expect(urls.filter((u) => u.includes("mTransactions2"))).toHaveLength(3);
     expect(sent.map((m) => m.route)).toEqual([
       "practice",
       undefined,
@@ -1158,7 +1159,9 @@ describe("the history in the reader and the worker", () => {
     const waiting = new Map<number, (() => void)[]>();
     const fetch: ReaderFetch = (url) => {
       const week = Number(url.split("scoringPeriodId=")[1]);
-      const isWeek = url.includes("mRoster&scoringPeriodId") || url.includes("mTransactions2");
+      // Week 3 is under way: only its moves are asked for, alone.
+      const isWeek =
+        week < 3 && (url.includes("mRoster&scoringPeriodId") || url.includes("mTransactions2"));
       const body = url.includes("mRoster&scoringPeriodId")
         ? rosters(week, [10, 11], [20])
         : url.includes("mTransactions2")
@@ -1400,6 +1403,68 @@ describe("the schedule", () => {
       pairings,
     );
     expect("snapshot" in made && made.snapshot.pairings).toEqual(pairings.slice(1, 3));
+  });
+
+  it("keeps the unfinished pairings of two-week matchups", () => {
+    const periods = Object.fromEntries(
+      [1, 2, 3, 4, 5, 6, 7].map((m) => [String(m), [2 * m - 1, 2 * m]]),
+    );
+    const league = {
+      settings: {
+        rosterSettings: { lineupSlotCounts: { "2": 1 } },
+        scheduleSettings: { matchupPeriodCount: 7, matchupPeriods: periods },
+      },
+    };
+    const teams = [{ id: 1, players: [1], starters: [1], points: { "1": 5 } }];
+    const pairings = [1, 2, 3, 4, 5, 6, 7, 8].map((week) => ({ week, home: 1, away: 2 }));
+    const made = historySnapshot(
+      2026,
+      league,
+      [1, 2, 3, 4].map((period) => ({ period, teams })),
+      [],
+      new Map(),
+      [],
+      [],
+      undefined,
+      pairings,
+    );
+    // Four weeks are played, so matchups 1 and 2 are over and 3 to 7 are ahead.
+    expect("snapshot" in made && made.snapshot.pairings).toEqual(pairings.slice(2, 7));
+  });
+
+  it("gives each move its time, and the running week's moves a field of their own", () => {
+    const league = {
+      settings: { rosterSettings: { lineupSlotCounts: { "2": 1 } } },
+    };
+    const teams = [{ id: 1, players: [1], starters: [1], points: { "1": 5 } }];
+    const added = (id: string, period: number, times: object) => ({
+      id,
+      type: "FREEAGENT",
+      status: "EXECUTED",
+      scoringPeriodId: period,
+      teamId: 1,
+      items: [{ type: "ADD", playerId: 7, fromTeamId: 0, toTeamId: 1 }],
+      ...times,
+    });
+    const made = historySnapshot(
+      2026,
+      league,
+      [{ period: 1, teams }],
+      parseTransactions({ transactions: [added("a", 1, { proposedDate: 1000 })] }),
+      new Map(),
+      [],
+      [],
+      undefined,
+      [],
+      [],
+      undefined,
+      parseTransactions({
+        transactions: [added("b", 2, { proposedDate: 2000, processDate: 3000 })],
+      }),
+    );
+    if (!("snapshot" in made)) throw new Error(made.problem);
+    expect(made.snapshot.moves.map((m) => [m.week, m.at])).toEqual([[1, 1000]]);
+    expect(made.snapshot.running?.map((m) => [m.week, m.at])).toEqual([[2, 3000]]);
   });
 
   it("is read from one request and sent with the season split", () => {

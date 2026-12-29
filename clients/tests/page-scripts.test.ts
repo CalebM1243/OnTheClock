@@ -2,6 +2,7 @@
  * espn-league-content.ts on ESPN's league pages): whose messages they believe, which logins
  * they send where, and when they run at all. What they start has tests of its own and is
  * stood in for here, except the watch for sign-ins. */
+import { CONSENT_MESSAGE } from "../src/extension/consent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SLEEPER_BLOCK } from "../src/core/auction-block";
@@ -52,7 +53,10 @@ beforeEach(() => {
       connect,
       getManifest: () => ({ version: "9.9.9" }),
       getURL: (path: string) => `chrome-extension://abc/${path}`,
-      sendMessage: vi.fn(() => Promise.resolve({ first: false })),
+      // The person has agreed; the worker's other answer is the welcome question's.
+      sendMessage: vi.fn((message: { kind?: string }) =>
+        Promise.resolve(message.kind === CONSENT_MESSAGE ? { agreed: true } : { first: false }),
+      ),
       lastError: undefined,
     },
     storage: {
@@ -270,6 +274,18 @@ describe("ESPN league pages", () => {
     (await start()).onNote("signin", PAGE);
     expect(setNote).toHaveBeenCalledTimes(1);
     expect(setNote.mock.calls[0]?.[0]).toMatchObject({ kind: "signin" });
+  });
+
+  it("says to reload the extension when the worker is from before an update", async () => {
+    chrome.runtime.sendMessage = vi.fn(() => Promise.resolve(undefined));
+    const before = window.location.href;
+    const page = "https://fantasy.espn.com/football/team?leagueId=123&seasonId=2027";
+    (window as unknown as { happyDOM: { setURL(url: string): void } }).happyDOM.setURL(page);
+    await start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(order).toEqual(["panel"]);
+    expect(setNote.mock.calls[0]?.[0]).toMatchObject({ kind: "updated" });
+    (window as unknown as { happyDOM: { setURL(url: string): void } }).happyDOM.setURL(before);
   });
 
   it("reads again after a sign-in made while the read was failing", async () => {

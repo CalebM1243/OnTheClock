@@ -94,7 +94,21 @@ function measure() {
         const seen = !back && element.closest("thead.otc-sr") === null;
         return seen && box.width > 1 && box.height > 1 && box.right > edge + 1;
     });
+    // A name wraps between its words; a word on two lines is one broken in the middle.
+    const broken = [...panel.querySelectorAll(".otc-lineup-name")].flatMap((name) => {
+        const text = name.firstChild;
+        if (text?.nodeType !== 3) return [];
+        return [...text.textContent.matchAll(/[^\s-]+/g)]
+            .filter((word) => {
+                const range = document.createRange();
+                range.setStart(text, word.index);
+                range.setEnd(text, word.index + word[0].length);
+                return range.getClientRects().length > 1;
+            })
+            .map((word) => word[0]);
+    });
     return {
+        broken,
         // A word wider than its own place pushes nothing out: ask each tab.
         cut: [...panel.querySelectorAll(".otc-tab")]
             .filter((tab) => tab.scrollWidth > tab.clientWidth)
@@ -118,13 +132,29 @@ function measure() {
     };
 }
 
+/** In Who lasts: the names cut off beside their stars, and the stars out of the panel. */
+function starred() {
+    const panel = document.querySelector("#overlay").getBoundingClientRect();
+    const names = [...document.querySelectorAll(".otc-starred .otc-player-name")];
+    const stars = [...document.querySelectorAll(".otc-star")];
+    return {
+        stars: stars.length,
+        cut: names
+            .filter((n) => n.scrollHeight > n.clientHeight + 1 || n.scrollWidth > n.clientWidth + 1)
+            .map((n) => n.textContent),
+        out: stars.filter((star) => star.getBoundingClientRect().right > panel.right).length,
+        // A name narrower than this breaks inside its words.
+        thin: names.filter((n) => n.getBoundingClientRect().width < 60).length,
+    };
+}
+
 async function look(browser, room, state, scheme, more = "") {
     const { width, height } = room;
     const page = await browser.newPage({ viewport: { width, height }, colorScheme: scheme });
     try {
         const { port } = server.address();
         await page.goto(`http://127.0.0.1:${port}/index.html?state=${state}&frozen=1${more}`);
-        await page.locator(".otc-card, .otc-report-mine, .otc-opps").first().waitFor();
+        await page.locator(".otc-card, .otc-report-mine, .otc-star, .otc-opps").first().waitFor();
         const place = `#overlay { position: fixed; inset: 4px 4px 4px auto; width: ${room.panel}px !important; }`;
         // After the panel's own sheet, which the demo page draws with the panel.
         await page.evaluate((css) => {
@@ -136,7 +166,8 @@ async function look(browser, room, state, scheme, more = "") {
         await page.waitForTimeout(200);
         const file = `${room.name}-${state}-${scheme}.png`.replaceAll(/[ ]/g, "-");
         if (shots) await page.locator("#overlay").screenshot({ path: join(shots, file) });
-        return await page.evaluate(measure);
+        const seen = await page.evaluate(measure);
+        return more.includes("tab=odds") ? { ...seen, ...(await page.evaluate(starred)) } : seen;
     } finally {
         await page.close();
     }
@@ -147,6 +178,13 @@ if (shots) mkdirSync(shots, { recursive: true });
 try {
     for (const room of ROOMS) {
         const clocks = [];
+        // Who lasts, with its stars ("My list"): every name whole beside its star.
+        const lasts = await look(browser, room, "waiting", "dark", "&tab=odds");
+        const where = `${room.name} (${room.panel} px), who lasts`;
+        check(lasts.stars > 3, `${where}: ${lasts.stars} stars`);
+        check(lasts.cut.length === 0, `${where}: every name is whole beside its star ${lasts.cut}`);
+        check(lasts.thin === 0, `${where}: no name is squeezed (${lasts.thin})`);
+        check(lasts.out === 0, `${where}: the stars are inside the panel`);
         for (const state of ["mine", "checking", "lost", "waiting"]) {
             const seen = await look(browser, room, state, state === "lost" ? "dark" : "light");
             const what = `${room.name} (${room.panel} px), ${state}`;
@@ -169,6 +207,7 @@ try {
             check(seen.out.length === 0, `${what}: nothing runs out of the panel ${seen.out}`);
             check(seen.sideways <= 0, `${what}: it doesn't scroll sideways (${seen.sideways} px)`);
             check(seen.cut.length === 0, `${what}: every tab's name fits ${seen.cut}`);
+            check(seen.broken.length === 0, `${what}: no name breaks inside a word ${seen.broken}`);
         }
         // Opponents: a short row a team, nothing cut. On the clock, a team that picks before
         // the next turn also has a line of likely players a pick (#2463), twice here.

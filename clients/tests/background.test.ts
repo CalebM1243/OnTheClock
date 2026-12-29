@@ -3,6 +3,7 @@
  * have tests of their own; this one starts the real worker on a made-up `chrome`. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { CONSENT_KEY, CONSENT_VERSION } from "../src/extension/consent";
 import { DEV_RELOAD_ALARM } from "../src/extension/dev-reload";
 import { BACKGROUND_ALARM } from "../src/extension/espn-background";
 import { LEAGUES_KEY } from "../src/extension/espn-background-state";
@@ -119,6 +120,11 @@ function fakeChrome() {
       onConnect: new Happening(),
       onMessage: new Happening(),
     },
+    permissions: {
+      contains: vi.fn(() => Promise.resolve(true)),
+      onAdded: new Happening(),
+      onRemoved: new Happening(),
+    },
     tabs: { query: vi.fn(() => Promise.resolve([])), create: vi.fn(() => Promise.resolve({})) },
     alarms: {
       get: vi.fn(() => Promise.resolve(undefined)),
@@ -155,7 +161,12 @@ async function start(
   saved: Record<string, unknown> = { serverUrl: SERVER, token: TOKEN },
   devBuild: string | null = null,
 ): Promise<void> {
-  Object.assign(browser.storage.local.items, saved);
+  // Agreed already, as anyone using it has (consent.test.ts covers the others).
+  Object.assign(
+    browser.storage.local.items,
+    { [CONSENT_KEY]: { version: CONSENT_VERSION } },
+    saved,
+  );
   vi.stubGlobal("chrome", browser);
   vi.stubGlobal("__OTC_DEV_BUILD__", devBuild);
   vi.stubGlobal("__OTC_SOURCE__", null);
@@ -499,8 +510,8 @@ describe("what an ESPN league page may ask", () => {
     await start();
     const ask = (action: string) =>
       say({ kind: NOTE_MESSAGE, action, leagueId: "123", season: 2027 }, inTab(LEAGUE_PAGE));
-    expect((await ask("first-time")).replies).toEqual([{ first: true }]);
-    expect((await ask("first-time")).replies).toEqual([{ first: false }]);
+    expect((await ask("first-time")).replies).toEqual([{ first: true, away: true, offer: false }]);
+    expect((await ask("first-time")).replies).toEqual([{ first: false, away: true, offer: false }]);
     await ask("open-league");
     expect(browser.tabs.create).toHaveBeenCalledWith({
       url: `${SERVER}/app/league/#lineup/espn/123`,

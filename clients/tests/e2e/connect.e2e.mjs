@@ -12,6 +12,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { agreeFirst } from "./agreed.mjs";
 
 // Lets `context.route` see the extension worker's own requests (Sleeper's API).
 process.env.PW_EXPERIMENTAL_SERVICE_WORKER_NETWORK_EVENTS = "1";
@@ -52,6 +53,7 @@ async function main() {
     });
     try {
         const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
+        await agreeFirst(worker);
         // The settings a person saves on the options page.
         await worker.evaluate(
             ([serverUrl, token]) => globalThis.chrome.storage.local.set({ serverUrl, token }),

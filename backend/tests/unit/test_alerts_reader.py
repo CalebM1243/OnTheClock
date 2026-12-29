@@ -38,7 +38,7 @@ class Lineups:
         self.answer = answer
 
     async def week(
-        self, league_id: str, username: str, *, drops: bool, game_day: bool = False
+        self, league_id: str, username: str, *, drops: bool, game_day: bool = False, **_: Any
     ) -> Any:
         assert not drops  # a second read, for the pages only
         return self.answer()

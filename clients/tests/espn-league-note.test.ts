@@ -19,6 +19,8 @@ import {
   signedInChange,
   type WatchPort,
   SEEN_KEY,
+  KEEP_LABEL,
+  ONLY_WHEN_OPEN,
   type NoteKind,
   type NoteRequest,
 } from "../src/extension/espn-league-note";
@@ -64,8 +66,8 @@ describe("what a read says", () => {
   it.each<[string, NoteKind]>([
     [WAIVERS_SENT, "sent"],
     [`waivers: ${SIGN_IN_FIRST}`, "signin"],
-    ["waivers: the server answered 401", "signin"],
-    ["waivers: the server answered 403", "signin"],
+    ["waivers: the server answered 401", "ended"],
+    ["waivers: the server answered 403", "ended"],
     ["waivers: couldn't reach the server", "unreachable"],
     ["waivers: the server answered 502", "unreachable"],
     ["waivers: the server answered 503", "unreachable"],
@@ -205,6 +207,7 @@ describe("the note on the page", () => {
 
   it.each<[NoteKind, string]>([
     ["signin", "Sign in to Handcuff so it can read this league"],
+    ["ended", "Sign in again or enter a new key, and this league is sent"],
     ["espn", "Log in to ESPN, then reload this page"],
     ["not-yours", "None of this league's teams is yours, so there is nothing to show"],
     ["unreachable", "Couldn't reach Handcuff. It will try again by itself"],
@@ -216,6 +219,14 @@ describe("the note on the page", () => {
     press(panel, "Close");
     await n.reported("1249989", 2026, kind); // the next refresh
     expect(shown(panel)).toBe("");
+  });
+
+  it("offers one button that starts the sign-in when it has ended", async () => {
+    const panel = pagePanel();
+    const { n, asked } = notes(panel);
+    await n.reported("1249989", 2026, "ended");
+    press(panel, "Open Handcuff's settings");
+    expect(asked.map((request) => request.action)).toEqual(["sign-in"]);
   });
 
   it("replaces the sign-in note with 'sent' once the league is read", async () => {
@@ -258,6 +269,30 @@ describe("the note on the page", () => {
       ask: () => Promise.reject(new Error("Extension context invalidated")),
     });
     await expect(broken.reported("1249989", 2026, "sent")).resolves.toBeUndefined();
+  });
+
+  it("without the ESPN permission, says when it is read and offers to keep it current once", async () => {
+    const panel = pagePanel();
+    const asked: NoteRequest[] = [];
+    let offer = true;
+    const n = new LeagueNotes({
+      panel: { setNote: (v, h) => panel.setNote(v, h) },
+      ask: (request) => {
+        asked.push(request);
+        return Promise.resolve({ first: request.action === "first-time", away: false, offer });
+      },
+    });
+    await n.reported("1249989", 2026, "sent");
+    expect(shown(panel)).toContain(ONLY_WHEN_OPEN);
+    expect(shown(panel)).not.toContain("stays up to date");
+    press(panel, KEEP_LABEL);
+    await Promise.resolve();
+    expect(asked.map((a) => a.action)).toEqual(["first-time", "keep-current"]);
+    expect(noteMessage(asked[1])).not.toBeNull();
+    offer = false; // another league: offered already
+    await n.reported("555", 2026, "sent");
+    expect(shown(panel)).toContain(ONLY_WHEN_OPEN);
+    expect(shown(panel)).not.toContain(KEEP_LABEL);
   });
 
   it("ignores a click a page script made", () => {
@@ -484,6 +519,28 @@ describe("after the server's answer", () => {
     expect(notes).toEqual([null]);
     // The slower reads still ran (after the 409 as before this change).
     expect(sent.slice(2).length).toBeGreaterThan(0);
+  });
+
+  it("says nothing about a league the page has left meanwhile", async () => {
+    let href = TEAM_PAGE;
+    const notes: (string | null)[] = [];
+    const r = new LeagueReader({
+      href: () => href,
+      cookies: () => `SWID=${ME}`,
+      fetch: (url) => ok(url.includes("kona_player_info") ? { players: [] } : LEAGUE),
+      send: (m) => {
+        if (m.route === undefined) href = TEAM_PAGE.replace("1249989", "77");
+        return Promise.resolve(m.route === undefined ? WAIVERS_SENT : "ok");
+      },
+      setTimeout: () => 0,
+      clearTimeout: () => undefined,
+      setInterval: () => 0,
+      now: () => 0,
+      today: () => new Date("2026-12-15T00:00:00Z"),
+      onNote: (n) => notes.push(n),
+    });
+    await r.check();
+    expect(notes).toEqual([]);
   });
 
   it("tells the page 'sent' before the slow history read", async () => {

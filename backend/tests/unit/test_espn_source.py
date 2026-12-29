@@ -353,6 +353,47 @@ async def test_a_goodbye_wakes_the_stream_by_itself_on_the_real_clock() -> None:
     assert isinstance(event, SourceDegraded)
 
 
+# ------------------------------------------- the room's socket dies, the tab stays
+
+
+def beat_for(source: EspnDraftSource, clock: Clock, seconds: int) -> None:
+    for _ in range(seconds // 10):
+        clock.now += 10
+        source.push([])
+
+
+def test_heartbeats_alone_for_75_seconds_of_a_draft_mean_behind() -> None:
+    clock = Clock()
+    source = start(make_feeds(clock), in_progress=True)
+    source.push(["STATE 1"])
+    beat_for(source, clock, 70)
+    assert source._trouble()[0] is None
+    clock.now += 5
+    trouble, _ = source._trouble()
+    assert trouble is not None
+    assert "lost its connection" in trouble
+    source.push(["CLOCK 6 30000 1"])  # heard again
+    assert source._trouble()[0] is None
+
+
+def test_the_clocks_lines_in_bunches_once_a_minute_are_enough() -> None:
+    clock = Clock()
+    source = start(make_feeds(clock), in_progress=True)
+    source.push(["STATE 1"])
+    for _ in range(4):  # a hidden tab
+        beat_for(source, clock, 60)
+        assert source._trouble()[0] is None
+        source.push(["CLOCK 6 30000 1"] * 12)
+
+
+def test_a_room_that_has_not_started_may_be_silent() -> None:
+    clock = Clock()
+    source = start(make_feeds(clock))
+    source.push([])
+    beat_for(source, clock, 200)
+    assert source._trouble()[0] is None
+
+
 async def test_a_batch_after_the_goodbye_means_it_never_goes_stale() -> None:
     clock = Clock()
     source = start(make_feeds(clock))

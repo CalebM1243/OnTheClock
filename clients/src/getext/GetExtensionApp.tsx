@@ -122,8 +122,14 @@ function Download(props: {
           ? "Looking up the version…"
           : info === null
             ? "A small zip file."
-            : `Version ${info.version}, ${sizeText(info.size)}. SHA-256 ${info.sha256}`}
+            : `Version ${info.version}, ${sizeText(info.size)}.`}
       </p>
+      {info && (
+        <details class="ote-check">
+          <summary>For checking the download</summary>
+          <p>SHA-256 {info.sha256}</p>
+        </details>
+      )}
     </>
   );
 }

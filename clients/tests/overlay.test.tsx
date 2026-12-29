@@ -1352,3 +1352,116 @@ describe("Overlay when a room's feed is renewed", () => {
     await r.see("Reconnecting");
   });
 });
+
+describe("the star beside a player, in the panel in a draft room", () => {
+  const saves = (r: { port: Port }) => r.port.said.filter((m) => m.kind === "saveTag");
+  async function whoLasts() {
+    const r = rig();
+    r.storage.data = { slots: { "123": 7 } };
+    await r.start();
+    r.feed({ picksMade: 26 });
+    (await r.button("Who lasts")).click();
+    r.port.send({ kind: "tags", tags: [] });
+    const star = await r.button("Jaxon Smith-Njigba on my list");
+    return { r, star };
+  }
+
+  it("offers no star until the worker has sent the tags", async () => {
+    const r = rig();
+    r.storage.data = { slots: { "123": 7 } };
+    await r.start();
+    r.feed({ picksMade: 26 });
+    (await r.button("Who lasts")).click();
+    await settle();
+    expect(r.overlay.panel?.querySelector(".otc-star")).toBeNull();
+    r.port.send({ kind: "tags", tags: [] });
+    await r.button("Jaxon Smith-Njigba on my list");
+  });
+
+  it("asks the worker to save a Target, and stays on once it is saved", async () => {
+    const { r, star } = await whoLasts();
+    expect(star.getAttribute("aria-pressed")).toBe("false");
+    star.click();
+    await waitFor(() => expect(star.getAttribute("aria-pressed")).toBe("true"));
+    expect(saves(r)).toEqual([
+      { kind: "saveTag", ask: 1, tag: { playerId: "sleeper:9027", tag: "target", note: "" } },
+    ]);
+    r.port.send({ kind: "tagSaved", ask: 1, ok: true });
+    await settle();
+    expect(star.getAttribute("aria-pressed")).toBe("true");
+    expect(star.getAttribute("data-failed")).not.toBe("true");
+    await r.button("My list, 1");
+  });
+
+  it("goes back off, and says so, when the worker could not save it", async () => {
+    const { r, star } = await whoLasts();
+    star.click();
+    await waitFor(() => expect(saves(r)).toHaveLength(1));
+    r.port.send({ kind: "tagSaved", ask: 1, ok: false });
+    await waitFor(() => expect(star.getAttribute("aria-pressed")).toBe("false"));
+    expect(star.getAttribute("data-failed")).toBe("true");
+  });
+
+  it("keeps the note of a player the prep board already had, and takes his star off", async () => {
+    const { r } = await whoLasts();
+    r.port.send({
+      kind: "tags",
+      tags: [{ playerId: "sleeper:9029", tag: "watch", note: "check his knee" }],
+    });
+    const star = await r.button("Jalen Hurts on my list");
+    await waitFor(() => expect(star.getAttribute("aria-pressed")).toBe("true"));
+    star.click();
+    await waitFor(() => expect(saves(r)).toHaveLength(1));
+    expect(saves(r)[0]).toEqual({
+      kind: "saveTag",
+      ask: 1,
+      tag: { playerId: "sleeper:9029", tag: null, note: "check his knee" },
+    });
+  });
+
+  it("fails a save still on its way when the worker goes away", async () => {
+    const { r, star } = await whoLasts();
+    star.click();
+    await waitFor(() => expect(saves(r)).toHaveLength(1));
+    r.port.drop();
+    await waitFor(() => expect(star.getAttribute("data-failed")).toBe("true"));
+    expect(star.getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("is a failed save when the worker has gone", async () => {
+    const { r, star } = await whoLasts();
+    r.port.breaks = true;
+    star.click();
+    await waitFor(() => expect(star.getAttribute("data-failed")).toBe("true"));
+    expect(star.getAttribute("aria-pressed")).toBe("false");
+  });
+});
+
+describe("bye weeks and pictures in ESPN's room (#2810)", () => {
+  const FEED = `espn-${"0a".repeat(16)}`;
+  const pictures = { head: () => "", logo: () => "" };
+
+  it("asks for the byes again on each connection, until they arrive", async () => {
+    const r = rig({ draftId: () => FEED, pictures });
+    await r.start();
+    r.overlay.sync();
+    await settle();
+    r.port.drop();
+    r.timers.advance(60_000);
+    await settle();
+    const said = r.ports.flatMap((port) => port.said.map((message) => message.kind));
+    expect(said.filter((kind) => kind === "watch").length).toBeGreaterThan(1);
+    expect(said.filter((kind) => kind === "byes").length).toBeGreaterThan(1);
+    r.port.send({ kind: "byes", list: { season: "2027", byes: {} } });
+    r.port.drop();
+    r.timers.advance(120_000);
+    await settle();
+    expect(r.port.said.map((message) => message.kind)).not.toContain("byes");
+  });
+
+  it("asks for none on a Sleeper draft page", async () => {
+    const r = rig();
+    await r.start();
+    expect(r.port.said.map((message) => message.kind)).not.toContain("byes");
+  });
+});

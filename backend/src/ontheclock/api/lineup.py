@@ -54,7 +54,7 @@ from ontheclock.api.waivers import (
     no_espn_read,
 )
 from ontheclock.domain.models import DomainModel
-from ontheclock.features import GAME_CLOCK, STAND_IN, feature_on
+from ontheclock.features import GAME_CLOCK, STAND_IN, Features, feature_on
 from ontheclock.league_copies import Kind, restored
 from ontheclock.lineups.advice import (
     DEFENDER_SEATS,
@@ -1121,9 +1121,19 @@ def _scorer(
 def get_lineups(request: Request) -> LineupService:
     service: LineupService | None = getattr(request.app.state, "lineups", None)
     if service is None:
-        service = LineupService(get_waivers(request))
+        service = LineupService(
+            get_waivers(request), espn_for_all=request.app.state.settings.signup != "open"
+        )
         request.app.state.lineups = service
     return service
+
+
+def _is_operator(request: Request) -> bool:
+    """Whether the caller is the server's operator (issue #1112): once sign-up is open,
+    ESPN's number in Sleeper lineups is theirs alone."""
+    caller = getattr(request.state, "caller", None)
+    features: Features = request.app.state.features
+    return isinstance(caller, Caller) and features.is_owner(caller.account)
 
 
 async def _sleeper_week(
@@ -1132,7 +1142,8 @@ async def _sleeper_week(
     owner = feature_on(request, STAND_IN)
     try:
         return await asyncio.wait_for(
-            service.week(league_id, user, owner=owner, fresh=fresh), ADVICE_SECONDS
+            service.week(league_id, user, owner=owner, operator=_is_operator(request), fresh=fresh),
+            ADVICE_SECONDS,
         )
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc

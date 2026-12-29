@@ -20,7 +20,13 @@ import {
   rankingsFrom,
   rankingsUrl,
 } from "../src/core/espn";
-import { MAX_BUFFERED, TAP_BACKLOG, TAP_LINES, installTap } from "../src/extension/espn-tap";
+import {
+  MAX_BUFFERED,
+  TAP_BACKLOG,
+  TAP_LINES,
+  TAP_SOCKET,
+  installTap,
+} from "../src/extension/espn-tap";
 
 const PAGE = "https://fantasy.espn.com/football/draft?leagueId=123456&seasonId=2027&teamId=4";
 
@@ -420,13 +426,16 @@ describe("rankingsFrom", () => {
 // ---------------------------------------------------------------- the page tap
 
 class FakePageSocket {
-  readonly listeners: ((event: { data: unknown }) => void)[] = [];
+  readonly listeners: [string, (event: { data: unknown }) => void][] = [];
   constructor(readonly url: string) {}
-  addEventListener(_type: "message", listener: (event: { data: unknown }) => void): void {
-    this.listeners.push(listener);
+  addEventListener(type: string, listener: (event: { data: unknown }) => void): void {
+    this.listeners.push([type, listener]);
   }
   hear(data: unknown): void {
-    for (const listener of this.listeners) listener({ data });
+    this.fire("message", data);
+  }
+  fire(type: "open" | "close" | "message", data?: unknown): void {
+    for (const [on, listener] of this.listeners) if (on === type) listener({ data });
   }
 }
 
@@ -489,6 +498,29 @@ describe("installTap", () => {
     expect(reply.backlog).toBe(true);
     expect(reply.lines).toHaveLength(MAX_BUFFERED);
     expect(reply.lines[0]).toBe("SELECTING 5 1000");
+  });
+
+  it("says when the last open draft socket closes, also to a script that comes later", () => {
+    const page = new Page();
+    installTap(page);
+    const said = () => page.posted.splice(0).map((p) => p.message);
+    const up = (open: boolean) => ({ kind: TAP_SOCKET, open });
+    const first = page.open("wss://fantasydraft.espn.com/x");
+    first.fire("open");
+    const second = page.open("wss://fantasydraft.espn.com/x");
+    second.fire("open");
+    said();
+    first.fire("close"); // the old one, after the new one opened
+    expect(said()).toEqual([]);
+    second.fire("close");
+    expect(said()).toEqual([up(false)]);
+    page.ask({ kind: TAP_BACKLOG });
+    expect(said().at(-1)).toEqual(up(false));
+    const third = page.open("wss://fantasydraft.espn.com/x");
+    third.fire("open");
+    expect(said()).toEqual([up(true)]);
+    page.open("wss://chat.espn.com/x").fire("close");
+    expect(said()).toEqual([]);
   });
 
   it("never breaks the page's socket", () => {

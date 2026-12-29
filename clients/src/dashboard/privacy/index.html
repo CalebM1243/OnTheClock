@@ -233,6 +233,16 @@
             </h2>
             <ul>
                 <li>
+                    Before any of it, the extension's settings page lists what it reads and sends
+                    and asks you to agree. Until you press "Agree and continue" it reads no league
+                    and sends the server nothing but two questions that carry nothing about you:
+                    whether it is there, and whether it offers sign-in. "Withdraw agreement" on the
+                    same page stops it again; it does not sign you out. In an ESPN draft room, the
+                    room's lines are held in the page from the start and sent once you agree,
+                    including lines heard while your agreement was withdrawn. If the extension
+                    starts to read or send something new, it asks you again.
+                </li>
+                <li>
                     It runs only on Sleeper (sleeper.com, sleeper.app) and on ESPN fantasy football
                     pages (fantasy.espn.com/football). It reads nothing on any other site.
                 </li>
@@ -247,10 +257,11 @@
                     needs (below, under "If you use it").
                 </li>
                 <li>
-                    It keeps its own settings, your sign-in, its panel's layout and the team you
-                    chose for a draft (its place in the draft order and whose team it is, as that
-                    manager's Sleeper or ESPN number) in the browser's extension storage. Chrome may
-                    copy the panel's choices to your other browsers if you have its sync turned on.
+                    It keeps its own settings, your sign-in, your agreement, its panel's layout and
+                    the team you chose for a draft (its place in the draft order and whose team it
+                    is, as that manager's Sleeper or ESPN number) in the browser's extension
+                    storage. Chrome may copy the panel's choices to your other browsers if you have
+                    its sync turned on.
                 </li>
                 <li>
                     It never reads your browsing history, other tabs, passwords, payment details,
@@ -510,16 +521,22 @@
                     waiver advice. Your ESPN account id is used in your browser to find your team
                     and is never sent. The advice, and what was sent to work it out (so that newer
                     injury news from Sleeper can be applied), are kept in the server's memory, for
-                    your account only, for up to a week (at most 10 leagues).
+                    your account only, for up to a week (at most 10 leagues). The copy installed by
+                    hand does this from the start; the Chrome Web Store version only after you turn
+                    it on in the extension's settings and allow it when Chrome asks. It reads the
+                    same once an ESPN draft of yours ends, without you opening that page, unless you
+                    have turned off keeping leagues up to date. A mock draft's league is not read or
+                    kept.
                 </li>
                 <li>
-                    A league you opened this season is then read again in the background while
-                    Chrome is running, with no ESPN tab open, so the advice stays current (at most
-                    10 leagues). Chrome adds your ESPN login to those requests itself; the extension
-                    never reads, saves or sends it. On your computer it remembers only each league's
-                    number, season, your team number, when it was last sent and why it stopped.
-                    Signing out (or saving a different access key or server), the Stop button next
-                    to a league, or the switch in the extension's settings ends it. A second switch,
+                    A league you opened or drafted in this season can also be read again in the
+                    background while Chrome is running, with no ESPN tab open, so the advice stays
+                    current (at most 10 leagues). Chrome adds your ESPN login to those requests
+                    itself; the extension never reads, saves or sends it. On your computer it
+                    remembers only each league's number, season, your team number, when it was last
+                    sent and why it stopped. Signing out (or signing in as someone else, or saving a
+                    different access key or server), the Stop button next to a league, the switch in
+                    the extension's settings or withdrawing your agreement ends it. A second switch,
                     off at first, asks Chrome for its "background" permission so Chrome starts with
                     your computer and keeps running with no window; turning it off gives the
                     permission back.
@@ -731,7 +748,9 @@
                     Player pictures and team logos, on every page that lists players, are loaded by
                     your browser straight from ESPN's and Sleeper's image servers (a.espncdn.com,
                     sleepercdn.com). Those servers see your IP address and which players' pictures
-                    are shown; no page address is sent with them.
+                    are shown; no page address is sent with them. In ESPN's draft room the
+                    extension's panel loads them the same way, from ESPN's image server only
+                    (a.espncdn.com), which the room itself uses.
                 </li>
                 <li>
                     Fantasy team pictures, the ones managers chose, are loaded the same way on the

@@ -229,7 +229,9 @@ function lineupRows(team: TeamReport, teams: number, find: Finder): ReportSlotRo
       spot: slotPosition(slot.slot),
       open: !bench && slot.playerName === null,
       player: bench ? "Backups over waiver pickups" : (slot.playerName ?? "Waiver pickup"),
-      points: bench ? `+${Math.round(slot.points)} a season` : `${slot.points.toFixed(1)} a week`,
+      points: bench
+        ? `+${Math.round(slot.points)} a season`
+        : `${slot.points.toFixed(1)} a\u00a0week`,
       rank: `${ordinal(slot.leagueRank)} of ${teams}`,
       tone: strong ? "strong" : weak ? "weak" : null,
     };

@@ -31,7 +31,7 @@ import {
   type DraftRoom,
 } from "../core/espn";
 import { BATCH, MAX_LINES, type CaptureToWorker, type WorkerToCapture } from "./espn-relay";
-import { TAP_BACKLOG, TAP_LINES } from "./espn-tap";
+import { TAP_BACKLOG, TAP_LINES, TAP_SOCKET } from "./espn-tap";
 
 export interface CaptureWindow {
   readonly location: { readonly href: string; readonly origin: string };
@@ -128,6 +128,9 @@ interface PlayerReads {
 }
 const MAX_PORT_FAILURES = 10;
 const FLUSH_MS = 250;
+/** A closed draft socket with no new one open for this long: the room isn't heard. */
+export const SOCKET_GRACE_MS = 5_000;
+const NO_PLAYERS: readonly unknown[] = [];
 
 export class EspnCapture {
   readonly room: DraftRoom | null;
@@ -151,6 +154,9 @@ export class EspnCapture {
   private rereadsOver = false;
   /** When our team last went on the clock, while no other team has since. */
   private ownTurnAt: number | null = null;
+  private socketTimer: unknown = null;
+  /** The room's socket is gone and the worker was told (until a line or a new socket). */
+  private socketLost = false;
   private backlogSeen = false;
   private dead = false;
   /** The draft is over: a worker that stopped is left alone until a pick or a bid. */
@@ -184,6 +190,7 @@ export class EspnCapture {
     if (this.reconnectTimer !== null) this.deps.clearTimeout(this.reconnectTimer);
     if (this.rereadTimer !== null) this.deps.clearTimeout(this.rereadTimer);
     this.flushTimer = this.reconnectTimer = this.rereadTimer = null;
+    this.socketBack();
     const port = this.port;
     this.port = null;
     try {
@@ -195,6 +202,11 @@ export class EspnCapture {
 
   get heardLines(): number {
     return this.lines.length;
+  }
+
+  /** ESPN's player list as read so far, for the panel's faces. */
+  get playerList(): readonly unknown[] {
+    return this.reads?.players ?? NO_PLAYERS;
   }
 
   /** What the panel should say while the feed runs without ESPN's list or ranking. */
@@ -222,7 +234,12 @@ export class EspnCapture {
     }
     const data: unknown = event.data;
     if (typeof data !== "object" || data === null) return;
-    const { kind, lines, backlog } = data as { kind?: unknown; lines?: unknown; backlog?: unknown };
+    const said = data as { kind?: unknown; lines?: unknown; backlog?: unknown; open?: unknown };
+    const { kind, lines, backlog } = said;
+    if (kind === TAP_SOCKET) {
+      this.socketSays(said.open);
+      return;
+    }
     if (kind !== TAP_LINES || !Array.isArray(lines)) return;
     if (backlog === true) {
       if (this.backlogSeen) return;
@@ -237,6 +254,25 @@ export class EspnCapture {
     this.keep(lines);
   }
 
+  private socketSays(open: unknown): void {
+    if (open === true) this.socketBack();
+    if (open !== false || this.socketLost || this.socketTimer !== null) return;
+    this.socketTimer = this.deps.setTimeout(() => {
+      this.socketTimer = null;
+      // ESPN closes the socket when a draft ends.
+      if (this.finished) return;
+      this.flush();
+      this.socketLost = true;
+      this.say({ kind: "espnQuiet" });
+    }, SOCKET_GRACE_MS);
+  }
+
+  private socketBack(): void {
+    if (this.socketTimer !== null) this.deps.clearTimeout(this.socketTimer);
+    this.socketTimer = null;
+    this.socketLost = false;
+  }
+
   /** Buffer the lines and pass them on: at once for a pick or a bid, else in a batch. */
   private keep(lines: readonly unknown[]): void {
     // Any script on the page can post this message, not only our tap: filter again,
@@ -244,6 +280,7 @@ export class EspnCapture {
     let urgent = false;
     for (const line of lines)
       for (const kept of forwardable(line)) {
+        this.socketLost = false;
         this.lines.push(kept);
         this.watchTurn(kept);
         urgent ||= isUrgent(kept);
@@ -504,6 +541,10 @@ export class EspnCapture {
     // A worker that restarted knows nothing: the league and every line again.
     if (this.start !== null) this.say(this.start);
     this.scheduleFlush();
+    if (this.socketLost) {
+      this.flush();
+      this.say({ kind: "espnQuiet" });
+    }
   }
 
   private portLost(): void {

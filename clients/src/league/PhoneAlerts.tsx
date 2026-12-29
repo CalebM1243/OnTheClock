@@ -94,8 +94,9 @@ type State = {
 );
 
 export const ESPN_NOTE =
-  "ESPN alerts use your lineup from the last time the league was open on ESPN, and say when " +
-  "that was. Open it after you change your lineup.";
+  "ESPN alerts use your lineup as it was last read, and say when that was. Unless the " +
+  "extension keeps the league up to date, that is your last visit: open it on ESPN after " +
+  "you change your lineup.";
 export const SATURDAY_NOTE = "Also Saturday evening, if your Sunday lineup needs a change.";
 export const CHECK_FAILED = "Couldn't check your alerts.";
 export const UNSURE_PHONE = "Couldn't check whether alerts are on for this phone.";

@@ -32,6 +32,7 @@ describe("ESPN leagues read with no tab open", () => {
       session,
       now: () => now,
       signedIn: () => Promise.resolve(true),
+      mayRead: () => Promise.resolve(true),
       draftOpen: () => Promise.resolve(false),
       read: (league, history) => {
         reads.push({ id: league.leagueId, history });

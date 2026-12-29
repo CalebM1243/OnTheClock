@@ -11,7 +11,7 @@ import pytest
 
 from ontheclock.adapters.errors import NotFoundError, UnexpectedPayloadError
 from ontheclock.adapters.espn.players import SleeperIndex, SleeperPlayer
-from ontheclock.adapters.live_feed import TooManyFeedsError
+from ontheclock.adapters.live_feed import LINE_SILENCE_SECONDS, TooManyFeedsError
 from ontheclock.adapters.yahoo.frames import MAX_LINE_CHARS
 from ontheclock.adapters.yahoo.players import (
     YahooPlayerResolver,
@@ -477,3 +477,7 @@ def test_a_feed_made_with_the_list_does_not_keep_the_players_to_match_later() ->
 def test_a_made_up_pool_reads_every_round() -> None:
     assert ROUNDS == 15
     assert picks_line([(1, 2, 3)]) == "P|1=2,3,0"
+
+
+def test_yahoos_rhythm_is_not_recorded_so_silence_between_beats_is_not_judged() -> None:
+    assert YahooDraftSource.platform_name not in LINE_SILENCE_SECONDS

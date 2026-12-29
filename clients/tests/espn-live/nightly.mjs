@@ -192,6 +192,7 @@ async function configureExtension() {
     for (const page of context.pages()) if (page.url().includes(extensionId)) await page.close();
     const options = await context.newPage();
     await options.goto(`chrome-extension://${extensionId}/options.html`);
+    await options.getByRole("button", { name: "Agree and continue" }).click();
     if (!(await options.locator("#advanced").evaluate((d) => d.open)))
         await options.click("#advanced summary");
     await options.fill("#serverUrl", `${serverBase}/`);

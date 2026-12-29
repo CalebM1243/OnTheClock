@@ -77,6 +77,13 @@ def utcnow() -> datetime:
     return datetime.now(UTC)
 
 
+LINE_SILENCE_SECONDS = {"ESPN": 75.0}
+"""By platform: in a draft under way, batches without a single line for this long mean the
+room is not heard, though the tab still beats. An ESPN room sends a ``CLOCK`` line every
+five seconds while a clock runs. Not shorter: Chrome slows a hidden tab's timers to one a
+minute, so they can come in bunches. A platform whose rhythm isn't recorded is left out."""
+
+
 @dataclass(frozen=True, slots=True)
 class FeedLimits:
     max_lines: int = 500
@@ -286,14 +293,11 @@ class LiveFeedSource:
         now = self._monotonic()
         quiet = now - self.last_push
         until_goodbye = math.inf
+        lost = "the draft room's tab was closed or lost its connection; the board may be behind"
         if self._goodbye_at is not None:
             gone = now - self._goodbye_at
             if gone >= self.limits.goodbye_grace_seconds:
-                return (
-                    "the draft room's tab was closed or lost its connection; "
-                    "the board may be behind",
-                    math.inf,
-                )
+                return lost, math.inf
             until_goodbye = self.limits.goodbye_grace_seconds - gone
         if quiet >= self.limits.quiet_seconds:
             return (
@@ -311,6 +315,17 @@ class LiveFeedSource:
             return None, until_quiet
         silent = now - self.last_heard
         limit = self._room_quiet_limit()
+        silence = LINE_SILENCE_SECONDS.get(self.platform_name)
+        if silence is not None:
+            left = silence - (now - self.last_lines)
+            if left <= 0:
+                # A pause that also stops the clock lines looks the same from here.
+                return (
+                    "the draft room's tab was closed or lost its connection, or the "
+                    "draft is paused; the board may be behind",
+                    math.inf,
+                )
+            until_quiet = min(until_quiet, left)
         if silent >= limit:
             return (
                 f"no pick read from the draft room for {silent / 60:.0f} minutes while "

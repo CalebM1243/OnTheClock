@@ -13,6 +13,7 @@
 import type { LookPast } from "../core/find-past";
 import { LookPastContext } from "../ui/FurtherDown";
 import { Finds } from "./finds";
+import { Saves } from "./saves";
 import { tagsById, type PlayerTag } from "../core/tags";
 import { render } from "preact";
 
@@ -26,6 +27,10 @@ import { setOutbox, watchStrays } from "../core/reports";
 import { draftIdFromUrl } from "../core/sleeper";
 import { DraftStore } from "../core/state";
 import { LivePanel } from "../ui/LivePanel";
+import { ByesContext } from "../ui/MyTeam";
+import { PictureAddressesContext, type PictureAddresses } from "../ui/PlayerPic";
+import type { ByeList } from "../core/byes";
+import type { SaveTag } from "../ui/useStars";
 import { PanelGuard } from "../ui/PanelGuard";
 import { PANEL_CSS } from "../ui/styles";
 import { DOCK_STYLE_ID, dockPlace, dockedHostCss, pageCss, type DockSpec } from "./dock";
@@ -81,6 +86,9 @@ export interface OverlayDeps {
   /** The person's team when nothing is remembered for the draft (ESPN: the team in
    * the draft room's address). */
   readonly defaultSlot?: (draftId: string) => number | null;
+  /** Faces and logos for the panel, and bye weeks beside players (ESPN's room, #2810;
+   * without it the panel shows letters and no byes, and asks for neither). */
+  readonly pictures?: PictureAddresses;
   /** The person's own team's platform id (ESPN: from the draft room's address). Until
    * they choose a team themselves, the panel follows this one to whichever column the
    * live board puts it in: the order may only be set after the feed started. */
@@ -122,6 +130,14 @@ const HOST_CSS_FOLDED =
 export class Overlay {
   private readonly store = new DraftStore();
   private readonly finds = new Finds();
+  private readonly saves = new Saves();
+  /** The same function for the panel's whole life, so its stars keep their state. */
+  private readonly saveTag: SaveTag = (tag) =>
+    this.saves.ask((ask) => {
+      if (this.port === null) return false;
+      this.say({ kind: "saveTag", ask, tag });
+      return this.port !== null; // gone while sending: nobody will answer
+    });
   private looker: { readonly key: string; readonly look: LookPast } | null = null;
   private draftId: string | null = null;
   private notice: string | null = null;
@@ -159,7 +175,9 @@ export class Overlay {
   /** Who the page's socket last said was up for bids (null: nobody). */
   private blockPlayer: string | null = null;
   private facts: WorkerFacts | null = null;
-  private tags: ReadonlyMap<string, PlayerTag> = new Map();
+  /** Undefined until the worker has read them: no star before that. */
+  private tags: ReadonlyMap<string, PlayerTag> | undefined;
+  private byes: ByeList | null = null;
   private readonly onResize = (): void => this.layout();
   private readonly onOnline = (): void => this.online();
   private readonly onOffline = (): void => this.offline();
@@ -419,24 +437,29 @@ export class Overlay {
           frame={{ theme: this.theme === "device" ? undefined : this.theme }}
           onHide={() => this.hide()}
         >
-          <LookPastContext.Provider value={this.lookPast()}>
-            <LivePanel
-              store={this.store}
-              slot={this.slot}
-              notice={this.seatNotice ?? this.notice}
-              collapsed={this.collapsed}
-              theme={this.theme === "device" ? undefined : this.theme}
-              onChooseSlot={(slot) => this.chooseSlot(slot)}
-              onSayPresence={(slot, presence) => this.sayPresence(slot, presence)}
-              onRetry={() => this.retry()}
-              onCopyDiagnostics={() => this.copyDiagnostics()}
-              onCollapse={(collapsed) => this.setCollapsed(collapsed)}
-              onOpenSettings={() => this.say({ kind: "openSettings" })}
-              onGoByHand={(offer) => this.say({ kind: "openPractice", ...offer })}
-              tags={this.tags}
-              {...(this.deps.now ? { now: this.deps.now } : {})}
-            />
-          </LookPastContext.Provider>
+          <PictureAddressesContext.Provider value={this.deps.pictures ?? null}>
+            <ByesContext.Provider value={this.byes}>
+              <LookPastContext.Provider value={this.lookPast()}>
+                <LivePanel
+                  store={this.store}
+                  slot={this.slot}
+                  notice={this.seatNotice ?? this.notice}
+                  collapsed={this.collapsed}
+                  theme={this.theme === "device" ? undefined : this.theme}
+                  onChooseSlot={(slot) => this.chooseSlot(slot)}
+                  onSayPresence={(slot, presence) => this.sayPresence(slot, presence)}
+                  onRetry={() => this.retry()}
+                  onCopyDiagnostics={() => this.copyDiagnostics()}
+                  onCollapse={(collapsed) => this.setCollapsed(collapsed)}
+                  onOpenSettings={() => this.say({ kind: "openSettings" })}
+                  onGoByHand={(offer) => this.say({ kind: "openPractice", ...offer })}
+                  tags={this.tags}
+                  saveTag={this.saveTag}
+                  {...(this.deps.now ? { now: this.deps.now } : {})}
+                />
+              </LookPastContext.Provider>
+            </ByesContext.Provider>
+          </PictureAddressesContext.Provider>
         </PanelGuard>
       </>,
       this.root,
@@ -675,7 +698,11 @@ export class Overlay {
       } else if (message.kind === "presence") this.presenceAnswered(message.result);
       else if (message.kind === "facts") this.facts = message.facts;
       else if (message.kind === "found") this.finds.answer(message.ask, message.rows);
-      else if (message.kind === "tags") {
+      else if (message.kind === "tagSaved") this.saves.answer(message.ask, message.ok);
+      else if (message.kind === "byes") {
+        this.byes = message.list;
+        this.draw();
+      } else if (message.kind === "tags") {
         this.tags = tagsById(message.tags);
         this.draw();
       }
@@ -685,6 +712,10 @@ export class Overlay {
     });
     this.startPing();
     this.say({ kind: "watch", draftId: this.draftId, slot: this.slot });
+    // Asked again on each connection until a list has arrived.
+    if (this.deps.pictures !== undefined && this.byes === null) {
+      this.say({ kind: "byes" });
+    }
     const untold = this.untold;
     this.untold = null;
     if (untold !== null) this.say(untold);
@@ -734,6 +765,7 @@ export class Overlay {
    * them). Connect again, a little later each time, and not for ever. */
   private portLost(): void {
     this.closePort();
+    this.saves.lost(); // their answers went with the worker
     if (this.store.state.saying !== null) {
       // The word went with the worker; the answer will not come.
       this.store.dispatch({ kind: "sayFailed", detail: "The connection dropped; try again." });

@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { agreeFirst } from "../e2e/agreed.mjs";
 import { scrub } from "../espn-live/checks.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -93,6 +94,7 @@ export async function configureExtension(context, serverBase, token) {
         ([serverUrl, key]) => globalThis.chrome.storage.local.set({ serverUrl, token: key }),
         [serverBase, token],
     );
+    await agreeFirst(worker);
 }
 
 /** Our board as the server has it: `{status, feed, picks}`, or null when it didn't answer. */
