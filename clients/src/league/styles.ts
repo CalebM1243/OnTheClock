@@ -115,6 +115,26 @@ export const LEAGUE_CSS = `
 /* The first grey card is as tall as the matchup card that takes its place. */
 .ots-frame[data-view="week"] .ots-skel-card, :root[data-tab="week"] .otc-first-known .ots-skel-card { min-height: 230px; }
 .ots-frame[data-view="lineup"] .ots-skel-card, :root[data-tab="lineup"] .otc-first-known .ots-skel-card { min-height: 285px; }
+/* On the days last week's result is told (data-news, theme-init.js), its row has its place. */
+.ots-skel-news { display: none; position: absolute; inset: -56px 0 auto; height: 44px; border: 1px solid var(--ot-line); border-radius: var(--ot-radius-lg); background: var(--ot-surface); box-sizing: border-box; }
+:root[data-news] .ots-frame[data-view="week"] .ots-skel-tab, :root[data-news][data-tab="week"] .otc-first-known .ots-skel-tab { position: relative; margin-top: 56px; }
+:root[data-news] .ots-frame[data-view="week"] .ots-skel-news, :root[data-news][data-tab="week"] .otc-first-known .ots-skel-news { display: block; }
+/* From 900 px these tabs come in two columns, and so do their grey shapes: a second card
+ * (::before its surface, ::after its pulsing rows) stands where the second column will. */
+@media (min-width: 900px) {
+  .ots-frame[data-view="week"] .ots-skel-tab, :root[data-tab="week"] .otc-first-known .ots-skel-tab { --skel-side: ""; --skel-two: minmax(0, 3fr) minmax(0, 2fr); }
+  .ots-frame[data-view="lineup"] .ots-skel-tab, :root[data-tab="lineup"] .otc-first-known .ots-skel-tab { --skel-side: ""; --skel-two: minmax(0, 8fr) minmax(0, 5fr); }
+  .ots-frame[data-view="waivers"] .ots-skel-tab, :root[data-tab="waivers"] .otc-first-known .ots-skel-tab { --skel-side: ""; --skel-two: minmax(0, 3fr) minmax(0, 2fr); --skel-first: 1; --skel-beside: 1 / span 2; }
+  .ots-skel-tab { display: grid; grid-template-columns: var(--skel-two, minmax(0, 1fr)); column-gap: var(--ot-space-4); }
+  .ots-skel-tab > .ots-skel-card { grid-row: 1; grid-column: var(--skel-first, 1 / -1); }
+  .ots-frame[data-view="week"] .ots-skel-card, :root[data-tab="week"] .otc-first-known .ots-skel-card { min-height: 272px; }
+  .ots-frame[data-view="waivers"] .ots-skel-card, :root[data-tab="waivers"] .otc-first-known .ots-skel-card { min-height: 320px; }
+  .ots-skel-tab > .ots-skel-rows { grid-row: 2; grid-column: 1; }
+  .ots-skel-tab::before, .ots-skel-tab::after { content: var(--skel-side); grid-column: 2; grid-row: var(--skel-beside, 2); }
+  .ots-skel-tab::before { border: 1px solid var(--ot-line); border-radius: var(--ot-radius-lg); background: var(--ot-surface); }
+  .ots-skel-tab::after { z-index: 1; margin: var(--ot-space-4); background: linear-gradient(var(--ot-waiting) 0 0) 0 0 / 45% 12px no-repeat, radial-gradient(circle at 20px 38px, var(--ot-waiting) 19.5px, transparent 20px) 0 0 / 40px 60px no-repeat space, linear-gradient(transparent 32px, var(--ot-waiting) 0 44px, transparent 0) 52px 0 / 50% 60px no-repeat space; animation: ots-skel-pulse 1.6s ease-in-out infinite; }
+}
+@media (min-width: 900px) and (prefers-reduced-motion: reduce) { .ots-skel-tab::after { animation: none; } }
 .otl-bar { display: flex; flex-direction: column; gap: var(--ot-space-3); }
 .otl-bar-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ot-space-3); }
 .otl-bar-text { flex: 1 1 9em; display: flex; flex-direction: column; gap: var(--ot-space-1); min-width: 0; }
@@ -276,8 +296,8 @@ section.otl-over h2 { margin: 0; color: var(--ot-bad); }
 .otl-menu ul.otl-tiles2 { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(9em, 100%), 1fr)); gap: var(--ot-space-2); margin: 0; }
 @media ${TWO_FROM} { .otl-menu ul.otl-tiles2 { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .otl-tiles2 li { display: flex; flex-direction: column; min-width: 0; }
-.ots-frame .otl-menu .otl-tiles2 button.otl-tile { display: flex; flex: 1; flex-direction: row; align-items: center; justify-content: flex-start; gap: var(--ot-space-2); width: 100%; height: auto; min-height: 52px; padding: var(--ot-space-1) var(--ot-space-2); border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); }
-.ots-frame .otl-menu .otl-tiles2 button.otl-tile[aria-pressed="true"] { border-color: var(--ot-accent-mark); }
+.ots-frame .otl-menu .otl-tiles2 :is(a, button).otl-tile { display: flex; flex: 1; flex-direction: row; align-items: center; justify-content: flex-start; gap: var(--ot-space-2); box-sizing: border-box; width: 100%; height: auto; min-height: 52px; padding: var(--ot-space-1) var(--ot-space-2); border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); background: none; text-decoration: none; }
+.ots-frame .otl-menu .otl-tiles2 :is(a, button).otl-tile[aria-pressed="true"] { border-color: var(--ot-accent-mark); }
 .otl-tile-icon { display: inline-flex; flex: none; color: var(--ot-accent-mark); }
 .otl-tile-words { display: flex; flex-direction: column; min-width: 0; }
 .otl-tile-words strong { font-size: var(--ot-text-sm); font-weight: 600; line-height: 1.2; overflow-wrap: break-word; }

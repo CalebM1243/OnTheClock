@@ -1,4 +1,5 @@
-/** The "More" page: the League pages that are not about this week (issue #2536). What
+/** The "More" page: the League pages that are not about this week (issue #2536), and the
+ * player and NFL pages beside League that fit the time of year. What
  * matters now stands on top as full rows, then the pages you pinned, then the rest as tiles
  * in groups (more-layout.ts), with a field that filters as you type. Each page stands once,
  * with your own headline where this device has one (more-facts.ts). A list in the page, not
@@ -6,19 +7,23 @@
 import type { JSX } from "preact";
 import { useContext, useEffect, useState } from "preact/hooks";
 
-import { Icon } from "../site/Icon";
+import { Icon, type IconName } from "../site/Icon";
 import { usePins, type Pins } from "../site/pinned";
 import { OnlyPages } from "./limit";
 import { loadMorePage } from "./more-loader";
 import { dynastyLeague, knownNoMoves, usePlay } from "./kind";
 import { ONE_SEASON, splitLine, useFirstLines, useLinesNow, type Lines } from "./more-facts";
-import { nowPages, SECTION_OF, SECTIONS } from "./more-layout";
+import { BESIDE_SECTION, besidePages, nowPages, SECTION_OF, SECTIONS } from "./more-layout";
 import { pressProps, TileGroup, type MoreEntry, type TileActions } from "./MoreTiles";
 import { OFF_SEASON } from "./off-season";
 import { FIRST_TAB, moreRows, type MoreGroup } from "./tabs";
 import type { TabProps } from "./types";
 
-type MoreItem = MoreGroup["items"][number];
+type LeagueItem = MoreGroup["items"][number];
+/** A row of the list: a page of League's, or one beside it. */
+type MoreItem = Omit<LeagueItem, "tab"> & {
+  readonly tab: Pick<LeagueItem["tab"], "id" | "label">;
+};
 
 export const MORE_ID = "more";
 /** The id of the page title while More is open: the list is named by it. */
@@ -57,8 +62,28 @@ function useItems(props: Props, lines: Lines, play: ReturnType<typeof usePlay>) 
   );
 }
 
+/** A page beside League: its id is its address. */
+const isBeside = (id: string): boolean => id.startsWith("/app/");
+
 /** The address a page is pinned by, the same as Everything's. */
-const hrefOf = (id: string): string => `/app/league/#${id}`;
+const hrefOf = (id: string): string => (isBeside(id) ? id : `/app/league/#${id}`);
+
+/** The pages beside League as rows of this list; none where only some pages open (the sample
+ * league). */
+function useBeside(props: Props, pinned: readonly string[]): readonly MoreItem[] {
+  const only = useContext(OnlyPages);
+  if (only !== null) return [];
+  return besidePages(props.now(), props.firstTab === OFF_SEASON, pinned).map((page) => ({
+    page: page.href,
+    tab: { id: page.href, label: page.label },
+    about: page.about,
+    icon: page.icon as IconName,
+    on: "all",
+  }));
+}
+
+const sectionOf = (item: MoreItem): string | undefined =>
+  isBeside(item.page) ? BESIDE_SECTION : SECTION_OF[item.page];
 
 const FULL = "Six pages at most. Unpin one first.";
 /** The six are shared with Everything, which can pin pages this list does not have. */
@@ -84,6 +109,7 @@ export function arrange(
   items: readonly MoreItem[],
   pinned: readonly string[],
   now: number,
+  over = false,
 ): {
   readonly yours: readonly MoreItem[];
   readonly top: readonly MoreItem[];
@@ -91,62 +117,94 @@ export function arrange(
 } {
   const yours = pinned.flatMap((href) => items.filter((item) => hrefOf(item.tab.id) === href));
   const free = items.filter((item) => !yours.includes(item));
-  const top = nowPages(now)
+  const top = nowPages(now, over)
     .flatMap((page) => free.filter((item) => item.page === page))
     .slice(0, 5);
   const rest = free.filter((item) => !top.includes(item));
   const groups = SECTIONS.map((title) => ({
     title,
-    items: rest.filter((item) => SECTION_OF[item.page] === title),
+    items: rest.filter((item) => sectionOf(item) === title),
   }));
   return { yours, top, groups };
 }
 
-/** The words a page is found by: its name and question, and what else people call it. */
-function useFinder(typed: string): (item: MoreItem) => boolean {
-  const [words, setWords] = useState<ReadonlyMap<string, string>>(new Map());
+type Search = Pick<typeof import("../site/jump-list"), "find" | "PLACES">;
+
+/** The pages of this list that fit what was typed: as site search finds them, best first,
+ * then those whose name or line holds every typed word. */
+function useFinder(typed: string): (items: readonly MoreItem[]) => readonly MoreItem[] {
+  const [search, setSearch] = useState<Search | null>(null);
   const asking = typed.trim() !== "";
   useEffect(() => {
-    if (!asking || words.size > 0) return undefined;
+    if (!asking || search !== null) return undefined;
     let live = true;
     void import("../site/jump-list")
-      .then(({ LEAGUE_PLACES }) => {
-        if (live)
-          setWords(new Map(LEAGUE_PLACES.map((p) => [p.href ?? "", `${p.words} ${p.line}`])));
+      .then(({ find, PLACES }) => {
+        if (live) setSearch({ find, PLACES });
       })
-      // Names and questions are still searched; the next search asks again.
+      // Names and lines are still searched; the next search asks again.
       .catch(() => undefined);
     return () => {
       live = false;
     };
   }, [asking]);
   const asked = typed.toLowerCase().split(/\s+/).filter(Boolean);
-  return (item) => {
-    const text = `${item.tab.label} ${item.about} ${words.get(hrefOf(item.tab.id)) ?? ""}`;
-    return asked.every((word) => text.toLowerCase().includes(word));
+  return (items) => {
+    const byHref = new Map(items.map((item) => [hrefOf(item.tab.id), item]));
+    const places = search?.PLACES.filter(({ href }) => byHref.has(href ?? "")) ?? [];
+    const found = search?.find(typed, places) ?? [];
+    const said = items.filter((item) => {
+      const text = `${item.tab.label} ${item.about}`.toLowerCase();
+      return asked.every((word) => text.includes(word));
+    });
+    return [...new Set([...found.flatMap(({ href }) => byHref.get(href ?? "") ?? []), ...said])];
+  };
+}
+
+/** While the person reads the list: what every page here shares, and the one script behind
+ * Standings and seven more of the pages (MovesPanel), so those open at once. The other
+ * pages' code waits until theirs is opened. */
+function useStandingsSoon(): void {
+  useEffect(() => {
+    loadMorePage("standings").catch(() => undefined);
+  }, []);
+}
+
+function tileActions(
+  onPick: Props["onPick"],
+  items: readonly MoreItem[],
+  pinned: Pins,
+  edit: ReturnType<typeof useEditing>,
+): TileActions {
+  return {
+    onPick,
+    // Fetched as a finger or the keyboard lands on a row, a moment before the tap ends; a
+    // failure is said when the page is opened.
+    onSoon: (id) => {
+      const item = items.find(({ tab }) => tab.id === id);
+      if (item !== undefined && !isBeside(id)) void loadMorePage(item.page).catch(() => undefined);
+    },
+    editing: edit.editing,
+    pinned: (id) => pinned.list.includes(hrefOf(id)),
+    onPin: edit.pin,
   };
 }
 
 export function MoreList(props: Props): JSX.Element {
   const lines = useLinesNow(props);
   const play = usePlay(props);
-  const items = useItems(props, lines, play);
+  const pinned = usePins(props.storage);
+  const items = [...useItems(props, lines, play), ...useBeside(props, pinned.list)];
   const fromCard = items.some(
     ({ page }) => page === "standings" || page === "luck" || page === "regret",
   );
   // Off the season, or before the draft, the first tab is called something else.
   const playing = props.firstTab === undefined || props.firstTab === FIRST_TAB.label;
   const read = useFirstLines(props, play !== null && playing && fromCard);
-  const pinned = usePins(props.storage);
   const edit = useEditing(pinned);
   const [typed, setTyped] = useState("");
   const found = useFinder(typed);
-  // While the person reads the list: what every page here shares, and the one script behind
-  // Standings and seven more of the pages (MovesPanel), so those open at once. The other
-  // pages' code waits until theirs is opened.
-  useEffect(() => {
-    loadMorePage("standings").catch(() => undefined);
-  }, []);
+  useStandingsSoon();
   const entry = (item: MoreItem): MoreEntry => ({
     id: item.tab.id,
     label: item.tab.label,
@@ -154,19 +212,13 @@ export function MoreList(props: Props): JSX.Element {
     icon: item.icon,
     line: lines[item.page],
   });
-  const actions: TileActions = {
-    onPick: props.onPick,
-    // Fetched as a finger or the keyboard lands on a row, a moment before the tap ends; a
-    // failure is said when the page is opened.
-    onSoon: (id) => {
-      const item = items.find(({ tab }) => tab.id === id);
-      if (item !== undefined) void loadMorePage(item.page).catch(() => undefined);
-    },
-    editing: edit.editing,
-    pinned: (id) => pinned.list.includes(hrefOf(id)),
-    onPin: edit.pin,
-  };
-  const { yours, top, groups } = arrange(items, pinned.list, props.now());
+  const actions = tileActions(props.onPick, items, pinned, edit);
+  const { yours, top, groups } = arrange(
+    items,
+    pinned.list,
+    props.now(),
+    props.firstTab === OFF_SEASON,
+  );
   const move = (id: string, by: -1 | 1): void =>
     pinned.move(
       hrefOf(id),
@@ -185,7 +237,7 @@ export function MoreList(props: Props): JSX.Element {
         {edit.full && (yours.length < pinned.list.length ? FULL_ELSEWHERE : FULL)}
       </p>
       {typed.trim() !== "" ? (
-        <Found entries={items.filter(found).map(entry)} actions={actions} fresh={read} />
+        <Found entries={found(items).map(entry)} actions={actions} fresh={read} />
       ) : (
         <>
           <NowRows entries={top.map(entry)} actions={actions} fresh={read} />
