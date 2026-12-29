@@ -936,6 +936,9 @@ the corpus records as `start_week`), so a draft is never scored with what later 
 did, the same as live; a draft held before enough ADP drafts exist is left out and
 counted in the report. The saved `adp.json` holds the whole-season tables a live draft
 uses.
+With `--adp-week-decay` below 1 newer weeks count more, but the older ones together never
+for less than `DatasetConfig.adp_kept_drafts` (100) drafts, so a couple of drafts in
+December can't replace the season's ([ROOM_LIST_ADP.md](ROOM_LIST_ADP.md)).
 
 What counts as a usable draft is one function (`dataset.left_out_reason`), shared by
 ADP, training, testing, the history check and the live history and profile readers:
