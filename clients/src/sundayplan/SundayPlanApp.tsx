@@ -15,6 +15,7 @@ import { askAgainIn } from "../league/nfl-words";
 import { Loading } from "../league/Loading";
 import type { LeagueFetch } from "../league/load";
 import { yahooAsk } from "../league/yahoo-ask";
+import { PlayerOpener } from "../player/Tap";
 import { useKnownProbe } from "../site/account-probe";
 import { AgainButton } from "../site/AgainButton";
 import { PageHeader } from "../site/PageHeader";
@@ -93,14 +94,16 @@ export function SundayPlanApp(props: SundayPlanProps): JSX.Element {
           onRetry={games.refresh}
         />
       ) : (
-        <Plan
-          source={source}
-          games={answer.games}
-          leagues={playing(mine.leagues)}
-          unlisted={mine.failed.length > 0}
-          now={props.now}
-          lineup={links.lineup}
-        />
+        <PlayerOpener platform="sleeper" {...{ serverUrl, storage, fetch, token }}>
+          <Plan
+            source={source}
+            games={answer.games}
+            leagues={playing(mine.leagues)}
+            unlisted={mine.failed.length > 0}
+            now={props.now}
+            lineup={links.lineup}
+          />
+        </PlayerOpener>
       )}
       <SiteFooter />
     </div>
@@ -149,6 +152,7 @@ function Plan(props: PlanProps): JSX.Element {
   const order = useRank(rows, done && rows.length > 0);
   if (games.week === null) return <p class="ots-status">The regular season is over.</p>;
   if (leagues.length === 0) return <NoLeagues unlisted={props.unlisted} />;
+  if (!done && rows.length === 0) return <Loading shape="rows">Reading your lineups…</Loading>;
   return (
     <>
       <ToDos

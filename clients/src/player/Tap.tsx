@@ -72,6 +72,7 @@ export interface Facts {
  * can't find it by itself to open beside it and to hand the focus back. */
 type Open = (player: TapPlayer, from: HTMLElement) => Promise<void>;
 const OpenPlayer = createContext<Open | null>(null);
+const AskingPlace = createContext<PeekPlace | null>(null);
 type Leave = (then?: () => void) => void;
 const LeavePlayer = createContext<Leave>(() => undefined);
 
@@ -144,6 +145,17 @@ function usePeek(off: boolean) {
 /** Closes the open view, if any (the draft: your turn has started), then runs `then`. */
 export function useLeavePlayer(): Leave {
   return useContext(LeavePlayer);
+}
+
+/** How this page asks for a player, for a row that shows some of his numbers in place; `null`
+ * where it can't. */
+export function usePlayerPlace(): PeekPlace | null {
+  return useContext(AskingPlace);
+}
+
+/** Opens his full view, as a tap on his picture does; `null` without an opener. */
+export function useOpenPlayer(): Open | null {
+  return useContext(OpenPlayer);
 }
 
 /** Whether `Tap` draws him as a button here (its label then says his name). */
@@ -401,32 +413,34 @@ export function PlayerOpener(
   }, []);
   return (
     <OpenPlayer.Provider value={open}>
-      <LeavePlayer.Provider value={leave}>
-        <Resting.Provider value={mouse}>{children}</Resting.Provider>
-        {shown !== null && (
-          <shown.Card
-            key={shown.player.playerId}
-            player={shown.player}
-            from={shown.from}
-            x={shown.x}
-            place={placeFor(place)}
-            onHold={mouse.hold}
-            onLeave={mouse.out}
-            onClose={mouse.close}
-            onOpen={() => void open(shown.player, shown.from)}
-          />
-        )}
-        {missing !== null && <Failed missing={missing} onClose={() => setMissing(null)} />}
-        {Sheet !== null && tapped !== null && (
-          <Sheet
-            {...place}
-            {...tapped}
-            leaving={leaving}
-            onLeft={left.current}
-            onClose={() => setTapped(null)}
-          />
-        )}
-      </LeavePlayer.Provider>
+      <AskingPlace.Provider value={placeFor(place)}>
+        <LeavePlayer.Provider value={leave}>
+          <Resting.Provider value={mouse}>{children}</Resting.Provider>
+          {shown !== null && (
+            <shown.Card
+              key={shown.player.playerId}
+              player={shown.player}
+              from={shown.from}
+              x={shown.x}
+              place={placeFor(place)}
+              onHold={mouse.hold}
+              onLeave={mouse.out}
+              onClose={mouse.close}
+              onOpen={() => void open(shown.player, shown.from)}
+            />
+          )}
+          {missing !== null && <Failed missing={missing} onClose={() => setMissing(null)} />}
+          {Sheet !== null && tapped !== null && (
+            <Sheet
+              {...place}
+              {...tapped}
+              leaving={leaving}
+              onLeft={left.current}
+              onClose={() => setTapped(null)}
+            />
+          )}
+        </LeavePlayer.Provider>
+      </AskingPlace.Provider>
     </OpenPlayer.Provider>
   );
 }

@@ -78,8 +78,12 @@ async function press(page, { at }) {
     await control.focus();
     const from = new URL(page.url()).pathname;
     const checkbox = await control.evaluate((e) => e.matches("input[type=checkbox]"));
+    // The page counts as drawn from the press on, not from when it opened.
+    await page.evaluate(() => delete globalThis.otcDrawn);
     await page.keyboard.press(checkbox ? "Space" : "Enter");
-    await page.waitForLoadState("networkidle", { timeout: LOAD });
+    // What the press asks for has come once the network is quiet. A busy runner may never report
+    // that (see `drawn`): then the page has to have stopped changing.
+    await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => drawn(page, LOAD));
     // What the press started has drawn once two frames have passed and focus has had its turn.
     await page.evaluate(
         () =>

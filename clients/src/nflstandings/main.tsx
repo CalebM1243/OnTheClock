@@ -1,4 +1,5 @@
 /** The NFL standings page: glue between the browser and `StandingsApp`. */
+import { fetchEarly } from "../core/early";
 import { CLUB_LINK_CSS } from "../site/ClubLink";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { LEAGUE_CSS } from "../league/styles";
@@ -16,11 +17,7 @@ if (host !== null) {
     DASHBOARD_CSS + LEAGUE_CSS + SITE_NAV_CSS + NEXT_STEP_CSS + STANDINGS_CSS + CLUB_LINK_CSS;
   document.head.append(style);
   mountPage(
-    <StandingsApp
-      serverUrl={location.origin}
-      storage={browserStore()}
-      fetch={(url, init) => fetch(url, init)}
-    />,
+    <StandingsApp serverUrl={location.origin} storage={browserStore()} fetch={fetchEarly} />,
     host,
   );
 }

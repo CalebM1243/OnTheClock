@@ -1,4 +1,5 @@
 /** The yearbook page: glue between the browser and `YearbookApp`. */
+import { fetchEarly } from "../core/early";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { BRACKET_CSS } from "../league/bracket.styles";
 import { RESULT_BOARD_CSS } from "../league/result-board.styles";
@@ -26,11 +27,7 @@ if (host !== null) {
   ].join("");
   document.head.append(style);
   mountPage(
-    <YearbookApp
-      serverUrl={location.origin}
-      storage={browserStore()}
-      fetch={(url, init) => fetch(url, init)}
-    />,
+    <YearbookApp serverUrl={location.origin} storage={browserStore()} fetch={fetchEarly} />,
     host,
   );
 }

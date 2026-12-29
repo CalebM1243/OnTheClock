@@ -388,6 +388,26 @@ async def test_odds_are_used_when_the_draft_can_be_predicted() -> None:
         await service.close()
 
 
+async def test_advice_for_a_message_never_asks_the_planner(monkeypatch: pytest.MonkeyPatch) -> None:
+    followed, sleeper, asked = Followed(), Sleeper(), list[str]()
+    service = service_with(sleeper)
+
+    def apply(session: Any, manager_id: str, served: Any, **how: Any) -> Any:
+        asked.append(manager_id)
+        return served
+
+    monkeypatch.setattr(service.planning, "apply", apply)
+    try:
+        first = await service.advice(followed.session, "m2", plan=False)
+        assert asked == []
+        assert await service.advice(followed.session, "m2") is first
+        assert asked == ["m2"]
+        assert await service.advice(followed.session, "m2", plan=False) is first  # kept
+        assert asked == ["m2"]
+    finally:
+        await service.close()
+
+
 async def test_advice_does_not_wait_for_the_odds_of_a_board_a_pick_old() -> None:
     followed, sleeper, odds = Followed(), Sleeper(), Odds()
     followed.pick()
