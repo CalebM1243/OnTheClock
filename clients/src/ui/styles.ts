@@ -190,6 +190,7 @@ export const PANEL_CSS = `
 .otc-card-role { font-size: calc(13 * var(--otc-u)); color: var(--muted); }
 .otc-tossup { margin: 0; align-self: flex-start; padding: 4px 10px; border-radius: 6px; background: var(--chip); color: var(--text); font-size: calc(13 * var(--otc-u)); font-weight: 600; overflow-wrap: anywhere; }
 .otc-was { margin: 0; font-size: calc(13 * var(--otc-u)); color: var(--muted); }
+.otc-early { margin: 0 0 -6px; font-size: calc(15 * var(--otc-u)); font-weight: 700; }
 .otc-gone { margin: 0; font-size: calc(13 * var(--otc-u)); font-weight: 600; color: var(--mid); }
 .otc-best { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .otc .op-lead { margin-right: 0; }
@@ -251,7 +252,7 @@ export const PANEL_CSS = `
 @keyframes otc-working { to { transform: translateX(calc(233.33% - 28px)); } }
 .otc-lead .otc-best-name { transform-origin: left center; }
 .otc-card-lead[data-working="true"] .otc-best-name { transform: scale(0.84); color: var(--soft); }
-.otc-card-lead[data-working="true"] :is(.otc-lead-band, .otc-level, .otc-tossup, .otc-reasons-row, .otc-why) { visibility: hidden; }
+.otc-card-lead[data-working="true"] :is(.otc-lead-band, .otc-level, .otc-tossup, .otc-early, .otc-reasons-row, .otc-why) { visibility: hidden; }
 .otc-card-lead .otc-best-main { position: relative; }
 .otc-card-lead .otc-sofar { position: absolute; right: 0; top: 0; }
 .otc-reasons-row { display: flex; align-items: flex-end; gap: 8px; }
