@@ -214,11 +214,11 @@ export function TeamFooter(props: { readonly me: MyTeamView; readonly sheet: Tea
   );
 }
 
-function Bye({ week }: { readonly week: number | null }) {
+function Bye({ week, dot }: { readonly week: number | null; readonly dot: boolean }) {
   if (week === null) return null;
   return (
     <span class="otc-sheet-pos">
-      {" · "}
+      {dot ? " · " : null}
       <span aria-hidden="true">Bye {week}</span>
       <span class="otc-sr">bye week {week}</span>
     </span>
@@ -229,8 +229,10 @@ function Row(props: {
   readonly row: SheetRow;
   readonly clubs: boolean;
   readonly bye: number | null;
+  /** There is a schedule, so every name has its second line. */
+  readonly lined: boolean;
 }) {
-  const { row, clubs, bye } = props;
+  const { row, clubs, bye, lined } = props;
   const open = row.name === null;
   const line = useMove<HTMLLIElement>(row.name, open ? null : RISE);
   const players = useContext(TeamPlayersContext);
@@ -266,7 +268,7 @@ function Row(props: {
           size="s"
         />
       )}
-      <Who row={row} clubs={clubs} bye={bye} />
+      <Who row={row} clubs={clubs} bye={bye} lined={lined} />
       <span class="otc-sheet-pick num">{row.pick ?? ""}</span>
     </li>
   );
@@ -277,27 +279,41 @@ function Who(props: {
   readonly row: SheetRow;
   readonly clubs: boolean;
   readonly bye: number | null;
+  readonly lined: boolean;
 }) {
-  const { row, clubs, bye } = props;
+  const { row, clubs, bye, lined } = props;
   if (row.name === null) return <span class="otc-sheet-player">open</span>;
   return (
     <span class="otc-sheet-player">
       {row.name}
-      {clubs ? (
-        <Club row={row} bye={bye} />
-      ) : (
-        <>
-          {row.position !== null && row.position !== row.slot ? (
-            <span class="otc-sheet-pos">
-              {" · "}
-              <Pos position={row.position} />
-            </span>
-          ) : null}
-          <Bye week={bye} />
-        </>
-      )}
+      {clubs ? <Club row={row} bye={bye} /> : <Under row={row} bye={bye} lined={lined} />}
     </span>
   );
+}
+
+/** Where the slot doesn't say it, the position; and the week off. With a schedule these
+ * have a line of their own in every row, so the column is even. */
+function Under(props: {
+  readonly row: SheetRow;
+  readonly bye: number | null;
+  readonly lined: boolean;
+}) {
+  const { row, bye, lined } = props;
+  const pos = row.position !== null && row.position !== row.slot ? row.position : null;
+  const words = (
+    <>
+      {pos === null ? null : (
+        <span class="otc-sheet-pos">
+          {lined ? null : " · "}
+          <Pos position={pos} />
+        </span>
+      )}
+      <Bye week={bye} dot={pos !== null || !lined} />
+    </>
+  );
+  if (!lined) return words;
+  // A no-break space holds the line of a player with neither.
+  return <span class="otc-sheet-club">{pos === null && bye === null ? "\u00a0" : words}</span>;
 }
 
 /** The player's position and NFL team, on their own line under the name. */
@@ -305,7 +321,7 @@ function Club({ row, bye }: { readonly row: SheetRow; readonly bye: number | nul
   return (
     <span class="otc-sheet-club">
       {row.position === null ? null : <Pos position={row.position} />} {row.nflTeam ?? ""}
-      <Bye week={bye} />
+      <Bye week={bye} dot />
     </span>
   );
 }
@@ -326,6 +342,7 @@ export function Roster(props: {
   // A rookie draft's team isn't the season's team.
   const byeFor = (row: SheetRow): number | null =>
     me.rookie ? null : byeOf(list, me.season, row.nflTeam);
+  const lined = !me.rookie && list !== null && list.season === me.season;
   const off = mostOff(
     [...roster.rows, ...roster.bench].filter((row) => row.name !== null).map(byeFor),
   );
@@ -350,10 +367,12 @@ export function Roster(props: {
       ) : null}
       <ul class="otc-sheet-rows" aria-label={roster.byPosition ? "Players" : "Starting lineup"}>
         {roster.rows.map((row, index) => (
-          <Row row={row} clubs={clubs} bye={byeFor(row)} key={index} />
+          <Row row={row} clubs={clubs} bye={byeFor(row)} lined={lined} key={index} />
         ))}
       </ul>
-      {roster.byPosition ? null : <Bench roster={roster} clubs={clubs} byeFor={byeFor} />}
+      {roster.byPosition ? null : (
+        <Bench roster={roster} clubs={clubs} byeFor={byeFor} lined={lined} />
+      )}
       {off === null ? null : (
         <p class="otc-sheet-note">
           Most off at once: week {off.week}, {off.count} of your players
@@ -417,8 +436,9 @@ function Bench(props: {
   readonly roster: MyTeamView["sheet"];
   readonly clubs: boolean;
   readonly byeFor: (row: SheetRow) => number | null;
+  readonly lined: boolean;
 }) {
-  const { roster, clubs, byeFor } = props;
+  const { roster, clubs, byeFor, lined } = props;
   if (roster.bench.length === 0 && roster.benchOpen === 0) return null;
   if (roster.bench.length === 0) {
     return (
@@ -432,7 +452,7 @@ function Bench(props: {
       <h3 class="otc-sheet-sub">Bench</h3>
       <ul class="otc-sheet-rows" aria-label="Bench">
         {roster.bench.map((row, index) => (
-          <Row row={row} clubs={clubs} bye={byeFor(row)} key={index} />
+          <Row row={row} clubs={clubs} bye={byeFor(row)} lined={lined} key={index} />
         ))}
         {roster.benchOpen > 0 ? (
           <li class="otc-sheet-row" data-open="true">
