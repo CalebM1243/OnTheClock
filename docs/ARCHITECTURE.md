@@ -2759,6 +2759,14 @@ deploy/             PC scripts (deploy, setup, job runner, model promote, snapsh
                     (docs/MONITORING.md), espn-mock (docs/ESPN_MOCK_TEST.md)
 ```
 
+### Adding a server route
+
+A route is written in its own file. Every file in `api/` with a `router` is served
+(`api/__init__.py` says what else a file may declare: `ROUTERS`, `ORDER`, `INCLUDE`,
+`install`), and what using it counts as stands on its function, `@counts_as(...)` or
+`@not_counted(...)` from `usage/features.py`. A route open to anyone is still listed by
+hand in `test_route_auth.py`.
+
 ## Testing strategy
 
 * **Unit tests** run the real code paths with HTTP mocked by `respx`: the Sleeper client,

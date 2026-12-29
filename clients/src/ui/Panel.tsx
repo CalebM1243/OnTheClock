@@ -2217,6 +2217,7 @@ function PanelFrame(props: PanelProps): JSX.Element {
               ids={ids}
               finder={finder}
               hidden={open}
+              column={rails === "both"}
               picker={picker}
               onReport={() => setTab("report")}
             />
@@ -2311,6 +2312,8 @@ function Body(props: {
   readonly ids: string;
   readonly finder: FinderCtx;
   readonly hidden: boolean;
+  /** The column of teams picking before the person is on screen. */
+  readonly column: boolean;
   readonly picker: JSX.Element;
   readonly onReport: () => void;
 }): JSX.Element {
@@ -2343,6 +2346,7 @@ function Body(props: {
               view={view}
               tab={tab}
               needsTeam={needsTeam}
+              column={props.column}
               panel={panel}
               finder={finder}
               onReport={view.report === null ? null : props.onReport}
@@ -2390,11 +2394,13 @@ function TabBody(props: {
   readonly view: PanelView;
   readonly tab: TabId;
   readonly needsTeam: boolean;
+  readonly column: boolean;
   readonly panel: PanelProps;
   readonly finder: FinderCtx;
   readonly onReport: (() => void) | null;
 }): JSX.Element {
-  return bodyFor(props.view, props.tab, props.needsTeam, props.panel, props.finder, props.onReport);
+  const panel = { ...props.panel, column: props.column };
+  return bodyFor(props.view, props.tab, props.needsTeam, panel, props.finder, props.onReport);
 }
 
 /** Where "See your team" leads: the league's own team for an ESPN draft, which choosing the
@@ -2412,7 +2418,12 @@ function bodyFor(
   view: PanelView,
   tab: TabId,
   needsTeam: boolean,
-  props: Pick<PanelProps, "onChooseSlot" | "onSayPresence" | "findingTeam" | "teamPage" | "board">,
+  props: Pick<
+    PanelProps,
+    "onChooseSlot" | "onSayPresence" | "findingTeam" | "teamPage" | "board"
+  > & {
+    readonly column: boolean;
+  },
   finder: FinderCtx,
   onReport: (() => void) | null,
 ): JSX.Element {
@@ -2444,6 +2455,7 @@ function bodyFor(
       opponents={view.opponents}
       hasMe={view.me !== null}
       onSayPresence={onSayPresence}
+      column={props.column}
     />
   );
 }

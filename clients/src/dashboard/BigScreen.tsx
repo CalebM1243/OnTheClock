@@ -9,8 +9,12 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import type { DraftPick, DraftSnapshot } from "../core/api.gen";
 import type { DraftState, DraftStore } from "../core/state";
+import { browserStore } from "../site/browser-store";
+import { Closing, RoundSummary, TV_ROUND_CSS, useAfterCard } from "../site/tv-round";
+import { pickWords, TV_SOUND_CSS, TvSound } from "../site/tv-sound";
 import { useIdle, useWindowSize } from "../site/tv";
 import { PlayerPic } from "../ui/PlayerPic";
+import { doneRound, dueKey, recapOf, startsOf, tvPick } from "./big-screen-recap";
 import { lost, strip, teamName, type Strip } from "./big-screen-words";
 import { BIG_SCREEN_CSS } from "./big-screen.styles";
 import { LiveGrid } from "./LiveGrid";
@@ -76,14 +80,30 @@ export function useNewPick(picks: readonly DraftPick[]): DraftPick | null {
   return shown;
 }
 
+/** The new pick's card, its sound, and after it the round or the closing screen. */
 function PickCard(props: { readonly snapshot: DraftSnapshot }): JSX.Element {
   const { snapshot } = props;
   const pick = useNewPick(snapshot.picks);
+  const key = dueKey(snapshot);
+  const due = useAfterCard(key, pick !== null);
+  const [storage] = useState(browserStore);
+  const round = doneRound(snapshot);
+  const said =
+    pick === null ? null : pickWords({ ...tvPick(snapshot, pick), price: pick.auctionAmount });
   return (
-    // Always here, so a screen reader hears each card that comes into it.
-    <div class="otd-big-pick" role="status">
-      {pick === null ? null : <Card key={keyOf(pick)} pick={pick} snapshot={snapshot} />}
-    </div>
+    <>
+      <div class="otd-big-sound">
+        <TvSound storage={storage} said={said} />
+      </div>
+      {due && key === "end" ? <Closing teams={startsOf(snapshot)} /> : null}
+      {due && key !== "end" && round !== null ? (
+        <RoundSummary recap={recapOf(snapshot, round)} />
+      ) : null}
+      {/* Always here, so a screen reader hears each card that comes into it. */}
+      <div class="otd-big-pick" role="status">
+        {pick === null ? null : <Card key={keyOf(pick)} pick={pick} snapshot={snapshot} />}
+      </div>
+    </>
   );
 }
 
@@ -217,7 +237,7 @@ export function BigScreen(props: BigScreenProps): JSX.Element {
       }}
       onClose={props.onClose}
     >
-      <style>{BIG_SCREEN_CSS}</style>
+      <style>{BIG_SCREEN_CSS + TV_ROUND_CSS + TV_SOUND_CSS}</style>
       <div class="otd-big-fill" ref={fill}>
         <button type="button" class="ot-btn otd-big-close" onClick={props.onClose}>
           Close

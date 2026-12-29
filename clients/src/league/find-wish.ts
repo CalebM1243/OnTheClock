@@ -11,6 +11,9 @@ export function wishFind(name: string, now: number = Date.now()): void {
   waiting.forEach((tell) => tell());
 }
 
+/** Whether a name is waiting to be taken: the card that holds the field opens it. */
+export const findWished = (): boolean => wish !== null;
+
 export function takeFindWish(now: number = Date.now()): string | null {
   const taken = wish;
   wish = null;

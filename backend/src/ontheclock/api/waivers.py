@@ -87,6 +87,7 @@ from ontheclock.team_pictures import espn_picture, sleeper_pictures
 from ontheclock.trades.espn import espn_trade_league
 from ontheclock.trades.store import get_trade_store_of
 from ontheclock.transactions.made import Made, moves_made
+from ontheclock.usage.features import ON_THE_WAY, UPLOAD, Feature, counts_as, not_counted
 from ontheclock.waivers import espn_whole
 from ontheclock.waivers.addable import Add, add_now_first, espn_claim_runs, look_again
 from ontheclock.waivers.counted import CountedMove
@@ -912,6 +913,7 @@ async def sleeper_waivers(
     response_model=WaiverAdvice,
     dependencies=[Depends(league_place)],
 )
+@counts_as(Feature.WAIVERS)
 async def league_waivers(
     request: Request,
     background: BackgroundTasks,
@@ -1077,6 +1079,7 @@ class SleeperLeagueFormat(DomainModel):
 
 
 @router.get("/sleeper/leagues/{league_id}/format", response_model=SleeperLeagueFormat)
+@not_counted(ON_THE_WAY)
 async def sleeper_league_format(
     request: Request,
     league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
@@ -1168,6 +1171,7 @@ class SleeperTeamPictures(DomainModel):
     response_model=SleeperTeamPictures,
     dependencies=[Depends(league_place)],
 )
+@not_counted(ON_THE_WAY)
 async def sleeper_team_pictures(
     request: Request,
     league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
@@ -1221,6 +1225,7 @@ class SleeperLeagueTeams(DomainModel):
     response_model=SleeperLeagueTeams,
     dependencies=[Depends(league_place)],
 )
+@not_counted(ON_THE_WAY)
 async def sleeper_league_teams(
     request: Request,
     league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
@@ -1377,6 +1382,7 @@ class SleeperUserLeague(DomainModel):
     response_model=list[SleeperUserLeague],
     dependencies=[Depends(league_place)],
 )
+@not_counted(ON_THE_WAY)
 async def sleeper_user_leagues(
     username: Annotated[str, Path(pattern=r"^[A-Za-z0-9_]{1,40}$", description="Sleeper username")],
     service: Annotated[WaiverService, Depends(get_waivers)],
@@ -1587,6 +1593,7 @@ EspnLeagueId = Annotated[str, Path(pattern=r"^\d{1,12}$")]
     # and a read without free agents keeps the last one's.
     dependencies=[restored(Kind.WAIVERS)],
 )
+@not_counted(UPLOAD)
 async def espn_waivers_from_snapshot(
     request: Request,
     background: BackgroundTasks,
@@ -2258,6 +2265,7 @@ async def _refreshed(
 
 
 @router.get("/espn/leagues", response_model=list[EspnLeagueKept])
+@not_counted(ON_THE_WAY)
 async def espn_leagues_kept(
     request: Request, store: Annotated[EspnWaiverStore, Depends(get_espn_store)]
 ) -> list[EspnLeagueKept]:
@@ -2397,6 +2405,7 @@ async def _with_keepers(
     response_model=WaiverAdvice,
     dependencies=[restored(Kind.WAIVERS)],
 )
+@counts_as(Feature.WAIVERS)
 async def espn_waivers_kept(
     request: Request, league_id: EspnLeagueId, lines: Lines
 ) -> WaiverAdvice:

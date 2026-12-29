@@ -8,14 +8,16 @@
 import { NewSeasonLater } from "./NewSeasonLater";
 import { AgainButton } from "./AgainButton";
 import { passes, useAskAgain } from "./ask-again";
-import type { JSX } from "preact";
+import type { RefObject, JSX } from "preact";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import type { DraftReminderProps } from "./DraftReminder";
 import { DraftReminderLater } from "./DraftReminderLater";
+import { LeagueSwitchLater } from "./LeagueSwitchLater";
+import { Icon } from "./Icon";
 import { RereadLater } from "./RereadLater";
 import type { TextStore } from "../dashboard/remembered";
-import { readLeague, type KeepersFetch } from "../keepers/load";
+import { readLeague, type KeepersFetch } from "../keepers/ask";
 import { GoogleButton } from "../ui/GoogleButton";
 import { IDP_NOTICE } from "../core/idp";
 import { currentPath, googleStartHref, useAccountProbe } from "./account-probe";
@@ -28,7 +30,7 @@ import { namedLeague } from "./named-league";
 import { useDraftReadings } from "./draft-reading";
 import { leftOf, readyFor, ReadyItems, ReadyTag } from "./GetReady";
 import { rememberRead } from "./last-read";
-import { loadReady, rememberFacts, setupItems, type Fix, type Item } from "./ready";
+import { leagueKey, loadReady, rememberFacts, setupItems, type Fix, type Item } from "./ready";
 import {
   syncWithEspn,
   loadKnownEspn,
@@ -72,6 +74,8 @@ export interface LeagueBarProps {
   /** Told once a league whose settings weren't here has been read, or can't be: a page
    * that draws from them waits for this (#1642). */
   readonly onSettled?: () => void;
+  /** A page beside League: the league as one chip that opens the same settings. */
+  readonly chip?: boolean;
 }
 
 /** A new source, or a draft type picked by hand, is no longer known to be linear. */
@@ -353,6 +357,14 @@ function useEspnWatch(props: PartProps): Offer | null {
     props.say(lines.join(" "));
     // Once per read: `set` and `setup` change with the fill itself.
   }, [known]);
+  // A league switched to on the page (LeagueSwitch.tsx) with nothing kept is filled in too.
+  const unread = setup.source.kind === "espn" && !setup.settingsRead ? setup.source.id : null;
+  useEffect(() => {
+    const mine = known?.find((l) => l.leagueId === unread);
+    if (mine === undefined) return;
+    applyEspn(set, setup, storage, mine);
+    props.say(quietWords(mine));
+  }, [unread]);
   const only = known === null ? undefined : onlyLeague(known, setup);
   if (only === undefined || !hasSavedLeague(storage)) return null;
   const size = only.teams === null ? "" : ` (${only.teams} teams)`;
@@ -472,7 +484,10 @@ function Settings(props: { readonly setup: LeagueSetup }): JSX.Element {
 }
 
 /** What is left to do for the league here, and the button that opens it. */
-function useTodo(props: LeagueBarProps, offer: Offer | null, looked: number) {
+function useTodo(
+  props: LeagueBarProps,
+  { offer, looked, open }: { offer: Offer | null; looked: number; open: boolean },
+) {
   const { setup, storage } = props;
   // A sheet printed or a practice finished on another page shows when the person is back.
   const back = useComeBack();
@@ -480,7 +495,9 @@ function useTodo(props: LeagueBarProps, offer: Offer | null, looked: number) {
   // Asked only for a chosen league: a typed one has no list to put the answer in.
   const { fetch, serverUrl, token } = props;
   const chosen = setup.source.kind !== "typed";
-  const readings = useDraftReadings(fetch, serverUrl, token, chosen);
+  const league = leagueKey(setup.source) ?? undefined;
+  // My list and the plan are asked for once the list is looked at.
+  const readings = useDraftReadings(fetch, serverUrl, token, chosen, { league, whole: open });
   const list = readyFor({ setup, ready, readings });
   // After the draft (or for typed settings) only what the settings themselves lack is left.
   const items: readonly Item[] =
@@ -556,6 +573,54 @@ function Notes(props: {
   );
 }
 
+/** The league's name and settings, and what opens the form: a row with its button, or on a
+ * page beside League the whole of it as one chip. */
+function Line(
+  props: LeagueBarProps & {
+    readonly row: RefObject<HTMLButtonElement | null>;
+    readonly open: boolean;
+    readonly onOpen: () => void;
+    readonly tag: JSX.Element | null;
+  },
+): JSX.Element {
+  const { setup, chip, open } = props;
+  const name =
+    setup.source.kind === "typed" ? "Settings" : namedLeague(setup.source, props.storage);
+  const words = open ? "Done" : "Change";
+  const button = (
+    <button
+      ref={props.row}
+      type="button"
+      class={chip ? "ots-chip" : "ot-btn"}
+      aria-expanded={open}
+      onClick={props.onOpen}
+    >
+      {chip ? (
+        <>
+          <strong>{name}</strong>
+          <Settings setup={setup} />
+          <Icon name="chevron-down" />
+          <span class="ot-sr">{words}</span>
+        </>
+      ) : (
+        words
+      )}
+    </button>
+  );
+  return (
+    <div class="ots-league-line">
+      {chip ? null : (
+        <div>
+          <strong>{name}</strong>
+          <Settings setup={setup} />
+        </div>
+      )}
+      {chip ? button : props.tag}
+      {chip ? props.tag : button}
+    </div>
+  );
+}
+
 export function LeagueBar(props: LeagueBarProps): JSX.Element {
   const { setup } = props;
   const [open, setOpen] = useState<Open>(null);
@@ -570,7 +635,7 @@ export function LeagueBar(props: LeagueBarProps): JSX.Element {
     onFacts: () => setLooked((n) => n + 1),
   };
   const offer = useEspnWatch(part);
-  const todo = useTodo(props, offer, looked);
+  const todo = useTodo(props, { offer, looked, open: open === "todo" });
   const form = useLeagueForm(open === "form");
   const toggle = (which: Open): void => setOpen(open === which ? null : which);
   const fix = (at: Fix): void => {
@@ -587,27 +652,24 @@ export function LeagueBar(props: LeagueBarProps): JSX.Element {
   const tag = todo.left > 0 || todo.list !== null;
   const { row, onFocusIn } = useKeptPlace();
   return (
-    <section class="ots-league" aria-label="Your league" ref={section} onFocusIn={onFocusIn}>
-      <div class="ots-league-line">
-        <div>
-          <strong>
-            {setup.source.kind === "typed" ? "Settings" : namedLeague(setup.source, props.storage)}
-          </strong>
-          <Settings setup={setup} />
-        </div>
-        {tag ? (
-          <ReadyTag left={todo.left} open={open === "todo"} onToggle={() => toggle("todo")} />
-        ) : null}
-        <button
-          ref={row}
-          type="button"
-          class="ot-btn"
-          aria-expanded={open === "form"}
-          onClick={() => toggle("form")}
-        >
-          {open === "form" ? "Done" : "Change"}
-        </button>
-      </div>
+    <section
+      class={props.chip ? "ots-league ots-leaguechip" : "ots-league"}
+      aria-label="Your league"
+      ref={section}
+      onFocusIn={onFocusIn}
+    >
+      <Line
+        {...props}
+        row={row}
+        open={open === "form"}
+        onOpen={() => toggle("form")}
+        tag={
+          tag ? (
+            <ReadyTag left={todo.left} open={open === "todo"} onToggle={() => toggle("todo")} />
+          ) : null
+        }
+      />
+      <LeagueSwitchLater {...part} />
       <Said message={said} />
       <Notes note={props.note} defenders={setup.defenders} source={setup.source} />
       {tag ? (

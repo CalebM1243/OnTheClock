@@ -26,6 +26,8 @@ LIST_TAGS = ("target", "sleeper", "watch")
 """The tags that put a player on "My list"."""
 MAX_NOTE = 500
 MAX_NOTES_PER_ACCOUNT = 400
+MAX_PLANS_PER_ACCOUNT = 5
+"""The most leagues one account keeps a draft plan for (the plan itself: api/plan.py)."""
 NOTES_FILE = "notes.sqlite3"
 
 _SCHEMA = """
@@ -42,6 +44,13 @@ CREATE TABLE IF NOT EXISTS list_order (
     players TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS plans (
+    account TEXT NOT NULL,
+    league TEXT NOT NULL,
+    body TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (account, league)
+);
 """
 
 
@@ -54,6 +63,18 @@ class Note:
     player_id: str
     tag: str | None
     note: str
+    updated_at: datetime
+
+
+class PlanLimitError(ValueError):
+    """The account keeps plans for as many leagues as it may."""
+
+
+@dataclass(frozen=True)
+class SavedPlan:
+    league: str
+    body: str
+    """The plan as JSON text."""
     updated_at: datetime
 
 
@@ -88,24 +109,31 @@ class NoteStore:
 
     def _open(self, account: str, player: str, text: str) -> str | None:
         """The note's text; ``None`` when it is sealed and this server can't open it."""
+        return self._open_as(text, f"note:{account}:{player}")
+
+    def _open_as(self, text: str, context: str) -> str | None:
         if not is_sealed(text):
             return text
         if self._key is None:
             return None
         try:
-            return self._key.open(text, f"note:{account}:{player}")
+            return self._key.open(text, context)
         except SealError:
             return None
 
-    def put(self, account: str, player: str, tag: str | None, note: str) -> Note:
-        """Save (replace) the note on a player. Both empty deletes it instead."""
+    def put(self, account: str, player: str, tag: str | None, note: str | None) -> Note:
+        """Save (replace) the tag and note on a player; a ``note`` of None keeps the one
+        stored. Both empty deletes it instead."""
         if tag is not None and tag not in TAGS:
             raise ValueError(f"tag must be one of {', '.join(TAGS)}")
-        note = note.strip()
-        if len(note) > MAX_NOTE:
-            raise ValueError(f"a note is at most {MAX_NOTE} characters")
+        if note is not None:
+            note = note.strip()
+            if len(note) > MAX_NOTE:
+                raise ValueError(f"a note is at most {MAX_NOTE} characters")
         now = datetime.now(UTC)
         with self._lock:
+            if note is None:
+                note = self._note(account, player)
             if tag not in LIST_TAGS:
                 self._unplace(account, player)  # coming back, he goes to the end
             if tag is None and not note:
@@ -125,6 +153,13 @@ class NoteStore:
                 (account, player, tag, self._seal(account, player, note), now.isoformat()),
             )
         return Note(player, tag, note, now)
+
+    def _note(self, account: str, player: str) -> str:
+        """The note kept on a player; empty when there is none or it can't be opened."""
+        row = self._db.execute(
+            "SELECT note FROM notes WHERE account = ? AND player = ?", (account, player)
+        ).fetchone()
+        return "" if row is None else self._open(account, player, row[0]) or ""
 
     def all(self, account: str) -> list[Note]:
         with self._lock:
@@ -182,12 +217,60 @@ class NoteStore:
         row = self._db.execute("SELECT COUNT(*) FROM notes WHERE account = ?", (account,))
         return int(row.fetchone()[0])
 
-    def count(self, account: str) -> int:
+    def plan(self, account: str, league: str) -> SavedPlan | None:
+        """The draft plan for a league, or ``None``."""
         with self._lock:
-            return self._count(account)
+            row = self._db.execute(
+                "SELECT body, updated_at FROM plans WHERE account = ? AND league = ?",
+                (account, league),
+            ).fetchone()
+        return None if row is None else self._saved_plan(account, league, row[0], row[1])
+
+    def plans(self, account: str) -> list[SavedPlan]:
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT league, body, updated_at FROM plans WHERE account = ? ORDER BY league",
+                (account,),
+            ).fetchall()
+        found = (self._saved_plan(account, *row) for row in rows)
+        return [plan for plan in found if plan is not None]
+
+    def _saved_plan(self, account: str, league: str, sealed: str, at: str) -> SavedPlan | None:
+        text = self._open_as(sealed, f"plan:{account}:{league}")
+        return None if text is None else SavedPlan(league, text, datetime.fromisoformat(at))
+
+    def put_plan(self, account: str, league: str, body: str | None) -> SavedPlan | None:
+        """Save (replace) a league's plan; ``None`` removes it."""
+        with self._lock:
+            if body is None:
+                self._db.execute(
+                    "DELETE FROM plans WHERE account = ? AND league = ?", (account, league)
+                )
+                return None
+            others = self._db.execute(
+                "SELECT COUNT(*) FROM plans WHERE account = ? AND league != ?", (account, league)
+            ).fetchone()[0]
+            if others >= MAX_PLANS_PER_ACCOUNT:
+                raise PlanLimitError(f"at most {MAX_PLANS_PER_ACCOUNT} leagues can have a plan")
+            now = datetime.now(UTC)
+            sealed = body if self._key is None else self._key.seal(body, f"plan:{account}:{league}")
+            self._db.execute(
+                "INSERT INTO plans (account, league, body, updated_at) VALUES (?,?,?,?) "
+                "ON CONFLICT (account, league) DO UPDATE SET body = excluded.body, "
+                "updated_at = excluded.updated_at",
+                (account, league, sealed, now.isoformat()),
+            )
+        return SavedPlan(league, body, now)
+
+    def count(self, account: str) -> int:
+        """Players with notes, and leagues with a plan."""
+        with self._lock:
+            row = self._db.execute("SELECT COUNT(*) FROM plans WHERE account = ?", (account,))
+            return self._count(account) + int(row.fetchone()[0])
 
     def delete_account(self, account: str) -> int:
         with self._lock:
             self._db.execute("DELETE FROM list_order WHERE account = ?", (account,))
+            plans = self._db.execute("DELETE FROM plans WHERE account = ?", (account,))
             cursor = self._db.execute("DELETE FROM notes WHERE account = ?", (account,))
-            return cursor.rowcount
+            return cursor.rowcount + plans.rowcount

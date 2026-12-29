@@ -26,6 +26,7 @@ export const PICTURES: Readonly<Partial<Record<GatedPage, readonly [string, stri
   "nfl-playoffs": ["Every round of the bracket", "The scores", "The best players of each game"],
   "playoff-pool": ["Who should score most", "Each club's chances", "Who is already taken"],
   moves: ["Who changed clubs", "What each did last season", "Who is free in your league"],
+  depth: ["Who moved up", "Who moved down", "Only the players on your list"],
   touchdowns: [
     "Who scored more than his chances were worth",
     "Who scored fewer",
@@ -81,6 +82,7 @@ export const PICTURES: Readonly<Partial<Record<GatedPage, readonly [string, stri
   standings: ["All eight divisions", "Each club's record", "Who plays next"],
   record: ["Which swaps were advised", "What both players scored", "Whether you made it"],
   seasons: ["The best seasons since 1999", "By position and year", "In your scoring"],
+  season: ["How you finished", "Your best player and best week", "Cards to send to your league"],
   roles: ["Who is playing more", "Who is playing less", "Who is free in your league"],
 };
 

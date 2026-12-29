@@ -16,7 +16,7 @@ when the Lineup tab is closed:
   tap turns everything off, and what was chosen is kept). Opening a page never turns a
   phone on: the pages ask whether the server keeps it, and only a tap saves it;
 - one switch for each kind: **Before kickoff and Saturday evening**, **Waivers and trade
-  deadline**, **Your final score, and Tuesday's recap**, **When my player's status changes**, **Before my drafts**. The
+  deadline**, **Your final score, and Tuesday's recap**, **When my player's status changes**, **Before my drafts**, **When my pick is near**. The
   first four set every league, and what a league added later starts with. When leagues differ, the line under the switch
   says for how many it is on;
 - **All my leagues** (below), and a tick for each league, to leave one out. A league left
@@ -737,6 +737,30 @@ turns it off.
 
 The code is `backend/src/ontheclock/alerts_push/draft_day.py`; what was said is saved
 before it is sent, sealed, in `phone_alerts.sqlite3`.
+
+## When my pick is near (issue #1492)
+
+A switch on the Account page, **When my pick is near**, off until you turn it on. It is for a
+phone in a pocket during a live draft.
+
+- **One message a turn**, two picks before yours: "Two picks away in Alpha." With a clock of
+  30 seconds or less a pick it goes three picks ahead. Two picks in a row (a snake's turn)
+  get one message. Slow drafts (over ten minutes a pick) and paused drafts get none.
+- **The names** are the first two of the plan the live page would show ("First on your list:
+  A, then B."). The advice for the board is asked for once a turn, only for an account with
+  the switch on; advice already worked out is reused. After 10 seconds, or when there is
+  none, the message says to open the draft instead. It never says "take", and holds nothing
+  but the league's name and two players.
+- **Not while you're looking**: no message while a page of yours with that draft is on a
+  screen (the page tells the server when it is hidden). The extension's panel doesn't count,
+  since an ESPN draft room can sit open with nobody at the computer.
+- **Which drafts**: your Sleeper drafts (followed from ten minutes before their time, with no
+  page open) and ESPN drafts while the extension is in the room.
+- The turn is saved, as a keyed hash of the draft and the pick number, before the message is
+  sent, so a restart or an undone pick doesn't send it again.
+
+The code is `backend/src/ontheclock/alerts_push/pick_near.py` (with `pick_rooms.py`), looked
+at every three seconds.
 
 ## Week recap (issue #1107)
 

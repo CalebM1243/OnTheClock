@@ -147,6 +147,66 @@ try {
     });
     check(fits, "the box fits a phone's screen");
     await narrow.context.close();
+
+    // A phone's two taps to every page: search and its link, or one tap at the foot (#2820).
+    for (const width of [320, 390]) {
+        const phone = await open(browser, { viewport: { width, height: 664 }, hasTouch: true });
+        await phone.context.addInitScript(() =>
+            globalThis.localStorage.setItem("ontheclock.front.signedin.v1", "1"),
+        );
+        await phone.page.goto(`${base}/stats/`, { waitUntil: "load" });
+        const foot = phone.page.locator("footer.ot-sitefoot");
+        const row = foot.locator("a:not([data-folds]), .ot-sitefoot-more");
+        const tops = async () => {
+            const boxes = await Promise.all((await row.all()).map((one) => one.boundingBox()));
+            return boxes.map((box) => Math.round(box.y + box.height / 2));
+        };
+        const words = (await row.allTextContents()).join(", ");
+        check(words === "Everything, Report a problem, More links", `the foot shows ${words}`);
+        const one = await tops();
+        check(Math.max(...one) - Math.min(...one) <= 2, `in one row at ${width} px (${one})`);
+        const sizes = await row.evaluateAll((all) =>
+            all.map((e) => globalThis.getComputedStyle(e).fontSize),
+        );
+        check(new Set(sizes).size === 1, `all in one size (${sizes})`);
+        await phone.page.getByRole("button", { name: "Search", exact: true }).tap();
+        await still(phone.page, true);
+        const link = phone.page.locator("a.ot-jump-all");
+        check(await link.isVisible(), `search links to Everything at ${width} px`);
+        check((await axeProblems(phone.page)).length === 0, "and the open box passes the rules");
+        await phone.page.keyboard.type("li");
+        check((await link.count()) === 0, "the link goes while something is typed");
+        await phone.page.getByRole("combobox", { name: "Where to?" }).fill("");
+        // Large text, as the browser's own setting gives it.
+        const devtools = await phone.context.newCDPSession(phone.page);
+        await devtools.send("Page.setFontSizes", { fontSizes: { standard: 32 } });
+        const inside = await link.evaluate((e) => {
+            const box = e.closest("dialog").getBoundingClientRect();
+            return (
+                e.scrollWidth <= e.clientWidth + 1 && e.getBoundingClientRect().right <= box.right
+            );
+        });
+        check(inside, `the link fits with large text at ${width} px`);
+        const over = await phone.page.evaluate(() => {
+            const { scrollWidth, clientWidth } = globalThis.document.documentElement;
+            return scrollWidth - clientWidth;
+        });
+        check(over <= 0, `nothing runs off the side with large text (${over} px)`);
+        await link.tap();
+        await phone.page.waitForURL((url) => url.pathname.endsWith("/all/"), { timeout: WAIT });
+        check(true, "the link goes to Everything");
+        await phone.page.goto(`${base}/all/`, { waitUntil: "load" });
+        const here = phone.page.locator('footer.ot-sitefoot a[aria-current="page"]');
+        await here.waitFor({ timeout: WAIT });
+        check((await here.textContent()) === "Everything", "whose foot marks it as this page");
+        await phone.context.close();
+    }
+    const wide = await open(browser, WIDE);
+    await wide.page.goto(`${base}/stats/`, { waitUntil: "load" });
+    await ask(wide.page);
+    await still(wide.page, true);
+    check(!(await wide.page.locator("a.ot-jump-all").isVisible()), "a laptop draws no such link");
+    await wide.context.close();
     console.log("e2e: passed");
 } finally {
     await browser.close();

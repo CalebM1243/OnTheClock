@@ -16,6 +16,8 @@ export const TAB_LEAGUE_KEY = "ontheclock.league.tab.v1";
 
 export const SAVED_LEAGUE_KEYS: readonly string[] = [
   "ontheclock.setup.v1",
+  // A preparation for each league (site/setups.ts).
+  "ontheclock.setups.v1",
   // Players opened lately, shown in site search (site/lately.ts).
   "ontheclock.search.lately.v1",
   // And the list of names it searches (site/jump-players.ts).
@@ -50,6 +52,7 @@ export const SAVED_LEAGUE_KEYS: readonly string[] = [
   "ontheclock.league.kind.v1",
   "ontheclock.keepers.anyway.v1",
   "ontheclock.league.drafted.v1",
+  "ontheclock.league.over.v1",
   "ontheclock.league.sleeper.teams.v1",
   "ontheclock.league.odds-team.v1",
   "ontheclock.league.picks.v1",
@@ -59,6 +62,7 @@ export const SAVED_LEAGUE_KEYS: readonly string[] = [
   "ontheclock.league.last.v1",
   "ontheclock.league.order.v1",
   "ontheclock.keepers.extras.v1",
+  "ontheclock.keepers.mine.v1",
   "ontheclock.rewind.user.v1",
   "ontheclock.ready.v1",
   "ontheclock.practice.last.v1",

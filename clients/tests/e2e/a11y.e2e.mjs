@@ -33,7 +33,7 @@ import {
     weekPreview,
 } from "./league-fixture.mjs";
 import { answerAll } from "./league-answers.mjs";
-import { answers, noPictures } from "./screens.mjs";
+import { PUZZLE, answers, noPictures } from "./screens.mjs";
 import { SILHOUETTE, TRADES_CARD } from "./trades-fixture.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -671,6 +671,11 @@ const steadyShown = {
                     marks: [10, 15, 20],
                     starters: 24,
                     team: "steadier",
+                    season: 2026,
+                    last: false,
+                    seasons: [2025, 2026],
+                    started: true,
+                    countedIn: "half",
                     players: ["Ada Example-Longname", "Bo Sample"].map((name, i) => ({
                         playerId: `p${i}`,
                         name,
@@ -697,6 +702,21 @@ const steadyShown = {
     act: async (page) => {
         await page.getByText("His games").first().click();
         await page.getByRole("table").waitFor();
+    },
+};
+
+/** Who is it? with made-up players, played through: a miss, then the answer. */
+const puzzleSolved = {
+    prepare: (page) =>
+        page.route("**/api/v1/puzzle**", (route) =>
+            route.fulfill({ contentType: "application/json", body: JSON.stringify(PUZZLE) }),
+        ),
+    act: async (page) => {
+        for (const name of ["Bo Sample", "Ada Example"]) {
+            await page.getByRole("searchbox").fill(name);
+            await page.getByRole("searchbox").press("Enter");
+        }
+        await page.getByRole("button", { name: "Share" }).waitFor();
     },
 };
 
@@ -1709,6 +1729,20 @@ async function main(colorScheme) {
                 drawn,
             );
         }
+        // The Draft page in March, with the road to the draft on it (#2706).
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+        ]) {
+            const march = async (page) => {
+                await page.clock.setFixedTime(new Date("2027-03-15T17:00:00Z"));
+                await savedKey(page);
+            };
+            const act = (page) =>
+                page.getByRole("heading", { name: "Road to the draft" }).waitFor();
+            const url = `http://127.0.0.1:${dashboard.address().port}/`;
+            screen(`dashboard / in March ${name}`, url, device, null, march, act);
+        }
         for (const path of checkedPages("a11y"))
             for (const [name, device] of [
                 ["desktop", DESKTOP],
@@ -1805,6 +1839,15 @@ async function main(colorScheme) {
             const url = `http://127.0.0.1:${dashboard.address().port}/steady/`;
             const { prepare, act } = steadyShown;
             screen(`dashboard /steady/ ${name}`, url, device, null, prepare, act);
+        }
+        // Who is it? with a wrong guess and then the right one.
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/who-is-it/`;
+            const { prepare, act } = puzzleSolved;
+            screen(`dashboard /who-is-it/ solved ${name}`, url, device, null, prepare, act);
         }
         // The dynasty trade page with its chart and a checked trade.
         for (const [name, device] of [

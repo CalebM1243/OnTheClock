@@ -933,6 +933,24 @@
        "title": "Position",
        "type": "string"
       }
+     },
+     {
+      "in": "query",
+      "name": "season",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 2100,
+         "minimum": 2000,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Season"
+      }
      }
     ],
     "responses": {
@@ -1384,6 +1402,64 @@
      }
     },
     "summary": "Plain Player View",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
+  "/api/v1/players/{player_id}/injury-history": {
+   "get": {
+    "description": "``platform``: whose number ``player_id`` is.",
+    "operationId": "player_injury_history_api_v1_players__player_id__injury_history_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "player_id",
+      "required": true,
+      "schema": {
+       "pattern": "^-?[A-Za-z0-9]{1,20}$",
+       "title": "Player Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "platform",
+      "required": false,
+      "schema": {
+       "default": "sleeper",
+       "enum": [
+        "sleeper",
+        "espn"
+       ],
+       "title": "Platform",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/InjuryHistory"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Player Injury History",
     "tags": [
      "waivers"
     ]
@@ -2836,6 +2912,24 @@
        "title": "Position",
        "type": "string"
       }
+     },
+     {
+      "in": "query",
+      "name": "season",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 2100,
+         "minimum": 2000,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Season"
+      }
      }
     ],
     "responses": {
@@ -3435,6 +3529,24 @@
        ],
        "title": "Scoring",
        "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "season",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 2100,
+         "minimum": 2000,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Season"
       }
      }
     ],
@@ -4877,6 +4989,74 @@
    "title": "HurtPlayerOut",
    "type": "object"
   },
+  "InjuryHistory": {
+   "additionalProperties": false,
+   "properties": {
+    "newPlayer": {
+     "default": false,
+     "title": "Newplayer",
+     "type": "boolean"
+    },
+    "playerId": {
+     "title": "Playerid",
+     "type": "string"
+    },
+    "seasons": {
+     "items": {
+      "$ref": "#/components/schemas/InjurySeason"
+     },
+     "title": "Seasons",
+     "type": "array"
+    }
+   },
+   "required": [
+    "playerId"
+   ],
+   "title": "InjuryHistory",
+   "type": "object"
+  },
+  "InjurySeason": {
+   "additionalProperties": false,
+   "properties": {
+    "games": {
+     "title": "Games",
+     "type": "integer"
+    },
+    "hurt": {
+     "title": "Hurt",
+     "type": "integer"
+    },
+    "injuries": {
+     "items": {
+      "$ref": "#/components/schemas/MissedStretch"
+     },
+     "title": "Injuries",
+     "type": "array"
+    },
+    "other": {
+     "title": "Other",
+     "type": "integer"
+    },
+    "weeks": {
+     "title": "Weeks",
+     "type": "string"
+    },
+    "year": {
+     "title": "Year",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "year",
+    "weeks",
+    "games",
+    "hurt",
+    "other",
+    "injuries"
+   ],
+   "title": "InjurySeason",
+   "type": "object"
+  },
   "LeaderOut": {
    "additionalProperties": false,
    "properties": {
@@ -4969,6 +5149,30 @@
     "owner"
    ],
    "title": "LeaderOut",
+   "type": "object"
+  },
+  "MissedStretch": {
+   "additionalProperties": false,
+   "properties": {
+    "firstWeek": {
+     "title": "Firstweek",
+     "type": "integer"
+    },
+    "injury": {
+     "title": "Injury",
+     "type": "string"
+    },
+    "lastWeek": {
+     "title": "Lastweek",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "injury",
+    "firstWeek",
+    "lastWeek"
+   ],
+   "title": "MissedStretch",
    "type": "object"
   },
   "MyPlayer": {
@@ -7104,9 +7308,29 @@
   "SteadyListOut": {
    "additionalProperties": false,
    "properties": {
+    "countedIn": {
+     "anyOf": [
+      {
+       "enum": [
+        "standard",
+        "half",
+        "ppr"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Countedin"
+    },
     "fewest": {
      "title": "Fewest",
      "type": "integer"
+    },
+    "last": {
+     "title": "Last",
+     "type": "boolean"
     },
     "marks": {
      "items": {
@@ -7136,6 +7360,28 @@
     },
     "scored": {
      "title": "Scored",
+     "type": "boolean"
+    },
+    "season": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Season"
+    },
+    "seasons": {
+     "items": {
+      "type": "integer"
+     },
+     "title": "Seasons",
+     "type": "array"
+    },
+    "started": {
+     "title": "Started",
      "type": "boolean"
     },
     "starters": {
@@ -7171,7 +7417,12 @@
     "marks",
     "starters",
     "team",
-    "players"
+    "players",
+    "season",
+    "last",
+    "seasons",
+    "started",
+    "countedIn"
    ],
    "title": "SteadyListOut",
    "type": "object"

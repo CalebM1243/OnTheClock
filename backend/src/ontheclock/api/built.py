@@ -35,6 +35,7 @@ from ontheclock.playoffodds.service import OddsService
 from ontheclock.transactions.built import BuiltCard, View
 from ontheclock.transactions.service import TransactionService, TransactionsNotReadyError
 from ontheclock.transactions.store import CardStore
+from ontheclock.usage.features import Feature, counts_as
 
 router = APIRouter(
     prefix="/api/v1",
@@ -113,6 +114,7 @@ class BuiltOut(DomainModel):
     response_model=BuiltOut,
     dependencies=[Depends(league_place)],
 )
+@counts_as(Feature.REPORT_CARDS)
 async def sleeper_built(
     league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
     service: Annotated[TransactionService, Depends(get_service)],
@@ -138,6 +140,7 @@ async def sleeper_built(
     response_model=BuiltOut,
     dependencies=[restored(Kind.HISTORY, Kind.WAIVERS)],
 )
+@counts_as(Feature.REPORT_CARDS)
 def espn_built(
     request: Request,
     league_id: EspnLeagueId,

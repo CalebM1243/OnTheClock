@@ -2,7 +2,7 @@
 import { useEffect, useRef } from "preact/hooks";
 
 import type { LeagueFormat } from "../core/api.gen";
-import { readLeague, type KeepersFetch } from "../keepers/load";
+import { readLeague, type KeepersFetch } from "../keepers/ask";
 import { loadYahooSetup } from "../league/load";
 import type { TextStore } from "../dashboard/remembered";
 import { newsOf, readKey, rememberRead, wantsRead, words } from "./last-read";

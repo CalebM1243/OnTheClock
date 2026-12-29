@@ -40,6 +40,7 @@ from ontheclock.lineups.live import share_left
 from ontheclock.lineups.sleeper import LineupService
 from ontheclock.rivalry.compute import Game
 from ontheclock.story import preview as words
+from ontheclock.usage.features import Feature, counts_as
 from ontheclock.waivers.matchup import WeekLines
 from ontheclock.waivers.player_games import opponent_of
 
@@ -275,6 +276,7 @@ async def _made(
     response_model=PreviewOut,
     dependencies=[Depends(league_place)],
 )
+@counts_as(Feature.LINEUP)
 async def sleeper_preview(
     request: Request,
     league_id: SleeperId,
@@ -304,6 +306,7 @@ async def sleeper_preview(
     response_model=PreviewOut,
     dependencies=[restored(Kind.WAIVERS, Kind.HISTORY, Kind.RIVALRIES)],
 )
+@counts_as(Feature.LINEUP)
 async def espn_preview(request: Request, league_id: EspnId) -> PreviewOut:
     week = await _espn_week(request, league_id)
     caller = _caller_key(request)

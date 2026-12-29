@@ -108,7 +108,7 @@
   },
   "/api/v1/espn/leagues/{league_id}/trade-league": {
    "get": {
-    "description": "``rosters``: the asker only wants who is on which team, so a finished season's\nteams are given too.",
+    "description": "``rosters``: the asker only wants who is on which team, so a finished season's\nteams are given too, as they ended.",
     "operationId": "espn_trade_league_api_v1_espn_leagues__league_id__trade_league_get",
     "parameters": [
      {

@@ -9,9 +9,10 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { FoundPlayer, KeeperOption, KeeperPlanOut } from "../core/api.gen";
 import { sourceName } from "../core/words";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
+import { saveMine } from "../site/keepers-mine";
+import { findPlayers, type Failure, type KeepersFetch } from "./ask";
 import {
   DEFAULT_FORMAT,
-  findPlayers,
   formatFromLink,
   formatFromSetup,
   keepersFromLink,
@@ -25,10 +26,8 @@ import {
   resolveLinked,
   saveExtras,
   type Candidate,
-  type Failure,
   type Format,
   type KeeperExtras,
-  type KeepersFetch,
 } from "./load";
 import { NumberField } from "./fields";
 import { Others } from "./Others";
@@ -228,6 +227,7 @@ function KeeperForm(
         )}
         <Compare
           {...props}
+          source={props.filling.setup.source}
           token={props.token}
           format={props.format}
           candidates={props.candidates}
@@ -548,7 +548,13 @@ function Search(
 type Result =
   | { readonly state: "idle" }
   | { readonly state: "working" }
-  | { readonly state: "ok"; readonly plan: KeeperPlanOut; readonly snake: boolean }
+  | {
+      readonly state: "ok";
+      readonly plan: KeeperPlanOut;
+      readonly snake: boolean;
+      /** Saved for the league's practice setup. */
+      readonly practice: boolean;
+    }
   | { readonly state: "problem"; readonly message: string };
 
 function Compare(
@@ -556,6 +562,8 @@ function Compare(
     readonly token: string;
     readonly format: Format;
     readonly candidates: readonly Candidate[];
+    /** The league "Your league" names. */
+    readonly source: LeagueSetup["source"];
     readonly onKeyProblem: (failure: Failure | null) => void;
   },
 ): JSX.Element {
@@ -576,7 +584,9 @@ function Compare(
       if (mine !== latest.current) return;
       if (loaded.kind === "ok") {
         props.onKeyProblem(null);
-        setResult({ state: "ok", plan: loaded.value, snake: format.draftType !== "auction" });
+        const snake = format.draftType !== "auction";
+        const practice = snake && keepForPractice(props.source, loaded.value, candidates);
+        setResult({ state: "ok", plan: loaded.value, snake, practice });
       } else if (loaded.kind === "needs-key") {
         props.onKeyProblem(loaded);
         setResult({ state: "idle" });
@@ -615,8 +625,30 @@ function Compare(
         </p>
       )}
       {result.state === "ok" && <PlanView plan={result.plan} snake={result.snake} />}
+      {result.state === "ok" && result.practice && (
+        <a class="ot-btn" href="/app/practice/">
+          Practice with these keepers
+        </a>
+      )}
     </section>
   );
+}
+
+/** Saves the advised keepers for the league's practice setup to fill in. True when there
+ * are any to practice with. */
+function keepForPractice(
+  source: LeagueSetup["source"],
+  plan: KeeperPlanOut,
+  candidates: readonly Candidate[],
+): boolean {
+  if (source.kind !== "sleeper" && source.kind !== "espn") return false;
+  const picks = candidates.flatMap((c) => {
+    const { playerId: player, name, position } = c;
+    const round = Number(c.cost);
+    return plan.best.players.includes(player) ? [{ player, name, position, round }] : [];
+  });
+  saveMine(`${source.kind}:${source.id}`, picks);
+  return picks.length > 0;
 }
 
 export function nameOf(plan: KeeperPlanOut, id: string): string {

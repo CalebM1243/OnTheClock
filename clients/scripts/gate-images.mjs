@@ -16,7 +16,7 @@ import { PHONE, serve } from "../tests/e2e/audit.mjs";
 import { lineupAdvice } from "../tests/e2e/league-fixture.mjs";
 import { remember } from "../tests/e2e/league-answers.mjs";
 import { answers, TOKEN } from "../tests/e2e/screens.mjs";
-import { adviceRecord, EXTRA, invented, NAMES, scoringBoard } from "./gate-data.mjs";
+import { adviceRecord, championOdds, EXTRA, invented, NAMES, scoringBoard } from "./gate-data.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const out = join(root, "src/dashboard/public/gate");
@@ -51,6 +51,7 @@ const PAGES = {
     "nfl-playoffs": { path: "nfl-playoffs/", at: ".nb-col h2" },
     "playoff-pool": { path: "playoff-pool/", at: "section[aria-labelledby=pp-best]" },
     moves: { path: "moves/", at: "h2" },
+    depth: { path: "depth-watch/", at: "h2" },
     touchdowns: { path: "touchdowns/", at: "h2:has-text('Scored more')" },
     start: {
         path: "start/?players=1.2.3",
@@ -101,6 +102,17 @@ const PAGES = {
     trending: { path: "trending/", at: "main section" },
     standings: { path: "standings/", at: "table" },
     roles: { path: "roles/", at: "main section" },
+    season: {
+        path: "season/",
+        at: ".otss-title",
+        before: (page) =>
+            page.route("**/playoff-odds**", (route) =>
+                route.fulfill({
+                    contentType: "application/json",
+                    body: JSON.stringify(championOdds()),
+                }),
+            ),
+    },
     record: {
         path: "record/",
         at: "h2:has-text('Week 4')",

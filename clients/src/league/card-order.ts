@@ -17,6 +17,8 @@ export interface KeptOrder {
   readonly keys: readonly string[];
   readonly wide: number;
   readonly tall: Readonly<Record<string, number>>;
+  /** The leagues with no "Last week" line to show, when one was asked for. */
+  readonly bare?: readonly string[];
 }
 
 /** The two lists of the page: the leagues being played, and the finished ones under them. */
@@ -32,11 +34,12 @@ function readParts(storage: TextStore): Parts {
 /** Damaged, blocked or missing counts as nothing kept. */
 export function readOrder(storage: TextStore, part: Part): KeptOrder | null {
   try {
-    const { keys, wide, tall } = readParts(storage)[part] ?? {};
+    const { keys, wide, tall, bare } = readParts(storage)[part] ?? {};
     if (!Array.isArray(keys) || !keys.every((key) => typeof key === "string")) return null;
     if (typeof wide !== "number" || typeof tall !== "object" || tall === null) return null;
     const sizes = Object.entries(tall).filter(([, px]) => typeof px === "number" && px > 0);
-    return { keys, wide, tall: Object.fromEntries(sizes) };
+    const lines = Array.isArray(bare) ? bare.filter((key) => typeof key === "string") : [];
+    return { keys, wide, tall: Object.fromEntries(sizes), bare: lines };
   } catch {
     return null;
   }
@@ -71,6 +74,8 @@ export function useOrder(
   settled: boolean,
   storage: TextStore,
   part: Part,
+  /** Which of them have no "Last week" line; `kept`: what was noted last time. */
+  bareNow: (kept: readonly string[]) => readonly string[] = () => [],
 ): {
   readonly shown: readonly MyLeague[];
   readonly kept: KeptOrder | null;
@@ -98,7 +103,8 @@ export function useOrder(
   useEffect(() => {
     // Not while the cards are off the page ("Your players"): their heights stay as kept.
     if (!settled || (list.current === null && keys.length > 0)) return;
-    const order = { keys, wide: innerWidth, tall: heights(list.current) };
+    const bare = bareNow(kept?.bare ?? []);
+    const order = { keys, wide: innerWidth, tall: heights(list.current), bare };
     const text = JSON.stringify(order);
     if (text !== noted.current) keepOrder(storage, part, order);
     noted.current = text;

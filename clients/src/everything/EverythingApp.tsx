@@ -14,12 +14,15 @@ import { SiteFooter } from "../ui/SiteNav";
 import { ENTRIES, GROUPS, isNew, matching, type Entry } from "./entries";
 import { noteOpened, opened } from "./opened";
 import { fitting, groupsFor } from "./season";
+import { ADDRESS as PUZZLE, todayLine } from "../whoisit/today";
 
 export const ALL_PAGE = "/app/all/";
 /** How many groups are open when the page is. */
 const OPEN = 2;
 
 interface Shared {
+  /** How today's puzzle stands in this browser. */
+  readonly puzzle: string;
   readonly now: Date;
   readonly onOpen: (href: string) => void;
   /** The pinned pages; `editing` shows a pin at the end of each row. */
@@ -49,7 +52,9 @@ function Row({
             {isNew(entry, now) && <span class="ota-new">New</span>}
             {signedOut && entry.open && <span class="ota-new">No account needed</span>}
           </span>
-          <span class="ota-line">{entry.line}</span>
+          <span class="ota-line">
+            {entry.href === PUZZLE ? `${entry.line} ${shared.puzzle}.` : entry.line}
+          </span>
         </span>
         {!editing && <Icon name="chevron-right" size={18} />}
       </a>
@@ -217,6 +222,7 @@ export function EverythingApp(props: {
   const signedOut = !keyed && probe?.google === true && !probe.signedIn;
   const shared = {
     now,
+    puzzle: todayLine(props.storage, now),
     signedOut,
     onOpen: (href: string) => noteOpened(props.storage, href),
     pins,

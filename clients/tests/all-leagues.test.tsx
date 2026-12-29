@@ -27,6 +27,7 @@ import { forgetWeeks } from "../src/league/AllLeagues";
 import { keptHeight, ORDER_KEY, readOrder } from "../src/league/card-order";
 import { LeagueApp } from "../src/league/LeagueApp";
 import { loadLeagueSheet } from "../src/league/more-loader";
+import { forgetLastWeek } from "../src/league/news-day";
 import { RAIN_RETRY_MS } from "../src/league/lineup-words";
 import { ESPN_REOPEN, loadChoice, saveChoice, TOO_MANY } from "../src/league/load";
 
@@ -925,6 +926,55 @@ describe("last week's line", () => {
     });
     await waitFor(() => expect(said("Two")).toContain("Two Starter"));
     expect(said("One")).toContain("One Starter");
+  });
+});
+
+describe("a week with no last week to tell of", () => {
+  /** A Tuesday, when a card holds a place for the line while it is read. */
+  const TUESDAY = Date.parse("2026-12-29T19:20:00Z");
+  const two = () => server({ [id(1)]: change("One", SUNDAY), [id(2)]: change("Two", SUNDAY) });
+  const held = () => document.querySelectorAll(".ola-news[data-wait]").length;
+
+  it("holds no place for it on the next visit, so the card doesn't grow and shrink", async () => {
+    forgetLastWeek();
+    const first = visit(two(), true, () => TUESDAY);
+    await waitFor(() =>
+      expect(JSON.parse(first.getItem(ORDER_KEY) ?? "null")?.playing.bare).toHaveLength(2),
+    );
+    cleanup();
+    forgetWeeks();
+    forgetLastWeek();
+    const at = two();
+    render(
+      <LeagueApp
+        serverUrl="https://x.test"
+        storage={first}
+        // Still being asked: the moment the place would be held.
+        fetch={(url: string) =>
+          url.includes("/last-week") ? new Promise<never>(() => undefined) : at.fetch(url)
+        }
+        now={() => TUESDAY}
+      />,
+    );
+    await waitFor(() => expect(said("Two")).toContain("Two Starter"));
+    expect(held()).toBe(0);
+    // Nothing forgets it while the answer is on its way.
+    expect(JSON.parse(first.getItem(ORDER_KEY) ?? "null").playing.bare).toHaveLength(2);
+  });
+
+  it("holds the place on a first visit, when nothing is noted", async () => {
+    forgetLastWeek();
+    const at = two();
+    visit(
+      {
+        ...at,
+        fetch: (url: string) =>
+          url.includes("/last-week") ? new Promise<never>(() => undefined) : at.fetch(url),
+      },
+      true,
+      () => TUESDAY,
+    );
+    await waitFor(() => expect(held()).toBeGreaterThan(0));
   });
 });
 

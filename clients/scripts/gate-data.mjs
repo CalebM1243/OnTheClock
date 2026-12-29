@@ -67,6 +67,12 @@ const luck = (i, touchdowns, expected) => ({
     expectedPoints: 164.1,
 });
 
+/** A made-up man who moved on his club's depth chart. */
+const rose = (i, club, before, after) => {
+    const { playerId, name, position } = moved(i, club, club);
+    return { playerId, name, position, club, wasClub: null, before, after, day: "2027-08-14" };
+};
+
 const moved = (i, before, after) => ({
     playerId: `m${i}`,
     name: who(i),
@@ -451,6 +457,13 @@ export const EXTRA = [
         },
     ],
     [
+        "**/api/v1/depth-changes?**",
+        {
+            since: "2027-08-01",
+            changes: [rose(0, "KC", 3, 1), rose(1, "DAL", 1, 2), rose(2, "BUF", 4, 2)],
+        },
+    ],
+    [
         "**/api/v1/club-changes",
         {
             since: "2027-03-01",
@@ -651,5 +664,18 @@ export function adviceRecord() {
                 ],
             },
         ],
+    };
+}
+
+/** A made-up league whose champion is you, for the season cards' picture. */
+export function championOdds() {
+    return {
+        weeks: [],
+        teams: [],
+        swings: [],
+        playoffTeams: 2,
+        mine: 1,
+        teamNames: {},
+        bracket: { teams: [{ team: 1, state: "champion", outRound: null }] },
     };
 }

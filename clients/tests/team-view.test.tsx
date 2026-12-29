@@ -429,9 +429,9 @@ const PLAIN_DISCS: Record<string, string> = {
   "league/DraftVsReality.tsx": "Draft vs reality: not in the issue's list",
   "league/Recap.tsx": "Season recap: not in the issue's list",
   "league/OffSeason.tsx": "between seasons: no rosters to show",
+  "league/PickWinners.tsx": "picks the winner of a game: the disc is inside that button",
   "league/TradePicker.tsx": "picks a side of a trade",
   "league/ScoreStrip.tsx": "the whole tile is a button",
-  "league/AroundLeague.tsx": "the whole panel is the button for both lineups",
   "league/ScorePin.tsx": "the whole pinned score is a button",
   "league/LuckLines.tsx": "a picker button that highlights a line",
   "league/Luck.tsx": "the wide table, whose discs a phone hides; the bars above open each team",
@@ -443,6 +443,9 @@ const PLAIN_DISCS: Record<string, string> = {
   "league/KnockedOut.tsx": "a team an older server gives no number for",
   "league/WaiverMoney.tsx": "rows of a sheet over the Waivers tab: no sheet over a sheet",
   "sunday/Card.tsx": "still to convert: Sunday on the TV",
+  "league/Prizes.tsx": "who won what: the disc marks the winner beside the words",
+  "league/PrizesEdit.tsx": "inside a checkbox's label, where a tap ticks it",
+  "league/WeekByWeek.tsx": "the table of every score, whose teams the race above opens",
 };
 
 describe("every team's disc", () => {

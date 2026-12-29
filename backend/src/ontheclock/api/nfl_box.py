@@ -31,6 +31,7 @@ from ontheclock.domain.models import DomainModel
 from ontheclock.domain.nfl import team_code
 from ontheclock.inseason.seasons import finite_numbers
 from ontheclock.lineups import box
+from ontheclock.usage.features import NFL_NUMBERS, not_counted
 from ontheclock.waivers.espn_form import league_scoring_of
 from ontheclock.waivers.espn_news import sleeper_id
 from ontheclock.waivers.kept_weeks import KeptWeeks
@@ -196,6 +197,7 @@ def _group(group: box.BoxGroup, ids: Mapping[str, str] | None) -> BoxGroupOut:
 
 
 @router.get("/games/{week}/{home}", response_model=NflBoxOut, dependencies=[Depends(league_place)])
+@not_counted(NFL_NUMBERS)
 async def nfl_box(
     request: Request,
     week: Annotated[int, Path(ge=1, le=LAST_WEEK)],

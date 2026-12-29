@@ -338,6 +338,7 @@ describe("the game cards", () => {
   it("shortens a long name for half a phone, never a defense's", () => {
     expect(shortName("Jarek Harlow")).toBe("J. Harlow");
     expect(shortName("BUF D/ST")).toBe("BUF D/ST");
+    expect(shortName("ARI Defense")).toBe("ARI Defense");
     expect(shortName("Cher")).toBe("Cher");
     expect(badge(men([week("1", [player("a", "KC")])])[0]!)).toBe("League 1");
   });

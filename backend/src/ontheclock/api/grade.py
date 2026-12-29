@@ -50,6 +50,7 @@ from ontheclock.sessions.advice import (
     ProjectionsUnavailableError,
 )
 from ontheclock.sessions.report import ReportService, ServedReport
+from ontheclock.usage.features import PASTED_GRADE, not_counted
 
 PER_VISITOR: Final = 5
 PER_DAY: Final = 500
@@ -306,11 +307,13 @@ def _service(request: Request) -> GradeService:
 
 
 @router.get("")
+@not_counted(PASTED_GRADE)
 def grade_open(service: Annotated[GradeService, Depends(_service)]) -> GradeOpen:
     return GradeOpen(season=service.playing_season())
 
 
 @router.post("")
+@not_counted(PASTED_GRADE)
 async def grade(
     asked: GradeRequest, request: Request, service: Annotated[GradeService, Depends(_service)]
 ) -> GradeOut:

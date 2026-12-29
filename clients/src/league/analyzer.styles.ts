@@ -134,4 +134,5 @@ export const ANALYZER_CSS = `
 .otl-offer-list > li + li { border-top: 1px solid var(--ot-line); }
 .otl-up { color: var(--ot-good); }
 .otl-down { color: var(--ot-bad); }
+@media (min-width: 900px) { .otl-send-row .ot-btn { min-width: 0; } .otl-send-row { align-items: flex-start; } }
 `;

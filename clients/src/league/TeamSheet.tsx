@@ -26,7 +26,7 @@ import { TeamDisc } from "../site/TeamDisc";
 import { extrasWords } from "./insights";
 import { chosenLeague, loadRivalries, loadTransactions } from "./load";
 import { record } from "./Luck";
-import { MORE } from "./more-meta";
+import { meta } from "./more-meta";
 import { teamLabel } from "./names";
 import { recordText, versus, type VersusRow } from "./rivalry";
 import { type NextGame, nextGames, type SeasonGame, seasonGames } from "./season-games";
@@ -326,7 +326,7 @@ function Ways(props: {
   };
   const compare = (): void => {
     wishCompareTeam(place.team);
-    go(MORE.compare.id)();
+    go(meta("compare").id)();
   };
   const ways: (readonly [string, () => void] | false)[] = yours
     ? [place.view !== "lineup" && (["See your lineup", go("lineup")] as const)]
@@ -336,7 +336,7 @@ function Ways(props: {
           !over &&
           (["Trade with this team", trade] as const),
         place.view !== "managers" && (["How they draft", go("managers")] as const),
-        place.view !== MORE.compare.id &&
+        place.view !== meta("compare").id &&
           !props.guillotine &&
           (["Compare with mine", compare] as const),
       ];

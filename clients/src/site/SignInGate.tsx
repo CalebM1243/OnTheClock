@@ -128,6 +128,12 @@ const WORDS = {
     "Sign in to see the best seasons",
     "Every year since 1999, in your league's scoring.",
   ],
+  "who-is-it": [
+    // No "?": the small cut of the headline font has no such letter.
+    "Who is it",
+    "Sign in to play today's puzzle",
+    "Name a player from his best fantasy season, in six guesses.",
+  ],
   roles: ["Playing time", "Sign in to see who is playing more", "Snaps, targets and carries."],
   offenses: [
     "How offenses play",
@@ -139,6 +145,11 @@ const WORDS = {
     "Sign in to see who gets the ball there",
     "Carries and targets inside the 20.",
   ],
+  depth: [
+    "Depth chart watch",
+    "Sign in to see who moved on the depth charts",
+    "Who went up or down each NFL team's chart, day by day.",
+  ],
   trending: [
     "Trending",
     "Sign in to see who is trending",
@@ -149,6 +160,7 @@ const WORDS = {
     "Sign in to see your lineup record",
     "Every swap we advised, and how it came out.",
   ],
+  season: ["Your season", "Sign in to see your season", "Your season as a few cards to send."],
   account: [
     "Account",
     "Sign in to see your account",
@@ -159,19 +171,32 @@ const WORDS = {
 export type GatedPage = keyof typeof WORDS;
 
 /** The page the header marks as open. Some are in no part of the menu: "Who should I start?",
- * and the weather, injury, best seasons, touchdown, club change, picks and lineup record
- * pages, so none for them. */
+ * and the weather, injury, best seasons, puzzle, touchdown, club change, picks, lineup record and
+ * season cards pages, so none for them. */
 type Unlisted =
-  "start" | "outlook" | "injuries" | "seasons" | "touchdowns" | "moves" | "picks" | "record";
+  | "start"
+  | "outlook"
+  | "injuries"
+  | "seasons"
+  | "who-is-it"
+  | "touchdowns"
+  | "moves"
+  | "depth"
+  | "picks"
+  | "record"
+  | "season";
 const UNLISTED: ReadonlySet<GatedPage> = new Set<Unlisted>([
   "start",
   "outlook",
   "injuries",
   "seasons",
+  "who-is-it",
   "touchdowns",
   "moves",
+  "depth",
   "picks",
   "record",
+  "season",
 ]);
 export const headerOf = (page: GatedPage): Exclude<GatedPage, Unlisted | "sunday"> | null => {
   if (page === "sunday") return "league";
