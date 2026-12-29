@@ -61,6 +61,14 @@ async function open(browser, base, settings) {
     page.setDefaultTimeout(WAIT);
     const unanswered = [];
     await page.clock.install({ time: new Date(league.now) });
+    // The walk's mouse rests wherever it last pressed. A name that comes under it shows the
+    // small card (#2227), which asks for a player the walk never opened and the made-up
+    // league may hold no view of: on a slow machine only, so no mouse rests here.
+    await page.addInitScript(() => {
+        const match = globalThis.matchMedia.bind(globalThis);
+        globalThis.matchMedia = (query) =>
+            match(query === "(hover: hover) and (pointer: fine)" ? "not all" : query);
+    });
     await page.route(/sleepercdn\.com|espncdn\.com/, (route) =>
         route.request().url().includes(`/${league.noPicture}.png`)
             ? route.fulfill({ status: 404, body: "" })
