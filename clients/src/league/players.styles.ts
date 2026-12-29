@@ -88,12 +88,13 @@ export const PLAYERS_CSS = `${MEETS_CSS}${ALL_MEETS_CSS}
   .otl-all .otl-all-name, .otl-all .otl-all-name * { line-height: 1.2; }
   .otl-all .otl-all-name .op-meta { row-gap: 0; }
   .otl-all-use, .otl-all-use thead, .otl-all-use tbody { display: block; }
-  .otl-all-use tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: var(--ot-space-2); border-top: 1px solid var(--ot-line); }
-  .otl-all-use thead tr { border-top: 0; }
-  .otl-all-use th, .otl-all-use td, .otl-all-use th:first-child { display: block; width: auto; max-width: none; padding: var(--ot-space-1) 0; border-top: 0; text-align: left; }
+  .otl-all-use tr { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(5em, 30%), 1fr)); column-gap: var(--ot-space-2); border-top: 1px solid var(--ot-line); }
+  /* The sort buttons wrap as words do, so large text never squeezes one. */
+  .otl-all-use thead tr { display: flex; flex-wrap: wrap; column-gap: var(--ot-space-4); border-top: 0; }
+  .otl-all-use th, .otl-all-use td, .otl-all-use th:first-child { display: block; width: auto; max-width: none; padding: var(--ot-space-1) 0; border: 0; text-align: left; }
   .otl-all-use tbody th, .otl-all-use tbody th:first-child { padding-bottom: 0; }
   .otl-all-use tbody td { padding-top: 0; }
-  .otl-all-use tr > th:first-child { grid-column: 1 / -1; }
+  .otl-all-use tr > th:first-child { grid-column: 1 / -1; flex-basis: 100%; }
   .otl-all-use .otl-all-wide { display: none; }
   .otl-all-use td[data-label]::before { content: attr(data-short) " "; color: var(--ot-muted); font-size: var(--ot-text-xs); font-weight: 500; }
   .otl-all-use td.otl-all-by { font-size: var(--ot-text-base); }
