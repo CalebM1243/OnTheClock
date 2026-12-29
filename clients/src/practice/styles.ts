@@ -115,7 +115,7 @@ export const PRACTICE_CSS = `
 .otp-go .otd-problem { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-2) var(--ot-space-3); }
 .otp-players button { height: 40px; padding: 0 16px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-btn-edge); background: var(--ot-btn); box-shadow: var(--ot-btn-shadow); color: var(--ot-text); font: inherit; font-size: var(--ot-text-sm); font-weight: 700; cursor: pointer; white-space: nowrap; }
 .otp-players button:hover:not(:disabled) { background: var(--ot-text); color: var(--ot-bg); }
-.otp-players button:disabled { background: transparent; color: var(--ot-faint); font-weight: 500; cursor: default; }
+.otp-players button:disabled { background: transparent; border-color: var(--ot-line); box-shadow: none; color: var(--ot-faint); font-weight: 500; cursor: default; }
 .otp-players button:focus-visible, .otp-secondary:focus-visible, .otp-filters input:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
 .otp-side { display: flex; flex-direction: column; gap: var(--ot-space-4); min-width: 0; }
 .otp-side:empty { display: none; }
