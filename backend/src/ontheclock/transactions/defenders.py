@@ -26,6 +26,7 @@ def with_defenders(data: SeasonData, defenders: Mapping[str, Position]) -> Seaso
         data.points,
         data.replacement,
         data.starters,
+        data.first_week,
         defenders=defenders,
     )
 

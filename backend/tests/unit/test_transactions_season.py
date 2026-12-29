@@ -245,3 +245,19 @@ def test_a_zero_in_the_last_week_leaves_the_median_game_in() -> None:
     assert table is not None
     records = {t.team: (t.wins, t.losses, t.ties) for t in table.teams}
     assert records == {1: (2, 0, 0), 2: (1, 1, 0), 3: (1, 1, 0), 4: (0, 2, 0)}
+
+
+def test_weeks_before_the_league_began_are_not_the_leagues() -> None:
+    """Sleeper scores some leagues' weeks before ``start_week`` and counts none of them."""
+    weeks = [
+        Week(
+            week=n,
+            teams=(TeamWeek(roster_id=1, starters=("a",), players=("a",), points=90.0,
+                            player_points={"a": 90.0}),),
+        )
+        for n in (7, 8, 9)
+    ]  # fmt: skip
+    data, _ = season_input(_season(weeks, start_week=8), {"a": RB})
+    assert data.weeks == [8, 9]
+    assert data.first_week == 8
+    assert season_input(_season(weeks), {"a": RB})[0].weeks == [7, 8, 9]

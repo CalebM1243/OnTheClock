@@ -147,7 +147,7 @@ def built_of(
         )
         for team, rows in sorted(scored.items())
     )
-    missing = tuple(w for w in range(1, weeks[-1]) if w not in weeks)
+    missing = tuple(w for w in range(data.first_week, weeks[-1]) if w not in weeks)
     return BuiltCard(teams, weeks, missing)
 
 

@@ -910,6 +910,8 @@ class StoryBook:
 
     season: int
     weeks: Mapping[int, WeekFacts] = field(default_factory=dict)
+    first_week: int = 1
+    """The league's first scored week: none before it can be missing."""
 
     @property
     def finished(self) -> list[int]:
@@ -983,4 +985,4 @@ def story_of(
         )
         if facts is not None:
             out[w] = _with_teams(facts, nfl_teams) if nfl_teams else facts
-    return StoryBook(season, out)
+    return StoryBook(season, out, first_week=data.first_week)

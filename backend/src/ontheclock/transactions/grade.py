@@ -82,6 +82,8 @@ class SeasonData:
     """Week -> position -> what a replacement-level player scored."""
     starters: Mapping[int, Mapping[int, frozenset[str]]] = field(default_factory=dict)
     """Week -> team -> the players the team really started (empty slots left out)."""
+    first_week: int = 1
+    """The league's first scored week (Sleeper's ``start_week``)."""
     _cache: dict[str, Any] = field(default_factory=dict, init=False, repr=False, compare=False)
 
     @property

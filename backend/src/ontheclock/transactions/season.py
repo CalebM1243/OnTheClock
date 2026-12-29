@@ -43,7 +43,12 @@ def season_input(
     points: dict[int, dict[str, float]] = {}
     replacement: dict[int, dict[Position, float]] = {}
     starters: dict[int, dict[int, frozenset[str]]] = {}
+    # A league that began late still lists the weeks before, at times with scores; the
+    # platform counts none of them, so no page may.
+    first = int(season.settings.get("start_week", 1))
     for week in season.weeks:
+        if week.week < first:
+            continue
         played = [t for t in week.teams if any(p != EMPTY_SLOT for p in t.starters)]
         if not played:
             continue
@@ -56,7 +61,13 @@ def season_input(
             ((set(t.starters), t.player_points) for t in played), positions
         )
     data = SeasonData(
-        lineup_seats(season.roster_positions), positions, rosters, points, replacement, starters
+        lineup_seats(season.roster_positions),
+        positions,
+        rosters,
+        points,
+        replacement,
+        starters,
+        first,
     )
     moves = [m for week in season.weeks for t in week.transactions if (m := _move(t)) is not None]
     return data, moves
