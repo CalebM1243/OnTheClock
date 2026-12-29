@@ -139,9 +139,9 @@ describe("the page", () => {
     );
   });
 
-  it("asks for another week when picked", async () => {
+  it("steps to another week by its arrows", async () => {
     const asked = open(answer({}));
-    fireEvent.change(await screen.findByRole("combobox"), { target: { value: "14" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Week before" }));
     await waitFor(() => expect(asked.some((a) => a.includes("week=14"))).toBe(true));
   });
 

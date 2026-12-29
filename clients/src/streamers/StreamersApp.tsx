@@ -10,6 +10,7 @@ import { loadRemembered, type TextStore } from "../dashboard/remembered";
 import { ESPN_404, type LeagueFetch } from "../league/load";
 import { NoEspnLeague, UNREAD_HEADING } from "../league/NoEspnLeague";
 import { Loading } from "../league/Loading";
+import { LeagueLine } from "../site/LeagueLine";
 import { Empty } from "../site/Empty";
 import { PageHeader } from "../site/PageHeader";
 import { Problem } from "../site/Problem";
@@ -82,6 +83,7 @@ export function StreamersApp(props: StreamersAppProps): JSX.Element {
         heading="Defenses and kickers"
         line="Four weeks at once, so you can pick up one that is good now and next week."
       />
+      <LeagueLine storage={props.storage} />
       <div class="ots-page">
         {spots.length > 1 && (
           <div class="ot-seg" role="group" aria-label="Position">
