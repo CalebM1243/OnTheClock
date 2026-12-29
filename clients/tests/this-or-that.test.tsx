@@ -233,6 +233,10 @@ describe("the page", () => {
     click("Can't choose");
     cleanup();
     open(at.fetch, kept);
+    // The round waits behind "Go on", first on the page.
+    await screen.findByText("RB, top 3 · 1 answered");
+    expect(document.querySelector(".ott-setup button")?.textContent).toBe("Go on");
+    click("Go on");
     await screen.findByText("1 answered");
     click("Undo");
     await screen.findByText("0 answered");
@@ -246,6 +250,58 @@ describe("the page", () => {
     expect(document.activeElement?.textContent).toContain("Runner B");
     fireEvent.keyDown(window, { key: "ArrowLeft" });
     expect(document.activeElement?.textContent).toContain("Runner A");
+  });
+
+  it.each([
+    ["no league", {}],
+    ["a Sleeper league", { "ontheclock.league.v1": '{"username":"made","leagueId":"1"}' }],
+    ["an ESPN league", { "ontheclock.league.espn.v1": "424242" }],
+  ])("asks for each player's picture and club logo with %s", async (_, entries) => {
+    open(server().fetch, new Map(Object.entries(entries)));
+    await start();
+    const sources = [...document.querySelectorAll(".ott-card img")].map((i) =>
+      i.getAttribute("src"),
+    );
+    expect(sources).toContain("https://sleepercdn.com/content/nfl/players/thumb/1.jpg");
+    expect(sources).toContain("https://sleepercdn.com/content/nfl/players/thumb/2.jpg");
+    expect(sources.filter((src) => src?.includes("/teamlogos/"))).toHaveLength(2);
+    // The picture is part of the card: no second thing to press inside it.
+    expect(document.querySelector(".ott-card button")).toBeNull();
+  });
+
+  it("fills the bar as the questions go down, and back only on Undo", async () => {
+    open(server().fetch);
+    await start();
+    const at = () => Number(screen.getByRole("progressbar").getAttribute("aria-valuenow"));
+    expect(at()).toBe(0);
+    fireEvent.click(card("A")); // keeps A above B; B and C come next
+    expect(at()).toBe(1);
+    screen.getByText("Down to 2 of 3");
+    click("Undo");
+    expect(at()).toBe(0);
+    fireEvent.click(card("A"));
+    fireEvent.click(card("B"));
+    await screen.findByRole("heading", { name: "Your new order" });
+  });
+
+  it("lists the new order as rows that open each player, and links to My list", async () => {
+    open(server().fetch);
+    await start();
+    fireEvent.click(card("B"));
+    click("Finish here");
+    const rows = [...document.querySelectorAll(".ott-list li")];
+    expect(rows.map((r) => r.querySelector(".ott-name")?.textContent)).toEqual([
+      "Runner B",
+      "Runner A",
+      "Runner C",
+    ]);
+    expect(rows[0]?.textContent).toContain("up 1 from 2");
+    for (const letter of "ABC") {
+      screen.getByRole("button", { name: `Runner ${letter}, player details` });
+    }
+    click("Save as my list");
+    const link = await screen.findByRole("link", { name: "See it on the Board" });
+    expect(link.getAttribute("href")).toBe("/app/board/#my-list");
   });
 
   it("shows no average pick", async () => {
