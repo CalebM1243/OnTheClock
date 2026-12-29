@@ -45,7 +45,7 @@ function oneSide({ lead, step, mine, theirs }: Sides): Said {
     if (lead > 0 && !even) return ["You win unless you lose points."];
     return [`You need ${over(-lead, step)} from `, mine, `${together(mine)}.`];
   }
-  if (lead < 0 && !even) return ["You have lost."];
+  if (lead < 0 && !even) return ["They win unless they lose points."];
   return [`They need ${over(lead, step)} from `, theirs, `${together(theirs)} to pass you.`];
 }
 

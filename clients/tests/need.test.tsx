@@ -72,7 +72,7 @@ describe("what is needed", () => {
     expect(said(90, 90, [], [B, C])).toBe(
       "They need 0.1 from Bo Jessup+Cy Larkin together to pass you.",
     );
-    expect(said(80, 90, [], [B])).toBe("You have lost.");
+    expect(said(80, 90, [], [B])).toBe("They win unless they lose points.");
   });
 
   it("sets one side against the other when both have players", () => {
