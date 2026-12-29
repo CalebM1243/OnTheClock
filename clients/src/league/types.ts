@@ -35,6 +35,8 @@ export interface TabProps extends LeagueAppProps {
   readonly onOpenTab?: (id: string) => void;
   /** The league's season is over: the first tab is then called "Off-season". */
   readonly onOffSeason?: () => void;
+  /** The gate's state read: whether the league's season is over. */
+  readonly onSeasonRead?: (over: boolean) => void;
   /** Whether the league shown still has to draft: the first tab is then "Your draft". */
   readonly onBeforeDraft?: (waiting: boolean) => void;
   /** What the first tab is called now, for a button that leads there. */
