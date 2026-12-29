@@ -338,6 +338,9 @@ describe("BoardApp", () => {
     fireEvent.click(screen.getByRole("button", { name: "Bargains" }));
     const sleepers = screen.getByRole("region", { name: /Bargains/ });
     expect(within(sleepers).getByText("Player 2")).toBeTruthy();
+    // The line is written from the answer's own `adp`, which the server fills from the list
+    // this account may see (test_shown_picks.py).
+    expect(sleepers.textContent).toMatch(/Usually \d+\.\d\d, we'd take him \d+\.\d\d/);
     fireEvent.click(screen.getByRole("button", { name: "Movers" }));
     expect(
       within(screen.getByRole("region", { name: /Rising/ })).getByText("Player 2"),
