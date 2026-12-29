@@ -1459,7 +1459,7 @@ export function reasonsFor(
     ? lastingReasons(best, runnerUp, followingLabel, planned, extra)
     : thereReasons(best, pickLabelText, extra);
   const role =
-    extra.asGood != null
+    (extra.asGood ?? null) !== null
       ? `${extra.asGood} is as good a pick.`
       : extra.rookie === true
         ? null
@@ -2641,8 +2641,17 @@ interface CardMoment {
   readonly early: EarlyPick | null;
 }
 
-/** See `earlyPick`: the picks left and open spots as `openSpotsFor` counts them. */
-function earlyFor(snapshot: DraftSnapshot, managerId: string, best: Option): EarlyPick | null {
+/** See `earlyPick`: the picks left and open spots as `openSpotsFor` counts them. Only
+ * on a final whole-draft answer for this turn (`final`): a heading that comes and goes is
+ * worse than none. */
+function earlyFor(
+  snapshot: DraftSnapshot,
+  served: ServedAdvice,
+  best: Option,
+  final: boolean,
+): EarlyPick | null {
+  const { managerId, advice, onTheClock } = served.advice;
+  if (!final || !onTheClock || advice.orderedBy !== "planner" || served.dynasty) return null;
   const team = snapshot.teams.find((candidate) => candidate.managerId === managerId);
   if (team === undefined || !saysEarly(snapshot.context)) return null;
   const slots = snapshot.context.roster.slots as Record<string, number>;
@@ -2658,7 +2667,8 @@ function asGoodAs(
   open: OpenSpots | null,
 ): string | null {
   const other = options.find(
-    (option) => level.includes(option.playerId) && ["RB", "WR", "TE"].includes(option.position!),
+    (option) =>
+      level.includes(option.playerId) && ["RB", "WR", "TE"].includes(option.position ?? ""),
   );
   return other === undefined || other.name === open?.rival?.name ? null : other.name;
 }
@@ -3008,12 +3018,7 @@ function snakeAdvice(
             draft.advice.orderedBy === "planner",
           ),
     teamOpen: teamOpenOf(snapshot, draft.managerId),
-    // Only on a final whole-draft answer for this turn: a heading that comes and goes
-    // is worse than none.
-    early:
-      checking || !fresh || !onTheClock || draft.advice.orderedBy !== "planner" || served.dynasty
-        ? null
-        : earlyFor(snapshot, draft.managerId, first),
+    early: earlyFor(snapshot, served, first, fresh && !checking),
   });
   // Between turns with odds in an ordinary draft: the short list stands in for the card
   // (on your turn with old advice there are no odds, so no list).
