@@ -95,6 +95,12 @@ class Fakes:
         session: Any = SimpleNamespace(is_ready=True, engine=self.engine, draft_id=draft.draft_id)
         return Room("sleeper", session, "Alpha", "/app/?draft=91", slot=draft.slot)
 
+    async def slow_room(self, draft: Upcoming) -> Room | None:
+        raise AssertionError("not a slow draft")
+
+    async def let_go(self, room: Room) -> None:
+        raise AssertionError("not a slow draft")
+
     async def espn_rooms(self, key: str) -> list[Room]:
         return []
 

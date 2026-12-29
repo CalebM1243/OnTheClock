@@ -8,6 +8,9 @@ it is sent, so a restart or an undone pick can't send it again. It names the fir
 the advice for this board, asked for once a turn (kept advice is reused), and goes without
 them when that takes over :data:`NAMES_SECONDS` or can't be had. No log line names a
 league, a person or a draft.
+
+In a slow draft (over ten minutes a pick) the message goes when their turn comes instead,
+and never in their night (:mod:`.slow_draft`).
 """
 
 from __future__ import annotations
@@ -25,6 +28,14 @@ from ontheclock.account_data import caller_key
 from ontheclock.alerts_push import kept_messages
 from ontheclock.alerts_push.draft_day import Upcoming
 from ontheclock.alerts_push.names import clean_title
+from ontheclock.alerts_push.slow_draft import (
+    HELD_SECONDS,
+    SLOW_CLOCK,
+    SlowDrafts,
+    Turn,
+    is_slow,
+)
+from ontheclock.alerts_push.slow_draft import words as slow_words
 from ontheclock.alerts_push.store import PushStore, Setting
 from ontheclock.alerts_push.webpush import Delivery, Sender
 from ontheclock.domain.enums import DraftStatus
@@ -46,8 +57,6 @@ READ_SECONDS = 25.0
 NAMES_SECONDS = 10.0
 """The longest a message waits for its two names."""
 FAST_CLOCK = 30
-SLOW_CLOCK = 600
-"""Longer picks than this are a slow draft, which is not followed here."""
 LIKELY_GONE_UNDER = 0.05
 """As the live page's plan leaves a player out (clients/src/core/view.ts)."""
 MOST_TOLD = 60
@@ -65,6 +74,8 @@ class Room:
     url: str
     manager_id: str | None = None
     slot: int = 0
+    once: bool = False
+    """The board as read once (a slow draft), not one that is followed."""
 
 
 class Rooms(Protocol):
@@ -72,6 +83,12 @@ class Rooms(Protocol):
 
     async def sleeper_room(self, key: str, draft: Upcoming) -> Room | None:
         """The draft, followed from now on if it wasn't; ``None`` when it can't be."""
+
+    async def slow_room(self, draft: Upcoming) -> Room | None:
+        """The draft's board as it is now, without following it; ``None`` when it can't
+        be read. To be let go of (:meth:`let_go`)."""
+
+    async def let_go(self, room: Room) -> None: ...
 
     async def espn_rooms(self, key: str) -> list[Room]:
         """The account's ESPN drafts the extension is feeding."""
@@ -123,10 +140,12 @@ class PickNear:
         self._found: dict[int, tuple[float, list[Upcoming]]] = {}
         self.names_seconds = NAMES_SECONDS
         self._due: list[Coroutine[Any, Any, None]] = []
+        self.slow = SlowDrafts(store, rooms, clock)
 
     async def tick(self) -> None:
         accounts = await asyncio.to_thread(self.store.near_accounts)
         self._found = {a: v for a, v in self._found.items() if a in accounts}
+        self.slow.forget(accounts)
         for account in accounts:
             try:
                 if self.active(account):
@@ -161,7 +180,11 @@ class PickNear:
         key = caller_key(account)
         out = await self.rooms.espn_rooms(key)
         now = self.clock()
-        for draft in await self._sleeper(account, setting):
+        drafts = await self._sleeper(account, setting)
+        await self._slow(account, key, setting, [d for d in drafts if is_slow(d)])
+        for draft in drafts:
+            if is_slow(draft):
+                continue
             # Once a draft runs its ``start`` is 0: what counts then is its last pick.
             at = draft.moved or draft.start
             due = now - STALE_SECONDS <= at <= now + SOON_SECONDS
@@ -170,6 +193,23 @@ class PickNear:
                 if room is not None:
                     out.append(room)
         return out
+
+    async def _slow(self, account: int, key: str, setting: Setting, drafts: list[Upcoming]) -> None:
+        for turn in await self.slow.turns(account, key, setting, drafts):
+            if await self._mark(account, turn.mark):
+                self._due.append(self._tell_slow(account, key, turn))
+            else:
+                await self.rooms.let_go(turn.room)
+
+    async def _tell_slow(self, account: int, key: str, turn: Turn) -> None:
+        try:
+            names = await self._names(account, turn.room, turn.manager)
+        finally:
+            await self.rooms.let_go(turn.room)
+        if await self.slow.still_up(key, turn):
+            body = slow_words(turn.room.name, names)
+            ttl = min(HELD_SECONDS, turn.draft.timer)
+            await self._send(account, turn.room, turn.mark, body, title="Your pick", ttl=ttl)
 
     async def _account(self, account: int) -> None:
         for room in await self._rooms(account):
@@ -238,10 +278,19 @@ class PickNear:
         await asyncio.to_thread(self.store.update_setting, account, told)
         return True
 
-    async def _send(self, account: int, room: Room, turn: str, body: str) -> None:
-        until = int(self.clock() + SOON_SECONDS)
+    async def _send(
+        self,
+        account: int,
+        room: Room,
+        turn: str,
+        body: str,
+        *,
+        title: str = "Your pick is near",
+        ttl: int = 120,
+    ) -> None:
+        until = int(self.clock() + max(SOON_SECONDS, ttl))
         told = {
-            "title": "Your pick is near",
+            "title": title,
             "body": body,
             "url": room.url,
             "tag": f"near-{turn}",
@@ -251,7 +300,7 @@ class PickNear:
         sent = False
         for device in await asyncio.to_thread(self.store.devices, account):
             # A short life: a message that arrives after the turn helps nobody.
-            outcome = await self.sender.send(device, payload, ttl=120)
+            outcome = await self.sender.send(device, payload, ttl=ttl)
             sent = sent or outcome is Delivery.SENT
             if outcome is Delivery.GONE:
                 await asyncio.to_thread(self.store.drop_gone, account, device.endpoint)
