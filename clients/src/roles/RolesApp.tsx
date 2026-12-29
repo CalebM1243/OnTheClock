@@ -7,6 +7,7 @@ import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/rem
 import type { LeagueFetch } from "../league/load";
 import { Loading } from "../league/Loading";
 import { PlayerOpener, TapName, type TapPlayer } from "../player/Tap";
+import { LeagueLine } from "../site/LeagueLine";
 import { PageHeader } from "../site/PageHeader";
 import { Problem } from "../site/Problem";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
@@ -56,6 +57,7 @@ export function RolesApp(props: RolesAppProps): JSX.Element {
     <div class="ots-frame">
       <PlayerOpener platform="sleeper">
         <PageHeader page={null} back title={words.HEADING} help="roles" line={words.LINE} />
+        <LeagueLine storage={props.storage} />
         <div class="ots-page otro">
           <Body loaded={loaded} owners={owners} onRetry={() => setAttempt((n) => n + 1)} />
         </div>

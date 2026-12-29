@@ -10,6 +10,7 @@ import type { LineupPlayerOut, OutlookGame, OutlookOut } from "../core/api.gen";
 import { shortName } from "../core/short-name";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import type { LeagueFetch } from "../league/load";
+import { LeagueLine } from "../site/LeagueLine";
 import { PageHeader } from "../site/PageHeader";
 import { Problem } from "../site/Problem";
 import { ClubLink } from "../site/ClubLink";
@@ -186,6 +187,7 @@ export function OutlookApp(props: OutlookProps): JSX.Element {
         help="outlook"
         line="Rain, temperature and the points each club is expected to score."
       />
+      <LeagueLine storage={props.storage} />
       {loaded === null && (
         <p class="oto-wait" role="status">
           Reading this week's games…

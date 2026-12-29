@@ -27,9 +27,15 @@ function under(entry: Entry): string {
   return day === "" ? SITES[entry.source.kind] : `${SITES[entry.source.kind]} · ${day}`;
 }
 
-export function LeagueSwitch(props: PartProps): JSX.Element | null {
+export function LeagueSwitch(
+  props: Pick<PartProps, "setup" | "storage" | "say" | "onChange"> & {
+    /** Without "My own rules", for a page that only marks a league's players. */
+    readonly leaguesOnly?: boolean;
+  },
+): JSX.Element | null {
   const { setup, storage } = props;
-  const entries = switchEntries(storage, setup);
+  const all = switchEntries(storage, setup);
+  const entries = props.leaguesOnly ? all.filter((e) => e.source.kind !== "typed") : all;
   if (entries.length === 0) return null;
   const active = setupKey(setup.source);
   const name = (entry: Entry): string =>
