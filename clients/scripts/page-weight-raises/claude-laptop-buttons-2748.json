@@ -1,9 +1,6 @@
 {
-  "injuries": 150,
-  "keepers": 150,
-  "leaders": 150,
-  "next-season": 150,
-  "rewind": 150,
-  "sample+later": 1990,
-  "scouting": 150
+  "career": 160,
+  "corrections": 150,
+  "new": 50,
+  "this-or-that": 150
 }
