@@ -12,7 +12,7 @@ from pydantic import SecretStr
 from ontheclock.adapters.espn.players import SleeperIndex, SleeperPlayer
 from ontheclock.api.ages import coming_season, yours
 from ontheclock.config import Settings
-from ontheclock.domain.models import Position
+from ontheclock.domain.enums import Position
 from ontheclock.main import create_app
 from ontheclock.seasons_past import ages, build, leaders
 
