@@ -116,12 +116,13 @@ export const WEEK_CSS = `${GOAL_CSS}${MARKED_CSS}
   /* How old the answer is stands in the fold ("About these numbers"); here it is only read out. */
   .otl-weeknotice:not(:has(> div)) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
-/* "Read the preview" and "See both lineups" end the card on one line; large text keeps two. */
+/* "Read the preview" and "See both lineups" end the card on one line where both fit
+   (259 px at the usual text size); else each keeps its own. */
 @media (max-width: 899px) {
-  .ots-frame .otl-weekpage > .otl-match > .otl-preview-link + .otl-seeboth { margin-top: min(calc(-1 * var(--ot-space-2)), var(--ot-large) - 40px); }
+  .ots-frame .otl-weekpage > .otl-match > .otl-preview-link + .otl-seeboth { margin-top: clamp(-40px, (259 * var(--ot-u) - 100%) * 99, -1 * var(--ot-space-2)); }
 }
 @media (max-width: 520px) {
-  .ots-frame .otl-weekpage > .otl-match > .otl-preview-link + .otl-seeboth { margin-top: min(calc(-1 * var(--ot-space-2)), var(--ot-large) - 32px); }
+  .ots-frame .otl-weekpage > .otl-match > .otl-preview-link + .otl-seeboth { margin-top: clamp(-32px, (259 * var(--ot-u) - 100%) * 99, -1 * var(--ot-space-2)); }
 }
 @media (max-width: 379px) { .otl-match .otl-vs { display: none; } }
 /* On the smallest phones, and with a wide system font, two jobs still show whole. */
