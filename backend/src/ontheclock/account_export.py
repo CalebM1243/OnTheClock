@@ -32,6 +32,7 @@ from ontheclock.api import (
     picks,
     pickup_record,
     playoff_odds,
+    prizes,
     trades,
     waivers,
 )
@@ -207,6 +208,11 @@ def _chance_lines(app: FastAPI, account_id: int, names: Names) -> Any:
     ]
 
 
+def _prizes(app: FastAPI, account_id: int, names: Names) -> Any:
+    kept = prizes.get_prizes_of(app).everything(caller_key(account_id))
+    return [{"league": number, **json.loads(text)} for number, text in enumerate(kept, start=1)]
+
+
 def _trade_offers(app: FastAPI, account_id: int, names: Names) -> Any:
     def player(offer_names: Mapping[str, tuple[str, str | None]], player_id: str) -> str:
         known = offer_names.get(player_id)
@@ -371,6 +377,7 @@ EXPORTS: Mapping[str, Export] = {
     "advice-record": _advice_record,
     "pickup-record": _pickup_record,
     "chance-lines": _chance_lines,
+    "prizes": _prizes,
     "trade-offers": _trade_offers,
     "phone-alerts": _phone_alerts,
     "problem-reports": _problem_reports,
@@ -442,6 +449,7 @@ TABLES: Mapping[str, str] = {
     "lines": "chance-lines",
     "recaps": "shared-recaps",
     "picks": "game-picks",
+    "prizes": "prizes",
 }
 """Every table that keeps something about a person, and the holder whose export gives it.
 ``test_account_export.py`` fails on a table that is neither here nor in the next."""

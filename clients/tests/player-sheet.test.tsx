@@ -866,3 +866,32 @@ describe("what stands out (#2539)", () => {
     expect(within(sheet).queryByText("What stands out")).toBeNull();
   });
 });
+
+describe("earlier seasons of a player a page knows by its own key (#2773)", () => {
+  it("asks by the number the answer gives, not the Board's `sleeper:` id", async () => {
+    const asked: string[] = [];
+    const fetch = vi.fn<LeagueFetch>((url) => {
+      asked.push(url);
+      return Promise.resolve({ status: 200, json: () => Promise.resolve(VIEW) });
+    });
+    render(
+      <PlayerOpener
+        serverUrl="https://x.test"
+        storage={SLEEPER}
+        fetch={fetch}
+        token="k"
+        platform="sleeper"
+        view="week"
+      >
+        <Tap player={{ ...HIM, playerId: "sleeper:77" }} />
+      </PlayerOpener>,
+    );
+    fireEvent.click(screen.getByRole("button", OPEN));
+    const summary = await screen.findByText("Earlier seasons");
+    const box = summary.closest("details")!;
+    box.open = true;
+    fireEvent(box, new Event("toggle"));
+    await waitFor(() => expect(asked.some((url) => url.includes("/seasons"))).toBe(true));
+    expect(asked.find((url) => url.includes("/seasons"))).toContain("/players/77/seasons");
+  });
+});

@@ -216,6 +216,9 @@ try {
             assert.ok(!FAILED.test(text), `${name} game ${game}: ${FAILED.exec(text)?.[0]}`);
             assert.ok(!/ago|read on ESPN/.test(text), `${name} game ${game}: an old read`);
         }
+        // A visitor who stays: the League page counts a person's leagues a few seconds after it
+        // opens, and the sample has no list of them to ask for.
+        await page.waitForTimeout(6000);
         assert.deepEqual(await page.evaluate(() => globalThis.sampleMissed ?? []), [], name);
         const opened = await openNames(page, name);
         console.log(`${name}: a player opened on ${opened.join(", ")}`);

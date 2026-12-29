@@ -701,7 +701,8 @@ function Earlier(props: {
         <Part
           key={player.playerId}
           at={{ fetch, serverUrl, storage, token, platform, leagueId }}
-          playerId={player.playerId}
+          // The answer's own number: the Board's ids carry "sleeper:", which the route refuses.
+          playerId={view.playerId}
           now={view.season}
           team={known(player, view).team ?? null}
           position={view.ahead?.player.position ?? player.position}

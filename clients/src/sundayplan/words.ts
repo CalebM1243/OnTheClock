@@ -15,13 +15,12 @@ const OFF = { postponed: "Postponed", canceled: "Canceled" } as const;
 export const scoreLine = ({ away, home, awayScore, homeScore }: NflGameOut): string =>
   awayScore === null || homeScore === null ? "" : `${away} ${awayScore}, ${home} ${homeScore}`;
 
-/** "Final", "Q3 4:12 · on FOX in most places". */
+/** "Final", "Q3 4:12, FOX". */
 export function stateLine(game: NflGameOut): string {
   if (game.state === "postponed" || game.state === "canceled") return OFF[game.state];
   if (game.state === "over") return "Final";
   const now = game.state === "on" ? (game.time ?? "On now") : "";
-  const channel = game.channel === null ? "" : `on ${game.channel} in most places`;
-  return [now, channel].filter(Boolean).join(" · ");
+  return [now, game.channel ?? ""].filter(Boolean).join(", ");
 }
 
 /** "3 starters, 41.2 expected points": the sum the order goes by. */
@@ -45,6 +44,21 @@ export function heldLine({ mine, theirs }: Man): string {
     .join(" · ");
 }
 
+/** The league beside a man, where there is more than one: his side is the column. */
+export function badge(man: Man): string {
+  if (man.side === "both") return heldLine(man);
+  return inLeagues(man.side === "for" ? man.mine : man.theirs);
+}
+
+/** "J. Harlow" for half a phone's width; a defense keeps its name. */
+export function shortName(name: string): string {
+  const [first, ...rest] = name.split(" ");
+  // A name with a number is a made-up one, and "R. 1" says nothing.
+  if (first === undefined || rest.length === 0 || name.endsWith("D/ST") || /\d/.test(name))
+    return name;
+  return `${first.charAt(0)}. ${rest.join(" ")}`;
+}
+
 /** "12.4 pts", "12.4 to 13 pts" where your leagues score apart. */
 export function pointsLine(scored: Man["scored"]): string {
   if (scored === null) return "";
@@ -56,3 +70,14 @@ export const lineupHref = (league: MyLeague): string => {
   const path = `/app/league/#lineup/${league.platform}/${league.leagueId}`;
   return league.platform === "sleeper" ? `${path}/${league.username ?? ""}` : path;
 };
+
+/** With one league its name is said here and nowhere else on the page. */
+export function countedLine(leagues: readonly MyLeague[], read: number, left: number): string {
+  const [only] = leagues;
+  if (leagues.length === 1 && only !== undefined) {
+    if (left > 0) return "Reading your league…";
+    return read === 1 ? `Your starters and your opponent's in ${only.name}.` : "";
+  }
+  if (left === 0) return `Counted ${read} of ${leagues.length} leagues.`;
+  return `Reading ${leagues.length - left + 1} of ${leagues.length} leagues…`;
+}
