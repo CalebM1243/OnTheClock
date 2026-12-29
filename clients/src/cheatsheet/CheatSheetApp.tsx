@@ -6,7 +6,7 @@
  */
 import { Problem } from "../site/Problem";
 import { Fragment, type JSX } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import type { DraftSnapshot, Sheet as SheetBody, SheetSettings } from "../core/api.gen";
 import { bareId } from "../core/player-id";
@@ -50,6 +50,7 @@ import { MyListBlock, MyListSwitch, useMyList, type MyListState } from "./MyList
 import { PlayerOpener } from "../player/Tap";
 import { draftKey } from "../board/plan/model";
 import { PlanBlock, SheetPlan } from "./PlanBlock";
+import { MatesPage, MatesSwitch, SheetMates } from "./MatesPage";
 import { SheetName } from "./SheetName";
 import { sheetFileName, sheetFileText } from "./sheet-file";
 import type { BoardPlayer } from "../core/api.gen";
@@ -255,30 +256,35 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
     <div class="ots-frame cs-frame">
       <Header />
       <SheetPlan at={props} token={token} setup={setup} draft={planOf(step)}>
-        <View
-          step={step}
-          text={text}
-          onText={setText}
-          onFind={findTeams}
-          onAgain={again}
-          onMake={make}
-          onKey={keep}
-          storage={storage}
-          mode={mode}
-          onMode={(next) => {
-            byItself.stop();
-            setMode(next);
-            setStep({ kind: "idle" });
-          }}
-          onSettings={fromSettings}
-          onSpot={spotChoice(setup, changeSetup, fromSettings)}
-          setup={setup}
-          onSetup={changeSetup}
-          bar={{ serverUrl: props.serverUrl, token, fetch: props.fetch }}
-          tags={tags}
-          dynasty={dynasty}
-          loadNames={(season) => loadListNames(server(), season)}
-        />
+        <SheetMates
+          server={{ fetch: props.fetch, serverUrl: props.serverUrl, token }}
+          source={setup.source}
+        >
+          <View
+            step={step}
+            text={text}
+            onText={setText}
+            onFind={findTeams}
+            onAgain={again}
+            onMake={make}
+            onKey={keep}
+            storage={storage}
+            mode={mode}
+            onMode={(next) => {
+              byItself.stop();
+              setMode(next);
+              setStep({ kind: "idle" });
+            }}
+            onSettings={fromSettings}
+            onSpot={spotChoice(setup, changeSetup, fromSettings)}
+            setup={setup}
+            onSetup={changeSetup}
+            bar={{ serverUrl: props.serverUrl, token, fetch: props.fetch }}
+            tags={tags}
+            dynasty={dynasty}
+            loadNames={(season) => loadListNames(server(), season)}
+          />
+        </SheetMates>
       </SheetPlan>
       <SiteFooter />
     </div>
@@ -322,6 +328,12 @@ function useSheetByItself(
   // The page opens on its first sheet: nothing was pressed, so the focus stays.
   const opening = useRef(on);
   useHeadingOnNew(opening.current ? undefined : step.kind === "sheet");
+  // A sheet is far longer than the form it takes the place of, and the browser keeps what
+  // was below the form in view: the end of the sheet. It is read from its top.
+  const made = step.kind === "sheet";
+  useLayoutEffect(() => {
+    if (made && !opening.current) window.scrollTo(0, 0);
+  }, [made]);
   useEffect(() => {
     if (step.kind !== "idle" && step.kind !== "working") opening.current = false;
   }, [step.kind]);
@@ -497,8 +509,8 @@ function StepView(props: StepProps): JSX.Element {
   );
 }
 
-/** What the sheet is made from. With a league chosen it takes one tap: the settings, and
- * the choice of a Sleeper draft, are folded away. */
+/** What the sheet is made from. It takes one tap: the settings are folded away, and with a
+ * league chosen the choice of a Sleeper draft is too. */
 function SheetSource(props: StepProps): JSX.Element {
   const { setup, mode } = props;
   const chosen = setup.source.kind !== "typed" && setup.settingsRead;
@@ -520,6 +532,8 @@ function SheetSource(props: StepProps): JSX.Element {
           setup={setup}
           onSetup={props.onSetup}
           onMake={props.onSettings}
+          typed={!chosen}
+          unread={!chosen && setup.source.kind !== "typed"}
           {...(chosen && modes !== null ? { folded: modes } : {})}
         />
       </>
@@ -983,6 +997,7 @@ function SheetHead(props: {
           </button>
         )}
         <MyListSwitch mine={props.mine} />
+        <MatesSwitch league={context.leagueId} />
         <a class="ot-btn cs-noprint" data-wrap="true" href="/app/this-or-that/">
           Build your list: this or that
         </a>
@@ -1333,6 +1348,7 @@ export function Sheet(props: {
             "; prices run from what others will likely pay to the most worth bidding"}
           .
         </p>
+        <MatesPage league={snapshot.context.leagueId} />
       </article>
     </PlayerOpener>
   );

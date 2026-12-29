@@ -16,5 +16,6 @@
     "group": "For fun",
     "line": "Which club should you take this week?"
   },
-  "description": "Plan an NFL survivor pool: each club's chance to win every week, and the clubs you have used."
+  "description": "Plan an NFL survivor pool: each club's chance to win every week, and the clubs you have used.",
+  "early": ["/api/v1/win-chances"]
 }

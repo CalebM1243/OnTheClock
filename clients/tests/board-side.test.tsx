@@ -170,8 +170,11 @@ describe("side by side", () => {
   it("stars a player, says his tag, and marks a kept one and an auction's price", async () => {
     screenIs(true);
     const starred: [string, boolean][] = [];
-    const by = new Map([["2", { text: "$41", price: 41, bidUpTo: 41 }]]);
-    const prices = { by, budget: 200, priced: [] };
+    const prices = {
+      by: new Map([["2", { text: "$41", price: 41, bidUpTo: 41 }]]),
+      budget: 200,
+      priced: [],
+    };
     render(
       <KindStore.Provider value={chosen()}>
         <StarContext.Provider value={(id, on) => (starred.push([id, on]), Promise.resolve(true))}>

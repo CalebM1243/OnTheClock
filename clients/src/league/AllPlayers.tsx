@@ -31,6 +31,7 @@ import {
 import { meta } from "./more-meta";
 import type { LeagueTab, TabProps } from "./types";
 import { hasUse, onPhone, settled, useColumns, type UseColumn } from "./use-columns";
+import { Loading } from "./Loading";
 
 const POSITIONS: readonly (ListPosition | null)[] = [null, "QB", "RB", "WR", "TE", "K", "DEF"];
 const PERIODS: readonly { readonly over: Over; readonly label: string }[] = [
@@ -402,7 +403,7 @@ const UNREAD = "Scores can't be read right now, so the list goes by this week's 
 /** What stays on top: only that the scores couldn't be read. */
 function warning(answer: PlayerListOut, sort: ListSort): string | null {
   if (answer.scored) return null;
-  return sort === "ahead" ? UNREAD : "This season's scores can't be read right now.";
+  return sort === "ahead" ? UNREAD : "This season's scores can't be shown here now.";
 }
 
 /** What the figures are, and what couldn't be listed: at the foot. */
@@ -548,7 +549,9 @@ function Results(props: {
   const goToAdded = useAddedRows(rows.length);
   return (
     <div aria-live="polite" aria-busy={reading}>
-      {last === undefined && trouble === null && <p class="otl-note">Reading the players…</p>}
+      {last === undefined && trouble === null && (
+        <Loading shape="rows">Reading the players…</Loading>
+      )}
       {last !== undefined && (
         <>
           {warning(last, choices.sort) !== null && (

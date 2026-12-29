@@ -13,5 +13,6 @@
     "group": "For fun",
     "line": "Who will win each NFL game?"
   },
-  "description": "Pick the winner of every NFL game each week and see your record."
+  "description": "Pick the winner of every NFL game each week and see your record.",
+  "early": ["/api/v1/picks"]
 }

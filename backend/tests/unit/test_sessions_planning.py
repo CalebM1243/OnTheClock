@@ -16,7 +16,7 @@ from typing import Any
 
 import pytest
 
-from ontheclock.domain.enums import DraftType, LeagueKind, RosterSlot
+from ontheclock.domain.enums import DraftType, LeagueKind, Position, RosterSlot
 from ontheclock.prediction.live import LivePredictor, RebuildMemo
 from ontheclock.prediction.simulate import SimulationStopped
 from ontheclock.sessions import planning as planning_module
@@ -856,3 +856,32 @@ async def test_one_account_has_one_plan_at_a_time_and_its_next_draft_waits_its_t
         await room.planned()
     finally:
         release.set()
+
+
+async def test_a_plan_leaves_out_kickers_where_the_league_starts_none(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    lineup = [RosterSlot.RB, RosterSlot.WR, RosterSlot.BENCH, RosterSlot.BENCH]
+    advice_tests = "tests.unit.test_sessions_advice"
+    monkeypatch.setattr(f"{advice_tests}.LINEUP", lineup)
+    cycle = [Position.K, Position.RB, Position.WR]
+    monkeypatch.setattr(f"{advice_tests}.position_of", lambda n: cycle[n % 3])
+    plans: list[Plan] = []
+
+    def kept(served: ServedAdvice, plan: Plan) -> ServedAdvice:
+        plans.append(plan)
+        return reordered(served, plan)
+
+    monkeypatch.setattr(planning_module, "reordered", kept)
+    room = Room()
+    try:
+        await room.advice()
+        await room.planned()
+        served = await room.advice()
+    finally:
+        await room.service.close()
+    assert served.advice.advice.ordered_by == "planner"
+    position = {option.player_id: option.position for option in served.advice.advice.options}
+    assert set(position.values()) <= {Position.RB, Position.WR}
+    assert plans[0].order
+    assert {key for key, _ in plans[0].order} <= set(position)

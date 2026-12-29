@@ -30,7 +30,7 @@ from ontheclock.api.transactions import get_card_store_of
 from ontheclock.api.waivers import _caller_key, get_espn_store_of
 from ontheclock.backtest.rewind import CLEAN_SEASONS
 from ontheclock.domain.enums import DraftType
-from ontheclock.league_copies import Kind, restored
+from ontheclock.league_copies import Kind, restore_each, restored
 from ontheclock.rewind.espn import (
     ASSUMED_WEEK,
     ODDS_NOTE,
@@ -41,6 +41,7 @@ from ontheclock.rewind.espn import (
     notes,
 )
 from ontheclock.sessions.espn_players import SleeperPlayerList
+from ontheclock.transactions.store import KeptCard
 from ontheclock.usage.features import Feature, counts_as
 from ontheclock.waivers.espn_form import league_scoring_of
 
@@ -81,15 +82,31 @@ def _listed(league_id: str, draft: EspnDraft) -> RewindDraftOut:
     )
 
 
-@router.get("/drafts", response_model=list[RewindDraftOut], dependencies=[restored(Kind.HISTORY)])
+@router.get("/drafts", response_model=list[RewindDraftOut])
 @counts_as(Feature.REWIND)
-def espn_drafts(request: Request) -> list[RewindDraftOut]:
-    found = [
-        _listed(card.league_id, card.picks)
-        for card in get_card_store_of(request.app).leagues(_caller_key(request))
-        if card.picks is not None and card.picks.season in CLEAN_SEASONS
-    ]
-    return sorted(found, key=lambda d: (d.season, d.name or ""), reverse=True)
+async def espn_drafts(request: Request) -> list[RewindDraftOut]:
+    caller = _caller_key(request)
+    store = get_card_store_of(request.app)
+
+    def listed(card: KeptCard) -> RewindDraftOut | None:
+        if card.picks is None or card.picks.season not in CLEAN_SEASONS:
+            return None
+        return _listed(card.league_id, card.picks)
+
+    def look(league_id: str) -> RewindDraftOut | None:
+        card = store.get(caller, league_id)
+        return None if card is None else listed(card)
+
+    def in_memory() -> dict[str, RewindDraftOut]:
+        cards = ((card.league_id, listed(card)) for card in store.leagues(caller))
+        return {league_id: one for league_id, one in cards if one is not None}
+
+    # One league at a time, so that several big ones don't have to fit in memory at once.
+    found = in_memory()
+    on_file = await restore_each(request, Kind.HISTORY, look, name="drafts", exact=False)
+    # Looked at again: one that another page opened meanwhile is no longer only on the file.
+    found = {one.draft_id: one for one in on_file} | found | in_memory()
+    return sorted(found.values(), key=lambda d: (d.season, d.name or ""), reverse=True)
 
 
 async def _read(request: Request, league_id: str, season: str) -> tuple[Matched, int, str]:

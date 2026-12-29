@@ -71,6 +71,21 @@ async function main() {
                 await page.close();
             }
         }
+        // On the narrowest phone a row's record and points share a line: neither is left alone.
+        const small = await open(browser, base, {
+            ...PHONE,
+            viewport: { width: 320, height: 640 },
+        });
+        const apart = await small.evaluate(
+            () =>
+                [...document.querySelectorAll(".oty-stack tbody tr")].filter((row) => {
+                    const [, ...numbers] = row.children;
+                    const tops = numbers.map((n) => Math.round(n.getBoundingClientRect().top));
+                    return Math.max(...tops) - Math.min(...tops) > 4;
+                }).length,
+        );
+        check(apart === 0, `320 px: the numbers of a team share a line (${apart} rows apart)`);
+        await small.close();
         const page = await open(browser, base, { ...DESKTOP, colorScheme: "dark" });
         const parts = await page.locator(".oty-part").count();
         check(parts >= 5, `the book has its parts (${parts})`);

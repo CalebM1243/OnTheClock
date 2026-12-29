@@ -18,5 +18,6 @@
   "on": "not-yahoo",
   "what": "how teams were built",
   "before": "This page will add up where each team's points came from.",
+  "early": ["{league}/built{user}"],
   "related": ["draft", "moves", "managers"]
 }

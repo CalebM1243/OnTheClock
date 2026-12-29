@@ -15,6 +15,7 @@
     "line": "Will the weather matter this week?"
   },
   "description": "This week's NFL game weather and each club's expected points, on one page.",
+  "early": ["/api/v1/nfl/outlook"],
   "more": {
     "order": 80,
     "when": ["season", "january"]

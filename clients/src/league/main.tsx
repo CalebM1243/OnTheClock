@@ -3,7 +3,7 @@ import { fetchEarly } from "../core/early";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { STATS_CSS } from "../stats/styles";
 import { SITE_NAV_CSS } from "../ui/SiteNav";
-import { LeagueApp } from "./LeagueApp";
+import { hasSavedLeague, LeagueApp } from "./LeagueApp";
 import { splitBoth } from "./both";
 import { pageLinks, parseDeepLink } from "./deep-link";
 import { installOffer } from "./install";
@@ -16,10 +16,13 @@ import { START_CSS } from "./start.styles";
 import { AROUND_CSS } from "./AroundLeague";
 import { GAME_CSS } from "./GameRows";
 import { LEAGUE_CSS } from "./styles";
-import { tabsCss } from "./tabs";
 import { mountPage } from "../site/Guard";
 import { takeReturn } from "../site/return-tab";
 import { browserStore } from "../site/browser-store";
+import { wasSignedIn } from "../site/signed-in-note";
+import { loadRemembered } from "../dashboard/remembered";
+import { hasSeveral, LEAGUES_ID } from "./league-count";
+import { FIRST_TAB, tabsCss } from "./tabs";
 
 /** Late enough to leave the line to the first answers, early enough for the first tap. */
 const TABS_AFTER_MS = 1000;
@@ -42,10 +45,11 @@ if (host !== null) {
   // An iPhone's home-screen app starts with cookies but no storage: take up the league.
   takeCarry(document, browserStore(), (navigator as { standalone?: boolean }).standalone);
   const tabHistory = browserTabHistory(window);
+  const storage = tabLeague(window, browserStore(), wasReloaded);
   const page = (
     <LeagueApp
       serverUrl={location.origin}
-      storage={tabLeague(window, browserStore(), wasReloaded)}
+      storage={storage}
       fetch={fetchEarly}
       now={() => Date.now()}
       links={links}
@@ -55,8 +59,14 @@ if (host !== null) {
       tabHistory={tabHistory}
     />
   );
-  const opensOn = parseDeepLink(location.hash)?.tab ?? splitBoth(tabHistory.current() ?? "").tab;
-  void openingCode(opensOn).then(() => {
+  const fresh = hasSeveral(storage) ? LEAGUES_ID : FIRST_TAB.id;
+  const link = parseDeepLink(location.hash);
+  const opensOn = link?.tab ?? splitBoth(tabHistory.current() ?? fresh).tab;
+  // Signed out, the sign-in page stands in place of either and waits for nothing.
+  const known = loadRemembered(storage).token !== "" || wasSignedIn(storage);
+  const start = opensOn !== LEAGUES_ID && link === null && !hasSavedLeague(storage);
+  const opening = known ? openingCode(opensOn, start) : Promise.resolve();
+  void opening.then(() => {
     mountPage(page, host);
     // The other tabs' code follows once the page is up, so a tap on one finds it here.
     setTimeout(() => void loadTabs(), TABS_AFTER_MS);
