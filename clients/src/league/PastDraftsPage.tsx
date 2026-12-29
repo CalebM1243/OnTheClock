@@ -1,7 +1,8 @@
 /**
  * Our drafts (issue #2715): every finished season's draft as a board colored by how the
  * picks turned out, with the best and latest finds, the first round, and how your own
- * picks have done by round. Sleeper leagues only.
+ * picks have done by round. An ESPN league's are the drafts you shared; their players carry
+ * Sleeper's ids, as the server matched them.
  */
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
@@ -63,6 +64,7 @@ function PickRow(props: {
     name: pick.name,
     position: pick.position,
     team: pick.club,
+    bySleeperId: true,
   };
   return (
     <li class="ot-taps" data-step={color ?? undefined}>
@@ -163,6 +165,7 @@ function Board({ draft, names }: { draft: PastDraft; names: TeamNames }): JSX.El
           board={resultBoard(boardReport(draft))}
           names={names}
           auction={draft.kind === "auction"}
+          bySleeperId
           shown={draft.picks.length}
         />
       ) : (
@@ -196,7 +199,7 @@ export function PastDraftsView({ past }: { readonly past: PastDrafts }): JSX.Ele
   if (draft === undefined) {
     return (
       <Empty heading="No past drafts to show yet.">
-        {past.closed ?? "This page fills once your league has finished a season on Sleeper."}
+        {past.closed ?? "This page fills once your league has finished a season."}
       </Empty>
     );
   }
@@ -234,20 +237,20 @@ export function PastDraftsView({ past }: { readonly past: PastDrafts }): JSX.Ele
 }
 
 function PastDraftsRead(props: TabProps & { readonly leagueId: string }): JSX.Element {
-  const { fetch, serverUrl, token, leagueId } = props;
+  const { fetch, serverUrl, token, leagueId, platform } = props;
   const [loaded, setLoaded] = useState<LoadedPastDrafts | null>(null);
   const [attempt, setAttempt] = useState(0);
   const username = usernameFor(props.storage, leagueId);
   useEffect(() => {
     let live = true;
     setLoaded(null);
-    void loadPastDrafts(fetch, serverUrl, token, leagueId, username).then((got) => {
+    void loadPastDrafts(fetch, serverUrl, token, platform, leagueId, username).then((got) => {
       if (live) setLoaded(got);
     });
     return () => {
       live = false;
     };
-  }, [fetch, serverUrl, token, leagueId, username, attempt]);
+  }, [fetch, serverUrl, token, platform, leagueId, username, attempt]);
   const again = (): void => setAttempt((n) => n + 1);
   if (loaded === null) return <Loading onAgain={again}>Reading your past drafts…</Loading>;
   if (loaded.kind === "needs-key") return <NeedsKey wrongKey={loaded.wrongKey} />;
@@ -271,13 +274,6 @@ function PastDraftsPanel(props: TabProps): JSX.Element {
         storage={props.storage}
         token={props.token}
       />
-    );
-  }
-  if (props.platform !== "sleeper") {
-    return (
-      <Empty heading="This page is for Sleeper leagues.">
-        Past boards for other leagues aren't shown yet.
-      </Empty>
     );
   }
   return <PastDraftsRead key={leagueId} {...props} leagueId={leagueId} />;

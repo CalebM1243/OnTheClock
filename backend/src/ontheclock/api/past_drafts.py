@@ -4,10 +4,14 @@
   read when asked from the league's earlier seasons, with what every player went on to do
   (:mod:`ontheclock.transactions.past_drafts`). Managers are named only when they are in
   the league now. Read-only.
+* ``GET /api/v1/espn/leagues/{league_id}/past-drafts``: the same, from the drafts this
+  account shared (:mod:`ontheclock.api.share`) under consent words that say they are
+  shown back. Nothing is asked of ESPN.
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from collections.abc import Sequence
@@ -23,12 +27,15 @@ from ontheclock.adapters.errors import (
 )
 from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.adapters.sleeper.history import MAX_SEASONS, LeagueHistory, load_league_history
+from ontheclock.api.league_names import own_team
 from ontheclock.api.my_team import MyUser
-from ontheclock.api.security import limit_client, require_token
+from ontheclock.api.security import Caller, limit_client, require_token
 from ontheclock.api.turns import turns_of
 from ontheclock.api.waivers import _caller_key, league_place
 from ontheclock.domain.models import DomainModel
+from ontheclock.imports import ImportStore
 from ontheclock.prediction.corpus import CorpusDraft
+from ontheclock.scouting.store import ReportStore
 from ontheclock.transactions.past_drafts import PastResult, grade_past
 from ontheclock.usage.features import Feature, counts_as
 from ontheclock.waivers.past_seasons import PastSeason, PastSeasons
@@ -42,6 +49,18 @@ router = APIRouter(
 )
 
 NOT_READ = "Past seasons' stats haven't been read from Sleeper yet. Try again later."
+SHOWN_WORDING = 2
+"""The first consent words that say shared drafts are shown back."""
+NOT_KEPT = "This server doesn't save drafts yet, so there are none to show."
+SHARE_FIRST = (
+    "Nothing shared yet. Open your league on ESPN with the extension and press Share past drafts."
+)
+SHARE_AGAIN = (
+    "You shared this league before its drafts could be shown here. On its ESPN page, "
+    "delete them and share again."
+)
+NAMES_LATER = "Open your league on ESPN with the extension to see who drafted."
+UNMATCHED = "espn:"
 KEEP_SECONDS = 3600.0
 MAX_KEPT = 50
 
@@ -211,3 +230,67 @@ async def sleeper_past_drafts(
     return await turns_of(request.app).run(
         _caller_key(request), past_drafts, history, seasons, names, me
     )
+
+
+def _rated(draft: CorpusDraft) -> CorpusDraft:
+    """A player we couldn't match to a season's stats is not rated, not a zero."""
+    picks = tuple(
+        p.model_copy(update={"position": None}) if p.player_id.startswith(UNMATCHED) else p
+        for p in draft.picks
+    )
+    return draft.model_copy(update={"picks": picks})
+
+
+def _spots(past: PastDrafts) -> PastDrafts:
+    """Columns by draft spot, until who is who is known."""
+    seasons = [
+        d.model_copy(update={"team_names": {str(p.team): f"Draft spot {p.team}" for p in d.picks}})
+        for d in past.seasons
+    ]
+    return past.model_copy(update={"seasons": seasons, "notes": [*past.notes, NAMES_LATER]})
+
+
+def _shared(store: ImportStore, account: str, league_id: str) -> tuple[list[CorpusDraft], str]:
+    """The drafts that may be shown, or why there are none. Blocking."""
+    league = store.league_of("espn", league_id)
+    if not store.seasons(account, league):
+        return [], SHARE_FIRST
+    if store.wording(account, league) < SHOWN_WORDING:
+        return [], SHARE_AGAIN
+    return store.drafts(account, league), ""
+
+
+@router.get("/espn/leagues/{league_id}/past-drafts", response_model=PastDrafts)
+@counts_as(Feature.DRAFT_REPORT)
+async def espn_past_drafts(
+    request: Request, league_id: Annotated[str, Path(pattern=r"^\d{1,12}$")]
+) -> PastDrafts:
+    store: ImportStore | None = getattr(request.app.state, "imports", None)
+    caller = getattr(request.state, "caller", None)
+    if (
+        store is None
+        or not store.readable
+        or not isinstance(caller, Caller)
+        or caller.account is None
+    ):
+        return PastDrafts(closed=NOT_KEPT)
+    drafts, why = await asyncio.to_thread(_shared, store, str(caller.account.id), league_id)
+    if why:
+        return PastDrafts(closed=why)
+    held: PastSeasons = request.app.state.past_seasons
+    seasons = held.held()
+    if not seasons:
+        return PastDrafts(closed=NOT_READ)
+    reports: ReportStore = request.app.state.espn_scouting
+    managers = reports.managers(_caller_key(request), league_id)
+    team = own_team(request.app, _caller_key(request), league_id)
+    me = next((who for who, (number, _) in managers.items() if number == team), None)
+    past = await turns_of(request.app).run(
+        _caller_key(request),
+        past_drafts,
+        LeagueHistory(tuple(_rated(d) for d in drafts)),
+        seasons,
+        {who: name for who, (_, name) in managers.items()},
+        me,
+    )
+    return past if managers else _spots(past)

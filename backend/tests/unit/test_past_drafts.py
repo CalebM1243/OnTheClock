@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from typing import Any
 
 from fastapi.testclient import TestClient
 
+from ontheclock.api.past_drafts import NAMES_LATER, NOT_KEPT, SHARE_AGAIN, SHARE_FIRST
 from ontheclock.config import Settings
 from ontheclock.domain.enums import DraftType, LeagueKind, Position, RosterSlot
 from ontheclock.main import create_app
@@ -14,6 +16,9 @@ from ontheclock.prediction.corpus import CorpusDraft, CorpusPick
 from ontheclock.transactions.past_drafts import grade_past
 from ontheclock.waivers.past_seasons import PastSeason, compact, unpacked
 from tests.conftest import FakeSleeperAPI, load_sleeper
+from tests.espn_helpers import PICK_ORDER, espn_past_season, owner_key
+from tests.unit.test_league_imports import LEAGUE as ESPN_LEAGUE
+from tests.unit.test_league_imports import imports_api, new_account, share
 
 SCENARIO = "league_snake_3rr"
 LEAGUE = "1180000000000000001"
@@ -177,3 +182,67 @@ def test_sleeper_down_is_a_503(fake_sleeper: FakeSleeperAPI) -> None:
     fake_sleeper.broken[f"/league/{LEAGUE}/users"] = 500
     with _api(2025) as api:
         assert api.get(ROUTE).status_code == 503
+
+
+# --------------------------------------------------------------- shared ESPN drafts
+
+ESPN = f"/api/v1/espn/leagues/{ESPN_LEAGUE}/past-drafts"
+
+
+def _stats(api: TestClient) -> None:
+    """Last year's stats, under the ids ESPN's players are matched to (none are)."""
+    state = api.app.state  # type: ignore[attr-defined]
+    state.past_seasons._held = {2025: _season(2025, {"free": ("RB", 60.0)})}
+
+
+def _scouting(api: TestClient, headers: dict[str, str]) -> None:
+    """The extension reads the league page: who owns which team now."""
+    teams = [{"id": n, "name": f"Team name {n}", "ownerKey": owner_key(n)} for n in PICK_ORDER]
+    body = {"season": 2026, "teams": teams, "seasons": []}
+    made = api.post(f"/api/v1/espn/leagues/{ESPN_LEAGUE}/scouting", json=body, headers=headers)
+    assert made.status_code == 200, made.text
+
+
+def test_only_drafts_shared_under_the_new_words_are_shown(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    with imports_api(tmp_path) as api:
+        _stats(api)
+        caleb, friend = new_account(api), new_account(api, "friend")
+        nothing = api.get(ESPN, headers=caleb).json()
+        share(api, caleb)
+        old = api.get(ESPN, headers=caleb).json()
+        share(api, caleb, wording=2, seasons=[espn_past_season("2025")])
+        new = api.get(ESPN, headers=caleb).json()
+        someone_else = api.get(ESPN, headers=friend).json()
+        api.delete(f"/api/v1/espn/leagues/{ESPN_LEAGUE}/share", headers=caleb)
+        deleted = api.get(ESPN, headers=caleb).json()
+    assert [nothing["closed"], old["closed"]] == [SHARE_FIRST, SHARE_AGAIN]
+    assert nothing["seasons"] == old["seasons"] == []
+    assert [s["season"] for s in new["seasons"]] == ["2025"]
+    assert someone_else["closed"] == deleted["closed"] == SHARE_FIRST
+
+
+def test_columns_are_named_once_the_extension_has_sent_the_league(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    with imports_api(tmp_path) as api:
+        _stats(api)
+        caleb = new_account(api)
+        share(api, caleb, wording=2, seasons=[espn_past_season("2025")])
+        before = api.get(ESPN, headers=caleb).json()
+        _scouting(api, caleb)
+        after = api.get(ESPN, headers=caleb)
+    assert before["seasons"][0]["teamNames"]["1"] == "Draft spot 1"
+    assert NAMES_LATER in before["notes"]
+    names = after.json()["seasons"][0]["teamNames"]
+    assert sorted(names.values()) == sorted(f"Team name {n}" for n in PICK_ORDER)
+    assert NAMES_LATER not in after.json()["notes"]
+    assert owner_key(1) not in after.text
+    # An ESPN player Sleeper doesn't know is not rated, rather than counted as nothing.
+    assert all(pick["unrated"] for pick in after.json()["seasons"][0]["picks"])
+
+
+def test_without_drafts_kept_at_all_it_says_so(fake_sleeper: FakeSleeperAPI) -> None:
+    with _api(2025) as api:
+        assert api.get(ESPN).json()["closed"] == NOT_KEPT

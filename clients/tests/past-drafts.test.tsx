@@ -93,11 +93,22 @@ describe("reading", () => {
   };
 
   it("takes an answer and refuses a broken one", async () => {
-    const good = await loadPastDrafts(answer(200, past([NEW])), "", "t", "9", "me");
+    const good = await loadPastDrafts(answer(200, past([NEW])), "", "t", "sleeper", "9", "me");
     expect(good.kind).toBe("ok");
-    const bad = await loadPastDrafts(answer(200, {}), "", "t", "9", "me");
+    const bad = await loadPastDrafts(answer(200, {}), "", "t", "sleeper", "9", "me");
     expect(bad.kind).toBe("problem");
-    const gone = await loadPastDrafts(answer(404, {}), "", "t", "9", "me");
+    const gone = await loadPastDrafts(answer(404, {}), "", "t", "sleeper", "9", "me");
     expect(gone.kind).toBe("problem");
+  });
+
+  it("asks an ESPN league's own route, with no Sleeper name", async () => {
+    const asked: string[] = [];
+    const fetchFn = (url: string) => {
+      asked.push(url);
+      return Promise.resolve({ status: 200, json: () => Promise.resolve(past([NEW])) });
+    };
+    const got = await loadPastDrafts(fetchFn, "", "t", "espn", "42", "me");
+    expect(got.kind).toBe("ok");
+    expect(asked).toEqual(["/api/v1/espn/leagues/42/past-drafts"]);
   });
 });

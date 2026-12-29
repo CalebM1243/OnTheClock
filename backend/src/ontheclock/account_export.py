@@ -369,13 +369,16 @@ def _league_copies(app: FastAPI, account_id: int, names: Names) -> Any:
 
 def _imports(app: FastAPI, account_id: int, names: Names) -> Any:
     store = getattr(app.state, "imports", None)
+    if store is None:
+        return []
     return [
         {
             "platform": one.platform,
             "seasons": list(one.seasons),
             "addedAt": one.added_at.isoformat(),
+            "consentWording": store.wording(str(account_id), one.league),
         }
-        for one in ([] if store is None else store.leagues(str(account_id)))
+        for one in store.leagues(str(account_id))
     ]
 
 
