@@ -672,7 +672,7 @@ describe("the Your league bar", () => {
       { source: { kind: "sleeper", id: "1180000000000000001" }, settingsRead: false },
       ((url: string) => ok(url.includes("/espn/leagues") ? [] : read)) as never,
     );
-    expect(screen.getByText(/settings: check these/)).toBeTruthy();
+    expect(screen.getByText("Settings not read yet")).toBeTruthy();
     expect(screen.queryByText(/settings were not read/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Change" }));
     expect(screen.getByText(/settings were not read/)).toBeTruthy();

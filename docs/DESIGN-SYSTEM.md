@@ -369,8 +369,10 @@ A page under More on the League page is three new files and no line in a shared 
   - `search`: `order`, `icon`, `words`, and `group` and `line` for Everything.
   - `linked` (an address or site search may open it), `on` (whose list has the row: `"all"`,
     `"not-yahoo"` or `"sleeper"`).
-  - `related`, the one field that may be left out: the pages beside League its foot offers,
-    as in a `page.json`.
+  - `related`, the one field that may be left out: the "See also" links at its foot, two or
+    three of them: other League pages by id (or a tab: `lineup`, `waivers`, `trade`), and
+    pages outside by address. A League page opens in place, and is left out in a league that
+    doesn't have it.
   - `what` (after "We couldn't load "), `before` (what it will show before week 1).
   - `early` (may be left out): what it asks the server for first, as for a page above.
 - `clients/src/league/pages/<name>.ts`: `css`, and `load` to fetch the page's code.

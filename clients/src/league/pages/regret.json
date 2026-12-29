@@ -19,5 +19,5 @@
   "what": "lineup regret",
   "before": "This page will show the points each team left on its bench.",
   "early": ["{league}/transactions{user}"],
-  "related": ["/app/record/", "/app/start/"]
+  "related": ["week-recap", "managers", "lineup"]
 }

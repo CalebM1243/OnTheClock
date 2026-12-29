@@ -19,5 +19,5 @@
   "what": "league history",
   "before": "This page will list your league's champions and all-time records.",
   "early": ["{league}/history{user}"],
-  "related": ["/app/career/", "/app/yearbook/"]
+  "related": ["records", "rivalries", "/app/yearbook/"]
 }

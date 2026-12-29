@@ -19,5 +19,5 @@
   "what": "the weeks ahead",
   "before": null,
   "early": ["{league}/weeks-ahead{user}"],
-  "related": ["/app/schedule/", "/app/streamers/"]
+  "related": ["who-is-hurt", "defenses", "waivers"]
 }

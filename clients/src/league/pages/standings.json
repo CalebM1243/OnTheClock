@@ -18,5 +18,6 @@
   "on": "all",
   "what": "the standings",
   "before": "This page will show every team's record and points.",
-  "early": ["{league}/transactions{user}", "{league}/playoff-odds{user}"]
+  "early": ["{league}/transactions{user}", "{league}/playoff-odds{user}"],
+  "related": ["odds", "power", "luck"]
 }

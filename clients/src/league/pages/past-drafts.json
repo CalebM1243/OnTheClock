@@ -19,5 +19,5 @@
   "what": "your past drafts",
   "before": null,
   "early": ["{league}/past-drafts{user}"],
-  "related": ["/app/rewind/", "/app/hindsight/", "/app/scouting/"]
+  "related": ["draft", "/app/rewind/", "/app/scouting/"]
 }

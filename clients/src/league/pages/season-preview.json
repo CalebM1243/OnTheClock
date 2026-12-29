@@ -19,5 +19,5 @@
   "what": "the season preview",
   "before": null,
   "early": ["{league}/season-preview{user}"],
-  "related": ["/app/scouting/", "/app/schedule/"]
+  "related": ["power", "weeks-ahead", "/app/scouting/"]
 }

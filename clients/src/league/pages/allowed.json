@@ -19,5 +19,5 @@
   "what": "what defenses give up",
   "before": "This page will show what each defense has given up to each position.",
   "early": ["{league}/allowed"],
-  "related": ["/app/streamers/", "/app/offenses/", "/app/schedule/"]
+  "related": ["nfl-games", "weeks-ahead", "/app/streamers/"]
 }

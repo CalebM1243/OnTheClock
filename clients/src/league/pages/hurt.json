@@ -19,5 +19,5 @@
   "what": "who is hurt",
   "before": null,
   "early": ["{league}/hurt{user}"],
-  "related": ["/app/injuries/", "/app/how-long-out/", "/app/handcuffs/"]
+  "related": ["injury-luck", "lineup", "/app/injuries/"]
 }

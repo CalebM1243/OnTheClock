@@ -199,7 +199,7 @@ describe("ScoutingApp", () => {
     // It stands in for this visit: nothing is saved by opening the page, and the bar says
     // the settings were not read from that league.
     expect(loadSetup(storage).source).toEqual({ kind: "typed" });
-    expect(screen.getByText(/settings: check these/)).toBeTruthy();
+    expect(screen.getByText("Settings not read yet")).toBeTruthy();
     // How sure is said once, at the top; the rows say how each one drafts.
     screen.getByText("From 2 past drafts, so these are likely, not sure.");
     expect(within(card).queryByText(/confidence/, { selector: ".osc-under" })).toBeNull();

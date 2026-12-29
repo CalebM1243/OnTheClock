@@ -15,6 +15,9 @@ import {
 } from "../src/site/page-row-lists.mjs";
 import * as league from "../src/site/league-row-lists.mjs";
 
+/** A page of the site's address, from its folder under src/dashboard. */
+const addressOfFolder = (folder) => (folder === "" ? "/app/" : `/app/${folder}/`);
+
 export const PAGES_ROOT = resolve(import.meta.dirname, "../src/dashboard");
 export const SECTIONS = ["League", "Draft", "Prep", "How it did", "Guide"];
 /** Everything's groups (src/everything/entries.ts draws them in this order). */
@@ -191,8 +194,23 @@ const LEAGUE_FIELDS = {
     what: text,
     before: nullable(text),
 };
-/** The pages "See also" offers at its foot, as in a page.json; left out, the usual ones. */
-const LEAGUE_RELATED = OPTIONAL.related;
+/** The pages "See also" offers at a League page's foot: League pages by id, and pages outside
+ * by address. */
+const LEAGUE_RELATED = (v) => Array.isArray(v) && v.length <= 3 && v.every(text);
+/** The four tabs, which a list may name too. */
+const LEAGUE_TABS = ["week", "lineup", "waivers", "trade"];
+
+/** Each name in a League page's list is a page that is there, and not the page itself. */
+function leagueLinksExist(pages, root) {
+    const ids = new Set([...LEAGUE_TABS, ...pages.map((p) => p.id)]);
+    const outside = new Set(readPages().map((p) => addressOfFolder(p.folder)));
+    for (const page of pages)
+        for (const name of page.related ?? []) {
+            const there = name.startsWith("/") ? outside.has(name) : ids.has(name);
+            if (!there || name === page.id)
+                throw new Error(`${join(root, `${page.key}.json`)}: no page to link, "${name}"`);
+        }
+}
 
 /** Every page under More of the League page, from its file in src/league/pages. */
 export function readLeaguePages(root = LEAGUE_ROOT) {
@@ -219,6 +237,7 @@ export function readLeaguePages(root = LEAGUE_ROOT) {
             if (!existsSync(code)) throw new Error(`${code} is missing: the page's code`);
             return { ...page, key };
         });
+    leagueLinksExist(pages, root);
     for (const [name, at] of [
         ["order", (p) => p.order],
         ["search order", (p) => p.search?.order],
