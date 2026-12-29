@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 import asyncio
+import threading
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any
 
 import httpx
 import pytest
 import respx
+from fastapi.testclient import TestClient
 
 from ontheclock.adapters.errors import RequestBudgetExceededError
 from ontheclock.adapters.fair import (
@@ -24,6 +28,15 @@ from ontheclock.adapters.ratelimit import RateLimiter
 from ontheclock.adapters.sleeper import SharedSleeperClient
 from ontheclock.adapters.sleeper.client import DEFAULT_BASE_URL
 from ontheclock.adapters.sleeper.shared import UNKNOWN_LEAGUES
+from ontheclock.api import swap as swap_module
+from ontheclock.api.turns import TooManyWaiting, turns_of
+from ontheclock.config import Settings
+from ontheclock.main import create_app
+from tests.conftest import FakeSleeperAPI
+from tests.swap_helpers import ROUTE as SLEEPER_ROUTE
+from tests.swap_helpers import install
+from tests.unit.test_api_swap_espn import LEAGUE as ESPN_LEAGUE
+from tests.unit.test_api_swap_espn import _body as espn_body
 
 
 async def test_a_sixth_account_waits_for_one_turn_each_not_for_the_flood() -> None:
@@ -337,3 +350,79 @@ async def test_calls_side_by_side_of_one_page_get_ahead_together() -> None:
     await let_through(gate, 10)
     await asyncio.gather(*tasks)
     assert "".join(name[0] for name in order[1:]) == "aaabbbccc"
+
+
+# ------------------------------------------------ swap and player pricing (issue #1926)
+
+SWAP_ROUTES = [("sleeper", "swap"), ("sleeper", "player"), ("espn", "swap"), ("espn", "player")]
+PRICED = {"swap": "ontheclock.api.swap.swap", "player": "ontheclock.api.swap.look"}
+
+
+@pytest.fixture
+def swap_api(fake_sleeper: FakeSleeperAPI) -> Iterator[TestClient]:
+    """The server with a made-up Sleeper league and the same kind of ESPN league read."""
+    install(fake_sleeper)
+    app = create_app(Settings(environment="test", api_requests_per_minute=100_000))
+    with TestClient(app) as client:
+        read = client.post(f"/api/v1/espn/leagues/{ESPN_LEAGUE}/waivers", json=espn_body())
+        assert read.status_code == 200, read.text
+        yield client
+
+
+def _asked(platform: str, route: str, name: str) -> tuple[str, dict[str, str]]:
+    query = {"add" if route == "swap" else "name": name}
+    if platform == "sleeper":
+        return f"{SLEEPER_ROUTE}/{route}", {"user": "me_user", **query}
+    return f"/api/v1/espn/leagues/{ESPN_LEAGUE}/{route}", query
+
+
+@pytest.mark.parametrize(("platform", "route"), SWAP_ROUTES)
+def test_others_are_answered_while_a_swap_or_a_player_is_priced(
+    swap_api: TestClient, monkeypatch: pytest.MonkeyPatch, platform: str, route: str
+) -> None:
+    priced = getattr(swap_module, "swap" if route == "swap" else "look")
+    started, release, finished = threading.Event(), threading.Event(), threading.Event()
+
+    def slow(*args: Any, **kwargs: Any) -> Any:
+        started.set()
+        # Only runs out when nothing else can be answered: half a second was also reached
+        # on a loaded test machine, with the pricing off the shared thread as it should be.
+        release.wait(5)
+        finished.set()
+        return priced(*args, **kwargs)
+
+    monkeypatch.setattr(PRICED[route], slow)
+    url, query = _asked(platform, route, "Fay Free")
+    with ThreadPoolExecutor(1) as pool:
+        asking = pool.submit(swap_api.get, url, params=query)
+        assert started.wait(10)
+        assert swap_api.get("/healthz").status_code == 200
+        answered_first = not finished.is_set()
+        release.set()
+        response = asking.result(timeout=10)
+    assert response.status_code == 200, response.text
+    assert answered_first, "the cheap request waited for the pricing"
+
+
+@pytest.mark.parametrize(("platform", "route"), SWAP_ROUTES)
+def test_only_a_known_player_takes_a_turn(
+    swap_api: TestClient, monkeypatch: pytest.MonkeyPatch, platform: str, route: str
+) -> None:
+    async def full(*_: Any, **__: Any) -> Any:
+        raise TooManyWaiting
+
+    url, query = _asked(platform, route, "Fay Free")
+    assert swap_api.get(url, params=query).status_code == 200  # the league is read
+    run = turns_of(swap_api.app).run  # type: ignore[arg-type]
+
+    async def only_the_league(caller: str, work: Any, *args: Any) -> Any:
+        if work.__name__ == "kept_context":  # an ESPN league's read takes its own turn
+            return await run(caller, work, *args)
+        return await full()
+
+    monkeypatch.setattr(turns_of(swap_api.app), "run", only_the_league)  # type: ignore[arg-type]
+    for name, status in (("Nobody Atall", 404), ("Smith", 422), ("Fay Free", 429)):
+        url, query = _asked(platform, route, name)
+        response = swap_api.get(url, params=query)
+        assert response.status_code == status, (name, response.text)
+    assert response.headers["Retry-After"] == "30"

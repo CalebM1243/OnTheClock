@@ -1,5 +1,8 @@
 /** Starting a practice draft: a league that can't be read, two leagues chosen one after the
  * other, which refusals offer what, and the picks that would be lost. */
+import { browserStore } from "../src/site/browser-store";
+import { noteExtension } from "../src/site/signed-in-note";
+import { OPEN_ON_COMPUTER } from "../src/ui/GetExtension";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -17,6 +20,7 @@ import type { SpotOffer } from "../src/practice/Spot";
 import { SpotBoard } from "../src/practice/SpotBoard";
 import { forgetAccountProbe } from "../src/site/account-probe";
 import { DEFAULT_SETUP, type LeagueSetup } from "../src/site/league-setup";
+import { spotGroup, spotNames, spotValue, tapSpot } from "./spot-buttons";
 
 const DRAFT = { draftId: "d" } as PracticeState;
 
@@ -259,6 +263,14 @@ describe("an ESPN league to practice in", () => {
     expect(await screen.findByRole("link", { name: "Get the extension" })).toBeTruthy();
   });
 
+  it("tells someone who has had the extension what is left to do", async () => {
+    noteExtension(browserStore(), true);
+    render(form({ api: server(() => ({ status: 200, body: [] })).api, setup: inEspn("99") }));
+    expect(await screen.findByText(OPEN_ON_COMPUTER, { exact: false })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Get the extension" })).toBeNull();
+    noteExtension(browserStore(), false);
+  });
+
   it("looks again for another league, and ignores the answer about the one left behind", async () => {
     const answers = [held(), held()];
     let n = 0;
@@ -455,7 +467,7 @@ describe("a start nobody asked for", () => {
 });
 
 describe("the person's own team and draft spot", () => {
-  const spot = () => screen.queryByLabelText<HTMLSelectElement>("Draft spot");
+  const spot = () => (spotGroup() === null ? undefined : { value: spotValue() });
 
   it("chooses the one team that goes by their Sleeper name, however it is written", async () => {
     for (const [user, names, team] of [
@@ -504,7 +516,7 @@ describe("the person's own team and draft spot", () => {
     const typed = (extra: Partial<LeagueSetup>) =>
       form({ api, onSpot, setup: { ...DEFAULT_SETUP, teams: 10, slot: 4, ...extra } });
     const { rerender } = render(typed({}));
-    fireEvent.change(spot()!, { target: { value: "9" } });
+    tapSpot(9);
     rerender(typed({ teams: 12 }));
     expect(spot()?.value).toBe("9");
     rerender(typed({ slot: 5 }));
@@ -529,14 +541,13 @@ describe("the person's own team and draft spot", () => {
       { slot: 3, grade: "D", kind: "other" },
     ] as unknown as readonly PastDraft[];
     render(form({ api, setup, past }));
-    const lines = [...spot()!.options].map((o) => o.textContent);
-    expect(lines.slice(0, 4)).toEqual([
-      "Spot 4 (last time A)",
+    expect(spotNames().slice(0, 5)).toEqual([
+      "Random spot",
       "Spot 1",
-      "Spot 2 (last time C)",
+      "Spot 2, last time C",
       "Spot 3",
+      "Spot 4, yours, last time A",
     ]);
-    expect(lines.at(-1)).toBe("Random spot");
   });
 });
 

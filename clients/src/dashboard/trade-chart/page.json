@@ -1,0 +1,17 @@
+{
+  "label": "Trade chart",
+  "report": "Trade chart",
+  "related": ["/app/trade-check/", "/app/rankings/", "/app/season-values/"],
+  "menu": null,
+  "footer": null,
+  "search": {
+    "order": 156,
+    "icon": "arrow-left-right",
+    "words": "trade values value rankings who to trade"
+  },
+  "everything": {
+    "group": "Players",
+    "line": "What is each player worth in a trade?"
+  },
+  "description": "Fantasy football trade chart: one number for every player, so you can add up both sides of a trade."
+}

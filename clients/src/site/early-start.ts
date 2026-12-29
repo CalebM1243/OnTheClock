@@ -5,7 +5,7 @@
  * answers over (core/early.ts). It draws nothing and changes nothing: without it, or when it
  * guesses wrong, the page asks for itself as before.
  */
-import { askEarly } from "../core/early";
+import { askEarly, lastBoardPath } from "../core/early";
 import { loadRemembered, type TextStore } from "../dashboard/remembered";
 import { ESPN_CHOICE_KEY, loadChoice, loadPlatform } from "../league/choice";
 import { parseDeepLink } from "../league/deep-link";
@@ -49,7 +49,8 @@ function leaguePaths(store: TextStore, hash: string, savedTab: string | null): s
   return [formatPath(leagueId), ...reads.map((path) => path("sleeper", leagueId, username))];
 }
 
-/** The part of the League page each of its tabs is in; the More pages are one part. */
+/** The part of the League page each of its main tabs is in. A page under More is named by
+ * its tab, and the build knows its script (scripts/early-start-plugin.mjs). */
 const TAB_PARTS: Readonly<Record<string, string | null>> = {
   week: null,
   lineup: "Lineup",
@@ -69,7 +70,7 @@ export function openingPart(
   if (!pathname.startsWith("/app/league/")) return /[?&]draft=./.test(search) ? "live-part" : null;
   const tab = parseDeepLink(hash)?.tab ?? savedTab ?? "week";
   const own = TAB_PARTS[tab];
-  return own === undefined ? "more-pages" : own;
+  return own === undefined ? tab : own;
 }
 
 /** Asks for the part's files, named on this script's own tag by the build. */
@@ -102,6 +103,11 @@ export function firstPaths(
       return ["/api/v1/stats"];
     case "strategies":
       return ["/api/v1/strategies"];
+    case "board": {
+      // The list as it was shown last time; a league whose shape changed asks for its own.
+      const last = lastBoardPath(store);
+      return last === null ? [] : [last];
+    }
     default:
       return [];
   }
@@ -124,11 +130,21 @@ export function startEarly(page: Window & typeof globalThis): void {
   }
 }
 
-/** How long a page has been still before the next page's code is fetched. */
+/** How long a page has been still before the next pages are fetched. */
 export const QUIET_MS = 3000;
 
-/** The pages a person goes to next: This week and the draft page. */
-const NEXT = ["league", "main"];
+/** The places of the bottom bar, This week and the draft page first: each one's address under
+ * the built folder and its name in `next.json` (scripts/early-start-plugin.mjs). */
+export const NEXT: readonly (readonly [address: string, name: string])[] = [
+  ["league/", "league"],
+  ["", "main"],
+  ["board/", "board"],
+  ["stats/", "stats"],
+  ["account/", "account"],
+];
+
+/** How many code files the fetch ahead asks for at a time. */
+export const LANES = 4;
 
 interface Connection {
   readonly saveData?: boolean;
@@ -142,21 +158,38 @@ export function hasRoom(connection: Connection | undefined): boolean {
 }
 
 /**
- * Fetches the code of the pages a person opens next into the browser's own store, so the
- * next tap waits only for the league's numbers. Once the page is up and has been still for a
- * moment, one file at a time, at the lowest priority; the files keep for a year, so a second
- * visit fetches nothing. `app`: the address of the built pages' folder.
+ * Fetches the bar's other pages into the browser's own store, so a tap on the bar waits only
+ * for the league's numbers: first each page itself (a few kilobytes; the server lets a browser
+ * keep one for five minutes, api/web.py), then their code, `LANES` files at a time: one at a
+ * time took 13 s on a slow phone, and a tap in that time waited for what was not here yet.
+ * Once the page is up and has been still for a moment, at the lowest priority, and nothing
+ * more is asked for after a file that could not be had. The code keeps for a year
+ * and a page still fresh is not asked for again, so a second visit fetches next to nothing.
+ * `app`: the address of the built pages' folder; `here`: the page this one is.
  */
-export async function fetchNext(app: string, get: typeof fetch = fetch): Promise<void> {
+export async function fetchNext(app: string, get: typeof fetch = fetch, here = ""): Promise<void> {
   try {
     const answer = await get(`${app}next.json`, { priority: "low" });
     if (!answer.ok) return;
     const pages = (await answer.json()) as Record<string, readonly string[]>;
-    const files = new Set(NEXT.flatMap((page) => pages[page] ?? []));
-    for (const file of files) {
-      const got = await get(`${app}${file}`, { priority: "low", cache: "force-cache" });
-      await got.arrayBuffer();
+    for (const [address] of NEXT) {
+      if (`${app}${address}` === here) continue;
+      const page = await get(`${app}${address}`, { priority: "low" });
+      await page.arrayBuffer();
     }
+    const files = [...new Set(NEXT.flatMap(([, name]) => pages[name] ?? []))];
+    const lane = async (): Promise<void> => {
+      try {
+        for (let file = files.shift(); file !== undefined; file = files.shift()) {
+          const got = await get(`${app}${file}`, { priority: "low", cache: "force-cache" });
+          await got.arrayBuffer();
+        }
+      } catch (error) {
+        files.length = 0;
+        throw error;
+      }
+    };
+    await Promise.all(Array.from({ length: LANES }, lane));
   } catch {
     // Offline, or a new version was put up meanwhile: the next page fetches its own.
   }
@@ -178,7 +211,7 @@ export function prepareNext(page: Window & typeof globalThis): void {
   if (!known || !hasRoom(connection)) return;
   if (drafting && loadRemembered(page.localStorage).draftId !== null) return;
   if (page.location.pathname.startsWith("/app/practice/")) return;
-  whenQuiet(page, () => void fetchNext("/app/"));
+  whenQuiet(page, () => void fetchNext("/app/", fetch, page.location.pathname));
 }
 
 if (typeof window !== "undefined" && window.location.pathname.startsWith("/app/")) {

@@ -4,8 +4,9 @@ import type { ComponentChildren, JSX } from "preact";
 import { useTurnSignal, type TurnSignalOptions } from "./TurnAlert";
 import { useEffect, useRef, useState } from "preact/hooks";
 
-import type { DraftSnapshot } from "../core/api.gen";
+import type { AvailabilityReport, DraftSnapshot } from "../core/api.gen";
 import type { FinderState } from "../core/finder";
+import { rememberUsual, type UsualPicks } from "../core/since";
 import type { DraftState, DraftStore } from "../core/state";
 import {
   buildView,
@@ -56,7 +57,7 @@ export interface LivePanelProps {
   /** Where "Go on by hand" leads (the Practice page, from this draft). Left out: no button. */
   readonly onGoByHand?: (offer: ByHandOffer) => void;
   /** The page's draft board (the dashboard's; the extension has none). */
-  readonly board?: (snapshot: DraftSnapshot, slot: number | null) => PanelBoard;
+  readonly board?: (snapshot: DraftSnapshot, slot: number | null, usual: UsualPicks) => PanelBoard;
   readonly initialTab?: TabId;
   readonly initialFinder?: FinderState;
   /** The person's prep-board tags, shown as badges next to players. */
@@ -170,6 +171,7 @@ export function LivePanel(props: LivePanelProps): JSX.Element {
   const { line, fold, unfold } = useFoldFocus(folded, onCollapse);
   const spoken = <SpokenLine view={view} lineRef={line} />;
   const stars = useStars(props.tags ?? NO_TAGS, props.saveTag);
+  const usual = useUsual(state.report, props.board !== undefined);
   // One shape folded or open, so the message line stays the same element across a fold (a
   // new one would be born with its text, and often be skipped).
   return (
@@ -194,7 +196,7 @@ export function LivePanel(props: LivePanelProps): JSX.Element {
               clockExtra={tellMe}
               {...ownPageProps(props, league, time)}
               {...(props.onGoByHand ? { onGoByHand: props.onGoByHand } : {})}
-              {...boardProps(props, state)}
+              {...boardProps(props, state, usual)}
               {...(props.initialTab ? { initialTab: props.initialTab } : {})}
               {...(props.initialFinder ? { initialFinder: props.initialFinder } : {})}
               {...linkProps(props)}
@@ -257,8 +259,20 @@ function linkProps(props: Pick<LivePanelProps, "keepersPage" | "teamPage">): {
 function boardProps(
   props: Pick<LivePanelProps, "board" | "slot">,
   state: DraftState,
+  usual: UsualPicks,
 ): { board?: PanelBoard } {
   const snapshot = state.live?.snapshot ?? null;
   if (props.board === undefined || snapshot === null) return {};
-  return { board: props.board(snapshot, props.slot) };
+  return { board: props.board(snapshot, props.slot, usual) };
+}
+
+const NO_USUAL: UsualPicks = new Map();
+
+/** Every usual pick the reports have named while this panel was open: a player's number
+ * is gone from the reports once he is taken, which is when "12 picks early" needs it. A
+ * page without a board keeps nothing. */
+function useUsual(report: AvailabilityReport | null, wanted: boolean): UsualPicks {
+  const kept = useRef<UsualPicks>(NO_USUAL);
+  if (wanted) kept.current = rememberUsual(kept.current, report);
+  return kept.current;
 }

@@ -4,6 +4,7 @@
  * per position, who is likely to last to each pick, and an auction's price lines.
  * Pure functions, no browser globals: the page prints what they return.
  */
+import { pickOf, runsForward } from "../core/pick-order";
 import { bareId } from "../core/player-id";
 import { tagOf, type PlayerTag } from "../core/tags";
 import type {
@@ -31,6 +32,8 @@ export interface Row {
   readonly adp: number | null;
   /** His injury status as the projections list it (`IR`, `Questionable` ...), when any. */
   readonly injury?: string | null;
+  /** His team's week off, when the server knows it. */
+  readonly bye?: number;
 }
 
 /** Statuses of a player who is not playing: left out of the tiers, listed apart. */
@@ -124,6 +127,7 @@ export function rowsOf(served: ServedAdvice, board: readonly SheetPlayer[] = [])
       bidUpTo: p.bidUpTo ?? priced.get(p.playerId)?.bidUpTo ?? null,
       adp: p.adp,
       injury: p.injury ?? null,
+      ...(p.bye === undefined ? {} : { bye: p.bye }),
     }));
   }
   if (auction !== null) {
@@ -171,12 +175,10 @@ export function myPickNumbers(
   };
   const picks: { pickNo: number; round: number; roundPick: number }[] = [];
   for (let round = 1; round <= rounds; round++) {
-    const direction = reversalRound > 0 && round >= reversalRound ? round - 1 : round;
-    const forward = draftType === "linear" || direction % 2 === 1;
+    const forward = runsForward(round, draftType === "linear", reversalRound);
     for (let column = 1; column <= teams; column++) {
       if (owner(round, column) !== mine) continue;
-      const roundPick = forward ? column : teams + 1 - column;
-      picks.push({ pickNo: (round - 1) * teams + roundPick, round, roundPick });
+      picks.push(pickOf(round, column, teams, forward));
     }
   }
   return picks.sort((a, b) => a.pickNo - b.pickNo);

@@ -17,6 +17,9 @@ REPO = Path(__file__).resolve().parents[2]
 SCRIPT = Path(__file__).with_name("affected.py")
 
 
+OWN_LISTS = {"season", "espn-pages"}
+
+
 def jobs_for(*files: str) -> set[str]:
     return {job for job in affected.RULES if affected.affected(job, list(files))}
 
@@ -54,14 +57,14 @@ class Rules(unittest.TestCase):
                 jobs = jobs - {"browser"} | (
                     {"browser"} if "clients" in jobs else set()
                 )
-                # "season" has its own list: see the test below.
-                self.assertEqual(jobs_for(name) - {"season"}, jobs - {"season"})
+                # "season" and "espn-pages" have their own lists: see the tests below.
+                self.assertEqual(jobs_for(name) - OWN_LISTS, jobs - OWN_LISTS)
 
     def test_a_doc_runs_only_what_reads_it(self) -> None:
         pages = {"clients", "browser"}
-        self.assertEqual(jobs_for("docs/DESIGN-SYSTEM.md") - {"season"}, pages)
+        self.assertEqual(jobs_for("docs/DESIGN-SYSTEM.md") - OWN_LISTS, pages)
         self.assertEqual(
-            jobs_for("clients/src/league/ThisWeek.tsx") - {"season"}, pages | {"docker"}
+            jobs_for("clients/src/league/ThisWeek.tsx") - OWN_LISTS, pages | {"docker"}
         )
         # Every doc a backend test builds a path to runs the backend tests.
         named = set()
@@ -96,6 +99,10 @@ class Rules(unittest.TestCase):
             for spec in re.findall(
                 r'(?:from |import\(|^import )"(\.[^"]+)"', text, re.M
             ):
+                if spec.endswith("/api.gen"):
+                    # Generated from clients/api/, not committed: that runs chaos.
+                    self.assertIn("chaos", jobs_for("clients/api/shared.json"))
+                    continue
                 base = file.parent / spec
                 found = [
                     p
@@ -151,6 +158,22 @@ class Rules(unittest.TestCase):
                 name += "/models/model.npz"
             with self.subTest(source):
                 self.assertTrue(affected.affected("docker", [name]))
+
+    def test_what_runs_the_espn_pages(self) -> None:
+        for name in (
+            "clients/src/league/ThisWeek.tsx",
+            "clients/tests/e2e/league-fixture.mjs",
+            "backend/src/ontheclock/api/story.py",
+            "backend/tests/conftest.py",
+            "backend/tests/espn_e2e_league.py",
+            "backend/uv.lock",
+            ".github/workflows/clients.yml",
+        ):
+            with self.subTest(name):
+                self.assertIn("espn-pages", jobs_for(name))
+        for name in ("docs/DATA_MAP.md", "deploy/ci-deploy.sh", "backend/tests/unit/test_x.py"):
+            with self.subTest(name):
+                self.assertNotIn("espn-pages", jobs_for(name))
 
     def test_any_one_file_is_enough_and_no_files_runs(self) -> None:
         self.assertEqual(
@@ -334,6 +357,14 @@ class Script(unittest.TestCase):
                 "sleeper-mock.yml": {"mock"},
             },
         )
+
+    def test_main_runs_the_deploy_scripts_for_what_a_pull_request_does(self) -> None:
+        text = (REPO / ".github" / "workflows" / "deploy-scripts.yml").read_text("utf-8")
+        head = text.split("\npermissions:\n", 1)[0]
+        push, pull = head.split("\n  push:\n", 1)[1].split("\n  pull_request:\n", 1)
+        paths = [re.findall(r'(?m)^      - "([^"]+)"$', part) for part in (push, pull)]
+        self.assertIn("deploy/**", paths[0])
+        self.assertEqual(paths[0], paths[1])
 
     def test_an_unknown_job_fails(self) -> None:
         done = subprocess.run(

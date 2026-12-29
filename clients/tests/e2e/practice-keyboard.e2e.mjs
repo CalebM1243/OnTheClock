@@ -20,7 +20,9 @@ const recorded = JSON.parse(
     readFileSync(join(root, "tests/fixtures/channel-recorded.json"), "utf8"),
 ).filter((message) => message.type !== "report");
 const WAIT = 20_000;
-const MOST_TABS = 15;
+// From the top of the page every player in the advice is a stop before the button (his
+// picture opens him, #2001). From the heading, where a new draft starts, it is one press.
+const MOST_TABS = 22;
 const SIZES = [
     ["laptop", { width: 1366, height: 768 }],
     ["phone", { width: 390, height: 844 }],
@@ -205,7 +207,7 @@ try {
     await failed.close();
     // Drafting from the list of players switches its buttons off: focus isn't lost with them.
     const { page: list } = await open(browser, base, SIZES[0][1]);
-    await list.locator(".otp-players button").first().focus();
+    await list.locator(".otp-players button:not(.ot-tap)").first().focus();
     await list.keyboard.press("Enter");
     await list.waitForFunction(() => document.activeElement?.id === "otp-turn");
     check(true, "drafting from the list leaves focus on the turn line");

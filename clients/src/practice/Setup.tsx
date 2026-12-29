@@ -38,9 +38,13 @@ import {
   type PracticeState,
   type Team,
 } from "./load";
+import type { KeptPlayer } from "./load";
+import { KeptPlayers, type KeptLeague } from "./Kept";
+import { useTypedKept, withKept } from "./kept-typed";
 
 import { gradesBySpot, kindOfSettings, type PastDraft } from "./past-list";
-import { NO_SPOT, SpotChoice, useSpot, type SpotOffer, type SpotRoom } from "./Spot";
+import { NO_SPOT, useSpot, type SpotOffer, type SpotRoom } from "./Spot";
+import { SpotButtons } from "./SpotButtons";
 
 /** The digits of an ESPN league's number. */
 export const ESPN_ID = /^\d{1,20}$/;
@@ -111,6 +115,9 @@ interface SleeperRead {
   readonly dynasty: boolean;
   /** Its starting spots for individual defenders: a practice draft has none (#1126). */
   readonly defenders: number;
+  readonly kept: readonly KeptPlayer[];
+  readonly rounds: number;
+  readonly keeperLeague: boolean;
   /** Turned away: the sign-in under the form is the one next step. */
   readonly locked: boolean;
 }
@@ -121,6 +128,9 @@ const unread = (id: string | null): SleeperRead => ({
   problem: null,
   dynasty: false,
   defenders: 0,
+  kept: [],
+  rounds: 0,
+  keeperLeague: false,
   locked: false,
 });
 
@@ -141,11 +151,12 @@ function useSleeperLeague(api: Client, leagueId: string | null, user: string | n
         setRead({ ...unread(leagueId), locked, problem, dynasty: answer.code === "dynasty" });
         return;
       }
-      const { teams, defenders } = answer.value;
+      const { teams, defenders, kept, rounds, keeperLeague } = answer.value;
       const team = teamOf(teams, user);
       // The person's own team stands first.
       const own = [...teams].sort((a, b) => Number(b.teamId === team) - Number(a.teamId === team));
-      setRead({ ...unread(leagueId), teams: own, team, defenders });
+      const lineup = { teams: own, team, defenders, kept, rounds, keeperLeague };
+      setRead({ ...unread(leagueId), ...lineup });
     });
     return () => {
       live = false;
@@ -280,7 +291,7 @@ function spotRoom(
   if (place.kind === "sleeper") {
     const known = setup.source.kind === "sleeper" && setup.source.id === place.id;
     return known && !setup.auction && league.teams > 0
-      ? { teams: league.teams, inLeague: true }
+      ? { teams: league.teams, inLeague: true, linear: setup.linear }
       : null;
   }
   return espn.league?.draftType === "snake" ? { teams: espn.league.teams, inLeague: true } : null;
@@ -317,6 +328,33 @@ function bodyFor(
     };
   }
   return own;
+}
+
+/** What is known of the kept players of the league practiced, and its own key. */
+function keptOf(
+  place: Place,
+  sleeper: Pick<SleeperRead, "kept" | "teams" | "team" | "rounds" | "keeperLeague">,
+  espn: Found,
+): KeptLeague {
+  if (place.kind === "sleeper") {
+    const { kept, rounds, keeperLeague } = sleeper;
+    return { kept, teams: sleeper.teams ?? [], mine: sleeper.team, rounds, keeperLeague };
+  }
+  const league = place.kind === "espn" ? espn.league : undefined;
+  // A server from before the list says nothing of them.
+  return {
+    kept: league?.kept ?? [],
+    teams: league?.keptTeams ?? [],
+    mine: league?.yourTeamId ?? null,
+    rounds: league?.rounds ?? 0,
+    keeperLeague: league?.keeperLeague ?? false,
+  };
+}
+
+/** The league whose typed kept players these are (null: no league). */
+function typedKey(place: Place, espn: Found): string | null {
+  if (place.kind === "sleeper") return `sleeper:${place.id}`;
+  return place.kind === "espn" && espn.id !== null ? `espn:${espn.id}` : null;
 }
 
 /** Two or three short choices as real radio buttons: one Tab stop for the group, the arrow
@@ -855,6 +893,8 @@ function useChoices(props: SetupFormProps) {
   const [byHand, setByHand] = useState(
     () => signing.back?.byHand ?? globalThis.location?.hash === "#by-hand",
   );
+  const [without, setWithout] = useState(false);
+  const [typed, setTyped] = useTypedKept(typedKey(place, espn));
   const spotMissing = byHand && settings.slot === null;
   // A league that can't be copied has the spots of the draft offered in its place.
   const cant = cantCopyHere(place, props.setup, sleeper, espn);
@@ -871,7 +911,12 @@ function useChoices(props: SetupFormProps) {
   const asked = spot.value === NO_SPOT ? null : spot.value;
   const body =
     cant === null
-      ? bodyFor(place, settings, league, espn.id, byHand, room ? asked : undefined)
+      ? withKept(
+          bodyFor(place, settings, league, espn.id, byHand, room ? asked : undefined),
+          without,
+          keptOf(place, sleeper, espn).kept.length,
+          typed,
+        )
       : offeredDraft(byHand ? settings : { ...settings, slot: asked }, cant.teams, byHand);
   const form: KeptForm = { settings, byHand, spot: spot.chosen };
   return {
@@ -885,6 +930,10 @@ function useChoices(props: SetupFormProps) {
     saved,
     spot,
     body,
+    without,
+    setWithout,
+    typed,
+    setTyped,
     form,
     ownSettings: usesOwnSettings(place, espn),
     spotMissing,
@@ -899,8 +948,9 @@ function SpotField(props: {
 }): JSX.Element | null {
   const { room, saved, spot, body } = props.choices;
   return room === null ? null : (
-    <SpotChoice
+    <SpotButtons
       teams={room.teams}
+      linear={room.linear}
       value={spot.value}
       grades={gradesBySpot(kindOfSettings(body), props.past)}
       inLeague={room.inLeague}
@@ -960,6 +1010,16 @@ function Copied(props: {
       {words.auctionNote ? (
         <p class="otp-note">An auction league practices as an auction.</p>
       ) : null}
+      {choices.byHand ? null : (
+        <KeptPlayers
+          api={props.api}
+          league={keptOf(choices.place, choices.sleeper, choices.espn)}
+          typed={choices.typed}
+          onTyped={choices.setTyped}
+          without={choices.without}
+          onWithout={choices.setWithout}
+        />
+      )}
       {props.spot}
       {choices.byHand ? <p class="otp-note">{BY_HAND}</p> : null}
     </>
@@ -1051,7 +1111,7 @@ function LeagueForm(props: {
     <>
       <div class="ots-card otp-go">
         <h2>{words.title}</h2>
-        {words.line === "" ? null : <p>{words.line}</p>}
+        {words.line === "" ? null : <p class="otp-go-line">{words.line}</p>}
         {words.fromLink ? <p>From your link.</p> : null}
         {cant === null ? (
           <>

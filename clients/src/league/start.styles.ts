@@ -1,12 +1,14 @@
 /** The start page (choosing a league), the ESPN steps, and the page before a draft. */
+import { CALENDAR_CSS } from "../site/calendar.styles";
 import { TEAM_DISC_CSS } from "../site/TeamDisc";
 
-export const START_CSS = `${TEAM_DISC_CSS}
+export const START_CSS = `${TEAM_DISC_CSS}${CALENDAR_CSS}
 .otl-start, .otl-predraft { display: grid; gap: var(--ot-space-3); min-width: 0; align-items: start; }
 .otl-start > *, .otl-predraft > * { min-width: 0; }
 .otl-start h2, .otl-predraft h2 { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; }
 .otl-start h2:focus { outline: none; }
 .otl-start .otl-chooser { gap: var(--ot-space-4); }
+.otl-whostart a { display: inline-flex; align-items: center; min-height: 44px; }
 /* The two sites: one card each, saying what it takes. The chosen one wears the amber ring. */
 .otl-sites { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7em), 1fr)); gap: var(--ot-space-3); }
 .ots-frame .otl-sites button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 76px; padding: var(--ot-space-3) var(--ot-space-4); border: 0; border-radius: var(--ot-radius-md); background: var(--ot-btn); color: var(--ot-text); text-align: left; white-space: normal; box-shadow: inset 0 0 0 1px var(--ot-line-strong); transition: box-shadow 120ms, background-color 120ms; }
@@ -76,6 +78,16 @@ export const START_CSS = `${TEAM_DISC_CSS}
 .otl-draft-lead .otl-draft-links + p { margin: var(--ot-space-3) 0 0; }
 .otl-around li { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-3); min-height: 60px; }
 @media (max-width: 899px) { .otl-around li:nth-child(n + 5) { display: none; } }
+.otl-around h3 { margin: var(--ot-space-3) 0 0; font-size: var(--ot-text-sm); }
+.ots-frame .otl-rounds { display: flex; flex-wrap: nowrap; overflow-x: auto; max-width: 100%; }
+.otl-rounds button { flex: none; }
+.ots-frame .otl-rounds button[aria-selected="true"] { background: var(--ot-text); color: var(--ot-bg); }
+@media (forced-colors: active) { .ots-frame .otl-rounds button[aria-selected="true"] { background: Highlight; color: HighlightText; forced-color-adjust: none; } }
+.otl-panels { display: grid; grid-template-columns: minmax(0, 1fr); }
+.otl-panels > div { grid-area: 1 / 1; min-width: 0; }
+.otl-panels > [data-off] { visibility: hidden; }
+.otl-panels[data-fit] > [data-off] { display: none; }
+.otl-tagged { flex: none; margin-left: auto; color: var(--ot-muted); font-size: var(--ot-text-xs); font-weight: 700; }
 .otl-around li + li { border-top: 1px solid var(--ot-line); }
 .otl-around-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--ot-space-3); }
 .otl-around-head span { flex: none; color: var(--ot-muted); font-size: var(--ot-text-sm); }

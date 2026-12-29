@@ -8,7 +8,9 @@
  * sizes are numbers of `--otc-u`: 1 px, except on our own pages, which set it to their
  * `--ot-u` so the panel's text follows the phone's text size setting (#1018).
  */
+import { LEFT_CSS } from "./left-over.styles";
 import { PLAYER_PIC_CSS } from "./player-pic.styles";
+import { STAR_CSS } from "./star.styles";
 
 export const PANEL_CSS = `
 .otc, .otc-pill {
@@ -89,8 +91,8 @@ export const PANEL_CSS = `
 .otc-clock-sub { font-size: calc(13 * var(--otc-u)); line-height: 1.3; color: var(--muted); overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .otc-clock[data-mode="mine"] .otc-clock-sub { color: var(--accent-ink); font-weight: 600; }
 .otc-clock[data-mode="waiting"] .otc-clock-sub { display: block; white-space: nowrap; text-overflow: ellipsis; }
-/* The night's words take room of their own: two lines, so the pick is never cut off. */
-.otc-clock[data-mode="waiting"][data-night] .otc-clock-sub { display: -webkit-box; white-space: normal; }
+/* The night's words, or the wait, take room of their own: two lines, so little is cut off. */
+.otc-clock[data-mode="waiting"][data-long] .otc-clock-sub { display: -webkit-box; white-space: normal; }
 .otc-clock-time { font-weight: 700; font-size: calc(32 * var(--otc-u)); line-height: 1; color: var(--soft); flex-shrink: 0; padding: 6px 0; }
 .otc-clock[data-mode="mine"] .otc-clock-time { font-size: calc(40 * var(--otc-u)); color: var(--accent-ink); }
 /* An auction has no pick clock: the person's money stands in its place, and a player won
@@ -134,7 +136,10 @@ export const PANEL_CSS = `
 .otc-tabs:has(> :nth-child(5)) .otc-tab { flex-basis: auto; }
 @media (max-width: 420px) { .otc-tab { font-size: calc(14 * var(--otc-u)); } }
 @media (max-width: 360px) { .otc-tabs { gap: 0; margin-inline: 6px; } .otc-tab { flex-basis: auto; font-size: calc(12.5 * var(--otc-u)); } }
-.otc-taken { display: block; flex-shrink: 0; height: 40px; margin: 4px 12px 0; padding: 0 4px; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: calc(13 * var(--otc-u)); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.otc-taken { display: flex; align-items: center; gap: 10px; flex-shrink: 0; width: calc(100% - 24px); height: 40px; margin: 4px 12px 0; padding: 0 4px; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: calc(13 * var(--otc-u)); text-align: left; cursor: pointer; }
+.otc-taken-names { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.otc-taken-since { flex: none; font-weight: 700; color: var(--soft); white-space: nowrap; }
+.otc-taken-since::after { content: " \\203A"; }
 .otc-taken:hover { color: var(--text); }
 .otc-taken[data-empty="true"] { visibility: hidden; }
 .otc-tabs .otc-tab:focus-visible { outline-offset: -3px; border-radius: 6px; }
@@ -198,7 +203,7 @@ export const PANEL_CSS = `
 /* The best pick, made the moment of the draft: a wash in his team's color behind his face and name,
    then his number and where he starts on a line of their own. The wash is there at once (no fade),
    weaker on a light page, where a thin edge in the same color carries it. */
-.otc-card-lead { padding: 10px 16px 14px; gap: 8px; background: radial-gradient(130% 85% at 0% 0%, color-mix(in srgb, var(--pick, var(--accent-bg)) var(--pick-wash, 44%), transparent), transparent 64%), var(--raised); box-shadow: inset 0 var(--pick-edge, 0px) 0 var(--pick, transparent), var(--card-shadow, 0 0 0 0 transparent); }
+.otc-card-lead { padding: 10px 16px 14px; gap: 8px; background: radial-gradient(130% 85% at 0% 0%, color-mix(in srgb, var(--pick, var(--accent-bg)) var(--pick-wash, 58%), transparent), transparent 68%), var(--raised); box-shadow: inset 0 var(--pick-edge, 0px) 0 var(--pick, transparent), var(--card-shadow, 0 0 0 0 transparent); }
 .otc-lead { flex-direction: column; align-items: stretch; gap: 8px; }
 .otc-lead-who { display: flex; align-items: center; gap: 14px; min-width: 0; }
 .otc-lead .op-l { --d: var(--otc-face, 64px); }
@@ -208,7 +213,21 @@ export const PANEL_CSS = `
 .otc-lead-band { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; padding-top: 6px; border-top: 1px solid color-mix(in srgb, var(--text) 14%, transparent); }
 .otc-lead .otc-best-value { flex-direction: row; align-items: baseline; gap: 8px; min-width: 0; }
 .otc-lead .otc-best-value span { color: var(--soft); white-space: nowrap; }
-.otc-lead .otc-card-role { font-weight: 600; color: var(--text); white-space: nowrap; }
+/* A lead or a toss-up is words: they get the width, and the role stands at the end of
+ * the last line, so the card is no taller than it has to be. */
+.otc-lead .otc-lead-band:is([data-band="lead"], [data-band="toss"]) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: 8px; row-gap: 0; line-height: 1.25; }
+.otc-lead .otc-lead-band:is([data-band="lead"], [data-band="toss"]) .otc-best-value { display: contents; }
+.otc-lead .otc-lead-band:is([data-band="lead"], [data-band="toss"]) .otc-best-value b { grid-column: 1; grid-row: 1 / span 2; }
+.otc-lead .otc-lead-band:is([data-band="lead"], [data-band="toss"]) .otc-best-value span { grid-column: 2 / -1; white-space: normal; overflow-wrap: anywhere; }
+.otc-lead .otc-best-value small { grid-column: 2; color: var(--muted); font-size: calc(12 * var(--otc-u)); }
+.otc-lead .otc-lead-band:is([data-band="lead"], [data-band="toss"]) .otc-card-role { grid-column: 3; grid-row: 2; justify-self: end; }
+.otc-lead .otc-lead-band[data-band="toss"] .otc-best-value b { color: var(--text); }
+/* As tall as a lead, so the card doesn't grow when the whole-draft answer lands. */
+.otc-lead .otc-lead-band[data-band="role"] { justify-content: flex-end; }
+.otc-card-lead[data-working="true"] .otc-lead .otc-lead-band[data-band="role"] { min-height: calc(39 * var(--otc-u)); box-sizing: border-box; }
+/* Where he starts, as a tag: a fact about him, set apart from the number beside it. */
+.otc-lead .otc-card-role { font-weight: 600; color: var(--text); white-space: nowrap; padding: 0 9px; border-radius: 999px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 22%, transparent); }
+.otc-lead .otc-card-role:empty { display: none; }
 .otc-card-lead .otc-reasons { gap: 4px; }
 /* An answer still being worked out: the same card, the name a size smaller and quiet, what
    isn't settled yet held in its place unseen, and a thin line moving along the top. */
@@ -223,7 +242,9 @@ export const PANEL_CSS = `
 .otc-card-lead .otc-sofar { position: absolute; right: 0; top: 0; }
 .otc-reasons-row { display: flex; align-items: flex-end; gap: 8px; }
 .otc-reasons-row > ul { flex: 1 1 auto; min-width: 0; }
-.otc-reasons-why { flex-shrink: 0; height: 44px; min-width: 44px; margin-block: -4px; padding: 0 10px; border: 0; border-radius: 10px; background: var(--chip); color: var(--text); font-size: calc(13 * var(--otc-u)); font-weight: 600; cursor: pointer; }
+.otc-reasons-why { flex-shrink: 0; height: 44px; min-width: 44px; margin-block: -4px; padding: 0 2px 0 10px; border: 0; border-radius: 10px; background: none; color: var(--accent-text); font-size: calc(13 * var(--otc-u)); font-weight: 700; cursor: pointer; }
+.otc-reasons-why::after { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 2px 1px 7px; border: solid currentColor; border-width: 1.5px 1.5px 0 0; transform: rotate(45deg); }
+.otc-reasons-why[aria-expanded="true"]::after { transform: rotate(135deg) translate(-2px, 2px); }
 .otc-landed-next { margin: 0; font-size: calc(15 * var(--otc-u)); color: var(--soft); }
 .otc-landed .otc-lead .otc-best-value b { color: var(--text); }
 .otc-head-short, .otc-notice-short, .otc-tight { display: none; }
@@ -249,6 +270,8 @@ export const PANEL_CSS = `
 .otc:is([data-rails="team"], [data-rails="both"]) .otc-lead-who { gap: 20px; }
 .otc:is([data-rails="team"], [data-rails="both"]) .otc-lead-band { flex-direction: column; flex-wrap: nowrap; align-items: flex-end; gap: 4px; padding: 0; border: 0; }
 .otc:is([data-rails="team"], [data-rails="both"]) .otc-lead .otc-best-value { flex-direction: column; align-items: flex-end; gap: 0; }
+.otc:is([data-rails="team"], [data-rails="both"]) .otc-lead .otc-lead-band:is([data-band="lead"], [data-band="toss"]) { display: flex; }
+.otc:is([data-rails="team"], [data-rails="both"]) .otc-lead .otc-lead-band:is([data-band="lead"], [data-band="toss"]) .otc-best-value { display: flex; max-width: 16em; text-align: right; }
 /* A sentence, not a number: it gives way to the name, which has no place to break. */
 .otc:is([data-rails="team"], [data-rails="both"]) .otc-block .otc-lead { grid-template-columns: minmax(0, 1fr) fit-content(42%); }
 .otc:is([data-rails="team"], [data-rails="both"]) .otc-lead .otc-block-verdict { align-items: flex-end; max-width: 340px; padding: 0; border: 0; text-align: right; --otc-key: calc(44 * var(--otc-u)); }
@@ -321,6 +344,8 @@ export const PANEL_CSS = `
 .otc-dynasty-title { font-size: calc(15 * var(--otc-u)); font-weight: 600; color: var(--soft); }
 .otc-dynasty-note { font-size: calc(13 * var(--otc-u)); color: var(--muted); }
 .otc-dynasty-line { display: block; font-size: calc(13 * var(--otc-u)); color: var(--soft); }
+.otc-limit-note { display: block; font-size: calc(13 * var(--otc-u)); color: var(--soft); }
+[role="cell"] > .otc-player .otc-limit-note { white-space: normal; }
 .otc-fill[data-lead="true"] { padding-block: 16px; box-shadow: inset 4px 0 0 var(--accent-mark), var(--card-shadow, 0 0 0 0 transparent); }
 .otc-fill[data-lead="true"] .otc-dynasty-title { font-size: calc(19 * var(--otc-u)); color: var(--text); }
 .otc-plan-who > .otc-dynasty-line, [role="cell"] > .otc-dynasty-line, .otc-plan-who > .otc-why, [role="cell"] > .otc-why, .otc-plan-who > .otc-news, [role="cell"] > .otc-news { margin-left: 52px; }
@@ -382,11 +407,11 @@ export const PANEL_CSS = `
 .otc-starred { display: flex; align-items: center; gap: 2px; min-width: 0; }
 .otc-starred > .otc-player { flex: 1 1 auto; }
 .otc-starred .otc-player-name { -webkit-line-clamp: 3; }
-.otc-star { flex: none; display: grid; place-items: center; width: 36px; height: 40px; margin-right: -6px; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--muted); cursor: pointer; }
-.otc-star svg { fill: none; }
+${STAR_CSS}
+.otc-star { width: 36px; height: 40px; margin-right: -6px; border-radius: 10px; color: var(--muted); }
 .otc-star:hover { color: var(--text); }
 .otc-star[aria-pressed="true"] { color: var(--accent-text); }
-.otc-star[aria-pressed="true"] svg, .otc-find-mine[aria-pressed="true"] svg, .otc-mine-label svg { fill: currentColor; }
+.otc-find-mine[aria-pressed="true"] svg, .otc-mine-label svg { fill: currentColor; }
 .otc-star[data-failed="true"] { color: var(--bad); }
 /* The narrowest phones with two chance columns: the name needs the picture's room more than the picture does. */
 @container (max-width: 21em) { .otc-table[data-cols="odds"] .otc-starred .op-lead { display: none; } }
@@ -400,6 +425,11 @@ export const PANEL_CSS = `
   .otc-table[data-cols="odds"]:has(.otc-star) > * > :nth-child(4) { grid-column: 3; }
 }
 .otc-star:focus-visible, .otc-mine-line:focus-visible { outline: 2px solid var(--link); outline-offset: 1px; }
+.otc-going { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin: 10px 4px 2px; font-size: calc(13 * var(--otc-u)); line-height: 1.4; color: var(--muted); }
+.otc-going-head { font-weight: 600; }
+.otc-going-one { white-space: nowrap; }
+.otc-going-one b { font-weight: 700; color: var(--soft); }
+.otc-going-one[data-chosen="true"], .otc-going-one[data-chosen="true"] b { color: var(--text); font-weight: 700; }
 .otc-find-mine { display: inline-flex; align-items: center; justify-content: center; gap: 5px; margin-right: 6px; }
 .otc-find-mine[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
 .otc-find-mine svg { width: 14px; height: 14px; fill: none; }
@@ -424,14 +454,24 @@ export const PANEL_CSS = `
 .otc-gonelist li { display: flex; gap: 12px; align-items: center; justify-content: space-between; min-height: 60px; padding: 9px 4px; border-top: 1px solid var(--line-soft); }
 .otc-gone-by { font-size: calc(13 * var(--otc-u)); font-weight: 600; color: var(--mid); text-align: right; overflow-wrap: anywhere; }
 
-.otc-opp { box-shadow: var(--card-shadow, none); border-radius: 14px; background: var(--raised); padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; }
+.otc-opps { box-shadow: var(--card-shadow, none); border-radius: 14px; background: var(--raised); display: flex; flex-direction: column; flex-shrink: 0; overflow: hidden; }
+.otc-opps[data-after="true"] { background: var(--row); }
+.otc-opps[data-after="true"] .otc-opp-name { color: var(--soft); }
+.otc-opp { padding: 7px 10px; display: flex; flex-direction: column; gap: 4px; }
+.otc-opp + .otc-opp { border-top: 1px solid var(--line-soft); }
 .otc-opp[data-clock="true"] { background: linear-gradient(100deg, var(--accent-bg), var(--raised) 55%); }
-.otc-opp[data-after="true"] { background: var(--row); }
-.otc-opp[data-after="true"] .otc-opp-name { color: var(--soft); }
-.otc-opp-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.otc-opp-top { display: flex; align-items: center; gap: 8px; }
 .otc-opp-name { font-size: calc(15 * var(--otc-u)); font-weight: 650; min-width: 0; overflow-wrap: anywhere; }
-.otc-opp-pick { font-size: calc(13 * var(--otc-u)); color: var(--muted); flex-shrink: 0; }
-.otc-opp-sub { font-size: calc(13 * var(--otc-u)); color: var(--muted); display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.otc-opp-top .otc-badge { flex-shrink: 0; white-space: nowrap; }
+.otc-opp-pick { font-size: calc(13 * var(--otc-u)); color: var(--muted); margin-left: auto; text-align: right; }
+.otc-opp-sub { display: flex; align-items: center; gap: 6px; font-size: calc(13 * var(--otc-u)); min-height: 28px; }
+.otc-opp-roster { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; gap: 0 6px; line-height: calc(16 * var(--otc-u)); color: var(--muted); }
+.otc-opp-count { white-space: nowrap; color: var(--text); }
+.otc-opp-count[data-none="true"], .otc-opp-count[data-none="true"] .otc-pos { color: var(--muted); }
+/* The button is as tall as a finger needs; what is drawn in it keeps the row short. */
+.otc-opp-who { flex-shrink: 0; display: inline-flex; align-items: center; height: 28px; padding: 0; border: 0; background: none; color: var(--soft); font: inherit; font-size: calc(12 * var(--otc-u)); font-weight: 600; cursor: pointer; }
+.otc-opp-who > span:not(.otc-sr) { display: inline-flex; align-items: center; gap: 3px; height: 26px; padding: 0 5px 0 7px; border: 1px solid var(--line); border-radius: 8px; white-space: nowrap; }
+.otc-opp-who:hover > span { color: var(--text); border-color: var(--faint); }
 .otc-opp-habits { margin: 0; padding: 0; list-style: none; font-size: calc(13 * var(--otc-u)); color: var(--muted); }
 .otc-opp-habits li::before { content: "• "; }
 .otc-badge { font-size: calc(12 * var(--otc-u)); font-weight: 700; padding: 2px 8px; border-radius: 6px; background: var(--chip); color: var(--soft); }
@@ -451,8 +491,13 @@ export const PANEL_CSS = `
 .otc-chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .otc-chip { font-size: calc(13 * var(--otc-u)); padding: 4px 8px; border-radius: 6px; background: var(--chip-2); color: var(--soft); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .otc-chip b { font-weight: 700; color: var(--text); margin-left: 2px; }
-.otc-opp-likely { display: flex; flex-direction: column; gap: 6px; }
+.otc-opp-likely { display: flex; align-items: center; gap: 6px; }
+.otc-opp-likely .otc-chips { min-width: 0; }
 .otc-opp-at { font-size: calc(13 * var(--otc-u)); color: var(--muted); }
+.otc-opp-likely[data-brief="true"] { flex-wrap: wrap; align-items: baseline; gap: 0 8px; line-height: 1.35; }
+.otc-opp-likely[data-brief="true"] .otc-opp-at { white-space: nowrap; }
+.otc-opp-likely[data-brief="true"] .otc-chips { display: contents; }
+.otc-opp-likely[data-brief="true"] .otc-chip { padding: 0; background: none; }
 .otc-divider { display: flex; align-items: center; gap: 12px; }
 .otc-findings { margin: 2px 0 0; padding: 12px 0 0; list-style: none; display: flex; flex-direction: column; gap: 12px; border-top: 1px solid var(--line-soft); font-size: calc(13 * var(--otc-u)); line-height: 1.4; }
 .otc-findings li { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
@@ -674,6 +719,7 @@ button.otc-foot:focus-visible { outline: 2px solid var(--link); outline-offset: 
   .otc-star { width: 44px; height: 44px; margin: 0 -10px 0 -8px; }
   .otc-icon-btn { width: 44px; height: 44px; }
   .otc-seg-btn { height: 40px; }
+  .otc-opp-who { height: 40px; margin: -6px 0; }
   .otc-why summary { line-height: 40px; }
   .otc-why { margin-top: -4px; margin-bottom: -8px; }
   .otc-why[data-named="true"] { margin-top: 0; padding-top: 0; }
@@ -709,4 +755,5 @@ button.otc-foot:focus-visible { outline: 2px solid var(--link); outline-offset: 
 .otc-pill:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
 @media (prefers-color-scheme: light) { .otc:not([data-theme="dark"]), .otc-pill:not([data-theme="dark"]) { color-scheme: light; --bg: #f5efe3; --raised: #fffdf9; --row: #fbf5ea; --line: #e8dac5; --field: #8f7457; --line-soft: #eee2cf; --text: #2a1911; --soft: #443228; --muted: #66513f; --faint: #6d5746; --accent: #ffb224; --accent-text: #784600; --accent-mark: #ba6c00; --accent-bg: #ffe7b8; --accent-line: #e5b45a; --good: #0d6540; --mid: #784600; --low: #a03a0c; --link: #1a55a8; --chip: #eedfc7; --live: #0e7a50; --notice-bg: #fdeee4; --notice-line: #e9b797; --notice-text: #7a2e0c; --clock-sub: #4d3c1c; --qb-bg: #fbe3ea; --qb: #a3123f; --rb-bg: #dcf1e5; --rb: #0b6b40; --wr-bg: #dfebf7; --wr: #0a5a94; --te-bg: #fbe8d3; --te: #8a4b00; --k-bg: #ede4fa; --k: #6a35ad; --def-bg: #eceff2; --def: #4a5560; --grade-b: #0a5a94; --grade-d-bg: #fde3d8; --grade-d: #8f2f0e; --bad: #ad231b; --bad-bg: #fde7e0; --news-bg: #fff3d1; --news-line: #e0c070; --major-bg: #fdeee4; --major-line: #e9b797; --sleeper: #0b6663; --sleeper-bg: #dff3f1; --watch: #6a35ad; --watch-bg: #efe6fa; --chip-2: #eedfc7; --card-line: #e8dac5; --strong-line: #8f7457; --shadow: rgba(60,40,20,0.25); --ot-mark-starter: #d98a00; --ot-mark-backup: #2a1911; --pick-wash: 16%; --pick-edge: 3px; --card-shadow: 0 0 0 1px rgba(94,58,22,0.08), 0 1px 2px rgba(94,58,22,0.08), 0 10px 24px -12px rgba(94,58,22,0.22); } }
 .otc[data-theme="light"], .otc-pill[data-theme="light"] { color-scheme: light; --bg: #f5efe3; --raised: #fffdf9; --row: #fbf5ea; --line: #e8dac5; --field: #8f7457; --line-soft: #eee2cf; --text: #2a1911; --soft: #443228; --muted: #66513f; --faint: #6d5746; --accent: #ffb224; --accent-text: #784600; --accent-mark: #ba6c00; --accent-bg: #ffe7b8; --accent-line: #e5b45a; --good: #0d6540; --mid: #784600; --low: #a03a0c; --link: #1a55a8; --chip: #eedfc7; --live: #0e7a50; --notice-bg: #fdeee4; --notice-line: #e9b797; --notice-text: #7a2e0c; --clock-sub: #4d3c1c; --qb-bg: #fbe3ea; --qb: #a3123f; --rb-bg: #dcf1e5; --rb: #0b6b40; --wr-bg: #dfebf7; --wr: #0a5a94; --te-bg: #fbe8d3; --te: #8a4b00; --k-bg: #ede4fa; --k: #6a35ad; --def-bg: #eceff2; --def: #4a5560; --grade-b: #0a5a94; --grade-d-bg: #fde3d8; --grade-d: #8f2f0e; --bad: #ad231b; --bad-bg: #fde7e0; --news-bg: #fff3d1; --news-line: #e0c070; --major-bg: #fdeee4; --major-line: #e9b797; --sleeper: #0b6663; --sleeper-bg: #dff3f1; --watch: #6a35ad; --watch-bg: #efe6fa; --chip-2: #eedfc7; --card-line: #e8dac5; --strong-line: #8f7457; --shadow: rgba(60,40,20,0.25); --ot-mark-starter: #d98a00; --ot-mark-backup: #2a1911; --pick-wash: 16%; --pick-edge: 3px; --card-shadow: 0 0 0 1px rgba(94,58,22,0.08), 0 1px 2px rgba(94,58,22,0.08), 0 10px 24px -12px rgba(94,58,22,0.22); }
-${PLAYER_PIC_CSS}`;
+${PLAYER_PIC_CSS}
+${LEFT_CSS}`;

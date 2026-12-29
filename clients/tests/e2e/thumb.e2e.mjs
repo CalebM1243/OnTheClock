@@ -121,7 +121,7 @@ try {
         await still(page);
         check((await view(page)) === next, `a drag left leads to "${next}"`);
     }
-    await page.locator(".otl-menu:not(.otl-off *) button").first().tap();
+    await page.locator(".otl-menu:not(.otl-off *) li button").first().tap();
     await still(page);
     const under = await view(page);
     check(under !== "more", "a page under More is open");

@@ -9,9 +9,9 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { FoundPlayer, KeeperOption, KeeperPlanOut } from "../core/api.gen";
 import { sourceName } from "../core/words";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
+import { findPlayers, type Failure, type KeepersFetch } from "./ask";
 import {
   DEFAULT_FORMAT,
-  findPlayers,
   formatFromLink,
   formatFromSetup,
   keepersFromLink,
@@ -25,12 +25,11 @@ import {
   resolveLinked,
   saveExtras,
   type Candidate,
-  type Failure,
   type Format,
   type KeeperExtras,
-  type KeepersFetch,
 } from "./load";
 import { NumberField } from "./fields";
+import { Others } from "./Others";
 import { FillIn, LeagueLoad, useLeagueReader } from "./FillIn";
 import { LeagueBar } from "../site/LeagueBar";
 import { Empty } from "../site/Empty";
@@ -234,6 +233,12 @@ function KeeperForm(
         />
       </div>
       <div class="otk-more">
+        <Others
+          {...props}
+          setup={props.filling.setup}
+          maxKeepers={props.format.maxKeepers}
+          earlier={props.filling.reader.earlier}
+        />
         <KeeperRules format={props.format} extras={props.extras} onChange={props.onExtras} />
         <LeagueLoad {...props.filling} />
         <WhatItMeans />

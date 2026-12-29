@@ -10,6 +10,7 @@ import { teamPictureUrl } from "../../core/team-pictures";
 import { headUrl } from "../../ui/PlayerPic";
 import {
   seasonFacts,
+  type LuckRow,
   type NowFact,
   type SeasonFacts,
   type TeamFace,
@@ -27,6 +28,7 @@ import {
 } from "./peek-read";
 import { SAMPLE_STATE, SAMPLE_USER, sampleLeague } from "./peek-sample";
 import * as words from "./peek-words";
+import { peekHash } from "./stranger";
 
 type Loaded<T> = "loading" | { readonly problem: ReadProblem } | { readonly found: T };
 
@@ -72,12 +74,12 @@ function Starter(props: { readonly starter: NowFact["starters"][number] }): JSX.
           )
         ) : (
           <img
-            src={src}
             alt=""
             loading="lazy"
             decoding="async"
             referrerPolicy="no-referrer"
             onError={() => setFailed(true)}
+            src={src}
           />
         )}
       </span>
@@ -145,7 +147,56 @@ function Weeks(props: { readonly weeks: readonly WeekFact[] }): JSX.Element | nu
   );
 }
 
-function Season(props: { readonly facts: SeasonFacts }): JSX.Element {
+/** Every team's schedule luck as a bar either side of a middle line, the luckiest first.
+ * A row is a button: the card then shows that team's season. */
+function Luck(props: {
+  readonly table: readonly LuckRow[];
+  readonly onTeam: (userId: string) => void;
+}): JSX.Element | null {
+  const { table } = props;
+  if (table.length === 0) return null;
+  const most = Math.max(...table.map((row) => Math.abs(row.luck)), 1);
+  return (
+    <section class="otp-luck" aria-label={words.LUCK_TITLE}>
+      <h3>{words.LUCK_TITLE}</h3>
+      <ol>
+        {table.map((row) => {
+          const { userId } = row;
+          return (
+            <li key={row.rosterId}>
+              <button
+                type="button"
+                aria-label={words.luckRowLabel(row.team.name, row.luck)}
+                aria-current={row.mine ? "true" : undefined}
+                disabled={userId === null}
+                onClick={(event) => {
+                  if (userId === null) return;
+                  props.onTeam(userId);
+                  // The card's top is that team's place and record: bring it back up.
+                  event.currentTarget.closest(".otp")?.scrollIntoView?.({ block: "start" });
+                }}
+              >
+                <Disc team={row.team} />
+                <span>{row.team.name}</span>
+                <small>{words.record(row.wins, row.losses, row.ties)}</small>
+                <i data-side={row.luck < 0 ? "cost" : "gave"}>
+                  <u style={{ width: `${((Math.abs(row.luck) / most) * 50).toFixed(1)}%` }} />
+                </i>
+                <b>{words.luckNumber(row.luck)}</b>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+      <p class="otp-key">{words.LUCK_NOTE}</p>
+    </section>
+  );
+}
+
+function Season(props: {
+  readonly facts: SeasonFacts;
+  readonly onTeam: (userId: string) => void;
+}): JSX.Element {
   const { facts } = props;
   return (
     <>
@@ -177,6 +228,7 @@ function Season(props: { readonly facts: SeasonFacts }): JSX.Element {
         )}
         {facts.best !== null && <li>{words.bestLine(facts.best, facts.topScores)}</li>}
       </ul>
+      <Luck table={facts.table} onTeam={props.onTeam} />
     </>
   );
 }
@@ -213,16 +265,26 @@ function LeagueView(props: {
   readonly found: PeekFound;
 }): JSX.Element {
   const { data, found } = props;
+  // A leaguemate who opened a shared link taps their own team: the card is then theirs.
+  // The choice is of this league only: another league starts from the visitor's own team.
+  const [tapped, setTapped] = useState<{ readonly of: PeekLeagueData; readonly id: string }>();
+  const as = tapped?.of === data ? tapped.id : null;
+  const setAs = (id: string): void => setTapped({ of: data, id });
   const before = data.league.status === "pre_draft" || data.league.status === "drafting";
-  const facts = before ? null : seasonFacts(data, found.state, found.user.userId);
+  const facts = before
+    ? null
+    : (seasonFacts(data, found.state, as ?? found.user.userId) ??
+      seasonFacts(data, found.state, found.user.userId));
   if (!before && facts === null) return <p class="otp-status">{words.PEEK_NO_TEAM}</p>;
-  return facts === null ? <Draft data={data} /> : <Season facts={facts} />;
+  return facts === null ? <Draft data={data} /> : <Season facts={facts} onTeam={setAs} />;
 }
 
 export interface PeekCardProps {
   /** The name to look up; null draws the sample league. */
   readonly username: string | null;
   readonly fetch?: Fetch;
+  /** Sleeper's id of the league to open on, from a shared link; the first one otherwise. */
+  readonly league?: string | undefined;
   /** Leagues were found for this name: the page keeps it for after sign-in. */
   readonly onFound?: (username: string) => void;
   /** The front page's way in, drawn under what Handcuff adds. */
@@ -254,6 +316,7 @@ function usePeek(
   username: string | null,
   fetcher: Fetch,
   onFound: ((username: string) => void) | undefined,
+  first?: string,
 ): PeekView {
   const [found, setFound] = useState<Loaded<PeekFound>>("loading");
   const [chosen, setChosen] = useState(0);
@@ -274,6 +337,12 @@ function usePeek(
       (answer) => {
         if (!live) return;
         setFound({ found: answer });
+        setChosen(
+          Math.max(
+            0,
+            answer.leagues.findIndex((one) => one.leagueId === first),
+          ),
+        );
         if (answer.leagues.length > 0) onFound?.(username.trim());
       },
       (error: unknown) => live && setFound({ problem: problemOf(error) }),
@@ -321,6 +390,36 @@ function Body(props: { readonly view: PeekView }): JSX.Element {
   return <LeagueView data={league.found} found={found.found} />;
 }
 
+/** A link to this league's card for the visitor's leaguemates: the phone's share sheet where
+ * there is one, the clipboard elsewhere. The page's own address becomes that link too. */
+function Share(props: { readonly username: string; readonly league: PeekLeague }): JSX.Element {
+  const [said, setSaid] = useState<string | null>(null);
+  const share = async (): Promise<void> => {
+    const hash = peekHash(props.username, props.league.leagueId);
+    const url = `${location.origin}${location.pathname}${hash}`;
+    try {
+      history.replaceState(history.state, "", hash);
+      if (typeof navigator.share === "function") {
+        await navigator.share({ text: words.shareText(props.league.name), url });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      setSaid(words.SHARE_COPIED);
+    } catch (error) {
+      // Closing the share sheet is not a failure.
+      if (!(error instanceof Error && error.name === "AbortError")) setSaid(words.SHARE_FAILED);
+    }
+  };
+  return (
+    <div class="otp-share">
+      <button type="button" onClick={() => void share()}>
+        {words.SHARE_BUTTON}
+      </button>
+      {said !== null && <p role="status">{said}</p>}
+    </div>
+  );
+}
+
 /** The league's name, the card's title, and the chooser when there are several. */
 function Head(props: {
   readonly view: PeekView;
@@ -353,9 +452,18 @@ function Head(props: {
   );
 }
 
+/** The sample card goes on to the whole app on a made-up league (#2533). */
+function Walk(): JSX.Element {
+  return (
+    <a class="otf-secondary" href="sample/">
+      {words.WALK_SAMPLE}
+    </a>
+  );
+}
+
 export function PeekCard(props: PeekCardProps): JSX.Element {
   const fetcher: Fetch = props.fetch ?? ((url, init) => fetch(url, init));
-  const view = usePeek(props.username, fetcher, props.onFound);
+  const view = usePeek(props.username, fetcher, props.onFound, props.league);
   const card = useRef<HTMLElement>(null);
   const known = foundOf(view.found);
   const picked = known?.leagues[view.chosen];
@@ -371,7 +479,11 @@ export function PeekCard(props: PeekCardProps): JSX.Element {
       {known !== null && picked !== undefined && (
         <Head view={view} known={known} picked={picked} sample={props.username === null} />
       )}
+      {props.username === null && shown && <Walk />}
       <Body view={view} />
+      {props.username !== null && picked !== undefined && shown && (
+        <Share username={props.username} league={picked} />
+      )}
       {known !== null && picked !== undefined && shown && (
         <footer>
           <h3>{words.BRIDGE_TITLE}</h3>
@@ -430,6 +542,22 @@ export const PEEK_CSS = `
 .otp-lines li { padding: 10px 0; border-top: 1px solid var(--ot-line); }
 .otp-lines b { color: var(--ot-text); }
 .otp-lines small { display: block; color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.otp-luck { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--ot-line); padding-top: 14px; }
+.otp-luck ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.otp-luck button { width: 100%; min-height: 44px; display: grid; grid-template-columns: 28px minmax(0, 1fr) auto minmax(56px, 20%) 40px; align-items: center; column-gap: 8px; padding: 4px 6px; border: 0; border-radius: var(--ot-radius-sm); background: none; color: var(--ot-text-2); font: inherit; font-size: var(--ot-text-sm); text-align: left; cursor: pointer; }
+.otp-luck button:disabled { cursor: default; }
+.otp-luck button[aria-current="true"] { background: var(--ot-inset); color: var(--ot-text); font-weight: 700; }
+.otp-luck .otp-disc { width: 28px; height: 28px; font-size: var(--ot-text-sm); }
+.otp-luck span:not(.otp-disc) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.otp-luck small { color: var(--ot-muted); font-size: var(--ot-text-xs); font-variant-numeric: tabular-nums; }
+.otp-luck i { position: relative; height: 10px; background: linear-gradient(var(--ot-line-strong), var(--ot-line-strong)) center / 1px 100% no-repeat; }
+.otp-luck u { position: absolute; top: 0; bottom: 0; left: 50%; background: var(--ot-gain); border-radius: var(--ot-radius-sm); }
+.otp-luck i[data-side="cost"] u { left: auto; right: 50%; background: var(--ot-loss); }
+.otp-luck b { text-align: right; font-variant-numeric: tabular-nums; color: var(--ot-text); }
+.otp-luck .otp-key { margin-top: 0 !important; }
+.otp-share { display: flex; flex-direction: column; gap: 6px; }
+.otp-share button { align-self: flex-start; min-height: 44px; padding: 0 18px; border-radius: var(--ot-radius-pill); border: 1px solid var(--ot-line-strong); background: transparent; color: var(--ot-text); font: inherit; font-size: var(--ot-text-base); font-weight: 600; cursor: pointer; }
+.otp-share p { color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otp footer { border-top: 1px solid var(--ot-line-strong); padding-top: 14px; display: flex; flex-direction: column; gap: 10px; }
 .otp h3 { font: 700 var(--ot-text-xl)/1.1 var(--ot-font-head); }
 .otp footer > p:first-of-type { color: var(--ot-text-2); font-size: var(--ot-text-base); }

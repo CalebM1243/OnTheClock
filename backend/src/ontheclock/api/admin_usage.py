@@ -24,6 +24,7 @@ from ontheclock.api.auth import _admin, _admin_form, _message_page, form_token
 from ontheclock.api.pages import page
 from ontheclock.api.usage import owners
 from ontheclock.problems.names import page_label
+from ontheclock.route_times import MIN_REQUESTS, SLOW_SECONDS, STEPS, RouteTimes, Row
 from ontheclock.usage import telling
 from ontheclock.usage.features import Feature
 from ontheclock.usage.report import (
@@ -85,6 +86,7 @@ nav.periods a[aria-current]{background:#eef1f5;color:#14181f;font-weight:600}
 .ends{display:flex;justify-content:space-between;color:#a7b1bf;font-size:13px}
 details{margin:8px 0} summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
 td.n,th.n{text-align:right} td.n{white-space:nowrap}
+td.page{overflow-wrap:anywhere}
 .foot{color:#a7b1bf;font-size:14px;margin-top:32px}
 @media (max-width:420px){body{padding:24px 12px}table{font-size:14px}}
 """
@@ -198,6 +200,60 @@ def _pairs(title: str, pairs: list[tuple[str, int]], none: str) -> str:
 NO_PHONE = "No phone is turned on yet. Open the League page on your phone and press Turn on alerts."
 
 
+ROWS_SHOWN = 30
+TIMED = ((24, "24 hours"), (7 * 24, "7 days"))
+
+
+def _took(seconds: float | None) -> str:
+    """The step a time fell in, as words."""
+    if seconds is None:
+        return "too few"
+    if seconds > STEPS[-1]:
+        return f"over {STEPS[-1]:g} s"
+    return f"{seconds:g} s"
+
+
+def _timed_row(row: Row) -> str:
+    notes = [
+        f"{row.over} over {SLOW_SECONDS:g} s" if row.over else "",
+        f"Sleeper {row.sleeper:.1f} s" if row.sleeper >= 0.05 else "",
+        f"our queue {row.queue:.1f} s" if row.queue >= 0.05 else "",
+        f"{row.refused} refused" if row.refused else "",
+        f"{row.cut} cut off" if row.cut else "",
+        f"{row.starting} just after a start" if row.starting else "",
+    ]
+    said = ", ".join(note for note in notes if note)
+    return (
+        f'<tr><td class="page"><code>{html.escape(row.route)}</code>'
+        f'{f"<br>{said}" if said else ""}</td><td class="n">{row.asked}</td>'
+        f'<td class="n">{_took(row.usual) if row.asked else ""}</td>'
+        f'<td class="n">{_took(row.slow) if row.asked else ""}</td></tr>'
+    )
+
+
+def _speed(times: RouteTimes | None) -> str:
+    """How long each page's answer took (ontheclock.route_times), slowest first."""
+    if times is None:
+        return ""
+    parts = [
+        "<h2>How fast the pages answer</h2><p>Usual: half were this fast or faster. "
+        f"Slow: nine in ten were; under {MIN_REQUESTS} answers there is no slow time.</p>"
+    ]
+    for hours, words in TIMED:
+        rows = times.table(hours)
+        if not rows:
+            parts.append(f"<h3>Last {words}</h3><p>Nothing timed yet.</p>")
+            continue
+        body = "".join(_timed_row(row) for row in rows[:ROWS_SHOWN])
+        more = len(rows) - ROWS_SHOWN
+        parts.append(
+            f'<h3>Last {words}</h3><table><thead><tr><th>Page</th><th class="n">Asked</th>'
+            f'<th class="n">Usual</th><th class="n">Slow</th></tr></thead><tbody>{body}</tbody>'
+            f"</table>{f'<p>And {more} faster or less used.</p>' if more > 0 else ''}"
+        )
+    return "".join(parts)
+
+
 def _broken(rows: list[tuple[str, str, str, str, str, int]]) -> str:
     body = "".join(
         f"<tr><td>{html.escape(page_label(page))}</td><td>{html.escape(kind)}<br>"
@@ -223,6 +279,7 @@ CARD_WORDS = {
     "playoff-chance": "Playoff chance",
     "title-chance": "Title chance",
     "champion": "Champion",
+    "season": "Season recap",
 }
 
 
@@ -274,7 +331,9 @@ def switch(on: bool, phones: int | None, csrf: str, note: str | None) -> str:
     )
 
 
-def render(numbers: UsageNumbers, *, places: str, phones: str, extra: str = "") -> str:
+def render(
+    numbers: UsageNumbers, *, places: str, phones: str, extra: str = "", speed: str = ""
+) -> str:
     links = "".join(
         f'<a href="/admin/usage?days={days}"'
         f"{' aria-current="page"' if days == numbers.days else ''}>{PERIOD_WORDS[days]}</a>"
@@ -296,6 +355,7 @@ def render(numbers: UsageNumbers, *, places: str, phones: str, extra: str = "") 
         + _parts(numbers.parts)
         + _shares(numbers.shared)
         + _broken(numbers.broke)
+        + speed
         + f"<p>{platforms}</p>"
         + _pairs(
             "Where new people came from",
@@ -371,7 +431,8 @@ async def usage_page(
         mine = len(await asyncio.to_thread(telling.owner_phones, push, owners(request.app)))
     on = (await asyncio.to_thread(store.waiting)).on
     extra = switch(on, mine, form_token(token), note)
-    body = render(numbers, places=places, phones=phones, extra=extra)
+    speed = _speed(getattr(request.app.state, "route_times", None))
+    body = render(numbers, places=places, phones=phones, extra=extra, speed=speed)
     if not store.counting:
         body = f'<p class="bad">Counting is turned off; nothing new is noted.</p>{body}'
     return page("Usage", body, extra_css=CSS)

@@ -10,7 +10,15 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from ontheclock.api.search import NOINDEX, PAGES, PREVIEWED, SearchListing, with_address
+from ontheclock.api.search import (
+    NOINDEX,
+    PAGES,
+    PREVIEWED,
+    SearchListing,
+    with_address,
+    with_picture,
+)
+from ontheclock.api.web import PAGE_CACHE
 from ontheclock.config import Settings
 from ontheclock.main import create_app
 
@@ -27,6 +35,8 @@ ALWAYS = [
     "/app/terms/",
     "/app/new/",
     "/app/guillotine/",
+    "/app/team-names/",
+    "/app/draft-order/",
 ]
 PRIVATE = [
     "/app/league/",
@@ -143,7 +153,13 @@ def test_the_sitemap_holds_exactly_the_listed_pages(dashboard: Path) -> None:
         found = re.findall(r"<url><loc>([^<]*)</loc></url>", answer.text)
         assert found == [
             f"{SITE}{path}"
-            for path in [*ALWAYS, "/app/stats/", "/app/strategies/", "/app/handcuffs/"]
+            for path in [
+                *ALWAYS,
+                "/app/stats/",
+                "/app/strategies/",
+                "/app/handcuffs/",
+                "/app/milestones/",
+            ]
         ]
         for address in found:
             assert "X-Robots-Tag" not in web.get(address).headers
@@ -182,6 +198,17 @@ def test_with_no_address_known_the_pages_are_served_as_built(
         assert web.get("/app/").text == HEAD.format("index.html")
 
 
+def test_a_pages_own_picture_gets_the_full_address_and_nothing_else_does() -> None:
+    page = (
+        '<meta property="og:image" content="/app/share-host.png" />\n'
+        '<link href="/app/icon.png"><p content="/app/share-host.png">'
+    )
+    assert with_picture(page, SITE) == page.replace(
+        '<meta property="og:image" content="/app/share-host.png"',
+        f'<meta property="og:image" content="{SITE}/app/share-host.png"',
+    )
+
+
 def test_the_structured_data_claims_nothing_we_do_not_have() -> None:
     page = with_address("<head></head>", "/app/", SITE)
     found = re.search(r'<script type="application/ld\+json">(.*?)</script>', page)
@@ -204,7 +231,8 @@ def test_an_unchanged_page_is_not_sent_twice(dashboard: Path) -> None:
     assert "X-Robots-Tag" not in again.headers
     assert head.status_code == 200
     assert head.content == b""
-    assert first.headers["Cache-Control"] == "no-cache"
+    # A browser told "unchanged" keeps its copy for the same time again.
+    assert first.headers["Cache-Control"] == again.headers["Cache-Control"] == PAGE_CACHE
 
 
 def test_the_bare_address_moves_for_good_only_once_listed(dashboard: Path) -> None:

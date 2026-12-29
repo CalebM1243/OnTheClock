@@ -3,7 +3,7 @@
  * `import()` (live-later.tsx). The connection itself (core/channel.ts) stays with the page, so
  * it opens without waiting. */
 import type { JSX } from "preact";
-import { useMemo } from "preact/hooks";
+import { useCallback, useMemo } from "preact/hooks";
 
 import { ESPN_FEED_ID } from "../core/ids";
 import { findPast, type LookPast } from "../core/find-past";
@@ -15,9 +15,11 @@ import { DraftPlayers } from "../player/draft-players";
 import { LookPastContext } from "../ui/FurtherDown";
 import { LivePanel, type LivePanelProps } from "../ui/LivePanel";
 import type { SaveTag } from "../ui/useStars";
+import { BigScreenLater, useBigScreen } from "./BigScreenLater";
 import { liveBoard } from "./live-board";
 
 export { draftRecordOf } from "./draft-record";
+export { noteMyPicks } from "./pick-note-taker";
 export { PAGE_PANEL_CSS as PANEL_CSS } from "./sideways.styles";
 
 /** What the page itself was given and the panel asks with. */
@@ -81,7 +83,10 @@ function LookUp(at: {
 }): JSX.Element {
   const look = useLookUp(at.app, at.token, at.draftId, at.slot);
   return (
-    <DraftPlayers place="rail">
+    <DraftPlayers
+      place="rail"
+      byes={{ serverUrl: at.app.serverUrl, token: at.token, fetch: at.app.fetch }}
+    >
       <h1 class="ot-sr">Live draft</h1>
       <LookPastContext.Provider value={look}>{at.children}</LookPastContext.Provider>
     </DraftPlayers>
@@ -94,9 +99,21 @@ const SITE_PAGES = { keepersPage: "keepers/", teamPage: "/app/league/" };
 export function LiveDraft(props: LiveDraftProps): JSX.Element {
   const { app, token, draftId, ...panel } = props;
   const save = useSaveTag(app, token);
+  const big = useBigScreen();
+  const openBig = big.open;
+  const board = useCallback<NonNullable<LivePanelProps["board"]>>(
+    (snapshot, slot, usual) => liveBoard(snapshot, slot, usual, openBig),
+    [openBig],
+  );
   return (
-    <LookUp app={app} token={token} draftId={draftId} slot={panel.slot}>
-      <LivePanel wholePage ownPage {...panel} {...SITE_PAGES} board={liveBoard} saveTag={save} />
-    </LookUp>
+    <>
+      <LookUp app={app} token={token} draftId={draftId} slot={panel.slot}>
+        <LivePanel wholePage ownPage {...panel} {...SITE_PAGES} board={board} saveTag={save} />
+      </LookUp>
+      {/* Outside the players' view: nothing on the TV opens one. */}
+      {big.isOpen ? (
+        <BigScreenLater store={panel.store} now={panel.now} onClose={big.close} />
+      ) : null}
+    </>
   );
 }

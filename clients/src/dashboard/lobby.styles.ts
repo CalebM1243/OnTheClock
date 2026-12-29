@@ -1,10 +1,12 @@
 /** The Draft page before a draft: the countdown card and what is under it. The card's fill
  * and shadow are the shared ones (site/base.ts); this places what is in it. */
-export const LOBBY_CSS = `
+import { CALENDAR_CSS } from "../site/calendar.styles";
+
+export const LOBBY_CSS = `${CALENDAR_CSS}
 .ots-frame > .otd-setup.otd-lobby { gap: var(--ot-space-3); }
 /* How tall the card will be isn't known while its shape waits, so what is under it waits too,
    for four seconds at most (also with less motion: this is a delay, not a movement). */
-.otd-lobby:has(> .ots-skel) > .otd-other, .otd-lobby:has(> .ots-skel) ~ :is(.otd-tiles, .ot-sitefoot) { animation: otd-late 1ms 4s both !important; }
+.otd-lobby:has(> .ots-skel) > :is(.otd-other, .otd-who-foot, .otd-privacy), .otd-lobby:has(> .ots-skel) ~ :is(.otd-tiles, .ot-sitefoot) { animation: otd-late 1ms 4s both !important; }
 @keyframes otd-late { from { visibility: hidden; } to { visibility: visible; } }
 .otd-lobby p { margin: 0; }
 .otd-lead { display: flex; flex-direction: column; gap: var(--ot-space-4); }

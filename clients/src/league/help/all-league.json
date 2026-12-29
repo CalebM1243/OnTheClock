@@ -1,0 +1,8 @@
+{
+  "name": "All-league team",
+  "href": "/app/league/#all-league",
+  "answers": "The best starter at every lineup spot this regular season.",
+  "read": "Each row shows a player, the team that started him and his points in those weeks.",
+  "source": "Your league's lineups and weekly scores.",
+  "limits": "Points left on a bench count for no team."
+}

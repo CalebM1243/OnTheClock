@@ -187,7 +187,7 @@ describe("transactions", () => {
     expect(screen.getAllByRole("list", { name: /Net starting/ }).length).toBe(1);
   });
 
-  const show = (card: TransactionCard): void => {
+  const show = (card: TransactionCard) => {
     const fetch: LeagueFetch = () => Promise.resolve(answer(200, card));
     render(
       <Transactions
@@ -470,6 +470,39 @@ describe("Transactions as the season recap", () => {
   });
 });
 
+describe("Transactions as the all-league team", () => {
+  it('says "(you)" once on the person\'s own team', async () => {
+    const player = { playerId: "1", name: "Ace Alder", position: "QB", team: "CHI" };
+    const card = {
+      ...CARD,
+      teamNames: { "3": "Gridiron Gang" },
+      mine: 3,
+      allLeague: {
+        first: [{ ...player, fantasyTeam: 3, points: 99, weeks: 1, slot: "QB" }],
+        second: [],
+        pickup: null,
+        benched: null,
+        weeks: 9,
+        over: false,
+      },
+    };
+    const { container } = render(
+      <Transactions
+        serverUrl="https://example.test"
+        fetch={() => Promise.resolve(answer(200, card))}
+        token={TOKEN}
+        platform="sleeper"
+        leagueId={LEAGUE}
+        onKey={() => undefined}
+        as="stars"
+      />,
+    );
+    await screen.findByText("Ace Alder");
+    expect(container.textContent).toContain("Gridiron Gang (you)");
+    expect(container.textContent).not.toContain("(you) (you)");
+  });
+});
+
 describe("every trade and pickup can be seen", () => {
   // The real ESPN league snapshot (backend/tests/fixtures/espn/league/snapshots/
   // history.json) grades to 31 trades; test_espn_league_real.py pins that count.
@@ -519,6 +552,27 @@ describe("every trade and pickup can be seen", () => {
     // The charts wait under one line on a phone; the table has the same numbers.
     const chart = screen.getByRole("heading", { name: "Net points from moves, by team" });
     expect(chart.closest("details") !== null).toBe(!wide);
+    vi.unstubAllGlobals();
+  });
+
+  // Every trade even and no pickup worth anything leaves only the biggest gap, which a
+  // phone lists first below instead: a heading with nothing under it was left behind.
+  it.each([
+    ["phone", false, 0],
+    ["laptop", true, 1],
+  ])("has no empty leaderboard on a %s when only a trade's gap is left", async (_, wide, cards) => {
+    vi.stubGlobal("matchMedia", () => ({
+      matches: wide,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    const trade = CARD.moves[0]!;
+    // A gap of 9 with no points to either team: nothing for the other tiles to say.
+    const even = { ...trade, swing: 9, sides: trade.sides.map((side) => ({ ...side, gain: 0 })) };
+    const { container } = show({ ...CARD, moves: [even] });
+    await screen.findByRole("heading", { name: "Trades, biggest gap first" });
+    expect(container.querySelector(".otl-leadcard") === null).toBe(cards === 0);
+    expect(screen.queryAllByText("League leaderboard")).toHaveLength(cards);
     vi.unstubAllGlobals();
   });
 

@@ -17,7 +17,10 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
+from ontheclock import outside
+from ontheclock.adapters.read_status import ReadStatus
 from ontheclock.domain.nfl import team_code
+from ontheclock.lineups.nfl_games import NflGame, parse_games
 
 _LOG = logging.getLogger(__name__)
 
@@ -25,6 +28,8 @@ KEEP = timedelta(seconds=30)
 """How long one read of the feed is used, a failed one too."""
 WAIT_SECONDS = 3.0
 """The longest a page waits for the feed."""
+SLOWEST_SECONDS = 30.0
+"""How long a read the page gave up on may still take to count as a good one."""
 MOST_POINTS = 200
 """More than any NFL team has scored; a higher number is a fault in the feed."""
 MOST_WEEKS_KEPT = 4
@@ -83,6 +88,30 @@ def _time(game: Mapping[str, object]) -> str | None:
     return f"Q{number} {left}" if 1 <= number <= 4 else None
 
 
+GAME_MINUTES = 60.0
+QUARTER_MINUTES = 15.0
+
+
+def minutes_left(clock: Clock) -> float | None:
+    """Minutes of play left in a club's game, from :attr:`Clock.time`: 19.2 at "Q3 4:12",
+    30 at "Half", what the clock shows in overtime, 0 once it is over. ``None`` when the
+    time is not one :func:`_time` writes."""
+    if clock.state == "over":
+        return 0.0
+    if clock.time == "Half":
+        return GAME_MINUTES / 2
+    period, _, shown = (clock.time or "").partition(" ")
+    minutes, colon, seconds = shown.partition(":")
+    if not (colon and minutes.isdecimal() and seconds.isdecimal()):
+        return None
+    left = int(minutes) + int(seconds) / 60.0
+    if period == "OT":
+        return left
+    if len(period) == 2 and period[0] == "Q" and period[1] in "1234":
+        return (4 - int(period[1])) * QUARTER_MINUTES + left
+    return None
+
+
 def parse_clocks(raw: object, as_of: datetime) -> dict[str, Clock]:
     """By team code, every game that is on or over. A game that hasn't started, was called
     off, or has a field missing or odd is left out."""
@@ -111,29 +140,72 @@ def _text(value: object) -> str | None:
     return value if isinstance(value, str) else None
 
 
+@dataclass(frozen=True)
+class _Read:
+    """One read of the feed."""
+
+    clocks: dict[str, Clock]
+    games: list[NflGame] | None
+    """``None``: the feed couldn't be read."""
+
+
+time_of = _time
+"""Where a game in progress stands, for the other readers of the scores feed."""
+
+
 class GameClock:
     """The shared read of the feed."""
 
     def __init__(self, feed: Feed, now: Callable[[], datetime] = lambda: datetime.now(UTC)) -> None:
         self._feed = feed
         self._now = now
-        self._kept: dict[tuple[int, int], tuple[datetime, dict[str, Clock]]] = {}
+        self._kept: dict[tuple[int, int], tuple[datetime, _Read]] = {}
         self._lock = asyncio.Lock()
+        self.status = ReadStatus(now, source=outside.SCORES)
+        self._asking: set[asyncio.Task[object]] = set()
 
     async def week(self, season: int, week: int) -> dict[str, Clock]:
         """By team code; empty when the feed can't be read."""
+        return (await self._read(season, week)).clocks
+
+    async def games(self, season: int, week: int) -> tuple[datetime, list[NflGame]] | None:
+        """Every game of the week and when it was read, from the same read as the clocks;
+        ``None`` when the feed can't be read or names no game."""
+        await self._read(season, week)
+        at, read = self._kept[(season, week)]
+        return (at, read.games) if read.games else None
+
+    async def _read(self, season: int, week: int) -> _Read:
         async with self._lock:
             now = self._now()
             kept = self._kept.get((season, week))
             if kept is not None and now - kept[0] < KEEP:
                 return kept[1]
             try:
-                raw = await asyncio.wait_for(self._feed(season, week), WAIT_SECONDS)
-                clocks = parse_clocks(raw, now)
+                raw = await self._ask(season, week)
+                read = _Read(parse_clocks(raw, now), parse_games(raw, _time))
             except Exception:  # an extra line on a page: nothing here may cost the answer
                 _LOG.warning("game clock: the scores feed couldn't be read", exc_info=True)
-                clocks = {}
+                read = _Read({}, None)
             if len(self._kept) >= MOST_WEEKS_KEPT:
                 self._kept.clear()
-            self._kept[(season, week)] = (now, clocks)
-            return clocks
+            self._kept[(season, week)] = (now, read)
+            return read
+
+    async def _ask(self, season: int, week: int) -> object:
+        """The feed's answer within the page's wait. The read itself goes on past it, so
+        that a slow answer is noted as good and only a lost one as bad."""
+        asked = asyncio.ensure_future(asyncio.wait_for(self._feed(season, week), SLOWEST_SECONDS))
+        self._asking.add(asked)
+        asked.add_done_callback(self._note)
+        return await asyncio.wait_for(asyncio.shield(asked), WAIT_SECONDS)
+
+    def _note(self, asked: asyncio.Task[object]) -> None:
+        """Every regular week has games: an answer that names none is a bad one."""
+        self._asking.discard(asked)
+        if asked.cancelled():
+            return
+        if asked.exception() is None and parse_games(asked.result(), _time):
+            self.status.good()
+        else:
+            self.status.bad()

@@ -21,6 +21,7 @@ const PICK: RecentPickOut = {
   round: 2,
   team: "Punt Intended",
   isYou: false,
+  kept: false,
   name: "Ann Runner",
   nflTeam: "DET",
   playerId: "77",
@@ -86,7 +87,8 @@ describe("the player view in a draft", () => {
         />
       </DraftPlayers>,
     );
-    expect(screen.queryByRole("button", OPEN)).toBeNull();
+    // Only his picture opens him.
+    expect(screen.getByRole("button", OPEN).getAttribute("data-alone")).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: "Draft Ann Runner" }));
     expect(onPick).toHaveBeenCalled();
   });

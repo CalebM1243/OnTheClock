@@ -79,6 +79,7 @@ DAILY = (
     Scheduled("reminders.yml", 15, 11),
     Scheduled("sleeper-mock.yml", 9, 47),
     Scheduled("sleeper-leagues.yml", 16, 23, months=frozenset({9, 10, 11, 12, 1})),
+    Scheduled("front-peek.yml", 12, 37),
     Scheduled("monthly-build.yml", 11, 41, day=3),
 )
 LATE = timedelta(minutes=45)

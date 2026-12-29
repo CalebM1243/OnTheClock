@@ -403,11 +403,17 @@ class YahooLeagueClient(SleeperClient):
         max_bytes: int | None = None,
         off_loop: bool = False,
         fresh: bool = False,
+        fields: frozenset[str] | None = None,
     ) -> Any:
         if base_url is None and path.startswith(("/league/", "/user/", "/draft/")):
             return await self._from_yahoo(path)
         return await self._sleeper._get_json(
-            path, base_url=base_url, max_bytes=max_bytes, off_loop=off_loop, fresh=fresh
+            path,
+            base_url=base_url,
+            max_bytes=max_bytes,
+            off_loop=off_loop,
+            fresh=fresh,
+            fields=fields,
         )
 
     async def _from_yahoo(self, path: str) -> Any:

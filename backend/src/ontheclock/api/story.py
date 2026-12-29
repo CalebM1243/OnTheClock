@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import Annotated, Literal
@@ -28,12 +28,16 @@ from ontheclock.adapters.errors import (
 )
 from ontheclock.api import playoff_odds, rivalries, transactions, waivers
 from ontheclock.api.league_names import own_team
+from ontheclock.api.look_back import history_is_current
 from ontheclock.api.security import bearer, limit_client, require_token, same_origin
+from ontheclock.api.transactions import OMITTED_WHEN_OFF
 from ontheclock.api.waivers import _caller_key, league_place
 from ontheclock.domain.models import DomainModel
 from ontheclock.features import RECAP_AI, feature_on
 from ontheclock.league_copies import Kind, restored
-from ontheclock.playoffodds.service import OddsService
+from ontheclock.playoffodds.rounds import BracketRound
+from ontheclock.playoffodds.service import OddsNotReadyError, OddsService
+from ontheclock.playoffodds.title import BracketReport
 from ontheclock.rivalry.compute import Game
 from ontheclock.rivalry.service import RivalriesNotReadyError, RivalryService
 from ontheclock.story.builtin import recap_of
@@ -47,10 +51,11 @@ from ontheclock.story.last_week import (
     told,
 )
 from ontheclock.story.last_week_read import last_result
+from ontheclock.story.title_race import Mark, title_race, titled
 from ontheclock.story.writer import Ask, State, StoryWriter, Style
 from ontheclock.transactions.report import Card
 from ontheclock.transactions.service import TransactionService, TransactionsNotReadyError
-from ontheclock.transactions.store import CardStore
+from ontheclock.transactions.store import CardStore, KeptCard
 from ontheclock.waivers.season_end import LAST_NFL_WEEK
 from ontheclock.waivers.service import WaiverService
 
@@ -67,7 +72,7 @@ class StoryPlayerLineOut(DomainModel):
     points: float
     player_id: str | None = None
     nfl_team: str | None = None
-    """His team now, for his picture; absent for the bench and for ESPN's history."""
+    """His team now, for his picture; absent for the bench."""
 
 
 class StorySwapOut(DomainModel):
@@ -124,6 +129,14 @@ class StoryGameOut(DomainModel):
     """One week of a two-week playoff matchup: see :class:`GameFacts`."""
     total_first: float | None = None
     total_second: float | None = None
+    unsure: bool = Field(
+        default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED_WHEN_OFF
+    )
+    """A two-week matchup that only its totals can be told by."""
+    title_race: Mark | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED_WHEN_OFF
+    )
+    """A playoff game's place in the title race; left out when the bracket doesn't say."""
 
 
 class StoryAwardEntryOut(DomainModel):
@@ -180,12 +193,20 @@ class StoryChopFinishOut(DomainModel):
     name: str = ""
 
 
+class StoryMentionOut(DomainModel):
+    name: str
+    """As the sentence writes it."""
+    player_id: str
+
+
 class GameTextOut(DomainModel):
     game: int
     """Index into ``games``."""
     situation: str
     headline: str
     text: str
+    players: list[StoryMentionOut] = Field(default_factory=list)
+    """The players ``text`` names, for their views; empty for a written one."""
 
 
 class RecapOut(DomainModel):
@@ -203,6 +224,8 @@ class RecapOut(DomainModel):
     """The facts and instructions, to paste into an assistant the person already uses."""
     lead: str | None = None
     """A guillotine week's news: who went out, or who is the last one standing."""
+    record: str | None = None
+    """A league record set this week."""
 
 
 def _placed(facts: WeekFacts, team: int | None) -> bool:
@@ -285,6 +308,10 @@ class WeekStory(DomainModel):
     """A guillotine league's last week: where every team came, as far as it is known."""
     recap: RecapOut
     read_at: datetime | None = None
+    title_winner: StoryChopTeamOut | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED_WHEN_OFF
+    )
+    """The champion of a playoff league, in the week the final is decided."""
     mine: int | None = None
     """The asking person's team, when known (worked out for each ask, never kept)."""
     last_week: StoryLastWeekOut | None = None
@@ -298,9 +325,11 @@ class WeekStory(DomainModel):
     def of(
         cls, facts: WeekFacts, book: StoryBook, read_at: datetime | None, mine: int | None
     ) -> WeekStory:
+        told = dataclasses.asdict(facts)
+        del told["records_fell"]  # said by the recap's own line
         return cls.model_validate(
             {
-                **dataclasses.asdict(facts),
+                **told,
                 "finished_weeks": book.finished,
                 "recap": dataclasses.asdict(recap_of(facts)),
                 "read_at": read_at,
@@ -328,9 +357,13 @@ def sleeper_words() -> Iterator[None]:
         ) from exc
 
 
-TWO_WEEK_RECAP = "The recap covers one week, and some of this league's matchups last two."
-"""An ESPN league with two-week matchups: the only card kept without a story. The page
-shows this sentence as it is (``noRecapSentence`` in ``clients/src/league/season-over.ts``)."""
+TWO_WEEK_RECAP = (
+    "The recap covers one week (two in the playoffs), and some of this league's matchups "
+    "last longer."
+)
+"""An ESPN league with a regular-season matchup over a week, or a playoff one over two: the
+only card kept without a story. The page shows this sentence as it is
+(``noRecapSentence`` in ``clients/src/league/season-over.ts``)."""
 
 
 def choose(card: Card, week: int | None) -> WeekFacts:
@@ -349,6 +382,57 @@ def choose(card: Card, week: int | None) -> WeekFacts:
             detail=f"week {wanted} has no recap: it is not finished, or nothing was scored in it",
         )
     return facts
+
+
+def _raced(story: WeekStory, facts: WeekFacts, rounds: Sequence[BracketRound]) -> WeekStory:
+    """The story with the title race told, when the bracket says which games were for it.
+    A best ball league keeps the recap it had."""
+    race = title_race(rounds, facts)
+    if race is None:
+        return story
+    games = [
+        game.model_copy(update={"title_race": mark})
+        for game, mark in zip(story.games, race.marks, strict=True)
+    ]
+    champion = race.champion
+    recap = titled(recap_of(facts), facts, race)
+    return story.model_copy(
+        update={
+            "games": games,
+            "recap": RecapOut.model_validate(dataclasses.asdict(recap)),
+            "title_winner": None
+            if champion is None
+            else StoryChopTeamOut.model_validate(dataclasses.asdict(champion)),
+        }
+    )
+
+
+BRACKET_WAIT = 4.0
+"""Seconds the recap waits for the league's bracket before it comes without it."""
+
+
+def _best_ball(card: Card) -> bool:
+    return card.regret is not None and card.regret.best_ball
+
+
+async def _sleeper_rounds(
+    odds: OddsService, league_id: str, card: Card, facts: WeekFacts
+) -> Sequence[BracketRound]:
+    """The bracket Playoff odds reads; none when it isn't needed, is slow or fails."""
+    if not facts.playoff or facts.guillotine or _best_ball(card):
+        return ()
+    try:
+        report, _ = await asyncio.wait_for(odds.report(league_id, None), BRACKET_WAIT)
+    except (
+        OddsNotReadyError,
+        NotFoundError,
+        UnexpectedPayloadError,
+        PlatformUnavailableError,
+        TimeoutError,
+        ValueError,
+    ):
+        return ()
+    return () if report.bracket is None else report.bracket.rounds
 
 
 def _story(
@@ -400,6 +484,14 @@ def _written(
             chat=found.chat,
         )
     return story.model_copy(update={"written": out})
+
+
+def _espn_bracket(
+    request: Request, caller: str, league_id: str, story: WeekStory
+) -> BracketReport | None:
+    """The bracket kept from the schedule the extension sent, of the story's own season."""
+    kept = playoff_odds.get_odds_store(request).get(caller, league_id)
+    return None if kept is None or kept.season != story.season else kept.report.bracket
 
 
 async def _with_last_week(
@@ -484,6 +576,7 @@ async def sleeper_story(
                 history = []  # no head-to-head lines: the rest is still true
         mine = await _sleeper_team(odds, card, user)
         story, facts = _story(card, week, history, datetime.now(UTC), mine)
+        story = _raced(story, facts, await _sleeper_rounds(odds, league_id, card, facts))
         story = await _with_last_week(request, story, card, mine, None)
         return _written(request, story, facts, "sleeper", league_id, style)
 
@@ -522,6 +615,21 @@ async def sleeper_last_week(
     return LastWeekAnswer(week=found.week).model_copy(update=_said(said))
 
 
+def espn_card(request: Request, league_id: str, store: CardStore) -> tuple[KeptCard, int | None]:
+    """The report card kept for an ESPN league, and the asking person's team."""
+    caller = _caller_key(request)
+    kept = store.get(caller, league_id)
+    # Before week 1 is played there is no history to read: the page says when it starts.
+    if not history_is_current(request, league_id, None if kept is None else kept.season):
+        kept = None
+    if kept is None:
+        raise HTTPException(
+            status_code=404,
+            detail="We haven't read this league yet: open it on ESPN with the extension on.",
+        )
+    return kept, own_team(request.app, caller, league_id)
+
+
 @router.get(
     "/espn/leagues/{league_id}/story",
     response_model=WeekStory,
@@ -535,15 +643,11 @@ async def espn_story(
     style: StyleQuery = None,
 ) -> WeekStory:
     caller = _caller_key(request)
-    kept = store.get(caller, league_id)
-    if kept is None:
-        raise HTTPException(
-            status_code=404,
-            detail="We haven't read this league yet: open it on ESPN with the extension on.",
-        )
+    kept, mine = espn_card(request, league_id, store)
     seen = rivalries.get_rivalry_store_of(request.app).get(caller, league_id)
     history = list(seen.value.games) if seen is not None else []
-    mine = own_team(request.app, caller, league_id)
     story, facts = await asyncio.to_thread(_story, kept.card, week, history, kept.read_at, mine)
+    bracket = None if _best_ball(kept.card) else _espn_bracket(request, caller, league_id, story)
+    story = _raced(story, facts, () if bracket is None else bracket.rounds)
     story = await _with_last_week(request, story, kept.card, mine, kept.read_at)
     return _written(request, story, facts, "espn", league_id, style)

@@ -578,7 +578,26 @@ def main() -> None:
         "--stay",
         type=float,
         default=0.0,
-        help="--sunday: seconds each page stays open, reading again every 5 minutes",
+        help="--sunday: seconds each page stays open, reading again every 5 minutes "
+        "(every half minute with --live)",
+    )
+    parser.add_argument(
+        "--live",
+        action="store_true",
+        help="--sunday: the games are on; open pages read at the live pace, a third of the "
+        "leagues are ESPN (tests/load/sunday_live.py)",
+    )
+    parser.add_argument(
+        "--visit",
+        action="store_true",
+        help="--sunday: with the games on, each person opens This week then two or three "
+        "other pages picked by weight, and stays on the last (tests/load/sunday_live.py)",
+    )
+    parser.add_argument(
+        "--pace",
+        type=float,
+        default=0.0,
+        help="--sunday: seconds between an open page's reads, in place of the page's own",
     )
     parser.add_argument(
         "--alert-wait",
@@ -620,6 +639,8 @@ def main() -> None:
     print(text)
     if args.out is not None:
         args.out.write_text(text)
+    if args.visit and result["unknownPaths"]:
+        sys.exit(f"the stand-in Sleeper has no answer for {result['unknownPaths']}")
 
 
 if __name__ == "__main__":

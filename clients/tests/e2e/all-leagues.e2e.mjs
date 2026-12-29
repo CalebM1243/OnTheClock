@@ -14,6 +14,7 @@ import { chromium } from "playwright-core";
 
 import { PHONE, SMALL_PHONE, WAIT, check, pageProblems, serve } from "./audit.mjs";
 import { lineupAdvice, waiverAdvice } from "./league-fixture.mjs";
+import { NFL_SCHEDULE } from "./screens.mjs";
 
 const LAPTOP = { viewport: { width: 1366, height: 768 } };
 const LONG = "The Extraordinarily Long League Name of Old Friends From School";
@@ -110,8 +111,27 @@ async function answerAll(page) {
                     seasonOver: false,
                 })),
             );
+        const two = /\/leagues\/(\d+)\/lineup\/matchup$/.exec(pathname);
+        if (two !== null) return json(route, matchup(LEAGUES[two[1]].lineup));
         return json(route, { detail: "Not in this test." }, 503);
     });
+}
+
+/** Both lineups of a league: the other team starts your first man. */
+function matchup(lineup) {
+    const seats = lineup.best.map(({ slot, player }, i) => ({
+        slot,
+        mine: player,
+        theirs: i === 0 ? player : null,
+    }));
+    const side = { bench: [], name: "Them", projected: 100, scored: null, shown: "set" };
+    return {
+        week: lineup.week,
+        current: true,
+        seats,
+        mine: { ...side, teamId: "1" },
+        theirs: { ...side, teamId: "2" },
+    };
 }
 
 const remember = (page) =>
@@ -126,6 +146,28 @@ const remember = (page) =>
 
 /** What a card or a row starts with: who to start or add. */
 const title = (text) => (text ?? "").replace(/\s+/g, " ").trim();
+
+/** In the page: how far it slides sideways, and every word of four letters or more that
+ * stands on two lines (words kept for screen readers aside). */
+function wideOrSplit() {
+    const found = [];
+    const root = document.documentElement;
+    if (root.scrollWidth > root.clientWidth)
+        found.push(`${root.scrollWidth - root.clientWidth} px too wide`);
+    const walker = document.createTreeWalker(document.body, globalThis.NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+        const box = node.parentElement;
+        if (box.closest(".ot-sr, .otl-sr, script, style, noscript")) continue;
+        for (const word of node.textContent.matchAll(/\p{L}{4,}/gu)) {
+            const range = document.createRange();
+            range.setStart(node, word.index);
+            range.setEnd(node, word.index + word[0].length);
+            const tops = new Set([...range.getClientRects()].map((r) => Math.round(r.top)));
+            if (tops.size > 1) found.push(word[0]);
+        }
+    }
+    return found;
+}
 
 const browser = await chromium.launch({ executablePath: process.env.OTC_CHROMIUM });
 const server = await serve(
@@ -247,6 +289,83 @@ try {
         await settled(page);
     }
     await context.close();
+
+    // "Your players" (issue #2036): one list of everyone's players, from Your leagues.
+    for (const colorScheme of ["dark", "light"])
+        for (const [name, device, text] of [
+            ["390 px", PHONE, null],
+            ["320 px", SMALL_PHONE, null],
+            ["320 px, large text", SMALL_PHONE, "200%"],
+            ["1366 px", LAPTOP, null],
+        ]) {
+            const context = await browser.newContext({ ...device, colorScheme });
+            const page = await context.newPage();
+            await answerAll(page);
+            await remember(page);
+            await page.goto(url);
+            await settled(page);
+            if (text !== null)
+                await page.addStyleTag({ content: `html { font-size: ${text} !important; }` });
+            await page.getByRole("button", { name: "Your players" }).click();
+            await page.getByText(/^Counted \d of 4 leagues$/).waitFor({ timeout: WAIT });
+            const row = page.locator(".olp-row summary").first();
+            await row.click();
+            await page.locator(".olp-row a").first().waitFor({ timeout: WAIT });
+            if (process.env.SHOTS)
+                await page.screenshot({
+                    path: `${process.env.SHOTS}/players-${name.replaceAll(/\W+/g, "")}-${colorScheme}.png`,
+                    fullPage: true,
+                });
+            const found = await pageProblems(page, ".ots-frame", device);
+            if (found.length > 0) console.log(found);
+            check(
+                found.length === 0,
+                `your players, ${name}, ${colorScheme}: no layout or a11y problem`,
+            );
+            if (name === "390 px" && colorScheme === "dark") {
+                await page.locator(".olp-row a").first().click();
+                await page
+                    .getByRole("heading", { level: 1, name: "Lineup" })
+                    .waitFor({ timeout: WAIT });
+                await page.goBack();
+                await page.getByText(/^Counted \d of 4 leagues$/).waitFor({ timeout: WAIT });
+                await page.getByRole("button", { name: "Back to Your leagues" }).click();
+                await settled(page);
+                check(true, "your players: a league's line opens its lineup, and Back returns");
+            }
+            await context.close();
+        }
+
+    // Tablets and laptops (issue #2600): no page slides sideways and no word is split.
+    for (const width of [768, 1024, 1180, 1440]) {
+        const context = await browser.newContext({ viewport: { width, height: 900 } });
+        const page = await context.newPage();
+        await answerAll(page);
+        await page.route("**/api/v1/nfl/schedule", (route) =>
+            route.fulfill({ json: NFL_SCHEDULE }),
+        );
+        await remember(page);
+        for (const [name, open] of [
+            ["schedule", () => page.goto(new URL("/schedule/", url).href)],
+            ["depth charts", () => page.goto(new URL("/teams/", url).href)],
+            [
+                "your players",
+                async () => {
+                    await page.goto(url);
+                    await settled(page);
+                    await page.getByRole("button", { name: "Your players" }).click();
+                    await page.getByText(/^Counted \d of 4 leagues$/).waitFor({ timeout: WAIT });
+                },
+            ],
+        ]) {
+            await open();
+            await page.getByRole("heading", { level: 1 }).first().waitFor({ timeout: WAIT });
+            await page.waitForLoadState("networkidle");
+            const found = await page.evaluate(wideOrSplit);
+            check(found.length === 0, `${name} at ${width} px: fits the window (${found})`);
+        }
+        await context.close();
+    }
 
     // The lists are down, so the last league has a card of its own: its reach ends with it.
     const down = await browser.newContext(PHONE);

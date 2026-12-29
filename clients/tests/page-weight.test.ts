@@ -8,7 +8,10 @@ import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 
 import {
+  FREE,
+  drift,
   fold,
+  judge,
   laterImports,
   limits,
   pageWeights,
@@ -77,20 +80,22 @@ describe("pageWeights", () => {
     const files = {
       dep: `/*${noise(2000)}*/`,
       shared: `/*${noise(3000)}*/`,
-      lazy: `/*${noise(5000)}*/`,
+      deeper: `/*${noise(1500)}*/`,
+      lazy: `const d=()=>import("./deeper.js");/*${noise(5000)}*/`,
       main: `import"./shared.js";import"./dep.js";const l=()=>import("./lazy.js");/*${noise(1000)}*/`,
       html: `<script type="module" src="../assets/main.js"></script><link rel="modulepreload" href="../assets/shared.js">`,
     };
     writeFileSync(join(dist, "assets", "shared.js"), files.shared);
     writeFileSync(join(dist, "assets", "dep.js"), files.dep);
     writeFileSync(join(dist, "assets", "lazy.js"), files.lazy);
+    writeFileSync(join(dist, "assets", "deeper.js"), files.deeper);
     writeFileSync(join(dist, "assets", "main.js"), files.main);
     writeFileSync(join(dist, "p", "index.html"), files.html);
     const size = (text: string): number => gzipSync(text).length;
     // The page, main.js, shared.js (imported and preloaded: counted once) and dep.js (reached
     // only by a static import); never lazy.js.
-    // lazy.js is weighed by itself, under its own name.
-    expect(pageWeights(dist)["p+later"]).toBe(size(files.lazy));
+    // lazy.js is weighed by itself, under its own name, with what it loads later in turn.
+    expect(pageWeights(dist)["p+later"]).toBe(size(files.lazy) + size(files.deeper));
     expect(pageWeights(dist).p).toBe(
       size(files.html) + size(files.main) + size(files.shared) + size(files.dep),
     );
@@ -141,8 +146,8 @@ describe("limits and their raises", () => {
     });
     // A new page has no limit and no size before.
     expect(raiseFor({ c: 95 }, {}, {})).toEqual({ c: 100 });
-    // Over already before this change: at least back within the limit.
-    expect(raiseFor({ a: 1100 }, { a: 1095 }, { a: 1000 })).toEqual({ a: 100 });
+    // Far past the limit before this change: at least back within the 3% of drift.
+    expect(raiseFor({ a: 1100 }, { a: 1095 }, { a: 1000 })).toEqual({ a: 70 });
   });
 
   it("keeps two changes, each raised on its own, within the limit together", () => {
@@ -165,5 +170,63 @@ describe("limits and their raises", () => {
 
   it("can read the repository's own limits", () => {
     expect(limits(resolve("scripts")).league).toBeGreaterThan(0);
+  });
+});
+
+describe("pages filled by several changes together", () => {
+  const free = FREE as number;
+  const room = (of: number): number => (drift as (limit: number) => number)(of);
+  const limit = 100_000;
+
+  it("lets a little over through when this change added little", () => {
+    expect(judge(limit, limit, 0, false)).toBe("ok");
+    expect(judge(limit + 400, limit, limit + 400 - free, false)).toBe("drift");
+    expect(judge(limit + room(limit), limit, limit + room(limit), false)).toBe("drift");
+  });
+
+  it("fails a change that adds more itself, and any change once the room is used up", () => {
+    expect(judge(limit + 400, limit, limit + 399 - free, false)).toBe("OVER");
+    expect(judge(limit + room(limit) + 1, limit, limit + room(limit), false)).toBe("OVER");
+    // Nothing to compare with (no base, a new page): the limit holds.
+    expect(judge(limit + 1, limit, undefined, false)).toBe("OVER");
+    expect(judge(10, undefined, 10, false)).toBe("NO BUDGET");
+  });
+
+  it("keeps main green up to the same line, whatever its last merge added", () => {
+    expect(judge(limit + room(limit), limit, undefined, true)).toBe("drift");
+    expect(judge(limit + room(limit) + 1, limit, undefined, true)).toBe("OVER");
+  });
+
+  it("gives every page 3% and no more, however small", () => {
+    expect(room(limit)).toBe(3000);
+    expect(room(7_000)).toBe(210);
+  });
+
+  it("never lets a later raise take in what others had drifted", () => {
+    const raise = (now: number, before: number): number | undefined =>
+      (raiseFor as (...of: object[]) => { a?: number })({ a: now }, { a: before }, { a: limit }).a;
+    // Drifted 2,000 over; a change adding 1,500 raises by its own 1,500 and leaves the 2,000.
+    expect(raise(limit + 3500, limit + 2000)).toBe(1500);
+    expect(judge(limit + 3500, limit + 1500, limit + 2000, false, 1500)).toBe("drift");
+    expect(judge(limit + 3500, limit, limit + 2000, false)).toBe("OVER");
+    // Added nothing, within the 3%: nothing to raise.
+    expect(raise(limit + 2000, limit + 2000)).toBeUndefined();
+  });
+});
+
+describe("the check ends by itself (#2480)", () => {
+  it("never calls process.exit, which can hang on Node 24", () => {
+    const source = readFileSync(resolve("scripts/page-weight.mjs"), "utf8");
+    expect(source).not.toMatch(/process\.exit\(\)?[^)]*\);/);
+    expect(source).toContain("process.exitCode =");
+  });
+
+  it("runs without V8's background compilers", () => {
+    const { scripts } = JSON.parse(readFileSync(resolve("package.json"), "utf8")) as {
+      scripts: Record<string, string>;
+    };
+    for (const name of ["check:weight", "weight:raise"]) {
+      expect(scripts[name], name).toContain("--no-maglev --no-concurrent-sparkplug");
+    }
   });
 });

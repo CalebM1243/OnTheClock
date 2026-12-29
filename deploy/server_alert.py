@@ -3,6 +3,7 @@
 emails the repository's watchers and shows it in its phone app; nothing is paid for).
 
     server_alert.py health URL       # .github/workflows/server-health.yml, every 15 min
+                                     # (also assigns any alert still open after 3 hours)
     server_alert.py reminders        # .github/workflows/reminders.yml, daily (#1666)
     server_alert.py test RUN_URL     # server-health.yml, run by hand with "test alarm"
     server_alert.py job NAME failed|ok RUN_URL
@@ -24,12 +25,13 @@ failure opens the issue only when the last run that drafted failed too (ESPN's o
 is flaky now and then), a pass closes it, and a skipped night changes nothing.
 ``sleeper-mock`` does the same for the nightly live Sleeper check (clients/tests/sleeper-live).
 
-Each kind of alert (and each job) keeps ONE open issue, assigned to the repository's
-owner (label ``server-alert``, ``deploy-alert``, ``espn-mock-alert``,
-``sleeper-mock-alert`` or ``check-alert``):
-opened when trouble starts, commented on only when what is wrong changes (so an outage
-is a handful of emails, not one every 15 minutes), and closed with a comment once all
-is well again. Needs ``GITHUB_TOKEN`` (issues: write) and ``GITHUB_REPOSITORY``.
+Each kind of alert (and each job) keeps ONE open issue (label ``server-alert``,
+``deploy-alert``, ``espn-mock-alert``, ``sleeper-mock-alert`` or ``check-alert``):
+opened when trouble starts, commented on when what is wrong changes, and closed once all
+is well again. Most trouble clears by itself, so the repository's owner is not told at
+first: the issue is assigned to them (which mails them) only if it is still open after
+``TELL_AFTER``. A live site that is down is assigned at once. After that the only further
+mail is the closing, or the site going down. Needs ``GITHUB_TOKEN`` (issues: write) and ``GITHUB_REPOSITORY``.
 
 Standard library only, so a workflow runs it without installing anything.
 """
@@ -45,7 +47,7 @@ import urllib.error
 import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -86,6 +88,11 @@ ALERTS = {
         "Pages that broke",
         "Some people see a page that broke, with a Reload button: five or more in the last hour.",
         "The usage page (/admin/usage) says which. " + THREAD,
+    ),
+    "slowPages": trouble(
+        "Slow pages",
+        "A page takes more than 8 seconds to answer: more than one time in ten in the last hour.",
+        f"The usage page (/admin/usage) says which and what it waited for. {HEALS} {THREAD}",
     ),
 }
 
@@ -128,6 +135,12 @@ JOBS = {
         "League pages may be broken or wrong for Sleeper leagues (two checks in a row failed).",
         "Start a Claude thread with this issue's link.",
     ),
+    "front-peek": trouble(
+        "Front page league peek",
+        '"See your own league first" on the front page may not read Sleeper: visitors '
+        "would see that it couldn't (two checks in a row failed).",
+        "Start a Claude thread with this issue's link.",
+    ),
     "audit": trouble(
         "Package audit",
         "Nobody notices yet. A package the app uses has a known security hole, or the "
@@ -147,6 +160,13 @@ ESPN_UNTESTED = trouble(
     "ESPN's draft room isn't being tested, because no test account is set up.",
     "Set up the ESPN test account (docs/ESPN_MOCK_TEST.md) before the drafts.",
 )
+
+TELL_AFTER = timedelta(hours=3)
+"""How long an alert stays open before the owner is told. Of the first 17 alerts, 16
+closed by themselves within 2 hours."""
+TOLD_MARKER = "<!-- otc-told -->"
+URGENT = "Down"
+"""The one trouble (:func:`trouble` name) the owner is told of at once."""
 
 REMINDER = Kind("reminder", "Reminder", "1d76db", "Something only you can do, on its day")
 REMINDERS = Path(__file__).with_name("reminders.json")
@@ -246,6 +266,7 @@ def problems_in(body: dict[str, Any] | None, now: datetime | None = None) -> lis
     found.extend(_restart_alerts(body))
     found.extend(_signup_alerts(body))
     found.extend(_store_alerts(body))
+    found.extend(_live_day_alerts(body))
     alerts = body.get("alerts")
     if isinstance(alerts, list):
         for alert in alerts:
@@ -274,6 +295,12 @@ _OUTSIDE: dict[str, tuple[str, str, str, int]] = {
         f"If it is still there tomorrow, {_START}.",
         6,
     ),
+    "sleeperOwned": (
+        "Sleeper ownership list",
+        "Nobody notices much: free players and player views lack the owned percentage.",
+        f"{HEALS} If it is still there in a week, {_START}.",
+        48,
+    ),
     "schedule": (
         "NFL schedule file",
         "Nobody notices much yet: Sleeper's kickoff times stand in.",
@@ -300,7 +327,22 @@ _OUTSIDE: dict[str, tuple[str, str, str, int]] = {
         "(docs/DEPLOY.md).",
         0,
     ),
+    "scores": (
+        "Live scores",
+        "The NFL games page and lineups show no live scores.",
+        f"If sleeper.com shows scores and this mail is a day old, Sleeper changed its "
+        f"feed: {_START}.",
+        24,
+    ),
+    "depthCharts": (
+        "Depth charts",
+        "The handcuffs page shows an old list of backups.",
+        f"{HEALS} If it is still there in a week, {_START}.",
+        72,
+    ),
 }
+_SEASON_ONLY = frozenset({"scores", "depthCharts"})
+"""Feeds that are empty or unpublished for good reasons from February to August."""
 _GAME_DAYS = frozenset({0, 3, 4, 5, 6})
 """Monday, and Thursday to Sunday."""
 
@@ -328,8 +370,10 @@ def _outside_alerts(body: dict[str, Any], now: datetime) -> list[str]:
         since, last = _when(entry.get("failingSince")), _when(entry.get("failedAt"))
         if since is None or last is None:
             continue
-        in_season = now.month in (9, 10, 11, 12, 1) and now.weekday() in _GAME_DAYS
-        if key == "sleeper" and in_season:
+        season = now.month in (9, 10, 11, 12, 1)
+        if key in _SEASON_ONLY and not season:
+            continue
+        if key in ("sleeper", "scores") and season and now.weekday() in _GAME_DAYS:
             hours = 1
         if (last - since).total_seconds() >= hours * 3600:
             found.append(trouble(name, notice, do))
@@ -372,6 +416,41 @@ LOW_DISK_MB = 200
 """Free space under which the server alerts: the stores stop saving at 100 MB."""
 
 
+def _sizes(body: dict[str, Any]) -> dict[str, tuple[float, float]]:
+    """``diskUse``: ``(MB held, its limit)`` by store."""
+    use = body.get("diskUse")
+    stores = use.get("stores") if isinstance(use, dict) else None
+    if not isinstance(stores, dict):
+        return {}
+    found: dict[str, tuple[float, float]] = {}
+    for name, entry in stores.items():
+        used = entry.get("usedMb") if isinstance(entry, dict) else None
+        limit = entry.get("limitMb") if isinstance(entry, dict) else None
+        if isinstance(used, (int, float)) and isinstance(limit, (int, float)):
+            found[str(name)] = (used, limit)
+    return found
+
+
+def _largest(sizes: dict[str, tuple[float, float]]) -> str:
+    top = sorted(sizes.items(), key=lambda x: -x[1][0])[:3]
+    said = ", ".join(f"{name} {used:.0f} MB" for name, (used, _) in top)
+    return f" Largest: {said}." if said else ""
+
+
+def _over_limit(body: dict[str, Any]) -> list[str]:
+    """A store a good deal over its limit: by 30%, as most trim by file length and the
+    count is of disk blocks."""
+    return [
+        trouble(
+            f"Store {name} is over its limit",
+            f"It holds {used:.0f} MB, and {limit:.0f} MB was expected at most.",
+            "See docs/CAPACITY.md, 'What is on the volume'.",
+        )
+        for name, (used, limit) in _sizes(body).items()
+        if limit > 0 and used > limit * 1.3
+    ]
+
+
 def _store_alerts(body: dict[str, Any]) -> list[str]:
     """A store holding 80% or more of its total (docs/CAPACITY.md)."""
     found: list[str] = []
@@ -380,10 +459,12 @@ def _store_alerts(body: dict[str, Any]) -> list[str]:
         found.append(
             trouble(
                 "Disk nearly full",
-                f"{free} MB free. Soon nothing new will be saved (saving stops at 100 MB).",
+                f"{free} MB free. Soon nothing new will be saved (saving stops at 100 MB)."
+                + _largest(_sizes(body)),
                 "Make the volume bigger in Railway (docs/CAPACITY.md, 'Saved ESPN data').",
             )
         )
+    found += _over_limit(body)
     use = body.get("storeUse")
     if not isinstance(use, dict):
         return found
@@ -399,6 +480,25 @@ def _store_alerts(body: dict[str, Any]) -> list[str]:
                 )
             )
     return found
+
+
+def _live_day_alerts(body: dict[str, Any]) -> list[str]:
+    """A Sunday of live scores (docs/CAPTURES.md) due today or tomorrow has no room."""
+    short = body.get("liveDayShort")
+    if not isinstance(short, dict):
+        return []
+    day, free = short.get("day"), short.get("freeMb")
+    if not isinstance(day, str) or not isinstance(free, int):
+        return []
+    return [
+        trouble(
+            "Sunday scores will not be saved",
+            f"Nobody notices, but the live scores of {day} can't be fetched later, and with "
+            f"{free} MB free they will not be kept (180 MB is needed to start).",
+            "Before the first kickoff, make the volume bigger in Railway (docs/CAPACITY.md) "
+            "or start a Claude thread with this issue's link.",
+        )
+    ]
 
 
 def _signup_alerts(body: dict[str, Any]) -> list[str]:
@@ -525,10 +625,45 @@ def body_for(repo: str, problems: list[str], detail: str, key: str) -> str:
     )
 
 
+def owner_of(github: GitHub) -> str:
+    return github.repo.split("/", 1)[0]
+
+
+def told(issue: dict[str, Any]) -> bool:
+    """Whether the owner already hears about this issue."""
+    return TOLD_MARKER in (issue.get("body") or "") or bool(issue.get("assignees"))
+
+
+def is_urgent(problems: list[str]) -> bool:
+    return any(p.split(":", 1)[0] == URGENT for p in problems)
+
+
+def tell(github: GitHub, issue: dict[str, Any]) -> None:
+    """Assign the owner, which mails them once, and note it in the issue."""
+    number = issue["number"]
+    github.call("POST", f"/issues/{number}/assignees", {"assignees": [owner_of(github)]})
+    issue["body"] = f"{issue.get('body') or ''}\n{TOLD_MARKER}"
+    github.call("PATCH", f"/issues/{number}", {"body": issue["body"]})
+
+
+def escalate(github: GitHub, now: datetime) -> int:
+    """Tell the owner of every alert still open after ``TELL_AFTER``. Returns how many."""
+    count = 0
+    for kind in (SERVER, DEPLOY, ESPN_MOCK, SLEEPER_MOCK, CHECK):
+        for issue in open_issues(github, kind):
+            if told(issue) or not MARKER.search(issue.get("body") or ""):
+                continue
+            opened = datetime.fromisoformat(str(issue["created_at"]).replace("Z", "+00:00"))
+            if now - opened >= TELL_AFTER:
+                tell(github, issue)
+                count += 1
+    return count
+
+
 def create_issue(github: GitHub, issue: dict[str, Any]) -> None:
     """Assigned to the repository's owner, who is then mailed without watching it. An
     owner who can't be assigned (an organisation) gets the issue all the same."""
-    owner = github.repo.split("/", 1)[0]
+    owner = owner_of(github)
     try:
         github.call("POST", "/issues", {**issue, "assignees": [owner]})
     except urllib.error.HTTPError as error:
@@ -552,16 +687,12 @@ def sync(
     issues = [i for i in open_issues(github, kind) if mark in (i.get("body") or "")]
     if not problems:
         for issue in issues:
-            number = issue["number"]
-            github.call(
-                "POST",
-                f"/issues/{number}/comments",
-                {"body": f"All well again at {stamp}. {detail}"},
-            )
+            # In the body, not a comment: a comment would be one more mail.
+            body = f"{issue.get('body') or ''}\n\nAll well again at {stamp}. {detail}"
             github.call(
                 "PATCH",
-                f"/issues/{number}",
-                {"state": "closed", "state_reason": "completed"},
+                f"/issues/{issue['number']}",
+                {"state": "closed", "state_reason": "completed", "body": body},
             )
         return "closed" if issues else "quiet"
     key = key_of(problems)
@@ -569,23 +700,31 @@ def sync(
         ensure_label(github, kind)
         title = f"{kind.title}: {', '.join(p.split(':', 1)[0] for p in problems)}"[:120]
         body = body_for(github.repo, problems, f"Since {stamp}. {detail}", key) + mark
-        create_issue(github, {"title": title, "body": body, "labels": [kind.label]})
+        issue = {"title": title, "body": body, "labels": [kind.label]}
+        if kind == TEST or is_urgent(problems):
+            create_issue(github, {**issue, "body": f"{body}\n{TOLD_MARKER}"})
+        else:
+            github.call("POST", "/issues", issue)
         return "opened"
     issue = issues[0]
     found = MARKER.search(issue.get("body") or "")
     if found is not None and found.group(1) == key:
         return "unchanged"
     number = issue["number"]
-    github.call(
-        "POST",
-        f"/issues/{number}/comments",
-        {"body": "Now, at " + stamp + ":\n\n" + "\n\n".join(problems)},
-    )
-    github.call(
-        "PATCH",
-        f"/issues/{number}",
-        {"body": body_for(github.repo, problems, f"Changed at {stamp}. {detail}", key) + mark},
-    )
+    before = found.group(1).split("|") if found is not None else []
+    body = body_for(github.repo, problems, f"Changed at {stamp}. {detail}", key) + mark
+    worse = is_urgent(problems) and URGENT not in before
+    # An owner who already hears about it gets no more comments, unless the site went down.
+    if not told(issue) or worse:
+        said = "Now, at " + stamp + ":\n\n" + "\n\n".join(problems)
+        if worse and told(issue):
+            said = f"@{owner_of(github)} {said}"
+        github.call("POST", f"/issues/{number}/comments", {"body": said})
+    if told(issue):
+        body = f"{body}\n{TOLD_MARKER}"
+    github.call("PATCH", f"/issues/{number}", {"body": body})
+    if worse and not told(issue):
+        tell(github, {**issue, "body": body})
     return "updated"
 
 
@@ -647,6 +786,10 @@ def espn_untested(github: GitHub, run: str, now: datetime) -> str:
     return sync(github, CHECK, [ESPN_UNTESTED], f"Run: {run}", now, job="espn-untested")
 
 
+SECOND_FAILURE_ONLY = frozenset({"sleeper-leagues", "front-peek"})
+"""Checks that read real Sleeper: a hiccup of its own is not told."""
+
+
 def job_alert(github: GitHub, name: str, result: str, run: str, now: datetime) -> str:
     """A scheduled check ended. Its one issue opens or closes."""
     if result == "ok":
@@ -655,9 +798,9 @@ def job_alert(github: GitHub, name: str, result: str, run: str, now: datetime) -
     mark = JOB_MARKER.format(name)
     # Strangers' leagues and Sleeper's own hiccups: only the second in a row counts.
     if (
-        name == "sleeper-leagues"
+        name in SECOND_FAILURE_ONLY
         and not any(mark in (i.get("body") or "") for i in open_issues(github, CHECK))
-        and previous_live_result(github, workflow="sleeper-leagues.yml") != "failed"
+        and previous_live_result(github, workflow=f"{name}.yml") != "failed"
     ):
         return "first failure: an issue opens if the next run fails too"
     return sync(github, CHECK, [JOBS[name]], detail, now, job=name)
@@ -799,6 +942,8 @@ def main(argv: list[str], env: dict[str, str] | None = None) -> int:
         )
         sync(github, TEST, [], "The test is over.", now)
         done = sync(github, SERVER, problems, detail, now)
+        if count := escalate(github, now):
+            done += f", told the owner of {count} lasting alert(s)"
     elif argv == ["reminders"]:
         listed = json.loads(REMINDERS.read_text(encoding="utf-8"))
         problems, done = [], remind(github, listed, now)

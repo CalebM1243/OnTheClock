@@ -41,6 +41,12 @@ async function open(browser, base, width, scheme, wait = 0) {
     });
     const page = await context.newPage();
     page.setDefaultTimeout(10_000);
+    // What the page has asked for and not been answered, for settled().
+    const waiting = new Set();
+    page.on("request", (request) => waiting.add(request));
+    page.on("response", (response) => waiting.delete(response.request()));
+    page.on("requestfailed", (request) => waiting.delete(request));
+    unanswered.set(page, waiting);
     await page.route("https://sleepercdn.com/**", (route) => route.abort());
     await page.route("https://a.espncdn.com/**", (route) => route.abort());
     await page.route("**/api/v1/**", async (route) => {
@@ -79,11 +85,40 @@ async function tab(page, name) {
     const { x, y, width, height } = await button.boundingBox();
     await page.mouse.click(x + width / 2, y + height / 2);
 }
-/** The named tab's answer is on the screen: its page is as tall as it will be. */
+/** Each page's requests still to be answered. */
+const unanswered = new WeakMap();
+/** The named tab's answers are on the screen: its page is as tall as it will be. No loading
+ * shape alone doesn't say so: some lines come with no shape before them, and one that came
+ * after the scroll to the end took 290 px off the page (12-28). */
 async function settled(page) {
-    await page.waitForFunction(() => !document.querySelector(".ots-frame .ots-skel"));
-    await page.waitForTimeout(150);
+    const waiting = unanswered.get(page);
+    const until = Date.now() + 10_000;
+    do {
+        await page.waitForFunction(() => !document.querySelector(".ots-frame .ots-skel"));
+        await page.waitForTimeout(150);
+        await stood(page.locator(".otl-stick"));
+        if (Date.now() > until) throw new Error(`the page never settled: ${waiting.size} asked`);
+    } while (waiting.size > 0);
 }
+/** Until the page's height, its scroll and where `el` stands are the same over two frames. */
+const stood = (el) =>
+    el.evaluate(
+        (node) =>
+            new Promise((done) => {
+                let last = "";
+                let same = 0;
+                const look = () => {
+                    const { scrollHeight } = document.documentElement;
+                    const top = node.getBoundingClientRect().top;
+                    const now = `${scrollHeight} ${globalThis.scrollY} ${top}`;
+                    same = now === last ? same + 1 : 0;
+                    last = now;
+                    if (same >= 2) done();
+                    else globalThis.requestAnimationFrame(look);
+                };
+                globalThis.requestAnimationFrame(look);
+            }),
+    );
 const shot = async (page, name) => {
     if (!SHOTS) return;
     mkdirSync(SHOTS, { recursive: true });
@@ -177,6 +212,8 @@ async function top(browser, base, scheme) {
 async function phone(browser, base, scheme) {
     const page = await open(browser, base, 390, scheme);
     await tab(page, "Waivers");
+    // The page follows the tap a moment later: not This week's answers.
+    await page.getByRole("heading", { level: 1, name: "Waivers" }).waitFor();
     await settled(page);
     await shot(page, `phone-${scheme}-top`);
     await toEnd(page);
@@ -190,6 +227,7 @@ async function phone(browser, base, scheme) {
     check((await scrollY(page)) === left, `${scheme}: focus on a stuck tab leaves the page`);
 
     await tab(page, "Lineup");
+    await page.getByRole("heading", { level: 1, name: "Lineup" }).waitFor();
     await settled(page);
     check((await rowTop(page)) === 0, `${scheme}: Lineup starts with the tabs at the top`);
     const first = await page
@@ -202,11 +240,14 @@ async function phone(browser, base, scheme) {
     await page.goBack();
     await page.waitForFunction((y) => Math.abs(globalThis.scrollY - y) < 2, left);
     check(true, `${scheme}: Back returns to the same place (${left})`);
+    await settled(page); // before the last card is picked: Back asks again
 
     // A jump to a card: whatever scrolls something to the top leaves room for the row.
     const headings = page.locator(".ots-card h2");
     const last = headings.nth((await headings.count()) - 1);
+    await stood(last);
     await last.evaluate((el) => el.scrollIntoView({ block: "start" }));
+    await stood(last);
     const gap = await last.evaluate(
         (el) =>
             el.getBoundingClientRect().top -
@@ -309,6 +350,97 @@ async function laptop(browser, base, scheme) {
     await page.context().close();
 }
 
+/** One touch event on what lies at the point, as a finger sends it. */
+const touch = (page, type, x, y) =>
+    page.evaluate(
+        ([kind, atX, atY]) => {
+            const target = document.elementFromPoint(atX, atY) ?? document.body;
+            const at = { identifier: 1, clientX: atX, clientY: atY, target };
+            const event = new Event(kind, { bubbles: true, cancelable: true });
+            const down = kind === "touchend" ? [] : [at];
+            Object.defineProperty(event, "touches", { value: down });
+            target.dispatchEvent(event);
+        },
+        [type, x, y],
+    );
+
+/** A sideways drag from the middle of `at` to the left. */
+async function drag(page, at) {
+    const box = await at.boundingBox();
+    const y = box.y + box.height / 2;
+    const x = box.x + box.width / 2 + 60;
+    await touch(page, "touchstart", x, y);
+    for (let i = 1; i <= 8; i++) await touch(page, "touchmove", x - 25 * i, y + 1);
+    await touch(page, "touchend", x - 200, y);
+}
+
+/** A 12-team league on a Sunday: the other scores as a row of cards after the starters
+ * (issue #1962), which a finger scrolls without leaving the tab. */
+async function scores(browser, base) {
+    const side = (id, points) => ({
+        teamId: String(id),
+        name: id === 1 ? "Your team" : `Gridiron Gurus ${id}`,
+        points,
+        left: 3,
+    });
+    const advice = lineupAdvice(false);
+    advice.around = {
+        games: [1, 3, 5, 7, 9, 11].map((id) => ({
+            first: side(id, 80 + id),
+            second: side(id + 1, 70 + id),
+        })),
+        ranked: [],
+        idle: [],
+        asOf: null,
+        before: false,
+    };
+    advice.live = {
+        points: 41.2,
+        opponentPoints: 38.9,
+        left: 5,
+        opponentLeft: 4,
+        rough: false,
+        unscored: false,
+        ended: false,
+        known: true,
+        asOf: null,
+    };
+    const page = await open(browser, base, 390, "dark");
+    await page.route("**/api/**/lineup*", (route) => json(route, advice));
+    await page.reload();
+    const strip = page.locator(".otl-strip");
+    await strip.waitFor();
+    await settled(page);
+    // Scrolled to just past the starters.
+    await page.evaluate(() => {
+        const row = document.querySelector(".otl-strip").getBoundingClientRect();
+        globalThis.scrollBy(0, row.bottom - globalThis.innerHeight + 80);
+    });
+    const seen = await page.evaluate(
+        () =>
+            [...document.querySelectorAll(".otl-strip > li")].filter((card) =>
+                [...card.querySelectorAll(".otl-tile-pts")].every((score) => {
+                    const box = score.getBoundingClientRect();
+                    return (
+                        box.right <= globalThis.innerWidth &&
+                        box.top >= 0 &&
+                        box.bottom <= globalThis.innerHeight
+                    );
+                }),
+            ).length,
+    );
+    check(seen >= 2, `two other games' scores show without a tap (${seen})`);
+    await shot(page, "phone-scores");
+    await drag(page, strip);
+    await page.waitForTimeout(400);
+    check((await head(page)).title === "This week", "a drag on the score cards keeps the tab");
+    await page.evaluate(() => globalThis.scrollTo(0, 0));
+    await drag(page, page.locator(".otl-match"));
+    await page.getByRole("heading", { level: 1, name: "Lineup" }).waitFor();
+    check(true, "the same drag over the score card opens the tab beside");
+    await page.context().close();
+}
+
 const server = await serve(join(root, "dist/dashboard"));
 const browser = await launchBrowser();
 try {
@@ -318,6 +450,7 @@ try {
         await phone(browser, base, scheme);
         await laptop(browser, base, scheme);
     }
+    await scores(browser, base);
     await comeBack(browser, base);
     for (const anchoring of [true, false]) await slowAnswers(browser, base, anchoring);
 } finally {

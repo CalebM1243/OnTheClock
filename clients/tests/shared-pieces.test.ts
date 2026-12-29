@@ -19,6 +19,7 @@ const OWN_STYLES: Readonly<Record<string, string>> = {
   "ui/styles.ts": "the draft panel, in a shadow root with its own variables",
   "ui/Panel.tsx": "the draft panel",
   "cheatsheet/styles.ts": "black on white, sized to print on one page",
+  "cheatsheet/kept-sheet.ts": "a page of its own, kept on the phone and opened with no signal",
   "ui/player-pic.styles.ts": "its letters are sized from the picture's diameter",
 };
 /** Corners allowed to be a number: the ends of thin bars, and none or a circle. */

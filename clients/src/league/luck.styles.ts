@@ -1,4 +1,4 @@
-import { BARS_CSS } from "./DivergingBars";
+import { BARS_CSS } from "./bars.styles";
 /** The Luck tab's styles. */
 export const LUCK_CSS = `${BARS_CSS}
 
@@ -15,6 +15,7 @@ export const LUCK_CSS = `${BARS_CSS}
 .ots-frame .otl-luckpick button { display: grid; place-items: center; width: 44px; height: 44px; min-height: 44px; padding: 0; border: 0; border-radius: var(--ot-radius-md); background: transparent; box-shadow: none; cursor: pointer; }
 .ots-frame .otl-luckpick button:hover { background: var(--ot-raised); }
 .ots-frame .otl-luckpick button[aria-pressed="true"] { background: var(--ot-raised); box-shadow: inset 0 -3px 0 var(--ot-series-2); }
+@media (forced-colors: active) { .ots-frame .otl-luckpick button[aria-pressed="true"] { border: 3px solid Highlight; } }
 .otl-lucktable td.num, .otl-lucktable th:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
 .otl-lucktable td.num { white-space: nowrap; }
 /* Room at the edge for the ring round your own team's circle. */

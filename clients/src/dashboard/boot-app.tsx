@@ -3,9 +3,10 @@
  * live-draft code. */
 import { fetchEarly } from "../core/early";
 import { TAP_CSS } from "../player/Tap";
-import { fetchTags } from "../core/tags";
+import { fetchPlacedTags } from "../core/list-order";
 import { loadSleeperLeague } from "../league/draft-state";
-import { loadChoice, loadEspnLeagues, loadUserLeagues } from "../league/load";
+import { loadChoice, loadUserLeagues } from "../league/load";
+import { loadListedEspn } from "../league/espn-listed";
 import { readDraftReadings } from "../site/draft-reading";
 import { PicturesFrom } from "../ui/pics";
 import { endSession } from "../site/sign-out";
@@ -16,6 +17,7 @@ import { browserFeed } from "./page-feed";
 import { DRAFT_NIGHT_CSS } from "./draft-night";
 import { loadLive } from "./live-later";
 import { noteSignedIn } from "./front/stranger";
+import { noteExtension } from "../site/signed-in-note";
 import { PLAYER_PIC_CSS } from "../ui/player-pic.styles";
 import { DASHBOARD_CSS } from "./styles";
 import { mountPage } from "../site/Guard";
@@ -29,6 +31,7 @@ async function loadAccount(): Promise<Account> {
   if (!answer.ok) throw new Error(`/auth/me answered ${answer.status}`);
   const body = (await answer.json()) as Record<string, unknown>;
   noteSignedIn(browserStore(), body.signedIn === true);
+  noteExtension(browserStore(), body.extension === true);
   return {
     google: body.google === true,
     signedIn: body.signedIn === true,
@@ -117,7 +120,7 @@ function openApp(host: HTMLElement): void {
           loadUserLeagues((url, init) => fetch(url, init), location.origin, token, username)
         }
         loadEspn={(token) =>
-          loadEspnLeagues((url, init) => fetch(url, init), location.origin, token)
+          loadListedEspn((url, init) => fetch(url, init), location.origin, token)
         }
         loadDay={(league, token) =>
           import("../league/draft-day").then(({ loadDraftDay }) =>
@@ -135,7 +138,7 @@ function openApp(host: HTMLElement): void {
         loadAccount={loadAccount}
         signOut={signOut}
         loadTags={(token) =>
-          fetchTags(
+          fetchPlacedTags(
             (url, init) => fetch(url, { ...init, credentials: "same-origin", cache: "no-store" }),
             location.origin,
             token,

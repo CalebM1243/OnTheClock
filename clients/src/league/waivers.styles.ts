@@ -1,8 +1,14 @@
 import { WIDE_FROM } from "../site/wide";
+import { CALM_CSS } from "./calm";
 import { ALERTS_CSS } from "./NewsAlerts";
 
 /** The Waivers tab's own styles. */
 export const WAIVERS_CSS = `${ALERTS_CSS}
+${CALM_CSS}
+/* The moves card with nothing to claim: the calm row, its tags under the words. */
+.ots-card .otl-calm .otl-calm-words { max-width: none; font-size: var(--ot-text-sm); font-weight: 650; }
+.otl-calm-words > .otl-heading-tags { display: inline; margin: 0; }
+.otl-calm-words .otl-money-tag { display: inline-block; margin: -8px 0; padding: 8px 0; vertical-align: baseline; }
 /* The first claim on Waivers, large: his face, then what he adds, then who makes way. */
 .otl-row[data-lead] { gap: var(--ot-space-3); padding-bottom: var(--ot-space-4); }
 .otl-row[data-lead] > .otl-job-main { display: contents; }
@@ -14,6 +20,13 @@ export const WAIVERS_CSS = `${ALERTS_CSS}
 .otl-row[data-lead] .otl-half-out { order: 2; }
 .otl-row[data-lead] > :is(.otl-job-tags, .otl-job-bys) { order: 3; padding-left: 0; }
 .otl-row[data-lead] > .otl-donebar { order: 4; }
+/* "Drop someone else" stands on the line of the tags and the tick where there is room, so
+   the first move is no taller for it; its list opens under the whole card. */
+.otl-row[data-lead] > .otl-drops-box { display: contents; }
+.otl-row[data-lead]:has(> .otl-drops-box) { padding-bottom: var(--ot-space-1); }
+.otl-row[data-lead]:has(> .otl-drops-box) > .otl-job-tags { flex: 1 1 auto; padding-right: 0; }
+.otl-row[data-lead] > .otl-drops-box > .otl-drops-open { order: 3; align-self: center; margin-right: 48px; }
+.otl-row[data-lead] > .otl-drops-box > div { order: 5; flex: 1 0 100%; }
 .otl-row[data-lead] .otl-job-detail { padding-right: 0; }
 @container (min-width: 480px) {
   .otl-row[data-lead] .otl-half:not(.otl-half-out) { flex: 1 1 0; }

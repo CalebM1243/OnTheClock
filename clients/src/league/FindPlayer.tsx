@@ -20,7 +20,14 @@ const MOST = 8;
 type Shown = Found | { readonly kind: "looking" } | null;
 
 /** Give it the league as its `key`: another league starts with an empty card. */
-export function FindPlayer(props: Asking & { readonly defenders?: boolean }): JSX.Element {
+export function FindPlayer(
+  props: Asking & {
+    readonly defenders?: boolean;
+    /** Inside the free players card: the field alone, with no card or heading of its own. */
+    readonly inside?: boolean;
+  },
+): JSX.Element {
+  const inside = props.inside === true;
   const [name, setName] = useState("");
   const [shown, setShown] = useState<Shown>(null);
   // Only the last name asked for is shown, however late an earlier answer comes.
@@ -34,7 +41,7 @@ export function FindPlayer(props: Asking & { readonly defenders?: boolean }): JS
     });
   };
   // A name from site search: looked up at once, and the one player it finds is opened.
-  const card = useRef<HTMLElement>(null);
+  const card = useRef<HTMLElement & HTMLDivElement>(null);
   const opens = useRef(false);
   const looker = useRef(look);
   looker.current = look;
@@ -53,6 +60,9 @@ export function FindPlayer(props: Asking & { readonly defenders?: boolean }): JS
   useEffect(() => {
     if (shown === null || shown.kind === "looking" || !opens.current) return;
     opens.current = false;
+    // Again now the answer is here: the tab's own scroll came after the first one, and an
+    // answer below the screen reads as nothing having happened.
+    card.current?.scrollIntoView?.({ block: "nearest" });
     if (shown.kind === "one") card.current?.querySelector<HTMLElement>(".ot-tap")?.click();
   }, [shown]);
   const send = (event: Event): void => {
@@ -61,20 +71,60 @@ export function FindPlayer(props: Asking & { readonly defenders?: boolean }): JS
     opens.current = false;
     if (query !== "") look(query);
   };
+  const said = (
+    <FindAnswer
+      name={name}
+      onName={setName}
+      onSend={send}
+      shown={shown}
+      inside={inside}
+      unrated={props.defenders === true && props.platform !== "espn"}
+      onRetry={() => look(asked.current.name)}
+    />
+  );
+  if (inside) {
+    return (
+      <div ref={card} class="otl-find otl-find-in">
+        <span class="otl-find-sr" id="otl-find-title">
+          Look up a player
+        </span>
+        {said}
+      </div>
+    );
+  }
   return (
     <section ref={card} class="ots-card otl-find" aria-labelledby="otl-find-title">
       <h2 id="otl-find-title">Look up a player</h2>
-      <form class="otl-find-form" role="search" onSubmit={send}>
+      {said}
+    </section>
+  );
+}
+
+/** The field and what it found. */
+function FindAnswer(props: {
+  readonly name: string;
+  readonly onName: (name: string) => void;
+  readonly onSend: (event: Event) => void;
+  readonly shown: Shown;
+  readonly inside: boolean;
+  readonly unrated: boolean;
+  readonly onRetry: () => void;
+}): JSX.Element {
+  const { shown } = props;
+  return (
+    <>
+      <form class="otl-find-form" role="search" onSubmit={props.onSend}>
         <input
           aria-labelledby="otl-find-title"
+          placeholder={props.inside ? "Look up any player" : undefined}
           type="search"
           enterKeyHint="search"
           autoComplete="off"
           autoCapitalize="words"
           spellcheck={false}
           maxLength={80}
-          value={name}
-          onInput={(event) => setName(event.currentTarget.value)}
+          value={props.name}
+          onInput={(event) => props.onName(event.currentTarget.value)}
         />
         <button type="submit" class="ot-btn" aria-busy={shown?.kind === "looking"}>
           Look up
@@ -82,18 +132,14 @@ export function FindPlayer(props: Asking & { readonly defenders?: boolean }): JS
       </form>
       {shown?.kind === "looking" && <p class="otl-find-wait">Looking…</p>}
       <div class="otl-find-said" role="status">
-        <Said shown={shown} unrated={props.defenders === true && props.platform !== "espn"} />
+        <Said shown={shown} unrated={props.unrated} />
       </div>
       {shown?.kind === "one" && <One answer={shown.answer} />}
       {shown?.kind === "several" && <Several choices={shown.choices} />}
       {shown?.kind === "failed" && (
-        <ProblemRow
-          part="That player"
-          message={shown.message}
-          onRetry={() => look(asked.current.name)}
-        />
+        <ProblemRow part="That player" message={shown.message} onRetry={props.onRetry} />
       )}
-    </section>
+    </>
   );
 }
 

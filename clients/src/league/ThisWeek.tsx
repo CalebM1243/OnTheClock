@@ -17,11 +17,14 @@ import { PicturesFrom } from "./pics";
 import { BriefRow } from "./BriefRow";
 import { MoveRow } from "./move-row";
 import { AroundLeague } from "./AroundLeague";
+import { BadgeJobs } from "./badge-jobs";
 import { MatchupCard, stageOf, ScoresNote } from "./MatchupCard";
+import { PreviewLink } from "./PreviewLink";
 import { Icon } from "../site/Icon";
 import type { LastWeek } from "./last-week";
 import { lastShown, useLastWeek } from "./news-day";
 import { WithBoth } from "./WithBoth";
+import { JustNowLater } from "./JustNowLater";
 import { RAIN_RETRY_MS, ReadAt, scoresMissing } from "./lineup-words";
 import { LineupGains } from "./gain";
 import { livePaceMs } from "./live-pace";
@@ -42,6 +45,9 @@ import {
 import { ChanceContext } from "./chance-seen";
 import { COUNTS_ITSELF } from "./best-ball";
 import { pickupListed } from "./cover";
+import type { Asking } from "./find-player";
+import { hasStillFree } from "./still-free";
+import { FixRow } from "./fix-row";
 import { BYE_HEADING, onBye } from "./playoff-week";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { NeedsKey } from "./NeedsKey";
@@ -76,6 +82,7 @@ import { useShort, useTwoColumns } from "./two-columns";
 import type { LeagueTab, TabProps } from "./types";
 import { useSlide } from "../ui/motion";
 import { WIDE_FROM } from "../site/wide";
+import { CalmMark } from "./calm";
 import { WEEK_CSS } from "./week.styles";
 import { autoRefreshMs, lookAgainText, LockNote } from "./waiver-words";
 
@@ -159,6 +166,7 @@ function JobRow(props: {
   readonly job: Job;
   readonly short: boolean;
   readonly onOpen: (id: string) => void;
+  readonly free: FreeLook;
 }): JSX.Element {
   const { job } = props;
   return (
@@ -172,7 +180,18 @@ function JobRow(props: {
           aria-label={jobLabel(job)}
           onClick={() => props.onOpen(job.from)}
         />
-        {props.short ? <BriefRow move={job} /> : <MoveRow move={job} alone />}
+        {job.bare === undefined ? (
+          <Shown job={job} short={props.short} />
+        ) : (
+          <FixRow
+            hole={job.bare.hole}
+            goal={job.bare.goal}
+            words={job.notes.join(" ")}
+            asking={job.bare.look ? props.free.asking : undefined}
+            locked={props.free.locked}
+            onMore={() => props.onOpen("waivers")}
+          />
+        )}
         <DoneButton
           mark={job.mark}
           what={job.first.text}
@@ -182,6 +201,24 @@ function JobRow(props: {
       </div>
     </li>
   );
+}
+
+/** Where a bare spot's row looks for a free player, and whether drops are locked. */
+interface FreeLook {
+  readonly asking: Asking | undefined;
+  readonly locked: boolean;
+}
+const NO_LOOK: FreeLook = { asking: undefined, locked: false };
+
+function freeLook(w: Work, asking: Asking | undefined): FreeLook {
+  if (asking === undefined || !hasStillFree(w.theirs, asking.platform)) return NO_LOOK;
+  return { asking, locked: w.theirs?.lockHold === "open" };
+}
+
+const hasBare = (w: Work): boolean => w.jobs.some((job) => job.bare?.look === true);
+
+function Shown(props: { readonly job: Job; readonly short: boolean }): JSX.Element {
+  return props.short ? <BriefRow move={props.job} /> : <MoveRow move={props.job} alone />;
 }
 
 /** Grey shapes of what is coming, about its size, so the page does not jump when it lands. */
@@ -231,20 +268,13 @@ function outLine(lineup: LineupOut): string {
   return lineup.noOdds ?? lineup.notes[0] ?? "Your team has no lineup to set this week.";
 }
 
-/** The small drawing over a page with nothing to do. */
-function CalmMark(): JSX.Element {
-  return (
-    <span class="otl-calm-mark" aria-hidden="true">
-      <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor">
-        <path
-          d="M5 12.5l4.5 4.5L19 7.5"
-          stroke-width="2.4"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        />
-      </svg>
-    </span>
-  );
+/** Whether the waiver moves, here before the lineup, wait for it. Drawn alone they stand
+ * where the score card then lands, and it pushes them down a third of a phone's screen. The
+ * shapes the page opened with stay instead, so nothing moves when the lineup is in. An answer
+ * that is no moves (a key to enter, an old read) or that says the team is out is shown at
+ * once: neither waits for a score. */
+export function waitsForLineup(advice: Loaded): boolean {
+  return advice.kind === "ok" && outOf(advice.advice.guillotine ?? null) === null;
 }
 
 /** What replaces the whole tab: a key to enter, an old ESPN read, or a finished season. */
@@ -254,7 +284,8 @@ function blocked(
   onAgain: () => void,
   leagueId: string | undefined,
 ): JSX.Element | null {
-  if (lineup === null && advice === null) return <FirstLoad onAgain={onAgain} />;
+  if (lineup === null && (advice === null || waitsForLineup(advice)))
+    return <FirstLoad onAgain={onAgain} />;
   const failed = [lineup, advice].filter((r) => r !== null && r.kind !== "ok") as Failure[];
   const key = failed.find((f) => f.kind === "needs-key");
   if (key?.kind === "needs-key") return <NeedsKey wrongKey={key.wrongKey} />;
@@ -342,6 +373,7 @@ function Group(props: {
   readonly name: string | null;
   readonly jobs: readonly Job[];
   readonly onOpen: (id: string) => void;
+  readonly free?: FreeLook;
 }): JSX.Element {
   const short = useShort();
   return (
@@ -349,7 +381,13 @@ function Group(props: {
       {props.name !== null && <h3 class="otl-group">{props.name}</h3>}
       <ul class="otl-jobs">
         {props.jobs.map((job) => (
-          <JobRow key={job.key} job={job} short={short} onOpen={props.onOpen} />
+          <JobRow
+            key={job.key}
+            job={job}
+            short={short}
+            onOpen={props.onOpen}
+            free={props.free ?? NO_LOOK}
+          />
         ))}
       </ul>
     </>
@@ -376,6 +414,7 @@ function Rows(props: {
   readonly beside: boolean;
   readonly go?: Go;
   readonly onOpen: (id: string) => void;
+  readonly asking: Asking | undefined;
 }): JSX.Element {
   const { w, beside, onOpen } = props;
   const groups = groupsOf(w, beside, props.now);
@@ -395,6 +434,7 @@ function Rows(props: {
           }
           jobs={group.jobs}
           onOpen={onOpen}
+          free={freeLook(w, props.asking)}
         />
       ))}
       {(w.jobs.length > 0 || changes > 0) && (
@@ -453,6 +493,8 @@ function Foot(props: {
   readonly jobs: readonly Job[];
   /** There is nothing to do, so the card says so. */
   readonly quiet?: boolean;
+  /** A row above already says the drops are locked. */
+  readonly lockSaid?: boolean;
 }): JSX.Element {
   const { mine, theirs } = props;
   // A quiet best ball week says this in the card above, in place of the tick's line.
@@ -468,7 +510,9 @@ function Foot(props: {
             {note}
           </p>
         ))}
-      {theirs !== null && <LockNote hold={theirs.lockHold} platform={props.platform} />}
+      {theirs !== null && props.lockSaid !== true && (
+        <LockNote hold={theirs.lockHold} platform={props.platform} />
+      )}
       {theirs?.guillotine?.over === true && <p class="otl-note">{LEAGUE_OVER}</p>}
       <AboutWeek {...props} />
     </div>
@@ -597,6 +641,7 @@ function WeekFoot(props: ViewProps): JSX.Element {
       pickups={w.adds}
       jobs={[...w.ir, ...w.jobs, ...(w.picked?.pickups ?? []), ...w.done]}
       quiet={isQuiet(w, props.kept)}
+      lockSaid={w.theirs?.lockHold === "open" && hasBare(w) && freeLook(w, props.asking).locked}
     />
   );
 }
@@ -615,10 +660,14 @@ function Underfoot(props: ViewProps): JSX.Element | null {
 function Others(props: {
   readonly lineup: LineupOut | null;
   readonly now: number;
+  /** As the row of score cards under the starters, not the list under the jobs. */
+  readonly short: boolean;
+  readonly here: boolean;
 }): JSX.Element | null {
   const { lineup } = props;
-  if (!lineup?.around) return null;
-  return <AroundLeague around={lineup.around} mine={lineup.teamId} now={props.now} />;
+  if (!props.here || !lineup?.around) return null;
+  const { around, teamId } = lineup;
+  return <AroundLeague around={around} mine={teamId} now={props.now} short={props.short} />;
 }
 
 /** What there is to do. With nothing, and starters to show, it is one flat row, so their
@@ -628,6 +677,8 @@ function Jobs(
     readonly go: Go | undefined;
     readonly withStarters: boolean;
     readonly beside: boolean;
+    /** One column: the league's scores stand after the starters, not here. */
+    readonly short: boolean;
   },
 ): JSX.Element {
   const { w, go, lineup, advice } = props;
@@ -645,9 +696,9 @@ function Jobs(
           now={props.now}
           beside={props.beside}
           onOpen={props.onOpen}
+          asking={props.asking}
           {...goUnder(w.over, go)}
         />
-        {w.waiting && <Loading shape="none">Checking pickups against your lineup…</Loading>}
         <Missing name="lineup" loaded={lineup} onAgain={props.onAgain} />
         {!(props.beside && advice === null) && (
           <Missing name="waiver moves" loaded={advice} onAgain={props.onAgain} />
@@ -664,7 +715,7 @@ function Jobs(
         )}
         {!flat && <WeekFoot {...props} />}
       </section>
-      <Others lineup={w.mine} now={props.now} />
+      <Others lineup={w.mine} now={props.now} short={false} here={!props.short} />
     </div>
   );
 }
@@ -732,6 +783,24 @@ function whereToGo(props: {
     : { platform: props.platform, leagueId: props.leagueId };
 }
 
+/** One line over the jobs when a message of today reached no phone. It comes with the
+ * lineup's answer, so nothing moves when it shows. */
+function MissedAlert(props: { readonly lineup: LineupOut | null; readonly now: number }) {
+  const at = props.lineup?.missedAlertAt;
+  if (typeof at !== "number") return null;
+  if (new Date(at * 1000).toDateString() !== new Date(props.now).toDateString()) return null;
+  return (
+    <p class="otl-note otl-missed">
+      An alert didn't reach your phone. <a href="/app/account/#alert-messages">Read it.</a>
+    </p>
+  );
+}
+
+/** The preview is for a week with an opponent; a survival week has none. */
+function gamePreview(mine: LineupOut, preview: JSX.Element | null | undefined) {
+  return mine.opponent !== null && !mine.survive ? preview : null;
+}
+
 export function ThisWeekView(props: {
   readonly lineup: LoadedLineup | null;
   readonly advice: Loaded | null;
@@ -752,9 +821,15 @@ export function ThisWeekView(props: {
   readonly leagueId?: string;
   /** The row under the starters (KeepOnPhone.tsx). */
   readonly keep?: JSX.Element | null;
+  /** "Just now", under the score while games are on. */
+  readonly justNow?: JSX.Element | null;
   readonly onOpen: (id: string) => void;
   readonly onAgain: () => void;
   readonly now: number;
+  /** The way to the matchup's preview, on its card. */
+  readonly preview?: JSX.Element | null;
+  /** Who is asking, for the line naming who is free and still plays (StillFree.tsx). */
+  readonly asking?: Asking;
 }): JSX.Element {
   const { lineup, advice } = props;
   const go = whereToGo(props);
@@ -788,11 +863,16 @@ export function ThisWeekView(props: {
           scope={short ? "" : scoresMissing(w.mine.live)}
           aside={oldProjections(w.mine.projectionsAt, props.now)}
           site={props.platform}
-        />
+        >
+          {gamePreview(w.mine, props.preview)}
+        </MatchupCard>
       )}
+      {props.justNow}
+      <MissedAlert lineup={w.mine} now={props.now} />
       <ClaimsLine results={adviceIn(advice)?.claims} now={props.now} />
-      <Jobs {...props} w={w} go={go} withStarters={best !== null} beside={beside} />
+      <Jobs {...props} {...{ w, go, beside, short }} withStarters={best !== null} />
       {best !== null && <Side {...props} w={w} best={best} beside={beside} />}
+      <Others lineup={w.mine} now={props.now} short here={short} />
       {best !== null && <Underfoot {...props} w={w} />}
       {props.keep}
     </Page>
@@ -915,6 +995,13 @@ function WeekLoaded(props: TabProps & { readonly leagueId: string }): JSX.Elemen
           advice={advice.loaded?.kind === "ok" ? advice.loaded.advice : null}
           now={props.now()}
         >
+          <BadgeJobs
+            {...{ storage, platform, leagueId }}
+            lineup={lineup.loaded}
+            advice={advice.loaded}
+            kept={lineup.kept === true || advice.kept === true}
+            now={props.now}
+          />
           <LineupGains lineup={mine} current={lineup.kept !== true}>
             <ThisWeekView
               lineup={lineup.loaded}
@@ -927,6 +1014,15 @@ function WeekLoaded(props: TabProps & { readonly leagueId: string }): JSX.Elemen
               platform={platform}
               leagueId={leagueId}
               keep={keepCard(props, leagueId, [lineup.loaded, advice.loaded])}
+              preview={platform === "yahoo" ? null : <PreviewLink {...props} leagueId={leagueId} />}
+              asking={{ fetch, serverUrl, token, platform, leagueId, username }}
+              justNow={
+                <JustNowLater
+                  {...{ serverUrl, fetch, token, platform, leagueId, username }}
+                  lineup={lineup.kept === true ? null : mine}
+                  now={props.now()}
+                />
+              }
               onOpen={props.onOpenTab ?? (() => undefined)}
               onAgain={again}
               now={props.now()}

@@ -8,7 +8,7 @@
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
-import { GetExtension } from "../ui/GetExtension";
+import { GetExtension, useHasExtension } from "../ui/GetExtension";
 
 import { ESPN_FEED_ID } from "../core/ids";
 import { checkServerUrl } from "../core/server-url";
@@ -64,19 +64,24 @@ interface Found {
   /** Null until the server has answered (or if it won't take the key). */
   readonly drafts: readonly EspnDraft[] | null;
   readonly stopped: boolean;
+  /** The first look is over, however it went. */
+  readonly asked: boolean;
 }
 
 /** Look now and then while `url` is set; returns what was found and "look again". */
 function useDrafts(url: string | null, token: string, read: ReadFeeds): [Found, () => void] {
-  const [found, setFound] = useState<Found>({ drafts: null, stopped: false });
+  const [found, setFound] = useState<Found>({ drafts: null, stopped: false, asked: false });
   const [round, setRound] = useState(0);
   useEffect(() => {
-    setFound({ drafts: null, stopped: false });
+    setFound({ drafts: null, stopped: false, asked: false });
     if (url === null) return undefined;
     let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let asking: AbortController | null = null;
     const until = Date.now() + LOOK_FOR_MS;
+    const looked = (): void => {
+      if (live) setFound((was) => ({ ...was, asked: true }));
+    };
     const look = async (): Promise<void> => {
       clearTimeout(timer);
       if (!live || asking !== null || document.visibilityState === "hidden") return;
@@ -94,13 +99,14 @@ function useDrafts(url: string | null, token: string, read: ReadFeeds): [Found, 
         const answer = await read(url, { headers, signal: controller.signal });
         refused = answer.status === 401 || answer.status === 403;
         const drafts = answer.ok ? readDrafts(await answer.json()) : null;
-        if (live && drafts !== null) setFound({ drafts, stopped: false });
-        if (live && refused) setFound({ drafts: null, stopped: false });
+        if (live && drafts !== null) setFound({ drafts, stopped: false, asked: true });
+        if (live && refused) setFound({ drafts: null, stopped: false, asked: true });
       } catch {
         // Offline or given up on: what was found stays, and the next look tries again.
       } finally {
         clearTimeout(late);
         asking = null;
+        looked();
       }
       // A key the server won't take does not become right by asking again.
       if (live && !refused) timer = setTimeout(() => void look(), LOOK_EVERY_MS);
@@ -118,6 +124,29 @@ function useDrafts(url: string | null, token: string, read: ReadFeeds): [Found, 
   return [found, () => setRound((was) => was + 1)];
 }
 
+const UNSEEN = { visibility: "hidden" } as const;
+
+/** No draft to follow: how one comes to show up here. */
+function NoDraft(props: { readonly league?: LeagueKind; readonly onEspn?: boolean }): JSX.Element {
+  const has = useHasExtension();
+  const whose =
+    props.onEspn === true || props.league?.platform === "espn"
+      ? "Your ESPN draft"
+      : "In an ESPN league? Your draft";
+  return (
+    <p>
+      {props.league?.platform === "espn" && props.league.read ? (
+        "Your ESPN draft appears here when you open the draft room on your computer."
+      ) : (
+        <>
+          {whose} shows up here{has ? "." : " once our Chrome extension is on your computer."}
+          <GetExtension linkOnly />
+        </>
+      )}
+    </p>
+  );
+}
+
 export function EspnDrafts(props: {
   readonly serverUrl: string;
   readonly token: string;
@@ -133,27 +162,30 @@ export function EspnDrafts(props: {
   readonly quiet?: boolean;
   /** ESPN is the site this browser's league is on: no need to ask. */
   readonly onEspn?: boolean;
+  /** The key was here when the page opened: keep the line's place while the answer is out,
+   * so what is under it does not move when it arrives (#1920). */
+  readonly hold?: boolean;
 }): JSX.Element | null {
   const checked = checkServerUrl(props.serverUrl);
   const url = props.ready && checked.ok ? `${checked.url}/api/v1/espn/feeds/mine` : null;
-  const [{ drafts, stopped }, again] = useDrafts(url, props.token, props.read ?? browserRead);
-  if (drafts === null || (props.quiet === true && drafts.length === 0)) return null;
+  const [{ drafts, stopped, asked }, again] = useDrafts(
+    url,
+    props.token,
+    props.read ?? browserRead,
+  );
+  if (drafts === null) {
+    const wait = props.hold === true && props.quiet !== true && url !== null && !asked;
+    return wait ? (
+      <section class="otd-espn" aria-hidden="true" style={UNSEEN}>
+        <NoDraft {...props} />
+      </section>
+    ) : null;
+  }
+  if (props.quiet === true && drafts.length === 0) return null;
   return (
     <section class="otd-espn" aria-live="polite">
       {drafts.length === 0 ? (
-        <p>
-          {props.league?.platform === "espn" && props.league.read ? (
-            "Your ESPN draft appears here when you open the draft room on your computer."
-          ) : (
-            <>
-              {props.onEspn === true || props.league?.platform === "espn"
-                ? "Your ESPN draft"
-                : "In an ESPN league? Your draft"}{" "}
-              shows up here once our Chrome extension is on your computer.
-              <GetExtension linkOnly />
-            </>
-          )}
-        </p>
+        <NoDraft {...props} />
       ) : (
         <>
           <h2>Your ESPN draft is live. Follow it</h2>

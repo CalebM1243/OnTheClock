@@ -40,6 +40,7 @@ import { startHref } from "../site/account-probe";
 import { EspnDrafts, type EspnDraft, type ReadFeeds } from "./espn-drafts";
 import { wasRead } from "../league/draft-state";
 import { chosenEspnLeague } from "../league/espn-choice";
+import { keptEspnLeagues } from "../site/espn-names";
 import type { LoadedLeagues } from "../league/load";
 import { leagueIdFromInput, loadPlatform, loadYahooChoice } from "../league/load";
 import {
@@ -55,7 +56,7 @@ import { useKeptDraft, useOtherDrafts, type ReadOwn } from "./draft-memory";
 import { useDraftNight, type DraftNight, type LoadLeagues } from "./draft-night";
 import { whoKey } from "./draft-record-store";
 import { EspnStart } from "./EspnStart";
-import { OtherDraftFold } from "./Lobby";
+import { OtherDraftFold, RoadLater } from "./Lobby";
 import type { LoadDay } from "./lobby-read";
 import type { LoadYahoo } from "./yahoo-night";
 import { browserReadFeeds, useRefind, type DraftShape } from "./espn-refind";
@@ -355,6 +356,8 @@ function EspnDraftsFor(props: {
   readonly league: LeagueKind;
   /** A Sleeper league is the chosen one. */
   readonly quiet: boolean;
+  /** An access key was on this device when the page opened. */
+  readonly hold: boolean;
 }): JSX.Element {
   const { setup, signedIn } = props;
   const typed = props.token.trim();
@@ -365,8 +368,12 @@ function EspnDraftsFor(props: {
       ready={signedIn || (typed !== "" && typed.length <= 512)}
       read={setup.readFeeds}
       onFollow={(found) => setup.onFollowEspn(found, signedIn ? "" : typed)}
-      league={props.league}
+      // A league the server listed is read already: no word about getting the extension.
+      league={
+        keptEspnLeagues(setup.storage).length > 0 ? { platform: "espn", read: true } : props.league
+      }
       quiet={props.quiet}
+      hold={props.hold}
       onEspn={loadPlatform(setup.storage) === "espn"}
     />
   );
@@ -503,7 +510,8 @@ function Setup(props: SetupProps): JSX.Element {
       token={token}
       signedIn={signedIn}
       league={league}
-      quiet={sleeper}
+      quiet={sleeper || night.espnCard === true}
+      hold={props.remembered.token.trim() !== ""}
     />
   );
   // A device with a way in has the sign-in at the foot; a key turned away brings it back up.
@@ -552,6 +560,7 @@ function Setup(props: SetupProps): JSX.Element {
             Follow the draft
           </button>
         </Lead>
+        <RoadLater night={night} />
         <Place at="foot" away={sleeper}>
           {espn}
         </Place>

@@ -3,6 +3,8 @@ week, what he is expected to score) on a made-up Sleeper league and an ESPN snap
 
 from __future__ import annotations
 
+import asyncio
+import json
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -10,16 +12,25 @@ from typing import Any
 
 import httpx
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from ontheclock.adapters.espn.players import SleeperIndex, SleeperPlayer
+from ontheclock.api import powerrank
+from ontheclock.api.waivers import get_espn_store_of, restore_rules
 from ontheclock.config import Settings
 from ontheclock.domain.enums import Position
+from ontheclock.keep_seconds import SEASON_OVER_SECONDS
+from ontheclock.league_copies import Copy, Kind
 from ontheclock.lineups.game_clock import GameClock
 from ontheclock.main import create_app
+from ontheclock.powerrank.service import LeagueWeeks
+from ontheclock.time_out.parts import part_of
+from ontheclock.waivers.espn import EspnKeptRules
 from ontheclock.waivers.live import LivePlayer
 from ontheclock.waivers.matchup import Game, Venue, WeekLines
 from ontheclock.waivers.player_games import club_in, opponent_of, played_weeks, season_line
+from ontheclock.waivers.season_end import season_over_text
 from ontheclock.waivers.service import WaiverService
 from ontheclock.waivers.stats import SeasonStats
 from tests.conftest import FakeSleeperAPI
@@ -95,6 +106,14 @@ def _api(lines: Lines | None = None) -> TestClient:
     return TestClient(app)
 
 
+def _hold_a_list(api: TestClient) -> None:
+    """A list that has been read, so that a player not in it is one nobody knows."""
+    other = SleeperPlayer("4901", "Somebody Else", Position.RB, "KC")
+    api.app.state.sleeper_players = SimpleNamespace(  # type: ignore[attr-defined]
+        positions=lambda: {"4901": other}
+    )
+
+
 def _view(api: TestClient, player: str, status: int = 200) -> dict[str, Any]:
     response = api.get(f"{ROUTE}/players/{player}", params=USER)
     assert response.status_code == status, response.text
@@ -146,6 +165,13 @@ class Season(Lines):
                 for t, g in games.items()
             }
         return WeekLines(games, NOW)
+
+
+def test_the_view_says_who_he_is_for_a_followed_address(league: FakeSleeperAPI) -> None:
+    with _api() as api:
+        view = _view(api, "fa")
+    who = view["ahead"]["player"]
+    assert view["who"] == {key: who[key] for key in ("name", "position", "team")}
 
 
 def test_every_week_says_who_he_played_or_will_play(league: FakeSleeperAPI) -> None:
@@ -239,6 +265,7 @@ def test_a_player_this_weeks_numbers_leave_out_still_has_his_games(
 
     league.router.get(url__regex=STATS).mock(side_effect=answer)
     with _api() as api:
+        _hold_a_list(api)
         view = _view(api, "quiet")
         assert view["ahead"] is None
         assert view["restPoints"] is None
@@ -295,6 +322,47 @@ def test_an_odd_id_is_refused(league: FakeSleeperAPI) -> None:
 
 
 # ----------------------------------------------------------------------------- ESPN
+
+
+def _usage_rows(request: httpx.Request) -> httpx.Response:
+    """Ten weeks of a back (``fa``) and a quarterback with everything the usage line reads."""
+    snaps = {"off_snp": 45.0, "tm_off_snp": 60.0, "rec_tgt": 5.0, "rush_att": 12.0}
+    rows = [_stat("theirs", "RB", 12, "BUF"), _stat("fa", "RB", 10, "KC")]
+    rows.append(_stat("q1", "QB", 0, "KC"))
+    rows[1]["stats"] |= {**snaps, "rec_rz_tgt": 1.0, "rush_rz_att": 2.0, "rec_air_yd": 30.0}
+    rows[2]["stats"] |= {**snaps, "pass_att": 31.0}
+    return httpx.Response(200, json=rows)
+
+
+def test_his_usage_by_week_from_the_stats_already_read(fake_sleeper: FakeSleeperAPI) -> None:
+    install(fake_sleeper)
+    fake_sleeper.router.get(url__regex=STATS).mock(side_effect=_usage_rows)
+    with _api() as api:
+        view = _view(api, "fa")
+        passer = _view(api, "q1")
+        asked = len(fake_sleeper.router.calls)
+        again = _view(api, "fa")
+        more = [c.request.url.path for c in list(fake_sleeper.router.calls)[asked:]]
+    first = {"week": 1, "snaps": 75, "targets": 5, "carries": 12, "nearGoal": 3}
+    assert view["usage"][0] == first
+    assert len(view["usage"]) == 10
+    assert passer["usage"][0] == {"week": 1, "carries": 12, "passes": 31}
+    assert again["usage"] == view["usage"]
+    assert not [path for path in more if "/stats/" in path]  # no request of its own
+    assert len(json.dumps(view["usage"])) < 2048
+
+
+def test_an_espn_player_has_the_same_usage(fake_sleeper: FakeSleeperAPI) -> None:
+    install(fake_sleeper)
+    fake_sleeper.router.get(url__regex=STATS).mock(side_effect=_usage_rows)
+    with _api() as api:
+        api.app.state.advice = SimpleNamespace(players=_Players())  # type: ignore[attr-defined]
+        assert api.post(f"{ESPN}/waivers", json=_espn_body()).status_code == 200
+        view = _espn_view(api, "8")
+        unmatched = _espn_view(api, "1")
+    assert view["usage"][0]["snaps"] == 75
+    assert "usage" not in unmatched
+
 
 ESPN = "/api/v1/espn/leagues/42"
 WR = 3
@@ -558,7 +626,165 @@ def test_a_defender_on_a_roster_opens_with_who_he_is_and_no_numbers(
         api.app.state.sleeper_players = SimpleNamespace(positions=lambda: {"4901": listed})  # type: ignore[attr-defined]
         view = _view(api, "4901")
         assert view["unrated"] == {"position": "LB", "team": "DEN"}
+        assert view["who"] == {"name": "Dee Fender", "position": "LB", "team": "DEN"}
         assert (view["status"], view["owner"]) == ("taken", "The Rivals")
         assert (view["ahead"], view["season"], view["games"]) == (None, None, [])
         assert "unrated" not in _view(api, "fa")
         assert _view(api, "nobody", 404)["detail"] == "This league's numbers don't have him."
+        rosters[1]["players"] = ["theirs"]  # dropped: a move's row still names him
+    with _api() as api:
+        api.app.state.sleeper_players = SimpleNamespace(positions=lambda: {"4901": listed})  # type: ignore[attr-defined]
+        view = _view(api, "4901")
+        assert view["unrated"] == {"position": "LB", "team": "DEN"}
+        assert view["who"] == {"name": "Dee Fender", "position": "LB", "team": "DEN"}
+        assert (view["status"], view["owner"]) == ("free", None)
+
+
+# ----------------------------------------------------------------- after the season (#2496)
+
+AFTER = {"season": "2026", "season_type": "post", "week": 2}
+FINISHED = {"period": 17, "finalScoringPeriod": 16}
+
+
+def _forget_the_read(api: TestClient) -> None:
+    """Three weeks on: the read is gone, the finished season's history is kept."""
+    [caller] = api.app.state.espn_waivers._by_caller  # type: ignore[attr-defined]
+    api.app.state.espn_waivers.drop_league(caller, "42")  # type: ignore[attr-defined]
+    weeks = LeagueWeeks({16: {1: 90.0}}, {})
+    keep = SEASON_OVER_SECONDS
+    store = powerrank.get_store_of(api.app)  # type: ignore[arg-type]
+    store.put(caller, "42", 2026, weeks, datetime.now(UTC), keep=keep, final_week=16)
+
+
+@pytest.mark.parametrize("weeks_later", [False, True])
+def test_a_finished_espn_league_keeps_his_games(league: FakeSleeperAPI, weeks_later: bool) -> None:
+    with _api() as api:
+        api.app.state.advice = SimpleNamespace(players=_Players())  # type: ignore[attr-defined]
+        assert api.post(f"{ESPN}/waivers", json=_espn_body(**FINISHED)).status_code == 200
+        league.responses["/state/nfl"] = AFTER
+        if weeks_later:
+            _forget_the_read(api)
+        view = _espn_view(api, "8")
+        lineup = api.get(f"{ESPN}/lineup")
+    assert view["closed"] == season_over_text(16)
+    assert (view["status"], view["ahead"]) == (None, None)
+    assert view["games"][0]["points"] == 20.0  # the league's two points a catch
+    assert "gamesUnread" not in view
+    assert lineup.status_code == 409
+
+
+def test_a_finished_league_whose_games_cant_be_read_says_so(league: FakeSleeperAPI) -> None:
+    with _api() as api:
+        api.app.state.advice = SimpleNamespace(players=_Players())  # type: ignore[attr-defined]
+        assert api.post(f"{ESPN}/waivers", json=_espn_body(**FINISHED)).status_code == 200
+        league.responses["/state/nfl"] = AFTER
+        unmatched = _espn_view(api, "1")  # no sure match
+    assert (unmatched["games"], unmatched["gamesUnread"]) == ([], True)
+
+
+@pytest.mark.parametrize(
+    "state",
+    [
+        {"season": "2027", "season_type": "regular", "week": 3},  # another season by now
+        {"season": "2026", "season_type": "pre", "week": 1},
+    ],
+)
+def test_last_seasons_games_never_stand_for_another_season(
+    league: FakeSleeperAPI, state: dict[str, Any]
+) -> None:
+    with _api() as api:
+        api.app.state.advice = SimpleNamespace(players=_Players())  # type: ignore[attr-defined]
+        assert api.post(f"{ESPN}/waivers", json=_espn_body(**FINISHED)).status_code == 200
+        league.responses["/state/nfl"] = state
+        view = _espn_view(api, "8")
+    assert view["games"] == []
+    assert "gamesUnread" not in view
+
+
+class _Pairs(Lines):
+    async def pairs(self, season: int, week: int) -> list[tuple[str, str, datetime]]:
+        return [("KC", "BUF", KICKOFF)]
+
+
+def test_what_defenses_give_up_is_there_after_the_season(league: FakeSleeperAPI) -> None:
+    with _api(_Pairs(SCHEDULE, KICKOFF + timedelta(days=200))) as api:
+        assert api.post(f"{ESPN}/waivers", json=_espn_body(**FINISHED)).status_code == 200
+        league.responses["/state/nfl"] = AFTER
+        first = api.get(f"{ESPN}/allowed")
+        _forget_the_read(api)
+        later = api.get(f"{ESPN}/allowed")
+    assert (first.status_code, later.status_code) == (200, 200), later.text
+    assert later.json()["unread"] is False
+
+
+def test_the_rules_come_back_from_their_copy_and_leave_with_the_account() -> None:
+    rules = EspnKeptRules.model_validate(
+        {"season": 2026, "scoringItems": [{"statId": 53, "points": 2.0}]}
+    )
+    app = FastAPI()
+    copy = Copy(Kind.RULES, "42", datetime.now(UTC), rules.model_dump_json(by_alias=True).encode())
+    asyncio.run(restore_rules(app, "me", copy, 0.0))()
+    store = get_espn_store_of(app)
+    assert store.rules("me", "42") == rules
+    store.drop_league("me", "42")  # the week's read going leaves them
+    assert store.rules("me", "42") == rules
+    store.forget("me")
+    assert store.rules("me", "42") is None
+
+
+# -------------------------------------------------------------------------- No league
+
+
+def test_without_a_league_he_has_his_season_and_game_and_nothing_of_a_league(
+    league: FakeSleeperAPI,
+) -> None:
+    with _api() as api:
+        _hold_a_list(api)
+        body = api.get("/api/v1/players/fa", params={"scoring": "ppr"}).json()
+        std = api.get("/api/v1/players/fa", params={"scoring": "std"}).json()
+        gone = api.get("/api/v1/players/nobody")
+        odd = api.get("/api/v1/players/fa", params={"scoring": "idp"})
+    assert (body["status"], body["owner"], body["ahead"], body["closed"]) == (None,) * 4
+    assert body["season"]["points"] == 80.0
+    assert std["season"]["points"] == 0.0  # no point for a catch
+    assert [g["week"] for g in body["games"]] == list(range(1, 11))
+    assert (body["matchup"]["opponent"], body["matchup"]["home"]) == ("BUF", True)
+    assert gone.status_code == 404
+    assert odd.status_code == 422
+
+
+def test_an_espn_league_can_be_asked_by_sleepers_id(league: FakeSleeperAPI) -> None:
+    listed = {"fa": SleeperPlayer("fa", "P fa", Position.RB, "KC", espn_id=10)}
+    with _api() as api:
+        api.app.state.sleeper_players = SimpleNamespace(  # type: ignore[attr-defined]
+            positions=lambda: listed
+        )
+        known = api.get("/api/v1/espn/leagues/1/players/fa", params={"from": "sleeper"})
+        unknown = api.get("/api/v1/espn/leagues/1/players/zz", params={"from": "sleeper"})
+    # No ESPN league has been sent: the id is turned first, then the league is missing.
+    assert unknown.json()["detail"] == "This league's numbers don't have him."
+    assert known.json()["detail"] != unknown.json()["detail"]
+
+
+def test_an_injury_to_the_body_names_the_part_the_time_out_page_knows() -> None:
+    assert part_of("Right Hamstring") == "hamstring"
+    assert part_of("Illness") is None
+
+
+def test_an_espn_player_is_looked_up_by_his_sleeper_id(
+    league: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked: list[str | None] = []
+
+    async def seen(request: object, key: str | None, **_: object) -> None:
+        asked.append(key)
+
+    monkeypatch.setattr("ontheclock.api.player.stands_out", seen)
+    with _api() as api:
+        api.app.state.advice = SimpleNamespace(players=_Players())  # type: ignore[attr-defined]
+        assert api.post(f"{ESPN}/waivers", json=_espn_body()).status_code == 200
+        matched = _espn_view(api, "8")
+        _espn_view(api, "1")
+        _view(api, "fa")
+    assert asked == ["fa", None, "fa"]  # no match, no key: no block
+    assert "standsOut" not in matched

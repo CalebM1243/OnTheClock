@@ -59,6 +59,14 @@ let slot: number | null = state === "picker" || state === "noorder" ? null : 7;
 let picksMade = state === "waiting" || state === "firstlook" ? 26 : state === "gone" ? 27 : 30;
 let collapsed = false;
 
+/** The answer on the person's turn once the whole-draft check has run, which is what a
+ * real draft shows. */
+function checkedThrough(advice: ReturnType<typeof demoMessages>[2]) {
+  if (!advice.advice.onTheClock) return advice;
+  const inner = { ...advice.advice.advice, orderedBy: "planner" as const };
+  return { ...advice, advice: { ...advice.advice, advice: inner } };
+}
+
 /** The quick answer put one player first; the whole-draft check then put the other
  * first, by less than a point: a toss-up, and the name has changed. */
 function feedTossUp(advice: ReturnType<typeof demoMessages>[2]): void {
@@ -306,7 +314,7 @@ function feed(): void {
           message:
             state === "dynasty" || state === "rookie"
               ? demoDynasty(advice, state === "dynasty" ? "startup" : "rookie")
-              : advice,
+              : checkedThrough(advice),
         },
   );
   // Made-up news from the checks between picks (servers with them on only).

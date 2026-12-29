@@ -49,17 +49,57 @@ const CSP =
     "style-src 'unsafe-inline'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; " +
     "manifest-src 'self'; worker-src 'self'";
 
+/** An account page's answer, and two weeks of messages: one still due that no phone took,
+ * one past. */
+const ACCOUNT = {
+    name: "jake",
+    signIn: "google",
+    email: "jake@example.com",
+    createdAt: "2026-12-01T10:00:00Z",
+    lastSeenAt: "2026-12-14T22:00:00Z",
+    sessions: [],
+    kept: [],
+};
+const now = Math.floor(Date.now() / 1000);
+const MESSAGES = [
+    {
+        at: now - 600,
+        kind: "kickoff",
+        title: "Fix your lineup by 1:00 PM",
+        body: "Made-up Falcons: Sam Sample is out. Start Alex Example (+8.4).",
+        url: "/app/league/#lineup/sleeper/123456789012/someone",
+        until: now + 3600,
+        sent: false,
+    },
+    {
+        at: now - 3 * 86400,
+        kind: "waivers",
+        title: "Waivers before kickoff",
+        body: "Add Pat Placeholder, drop Lee Filler (+2.1 a week).",
+        url: "/app/league/#waivers/sleeper/123456789012/someone",
+        until: now - 3 * 86400 + 3600,
+        sent: true,
+    },
+];
+
 /** The dashboard under /app/ and the alert routes, as the backend answers them. */
 function standIn(asked) {
     const held = new Set();
     let all = null;
     let leagues = [];
+    let messages = MESSAGES;
     return createServer((request, response) => {
         const path = new URL(request.url ?? "/", "http://stand-in").pathname;
         const json = (body, status = 200) => {
             response.writeHead(status, { "content-type": "application/json" });
             response.end(JSON.stringify(body));
         };
+        if (path === "/api/v1/account") return void json(ACCOUNT);
+        if (path === "/api/v1/alerts/messages") {
+            asked.push({ route: `${request.method} /messages`, body: null });
+            if (request.method === "DELETE") messages = [];
+            return void json({ messages });
+        }
         if (path.startsWith("/api/v1/alerts")) {
             let text = "";
             request.on("data", (chunk) => (text += chunk));
@@ -162,6 +202,81 @@ async function notified(page, push) {
     return null;
 }
 
+/** A lineup with nothing to do, saying an alert just reached no phone. */
+const LINEUP = {
+    week: 16,
+    team: "Made-up Lambs",
+    opponent: "Made-up Rams",
+    autoSubs: [],
+    noOdds: null,
+    notes: [],
+    startersKnown: true,
+    fine: true,
+    oddsSet: 0.65,
+    oddsBest: 0.65,
+    oddsIfTheyFix: null,
+    pointsSet: 96.4,
+    pointsBest: 96.4,
+    weeklySource: "sleeper",
+    opponentPoints: 90.1,
+    holes: [],
+    changes: [],
+    upside: null,
+    closeCalls: [],
+    best: [],
+    projectionsAt: null,
+    rainPending: false,
+    missedAlertAt: now,
+};
+
+/** This week says so, where it can be seen. */
+async function said(page, origin, what) {
+    await page.route("**/api/v1/sleeper/leagues/*/lineup*", (route) =>
+        route.fulfill({ contentType: "application/json", body: JSON.stringify(LINEUP) }),
+    );
+    await page.route("**/api/v1/sleeper/leagues/*/waivers*", (route) =>
+        route.fulfill({ status: 500, contentType: "application/json", body: "{}" }),
+    );
+    await page.addInitScript(prepare);
+    await page.goto(`${origin}/app/league/#week`);
+    const line = page.locator(".otl-missed");
+    await line.waitFor();
+    // Not only in the page: a rule for the notices above once shrank it to a pixel.
+    check((await line.boundingBox()).height > 10, `This week says it on a ${what}`);
+}
+
+/** The account page's list of messages, on a phone and a laptop, light and dark. */
+async function read(browser, origin) {
+    const screens = [
+        ["phone", { width: 390, height: 844 }, 2],
+        ["laptop", { width: 1366, height: 768 }, 1],
+    ];
+    for (const [name, viewport, deviceScaleFactor] of screens)
+        for (const colorScheme of ["dark", "light"]) {
+            const context = await browser.newContext({ viewport, deviceScaleFactor, colorScheme });
+            context.setDefaultTimeout(WAIT);
+            await said(await context.newPage(), origin, `${colorScheme} ${name}`);
+            const page = await context.newPage();
+            await page.goto(`${origin}/app/account/#alert-messages`);
+            await page.getByText("Sam Sample is out").waitFor();
+            await page.getByText("Not delivered.").waitFor();
+            await page.getByText(/^before kickoff, /).waitFor();
+            const wide = await page.evaluate(
+                () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+            );
+            check(wide <= 0, `the list fits a ${colorScheme} ${name} screen`);
+            if (SHOTS)
+                await page
+                    .locator("#alert-messages")
+                    .screenshot({ path: join(SHOTS, `messages-${name}-${colorScheme}.png`) });
+            if (name === "laptop" && colorScheme === "light") {
+                await page.getByRole("button", { name: "Delete these messages" }).click();
+                await page.getByText("Nothing yet.").waitFor();
+            }
+            await context.close();
+        }
+}
+
 async function main() {
     check(existsSync(join(dashboard, "sw.js")), "the dashboard is built, with its worker");
     const asked = [];
@@ -216,6 +331,18 @@ async function main() {
             asked.some((a) => a.route === "/leagues" && a.body.on === true),
             "the league is switched on",
         );
+        // The server's test alert, delivered as the push service would: the page hears of it.
+        await devtools.send("ServiceWorker.deliverPushMessage", {
+            origin,
+            registrationId,
+            data: JSON.stringify({ title: "Test", body: "Test", tag: "test" }),
+        });
+        await page.getByText("It arrived.").waitFor();
+        check(true, "the page says the test alert arrived");
+        await page.evaluate(async () => {
+            const registration = await navigator.serviceWorker.getRegistration("../");
+            for (const note of await registration.getNotifications()) note.close();
+        });
         if (SHOTS) {
             await page.locator(".otl-alerts").screenshot({ path: join(SHOTS, "alerts-on.png") });
         }
@@ -292,6 +419,12 @@ async function main() {
             "turning off removes this phone",
         );
         check(errors.length === 0, `no page or policy errors: ${errors.join("; ")}`);
+
+        await read(browser, origin);
+        check(
+            asked.some((a) => a.route === "DELETE /messages"),
+            "the messages can be deleted",
+        );
 
         // The app open on the Board: a tap takes that same window to the league's Lineup.
         const home = await browser.newContext({ viewport: { width: 390, height: 844 } });

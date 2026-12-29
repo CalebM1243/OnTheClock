@@ -19,16 +19,20 @@ import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/rem
 import { accountWords } from "../dashboard/front/account-words";
 import { startHref, useAccountProbe } from "../site/account-probe";
 import type { LeagueFetch } from "../league/load";
+import { Icon } from "../site/Icon";
 import { PageHeader } from "../site/PageHeader";
 import { Loading } from "../league/Loading";
 import { forgetOnDevice, signOutHere, STILL_SIGNED_IN } from "../site/sign-out";
 import { EXTENSION_PAGE } from "../getext/load";
-import { GetExtension } from "../ui/GetExtension";
+import { GetExtension, useHasExtension } from "../ui/GetExtension";
 import { AlertsLater } from "./AlertsLater";
+import { DownloadSection, type DownloadCall } from "./DownloadSection";
 import { SiteFooter } from "../ui/SiteNav";
 import { ThemeSwitch } from "../ui/ThemeSwitch";
 import { NewsRow } from "./NewsRow";
+import { SignedIn } from "./SignedIn";
 import { YahooCard } from "./YahooCard";
+import { RecapLinks, type RecapLinksProps } from "./RecapLinks";
 import {
   confirms,
   dayText,
@@ -36,7 +40,9 @@ import {
   deleteImport,
   loadAccount,
   loadAlerts,
+  loadData,
   loadImports,
+  signOutOne,
   signOutOthers,
   splitKept,
   type AccountFetch,
@@ -108,28 +114,24 @@ export function AccountApp(props: AccountAppProps): JSX.Element {
         <Deleted result={deleted} />
       ) : (
         <>
-          {stuck && (
-            <p class="otd-problem" role="alert">
-              {STILL_SIGNED_IN}
-            </p>
-          )}
+          {stuck && <StillSignedIn />}
           <Body
             loaded={loaded}
             alerts={alerts}
             settings={alertsCard(props, token, changed)}
             onSignOut={signOut}
-            // Only a Google sign-in can: someone here with an access key isn't offered it.
-            onOthers={token === "" ? () => signOutOthers(fetch, serverUrl, "") : null}
+            {...ofSignIn(fetch, serverUrl, token)}
             onKey={useKey}
             onRetry={() => setAttempt((n) => n + 1)}
             onDelete={(confirm) => deleteAccount(fetch, serverUrl, token, confirm)}
             onDeleted={onDeleted}
+            onDownload={() => loadData(fetch, serverUrl, token)}
             yahoo={<YahooCard serverUrl={serverUrl} fetch={fetch} token={token} />}
             shared={
-              <SharedDrafts
-                key={token}
-                load={() => loadImports(fetch, serverUrl, token)}
-                remove={(league) => deleteImport(fetch, serverUrl, token, league)}
+              <Shared
+                serverUrl={serverUrl}
+                fetch={fetch}
+                token={token}
                 onChange={() => setAttempt((n) => n + 1)}
               />
             }
@@ -138,6 +140,39 @@ export function AccountApp(props: AccountAppProps): JSX.Element {
       )}
       <SiteFooter current="/app/account/" />
     </div>
+  );
+}
+
+/** Ending other sign-ins takes a Google one: with an access key, neither is offered. */
+function ofSignIn(fetch: AccountFetch, serverUrl: string, token: string) {
+  if (token !== "") return { onOthers: null, onOne: null };
+  return {
+    onOthers: () => signOutOthers(fetch, serverUrl, ""),
+    onOne: (session: number) => signOutOne(fetch, serverUrl, "", session),
+  };
+}
+
+function StillSignedIn(): JSX.Element {
+  return (
+    <p class="otd-problem" role="alert">
+      {STILL_SIGNED_IN}
+    </p>
+  );
+}
+
+/** What the account has passed on to others: league drafts, and week recap links. */
+function Shared(props: RecapLinksProps): JSX.Element {
+  const { serverUrl, fetch, token, onChange } = props;
+  return (
+    <>
+      <SharedDrafts
+        key={token}
+        load={() => loadImports(fetch, serverUrl, token)}
+        remove={(league) => deleteImport(fetch, serverUrl, token, league)}
+        onChange={onChange}
+      />
+      <RecapLinks {...props} />
+    </>
   );
 }
 
@@ -228,10 +263,12 @@ function Body(props: {
   readonly settings: JSX.Element | undefined;
   readonly onSignOut: () => void;
   readonly onOthers: (() => ReturnType<typeof signOutOthers>) | null;
+  readonly onOne: OneCall | null;
   readonly onKey: (key: string) => void;
   readonly onRetry: () => void;
   readonly onDelete: DeleteCall;
   readonly onDeleted: (result: DeletedOut) => void;
+  readonly onDownload: DownloadCall;
   readonly yahoo: JSX.Element;
   readonly shared: JSX.Element;
 }): JSX.Element | null {
@@ -245,8 +282,10 @@ function Body(props: {
         settings={props.settings}
         onSignOut={props.onSignOut}
         onOthers={props.onOthers}
+        onOne={props.onOne}
         onDelete={props.onDelete}
         onDeleted={props.onDeleted}
+        onDownload={props.onDownload}
         yahoo={props.yahoo}
         shared={props.shared}
       />
@@ -267,6 +306,7 @@ function Body(props: {
 }
 
 type DeleteCall = (confirm: string) => ReturnType<typeof deleteAccount>;
+type OneCall = (session: number) => ReturnType<typeof signOutOne>;
 
 function Account(props: {
   readonly data: AccountDataOut;
@@ -274,8 +314,10 @@ function Account(props: {
   readonly settings: JSX.Element | undefined;
   readonly onSignOut: () => void;
   readonly onOthers: (() => ReturnType<typeof signOutOthers>) | null;
+  readonly onOne: OneCall | null;
   readonly onDelete: DeleteCall;
   readonly onDeleted: (result: DeletedOut) => void;
+  readonly onDownload: DownloadCall;
   readonly yahoo: JSX.Element;
   readonly shared: JSX.Element;
 }): JSX.Element {
@@ -284,13 +326,19 @@ function Account(props: {
     <div class="ots-page ots-cards2">
       <YourAccount data={data} onSignOut={props.onSignOut} />
       {props.settings}
-      <OnYourDevices data={data} alerts={props.alerts} onOthers={props.onOthers} />
+      <OnYourDevices
+        data={data}
+        alerts={props.alerts}
+        onOthers={props.onOthers}
+        onOne={props.onOne}
+      />
       <Colors />
       {/* Room for a later card (#1192). */}
       <div class="ota-slot" data-slot="after-devices" />
       <WhatWeKeep data={data} />
       {props.yahoo}
       {props.shared}
+      <DownloadSection onDownload={props.onDownload} />
       <DeleteSection name={data.name} onDelete={props.onDelete} onDeleted={props.onDeleted} />
     </div>
   );
@@ -350,36 +398,51 @@ function phoneAlertsText(alerts: LoadedAlerts | null): string {
   return alerts.available ? "off" : "not available here";
 }
 
+/** A way onward, the whole line to tap: what it does, where things stand, and an arrow. */
+function DeviceRow(props: {
+  readonly href: string;
+  readonly label: string;
+  readonly note?: string;
+}): JSX.Element {
+  return (
+    <li>
+      <a href={props.href}>
+        <span>
+          {props.label}
+          {props.note !== undefined && <small>{props.note}</small>}
+        </span>
+        <Icon name="chevron-right" size={18} />
+      </a>
+    </li>
+  );
+}
+
 /** Where this account is signed in and what else it can be used on. */
 function OnYourDevices(props: {
   readonly data: AccountDataOut;
   readonly alerts: LoadedAlerts | null;
   readonly onOthers: (() => ReturnType<typeof signOutOthers>) | null;
+  readonly onOne: OneCall | null;
 }): JSX.Element {
   // After the others are signed out, only this browser is left.
   const [alone, setAlone] = useState(false);
-  const signedIn = alone ? 1 : props.data.sessions.length;
+  const { sessions } = props.data;
   return (
     <section class="ots-card" aria-labelledby="ota-devices">
       <h2 id="ota-devices">On your devices</h2>
-      <dl class="ota-facts">
-        <dt>Signed in on</dt>
-        <dd>
-          {signedIn === 0
-            ? "no browser or extension"
-            : `${signedIn} ${signedIn === 1 ? "browser or extension" : "browsers and extensions"}`}
-        </dd>
-        <dt>Phone alerts</dt>
-        <dd>
-          {phoneAlertsText(props.alerts)}
-          {" · "}
-          <a href="#alerts">Choose what you get</a>
-        </dd>
-      </dl>
-      <p class="ota-more">
-        <a href={EXTENSION_PAGE}>Get the Chrome extension</a>
-        <a href="/app/guide/#add-to-phone">Put it on your phone</a>
-      </p>
+      <SignedIn
+        sessions={alone ? sessions.filter((one) => one.current) : sessions}
+        onOne={props.onOne}
+      />
+      <ul class="ota-rows">
+        <DeviceRow
+          href="#alerts"
+          label="Choose what you get"
+          note={`Phone alerts: ${phoneAlertsText(props.alerts)}`}
+        />
+        <DeviceRow href={EXTENSION_PAGE} label="Get the Chrome extension" />
+        <DeviceRow href="/app/guide/#add-to-phone" label="Put it on your phone" />
+      </ul>
       {props.onOthers !== null && (
         <SignOutOthers onOthers={props.onOthers} onDone={() => setAlone(true)} />
       )}
@@ -494,6 +557,18 @@ function WhatWeKeep(props: { readonly data: AccountDataOut }): JSX.Element {
   );
 }
 
+function NothingShared(): JSX.Element {
+  const has = useHasExtension();
+  return (
+    <p>
+      {has
+        ? 'None. To share an ESPN league\'s past drafts, press "Share past drafts" on its ESPN page.'
+        : 'None. To share an ESPN league\'s past drafts, open the league on ESPN with the extension and press "Share past drafts".'}
+      <GetExtension />
+    </p>
+  );
+}
+
 /** The leagues whose past drafts this account shared, each with a delete button. The
  * server keeps no league names, so they are told apart by seasons and date. */
 function SharedDrafts(props: {
@@ -541,13 +616,7 @@ function SharedDrafts(props: {
             : "Reload the page and sign in."}
         </p>
       )}
-      {loaded?.kind === "ok" && loaded.leagues.length === 0 && (
-        <p>
-          None. To share an ESPN league's past drafts, open the league on ESPN with the extension
-          and press "Share past drafts".
-          <GetExtension />
-        </p>
-      )}
+      {loaded?.kind === "ok" && loaded.leagues.length === 0 && <NothingShared />}
       {loaded?.kind === "ok" && loaded.leagues.length > 0 && (
         <ul class="ots-notes">
           {loaded.leagues.map((league) => (

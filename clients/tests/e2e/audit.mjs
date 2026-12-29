@@ -12,6 +12,8 @@ const axeSource = readFileSync(
     "utf8",
 );
 export const WAIT = 15_000;
+/** The axe rules every screen is held to: WCAG 2.2 A and AA, and axe's best practices. */
+export const AXE_RULES = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"];
 const TYPES = {
     ".html": "text/html",
     ".js": "text/javascript",
@@ -33,10 +35,12 @@ export function check(ok, what) {
     console.log(`ok: ${what}`);
 }
 
-/** A folder served as it is, with index.html for any path that is no file. */
-export function serve(folder) {
+/** A folder served as it is, with index.html for any path that is no file. `under` is a
+ * leading folder of the address that the files don't have (the server's "/app"). */
+export function serve(folder, under = "") {
     const server = createServer((request, response) => {
-        const path = posix.normalize(decodeURIComponent(new URL(request.url, "http://x").pathname));
+        let path = posix.normalize(decodeURIComponent(new URL(request.url, "http://x").pathname));
+        if (under !== "" && path.startsWith(`${under}/`)) path = path.slice(under.length);
         let file = join(folder, path);
         if (!file.startsWith(folder) || !existsSync(file) || !statSync(file).isFile())
             file = join(folder, path.endsWith("/") ? path : "", "index.html");
@@ -248,16 +252,26 @@ export async function still(page) {
     });
 }
 
+/** The phone's bottom bar, the League tabs and "Open Sleeper" stay put as the page scrolls, and
+ * axe's target-size rule (WCAG 2.2) counts what is under them at this moment as too small.
+ * Scrolling brings it out, so they are put back in their place before axe looks. */
+export function unpin(page) {
+    return page.addStyleTag({
+        content: ".otl-stick, .ot-bar, .otl-go, .cs-jump { position: static !important; }",
+    });
+}
+
 /** axe's findings on the page as it is now (within `scope`, or the whole page). */
 export async function axeProblems(page, scope) {
     await still(page);
+    await unpin(page);
     await page.addScriptTag({ content: axeSource });
     const result = await page.evaluate(
-        (scope) =>
+        ({ scope, rules }) =>
             globalThis.axe.run(scope ? document.querySelector(scope) : document, {
-                runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"],
+                runOnly: rules,
             }),
-        scope,
+        { scope, rules: AXE_RULES },
     );
     return result.violations.flatMap((violation) =>
         violation.nodes.map((node) => `${violation.id} at ${node.target.join(" ")}`),

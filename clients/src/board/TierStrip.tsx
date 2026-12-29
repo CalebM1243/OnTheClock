@@ -29,6 +29,10 @@ function goTo(number: number): void {
   const head = document.getElementById(tierHeadId(number));
   if (head === null) return;
   const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+  // A phone draws a tier only as it nears the screen, at a guessed height until then
+  // (styles.ts). Safari keeps the place it aimed at from the guesses and lands short, so every
+  // tier is drawn before the jump.
+  head.closest(".otb-tier")?.parentElement?.setAttribute("data-jumped", "");
   head.focus({ preventScroll: true });
   head.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
 }

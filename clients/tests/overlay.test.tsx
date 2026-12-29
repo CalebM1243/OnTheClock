@@ -299,6 +299,12 @@ describe("Overlay", () => {
       r.overlay.panel!.querySelector('[aria-label="Who picks for Screen Pass Society"]')!;
     const choice = (label: string): HTMLButtonElement =>
       [...group().querySelectorAll("button")].find((b) => b.textContent === label)!;
+    const who = (): HTMLButtonElement =>
+      [...r.overlay.panel!.querySelectorAll<HTMLButtonElement>("button[aria-expanded]")].find((b) =>
+        b.textContent.startsWith("Who picks for Screen Pass Society:"),
+      )!;
+    await waitFor(() => expect(who()).toBeTruthy());
+    who().click();
     await waitFor(() => expect(group()).toBeTruthy());
     choice("On autopick").click();
     await settle();
@@ -308,7 +314,11 @@ describe("Overlay", () => {
       kind: "presence",
       result: { ok: true, teams: [{ slot: 9, presence: "autopick" }] },
     });
-    await waitFor(() => expect(choice("On autopick").getAttribute("aria-checked")).toBe("true"));
+    // The answer is in: the switch closes, and the button says the word.
+    await waitFor(() => expect(who().getAttribute("aria-expanded")).toBe("false"));
+    expect(who().textContent).toContain("On autopick");
+    who().click();
+    await waitFor(() => expect(group()).toBeTruthy());
     expect(choice("Here").getAttribute("aria-disabled")).toBeNull();
 
     choice("Here").click();

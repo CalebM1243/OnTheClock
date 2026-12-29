@@ -112,6 +112,7 @@ const player = (n: number, adp: number | null): BoardPlayer => ({
   label: null,
   adpChange: null,
   injury: null,
+  bye: null,
 });
 
 const board = (players: BoardPlayer[]): BoardOut => ({
@@ -124,6 +125,7 @@ const board = (players: BoardPlayer[]): BoardOut => ({
   passTd: 4,
   superflex: false,
   listField: "adp_ppr",
+  adpSeason: null,
   researchUsed: false,
   adpDays: 7,
   historyDays: 8,
@@ -160,12 +162,12 @@ describe("the Board before a rookie draft", () => {
     const asked = open({ ...league, rookie: ROOKIE });
     await screen.findByRole("heading", { name: "Rookies for your draft" });
     expect(asked.some((u) => u.includes("pool=rookies"))).toBe(true);
-    expect(screen.queryByRole("button", { name: "Bargains & overpriced" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Bargains" })).toBeNull();
     expect(screen.queryByTitle("Average draft position")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Show every player" }));
     await screen.findByRole("heading", { name: "Overall tiers" });
     await waitFor(() => expect(screen.getAllByTitle("Average draft position")).toHaveLength(3));
-    expect(screen.getByRole("button", { name: "Bargains & overpriced" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Bargains" })).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: "Show rookies only" }));
     await screen.findByRole("heading", { name: "Rookies for your draft" });
   });
@@ -188,7 +190,7 @@ describe("the Board before a rookie draft", () => {
     expect(screen.getByRole("button", { name: "Tier 1, 1 player" })).toBeDefined();
     expect(screen.getByRole("button", { name: "Tier 2, 2 players" })).toBeDefined();
     const chips = screen.getByRole("group", { name: "Position" });
-    expect([...chips.querySelectorAll("button")].map((b) => b.textContent)).toEqual([
+    expect([...chips.querySelectorAll("button[data-pos]")].map((b) => b.textContent)).toEqual([
       "All",
       "RB",
       "WR",

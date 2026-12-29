@@ -120,6 +120,18 @@ async function playSleeper(target) {
     );
 }
 
+/** Waits until the page has asked for nothing for half a second, so what the league's own
+ * drawing still loads is not counted against whatever is tapped next. */
+async function quiet({ page, requests }) {
+    const end = Date.now() + WAIT;
+    let seen = -1;
+    while (seen !== requests.length) {
+        if (Date.now() > end) throw new Error("e2e: the page never stopped asking for things");
+        seen = requests.length;
+        await page.waitForTimeout(500);
+    }
+}
+
 async function seeYourLeague(run) {
     const { page, url } = run;
     await playSleeper(page);
@@ -160,6 +172,32 @@ async function seeYourLeague(run) {
         (await page.getByLabel("See your own league first").inputValue()) === "me_myself",
         "a visitor who looked is still a stranger next time, with their name in the box",
     );
+    check(
+        await page.evaluate(() => !document.documentElement.hasAttribute("data-known")),
+        "and is not marked as known, so nothing of the app is fetched ahead for them",
+    );
+    // Sharing: the link is this page's own address with the name and league after the #,
+    // and opening it shows that league at once.
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.getByRole("button", { name: "See my league" }).tap();
+    await page.getByText("1st of 4").waitFor();
+    await quiet(run);
+    const beforeShare = run.requests.length;
+    await page.getByRole("button", { name: "Share with your league" }).tap();
+    await page.getByText(/^Link copied\./).waitFor();
+    const link = `${url}/#peek=me_myself&league=${LEAGUE}`;
+    check(
+        (await page.evaluate(() => globalThis.navigator.clipboard.readText())) === link &&
+            page.url() === link &&
+            run.requests.length === beforeShare,
+        `Share copies a link to this league and asks nobody (${run.requests.slice(beforeShare).join(" ")})`,
+    );
+    await page.reload();
+    await page.getByText("1st of 4").waitFor();
+    check(true, "the shared link opens that league at once");
+    await page.evaluate(() => history.replaceState(null, "", globalThis.location.pathname));
+    await page.reload();
+    await page.getByRole("heading", { level: 1 }).waitFor();
     run.outside.length = 0;
 }
 
@@ -407,7 +445,7 @@ async function main() {
         );
         await slow.close();
 
-        // The three pictures of the app's own pages: the dark ones in a dark look, the light
+        // The six pictures of the app's own pages: the dark ones in a dark look, the light
         // ones in a light one, never both, and they load lazily.
         for (const scheme of ["dark", "light"]) {
             const look = await browser.newContext({
@@ -427,8 +465,8 @@ async function main() {
                         .map((img) => img.className),
                 );
             check(
-                shown.length === 3 && shown.every((name) => name === `otf-shot-${scheme}`),
-                `${scheme} look: the three pictures of the app are the ${scheme} ones`,
+                shown.length === 6 && shown.every((name) => name === `otf-shot-${scheme}`),
+                `${scheme} look: the six pictures of the app are the ${scheme} ones`,
             );
             await look.close();
         }
@@ -443,6 +481,15 @@ async function main() {
             );
             await run.page.getByRole("heading", { level: 1 }).waitFor();
             await run.page.waitForLoadState("networkidle");
+            const cards = await run.page
+                .locator(".otf-show")
+                .evaluateAll((all) =>
+                    all.map((card) => Math.round(card.getBoundingClientRect().y)),
+                );
+            check(
+                cards.length === 6 && [0, 2, 4].every((n) => cards[n] === cards[n + 1]),
+                `at ${width} px the six feature cards stand two to a row (${cards.join(" ")})`,
+            );
             const picture2 = await run.page.locator(".otf-picture").boundingBox();
             const band = await run.page.locator(".otf-result").boundingBox();
             check(
@@ -509,6 +556,21 @@ async function main() {
             "a server without Google sign-in shows the key box open and no Google button",
         );
         await phone4.close();
+
+        // Every free page on the front page opens signed out, with no sign-in screen.
+        const stranger = await browser.newContext({ viewport: { width: 390, height: 844 } });
+        stranger.setDefaultTimeout(WAIT);
+        for (const tool of ["host", "draft-order", "team-names", "guillotine", "handcuffs"]) {
+            run = await open(invited, stranger, `/${tool}/index.html`);
+            await run.page.getByRole("heading", { level: 1 }).first().waitFor();
+            await run.page.waitForLoadState("networkidle");
+            check(
+                (await run.page.getByRole("heading", { name: /Sign in to/ }).count()) === 0,
+                `${tool}: opens signed out without the sign-in screen`,
+            );
+            await run.page.close();
+        }
+        await stranger.close();
 
         // A laptop: the sentence, the picture and the sign-in button are all in the window.
         run = await open(invited, laptop);

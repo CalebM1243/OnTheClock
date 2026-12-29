@@ -47,6 +47,9 @@ export interface Job extends Move {
   readonly from: "lineup" | "waivers";
   /** Nothing can be done about it yet: he can't be added today. */
   readonly later?: boolean;
+  /** A spot nobody on the bench fits: drawn as the problem and who could come in
+   * (fix-row.tsx). `look`: the free players' list may name someone for it. */
+  readonly bare?: { readonly hole: LineupHoleOut; readonly goal: Goal; readonly look: boolean };
   /** The empty lineup spot this pickup is for ("QB"): one row for both. */
   readonly fills?: string;
   /** By when it has to be done (ms): the kickoff a lineup change locks at, or a free
@@ -152,6 +155,7 @@ function holeJob(
     // Also where nobody on the bench can fill it: the spot still locks at his kickoff.
     ...dueAt(move.before ?? deadline([hole.player])),
     notes: hole.fix === null ? [none] : move.notes,
+    ...(hole.fix === null ? { bare: { hole, goal, look: cover === "" } } : {}),
     ...(mark === undefined ? {} : { mark }),
     key: `hole-${hole.slot}-${i}`,
     from: "lineup",
@@ -404,9 +408,6 @@ function answersOf(lineup: LoadedLineup | null, advice: Loaded | null) {
   return { mine, theirs, over };
 }
 
-/** Whether there may be pickups to list, once the lineup is in to check them against. */
-const canAdd = (advice: WaiverAdvice | null): boolean => advice !== null && advice.addsOff !== true;
-
 /** What the two answers come to, so far. */
 export function workOut(lineup: LoadedLineup | null, advice: Loaded | null, site?: Platform) {
   const { mine, theirs, over } = answersOf(lineup, advice);
@@ -434,7 +435,6 @@ export function workOut(lineup: LoadedLineup | null, advice: Loaded | null, site
     jobs,
     count: ir.length + jobs.length + (picked?.pickups.length ?? 0),
     week: weekOf(mine, theirs),
-    waiting: lineup === null && canAdd(theirs),
   };
 }
 

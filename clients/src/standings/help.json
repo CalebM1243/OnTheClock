@@ -1,0 +1,8 @@
+{
+  "name": "NFL standings",
+  "href": "/app/standings/",
+  "answers": "Where every NFL club stands in its division and conference.",
+  "read": "Wins, losses and ties, then the records that break ties. Clubs are in order in each division.",
+  "source": "The NFL schedule file and live scores.",
+  "limits": "It does not say who has clinched a place."
+}

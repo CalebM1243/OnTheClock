@@ -42,6 +42,23 @@ week the Lineup tab already read (`GET .../lineup/matchup`) and gives no advice.
 whose lineup wasn't sent is shown with its best lineup, and the page says so.
 With no opponent (a bye, a guillotine league) there is nothing to open.
 
+**Just now** (issue #2007). Under the score on This week, while games are on: what changed for
+a starter of yours or of your opponent's, newest three, with "Show all". The server compares
+two reads of the week's stats it already makes (`lineups/moments.py`) and says only what the
+difference proves; the points are the change in the league's own scoring, and lines worth
+under 2 points are left out. A count that goes down takes the old line with it ("Taken
+back"). It starts when someone is looking: the first read, and the first after five quiet
+minutes, is a starting point, and a restart loses the list. It is `moments` on your own
+matchup answer (`api/moments.py`); an ESPN league has it only with our running count.
+
+**Every game of the league** (issue #2005). A tap on a score in "Around the league" opens both
+lineups of that game, and "Previous game" and "Next game" step through them, yours first
+(`both-games.ts`). The same route takes `team`, a team's number: the answer is that team's
+game, from the week already read (`side_by_side.py`, `of_team`), and 404 for a team that isn't
+in the league. A game that isn't yours is shown and never advised on, under its teams' names.
+The page keeps one answer a game while it is open and reads again only the one on screen. For
+ESPN a rival's lineup is as old as the last read, and the page says when that was.
+
 A player in an IR slot who is projected to play (and whose game hasn't started) is named
 in a note: he is left out of these lineups until he is moved off IR (the Waivers tab counts
 him as coming back).
@@ -52,6 +69,20 @@ A Questionable player is shown at what the advice counts him for, with his numbe
 beside it: "10.5 (Questionable, 16.7 if he plays)", or "(16.7 if he plays)" when the tag is
 already printed beside his name. The Waivers tab prints the same numbers and no longer has its
 own Start/Bench column; it points here.
+
+## Making the changes on the league's site (#2003)
+
+The page never changes a lineup. In a Sleeper or ESPN league with a player to start, the
+button under the changes is "Set it on Sleeper" (or ESPN). It lists the moves in an order
+that can be followed one by one (a swap that needs another starter to move first is split
+into both), with "Copy the moves" and one button that opens the league. The Waivers tab does
+the same for pickups. Code: `clients/src/league/hand-steps.ts`, `HandOff.tsx`.
+
+On coming back to a Sleeper league the page reads again at once and after 5, 15 and 30
+seconds (never while hidden), and ticks what it sees. Those reads add `refresh=true`, which
+reads rosters and matchups past our own kept copy and Sleeper's, and stays on for ten
+minutes after the list is opened so an older copy can't bring back old advice. An ESPN league
+changes only when the extension next reads it, so the list says so.
 
 ## A spot nobody on the bench can fill (issue #943)
 
@@ -75,6 +106,15 @@ On This week such a spot and its pickup are one row (`joinPickups` in `this-week
 pickup's own row in the spot's place, with "Fills your QB spot. Start him after you add him."
 The spot stays a row of its own when the pickup isn't one This week lists, or has to wait for
 another pickup.
+
+**Who is free and still plays (#2571).** When the Waivers advice has no move for such a
+spot and some of the week's games have kicked off while others haven't, the Lineup and
+This week pages name the free player at that position with the most points this week whose
+game is still to come and who can be added now (not on waivers), and link to the Waivers
+list of that position with "Still to play this week" switched on. It names who is free, not
+whom to take: no gain and no suggestion. Best ball and guillotine leagues, and leagues with
+adds off, have no line. Each free player carries his kickoff and state (`ahead`, `started`,
+`bye`, `unknown`) from the schedule, and the list shows points only for a game still to come.
 
 ## Changes too small to act on
 
@@ -163,6 +203,36 @@ left, taken as 195 minutes from kickoff, and the page calls the odds rough.
   names them ("Still to play: J. Williams. Theirs: J. Gibbs."); the server sends the names
   from the same count (`left_names`, `opponent_left_names`). Both lineups on a phone puts
   the rows still to play first once half the rows are done.
+* **Minutes left** (Sleeper leagues, and ESPN leagues while the scores are our count). Four players in the fourth quarter are not four who
+  haven't kicked off, so the card says how much football each side still has: "4 of yours
+  (142 min) and 5 of theirs (300 min) left.", or after the names "Minutes left: 23 yours,
+  60 theirs." On a phone it is one line, "142 min yours, 300 theirs left". A player counts 60 before his kickoff, what the real game clock leaves once
+  his game is on (19 at "Q3 4:12", 30 at the half, the clock itself in overtime) and
+  nothing once it is over (`minutes_left` in `lineups/game_clock.py`, `side_minutes` in
+  `api/lineup.py`; sent as `minutes_left` and `opponent_minutes_left`). A side with a
+  game on and no clock read has no total, and the card then says the counts alone.
+  Shown only: no chance or advice reads it.
+* **An ESPN league between two reads: our own count.** ESPN's numbers reach the server only
+  when the browser reads the league there, so its scores used to stand still from one visit
+  to the next. Now, once a read is two minutes old and a game has started, the server counts
+  the points itself (`lineups/espn_count.py`, switch `espn_count`): each player is matched to
+  Sleeper's (a defense by its club), his stats of the week come from the same half-minute
+  read the stat lines use, and each stat is multiplied by what the league's own rules pay,
+  with points allowed and yards allowed paid in ESPN's bands from the raw numbers. Only
+  players whose game had not ended at the read are counted; the rest keep ESPN's number.
+  Checked against ESPN's own points for one real league over three weeks of 2026: all 88
+  players who played came out within 0.05. The answer says so (`live.counted_since`, the
+  time ESPN was read), the card carries an "Our count" tag, "About these numbers" opens
+  with the sentence, and the page then reads every half minute as it does for Sleeper, with
+  the stat lines, game clocks and minutes left. Nothing is counted, and the read stands as
+  before, when the count could be wrong without our knowing: the rules weren't in the read,
+  a rule that pays can't be read (other than the one-point safety), a starter on either side
+  has no sure match, or a row can't be read. A game in progress can differ from ESPN for a
+  moment and a stat correction moves both; ESPN's numbers replace ours at the next read.
+  Each read checks the count against ESPN's points for games already over (30 minutes or
+  more): two players over 0.5 off, or one among fewer than five, and the league gets no count
+  until a read matches. `/healthz` says how many leagues were checked and off (`espnCount`).
+  Yahoo leagues are not counted.
 * **An old ESPN read on a phone** (issue #1716): the card's tag says "Scores from Sat 7:20
   PM" ("Last read Sat 7:20 PM" when nothing had scored by then), and the full sentence is in
   "About these numbers" instead of in the card.
@@ -174,6 +244,18 @@ left, taken as 195 minutes from kickoff, and the page calls the odds rough.
   stay, labelled as leaving those games out, and no margin is quoted. "Players still to
   finish" counts from the schedule and the clock now, not the visit. A visit after the last
   kickoff so far, and Sleeper leagues (their scores are live): as before.
+* **The chance through the day** (This week's score card). Issue #1506 kept the first chance
+  a device saw today and said "up from 58% at noon". Every later look is kept too
+  (`league/chance-seen.ts`, `looksToday`: at most one every 25 seconds, a chance that
+  hasn't moved stretches the last look, 240 at most), and the card draws them as a line
+  under the bar once there are three looks over ten minutes with a move of 3 points
+  (`league/ChanceLine.tsx`): time across, 0% to 100% up, a hairline at the even chance,
+  a dot at the newest look. Where nobody looked for ten minutes the line is dotted and
+  faint, a straight guess between two looks; nothing is made up for those minutes. Under
+  it: "Low 31% at 12:40 PM · high 78% at 2:37 PM". After the last game it ends at
+  100%, 0% or even. It is the device's own memory, like #1506: another device has its own
+  line, and the server keeps nothing. The Lineup tab's small card keeps the looks and
+  draws no line.
 * **What a player did** (Sleeper leagues). A row on Lineup, This week and Both lineups says
   what its player has done once his game has started: "19 car, 104 yds, 1 TD · 3 rec, 23
   yds", "22/31 pass, 248 yds, 2 TD", "2/2 FG, 3/3 XP", "10 pts allowed, 3 sacks, 1 takeaway". The
@@ -214,7 +296,19 @@ Once the week's first NFL game has kicked off, the lineup answer carries `around
 game of the league with both teams' names, points and starters left to play (issue #1428).
 Before that kickoff it carries the games that have a forecast (below) with `before` set
 and no points: the card then says how each game is projected, with the lineups set now.
-This week shows it in a closed card under the jobs, my game first (`AroundLeague.tsx`).
+This week shows it, my game first (`AroundLeague.tsx`, issue #1962):
+
+* In one column (a phone) it is a row of small score cards after the starters that scrolls
+  sideways (`ScoreStrip.tsx`), without my own game, which is the matchup card. "All scores",
+  or a tap on a card of a lone team, swaps the row for the full list. A tap on a game's card
+  opens its lineups. Before the first kickoff with a
+  lineup change to make, the starters are held back and the row follows the changes.
+* In two columns (a computer) the full list stands open under the jobs, two games across.
+* Where teams have no known opponent (guillotine, an ESPN read without pairs), the row has a
+  card a team, by score.
+* With no game but mine and nobody to rank, it is a closed card.
+
+How it is made:
 
 * It is part of the lineup answer, not a route of its own: it is built from the matchups the
   lineup already reads (`lineups/around.py`), so it costs no request and is exactly as old.
@@ -510,6 +604,12 @@ line. **The table is checked every August**, with NOAA's model (below).
 | TAM00 | TB | Raymond James Stadium | Tampa | 1396, 177 |
 | WAS00 | WAS | Northwest Stadium | Landover | 1489, 611 |
 
+**The weather page** (`/app/outlook/`, `GET /api/v1/nfl/outlook`) shows the same forecast
+for every open-air home stadium from 42 hours before kickoff, as soon as a long run that
+reaches it has had two hours to be published, and each club's expected points from the line:
+(total plus or minus the spread) / 2. One answer for everybody, kept ten minutes (one minute
+with a forecast missing). It changes no number.
+
 **The forecast.** NOAA's HRRR model, read straight from NOAA's public files
 (`noaa-hrrr-bdp-pds.s3.amazonaws.com`, no key; free to use, credit asked, and we don't
 imply NOAA's endorsement or show changed data as NOAA's own). Open-Meteo was tried and
@@ -613,6 +713,14 @@ An ESPN league list that fails to load (#1002) is a failure, never "your last ES
 than a week old": with a league this browser chose, the tab goes on with it; without one, it
 shows the message and a Try again button (`clients/src/league/espn-choice.ts`).
 
+## The lineup as a picture (#2009)
+
+"Share my lineup", under the lineup's table, draws my starters as one picture
+(`clients/src/share/lineup-card.ts`): the set lineup (`setSeats`, else `best`), each man's
+points marked "expected", "so far" or "scored", and one total. Before the first kickoff the
+total is what is expected; after it, only points already scored are added up. A rival may see
+the picture, so it holds no other team, no league name, no advice and no chance to win.
+
 ## Best ball leagues
 
 Sleeper counts each team's highest scores by itself, so nothing is asked of the person (issue
@@ -630,3 +738,31 @@ neither switch off; left out when Sleeper couldn't say). More drops a row only w
 off and none was made: What if without trades, Trades and pickups without either, and in best ball
 Managers too. Season recap stays and promises only the awards it can give. The tab ids stay, so an
 old link still opens the page.
+
+## NFL games
+
+More, NFL games (`#nfl-games`) lists every NFL game of the week, from
+`GET /api/v1/nfl/games`: scores, kickoff, channel, who has the ball and the red zone. It is
+read by the game clock from Sleeper's scores feed (`lineups/nfl_games.py`), once per 30
+seconds for everyone. That feed isn't in Sleeper's public documentation: when it can't be
+read, the games come from the schedule with no scores. The players in each game are those of
+this week's matchup answer (your own set starters where there is no matchup). The page asks
+again every 30 seconds only while a game is on. Betting lines in the feed are not read.
+
+
+## Who should I start
+
+`/app/start/` (issue #2137) answers two to four players by name, with no league. The person
+picks how a catch, a passing touchdown and a tight end's catch score; the address holds the
+choice (`?players=a.b&scoring=half&passTd=6&te=0.5`), so it can be sent. It needs a sign-in,
+and the choice survives it.
+
+`GET /api/v1/start` (`backend/src/ontheclock/api/start.py`) takes the numbers from the same
+copies as the Lineup tab (`WaiverService.league_players`), for a league whose table is
+Sleeper's standard scoring with the three choices on top, with the same ESPN average,
+Questionable share and rain rule. A test pins that the two agree. The search for names is the
+keeper page's (`GET /api/v1/keepers/players`).
+
+Under a point between the best two it says "Too close to call". A player on a bye, ruled
+out, whose game has started, with no projection or unknown is said so and put last. Outside
+the regular season it says when it opens and shows no numbers.

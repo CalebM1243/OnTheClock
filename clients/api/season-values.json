@@ -1,0 +1,205 @@
+{
+ "paths": {
+  "/api/v1/season-values": {
+   "get": {
+    "description": "Who gave more and less than his average pick, in the season just played.",
+    "operationId": "get_season_values_api_v1_season_values_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "scoring",
+      "required": false,
+      "schema": {
+       "default": "ppr",
+       "enum": [
+        "ppr",
+        "half",
+        "std"
+       ],
+       "title": "Scoring",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "teams",
+      "required": false,
+      "schema": {
+       "default": 12,
+       "maximum": 20,
+       "minimum": 4,
+       "title": "Teams",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SeasonValuesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     },
+     "503": {
+      "description": "Sleeper can't be read."
+     }
+    },
+    "summary": "Get Season Values",
+    "tags": [
+     "season-values"
+    ]
+   }
+  }
+ },
+ "schemas": {
+  "SeasonValueOut": {
+   "additionalProperties": false,
+   "properties": {
+    "finishedRank": {
+     "title": "Finishedrank",
+     "type": "integer"
+    },
+    "gave": {
+     "title": "Gave",
+     "type": "number"
+    },
+    "missed": {
+     "title": "Missed",
+     "type": "integer"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "over": {
+     "title": "Over",
+     "type": "number"
+    },
+    "pick": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Pick"
+    },
+    "pickedRank": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Pickedrank"
+    },
+    "playerId": {
+     "title": "Playerid",
+     "type": "string"
+    },
+    "points": {
+     "title": "Points",
+     "type": "number"
+    },
+    "position": {
+     "title": "Position",
+     "type": "string"
+    },
+    "round": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Round"
+    },
+    "team": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Team"
+    }
+   },
+   "required": [
+    "playerId",
+    "name",
+    "position",
+    "team",
+    "pick",
+    "round",
+    "pickedRank",
+    "finishedRank",
+    "points",
+    "gave",
+    "over",
+    "missed"
+   ],
+   "title": "SeasonValueOut",
+   "type": "object"
+  },
+  "SeasonValuesOut": {
+   "additionalProperties": false,
+   "properties": {
+    "players": {
+     "items": {
+      "$ref": "#/components/schemas/SeasonValueOut"
+     },
+     "title": "Players",
+     "type": "array"
+    },
+    "readOn": {
+     "format": "date",
+     "title": "Readon",
+     "type": "string"
+    },
+    "season": {
+     "title": "Season",
+     "type": "string"
+    },
+    "teams": {
+     "title": "Teams",
+     "type": "integer"
+    },
+    "weeks": {
+     "title": "Weeks",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "season",
+    "weeks",
+    "teams",
+    "readOn",
+    "players"
+   ],
+   "title": "SeasonValuesOut",
+   "type": "object"
+  }
+ }
+}

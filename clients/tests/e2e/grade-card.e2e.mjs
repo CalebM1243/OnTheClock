@@ -77,6 +77,12 @@ async function main() {
         await context.grantPermissions(["clipboard-read", "clipboard-write"], {
             origin: "https://sleeper.com",
         });
+        // A first install opens the settings page by itself, in whatever empty tab there is:
+        // let that finish, or it can interrupt the visit below.
+        const welcome = () => context.pages().find((page) => page.url().endsWith("/options.html"));
+        for (let i = 0; welcome() === undefined && i < 400; i += 1)
+            await new Promise((resolve) => setTimeout(resolve, 50));
+        await welcome()?.waitForLoadState();
         const options = await context.newPage();
         await options.goto(`chrome-extension://${extensionId}/options.html`);
         if (!(await options.locator("#advanced").evaluate((d) => d.open)))

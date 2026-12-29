@@ -31,10 +31,30 @@ export const PRACTICE_CSS = `
 .otp-setup-wrap > .otd-setup { padding: var(--ot-space-4) 0 0; }
 .ots-drafts-only { margin-top: var(--ot-space-2); }
 .otp-setup select { height: 48px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-field); background: var(--ot-surface); color: var(--ot-text); padding: 0 12px; font: inherit; }
-/* The label above, like the team's; beside it in a league, on a phone too. */
-.otp-setup .otp-pick-spot { width: max(232px, 13 * var(--ot-text-base)); max-width: 100%; } :is(#app, .ots-frame) .otp-setup .otp-pick-spot select { width: 100%; min-width: 0; text-overflow: ellipsis; }
+/* The draft spot: a button a team (SpotButtons.tsx). The chosen one is filled, not amber: Start is. */
+.otp-spots { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ot-space-2); }
+.otp-spots-label { font-size: var(--ot-text-sm); font-weight: 600; color: var(--ot-text-2); }
+.otp-spots-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 8px; max-width: calc(var(--per) * 56px - 8px); }
+.otp-spots label { position: relative; min-width: 0; min-height: 44px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line-strong); background: var(--ot-surface); color: var(--ot-text); font-weight: 600; line-height: 1.1; text-align: center; cursor: pointer; font-variant-numeric: tabular-nums; }
+.otp-spots label small { font-size: var(--ot-text-xs); font-weight: 500; color: var(--ot-text-2); }
+.otp-spots label[data-yours]::after { content: ""; position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.otp-spots label:has(input:checked) { background: var(--ot-text); border-color: var(--ot-text); color: var(--ot-bg); }
+.otp-spots label:has(input:checked) small { color: var(--ot-bg); }
+.otp-spots input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.otp-spots label:has(input:focus-visible) { outline: 2px solid var(--ot-accent-mark); outline-offset: 2px; }
+.otp-spots-picks { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-base); font-variant-numeric: tabular-nums; }
+/* A small phone: the card closes up, so Start stays on the first screen. */
+@media (max-width: 480px) and (max-height: 700px) { .otp-setup .otp-go { gap: var(--ot-space-2); } .otp-spots { gap: 6px; }
+  /* With the team list on the card too, the line that repeats it and the league bar is only
+     read out, and the list stands beside its words. */
+  .otp-setup .otp-go:has([data-choose="team"]) .otp-go-line { ${UNSEEN} }
+  .otp-setup .otp-go [data-choose] label { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--ot-space-2); } }
+@media (forced-colors: active) { .otp-spots label:has(input:checked) { forced-color-adjust: none; background: Highlight; border-color: Highlight; color: HighlightText; } .otp-spots label:has(input:checked) small { color: HighlightText; } .otp-spots label[data-yours]::after { background: CanvasText; } }
 .otp-go { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ot-space-3); } .otp-go button[type="submit"] { height: auto; min-height: 50px; padding-block: var(--ot-space-2); white-space: normal; } .otp-go h2 { margin: 0; font-family: var(--ot-font-head); font-size: var(--ot-text-lg); }
 .otp-change > summary { min-height: 44px; display: flex; align-items: center; padding: 0 12px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line-strong); font-weight: 600; cursor: pointer; } .otp-change > :not(summary) { margin-top: var(--ot-space-3); }
+.otp-kept { display: grid; gap: var(--ot-space-1); } .otp-setup .otp-kept :is(summary, label) { display: flex; flex-direction: row; justify-content: flex-start; align-items: center; gap: var(--ot-space-2); min-height: 44px; cursor: pointer; } .otp-kept summary { font-weight: 700; color: var(--ot-link); } .otp-kept ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--ot-space-2); } .otp-kept li { display: grid; grid-template-columns: 2.4em minmax(0, 1fr) auto; column-gap: var(--ot-space-2); align-items: center; } .otp-kept li > .otc-pos { grid-area: 1 / 1 / 3; } .otp-kept li > b { grid-area: 1 / 2; } .otp-kept li > span:not(.otc-pos) { grid-area: 2 / 2; color: var(--ot-muted); } .otp-kept li > button { grid-area: 1 / 3 / 3; }
+.otp-setup .otp-kept button { height: auto; min-height: 44px; min-width: 44px; padding: 0 var(--ot-space-3); border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line-strong); background: var(--ot-surface); color: var(--ot-text); font: inherit; cursor: pointer; }
+.otp-kept-add { display: grid; gap: var(--ot-space-2); margin: var(--ot-space-3) 0 0; padding: var(--ot-space-3); border: 1px solid var(--ot-line-strong); border-radius: var(--ot-radius-md); min-width: 0; } .otp-setup .otp-kept .otp-kept-pick { display: grid; gap: var(--ot-space-1); } .otp-setup .otp-kept-add :is(select, input) { width: 100%; max-width: none; min-width: 0; min-height: 44px; box-sizing: border-box; } .otp-kept-add ul:empty { display: none; } .otp-kept-add li { display: block; } .otp-setup .otp-kept .otp-kept-add li button { width: 100%; text-align: left; }
 .otp-change select, .otp-go [data-choose] select { width: 100% } .otp-setup select[aria-invalid="true"] { border-color: var(--ot-bad); } .otp-go [data-choose] label { display: grid; gap: var(--ot-space-1); } .otp-go [data-choose] .otd-problem { margin: var(--ot-space-2) 0 0; color: var(--ot-bad); font-weight: 600; }
 .otp-setup select:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
 .otp-modes { display: flex; align-self: stretch; }

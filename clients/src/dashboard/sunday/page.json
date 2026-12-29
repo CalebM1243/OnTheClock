@@ -1,0 +1,15 @@
+{
+  "label": "Sunday on the TV",
+  "report": "Sunday on the TV",
+  "related": ["/app/sunday-plan/", "/app/outlook/", "/app/schedule/"],
+  "menu": null,
+  "footer": null,
+  "search": null,
+  "preview": false,
+  "checks": {
+    "phone": false,
+    "a11y": false
+  },
+  "everything": null,
+  "description": "Every matchup of your fantasy football league, live on a TV: scores, players still to play and who is likelier to win."
+}

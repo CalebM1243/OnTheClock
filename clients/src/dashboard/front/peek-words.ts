@@ -12,6 +12,7 @@ export const PEEK_BUTTON = "See my league";
 export const PEEK_PROMISE = "No account needed. Your browser asks Sleeper, not us.";
 export const PEEK_SAMPLE = "No Sleeper league? See a sample league";
 export const PEEK_SAMPLE_NOTE = "A sample league with made-up teams.";
+export const WALK_SAMPLE = "Walk through this league";
 export const PEEK_WAITING = "Asking Sleeper for your leagues…";
 export const PEEK_LEAGUE_WAITING = "Reading your league…";
 export const PEEK_NO_TEAM = "You have no team in this league.";
@@ -73,6 +74,30 @@ export function luckLine(allPlay: AllPlay): string {
   return allPlay.luck < 0
     ? `Your schedule cost you about ${wins}.`
     : `Your schedule gave you about ${wins}.`;
+}
+
+export const LUCK_TITLE = "Schedule luck, every team";
+export const LUCK_NOTE =
+  "Wins above or below what each team's scoring earned against the whole league. Not your team? Tap yours.";
+
+/** "+1.8", "−2.4", "0.0": wins the schedule gave or cost. */
+export function luckNumber(luck: number): string {
+  const text = Math.abs(luck).toFixed(1);
+  if (text === "0.0") return text;
+  return `${luck > 0 ? "+" : "−"}${text}`;
+}
+
+export function luckRowLabel(name: string, luck: number): string {
+  const text = Math.abs(luck).toFixed(1);
+  if (text === "0.0") return `${name}: a record about what its scoring earned. Show this team.`;
+  return `${name}: the schedule ${luck > 0 ? "gave" : "cost"} about ${text} wins. Show this team.`;
+}
+
+export const SHARE_BUTTON = "Share with your league";
+export const SHARE_COPIED = "Link copied. It opens this league's numbers, read from Sleeper.";
+export const SHARE_FAILED = "Couldn't copy the link. Copy this page's address instead.";
+export function shareText(league: string): string {
+  return `${league}: who the schedule helped, and who it hurt.`;
 }
 
 export function benchLine(bench: NonNullable<SeasonFacts["bench"]>): string {

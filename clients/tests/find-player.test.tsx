@@ -184,6 +184,8 @@ describe("looking a player up", () => {
   it.each([
     reply(503, { detail: "Sleeper isn't answering right now." }),
     reply(404, { detail: "League not found" }),
+    // The account has too many calculations waiting (issue #1926).
+    reply(429, { detail: "Your other leagues are still being worked out. Try again in a minute." }),
     reply(200, {}),
   ])("offers Try again after a failed read, keeping the name (%o)", async (failed) => {
     const view = card([failed, reply(200, one())]);
@@ -256,6 +258,22 @@ describe("a name from site search", () => {
     expect(view.getAllByRole("listitem").length).toBe(2);
   });
 
+  it("brings the card onto the screen again once the answer is there", async () => {
+    const shown: string[] = [];
+    const had = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      shown.push(this.querySelector("ul") === null ? "asking" : "answered");
+    };
+    try {
+      wishFind("brown");
+      card([several(choice("A.J. Brown", "PHI"), choice("Amon-Ra St. Brown", "DET"))]);
+      await settled();
+      expect(shown.at(-1)).toBe("answered");
+    } finally {
+      Element.prototype.scrollIntoView = had;
+    }
+  });
+
   it("stops listening when the card goes", async () => {
     const view = card([]);
     view.unmount();
@@ -324,5 +342,26 @@ describe("where the card stands on Waivers", () => {
     }),
   ])("is not there with nothing to pick up (%#)", (given) => {
     expect(tab(given).queryByTestId("find")).toBeNull();
+  });
+});
+
+describe("inside the free players card", () => {
+  it("is a field with no card or heading, named for screen readers", () => {
+    const fetch = (() => Promise.resolve(NOBODY)) as unknown as LeagueFetch;
+    const view = render(
+      <FindPlayer
+        inside
+        fetch={fetch}
+        serverUrl="https://s"
+        token="t"
+        platform="sleeper"
+        leagueId="12"
+        username="Me_1"
+      />,
+    );
+    expect(view.queryByRole("heading")).toBeNull();
+    expect(view.container.querySelector("section")).toBeNull();
+    const field = view.getByRole("searchbox", { name: "Look up a player" }) as HTMLInputElement;
+    expect(field.placeholder).toBe("Look up any player");
   });
 });

@@ -12,6 +12,7 @@ import type { TradeFormat } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { type OwnFormat, useOwnFormat } from "./league-format";
 import { type DynastyFetch, type LoadedValues, loadValues } from "./load";
+import { Movers } from "./Movers";
 import { TradeBuilder } from "./TradeBuilder";
 import { PickTable, ValueList } from "./ValueTables";
 import { useView, Views, type View } from "./views";
@@ -164,6 +165,17 @@ function Body(p: {
     <div class="ots-page">
       <div class="otdy-values" hidden={p.view !== "values"}>
         <ValueList values={loaded.values} choice={choice} />
+      </div>
+      <div hidden={p.view !== "movers"}>
+        {p.view === "movers" && (
+          <>
+            <div class="otdy-format">{choice}</div>
+            <Movers
+              values={loaded.values}
+              server={{ serverUrl: p.props.serverUrl, token: p.token, fetch: p.props.fetch }}
+            />
+          </>
+        )}
       </div>
       <div hidden={p.view !== "trade"}>
         {p.view === "trade" && <div class="otdy-format">{choice}</div>}

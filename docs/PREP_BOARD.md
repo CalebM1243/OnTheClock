@@ -100,8 +100,14 @@ No reminders, alerts or emails.
   with the season being played; those statuses are about a season that is over, so then
   nobody is moved: the badge says "as of 2026" and the player keeps his rank (the cheat sheet too). Players are
   moved only on the draft's own season's projections.
+* **Which list the average pick is from.** The drafted season's own list when it can be read
+  and places at least 50 players, else the season before's
+  (`sessions/room_list.py`, `listed_payload`): the same one practice drafts and pick odds read.
+  So in winter the Board shows early picks for the new season beside last season's points, and
+  says so. Keepers still reads the list of the season its points are from, because it works
+  advice out from it (#2459).
 * **Sleepers and overvalued.** `gap = ADP - value rank` on Sleeper's draft list for the
-  format (`LIST_FIELDS`). A label needs a gap of at least 10 picks *and* at least 20% of
+  format (`LIST_FIELDS`). Nobody is labelled while the list is a newer season's than the points. A label needs a gap of at least 10 picks *and* at least 20% of
   the ADP, so 10 picks counts at pick 30 but not at pick 120.
 * **Moving up & down** (ADP movers). The server keeps one dated copy of the list a day (top 400 of each ADP
   field, 45 days, `adp_history.json` beside the accounts file). A background job
@@ -109,6 +115,18 @@ No reminders, alerts or emails.
   advice already holds, so no page visit is needed and no extra Sleeper reads are made;
   serving a board also keeps one. The board compares the newest copy with the one about a week older. Public data,
   nothing about any account. Empty until there are two days.
+* **Dynasty values, kept daily.** The same job keeps one dated copy of the dynasty trade
+  value chart for both formats (top 300, value and place, with the list's season and what
+  the curves were fitted on), 120 days in `dynasty_values.json` beside the accounts file
+  (`dynasty/value_history.py`). It is for showing who rose and fell: a day that isn't kept
+  can't be shown later. Public data, nothing about any account.
+* **Who changed clubs, kept daily.** The same job looks once a day at which players changed
+  clubs (`club_changes.py`, `club_changes.json` beside it, kept all year; #2209), so that a
+  page can list the off-season's moves later.
+* **Depth chart moves, kept daily.** The same job also looks once a day at the first four
+  at QB, RB, WR and TE on each club's chart (`depth_changes.py`, `depth_changes.json`
+  beside it; #2707). A move is written once two days' copies agree, dated to the first.
+  Changes of a player's injury word are kept the same way (`injury_changes.py`; #2708).
 * **My notes.** A tag (Target, Avoid, My bargain, Watch) and a line of text per player,
   per account (`notes.sqlite3`, sealed with the data key when set, at most 400 players,
   500 characters). Deleted with the account (`board-notes` holder). The live panel
@@ -134,6 +152,9 @@ No reminders, alerts or emails.
   the person's key (`saveTag` / `tagSaved` in `clients/src/extension/protocol.ts`; the
   worker checks the id, tag and note before sending anything). Like the tags, the list is
   only shown: it changes no advice, value or order.
+
+Next season's list is kept apart (`board/early_picks.py`, `early_picks.json`): one copy a
+week of the top 300 of each list, all year, for the early picks page (#2260).
 
 ## Format, not league
 

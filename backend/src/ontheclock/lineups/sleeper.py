@@ -5,9 +5,10 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
+from contextlib import nullcontext
 from dataclasses import replace
 from datetime import datetime
-from typing import Any
+from typing import Any, TypedDict
 
 from ontheclock.adapters.errors import (
     NotFoundError,
@@ -15,6 +16,7 @@ from ontheclock.adapters.errors import (
     UnexpectedPayloadError,
 )
 from ontheclock.adapters.sleeper.seasons import obj
+from ontheclock.adapters.sleeper.shared import reading_fresh
 from ontheclock.adapters.sleeper.whole import check_lineups
 from ontheclock.inseason.seasons import finite_numbers
 from ontheclock.lineups.around import sleeper_games
@@ -35,7 +37,7 @@ from ontheclock.waivers.elimination_sleeper import elimination_state, is_guillot
 from ontheclock.waivers.live import MAX_SEATS, LivePlayer
 from ontheclock.waivers.roster_size import OverRoster
 from ontheclock.waivers.rules import IDP_SLOTS
-from ontheclock.waivers.season_end import two_week_matchup
+from ontheclock.waivers.season_end import sleeper_long_matchups, two_week_matchup
 from ontheclock.waivers.service import (
     LeagueNotReadyError,
     WaiverService,
@@ -71,16 +73,18 @@ class LineupService:
         owner: bool = False,
         drops: bool = True,
         game_day: bool = False,
+        fresh: bool = False,
     ) -> LineupWeek:
         """The person's week. ``drops``: for a team over its roster limit, also work out whom
         to drop (a second read); without it only how many. ``game_day``: for the alerts, a
         league in which nobody has a lineup is an answer with something missing, not a league
-        of empty lineups."""
+        of empty lineups. ``fresh``: who plays where is read anew, not from a kept copy (the
+        page is looking for a change the person has just made)."""
         client = self._waivers.client
         # Side by side; their errors are raised in the order the reads used to run.
         league_r, rosters_r, users_r, state_r, who_r = await settled(
             client.get_raw(f"/league/{league_id}"),
-            client.get_raw(f"/league/{league_id}/rosters"),
+            self._seats_read(f"/league/{league_id}/rosters", fresh),
             client.get_raw(f"/league/{league_id}/users"),
             client.get_raw_nfl_state(),
             client.get_user(username),
@@ -96,7 +100,7 @@ class LineupService:
             raise LeagueNotReadyError(over)
         user_id = value(who_r).user_id
         matchups_r, players_r = await settled(
-            client.get_raw(f"/league/{league_id}/matchups/{week}"),
+            self._seats_read(f"/league/{league_id}/matchups/{week}", fresh),
             self._waivers.league_players(league, season, week, rosters, owner=owner, average=True),
         )
         try:
@@ -121,6 +125,10 @@ class LineupService:
             around=sleeper_games(matchups, rosters, users, alive=_alive(league, rosters, week)),
             over=await self._over(league_id, username, league, rosters, made, owner, drops),
         )
+
+    async def _seats_read(self, path: str, fresh: bool) -> Any:
+        with reading_fresh() if fresh else nullcontext():
+            return await self._waivers.client.get_raw(path)
 
     async def _over(
         self,
@@ -300,11 +308,27 @@ def sleeper_week(
         out=out,
         out_week=out_week,
         knockout=knockout,
+        scoring=finite_numbers(league.get("scoring_settings")),
+        teams=tuple(
+            _team(t, entries.get(int(t.team_id)), raw.get(int(t.team_id))) for t in read.teams
+        ),
         season=_season(league),
         scored=_scored(entries, own, None if opponent is None else opponent.team_id),
         max_subs=_max_subs(league),
         best_ball=_best_ball(league),
+        median_game=settings.get("league_average_match") == 1,
+        **_long(settings, week, len(read.teams), is_guillotine(league)),
     )
+
+
+class _Long(TypedDict):
+    long_matchup: bool
+    first_of_two: bool | None
+
+
+def _long(settings: Mapping[str, float], week: int, teams: int, guillotine: bool) -> _Long:
+    pair = None if guillotine else sleeper_long_matchups(settings, teams).get(week)
+    return _Long(long_matchup=pair is not None, first_of_two=pair and pair[0] == week)
 
 
 def _best_ball(league: Mapping[str, Any]) -> bool:

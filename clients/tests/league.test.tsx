@@ -146,10 +146,24 @@ function answer(status: number, body: unknown = {}) {
   return { status, json: () => Promise.resolve(body) };
 }
 
+/** The addresses the "Best free players" and "Players you follow" cards read, and an answer
+ * with nobody in it. */
+const FREE_READ = /\/(free|followed)(\?|$)/;
+const NOBODY_FREE = {
+  week: 6,
+  weeks: 4,
+  position: null,
+  players: [],
+  positions: [],
+  projectionsAt: null,
+};
+
 function server(status = 200) {
   const calls: { url: string; auth: string | undefined }[] = [];
   const fetch: LeagueFetch = (url, init) => {
     const auth = init.headers.Authorization;
+    // The free players card's own read, made with the page, is not one of the page's.
+    if (FREE_READ.test(url)) return Promise.resolve(answer(200, NOBODY_FREE));
     calls.push({ url, auth });
     if (auth !== `Bearer ${TOKEN}`) return Promise.resolve(answer(401));
     return Promise.resolve(answer(status, status === 200 ? ADVICE : { detail: "no" }));
@@ -400,7 +414,13 @@ describe("LeagueApp", () => {
     ).toBeTruthy();
     expect(screen.queryByText("None of these would improve your lineup.")).toBeNull();
     const before = calls.length;
-    expect(screen.getByText(/^Sleeper's projection for .+: 3 h old\.$/)).toBeTruthy();
+    // His name is a button, so the line is read whole from its paragraph.
+    expect(
+      screen.getByText(
+        (_, at) =>
+          at?.tagName === "P" && /^Sleeper's projection for .+: 3 h old\.$/.test(at.textContent),
+      ),
+    ).toBeTruthy();
     expect(screen.queryByText(/injury news is checked/)).toBeNull(); // no news window
     expect(calls.at(-1)?.url).not.toContain("refresh");
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
@@ -647,7 +667,8 @@ describe("news windows", () => {
     const urls: string[] = [];
     let status = 200;
     const fetch: LeagueFetch = (url) => {
-      // The draft gate's own read and the team pictures aren't counted.
+      // The draft gate's own read, the team pictures and the free players card aren't counted.
+      if (FREE_READ.test(url)) return Promise.resolve(answer(200, NOBODY_FREE));
       if (!/\/(format|pictures)$/.test(url)) urls.push(url);
       return Promise.resolve(answer(status, WINDOW));
     };
@@ -681,7 +702,8 @@ describe("news windows", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const urls: string[] = [];
     const fetch: LeagueFetch = (url) => {
-      // The draft gate's own read and the team pictures aren't counted.
+      // The draft gate's own read, the team pictures and the free players card aren't counted.
+      if (FREE_READ.test(url)) return Promise.resolve(answer(200, NOBODY_FREE));
       if (!/\/(format|pictures)$/.test(url)) urls.push(url);
       return Promise.resolve(answer(200, ADVICE));
     };

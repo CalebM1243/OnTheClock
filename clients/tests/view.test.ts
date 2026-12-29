@@ -58,8 +58,8 @@ describe("buildView: on the clock", () => {
     });
     expect(view.advice.best?.reasons).toEqual([
       "Only 7% likely to last to 4.06.",
-      "Fills your TE slot.",
       "11 points ahead of Kyren Williams.",
+      "Adds 64 points to your team against what you'd expect to get at tight end later.",
     ]);
   });
 
@@ -134,6 +134,42 @@ describe("buildView: waiting for a turn", () => {
     expect(view.advice.best?.reasons[0]).toMatch(/^\d+% to be there at your pick \(3\.07\)\.$/);
     expect(view.advice.best?.reasons[1]).toMatch(/to be your best option when it comes\.$/);
     expect(view.odds.showNext).toBe(true);
+  });
+
+  it("counts each team's roster by position, QB RB WR TE always", () => {
+    expect(view.opponents.rows[0]?.counts).toEqual([
+      { position: "QB", count: 0 },
+      { position: "RB", count: 0 },
+      { position: "WR", count: 2 },
+      { position: "TE", count: 0 },
+    ]);
+  });
+
+  it("counts from the server's figures, adds K and DEF once held, and none before a pick", () => {
+    const state = demoState({ picksMade: 26 });
+    const live = structuredClone(state.live!) as any;
+    const [one, two] = view.opponents.rows;
+    const team = (id: string) => live.snapshot.teams.find((t: any) => t.managerId === id);
+    // A player who could fill two positions is one pick, under the server's one position.
+    team(one!.managerId).positionCounts = { DEF: 1, RB: 3, K: 1 };
+    team(two!.managerId).positionCounts = {};
+    const rows = buildView({ ...state, live }, 7, NOW).opponents.rows;
+    expect(rows[0]?.counts.map((c) => `${c.position} ${c.count}`)).toEqual([
+      "QB 0",
+      "RB 3",
+      "WR 0",
+      "TE 0",
+      "K 1",
+      "DEF 1",
+    ]);
+    expect(rows[0]?.roster).toBe("RB 3 · K 1 · DEF 1");
+    expect(rows[1]).toMatchObject({ counts: [], roster: "No picks yet" });
+  });
+
+  it("counts an auction's rosters too", () => {
+    const rows = buildView(auctionState(), 7, NOW).opponents.rows;
+    expect(rows.every((row) => row.counts.length === 0 || row.counts.length >= 4)).toBe(true);
+    expect(rows[0]?.budget).toMatch(/^\$\d+ left/);
   });
 
   it("shows the likeliest picks of the team on the clock", () => {
@@ -237,7 +273,8 @@ describe("buildView: what can be missing or wrong", () => {
       "Adjusted by research on 148 players, newest from 2027-08-20.",
       "No projection for 1 of your players; each counts as a free pickup.",
     ]);
-    expect(view.advice.best?.reasons[0]).toBe("Fills your TE slot.");
+    expect(view.advice.best?.role).toBe("Starts at TE");
+    expect(view.advice.best?.reasons.join(" ")).not.toContain("Fills your");
     // A mock draft for a season nobody has projected yet says whose numbers it shows.
     const early = structuredClone(advice);
     early.projections = { ...early.projections, season: "2026", standsInFor: "2027" };
@@ -470,6 +507,8 @@ describe("buildView: what can be missing or wrong", () => {
       "past drafts are still being read",
       "2 drafted players aren't on our list.",
     ]);
+    const one = { ...state, report: { ...report, unknownPlayersDrafted: 1 } };
+    expect(buildView(one, 7, NOW).odds.notes).toContain("1 drafted player isn't on our list.");
   });
 
   it("says when the account's autopick marks are waiting for a place", () => {
@@ -631,16 +670,15 @@ describe("reasonsFor", () => {
     expect(reasonsFor(option, undefined, true, null, null)[0]).toBe(
       "50% likely to last to your next pick: about a coin flip.",
     );
-    // The words go by the percent shown: 35% is not a coin flip, 65% is the best value.
-    expect(reasonsFor({ ...option, stays: 0.351 }, undefined, true, null, null)[0]).toBe(
-      "Only 35% likely to last to your next pick.",
-    );
-    expect(reasonsFor({ ...option, stays: 0.36 }, undefined, true, null, null)[0]).toMatch(
-      /about a coin flip/,
-    );
-    expect(reasonsFor({ ...option, stays: 0.649 }, undefined, true, null, null)[0]).toMatch(
-      /but still the best value/,
-    );
+    // The words go by the percent shown: a coin flip from 45 to 55, only the chance beside.
+    const said = (stays: number) =>
+      reasonsFor({ ...option, stays }, undefined, true, null, null)[0];
+    expect(said(0.351)).toBe("Only 35% likely to last to your next pick.");
+    expect(said(0.44)).toBe("44% likely to last to your next pick.");
+    expect(said(0.45)).toBe("45% likely to last to your next pick: about a coin flip.");
+    expect(said(0.55)).toBe("55% likely to last to your next pick: about a coin flip.");
+    expect(said(0.56)).toBe("56% likely to last to your next pick.");
+    expect(said(0.649)).toMatch(/but still the best value/);
   });
 
   it("says a bench pick could start when the advice holds his slot open for later", () => {
@@ -971,8 +1009,39 @@ describe("buildView: the research, teams and picks the server adds", () => {
     ]);
   });
 
-  it("lists no picks before the person's turn on their turn, or from a stale report", () => {
-    expect(buildView(demoState({ picksMade: 30 }), 7, NOW).opponents.upcoming).toEqual([]);
+  it("on the person's turn, lists the picks before the turn after it", () => {
+    const view = buildView(demoState({ picksMade: 30 }), 7, NOW);
+    const picks = view.opponents.upcoming.map((pick) => pick.pickNo);
+    expect(picks).toEqual([32, 33, 34, 35, 36, 37, 38, 39, 40, 41]);
+    expect(view.opponents.onMyTurn).toBe("once");
+    // Every team that picks before pick 42 is among those shown first, and not the person.
+    const before = view.opponents.rows.filter((row) => row.beforeMe);
+    expect(new Set(view.opponents.upcoming.map((pick) => pick.managerId))).toEqual(
+      new Set(before.map((row) => row.managerId)),
+    );
+    expect(before.map((row) => row.managerId)).not.toContain("m7");
+  });
+
+  it("after two turns in a row, lists the picks that follow both", () => {
+    const view = buildView(demoState({ picksMade: 11, slot: 12 }), 12, NOW);
+    expect(view.opponents.upcoming.map((pick) => pick.pickNo)).toEqual(
+      Array.from({ length: 22 }, (_, i) => 14 + i),
+    );
+    expect(view.opponents.onMyTurn).toBe("twice");
+    expect(view.opponents.rows.filter((row) => row.beforeMe)).toHaveLength(11);
+  });
+
+  it("says nothing of the person's turn while another team is up, or with no list", () => {
+    expect(buildView(demoState({ picksMade: 26 }), 7, NOW).opponents.onMyTurn).toBeUndefined();
+    const older = demoState({ picksMade: 30 });
+    const report = structuredClone(older.report) as any;
+    report.upcomingPicks = []; // a server from before it named these picks
+    const view = buildView({ ...older, report }, 7, NOW);
+    expect(view.opponents.upcoming).toEqual([]);
+    expect(view.opponents.onMyTurn).toBeUndefined();
+  });
+
+  it("lists no picks from a stale report", () => {
     const [live] = demoMessages(demo({ picksMade: 27 }));
     const stale = reduce(demoState({ picksMade: 26 }), { kind: "message", message: live });
     expect(buildView(stale, 7, NOW).opponents.upcoming).toEqual([]);

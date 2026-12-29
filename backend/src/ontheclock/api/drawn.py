@@ -18,13 +18,14 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Final
 
-from fastapi import Response
-from fastapi.staticfiles import StaticFiles
+from fastapi import HTTPException, Request, Response
 from starlette.datastructures import Headers
 from starlette.types import Scope
 
+from ontheclock.api.packed import PackedFiles
+from ontheclock.api.security import stranger_may_see
 from ontheclock.config import Settings
-from ontheclock.features import TRY_DRAFT
+from ontheclock.features import GRADE_DRAFT, TRY_DRAFT
 
 DRAWING: Final = re.compile(r"<!--drawn-->.*?<!--/drawn-->", re.DOTALL)
 UNDRAWN: Final = (
@@ -113,13 +114,19 @@ class DrawnFiles:
         return None
 
 
-class DashboardFiles(StaticFiles):
+class DashboardFiles(PackedFiles):
     """The built dashboard's folder, with the drawn pages as :class:`DrawnFiles` has them."""
 
     def __init__(self, drawn: DrawnFiles) -> None:
         # follow_symlink stays off: nothing outside the folder is ever served.
         super().__init__(directory=drawn.folder, html=True)
         self._drawn = drawn
+
+    async def get_response(self, path: str, scope: Scope) -> Response:
+        # A page behind a switch is not there while it is off (#2108).
+        if path.split(os.sep)[0] == "grade" and not stranger_may_see(Request(scope), GRADE_DRAFT):
+            raise HTTPException(status_code=404)
+        return await super().get_response(path, scope)
 
     def file_response(
         self,

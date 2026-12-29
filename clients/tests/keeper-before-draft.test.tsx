@@ -41,6 +41,7 @@ const player = (n: number): BoardPlayer => ({
   label: n <= 3 ? "overvalued" : null,
   adpChange: null,
   injury: null,
+  bye: null,
 });
 
 const BOARD: BoardOut = {
@@ -53,6 +54,7 @@ const BOARD: BoardOut = {
   passTd: 4,
   superflex: false,
   listField: "adp_ppr",
+  adpSeason: null,
   researchUsed: false,
   adpDays: 7,
   historyDays: 8,
@@ -101,9 +103,17 @@ describe("a keeper league before its draft", () => {
     const row = (n: number) => screen.getByText(`Player ${n}`).closest("li")?.textContent;
     expect(row(2)).not.toMatch(/Overpriced/);
     expect(row(3)).toMatch(/Overpriced/);
-    fireEvent.click(screen.getByRole("button", { name: "Bargains & overpriced" }));
+    fireEvent.click(screen.getByRole("button", { name: "Bargains" }));
     expect(screen.getByText("Player 3")).toBeTruthy();
     expect(screen.queryByText("Player 2")).toBeNull();
+  });
+
+  it("keeps the mark in draft order", async () => {
+    await tierList({ leagueKind: "keeper", kept: ["2"] });
+    await waitFor(() => expect(screen.getAllByText("Kept")).toHaveLength(1));
+    fireEvent.click(screen.getByRole("button", { name: "In draft order" }));
+    expect(screen.getByText("Draft order")).toBeTruthy();
+    expect(screen.getByText("Player 2").closest("li")?.dataset.kept).toBe("true");
   });
 
   it("marks nobody and says so while keepers aren't set", async () => {

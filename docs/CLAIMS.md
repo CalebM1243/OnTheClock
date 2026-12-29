@@ -62,7 +62,8 @@ not shown against the most active managers; the lineup gain needs a check before
 kickoff and is about 0.5 points a week with ESPN's lineup spots. Both seasons' title numbers
 are on the Stats page, with the notes that 2025 did most of it, that 2026 was scored on 13
 weeks (weeks 11 to 13 as the playoffs), that titles swing with one hot player, and the
-version tested. Before anything is published, the playoff and title numbers are rerun on
+version tested. (On the Stats page, Caleb had the two statements about any skill and the
+most active managers removed on 28 December 2026.) Before anything is published, the playoff and title numbers are rerun on
 the current version and the text is changed or dropped to match.
 
 Not to be said: a single season's title number, "twice as many titles", that it beats sharp or active managers, any waiver or trade gain, a result worded
@@ -114,7 +115,7 @@ the same pull request.
 | "Free. No ads, no betting offers, no card." | Nothing in the app shows an ad or an offer or asks for payment details. The privacy page says nothing is used for advertising or given to advertisers; the terms say it is free of charge and not a betting service. |
 | "If the connection drops, it reconnects by itself." | The page's channel (`clients/src/core/channel.ts`) and the extension's panel (`clients/src/extension/overlay.tsx`) keep trying through an outage, for at least 30 minutes, and then offer a button. The page doesn't mention going on by hand: `byHandOffer` in `clients/src/core/view.ts` leaves out auctions and drafts with keepers, so that is explained in the guide. |
 | "A phone alert before kickoff, only when something needs a change. One switch covers up to ten leagues." | "Alert me for all my leagues" (`backend/src/ontheclock/alerts_push/all_leagues.py`), Sleeper and ESPN together, at most `MAX_LEAGUES` in `alerts_push/store.py`. So never say "every league". When alerts are sent: [ALERTS.md](ALERTS.md). |
-| "No account needed. Your browser asks Sleeper, not us." ("See your own league first") | The box and its card (`clients/src/dashboard/front/Peek.tsx`, `peek-card.tsx`, `peek-read.ts`) ask only Sleeper's public API, from the visitor's browser; no request goes to our server (`clients/tests/peek.test.tsx` checks it). The card states the league's own numbers: place, record, the record against every team each week, points left on the bench by Sleeper's count, this week's score. It may not say what Handcuff would have scored, won or saved. Its last lines say what Handcuff is for, in the words of the cards below it. |
+| "No account needed. Your browser asks Sleeper, not us." ("See your own league first") | The box and its card (`clients/src/dashboard/front/Peek.tsx`, `peek-card.tsx`, `peek-read.ts`) ask only Sleeper's public API, from the visitor's browser; no request goes to our server (`clients/tests/peek.test.tsx` checks it). The card states the league's own numbers: place, record, the record against every team each week, points left on the bench by Sleeper's count, this week's score, and every team's schedule luck (head-to-head wins less the wins its scoring earned against the whole league, the same sum for each team). A shared link carries the username and league after the `#`, never sent to a server. It may not say what Handcuff would have scored, won or saved. Its last lines say what Handcuff is for, in the words of the cards below it. |
 
 ## Numbers on public pages
 

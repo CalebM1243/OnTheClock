@@ -1,0 +1,17 @@
+{
+  "label": "Practice report",
+  "report": "Practice report",
+  "related": ["/app/teams/", "/app/how-long-out/"],
+  "menu": null,
+  "footer": null,
+  "search": {
+    "order": 157,
+    "icon": "clock",
+    "words": "injuries practice hurt questionable doubtful out who plays"
+  },
+  "everything": {
+    "group": "Players",
+    "line": "Who practiced, and who is out?"
+  },
+  "description": "Who practiced on which day this week, and who is listed for each NFL game."
+}

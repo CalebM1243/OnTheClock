@@ -3,6 +3,7 @@ import { startHref } from "../src/site/account-probe";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { usedText } from "../src/account/SignedIn";
 import { AccountApp } from "../src/account/AccountApp";
 import {
   ACCOUNT_PATH,
@@ -14,7 +15,11 @@ import {
   deleteImport,
   IMPORTS_PATH,
   loadAccount,
+  loadData,
   loadImports,
+  DATA_FILE,
+  DATA_PATH,
+  signOutOne,
   signOutOthers,
   SIGN_OUT_OTHERS_PATH,
   looksLikeAccountData,
@@ -53,8 +58,22 @@ const DATA: AccountDataOut = {
   createdAt: "2026-12-01T10:00:00Z",
   lastSeenAt: "2026-12-14T22:00:00Z",
   sessions: [
-    { kind: "web", createdAt: "2026-12-14T22:00:00Z", expiresAt: "2027-01-13T22:00:00Z" },
-    { kind: "extension", createdAt: "2026-12-10T22:00:00Z", expiresAt: "2027-01-09T22:00:00Z" },
+    {
+      id: 7,
+      current: true,
+      lastUsedAt: "2026-12-14T22:00:00Z",
+      kind: "web",
+      createdAt: "2026-12-14T22:00:00Z",
+      expiresAt: "2027-01-13T22:00:00Z",
+    },
+    {
+      id: 9,
+      current: false,
+      lastUsedAt: "2026-12-12T08:00:00Z",
+      kind: "extension",
+      createdAt: "2026-12-10T22:00:00Z",
+      expiresAt: "2027-01-09T22:00:00Z",
+    },
   ],
   kept: [{ what: "ESPN leagues read for waiver advice", count: 2 }],
 };
@@ -271,7 +290,8 @@ describe("the page", () => {
     expect(remembered(store)).toBe(TOKEN);
     expect(screen.getByText("Google")).toBeTruthy();
     expect(screen.getByText("Dec 1, 2026")).toBeTruthy();
-    expect(screen.getByText("2 browsers and extensions")).toBeTruthy();
+    expect(screen.getByText("This browser")).toBeTruthy();
+    expect(screen.getByText("Chrome extension")).toBeTruthy();
     expect(screen.getByRole("link", { name: "connected apps page" }).getAttribute("href")).toBe(
       "/oauth/connections",
     );
@@ -437,9 +457,9 @@ describe("the page's cards", () => {
       "section",
     );
     await waitFor(() => expect(card?.textContent).toContain("on for 1 phone"));
-    expect(card?.textContent).toContain("2 browsers and extensions");
+    expect(card?.textContent).toContain("Chrome extension");
     expect(screen.getByRole("link", { name: "Get the Chrome extension" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Choose what you get" }).getAttribute("href")).toBe(
+    expect(screen.getByRole("link", { name: /^Choose what you get/ }).getAttribute("href")).toBe(
       "#alerts",
     );
     expect(card?.querySelector('a[href="/app/guide/#add-to-phone"]')?.textContent).toBe(
@@ -631,7 +651,42 @@ describe("Sign out everywhere else", () => {
       "Signed out 1 other browser or extension and stopped alerts on 2 phones. This browser stays signed in.",
     );
     expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
-    expect(document.body.textContent).toContain("1 browser or extension");
+    expect(screen.queryByText("Chrome extension")).toBeNull();
+    expect(screen.getByText("This browser")).toBeTruthy();
+  });
+
+  it("lists each sign-in and ends one after asking once", async () => {
+    const { fetch, posts } = withOthers({ status: 204, body: null });
+    render(<AccountApp serverUrl={BASE} storage={new Store()} fetch={fetch} />);
+    const name = "Chrome extension, since Dec 10, 2026";
+    const out = await screen.findByRole("button", { name: `Sign out ${name}` });
+    expect(screen.queryByRole("button", { name: /Sign out This browser/ })).toBeNull();
+    fireEvent.click(out);
+    expect(posts).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Keep" }));
+    fireEvent.click(screen.getByRole("button", { name: `Sign out ${name}` }));
+    fireEvent.click(screen.getByRole("button", { name: `Yes, sign out ${name}` }));
+    const note = await screen.findByRole("status");
+    expect(note.textContent).toContain("Alerts belong to phones");
+    expect(posts).toEqual([`${BASE}/auth/signout-one`]);
+    expect(screen.queryByText("Chrome extension")).toBeNull();
+    expect(document.activeElement).toBe(note);
+  });
+
+  it("says what a sign-in's end got back", async () => {
+    const end = (status: number, body: unknown) =>
+      signOutOne(withOthers({ status, body }).fetch, BASE, TOKEN, 9);
+    expect(await end(204, null)).toEqual({ kind: "done" });
+    expect(await end(404, { detail: "That sign-in has already ended." })).toEqual({ kind: "gone" });
+    expect(await end(401, {})).toMatchObject({ kind: "needs-key" });
+    expect(await end(429, {})).toMatchObject({ kind: "problem" });
+  });
+
+  it("says the day it was last used", () => {
+    const now = Date.parse("2026-12-15T12:00:00Z");
+    expect(usedText("2026-12-15T01:00:00Z", now)).toBe("today");
+    expect(usedText("2026-12-14T23:00:00Z", now)).toBe("yesterday");
+    expect(usedText("2026-12-10T23:00:00Z", now)).toBe("Dec 10, 2026");
   });
 
   it("isn't offered to someone who came in with an access key", async () => {
@@ -650,5 +705,66 @@ describe("Sign out everywhere else", () => {
       "/oauth/connections",
     );
     expect(document.body.textContent).toContain("Access keys and connected apps are separate");
+  });
+});
+
+describe("downloading your data", () => {
+  const FILE = { account: { name: "jake" }, kept: [] };
+
+  function downloads(dataAnswer: () => ReturnType<typeof answer>) {
+    const { calls, fetch: rest } = server();
+    const fetch: AccountFetch = (url, init) =>
+      url.endsWith(DATA_PATH) ? Promise.resolve(dataAnswer()) : rest(url, init);
+    return { calls, fetch };
+  }
+
+  async function press(fetch: AccountFetch, name = "Download my data") {
+    const store = new Store();
+    store.setItem(KEY, JSON.stringify({ token: TOKEN }));
+    render(<AccountApp serverUrl={BASE} storage={store} fetch={fetch} />);
+    fireEvent.click(await screen.findByRole("button", { name }));
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    Reflect.deleteProperty(navigator, "share");
+    Reflect.deleteProperty(navigator, "canShare");
+  });
+
+  it("saves the answer as one readable file", async () => {
+    const saved: string[] = [];
+    URL.createObjectURL = vi.fn(() => "blob:x");
+    URL.revokeObjectURL = vi.fn();
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      saved.push(this.download);
+    });
+    await press(downloads(() => answer(200, FILE)).fetch);
+    await screen.findByText(`Saved as ${DATA_FILE}.`);
+    expect(saved).toEqual([DATA_FILE]);
+    const result = await loadData(downloads(() => answer(200, FILE)).fetch, BASE, TOKEN);
+    expect(result.kind === "ok" && JSON.parse(result.text)).toEqual(FILE);
+  });
+
+  it("opens the share sheet on a second tap where there is one", async () => {
+    const share = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, "share", { value: share, configurable: true });
+    Object.defineProperty(navigator, "canShare", { value: () => true, configurable: true });
+    await press(downloads(() => answer(200, FILE)).fetch);
+    fireEvent.click(await screen.findByRole("button", { name: "Save the file" }));
+    expect(share).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Your file is ready.")).toBeTruthy();
+  });
+
+  it.each([
+    [429, {}, "Too many"],
+    [200, { detail: "not a file" }, ""],
+    [401, {}, "no longer signed in"],
+  ])("says when it could not (%i)", async (status, body, words) => {
+    await press(downloads(() => answer(status, body)).fetch);
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain(words);
+    expect(screen.queryByRole("button", { name: "Save the file" })).toBeNull();
   });
 });

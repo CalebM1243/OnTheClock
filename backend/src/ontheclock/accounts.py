@@ -169,6 +169,10 @@ CREATE TABLE IF NOT EXISTS account_features (
 CREATE TABLE IF NOT EXISTS open_accounts (
     account_id INTEGER PRIMARY KEY
 );
+CREATE TABLE IF NOT EXISTS extension_used (
+    account_id INTEGER PRIMARY KEY,
+    at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS account_deliveries (
     account_id INTEGER PRIMARY KEY,
     at TEXT NOT NULL
@@ -425,6 +429,7 @@ _ACCOUNT_TABLES = (
     "unused_watch",
     "saved_leagues",
     "draft_readings",
+    "extension_used",
 )
 """This file's tables with a row per account, but for the sessions."""
 
@@ -475,8 +480,7 @@ class AccountStore:
             version = self._db.execute("PRAGMA user_version").fetchone()[0]
             if version > SCHEMA_VERSION:
                 raise RuntimeError(
-                    f"{path} was written by a newer OnTheClock (schema {version}); "
-                    "upgrade the server"
+                    f"{path} was written by a newer Handcuff (schema {version}); upgrade the server"
                 )
             self._db.executescript(_SCHEMA)
             self._migrate()
@@ -1192,6 +1196,17 @@ class AccountStore:
             if account is not None and not account.disabled:
                 self._seen(account)
 
+    def used_extension(self, account_id: int) -> bool:
+        """Whether the extension has ever signed in to the account, so that pages stop
+        telling its owner to get it. The row outlives the sign-in; a sign-in made before
+        rows were kept counts while it lasts."""
+        with self._lock:
+            self._reload()
+            row = self._db.execute(
+                "SELECT 1 FROM extension_used WHERE account_id = ?", (account_id,)
+            ).fetchone()
+        return row is not None or any(s.kind == "extension" for s in self.sessions_of(account_id))
+
     def note_delivery(self, account_id: int) -> None:
         """A phone alert reached the account: someone who only follows alerts is using
         the app. Kept apart from ``last_seen_at``, which counts visits."""
@@ -1700,6 +1715,11 @@ class AccountStore:
                 (key_hash(token), account_id, kind, _text(now), _text(now + SESSION_IDLE),
                  _text(now)),
             )  # fmt: skip
+            if kind == "extension":
+                db.execute(
+                    "INSERT OR IGNORE INTO extension_used (account_id, at) VALUES (?, ?)",
+                    (account_id, _text(now)),
+                )
         with self._lock:
             return self._sessions[key_hash(token)], token
 
@@ -1710,6 +1730,17 @@ class AccountStore:
         with self._writing() as db:
             return bool(
                 db.execute("DELETE FROM sessions WHERE token_hash = ?", (key_hash(token),)).rowcount
+            )
+
+    def end_session_numbered(self, account_id: int, session_id: int) -> bool:
+        """End one of this account's sessions by its number. Whether it was theirs: one
+        statement names both, so a number alone ends nothing."""
+        with self._writing() as db:
+            return bool(
+                db.execute(
+                    "DELETE FROM sessions WHERE id = ? AND account_id = ?",
+                    (session_id, account_id),
+                ).rowcount
             )
 
     def end_sessions(self, name: str) -> int:

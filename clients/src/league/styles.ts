@@ -86,6 +86,21 @@ export const LEAGUE_CSS = `
 @media print { .otl-pull, .otl-leaving { display: none; } }
 /* The stuck tab row is glass: the page shows through it, blurred, as it passes under. Solid
    where the browser can't blur or the person asks for less see-through. */
+/* The score under the stuck tabs once the matchup card is gone (ScorePin.tsx): phones only.
+   Out of the flow, so nothing in the page moves when it comes. */
+.otl-pin { display: none; }
+@media ${PHONE} {
+  .otl-pin { display: block; position: fixed; z-index: 4; left: 0; right: 0; top: calc(env(safe-area-inset-top, 0px) + var(--otl-stick-h, 48px)); }
+  .otl-pinbar { display: flex; align-items: center; gap: var(--ot-space-2); width: 100%; min-height: 40px; box-sizing: border-box; padding: var(--ot-space-1) var(--ot-space-3); border: 0; border-bottom: 1px solid var(--ot-line); border-radius: 0; background: var(--ot-bg); color: var(--ot-text); font: inherit; font-size: var(--ot-text-sm); text-align: left; cursor: pointer; animation: ot-in var(--ot-fast) ease-out; }
+  .ots-frame .otl-pinbar:active { transform: none; }
+  .otl-pin-score { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .otl-pin-score [data-behind], .otl-pin-to { color: var(--ot-muted); }
+  .otl-pin-ours { color: var(--ot-muted); white-space: nowrap; }
+  .otl-pin-said { margin-left: auto; font-weight: 600; white-space: nowrap; }
+  html:has(.otl-stick:not([data-loose])):has(.otl-pinbar) { scroll-padding-top: calc(var(--otl-stick-h, 48px) + 40px + var(--ot-space-2) + env(safe-area-inset-top, 0px)); }
+}
+@media (max-width: 340px) { .otl-pinbar .ots-team { display: none; } }
+@media (max-width: 300px) { .otl-pin-rest { display: none; } }
 @media ${PHONE} {
   @supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
     .otl-stick[data-stuck], .otl-stick[data-stuck]::before { background: color-mix(in srgb, var(--ot-bg) 72%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6); }
@@ -112,7 +127,7 @@ export const LEAGUE_CSS = `
 .otl-headpick, .otl-back-title { display: none; }
 @media (max-width: 720px) {
   .ots-frame:has(.otl-headpick) { position: relative; }
-  .ots-frame .otl-headpick { display: inline-flex; align-items: center; gap: var(--ot-space-1); position: absolute; top: var(--ot-space-5); right: var(--ot-space-5); min-height: var(--ot-control); max-width: min(55%, 100% - 4.4 * var(--ot-text-lg) - 70px, 100% - 3.3 * min(var(--ot-text-title), 12vw) - 52px); padding: 0 var(--ot-space-3); border: 1px solid var(--ot-line-strong); border-radius: var(--ot-radius-md); background: var(--ot-raised); color: var(--ot-text); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; }
+  .ots-frame .otl-headpick { display: inline-flex; align-items: center; gap: var(--ot-space-1); position: absolute; top: var(--ot-space-5); right: var(--ot-space-5); min-height: var(--ot-control); max-width: min(55%, 100% - 4.4 * var(--ot-text-lg) - 70px, 100% - 3.3 * min(var(--ot-text-title), 12vw) - 96px); padding: 0 var(--ot-space-3); border: 1px solid var(--ot-line-strong); border-radius: var(--ot-radius-md); background: var(--ot-raised); color: var(--ot-text); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; }
   .otl-headpick span::after { content: attr(data-name); }
   .otl-headpick span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .otl-headpick svg { flex: none; transform: rotate(90deg); }
@@ -125,7 +140,7 @@ export const LEAGUE_CSS = `
   .otl-bar-line:not(:has(.otl-old-read)) { position: absolute; }
   .otl-bar:not(:has(> .otl-back, > .ots-card:not(dialog), .otl-old-read)) { margin-bottom: calc(-1 * var(--ot-space-4) - var(--ot-space-1)); }
   /* The league's name is the page's own: beside the mark, in the title's letters. */
-  .ots-frame .otl-headpick { right: auto; left: calc(var(--ot-space-5) + 26px); max-width: calc(100% - 2 * var(--ot-space-5) - 72px); padding: 0 var(--ot-space-2); border: 0; background: none; box-shadow: none; font: 700 min(var(--ot-text-title), 12vw)/1.2 var(--ot-font-head); }
+  .ots-frame .otl-headpick { right: auto; left: calc(var(--ot-space-5) + 26px); max-width: calc(100% - 2 * var(--ot-space-5) - 116px); padding: 0 var(--ot-space-2); border: 0; background: none; box-shadow: none; font: 700 min(var(--ot-text-title), 12vw)/1.2 var(--ot-font-head); }
   .ots-frame .otl-headpick svg { width: 20px; height: 20px; }
   :root:not([data-known]) .ots-header[data-here]:has(~ * .otl-headpick) .ot-brand-name { visibility: hidden; }
   .otl-back-to { display: none; }
@@ -134,7 +149,7 @@ export const LEAGUE_CSS = `
   .ots-frame .otl-back .otl-back-title { display: block; min-width: 0; text-align: left; white-space: normal; font: 700 var(--ot-text-title)/1.1 var(--ot-font-head); color: var(--ot-text); overflow-wrap: anywhere; }
 }
 @media (max-width: 520px) { .otl-bar.otl-bar:not(:has(> .otl-back, > .ots-card:not(dialog), .otl-old-read)) { margin-bottom: calc(-1 * var(--ot-space-3) - var(--ot-space-1)); } }
-@media (max-width: 520px) { .ots-frame .otl-headpick { top: var(--ot-space-3); left: calc(var(--ot-space-3) + 26px); max-width: calc(100% - 2 * var(--ot-space-3) - 72px); } }
+@media (max-width: 520px) { .ots-frame .otl-headpick { top: var(--ot-space-3); left: calc(var(--ot-space-3) + 26px); max-width: calc(100% - 2 * var(--ot-space-3) - 116px); } }
 /* A phone on its side: the page's name, the league and "Switch league" on one line. */
 @media ${SIDEWAYS} {
   /* "Back to More" stands right under the tabs, where "More" leads to the same list. */
@@ -206,31 +221,51 @@ section.otl-over h2 { margin: 0; color: var(--ot-bad); }
 .otl-tabs button { flex: 1 1 auto; padding: 0 var(--ot-space-1); }
 @media ${WIDE_FROM} { .otl-tabs button { flex: none; padding: 0 var(--ot-space-5); } }
 .otl-menu { display: flex; flex-direction: column; gap: var(--ot-space-4); }
+.otl-menu-all { display: flex; align-items: center; justify-content: center; min-height: 44px; color: var(--ot-text-2); }
 .otl-menu h2 { margin: 0; font-family: var(--ot-font); color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; }
 .otl-menu-group { display: flex; flex-direction: column; gap: var(--ot-space-2); }
 .otl-menu ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.ots-frame .otl-menu button { display: flex; flex-direction: row; align-items: center; gap: var(--ot-space-3); width: 100%; min-height: var(--ot-control); padding: var(--ot-space-2) 0; box-sizing: border-box; border: 0; border-bottom: 1px solid var(--ot-line); border-radius: 0; white-space: normal; background: transparent; color: var(--ot-text); font: inherit; text-align: left; cursor: pointer; }
-.ots-frame .otl-menu li:last-child button { border-bottom: 0; }
+.ots-frame .otl-menu li > button { display: flex; flex-direction: row; align-items: center; gap: var(--ot-space-3); width: 100%; min-height: var(--ot-control); padding: var(--ot-space-2) 0; box-sizing: border-box; border: 0; border-bottom: 1px solid var(--ot-line); border-radius: 0; white-space: normal; background: transparent; color: var(--ot-text); font: inherit; text-align: left; cursor: pointer; }
+.ots-frame .otl-menu li:last-child > button { border-bottom: 0; }
 .otl-menu-text { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; gap: 2px; min-height: calc(1.5 * var(--ot-text-md) + 3 * var(--ot-text-sm) + 2px); justify-content: center; }
 .otl-menu-tile { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 40px; height: 40px; border-radius: var(--ot-radius-md); background: var(--ot-inset); color: var(--ot-accent-mark); }
 .otl-menu-figure { flex: 0 0 auto; font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .otl-menu-go { display: inline-flex; flex: 0 0 auto; color: var(--ot-muted); }
+.otl-menu-new { animation: ot-in var(--ot-fast) ease-out; }
 @media ${TWO_FROM} {
   .otl-menu.otl-menu { gap: var(--ot-space-6); padding: var(--ot-space-5); }
-  .otl-menu ul { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--ot-space-2); margin: 0 calc(-1 * var(--ot-space-3)); }
-  .ots-frame .otl-menu button { height: 100%; padding: var(--ot-space-3); border: 0; border-radius: var(--ot-radius-md); }
-  .ots-frame .otl-menu button:hover { background: var(--ot-raised); }
+  .otl-menu-now ul { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--ot-space-2); margin: 0 calc(-1 * var(--ot-space-3)); }
+  .ots-frame .otl-menu li > button { height: 100%; padding: var(--ot-space-3); border: 0; border-radius: var(--ot-radius-md); }
+  .ots-frame .otl-menu li > button:hover { background: var(--ot-raised); }
   .otl-menu-go { display: none; }
-  .ots-frame .otl-menu button { align-items: flex-start; }
+  /* As tall with what a page is about as with your figure under the name. */
+  .ots-frame .otl-menu li > button { align-items: flex-start; min-height: 7rem; }
   .otl-menu-text { justify-content: flex-start; }
   /* The figure under the name: at the tile's far end it would stand by the next tile's icon. */
-  .ots-frame .otl-menu button:has(> .otl-menu-figure) { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: start; align-items: start; gap: var(--ot-space-1) var(--ot-space-3); }
+  .ots-frame .otl-menu li > button:has(> .otl-menu-figure) { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: start; align-items: start; gap: var(--ot-space-1) var(--ot-space-3); }
   .otl-menu-tile:has(~ .otl-menu-figure) { grid-row: 1 / 4; }
   .otl-menu-text:has(~ .otl-menu-figure) { display: contents; }
   .otl-menu-figure { grid-area: 2 / 2; font-size: var(--ot-text-title); }
 }
 .otl-menu-text span { overflow-wrap: anywhere; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otl-menu-text .otl-menu-yours { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: break-word; color: var(--ot-text); font-weight: 600; }
+.otl-menu-bar { display: flex; gap: var(--ot-space-2); align-items: center; }
+.otl-menu-bar label { flex: 1; min-width: 0; }
+.otl-menu-bar input { width: 100%; box-sizing: border-box; }
+.otl-menu-note { margin: 0; color: var(--ot-text-2); font-size: var(--ot-text-sm); }
+.otl-menu-note:empty { display: none; }
+.otl-menu ul.otl-tiles2 { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(9em, 100%), 1fr)); gap: var(--ot-space-2); margin: 0; }
+@media ${TWO_FROM} { .otl-menu ul.otl-tiles2 { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.otl-tiles2 li { display: flex; flex-direction: column; min-width: 0; }
+.ots-frame .otl-menu .otl-tiles2 button.otl-tile { display: flex; flex: 1; flex-direction: row; align-items: center; justify-content: flex-start; gap: var(--ot-space-2); width: 100%; height: auto; min-height: 52px; padding: var(--ot-space-1) var(--ot-space-2); border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); }
+.ots-frame .otl-menu .otl-tiles2 button.otl-tile[aria-pressed="true"] { border-color: var(--ot-accent-mark); }
+.otl-tile-icon { display: inline-flex; flex: none; color: var(--ot-accent-mark); }
+.otl-tile-words { display: flex; flex-direction: column; min-width: 0; }
+.otl-tile-words strong { font-size: var(--ot-text-sm); font-weight: 600; line-height: 1.2; overflow-wrap: break-word; }
+.otl-tile-words .otl-menu-figure { font-size: var(--ot-text-base); }
+.ots-frame .otl-menu .otl-tile-move { display: flex; gap: var(--ot-space-1); }
+.ots-frame .otl-menu .otl-tile-move button { justify-content: center; min-height: 44px; border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); font-size: var(--ot-text-sm); }
+.ots-frame .otl-menu .otl-tile-move button:disabled { color: var(--ot-muted); cursor: default; }
 .ots-frame .otl-back { box-shadow: none; align-self: flex-start; min-height: 44px; margin: calc(-1 * var(--ot-space-1)) 0 calc(-1 * var(--ot-space-1)) -6px; padding: 0 var(--ot-space-2) 0 0; border: 0; background: transparent; color: var(--ot-text-2); gap: var(--ot-space-1); }
 .ots-frame .otl-back:hover:not(:disabled) { color: var(--ot-text); text-decoration: underline; text-underline-offset: 3px; }
 .otl-week { display: flex; flex-direction: column; gap: var(--ot-space-2); }
@@ -251,6 +286,8 @@ section.otl-over h2 { margin: 0; color: var(--ot-bad); }
   .ots-frame .otl-go:not(.otl-send-row *) { bottom: env(safe-area-inset-bottom, 0px); margin-inline: calc(-1 * var(--ot-space-1)); padding: var(--ot-space-2) var(--ot-space-1); }
   .ots-frame.ots-frame .otl-wv-left > .otl-go, .ots-frame.ots-frame .otl-lineup-left > .otl-go { margin-top: 0; }
   :is(.otl-wv-left, .otl-lineup-left) > .otl-go[data-sticking="true"] { background: var(--ot-bg); }
+  /* A lead card is tinted, so no flat box suits it: the amber button stands alone there. With a count over it, the box stays. */
+  .otl-leadcard > .otl-go[data-sticking="true"]:not(:has(.otl-go-count)):has([data-kind="primary"]) { background: none; }
   :is(.otl-jobs, .otl-swaps) :is(a, button) { scroll-margin-bottom: 72px; }
 }
 @media (max-height: 450px) and (pointer: coarse) { .otl-go.otl-go:not(.otl-send-row *) { position: static; } }

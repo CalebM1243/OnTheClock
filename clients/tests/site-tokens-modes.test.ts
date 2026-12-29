@@ -3,7 +3,7 @@
  * text colour 4.5:1 on every surface and on its own tint, marks and chart lines 3:1,
  * and the CSS that picks a set (the device, or `data-theme` from the switch).
  */
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -243,5 +243,26 @@ describe("the light look", () => {
       bad: c.bad,
       link: c.link,
     });
+  });
+});
+
+describe("names and words", () => {
+  it("are never written in accentMark: in light it is under 4.5:1 on a card", () => {
+    expect(contrast(LIGHT.color.accentMark, LIGHT.color.surface)).toBeLessThan(4.5);
+    const src = join(__dirname, "../src");
+    const sheets = readdirSync(src, { recursive: true, encoding: "utf8" }).filter((f) =>
+      f.endsWith("styles.ts"),
+    );
+    expect(sheets.length).toBeGreaterThan(20);
+    const wrong = sheets.flatMap((f) =>
+      [...readFileSync(join(src, f), "utf8").matchAll(/([^{}`\n]*)\{([^{}]*)\}/g)]
+        .filter(
+          ([, selector, body]) =>
+            /-(name|words)\b/.test(selector as string) &&
+            /(^|;)\s*color: var\(--ot-accent-mark\)/.test(body as string),
+        )
+        .map(([, selector]) => `${f}: ${selector}`),
+    );
+    expect(wrong).toEqual([]);
   });
 });

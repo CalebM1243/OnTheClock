@@ -317,8 +317,9 @@ the old ones when a part of it is first used. So each start copies its scripts t
 `/data/earlier_assets` on the volume (`ONTHECLOCK_EARLIER_ASSETS_DIR`; the image sets it),
 and `/app/assets/` answers from there for a file the new build no longer has. A running
 server dates its own again once a day, so the 7 days start when its version is replaced: a
-file no server has used for 7 days is removed, and the oldest first above 60 MB (one
-version is about 2 MB). Only scripts and style sheets, never pages. Deleting the folder is safe.
+file no server has used for 7 days is removed, and the oldest first above 28 MB on disk
+(one version is about 3 MB of files and 4 on disk, as most are small). With under 200 MB
+free, those older than 2 days go too ([CAPACITY.md](CAPACITY.md#what-is-on-the-volume)). Only scripts and style sheets, never pages. Deleting the folder is safe.
 
 ## The stand-in for Sleeper's weekly numbers
 
@@ -336,12 +337,14 @@ turns it off. See [WAIVERS.md](WAIVERS.md), "This week's numbers without Sleeper
 
 After a merge to `main`, GitHub deploys the new code by itself
 (`.github/workflows/deploy.yml`, which runs `deploy/ci-deploy.sh`). A deploy that fails
-or rolls back opens a `deploy-alert` issue, which GitHub emails
+or rolls back opens a `deploy-alert` issue, and you are emailed if it stays open for 3 hours
 ([MONITORING.md](MONITORING.md)). The steps:
 
 1. it picks what to deploy: the **newest commit on main whose checks have all passed**,
    at or after the merged commit (`deploy/deploy_target.py`). It waits (an hour at
-   most) while the merged commit's checks run, and deploys nothing if one failed. When
+   most) while the merged commit's checks run, and deploys nothing if one failed. A commit
+   with a cancelled check is never deployed itself, but while newer commits are still
+   being checked the run waits for one of those instead of failing. When
    merges come faster than the checks run, each run still deploys the newest ready
    commit, so the server never falls more than one round of checks behind (before
    12-16 each run left it to the next, and production sat on one commit for over an
@@ -632,10 +635,16 @@ opened to (`owner`, `chosen` or `all`) and a default (normally `off`).
   (you: the shared token, or an account signed in with an admin email), `chosen` (you and the
   accounts you tick) and `all`. A feature not named keeps its default. A wrong name or level,
   or a level wider than the feature's `widest`, stops the server from starting and says why.
+* **Shared week recaps** (`recap_link`, default `off`): a recap as a link anyone can read,
+  so it puts team names on the open web. `recap_link=owner` to try it yourself signed in,
+  `recap_link=all` to open it to people without an account, `recap_link=off` to close every
+  link at once.
 * **The try-draft** (`try_draft`, default `off`) needs both `ONTHECLOCK_TRY_DRAFT_PACK=true`
   (makes the saved answers in quiet time; `/healthz` shows `tryDraftPack`) and the switch:
   `try_draft=owner` to see it yourself signed in, `try_draft=all` to open it to people without
   an account, `try_draft=off` to close it at once (a board already in a browser can stay a day).
+* **Grading a pasted draft** (`grade_draft`, default `off`): `grade_draft=owner` to try it
+  signed in, `grade_draft=all` to open it to people without an account.
 * **Chosen accounts.** With a feature at `chosen`, open `/admin`: each account has a button
   per such feature (`name: off` / `name: on`). The tick applies from that account's very next
   request; no sign-out, no restart. Deleting an account (by you or by the person) removes its
@@ -703,7 +712,7 @@ set:
 | `ONTHECLOCK_SIGNUP` | `open` (or `invite` to close it again) |
 | `ONTHECLOCK_MAX_ACCOUNTS` | accounts in all after which new people are told it is full (default 200, at most 5000) |
 | `ONTHECLOCK_NEW_ACCOUNTS_PER_DAY` | new accounts per UTC day (default 50) |
-| `ONTHECLOCK_ESPN_LEAGUES_IN_MEMORY` / `ONTHECLOCK_ESPN_LEAGUES_MEMORY_MB` | how many ESPN leagues, and how much memory in all (defaults 150 and 120 MB), stay in memory; the league unused for longest leaves it and comes back from `espn_leagues.sqlite3` on the next page or alert ([CAPACITY.md](CAPACITY.md#espn-leagues-in-memory-issue-1122-2026-12-24)). Needs the data key; without it nothing leaves |
+| `ONTHECLOCK_ESPN_LEAGUES_IN_MEMORY` / `ONTHECLOCK_ESPN_LEAGUES_MEMORY_MB` | how many ESPN leagues, and how much memory in all (defaults 150 and 60 MB), stay in memory; the league unused for longest leaves it and comes back from `espn_leagues.sqlite3` on the next page or alert ([CAPACITY.md](CAPACITY.md#espn-leagues-in-memory-issue-1122-2026-12-24)). Needs the data key; without it nothing leaves |
 | `ONTHECLOCK_LEAGUE_COPIES_TOTAL_MB` / `ONTHECLOCK_ESPN_UPLOADS_TOTAL_MB` / `ONTHECLOCK_ESPN_NUMBERS_TOTAL_MB` | the totals of the three saved-ESPN stores (defaults 50, 40, 20; the league pages are 20 on a volume of 1 GB or less; sizes in [CAPACITY.md](CAPACITY.md#saved-espn-data-accounts-against-disk-and-memory-issue-1109-2026-12-24)). While sign-up is open the dated numbers are kept for the operator's account only |
 | `ONTHECLOCK_IMPORTS_ACCOUNT_MB` / `ONTHECLOCK_IMPORTS_TOTAL_MB` / `ONTHECLOCK_IMPORTS_MIN_FREE_MB` | size limits for the shared past drafts: one account (default 10, or 3 on a volume of 1 GB or less), all accounts (100, or 20), and the free disk below which nothing new is saved (100). Not set, the server picks from its volume's size when it starts. A draft is at most 32 teams, 60 rounds and 2,000 picks |
 
@@ -912,12 +921,12 @@ tags are counted a day; more go to `other`.
 * **Healthcheck fails / "OOM"**: open the deploy's logs in Railway. Out of memory on
   Free means switching to Hobby or lowering `ONTHECLOCK_PREDICTION_RUNS`.
 * **Alert "Data damaged"** (`data: damaged` on `/healthz`): one of the files beside the
-  accounts file (`notes.sqlite3`, `imports.sqlite3`, `trade_offers.sqlite3`, `phone_alerts.sqlite3` or `accounts.sqlite3`) was not a
+  accounts file (`notes.sqlite3`, `followed.sqlite3`, `champions.sqlite3`, `advice_record.sqlite3`, `chance_lines.sqlite3`, `imports.sqlite3`, `trade_offers.sqlite3`, `phone_alerts.sqlite3` or `accounts.sqlite3`) was not a
   database, or its integrity check failed (`PRAGMA quick_check` also reports a NOT NULL or
   CHECK violation, so a healthy file with one odd row is moved aside too: look in the
   `.damaged-` file first). The server moved it aside as `<name>.damaged-<UTC time>` (at most two are
   kept per file, with their `-wal` and `-shm`) and started with a new empty one. Nothing
-  to do for notes, imports or saved trade offers unless someone wants them back (copy the aside file out with
+  to do for notes, followed players, imports or saved trade offers unless someone wants them back (copy the aside file out with
   `railway ssh`, open it with `sqlite3` and read what is left). Alert stays for 7 days. A
   locked file or a full disk moves nothing aside: notes then run in memory and imports and
   saved trade offers are off; free the disk or restart. After a damaged phone alerts file,

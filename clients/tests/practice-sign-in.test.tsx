@@ -15,6 +15,7 @@ import {
 import { DEFAULT_SETTINGS, type PracticeFetch } from "../src/practice/load";
 import { SetupForm } from "../src/practice/Setup";
 import { DEFAULT_SETUP } from "../src/site/league-setup";
+import { spotValue, tapSpot } from "./spot-buttons";
 
 afterEach(() => {
   cleanup();
@@ -160,11 +161,11 @@ describe("the practice form, signed out", () => {
     me({ google: true, signedIn: false });
     const tab = new Tab();
     form({ tab, signIn: vi.fn() });
-    fireEvent.change(screen.getByLabelText("Draft spot"), { target: { value: "5" } });
+    tapSpot(5);
     fireEvent.click(await screen.findByRole("button", { name: "Sign in and start" }));
     cleanup();
     form({ tab });
-    expect(screen.getByLabelText<HTMLSelectElement>("Draft spot").value).toBe("5");
+    expect(spotValue()).toBe("5");
   });
 
   it("keeps the choices when a start is refused for sign-in, and drops them once a draft starts", async () => {

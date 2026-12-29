@@ -41,6 +41,7 @@ function player(n: number): BoardPlayer {
     label: null,
     adpChange: null,
     injury: null,
+    bye: null,
   };
 }
 
@@ -54,6 +55,7 @@ const BOARD: BoardOut = {
   passTd: 4,
   superflex: false,
   listField: "adp_ppr",
+  adpSeason: null,
   researchUsed: false,
   adpDays: 7,
   historyDays: 8,
@@ -140,7 +142,7 @@ describe("the notes file", () => {
       },
       { playerId: "sleeper:2", tag: "avoid", note: "no", updatedAt: note(2, null, "").updatedAt },
     ]);
-    expect(notesFileName(SAVED)).toBe("ontheclock-draft-notes-2027-08-20.json");
+    expect(notesFileName(SAVED)).toBe("handcuff-draft-notes-2027-08-20.json");
   });
 
   it("reads back what it wrote", () => {
@@ -309,7 +311,7 @@ describe("saving and loading on My notes", () => {
     await open(first);
     fireEvent.click(screen.getByRole("button", { name: "Save my notes to a file" }));
     await screen.findByText(/handed over/);
-    expect(shared?.name).toMatch(/^ontheclock-draft-notes-\d{4}-\d\d-\d\d\.json$/);
+    expect(shared?.name).toMatch(/^handcuff-draft-notes-\d{4}-\d\d-\d\d\.json$/);
     const text = shared?.text ?? "";
     expect(text).toContain("Player 1");
     cleanup();

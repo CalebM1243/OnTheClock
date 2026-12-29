@@ -275,8 +275,8 @@ describe("a finished trade of defenders", () => {
     await screen.findByText("Not graded: only defenders changed teams");
     const [watt, back] = [...document.querySelectorAll(".otl-trade")].map(words);
     expect(watt).toContain("Watt 3");
-    expect(watt).not.toMatch(/pts|Even trade/);
-    expect(back).toContain("Even trade");
+    expect(watt).not.toMatch(/pts|Even trade|About even/);
+    expect(back).toContain("About even so far (0.0 points)");
     expect(back).toContain("0.0 pts");
   });
 
@@ -335,6 +335,7 @@ describe("a finished trade of defenders", () => {
   it("is never the biggest trade gap", () => {
     const [watt] = CARD.moves;
     expect(leaderboard({ ...CARD, moves: [watt!] }).biggestTrade).toBeNull();
-    expect(leaderboard(CARD).biggestTrade).toBe(CARD.moves[1]);
+    const clear = { ...CARD.moves[1]!, swing: 20 };
+    expect(leaderboard({ ...CARD, moves: [watt!, clear] }).biggestTrade).toBe(clear);
   });
 });

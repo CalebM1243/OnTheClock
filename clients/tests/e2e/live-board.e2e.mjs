@@ -1,5 +1,5 @@
-// The live draft page's Board tab and its "Just taken" line, in a 12-team, 15-round draft
-// under way: on phones (upright and sideways) and a laptop, dark and light, and with the fifth tab (the report)
+// The live draft page's Board tab, its "Just taken" line and the picks since the person's
+// own, in a 12-team, 15-round draft under way: on phones (upright and sideways) and a laptop, dark and light, and with the fifth tab (the report)
 // that a finished draft adds.
 //
 //   npm run build:dashboard && node tests/e2e/live-board.e2e.mjs
@@ -106,6 +106,55 @@ function live(made, status) {
     return message;
 }
 
+/** A report from before the latest picks, which listed two of them: pick 71's player usually
+ * goes at 30 (he fell) and pick 75's at 120 (a reach). */
+function earlierReport() {
+    const message = JSON.parse(JSON.stringify(recorded.find((one) => one.type === "availability")));
+    const [player] = message.report.players;
+    message.report.players = [
+        { ...player, playerId: "4070", adp: 30.2 },
+        { ...player, playerId: "4074", adp: 120 },
+    ];
+    return message;
+}
+
+/** "Since your pick": the twelve picks made since ours (the 64th), with what stands out. */
+async function sinceProblems(page, settings) {
+    const list = page.getByRole("list", { name: "Since your pick" });
+    await list.waitFor();
+    await page.waitForTimeout(300);
+    const seen = await page.evaluate(() => {
+        const rows = [...document.querySelectorAll(".otd-since-row")];
+        const cut = [...document.querySelectorAll(".otd-since-row *, .otd-board-switch *")]
+            .filter((part) => part.children.length === 0 && part.scrollWidth > part.clientWidth + 1)
+            .map((part) => part.textContent);
+        return {
+            first: rows[0]?.querySelector(".otd-since-no")?.textContent,
+            last: rows.at(-1)?.querySelector(".otd-since-no")?.textContent,
+            count: rows.length,
+            gaps: rows.map((row) => row.querySelector(".otd-since-gap")?.firstChild?.textContent),
+            cut,
+            line: document.querySelector(".otc-taken-since")?.textContent,
+            switch: [...document.querySelectorAll(".otd-board-switch button")].map((button) =>
+                Math.round(button.getBoundingClientRect().height),
+            ),
+        };
+    });
+    const problems = await pageProblems(page, null, settings);
+    if (seen.count !== 12) problems.push(`${seen.count} picks since ours, not 12`);
+    if (seen.first !== "7.04" || seen.last !== "6.05")
+        problems.push(`the list runs from ${seen.first} to ${seen.last}`);
+    if (seen.gaps[1] !== "45 picks early" || seen.gaps[5] !== "41 picks late")
+        problems.push(`the distances read ${JSON.stringify(seen.gaps)}`);
+    if (seen.gaps.filter(Boolean).length !== 2) problems.push("a distance without a usual pick");
+    if (!/12 since your pick$/.test(seen.line ?? "")) problems.push(`the line says "${seen.line}"`);
+    for (const words of seen.cut) problems.push(`"${words}" is cut off in the list`);
+    const least = settings.hasTouch ? 44 : 36;
+    if (seen.switch.some((high) => high < least))
+        problems.push(`the board's switch is ${seen.switch.join(" and ")} px high`);
+    return problems;
+}
+
 /** The tabs' words: none cut off, and none under the next one. */
 const tabsCut = (page) =>
     page.evaluate(() =>
@@ -171,6 +220,57 @@ async function scrollProblems(page, tell) {
     return problems;
 }
 
+/** "Big screen", for a TV: the board alone, every team across, a new pick held up, and
+ * Escape back to the page. No button on a screen too narrow to be joined to one. */
+async function bigProblems(page, settings, tell, shot) {
+    const button = page.getByRole("button", { name: "Big screen" });
+    if (settings.viewport.width < 1024)
+        return (await button.isVisible()) ? ["a narrow screen offers the big screen"] : [];
+    const problems = [];
+    const choice = page.locator(".otd-board-switch");
+    if ((await choice.count()) > 0) {
+        const [a, b] = await Promise.all([choice.boundingBox(), button.boundingBox()]);
+        if (b.y > a.y + a.height || a.y > b.y + b.height)
+            problems.push("the big screen button is not on the choice's row");
+    }
+    for (const size of [settings.viewport, { width: 1920, height: 1080 }]) {
+        await page.setViewportSize(size);
+        tell(MADE, "drafting");
+        await button.click();
+        const screen = page.getByRole("dialog", { name: "Big screen draft board" });
+        await screen.locator("img.otp-face").first().waitFor();
+        tell(MADE + 1, "drafting");
+        await screen.locator(".otd-big-card").waitFor();
+        await page.waitForTimeout(400);
+        await shot(`big-pick-${size.width}`);
+        await screen.locator(".otd-big-card").waitFor({ state: "detached" });
+        const seen = await screen.evaluate((node) => {
+            const box = node.querySelector(".otp-grid-box");
+            return {
+                width: node.getBoundingClientRect().width,
+                over: box.scrollWidth - box.clientWidth,
+                private: node.querySelectorAll("[data-mine], [data-next], .otc, button").length,
+                board: box.clientHeight,
+                page: globalThis.innerWidth,
+            };
+        });
+        await shot(`big-${size.width}`);
+        if (seen.width < seen.page) problems.push("the big screen does not fill the window");
+        if (seen.over > 0) problems.push(`the big board runs ${seen.over} px over`);
+        if (seen.private !== 1)
+            problems.push(`${seen.private} marks or buttons on the TV, not Close alone`);
+        if (seen.board < size.height / 2) problems.push(`the big board is ${seen.board} px high`);
+        await page.keyboard.press("Escape");
+        await screen.waitFor({ state: "detached" });
+        const back = page.waitForFunction(
+            () => document.activeElement?.textContent === "Big screen",
+        );
+        if (!(await back.catch(() => null))) problems.push("focus did not return to the button");
+    }
+    await page.setViewportSize(settings.viewport);
+    return problems;
+}
+
 async function tour(browser, base, device, settings, scheme) {
     const context = await browser.newContext({ ...settings, colorScheme: scheme });
     const page = await context.newPage();
@@ -191,7 +291,10 @@ async function tour(browser, base, device, settings, scheme) {
         await page.route("**/api/v1/**", (route) => route.fulfill({ json: [] }));
         await page.routeWebSocket(/\/channel$/, (ws) => {
             socket = ws;
-            ws.onMessage(() => ws.send(JSON.stringify(live(MADE, "drafting"))));
+            ws.onMessage(() => {
+                ws.send(JSON.stringify(live(MADE, "drafting")));
+                ws.send(JSON.stringify(earlierReport()));
+            });
         });
         await page.addInitScript(() => {
             globalThis.localStorage.setItem(
@@ -204,14 +307,17 @@ async function tour(browser, base, device, settings, scheme) {
         await line.waitFor();
         await shot("taken");
         problems.push(...(await tabsCut(page)));
+        // The line opens the picks since ours; the whole board is beside them.
         await line.click();
+        problems.push(...(await sinceProblems(page, settings)));
+        await shot("since");
+        await page.getByRole("radio", { name: "Whole board" }).click();
         problems.push(...(await boardProblems(page, settings)));
         await shot("board");
-        problems.push(
-            ...(await scrollProblems(page, (made, status) => {
-                socket.send(JSON.stringify(live(made, status)));
-            })),
-        );
+        const tell = (made, status) => socket.send(JSON.stringify(live(made, status)));
+        problems.push(...(await bigProblems(page, settings, tell, shot)));
+        tell(MADE, "drafting");
+        problems.push(...(await scrollProblems(page, tell)));
         socket.send(JSON.stringify(live(TEAMS * ROUNDS, "complete")));
         socket.send(JSON.stringify(recorded.find((one) => one.type === "report")));
         await page.getByRole("tab", { name: "Report" }).waitFor();

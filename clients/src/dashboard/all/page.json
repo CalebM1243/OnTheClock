@@ -1,0 +1,17 @@
+{
+  "label": "Everything",
+  "report": "Everything",
+  "related": ["/app/guide/", "/app/new/", "/app/sample/"],
+  "menu": null,
+  "footer": {
+    "order": 27
+  },
+  "search": {
+    "order": 15,
+    "icon": "list-ordered",
+    "words": "all pages tools find"
+  },
+  "everything": null,
+  "description": "Every page of Handcuff in one place: your fantasy football week, your league, players and draft preparation.",
+  "open": true
+}

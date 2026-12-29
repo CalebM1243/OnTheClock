@@ -217,6 +217,11 @@ export function roundText(round: string): string {
   return round.startsWith("round ") ? round : `the ${round}`;
 }
 
+/** "an" before a number said with a vowel: eight, eleven, eighteen, eighty-something. */
+function articleFor(figure: string): "a" | "an" {
+  return /^(8|8\d|11|18)%$/.test(figure) ? "an" : "a";
+}
+
 function projectedLine(
   bracket: BracketOut,
   own: BracketTeamOut,
@@ -229,9 +234,12 @@ function projectedLine(
   const other = bracket.teams.find((t) => t.team === own.opponent);
   if (own.projected === null || other === undefined || other.projected === null) return "";
   if (own.winThis === null) return "";
+  const chance = chanceWords(own.winThis, false)
+    .replace("under 1%", "<1%")
+    .replace("over 99%", ">99%");
   return (
     `${who} projected ${Math.round(own.projected)} to ${Math.round(other.projected)} ${when}, ` +
-    `a ${chanceWords(own.winThis, false).replace("under 1%", "<1%").replace("over 99%", ">99%")} chance.`
+    `${articleFor(chance)} ${chance} chance.`
   );
 }
 
@@ -349,3 +357,11 @@ export function ownChance(
   const parts = partsOf(odds, row, metric, settled);
   return { team, isMine, big, about, detail, spoken, parts };
 }
+
+/** What a bracket's caveats mean. */
+export const CAVEATS: Readonly<Record<string, string>> = {
+  "rebuilt from the seeds":
+    "The league's own bracket wasn't read, so this one is rebuilt from the seeds and the weeks played.",
+  "ESPN brackets are untested":
+    "ESPN playoff brackets have not been tested on a real league yet: check the pairings.",
+};

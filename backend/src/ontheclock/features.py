@@ -59,9 +59,12 @@ STAND_IN: Final = "stand_in"
 EXPERT_MIX: Final = "expert_mix"
 GAME_CLOCK: Final = "game_clock"
 STAT_LINES: Final = "stat_lines"
+ESPN_COUNT: Final = "espn_count"
 TRY_DRAFT: Final = "try_draft"
 RECAP_AI: Final = "recap_ai"
 YAHOO_LEAGUES: Final = "yahoo_leagues"
+RECAP_LINK: Final = "recap_link"
+GRADE_DRAFT: Final = "grade_draft"
 
 FEATURES: Final[dict[str, Feature]] = {
     feature.name: feature
@@ -96,6 +99,13 @@ FEATURES: Final[dict[str, Feature]] = {
             default="all",
         ),
         Feature(
+            ESPN_COUNT,
+            "An ESPN league's scores between two reads of ESPN, counted from the week's live "
+            "stats in the league's own scoring, and said to be our count.",
+            widest="all",
+            default="all",
+        ),
+        Feature(
             TRY_DRAFT,
             "A four-pick practice draft anyone can try without an account (saved "
             "answers, made ahead).",
@@ -116,6 +126,21 @@ FEATURES: Final[dict[str, Feature]] = {
             "Yahoo sign-in. Off until Yahoo has approved the app (#1139).",
             widest="all",
             default="off",
+        ),
+        Feature(
+            RECAP_LINK,
+            "Send a week recap as a link anyone can read without an account (#2151). It puts "
+            "a league's team names on the open web, so only the owner switches it on.",
+            widest="all",
+            default="off",
+            strangers=True,
+        ),
+        Feature(
+            GRADE_DRAFT,
+            "Grade any finished Sleeper draft from its link, without an account (#2108).",
+            widest="all",
+            default="off",
+            strangers=True,
         ),
     )
 }

@@ -29,7 +29,7 @@ from starlette.applications import Starlette
 
 from ontheclock.account_data import caller_key
 from ontheclock.accounts import Account
-from ontheclock.connector import tools
+from ontheclock.connector import draft_tools, season_tools, tools
 from ontheclock.connector.inproc import Answer, call_api
 from ontheclock.connector.oauth import SCOPE, ConnectorAuth
 from ontheclock.connector.store import valid_sleeper_name
@@ -194,15 +194,15 @@ def build(app: FastAPI, auth: ConnectorAuth) -> Starlette:
         leagues, notes = await gather(_account(auth), sleeper_username)
         return MyLeagues(leagues=leagues, notes=notes)
 
-    tools.register(
-        server,
-        tools.Context(
-            app=app,
-            account=lambda: _account(auth),
-            leagues=lambda name: gather(_account(auth), name),
-            sleeper_name=_sleeper_name,
-        ),
+    context = tools.Context(
+        app=app,
+        account=lambda: _account(auth),
+        leagues=lambda name: gather(_account(auth), name),
+        sleeper_name=_sleeper_name,
     )
+    tools.register(server, context)
+    season_tools.register(server, context)
+    draft_tools.register(server, context)
 
     return server.streamable_http_app(
         stateless_http=True,

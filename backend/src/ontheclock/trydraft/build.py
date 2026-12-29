@@ -51,6 +51,7 @@ from ontheclock.trydraft.pack import (
     Ending,
     Kept,
     Pack,
+    Part,
     Passed,
     Result,
     Seen,
@@ -71,6 +72,15 @@ _UNHURRIED: Final = PracticeLimits(cpu_seconds=600.0)
 
 class BuildError(Exception):
     """A pack can't be made now; the message says why."""
+
+
+class StalePartError(BuildError):
+    """The part made before a restart no longer fits: the room drafts differently now
+    (new code or new numbers). The part is to be dropped and the pack begun again."""
+
+
+async def _keep_nothing(_part: Part) -> None:
+    return None
 
 
 async def _no_wait() -> None:
@@ -97,9 +107,12 @@ class PackBuilder:
         between: Callable[[], Awaitable[None]] = _no_wait,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         sim: SimSettings | None = None,
+        turns: int = TURNS,
     ) -> None:
         """``between``: awaited before every board and ending (the keeper waits there
-        for the server to be quiet, and rests)."""
+        for the server to be quiet, and rests). ``turns``: fewer than the live pack's
+        makes a small one, for tests."""
+        self._turns = turns
         self._predictions = predictions
         self._advice = advice
         self._planner = planner
@@ -108,25 +121,68 @@ class PackBuilder:
         self._sim = sim
         self._stop = threading.Event()
 
-    async def build(self, *, seed: int, models: str) -> Pack:
+    async def build(
+        self,
+        *,
+        seed: int,
+        models: str,
+        part: Part | None = None,
+        keep: Callable[[Part], Awaitable[None]] = _keep_nothing,
+    ) -> Pack:
+        """``part``: what an earlier build (before a restart) made with the same seed,
+        models and season; its boards and endings are not made again. ``keep`` is
+        awaited with the part so far after every new board and ending. A part whose
+        room no longer drafts the same raises :class:`StalePartError`."""
         started = time.monotonic()
         room = await self._room(seed)
+        fits = part is not None and (part.seed, part.models, part.season, part.turns) == (
+            seed,
+            models,
+            room.context.season,
+            self._turns,
+        )
+        so_far = part if fits and part is not None else None
+        boards: dict[str, Board] = dict(so_far.boards) if so_far else {}
+        endings: dict[str, Ending] = dict(so_far.endings) if so_far else {}
+        kept: dict[str, tuple[str, ...]] = dict(so_far.picks) if so_far else {}
+        before = so_far.worked_seconds if so_far else 0.0
+        began = so_far.started if so_far else self._clock()
+
+        async def done() -> None:
+            await keep(
+                Part(
+                    turns=self._turns,
+                    seed=seed,
+                    models=models,
+                    season=room.context.season,
+                    started=began,
+                    worked_seconds=round(before + time.monotonic() - started, 1),
+                    boards=boards,
+                    endings=endings,
+                    picks=kept,
+                )
+            )
+
         self._stop.clear()
         worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="trydraft")
         try:
-            boards: dict[str, Board] = {}
-            for length in range(TURNS):
+            for length in range(self._turns):
                 for path in paths(length):
+                    if path in boards:
+                        continue
                     await self._between()
                     draft = await self._replay(room, boards, path)
                     boards[path] = await self._on(worker, self._board, room, draft)
-            endings: dict[str, Ending] = {}
-            kept: dict[str, tuple[str, ...]] = {}
-            for path in paths(TURNS):
+                    await done()
+            for path in paths(self._turns):
+                if path in endings:
+                    continue
                 await self._between()
                 draft = await self._replay(room, boards, path)
-                kept[path] = tuple(p.player.platform_id for p in draft.engine.picks)
-                endings[path] = await self._ending(worker, room, boards, path, draft)
+                picks = tuple(p.player.platform_id for p in draft.engine.picks)
+                ending = await self._ending(worker, room, boards, path, draft)
+                kept[path], endings[path] = picks, ending
+                await done()
         finally:
             # Never wait here: a cancelled build would hold the event loop until the
             # running step ends.
@@ -137,9 +193,10 @@ class PackBuilder:
             f"{seed}|{sorted(boards.items())!r}|{sorted(endings.items())!r}".encode()
         ).hexdigest()
         return Pack(
+            turns=self._turns,
             id=digest[:16],
             made=self._clock(),
-            took_seconds=round(time.monotonic() - started, 1),
+            took_seconds=round(before + time.monotonic() - started, 1),
             season=room.context.season,
             numbers_season=used.season,
             numbers_date=None if used.fetched is None else used.fetched.date(),
@@ -184,7 +241,9 @@ class PackBuilder:
         )
         await draft.start()
         for turn, digit in enumerate(path):
-            await draft.pick(boards[path[:turn]].choices[int(digit)].player_id)
+            board = boards[path[:turn]]
+            _same_room(board, draft)
+            await draft.pick(board.choices[int(digit)].player_id)
         return draft
 
     @staticmethod
@@ -320,6 +379,26 @@ class PackBuilder:
             weak_spots=team.weak_spots,
             team=tuple(_seen(p) for p in engine.picks if p.manager.platform_id == me),
         )
+
+
+def _same_room(board: Board, draft: PracticeDraft) -> None:
+    """Raise :class:`StalePartError` unless the draft stands where ``board`` was made:
+    the same pick, the same team and the same picks by the other teams since. Always so
+    within one build (the same picks give the same room); a board kept from before a
+    restart can have been made by a room that drafted differently."""
+    me = draft.me.platform_id
+    made = draft.engine.picks
+    mine = [p for p in made if p.manager.platform_id == me]
+    last = mine[-1].pick_no if mine else 0
+    clock = draft.engine.on_the_clock()
+    same = (
+        clock is not None
+        and clock.pick_no == board.pick_no
+        and tuple(_seen(p) for p in mine) == board.team
+        and tuple(_seen(p) for p in made if p.pick_no > last) == board.since
+    )
+    if not same:
+        raise StalePartError("the room no longer drafts as it did for the kept part")
 
 
 async def _by_adp(draft: PracticeDraft) -> str:

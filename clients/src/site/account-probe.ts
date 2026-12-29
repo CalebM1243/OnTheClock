@@ -10,7 +10,7 @@
 import { useEffect, useState } from "preact/hooks";
 
 import { browserStore } from "./browser-store";
-import { noteSignedIn, ranOut, wasSignedIn } from "./signed-in-note";
+import { noteExtension, noteSignedIn, ranOut, wasSignedIn } from "./signed-in-note";
 import { fetchEarly } from "../core/early";
 import { seenMark } from "../league/choice";
 
@@ -24,10 +24,18 @@ export interface AccountProbe {
   readonly signup: Signup;
   /** The server lets the public front page show the replay results (off unless it says so). */
   readonly frontResults: boolean;
+  /** The results and Strategies pages open without signing in. */
+  readonly statsPublic?: true;
   /** Someone signed out may try a draft (the `try_draft` switch is open to all). */
   readonly tryDraft?: true;
+  /** Finished Sleeper drafts can be graded from their link (the `grade_draft` switch). */
+  readonly gradeDraft?: true;
   /** This account may use Yahoo leagues (the `yahoo_leagues` switch). */
   readonly yahoo?: true;
+  /** The browser extension has signed in to this account. */
+  readonly extension?: true;
+  /** This account may send a week recap as a link (the `recap_link` switch). */
+  readonly recapLink?: true;
 }
 
 export type Signup = "invite" | "open" | "full";
@@ -71,6 +79,17 @@ export function forgetAccountProbe(): void {
   mark = null;
 }
 
+/** The switches that are on for this account, as the pages read them. */
+function featuresOf(value: unknown): Partial<AccountProbe> {
+  const on = (name: string): boolean => Array.isArray(value) && value.includes(name);
+  return {
+    ...(on("try_draft") ? { tryDraft: true as const } : {}),
+    ...(on("grade_draft") ? { gradeDraft: true as const } : {}),
+    ...(on("yahoo_leagues") ? { yahoo: true as const } : {}),
+    ...(on("recap_link") ? { recapLink: true as const } : {}),
+  };
+}
+
 async function ask(fetchFn: ProbeFetch, timeoutMs: number): Promise<AccountProbe | null> {
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -97,12 +116,9 @@ async function ask(fetchFn: ProbeFetch, timeoutMs: number): Promise<AccountProbe
       signedIn: record.signedIn === true,
       signup: signupOf(record.signup),
       frontResults: record.frontResults === true,
-      ...(Array.isArray(record.features) && record.features.includes("try_draft")
-        ? { tryDraft: true as const }
-        : {}),
-      ...(Array.isArray(record.features) && record.features.includes("yahoo_leagues")
-        ? { yahoo: true as const }
-        : {}),
+      ...(record.statsPublic === true ? { statsPublic: true as const } : {}),
+      ...featuresOf(record.features),
+      ...(record.extension === true ? { extension: true as const } : {}),
     };
   })().catch(() => null);
   try {
@@ -126,6 +142,10 @@ export function probeAccount(
       const store = browserStore();
       ended = !found.signedIn && (wasSignedIn(store) || ranOut(store));
       noteSignedIn(store, found.signedIn);
+      noteExtension(store, found.extension === true);
+      // Read by site search (Jump.tsx).
+      if (found.gradeDraft && typeof document !== "undefined")
+        document.documentElement.dataset.grades = "true";
       for (const tell of drawn) tell(found);
     }
     return found;
@@ -187,12 +207,15 @@ export function useAccountProbe(): AccountProbe | null {
 
 const NEXT =
   /^\/app\/[A-Za-z0-9/_-]*(\?try=[0-9a-f]{16}\.[0-3]{4}|\?draft=(\d{1,25}|(espn|practice)-[0-9a-f]{32}))?$/;
+/** A question on "Who should I start?" (start/load.ts). */
+const ASKED =
+  /^\/app\/start\/\?players=[A-Za-z0-9]{1,8}(\.[A-Za-z0-9]{1,8}){0,3}(&scoring=(half|std))?(&passTd=6)?(&te=(0\.5|1))?$/;
 
 /** The server's sign-in address, coming back to `path` (a page under /app/) after. No
- * hash, and no query but a tried draft's (`?try=`, see try/link.ts) or a followed one's
- * (`?draft=`, a shared link). Anything else comes back to the app's front page. */
+ * hash, and no query but a tried draft's (`?try=`, see try/link.ts), a followed one's
+ * (`?draft=`, a shared link) or a question on who to start. Anything else comes back to the app's front page. */
 export function googleStartHref(path: string): string {
-  return startHref(NEXT.test(path) ? path : "/app/");
+  return startHref(NEXT.test(path) || ASKED.test(path) ? path : "/app/");
 }
 
 /** The tag of a link like `/app/?from=reddit` (issue #1160), lower case, or `null`. The
@@ -220,6 +243,7 @@ export function startHref(next: string): string {
 export function currentPath(): string {
   if (typeof location === "undefined") return "/app/";
   const { pathname, search } = location;
+  if (ASKED.test(`${pathname}${search}`)) return `${pathname}${search}`;
   // A followed draft lives at the draft page only.
   const name = pathname === "/app/" ? "draft" : "try";
   const kept = `${pathname}?${name}=${new URLSearchParams(search).get(name)}`;

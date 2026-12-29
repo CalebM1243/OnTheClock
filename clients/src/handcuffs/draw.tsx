@@ -15,6 +15,11 @@ const MARKS = {
   logo: "qqq",
   starter: "__STARTER__",
   backup: "__BACKUP__",
+  // The server fills words, not ids: the script draws the names with theirs.
+  starterId: null,
+  backupId: null,
+  starterSleeperId: null,
+  backupSleeperId: null,
 };
 
 export function draw(): Drawing {

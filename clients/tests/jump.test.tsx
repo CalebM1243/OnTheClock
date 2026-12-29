@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { parseDeepLink } from "../src/league/deep-link";
 import { MORE } from "../src/league/more-meta";
+import { MORE_GROUPS } from "../src/league/tabs";
 import { ICON_NAMES } from "../src/site/Icon";
 import { Jump, moved, showJump } from "../src/site/Jump";
 import { PLACES, find, listed, playerPlace } from "../src/site/jump-list";
@@ -35,7 +36,12 @@ describe("the places search knows", () => {
 
   it("only names League addresses the League page opens", () => {
     const league = PLACES.filter((place) => place.href?.startsWith("/app/league/#"));
-    expect(league.length).toBe(17);
+    // Every League tab under More is found, so none is added without a way to search for it.
+    // (Not a total: a total breaks main when two pull requests each add one.)
+    const named = new Set(league.map((place) => place.href));
+    for (const { items } of MORE_GROUPS) {
+      for (const { tab } of items) expect(named).toContain(`/app/league/#${tab.id}`);
+    }
     for (const place of league) {
       const hash = place.href?.slice("/app/league/".length) ?? "";
       expect(parseDeepLink(hash)?.tab).toBe(hash.slice(1));
@@ -81,24 +87,34 @@ describe("finding a place", () => {
   it("puts a name that starts with the letters first", () => {
     expect(names("li")[0]).toBe("Lineup");
     expect(names("tr")[0]).toBe("Trades");
-    expect(names("wai")).toEqual(["Waivers"]);
+    expect(names("wai")).toEqual(["Waivers", "Waiver results"]);
     expect(names("board")[0]).toBe("Board");
   });
 
   it("finds a place by the other words people use for it", () => {
-    expect(names("standings")).toEqual(["Standings"]);
+    expect(names("standings")).toEqual(["Standings", "NFL standings"]);
     expect(names("strongest")).toEqual(["Power rankings"]);
     expect(names("pickups")).toContain("Waivers");
     expect(names("mock")).toEqual(["Practice"]);
-    expect(names("start sit")).toEqual(["Lineup"]);
+    expect(names("start sit")).toEqual(["Lineup", "Who should I start?"]);
     expect(names("sign out")).toEqual(["Account"]);
     expect(names("bug")).toEqual(["Report a problem"]);
     expect(names("night")).toEqual(["Dark colors"]);
   });
 
-  it("needs every typed word to fit, in any case", () => {
+  it("finds the newer pages and parts of pages", () => {
+    expect(names("bye")).toEqual(["Weeks ahead", "NFL teams", "NFL schedule"]);
+    expect(names("your players")[0]).toBe("Your players");
+    expect(names("bracket")).toEqual(["Playoff odds", "Playoffs"]);
+    expect(names("movers")).toEqual(["Dynasty movers"]);
+    expect(names("messages")).toEqual(["Your messages"]);
+    expect(names("handcuffs")).toEqual(["Handcuffs"]);
+    expect(names("guillotine")).toEqual(["Guillotine calculator"]);
+  });
+
+  it("shows the places that fit the most words, in any case", () => {
     expect(names("PLAYOFF odds")).toEqual(["Playoff odds"]);
-    expect(names("playoff zebra")).toEqual([]);
+    expect(names("playoff zebra")[0]).toBe("Playoff odds");
     expect(names("zzz")).toEqual([]);
     expect(names("<script>")).toEqual([]);
   });
@@ -172,7 +188,7 @@ describe("the search box", () => {
     fireEvent.input(field, { target: { value: "tra" } });
     expect(marked()).toBe("Trades");
     const rows = view.getAllByRole("option");
-    expect(rows.length).toBeLessThan(7);
+    expect(rows.length).toBeLessThan(10);
     expect(rows.at(-1)?.textContent).toContain("Look up \u201ctra\u201d");
   });
 
@@ -268,5 +284,14 @@ describe("a player's name in search", () => {
     fireEvent.keyDown(field, { key: "Enter" });
     expect(assign).toHaveBeenCalledWith("/app/league/#player/gainwell");
     vi.unstubAllGlobals();
+  });
+});
+
+describe("grading a draft in search", () => {
+  it("is listed only where the server does it", () => {
+    const has = (grades: boolean) =>
+      listed("grade", grades).some((place) => place.href === "/app/grade/");
+    expect(has(false)).toBe(false);
+    expect(has(true)).toBe(true);
   });
 });

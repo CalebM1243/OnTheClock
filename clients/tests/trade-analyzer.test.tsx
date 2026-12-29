@@ -207,7 +207,7 @@ describe("trade analyzer data", () => {
       "123",
       "ignored",
     );
-    expect(espn).toEqual([`${SERVER}/api/v1/espn/leagues/123/trade-league`]);
+    expect(espn).toEqual([`${SERVER}/api/v1/espn/leagues/123/trade-league?rosters=true`]);
     const cases: [number, string][] = [
       [401, "needs-key"],
       [404, "wasn't found"],
@@ -1452,6 +1452,8 @@ describe("checking an offer you received (#946)", () => {
     expect(screen.queryByText(/^You give .*, get /)).toBeNull(); // only one side so far
     fireEvent.click(screen.getByLabelText(/Other Back/));
     expect(screen.getByText("You give Star Back, get Other Back")).toBeTruthy();
+    // The class the app bar lifts it over itself by (ui/SiteNav.tsx).
+    expect(document.querySelector(".otl-analyze-bar.otl-picking")).not.toBeNull();
     fireEvent.click(screen.getByLabelText(/Hurt Guy/));
     expect(screen.getByText("You give Star Back, get Other Back, Hurt Guy")).toBeTruthy();
   });
@@ -2039,5 +2041,58 @@ describe("from a trade to an offer (#1471)", () => {
     expect(screen.getByText("−6.2, next 6 weeks")).toBeTruthy();
     // a record ("6-2") and a name keep theirs: only a minus written as a hyphen counts
     expect(document.body.textContent).not.toMatch(/(?<![0-9A-Za-z])-\d/);
+  });
+});
+
+describe("an ESPN league's teams", () => {
+  it("are asked for after the season too, except to make a trade", async () => {
+    const asked: string[] = [];
+    const fetch = (url: string) => {
+      asked.push(url.slice(url.indexOf("/trade-league")));
+      return Promise.resolve({ status: 404, json: () => Promise.resolve({}) });
+    };
+    await loadTradeLeague(fetch, "https://ontheclock.example", "k", "espn", "123", null);
+    await loadTradeLeague(
+      fetch,
+      "https://ontheclock.example",
+      "k",
+      "espn",
+      "123",
+      null,
+      100,
+      false,
+      true,
+    );
+    expect(asked).toEqual(["/trade-league?rosters=true", "/trade-league"]);
+  });
+});
+
+describe("the links under the offers (#2643)", () => {
+  const chart = { name: "What everyone is worth" };
+
+  function show(platform: "sleeper" | "espn", status: number, body: unknown) {
+    const fetch: LeagueFetch = () => Promise.resolve(answer(status, body));
+    render(
+      <TradeAnalyzer
+        serverUrl={SERVER}
+        fetch={fetch}
+        token={TOKEN}
+        platform={platform}
+        leagueId={LEAGUE}
+        username="me_user"
+      />,
+    );
+  }
+
+  it.each(["sleeper", "espn"] as const)("offers the Trade chart on %s", async (platform) => {
+    show(platform, 200, TRADE_LEAGUE);
+    const link = await screen.findByRole("link", chart);
+    expect(link.getAttribute("href")).toBe("/app/trade-chart/");
+  });
+
+  it("offers it to no one after the season", async () => {
+    show("sleeper", 409, { detail: "The season is over." });
+    await screen.findByText("The season is over.", { exact: false });
+    expect(screen.queryByRole("link", chart)).toBeNull();
   });
 });
