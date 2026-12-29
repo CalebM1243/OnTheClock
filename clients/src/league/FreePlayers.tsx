@@ -374,7 +374,7 @@ function List(
   );
 }
 
-/** The positions, "Still to play" while games are on, and the way to the look-up field. */
+/** The positions, and "Still to play" while games are on. */
 function Tools(props: {
   readonly tabs: readonly (FreePosition | null)[];
   readonly chosen: FreePosition | null;
@@ -382,9 +382,6 @@ function Tools(props: {
   readonly inPlay: boolean;
   readonly still: boolean;
   readonly onStill: (still: boolean) => void;
-  /** Null where the card holds no look-up field. */
-  readonly finding: boolean | null;
-  readonly onFind: () => void;
 }): JSX.Element {
   return (
     <div class="otl-free-tools">
@@ -401,21 +398,25 @@ function Tools(props: {
           </span>
         </label>
       )}
-      {props.finding !== null && (
-        <button
-          type="button"
-          class="otl-free-look"
-          aria-label="Look up a player"
-          aria-expanded={props.finding}
-          onClick={props.onFind}
-        >
-          <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true">
-            <circle cx="6.5" cy="6.5" r="4.5" />
-            <path d="M10 10l4 4" />
-          </svg>
-        </button>
-      )}
     </div>
+  );
+}
+
+/** The magnifier that opens the look-up field. */
+function LookButton(props: { readonly open: boolean; readonly onFind: () => void }): JSX.Element {
+  return (
+    <button
+      type="button"
+      class="otl-free-look"
+      aria-label="Look up a player"
+      aria-expanded={props.open}
+      onClick={props.onFind}
+    >
+      <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true">
+        <circle cx="6.5" cy="6.5" r="4.5" />
+        <path d="M10 10l4 4" />
+      </svg>
+    </button>
   );
 }
 
@@ -525,7 +526,10 @@ export function FreePlayers(
     <section ref={card} class="ots-card otl-free" aria-labelledby="otl-free-title">
       <div class="otl-free-head">
         <h2 id="otl-free-title">Best free players</h2>
-        {props.onOpenTab && whole && <AllLink onOpen={props.onOpenTab} />}
+        <div class="otl-free-acts">
+          {props.find !== undefined && <LookButton open={look.finding} onFind={look.toggle} />}
+          {props.onOpenTab && whole && <AllLink onOpen={props.onOpenTab} />}
+        </div>
       </div>
       <Tools
         tabs={tabs}
@@ -534,8 +538,6 @@ export function FreePlayers(
         inPlay={known?.kind === "ok" && known.answer.inPlay}
         still={still}
         onStill={setStill}
-        finding={props.find === undefined ? null : look.finding}
-        onFind={look.toggle}
       />
       <div ref={look.field} class="otl-free-field" hidden={!look.finding}>
         {props.find}
