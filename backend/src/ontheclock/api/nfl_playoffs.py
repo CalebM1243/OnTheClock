@@ -27,6 +27,7 @@ from ontheclock.lineups import nfl_bracket, nfl_playoffs, playoff_pool
 from ontheclock.lineups.espn import get_lineup_store_of
 from ontheclock.lineups.game_clock import time_of
 from ontheclock.lineups.nfl_games import NflGame, parse_games
+from ontheclock.usage.features import PLAYOFF_POOL, not_counted
 
 _LOG = logging.getLogger(__name__)
 _READ_SECONDS = 10.0
@@ -228,6 +229,7 @@ async def _rounds(
 
 
 @router.get("/playoffs", response_model=NflPlayoffsOut)
+@not_counted(PLAYOFF_POOL)
 async def nfl_playoffs_route(request: Request, scoring: Scoring = "ppr") -> NflPlayoffsOut:
     now = get_game_lines(request).now()
     try:
@@ -322,6 +324,7 @@ def _espn_mine(request: Request, season: int, mine: Mine) -> None:
     response_model=PlayoffMyPlayersOut,
     dependencies=[Depends(league_place)],
 )
+@not_counted(PLAYOFF_POOL)
 async def nfl_playoffs_mine(
     request: Request,
     username: Annotated[str | None, Query(pattern=r"^[A-Za-z0-9_]{1,40}$")] = None,

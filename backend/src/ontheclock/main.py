@@ -72,7 +72,6 @@ from ontheclock.alerts_push.yahoo_drafts import YahooDraftReminders
 from ontheclock.api import (
     access,
     account,
-    activity,
     admin,
     admin_captures,
     admin_copied,
@@ -83,107 +82,36 @@ from ontheclock.api import (
     admin_usage,
     admin_wednesday,
     advice_record,
-    advice_results,
     alerts,
     auth,
-    awards,
     board,
-    built,
-    career,
     chance_line,
-    channel,
-    claims_night,
-    club_changes,
-    corrections,
     counts,
-    draft_report,
-    dynasty,
-    dynasty_roster,
     earlier_assets,
-    early_picks,
-    espn,
     followed,
     grade,
-    hindsight,
-    hurt,
-    imports,
-    injuries,
-    injury_luck,
-    keepers,
-    league_rules,
-    lineup,
-    milestones,
+    include_routers,
     near_goal,
-    nfl_box,
-    nfl_byes,
-    nfl_games,
-    nfl_outlook,
-    nfl_playoffs,
-    nfl_roles,
-    nfl_schedule,
-    nfl_standings,
     offenses,
-    owners,
     picks,
     pickup_record,
-    pickup_results,
-    plan,
-    player,
-    player_list,
-    player_names,
-    player_path,
-    player_plain,
     playoff_odds,
-    playoff_pool,
-    points_from,
     powerrank,
-    practice,
-    preview,
     prizes,
-    problems,
-    rankings,
-    records,
     rewind,
-    rewind_espn,
     rivalries,
-    rookies,
     scouting,
-    season_values,
-    share,
-    shared_recap,
     sheet,
-    sleeper,
-    start,
-    steady,
-    story,
-    streamers,
-    strengths,
-    swap,
-    time_out,
-    touchdowns,
     trade_chart,
-    trade_check,
     trades,
     transactions,
-    trending,
-    trydraft,
     usage,
-    waiver_money,
     waivers,
     watching,
     web,
-    week_leaders,
-    weeks_ahead,
-    win_chances,
-    yahoo,
     yahoo_season,
 )
-from ontheclock.api import allowed as allowed_api
 from ontheclock.api import handcuffs as handcuffs_api
-from ontheclock.api import injury_history as injury_history_api
-from ontheclock.api import nfl_team as nfl_team_api
-from ontheclock.api import player_seasons as player_seasons_api
-from ontheclock.api import season_leaders as season_leaders_api
 from ontheclock.api.channel import ChannelLimits, LiveChannels, channels_for
 from ontheclock.api.draft_clock import DraftClocks
 from ontheclock.api.espn_count import checks_of
@@ -727,110 +655,7 @@ def create_app(
     web.add_security_headers(
         app, hsts=production, listing=listing, pictures=settings.player_pictures
     )
-    for router in (
-        sleeper.router,
-        dynasty.router,
-        dynasty_roster.router,
-        waiver_money.router,
-        waivers.router,
-        swap.router,
-        week_leaders.router,
-        weeks_ahead.router,
-        rankings.router,
-        time_out.router,
-        injuries.router,
-        followed.router,
-        picks.router,
-        player.router,
-        points_from.router,
-        nfl_team_api.router,
-        allowed_api.router,
-        player_seasons_api.router,
-        injury_history_api.router,
-        season_leaders_api.router,
-        player_list.router,
-        player_names.router,
-        hurt.router,
-        player_plain.router,
-        owners.router,
-        steady.router,
-        transactions.router,
-        activity.router,
-        injury_luck.router,
-        player_path.router,
-        advice_results.router,
-        pickup_results.router,
-        league_rules.router,
-        rewind_espn.router,
-        rewind.router,
-        hindsight.router,
-        rookies.router,
-        rivalries.router,
-        records.router,
-        claims_night.router,
-        built.router,
-        awards.router,
-        prizes.router,
-        keepers.router,
-        trade_check.router,
-        trade_chart.router,
-        start.router,
-        touchdowns.router,
-        club_changes.router,
-        playoff_odds.router,
-        powerrank.router,
-        strengths.router,
-        story.router,
-        shared_recap.router,
-        shared_recap.open_router,
-        draft_report.router,
-        yahoo_season.router,  # before trades: its {platform} routes match /yahoo too
-        trades.router,
-        lineup.router,
-        nfl_byes.router,
-        nfl_games.router,
-        milestones.router,
-        near_goal.router,
-        nfl_playoffs.router,
-        playoff_pool.router,
-        offenses.router,
-        nfl_roles.router,
-        nfl_schedule.router,
-        nfl_box.router,
-        nfl_outlook.router,
-        nfl_standings.router,
-        streamers.router,
-        trending.router,
-        corrections.router,
-        career.router,
-        career.espn_router,
-        preview.router,
-        win_chances.router,
-        season_values.router,
-        alerts.router,
-        board.router,
-        plan.router,
-        early_picks.router,
-        channel.router,
-        espn.router,
-        yahoo.router,
-        yahoo_season.callback_router,
-        imports.router,
-        problems.router,
-        counts.router,
-        scouting.router,
-        share.router,
-        espn.channel_router,
-        yahoo.channel_router,
-        practice.router,
-        practice.espn_router,
-        trydraft.router,
-        grade.router,
-        practice.channel_router,
-        sheet.router,
-    ):
-        app.include_router(router)
-    practice.add_coded_errors(app)
+    include_routers(app, settings)
     _add_kept_reads(app, settings)
     _include_admin(app, settings)
     _add_pages(app, settings, listing)
@@ -3060,18 +2885,21 @@ def _live_day(app: FastAPI, settings: Settings, reader: SleeperClient) -> live_d
 
 
 def _live_day_health(app: FastAPI) -> dict[str, dict[str, str | int]]:
-    """Only when a Sunday of live scores due today or tomorrow has no room."""
+    """``liveDay``: the next Sunday of live scores and how it is going. ``liveDayShort``:
+    only when one due today or tomorrow has no room."""
     loop: live_day.LiveDay | None = getattr(app.state, "live_day", None)
     if loop is None:
         return {}
+    status = loop.status()
+    found: dict[str, dict[str, str | int]] = {} if status is None else {"liveDay": status}
     try:
         short = loop.short_of_room()
     except OSError as exc:
         log.warning("live day: room not read (%s)", type(exc).__name__)
-        return {}
-    return (
-        {} if short is None else {"liveDayShort": {"day": short[0].isoformat(), "freeMb": short[1]}}
-    )
+        return found
+    if short is not None:
+        found["liveDayShort"] = {"day": short[0].isoformat(), "freeMb": short[1]}
+    return found
 
 
 MODEL_FILES = ("archetypes.json", "adp.json")

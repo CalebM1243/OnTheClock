@@ -20,6 +20,7 @@ from fastapi.responses import RedirectResponse
 
 from ontheclock.accounts import AccountStore
 from ontheclock.alerts_push.webpush import Delivery
+from ontheclock.api import placed_by_hand
 from ontheclock.api.auth import _admin, _admin_form, _message_page, form_token
 from ontheclock.api.pages import page
 from ontheclock.api.usage import owners
@@ -484,3 +485,6 @@ async def test_message(request: Request) -> Response:
     )
     sent = outcomes.count(Delivery.SENT)
     return _back(f"Sent to {sent} of {len(phones)} phone{'' if len(phones) == 1 else 's'}.")
+
+
+INCLUDE = placed_by_hand

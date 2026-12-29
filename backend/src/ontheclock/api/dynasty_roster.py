@@ -27,6 +27,7 @@ from ontheclock.domain.models import DomainModel
 from ontheclock.dynasty.roster_value import RosterValue, format_of, value_roster
 from ontheclock.dynasty.trade_value import TradeFormat
 from ontheclock.sessions.advice import AdviceService
+from ontheclock.usage.features import Feature, counts_as
 from ontheclock.waivers.service import WaiverService, settled, value
 
 router = APIRouter(
@@ -80,6 +81,7 @@ class DynastyRosterOut(DomainModel):
     response_model=DynastyRosterOut,
     dependencies=[Depends(league_place)],
 )
+@counts_as(Feature.DYNASTY)
 async def dynasty_roster(
     request: Request,
     league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],

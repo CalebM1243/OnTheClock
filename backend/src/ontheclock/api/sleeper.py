@@ -63,6 +63,7 @@ from ontheclock.sessions.predictions import (
     PredictionsNotSetUpError,
 )
 from ontheclock.sessions.report import ReportService, ServedReport
+from ontheclock.usage.features import ON_THE_WAY, UPLOAD, Feature, counts_as, not_counted
 
 router = APIRouter(
     prefix="/api/v1/sleeper",
@@ -156,6 +157,7 @@ _ADAPTER_ERRORS = (NotFoundError, PlatformUnavailableError, UnexpectedPayloadErr
 
 
 @router.get("/drafts/{draft_id}/context", response_model=DraftContext)
+@not_counted(ON_THE_WAY)
 async def draft_context(draft_id: SleeperIdPath, client: Client) -> DraftContext:
     try:
         return await SleeperDraftSource(client, draft_id).load_context()
@@ -164,6 +166,7 @@ async def draft_context(draft_id: SleeperIdPath, client: Client) -> DraftContext
 
 
 @router.get("/drafts/{draft_id}/picks", response_model=list[DraftPick])
+@not_counted(ON_THE_WAY)
 async def draft_picks(request: Request, draft_id: SleeperIdPath, client: Client) -> list[DraftPick]:
     held = getattr(request.app.state, "sleeper_players", None)
     try:
@@ -175,6 +178,7 @@ async def draft_picks(request: Request, draft_id: SleeperIdPath, client: Client)
 
 
 @router.get("/leagues/{league_id}/draft", response_model=DraftContext)
+@not_counted(ON_THE_WAY)
 async def league_draft_context(league_id: SleeperIdPath, client: Client) -> DraftContext:
     try:
         source = await SleeperDraftSource.for_league(client, league_id)
@@ -242,6 +246,7 @@ def feed_state(session: DraftSession) -> Literal["following", "finished", "stopp
     response_model=LiveDraft,
     responses={204: {"description": "Nothing has changed since version `since`."}},
 )
+@counts_as(Feature.LIVE_DRAFT)
 async def live_draft(
     request: Request,
     draft_id: SleeperIdPath,
@@ -314,6 +319,7 @@ class FeedTaken(DomainModel):
         503: {"description": "The server is following as many drafts as it allows."},
     },
 )
+@not_counted(UPLOAD)
 async def feed_draft(
     request: Request,
     draft_id: SleeperIdPath,
@@ -380,6 +386,7 @@ async def feed_draft(
 
 
 @router.get("/drafts/{draft_id}/block", response_model=AuctionBlockNow)
+@counts_as(Feature.LIVE_DRAFT)
 async def auction_block(request: Request, draft_id: SleeperIdPath, hub: Hub) -> AuctionBlockNow:
     """In an auction: who is up for bids, the high bid and which team holds it, from the
     feed everyone watching this draft shares (it reads an auction's draft every couple
@@ -404,6 +411,7 @@ async def auction_block(request: Request, draft_id: SleeperIdPath, hub: Hub) -> 
         },
     },
 )
+@counts_as(Feature.LIVE_DRAFT)
 async def draft_availability(
     request: Request,
     draft_id: SleeperIdPath,
@@ -492,6 +500,7 @@ SLOT_SAID = Query(ge=1, le=64, description="The column of the team the word is a
 
 
 @router.put("/drafts/{draft_id}/presence", response_model=SaidPresence)
+@counts_as(Feature.LIVE_DRAFT)
 async def draft_presence(
     request: Request,
     draft_id: SleeperIdPath,
@@ -549,6 +558,7 @@ async def _advised(
         },
     },
 )
+@counts_as(Feature.LIVE_DRAFT)
 async def draft_advice(
     request: Request,
     draft_id: SleeperIdPath,
@@ -593,6 +603,7 @@ async def draft_advice(
         },
     },
 )
+@counts_as(Feature.DRAFT_REPORT)
 async def draft_report(
     request: Request, draft_id: SleeperIdPath, hub: Hub, reports: Reports
 ) -> ServedReport:
@@ -637,6 +648,7 @@ class AuctionFoundRows(DomainModel):
         503: {"description": "Advice is not set up or not ready yet."},
     },
 )
+@not_counted(ON_THE_WAY)
 async def auction_sheet_rows(
     request: Request,
     draft_id: SleeperIdPath,
