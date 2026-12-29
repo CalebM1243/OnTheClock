@@ -4,6 +4,7 @@
  * week, the rest of the season, his points week by week. It gives no advice of its own; its
  * buttons lead to the pages that do. Loaded with `import()` by Tap.tsx, never by a page.
  */
+import { PlanAddRow } from "./plan-add";
 import type { JSX } from "preact";
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 
@@ -1031,6 +1032,7 @@ function Shown(props: {
   const { facts } = place.player;
   return (
     <>
+      <PlanAddRow player={place.player} />
       {facts !== undefined && !comparing && (
         <FactsBody facts={facts} platform={place.platform} onStep={props.onStep} close={close} />
       )}
