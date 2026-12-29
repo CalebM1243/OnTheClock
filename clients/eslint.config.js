@@ -89,6 +89,7 @@ export default tseslint.config(
     files: [
       "scripts/**/*.mjs",
       "tests/e2e/*.mjs",
+      "tests/e2e/league-screens/*.mjs",
       "tests/espn-live/*.mjs",
       "tests/sleeper-live/*.mjs",
       "eslint.config.js",
