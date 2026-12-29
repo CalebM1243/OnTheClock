@@ -26,6 +26,8 @@ MONDAY_FILE = "monday_mocks.sqlite3"
 MAX_LEAGUES = 2
 """Leagues one account may have a mock of."""
 MAX_WEEKS = 40
+MAX_LISTS = 2
+"""This week's, and the one before it: this week's draft may have to be played again."""
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS monday_leagues (
@@ -37,8 +39,9 @@ CREATE TABLE IF NOT EXISTS monday_leagues (
 CREATE TABLE IF NOT EXISTS monday_lists (
     account INTEGER NOT NULL,
     league TEXT NOT NULL,
+    week TEXT NOT NULL,
     data BLOB NOT NULL,
-    PRIMARY KEY (account, league)
+    PRIMARY KEY (account, league, week)
 );
 CREATE TABLE IF NOT EXISTS monday_weeks (
     account INTEGER NOT NULL,
@@ -202,7 +205,7 @@ class MondayStore:
         data = self._pack(
             draft.model_dump_json(exclude_defaults=True), "week", account, league, week
         )
-        made_from = self._pack(listed.model_dump_json(), "list", account, league)
+        made_from = self._pack(listed.model_dump_json(), "list", account, league, week)
         with self._lock:
             if self._held(account, league) != follow:
                 return False
@@ -212,15 +215,17 @@ class MondayStore:
                 (account, league, week, data),
             )
             self._db.execute(
-                "INSERT OR REPLACE INTO monday_lists (account, league, data) VALUES (?,?,?)",
-                (account, league, made_from),
+                "INSERT OR REPLACE INTO monday_lists (account, league, week, data) "
+                "VALUES (?,?,?,?)",
+                (account, league, week, made_from),
             )
-            self._db.execute(
-                "DELETE FROM monday_weeks WHERE account = ? AND league = ? AND week NOT IN "
-                "(SELECT week FROM monday_weeks WHERE account = ? AND league = ? "
-                "ORDER BY week DESC LIMIT ?)",
-                (account, league, account, league, MAX_WEEKS),
-            )
+            for table, most in (("monday_weeks", MAX_WEEKS), ("monday_lists", MAX_LISTS)):
+                self._db.execute(
+                    f"DELETE FROM {table} WHERE account = ? AND league = ? AND week NOT IN "  # noqa: S608 - our own names
+                    f"(SELECT week FROM {table} WHERE account = ? AND league = ? "
+                    "ORDER BY week DESC LIMIT ?)",
+                    (account, league, account, league, most),
+                )
         return True
 
     def weeks(self, account: int, platform: str, league_id: str) -> list[date]:
@@ -256,13 +261,16 @@ class MondayStore:
                 continue
         return out
 
-    def listed(self, account: int, platform: str, league_id: str) -> Listed | None:
+    def listed(self, account: int, platform: str, league_id: str, before: date) -> Listed | None:
+        """What the last draft of a Monday before ``before`` was made from."""
         league = self.tag(platform, league_id)
         with self._lock:
             row = self._db.execute(
-                "SELECT data FROM monday_lists WHERE account = ? AND league = ?", (account, league)
+                "SELECT week, data FROM monday_lists "
+                "WHERE account = ? AND league = ? AND week < ? ORDER BY week DESC LIMIT 1",
+                (account, league, before.isoformat()),
             ).fetchone()
-        text = None if row is None else self._open(row[0], "list", account, league)
+        text = None if row is None else self._open(row[1], "list", account, league, row[0])
         try:
             return None if text is None else Listed.model_validate_json(text)
         except ValidationError:
