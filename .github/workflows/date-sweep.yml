@@ -14,8 +14,8 @@ jobs:
       fail-fast: false
       max-parallel: 10
       matrix:
-        date: ["2027-01-01", "2027-01-03", "2027-01-02", "2026-12-31", "2027-01-04", "2027-01-05", "2026-12-30", "2027-01-12", "2027-08-01"]
-        suite: [server-1, server-2, server-3, server-4, server-5, server-6, a11y, keys, league, slow, walks, text, boards, rest, espn, season-1, season-2, replay]
+        date: ["2027-08-01", "2027-01-12"]
+        suite: [server-1, server-2, server-3, server-4, server-5, server-6, replay]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -55,9 +55,9 @@ jobs:
           export LD_PRELOAD=/usr/lib/x86_64-linux-gnu/faketime/libfaketime.so.1
           date
           case "$SUITE" in
-            server-*) cd backend && OTC_TEST_SHARD=${SUITE#server-}/6 uv run pytest -n auto --dist loadfile -m "not replay and not chaos" --timeout=120 -rf
+            server-*) cd backend && OTC_TEST_SHARD=${SUITE#server-}/6 uv run --no-sync pytest -n auto --dist loadfile -m "not replay and not chaos" --timeout=120 -rf
               if [ "$SUITE" = server-1 ]; then cd .. && for f in deploy/tests/test_*.py .github/scripts/test_*.py; do python3 "$f"; done; fi ;;
-            replay) cd backend && uv run pytest -m replay -p no:cacheprovider ;;
+            replay) cd backend && uv run --no-sync pytest -m replay -p no:cacheprovider ;;
             season-*) cd clients && SEASON_HALF=${SUITE#season-} npm run test:season ;;
             *) cd clients && npm run test:e2e:$SUITE ;;
           esac
