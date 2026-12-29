@@ -52,6 +52,8 @@ async function visit(address, told) {
         );
         const page = await context.newPage();
         page.setDefaultTimeout(WAIT);
+        // Pictures come from other sites: the yearbook has 74, and one slow one is a timeout.
+        await page.route(/^https?:\/\/(?!127\.0\.0\.1)/, (route) => route.abort());
         await answers(page);
         for (const [pattern, body] of EXTRA)
             await page.route(pattern, (route) => route.fulfill({ json: body }));
