@@ -15,6 +15,7 @@ from ontheclock.board.notes import MAX_PLANS_PER_ACCOUNT, NoteStore, PlanLimitEr
 from ontheclock.sealing import DataKey
 from ontheclock.sessions import advice as advice_module
 from tests.conftest import FakeSleeperAPI, load_sleeper
+from tests.unit.test_accounts import ADMIN
 from tests.unit.test_api import live_api, projection_rows, serve_projections
 from tests.unit.test_league_imports import imports_api, new_account
 
@@ -191,7 +192,7 @@ def test_the_advice_in_an_auction_never_reads_the_plan(
     def advice(folder: str, *spots: dict[str, Any]) -> Any:
         db = tmp_path / folder / "accounts.sqlite3"
         db.parent.mkdir()
-        with live_api(advice_projections="sleeper", accounts_db=db, admin_token="a" * 40) as api:
+        with live_api(advice_projections="sleeper", accounts_db=db, admin_token=ADMIN) as api:
             mine = new_account(api)
             if spots:
                 path = f"/api/v1/plans/sleeper:{draft['league_id']}"
