@@ -76,7 +76,7 @@ async function check(first: TradeAnalysisOut, rows: unknown[], more: Partial<Tra
   const sent: { url: string; body: Record<string, unknown> }[] = [];
   let checks = 0;
   const fetch: LeagueFetch = (url, init) => {
-    if (init.body !== undefined) sent.push({ url, body: JSON.parse(init.body!) });
+    if (init.body !== undefined) sent.push({ url, body: JSON.parse(init.body) });
     if (url.endsWith("/trade-even"))
       return Promise.resolve(answer({ weeksCounted: 5, players: rows }));
     if (url.endsWith("/trade-analysis")) {
