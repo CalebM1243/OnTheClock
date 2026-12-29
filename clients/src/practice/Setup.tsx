@@ -30,6 +30,7 @@ import {
   DEFAULT_SETTINGS,
   endHandDrafts,
   espnLeagues,
+  lastSeasonLeagues,
   leagueIdFromInput,
   leagueRead,
   startPractice,
@@ -40,6 +41,7 @@ import {
   type Team,
 } from "./load";
 import { teamOf } from "./team-of";
+import { lastSeasonLine } from "../site/last-season";
 import type { KeptPlayer } from "./load";
 import { KeptPlayers, type KeptLeague } from "./Kept";
 import { useFromKeepers, useTypedKept, withKept } from "./kept-typed";
@@ -196,7 +198,11 @@ function EspnFields(props: {
     setProblem(null);
     setLeagues(null);
     onFound(UNCHECKED);
-    void espnLeagues(api).then((answer) => {
+    void espnLeagues(api).then(async (sent) => {
+      const missing = sent.ok && !sent.value.some((l) => l.leagueId === wanted.id);
+      const answer = missing
+        ? { ...sent, value: [...sent.value, ...(await lastSeasonLeagues(api))] }
+        : sent;
       if (!live) return;
       if (!answer.ok) {
         setProblem(answer.message);
@@ -226,7 +232,12 @@ function EspnFields(props: {
   }
   if (leagues === null) return <p class="otp-note">Looking for your ESPN leagues…</p>;
   // A league that was found is named by the card above.
-  if (leagues.some((l) => l.leagueId === wanted.id)) return null;
+  const found = leagues.find((l) => l.leagueId === wanted.id);
+  if (found !== undefined) {
+    return found.lastSeason ? (
+      <p class="otp-note">{lastSeasonLine(Date.now() - (found.readAgeSeconds ?? 0) * 1000)}</p>
+    ) : null;
+  }
   return (
     <p class="otp-note" role="status">
       {ESPN_NOT_KEPT}

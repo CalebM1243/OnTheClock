@@ -599,6 +599,7 @@ function SetupScreen(props: {
               token={props.token}
               fetch={props.props.fetch}
               needSpot={needSpot}
+              lastSeason
             />
             <SetupForm
               api={props.api}

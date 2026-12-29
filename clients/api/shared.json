@@ -6954,6 +6954,11 @@
      "title": "Earlyrounds",
      "type": "integer"
     },
+    "lastSeason": {
+     "default": false,
+     "title": "Lastseason",
+     "type": "boolean"
+    },
     "leaguemates": {
      "items": {
       "$ref": "#/components/schemas/LeaguemateReport"

@@ -112,6 +112,18 @@ kept beside the report and in its saved copy. Without them, or after a new pick 
 pick like average managers and the note says to open the league on ESPN. "Your first rounds" plays against the same styles. Deleting the account forgets
 its leagues. The extension must be rebuilt for the new message.
 
+**Over the winter (#3044).** Once a season is over the server makes one small copy of the
+league from the reads it already has (`practice/last_season.py`, `api/last_season.py`): the
+settings, the teams' names, the draft, the final places and each team's last roster, kept
+sealed for 400 days. When the practice read has run out, a practice draft, "Your first rounds"
+and Scouting use that copy and say its date. `GET /api/v1/practice/last-season` lists such
+leagues (`lastSeason: true`); `/practice/espn-leagues` leaves them out, so no other page takes
+last year's league for this year's. The draft order is not carried over. The teams' starting
+styles are worked out from that one draft when somebody first asks, with the pick model of the
+day, so a new model never leaves them out. A copy made only from the season-history read has no
+auction budget (ESPN's usual 200 is used), position limits or pick timer. The league's new season,
+once opened on ESPN, takes over by itself. A team whose owner changed starts as average.
+
 **One league on every page (#993).** The same read also gives the prep pages their league.
 `GET /api/v1/practice/espn-leagues` carries, besides the name and teams, the person's
 real first-round draft spot (`draftSlot`: `null` until ESPN has set a whole order, and

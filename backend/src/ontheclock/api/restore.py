@@ -32,6 +32,7 @@ async def restore_read(app: FastAPI, caller: str, copy: Copy, age: float) -> App
         Kind.PRACTICE: practice.restore_practice,
         Kind.SCORES: transactions.restore_scores,
         Kind.RULES: waivers.restore_rules,
+        # LAST_SEASON never comes here: it is read from the file (api/last_season.py).
     }[copy.kind]
     return await work(app, caller, copy, age)
 
