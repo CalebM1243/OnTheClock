@@ -102,6 +102,8 @@ if (typeof window === "undefined") {
 }
 
 beforeEach(() => {
+  // What one test left in the tab (a half-made trade) is not the next one's.
+  if (typeof sessionStorage !== "undefined") sessionStorage.clear();
   forgetAccountProbe();
   skipAccountWait();
   // Lists keep their choices for the tab (keep-choice.ts): the next test starts at none.
