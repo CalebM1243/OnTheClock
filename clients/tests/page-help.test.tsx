@@ -57,6 +57,7 @@ const PAGES = [
   "this-or-that",
   "whoisit",
   "away",
+  "monday",
   ...MAIN_TABS.map((tab) => `league/${tab.id}`),
   "league/leagues",
   ...Object.values(MORE).map((page) => `league/${page.id}`),

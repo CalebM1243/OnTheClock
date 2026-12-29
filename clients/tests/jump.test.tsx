@@ -95,7 +95,7 @@ describe("finding a place", () => {
     expect(names("standings")).toEqual(["Standings", "NFL standings"]);
     expect(names("strongest")).toEqual(["Power rankings"]);
     expect(names("pickups")).toContain("Waivers");
-    expect(names("mock")).toEqual(["Practice"]);
+    expect(names("mock")).toEqual(["Practice", "Monday mock"]);
     expect(names("start sit")).toEqual(["Lineup", "Who should I start?"]);
     expect(names("sign out")).toEqual(["Account"]);
     expect(names("bug")).toEqual(["Report a problem"]);

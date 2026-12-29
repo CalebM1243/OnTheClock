@@ -121,7 +121,8 @@ class MondayStore:
             before = self._held(account, league)
             if before is not None and before.same_as(follow):
                 return
-            if before is not None and week is not None:
+            # An ended league that is switched on again keeps the last mock.
+            if before is not None and before.ended is None and week is not None:
                 self._db.execute(
                     "DELETE FROM monday_weeks WHERE account = ? AND league = ? AND week = ?",
                     (account, league, week.isoformat()),

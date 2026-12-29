@@ -553,6 +553,7 @@ export const SCREENS = [
         "season",
         "account",
         "away",
+        "monday",
         "new",
         "next-season",
         "guide",
