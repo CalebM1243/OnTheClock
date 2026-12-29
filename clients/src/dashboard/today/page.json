@@ -14,5 +14,9 @@
     "group": "Players",
     "line": "What happened to players since yesterday?"
   },
-  "description": "What happened to NFL players in the last days, your own players first."
+  "description": "What happened to NFL players in the last days, your own players first.",
+  "more": {
+    "order": 10,
+    "when": ["season", "january", "off", "august"]
+  }
 }

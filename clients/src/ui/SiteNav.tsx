@@ -316,7 +316,7 @@ export function SiteFooter({
         aria-label="More Handcuff pages"
       >
         {lead ? <p class="ot-sitefoot-lead">{lead}</p> : null}
-        <SeeAlsoSlot />
+        <SeeAlsoSlot view={from?.startsWith("league-") ? from.slice(7) : undefined} />
         <div class="ot-theme-foot">
           <ThemeSwitch idPrefix="foot" />
         </div>
