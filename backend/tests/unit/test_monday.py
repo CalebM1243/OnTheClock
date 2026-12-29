@@ -418,7 +418,7 @@ def test_an_espn_league_is_drafted_from_the_accounts_own_read(
     server: Any, people: list[Headers]
 ) -> None:
     jake, sam = people
-    where = {"platform": "espn", "league": "424242"}
+    where: dict[str, Any] = {"platform": "espn", "league": "424242"}
     with server(MONDAY) as client:
         for who in people:
             on(client, who, **where, team=None)
@@ -437,8 +437,8 @@ def test_an_espn_league_is_drafted_from_the_accounts_own_read(
 
 
 def test_the_week_begins_on_monday_at_five_eastern() -> None:
-    def at(*when: int) -> date:
-        return week_of(datetime(*when, tzinfo=UTC))  # type: ignore[arg-type]
+    def at(year: int, month: int, day: int, hour: int, minute: int = 0) -> date:
+        return week_of(datetime(year, month, day, hour, minute, tzinfo=UTC))
 
     assert at(2027, 1, 4, 9, 59) == date(2026, 12, 28)  # 4:59 AM
     assert at(2027, 1, 4, 10, 0) == date(2027, 1, 4)
