@@ -4,7 +4,7 @@ import { useEffect, useState } from "preact/hooks";
 
 import type { InjuryTeamOut, PlayoffOdds, TransactionCard } from "../core/api.gen";
 import { loadInjuries } from "./injury-load";
-import { GoalList } from "./Goals";
+import { GoalList } from "./GoalCards";
 import { loadChoice } from "./load";
 import { gapHeadline, gapOf, luckLine, type Part } from "./season-gap";
 import type { TabProps } from "./types";

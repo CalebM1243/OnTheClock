@@ -3,9 +3,10 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/pr
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { TransactionCard } from "../src/core/api.gen";
-import { GoalLine, GoalList } from "../src/league/Goals";
+import { GoalLine, GoalList } from "../src/league/GoalCards";
 import { moveGoals, offeredGoals } from "../src/league/goals";
 import type { TabProps } from "../src/league/types";
+import { useGoals } from "../src/league/use-goals";
 
 afterEach(cleanup);
 
@@ -71,12 +72,17 @@ it("keeps a goal with one tap and drops it with one", async () => {
   await waitFor(() => expect(kept.get("espn:5")?.goals).toEqual([]));
 });
 
+function Line({ fetch }: { readonly fetch: ReturnType<typeof server> }) {
+  const props = tab(fetch);
+  return <GoalLine {...props} leagueId="5" kept={useGoals(props, "espn:5")} />;
+}
+
 it("shows a goal in the renewed ESPN league's next season, with how it stands", async () => {
   const kept = new Map([
     ["espn:5", { season: 2026, goals: [{ id: "lineups", text: "Start your best lineup" }] }],
   ]);
   const next = { ...CARD, season: 2027 } as TransactionCard;
-  render(<GoalLine {...tab(server(kept, next))} leagueId="5" />);
+  render(<Line fetch={server(kept, next)} />);
   await screen.findByText("Goal: Start your best lineup. 200 points on your bench so far.");
 });
 

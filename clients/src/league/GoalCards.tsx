@@ -105,8 +105,10 @@ export function standing(goal: Goal, card: TransactionCard): string {
 }
 
 /** On This week, from week 1 of the season after the goals were made. */
-export function GoalLine(props: TabProps & { readonly leagueId: string }): JSX.Element | null {
-  const kept = useGoals(props, `${props.platform}:${props.leagueId}`);
+export function GoalLine(
+  props: TabProps & { readonly leagueId: string; readonly kept: Kept },
+): JSX.Element | null {
+  const { kept } = props;
   const made = kept.body?.season ?? null;
   const goals = kept.body?.goals.filter((g) => g.id !== "drafted") ?? [];
   const card = useCardNow(props, made !== null && goals.length > 0);
