@@ -1,6 +1,7 @@
 {
   "label": "This or that",
   "report": "This or that",
+  "related": ["/app/board/", "/app/cheatsheet/", "/app/rankings/"],
   "menu": null,
   "footer": null,
   "search": {
