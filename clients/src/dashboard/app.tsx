@@ -503,7 +503,8 @@ function whereYahooIsOn(problem: Problem, storage: TextStore): Problem {
   return offered ? YAHOO_PASTED_CHOOSE : problem;
 }
 
-/** "Since you last looked", for somebody with a way in. */
+/** "Since you last looked", for somebody with a way in. Under the draft's card: on draft day
+ * that card's button comes first. */
 function Since(props: {
   readonly of: SetupProps;
   readonly known: boolean;
@@ -562,11 +563,7 @@ function Setup(props: SetupProps): JSX.Element {
           if (!reading) follow({ draft, token, sent }, props, { setProblem, setReading });
         }}
       >
-        <SetupIntro
-          lost={signedIn && props.leagueId === null && !otherChosen(props.storage)}
-          auction={auction}
-        />
-        <Since of={props} known={known} signedIn={signedIn} />
+        <SetupIntro lost={signedIn && noLeague(props, night)} auction={auction} />
         <Lead
           night={night}
           setup={props}
@@ -583,6 +580,7 @@ function Setup(props: SetupProps): JSX.Element {
             Follow the draft
           </button>
         </Lead>
+        <Since of={props} known={known} signedIn={signedIn} />
         <PreseasonNow />
         <Place at="foot" away={sleeper}>
           {espn}
@@ -642,6 +640,11 @@ const espnChosen = (storage: TextStore): boolean =>
 
 /** An ESPN or a Yahoo league is the one chosen: there is no league left to choose. */
 const otherChosen = (storage: TextStore): boolean => espnChosen(storage) || yahooChosen(storage);
+
+/** No league chosen here, and no card about one's draft: a device that never chose a league
+ * can still show the account's own. */
+const noLeague = (props: SetupProps, night: DraftNight): boolean =>
+  night.kind === "form" && props.leagueId === null && !otherChosen(props.storage);
 
 /** The top of the page. With a card about the next or the last draft, the link box folds
  * away under it; without one the link box is the page. */

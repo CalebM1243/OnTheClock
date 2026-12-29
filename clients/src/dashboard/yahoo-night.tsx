@@ -16,6 +16,7 @@ import { needsYahoo, YAHOO_CONNECT_PAGE } from "../site/problem-words";
 import { loadSetup, setupFromYahoo } from "../site/league-setup";
 import { rememberRead } from "../site/last-read";
 import { useLeftToDo } from "../site/LeftToDoLater";
+import { READY_HREF } from "../site/links-to";
 import { DoneCard, weekPlayed, type Done } from "./draft-night";
 import { LeadCard } from "./Lobby";
 import type { LeagueDetails } from "./lobby-read";
@@ -97,7 +98,7 @@ function Before(props: {
           storage={storage}
           league={`yahoo:${id}`}
           read={undefined}
-          onBoard={() => location.assign("/app/board/")}
+          onBoard={() => location.assign(READY_HREF)}
         />
       )}
       <Credit id={id} />

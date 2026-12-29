@@ -85,10 +85,11 @@ class Fakes:
     moves: int = 0
     now: float = 1_000_000.0
     start: float = 1_000_000.0
+    moved: float = 0.0
 
     async def sleeper_drafts(self, username: str) -> list[Upcoming]:
         self.looked += 1
-        return [Upcoming("sleeper", "1", "91", "Alpha", self.start, self.slot, 0.0)]
+        return [Upcoming("sleeper", "1", "91", "Alpha", self.start, self.slot, 0.0, self.moved)]
 
     async def sleeper_room(self, key: str, draft: Upcoming) -> Room:
         session: Any = SimpleNamespace(is_ready=True, engine=self.engine, draft_id=draft.draft_id)
@@ -274,6 +275,20 @@ async def test_only_a_draft_at_its_time_is_followed(
     fakes: Fakes, start: float, followed: bool
 ) -> None:
     fakes.start, fakes.engine.made = start, 1
+    await fakes.tick()
+    assert bool(fakes.sent) is followed
+
+
+@pytest.mark.parametrize(
+    ("moved", "followed"),
+    [(1_000_000.0, True), (900_000.0, False)],
+    ids=["a pick just now", "left a day ago"],
+)
+async def test_a_draft_that_has_started_is_still_followed(
+    fakes: Fakes, moved: float, followed: bool
+) -> None:
+    # Sleeper's drafts are looked up every two minutes; once one runs it has no start.
+    fakes.start, fakes.moved, fakes.engine.made = 0.0, moved, 1
     await fakes.tick()
     assert bool(fakes.sent) is followed
 

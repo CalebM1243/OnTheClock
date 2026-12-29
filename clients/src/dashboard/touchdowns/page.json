@@ -17,5 +17,6 @@
     "group": "Players",
     "line": "Whose touchdowns were luck?"
   },
-  "description": "Which players have scored more or fewer touchdowns than their chances were worth."
+  "description": "Which players have scored more or fewer touchdowns than their chances were worth.",
+  "early": ["/api/v1/touchdown-luck?position=all&weeks=season"]
 }
