@@ -30,6 +30,7 @@ from ontheclock.adapters.errors import (
     UnexpectedPayloadError,
 )
 from ontheclock.adapters.ratelimit import Limiter
+from ontheclock.adapters.sleeper.matchups import games_only
 from ontheclock.adapters.sleeper.projections import (
     MAX_ROWS,
     SEASON_POSITIONS,
@@ -71,6 +72,9 @@ _SEASON = re.compile(r"\d{4}")
 _RETRY_STATUS = frozenset({429, 500, 502, 503, 504})
 _LONG_ID = re.compile(r"\d{6,}")
 _ACCOUNT = re.compile(r"/user/[^/\s?#\"']+")
+
+
+_MATCHUPS = re.compile(r"/league/\d+/matchups/\d{1,2}")
 
 
 def redact_ids(text: str) -> str:
@@ -535,8 +539,10 @@ class SleeperClient:
         return getattr(self._limiter, "waiting", lambda: 0)()
 
     async def get_raw(self, path: str) -> Any:
-        """Unparsed JSON for ``path``. Used to record test fixtures."""
-        return await self._get_json(path)
+        """Unparsed JSON for ``path``, but for a week of matchups with no games in it
+        (:func:`~ontheclock.adapters.sleeper.matchups.games_only`)."""
+        found = await self._get_json(path)
+        return games_only(found) if _MATCHUPS.fullmatch(path) else found
 
     # --------------------------------------------------------------- transport
 
