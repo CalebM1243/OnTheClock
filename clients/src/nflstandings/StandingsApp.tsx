@@ -7,6 +7,7 @@ import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/rem
 import { loadChoice, type LeagueFetch } from "../league/load";
 import { Loading } from "../league/Loading";
 import { loadTradeLeague } from "../league/trade-load";
+import { LeagueLine } from "../site/LeagueLine";
 import { loadSetupWithLeague } from "../site/league-link";
 import type { LeagueSetup } from "../site/league-setup";
 import { PageHeader } from "../site/PageHeader";
@@ -114,6 +115,7 @@ export function StandingsApp(props: StandingsAppProps): JSX.Element {
   return (
     <div class="ots-frame">
       <PageHeader page="standings" back heading="Standings" line="The NFL's eight divisions." />
+      <LeagueLine storage={props.storage} />
       <Season {...props} token={token} setup={setup} onLock={setLocked} />
       <SiteFooter />
     </div>

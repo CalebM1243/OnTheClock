@@ -262,15 +262,17 @@ export async function playersLeft(
   draftId: string,
   query: string,
   position: string | null,
-): Promise<Answer<readonly PracticePlayer[]>> {
+): Promise<Answer<readonly PracticePlayer[]> & { readonly picksFrom?: "ffc" }> {
   const params = new URLSearchParams({ limit: "80" });
   if (query.trim() !== "") params.set("q", query.trim().slice(0, 40));
   if (position !== null) params.set("position", position);
-  const answer = await call<{ players: PracticePlayer[] }>(
+  const answer = await call<{ players: PracticePlayer[]; picksFrom?: string }>(
     client,
     `/${encodeURIComponent(draftId)}/players?${params}`,
   );
-  return answer.ok ? { ok: true, value: answer.value.players } : answer;
+  if (!answer.ok) return answer;
+  const theirs = answer.value.picksFrom === "ffc" ? { picksFrom: "ffc" as const } : {};
+  return { ok: true, value: answer.value.players, ...theirs };
 }
 
 /** `pickNo`: by hand, the pick the page believes is next (the server changes nothing if the

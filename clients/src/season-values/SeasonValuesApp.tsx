@@ -12,6 +12,7 @@ import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/rem
 import { Loading } from "../league/Loading";
 import { PlayerOpener, Tap, type Facts } from "../player/Tap";
 import { loadSetupWithLeague } from "../site/league-link";
+import { PicksCredit } from "../site/PicksCredit";
 import { PageHeader } from "../site/PageHeader";
 import { EmptyState } from "../site/PageTitle";
 import { Problem } from "../site/Problem";
@@ -302,18 +303,22 @@ function About({ values }: { readonly values: SeasonValuesOut }): JSX.Element {
     year: "numeric",
   });
   return (
-    <details class="otb-about ots-about">
-      <summary>About these numbers</summary>
-      <p>
-        Points are from weeks 1 to {values.weeks}. Week 18 is never counted. They count above the
-        best player at the position that no team needed, so quarterbacks don't crowd the list.
-      </p>
-      <p>
-        A pick "gives" what the players picked around it gave. Average picks are from Sleeper's{" "}
-        {values.season} list for drafts with one quarterback, as it read on {read}. The list may
-        have moved a little since the drafts.
-      </p>
-      <p>This says what happened. It doesn't say who to draft next year.</p>
-    </details>
+    <>
+      <PicksCredit from={values.picksFrom} class="ots-meaning" />
+      <details class="otb-about ots-about">
+        <summary>About these numbers</summary>
+        <p>
+          Points are from weeks 1 to {values.weeks}. Week 18 is never counted. They count above the
+          best player at the position that no team needed, so quarterbacks don't crowd the list.
+        </p>
+        <p>
+          A pick "gives" what the players picked around it gave. Average picks are from{" "}
+          {values.picksFrom === "ffc" ? "Fantasy Football Calculator's" : "Sleeper's"}{" "}
+          {values.season} list for drafts with one quarterback, as it read on {read}. The list may
+          have moved a little since the drafts.
+        </p>
+        <p>This says what happened. It doesn't say who to draft next year.</p>
+      </details>
+    </>
   );
 }

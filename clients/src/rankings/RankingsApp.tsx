@@ -4,6 +4,7 @@
  * With a league chosen, your players are marked and free ones are said.
  */
 import type { JSX } from "preact";
+import { KeptLine, useLast } from "../site/use-kept";
 import { useEffect, useMemo, useState } from "preact/hooks";
 
 import type { RankedPlayer, Rankings } from "../core/api.gen";
@@ -23,6 +24,7 @@ import { PicturesFrom } from "../ui/pics";
 import { SiteFooter } from "../ui/SiteNav";
 import {
   loadRankings,
+  rankingsPath,
   type Choice,
   type Loaded,
   type Position,
@@ -61,6 +63,10 @@ const SCORINGS: readonly (readonly [Scoring, string])[] = [
   ["half", "Half PPR"],
   ["std", "Standard"],
 ];
+/** Stands under the title until the week is known, so nothing moves when it is. */
+export const LINE = "This week. Sleeper's projections with our injury changes.";
+/** How old a kept list may be shown. */
+const KEPT_MS = 10 * 60_000;
 /** Rows shown at first, and added by each "Show more". */
 export const PAGE = 50;
 
@@ -94,21 +100,19 @@ export function RankingsApp(props: RankingsAppProps): JSX.Element {
     () => (picked.position === "four" && !wide ? { ...picked, position: "FLEX" } : picked),
     [picked, wide],
   );
-  const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [attempt, setAttempt] = useState(0);
   const { whose, teams } = useWhose(props, token);
   useAddress(query(show, choice));
-
-  useEffect(() => {
-    let live = true;
-    setLoaded(null);
-    void loadRankings(fetch, serverUrl, token, choice).then((got) => {
-      if (live) setLoaded(got);
-    });
-    return () => {
-      live = false;
-    };
-  }, [fetch, serverUrl, token, choice, attempt]);
+  const { loaded, kept } = useLast({
+    storage,
+    token,
+    what: "rankings",
+    of: rankingsPath(choice),
+    // The list says scores of games being played: an old one must not pass for them.
+    keptFor: KEPT_MS,
+    read: () => loadRankings(fetch, serverUrl, token, choice),
+    again: [fetch, serverUrl, attempt],
+  });
 
   const useKey = (key: string): void => {
     saveRemembered(storage, { ...loadRemembered(storage), token: key });
@@ -126,7 +130,7 @@ export function RankingsApp(props: RankingsAppProps): JSX.Element {
     <div class="ots-frame">
       <PlayerOpener platform="sleeper">
         <PicturesFrom platform="sleeper">
-          <PageHeader page="rankings" line={said || undefined} />
+          <PageHeader page="rankings" line={said || LINE} />
           <div class="ots-page">
             {!isClosed(loaded) && <Pickers choice={choice} wide={wide} onPick={pick} />}
             {whose && (
@@ -134,6 +138,7 @@ export function RankingsApp(props: RankingsAppProps): JSX.Element {
                 <Choices label="Whose players" options={SHOWS} value={show} onPick={setShow} />
               </div>
             )}
+            <KeptLine shown={kept} what="the rankings" onRetry={() => setAttempt((n) => n + 1)} />
             <Body
               loaded={loaded}
               choice={choice}

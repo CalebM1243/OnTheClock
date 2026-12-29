@@ -1,7 +1,7 @@
 {
   "label": "How long out",
   "report": "How long out",
-  "related": ["/app/injuries/", "/app/handcuffs/"],
+  "related": ["/app/injuries/", "/app/handcuffs/", "/app/preseason/"],
   "menu": null,
   "footer": null,
   "search": {
@@ -10,10 +10,6 @@
     "words": "injury hurt injured hamstring knee return weeks"
   },
   "preview": false,
-  "checks": {
-    "phone": false,
-    "a11y": false
-  },
   "everything": {
     "group": "Players",
     "line": "How long will a hurt player be out?"

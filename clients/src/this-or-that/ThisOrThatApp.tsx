@@ -12,6 +12,7 @@ import { listNow } from "../board/rankings-text";
 import type { BoardOut, BoardPlayer } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { Loading } from "../league/Loading";
+import { useViewFacts } from "../league/around-facts";
 import { PlayerOpener } from "../player/Tap";
 import { boardFormat, type LeagueSetup } from "../site/league-setup";
 import { loadSetupWithLeague } from "../site/league-link";
@@ -72,6 +73,11 @@ function Play(props: {
     [props.board],
   );
   const [progress, setProgress] = useState(() => kept(storage, players));
+  // Details shows what the Board knows of him: before a draft the league has no numbers.
+  const [day] = useState(() => ({ setup: loadSetupWithLeague(storage) }));
+  const facts = useViewFacts({ fetch, serverUrl, token, day }, props.board, null);
+  const shown =
+    facts === null ? players : new Map([...players].map(([id, p]) => [id, { ...p, ...facts(p) }]));
   /** A round left unfinished waits behind "Go on", on the first screen. */
   const [waiting, setWaiting] = useState(progress !== null);
   const [saved, setSaved] = useState(false);
@@ -117,7 +123,7 @@ function Play(props: {
       {saved && <p class="ot-sr">This round is saved.</p>}
       <Round
         progress={progress}
-        players={players}
+        players={shown}
         notes={notes}
         place={{ fetch, serverUrl, token, storage, platform: "sleeper", leagueId: "" }}
         onProgress={change}

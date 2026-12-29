@@ -1,7 +1,8 @@
 /** The NFL games page's styles. */
 import { CLUB_LINK_CSS } from "../site/ClubLink";
+import { GOAL_CSS } from "./goal-line.styles";
 
-export const NFL_CSS = `${CLUB_LINK_CSS}
+export const NFL_CSS = `${GOAL_CSS}${CLUB_LINK_CSS}
 .otl-nfl-standings { display: inline-flex; align-items: center; min-height: 44px; }
 /* The two ways on share a line, so a phone shows the first game sooner. */
 .otl-nfl-go { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--ot-space-4); }

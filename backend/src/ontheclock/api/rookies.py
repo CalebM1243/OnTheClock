@@ -4,6 +4,7 @@ club, place on the depth chart, NFL draft pick, our rank and the average pick.""
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from typing import Annotated, Literal
 
@@ -12,8 +13,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from ontheclock.adapters.sleeper.projections import LIST_FIELDS
 from ontheclock.api.board import get_history
 from ontheclock.api.security import limit_client, require_token
+from ontheclock.api.shown_picks import Source, picks_source, rows_to_show
 from ontheclock.board.adp_history import AdpHistory
 from ontheclock.board.build import make_board
+from ontheclock.board.shown_picks import SITE
 from ontheclock.domain.models import DomainModel
 from ontheclock.dynasty.live import rookie_keys
 from ontheclock.prediction.corpus import scoring_bucket
@@ -47,6 +50,8 @@ class RookiesOut(DomainModel):
     """The new list isn't in yet: these are last season's rookies."""
     teams: int
     ppr: float
+    picks_from: Source = "sleeper"
+    """Whose average picks these are (#2918)."""
     adp_season: str | None = None
     """The season of the list the average picks are from, when it is newer than the
     numbers: last season's points stand in (#2459)."""
@@ -105,6 +110,11 @@ async def rookies(
     # The list the Board prints, so that one player has one average pick (#2459).
     field = LIST_FIELDS[scoring_bucket(PPR[scoring], superflex=False)]
     listed = await listed_payload(inputs.store, wanted, field, current_date())
+    source = picks_source(request)
+    if source != SITE:
+        base = listed or inputs.payload
+        rows = await rows_to_show(request, base.season, base.rows, [field])
+        listed, history = replace(base, rows=rows), AdpHistory(None)
 
     def work() -> RookiesOut:
         board = make_board(
@@ -124,6 +134,7 @@ async def rookies(
             last_season=last,
             teams=teams,
             ppr=PPR[scoring],
+            picks_from=source,
             adp_season=board.list_season,
             adp_days=next(iter(board.moves.values())).days if board.moves else None,
             depth_date=depth_date if depth else None,

@@ -1,3 +1,5 @@
+import { PLAN_TO_CSS } from "./plan/to.styles";
+
 /** The prep board's styles, over the stats and league pages' frame and cards. Colour
  * is never the only signal: every badge and tier also says what it is in words. */
 export const BOARD_CSS = `
@@ -44,8 +46,7 @@ export const BOARD_CSS = `
 :is(#app, .ots-frame) :is(.otbp-note, .otbp-search input) { box-sizing: border-box; width: 100%; min-height: var(--ot-control); }
 :is(#app, .ots-frame) .otbp-found button { display: flex; align-items: center; justify-content: flex-start; gap: var(--ot-space-2); width: 100%; min-height: var(--ot-control); text-align: left; }
 .otbp-found button > span:not(.op-pic) { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
-.otbp-to { display: flex; flex-wrap: wrap; gap: var(--ot-space-2); align-items: center; }
-:is(#app, .ots-frame) .otbp-to :is(select, button) { min-height: var(--ot-control); }
+${PLAN_TO_CSS}
 .otb-count { color: var(--ot-muted); font-size: var(--ot-text-sm); margin: 6px 0 0 !important; }
 .otb-tier { --tier: var(--ot-accent-mark); margin-top: var(--ot-space-6); }
 /* On a phone a tier off the screen is not laid out or painted until it is scrolled near (257 rows froze a phone for over a second after the list showed). Its height is worked out from its rows meanwhile, so the scroll bar and a jump to a tier land where they should. What is drawn of it is cut at its padding, so the padding holds the rows' shadows and the margins take it back. Not on wider screens: they have the speed, and there it would change how letters are smoothed. */

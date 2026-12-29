@@ -89,7 +89,10 @@ def _game(row: object, time_of: TimeOf) -> NflGame | None:
         return None
     state = _state(row, game)
     played = state in ("on", "over")
-    ball = team_code(_text(game.get("possession"))) if state == "on" else None
+    time = time_of(game) if state == "on" else None
+    # Nobody has it at the half, whatever the feed still says.
+    playing = state == "on" and time != "Half"
+    ball = team_code(_text(game.get("possession"))) if playing else None
     channel = _text(game.get("channel"))
     return NflGame(
         away=away,
@@ -99,9 +102,9 @@ def _game(row: object, time_of: TimeOf) -> NflGame | None:
         channel=None if channel is None else _CHANNELS.get(channel, channel[:_LONGEST_CHANNEL]),
         away_score=_score(game.get("away_score")) if played else None,
         home_score=_score(game.get("home_score")) if played else None,
-        time=time_of(game) if state == "on" else None,
+        time=time,
         ball=ball if ball in (away, home) else None,
-        red_zone=state == "on" and team_code(_text(game.get("red_zone"))) in (away, home),
+        red_zone=playing and team_code(_text(game.get("red_zone"))) in (away, home),
         away_record=_record(game.get("away_record")),
         home_record=_record(game.get("home_record")),
     )

@@ -500,14 +500,14 @@ def test_an_espn_history_that_cannot_be_read_is_unusable(monkeypatch: pytest.Mon
         assert response.json()["detail"] == "unusable league history"
 
 
-def test_the_card_rounds_totals_to_tenths_and_rates_to_thousandths() -> None:
+def test_the_card_rounds_totals_to_tenths_weeks_to_hundredths_and_rates_to_thousandths() -> None:
     card = Card(
         (),
         (TeamTotal(1, trades=1.234, waivers=2.345, moves=3),),
         1,
         profiles=(Profile(1, 0, 0.0, 3, 1, None, 0.12345, 0.0, 1, ()),),
         regret=RegretCard(
-            (TeamRegret(1, (WeekRegret(1, 10.04, 12.36, 2.32, None, False),)),), (), 1, False
+            (TeamRegret(1, (WeekRegret(1, 10.0400001, 12.36, 2.32, None, False),)),), (), 1, False
         ),
     )
     out = TransactionCard.of(card).model_dump(by_alias=True)
@@ -518,7 +518,8 @@ def test_the_card_rounds_totals_to_tenths_and_rates_to_thousandths() -> None:
     regret = out["regret"]["teams"][0]
     assert (regret["regret"], regret["actual"], regret["best"]) == (2.3, 10.0, 12.4)
     week = regret["weeks"][0]
-    assert (week["regret"], week["actual"], week["best"]) == (2.3, 10.0, 12.4)
+    # A week's score is the score as it was: the yearbook's records print it.
+    assert (week["regret"], week["actual"], week["best"]) == (2.3, 10.04, 12.36)
 
 
 @pytest.mark.parametrize(("finished", "weeks"), [(2, [1, 2]), (0, None)])

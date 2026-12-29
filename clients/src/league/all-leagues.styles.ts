@@ -50,6 +50,7 @@ export const ALL_LEAGUES_CSS = `
 .ola-site b { color: var(--ot-good); font-weight: 700; }
 /* How a finished league ended: its room is kept while it is read. */
 .ola-end { min-height: 40px; }
+.ola-card > .ot-btn { align-self: flex-start; }
 .ola-end .ola-words strong, .ola-end .ola-line > span { white-space: normal; overflow-wrap: anywhere; }
 .ola-end > .ots-icon { flex: none; color: var(--ot-accent-text); }
 .ola-match, .ola-job { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-2) var(--ot-space-3); min-width: 0; }
