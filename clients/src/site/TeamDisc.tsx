@@ -114,7 +114,7 @@ export const TEAM_DISC_CSS = `
 .ots-team { position: relative; }
 .ots-team::after { content: attr(data-letters); }
 .ots-team img { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; background: var(--fill); opacity: 0; }
-.ots-team img[data-shown] { opacity: 1; }
+.ots-team img[data-shown] { opacity: 1; outline: 1px solid var(--ot-picture-edge); outline-offset: -1px; }
 .ots-team-s { --d: 28px; } .ots-team-l { --d: 64px; }
 .ots-team[data-mine] { box-shadow: 0 0 0 2px var(--ot-surface), 0 0 0 4px var(--ot-accent-mark); }
 @media (forced-colors: active) { .ots-team { border: 1px solid CanvasText; } }

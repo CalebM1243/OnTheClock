@@ -26,6 +26,25 @@ function key(player: ClassPlayer, order: Order): number {
 
 const byName = (a: ClassPlayer, b: ClassPlayer): number => a.name.localeCompare(b.name);
 
+/** The orders that hold across positions: a test's figure means nothing beside another spot's. */
+export const ALL_ORDERS: ReadonlySet<Order> = new Set(["picked", "club", "name", "weight"]);
+
+/** The class as it was drafted: `[heading, players]` for each round, the undrafted last. */
+export function byRound(
+  players: readonly ClassPlayer[],
+): readonly (readonly [string, readonly ClassPlayer[]])[] {
+  const rounds = new Map<string, ClassPlayer[]>();
+  const sorted = [...players].sort(
+    (a, b) =>
+      (a.round ?? LAST) - (b.round ?? LAST) || key(a, "picked") - key(b, "picked") || byName(a, b),
+  );
+  for (const player of sorted) {
+    const round = player.round === null ? "Not drafted" : `Round ${player.round}`;
+    rounds.set(round, [...(rounds.get(round) ?? []), player]);
+  }
+  return [...rounds];
+}
+
 /** The players in groups of `[club, players]`: one group named "" unless ordered by club. */
 export function arranged(
   players: readonly ClassPlayer[],
