@@ -137,17 +137,17 @@ async function main() {
         const problems = [];
         page.on("pageerror", (error) => problems.push(String(error)));
         let wentOffline = false;
+        let offline = false;
         page.on("console", (message) => {
             // The tries the stand-in refuses while the phone is offline are meant to fail.
             if (wentOffline && message.text().startsWith("WebSocket connection to ")) return;
+            // So is a read still on its way when it drops (the draft's plan, in WebKit).
+            if (offline && message.text().startsWith("Failed to load resource")) return;
             // A failed load's words don't say what failed: the address does.
             if (message.type() === "error") {
                 problems.push(`${message.text()} ${message.location().url}`);
             }
         });
-        page.on("requestfailed", (request) =>
-            console.log(`request failed: ${request.url()} ${request.failure()?.errorText}`),
-        );
         // The pictures' two servers answer with an empty drawing: nothing leaves the test.
         await page.route(/^https:\/\/(sleepercdn\.com|a\.espncdn\.com)\//, (route) =>
             route.fulfill({
@@ -366,6 +366,7 @@ async function main() {
         // within a second: refused here too, or a slow runner looks once it is back.
         answers.refuseChannel = true;
         wentOffline = true;
+        offline = true;
         await context.setOffline(true);
         const lost = Date.now();
         // The notice and the card read together, until both are right: read one after the
@@ -400,6 +401,7 @@ async function main() {
         }
         answers.refuseChannel = false;
         await context.setOffline(false);
+        offline = false;
         await page.getByLabel("Best pick now").waitFor();
         check(true, "back online it reconnects at once and the advice is current again");
 
