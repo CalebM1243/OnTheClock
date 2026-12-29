@@ -65,6 +65,8 @@ export interface LivePanelProps {
   /** Saves a tag, for the star that puts a player on "My list". Left out (the panel in a
    * draft room, a signed-out page): no stars, and the list is what the prep board gave. */
   readonly saveTag?: SaveTag | undefined;
+  /** Stars the host page holds itself, so its own list and the panel stay in step. */
+  readonly stars?: ReturnType<typeof useStars> | undefined;
   /** The keeper page's address, for the hint before a keeper league's draft. */
   readonly keepersPage?: string;
   /** The League page's address, for the way on from the draft report. */
@@ -170,7 +172,8 @@ export function LivePanel(props: LivePanelProps): JSX.Element {
   const folded = Boolean(props.collapsed && onCollapse);
   const { line, fold, unfold } = useFoldFocus(folded, onCollapse);
   const spoken = <SpokenLine view={view} lineRef={line} />;
-  const stars = useStars(props.tags ?? NO_TAGS, props.saveTag);
+  const own = useStars(props.tags ?? NO_TAGS, props.saveTag);
+  const stars = props.stars ?? own;
   const usual = useUsual(state.report, props.board !== undefined);
   // One shape folded or open, so the message line stays the same element across a fold (a
   // new one would be born with its text, and often be skipped).

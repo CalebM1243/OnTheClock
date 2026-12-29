@@ -28,10 +28,9 @@ export const LINEUP_CSS = `${FIX_CSS}
   .otl-lineup[data-wide="true"]:has(> .otl-match:first-child, > .otl-sr:first-child + .otl-match), .otl-wv:not(:has(> .otl-wv-head > :not(.otl-sr))) { margin-top: calc(-1 * var(--ot-space-3)); }
   .otl-wv > .otl-wv-head { grid-row: 1; }
   .otl-wv > .otl-wv-left { grid-row: 2; }
-  /* The roster closes up under the moves, beside the defense and who is trending. */
+  /* The moves close up, beside the defense, who is trending and the roster. */
   .otl-wv { grid-template-rows: auto auto 1fr; }
   .otl-wv > .otl-wv-right { grid-row: 2 / span 2; }
-  .otl-wv > .otl-wv-roster { grid-column: 1; grid-row: 3; }
 }
 /* Room for three: changes, best lineup, close calls. */
 @media (min-width: 1360px) {
