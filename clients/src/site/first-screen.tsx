@@ -23,6 +23,7 @@ import { LEAGUE_CSS } from "../league/styles";
 import { PRACTICE_CSS } from "../practice/styles";
 import { PROBLEM_CSS } from "../problem/styles";
 import { RECAP_CSS } from "../recap/styles";
+import { LeagueLineSpace } from "./LeagueLine";
 import { TOUCHDOWNS_CSS } from "../touchdowns/styles";
 import { TouchdownsIntro } from "../touchdowns/Intro";
 import { SiteBar, type SitePage } from "../ui/SiteNav";
@@ -345,9 +346,12 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       "Touchdown luck",
       "Scored against chances.",
       "rows",
-      <div inert>
-        <TouchdownsIntro group="all" weeks="season" />
-      </div>,
+      <>
+        <LeagueLineSpace />
+        <div inert>
+          <TouchdownsIntro group="all" weeks="season" />
+        </div>
+      </>,
       true,
     ),
     css: SITE_CSS + TOUCHDOWNS_CSS,
@@ -356,10 +360,13 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     ...titled(null, "Defenses and kickers", STREAMERS_LINE, {
       back: true,
       body: (
-        <div class="ots-page">
-          <ViewRow class="ot-seg" labels={["Defenses", "Kickers"]} />
-          <Shapes shape="card" />
-        </div>
+        <>
+          <LeagueLineSpace />
+          <div class="ots-page">
+            <ViewRow class="ot-seg" labels={["Defenses", "Kickers"]} />
+            <Shapes shape="card" />
+          </div>
+        </>
       ),
     }),
     css: SITE_CSS + LEAGUE_CSS,
@@ -489,7 +496,14 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
   ),
   "/standings/index.html": gated(
     "standings",
-    plain("standings", "Standings", "The NFL's eight divisions.", "card", undefined, true),
+    plain(
+      "standings",
+      "Standings",
+      "The NFL's eight divisions.",
+      "card",
+      <LeagueLineSpace />,
+      true,
+    ),
   ),
   "/stats/index.html": titled(
     "stats",
@@ -538,7 +552,7 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       "Game weather",
       "Rain, temperature and the points each club is expected to score.",
       "rows",
-      undefined,
+      <LeagueLineSpace />,
       true,
     ),
   ),
@@ -568,8 +582,13 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
   "/roles/index.html": gated(
     "roles",
     titled(null, "Playing time", "Who played more, or less, in his last two games than before.", {
-      shape: "both",
       back: true,
+      body: (
+        <>
+          <LeagueLineSpace />
+          <Shapes shape="both" />
+        </>
+      ),
     }),
   ),
   "/near-the-goal/index.html": gated(

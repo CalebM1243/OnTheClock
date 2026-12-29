@@ -11,10 +11,19 @@ import type { LeagueSwitch } from "./LeagueSwitch";
 import { namedLeague } from "./named-league";
 import { switchEntries } from "./switch-entries";
 
-const CSS = `.ots-leagueline { display: grid; justify-items: start; gap: var(--ot-space-2); margin: 0 0 var(--ot-space-3); }
+const CSS = `.ots-leagueline { display: grid; align-content: center; justify-items: start; min-height: var(--ot-control); gap: var(--ot-space-2); margin: 0 0 var(--ot-space-3); }
 .ots-leagueline p { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .ots-leagueline > button { display: inline-flex; align-items: center; gap: var(--ot-space-2); min-height: var(--ot-control); padding: 0 var(--ot-space-3); border: 1px solid var(--ot-line-strong); border-radius: var(--ot-radius-pill); background: var(--ot-raised); color: var(--ot-text); font: inherit; font-size: var(--ot-text-sm); font-weight: 700; cursor: pointer; }
 .ots-leagueline .ots-switch { width: 100%; }`;
+
+/** The line's place on the first screen, before the browser's league is known. */
+export function LeagueLineSpace(): JSX.Element {
+  return (
+    <div class="ots-leagueline" aria-hidden="true">
+      <style>{CSS}</style>
+    </div>
+  );
+}
 
 type Switch = FunctionComponent<Parameters<typeof LeagueSwitch>[0]>;
 
@@ -40,7 +49,16 @@ export function LeagueLine(props: {
   const [open, setOpen] = useState(false);
   const Names = useSwitch(open);
   const setup = loadSetupWithLeague(storage);
-  if (setup.source.kind === "typed") return null;
+  // The row is kept with no league too: the first screen holds its place before it is known.
+  if (setup.source.kind === "typed")
+    return (
+      <div class="ots-leagueline">
+        <style>{CSS}</style>
+        <p>
+          No league chosen. <a href="/app/league/">Choose one</a>
+        </p>
+      </div>
+    );
   const name = namedLeague(setup.source, storage);
   const others = switchEntries(storage, setup).filter((e) => e.source.kind !== "typed");
   return (
