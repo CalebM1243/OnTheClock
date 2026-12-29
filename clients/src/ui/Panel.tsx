@@ -53,6 +53,7 @@ import {
   pastRow,
   waitsUnderMore,
   leadPart,
+  surname,
 } from "../core/view";
 import type {
   AdviceView,
@@ -1289,9 +1290,108 @@ function LandedCard(props: {
   );
 }
 
+/** The most players a toss-up draws; any more are counted. */
+const TILES = 3;
+
+/** The players of a toss-up, the one on the card first; null where the card draws its
+ * ordinary band. While a pick is still being worked out, the level players it has so far
+ * hold the room (unseen), so the card doesn't jump when the answer comes. */
+function levelRows(advice: AdviceView, best: BestPick): readonly OptionRow[] | null {
+  const waiting = advice.pending !== null && best.band === null && best.level.length > 0;
+  if (best.band?.kind !== "toss" && !waiting) return null;
+  const rows = [best.playerId, ...best.level].flatMap(
+    (id) => advice.listed.find((row) => row.playerId === id) ?? [],
+  );
+  return rows.length > 1 ? rows : null;
+}
+
+function LevelTile(props: {
+  readonly row: OptionRow;
+  readonly onCard: boolean;
+  readonly odds: string | null;
+}) {
+  const { row, odds } = props;
+  const chance = odds === null || row.chance === null ? null : row.chance;
+  // "There at 9.08" reads "10% at 9.08" beside the figure.
+  const when = odds?.replace(/^There /, "") ?? "";
+  const said = [
+    row.name,
+    props.onCard ? "on the card" : null,
+    row.position,
+    row.nflTeam,
+    chance === null ? null : `${odds}: ${percent(chance)}`,
+  ];
+  return (
+    <li class="otc-level-tile" data-on={props.onCard ? "true" : undefined}>
+      <Face
+        of={row}
+        player={{
+          playerId: row.playerId,
+          name: row.name,
+          position: row.position,
+          team: row.nflTeam,
+        }}
+        size="s"
+      />
+      <span class="otc-sr">{said.filter(Boolean).join(", ")}</span>
+      <b class="otc-level-name" aria-hidden="true">
+        {surname(row.name, row.position)}
+      </b>
+      <span class="otc-level-meta num" aria-hidden="true">
+        <Pos position={row.position} /> {row.nflTeam}
+      </span>
+      {chance === null ? null : (
+        <span class="otc-level-odds num" data-level={chanceLevel(chance)} aria-hidden="true">
+          <b>{percent(chance)}</b> {when}
+        </span>
+      )}
+    </li>
+  );
+}
+
+/** A toss-up, drawn: the level players side by side, each with his chance to last. */
+function Level(props: {
+  readonly rows: readonly OptionRow[];
+  readonly best: BestPick;
+  readonly odds: string | null;
+}) {
+  const { rows, best } = props;
+  const shown = rows.slice(0, TILES);
+  const names = rows.map((row) => row.name);
+  const all = `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  return (
+    <div class="otc-level" data-wait={best.band?.kind === "toss" ? undefined : "true"}>
+      <div class="otc-level-head">
+        <b class="display" aria-hidden="true">
+          Toss-up
+        </b>
+        <span class="otc-sr">{`Toss-up: ${all}.`}</span>
+        {rows.length > TILES ? <span class="otc-level-more">+{rows.length - TILES}</span> : null}
+        <span class="otc-card-role">{best.role}</span>
+      </div>
+      <ul class="otc-level-tiles">
+        {shown.map((row) => (
+          <LevelTile
+            key={row.playerId}
+            row={row}
+            onCard={row.playerId === best.playerId}
+            odds={props.odds}
+          />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 /** Who the card is about and what they add: the name (a size smaller, "so far" beside it,
  * while the answer is unfinished) and the big number. */
-function LeadPick({ best, working }: { readonly best: BestPick; readonly working: boolean }) {
+function LeadPick(props: {
+  readonly best: BestPick;
+  readonly working: boolean;
+  readonly level: readonly OptionRow[] | null;
+  readonly odds: string | null;
+}) {
+  const { best, working, level } = props;
   return (
     <>
       <div class="otc-lead-who">
@@ -1326,17 +1426,23 @@ function LeadPick({ best, working }: { readonly best: BestPick; readonly working
           <NewsBadge news={best.news} />
         </div>
       </div>
-      <div class="otc-lead-band" data-band={best.band?.kind ?? "role"}>
-        {best.band === null ? null : (
-          <div class="otc-best-value">
-            <b class="display num">{best.band.big}</b>
-            <span>{best.band.words}</span>
-            {best.band.small === null ? null : <small>{best.band.small}</small>}
-          </div>
-        )}
-        <span class="otc-card-role">{best.role}</span>
-      </div>
+      {level === null ? <Band best={best} /> : <Level rows={level} best={best} odds={props.odds} />}
     </>
+  );
+}
+
+function Band({ best }: { readonly best: BestPick }): JSX.Element {
+  return (
+    <div class="otc-lead-band" data-band={best.band?.kind ?? "role"}>
+      {best.band === null ? null : (
+        <div class="otc-best-value">
+          <b class="display num">{best.band.big}</b>
+          <span>{best.band.words}</span>
+          {best.band.small === null ? null : <small>{best.band.small}</small>}
+        </div>
+      )}
+      <span class="otc-card-role">{best.role}</span>
+    </div>
   );
 }
 
@@ -1391,7 +1497,12 @@ function BestCard(props: {
         </span>
       </div>
       <div class="otc-best otc-lead" ref={lead}>
-        <LeadPick best={best} working={working} />
+        <LeadPick
+          best={best}
+          working={working}
+          level={levelRows(advice, best)}
+          odds={advice.oddsLabel}
+        />
       </div>
       {best.tossUp === null || best.band?.kind === "toss" ? null : (
         <p class="otc-tossup">{best.tossUp}</p>
@@ -1884,13 +1995,14 @@ const BOARD_TAB = { id: "board", label: "Board" } as const;
 
 const REPORT_TAB = { id: "report", label: "Report" } as const;
 
-/** The tabs a board has: all of them, but no "who lasts" in an auction, and the draft
- * report once the draft is over. */
+/** The tabs a board has: all of them, but no "who lasts" in an auction or once the draft
+ * is over, when the draft report takes its place. */
 function tabsFor(
   view: PanelView,
   hasBoardTab: boolean,
 ): readonly { readonly id: TabId; readonly label: string }[] {
-  const own = view.hasOdds ? TABS : TABS.filter((item) => item.id !== "odds");
+  const lasts = view.hasOdds && view.report === null;
+  const own = lasts ? TABS : TABS.filter((item) => item.id !== "odds");
   const tabs = hasBoardTab ? [...own, BOARD_TAB] : own;
   return view.report === null ? tabs : [...tabs, REPORT_TAB];
 }
@@ -1976,8 +2088,10 @@ function useFinder(
 /** What the panel shows, from the view and the tab the person chose. */
 function panelParts(view: PanelView, chosen: TabId, hasBoardTab: boolean) {
   const tabs = tabsFor(view, hasBoardTab);
-  // A tab the board doesn't have (the remembered "who lasts", in an auction) shows advice.
-  const tab = tabs.some((item) => item.id === chosen) ? chosen : "advice";
+  // A tab the board doesn't have (the remembered "who lasts", in an auction) shows advice;
+  // one left open as the draft ends shows the report.
+  const over = chosen === "odds" && view.hasOdds && view.report !== null;
+  const tab = tabs.some((item) => item.id === chosen) ? chosen : over ? "report" : "advice";
   const needsTeam = view.hasBoard && view.me === null && view.teams.length > 0;
   const hasTabs = view.hasBoard && (!needsTeam || view.report !== null || hasBoardTab);
   const behind = !view.advice.fresh && view.advice.landed === null;

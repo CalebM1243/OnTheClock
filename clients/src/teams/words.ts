@@ -42,3 +42,15 @@ export function readWords(at: string | null, now: number): string {
 /** "2nd RB": the place a player holds at his position on the chart. */
 export const depthWords = (player: SpotOut, position: string): string =>
   `${ordinal(player.place)} ${position}`;
+
+/** 0.384 as "38%". */
+export const percent = (share: number): string => `${Math.round(share * 100)}%`;
+
+/** "22% of targets, 3% of carries": only what he had. */
+export function workWords(targets: number, carries: number): string {
+  const parts = [
+    ...(targets >= 0.005 ? [`${percent(targets)} of targets`] : []),
+    ...(carries >= 0.005 ? [`${percent(carries)} of carries`] : []),
+  ];
+  return parts.length === 0 ? "Under 1% of the work" : parts.join(", ");
+}

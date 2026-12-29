@@ -3,6 +3,7 @@ import type { JSX } from "preact";
 import { useMemo, useState } from "preact/hooks";
 
 import type {
+  SeasonPreviewOut,
   LineupOut,
   MarkOut,
   PlayoffOdds,
@@ -25,6 +26,7 @@ import { rivalryCard, startOpponent } from "./rivalry-card";
 import { seasonCard, seasonData } from "./season-card";
 import { shelfCard } from "./shelf-card";
 import { previewCard, type PreviewData } from "./preview-card";
+import { seasonPreviewCard } from "./season-preview-card";
 import { ShareSheet } from "./ShareSheet";
 import { chopCard, chopData } from "./chop-card";
 import { judged, tradeCard, tradeData } from "./trade-card";
@@ -287,4 +289,12 @@ export function TradeSheet(props: {
       )}
     </ShareSheet>
   );
+}
+
+export function SeasonPreviewSheet(props: {
+  readonly preview: SeasonPreviewOut;
+  readonly onClose: () => void;
+}): JSX.Element {
+  const card = useMemo(() => seasonPreviewCard(props.preview), [props.preview]);
+  return <ShareSheet card={card} onClose={props.onClose} />;
 }

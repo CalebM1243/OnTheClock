@@ -74,6 +74,8 @@ class SeasonRow(DomainModel):
     points: float
     per_game: float
     line: str | None
+    age: int | None
+    """On 1 September of that season; ``None``: no birth date."""
 
 
 class SeasonLeaders(DomainModel):
@@ -100,6 +102,7 @@ def _row(placed: leaders.Placed) -> SeasonRow:
         points=placed.points,
         per_game=placed.per_game,
         line=leaders.line_of(season),
+        age=season.age,
     )
 
 

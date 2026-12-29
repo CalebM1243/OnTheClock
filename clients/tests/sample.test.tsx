@@ -7,6 +7,7 @@ import { AroundLeague } from "../src/league/AroundLeague";
 import { OnlyPages } from "../src/league/limit";
 import { NOT_IN_SAMPLE, sampleFetch } from "../src/sample/answers";
 import { lineup, matchup } from "../src/sample/league/lineup";
+import { nflGames, prizes, regret } from "../src/sample/league/newest";
 import { stories } from "../src/sample/league/recap";
 import { power, transactions } from "../src/sample/league/race";
 import { SAMPLE_PAGES } from "../src/sample/pages";
@@ -204,6 +205,46 @@ describe("the sample league", () => {
       "story",
       "history",
       "players",
+      "rosters",
+      "weekly",
+      "prizes",
     ]);
+  });
+
+  it("gives Week by week each week's best lineup, never below the score", async () => {
+    const got = await sampleFetch(`${ASK}/transactions`);
+    const { regret: best } = (await got.json()) as { regret: typeof regret };
+    expect(best.teams).toHaveLength(12);
+    for (const team of best.teams) {
+      expect(team.weeks).toHaveLength(best.weeks);
+      for (const week of team.weeks) expect(week.best).toBeGreaterThanOrEqual(week.actual);
+    }
+  });
+
+  it("pays each finished week's prize to that week's best score", () => {
+    const weekly = prizes.rows.filter((row) => row.kind === "weekly");
+    const weeks = Array.from({ length: regret.weeks }, (_, i) => i + 1);
+    expect(weekly.map((row) => row.week)).toEqual(weeks);
+    for (const row of weekly) {
+      const scores = regret.teams.map(
+        (team) => team.weeks.find((w) => w.week === row.week)?.actual ?? 0,
+      );
+      expect(row.value).toBe(Math.max(...scores));
+    }
+    const decided = prizes.totals.reduce((total, t) => total + t.won, 0);
+    expect(decided).toBe(weekly.reduce((total, row) => total + row.amount, 0));
+  });
+
+  it("answers Your Sunday: the week's games and the one league", async () => {
+    const games = await (await sampleFetch("/api/v1/nfl/games")).json();
+    expect(games).toEqual(nflGames);
+    const clubs = nflGames.games.flatMap((game) => [game.home, game.away]);
+    expect(new Set(clubs).size).toBe(clubs.length);
+    // Each of your starters with a game this week is in one of them.
+    for (const { player } of lineup.setSeats) {
+      if (player.kickoff !== null && player.team !== null) expect(clubs).toContain(player.team);
+    }
+    const leagues = await sampleFetch("/api/v1/sleeper/users/sundayscaries/leagues");
+    expect(((await leagues.json()) as unknown[]).length).toBe(1);
   });
 });
