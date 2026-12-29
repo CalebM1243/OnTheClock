@@ -1,7 +1,9 @@
 {
   "injuries": 150,
+  "keepers": 150,
   "leaders": 150,
-  "next-season": 160,
+  "next-season": 150,
   "rewind": 150,
-  "sample+later": 2070
+  "sample+later": 1990,
+  "scouting": 150
 }
