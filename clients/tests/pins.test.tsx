@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { EverythingApp } from "../src/everything/EverythingApp";
 import { rememberPlay } from "../src/league/kind";
 import { saveChoice } from "../src/league/load";
-import { nowPages, SECTION_OF } from "../src/league/more-layout";
+import { besidePages, nowPages, SECTION_OF } from "../src/league/more-layout";
 import { MoreList } from "../src/league/MoreList";
 import { MORE } from "../src/league/more-meta";
 import { rowsFor } from "../src/site/jump-players";
@@ -96,6 +96,42 @@ describe("More", () => {
     expect(nowPages(at("2026-12-24"))[0]).toBe("odds"); // week 16
     expect(nowPages(at("2027-01-12"))[0]).toBe("recap"); // after the final
     expect(nowPages(at("2027-07-15"))).toEqual(["recap", "awards", "draft"]);
+  });
+
+  it("looks back once this league's season is over, before the calendar says so", () => {
+    expect(nowPages(at("2027-01-05"))[0]).toBe("odds");
+    expect(nowPages(at("2027-01-05"), true)[0]).toBe("recap");
+  });
+
+  it("offers the player and NFL pages that fit the time of year", () => {
+    const offered = (day: string, over = false) => besidePages(at(day), over).map((p) => p.href);
+    expect(offered("2026-11-12")).toEqual(
+      expect.arrayContaining(["/app/today/", "/app/injuries/", "/app/roles/"]),
+    );
+    expect(offered("2026-11-12")).not.toContain("/app/nfl-playoffs/");
+    expect(offered("2027-01-05", true)[0]).toBe("/app/nfl-playoffs/");
+    expect(offered("2027-01-20")[0]).toBe("/app/nfl-playoffs/");
+    expect(offered("2027-03-20")).toContain("/app/moves/");
+    expect(offered("2027-03-20")).not.toContain("/app/roles/");
+    expect(offered("2027-08-20")[0]).toBe("/app/preseason/");
+    const kept = besidePages(at("2027-03-20"), false, ["/app/roles/"]);
+    expect(kept.map((p) => p.href)).toContain("/app/roles/"); // pinned: there all year
+    for (const day of ["2026-11-12", "2027-01-20", "2027-03-20", "2027-08-20"])
+      // Six at most, so that More stays within two phone screens.
+      expect(offered(day).length, day).toBeLessThanOrEqual(6);
+  });
+
+  it("links to a page beside League, and pins it like the others", () => {
+    const store = new Store();
+    more(store);
+    const news = screen.getByRole("link", { name: "Player news" });
+    expect(news.getAttribute("href")).toBe("/app/today/");
+    edit();
+    press("Player news, not pinned");
+    expect(pins(store)).toEqual(["/app/today/"]);
+    press("Done");
+    expect(screen.getAllByRole("link", { name: "Player news" })).toHaveLength(1);
+    expect(screen.getByRole("heading", { name: "Yours" })).toBeTruthy();
   });
 
   it("shows every page once", () => {
