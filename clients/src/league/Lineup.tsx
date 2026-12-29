@@ -323,6 +323,10 @@ function canSet(platform: Platform, lineup: LineupOut): boolean {
   );
 }
 
+/** A team with no lineup left to set: knocked out, or the season is over. */
+const noLineupLeft = (loaded: LoadedLineup | null): boolean =>
+  isGone(loaded) || (loaded?.kind === "stale" && loaded.over === true);
+
 /** The tab's answer, read fresh for a while after the sheet of moves was opened. */
 function useLineupRead(props: LineupProps) {
   const { serverUrl, fetch, token, platform, leagueId, username, now } = props;
@@ -359,7 +363,7 @@ export function Lineup(props: LineupProps): JSX.Element {
   const pickups = read.kept === true ? notChecked(read.failed) : checked;
   const asked = useRainAgain(read, props.rainRetryMs);
   const settled = loaded !== null;
-  const gone = isGone(loaded);
+  const gone = noLineupLeft(loaded);
   const failed = loaded?.kind === "problem";
   useEffect(() => {
     if (settled) props.onSettled?.(gone, failed);
