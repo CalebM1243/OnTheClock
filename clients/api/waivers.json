@@ -1,5 +1,53 @@
 {
  "paths": {
+  "/api/v1/draft-rounds": {
+   "get": {
+    "operationId": "draft_rounds_api_v1_draft_rounds_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "scoring",
+      "required": false,
+      "schema": {
+       "default": "half",
+       "enum": [
+        "ppr",
+        "half",
+        "std"
+       ],
+       "title": "Scoring",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DraftRounds"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Draft Rounds",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
   "/api/v1/espn/leagues": {
    "get": {
     "description": "The ESPN leagues the extension sent for this person, most recent first, then those\nwhose season is over and only the look-back history is kept (issue #813).",
@@ -4005,6 +4053,58 @@
    "title": "DefenseOut",
    "type": "object"
   },
+  "DraftRound": {
+   "additionalProperties": false,
+   "properties": {
+    "cells": {
+     "items": {
+      "$ref": "#/components/schemas/RoundCell"
+     },
+     "title": "Cells",
+     "type": "array"
+    },
+    "round": {
+     "title": "Round",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "round",
+    "cells"
+   ],
+   "title": "DraftRound",
+   "type": "object"
+  },
+  "DraftRounds": {
+   "additionalProperties": false,
+   "properties": {
+    "rounds": {
+     "items": {
+      "$ref": "#/components/schemas/DraftRound"
+     },
+     "title": "Rounds",
+     "type": "array"
+    },
+    "teams": {
+     "title": "Teams",
+     "type": "integer"
+    },
+    "years": {
+     "items": {
+      "type": "integer"
+     },
+     "title": "Years",
+     "type": "array"
+    }
+   },
+   "required": [
+    "teams",
+    "years",
+    "rounds"
+   ],
+   "title": "DraftRounds",
+   "type": "object"
+  },
   "DropChoiceOut": {
    "additionalProperties": false,
    "properties": {
@@ -6708,6 +6808,111 @@
     "carriesNow"
    ],
    "title": "RoleFact",
+   "type": "object"
+  },
+  "RoundCell": {
+   "additionalProperties": false,
+   "properties": {
+    "best": {
+     "items": {
+      "$ref": "#/components/schemas/RoundPick"
+     },
+     "title": "Best",
+     "type": "array"
+    },
+    "drafted": {
+     "title": "Drafted",
+     "type": "integer"
+    },
+    "position": {
+     "title": "Position",
+     "type": "string"
+    },
+    "top12": {
+     "title": "Top12",
+     "type": "integer"
+    },
+    "top24": {
+     "title": "Top24",
+     "type": "integer"
+    },
+    "top36": {
+     "title": "Top36",
+     "type": "integer"
+    },
+    "worst": {
+     "items": {
+      "$ref": "#/components/schemas/RoundPick"
+     },
+     "title": "Worst",
+     "type": "array"
+    }
+   },
+   "required": [
+    "position",
+    "drafted",
+    "top12",
+    "top24",
+    "top36",
+    "best",
+    "worst"
+   ],
+   "title": "RoundCell",
+   "type": "object"
+  },
+  "RoundPick": {
+   "additionalProperties": false,
+   "properties": {
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "place": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Place"
+    },
+    "playerId": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Playerid"
+    },
+    "team": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Team"
+    },
+    "year": {
+     "title": "Year",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "playerId",
+    "name",
+    "team",
+    "year",
+    "place"
+   ],
+   "title": "RoundPick",
    "type": "object"
   },
   "SeasonLeaders": {

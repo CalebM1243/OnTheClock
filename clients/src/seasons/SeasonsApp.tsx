@@ -29,6 +29,8 @@ export interface SeasonsAppProps {
   readonly serverUrl: string;
   readonly storage: TextStore;
   readonly fetch: LeagueFetch;
+  /** The page's own query: `?player=…&position=…` opens one player's seasons. */
+  readonly query?: string;
 }
 
 const POSITIONS: readonly Position[] = ["QB", "RB", "WR", "TE", "K"];
@@ -107,18 +109,26 @@ function useRead(
   return { held, stale: held?.path !== path, again };
 }
 
+/** What the address asks for: one player's seasons where it names him, else this list. */
+function asked(query: string): Pick<Choices, "view" | "player" | "position"> {
+  const named = new URLSearchParams(query);
+  const player = named.get("player");
+  const position = POSITIONS.find((p) => p === named.get("position")) ?? "RB";
+  return player !== null && /^\d{2}-\d{7}$/.test(player)
+    ? { view: "player", player, position }
+    : { view: "season", player: null, position };
+}
+
 function Seasons(
   props: SeasonsAppProps & { readonly token: string; readonly onLock: (wrong: boolean) => void },
 ): JSX.Element {
   const [league] = useState(() => chosenLeague(props.storage));
-  const [choices, setChoices] = useState<Choices>({
-    view: "season",
+  const [choices, setChoices] = useState<Choices>(() => ({
     season: null,
-    position: "RB",
     per: "total",
     scoring: league === null ? "half" : "league",
-    player: null,
-  });
+    ...asked(props.query ?? ""),
+  }));
   const change = (next: Partial<Choices>): void => setChoices({ ...choices, ...next });
   const { held, stale, again } = useRead(props, seasonsPath(choices, league), choices);
   const read = held?.read ?? null;
