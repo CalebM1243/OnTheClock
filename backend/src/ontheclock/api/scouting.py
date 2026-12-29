@@ -213,7 +213,7 @@ async def espn_scouting_kept(
 ) -> ScoutingReport:
     report = store.get(_caller_key(request), league_id)
     if report is None:
-        last = await last_season.scouted(request, league_id)
+        last = await last_season.scouted(last_season.Who.asking(request), league_id)
         if last is not None:
             return last.report
         if await read_ran_out(request, league_id, "scouting"):
