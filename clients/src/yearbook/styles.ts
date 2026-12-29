@@ -16,13 +16,26 @@ export const YEARBOOK_CSS = `
 .oty-scroll { overflow-x: auto; }
 .oty-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: var(--ot-text-sm); }
 .oty-table th, .oty-table td { text-align: left; padding: var(--ot-space-2) var(--ot-space-2) var(--ot-space-2) 0; border-bottom: 1px solid var(--ot-line); white-space: nowrap; }
-.oty-table tbody th { font-weight: 600; }
+.oty-table tbody th { font-weight: 600; white-space: normal; overflow-wrap: anywhere; }
+.oty-scores tbody th { white-space: nowrap; }
 .oty-spark { width: 120px; height: 28px; vertical-align: middle; }
 .oty-spark polyline { fill: none; stroke: var(--ot-text); stroke-width: 2; }
+/* On screen a row takes two lines before a name is squeezed, however large the text. */
+@media screen {
+  .oty-stack, .oty-stack thead, .oty-stack tbody { display: block; }
+  .oty-stack tr { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--ot-space-3); border-bottom: 1px solid var(--ot-line); }
+  .oty-stack th, .oty-stack td { border: 0; }
+  .oty-stack tr > :first-child { flex: 1 1 10rem; min-width: 0; }
+  .oty-stack tr > :not(:first-child) { flex: 0 1 5rem; min-width: 0; white-space: normal; }
+  .oty-line tr > :nth-child(2) { flex: 0 1 8rem; }
+  .oty-spark { max-width: 100%; }
+}
+.oty-part .otrb-grid tbody th, .oty-part .otrb-grid thead th:first-child { width: max(24px, 2.5ch); }
 .oty-teams { display: grid; gap: var(--ot-space-5); grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); }
-.oty-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--ot-space-1) var(--ot-space-3); margin: var(--ot-space-3) 0; }
-.oty-facts dt { color: var(--ot-muted); }
-.oty-facts dd { margin: 0; }
+/* A label beside its words, or above them once the words would have too little room. */
+.oty-facts { display: flex; flex-wrap: wrap; gap: var(--ot-space-1) var(--ot-space-3); margin: var(--ot-space-3) 0; }
+.oty-facts dt { flex: 0 1 8rem; color: var(--ot-muted); }
+.oty-facts dd { flex: 1 1 calc(100% - 8rem - var(--ot-space-3)); min-width: min(10rem, 100%); margin: 0; overflow-wrap: anywhere; }
 .oty-part .otrb-box { max-height: none; }
 @media ${WIDE_FROM} {
   .oty { grid-template-columns: 12rem minmax(0, 1fr); align-items: start; }

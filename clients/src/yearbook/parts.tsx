@@ -83,7 +83,7 @@ export function Standings(props: {
   if (card.luck === null) return null;
   return (
     <>
-      <table class="oty-table">
+      <table class="oty-table oty-stack">
         <thead>
           <tr>
             <th scope="col">Team</th>
@@ -118,7 +118,7 @@ export function SeasonLine({ card, made }: { card: TransactionCard; made: Season
   const teams = made.tables.at(-1);
   if (teams === undefined) return null;
   return (
-    <table class="oty-table">
+    <table class="oty-table oty-stack oty-line">
       <thead>
         <tr>
           <th scope="col">Team</th>
