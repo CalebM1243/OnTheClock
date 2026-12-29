@@ -62,6 +62,7 @@ export const ANALYZER_CSS = `
 .otl-add-first .otl-add-mark { border: 0; background: var(--ot-raised); }
 .ots-card .otl-add-hint { margin: 0; color: var(--ot-text-2); font-size: var(--ot-text-base); line-height: 1.35; text-align: center; }
 .otl-find-row { display: flex; align-items: center; justify-content: center; gap: var(--ot-space-1); align-self: center; min-height: 48px; padding: 0 var(--ot-space-2); border: 0; background: transparent; color: var(--ot-link); font: inherit; font-weight: 600; text-align: center; cursor: pointer; }
+.otl-not-sure { display: flex; flex-wrap: wrap; justify-content: center; column-gap: var(--ot-space-4); }
 .otl-find-row:hover { text-decoration: underline; text-underline-offset: 3px; }
 .otl-roster { display: flex; flex-direction: column; gap: var(--ot-space-3); }
 .otl-roster-top { display: flex; gap: var(--ot-space-2); }
