@@ -177,25 +177,41 @@ export function LeadCard(props: {
   readonly live?: JSX.Element | null | undefined;
   /** The way on to this year's league, when the chosen one is last year's: the last line. */
   readonly after?: JSX.Element | null;
+  /** Only with other drafts to come: opens this league's cheat sheet. */
+  readonly onSheet?: (() => void) | undefined;
+  /** "Your two drafts overlap: …". */
+  readonly clash?: string | undefined;
+  /** Inside another draft's opened row, which has the name already (OtherCards.tsx). */
+  readonly bare?: boolean;
   readonly onFollow: (draftId: string, leagueId: string) => void;
 }): JSX.Element {
-  const { league, details, live = null } = props;
+  const { league, details, live = null, bare = false, onSheet, clash } = props;
   const shown = useCountdown(details.start, league.onNow);
+  const Box = bare ? "div" : "section";
   return (
-    <section class="ots-card otl-topcard otd-lead" aria-labelledby="otd-lead-title">
+    <Box
+      class={bare ? "otd-lead" : "ots-card otl-topcard otd-lead"}
+      {...(bare ? {} : { "aria-labelledby": "otd-lead-title" })}
+    >
       <div class="otd-lead-words">
-        <h2 id="otd-lead-title">{league.name}</h2>
+        {bare ? null : <h2 id="otd-lead-title">{league.name}</h2>}
         <Figure shown={shown} />
         <p class="otd-date">{dateLine(league, details.start, shown.kind)}</p>
+        {clash === undefined ? null : <p class="otd-clash">{clash}</p>}
         <DraftCalendar league={league} start={details.start} kind={shown.kind} />
       </div>
       {league.keeps === true ? null : <OrderBoard details={details} />}
       <div class="otd-lead-go">
         {league.offline === true ? null : spotLine(details)}
         <MainButton league={league} kind={shown.kind} live={live} onFollow={props.onFollow} />
+        {onSheet === undefined ? null : (
+          <button type="button" class="ot-btn otd-sheet" onClick={onSheet}>
+            Cheat sheet
+          </button>
+        )}
         {props.after}
       </div>
-    </section>
+    </Box>
   );
 }
 

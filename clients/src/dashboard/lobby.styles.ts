@@ -37,6 +37,7 @@ export const LOBBY_CSS = `${CALENDAR_CSS}
 .otd-lobby .otd-espn-now { padding: var(--ot-space-3) var(--ot-space-4); border-radius: var(--ot-radius-md); background: var(--ot-inset); color: var(--ot-text); font-size: var(--ot-text-md); }
 .otd-lobby a.otd-follow-league { display: flex; align-items: center; justify-content: center; height: 50px; border-radius: var(--ot-radius-md); background: var(--ot-accent); color: var(--ot-accent-ink); font-weight: 700; text-decoration: none; }
 .otd-lobby:has(.otd-espn h2) .otd-follow-league { background: var(--ot-btn); box-shadow: var(--ot-btn-shadow); color: var(--ot-text); border: 1px solid var(--ot-line-strong); }
+.otd-lobby .otd-lead-go button.otd-sheet { background: var(--ot-btn); box-shadow: var(--ot-btn-shadow); color: var(--ot-text); border: 1px solid var(--ot-line-strong); }
 .otd-lobby button[type="submit"] { background: var(--ot-btn); box-shadow: var(--ot-btn-shadow); color: var(--ot-text); border: 1px solid var(--ot-line-strong); }
 .otd-left-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--ot-space-3); }
 .ots-card .otd-left-head h2, .otd-others h2 { margin: 0; font-size: var(--ot-text-lg); }

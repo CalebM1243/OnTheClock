@@ -33,12 +33,13 @@ import { draftedSinceRead, loadDraftRecord, type DraftRecord } from "./draft-rec
 import { DraftRecordCard } from "./DraftRecordCard";
 import { LEAGUE_UNREAD, type ReadLeague } from "./league-draft";
 import type { LoadYahoo, YahooNight } from "./yahoo-night";
-import { LeadCard, OtherDrafts } from "./Lobby";
+import { LeadCard } from "./Lobby";
+import { OtherCardsLater } from "./OtherCardsLater";
 import { goToLeague, NewSeason } from "../league/NewSeason";
 import { findRenewal, type Renewal } from "../league/renewal";
 import { useDetails, type LoadDay, type NextLeague } from "./lobby-read";
 import { useLookAgain } from "./look-again";
-import { espnDrafts, nextDrafts, soonest, type NextDraft } from "./next-drafts";
+import { espnDrafts, nextDrafts, overlapLines, soonest, type NextDraft } from "./next-drafts";
 import { LOBBY_CSS } from "./lobby.styles";
 import { LEFT_CSS } from "../ui/left-over.styles";
 import type { TextStore } from "./remembered";
@@ -599,10 +600,22 @@ export interface DraftNight {
   readonly top: JSX.Element | null;
 }
 
+/** Goes over to `league` (its own preparation, the whole site) and opens its cheat sheet. */
+function openSheet(props: DraftNightProps, league: NextLeague): void {
+  const { storage } = props;
+  const { platform: kind, leagueId: id, name } = league;
+  void import("../site/league-link").then((link) => {
+    link.chooseLeague(storage, { kind, id, name });
+    location.assign("/app/cheatsheet/");
+  });
+}
+
 function Next(props: {
   readonly page: DraftNightProps;
   readonly league: NextLeague;
   readonly others: readonly NextDraft[];
+  /** What a card for one of `others` is about. */
+  readonly leagueFor?: (draft: NextDraft) => NextLeague;
   /** Under the card: this year's league, where the chosen one is over. */
   readonly after?: JSX.Element | null;
   /** Counts the page's reads: the league's details are read again with them. */
@@ -612,6 +625,10 @@ function Next(props: {
   const { storage, token, leagueUser, readLeague, loadDay, loadReadings, ready } = page;
   const details = useDetails({ storage, token, leagueUser, readLeague, loadDay, look }, league);
   const LeftToDo = useLeftToDo();
+  const clashes = overlapLines([
+    { leagueId: league.leagueId, start: details?.start ?? null },
+    ...props.others,
+  ]);
   // All of it at once: a part that came later would push down what is under it.
   if (details === undefined || LeftToDo === undefined || page.asking === true) {
     return <Skeleton shape="card" />;
@@ -623,6 +640,8 @@ function Next(props: {
         details={details}
         live={league.platform === "espn" ? page.live : null}
         onFollow={page.onFollow}
+        clash={clashes.get(league.leagueId)}
+        onSheet={props.others.length === 0 ? undefined : () => openSheet(page, league)}
         {...(props.after === undefined ? {} : { after: props.after })}
       />
       {league.onNow || LeftToDo === null ? null : (
@@ -635,7 +654,16 @@ function Next(props: {
           onBoard={() => openBoard(page, league)}
         />
       )}
-      <OtherDrafts drafts={props.others} onFollow={page.onFollow} />
+      {props.others.length === 0 ? null : (
+        <OtherCardsLater
+          page={page}
+          drafts={props.others}
+          clashes={clashes}
+          leagueFor={props.leagueFor}
+          onBoard={(other) => openBoard(page, other)}
+          onSheet={(other) => openSheet(page, other)}
+        />
+      )}
     </>
   );
 }
@@ -941,7 +969,16 @@ export function useDraftNight(props: DraftNightProps): DraftNight {
     ) : (
       renewed(true)
     );
-    const top = <Next page={props} league={league} others={others} after={after} look={look} />;
+    const top = (
+      <Next
+        page={props}
+        league={league}
+        others={others}
+        leagueFor={(draft) => leagueFor(props, draft, { chosen, leagues, espn })}
+        after={after}
+        look={look}
+      />
+    );
     const espnCard = league.platform === "espn";
     return { kind: "lobby", platform, stage: "before", espnCard, top };
   }

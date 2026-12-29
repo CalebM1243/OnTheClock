@@ -11,9 +11,10 @@ import { useComeBack } from "./come-back";
 import type { Readings } from "./draft-reading";
 import { readyFor } from "./GetReady";
 import { Icon, type IconName } from "./Icon";
-import { loadSetup, type LeagueSetup } from "./league-setup";
+import { cleanSetup, loadSetup, type LeagueSetup } from "./league-setup";
 import { LEFT_CSS } from "./left-to-do.styles";
 import { isOpen, leagueKey, loadReady, type Item } from "./ready";
+import { keptSetups } from "./setups";
 
 /** For a page that loads this part by itself and has no other use for the reading. */
 export { readDraftReadings } from "./draft-reading";
@@ -37,6 +38,8 @@ export interface LeftToDoProps {
   readonly also?: readonly Also[] | undefined;
   /** A row above the list: what comes before anything in it (a keeper league's keepers). */
   readonly first?: Also;
+  /** A second list on one page (another draft's card): whose it is, to tell them apart. */
+  readonly of?: string;
   /** The time now (epoch ms); tests pass their own. */
   readonly now?: number | undefined;
 }
@@ -120,11 +123,33 @@ function AlsoRow(props: { readonly row: Also }): JSX.Element {
   );
 }
 
-/** The saved setup, with the spot the page just read where none was saved. */
-function setupNow({ storage, spot }: LeftToDoProps): LeagueSetup {
-  const saved = loadSetup(storage);
+/** `league`'s preparation (the one in use, or what was kept for it), with the spot the page
+ * just read where none was saved. */
+function setupNow({ storage, spot, league }: LeftToDoProps): LeagueSetup {
+  const active = loadSetup(storage);
+  const kept =
+    leagueKey(active.source) === league
+      ? undefined
+      : keptSetups(storage).find((one) => leagueKey(cleanSetup(one.setup).source) === league);
+  const saved = kept === undefined ? active : cleanSetup(kept.setup);
   return saved.slot === 0 && spot ? { ...saved, slot: spot } : saved;
 }
+
+/** How many things are left for a league's draft, or null where nothing was read of it. */
+export function leftFor(props: Pick<LeftToDoProps, "storage" | "league">): number | null {
+  const setup = setupNow({ ...props, onBoard: () => undefined });
+  if (leagueKey(setup.source) !== props.league) return null;
+  const ready = readyFor({ setup, ready: loadReady(props.storage), readings: undefined });
+  return ready === null || !ready.checked ? null : ready.items.filter(isOpen).length;
+}
+
+const titleId = ({ of, league }: LeftToDoProps): string =>
+  of === undefined ? "otd-left-title" : `otd-left-title-${league}`;
+
+const named = (props: LeftToDoProps) =>
+  props.of === undefined
+    ? { "aria-labelledby": titleId(props) }
+    : { "aria-label": `Left to do for ${props.of}` };
 
 export function LeftToDo(props: LeftToDoProps): JSX.Element | null {
   const { storage, league, read, also = [] } = props;
@@ -158,10 +183,10 @@ export function LeftToDo(props: LeftToDoProps): JSX.Element | null {
   // The Board is on another league, or nothing was read of this one: a count would be a guess.
   if (ready === null || !ready.checked) {
     return (
-      <section class="ots-card otd-left" aria-labelledby="otd-left-title">
+      <section class="ots-card otd-left" {...named(props)}>
         <style>{LEFT_CSS}</style>
         <div class="otd-left-head">
-          <h2 id="otd-left-title">Before draft night</h2>
+          <h2 id={titleId(props)}>Before draft night</h2>
         </div>
         <ul class="otd-rows">
           {above}
@@ -188,10 +213,10 @@ export function LeftToDo(props: LeftToDoProps): JSX.Element | null {
     count === 0 ? [{ mark: "done", text: "You're all set for draft night" }] : open.slice(0, MOST);
   const notes = ready.items.filter((item) => item.mark === "note");
   return (
-    <section class="ots-card otd-left" aria-labelledby="otd-left-title">
+    <section class="ots-card otd-left" {...named(props)}>
       <style>{LEFT_CSS}</style>
       <div class="otd-left-head">
-        <h2 id="otd-left-title">
+        <h2 id={titleId(props)}>
           {count === 0
             ? "Before draft night"
             : `${count} ${count === 1 ? "thing" : "things"} left to do`}
