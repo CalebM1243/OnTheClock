@@ -84,8 +84,7 @@ describe("the sign-in card", () => {
 describe("what the sample has", () => {
   it("names tabs its own address opens", () => {
     for (const tab of SAMPLE_TABS) expect(parseDeepLink(`#${tab}`)?.tab).toBe(tab);
-    for (const page of SAMPLE_PAGES)
-      expect(SAMPLE_TABS, page).toContain(meta(page).id);
+    for (const page of SAMPLE_PAGES) expect(SAMPLE_TABS, page).toContain(meta(page).id);
     expect(sampleAddress(null)).toBe("/app/sample/");
   });
 });
