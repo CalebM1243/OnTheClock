@@ -260,6 +260,7 @@ def test_a_damaged_file_is_removed_and_the_server_works_from_memory(
     assert len(_no_ids(caplog.records)) == 1
 
 
+@time_machine.travel(IN_SEASON)
 def test_another_key_opens_nothing(
     tmp_path: Path, accounts: dict[str, dict[str, str]], caplog: pytest.LogCaptureFixture
 ) -> None:
