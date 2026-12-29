@@ -125,6 +125,7 @@ function Head(props: {
   return (
     <th scope="col">
       <button type="button" aria-pressed={only} title={name} onClick={props.onPress}>
+        <TeamDisc team={column.team} name={name} size="s" />
         <span class="otrb-team">{name}</span>
         {column.grade !== "" && <b>{column.grade}</b>}
       </button>

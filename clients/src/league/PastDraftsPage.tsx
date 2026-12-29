@@ -98,7 +98,7 @@ function Finds({ draft, names }: { draft: PastDraft; names: TeamNames }): JSX.El
 
 function FirstRound({ draft, names }: { draft: PastDraft; names: TeamNames }): JSX.Element {
   return (
-    <section class="ots-card" aria-labelledby="otpd-first">
+    <section class="ots-card otl-wide" aria-labelledby="otpd-first">
       <h2 id="otpd-first">The first round, then and after</h2>
       <p class="otl-note">Where each finished at his position, and points over his draft spot.</p>
       <ol class="otl-teams">
@@ -204,7 +204,7 @@ export function PastDraftsView({ past }: { readonly past: PastDrafts }): JSX.Ele
   return (
     <div class="otl-page" data-cols="">
       <section class="ots-card otl-wide" aria-labelledby="otpd-title">
-        <h2 id="otpd-title" data-page-heading>
+        <h2 id="otpd-title" class="ot-sr" tabIndex={-1} data-page-heading>
           Our drafts
         </h2>
         <div class="ot-chips" role="group" aria-label="Season">
