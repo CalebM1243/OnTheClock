@@ -142,7 +142,9 @@ describe("on the page", () => {
     // No points promised from a game that has started, or from a bye.
     expect(rows.find((text) => text.includes("Cole Early"))).not.toContain("8.9");
     expect(rows.find((text) => text.includes("Ben Off"))).toContain("Bye");
-    expect(screen.getByText(/A dash: a bye, or his game has started\./)).toBeTruthy();
+    // Those done for the week are said in words and stand last.
+    expect(rows[0]).toContain("Hollis Birch");
+    expect(rows.find((text) => text.includes("Cole Early"))).toMatch(/Played|Playing/);
   });
 
   it("has no switch outside the week's games", async () => {
