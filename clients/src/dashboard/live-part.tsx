@@ -18,10 +18,13 @@ import { planCard } from "../board/plan-now-later";
 import type { SaveTag } from "../ui/useStars";
 import { BigScreenLater, useBigScreen } from "./BigScreenLater";
 import { liveBoard } from "./live-board";
+import { PICK_STRIP_CSS } from "./pick-strip.styles";
+import { PAGE_PANEL_CSS } from "./sideways.styles";
 
 export { draftRecordOf } from "./draft-record";
 export { noteMyPicks } from "./pick-note-taker";
-export { PAGE_PANEL_CSS as PANEL_CSS } from "./sideways.styles";
+/** The panel's styles, with the live page's own. */
+export const PANEL_CSS = `${PAGE_PANEL_CSS}${PICK_STRIP_CSS}`;
 
 /** What the page itself was given and the panel asks with. */
 export interface LiveApp {

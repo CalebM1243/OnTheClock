@@ -118,6 +118,33 @@ function earlierReport() {
     return message;
 }
 
+/** The strip of picks under the clock: whole cells only, none over another, inside the page.
+ * Held sideways the words stand there instead. */
+async function stripProblems(page, settings) {
+    const seen = await page.evaluate(() => {
+        const box = document.querySelector(".otd-strip-taken").getBoundingClientRect();
+        const cells = [...document.querySelectorAll(".otd-strip-cell")]
+            .map((cell) => cell.getBoundingClientRect())
+            .filter((at) => at.width > 0 && at.top < box.bottom)
+            .sort((a, b) => a.left - b.left);
+        return {
+            drawn: box.width > 0,
+            cells: cells.length,
+            lapped: cells.some((at, i) => i > 0 && at.left < cells[i - 1].right - 0.5),
+            narrow: cells.some((at) => at.width < 72),
+            out: cells.some((at) => at.right > globalThis.innerWidth || at.left < 0),
+        };
+    });
+    if (settings === SIDEWAYS) return seen.drawn ? ["the strip shows on a sideways phone"] : [];
+    const least = settings.viewport.width > 1000 ? 5 : 2;
+    return [
+        ...(seen.cells < least ? [`the strip has ${seen.cells} cells, not ${least} or more`] : []),
+        ...(seen.lapped ? ["cells of the strip lie over each other"] : []),
+        ...(seen.narrow ? ["a cell of the strip is too narrow to read"] : []),
+        ...(seen.out ? ["the strip runs off the page"] : []),
+    ];
+}
+
 /** "Since your pick": the twelve picks made since ours (the 64th), with what stands out. */
 async function sinceProblems(page, settings) {
     const list = page.getByRole("list", { name: "Since your pick" });
@@ -306,6 +333,7 @@ async function tour(browser, base, device, settings, scheme) {
         const line = page.locator(".otc-taken");
         await line.waitFor();
         await shot("taken");
+        problems.push(...(await stripProblems(page, settings)));
         problems.push(...(await tabsCut(page)));
         // The line opens the picks since ours; the whole board is beside them.
         await line.click();

@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { DraftPick, DraftSnapshot } from "../src/core/api.gen";
 import { justTaken, liveBoard } from "../src/dashboard/live-board";
-import { columnOf, LiveGrid } from "../src/dashboard/LiveGrid";
+import { LiveGrid } from "../src/dashboard/LiveGrid";
+import { columnOf } from "../src/dashboard/pick-order";
 import type { DraftState, DraftStore } from "../src/core/state";
 import { LivePanel } from "../src/ui/LivePanel";
 import { NOW, auctionState, demoState } from "./helpers";
