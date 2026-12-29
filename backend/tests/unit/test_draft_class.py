@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -145,6 +146,7 @@ def test_the_newest_class_names_who_else_is_at_the_position_on_his_club() -> Non
     classes = DraftClasses((_drafted("New Man", 2026), _drafted("Old Man", 2025)))
     (new,) = shown(classes, 2026, _charts).players
     assert new.teammates == ("Old Hand", "Second", "Third")
+    assert new.teammate_ids == ("1", "3", "4")  # beside each name, his own left out
     (old,) = shown(classes, 2025, _charts).players
     assert old.teammates == ()  # today's chart says nothing about an earlier class
     assert shown(classes, 2026).players[0].teammates == ()
@@ -199,6 +201,18 @@ def test_the_newest_classs_picks_carry_sleepers_id_when_one_man_fits() -> None:
     assert shown(classes, 2026).players[0].sleeper_id is None
     undrafted = DraftClasses((_wr("New Man", 2026, 4.4),))
     assert shown(undrafted, 2026, match=match).players[0].sleeper_id is None
+
+
+def test_a_man_built_alike_carries_sleepers_id_in_any_class_when_signed_in() -> None:
+    listed = {"7": SleeperPlayer("7", "Old Hand", Position.WR, "KC")}
+    old = replace(_drafted("Old Hand", 2019), forty=4.4, games=80)
+    new = tuple(replace(_drafted(f"Man {y}", y), forty=4.5) for y in (2026, 2027))
+    classes = DraftClasses((old, *new))
+    for year in (2027, 2026):
+        (man,) = shown(classes, year, match=listed_match(listed)).players
+        assert [(a.name, a.sleeper_id) for a in man.alike] == [("Old Hand", "7")]
+        (visitor,) = shown(classes, year).players
+        assert [a.sleeper_id for a in visitor.alike] == [None]
 
 
 def test_a_visitor_with_no_key_is_never_counted_as_a_wrong_one() -> None:
