@@ -47,8 +47,7 @@ export function closestGame(
     const other = teams.find((t) => t.team === team.opponent);
     if (other === undefined || other.team < team.team) continue;
     const gap = Math.abs(team.points - other.points);
-    if (found === null || gap < Math.abs(found[0].points - found[1].points))
-      found = [team, other];
+    if (found === null || gap < Math.abs(found[0].points - found[1].points)) found = [team, other];
   }
   return found;
 }

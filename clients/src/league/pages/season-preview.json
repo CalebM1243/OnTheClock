@@ -1,5 +1,5 @@
 {
-  "id": "preview",
+  "id": "season-preview",
   "label": "Season preview",
   "needsOpponents": false,
   "order": 75,
@@ -10,7 +10,7 @@
   "search": {
     "order": 45,
     "icon": "trending-up",
-    "words": "preview predictions draft playoffs title projected standings before the season",
+    "words": "preview predictions draft playoffs title projected before the season",
     "group": "Your league",
     "line": "How will my league's season go?"
   },

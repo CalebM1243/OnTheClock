@@ -134,9 +134,9 @@ class _Now:
 
 
 def get_previews_of(app: FastAPI) -> PreviewService:
-    service: PreviewService | None = getattr(app.state, "previews", None)
+    service: PreviewService | None = getattr(app.state, "season_preview_service", None)
     if service is None:
-        service = app.state.previews = PreviewService()
+        service = app.state.season_preview_service = PreviewService()
     return service
 
 

@@ -863,8 +863,8 @@ def _season_previews_held(app: FastAPI, beside: Path | None, key: DataKey | None
     finally:
         app.state.season_previews = None
         store.close()
-        if (service := getattr(app.state, "previews", None)) is not None:
-            app.state.previews = None
+        if (service := getattr(app.state, "season_preview_service", None)) is not None:
+            app.state.season_preview_service = None
             service.close()
 
 

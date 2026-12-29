@@ -1,37 +1,11 @@
-/** Reading a league's season preview (issue #2714). */
-import type { SeasonPreviewOut } from "../core/api.gen";
-import {
-  failure,
-  LOAD_TIMEOUT_MS,
-  request,
-  SLEEPER_404,
-  UNEXPECTED,
-  userQuery,
-  type Failure,
-  type LeagueFetch,
-  type Platform,
-} from "./load";
+/** This week's preview (`GET .../preview`). Read-only. */
+import type { PreviewOut } from "../core/api.gen";
+import { failure, LOAD_TIMEOUT_MS, request, UNEXPECTED, type Failure } from "./load";
+import type { LeagueFetch, Platform } from "./load";
 
-export type LoadedPreview =
-  | { readonly kind: "ok"; readonly preview: SeasonPreviewOut }
-  /** No preview for this league, and why. */
-  | { readonly kind: "none"; readonly message: string }
-  | Failure;
+export type LoadedPreview = { readonly kind: "ok"; readonly preview: PreviewOut } | Failure;
 
-const ESPN_404 =
-  "Nothing from ESPN yet. The extension sends your league after it reads it on ESPN: " +
-  "open any page of the league while signed in to ESPN, give it a minute, then press Try again.";
-
-function looksLikePreview(body: unknown): body is SeasonPreviewOut {
-  if (typeof body !== "object" || body === null) return false;
-  const value = body as Record<string, unknown>;
-  return Array.isArray(value.teams) && typeof value.regularWeeks === "number";
-}
-
-async function refusal(answer: { json: () => Promise<unknown> }): Promise<string | null> {
-  const body = (await answer.json().catch(() => null)) as { detail?: unknown } | null;
-  return typeof body?.detail === "string" ? body.detail : null;
-}
+const NOT_THERE = "We couldn't find this week's matchup. Try again in a few minutes.";
 
 /** Never throws. */
 export function loadPreview(
@@ -40,24 +14,18 @@ export function loadPreview(
   token: string,
   platform: Platform,
   leagueId: string,
-  username: string,
+  username: string | null,
 ): Promise<LoadedPreview> {
-  const user = platform === "sleeper" ? userQuery(username) : "";
-  const path = `/api/v1/${platform}/leagues/${encodeURIComponent(leagueId)}/season-preview${user}`;
+  const user = platform === "sleeper" ? `?${new URLSearchParams({ user: username ?? "" })}` : "";
   return request<LoadedPreview>(
     fetchFn,
     baseUrl,
     token,
-    path,
+    `/api/v1/${platform}/leagues/${encodeURIComponent(leagueId)}/preview${user}`,
     async (answer, sent) => {
-      if (answer.status === 409) {
-        const message = await refusal(answer);
-        if (message !== null) return { kind: "none", message };
-      }
-      if (answer.status !== 200)
-        return failure(answer.status, sent, platform === "sleeper" ? SLEEPER_404 : ESPN_404);
-      const body = await answer.json();
-      return looksLikePreview(body)
+      if (answer.status !== 200) return failure(answer.status, sent, NOT_THERE);
+      const body = (await answer.json()) as PreviewOut | null;
+      return Array.isArray(body?.sentences)
         ? { kind: "ok", preview: body }
         : { kind: "problem", message: UNEXPECTED };
     },

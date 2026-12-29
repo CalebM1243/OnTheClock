@@ -1,7 +1,7 @@
 /** The Season preview as a picture (issue #2714): each team with its chance of the
  * playoffs, or its projected wins where nobody has playoffs. */
 import type { SeasonPreviewOut } from "../core/api.gen";
-import { inOrder, percent } from "../league/preview-words";
+import { inOrder, percent } from "../league/season-preview-words";
 import {
   APP_NAME,
   background,
