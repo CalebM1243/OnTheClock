@@ -91,6 +91,7 @@ from ontheclock.api import (
     followed,
     grade,
     include_routers,
+    lineup_orders,
     near_goal,
     offenses,
     picks,
@@ -163,6 +164,7 @@ from ontheclock.inseason.copied import CopyMarker
 from ontheclock.inseason.schedule import kickoffs_from
 from ontheclock.inseason.store import CaptureStore
 from ontheclock.league_copies import COPIES_FILE, Kind, Restorer, opened_copies
+from ontheclock.lineup_orders import ORDERS_FILE, LineupOrderStore
 from ontheclock.lineups.chance_store import CHANCE_FILE, ChanceStore
 from ontheclock.lineups.corrections import Corrections
 from ontheclock.lineups.espn import LineupStore, get_lineup_store_of
@@ -852,6 +854,25 @@ def _prizes_held(app: FastAPI, beside: Path | None, key: DataKey | None) -> Iter
         store.close()
 
 
+@contextlib.contextmanager
+def _lineup_orders_held(app: FastAPI, beside: Path | None, key: DataKey | None) -> Iterator[None]:
+    """The ESPN lineup changes people asked for (#2010), open while the server runs."""
+    path = None if beside is None else beside.with_name(ORDERS_FILE)
+    opened = (
+        None
+        if path is None
+        else opened_or_replaced(
+            lambda: LineupOrderStore(path, key=key), path, "lineup orders", app.state.data_health
+        )
+    )
+    store = app.state.lineup_orders = opened or LineupOrderStore(None, key=key)
+    try:
+        yield
+    finally:
+        app.state.lineup_orders = None
+        store.close()
+
+
 def _open_average_picks(app: FastAPI, beside: Path | None) -> None:
     """Sleeper's average picks day by day, and the other list shown to everyone but the
     owner (#2918), each with its file in the data folder."""
@@ -923,7 +944,11 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
     chance_store = app.state.chance_lines = _open_chances(app, beside, key)
     pickup_store = app.state.pickup_record = _open_pickups(app, beside, key)
     try:
-        with _prizes_held(app, beside, key), _season_previews_held(app, beside, key):
+        with (
+            _prizes_held(app, beside, key),
+            _season_previews_held(app, beside, key),
+            _lineup_orders_held(app, beside, key),
+        ):
             yield
     finally:
         app.state.followed = None
@@ -1961,6 +1986,27 @@ def _register_prizes(app: FastAPI, holders: AccountDataHolders) -> None:
     )
 
 
+def _register_lineup_orders(app: FastAPI, holders: AccountDataHolders) -> None:
+    """The ESPN lineup changes a person asked for, and their agreement (lineup_orders.py)."""
+
+    def orders_count(account_id: int) -> int:
+        return lineup_orders.get_orders_of(app).count(caller_key(account_id))
+
+    def orders_forget(account_id: int) -> int:
+        gone = lineup_orders.get_orders_of(app).delete_account(caller_key(account_id))
+        settings: Settings = app.state.settings
+        if settings.accounts_db is not None:
+            remove_damaged(settings.accounts_db.parent)  # as for the notes, above
+        return gone
+
+    holders.register(
+        "lineup-orders",
+        "ESPN lineup changes you made here",
+        count=orders_count,
+        forget=orders_forget,
+    )
+
+
 def _register_season_previews(app: FastAPI, holders: AccountDataHolders) -> None:
     """The season previews kept from before week 1 (season_preview_store.py)."""
 
@@ -1992,6 +2038,7 @@ def _register_players_marked(app: FastAPI, holders: AccountDataHolders) -> None:
     _register_chance_lines(app, holders)
     _register_pickup_record(app, holders)
     _register_prizes(app, holders)
+    _register_lineup_orders(app, holders)
     _register_season_previews(app, holders)
 
 

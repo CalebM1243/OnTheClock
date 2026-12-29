@@ -271,7 +271,7 @@ describe("the Lineup tab's words", () => {
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(text).toContain("SUPER FLEX");
     expect(text).toMatch(/Hurt Back (\S+ )*Out/);
-    expect(text).toContain("never changes your lineup");
+    expect(text).toContain("changes your league only when you tap a button that says so");
     expect(text).toContain("Move Shifted to SUPER FLEX");
     expect(text).toContain("About these numbers · updated 10 min ago");
   });

@@ -29,6 +29,7 @@ from ontheclock.api import (
     board,
     chance_line,
     followed,
+    lineup_orders,
     picks,
     pickup_record,
     playoff_odds,
@@ -226,6 +227,36 @@ def _prizes(app: FastAPI, account_id: int, names: Names) -> Any:
     return [{"league": number, **json.loads(text)} for number, text in enumerate(kept, start=1)]
 
 
+def _lineup_orders(app: FastAPI, account_id: int, names: Names) -> Any:
+    store = lineup_orders.get_orders_of(app)
+    key = caller_key(account_id)
+    agreed = store.agreed(key)
+
+    def when(at: float | None) -> str | None:
+        return None if at is None else datetime.fromtimestamp(at, UTC).isoformat()
+
+    note = None if agreed is None else {"version": agreed[0], "at": when(agreed[1])}
+    return {
+        "agreedToTheNote": note,
+        "changes": [
+            {
+                "espnLeague": order.league_id,
+                "season": order.season,
+                "week": order.week,
+                "askedAt": when(order.made_at),
+                "endedAt": when(order.ended_at),
+                "outcome": order.state,
+                "reason": order.reason,
+                "undo": order.undo_of is not None,
+                "team": order.team_id,
+                "spotsBefore": {str(player): slot for player, slot in order.before.items()},
+                "moves": [m.model_dump(by_alias=True) for m in order.moves],
+            }
+            for order in store.everything(key)
+        ],
+    }
+
+
 def _trade_offers(app: FastAPI, account_id: int, names: Names) -> Any:
     def player(offer_names: Mapping[str, tuple[str, str | None]], player_id: str) -> str:
         known = offer_names.get(player_id)
@@ -392,6 +423,7 @@ EXPORTS: Mapping[str, Export] = {
     "pickup-record": _pickup_record,
     "chance-lines": _chance_lines,
     "prizes": _prizes,
+    "lineup-orders": _lineup_orders,
     "season-previews": _season_previews,
     "trade-offers": _trade_offers,
     "phone-alerts": _phone_alerts,
@@ -466,6 +498,8 @@ TABLES: Mapping[str, str] = {
     "recaps": "shared-recaps",
     "picks": "game-picks",
     "prizes": "prizes",
+    "lineup_orders": "lineup-orders",
+    "lineup_agreements": "lineup-orders",
     "previews": "season-previews",
 }
 """Every table that keeps something about a person, and the holder whose export gives it.
@@ -491,6 +525,7 @@ TABLES_LEFT_OUT: Mapping[str, str] = {
             "file_id",
             "not_given",
             "signup_days",
+            "order_totals",
             "unused_state",
             "server",
             "totals",

@@ -103,6 +103,228 @@
     ]
    }
   },
+  "/api/v1/espn/leagues/{league_id}/lineup/orders": {
+   "post": {
+    "operationId": "order_lineup_api_v1_espn_leagues__league_id__lineup_orders_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/OrderIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OrderOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Order Lineup",
+    "tags": [
+     "lineup"
+    ]
+   }
+  },
+  "/api/v1/espn/leagues/{league_id}/lineup/orders/{order_id}": {
+   "get": {
+    "operationId": "lineup_order_api_v1_espn_leagues__league_id__lineup_orders__order_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "order_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{32}$",
+       "title": "Order Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OrderOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Lineup Order",
+    "tags": [
+     "lineup"
+    ]
+   }
+  },
+  "/api/v1/espn/leagues/{league_id}/lineup/orders/{order_id}/result": {
+   "post": {
+    "operationId": "end_order_api_v1_espn_leagues__league_id__lineup_orders__order_id__result_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "order_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{32}$",
+       "title": "Order Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ResultIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OrderOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "End Order",
+    "tags": [
+     "lineup"
+    ]
+   }
+  },
+  "/api/v1/espn/leagues/{league_id}/lineup/orders/{order_id}/start": {
+   "post": {
+    "operationId": "start_order_api_v1_espn_leagues__league_id__lineup_orders__order_id__start_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "order_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{32}$",
+       "title": "Order Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OrderOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Start Order",
+    "tags": [
+     "lineup"
+    ]
+   }
+  },
   "/api/v1/espn/leagues/{league_id}/preview": {
    "get": {
     "operationId": "espn_preview_api_v1_espn_leagues__league_id__preview_get",
@@ -141,6 +363,66 @@
      }
     },
     "summary": "Espn Preview",
+    "tags": [
+     "lineup"
+    ]
+   }
+  },
+  "/api/v1/espn/lineup-notice": {
+   "get": {
+    "operationId": "lineup_notice_api_v1_espn_lineup_notice_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/NoticeOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Lineup Notice",
+    "tags": [
+     "lineup"
+    ]
+   },
+   "put": {
+    "operationId": "agree_to_notice_api_v1_espn_lineup_notice_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AgreeIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/NoticeOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Agree To Notice",
     "tags": [
      "lineup"
     ]
@@ -334,6 +616,238 @@
   }
  },
  "schemas": {
+  "AgreeIn": {
+   "additionalProperties": false,
+   "properties": {
+    "version": {
+     "maxLength": 64,
+     "minLength": 1,
+     "title": "Version",
+     "type": "string"
+    }
+   },
+   "required": [
+    "version"
+   ],
+   "title": "AgreeIn",
+   "type": "object"
+  },
+  "MoveOut": {
+   "additionalProperties": false,
+   "properties": {
+    "fromSlot": {
+     "title": "Fromslot",
+     "type": "integer"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "playerId": {
+     "title": "Playerid",
+     "type": "integer"
+    },
+    "spot": {
+     "$ref": "#/components/schemas/RosterSlot"
+    },
+    "toSlot": {
+     "title": "Toslot",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "playerId",
+    "name",
+    "fromSlot",
+    "toSlot",
+    "spot"
+   ],
+   "title": "MoveOut",
+   "type": "object"
+  },
+  "NoticeOut": {
+   "additionalProperties": false,
+   "properties": {
+    "agreed": {
+     "title": "Agreed",
+     "type": "boolean"
+    },
+    "extensions": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Extensions",
+     "type": "array"
+    },
+    "text": {
+     "title": "Text",
+     "type": "string"
+    },
+    "version": {
+     "title": "Version",
+     "type": "string"
+    }
+   },
+   "required": [
+    "text",
+    "version",
+    "agreed",
+    "extensions"
+   ],
+   "title": "NoticeOut",
+   "type": "object"
+  },
+  "OrderIn": {
+   "additionalProperties": false,
+   "properties": {
+    "steps": {
+     "items": {
+      "$ref": "#/components/schemas/StepIn"
+     },
+     "maxItems": 30,
+     "title": "Steps",
+     "type": "array"
+    },
+    "undo": {
+     "anyOf": [
+      {
+       "pattern": "^[A-Za-z0-9_-]{32}$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Undo"
+    },
+    "week": {
+     "maximum": 25.0,
+     "minimum": 1.0,
+     "title": "Week",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "week"
+   ],
+   "title": "OrderIn",
+   "type": "object"
+  },
+  "OrderOut": {
+   "additionalProperties": false,
+   "properties": {
+    "before": {
+     "items": {
+      "$ref": "#/components/schemas/OrderSpotOut"
+     },
+     "title": "Before",
+     "type": "array"
+    },
+    "id": {
+     "title": "Id",
+     "type": "string"
+    },
+    "leagueId": {
+     "title": "Leagueid",
+     "type": "string"
+    },
+    "moves": {
+     "items": {
+      "$ref": "#/components/schemas/MoveOut"
+     },
+     "title": "Moves",
+     "type": "array"
+    },
+    "reason": {
+     "anyOf": [
+      {
+       "enum": [
+        "changed",
+        "started",
+        "not_yours",
+        "signed_out",
+        "no_answer",
+        "not_shown",
+        "refused",
+        "late",
+        "off",
+        "no_leave"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Reason"
+    },
+    "season": {
+     "title": "Season",
+     "type": "integer"
+    },
+    "state": {
+     "enum": [
+      "waiting",
+      "sending",
+      "done",
+      "refused",
+      "unknown"
+     ],
+     "title": "State",
+     "type": "string"
+    },
+    "teamId": {
+     "title": "Teamid",
+     "type": "integer"
+    },
+    "undoes": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Undoes"
+    },
+    "week": {
+     "title": "Week",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "id",
+    "leagueId",
+    "season",
+    "week",
+    "teamId",
+    "moves",
+    "before",
+    "state"
+   ],
+   "title": "OrderOut",
+   "type": "object"
+  },
+  "OrderSpotOut": {
+   "additionalProperties": false,
+   "properties": {
+    "playerId": {
+     "title": "Playerid",
+     "type": "integer"
+    },
+    "slot": {
+     "title": "Slot",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "playerId",
+    "slot"
+   ],
+   "title": "OrderSpotOut",
+   "type": "object"
+  },
   "PreviewGameOut": {
    "additionalProperties": false,
    "properties": {
@@ -494,6 +1008,81 @@
     "theirs"
    ],
    "title": "PreviewPositionOut",
+   "type": "object"
+  },
+  "ResultIn": {
+   "additionalProperties": false,
+   "properties": {
+    "outcome": {
+     "enum": [
+      "done",
+      "refused",
+      "unknown"
+     ],
+     "title": "Outcome",
+     "type": "string"
+    },
+    "reason": {
+     "anyOf": [
+      {
+       "enum": [
+        "changed",
+        "started",
+        "not_yours",
+        "signed_out",
+        "no_answer",
+        "not_shown",
+        "refused",
+        "late",
+        "off",
+        "no_leave"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Reason"
+    }
+   },
+   "required": [
+    "outcome"
+   ],
+   "title": "ResultIn",
+   "type": "object"
+  },
+  "StepIn": {
+   "additionalProperties": false,
+   "properties": {
+    "out": {
+     "anyOf": [
+      {
+       "maximum": 100000000.0,
+       "minimum": -100000.0,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Out"
+    },
+    "player": {
+     "maximum": 100000000.0,
+     "minimum": -100000.0,
+     "title": "Player",
+     "type": "integer"
+    },
+    "slot": {
+     "$ref": "#/components/schemas/RosterSlot"
+    }
+   },
+   "required": [
+    "player",
+    "slot"
+   ],
+   "title": "StepIn",
    "type": "object"
   }
  }

@@ -1085,6 +1085,7 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_YAHOO_CALLS_PER_MINUTE` | `60` | Calls to Yahoo's Fantasy API a minute, all users together (0 to 600) |
 | `ONTHECLOCK_ADMIN_EMAILS` | none | Comma-separated emails of the operator: they may always sign in, and only they see the admin page (`/admin`), where the invite list is kept |
 | `ONTHECLOCK_FEATURES` | none | Feature switches (docs/DEPLOY.md, "Feature switches"): `name=level` pairs such as `stand_in=off`. Levels: `off` (always wins), `owner`, `chosen` (the owner and accounts ticked on `/admin`), `all`; none wider than the feature allows. A feature not named keeps its default. A wrong name or level stops startup |
+| `ONTHECLOCK_ESPN_LINEUP_NOTICE` | none | What someone reads and agrees to before the first ESPN lineup change (docs/LINEUP.md): plain text, a blank line between paragraphs, at most 6000 characters. Written by the owner and kept out of this repository. None: the button never shows. Changing it asks everyone again |
 | `ONTHECLOCK_SIGNUP` | `invite` | `invite`: only the operator's emails and the invite list may sign in with Google. `open`: anyone, up to the two caps below (invited people and the operator skip them). In production `open` needs `ONTHECLOCK_DATA_KEY`. See docs/DEPLOY.md, "Opening sign-up to anyone" |
 | `ONTHECLOCK_MAX_ACCOUNTS` | `200` | With open sign-up, accounts in all after which new people are told it is full (1 to 5000) |
 | `ONTHECLOCK_NEW_ACCOUNTS_PER_DAY` | `50` | With open sign-up, new accounts per UTC day (1 to 5000) |

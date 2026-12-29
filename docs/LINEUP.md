@@ -2,7 +2,9 @@
 
 The League page's **Lineup** tab (`/app/league/`): the chance your lineup beats this
 week's opponent, empty or injured starters, the changes to make, and a riskier or safer
-player when that really raises the chance. Read-only: it never changes a lineup.
+player when that really raises the chance. Handcuff
+changes your league only when you tap a button that says so (see
+"Setting an ESPN lineup from here").
 
 ## What it shows
 
@@ -72,7 +74,7 @@ own Start/Bench column; it points here.
 
 ## Making the changes on the league's site (#2003)
 
-The page never changes a lineup. In a Sleeper or ESPN league with a player to start, the
+The page changes nothing by itself. In a Sleeper or ESPN league with a player to start, the
 button under the changes is "Set it on Sleeper" (or ESPN). It lists the moves in an order
 that can be followed one by one (a swap that needs another starter to move first is split
 into both), with "Copy the moves" and one button that opens the league. The Waivers tab does
@@ -83,6 +85,46 @@ seconds (never while hidden), and ticks what it sees. Those reads add `refresh=t
 reads rosters and matchups past our own kept copy and Sleeper's, and stays on for ten
 minutes after the list is opened so an older copy can't bring back old advice. An ESPN league
 changes only when the extension next reads it, so the list says so.
+
+## Setting an ESPN lineup from here (#2010, switched off)
+
+With the switch `espn_lineup_write` on for the account and the browser extension in the same
+browser, the list of moves of an ESPN league also has "Set my lineup on ESPN". Without
+either, and on a phone, the list is as above. Lineup spots only: it never adds, drops, claims
+or trades, and never touches injured reserve.
+
+1. The first time, the page shows the operator's note and "I agree". The note is a setting of
+   the server (`ONTHECLOCK_ESPN_LINEUP_NOTICE`), not of this repository; without one there is
+   no button. A changed note asks again.
+2. The extension's settings page has a box for it, and Chrome asks for the host that takes the
+   change only then. The box also turns on "Keep my ESPN leagues up to date", which tells whose
+   team it is and reads the team before and after; turning that off turns this off.
+3. The page sends the server the steps. The server makes the moves from its own last read of
+   the team, with ESPN's slot numbers, and keeps them as one change (`lineups/espn_orders.py`,
+   `lineup_orders.py`, `api/lineup_orders.py`). The page lists every move and asks for a yes.
+4. After the yes the page tells the extension the number of the change and nothing else. The
+   extension gets the change with its own sign-in, reads the team from ESPN, and stops when the
+   week, any player or any spot is not as it was, when a named player's game has started, or
+   when a spot isn't one he may fill (`extension/lineup-write.ts`).
+5. It asks the server for leave, which is given once and not after ten minutes, and sends all
+   moves in one request (`extension/espn-write.ts`, the only file that may). It never sends
+   again by itself.
+6. It reads the team again, up to three times, and only a read that shows every move is
+   "Done". Anything else is "Check your lineup on ESPN".
+
+"Undo" makes the reverse change and goes through steps 3 to 6 too. The page `/admin/usage`
+counts the changes that were made, refused and unanswered.
+
+Before the switch is on for anyone:
+
+* The owner supplies the note.
+* One real swap and its Undo in the owner's own league, with the owner there: ESPN's format was
+  worked out without sending anything, so this is the first time it is really tried. Check that
+  ESPN takes a request that comes from an extension, and a team with two managers.
+* `ONTHECLOCK_EXTENSION_IDS` has the Web Store copy's id, or the page can't find that copy.
+* The store's listing has the new host's reason (docs/STORE_LISTING.md).
+
+Then `owner` for a few weeks, and wider only while the count of refused changes stays low.
 
 ## A spot nobody on the bench can fill (issue #943)
 

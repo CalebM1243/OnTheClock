@@ -34,6 +34,8 @@ export interface AccountProbe {
   readonly yahoo?: true;
   /** The browser extension has signed in to this account. */
   readonly extension?: true;
+  /** This account may set an ESPN lineup from the Lineup page (the `espn_lineup_write` switch). */
+  readonly espnLineup?: true;
   /** This account may send a week recap as a link (the `recap_link` switch). */
   readonly recapLink?: true;
 }
@@ -86,6 +88,7 @@ function featuresOf(value: unknown): Partial<AccountProbe> {
     ...(on("try_draft") ? { tryDraft: true as const } : {}),
     ...(on("grade_draft") ? { gradeDraft: true as const } : {}),
     ...(on("yahoo_leagues") ? { yahoo: true as const } : {}),
+    ...(on("espn_lineup_write") ? { espnLineup: true as const } : {}),
     ...(on("recap_link") ? { recapLink: true as const } : {}),
   };
 }
