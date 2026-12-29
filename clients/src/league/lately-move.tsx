@@ -81,9 +81,9 @@ function Side(props: {
   const { side, names } = props;
   const extras = picksAndMoney(side, names);
   return (
-    <div class="otl-trade-side">
+    <div class="otl-mv-side">
       <Team team={side.team} names={names} fresh={props.fresh} />
-      <p class="otl-trade-got">{side.gets.length + extras.length === 0 ? "Got nothing" : "Got"}</p>
+      <p class="otl-mv-got">{side.gets.length + extras.length === 0 ? "Got nothing" : "Got"}</p>
       <ul class="otl-mv-players">
         {side.gets.map((p) => (
           <Face key={p.playerId} player={p} way="got" />
@@ -102,14 +102,14 @@ function Side(props: {
 
 function Trade({ move, names, fresh }: MoveProps): JSX.Element {
   return (
-    <div class="otl-trade" data-teams={move.sides.length}>
-      <p class="otl-trade-title">Trade</p>
-      <div class="otl-trade-sides">
+    <div class="otl-mv-trade" data-teams={move.sides.length}>
+      <p class="otl-mv-title">Trade</p>
+      <div class="otl-mv-sides">
         {move.sides.map((side, i) => (
           <Side key={side.team} side={side} names={names} fresh={fresh && i === 0} />
         ))}
         {move.sides.length === 2 && (
-          <span class="otl-trade-arrow" aria-hidden="true">
+          <span class="otl-mv-arrow" aria-hidden="true">
             ⇄
           </span>
         )}

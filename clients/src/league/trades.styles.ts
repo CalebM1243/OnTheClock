@@ -68,11 +68,11 @@ export const TRADES_CSS = `${BARS_CSS}
 .otl-mv-player[data-way="dropped"] .otl-mv-mark { color: var(--ot-muted); }
 .otl-extras { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--ot-space-1); }
 .otl-extras li { padding: 2px var(--ot-space-2); border: 1px solid var(--ot-line); border-radius: var(--ot-radius-sm); font-size: var(--ot-text-xs); }
-.otl-trade-title { margin: 0 0 var(--ot-space-2); font-size: var(--ot-text-xs); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ot-text-2); }
-.otl-trade-sides { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ot-space-5); }
-.otl-trade-side { display: flex; flex-direction: column; min-width: 0; }
-.otl-trade-got { margin: var(--ot-space-1) 0 0; font-size: var(--ot-text-xs); color: var(--ot-muted); }
-.otl-trade-arrow { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); color: var(--ot-text-2); }
+.otl-mv-title { margin: 0 0 var(--ot-space-2); font-size: var(--ot-text-xs); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ot-text-2); }
+.otl-mv-sides { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ot-space-5); }
+.otl-mv-side { display: flex; flex-direction: column; min-width: 0; }
+.otl-mv-got { margin: var(--ot-space-1) 0 0; font-size: var(--ot-text-xs); color: var(--ot-muted); }
+.otl-mv-arrow { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); color: var(--ot-text-2); }
 @media (forced-colors: active) { .otl-move[data-mine] { border: 2px solid Highlight; } }
 .otl-new { display: inline-block; width: 8px; height: 8px; margin-left: 6px; border-radius: 50%; background: var(--ot-accent-mark); vertical-align: middle; }
 @media (forced-colors: active) { .otl-new { background: CanvasText; } }
