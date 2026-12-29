@@ -291,3 +291,57 @@ def test_an_espn_league_read_and_not_read(fake_sleeper: FakeSleeperAPI) -> None:
         response = api.get(route)
         assert response.status_code == 200, response.text
     assert response.json()["scoring"] == "standard"
+
+
+def _defense(team: str, allowed: float, yards: float, sacks: float = 0.0) -> dict[str, Any]:
+    """A projected defense: Sleeper's own band stat beside the totals, as sent."""
+    stats = {"gp": 1, "pts_allow": allowed, "yds_allow": yards, "sack": sacks}
+    stats |= {"pts_allow_14_20": 1, "pts_std": sacks + 1.0}
+    row = _row(team, team, "DEF", 0)
+    return row | {"category": "proj", "week": 12, "stats": stats}
+
+
+ESPN_BANDS = {89: 5.0, 90: 4.0, 91: 3.0, 92: 1.0, 121: 0.0, 122: 0.0, 123: -1.0, 124: -3.0,
+              125: -5.0, 128: 5.0, 129: 3.0, 130: 2.0, 131: 0.0, 132: -1.0, 133: -3.0,
+              134: -5.0, 135: -6.0, 136: -7.0}  # fmt: skip
+"""ESPN's stock rules for points and yards allowed."""
+
+
+@pytest.mark.parametrize(
+    ("allowed", "yards", "sacks", "expected"),
+    [
+        (13.4, 290.0, 3.0, 3.0 + 3.0 + 2.0),  # 13 points: 7 to 13; 290 yards: 200 to 299
+        (17.6, 310.2, 2.0, 2.0 + 0.0 + 0.0),  # 18: ESPN's own band, not Sleeper's 14 to 20
+        (35.0, 420.0, 1.0, 1.0 - 3.0 - 3.0),  # 35: 35 to 45; 420 yards: 400 to 449
+    ],
+)
+def test_an_espn_league_pays_its_own_bands(
+    allowed: float, yards: float, sacks: float, expected: float
+) -> None:
+    rules = league_scoring(0.0, table={"sack": 1.0, "pts_allow_14_20": 1.0})
+    rows = {12: _rows(_defense(KC, allowed, yards, sacks))}
+    found = streamers("DEF", 11, LINES, GAMES, rows, rules, NOW, ESPN_BANDS)
+    later = next(row for row in found if row.team == KC).cells[1]
+    assert later.points == pytest.approx(expected)
+
+
+def test_odd_bands_change_the_order_and_this_week_stays_the_lines() -> None:
+    games = {11: [(BUF, KC, SUNDAY)], 12: [(BUF, KC, SUNDAY)]}
+    rows = {12: _rows(_defense(KC, 13, 300), _defense(BUF, 24, 250))}
+    rules = league_scoring(0.0, table={"sack": 1.0})
+    odd = {122: 20.0}
+    found = {r.team: r for r in streamers("DEF", 11, LINES, games, rows, rules, NOW, odd)}
+    assert (found[BUF].cells[1].points, found[KC].cells[1].points) == (20.0, 0.0)
+    assert found[KC].cells[0].points == _grid()[KC].cells[0].points
+
+
+def test_an_espn_league_that_sent_its_rules_is_counted_by_them(
+    fake_sleeper: FakeSleeperAPI,
+) -> None:
+    _with_defenses(fake_sleeper)
+    items = [{"statId": 86, "points": 1.0}, {"statId": 92, "points": 1.0}]
+    with _app() as api:
+        assert api.post(ESPN_WAIVERS, json=espn_body(scoringItems=items)).status_code == 200
+        response = api.get("/api/v1/espn/leagues/42/streamers")
+        assert response.status_code == 200, response.text
+    assert response.json()["scoring"] == "league"
