@@ -6,7 +6,7 @@ import { chosenLeague } from "./load";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { PlayoffOdds } from "./PlayoffOdds";
 import type { LeagueTab, TabProps } from "./types";
-import { MORE } from "./more-meta";
+import { meta } from "./more-meta";
 
 function OddsPanel(props: TabProps): JSX.Element {
   const { serverUrl, storage, fetch, token, platform } = props;
@@ -28,6 +28,6 @@ function OddsPanel(props: TabProps): JSX.Element {
 }
 
 export const oddsTab: LeagueTab = {
-  ...MORE.odds,
+  ...meta("odds"),
   panel: (props) => <OddsPanel {...props} />,
 };

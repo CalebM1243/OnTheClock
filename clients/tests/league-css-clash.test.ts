@@ -12,8 +12,8 @@ import { AROUND_CSS } from "../src/league/AroundLeague";
 import { GAME_CSS } from "../src/league/GameRows";
 import { START_CSS } from "../src/league/start.styles";
 import { LEAGUE_CSS } from "../src/league/styles";
-import { MORE_STYLES } from "../src/league/more-styles";
-import { MORE, type MoreId } from "../src/league/more-meta";
+import { MORE_STYLES } from "../src/league/more-pages";
+import { meta } from "../src/league/more-meta";
 import { TABS, isMoreTab } from "../src/league/tabs";
 
 interface Source {
@@ -34,7 +34,7 @@ export const SOURCES: Source[] = [
     css: tab.css ?? "",
   })),
   ...Object.entries(MORE_STYLES).map(([page, css]) => ({
-    name: `tab ${MORE[page as MoreId].id}`,
+    name: `tab ${meta(page).id}`,
     css,
   })),
   { name: "site nav", css: SITE_NAV_CSS },

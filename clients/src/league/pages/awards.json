@@ -1,0 +1,21 @@
+{
+  "id": "awards",
+  "label": "Awards",
+  "needsOpponents": false,
+  "order": 190,
+  "group": "back",
+  "section": "The season so far",
+  "about": "What each team has won, week by week.",
+  "icon": "trophy",
+  "search": {
+    "order": 200,
+    "icon": "trophy",
+    "words": "badges trophies weekly shelf",
+    "group": "Your league",
+    "line": "Who has which awards?"
+  },
+  "linked": true,
+  "on": "all",
+  "what": "the awards",
+  "before": "This page will keep each team's weekly awards."
+}
