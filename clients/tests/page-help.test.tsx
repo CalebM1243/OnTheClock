@@ -42,6 +42,7 @@ const PAGES = [
   "near-the-goal",
   "offenses",
   "seasons",
+  "this-or-that",
   ...MAIN_TABS.map((tab) => `league/${tab.id}`),
   "league/leagues",
   ...Object.values(MORE).map((page) => `league/${page.id}`),

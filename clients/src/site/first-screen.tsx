@@ -299,6 +299,12 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
   "/draft-class/index.html": titled(null, "Draft class", "Combine numbers and draft places.", {
     shape: "rows",
   }),
+  "/this-or-that/index.html": titled(
+    null,
+    "This or that",
+    "Tap the player you'd rather have. Your list makes itself.",
+    { shape: "card" },
+  ),
   "/cheatsheet/index.html": titled("cheatsheet", "Cheat sheet", undefined),
   "/season-values/index.html": titled(
     "season-values",
