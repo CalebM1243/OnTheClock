@@ -62,9 +62,9 @@ const wholeMen = () => {
     const tabs = [...document.querySelectorAll("nav")].find(
         (nav) =>
             globalThis.getComputedStyle(nav).position === "fixed" &&
-            nav.getBoundingClientRect().top > innerHeight / 2,
+            nav.getBoundingClientRect().top > globalThis.innerHeight / 2,
     );
-    const floor = tabs?.getBoundingClientRect().top ?? innerHeight;
+    const floor = tabs?.getBoundingClientRect().top ?? globalThis.innerHeight;
     return [...document.querySelectorAll(".odc-card")].filter(
         (card) =>
             card.querySelector(".odc-tests, .odc-none").getBoundingClientRect().bottom <= floor,
