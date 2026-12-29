@@ -815,11 +815,11 @@ class _Graded:
     over: bool = False
     """Every week but the league's last is in the history: it is kept for months."""
     events: Sequence[Event] = ()
+    """Trades and moves by team number (who tends to trade)."""
     activity: tuple[Activity, ...] = ()
     """The newest moves, for "Lately"."""
     activity_read_at: datetime | None = None
     """When the extension read ESPN for them (never later than the upload)."""
-    """Trades and moves by team number (who tends to trade)."""
     last_week: int = 0
     """The newest week in the history."""
     final_week: int = 0
