@@ -427,7 +427,7 @@ describe("transactions", () => {
     const urls: string[] = [];
     const fetch: LeagueFetch = (url) => {
       urls.push(url);
-      return Promise.resolve(answer(200, CARD));
+      return Promise.resolve(url.endsWith("/activity") ? answer(404, {}) : answer(200, CARD));
     };
     render(
       <LeagueApp serverUrl="https://example.test" storage={store} fetch={fetch} now={() => 0} />,

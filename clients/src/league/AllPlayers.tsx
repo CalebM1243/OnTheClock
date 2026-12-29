@@ -30,6 +30,7 @@ import {
 import { meta } from "./more-meta";
 import type { LeagueTab, TabProps } from "./types";
 import { hasUse, onPhone, settled, useColumns, type UseColumn } from "./use-columns";
+import { Loading } from "./Loading";
 
 const POSITIONS: readonly (ListPosition | null)[] = [null, "QB", "RB", "WR", "TE", "K", "DEF"];
 const PERIODS: readonly { readonly over: Over; readonly label: string }[] = [
@@ -546,7 +547,9 @@ function Results(props: {
   const goToAdded = useAddedRows(rows.length);
   return (
     <div aria-live="polite" aria-busy={reading}>
-      {last === undefined && trouble === null && <p class="otl-note">Reading the players…</p>}
+      {last === undefined && trouble === null && (
+        <Loading shape="rows">Reading the players…</Loading>
+      )}
       {last !== undefined && (
         <>
           {warning(last, choices.sort) !== null && (
