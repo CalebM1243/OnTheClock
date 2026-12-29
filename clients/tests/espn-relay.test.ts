@@ -84,6 +84,8 @@ class Rig {
   settingsFail = false;
   readonly logs: string[] = [];
   readonly over: boolean[] = [];
+  /** The league to keep, as each of those came with it. */
+  readonly rooms: (string | null)[] = [];
   readonly relay: EspnRelay;
 
   constructor(
@@ -119,7 +121,10 @@ class Rig {
         }),
       timers: this.timers,
       log: (text) => this.logs.push(text),
-      over: (_port, over) => this.over.push(over),
+      over: (_port, over, room) => {
+        this.over.push(over);
+        this.rooms.push(room?.leagueId ?? null);
+      },
       ...options,
     });
   }
@@ -130,10 +135,10 @@ class Rig {
     return call;
   }
 
-  async page(): Promise<Port> {
+  async page(start: object = START): Promise<Port> {
     const port = new Port();
     this.relay.connected(port);
-    this.relay.received(port, START);
+    this.relay.received(port, start);
     await settle();
     return port;
   }
@@ -509,6 +514,25 @@ describe("EspnRelay", () => {
       detail: "We're switched off; trying again.",
       fatal: false,
     });
+  });
+
+  it.each([
+    ["a league of the person's", { id: 77 }, "77"],
+    [
+      "a room of ESPN's mock draft lobby",
+      { id: 77, settings: { draftSettings: { leagueSubType: "MOCKDRAFT_LOBBY" } } },
+      null,
+    ],
+  ])("says at the end which league to keep: %s", async (_, league, kept) => {
+    const rig = new Rig();
+    const port = await rig.page({ ...START, league });
+    await rig.startFeed(port);
+    rig.lines(port, ["SELECTED 1 2 3"]);
+    await rig.tick(FLUSH_DELAY_MS);
+    rig.call.answer(200, { complete: true });
+    await settle();
+    expect(rig.over).toEqual([true]);
+    expect(rig.rooms).toEqual([kept]);
   });
 
   it("asks for nothing more once the server says the draft is complete", async () => {

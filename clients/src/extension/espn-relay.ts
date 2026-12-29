@@ -158,6 +158,16 @@ export interface EspnRelayDeps {
   readonly giveUpSeconds?: number;
 }
 
+/** The room's league when it is the person's to keep: none for a room of ESPN's mock
+ * draft lobby, whose team number is only their seat in it. */
+function ownRoom(start: Capture["start"]): Room | null {
+  if (start === null) return null;
+  const { settings } = start.league as {
+    settings?: { draftSettings?: { leagueSubType?: unknown } };
+  };
+  return settings?.draftSettings?.leagueSubType === "MOCKDRAFT_LOBBY" ? null : start.room;
+}
+
 interface Capture {
   start: Extract<CaptureToWorker, { kind: "espnStart" }> | null;
   /** The last start that got a feed. */
@@ -644,14 +654,14 @@ export class EspnRelay {
     capture.finished = true;
     capture.sent = capture.lines.length;
     this.clearTimer(capture);
-    this.deps.over?.(port, true, capture.start?.room ?? null);
+    this.deps.over?.(port, true, ownRoom(capture.start));
     this.tell(port, { kind: "espnFinished" });
   }
 
   private wake(port: CapturePort, capture: Capture): void {
     if (!capture.finished) return;
     capture.finished = false;
-    this.deps.over?.(port, false, capture.start?.room ?? null);
+    this.deps.over?.(port, false, ownRoom(capture.start));
   }
 
   /** The server ended this page's feed for a newer page's: follow that one. */
