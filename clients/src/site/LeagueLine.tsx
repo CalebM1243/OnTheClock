@@ -75,7 +75,7 @@ export function LeagueLine(props: {
       {open && Names !== null && (
         <Names
           setup={setup}
-          storage={storage as Parameters<typeof LeagueSwitch>[0]["storage"]}
+          storage={storage}
           say={() => undefined}
           onChange={props.onSwitched ?? (() => location.reload())}
           leaguesOnly

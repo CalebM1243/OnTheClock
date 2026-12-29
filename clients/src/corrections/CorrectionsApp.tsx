@@ -113,7 +113,7 @@ function Steps(props: {
   readonly onWeek: (week: number) => void;
 }): JSX.Element {
   const inOrder = [...props.weeks].sort((a, b) => a - b);
-  const week = props.week ?? inOrder[inOrder.length - 1]!;
+  const week = props.week ?? inOrder[inOrder.length - 1] ?? 0;
   const at = inOrder.indexOf(week);
   const step = (to: number | undefined, name: "Week before" | "Week after"): JSX.Element => (
     <button
