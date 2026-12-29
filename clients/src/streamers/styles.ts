@@ -5,7 +5,8 @@ import { NARROW_CSS } from "../site/narrow.styles";
 export const STREAMERS_CSS = `${NARROW_CSS}
 .ost-note, .ost-why { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .ost-why { color: var(--ot-text); }
-.ost-two { align-self: flex-start; }
+.ost-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.ost-two { align-self: flex-start; max-width: 100%; white-space: normal; }
 .ost-two[aria-pressed="true"] { background: var(--ot-text); color: var(--ot-bg); }
 .ost-scroll { overflow-x: auto; max-width: 100%; border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); }
 .ost-grid { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
@@ -32,6 +33,8 @@ export const STREAMERS_CSS = `${NARROW_CSS}
   .ost-who { gap: 4px; }
   .ost-words { max-width: none; }
   .ost-grid tr > :first-child { min-width: 72px; max-width: 0; width: 38%; padding-left: var(--ot-space-1); }
+  /* With large text the column keeps room for its own heading. */
+  .ost-grid thead th:first-child { min-width: max(72px, 5em); }
 }
 @media (max-width: 359px) {
   .ost-grid tr > :first-child { width: 40%; }

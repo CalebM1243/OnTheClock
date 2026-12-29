@@ -9,10 +9,6 @@
     "icon": "arrow-left-right",
     "words": "trade calculator analyzer offer deal"
   },
-  "checks": {
-    "phone": false,
-    "a11y": false
-  },
   "everything": {
     "group": "Players",
     "line": "Who gets more in this trade?"
