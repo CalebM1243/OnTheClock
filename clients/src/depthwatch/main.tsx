@@ -17,7 +17,7 @@ if (host !== null) {
     <DepthWatchApp
       serverUrl={location.origin}
       storage={browserStore()}
-      fetch={(url, init) => fetch(url, init as RequestInit)}
+      fetch={(url, init) => fetch(url, init)}
       club={/^[A-Z]{2,3}$/.test(club) ? club : ""}
     />,
     host,
