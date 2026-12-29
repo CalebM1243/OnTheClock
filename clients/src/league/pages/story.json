@@ -18,5 +18,5 @@
   "on": "all",
   "what": "the week recap",
   "before": "This page will tell the story of each week, with a text for your group chat.",
-  "related": ["/app/leaders/", "/app/corrections/", "/app/yearbook/"]
+  "related": ["awards", "regret", "week-by-week"]
 }

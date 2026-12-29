@@ -17,5 +17,6 @@
   "linked": true,
   "on": "all",
   "what": "the awards",
-  "before": "This page will keep each team's weekly awards."
+  "before": "This page will keep each team's weekly awards.",
+  "related": ["week-recap", "recap", "records"]
 }

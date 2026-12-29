@@ -18,5 +18,5 @@
   "on": "all",
   "what": "playoff odds",
   "before": "This page will show each team's chances of making the playoffs.",
-  "related": ["/app/schedule/", "/app/nfl-playoffs/"]
+  "related": ["standings", "weeks-ahead", "whatif"]
 }

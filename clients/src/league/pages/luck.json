@@ -17,5 +17,6 @@
   "linked": true,
   "on": "all",
   "what": "the luck page",
-  "before": "This page will show which teams the schedule has helped and hurt."
+  "before": "This page will show which teams the schedule has helped and hurt.",
+  "related": ["injury-luck", "week-by-week", "records"]
 }
