@@ -578,6 +578,7 @@ async def test_the_finder_says_when_a_draft_under_way_last_moved(
                 start_time=start,
                 last_picked=last_picked,
                 draft_order={"7": 3},
+                settings=SimpleNamespace(pick_timer=28_800),
             )
 
     async def pages(account: int) -> list[tuple[KeptLeague, float]]:
@@ -587,7 +588,8 @@ async def test_the_finder_says_when_a_draft_under_way_last_moved(
     found = await finder.sleeper("jo")
     assert found is not None
     # No start: the reminders before a draft have nothing left to say.
-    assert [(d.start, d.moved, d.slot) for d in found] == [(0.0, moved, 3)]
+    timer = 28_800 if moved else 0
+    assert [(d.start, d.moved, d.slot, d.timer) for d in found] == [(0.0, moved, 3, timer)]
 
 
 async def test_a_reminder_that_arrives_is_noted_as_use(store: PushStore) -> None:

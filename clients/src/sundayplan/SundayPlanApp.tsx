@@ -152,6 +152,7 @@ function Plan(props: PlanProps): JSX.Element {
   const order = useRank(rows, done && rows.length > 0);
   if (games.week === null) return <p class="ots-status">The regular season is over.</p>;
   if (leagues.length === 0) return <NoLeagues unlisted={props.unlisted} />;
+  if (!done && rows.length === 0) return <Loading shape="rows">Reading your lineups…</Loading>;
   return (
     <>
       <ToDos

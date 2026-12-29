@@ -17,6 +17,7 @@ import { withNames } from "../player/Tap";
 import { ProblemRow } from "../site/Problem";
 import { about, asShown, shownPoints } from "./counted";
 import { DropChoices } from "./DropChoices";
+import { usePlayerPlace } from "../player/Tap";
 import type { Asking } from "./find-player";
 import { findWished, onFindWish } from "./find-wish";
 import { freeGroups, gone, goneLast, helps } from "./free-groups";
@@ -151,23 +152,82 @@ function ownedSentence(row: FreePlayerOut, espn: boolean): string {
   return `Owned${where} in ${percent(row.owned).toLowerCase()}${started}.`;
 }
 
-/** The opened row: the whole sentence, how he is added, and every other drop. */
-function More(props: {
+/** What adding him would do, where the row's figures don't say it: a gain of nothing, or
+ * why he can't simply be added. */
+function Why({ row, weeks, tags }: Pick<MoreProps, "row" | "weeks" | "tags">): JSX.Element | null {
+  const blocked = row.addable === "no" || row.addable === "unknown";
+  // There is no hover on a phone to read the tag.
+  const reasons = blocked ? (helps(row) ? tags : howToAdd(row.addable, row.player.name)) : [];
+  const worth = helps(row)
+    ? freeWorth(row, weeks)
+    : row.gain !== null && row.gain <= 0
+      ? `Wouldn't improve your lineup over the ${nextWeeks(weeks)}.`
+      : "";
+  return (
+    <>
+      {worth !== "" && <p>{worth}</p>}
+      {reasons.map((tag) => (
+        <p key={tag.short}>{tag.full}</p>
+      ))}
+    </>
+  );
+}
+
+interface MoreProps {
   readonly id: string;
   readonly row: FreePlayerOut;
   readonly weeks: number;
   readonly tags: readonly RowTag[];
   readonly asking: Asking;
-}): JSX.Element {
+}
+
+type Lately = typeof import("./FreeLately");
+let lately: Lately | null = null;
+
+/** His games and the way to his page, fetched when the first row opens. */
+function useLately(): Lately | null {
+  const [code, setCode] = useState<Lately | null>(lately);
+  useEffect(() => {
+    if (code !== null) return;
+    let live = true;
+    void import("./FreeLately").then(
+      (module) => {
+        lately = module;
+        if (live) setCode(module);
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+  return code;
+}
+
+/** The opened row: what he would add, his games, and the other drops. */
+function More(props: MoreProps): JSX.Element {
   const { row } = props;
+  const place = usePlayerPlace();
+  const code = useLately();
+  const drops = helps(row) && row.drop !== null && (
+    <DropChoices {...props.asking} add={row.player} />
+  );
   return (
     <div id={props.id} class="otl-slim-more">
-      <p>{freeWorth(row, props.weeks)}</p>
+      <Why row={row} weeks={props.weeks} tags={props.tags} />
       {row.owned !== undefined && <p>{ownedSentence(row, props.asking.platform === "espn")}</p>}
-      {/* Why he can't simply be added: there is no hover on a phone to read the tag. */}
-      {(row.addable === "no" || row.addable === "unknown") &&
-        props.tags.map((tag) => <p key={tag.short}>{tag.full}</p>)}
-      {row.drop !== null && <DropChoices {...props.asking} add={row.player} />}
+      {place === null ? (
+        drops
+      ) : code === null ? (
+        <>
+          <div class="otl-lately" />
+          {drops}
+        </>
+      ) : (
+        <code.default place={place} row={row}>
+          {drops}
+        </code.default>
+      )}
     </div>
   );
 }
@@ -201,30 +261,21 @@ function Row(props: {
           extra={row.owned !== undefined && <Owned share={row.owned} />}
           meets={meetsOf({ ...row.player, meets: row.meets })}
         />
-        {helps(row) ? (
-          <button
-            type="button"
-            class="otl-slim-open"
-            aria-expanded={open}
-            aria-controls={open ? id : undefined}
-            onClick={props.onToggle}
-          >
-            <Figures points={points} gain={row.gain} />
-            <span class="ot-sr">
-              {" "}
-              {said}, {row.player.name}
-            </span>
-          </button>
-        ) : (
-          <span class="otl-slim-plain">
-            <Figures points={points} gain={null} />
-            <span class="ot-sr"> {said}</span>
+        <button
+          type="button"
+          class="otl-slim-open"
+          aria-expanded={open}
+          aria-controls={open ? id : undefined}
+          onClick={props.onToggle}
+        >
+          <Figures points={points} gain={helps(row) ? row.gain : null} />
+          <span class="ot-sr">
+            {" "}
+            {said}, {row.player.name}
           </span>
-        )}
+        </button>
       </div>
-      {open && helps(row) && (
-        <More id={id} row={row} weeks={props.weeks} tags={tags} asking={props.asking} />
-      )}
+      {open && <More id={id} row={row} weeks={props.weeks} tags={tags} asking={props.asking} />}
     </li>
   );
 }

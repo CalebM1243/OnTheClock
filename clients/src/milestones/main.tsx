@@ -1,4 +1,5 @@
 /** The milestones page: glue between the browser and `MilestonesApp`. */
+import { fetchEarly } from "../core/early";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { STATS_CSS } from "../stats/styles";
 import { PLAYER_PIC_CSS } from "../ui/player-pic.styles";
@@ -16,11 +17,7 @@ if (host !== null) {
     DASHBOARD_CSS + STATS_CSS + MILESTONES_CSS + PLAYER_PIC_CSS + SITE_NAV_CSS + TAP_CSS;
   document.head.append(style);
   mountPage(
-    <MilestonesApp
-      serverUrl={location.origin}
-      fetch={(url, init) => fetch(url, init)}
-      storage={browserStore()}
-    />,
+    <MilestonesApp serverUrl={location.origin} fetch={fetchEarly} storage={browserStore()} />,
     host,
   );
 }

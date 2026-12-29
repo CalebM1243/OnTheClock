@@ -21,7 +21,7 @@ export const SAVED_LEAGUE_KEYS: readonly string[] = [
   "ontheclock.setups.v1",
   // Players opened lately, shown in site search (site/lately.ts).
   "ontheclock.search.lately.v1",
-  // And the list of names it searches (site/jump-players.ts).
+  // And the list of names it searches (site/load-names.ts).
   "ontheclock.search.names.v1",
   // A draft hosted here (#2236): the names typed for its teams.
   "ontheclock.host.v1",
@@ -56,6 +56,8 @@ export const SAVED_LEAGUE_KEYS: readonly string[] = [
   "ontheclock.league.kind.v1",
   "ontheclock.keepers.anyway.v1",
   "ontheclock.league.drafted.v1",
+  // The newest day "This week in your league" has shown (league/LeagueNews.tsx).
+  "ontheclock.leaguenews.seen.v1",
   "ontheclock.league.over.v1",
   "ontheclock.league.sleeper.teams.v1",
   "ontheclock.league.odds-team.v1",

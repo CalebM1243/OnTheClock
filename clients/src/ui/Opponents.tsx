@@ -11,6 +11,7 @@ import type { OpponentRow, OpponentsView, UpcomingView } from "../core/view";
 import { Empty, Notes } from "./common";
 import type { SayPresence } from "./Panel";
 import { AsIf, beforeYou, laterTeams } from "./Rails";
+import { MateSaid } from "./mate-said";
 import { LikelyChips, Roster } from "./words";
 
 const PRESENCE_CHOICES: readonly {
@@ -212,6 +213,7 @@ function RowEnd(props: {
 function Under({ row, picks, habits, brief, column }: RowProps & { readonly habits: boolean }) {
   return (
     <>
+      {column ? null : <MateSaid managerId={row.managerId} />}
       {habits && row.habits.length > 0 ? (
         <ul class="otc-opp-habits" aria-label={`${row.name} in past drafts`}>
           {row.habits.map((habit) => (
