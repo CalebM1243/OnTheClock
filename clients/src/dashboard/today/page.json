@@ -1,7 +1,7 @@
 {
   "label": "Player news",
   "report": "Player news",
-  "related": ["/app/injuries/", "/app/moves/", "/app/trending/"],
+  "related": ["/app/injuries/", "/app/teams/", "/app/trending/"],
   "menu": null,
   "footer": null,
   "search": {
@@ -12,9 +12,10 @@
   "preview": false,
   "everything": {
     "group": "Players",
-    "line": "What happened to players since yesterday?"
+    "line": "News, who changed clubs and depth chart moves?"
   },
   "description": "What happened to NFL players in the last days, your own players first.",
+  "early": ["/api/v1/today?days=7"],
   "more": {
     "order": 10,
     "when": ["season", "january", "off", "august"]

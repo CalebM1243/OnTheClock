@@ -121,9 +121,9 @@ function onScreen(button: HTMLElement | null): HTMLElement | null {
 
 /** Where the sheet stands, and how it opens and closes (site/over-page.ts). */
 function useSheet(props: SheetProps, shown: { readonly current: TapPlayer }) {
-  // A prep page keeps no tab history; Back still closes the view there.
+  // Off the League page there is no tab history; Back still closes the view there.
   const own = useRef<TabHistory | undefined>(undefined);
-  if (own.current === undefined && props.player.facts !== undefined)
+  if (own.current === undefined && props.tabHistory === undefined)
     own.current = browserTabHistory(window);
   return useOverPage({
     tabHistory: props.tabHistory ?? own.current,

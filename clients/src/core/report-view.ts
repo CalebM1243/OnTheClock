@@ -14,6 +14,7 @@ import type {
 } from "./api.gen";
 import { gradeTone, type GradeTone } from "./grade-tone";
 import { leftRows, type LeftRow } from "./left-over";
+import { spentView, type SpentView } from "./auction-floor";
 import { Position_VALUES } from "./api.gen";
 import { ordinal, percent, slotName } from "./format";
 import { DEFENDER_SLOTS } from "./idp";
@@ -111,6 +112,8 @@ export interface ReportView {
   readonly espnLeague?: string;
   /** The person's own grade as a picture to share; null when their team isn't known. */
   readonly gradeCard: OwnGrade | null;
+  /** After an auction, where the person's money went. */
+  readonly spent?: SpentView | null;
   /** One line about the person's team, for the top of the tab. */
   readonly headline: string | null;
   /** In a dynasty league, the one season the grades are for; else null. */
@@ -507,6 +510,7 @@ function gradedView(state: DraftState, slot: number | null): ReportView | null {
     ...leagueOf(state.live?.snapshot.context),
     ...stillFree(report, own, snapshot),
     gradeCard: own === undefined ? null : { team: own, teams, draftId: report.draftId },
+    spent: spentView(snapshot, slot),
     guillotine,
     weeks: report.regularWeeks,
     headline: headline(mine, teams),

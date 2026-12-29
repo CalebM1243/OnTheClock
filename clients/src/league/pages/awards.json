@@ -18,5 +18,6 @@
   "on": "all",
   "what": "the awards",
   "before": "This page will keep each team's weekly awards.",
+  "early": ["{league}/awards{user}"],
   "related": ["week-recap", "recap", "records"]
 }

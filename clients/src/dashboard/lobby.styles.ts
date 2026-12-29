@@ -88,7 +88,7 @@ export const LOBBY_CSS = `${CALENDAR_CSS}
 /* A tablet held upright: the column takes the page's width, and a button keeps a laptop's. */
 @media (min-width: 700px) and (max-width: 899px) {
   .ots-frame > .otd-setup.otd-lobby { max-width: none; }
-  .otd-lead .otd-follow-league, .otd-lead-go > .otd-espn, .otd-done > .ot-btn { align-self: flex-start; width: 100%; max-width: 440px; }
+  .otd-lead :is(.otd-follow-league, .otd-sheet), .otd-lead-go > .otd-espn, .otd-done > .ot-btn { align-self: flex-start; width: 100%; max-width: 440px; }
 }
 /* The record's two parts are one column on a phone: the wrappers draw nothing there. */
 .otd-record-part { display: contents; }
@@ -115,7 +115,7 @@ export const LOBBY_CSS = `${CALENDAR_CSS}
   .otd-lead > .otd-order { gap: 5px; }
   .otd-order span { height: 38px; font-size: var(--ot-text-base); }
   .otd-lead h2, .otd-lobby .otd-done h2 { font-size: var(--ot-text-xl); }
-  .otd-lead .otd-follow-league { align-self: flex-start; width: 100%; max-width: 440px; }
+  .otd-lead :is(.otd-follow-league, .otd-sheet) { align-self: flex-start; width: 100%; max-width: 440px; }
   /* Beside the list the card is as tall as the list makes it: its button stays at the foot. */
   .otd-lead > .otd-lead-go { margin-top: auto; }
   /* As wide as both: the words left; the board, or else the button, right. */

@@ -7,10 +7,13 @@ import type { JSX } from "preact";
 
 import type { Readings } from "./draft-reading";
 import { Icon } from "./Icon";
+import { READY_HREF } from "./links-to";
 import type { LeagueSetup } from "./league-setup";
 import {
   isOpen,
+  isTime,
   leagueKey,
+  printedOf,
   readyList,
   type Fix,
   type Item,
@@ -67,7 +70,8 @@ function Row(props: { readonly item: Item; readonly onFix: (at: Fix) => void }):
 /** What the server said: the last room read for the league's platform, and My list. */
 function saidOf({ setup, readings }: GetReadyProps) {
   if (readings === undefined) return {};
-  const { listed, planned } = readings;
+  const { listed } = readings;
+  const planned = setup.auction ? readings.plannedSpots : readings.planned;
   // We can't read a Yahoo draft room, so none is asked for.
   const room =
     setup.source.kind === "yahoo"
@@ -77,6 +81,20 @@ function saidOf({ setup, readings }: GetReadyProps) {
     ...(room === undefined ? {} : { room }),
     ...(listed === undefined ? {} : { listed }),
     ...(planned === undefined ? {} : { planned }),
+  };
+}
+
+/** The league's printed sheet and finished practice: the newer of this browser's and the
+ * account's (#2979). */
+function marksOf({ ready, readings }: GetReadyProps, key: string) {
+  const here = { printed: ready.printed[key], practicedAt: ready.practiced[key] };
+  const kept = readings?.done;
+  if (kept === undefined || kept.league !== key) return here;
+  const sheet = printedOf(kept.printed);
+  const practiced = isTime(kept.practicedAt) ? kept.practicedAt : 0;
+  return {
+    printed: sheet !== null && sheet.at > (here.printed?.at ?? 0) ? sheet : here.printed,
+    practicedAt: practiced > (here.practicedAt ?? 0) ? practiced : here.practicedAt,
   };
 }
 
@@ -90,8 +108,7 @@ export function readyFor(props: GetReadyProps): Ready | null {
     setup,
     facts: ready.facts[key],
     shape: ready.shapes[key],
-    printed: ready.printed[key],
-    practicedAt: ready.practiced[key],
+    ...marksOf(props, key),
     now: props.now ?? Date.now(),
     ...saidOf(props),
     ...(props.timeZone === undefined ? {} : { timeZone: props.timeZone }),
@@ -164,7 +181,7 @@ export function GetReadyLine(props: GetReadyProps): JSX.Element | null {
   if (!list.checked) {
     return (
       <p class="ots-ready-line">
-        <a href="/app/board/">
+        <a href={READY_HREF}>
           {props.name === undefined
             ? "Get ready for your draft"
             : `Get ready for ${props.name}'s draft`}
@@ -177,7 +194,7 @@ export function GetReadyLine(props: GetReadyProps): JSX.Element | null {
   return (
     <>
       <p class="ots-ready-line">
-        <a href="/app/board/">
+        <a href={READY_HREF}>
           {whose}Get ready:{" "}
           {list.done ? "all set" : left === 1 ? "1 thing left" : `${left} things left`}
         </a>

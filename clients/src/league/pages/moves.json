@@ -18,5 +18,6 @@
   "on": "all",
   "what": "trades and pickups",
   "before": "This page will grade your league's trades and pickups.",
+  "early": ["{league}/transactions{user}", "{league}/activity"],
   "related": ["managers", "all-rosters", "trade"]
 }

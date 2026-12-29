@@ -82,7 +82,7 @@ export function leagueKey(source: Source): string | null {
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
-const isTime = (v: unknown): v is number =>
+export const isTime = (v: unknown): v is number =>
   typeof v === "number" && Number.isFinite(v) && v > 1.5e12 && v < 4.1e12;
 const timeOrNull = (v: unknown): number | null => (isTime(v) ? v : null);
 const KEY_FORM = /^(espn|sleeper|yahoo):\d{1,25}$/;
@@ -102,7 +102,7 @@ function shapeOf(v: unknown): Shape | null {
   };
 }
 
-function printedOf(v: unknown): Printed | null {
+export function printedOf(v: unknown): Printed | null {
   if (!isRecord(v) || !isTime(v.at) || !isScoring(v.scoring)) return null;
   const { spot, teams } = v;
   if (typeof spot !== "number" || typeof teams !== "number") return null;
@@ -218,17 +218,23 @@ export function rememberPracticeStart(store: TextStore, draftId: string, key: st
   save(store, { ...was, practicing: putNewest(was.practicing, draftId, key, MAX_PRACTICING) });
 }
 
-/** A practice draft finished: the league it was for has had its practice. */
-export function rememberPracticeDone(store: TextStore, draftId: string, now: number): void {
+/** A practice draft finished: the league it was for has had its practice. Returns that
+ * league, the first time the finish is told. */
+export function rememberPracticeDone(
+  store: TextStore,
+  draftId: string,
+  now: number,
+): string | undefined {
   const was = loadReady(store);
   const key = was.practicing[draftId];
-  if (key === undefined) return;
+  if (key === undefined) return undefined;
   const { [draftId]: _gone, ...rest } = was.practicing;
   save(store, {
     ...was,
     practiced: putNewest(was.practiced, key, now, MAX_LEAGUES),
     practicing: rest,
   });
+  return key;
 }
 
 /** The league a practice draft's settings name (`espn:123`, `sleeper:456`), or null. */
@@ -533,7 +539,7 @@ function listItem(listed: number): Item {
         mark: "todo",
         optional: true,
         task: "Make your list",
-        text: "Pick between two players at a time, or star them on the Board.",
+        text: "Optional: pick between two players at a time, or star them on the Board.",
         link: { href, label: "Make it" },
       };
 }
@@ -542,20 +548,25 @@ function listItem(listed: number): Item {
 const PLANNED = 3;
 
 /** A plan is one a league. Worth making, not needed. */
-function planItem(planned: number): Item {
+function planItem(planned: number, auction: boolean): Item {
   const href = "/app/board/#my-plan";
   return planned >= PLANNED
     ? {
         mark: "done",
         optional: true,
-        text: `Plan for ${planned} rounds`,
+        text: `Plan for ${planned} ${auction ? "roster spots" : "rounds"}`,
         link: { href, label: "See it" },
       }
     : {
         mark: "todo",
         optional: true,
-        task: "Plan your picks",
-        text: "Choose who to take in each round.",
+        task: auction ? "Plan your money" : "Plan your picks",
+        // Started and still open: say what is missing, or it looks as if the picks were lost.
+        text: auction
+          ? "Choose what to spend on each roster spot, and on whom."
+          : planned === 0
+            ? "Optional: choose who to take in each round."
+            : `Optional: ${planned} ${planned === 1 ? "round" : "rounds"} planned so far. Plan at least ${PLANNED}.`,
         link: { href, label: "Plan" },
       };
 }
@@ -576,8 +587,7 @@ export function readyList(input: ReadyInput): Ready {
     ...(scoring === undefined ? [read] : first ? [scoring, read] : [read, scoring]),
     ...spot,
     ...(input.listed === undefined ? [] : [listItem(input.listed)]),
-    // An auction has no rounds to plan.
-    ...(input.planned === undefined || setup.auction ? [] : [planItem(input.planned)]),
+    ...(input.planned === undefined ? [] : [planItem(input.planned, setup.auction)]),
     ...(input.room === undefined ? [] : [roomItem(input, input.room)]),
     // Never a next step for a league no practice draft can copy (#1566).
     ...(canPractice(input.shape) ? [practiceItem(input)] : []),

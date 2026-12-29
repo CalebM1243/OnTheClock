@@ -16,13 +16,17 @@ export interface SinceLookedProps {
   readonly token: string;
   readonly fetch: BoardFetch;
   readonly now?: () => number;
+  /** The page knows the person has a list, also one started since the card was read. */
+  readonly listed?: boolean;
 }
 
 export const SINCE_CSS = `
 .ot-since ul { list-style: none; margin: 0 0 var(--ot-space-2); padding: 0; display: flex; flex-direction: column; gap: var(--ot-space-2); }
 .ot-since li { display: flex; align-items: center; gap: var(--ot-space-3); min-width: 0; }
 .ot-since li > span:last-child { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
-.ot-since-actions { display: flex; flex-wrap: wrap; gap: var(--ot-space-2); }
+.ot-since-actions { display: flex; flex-wrap: wrap; gap: var(--ot-space-2); margin-top: var(--ot-space-3); }
+/* The Draft page paints a bare button in its form amber: these are never the next step. */
+.otd-setup .ot-since-actions button { min-height: var(--ot-control); padding: 0 var(--ot-space-4); border: 1px solid var(--ot-line-strong); background: var(--ot-btn); box-shadow: var(--ot-btn-shadow); color: var(--ot-text); font-weight: 600; }
 `;
 
 function useSince(props: SinceLookedProps) {
@@ -61,7 +65,9 @@ export function SinceLooked(props: SinceLookedProps): JSX.Element | null {
   return (
     <section class="ots-card ot-since" aria-labelledby="ot-since-title">
       <h2 id="ot-since-title">Since you last looked</h2>
-      {!out.hasList ? (
+      {!out.hasList && props.listed ? (
+        <p>Changes for the players on your list will show here.</p>
+      ) : !out.hasList ? (
         <p>
           Put players on your list and their changes show here.{" "}
           <a href="/app/this-or-that/">Make your list</a>
@@ -72,16 +78,16 @@ export function SinceLooked(props: SinceLookedProps): JSX.Element | null {
           {shown.length > 0 && <Rows players={shown} />}
           <div class="ot-since-actions">
             {out.players.length > FIRST_ROWS && !every && (
-              <button type="button" onClick={() => setEvery(true)}>
+              <button type="button" class="ot-btn" onClick={() => setEvery(true)}>
                 Show all
               </button>
             )}
             {out.players.length > 0 && (
-              <button type="button" onClick={() => void gotIt()}>
+              <button type="button" class="ot-btn" onClick={() => void gotIt()}>
                 Got it
               </button>
             )}
-            <button type="button" onClick={() => void twoWeeks()}>
+            <button type="button" class="ot-btn" onClick={() => void twoWeeks()}>
               Show the last two weeks
             </button>
           </div>

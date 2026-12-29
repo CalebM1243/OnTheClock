@@ -1,7 +1,7 @@
 /** What a tap on "Add to calendar" does. Loaded apart, to keep the pages' first load
  * small. */
 import { canShareFile, downloadFile, shareFile } from "../share/hand-over";
-import { calendarText, type DraftEvent } from "./calendar-file";
+import { calendarFile, calendarText, type CalendarEntry, type DraftEvent } from "./calendar-file";
 
 type About = Pick<DraftEvent, "name" | "league" | "startMs">;
 
@@ -9,19 +9,28 @@ type About = Pick<DraftEvent, "name" | "league" | "startMs">;
 const onIphoneHomeScreen = (): boolean =>
   (navigator as Navigator & { standalone?: boolean }).standalone === true;
 
+const asFile = (text: string, name: string): File =>
+  new File([text], name, { type: "text/calendar" });
+
 function fileFor(about: About): File {
   const link = new URL("/app/", location.href).href;
-  const text = calendarText({ ...about, nowMs: Date.now(), link });
-  return new File([text], "draft.ics", { type: "text/calendar" });
+  return asFile(calendarText({ ...about, nowMs: Date.now(), link }), "draft.ics");
 }
+
+const seasonFile = (entries: readonly CalendarEntry[]): File =>
+  asFile(calendarFile(entries, Date.now()), "season-dates.ics");
 
 /** Whether this browser can hand the file over at all. */
-export function canAdd(about: About): boolean {
-  return !onIphoneHomeScreen() || canShareFile(fileFor(about));
-}
+const canHand = (file: File): boolean => !onIphoneHomeScreen() || canShareFile(file);
 
-export function add(about: About): void {
-  const file = fileFor(about);
+function hand(file: File): void {
   if (onIphoneHomeScreen()) void shareFile(file).catch(() => undefined);
   else downloadFile(file);
 }
+
+export const canAdd = (about: About): boolean => canHand(fileFor(about));
+export const add = (about: About): void => hand(fileFor(about));
+
+export const canAddAll = (entries: readonly CalendarEntry[]): boolean =>
+  canHand(seasonFile(entries));
+export const addAll = (entries: readonly CalendarEntry[]): void => hand(seasonFile(entries));

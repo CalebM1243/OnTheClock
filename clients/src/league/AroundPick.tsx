@@ -13,7 +13,9 @@ import { ordinal } from "../core/format";
 import { noteId, starred, withTag } from "../core/my-list";
 import { tabKey } from "../core/tab-key";
 import { fetchTags, tagOf, tagsById, TAG_WORDS, type PlayerTag } from "../core/tags";
+import { browserStore } from "../site/browser-store";
 import { Icon } from "../site/Icon";
+import { likely, PricesContext, usePrices } from "../site/use-prices";
 import { Tap, TapName, type TapPlayer } from "../player/Tap";
 import { PlayerPic } from "../ui/PlayerPic";
 import {
@@ -88,6 +90,7 @@ function Rows(props: {
   readonly usual: boolean;
   readonly marks: Tags;
 }): JSX.Element {
+  const prices = useContext(PricesContext);
   return (
     <ul>
       {props.players.map((player) => {
@@ -97,6 +100,12 @@ function Rows(props: {
             <Player player={player} />
             {tag === undefined || tag === null ? null : (
               <span class="otl-tagged">{TAG_WORDS[tag]}</span>
+            )}
+            {likely(prices, player.playerId) === null ? null : (
+              <span class="otl-usual">
+                <span class="otl-sr">likely price </span>
+                {likely(prices, player.playerId)}
+              </span>
             )}
             {!props.usual || player.adp === null ? null : (
               <span class="otl-usual">
@@ -214,12 +223,38 @@ function heading(day: DraftDay): string {
   return day.setup.slot === 0 ? "Who usually goes first" : "Who usually goes around your pick";
 }
 
+function Body(props: {
+  readonly day: DraftDay;
+  readonly list: AroundList | null;
+  readonly marks: Tags;
+}): JSX.Element {
+  const { day, list, marks } = props;
+  if (list === null)
+    return (
+      <span class="ots-skel" aria-hidden="true">
+        {Array.from({ length: SHOWN }, (_, i) => (
+          <i key={i} />
+        ))}
+      </span>
+    );
+  const picks = myPicks(day);
+  if (list.board === null || picks.length === 0)
+    return <Rows players={list.players} usual={!day.setup.auction} marks={marks} />;
+  return (
+    <>
+      <Cautions day={day} />
+      <Rounds board={list.board} picks={picks} marks={marks} />
+    </>
+  );
+}
+
 /** The players who usually go around the person's picks (who goes first while no order is
  * set; the league's best in an auction). */
 export function AroundPickCard(props: AroundPickProps): JSX.Element | null {
   const { day, fetch, serverUrl, token } = props;
   const [list, setList] = useState<AroundList | null>(null);
   const { marks, mark } = useMarks(props);
+  const prices = usePrices({ fetch, serverUrl, token }, browserStore(), day.setup);
   useEffect(() => {
     let live = true;
     void loadAroundPick({ fetch, serverUrl, token }, day.setup).then((found) => {
@@ -233,35 +268,19 @@ export function AroundPickCard(props: AroundPickProps): JSX.Element | null {
   const players = list?.players ?? null;
   if (players !== null && players.length === 0) return null;
   const { auction } = day.setup;
-  const picks = myPicks(day);
-  const board = list?.board ?? null;
-  let body: JSX.Element;
-  if (players === null) {
-    body = (
-      <span class="ots-skel" aria-hidden="true">
-        {Array.from({ length: SHOWN }, (_, i) => (
-          <i key={i} />
-        ))}
-      </span>
-    );
-  } else if (board !== null && picks.length > 0) {
-    body = (
-      <>
-        <Cautions day={day} />
-        <Rounds board={board} picks={picks} marks={marks} />
-      </>
-    );
-  } else {
-    body = <Rows players={players} usual={!auction} marks={marks} />;
-  }
   return (
     <section class="ots-card otl-around" aria-labelledby="otl-around-title">
       <div class="otl-around-head">
         <h2 id="otl-around-title">{heading(day)}</h2>
-        {auction ? null : <span aria-hidden="true">Usual pick</span>}
+        {!auction && <span aria-hidden="true">Usual pick</span>}
+        {prices?.prices && <span aria-hidden="true">Likely price</span>}
       </div>
       {list?.standIn && <p class="otl-note">{list.standIn}</p>}
-      <FactsContext.Provider value={facts}>{body}</FactsContext.Provider>
+      <PricesContext.Provider value={prices}>
+        <FactsContext.Provider value={facts}>
+          <Body day={day} list={list} marks={marks} />
+        </FactsContext.Provider>
+      </PricesContext.Provider>
       <a class="otl-around-all" href="/app/board/">
         See every player, ranked for your league
         <Icon name="chevron-right" />

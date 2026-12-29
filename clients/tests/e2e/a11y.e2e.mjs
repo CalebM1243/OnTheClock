@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright-core";
 
-import { AXE_RULES, still, unpin } from "./audit.mjs";
+import { CALM, AXE_RULES, still, unpin } from "./audit.mjs";
 import { lanes } from "./audit.mjs";
 import { EARLY_PICKS } from "./early-fixture.mjs";
 import {
@@ -85,7 +85,7 @@ const TYPES = {
 };
 
 const watchdog = setTimeout(() => {
-    console.error("e2e: still running after five minutes, giving up");
+    console.error("e2e: still running after ten minutes, giving up");
     process.exit(2);
 }, 600_000);
 
@@ -556,7 +556,7 @@ const rewindNone = {
         await page.route("**/api/v1/rewind", (route) => route.fulfill(json([])));
     },
     act: async (page) => {
-        await page.getByText("No past season is ready to replay yet").waitFor();
+        await page.getByText("Replays aren't ready yet").waitFor();
     },
 };
 /** The lineup record with a right, a wrong and a replaced-out swap, a pickup, long names. */
@@ -1284,6 +1284,29 @@ const movesShown = {
         await page.getByRole("heading", { name: "March 14, 2027" }).waitFor();
     },
 };
+const depthShown = {
+    prepare: (page) =>
+        page.route("**/api/v1/depth-changes?**", (route) =>
+            route.fulfill({
+                json: {
+                    since: "2027-03-01",
+                    changes: [
+                        {
+                            day: "2027-03-14",
+                            playerId: "1",
+                            name: "Alexander Longname-Fieldingham",
+                            position: "RB",
+                            club: "KC",
+                            wasClub: "NYJ",
+                            before: 2,
+                            after: 1,
+                        },
+                    ],
+                },
+            }),
+        ),
+    act: movesShown.act,
+};
 // Player news (#2875): a change of each kind, one of them on the ESPN team of a made-up league.
 const news = (id, name, day, fact) => ({
     day,
@@ -1450,11 +1473,22 @@ const previewShown = {
             );
         });
         await page.reload();
+        // The card's two links end it on one line.
+        await page.locator(".otl-seeboth").waitFor();
+        await page.getByRole("button", { name: "Read the preview" }).waitFor();
+        const apart = await page.evaluate(() => {
+            const [a, b] = [".otl-preview-link", ".otl-seeboth"].map((one) => {
+                const box = document.querySelector(one).getBoundingClientRect();
+                return box.top + box.height / 2;
+            });
+            return Math.abs(a - b);
+        });
+        if (apart > 2) throw new Error(`the matchup card's two links stand ${apart} px apart`);
         await page.getByRole("button", { name: "Read the preview" }).click();
         // The matchup card's other link is pressed anywhere on its card (a ::after), which the
         // size check can't see; the card is behind the preview here.
         await page.locator(".otl-seeboth").evaluate((e) => e.remove());
-        await page.getByRole("table", { name: "Expected points by position" }).waitFor();
+        await page.getByRole("table", { name: "Where it is decided" }).waitFor();
         await page
             .locator("dialog.otl-pre")
             .evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished)));
@@ -1751,8 +1785,8 @@ async function audit(browser, url, device, selector, prepare = null, act = null)
     }
 }
 
-/** How many audits of one colour scheme run at once (both schemes run side by side). */
-const LANES = 3;
+/** How many audits run at once: the file has its CI job, and its four processors, to itself. */
+const LANES = 5;
 
 async function main(colorScheme) {
     for (const built of ["dist/demo/index.html", "dist/dashboard/index.html"])
@@ -1763,7 +1797,7 @@ async function main(colorScheme) {
     const browser = await chromium.launch({ ...(executablePath ? { executablePath } : {}) });
     const openPage = browser.newPage.bind(browser);
     browser.newPage = async (options = {}) => {
-        const page = await openPage({ colorScheme, ...options });
+        const page = await openPage({ colorScheme, ...CALM, ...options });
         page.colorScheme = colorScheme;
         return page;
     };
@@ -1936,9 +1970,33 @@ async function main(colorScheme) {
             ["phone", PHONE],
             ["360px", SMALL_PHONE],
         ]) {
-            const url = `http://127.0.0.1:${dashboard.address().port}/moves/`;
+            const url = `http://127.0.0.1:${dashboard.address().port}/today/?view=moves`;
             const { prepare, act } = movesShown;
-            screen(`dashboard /moves/ answered ${name}`, url, device, null, prepare, act);
+            screen(
+                `dashboard /today/?view=moves answered ${name}`,
+                url,
+                device,
+                null,
+                prepare,
+                act,
+            );
+        }
+        // Depth charts, with a player who moved up.
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+            ["360px", SMALL_PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/today/?view=depth`;
+            const { prepare, act } = depthShown;
+            screen(
+                `dashboard /today/?view=depth answered ${name}`,
+                url,
+                device,
+                null,
+                prepare,
+                act,
+            );
         }
         // Player news with the days' changes, one of them on your team.
         for (const [name, device] of [
@@ -2250,7 +2308,10 @@ async function main(colorScheme) {
         ]) {
             const url = `http://127.0.0.1:${dashboard.address().port}/with-without/?p=1`;
             const shown = (page) =>
-                page.getByRole("button", { name: "Alex Example", exact: true }).waitFor();
+                page
+                    .getByRole("group", { name: "Teammate" })
+                    .getByRole("button", { name: "Alex Example", exact: true })
+                    .waitFor();
             const at = `dashboard /with-without/ ${name}`;
             screen(at, url, device, null, withSplits, shown);
         }
@@ -2429,11 +2490,9 @@ async function main(colorScheme) {
     }
 }
 
-// Every check runs twice, with a dark device and with a light one (the site follows the
-// device). OTC_COLOR_SCHEME=light or =dark runs only that one.
-const SCHEMES = process.env.OTC_COLOR_SCHEME ? [process.env.OTC_COLOR_SCHEME] : ["dark", "light"];
-// Side by side, not one after the other: the runner gives a file four minutes.
-Promise.all(SCHEMES.map((scheme) => main(scheme === "light" ? "light" : "dark")))
+// Every check runs twice, with a dark device here and with a light one in a11y-light.e2e.mjs
+// (the site follows the device), each in a job of its own.
+main(process.env.OTC_COLOR_SCHEME === "light" ? "light" : "dark")
     .then(() => {
         clearTimeout(watchdog);
         console.log("e2e: passed");

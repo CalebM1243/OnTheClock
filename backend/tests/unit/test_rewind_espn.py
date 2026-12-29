@@ -21,6 +21,7 @@ from ontheclock.transactions.espn import EspnHistorySnapshot
 from tests import backtest_helpers as h
 from tests.conftest import FakeSleeperAPI
 from tests.espn_helpers import read_player_list, whole_list
+from tests.unit.test_league_copies import accounts, server  # noqa: F401  (fixtures)
 from tests.unit.test_rewind_api import (  # noqa: F401  (fixtures)
     ROUTE,
     _api,
@@ -326,3 +327,22 @@ def test_a_league_not_sent_and_another_season_are_not_found(
         assert api.get("/api/v1/rewind/espn/999/2025").status_code == 404
         assert api.get(f"/api/v1/rewind/espn/{LEAGUE}/2026").status_code == 404
         assert api.get(f"/api/v1/rewind/espn/{LEAGUE}/2026/hindsight").status_code == 404
+
+
+def test_the_list_of_drafts_holds_no_league_after_it_has_answered(
+    tmp_path: Path,
+    accounts: dict[str, dict[str, str]],  # noqa: F811
+) -> None:
+    jake = accounts["jake"]
+    history = _history(h.sensible_order(TEAMS, h.ROUNDS), teams=TEAMS, rounds=h.ROUNDS)
+    drafts = "/api/v1/rewind/espn/drafts"
+    with server(tmp_path) as api:
+        sent = api.post(f"/api/v1/espn/leagues/{LEAGUE}/transactions", json=history, headers=jake)
+        assert sent.status_code == 200, sent.text
+        before = api.get(drafts, headers=jake).json()
+        assert [d["draftId"] for d in before] == [LEAGUE]
+    with server(tmp_path) as api:  # server limits: one league in memory at a time
+        assert api.get(drafts, headers=jake).json() == before
+        assert api.get(drafts, headers=jake).json() == before  # from what it remembers
+        state = api.app.state  # type: ignore[attr-defined]
+        assert not any(state.espn_transactions._by_caller.values())

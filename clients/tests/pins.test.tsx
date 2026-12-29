@@ -115,7 +115,8 @@ describe("More", () => {
     expect(offered("2026-11-12")).not.toContain("/app/nfl-playoffs/");
     expect(offered("2027-01-05", true)[0]).toBe("/app/nfl-playoffs/");
     expect(offered("2027-01-20")[0]).toBe("/app/nfl-playoffs/");
-    expect(offered("2027-03-20")).toContain("/app/moves/");
+    expect(offered("2027-03-20")).toContain("/app/today/"); // moves and depth charts are inside it
+    expect(offered("2027-03-20")).not.toContain("/app/moves/");
     expect(offered("2027-03-20")).not.toContain("/app/roles/");
     expect(offered("2027-08-20")[0]).toBe("/app/preseason/");
     const kept = besidePages(at("2027-03-20"), false, ["/app/roles/"]);

@@ -72,9 +72,10 @@ import {
   type Work,
 } from "./this-week";
 import {
-  allMarkedText,
+  AllMarked,
   DoneButton,
   DoneLines,
+  markedJob,
   isMarked,
   MarkedLeague,
   MarkNote,
@@ -85,7 +86,6 @@ import type { LeagueTab, TabProps } from "./types";
 import { useSlide } from "../ui/motion";
 import { WIDE_FROM } from "../site/wide";
 import { CalmMark } from "./calm";
-import { WEEK_CSS } from "./week.styles";
 import { autoRefreshMs, lookAgainText, LockNote } from "./waiver-words";
 
 /** Both answers, each as it arrives (null while it is on the way), each kept current the
@@ -424,7 +424,7 @@ function Rows(props: {
 }): JSX.Element {
   const { w, beside, onOpen } = props;
   const groups = groupsOf(w, beside, props.now);
-  const marked = w.done.map((job) => ({ mark: job.mark ?? job.key, what: job.first.text }));
+  const marked = w.done.map((job) => markedJob(job.mark ?? job.key, job.first));
   const changes = w.todo;
   return (
     <>
@@ -452,7 +452,7 @@ function Rows(props: {
       )}
       {w.picked !== null && !beside && <PickupNotes picked={w.picked} onOpen={onOpen} />}
       {w.count === 0 && marked.length > 0 && nothingToDo(w.mine, w.theirs, 0) && (
-        <p class="otl-week-nothing">{allMarkedText(marked.length)}</p>
+        <AllMarked count={marked.length} />
       )}
       <DoneLines jobs={marked} />
     </>
@@ -1045,6 +1045,21 @@ function laterCards(
   );
 }
 
+/** The card's own numbers for the preview of the same game. */
+function sameGame(mine: LineupOut | null, kept: boolean | undefined) {
+  if (kept === true || mine?.teamId === undefined || mine.opponentId === undefined)
+    return undefined;
+  return {
+    week: mine.week,
+    mineTeam: Number(mine.teamId),
+    theirTeam: Number(mine.opponentId),
+    chance: mine.oddsSet,
+    others: (mine.around?.games ?? []).filter(
+      (game) => ![game.first.teamId, game.second.teamId].includes(mine.teamId ?? ""),
+    ),
+  };
+}
+
 function WeekLoaded(props: TabProps & { readonly leagueId: string }): JSX.Element {
   const { lineup, advice, again } = useAnswers(props, props.leagueId);
   const { serverUrl, fetch, token, platform, storage, leagueId } = props;
@@ -1092,7 +1107,11 @@ function WeekLoaded(props: TabProps & { readonly leagueId: string }): JSX.Elemen
               keep={keepCard(props, leagueId, [lineup.loaded, advice.loaded])}
               news={newsLine(props, username, lineup.loaded, advice.loaded)}
               later={laterCards(props, username, lineup.loaded, advice.loaded)}
-              preview={platform === "yahoo" ? null : <PreviewLink {...props} leagueId={leagueId} />}
+              preview={
+                platform === "yahoo" ? null : (
+                  <PreviewLink {...props} leagueId={leagueId} page={sameGame(mine, lineup.kept)} />
+                )
+              }
               asking={{ fetch, serverUrl, token, platform, leagueId, username }}
               justNow={
                 <JustNowLater
@@ -1112,13 +1131,9 @@ function WeekLoaded(props: TabProps & { readonly leagueId: string }): JSX.Elemen
   );
 }
 
-export const thisWeekTab: LeagueTab = {
-  id: "week",
-  label: "This week",
-  css: WEEK_CSS,
-  panel: (props) => (
-    <PicturesFrom platform={props.platform}>
-      <ThisWeekPanel {...props} />
-    </PicturesFrom>
-  ),
-};
+/** The tab's page (later-tabs.tsx says what it is called). */
+export const thisWeekPage: LeagueTab["panel"] = (props) => (
+  <PicturesFrom platform={props.platform}>
+    <ThisWeekPanel {...props} />
+  </PicturesFrom>
+);

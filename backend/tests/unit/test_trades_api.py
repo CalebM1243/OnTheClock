@@ -178,6 +178,16 @@ def test_bad_requests(league: FakeSleeperAPI, body: dict[str, Any], status: int)
         assert api.post(f"{ROUTE}/trade-analysis", json=body).status_code == status
 
 
+def test_the_player_who_evens_a_trade(league: FakeSleeperAPI) -> None:
+    body = {"teamA": "1", "teamB": "2", "aGives": ["w1"], "bGives": ["r2"], "team": "1"}
+    with _api() as api:
+        done = api.post(f"{ROUTE}/trade-even", json=body)
+        assert done.status_code == 200, done.text
+        assert done.json()["weeksCounted"] > 0
+        assert api.post(f"{ROUTE}/trade-even", json=body | {"team": "3"}).status_code == 422
+        assert api.post(f"{ROUTE}/trade-even", json=body | {"aGives": ["r2"]}).status_code == 422
+
+
 @pytest.mark.parametrize(
     ("change", "status"),
     [
@@ -234,6 +244,11 @@ def test_an_espn_league_is_kept_for_the_analyzer() -> None:
         )
         other = "/api/v1/espn/leagues/999/trade-analysis"
         assert api.post(other, json=trade).status_code == 404
+        mine = trade | {"team": "3"}
+        assert api.post(f"{route}/trade-even", json=mine).status_code == 200
+        # The server's copy of that league is gone.
+        gone = "/api/v1/espn/leagues/999/trade-even"
+        assert api.post(gone, json=mine).status_code == 404
 
 
 def test_an_espn_snapshot_without_records_still_makes_a_league() -> None:

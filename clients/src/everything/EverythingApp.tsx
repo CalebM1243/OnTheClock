@@ -176,7 +176,7 @@ function Groups({ linked, ...shared }: Shared & { readonly linked: boolean }): J
     <>
       {/* `now` is the time the page opened, so no group moves under a finger. */}
       {groupsFor(shared.now, GROUPS, "Getting ready to draft", "After the season")
-        .map((group) => ({ group, entries: ENTRIES.filter((e) => e.group === group) }))
+        .map((group) => ({ group, entries: ENTRIES.filter((e) => e.group === group && !e.inside) }))
         .filter(({ entries }) => entries.length > 0)
         .map(({ group, entries }, at) => (
           <details key={group} class="ots-card ota-group" open={at < OPEN}>

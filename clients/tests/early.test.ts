@@ -169,8 +169,8 @@ describe("the part of a page a visit opens on", () => {
   const league = (hash: string, tab: string | null) => openingPart("/app/league/", "", hash, tab);
 
   it("is the open tab's, the link's before the one kept", () => {
-    expect(league("", null)).toBeNull();
-    expect(league("", "week")).toBeNull();
+    expect(league("", null)).toBe("ThisWeek");
+    expect(league("", "week")).toBe("ThisWeek");
     expect(league("", "lineup")).toBe("Lineup");
     expect(league("", "trade")).toBe("TradeAnalyzer");
     expect(league("", "leagues")).toBe("AllLeagues");

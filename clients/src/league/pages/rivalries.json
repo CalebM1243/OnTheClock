@@ -18,5 +18,6 @@
   "on": "all",
   "what": "rivalries",
   "before": "This page will show every pair of teams' head-to-head record.",
+  "early": ["{league}/rivalries{user}"],
   "related": ["records", "standings", "managers"]
 }

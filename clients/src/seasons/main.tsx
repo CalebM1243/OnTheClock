@@ -1,4 +1,5 @@
 /** The best seasons page: glue between the browser and `SeasonsApp`. */
+import { fetchEarly } from "../core/early";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { STATS_CSS } from "../stats/styles";
 import { PLAYER_PIC_CSS } from "../ui/player-pic.styles";
@@ -17,7 +18,7 @@ if (host !== null) {
     <SeasonsApp
       serverUrl={location.origin}
       storage={browserStore()}
-      fetch={(url, init) => fetch(url, init)}
+      fetch={fetchEarly}
       query={location.search}
     />,
     host,
