@@ -12,6 +12,7 @@ import { LaterRoad } from "../site/road-later";
 import { Skeleton } from "../site/Skeleton";
 import { TeamDisc } from "../site/TeamDisc";
 import { useGuillotine } from "./kind";
+import { LeagueNews } from "./LeagueNews";
 import { toKickoff } from "./kickoff";
 import { Loading } from "./Loading";
 import { loadChoice } from "./load";
@@ -408,6 +409,9 @@ export function OffSeason(props: OffSeasonProps): JSX.Element {
           />
         )}
         <LaterRoad now={props.now()} wanted={!reading} />
+        {props.platform === "sleeper" && props.leagueId !== null && (
+          <LeagueNews {...props} leagueId={props.leagueId} />
+        )}
         <div class="otl-off-cols">
           {onOpenTab !== undefined &&
             (reading ? (
