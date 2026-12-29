@@ -1,9 +1,16 @@
 {
   "board": 80,
-  "depth-watch+later": 420,
+  "career": 70,
+  "corrections": 60,
+  "depth-watch+later": 440,
+  "depth-watch": 70,
+  "dynasty": 70,
   "handcuffs": 70,
+  "injuries": 80,
   "keepers": 70,
-  "league+later": 4510,
-  "league": 1010,
-  "new": 140
+  "league+later": 4540,
+  "league": 1020,
+  "new": 140,
+  "practice": 80,
+  "sample+later": 4540
 }
