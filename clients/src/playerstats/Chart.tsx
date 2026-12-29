@@ -28,7 +28,7 @@ import {
   usualWords,
   type Dot,
   type Line,
-} from "./chart";
+} from "./chart-math";
 import { CHART_CSS } from "./chart.styles";
 import type { Change } from "./Controls";
 import { Plot } from "./Plot";
@@ -201,7 +201,6 @@ function useFaces(props: ChartProps, dots: readonly Dot[]): ReadonlySet<string> 
   const [starred, setStarred] = useState<ReadonlySet<string>>(new Set());
   useEffect(() => {
     let live = true;
-    if (token === "") return undefined;
     void fetchTags(fetch, serverUrl, token).then((tags) => {
       if (!live || tags === null) return;
       const listed = tags.filter((t) => t.tag !== null && LIST_TAGS.includes(t.tag));

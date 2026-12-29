@@ -17,7 +17,7 @@ import {
   placeNames,
   shortName,
   usualWords,
-} from "../src/playerstats/chart";
+} from "../src/playerstats/chart-math";
 
 afterEach(() => {
   cleanup();

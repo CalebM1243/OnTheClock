@@ -1,5 +1,5 @@
 /** What the stats page shows, to and from the address's query. Pure. */
-import { isMeasure } from "./chart";
+import { isMeasure } from "./chart-math";
 import { isKey, type Dir, type Key } from "./columns";
 import type { Per, Position, Scoring } from "./load";
 

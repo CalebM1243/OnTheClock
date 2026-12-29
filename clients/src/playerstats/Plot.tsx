@@ -17,7 +17,7 @@ import {
   usualWords,
   type Dot,
   type Line,
-} from "./chart";
+} from "./chart-math";
 
 export interface PlotProps {
   readonly dots: readonly Dot[];

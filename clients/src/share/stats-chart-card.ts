@@ -10,7 +10,7 @@ import {
   shortName,
   type Dot,
   type Line,
-} from "../playerstats/chart";
+} from "../playerstats/chart-math";
 import {
   APP_NAME,
   background,
