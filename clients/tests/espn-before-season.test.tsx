@@ -91,8 +91,14 @@ describe("joining the two lists", () => {
     expect(rows[0]).toMatchObject({ name: "Old Guard", draftAt: DRAFT });
   });
 
-  it("adds nothing from a copy of a league that has drafted", () => {
-    expect(joinEspnLists([], [coming("77", { drafted: true })], NOW)).toEqual([]);
+  it("keeps a league that drafted and was read lately with no week (#2435)", () => {
+    const [league] = joinEspnLists([], [coming("77", { drafted: true })], NOW);
+    expect(league).toMatchObject({ leagueId: "77", drafted: true, noWeek: true });
+  });
+
+  it("adds nothing from an old copy of a drafted league: its week has only run out", () => {
+    const old = coming("77", { drafted: true, readAgeSeconds: 8 * 24 * 3600 });
+    expect(joinEspnLists([], [old], NOW)).toEqual([]);
   });
 });
 
@@ -165,6 +171,12 @@ describe("the League page before the season", () => {
     expect(screen.getByText("No draft date yet")).toBeTruthy();
     fireEvent.click(screen.getAllByRole("button", { name: /Office Legends/ })[0] as HTMLElement);
     expect(chosen).toHaveBeenCalledWith("77");
+  });
+
+  it("says week 1 isn't open for a drafted league with no week, never that it is old", async () => {
+    open(server([200, []], [200, [coming("77", { drafted: true })]]).fetch);
+    expect(await screen.findByRole("heading", { name: "Week 1 isn't open yet" })).toBeTruthy();
+    expect(document.body.textContent).not.toContain("too old");
   });
 
   it("says there is no league only when both lists are empty", async () => {
