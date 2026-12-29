@@ -8,7 +8,8 @@ export const ROUNDS_CSS = `
 .otro-note a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; }
 .otro-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .otro-table th, .otro-table td { padding: 2px; }
-.otro-table td { padding: 4px; }
+.otro-table td { padding: 4px 0; }
+.otro-table tbody th { padding-right: 6px; }
 .otro-table thead th { color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otro-table tbody th { width: 30%; text-align: left; font-size: var(--ot-text-sm); font-weight: 600; }
 .otro-table thead th:first-child { width: 30%; }
