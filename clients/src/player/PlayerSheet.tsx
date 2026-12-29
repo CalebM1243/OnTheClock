@@ -395,9 +395,11 @@ function AmongAll(props: {
   readonly view: Ready["view"];
 }): JSX.Element | null {
   const { place, view } = props;
+  // The sample league has no stats table to open.
+  const whole = useContext(OnlyPages) === null;
   const position = view.ahead?.player.position ?? place.player.position ?? "";
   const who = place.platform === "sleeper" ? view.playerId : place.player.name;
-  if (view.season === null || !Object.hasOwn(AMONG, position) || !who) return null;
+  if (!whole || view.season === null || !Object.hasOwn(AMONG, position) || !who) return null;
   return (
     <p class="otv-note">
       <a
@@ -905,7 +907,7 @@ function Body(props: {
       {weeks.length === 0 && empty && <p class="otv-note">{nothing(view)}</p>}
       <Actions {...props} />
       {/* Under the buttons, which stay in reach on a short screen. */}
-      {whole && <AmongAll place={props.place} view={view} />}
+      <AmongAll place={props.place} view={view} />
       <GameLog weeks={weeks} parts={parts} />
       <GoodWeeks
         view={view}
