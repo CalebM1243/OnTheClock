@@ -353,9 +353,13 @@ function GameList(props: {
       {props.games.length === 0 ? (
         <p>None yet.</p>
       ) : (
-        <ol class="otl-teams">
+        <ol class="otl-teams otl-scoreboxes">
           {props.games.map((game, index) => (
-            <li key={index}>
+            <li
+              key={index}
+              class="otl-scorebox"
+              data-mine={game.teamA === props.mine || game.teamB === props.mine ? "" : undefined}
+            >
               <span class="otl-game">
                 <GameRows
                   opens
