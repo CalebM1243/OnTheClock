@@ -110,6 +110,13 @@ def test_a_game_called_off(status: str, changes: dict[str, Any], state: str) -> 
     assert (game.state, game.away_score) == (state, None)
 
 
+def test_a_game_held_up_by_the_weather_is_not_called_off() -> None:
+    begun = _one("delayed", is_in_progress=False, quarter_num=2)
+    assert (begun.state, begun.away_score is None) == ("on", False)
+    waiting = _one("delayed", is_in_progress=False, quarter="", quarter_num=None)
+    assert (waiting.state, waiting.away_score) == ("before", None)
+
+
 def test_a_missing_field_costs_only_itself() -> None:
     game = _one(channel=None, away_score=None, date_time="soon", away_record="", possession="")
     assert (game.channel, game.away_score, game.kickoff, game.away_record) == (None,) * 4

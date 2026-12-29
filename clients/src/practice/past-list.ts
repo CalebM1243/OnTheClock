@@ -312,12 +312,14 @@ export function pastOf(
 
 const whole = (share: number): number => Math.round(share * 100);
 
-/** How this draft did against the others of its kind, in one sentence. */
+/** Where this draft put the person, for the end card's big words. */
+export const placed = (draft: PastDraft): string => `${ordinal(draft.rank)} of ${draft.teams}`;
+
+/** How this draft did against the others of its kind: what follows its place. */
 export function compared(draft: PastDraft, past: readonly PastDraft[]): string {
   const { playoffs } = draft;
-  const place = `${ordinal(draft.rank)} of ${draft.teams}`;
-  if (playoffs === null) return `${place} in the power ranking.`;
-  const mine = `${place}, with ${whole(playoffs)}% playoff odds`;
+  if (playoffs === null) return "in the power ranking.";
+  const mine = `${whole(playoffs)}% playoff odds`;
   const others = past.filter(
     (d) => d.kind === draft.kind && d.draftId !== draft.draftId && d.playoffs !== null,
   );
