@@ -27,6 +27,7 @@ from ontheclock.adapters.errors import (
 )
 from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.adapters.sleeper.history import MAX_SEASONS, LeagueHistory, load_league_history
+from ontheclock.api.share import NEEDS_ACCOUNT
 from ontheclock.api.league_names import own_team
 from ontheclock.api.my_team import MyUser
 from ontheclock.api.security import Caller, limit_client, require_token
@@ -267,13 +268,10 @@ async def espn_past_drafts(
 ) -> PastDrafts:
     store: ImportStore | None = getattr(request.app.state, "imports", None)
     caller = getattr(request.state, "caller", None)
-    if (
-        store is None
-        or not store.readable
-        or not isinstance(caller, Caller)
-        or caller.account is None
-    ):
+    if store is None or not store.readable:
         return PastDrafts(closed=NOT_KEPT)
+    if not isinstance(caller, Caller) or caller.account is None:
+        return PastDrafts(closed=NEEDS_ACCOUNT)
     drafts, why = await asyncio.to_thread(_shared, store, str(caller.account.id), league_id)
     if why:
         return PastDrafts(closed=why)

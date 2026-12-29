@@ -9,6 +9,7 @@ from typing import Any
 from fastapi.testclient import TestClient
 
 from ontheclock.api.past_drafts import NAMES_LATER, NOT_KEPT, SHARE_AGAIN, SHARE_FIRST
+from ontheclock.api.share import NEEDS_ACCOUNT
 from ontheclock.config import Settings
 from ontheclock.domain.enums import DraftType, LeagueKind, Position, RosterSlot
 from ontheclock.main import create_app
@@ -241,6 +242,14 @@ def test_columns_are_named_once_the_extension_has_sent_the_league(
     assert owner_key(1) not in after.text
     # An ESPN player Sleeper doesn't know is not rated, rather than counted as nothing.
     assert all(pick["unrated"] for pick in after.json()["seasons"][0]["picks"])
+
+
+def test_a_caller_without_an_account_is_told_to_sign_in(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    with imports_api(tmp_path, api_token="the-access-key") as api:
+        said = api.get(ESPN, headers={"Authorization": "Bearer the-access-key"})
+        assert said.json()["closed"] == NEEDS_ACCOUNT
 
 
 def test_without_drafts_kept_at_all_it_says_so(fake_sleeper: FakeSleeperAPI) -> None:

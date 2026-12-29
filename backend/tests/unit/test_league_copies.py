@@ -173,7 +173,7 @@ def test_another_account_sees_nothing_before_or_after(
                     assert (status, body.get("weeks", body.get("pickups"))) == (200, []), path
                 elif path.endswith("/past-drafts"):
                     # Likewise: no drafts, since it reads only what the asker shared.
-                    assert (status, body.get("seasons")) == (200, []), path
+                    assert (status, body["seasons"], bool(body["closed"])) == (200, [], True), path
                 else:
                     assert status == 404, (path, body)
 

@@ -1,8 +1,9 @@
 /** Our drafts (issue #2715). */
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/preact";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { PastDraft, PastDrafts, PastPick } from "../src/core/api.gen";
+import { PlayerOpener } from "../src/player/Tap";
 import { loadPastDrafts } from "../src/league/past-drafts-load";
 import { bestPick, lateFind, youByRound } from "../src/league/past-drafts";
 import { columnNames, PastDraftsView } from "../src/league/PastDraftsPage";
@@ -83,6 +84,23 @@ describe("the page", () => {
   it("says why when there is nothing", () => {
     render(<PastDraftsView past={past([], "Not read yet.")} />);
     expect(screen.getByText("Not read yet.")).toBeTruthy();
+  });
+});
+
+describe("a player Sleeper doesn't know", () => {
+  it("is named and pictured but can't be opened", () => {
+    const [first, ...rest] = NEW.picks;
+    if (first === undefined) throw new Error("no pick");
+    const unknown = { ...first, playerId: "espn:123", name: "Nobody Known", unrated: true };
+    const draft = { ...NEW, picks: [unknown, ...rest] };
+    render(
+      <PlayerOpener platform="espn" serverUrl="" storage={localStorage} fetch={vi.fn()} token="t">
+        <PastDraftsView past={past([draft])} />
+      </PlayerOpener>,
+    );
+    expect(screen.getAllByText("Nobody Known").length).toBeGreaterThan(0);
+    expect(document.querySelector('button[data-player="espn:123"]')).toBeNull();
+    expect(document.querySelector("button[data-player]")).not.toBeNull();
   });
 });
 
