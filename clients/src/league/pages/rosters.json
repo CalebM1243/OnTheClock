@@ -18,5 +18,5 @@
   "on": "all",
   "what": "every team's roster",
   "before": null,
-  "related": ["/app/trade-check/", "/app/trade-chart/"]
+  "related": ["trade", "power", "/app/trade-chart/"]
 }
