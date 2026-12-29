@@ -125,6 +125,8 @@ section.otl-danger { border: 2px solid var(--ot-bad); }
 }
 /* Large text. */
 @container (max-width: 17em) { .otl-seats :is(.otl-seat-under, .otl-seat-when) { white-space: normal; } }
+/* Very large text: the name goes under the slot and picture, so a long injury tag has the whole cell. */
+@container (max-width: 14em) { .otl-seats .otl-seat { flex-wrap: wrap; } .otl-seats .otl-seat .otl-seat-who { flex: 1 1 100%; } }
 .otl-benched { color: var(--ot-text); font-weight: 600; }
 /* Under the lineup: the bench and injured reserve, a little quieter than the starters. */
 .ots-frame .otl-seats .otl-group th { padding: var(--ot-space-4) 0 var(--ot-space-2); text-align: start; color: var(--ot-text); font-family: var(--ot-font-head); font-size: var(--ot-text-base); font-weight: 700; text-transform: none; border-bottom: 1px solid var(--ot-line); }
