@@ -20,7 +20,7 @@ const player = (n: number): BoardPlayer => ({
   label: null,
   name: `Player ${String(n)}`,
   overallTier: 1,
-  playerId: String(1000 + n),
+  playerId: `sleeper:${String(1000 + n)}`,
   points: 200,
   position: "RB",
   positionTier: 1,
@@ -112,7 +112,7 @@ describe("the card", () => {
   });
 
   it("marks the players marked on the Board", async () => {
-    draw(day(), [{ playerId: "1005", tag: "target", note: "" }]);
+    draw(day(), [{ playerId: "sleeper:1005", tag: "target", note: "" }]);
     expect((await screen.findAllByText("Target")).length).toBeGreaterThan(0);
   });
 
@@ -167,5 +167,80 @@ describe("the card's height", () => {
     expect(panels().hasAttribute("data-fit")).toBe(true);
     fireEvent.click(screen.getAllByRole("tab")[1]!);
     expect(panels().hasAttribute("data-fit")).toBe(false);
+  });
+});
+
+describe("his view before the draft", () => {
+  const view = async (
+    notes: unknown = [],
+    d: DraftDay = day(),
+  ): Promise<{ asked: string[]; view: HTMLElement }> => {
+    const asked: string[] = [];
+    const fetch: LeagueFetch = (url, init) => {
+      asked.push(`${init?.method ?? "GET"} ${url}`);
+      if (init?.method === "PUT")
+        return Promise.resolve({
+          status: 200,
+          json: () =>
+            Promise.resolve({
+              ...JSON.parse(String(init.body)),
+              playerId: "sleeper:1004",
+              updatedAt: "",
+            }),
+        });
+      return fetching(notes)(url, init);
+    };
+    const token = "k".repeat(24);
+    const storage = new Map<string, string>([
+      ["ontheclock.dashboard.v1", JSON.stringify({ token })],
+    ]);
+    render(
+      <PlayerOpener
+        platform="espn"
+        fetch={fetch}
+        serverUrl="https://x.test"
+        token={token}
+        storage={{ getItem: (k) => storage.get(k) ?? null }}
+      >
+        <AroundPickCard day={d} fetch={fetch} serverUrl="https://x.test" token={token} />
+      </PlayerOpener>,
+    );
+    await screen.findAllByText(/^Player \d+$/);
+    // The Board's facts come after the list: until then a view would ask the league.
+    await new Promise((done) => setTimeout(done, 50));
+    fireEvent.click(screen.getAllByRole("button", { name: "Player 4, player details" })[0]!);
+    return { asked, view: await screen.findByRole("dialog") };
+  };
+
+  it("shows the Board's tiles and earlier seasons, and asks the league nothing", async () => {
+    const opened = await view();
+    for (const name of ["Value rank", "Projected", "Avg pick"])
+      expect(within(opened.view).getByText(name)).toBeTruthy();
+    const earlier = within(opened.view).getByText("Earlier seasons").closest("details")!;
+    earlier.open = true;
+    fireEvent(earlier, new Event("toggle"));
+    await within(opened.view).findByText(/earlier seasons|Reading/i, { selector: "p" });
+    await new Promise((done) => setTimeout(done, 20));
+    // The route takes the bare number, without the Board's "sleeper:".
+    expect(opened.asked.some((a) => a.includes("/api/v1/players/1004/seasons"))).toBe(true);
+    expect(within(opened.view).queryByText("Write a note")).toBeNull();
+    expect(opened.view.textContent).not.toMatch(/average pick/i);
+    expect(opened.asked.filter((a) => a.includes("/leagues/"))).toEqual([]);
+  });
+
+  it("shows no average pick in an auction", async () => {
+    const opened = await view([], day({ auction: true }));
+    expect(within(opened.view).getByText("Value rank")).toBeTruthy();
+    expect(within(opened.view).queryByText("Avg pick")).toBeNull();
+  });
+
+  it("stars him, and his row says it at once", async () => {
+    const opened = await view();
+    const star = await within(opened.view).findByRole("button", { name: "Player 4 on my list" });
+    expect(screen.queryByText("Target")).toBeNull();
+    fireEvent.click(star);
+    expect((await screen.findAllByText("Target")).length).toBeGreaterThan(0);
+    expect(within(opened.view).getByText("On my list")).toBeTruthy();
+    expect(opened.asked.some((a) => a.startsWith("PUT"))).toBe(true);
   });
 });
