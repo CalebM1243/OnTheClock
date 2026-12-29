@@ -30,6 +30,8 @@ function Opened(props: One): JSX.Element {
   const league = props.leagueFor(draft);
   const { storage, token, leagueUser, readLeague, loadDay } = page;
   const details = useDetails({ storage, token, leagueUser, readLeague, loadDay }, league);
+  const { loadReadings, ready } = page;
+  const readings = loadReadings !== undefined && ready ? () => loadReadings(token) : undefined;
   if (details === undefined) return <p role="status">Reading this draft…</p>;
   return (
     <>
@@ -44,6 +46,7 @@ function Opened(props: One): JSX.Element {
       <LeftToDo
         storage={storage}
         of={league.name}
+        read={readings}
         league={`${league.platform}:${league.leagueId}`}
         spot={details.slot}
         onBoard={() => props.onBoard(league)}

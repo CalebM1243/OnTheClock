@@ -377,7 +377,7 @@ describe("what is left to do", () => {
     open([league({ draftStart: NOW + 3 * DAY })], 3, { storage: store });
     expect(await screen.findByRole("heading", { name: "4 things left to do" })).toBeTruthy();
     const card = document.querySelector(".otd-left") as HTMLElement;
-    expect(card.querySelectorAll("li")).toHaveLength(3);
+    expect(card.querySelectorAll(".otd-rows li")).toHaveLength(3);
     const all = screen.getByRole("link", { name: "The whole list" });
     expect(all.getAttribute("href")).toBe("/app/board/");
   });
