@@ -8,7 +8,10 @@ import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 
 import {
+  FREE,
+  drift,
   fold,
+  judge,
   laterImports,
   limits,
   pageWeights,
@@ -167,6 +170,36 @@ describe("limits and their raises", () => {
 
   it("can read the repository's own limits", () => {
     expect(limits(resolve("scripts")).league).toBeGreaterThan(0);
+  });
+});
+
+describe("pages filled by several changes together", () => {
+  const free = FREE as number;
+  const room = (of: number): number => (drift as (limit: number) => number)(of);
+  const limit = 100_000;
+
+  it("lets a little over through when this change added little", () => {
+    expect(judge(limit, limit, 0, false)).toBe("ok");
+    expect(judge(limit + 400, limit, limit + 400 - free, false)).toBe("drift");
+    expect(judge(limit + room(limit), limit, limit + room(limit), false)).toBe("drift");
+  });
+
+  it("fails a change that adds more itself, and any change once the room is used up", () => {
+    expect(judge(limit + 400, limit, limit + 399 - free, false)).toBe("OVER");
+    expect(judge(limit + room(limit) + 1, limit, limit + room(limit), false)).toBe("OVER");
+    // Nothing to compare with (no base, a new page): the limit holds.
+    expect(judge(limit + 1, limit, undefined, false)).toBe("OVER");
+    expect(judge(10, undefined, 10, false)).toBe("NO BUDGET");
+  });
+
+  it("keeps main green up to the same line, whatever its last merge added", () => {
+    expect(judge(limit + room(limit), limit, undefined, true)).toBe("drift");
+    expect(judge(limit + room(limit) + 1, limit, undefined, true)).toBe("OVER");
+  });
+
+  it("gives a small page at least a change's worth of room", () => {
+    expect(room(limit)).toBe(3000);
+    expect(room(20_000)).toBe(free);
   });
 });
 

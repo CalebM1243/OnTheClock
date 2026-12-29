@@ -11,6 +11,10 @@
  * then never edit the same line, so one merging doesn't make the other conflict.
  * A raise is the size needed, with its reason in the pull request, not spare room.
  * `npm run weight:raise` writes the file with what this change adds over main.
+ * A page a little over its limit, within DRIFT, passes when this change did not add more
+ * than FREE to it: changes that each fitted can add up past the limit, and that must not
+ * turn main red (12-28). Only then is the commit the change is on built too, to see what
+ * the change added. Past DRIFT, or for a change that adds more itself, a raise is needed.
  * `node scripts/page-weight.mjs --fold` moves the raises into page-weight.json (the limits
  * stay the same); do that in a change of its own, when little else is open.
  */
@@ -34,6 +38,10 @@ import { gzipSync } from "node:zlib";
 
 const BUDGETS = "page-weight.json";
 const RAISES = "page-weight-raises";
+/** What one change may add to a page that others have already filled past its limit. */
+export const FREE = 1000;
+/** How far past its limit small changes may take a page together. */
+export const drift = (limit) => Math.max(1000, Math.round(limit * 0.03));
 
 /** The raise files' names, in order; none when the folder is not there. */
 function raiseFiles(folder) {
@@ -74,6 +82,17 @@ export function raiseFor(now, before, limit) {
         out[page] = Math.ceil(Math.max(over, added) / 10) * 10;
     }
     return out;
+}
+
+/** What the check says of one page: "ok", "drift" (over its limit by what smaller changes
+ * added up to, let through) or "OVER" / "NO BUDGET", which fail. `before` is the page's size
+ * without this change; `onMain`: main's own run, where every change has had its check. */
+export function judge(bytes, limit, before, onMain) {
+    if (limit === undefined) return "NO BUDGET";
+    if (bytes <= limit) return "ok";
+    if (bytes > limit + drift(limit)) return "OVER";
+    if (onMain) return "drift";
+    return before !== undefined && bytes - before <= FREE ? "drift" : "OVER";
 }
 
 /** Write every raise into page-weight.json and delete the raise files. */
@@ -177,17 +196,44 @@ function measure(dist) {
     return { ...pageWeights(dist), fonts };
 }
 
+const clients = resolve(import.meta.dirname, "..");
+const git = (...args) => execFileSync("git", args, { cwd: clients, encoding: "utf8" }).trim();
+
+function build(folder) {
+    execFileSync("npm", ["run", "build:dashboard"], {
+        cwd: folder,
+        stdio: "ignore",
+        shell: process.platform === "win32",
+    });
+}
+
+/** The weights of the dashboard as built from `commit`, in a checkout of its own. */
+function measureCommit(commit) {
+    const work = mkdtempSync(join(tmpdir(), "weight-base-"));
+    const borrowed = join(work, "clients/node_modules");
+    try {
+        git("worktree", "add", "--detach", work, commit);
+        symlinkSync(resolve(clients, "node_modules"), borrowed, "junction");
+        build(join(work, "clients"));
+        return measure(join(work, "clients/dist/dashboard"));
+    } finally {
+        // The link goes first: on Windows, removing the worktree can follow it and
+        // delete what it points to, this checkout's own node_modules.
+        if (existsSync(borrowed)) unlinkSync(borrowed);
+        git("worktree", "remove", "--force", work);
+    }
+}
+
+/** The commit this change is on: in a pull request's run, the first parent of the merge CI
+ * checks out; elsewhere, where the branch left main. */
+function baseCommit() {
+    if (process.env.GITHUB_EVENT_NAME === "pull_request") return git("rev-parse", "HEAD^1");
+    return git("merge-base", "HEAD", "origin/main");
+}
+
 /** Build this checkout and the commit it branched from main at, and write this branch's
  * raise file. */
 function writeRaise() {
-    const clients = resolve(import.meta.dirname, "..");
-    const git = (...args) => execFileSync("git", args, { cwd: clients, encoding: "utf8" }).trim();
-    const build = (folder) =>
-        execFileSync("npm", ["run", "build:dashboard"], {
-            cwd: folder,
-            stdio: "ignore",
-            shell: process.platform === "win32",
-        });
     const branch = git("rev-parse", "--abbrev-ref", "HEAD").replace(/[^A-Za-z0-9]+/g, "-");
     const base = git("merge-base", "HEAD", "origin/main");
     // A file of this name that main already has belongs to an earlier change: leave it.
@@ -196,20 +242,7 @@ function writeRaise() {
         name = `${branch}-${n}.json`;
     build(clients);
     const now = measure(resolve(clients, "dist/dashboard"));
-    const work = mkdtempSync(join(tmpdir(), "weight-base-"));
-    let before;
-    const borrowed = join(work, "clients/node_modules");
-    try {
-        git("worktree", "add", "--detach", work, base);
-        symlinkSync(resolve(clients, "node_modules"), borrowed, "junction");
-        build(join(work, "clients"));
-        before = measure(join(work, "clients/dist/dashboard"));
-    } finally {
-        // The link goes first: on Windows, removing the worktree can follow it and
-        // delete what it points to, this checkout's own node_modules.
-        if (existsSync(borrowed)) unlinkSync(borrowed);
-        git("worktree", "remove", "--force", work);
-    }
+    const before = measureCommit(base);
     const raise = raiseFor(now, before, limits(import.meta.dirname, name));
     const file = resolve(import.meta.dirname, RAISES, name);
     if (Object.keys(raise).length === 0) {
@@ -236,10 +269,25 @@ function check() {
     console.log(
         `${fontsOver ? "OVER" : "ok"}        fonts        ${String(fontBytes).padStart(7)} B      (budget ${fontLimit ?? "-"})`,
     );
+    const onMain = process.env.GITHUB_EVENT_NAME === "push";
+    // The base is built only when a page is over its limit, to see what this change added.
+    const needed = Object.entries(weights).some(
+        ([page, bytes]) =>
+            judge(bytes, budgets[page], bytes, onMain) !==
+            judge(bytes, budgets[page], undefined, onMain),
+    );
+    let before = {};
+    if (needed) {
+        try {
+            before = measureCommit(baseCommit());
+        } catch (error) {
+            console.log(`Couldn't build the base to compare with: ${error.message.split("\n")[0]}`);
+        }
+    }
     for (const [page, bytes] of Object.entries(weights).sort()) {
         const limit = budgets[page];
-        const note = limit === undefined ? "NO BUDGET" : bytes > limit ? "OVER" : "ok";
-        if (note !== "ok") bad += 1;
+        const note = judge(bytes, limit, before[page], onMain);
+        if (note === "OVER" || note === "NO BUDGET") bad += 1;
         console.log(
             `${note.padEnd(9)} ${page.padEnd(12)} ${String(bytes).padStart(7)} B gzip  (budget ${limit ?? "-"})`,
         );

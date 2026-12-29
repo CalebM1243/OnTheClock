@@ -96,7 +96,8 @@ jobs:
           test -s dist/dashboard/guide/index.html || { echo "missing the user guide"; exit 1; }
       - name: No page's code has crept up (gzip budgets in scripts/page-weight.json)
         if: steps.affected.outputs.run == 'true'
-        timeout-minutes: 1
+        # 3: a page over its limit has the base built too, to compare.
+        timeout-minutes: 3
         run: npm run check:weight
       - name: The extension packages into an installable zip, the same bytes every time
         if: steps.affected.outputs.run == 'true'
