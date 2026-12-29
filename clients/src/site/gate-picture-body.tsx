@@ -49,6 +49,11 @@ export const PICTURES: Readonly<Partial<Record<GatedPage, readonly [string, stri
     "How fast each offense plays",
     "Who the ball goes to",
   ],
+  "with-without": [
+    "Points with a teammate, and without him",
+    "How many games each is from",
+    "Every game, side by side",
+  ],
   schedule: ["Every club's opponents", "Who has a bye, and when", "The weeks of your playoffs"],
   teams: ["Who is next in line", "Who is hurt", "Who each team plays"],
   scoring: ["Who is worth more in your league", "Who is worth less", "What differs from usual"],

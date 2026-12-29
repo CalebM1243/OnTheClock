@@ -424,8 +424,31 @@ const AGES = {
     })),
 };
 
+const side = (games, points, targets) => ({ games, points, targets, carries: 0 });
+const splitPlayer = (i) => ({
+    playerId: String(i),
+    espnId: null,
+    name: who(i),
+    position: "WR",
+    team: club(i),
+});
+const SPLITS = {
+    closed: null,
+    rows: some(4, (i) => ({
+        player: splitPlayer(i * 2),
+        teammate: {
+            player: splitPlayer(i * 2 + 1),
+            withHim: side(10 - i, 9.4 + i, 5.5),
+            withoutHim: side(3, 21.6 - i, 9),
+            weeksWith: [1, 2, 3],
+            weeksWithout: [4, 5, 6],
+        },
+    })),
+};
+
 export const EXTRA = [
     ["**/api/v1/ages?**", AGES],
+    ["**/api/v1/nfl/splits?**", SPLITS],
     ["**/api/v1/near-goal?**", { season: 2027, through: 11, rows: some(8, nearGoal) }],
     ["**/api/v1/nfl/playoffs", PLAYOFFS],
     ["**/api/v1/nfl/playoffs/mine**", { failed: false, players: [] }],

@@ -128,6 +128,7 @@ const PAGES = {
     injuries: { path: "injuries/", at: ".oti-games" },
     sunday: { path: "sunday-plan/", at: ".osp-game" },
     seasons: { path: "seasons/", at: "main ol, main ul" },
+    "with-without": { path: "with-without/", at: ".otww-card" },
 };
 
 /** The browser tests' week is a playoff game with old projections and a lineup both sides
