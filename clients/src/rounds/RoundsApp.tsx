@@ -77,7 +77,7 @@ export function RoundsApp(props: RoundsAppProps): JSX.Element {
         page={null}
         heading="What each round gives"
         help="rounds"
-        line="How often a pick paid off, round by round since 2015."
+        line="How often a pick paid off, round by round."
       />
       <div class="ots-page">
         <Rounds {...props} token={token} onLock={setLocked} />
