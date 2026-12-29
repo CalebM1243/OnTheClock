@@ -25,6 +25,7 @@ export const LEFT_CSS = `
 .otd-done-list summary { min-height: var(--ot-control); display: flex; align-items: center; cursor: pointer; }
 .otd-done-list ul { list-style: none; margin: 0; padding: 0; }
 .otd-done-list li { padding: 2px 0; }
-.otd-also { display: flex; flex-direction: column; }
+.otd-also { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; }
+.otd-rows .otd-also a { flex: none; justify-content: flex-end; }
 :is(.otd-lobby, .otl-predraft):has(li[data-mark="note"]) :is(.otd-spot[data-unset], .otl-unset) { display: none; }
 `;

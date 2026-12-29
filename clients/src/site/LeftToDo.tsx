@@ -116,27 +116,24 @@ function Done({ items }: { readonly items: readonly Item[] }): JSX.Element | nul
 
 function AlsoRow(props: { readonly row: Also }): JSX.Element {
   const { row } = props;
-  const words = (
-    <>
-      {row.name}
-      <small id={`otd-also-${row.icon}`}>{row.text}</small>
-    </>
-  );
+  const id = `otd-also-${row.icon}`;
+  // The link is the name alone, so it is called what it shows; its ::after covers the row.
   return (
     <li data-also>
       <span class="otd-mark">
         <Icon name={row.icon} size={18} />
       </span>
-      {row.href === undefined ? (
-        <span class="otd-also">{words}</span>
-      ) : (
-        <>
-          <a href={row.href} aria-label={row.name} aria-describedby={`otd-also-${row.icon}`}>
-            {words}
+      <span class="otd-also">
+        {row.href === undefined ? (
+          row.name
+        ) : (
+          <a href={row.href} aria-describedby={id}>
+            {row.name}
           </a>
-          <Icon name="chevron-right" />
-        </>
-      )}
+        )}
+        <small id={id}>{row.text}</small>
+      </span>
+      {row.href === undefined ? null : <Icon name="chevron-right" />}
     </li>
   );
 }
