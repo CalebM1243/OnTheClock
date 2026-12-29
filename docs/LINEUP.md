@@ -127,6 +127,15 @@ whom to take: no gain and no suggestion. Best ball and guillotine leagues, and l
 adds off, have no line. Each free player carries his kickoff and state (`ahead`, `started`,
 `bye`, `unknown`) from the schedule, and the list shows points only for a game still to come.
 
+**The whole move (#3074).** Under that pair the row says who makes room, from one rule
+(`league/spot-move.ts`) that This week, Lineup and Waivers share. Nobody goes where the
+roster has an open place. A player to injured reserve is named where that makes the room.
+Otherwise the player leaving the spot is named when he is on a bye or out, isn't locked, and
+no listed pickup already drops him; for positions other than kicker and defense only when the
+free players' list would drop him anyway, so a star on a bye is never told to go. In every
+other case the row says "Drop someone who has not played yet." While a spot has no fix and no
+listed pickup, the Waivers card begins with the same row, read from the lineup the device kept.
+
 ## Changes too small to act on
 
 * When all the changes together promise **under 1 point** and no starter is empty, out or on
