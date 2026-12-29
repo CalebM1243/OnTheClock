@@ -11,8 +11,9 @@ import { mateLeague } from "../src/mates/load";
 import { canAdd, markWords, saidWords, toggled } from "../src/mates/words";
 import { ScoutingApp } from "../src/scouting/ScoutingApp";
 import { DEFAULT_SETUP, saveSetup } from "../src/site/league-setup";
-import { MateSaidContext } from "../src/ui/mate-said";
+import { MateSaidContext, WithAdvice } from "../src/ui/mate-said";
 import { OpponentsTab } from "../src/ui/Opponents";
+import { BeforePick } from "../src/ui/Panel";
 import { TurnRail } from "../src/ui/Rails";
 import REPORT_JSON from "./fixtures/scouting-report.json";
 
@@ -219,13 +220,29 @@ const SAID = new Map([
 ]);
 
 describe("a draft", () => {
-  it("shows the notes on the teams that pick before you, under the advice", () => {
+  it("shows the notes on the teams that pick before you", () => {
     const { container } = render(
       <MateSaidContext.Provider value={SAID}>
         <MatesBeforeYou view={VIEW} />
       </MateSaidContext.Provider>,
     );
     expect(container.textContent).toBe("2 teams pick before your next turnAces Wants Smith");
+  });
+
+  it("leads the advice while others pick, and stands under it on your turn", () => {
+    const said = (mode: string, shown = true) =>
+      render(
+        <MateSaidContext.Provider value={SAID}>
+          <WithAdvice.Provider value={MatesBeforeYou}>
+            <BeforePick view={{ ...VIEW, clock: { mode } } as unknown as PanelView} shown={shown}>
+              <p>The players</p>
+            </BeforePick>
+          </WithAdvice.Provider>
+        </MateSaidContext.Provider>,
+      ).container.textContent;
+    expect(said("waiting")).toMatch(/Wants SmithThe players$/);
+    expect(said("mine")).toMatch(/^The players.*Wants Smith$/);
+    expect(said("waiting", false)).toBe("The players");
   });
 
   it("shows each team's note in the Opponents list and in the laptop's column", () => {

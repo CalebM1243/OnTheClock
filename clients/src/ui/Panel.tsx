@@ -2339,7 +2339,7 @@ function leadsWithCard(advice: AdviceView): boolean {
 
 /** What {@link WithAdvice} says: over the advice while others pick, and under it on the
  * person's own turn, when the players lead. */
-function BeforePick(props: {
+export function BeforePick(props: {
   readonly view: PanelView;
   readonly shown: boolean;
   readonly children: JSX.Element;
