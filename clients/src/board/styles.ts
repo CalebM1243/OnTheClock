@@ -147,7 +147,7 @@ ${PLAN_TO_CSS}
 .otb-tagpick:has(input:checked)::before { background: currentColor; box-shadow: inset 0 0 0 2px var(--ot-bg); }
 .otb-tagpick.otb-tag-none { color: var(--ot-text-2); }
 .otb-tagpick:has(input:checked) { border-color: currentColor; box-shadow: inset 0 0 0 1px currentColor; }
-.otb-file { margin: 0 0 var(--ot-space-3, 12px); }
+.otb-file { margin: var(--ot-space-3, 12px) 0; }
 .otb-file-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .otb-file-confirm { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); }
 .otb-empty { color: var(--ot-muted); font-size: var(--ot-text-base); }

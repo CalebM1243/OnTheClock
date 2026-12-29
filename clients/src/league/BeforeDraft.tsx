@@ -18,6 +18,7 @@ import { LeftToDo, type Also } from "../site/LeftToDo";
 import { TeamDisc } from "../site/TeamDisc";
 import { describeSetup, type LeagueSetup } from "../site/league-setup";
 import { ago, dateWords, daysBetween, leagueKey, loadReady } from "../site/ready";
+import { READY_HREF } from "../site/links-to";
 import { AroundPickCard } from "./AroundPick";
 import { FirstRounds } from "./FirstRounds";
 import type { PracticeFetch } from "../practice/load";
@@ -274,7 +275,7 @@ function Todos(props: BeforeDraftProps & { readonly day: DraftDay | null }): JSX
       league={`${platform}:${id}`}
       spot={day?.setup.slot}
       read={() => readDraftReadings(fetch, serverUrl, token, `${platform}:${id}`)}
-      onBoard={() => location.assign("/app/board/")}
+      onBoard={() => location.assign(READY_HREF)}
       also={nights(props, day)}
       now={props.now()}
     />
