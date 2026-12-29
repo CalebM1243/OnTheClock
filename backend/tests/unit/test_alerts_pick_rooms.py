@@ -104,7 +104,7 @@ async def test_the_advice_is_asked_for_as_the_live_page_would(
     asked: list[Any] = []
     accounts = SimpleNamespace(account_by_id=lambda _: account)
     found = rooms(live_channels=channels("sleeper", asked), accounts=accounts)
-    room: Any = SimpleNamespace(platform="espn", session=session("f1", []))
+    room: Any = SimpleNamespace(platform="espn", session=session("f1", []), once=False)
     assert await found.advice(1, room, "m4") == "served"  # type: ignore[comparison-overlap]
-    assert asked == [("f1", "m4", {"client": "account:1", "owner": owner})]
+    assert asked == [("f1", "m4", {"client": "account:1", "owner": owner, "plan": True})]
     assert await rooms().advice(1, room, "m4") is None

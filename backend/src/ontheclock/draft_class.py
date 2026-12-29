@@ -106,6 +106,10 @@ def _plain(name: str) -> str:
     return "".join(c for w in words if w not in _SUFFIXES for c in w if c.isalpha())
 
 
+plain_name = _plain
+"""For matching this year's picks to another list of players."""
+
+
 def _key(row: Mapping[str, str], name: str, position: str) -> tuple[int | None, str, str]:
     return _whole(row.get("season")), _plain(_text(row, name)), _text(row, position)
 

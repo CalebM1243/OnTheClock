@@ -19,6 +19,7 @@ import { SiteFooter } from "../ui/SiteNav";
 import { Chosen } from "./Chosen";
 import { loadSplits, loadTop, type Read, type SplitsPlace } from "./load";
 import { Bars, tapOf, Who } from "./Rows";
+import { useHold } from "../ui/hold";
 
 export const HEADING = "With and without";
 const LINE = "How a player does when a teammate is out.";
@@ -55,15 +56,16 @@ export function yoursFirst(rows: readonly TopSplit[], yours: Yours | null): read
   return [...rows.filter(mine), ...rows.filter((row) => !mine(row))];
 }
 
-function useYours(props: WithWithoutAppProps): Yours | null {
-  const [yours, setYours] = useState<Yours | null>(null);
+/** `undefined` while the league is read. */
+function useYours(props: WithWithoutAppProps): Yours | null | undefined {
+  const [yours, setYours] = useState<Yours | null | undefined>(undefined);
   useEffect(() => {
     let live = true;
     void import("../milestones/yours")
       .then((module) => module.loadYours(props.storage, props.fetch, props.serverUrl))
       .then(
         (found) => live && setYours(found),
-        () => undefined,
+        () => live && setYours(null),
       );
     return () => {
       live = false;
@@ -170,10 +172,11 @@ function List(props: {
   const yours = useYours(props.props);
   const [typed, setTyped] = useState("");
   const rows = useMemo(
-    () => (top !== null && "found" in top ? yoursFirst(top.found.rows, yours) : []),
+    () => (top !== null && "found" in top ? yoursFirst(top.found.rows, yours ?? null) : []),
     [top, yours],
   );
-  if (top === null) return <Loading>Reading this season's games…</Loading>;
+  const hold = useHold(top !== null, yours !== undefined);
+  if (top === null || hold) return <Loading>Reading this season's games…</Loading>;
   if ("problem" in top) {
     return <Problem page what="the splits" message={top.problem} onRetry={props.onRetry} />;
   }

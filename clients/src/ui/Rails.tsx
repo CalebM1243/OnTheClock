@@ -11,6 +11,7 @@ import { CanBid, MoneyLeft } from "./AuctionFloor";
 import { Notes } from "./common";
 import { percent, shortName } from "../core/format";
 import { Pic } from "./pics";
+import { MateSaid } from "./mate-said";
 import { LikelyName, Roster } from "./words";
 
 /** From these widths there is room for the team, and then for the other teams too. */
@@ -136,6 +137,7 @@ function Team({
         {row.onTheClock ? <b>On the clock</b> : null}
         {row.money ? <CanBid money={row.money} /> : (row.budget ?? <Roster row={row} />)}
       </span>
+      <MateSaid managerId={row.managerId} />
       <Likely groups={groups} />
     </li>
   );
