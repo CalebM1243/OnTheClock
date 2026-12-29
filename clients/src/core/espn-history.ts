@@ -650,8 +650,13 @@ function schedulePart(
   bracket: readonly HistoryBracketGame[],
   finished: number,
   regularWeeks: number | undefined,
+  matchupWeeks: Record<string, number[]> | undefined,
 ): { pairings?: HistoryPairing[]; bracket?: HistoryBracketGame[] } {
-  const ahead = pairings.filter((p) => p.week > finished && p.week <= (regularWeeks ?? MAX_WEEKS));
+  // A pairing counts matchups and `finished` NFL weeks: compare the matchup's last week.
+  const lastWeek = (matchup: number): number => Math.max(...(matchupWeeks?.[matchup] ?? [matchup]));
+  const ahead = pairings.filter(
+    (p) => lastWeek(p.week) > finished && p.week <= (regularWeeks ?? MAX_WEEKS),
+  );
   return {
     ...(ahead.length > 0 ? { pairings: ahead.slice(0, MAX_GAMES) } : {}),
     ...(bracket.length > 0 ? { bracket: bracket.slice(0, MAX_BRACKET_GAMES) } : {}),
@@ -730,7 +735,7 @@ export function historySnapshot(
       moves: movesOf(transactions, weeks, activity),
       players: [...players.values()],
       ...(games.length > 0 ? { games: games.slice(0, MAX_GAMES) } : {}),
-      ...schedulePart(pairings, bracket, finished, split.regularWeeks),
+      ...schedulePart(pairings, bracket, finished, split.regularWeeks, split.matchupWeeks),
       ...split,
       ...bonusWins(league),
       ...lastWeekPart(recordOf(league)),
