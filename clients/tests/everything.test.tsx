@@ -8,9 +8,10 @@ import { readPages } from "../scripts/pages.mjs";
 import { ENTRIES, GROUPS, isNew, matching } from "../src/everything/entries";
 import { EverythingApp } from "../src/everything/EverythingApp";
 import { noteOpened, opened, OPENED_KEY } from "../src/everything/opened";
-import { fitting, FITS } from "../src/everything/season";
+import { fitting, FITS, groupsFor } from "../src/everything/season";
 import { LEAGUE_PLACES } from "../src/site/jump-list";
 import { SeeAlso } from "../src/site/SeeAlso";
+import { SIGNED_IN_NOTE } from "../src/site/signed-in-note";
 
 afterEach(() => {
   cleanup();
@@ -59,11 +60,48 @@ describe("what fits the date", () => {
     expect(fitting(new Date(day))[0]).toBe(first);
   });
 
+  const DRAFT = "Getting ready to draft";
+  const summer = ["/app/board/", "/app/strategies/"];
+  const july = ["/app/board/", "/app/practice/", "/app/scouting/"];
+  const august = ["/app/", "/app/board/", "/app/practice/", "/app/cheatsheet/", "/app/scoring/"];
+  it.each([
+    [5, summer, DRAFT],
+    [6, summer, DRAFT],
+    [7, july, DRAFT],
+    [8, august, DRAFT],
+  ])("month %i: its picks, and the draft's group first", (month, picks, first) => {
+    const day = new Date(2027, month - 1, 15, 12);
+    expect(fitting(day)).toEqual(picks);
+    expect(picks.length).toBeLessThanOrEqual(6);
+    expect(groupsFor(day, GROUPS, DRAFT)[0]).toBe(first);
+  });
+
+  it.each([1, 2, 3, 4, 9, 10, 11, 12])("month %i: the groups as listed", (month) => {
+    expect(groupsFor(new Date(2027, month - 1, 15, 12), GROUPS, DRAFT)).toEqual([...GROUPS]);
+  });
+
+  it("turns from the draft to this week between August and September", () => {
+    expect(groupsFor(new Date(2027, 7, 31, 23, 59), GROUPS, DRAFT)[0]).toBe(DRAFT);
+    expect(groupsFor(new Date(2027, 8, 1, 0, 1), GROUPS, DRAFT)[0]).toBe("This week");
+  });
+
   it("is New for two weeks and no longer", () => {
     const entry = { ...ENTRIES[0]!, added: "2027-03-01" };
     expect(isNew(entry, new Date("2027-03-14T12:00"))).toBe(true);
     expect(isNew(entry, new Date("2027-03-15T12:00"))).toBe(false);
     expect(isNew(ENTRIES[0]!, new Date("2027-03-01T12:00"))).toBe(false);
+  });
+});
+
+describe("the page in summer", () => {
+  it("opens the draft's group and this week", () => {
+    const { container } = render(
+      <EverythingApp storage={store()} now={new Date("2027-08-20T12:00")} />,
+    );
+    const groups = [...container.querySelectorAll("details")];
+    expect(groups[0]?.querySelector("h2")?.textContent).toBe("Getting ready to draft");
+    expect(groups.map((g) => g.open)).toEqual(groups.map((_, at) => at < 2));
+    expect(groups).toHaveLength(GROUPS.length);
   });
 });
 
@@ -119,16 +157,62 @@ describe("the page", () => {
 });
 
 describe("see also", () => {
-  it("names up to three of the same group and notes the page", () => {
-    render(<SeeAlso address="/app/board/" />);
-    const links = within(screen.getByRole("navigation", { name: "See also" })).getAllByRole("link");
-    expect(links).toHaveLength(3);
-    expect(links.map((a) => a.getAttribute("href"))).not.toContain("/app/board/");
+  const offered = (address: string) => {
+    render(<SeeAlso address={address} />);
+    const nav = screen.queryByRole("navigation", { name: "See also" });
+    return nav === null
+      ? []
+      : within(nav)
+          .getAllByRole("link")
+          .map((a) => a.getAttribute("href"));
+  };
+
+  it("offers the pages chosen for this one and notes it as opened", () => {
+    expect(offered("/app/board/")).toEqual([
+      "/app/cheatsheet/",
+      "/app/rankings/",
+      "/app/practice/",
+    ]);
     expect(localStorage.getItem(OPENED_KEY)).toContain("/app/board/");
   });
 
-  it("is absent on a page Everything doesn't list", () => {
-    render(<SeeAlso address="/app/privacy/" />);
-    expect(screen.queryByRole("navigation")).toBeNull();
+  it("offers what needs no account on the front page, and nothing to someone signed in", () => {
+    expect(offered("/app/")).toEqual(["/app/host/", "/app/draft-order/", "/app/guide/"]);
+    cleanup();
+    localStorage.setItem(SIGNED_IN_NOTE, "1");
+    expect(offered("/app/")).toEqual([]);
+  });
+
+  it("is absent where there is no page", () => {
+    expect(offered("/app/nothing/")).toEqual([]);
+  });
+});
+
+/** Pages no "See also" offers, each with why. */
+const NEVER_OFFERED: Readonly<Record<string, string>> = {
+  "/app/recap/": "opens only from a shared week's own link",
+  "/app/try/": "behind the try_draft switch, off unless turned on: it would be a resting page",
+  "/app/grade/": "behind the grade_draft switch, off unless turned on: it would be a resting page",
+};
+/** Pages for leagues that keep players: only each other offer them. */
+const KEPT = ["/app/dynasty/", "/app/keepers/"];
+
+describe("what each page offers (#2643)", () => {
+  const pages = readPages();
+  const addresses = pages.map((p) => p.address);
+
+  it.each(pages.map((p) => [p.address, p] as const))("%s", (address, page) => {
+    const related = page.related ?? [];
+    expect([2, 3]).toContain(related.length);
+    expect(new Set(related).size).toBe(related.length);
+    expect(related).not.toContain(address);
+    for (const other of related) expect(addresses).toContain(other);
+    if (!KEPT.includes(address)) expect(related.filter((r) => KEPT.includes(r))).toEqual([]);
+  });
+
+  it("offers every page from some other one", () => {
+    const offeredSomewhere = new Set(pages.flatMap((p) => p.related ?? []));
+    const left = addresses.filter((a) => !offeredSomewhere.has(a) && !NEVER_OFFERED[a]);
+    expect(left).toEqual([]);
   });
 });

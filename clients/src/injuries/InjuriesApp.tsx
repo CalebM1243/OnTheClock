@@ -9,6 +9,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { InjuredPlayer, Injuries, InjuryGame } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import type { LeagueFetch } from "../league/load";
+import { PlayerOpener, Tap } from "../player/Tap";
 import { ClubLink } from "../site/ClubLink";
 import { PageHeader } from "../site/PageHeader";
 import { ProblemRow } from "../site/Problem";
@@ -36,13 +37,23 @@ export interface InjuriesProps {
   readonly now?: () => number;
 }
 
+/** His picture, which opens his player view, where Sleeper's list holds him. */
+function Face({ player }: { readonly player: InjuredPlayer }): JSX.Element {
+  // nflverse's number is no site's picture id: without Sleeper's, his letters and his club.
+  // An older kept answer can lack the id.
+  if (!player.sleeperId) return <PlayerPic player={{ ...player, playerId: "" }} source="sleeper" />;
+  const man = { ...player, playerId: player.sleeperId };
+  return (
+    <Tap player={{ ...man, bySleeperId: true }} pic={<PlayerPic player={man} source="sleeper" />} />
+  );
+}
+
 function Man(props: { readonly player: InjuredPlayer; readonly game: InjuryGame }): JSX.Element {
   const { player, game } = props;
   return (
     <li class="oti-man">
       <p class="oti-who">
-        {/* nflverse's number is no site's picture id: his letters, with his club's logo. */}
-        <PlayerPic player={{ ...player, playerId: "" }} source="sleeper" />
+        <Face player={player} />
         <span class="oti-name">
           <b>{player.name}</b>
           <span class="oti-meta">
@@ -233,7 +244,9 @@ export function InjuriesApp(props: InjuriesProps): JSX.Element {
       />
       {loaded === null && <p role="status">Reading the practice report…</p>}
       {loaded?.kind === "ok" && (
-        <Report report={loaded.report} mine={mine} now={(props.now ?? Date.now)()} />
+        <PlayerOpener platform="sleeper">
+          <Report report={loaded.report} mine={mine} now={(props.now ?? Date.now)()} />
+        </PlayerOpener>
       )}
       {loaded !== null && loaded.kind !== "ok" && (
         <ProblemRow

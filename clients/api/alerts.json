@@ -549,6 +549,18 @@
      "title": "Draftreminders",
      "type": "boolean"
     },
+    "droppedAt": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Droppedat",
+     "x-omitted": true
+    },
     "leagues": {
      "items": {
       "$ref": "#/components/schemas/WatchedOut"

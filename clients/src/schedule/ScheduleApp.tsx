@@ -5,7 +5,7 @@ import type { JSX } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
-import { loadChoice, type LeagueFetch } from "../league/load";
+import { ESPN_404, loadChoice, type LeagueFetch } from "../league/load";
 import { Loading } from "../league/Loading";
 import { loadTradeLeague, type LoadedTradeLeague } from "../league/trade-load";
 import { PlayerOpener } from "../player/Tap";
@@ -21,6 +21,8 @@ import type { Hash } from "../teams/TeamsApp";
 import { loadSchedule, type LoadedSchedule } from "./load";
 import { mineByClub, type Mine } from "./mine";
 import { ScheduleView } from "./ScheduleView";
+import { PLAYERS_LATER, saysClosed } from "../league/before-start";
+import { Note } from "../league/Note";
 
 export interface ScheduleAppProps {
   readonly serverUrl: string;
@@ -79,7 +81,9 @@ function useMine(props: ScheduleAppProps, token: string, setup: LeagueSetup) {
   const failed = loaded?.kind === "problem" ? loaded.message : null;
   // Before the season there is nothing to read: said as it is, not as a failure.
   const early = loaded?.kind === "problem" && loaded.waiting === true;
-  const problem = failed === null || early ? failed : `Your players couldn't be read: ${failed}`;
+  const asItIs = failed === null || early || failed === ESPN_404;
+  const said = early && saysClosed(failed ?? "") ? PLAYERS_LATER : failed;
+  const problem = asItIs ? said : `Your players couldn't be read: ${failed}`;
   return { mine, problem };
 }
 
@@ -115,7 +119,7 @@ function Season(
   return (
     <>
       <h2 class="ons-year">{season} NFL schedule</h2>
-      {problem !== null && <p role="status">{problem}</p>}
+      {problem !== null && <Note words={problem} />}
       <ScheduleView schedule={loaded.schedule} club={props.club} mine={mine} />
     </>
   );

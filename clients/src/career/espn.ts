@@ -39,8 +39,33 @@ export function espnSpan(totals: EspnTotals): string {
 /** A season's row after the league's name. */
 export function espnLine(season: EspnSeason, leftOut: boolean): string {
   return [
+    ...(season.champion === true ? ["champion"] : []),
     `${record(season)} in ${many(season.games, "game")}`,
     `${season.pointsPerGame.toFixed(1)} points a game`,
     ...(leftOut ? ["games against managers who left aren't counted"] : []),
   ].join(", ");
 }
+
+export interface EspnTitle {
+  readonly key: string;
+  readonly season: string;
+  /** The league's name, or "ESPN league". */
+  readonly league: string;
+}
+
+/** Your ESPN titles, newest first. Champions are known from 2026 on. */
+export function espnTitles(leagues: readonly EspnCareerLeague[]): EspnTitle[] {
+  return leagues
+    .flatMap((l) =>
+      l.seasons
+        .filter((s) => s.champion === true)
+        .map((s) => ({
+          key: `espn-${l.leagueId}-${s.season}`,
+          season: s.season,
+          league: l.name ?? ESPN_UNNAMED,
+        })),
+    )
+    .sort((a, b) => b.season.localeCompare(a.season));
+}
+
+export const SINCE = "ESPN champions are known since 2026.";

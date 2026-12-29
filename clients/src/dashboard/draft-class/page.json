@@ -1,6 +1,7 @@
 {
   "label": "Draft class",
   "report": "Draft class",
+  "related": ["/app/rookies/", "/app/scouting/", "/app/hindsight/"],
   "menu": null,
   "footer": null,
   "search": {
@@ -13,5 +14,6 @@
     "line": "How fast is the new class, and who picked them?",
     "added": "2026-12-28"
   },
-  "description": "The new NFL draft class at QB, RB, WR and TE: combine numbers, where each was picked, and earlier players of the same size and speed."
+  "description": "The new NFL draft class at QB, RB, WR and TE: combine numbers, where each was picked, and earlier players of the same size and speed.",
+  "open": true
 }

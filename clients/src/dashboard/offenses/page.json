@@ -1,6 +1,7 @@
 {
   "label": "How offenses play",
   "report": "How offenses play",
+  "related": ["/app/teams/", "/app/schedule/", "/app/streamers/"],
   "menu": null,
   "footer": null,
   "search": {

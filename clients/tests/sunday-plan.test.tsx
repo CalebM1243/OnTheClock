@@ -18,7 +18,16 @@ import {
 } from "../src/sundayplan/model";
 import { SundayPlanApp } from "../src/sundayplan/SundayPlanApp";
 import { playing } from "../src/sundayplan/use-weeks";
-import { heldLine, pointsLine, stateLine, weightLine } from "../src/sundayplan/words";
+import { Game } from "../src/sundayplan/GameCard";
+import {
+  badge,
+  countedLine,
+  heldLine,
+  pointsLine,
+  shortName,
+  stateLine,
+  weightLine,
+} from "../src/sundayplan/words";
 
 const league = (id: string, more: Partial<MyLeague> = {}): MyLeague => ({
   platform: "sleeper",
@@ -165,10 +174,8 @@ describe("one league's week", () => {
 });
 
 it("says the state, the channel and the points", () => {
-  expect(stateLine(game("A", "B"))).toBe("on CBS in most places");
-  expect(stateLine(game("A", "B", { state: "on", time: "Q3 4:12" }))).toBe(
-    "Q3 4:12 · on CBS in most places",
-  );
+  expect(stateLine(game("A", "B"))).toBe("CBS");
+  expect(stateLine(game("A", "B", { state: "on", time: "Q3 4:12" }))).toBe("Q3 4:12, CBS");
   expect(stateLine(game("A", "B", { state: "over" }))).toBe("Final");
   expect([pointsLine(null), pointsLine([3, 3]), pointsLine([3, 4.5])]).toEqual([
     "",
@@ -243,23 +250,103 @@ describe("the page", () => {
 
   it.each([1, 3, 10])("counts %i leagues and shows the game", async (count) => {
     show(answers(count));
-    const said = `Counted ${count} of ${count} leagues.`;
+    const said =
+      count === 1
+        ? "Your starters and your opponent's in Made-up 0."
+        : `Counted ${count} of ${count} leagues.`;
     expect(await screen.findByText(said)).toBeTruthy();
     const game = screen.getByRole("heading", { name: /^BUF.* at KC/ });
     expect([...game.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual([
       "/app/teams/#team/BUF",
       "/app/teams/#team/KC",
     ]);
-    expect(
-      screen.getByText(
-        `${count} ${count === 1 ? "start" : "starts"}, ${count * 10}.0 expected points`,
-      ),
-    ).toBeTruthy();
+    const starts = count === 1 ? "start" : "starts";
+    const bar = screen.getByRole("img", {
+      name: `${count} ${starts}, ${count * 10}.0 expected points`,
+    });
+    expect(bar).toBeTruthy();
+    // With one league its name is said once on the whole page.
+    if (count === 1) expect(document.body.textContent?.split("Made-up 0")).toHaveLength(2);
   });
 
   it("names a league it couldn't read and counts the rest", async () => {
     show(answers(3, "100000000000000001"));
     expect(await screen.findByText("Counted 2 of 3 leagues.")).toBeTruthy();
     expect(screen.getByText("Made-up 1 isn't counted: we couldn't read it.")).toBeTruthy();
+  });
+});
+
+describe("the game cards", () => {
+  afterEach(cleanup);
+
+  const sighted = (id: string, platform: MyLeague["platform"], name: string): Week => ({
+    league: league(id, { platform }),
+    starts: [player(platform === "espn" ? "111" : "222", "KC", { name })],
+    against: [player(platform === "espn" ? "333" : "444", "BUF", { name: `Foe ${id}` })],
+    empty: [],
+  });
+
+  const draw = (weeks: readonly Week[], more: Partial<NflGameOut> = {}, many = true) => {
+    const [row] = gameRows([game("BUF", "KC", more)], men(weeks));
+    render(<Game row={row!} top many={many} most={row!.expected} />);
+  };
+
+  const faces = (): string[] =>
+    [...document.querySelectorAll("img.op-head")].map((img) => img.getAttribute("src") ?? "");
+
+  it.each([
+    ["espn", "espncdn.com"],
+    ["sleeper", "sleepercdn.com"],
+  ] as const)("asks %s's picture host for an %s league's men", (platform, host) => {
+    draw([sighted("1", platform, "Jarek Harlow")]);
+    expect(faces()).toHaveLength(2);
+    for (const src of faces()) expect(src).toContain(host);
+  });
+
+  it("asks each site for its own men when both are played", () => {
+    draw([sighted("1", "espn", "A One"), sighted("2", "sleeper", "B Two")]);
+    expect(faces().filter((src) => src.includes("espncdn"))).toHaveLength(2);
+    expect(faces().filter((src) => src.includes("sleepercdn"))).toHaveLength(2);
+  });
+
+  it("puts yours and theirs in two columns, both ways under them", () => {
+    const both = player("7", "KC", { name: "Two Sides" });
+    draw([sighted("1", "sleeper", "Mine Only"), week("2", [both]), week("3", [], [both])]);
+    const names = (side: string): string =>
+      document.querySelector(`.osp-${side}`)?.textContent ?? "";
+    expect(names("for")).toContain("Cheer for");
+    expect(names("for")).toContain("Mine Only");
+    expect(names("against")).toContain("Foe 1");
+    expect(names("both")).toContain("yours in League 2 · against you in League 3");
+  });
+
+  it("draws both clubs' logos, the score between them and the postponed word", () => {
+    draw([sighted("1", "sleeper", "A One")], { state: "on", awayScore: 17, homeScore: 24 });
+    expect(document.querySelectorAll(".ont-logo")).toHaveLength(2);
+    expect(screen.getByRole("heading", { name: /^BUF.* at KC/ }).textContent).toContain("17–24");
+    expect(screen.getByText("BUF 17, KC 24.")).toBeTruthy();
+    cleanup();
+    draw([sighted("1", "sleeper", "A One")], { state: "postponed" });
+    expect(screen.getByText("Postponed")).toBeTruthy();
+  });
+
+  it("says no league beside a man when there is only one", () => {
+    draw([sighted("1", "sleeper", "A One")], {}, false);
+    expect(document.body.textContent).not.toContain("League 1");
+  });
+
+  it("shortens a long name for half a phone, never a defense's", () => {
+    expect(shortName("Jarek Harlow")).toBe("J. Harlow");
+    expect(shortName("BUF D/ST")).toBe("BUF D/ST");
+    expect(shortName("Cher")).toBe("Cher");
+    expect(badge(men([week("1", [player("a", "KC")])])[0]!)).toBe("League 1");
+  });
+
+  it("says how many leagues are read", () => {
+    const two = [league("1"), league("2")];
+    expect(countedLine(two, 0, 2)).toBe("Reading 1 of 2 leagues…");
+    expect(countedLine(two, 1, 0)).toBe("Counted 1 of 2 leagues.");
+    expect(countedLine([league("1")], 0, 1)).toBe("Reading your league…");
+    expect(countedLine([league("1")], 0, 0)).toBe("");
   });
 });

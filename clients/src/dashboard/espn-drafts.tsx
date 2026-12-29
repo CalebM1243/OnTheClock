@@ -8,7 +8,7 @@
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
-import { GetExtension } from "../ui/GetExtension";
+import { GetExtension, useHasExtension } from "../ui/GetExtension";
 
 import { ESPN_FEED_ID } from "../core/ids";
 import { checkServerUrl } from "../core/server-url";
@@ -128,16 +128,18 @@ const UNSEEN = { visibility: "hidden" } as const;
 
 /** No draft to follow: how one comes to show up here. */
 function NoDraft(props: { readonly league?: LeagueKind; readonly onEspn?: boolean }): JSX.Element {
+  const has = useHasExtension();
+  const whose =
+    props.onEspn === true || props.league?.platform === "espn"
+      ? "Your ESPN draft"
+      : "In an ESPN league? Your draft";
   return (
     <p>
       {props.league?.platform === "espn" && props.league.read ? (
         "Your ESPN draft appears here when you open the draft room on your computer."
       ) : (
         <>
-          {props.onEspn === true || props.league?.platform === "espn"
-            ? "Your ESPN draft"
-            : "In an ESPN league? Your draft"}{" "}
-          shows up here once our Chrome extension is on your computer.
+          {whose} shows up here{has ? "." : " once our Chrome extension is on your computer."}
           <GetExtension linkOnly />
         </>
       )}

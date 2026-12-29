@@ -141,10 +141,6 @@ function Hero(props: {
             {many ? " together" : ""}
           </p>
           <HeroFigures pooled={pooled} />
-          <p class="ots-sub ots-who">
-            The real manager is whoever drafted that team, of any skill. We have not shown that the
-            draft advice beats the most active managers.
-          </p>
           <p class="ots-sub">
             {many ? "All the seasons we measured, together, each scaled to 17 weeks. " : ""}
             {count(pooled.drafts)} real Sleeper drafts, {count(pooled.seats)} teams. The range is
@@ -757,9 +753,7 @@ function HowWeTested(props: { readonly board: Scoreboard }): JSX.Element {
         <li>
           Draft claims come from replays of real Sleeper drafts: one team in each draft is drafted
           by our advice instead of the real manager, scored on real results. Same draft spot, no
-          trades or waiver claims for either side. The real managers are of any skill. We have not
-          shown that the draft advice beats the most active managers, and the replays are not
-          results users got.
+          trades or waiver claims for either side. The replays are not results users got.
         </li>
         {rows.map((row) => (
           <li key={`${row.season} ${row.scope}`}>

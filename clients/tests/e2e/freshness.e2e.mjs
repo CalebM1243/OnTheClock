@@ -86,6 +86,13 @@ async function main() {
             context.serviceWorkers()[0] ??
             (await context.waitForEvent("serviceworker", { timeout: WAIT }));
         const extensionId = new URL(worker.url()).host;
+        // A first install opens the settings page by itself, in a blank tab if one is up.
+        // Late on a busy machine, it took over the tab opened below ("interrupted by
+        // another navigation", 12-28): wait for it first, as hand-install.e2e.mjs does.
+        const welcome = await until("the first install's settings page", async () =>
+            context.pages().find((page) => page.url().endsWith("/options.html")),
+        );
+        await welcome.waitForLoadState();
         await worker.evaluate(
             ([url, token, builtAs]) =>
                 globalThis.chrome.storage.local.set({

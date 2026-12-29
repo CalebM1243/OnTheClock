@@ -4554,6 +4554,35 @@
    "title": "MatchupSideOut",
    "type": "object"
   },
+  "MeetingOut": {
+   "additionalProperties": false,
+   "properties": {
+    "points": {
+     "title": "Points",
+     "type": "number"
+    },
+    "rivalPoints": {
+     "title": "Rivalpoints",
+     "type": "number"
+    },
+    "season": {
+     "title": "Season",
+     "type": "integer"
+    },
+    "week": {
+     "title": "Week",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "season",
+    "week",
+    "points",
+    "rivalPoints"
+   ],
+   "title": "MeetingOut",
+   "type": "object"
+  },
   "MomentOut": {
    "additionalProperties": false,
    "properties": {
@@ -4720,6 +4749,13 @@
   "OddsTeamOut": {
    "additionalProperties": false,
    "properties": {
+    "places": {
+     "items": {
+      "type": "number"
+     },
+     "title": "Places",
+     "type": "array"
+    },
     "playoffs": {
      "items": {
       "type": "number"
@@ -6426,6 +6462,28 @@
     "newest"
    ],
    "title": "ResearchUsed",
+   "type": "object"
+  },
+  "RivalGamesOut": {
+   "additionalProperties": false,
+   "properties": {
+    "games": {
+     "items": {
+      "$ref": "#/components/schemas/MeetingOut"
+     },
+     "title": "Games",
+     "type": "array"
+    },
+    "seasons": {
+     "title": "Seasons",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "games",
+    "seasons"
+   ],
+   "title": "RivalGamesOut",
    "type": "object"
   },
   "RivalriesOut": {

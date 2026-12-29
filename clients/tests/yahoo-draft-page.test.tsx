@@ -1,6 +1,6 @@
 // The Draft page for a chosen Yahoo league (#1507). Made-up league.
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SleeperUserLeague, YahooSetupOut } from "../src/core/api.gen";
 import { App } from "../src/dashboard/app";
@@ -11,9 +11,19 @@ import { YAHOO_PASTED, YAHOO_PASTED_CHOOSE } from "../src/league/pasted";
 import { loadSetup, saveSetup } from "../src/site/league-setup";
 import { loadReady } from "../src/site/ready";
 
-afterEach(cleanup);
-
 const DAY = 86_400_000;
+/** Noon, so that "a day and a minute from now" is tomorrow: run just before midnight it
+ * was two days on. */
+const NOW = new Date(2026, 11, 20, 12).getTime();
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"], now: NOW });
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
 const ID = "461000006288";
 const TOKEN = "league-token-0123456789";
 

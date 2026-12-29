@@ -86,6 +86,7 @@ export const START_CSS = `${TEAM_DISC_CSS}${CALENDAR_CSS}
 .otl-panels { display: grid; grid-template-columns: minmax(0, 1fr); }
 .otl-panels > div { grid-area: 1 / 1; min-width: 0; }
 .otl-panels > [data-off] { visibility: hidden; }
+.otl-panels[data-fit] > [data-off] { display: none; }
 .otl-tagged { flex: none; margin-left: auto; color: var(--ot-muted); font-size: var(--ot-text-xs); font-weight: 700; }
 .otl-around li + li { border-top: 1px solid var(--ot-line); }
 .otl-around-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--ot-space-3); }
