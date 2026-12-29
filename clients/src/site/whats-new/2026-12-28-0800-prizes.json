@@ -1,5 +1,6 @@
 {
   "title": "Keep track of league prizes",
   "text": "Under League's More, Prizes lists who has paid and who has won what.",
-  "href": "/app/league/#prizes"
+  "href": "/app/league/#prizes",
+  "adds": true
 }

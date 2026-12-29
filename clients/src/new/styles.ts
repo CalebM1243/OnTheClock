@@ -20,6 +20,7 @@ export const NEW_CSS = `
 .otn-best > svg { flex: none; color: var(--ot-text-2); }
 .otn-open { display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--ot-space-3); border: 1px solid var(--ot-line-strong); border-radius: var(--ot-radius-md); color: var(--ot-text); font-weight: 600; text-decoration: none; }
 .otn-open:hover { background: var(--ot-raised); }
-.otn-earlier summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
+.otn-smaller { margin-top: var(--ot-space-3); border-top: 1px solid var(--ot-line); }
+.otn-earlier summary, .otn-smaller summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
 .otn-row svg { flex: none; color: var(--ot-muted); }
 `;

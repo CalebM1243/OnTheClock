@@ -1,5 +1,6 @@
 {
   "title": "Depth chart watch",
   "text": "See who moved up or down each NFL team's depth chart, day by day, and only the players on your list.",
-  "href": "/app/depth-watch/"
+  "href": "/app/depth-watch/",
+  "adds": true
 }
