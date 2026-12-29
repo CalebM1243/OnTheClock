@@ -140,6 +140,11 @@ const WORDS = {
     "Sign in to see who gets the ball there",
     "Carries and targets inside the 20.",
   ],
+  depth: [
+    "Depth chart watch",
+    "Sign in to see who moved on the depth charts",
+    "Who went up or down each NFL team's chart, day by day.",
+  ],
   trending: [
     "Trending",
     "Sign in to see who is trending",
@@ -176,6 +181,7 @@ type Unlisted =
   | "touchdowns"
   | "moves"
   | "today"
+  | "depth"
   | "picks"
   | "record"
   | "season"
@@ -188,6 +194,7 @@ const UNLISTED: ReadonlySet<GatedPage> = new Set<Unlisted>([
   "touchdowns",
   "moves",
   "today",
+  "depth",
   "picks",
   "record",
   "season",

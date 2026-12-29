@@ -27,6 +27,7 @@ export const PICTURES: Readonly<Partial<Record<GatedPage, readonly [string, stri
   "playoff-pool": ["Who should score most", "Each club's chances", "Who is already taken"],
   today: ["Who is newly hurt", "Who changed clubs", "Your players first"],
   moves: ["Who changed clubs", "What each did last season", "Who is free in your league"],
+  depth: ["Who moved up", "Who moved down", "Only the players on your list"],
   touchdowns: [
     "Who scored more than his chances were worth",
     "Who scored fewer",
