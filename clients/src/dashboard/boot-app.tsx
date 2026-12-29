@@ -18,6 +18,7 @@ import { DRAFT_NIGHT_CSS } from "./draft-night";
 import { loadLive } from "./live-later";
 import { noteSignedIn } from "./front/stranger";
 import { noteExtension } from "../site/signed-in-note";
+import { markFor } from "../site/account-probe";
 import { PLAYER_PIC_CSS } from "../ui/player-pic.styles";
 import { DASHBOARD_CSS } from "./styles";
 import { mountPage } from "../site/Guard";
@@ -30,7 +31,8 @@ async function loadAccount(): Promise<Account> {
   const answer = await fetchEarly("/auth/me", { credentials: "same-origin", cache: "no-store" });
   if (!answer.ok) throw new Error(`/auth/me answered ${answer.status}`);
   const body = (await answer.json()) as Record<string, unknown>;
-  noteSignedIn(browserStore(), body.signedIn === true);
+  const signedIn = body.signedIn === true;
+  noteSignedIn(browserStore(), signedIn, signedIn ? markFor(body.email) : null);
   noteExtension(browserStore(), body.extension === true);
   return {
     google: body.google === true,

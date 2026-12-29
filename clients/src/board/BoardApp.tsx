@@ -261,6 +261,7 @@ function BoardLinks(): JSX.Element {
       <a href="/app/this-or-that/">Build your list: this or that</a>
       <a href="/app/scoring/">What your scoring changes</a>
       <a href="/app/draft-order/">Draw the draft order</a>
+      <a href="/app/away/">Can't make your draft?</a>
       {/* Next season's picks are of interest once this one is over: January to June. */}
       {new Date().getMonth() < 6 && <a href="/app/next-season/">Next season's first picks</a>}
       <a href={HOST_DRAFT}>Run the draft here</a>
