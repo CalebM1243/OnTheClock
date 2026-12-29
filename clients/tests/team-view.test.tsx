@@ -441,13 +441,11 @@ const PLAIN_DISCS: Record<string, string> = {
   "league/PlayoffOdds.tsx":
     "picker chips are buttons; your own disc is hidden from a screen reader",
   "league/WeekByWeek.tsx": "the score grid, whose discs a phone hides; the race opens each team",
+  "league/PrizesEdit.tsx": "the disc in a tick box's label",
   "league/Bracket.tsx": "the bracket's games are hidden from a screen reader",
   "league/KnockedOut.tsx": "a team an older server gives no number for",
   "league/WaiverMoney.tsx": "rows of a sheet over the Waivers tab: no sheet over a sheet",
   "sunday/Card.tsx": "still to convert: Sunday on the TV",
-  "league/Prizes.tsx": "who won what: the disc marks the winner beside the words",
-  "league/PrizesEdit.tsx": "inside a checkbox's label, where a tap ticks it",
-  "league/WeekByWeek.tsx": "the table of every score, whose teams the race above opens",
 };
 
 describe("every team's disc", () => {
