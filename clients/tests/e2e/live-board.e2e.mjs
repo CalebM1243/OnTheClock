@@ -28,6 +28,20 @@ const LAPTOP = { viewport: { width: 1366, height: 768 } };
 const POSITIONS = ["RB", "WR", "WR", "RB", "TE", "QB", "WR", "RB", "K", "DEF"];
 const LAST = ["Gibbs", "St. Brown", "Nabers", "Smith-Njigba", "Hall", "Lamb", "Achane", "Bowers"];
 const CLUBS = ["KC", "DET", "NYG", "SEA", "CIN", "DAL", "MIA", "LV"];
+/** A plan for the rounds ahead: up to four players in each. */
+const PLAN = {
+    spot: 9,
+    rounds: [7, 8, 9, 10].map((round) => ({
+        round,
+        players: [0, 1, 2, 3].map((n) => ({
+            playerId: `sleeper:${5000 + round * 10 + n}`,
+            name: `Planned Player-Name ${round}${n}`,
+            position: "RB",
+            team: "KC",
+        })),
+        note: "a back if one falls",
+    })),
+};
 /** A face stands in for the pictures' two servers. */
 const FACE =
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="4" r="2" fill="#765"/><circle cx="5" cy="11" r="4" fill="#765"/></svg>';
@@ -190,6 +204,32 @@ const tabsCut = (page) =>
             .map((tab) => `the tab "${tab.textContent}" is cut off`),
     );
 
+/** The person's own plan stands in the panel, under the advice: it takes neither the panel's
+ * width nor the advice's room. A phone held sideways has no room for it. */
+async function planProblems(page, settings) {
+    const card = page.getByRole("region", { name: "Your plan" });
+    if (settings === SIDEWAYS)
+        return (await card.isVisible()) ? ["the plan shows on a phone held sideways"] : [];
+    await card.waitFor();
+    const seen = await page.evaluate(() => {
+        const size = (part) => document.querySelector(part).getBoundingClientRect();
+        const [panel, plan, body] = [".otc", ".otc-plan", ".otc-body"].map(size);
+        return {
+            page: document.querySelector("#app").clientWidth,
+            panel: panel.width,
+            over: body.bottom - plan.top,
+            share: body.height / globalThis.innerHeight,
+        };
+    });
+    const problems = [];
+    if (settings.isMobile && seen.panel < seen.page)
+        problems.push(`with a plan the panel is ${seen.panel} px of ${seen.page}`);
+    if (seen.over > 1) problems.push("the plan covers the advice");
+    if (seen.share < 0.25)
+        problems.push(`the advice has ${Math.round(seen.share * 100)}% of the height`);
+    return problems;
+}
+
 async function boardProblems(page, settings) {
     const box = page.getByRole("region", { name: "Draft board" });
     await box.locator("img.otp-face").first().waitFor();
@@ -316,6 +356,7 @@ async function tour(browser, base, device, settings, scheme) {
             route.fulfill({ json: { google: false, signedIn: false, email: null } }),
         );
         await page.route("**/api/v1/**", (route) => route.fulfill({ json: [] }));
+        await page.route("**/api/v1/plans/*", (route) => route.fulfill({ json: PLAN }));
         await page.routeWebSocket(/\/channel$/, (ws) => {
             socket = ws;
             ws.onMessage(() => {
@@ -332,6 +373,7 @@ async function tour(browser, base, device, settings, scheme) {
         await page.goto(`${base}/?draft=900001`);
         const line = page.locator(".otc-taken");
         await line.waitFor();
+        problems.push(...(await planProblems(page, settings)));
         await shot("taken");
         problems.push(...(await stripProblems(page, settings)));
         problems.push(...(await tabsCut(page)));

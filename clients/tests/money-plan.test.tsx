@@ -1,10 +1,19 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/preact";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { DraftContext, Position, RosterSlot, Sheet as SheetBody } from "../src/core/api.gen";
+import type { BoardFetch } from "../src/board/load";
+import type {
+  DraftContext,
+  PlanOut,
+  Position,
+  RosterSlot,
+  Sheet as SheetBody,
+} from "../src/core/api.gen";
+import { DEFAULT_SETUP } from "../src/site/league-setup";
 import { Sheet } from "../src/cheatsheet/CheatSheetApp";
 import { keptHtml } from "../src/cheatsheet/kept-sheet";
-import { loadPlan, MONEY_PLAN_KEY } from "../src/cheatsheet/MoneyPlan";
+import { SheetPlan } from "../src/cheatsheet/PlanBlock";
+import { loadPlan, MONEY_PLAN_KEY } from "../src/cheatsheet/saved-plan";
 import {
   bump,
   examples,
@@ -201,71 +210,127 @@ function sheet(auction: boolean, picks: readonly unknown[] = [], budgetLeft = 20
   } as unknown as SheetBody;
 }
 
-function memory() {
-  const kept = new Map<string, string>();
+const ESPN = { ...DEFAULT_SETUP, auction: true, source: { kind: "espn" as const, id: "1" } };
+
+/** An account that keeps the plan it is sent, and a browser with `kept` in it. */
+function account(plan: Partial<PlanOut> = {}, kept: Record<string, string> = {}) {
+  let saved: Partial<PlanOut> = { rounds: [], ...plan };
+  const items = new Map(Object.entries(kept));
+  const fetch: BoardFetch = (_url, init) => {
+    if (init.method === "PUT") saved = { ...(JSON.parse(init.body!) as PlanOut), updatedAt: "t" };
+    return Promise.resolve({ status: 200, json: () => Promise.resolve(saved) });
+  };
+  const storage = {
+    getItem: (k: string) => items.get(k) ?? null,
+    setItem: (k: string, v: string) => void items.set(k, v),
+    removeItem: () => undefined,
+  };
   return {
-    getItem: (k: string) => kept.get(k) ?? null,
-    setItem: (k: string, v: string) => void kept.set(k, v),
+    at: { fetch, serverUrl: "https://x.test", storage },
+    dollars: (): Record<string, number> =>
+      Object.fromEntries((saved.spots ?? []).map((s) => [s.id, s.dollars])),
+    saved: () => saved,
+    storage,
   };
 }
 
+const sum = (dollars: Record<string, number>): number =>
+  Object.values(dollars).reduce((a, b) => a + b, 0);
 const card = () => screen.getByRole("region", { name: /Your money/ });
-const draw = (body: SheetBody, storage = memory()) =>
-  render(<Sheet made={{ sheet: body, slot: 1, planKey: "espn:1" }} storage={storage} />);
+const button = (name: string) => within(card()).getByRole<HTMLButtonElement>("button", { name });
+/** Drawn, and the account's plan read. */
+async function draw(body: SheetBody, on = account()) {
+  render(
+    <SheetPlan at={on.at} token="k" setup={ESPN}>
+      <Sheet made={{ sheet: body, slot: 1 }} storage={on.storage} />
+    </SheetPlan>,
+  );
+  if (screen.queryByRole("region", { name: /Your money/ }) !== null)
+    await waitFor(() => expect(button("Even").disabled).toBe(false));
+  return on;
+}
 
 describe("the card", () => {
-  it("is on an auction's sheet only", () => {
-    draw(sheet(false));
+  it("is on an auction's sheet only", async () => {
+    await draw(sheet(false));
     expect(screen.queryByRole("region", { name: /Your money/ })).toBeNull();
     cleanup();
-    draw(sheet(true));
+    await draw(sheet(true));
     expect(card().textContent).toContain("A way to keep count, not advice.");
     expect(card().textContent).toContain("All of it is planned.");
     expect(card().textContent).toMatch(/about \$\d+: Made Up/);
   });
 
-  it("stops plus until a dollar is taken off, and keeps the plan", () => {
-    const storage = memory();
-    draw(sheet(true), storage);
-    const add = () => within(card()).getByRole("button", { name: "Add $2 to TE" });
-    expect((add() as HTMLButtonElement).disabled).toBe(true);
-    expect(storage.getItem(MONEY_PLAN_KEY)).toBeNull();
-    fireEvent.click(within(card()).getByRole("button", { name: "Take $2 from RB 1" }));
+  it("stops plus until a dollar is taken off, and keeps the plan on the account", async () => {
+    const on = await draw(sheet(true));
+    expect(button("Add $2 to TE").disabled).toBe(true);
+    expect(on.saved().spots).toBeUndefined();
+    fireEvent.click(button("Take $2 from RB 1"));
     expect(card().textContent).toContain("$2 left over.");
-    fireEvent.click(add());
+    fireEvent.click(button("Add $2 to TE"));
     expect(card().textContent).toContain("All of it is planned.");
-    const saved = loadPlan(storage, "espn:1");
-    expect(Object.values(saved?.dollars ?? {}).reduce((a, b) => a + b, 0)).toBe(200);
+    await waitFor(() => expect(sum(on.dollars())).toBe(200));
+    expect(on.saved().money).toBe(200);
+    expect(on.storage.getItem(MONEY_PLAN_KEY)).toBeNull();
     cleanup();
-    draw(sheet(true), storage);
-    expect(card().textContent).toContain(`RB 1 $${saved?.dollars.RB1}`);
+    await draw(sheet(true), on);
+    expect(card().textContent).toContain(`RB 1 $${on.dollars().RB1}`);
   });
 
-  it("starts over from another start", () => {
-    const storage = memory();
-    draw(sheet(true), storage);
-    fireEvent.click(within(card()).getByRole("button", { name: "Strong bench" }));
-    const bench = Object.entries(loadPlan(storage, "espn:1")?.dollars ?? {}).filter(([id]) =>
-      id.startsWith("BN"),
-    );
-    expect(bench.reduce((n, [, d]) => n + d, 0)).toBeGreaterThan(6);
+  it("starts over from another start", async () => {
+    const on = await draw(sheet(true));
+    fireEvent.click(button("Strong bench"));
+    await waitFor(() => expect(on.saved().spots).toBeDefined());
+    const bench = Object.entries(on.dollars()).filter(([id]) => id.startsWith("BN"));
+    expect(sum(Object.fromEntries(bench))).toBeGreaterThan(6);
   });
 
-  it("takes what was already bought first, price and spot", () => {
+  it("takes over this browser's plan once, and then forgets it", async () => {
+    const plans = JSON.stringify({
+      "espn:1": { money: 200, dollars: { RB1: 60 } },
+      typed: { money: 200, dollars: { RB1: 7 } },
+    });
+    const on = await draw(sheet(true), account({}, { [MONEY_PLAN_KEY]: plans }));
+    await waitFor(() => expect(on.dollars().RB1).toBe(60));
+    expect(card().textContent).toContain("RB 1 $60");
+    await waitFor(() => expect(loadPlan(on.storage, "espn:1")).toBeNull());
+    expect(loadPlan(on.storage, "typed")?.dollars.RB1).toBe(7);
+  });
+
+  it("goes by the account's plan where both have one", async () => {
+    const plans = JSON.stringify({ "espn:1": { money: 200, dollars: { RB1: 60 } } });
+    const mine = { money: 200, spots: [{ id: "RB1", dollars: 33, players: [] }] };
+    const on = await draw(sheet(true), account(mine, { [MONEY_PLAN_KEY]: plans }));
+    expect(card().textContent).toContain("RB 1 $33");
+    await waitFor(() => expect(loadPlan(on.storage, "espn:1")).toBeNull());
+    expect(on.dollars().RB1).toBe(33);
+  });
+
+  it("names the person's own players on a spot, and leaves them where they are", async () => {
+    const who = { playerId: "sleeper:7", name: "Made Up 7", position: "RB", team: "KC" };
+    const on = account({ spots: [{ id: "RB1", dollars: 0, players: [who] }] });
+    await draw(sheet(true), on);
+    expect(card().textContent).toContain("your plan: Made Up 7 $53");
+    fireEvent.click(button("Take $2 from RB 1"));
+    await waitFor(() => expect(on.saved().money).toBe(200));
+    expect(on.saved().spots?.find((s) => s.id === "RB1")?.players).toEqual([who]);
+  });
+
+  it("takes what was already bought first, price and spot", async () => {
     const pick = {
       manager: { platformId: "me" },
       auctionAmount: 45,
       isKeeper: true,
       player: { name: "Kept One", position: "RB", playerKey: "sleeper:999", platformId: "999" },
     };
-    draw(sheet(true, [pick], 155));
+    await draw(sheet(true, [pick], 155));
     expect(card().textContent).toContain("Your money: $200");
     expect(card().textContent).toContain("RB 1 $45 yours: Kept One");
     expect(within(card()).queryByRole("button", { name: /from RB 1$/ })).toBeNull();
   });
 
-  it("opens the player behind each name", () => {
-    draw(sheet(true));
+  it("opens the player behind each name", async () => {
+    await draw(sheet(true));
     const names = card().querySelectorAll("[data-player]");
     expect(names.length).toBeGreaterThan(5);
     expect(names[0]?.getAttribute("role")).toBe("button");
@@ -273,7 +338,7 @@ describe("the card", () => {
   });
 
   it("reads nothing from a broken save", () => {
-    const storage = memory();
+    const { storage } = account();
     for (const text of ["nonsense", "[]", '{"espn:1":{"money":"x"}}', "null"]) {
       storage.setItem(MONEY_PLAN_KEY, text);
       expect(loadPlan(storage, "espn:1")).toBeNull();
