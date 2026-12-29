@@ -1,4 +1,4 @@
-/** "This week in your league" (#3046): the words and the card. */
+/** "Your league, the last 7 days" (#3046): the words and the card. */
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -109,7 +109,7 @@ describe("the card", () => {
 
   it("says an empty week in one line, and steps back a week", async () => {
     const { asked } = open(week([]));
-    await screen.findByText("Nothing happened to your league's players this week.");
+    await screen.findByText("Nothing happened to your league's players in those 7 days.");
     expect(screen.queryByRole("img", { name: "New" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Week before" }));
     await screen.findByRole("heading", { name: "Your league, an earlier week" });
