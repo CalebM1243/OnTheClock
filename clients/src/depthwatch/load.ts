@@ -12,6 +12,8 @@ export type { DepthChangeOut, DepthChangesOut };
 
 /** As far back as the server goes. */
 export const DAYS = 60;
+/** What a team page's "Moved this month" asks for. */
+export const MONTH = 30;
 
 function failure(status: number, sent: string): Failure {
   if (status === 401 || status === 403) return { kind: "needs-key", wrongKey: sent !== "" };
@@ -22,12 +24,13 @@ export async function askDepth(
   fetch: KeepersFetch,
   baseUrl: string,
   token: string,
+  days = DAYS,
 ): Promise<Loaded<DepthChangesOut>> {
   const result = await ask(
     fetch,
     baseUrl,
     token,
-    `/api/v1/depth-changes?days=${DAYS}`,
+    `/api/v1/depth-changes?days=${days}`,
     {},
     LOAD_TIMEOUT_MS,
     async (answer, { secure, sent }): Promise<Loaded<DepthChangesOut>> => {

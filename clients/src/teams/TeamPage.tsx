@@ -137,7 +137,7 @@ export function TeamPage(props: {
       {team.positions.length > 0 && <Defense club={club} team={team} rosters={rosters} />}
       {team.positions.length > 0 && (
         <p class="ot-next">
-          <a class="ot-next-how" href={`/app/depth-watch/?club=${club.code}`}>
+          <a class="ot-next-how" href={`/app/depth-watch/?club=${club.code}&days=30`}>
             Moved this month on this chart
           </a>
         </p>

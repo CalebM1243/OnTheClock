@@ -85,6 +85,17 @@ describe("depth chart watch", () => {
     expect(rows()[1]).toContain("Up");
   });
 
+  it("asks for the days it was opened for and says so", async () => {
+    const asked: string[] = [];
+    const fetch = ((url: string) => {
+      asked.push(url);
+      return Promise.resolve({ status: 200, json: () => Promise.resolve(OUT) });
+    }) as DepthWatchProps["fetch"];
+    render(<DepthWatchApp serverUrl={SERVER} storage={store()} fetch={fetch} days={30} />);
+    await screen.findByText(/These are the last 30 days\./);
+    expect(asked.some((u) => u.endsWith("/depth-changes?days=30"))).toBe(true);
+  });
+
   it("filters by position and club, and starts at the club asked for", async () => {
     open(OUT, 200, "KC");
     await screen.findByRole("heading", { name: "August 14, 2027" });

@@ -5,6 +5,7 @@ import { browserStore } from "../site/browser-store";
 import { mountPage } from "../site/Guard";
 import { PLAYER_PIC_CSS } from "../ui/player-pic.styles";
 import { DepthWatchApp } from "./DepthWatchApp";
+import { DAYS, MONTH } from "./load";
 import { DEPTH_CSS } from "./styles";
 
 const host = document.getElementById("app");
@@ -12,13 +13,15 @@ if (host !== null) {
   const style = document.createElement("style");
   style.textContent = DASHBOARD_CSS + LEAGUE_CSS + PLAYER_PIC_CSS + DEPTH_CSS;
   document.head.append(style);
-  const club = new URLSearchParams(location.search).get("club") ?? "";
+  const asked = new URLSearchParams(location.search);
+  const club = asked.get("club") ?? "";
   mountPage(
     <DepthWatchApp
       serverUrl={location.origin}
       storage={browserStore()}
       fetch={(url, init) => fetch(url, init)}
       club={/^[A-Z]{2,3}$/.test(club) ? club : ""}
+      days={asked.get("days") === String(MONTH) ? MONTH : DAYS}
     />,
     host,
   );

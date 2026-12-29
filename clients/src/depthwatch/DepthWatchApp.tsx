@@ -13,7 +13,7 @@ import { SignInPage, useSignedOut } from "../site/SignInGate";
 import { PlayerCell } from "../ui/PlayerPic";
 import { SiteFooter } from "../ui/SiteNav";
 import { teamWash } from "../ui/team-colors";
-import { askDepth, askList, type DepthChangeOut, type DepthChangesOut } from "./load";
+import { DAYS, askDepth, askList, type DepthChangeOut, type DepthChangesOut } from "./load";
 import { dayWords, placeWords, wayOf } from "./words";
 
 export interface DepthWatchProps {
@@ -22,6 +22,8 @@ export interface DepthWatchProps {
   readonly fetch: KeepersFetch & TagsFetch;
   /** The club a team page sent the reader here for, "" for all. */
   readonly club?: string;
+  /** How far back to look: 30 from a team page's "Moved this month", else 60. */
+  readonly days?: number;
 }
 
 interface Chosen {
@@ -33,7 +35,7 @@ interface Chosen {
 type Mine = ReadonlySet<string> | null;
 
 function useDepth(props: DepthWatchProps, token: string, waiting: boolean) {
-  const { fetch, serverUrl } = props;
+  const { fetch, serverUrl, days = DAYS } = props;
   const [result, setResult] = useState<Loaded<DepthChangesOut> | null>(null);
   const [mine, setMine] = useState<Mine>(null);
   const [attempt, setAttempt] = useState(0);
@@ -41,7 +43,7 @@ function useDepth(props: DepthWatchProps, token: string, waiting: boolean) {
     if (waiting) return undefined;
     let live = true;
     setResult(null);
-    void askDepth(fetch, serverUrl, token).then((got) => {
+    void askDepth(fetch, serverUrl, token, days).then((got) => {
       if (live) setResult(got);
     });
     void askList(fetch, serverUrl, token).then((got) => {
@@ -50,7 +52,7 @@ function useDepth(props: DepthWatchProps, token: string, waiting: boolean) {
     return () => {
       live = false;
     };
-  }, [fetch, serverUrl, token, waiting, attempt]);
+  }, [fetch, serverUrl, token, days, waiting, attempt]);
   return { result, mine, retry: (): void => setAttempt((n) => n + 1) };
 }
 
@@ -78,7 +80,9 @@ export function DepthWatchApp(props: DepthWatchProps): JSX.Element {
       {result?.kind === "problem" && (
         <Problem page what="the list of changes" message={result.message} onRetry={retry} />
       )}
-      {result?.kind === "ok" && <List out={result.value} mine={mine} club={props.club ?? ""} />}
+      {result?.kind === "ok" && (
+        <List out={result.value} mine={mine} club={props.club ?? ""} days={props.days ?? DAYS} />
+      )}
       <SiteFooter from="depth-watch" />
     </div>
   );
@@ -99,6 +103,7 @@ function List(props: {
   readonly out: DepthChangesOut;
   readonly mine: Mine;
   readonly club: string;
+  readonly days: number;
 }): JSX.Element {
   const { out, mine } = props;
   const [chosen, setChosen] = useState<Chosen>({ position: "", club: props.club, mine: false });
@@ -110,7 +115,8 @@ function List(props: {
       <section class="ots-card">
         <p>
           This follows Sleeper&apos;s list of depth charts, compared once a day. The list can lag
-          behind the club. A change shows once two days agree, dated to the first.
+          behind the club. A change shows once two days agree, dated to the first. These are the
+          last {props.days} days.
           {out.since !== null && ` We have been watching since ${dayWords(out.since)}.`}
         </p>
         <Filters changes={out.changes} chosen={chosen} onChoose={setChosen} mine={mine} />
