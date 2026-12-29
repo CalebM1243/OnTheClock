@@ -68,6 +68,7 @@ import { namedLeague } from "../site/named-league";
 import { saveSetup, sheetSettings, type LeagueSetup, type RookieDraft } from "../site/league-setup";
 import { loadSetupWithLeague } from "../site/league-link";
 import { leagueKey, loadReady, printedFor, rememberPrinted, type Printed } from "../site/ready";
+import { sendPrepDone } from "../site/prep-done";
 import { kindKnown, rememberKind, sourceIsDynasty } from "../site/league-kind";
 import { ThisSeasonOnly } from "../site/ThisSeasonOnly";
 import { SiteFooter } from "../ui/SiteNav";
@@ -454,7 +455,12 @@ function StepView(props: StepProps): JSX.Element {
     // Printed for a league's settings (not for a Sleeper draft picked by link).
     const onPrint =
       props.mode === "settings" && made !== undefined
-        ? () => rememberPrinted(storage, made.key, { ...made.printed, at: Date.now() })
+        ? () => {
+            const printed = { ...made.printed, at: Date.now() };
+            rememberPrinted(storage, made.key, printed);
+            const { fetch, serverUrl, token } = props.bar;
+            sendPrepDone(fetch, serverUrl, token, made.key, { printed });
+          }
         : undefined;
     return (
       <Sheet

@@ -82,6 +82,19 @@ function saidOf({ setup, readings }: GetReadyProps) {
   };
 }
 
+/** The league's printed sheet and finished practice: the newer of this browser's and the
+ * account's (#2979). */
+function marksOf({ ready, readings }: GetReadyProps, key: string) {
+  const here = { printed: ready.printed[key], practicedAt: ready.practiced[key] };
+  const kept = readings?.done;
+  if (kept === undefined || kept.league !== key) return here;
+  const { printed, practicedAt } = kept;
+  return {
+    printed: (printed?.at ?? 0) > (here.printed?.at ?? 0) ? printed : here.printed,
+    practicedAt: (practicedAt ?? 0) > (here.practicedAt ?? 0) ? practicedAt : here.practicedAt,
+  };
+}
+
 /** The list for the league in `setup`, or null when there is none to show: settings that
  * were only typed, or a league that has drafted. */
 export function readyFor(props: GetReadyProps): Ready | null {
@@ -92,8 +105,7 @@ export function readyFor(props: GetReadyProps): Ready | null {
     setup,
     facts: ready.facts[key],
     shape: ready.shapes[key],
-    printed: ready.printed[key],
-    practicedAt: ready.practiced[key],
+    ...marksOf(props, key),
     now: props.now ?? Date.now(),
     ...saidOf(props),
     ...(props.timeZone === undefined ? {} : { timeZone: props.timeZone }),
