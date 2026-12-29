@@ -235,6 +235,27 @@
     ]
    }
   },
+  "/api/v1/nfl/open-work": {
+   "get": {
+    "operationId": "get_open_work_api_v1_nfl_open_work_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OpenWorkOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Get Open Work",
+    "tags": [
+     "nfl"
+    ]
+   }
+  },
   "/api/v1/nfl/outlook": {
    "get": {
     "operationId": "nfl_outlook_api_v1_nfl_outlook_get",
@@ -1082,6 +1103,52 @@
    "title": "GroupOut",
    "type": "object"
   },
+  "MoverOut": {
+   "additionalProperties": false,
+   "properties": {
+    "carryShare": {
+     "title": "Carryshare",
+     "type": "number"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "other": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Other"
+    },
+    "playerId": {
+     "title": "Playerid",
+     "type": "string"
+    },
+    "position": {
+     "title": "Position",
+     "type": "string"
+    },
+    "targetShare": {
+     "title": "Targetshare",
+     "type": "number"
+    }
+   },
+   "required": [
+    "playerId",
+    "name",
+    "position",
+    "other",
+    "targetShare",
+    "carryShare"
+   ],
+   "title": "MoverOut",
+   "type": "object"
+  },
   "NearGoalOut": {
    "additionalProperties": false,
    "properties": {
@@ -1757,6 +1824,16 @@
      "title": "Games",
      "type": "array"
     },
+    "offSeason": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/OffSeasonOut"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "positions": {
      "items": {
       "$ref": "#/components/schemas/GroupOut"
@@ -1790,6 +1867,59 @@
     "readAt"
    ],
    "title": "NflTeamOut",
+   "type": "object"
+  },
+  "OffSeasonOut": {
+   "additionalProperties": false,
+   "properties": {
+    "carriesFree": {
+     "title": "Carriesfree",
+     "type": "number"
+    },
+    "gone": {
+     "items": {
+      "$ref": "#/components/schemas/MoverOut"
+     },
+     "title": "Gone",
+     "type": "array"
+    },
+    "inSeason": {
+     "title": "Inseason",
+     "type": "boolean"
+    },
+    "new": {
+     "items": {
+      "$ref": "#/components/schemas/MoverOut"
+     },
+     "title": "New",
+     "type": "array"
+    },
+    "rookies": {
+     "items": {
+      "$ref": "#/components/schemas/RookieOut"
+     },
+     "title": "Rookies",
+     "type": "array"
+    },
+    "season": {
+     "title": "Season",
+     "type": "integer"
+    },
+    "targetsFree": {
+     "title": "Targetsfree",
+     "type": "number"
+    }
+   },
+   "required": [
+    "season",
+    "inSeason",
+    "gone",
+    "new",
+    "rookies",
+    "targetsFree",
+    "carriesFree"
+   ],
+   "title": "OffSeasonOut",
    "type": "object"
   },
   "OffenseOut": {
@@ -1888,6 +2018,86 @@
     "teams"
    ],
    "title": "OffensesOut",
+   "type": "object"
+  },
+  "OpenClubOut": {
+   "additionalProperties": false,
+   "properties": {
+    "carriesFree": {
+     "title": "Carriesfree",
+     "type": "number"
+    },
+    "gone": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/MoverOut"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "new": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/MoverOut"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "targetsFree": {
+     "title": "Targetsfree",
+     "type": "number"
+    },
+    "team": {
+     "title": "Team",
+     "type": "string"
+    }
+   },
+   "required": [
+    "team",
+    "targetsFree",
+    "carriesFree",
+    "gone",
+    "new"
+   ],
+   "title": "OpenClubOut",
+   "type": "object"
+  },
+  "OpenWorkOut": {
+   "additionalProperties": false,
+   "properties": {
+    "clubs": {
+     "items": {
+      "$ref": "#/components/schemas/OpenClubOut"
+     },
+     "title": "Clubs",
+     "type": "array"
+    },
+    "inSeason": {
+     "title": "Inseason",
+     "type": "boolean"
+    },
+    "season": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Season"
+    }
+   },
+   "required": [
+    "season",
+    "inSeason",
+    "clubs"
+   ],
+   "title": "OpenWorkOut",
    "type": "object"
   },
   "OutlookGame": {
@@ -2637,6 +2847,47 @@
     "leftEarly"
    ],
    "title": "RoleOut",
+   "type": "object"
+  },
+  "RookieOut": {
+   "additionalProperties": false,
+   "properties": {
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "pick": {
+     "title": "Pick",
+     "type": "integer"
+    },
+    "playerId": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Playerid"
+    },
+    "position": {
+     "title": "Position",
+     "type": "string"
+    },
+    "round": {
+     "title": "Round",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "name",
+    "position",
+    "round",
+    "pick",
+    "playerId"
+   ],
+   "title": "RookieOut",
    "type": "object"
   },
   "SpotOut": {
