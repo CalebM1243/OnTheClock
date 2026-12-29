@@ -84,7 +84,6 @@ import type { LeagueTab, TabProps } from "./types";
 import { useSlide } from "../ui/motion";
 import { WIDE_FROM } from "../site/wide";
 import { CalmMark } from "./calm";
-import { WEEK_CSS } from "./week.styles";
 import { autoRefreshMs, lookAgainText, LockNote } from "./waiver-words";
 
 /** Both answers, each as it arrives (null while it is on the way), each kept current the
@@ -1061,13 +1060,9 @@ function WeekLoaded(props: TabProps & { readonly leagueId: string }): JSX.Elemen
   );
 }
 
-export const thisWeekTab: LeagueTab = {
-  id: "week",
-  label: "This week",
-  css: WEEK_CSS,
-  panel: (props) => (
-    <PicturesFrom platform={props.platform}>
-      <ThisWeekPanel {...props} />
-    </PicturesFrom>
-  ),
-};
+/** The tab's page (later-tabs.tsx says what it is called). */
+export const thisWeekPage: LeagueTab["panel"] = (props) => (
+  <PicturesFrom platform={props.platform}>
+    <ThisWeekPanel {...props} />
+  </PicturesFrom>
+);

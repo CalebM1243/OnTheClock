@@ -1,8 +1,8 @@
-/** The Lineup, Waivers and Trades tabs: their buttons and styles, with each page's code in a
- * script of its own. The page opens on This week without them; they follow once it is up
- * (main.tsx), and a visit that opens on one of them waits for its code (`openingCode`) while
- * the drawn first screen stands. What This week shares with them is in lineup-words.tsx and
- * waiver-words.tsx: an import of the tab itself would bring it back into the first load. */
+/** This week, Lineup, Waivers and Trades: their buttons and styles, with each page's code in a
+ * script of its own. A visit loads and waits for the one it opens on (`openingCode`) while the
+ * drawn first screen stands; the others follow once the page is up (main.tsx). What they share
+ * is in files of its own (lineup-words.tsx, waiver-words.tsx): an import of a tab itself would
+ * bring it back into every visit. */
 import type { JSX } from "preact";
 import { FIND_CSS } from "./find.styles";
 
@@ -13,9 +13,11 @@ import { Loading } from "./Loading";
 import { MARKED_CSS } from "./marked.styles";
 import type { LeagueTab, TabProps } from "./types";
 import { WAIVERS_CSS } from "./waivers.styles";
+import { WEEK_CSS } from "./week.styles";
+import { loadStartPage } from "./more-loader";
 
 type Page = LeagueTab["panel"];
-type TabId = "lineup" | "waivers" | "trade";
+type TabId = "week" | "lineup" | "waivers" | "trade";
 
 /** A tab whose page is brought by `bring`; `what` as it reads after "We couldn't load ". */
 function laterTab(tab: Omit<LeagueTab, "panel">, what: string, bring: () => Promise<Page>) {
@@ -29,6 +31,9 @@ function laterTab(tab: Omit<LeagueTab, "panel">, what: string, bring: () => Prom
 }
 
 const LATER = {
+  week: laterTab({ id: "week", label: "This week", css: WEEK_CSS }, "this week", () =>
+    import("./ThisWeek").then((module) => module.thisWeekPage),
+  ),
   lineup: laterTab(
     { id: "lineup", label: "Lineup", css: `${MARKED_CSS}${LINEUP_CSS}` },
     "your lineup",
@@ -46,20 +51,23 @@ const LATER = {
   ),
 } satisfies Record<TabId, unknown>;
 
+export const thisWeekTab = LATER.week.tab;
 export const lineupTab = LATER.lineup.tab;
 export const waiversTab = LATER.waivers.tab;
 export const tradeTab = LATER.trade.tab;
 
-/** Fetches all three, so a tap on one finds its page here. A lost one is asked for again by
+/** Fetches all four, so a tap on one finds its page here. A lost one is asked for again by
  * its tab. */
 export async function loadTabs(): Promise<void> {
   await Promise.allSettled(Object.values(LATER).map((tab) => tab.load()));
 }
 
-/** Settles, never with an error, once the tab the page opens on can be drawn at once. */
-export async function openingCode(tab: string | null | undefined): Promise<void> {
+/** Settles, never with an error, once what the page opens on can be drawn at once: the tab,
+ * or with no league chosen (`start`) the start page. */
+export async function openingCode(tab: string, start = false): Promise<void> {
   try {
-    if (tab !== null && tab !== undefined && tab in LATER) await LATER[tab as TabId].load();
+    if (start) await loadStartPage();
+    else if (tab in LATER) await LATER[tab as TabId].load();
   } catch {
     // The tab says so, with Try again.
   }

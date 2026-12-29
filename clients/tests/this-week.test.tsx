@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
   LineupOut,
@@ -23,6 +23,9 @@ import { SEASON_OVER_START } from "../src/league/season-over";
 import { openTab } from "./more-tabs";
 import { MoveRow } from "../src/league/move-row";
 import { lineupJobs, MAX_PICKUPS, pickupJobs } from "../src/league/this-week";
+import { leagueCode } from "./league-code";
+
+beforeAll(leagueCode);
 
 afterEach(cleanup);
 
