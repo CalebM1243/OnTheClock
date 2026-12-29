@@ -5,6 +5,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { FoundPlayer } from "../core/api.gen";
 import { ask } from "../core/ask";
 import { browserStore } from "../site/browser-store";
+import { takeMine } from "../site/keepers-mine";
 import { checkServerUrl } from "../core/server-url";
 import type { Client, PracticeSettings } from "./load";
 
@@ -17,6 +18,8 @@ export interface TypedKept {
   readonly team: string | null;
   /** null: he costs no pick. */
   readonly round: number | null;
+  /** Filled in from the Keepers page, not typed. */
+  readonly fromKeepers?: boolean;
 }
 
 export const KEPT_KEY = "ontheclock.practice.kept.v1";
@@ -78,6 +81,33 @@ export function useTypedKept(
   };
   // Never another league's list, even for the one draw before this one is read.
   return [held.league === league ? held.list : [], change];
+}
+
+/** What a setup knows of the league, as far as filling in your own keepers goes. */
+export interface FillLeague {
+  readonly keeperLeague: boolean;
+  readonly mine: string | null;
+  readonly kept: readonly { readonly teamId: string }[];
+}
+
+/** Fills your own kept players in from the Keepers page, once for each new advice there.
+ * Not where the league itself already lists yours: its word goes. */
+export function useFromKeepers(
+  league: string | null,
+  info: FillLeague,
+  change: (list: readonly TypedKept[]) => void,
+): void {
+  const { keeperLeague, mine, kept } = info;
+  const listed = kept.some((k) => k.teamId === mine);
+  useEffect(() => {
+    if (league === null || !keeperLeague || mine === null || listed) return;
+    const advised = takeMine(league);
+    if (advised === null) return;
+    const names = new Set(advised.map((p) => p.player));
+    // Read from the store: the list in hand may still be another league's.
+    const rest = typedFor(league).filter((t) => t.fromKeepers !== true && !names.has(t.player));
+    change([...rest, ...advised.map((p) => ({ ...p, team: mine, fromKeepers: true }))]);
+  }, [league, keeperLeague, mine, listed]);
 }
 
 /** The start's body with what the setup says of kept players. */

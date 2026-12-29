@@ -33,7 +33,7 @@ export const STANDINGS_CSS = `
   .otl-stand-wide { display: block; width: 8.5rem; font-variant-numeric: tabular-nums; color: var(--ot-text-2); }
   .otl-stand-cols .otl-fig { width: 6.5rem; }
   .otl-stand .otl-stand-pts { display: none; }
-  .otl-stand .otl-meter { max-width: 22rem; }
+  .otl-stand .otl-meter { max-width: 30rem; }
   .ots-frame .otl-stand-heads { display: flex; justify-content: flex-end; max-width: none; margin: var(--ot-space-2) 0; color: var(--ot-muted); font-size: var(--ot-text-xs); text-align: right; }
   .otl-stand-heads span { width: 8.5rem; }
   .otl-stand-heads span:last-child { width: 6.5rem; }

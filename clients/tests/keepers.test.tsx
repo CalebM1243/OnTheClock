@@ -39,6 +39,7 @@ import {
 import { Panel } from "../src/ui/Panel";
 import { demo, demoState, NOW } from "./helpers";
 import { loadLeagueForm } from "../src/site/league-form-later";
+import { takeMine } from "../src/site/keepers-mine";
 
 // What "Change" opens is a script of its own: here before the page is drawn.
 beforeAll(async () => void (await loadLeagueForm()));
@@ -280,6 +281,32 @@ describe("the page", () => {
     // Another cost is another question: the old answer goes.
     fireEvent.input(screen.getByLabelText("Costs round"), { target: { value: "1" } });
     await waitFor(() => expect(screen.queryByText(/worth about/)).toBeNull());
+  });
+
+  it("saves the advice for the league's practice and leads there", async () => {
+    localStorage.clear();
+    const fetchFn = fake({
+      "/keepers/players": {
+        status: 200,
+        body: [{ playerId: "1", name: "Ann Back", position: "RB", team: "KC" }],
+      },
+      "/api/v1/keepers": { status: 200, body: PLAN },
+    });
+    const storage = store();
+    storage.setItem("ontheclock.setup.v1", JSON.stringify({ source: { kind: "espn", id: "77" } }));
+    render(<KeepersApp serverUrl={SERVER} storage={storage} fetch={fetchFn} />);
+    fireEvent.input(screen.getByLabelText("Add a player (type a name)"), {
+      target: { value: "ann" },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: /Ann Back/ }));
+    fireEvent.input(screen.getByLabelText("Costs round"), { target: { value: "8" } });
+    fireEvent.click(screen.getByRole("button", { name: "Compare my keepers" }));
+    const link = await screen.findByRole("link", { name: "Practice with these keepers" });
+    expect(link.getAttribute("href")).toBe("/app/practice/");
+    expect(takeMine("espn:77")).toEqual([
+      { player: "1", name: "Ann Back", position: "RB", round: 8 },
+    ]);
+    localStorage.clear();
   });
 
   it("drops a late answer to the old question and lets the new one be asked", async () => {

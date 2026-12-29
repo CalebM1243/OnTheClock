@@ -67,6 +67,12 @@ const luck = (i, touchdowns, expected) => ({
     expectedPoints: 164.1,
 });
 
+/** A made-up man who moved on his club's depth chart. */
+const rose = (i, club, before, after) => {
+    const { playerId, name, position } = moved(i, club, club);
+    return { playerId, name, position, club, wasClub: null, before, after, day: "2027-08-14" };
+};
+
 const moved = (i, before, after) => ({
     playerId: `m${i}`,
     name: who(i),
@@ -517,6 +523,13 @@ export const EXTRA = [
             asOf: null,
             rainPending: false,
             players: [starter(0, 16.8), starter(1, 12.4), starter(3, 9.1)],
+        },
+    ],
+    [
+        "**/api/v1/depth-changes?**",
+        {
+            since: "2027-08-01",
+            changes: [rose(0, "KC", 3, 1), rose(1, "DAL", 1, 2), rose(2, "BUF", 4, 2)],
         },
     ],
     [

@@ -51,6 +51,7 @@ const PAGES = {
     "nfl-playoffs": { path: "nfl-playoffs/", at: ".nb-col h2" },
     "playoff-pool": { path: "playoff-pool/", at: "section[aria-labelledby=pp-best]" },
     moves: { path: "moves/", at: "h2" },
+    depth: { path: "depth-watch/", at: "h2" },
     touchdowns: { path: "touchdowns/", at: "h2:has-text('Scored more')" },
     start: {
         path: "start/?players=1.2.3",
