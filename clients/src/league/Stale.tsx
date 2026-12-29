@@ -5,6 +5,7 @@ import type { JSX } from "preact";
 import { useContext } from "preact/hooks";
 
 import { Empty } from "../site/Empty";
+import { Instead } from "../site/instead";
 import { EspnAgain, espnOldOf } from "./EspnAgain";
 import { OffSeasonContext } from "./off-season";
 import { NO_MATCHUPS_START, NO_PLAYOFFS_START } from "./season-over";
@@ -17,7 +18,9 @@ export function Stale(props: {
   readonly leagueId?: string | null | undefined;
 }): JSX.Element {
   const page = useContext(OffSeasonContext);
+  const calm = useContext(Instead)?.(props.message) ?? null;
   if (props.over === true && page !== null) return page(props.message);
+  if (calm !== null) return calm;
   const old = espnOldOf(props.message);
   if (old !== null) {
     return (
