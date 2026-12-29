@@ -240,7 +240,11 @@ function Shapes(props: { readonly rows: number }): JSX.Element {
 /** Nothing has arrived yet: the same shapes the page opened with (site/first-screen.tsx), so
  * nothing moves between the two, and the sentence below. */
 function FirstLoad(props: { readonly onAgain: () => void }): JSX.Element {
-  return <Loading onAgain={props.onAgain}>Reading your lineup and waiver moves…</Loading>;
+  return (
+    <Loading shape="tab" onAgain={props.onAgain}>
+      Reading your lineup and waiver moves…
+    </Loading>
+  );
 }
 
 /** A part still on the way, or one that could not be read: the other part still shows. */

@@ -52,7 +52,7 @@ const SENTENCE = (
 function Shapes({ shape = "both" }: { readonly shape?: Shape | undefined }): JSX.Element {
   return <Skeleton shape={shape}>{SENTENCE}</Skeleton>;
 }
-type Shape = "card" | "rows" | "both";
+type Shape = "card" | "rows" | "both" | "tab";
 
 /** The place of "Your league" (site/LeagueBar.tsx). */
 function LeagueLine({ chip = false }: { readonly chip?: boolean }): JSX.Element {
@@ -130,7 +130,7 @@ function LeagueFirst(): JSX.Element {
         ))}
       </div>
       <div class="ots-loading otc-first-tab">
-        <Shapes />
+        <Shapes shape="tab" />
       </div>
       <div class="ots-loading otc-first-list">
         <Shapes shape="rows" />
