@@ -139,6 +139,9 @@ function Listed(props: { readonly list: RookiesOut; readonly notes: NotesState }
         />
       </div>
       {list.lastSeason && <p class="otr-note">The new list isn't in yet.</p>}
+      {list.adpSeason && (
+        <p class="otr-note">Average picks are from early {list.adpSeason} drafts.</p>
+      )}
       {players.length === 0 && later.length === 0 && <p class="ots-status">No rookies here.</p>}
       {players.length + later.length > 0 && (
         <Players {...shared} players={players} later={later} onOrder={onOrder} label={title} />

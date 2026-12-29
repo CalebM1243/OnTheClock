@@ -9,12 +9,14 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
+from ontheclock.adapters.sleeper.projections import LIST_FIELDS
 from ontheclock.api.board import get_history
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.board.adp_history import AdpHistory
 from ontheclock.board.build import make_board
 from ontheclock.domain.models import DomainModel
 from ontheclock.dynasty.live import rookie_keys
+from ontheclock.prediction.corpus import scoring_bucket
 from ontheclock.recommend.live import AdviceUnavailableError
 from ontheclock.rookies.draft_picks import DraftPicks
 from ontheclock.rookies.page import Rookie, ranked, unnumbered
@@ -24,7 +26,9 @@ from ontheclock.sessions.advice import (
     AdviceService,
     Inputs,
     ProjectionsUnavailableError,
+    current_date,
 )
+from ontheclock.sessions.room_list import listed_payload
 
 PPR = {"ppr": 1.0, "half": 0.5, "std": 0.0}
 
@@ -42,6 +46,9 @@ class RookiesOut(DomainModel):
     """The new list isn't in yet: these are last season's rookies."""
     teams: int
     ppr: float
+    adp_season: str | None = None
+    """The season of the list the average picks are from, when it is newer than the
+    numbers: last season's points stand in (#2459)."""
     adp_days: int | None
     depth_date: date | None
     """When the depth charts were read; ``None``: not read, so no places are given."""
@@ -93,6 +100,9 @@ async def rookies(
         players.index_now()  # starts a read when the list is missing or a day old
     depth = {} if players is None else players.depth()
     depth_date = None if players is None else players.depth_date
+    # The list the Board prints, so that one player has one average pick (#2459).
+    field = LIST_FIELDS[scoring_bucket(PPR[scoring], superflex=False)]
+    listed = await listed_payload(inputs.store, wanted, field, current_date())
 
     def work() -> RookiesOut:
         board = make_board(
@@ -104,6 +114,7 @@ async def rookies(
             teams=teams,
             history=history,
             today=datetime.now(UTC).date(),
+            listed=listed,
         )
         numbered = ranked(board, keys, depth, draft)
         return RookiesOut(
@@ -111,6 +122,7 @@ async def rookies(
             last_season=last,
             teams=teams,
             ppr=PPR[scoring],
+            adp_season=board.list_season,
             adp_days=next(iter(board.moves.values())).days if board.moves else None,
             depth_date=depth_date if depth else None,
             players=numbered,
