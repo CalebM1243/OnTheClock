@@ -15,7 +15,8 @@ class Store {
 }
 
 /** Answers by the last part of the address. */
-const fake = (answers: Record<string, { status: number; body: unknown }>): LeagueFetch =>
+const fake =
+  (answers: Record<string, { status: number; body: unknown }>): LeagueFetch =>
   (url: string) => {
     const end = new URL(url).pathname.split("/").at(-1) ?? "";
     const { status, body } = answers[end] ?? { status: 404, body: {} };

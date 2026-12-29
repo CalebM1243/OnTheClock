@@ -810,6 +810,14 @@ function gamePreview(mine: LineupOut, preview: JSX.Element | null | undefined) {
   return mine.opponent !== null && !mine.survive ? preview : null;
 }
 
+/** The news line, where no card under the starters says the news. */
+function newsUnder(
+  short: boolean,
+  { news, later }: { readonly news?: JSX.Element | null; readonly later?: JSX.Element | null },
+): JSX.Element | null | undefined {
+  return short || (later ?? null) === null ? news : null;
+}
+
 export function ThisWeekView(props: {
   readonly lineup: LoadedLineup | null;
   readonly advice: Loaded | null;
@@ -887,7 +895,7 @@ export function ThisWeekView(props: {
       {best !== null && <Side {...props} w={w} best={best} beside={beside} />}
       <Others lineup={w.mine} now={props.now} short here={short} />
       {best !== null && <Underfoot {...props} w={w} />}
-      {(short || (props.later ?? null) === null) && props.news}
+      {newsUnder(short, props)}
       {props.keep}
     </Page>
   );
@@ -1013,6 +1021,26 @@ function newsLine(
   );
 }
 
+/** The cards under the starters on a wide page (WeekSide.tsx), once both answers are in. */
+function laterCards(
+  props: TabProps & { readonly leagueId: string },
+  username: string | null,
+  lineup: LoadedLineup | null,
+  advice: Loaded | null,
+): JSX.Element | null {
+  const { serverUrl, fetch, token, platform, storage, leagueId, now } = props;
+  if (platform === "yahoo" || lineup?.kind !== "ok" || advice === null) return null;
+  const { week, survive } = lineup.lineup;
+  return (
+    <WeekSideLater
+      {...{ serverUrl, fetch, token, platform, storage, leagueId, username, now, week }}
+      survival={Boolean(survive || adviceIn(advice)?.guillotine)}
+      inJobs={inJobsOf(platform, lineup, advice)}
+      onOpen={props.onOpenTab ?? (() => undefined)}
+    />
+  );
+}
+
 function WeekLoaded(props: TabProps & { readonly leagueId: string }): JSX.Element {
   const { lineup, advice, again } = useAnswers(props, props.leagueId);
   const { serverUrl, fetch, token, platform, storage, leagueId } = props;
@@ -1059,18 +1087,7 @@ function WeekLoaded(props: TabProps & { readonly leagueId: string }): JSX.Elemen
               leagueId={leagueId}
               keep={keepCard(props, leagueId, [lineup.loaded, advice.loaded])}
               news={newsLine(props, username, lineup.loaded, advice.loaded)}
-              later={
-                platform === "yahoo" || mine === null || advice.loaded === null ? null : (
-                  <WeekSideLater
-                    {...{ serverUrl, fetch, token, platform, storage, leagueId, username }}
-                    now={props.now}
-                    week={mine.week}
-                    survival={Boolean(mine.survive || adviceIn(advice.loaded)?.guillotine)}
-                    inJobs={inJobsOf(platform, lineup.loaded, advice.loaded)}
-                    onOpen={props.onOpenTab ?? (() => undefined)}
-                  />
-                )
-              }
+              later={laterCards(props, username, lineup.loaded, advice.loaded)}
               preview={platform === "yahoo" ? null : <PreviewLink {...props} leagueId={leagueId} />}
               asking={{ fetch, serverUrl, token, platform, leagueId, username }}
               justNow={
