@@ -3,7 +3,7 @@ import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { FoundPlayer } from "../core/api.gen";
-import { findPlayers, type Failure, type KeepersFetch } from "../keepers/load";
+import { findPlayers, type Failure, type KeepersFetch } from "../keepers/ask";
 import { PlayerCell } from "../ui/PlayerPic";
 
 export interface Finder {
