@@ -53,7 +53,7 @@ export const TRADES_CSS = `${BARS_CSS}
 .otl-move { min-width: 0; padding: var(--ot-space-3); border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); }
 .otl-move[data-kind="trade"] { background: var(--ot-raised); box-shadow: var(--ot-card-shadow); }
 .otl-move[data-mine] { border-color: var(--ot-accent-mark); box-shadow: 0 0 0 1px var(--ot-accent-mark); }
-.otl-pickup { display: flex; flex-direction: column; gap: var(--ot-space-2); }
+.otl-mv-pickup { display: flex; flex-direction: column; gap: var(--ot-space-2); }
 .otl-lately-team { display: flex; align-items: center; gap: var(--ot-space-2); min-width: 0; }
 .otl-lately-team .otl-team-name { min-width: 0; overflow-wrap: anywhere; }
 .otl-mv-players { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
