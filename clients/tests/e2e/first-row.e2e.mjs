@@ -300,7 +300,7 @@ async function nothingToClaim() {
         const answer = path.endsWith("/waivers")
             ? { ...waiverAdvice(), ...nothing, projectionsAt: new Date().toISOString() }
             : path.endsWith("/free")
-              ? freePlayers()
+              ? freePlayers(new URL(route.request().url()).searchParams.get("position"))
               : path.endsWith("/followed")
                 ? followedPlayers()
                 : null;
@@ -360,7 +360,53 @@ async function nothingToClaim() {
     await settle(page);
     const later = await page.evaluate(() => document.documentElement.scrollHeight);
     check(later === found.tall, `Waivers keeps its height (${found.tall} then ${later})`);
+    await bigNumbersFall(page);
     await page.close();
+}
+
+/** Under every position and both orders each list goes by the big number on its rows (#3095),
+ * and nothing is cut on the narrowest phone. */
+async function bigNumbersFall(page) {
+    const card = page.locator(".otl-free:has(.otl-free-tabs)");
+    const tabs = await card
+        .getByRole("group", { name: "Position" })
+        .getByRole("button")
+        .allTextContents();
+    check(tabs.length > 3, `the free players have their positions (${tabs.join(", ")})`);
+    for (const width of [390, 320]) {
+        await page.setViewportSize({ width, height: 844 });
+        for (const order of ["This week", "Next 3 weeks"])
+            for (const tab of tabs) {
+                await card.getByRole("button", { name: order, exact: true }).click();
+                await card.getByRole("button", { name: tab, exact: true }).first().click();
+                await page.waitForLoadState("networkidle");
+                await settle(page);
+                const { lists, over } = await card.evaluate((free) => {
+                    const groups = [...free.querySelectorAll(".otl-free-group")];
+                    return {
+                        lists: (groups.length > 0 ? groups : [free]).map((list) =>
+                            [
+                                ...list.querySelectorAll(
+                                    ".otl-slim:not([data-gone]) .otl-slim-pts",
+                                ),
+                            ].map((points) => Number(points.textContent)),
+                        ),
+                        over: [...free.querySelectorAll(".otl-slim *, .otl-free-order *")].filter(
+                            (part) =>
+                                !part.closest(".otl-owned, .ot-sr") &&
+                                part.getBoundingClientRect().right >
+                                    free.getBoundingClientRect().right,
+                        ).length,
+                    };
+                });
+                check(
+                    lists.flat().length > 0 &&
+                        lists.every((list) => list.every((n, i) => i === 0 || n <= list[i - 1])),
+                    `${tab}, ${order}: the big numbers fall (${JSON.stringify(lists)})`,
+                );
+                check(over === 0, `${tab}, ${order}: nothing runs out of the card at ${width} px`);
+            }
+    }
 }
 
 try {
