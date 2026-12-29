@@ -147,6 +147,9 @@ describe("dates and playoffs", () => {
       different: [],
       partial: false,
       readAt: null,
+      dates: [],
+      season: 2026,
+      leagueName: null,
       groups: [{ title: "The season", closed: false, rows: [{ label, value }] }],
     });
     expect(playoffFrom(rules("Playoffs start", "Week 15"))).toBe(15);

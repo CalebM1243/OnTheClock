@@ -2675,7 +2675,7 @@ tokens, page header and menu, buttons, tabs, chart colours): see
 
 | Page | What it does | Code | Doc |
 |---|---|---|---|
-| League rules (under More) | The league's lineup, scoring, pickups, trades and season in plain words; nothing is guessed, a rule with no words is listed under Other | `league_rules.py`, `league_facts.py`, `api/league_rules.py` | |
+| League rules (under More) | The season's dates on top (with one calendar file of the coming ones), then the league's lineup, scoring, pickups, trades and season in plain words; nothing is guessed, a rule with no words is listed under Other | `league_rules.py`, `league_facts.py`, `season_dates.py`, `api/league_rules.py` | |
 | `/app/practice/` | A whole draft (snake or auction, Sleeper or ESPN settings) against computer leaguemates | `practice/`, `api/practice.py` | [PRACTICE.md](PRACTICE.md) |
 | `/app/start/` | Who to start of two to four players, with no league | `api/start.py` | [LINEUP.md](LINEUP.md) |
 | `/app/touchdowns/` | Touchdown luck: who scored more or fewer touchdowns than expected | `waivers/own_week/touchdowns.py`, `api/touchdowns.py` | [PROJECTIONS.md](PROJECTIONS.md) |
