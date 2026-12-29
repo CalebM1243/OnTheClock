@@ -850,6 +850,8 @@ function Nominate(props: {
   readonly rows: readonly AuctionRow[];
   readonly putUp: readonly AuctionRow[];
   readonly words: string | null;
+  /** Someone else can still bid more than the person can. */
+  readonly outbid: boolean;
 }) {
   if (props.rows.length === 0 && props.putUp.length === 0 && props.words !== null) {
     return (
@@ -859,7 +861,7 @@ function Nominate(props: {
       </section>
     );
   }
-  // Nothing drains the others (they are short of money): put up a player you want.
+  // Nothing drains the others, short of money or not: put up a player you want.
   const drains = props.rows.length > 0;
   const rows = drains ? props.rows : props.putUp;
   if (rows.length === 0) return null;
@@ -869,7 +871,7 @@ function Nominate(props: {
       <p>
         {drains
           ? "Others should pay more for them than they are worth to you."
-          : "The others are short of money, so put up the player you want most."}
+          : `${props.outbid ? "Nobody left should cost the others much" : "The others are short of money"}, so put up the player you want most.`}
       </p>
       <div class="otc-table" data-cols="auction" role="table" aria-label="Put up next">
         <div class="otc-row-head otc-label" role="row">
@@ -1029,6 +1031,14 @@ function AuctionSheet(props: {
 }) {
   const { sheet, finder } = props;
   const updating = useContext(UnderCard);
+  const nominate = (
+    <Nominate
+      rows={sheet.nominate}
+      putUp={sheet.putUp}
+      words={sheet.putUpWords}
+      outbid={(sheet.othersMaxBid ?? 0) > sheet.maxBid}
+    />
+  );
   const list = useBoxOnTop(
     finder.expanded,
     sheet.onBlock?.playerId ?? null,
@@ -1038,9 +1048,7 @@ function AuctionSheet(props: {
     <div class="otc-fade" ref={list} data-open={finder.expanded || undefined}>
       {sheet.onBlock === null ? null : <OnBlock block={sheet.onBlock} />}
       {sheet.onBlock === null ? null : updating}
-      {sheet.nominateFirst ? (
-        <Nominate rows={sheet.nominate} putUp={sheet.putUp} words={sheet.putUpWords} />
-      ) : null}
+      {sheet.nominateFirst ? nominate : null}
       {sheet.onBlock === null ? updating : null}
       <section class="otc-card otc-money-card" aria-label="Your budget">
         <div class="otc-budget">
@@ -1059,9 +1067,7 @@ function AuctionSheet(props: {
       </section>
       <AuctionFinder sheet={sheet} finder={finder} />
       <AuctionFound sheet={sheet} finder={finder} />
-      {sheet.nominateFirst ? null : (
-        <Nominate rows={sheet.nominate} putUp={sheet.putUp} words={sheet.putUpWords} />
-      )}
+      {sheet.nominateFirst ? null : nominate}
       <Notes notes={props.notes} />
     </div>
   );

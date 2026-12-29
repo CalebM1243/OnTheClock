@@ -12,6 +12,7 @@ import { rememberDrafted } from "../src/league/drafted-leagues";
 import { ESPN_CHOICE_KEY, savePlatform } from "../src/league/load";
 import { DEFAULT_SETUP, saveSetup } from "../src/site/league-setup";
 import { loadReady, rememberFacts } from "../src/site/ready";
+import { leagueOver } from "../src/league/over-leagues";
 
 afterEach(cleanup);
 
@@ -237,6 +238,8 @@ describe("the Draft page after the draft (#1315)", () => {
     const recap = await screen.findByRole("link", { name: "See the season recap" });
     expect(recap.getAttribute("href")).toBe("/app/league/#recap");
     expect(screen.getByText("This season is over")).toBeTruthy();
+    // No week to speak of, and the draft prep pages are told too (#3006).
+    expect(screen.getByRole("link", { name: "Your league" })).toBeTruthy();
   });
 
   it("puts another league's draft that is still to come first", async () => {
@@ -271,6 +274,7 @@ describe("the Draft page after the draft (#1315)", () => {
     await screen.findByRole("link", { name: link });
     expect(screen.getAllByText(/Kept League/).length).toBeGreaterThan(0); // the server had no name
     await waitFor(() => expect(loadReady(store).facts["espn:4242"]?.drafted).toBe(true));
+    expect(leagueOver({ storage: store, platform: "espn" }, "4242")).toBe(state.seasonOver);
   });
 });
 
