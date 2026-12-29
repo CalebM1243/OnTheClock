@@ -3,6 +3,7 @@
   "report": "Depth chart watch",
   "related": ["/app/teams/", "/app/moves/", "/app/handcuffs/"],
   "menu": null,
+  "opens": "/app/today/?view=depth",
   "footer": null,
   "search": {
     "order": 149,
