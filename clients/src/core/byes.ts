@@ -1,5 +1,5 @@
 /** Bye weeks beside the players of a team (issue #2110): read once when a draft opens on
- * the website. The extension reads nothing and shows none. */
+ * the website, and once for the extension's panel in ESPN's room (#2810). */
 import { ask, unanswered } from "./ask";
 import type { TagsFetch } from "./tags";
 

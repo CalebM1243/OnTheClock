@@ -446,7 +446,7 @@ describe("Panel", () => {
     advice.advice.advice.options[1].behindBest = null;
     show({ ...state, advice });
     const table = screen.getByRole("table", { name: "Other options" });
-    expect(within(table).getAllByRole("columnheader")).toHaveLength(3);
+    expect(within(table).getAllByRole("columnheader")).toHaveLength(2);
     expect(
       screen.getByText("Ranked by today's value only: the server has no models."),
     ).toBeTruthy();
@@ -730,7 +730,8 @@ describe("Panel: keyboard and screen readers", () => {
   it("reads each chance out as text, and lets a keyboard reach the scrolling body", () => {
     show(demoState());
     const table = screen.getByRole("table", { name: "Other options" });
-    expect(within(table).getByText("Rank").className).toBe("otc-sr");
+    // No rank is drawn or read: the numbers skipped where rows were folded away.
+    expect(within(table).queryByText("Rank")).toBeNull();
     expect(within(table).getAllByText(/^There at 4\.06: \d+%$/).length).toBeGreaterThan(3);
     expect(screen.getByRole("tabpanel").getAttribute("tabindex")).toBe("0");
     expect(screen.getByRole("timer").getAttribute("aria-label")).toBe("About 52 seconds left");

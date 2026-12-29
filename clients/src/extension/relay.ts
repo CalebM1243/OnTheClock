@@ -16,6 +16,7 @@ import { sayPresence, type FetchLike, type PresenceResult } from "../core/presen
 import { SleeperFeeder, type FeedDeps } from "../core/sleeper-feed";
 import { saveTag } from "../core/save-tag";
 import { fetchTags, type TagsFetch } from "../core/tags";
+import { loadByes } from "../core/byes";
 import { readToWorker, type ToPage, type ToWorker } from "./protocol";
 import { serverFor, type ServerSettings } from "./settings";
 
@@ -73,6 +74,8 @@ interface Served {
   watching: { draftId: string; slot: number | null } | null;
   /** Counts `watch` requests, so a slow settings read for an old one is dropped. */
   generation: number;
+  /** It asked for the bye weeks and has not been sent them. */
+  wantsByes?: boolean;
 }
 
 export class DraftRelay {
@@ -111,6 +114,7 @@ export class DraftRelay {
   settingsChanged(): void {
     for (const [port, served] of this.pages) {
       if (served.watching !== null) void this.watch(port, served, served.watching);
+      if (served.wantsByes) void this.byes(port, served);
     }
   }
 
@@ -121,6 +125,9 @@ export class DraftRelay {
     if (message === null) return;
     if (this.passedOn(served, message)) return;
     switch (message.kind) {
+      case "byes":
+        void this.byes(port, served);
+        return;
       case "presence":
         void this.presence(port, served, message);
         return;
@@ -195,6 +202,20 @@ export class DraftRelay {
     if (tags === null || this.pages.get(port) !== served || served.generation !== generation)
       return;
     this.send(port, { kind: "tags", tags });
+  }
+
+  /** The bye weeks for the page that asked; nothing when they can't be had. */
+  private async byes(port: PagePort, served: Served): Promise<void> {
+    if (this.deps.fetchTags === undefined) return;
+    served.wantsByes = true;
+    const settings = await this.deps.loadSettings().catch(() => null);
+    if (settings === null) return;
+    const checked = serverFor(settings);
+    if (!checked.ok) return;
+    const list = await loadByes(this.deps.fetchTags, checked.url, settings.token);
+    if (list === null || this.pages.get(port) !== served) return;
+    served.wantsByes = false;
+    this.send(port, { kind: "byes", list });
   }
 
   private watchAsked(

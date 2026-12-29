@@ -1436,3 +1436,32 @@ describe("the star beside a player, in the panel in a draft room", () => {
     expect(star.getAttribute("aria-pressed")).toBe("false");
   });
 });
+
+describe("bye weeks and pictures in ESPN's room (#2810)", () => {
+  const FEED = `espn-${"0a".repeat(16)}`;
+  const pictures = { head: () => "", logo: () => "" };
+
+  it("asks for the byes again on each connection, until they arrive", async () => {
+    const r = rig({ draftId: () => FEED, pictures });
+    await r.start();
+    r.overlay.sync();
+    await settle();
+    r.port.drop();
+    r.timers.advance(60_000);
+    await settle();
+    const said = r.ports.flatMap((port) => port.said.map((message) => message.kind));
+    expect(said.filter((kind) => kind === "watch").length).toBeGreaterThan(1);
+    expect(said.filter((kind) => kind === "byes").length).toBeGreaterThan(1);
+    r.port.send({ kind: "byes", list: { season: "2027", byes: {} } });
+    r.port.drop();
+    r.timers.advance(120_000);
+    await settle();
+    expect(r.port.said.map((message) => message.kind)).not.toContain("byes");
+  });
+
+  it("asks for none on a Sleeper draft page", async () => {
+    const r = rig();
+    await r.start();
+    expect(r.port.said.map((message) => message.kind)).not.toContain("byes");
+  });
+});

@@ -253,7 +253,8 @@ tool PRs (300-333).
   notice says so. Addresses are built on the server or the page from player ids and checked
   to be plain numbers. `ONTHECLOCK_PLAYER_PICTURES=off` drops these hosts from `img-src`: no
   picture is requested and every player shows his letters on his team's color. ESPN faces are
-  asked for in their small size (about 8 kB, not 235). The extension never loads pictures.
+  asked for in their small size (about 8 kB, not 235). The extension loads pictures in one place: its panel in ESPN's draft
+  room, from `a.espncdn.com` only (`extension/espn-pictures.ts`, #2810); its Sleeper script holds no picture address.
 * **Team pictures (issue #1454).** A manager chooses a fantasy team's picture, so what
   Sleeper and ESPN hold is other people's text. Only three shapes are passed on: a Sleeper
   picture id (letters, digits, `_`) or uploaded file name, from which the page builds the
