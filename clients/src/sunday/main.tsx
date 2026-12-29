@@ -1,4 +1,5 @@
 /** Sunday on the TV: glue between the browser and `SundayApp`. */
+import { fetchEarly } from "../core/early";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { browserStore } from "../site/browser-store";
 import { mountPage } from "../site/Guard";
@@ -13,11 +14,7 @@ if (host !== null) {
   style.textContent = DASHBOARD_CSS + TEAM_DISC_CSS + SITE_NAV_CSS + SUNDAY_CSS;
   document.head.append(style);
   mountPage(
-    <SundayApp
-      serverUrl={location.origin}
-      storage={browserStore()}
-      fetch={(url, init) => fetch(url, init)}
-    />,
+    <SundayApp serverUrl={location.origin} storage={browserStore()} fetch={fetchEarly} />,
     host,
   );
 }

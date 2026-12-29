@@ -1,4 +1,5 @@
 /** The injury report page: glue between the browser and `InjuriesApp`. */
+import { fetchEarly } from "../core/early";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { LEAGUE_CSS } from "../league/styles";
 import { TAP_CSS } from "../player/Tap";
@@ -14,11 +15,7 @@ if (host !== null) {
   style.textContent = DASHBOARD_CSS + LEAGUE_CSS + INJURIES_CSS + CLUB_LINK_CSS + TAP_CSS;
   document.head.append(style);
   mountPage(
-    <InjuriesApp
-      serverUrl={location.origin}
-      storage={browserStore()}
-      fetch={(url, init) => fetch(url, init)}
-    />,
+    <InjuriesApp serverUrl={location.origin} storage={browserStore()} fetch={fetchEarly} />,
     host,
   );
 }

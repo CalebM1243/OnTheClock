@@ -1,7 +1,8 @@
 /** Styles of the Waivers tab's "Look up a player" card (FindPlayer.tsx). The field is at least
  * 16 px so an iPhone doesn't zoom in on it. */
+import { LAST_GAMES_CSS } from "../player/last-games.styles";
 import { FREE_MEETS_CSS, MEETS_CSS } from "./meets.styles";
-export const FIND_CSS = `${MEETS_CSS}${FREE_MEETS_CSS}
+export const FIND_CSS = `${LAST_GAMES_CSS}${MEETS_CSS}${FREE_MEETS_CSS}
 /* One column: a card with a form otherwise puts its heading beside it on a wide screen, and
  * a column as wide as the field wants to be runs off a narrow one. */
 .ots-frame .otl-find { grid-template-columns: minmax(0, 1fr); }
@@ -87,6 +88,11 @@ export const FIND_CSS = `${MEETS_CSS}${FREE_MEETS_CSS}
 .otl-owned-bar > span { display: block; height: 100%; background: var(--ot-muted); }
 /* A contrast theme drops the fills: the bar keeps an edge, and its share the text's color. */
 @media (forced-colors: active) { .otl-owned-bar { box-sizing: border-box; border: 1px solid CanvasText; } .otl-owned-bar > span { background: CanvasText; forced-color-adjust: none; } }
+.otl-lately { min-height: 6.5rem; font-size: var(--ot-text-sm); color: var(--ot-text-2); }
+.otl-lately p { margin: var(--ot-space-1) 0; }
+.otl-lately .ot-peek-games { margin: 0; }
+.otl-lately-again, .otl-lately-full { min-height: 44px; }
+.otl-lately-again { padding: 0; border: 0; background: none; color: var(--ot-link); font: inherit; font-weight: 700; cursor: pointer; }
 .otl-slim-more { padding-top: var(--ot-space-2); }
 .otl-slim-more > p { margin: 0 0 var(--ot-space-1); font-size: var(--ot-text-sm); color: var(--ot-text-2); }
 /* A lost read stands as tall as the wait for it did: the page under it doesn't move. */

@@ -17,6 +17,7 @@
     "line": "Who goes first next season?"
   },
   "description": "Who goes first in next season's fantasy drafts so far, beside where each went this season.",
+  "early": ["/api/v1/early-picks?scoring=ppr&superflex=false"],
   "more": {
     "order": 130,
     "when": ["off"]

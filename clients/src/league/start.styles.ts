@@ -120,6 +120,8 @@ export const START_CSS = `${TEAM_DISC_CSS}${CALENDAR_CSS}
   .otl-predraft[data-cols] > .otl-around { grid-row: 1 / span 2; grid-column: 2; }
   .otl-predraft[data-cols] > .otl-first { grid-column: 1 / -1; }
   .otl-predraft[data-cols] > .otd-left, .otl-predraft[data-cols] > .otl-draft-lead { grid-column: 1; }
+  /* With no draft order yet there are no neighbours to show: what is left to do stands there. */
+  .otl-predraft[data-cols]:not(:has(> .otl-around)) > .otd-left { grid-column: 2; }
 }
 @media (prefers-reduced-motion: reduce) { .ots-frame .otl-sites button { transition: none; } }
 `;

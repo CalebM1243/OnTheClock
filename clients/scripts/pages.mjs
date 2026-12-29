@@ -48,7 +48,16 @@ const REQUIRED = {
     search: (v) => v === null || (order(v) && text(v.icon) && typeof v.words === "string"),
     everything: (v) => v === null || (GROUPS.includes(v.group) && text(v.line)),
 };
+/** An address of the server's a page asks for first (src/site/early-start.ts): one of its own,
+ * or a league's, whose number and person the early script fills in. */
+const ask = (value) =>
+    /^(\/api\/v1|\{league\})\/[\w/-]+(\{user\}|\?(\{mine\})?[\w%=&.,-]+)?$/.test(value);
+const asks = (value) => Array.isArray(value) && value.length <= 4 && value.every(ask);
+
 const OPTIONAL = {
+    /** What the page asks the server for first, exactly as its code asks for it, so that it is
+     * on its way before the code is here; tests/e2e/early-answers.e2e.mjs holds it true. */
+    early: asks,
     id: text,
     description: (v) => text(v) && v.length <= 160,
     listed: (v) => order(v) && (v.when === undefined || v.when === "stats_public"),
@@ -217,7 +226,11 @@ export function readLeaguePages(root = LEAGUE_ROOT) {
             if ("related" in page && !LEAGUE_RELATED(page.related))
                 throw new Error(`${file}: wrong "related"`);
             for (const field of Object.keys(page))
-                if (!(field in LEAGUE_FIELDS) && field !== "related")
+                if (
+                    field === "early"
+                        ? !asks(page.early)
+                        : !(field in LEAGUE_FIELDS) && field !== "related"
+                )
                     throw new Error(`${file}: wrong "${field}"`);
             const key = name.slice(0, -".json".length);
             const code = join(root, `${key}.ts`);
@@ -251,6 +264,14 @@ export const leagueScripts = (root = LEAGUE_ROOT) =>
             if (!script) throw new Error(`${page.key}.ts loads no script`);
             return [page.id, script];
         }),
+    );
+
+/** What each page under More asks for first, by its id. */
+export const leagueAsks = (root = LEAGUE_ROOT) =>
+    Object.fromEntries(
+        readLeaguePages(root)
+            .filter((page) => page.early !== undefined)
+            .map((page) => [page.id, page.early]),
     );
 
 /** The same for the lists of the League page's own files. */
