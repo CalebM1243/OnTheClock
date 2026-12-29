@@ -251,6 +251,7 @@ def _phone_alerts(app: FastAPI, account_id: int, names: Names) -> Any:
             "waiverAlerts": setting.waivers,
             "recap": setting.recap,
             "beforeDrafts": setting.drafts,
+            "whenMyPickIsNear": setting.near,
             "sleeperUsername": setting.username,
             "timeZone": setting.zone,
         },

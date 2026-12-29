@@ -1,0 +1,19 @@
+{
+  "label": "This or that",
+  "report": "This or that",
+  "related": ["/app/board/", "/app/cheatsheet/", "/app/rankings/"],
+  "menu": null,
+  "footer": null,
+  "search": {
+    "order": 164,
+    "icon": "award",
+    "words": "my list rank players rankings pick compare"
+  },
+  "preview": false,
+  "everything": {
+    "group": "Getting ready to draft",
+    "line": "Which player would you rather have?",
+    "added": "2026-12-28"
+  },
+  "description": "Tap the fantasy football player you'd rather have, two at a time, and your own draft list makes itself."
+}
