@@ -60,7 +60,7 @@ standings, points and champion must read the same.
 Five moments take the ESPN league from June to its first week: renewed with no date, a date, a
 draft order, drafted with no week yet, then week 1. What is sent is made from a made-up ESPN
 answer by the extension's own reader (`before.ts`). No page may show an error card, offer the
-extension, or leave out the league's name. Filed faults are listed in `before.ts`.
+extension, or leave out the league's name.
 
 ## Known faults
 

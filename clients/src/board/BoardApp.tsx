@@ -24,6 +24,7 @@ import { StarContext } from "../ui/tags";
 import { KindStore } from "./ChartChoice";
 import { PasteHost } from "./paste-host";
 import { NotesLater } from "./notes-later";
+import { PlanLater } from "./plan-later";
 import {
   AuctionContext,
   CompareHost,
@@ -65,7 +66,7 @@ export interface BoardAppProps {
   readonly wait?: (ms: number) => Promise<void>;
 }
 
-type View = "tiers" | "gaps" | "movers" | "notes";
+type View = "tiers" | "gaps" | "movers" | "notes" | "plan";
 /** The page's views, in the order of their buttons. One word or two each, so all four are in
 sight on a phone; each view's own headings say the rest. */
 export const VIEWS: readonly { readonly id: View; readonly label: string }[] = [
@@ -73,6 +74,7 @@ export const VIEWS: readonly { readonly id: View; readonly label: string }[] = [
   { id: "gaps", label: "Bargains" },
   { id: "movers", label: "Movers" },
   { id: "notes", label: "My notes" },
+  { id: "plan", label: "My plan" },
 ];
 
 /** The longest the list waits for the league's settings before it stands in. */
@@ -346,6 +348,7 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
                       onKey={useKey}
                       onSeeNotes={() => setView("notes")}
                       onRetry={() => setAttempt((n) => n + 1)}
+                      plan={{ setup, server: { fetch, serverUrl, token }, storage }}
                     />
                   </RookiesContext.Provider>
                 </KeptContext.Provider>
@@ -412,6 +415,8 @@ function PoolLine(props: {
   );
 }
 
+type PlanNeeds = Pick<ComponentProps<typeof PlanLater>, "setup" | "server" | "storage">;
+
 function Body(props: {
   readonly board: Result<BoardOut> | null;
   readonly view: View;
@@ -423,6 +428,7 @@ function Body(props: {
   readonly onKey: (key: string) => void;
   readonly onSeeNotes: () => void;
   readonly onRetry: () => void;
+  readonly plan: PlanNeeds;
 }): JSX.Element {
   const { board, notes } = props;
   if (board === null) return <Loading shape="rows">Building your board…</Loading>;
@@ -446,6 +452,7 @@ function Body(props: {
             dynasty={props.dynasty}
             notes={notes}
             onSeeNotes={props.onSeeNotes}
+            plan={props.plan}
           />
         </CompareHost>
       </PasteHost>
@@ -461,6 +468,7 @@ function Chosen(props: {
   readonly dynasty: boolean;
   readonly notes: NoteActions;
   readonly onSeeNotes: () => void;
+  readonly plan: PlanNeeds;
 }): JSX.Element {
   const { board, view, notes } = props;
   const byId = useMemo(
@@ -484,6 +492,8 @@ function Chosen(props: {
       return <MoversView board={board} notes={notes} />;
     case "notes":
       return <NotesLater board={board} players={byId} notes={notes} />;
+    case "plan":
+      return <PlanLater board={board} notes={notes} {...props.plan} />;
   }
 }
 

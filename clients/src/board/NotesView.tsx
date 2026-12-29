@@ -3,6 +3,7 @@ import type { JSX } from "preact";
 import { useContext } from "preact/hooks";
 
 import type { BoardOut, BoardPlayer, NoteOut } from "../core/api.gen";
+import { StarShape } from "../ui/tags";
 import { NotesFile } from "./NotesFile";
 import { TAG_LABEL, type Tag } from "./model";
 import { LIST_TAGS } from "../core/my-list";
@@ -33,11 +34,7 @@ export function NotesView(props: {
     return (
       <section class="ots-card otb-section" data-plain="true" aria-labelledby="otb-mine-title">
         <h2 id="otb-mine-title">My notes</h2>
-        <p>
-          Nothing tagged yet. Press the star beside a player to put them on My list. To tag them
-          Avoid, My bargain or Watch, or add a line of your own, tap the player and choose Write a
-          note. The draft panel shows your tags next to its picks.
-        </p>
+        <Nothing />
         <p>Have a notes file from before? Load it here.</p>
         <NotesFile board={board} notes={notes} />
       </section>
@@ -50,7 +47,6 @@ export function NotesView(props: {
   return (
     <section class="ots-card otb-section" data-plain="true" aria-labelledby="otb-mine-title">
       <h2 id="otb-mine-title">My notes</h2>
-      <NotesFile board={board} notes={notes} />
       <HurtTargetsNotice board={board} notes={notes} />
       <Mine board={board} notes={notes} noted={noted} players={players} />
       {groups.map(({ tag, label }) => {
@@ -79,7 +75,27 @@ export function NotesView(props: {
           {rookies ? "not a rookie" : "too deep for this format"}). Their notes are kept.
         </p>
       )}
+      {/* After the list: it is what people come for, and these are used now and then. */}
+      <NotesFile board={board} notes={notes} />
     </section>
+  );
+}
+
+/** What stands where the list will be: the one thing to press, then what else there is. */
+function Nothing(): JSX.Element {
+  return (
+    <div class="otb-nothing">
+      <span class="otb-nothing-star" aria-hidden="true">
+        <StarShape />
+      </span>
+      <p>
+        <strong>Nothing tagged yet.</strong> Press the star beside a player to put them on My list.
+      </p>
+      <p class="otb-empty">
+        To tag them Avoid, My bargain or Watch, or add a line of your own, tap the player and choose
+        Write a note. The draft panel shows your tags next to its picks.
+      </p>
+    </div>
   );
 }
 
