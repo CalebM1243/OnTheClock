@@ -40,7 +40,8 @@ LOOK_SECONDS = 120.0
 SOON_SECONDS = 600.0
 """A draft is followed from this long before its time."""
 STALE_SECONDS = 86_400.0
-"""... and no longer once its time is this long past (it was never run)."""
+"""... and no longer once its time, or its last pick, is this long past (it was never
+run, or it was left)."""
 READ_SECONDS = 25.0
 NAMES_SECONDS = 10.0
 """The longest a message waits for its two names."""
@@ -161,7 +162,9 @@ class PickNear:
         out = await self.rooms.espn_rooms(key)
         now = self.clock()
         for draft in await self._sleeper(account, setting):
-            due = now - STALE_SECONDS <= draft.start <= now + SOON_SECONDS
+            # Once a draft runs its ``start`` is 0: what counts then is its last pick.
+            at = draft.moved or draft.start
+            due = now - STALE_SECONDS <= at <= now + SOON_SECONDS
             if draft.draft_id and draft.slot and due:
                 room = await self.rooms.sleeper_room(key, draft)
                 if room is not None:

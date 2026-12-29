@@ -18,5 +18,6 @@
   "on": "all",
   "what": "NFL games",
   "before": null,
-  "related": ["/app/sunday-plan/", "/app/standings/", "/app/outlook/"]
+  "early": ["{league}/lineup{user}", "/api/v1/nfl/games"],
+  "related": ["defenses", "who-is-hurt", "/app/sunday-plan/"]
 }

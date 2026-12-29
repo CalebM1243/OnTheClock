@@ -1,4 +1,5 @@
 /** Depth chart watch: glue between the browser and `DepthWatchApp`. */
+import { fetchEarly } from "../core/early";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { LEAGUE_CSS } from "../league/styles";
 import PAGE from "../dashboard/depth-watch/page.json";
@@ -18,7 +19,7 @@ if (host !== null && !sentOn(PAGE)) {
     <DepthWatchApp
       serverUrl={location.origin}
       storage={browserStore()}
-      fetch={(url, init) => fetch(url, init)}
+      fetch={fetchEarly}
       club={club}
       days={days}
     />,

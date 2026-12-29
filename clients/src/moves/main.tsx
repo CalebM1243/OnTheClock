@@ -1,4 +1,5 @@
 /** Who went where: glue between the browser and `MovesApp`. */
+import { fetchEarly } from "../core/early";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { LEAGUE_CSS } from "../league/styles";
 import PAGE from "../dashboard/moves/page.json";
@@ -14,11 +15,7 @@ if (host !== null && !sentOn(PAGE)) {
   style.textContent = DASHBOARD_CSS + LEAGUE_CSS + PLAYER_PIC_CSS;
   document.head.append(style);
   mountPage(
-    <MovesApp
-      serverUrl={location.origin}
-      storage={browserStore()}
-      fetch={(url, init) => fetch(url, init)}
-    />,
+    <MovesApp serverUrl={location.origin} storage={browserStore()} fetch={fetchEarly} />,
     host,
   );
 }

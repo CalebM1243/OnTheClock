@@ -2322,6 +2322,61 @@
    "title": "GameTextOut",
    "type": "object"
   },
+  "GapPlayerOut": {
+   "additionalProperties": false,
+   "properties": {
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "points": {
+     "title": "Points",
+     "type": "number"
+    }
+   },
+   "required": [
+    "name",
+    "points"
+   ],
+   "title": "GapPlayerOut",
+   "type": "object"
+  },
+  "GapTeamOut": {
+   "additionalProperties": false,
+   "description": "A team's best lineups (hindsight) by how each player came, and what it started.",
+   "properties": {
+    "best": {
+     "additionalProperties": {
+      "$ref": "#/components/schemas/GapPlayerOut"
+     },
+     "title": "Best",
+     "type": "object"
+    },
+    "could": {
+     "additionalProperties": {
+      "type": "number"
+     },
+     "title": "Could",
+     "type": "object"
+    },
+    "started": {
+     "title": "Started",
+     "type": "number"
+    },
+    "team": {
+     "title": "Team",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "team",
+    "started",
+    "could",
+    "best"
+   ],
+   "title": "GapTeamOut",
+   "type": "object"
+  },
   "Guillotine": {
    "additionalProperties": false,
    "description": "A guillotine league: who is still in and what each can bid.",
@@ -3769,6 +3824,17 @@
      "title": "Low",
      "type": "number"
     },
+    "meets": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/MeetsOut"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "x-omitted": true
+    },
     "name": {
      "title": "Name",
      "type": "string"
@@ -4690,6 +4756,25 @@
     "rivalPoints"
    ],
    "title": "MeetingOut",
+   "type": "object"
+  },
+  "MeetsOut": {
+   "additionalProperties": false,
+   "properties": {
+    "home": {
+     "title": "Home",
+     "type": "boolean"
+    },
+    "opponent": {
+     "title": "Opponent",
+     "type": "string"
+    }
+   },
+   "required": [
+    "opponent",
+    "home"
+   ],
+   "title": "MeetsOut",
    "type": "object"
   },
   "MomentOut": {
@@ -9141,6 +9226,21 @@
        "type": "null"
       }
      ],
+     "x-omitted": true
+    },
+    "gap": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/components/schemas/GapTeamOut"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Gap",
      "x-omitted": true
     },
     "luck": {

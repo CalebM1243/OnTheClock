@@ -1,4 +1,5 @@
 /** Player news: glue between the browser and `TodayApp`. */
+import { fetchEarly } from "../core/early";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { LEAGUE_CSS } from "../league/styles";
 import { TAP_CSS } from "../player/Tap";
@@ -22,7 +23,7 @@ if (host !== null) {
     <TodayApp
       serverUrl={location.origin}
       storage={browserStore()}
-      fetch={(url, init) => fetch(url, init)}
+      fetch={fetchEarly}
       onlyMine={asked.get("only") === "mine"}
       view={view === "moves" || view === "depth" ? view : "all"}
       {...askedDepth(location.search)}

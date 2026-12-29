@@ -18,5 +18,6 @@
   "on": "all",
   "what": "draft vs reality",
   "before": "This page will grade each draft pick against what the player scored.",
-  "related": ["/app/hindsight/", "/app/rewind/", "/app/season-values/"]
+  "early": ["{league}/draft-report{user}"],
+  "related": ["built", "past-drafts", "/app/hindsight/"]
 }

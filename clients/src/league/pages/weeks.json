@@ -18,5 +18,6 @@
   "on": "not-yahoo",
   "what": "the weeks ahead",
   "before": null,
-  "related": ["/app/schedule/", "/app/streamers/"]
+  "early": ["{league}/weeks-ahead{user}"],
+  "related": ["who-is-hurt", "defenses", "waivers"]
 }

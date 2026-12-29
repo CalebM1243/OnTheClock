@@ -19,5 +19,9 @@
     "group": "Players",
     "line": "Who are the best players this week?"
   },
-  "description": "Fantasy football rankings for this week and the rest of the season, in your scoring."
+  "description": "Fantasy football rankings for this week and the rest of the season, in your scoring.",
+  "early": [
+    "/api/v1/rankings?scoring=ppr&te_premium=0&position=FLEX&span=week",
+    "{league}/trade-league{user}"
+  ]
 }

@@ -297,7 +297,7 @@ describe("Done on This week", () => {
     const store = week("espn", mine, theirs);
     expect(text()).toContain("2 changes to make");
     fireEvent.click(done("Start Ann") as HTMLElement);
-    expect(text()).toContain("Start Ann: you marked this done");
+    expect(text()).toContain("Start Ann Marked done");
     expect(text()).not.toContain("2 changes to make");
     expect(text()).toContain("Marking a move as done doesn't stop its reminder.");
     cleanup();
@@ -388,7 +388,7 @@ describe("Done on Lineup and Waivers", () => {
       </MarkedLeague>,
     );
     fireEvent.click(done("Claim Wan") as HTMLElement);
-    expect(text()).toContain("Claim Wan: you marked this done");
+    expect(text()).toContain("Claim Wan Marked done");
     expect(text()).toContain("Nothing left to do. 1 marked done.");
   });
 });
@@ -406,6 +406,51 @@ describe("after a tap", () => {
     await waitFor(() => expect(document.activeElement).toBe(undo));
     fireEvent.click(undo);
     await waitFor(() => expect(document.activeElement).toBe(done("Claim Wan")));
+  });
+});
+
+describe("what a marked job shows", () => {
+  it("keeps his picture, and arrives softly only right after the tap", () => {
+    const theirs = advice({ moves: [claim("Wan")] });
+    const store = week("sleeper", lineup(), theirs);
+    fireEvent.click(done("Claim Wan") as HTMLElement);
+    const line = () => document.querySelector(".otl-marked li") as HTMLElement;
+    expect(line().querySelector(".op-lead")).not.toBeNull();
+    expect(line().dataset["fresh"]).toBe("true");
+    cleanup();
+    week("sleeper", lineup(), theirs, store);
+    expect(line().dataset["fresh"]).toBe("false");
+  });
+
+  it("says all is done in large words", () => {
+    week("sleeper", lineup(), advice({ moves: [claim("Wan")] }));
+    fireEvent.click(done("Claim Wan") as HTMLElement);
+    expect(document.querySelector(".otl-alldone strong")?.textContent).toBe("Nothing left to do.");
+  });
+
+  it("leaves a quiet way to the league on Waivers once all is marked", () => {
+    const theirs = advice({ moves: [claim("Wan")] });
+    render(
+      <MarkedLeague
+        storage={new Store()}
+        token={TOKEN}
+        platform="sleeper"
+        leagueId="1"
+        advice={theirs}
+        now={NOW}
+      >
+        <AdviceView
+          advice={theirs}
+          now={NOW}
+          onRefresh={() => undefined}
+          go={{ platform: "sleeper", leagueId: "1048392847562039296" }}
+        />
+      </MarkedLeague>,
+    );
+    const link = () => screen.getByRole("link", { name: "Open Sleeper" }).dataset["kind"];
+    expect(link()).toBe("primary");
+    fireEvent.click(done("Claim Wan") as HTMLElement);
+    expect(link()).toBeUndefined();
   });
 });
 
