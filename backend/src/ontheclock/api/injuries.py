@@ -18,7 +18,7 @@ from ontheclock.adapters.errors import AdapterError
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import get_game_lines, get_waivers
 from ontheclock.domain.models import DomainModel
-from ontheclock.domain.nfl import name_key, team_code
+from ontheclock.domain.nfl import Match, listed_match, name_key, team_code
 from ontheclock.waivers.live import LivePlayer
 from ontheclock.waivers.practice_days import (
     EASTERN,
@@ -46,6 +46,8 @@ router = APIRouter(
 class InjuredPlayer(DomainModel):
     player_id: str
     """nflverse's number, which tells two of one name apart."""
+    sleeper_id: str | None = None
+    """His id in Sleeper's list, when exactly one there has this name, club and position."""
     name: str
     team: str
     position: str
@@ -86,20 +88,24 @@ def _latest(player: Player) -> tuple[str, str]:
 Tags = Mapping[tuple[str, str], tuple[str, datetime]]
 
 
-async def _tags(service: WaiverService, season: int, week: int) -> Tags:
-    """Sleeper's injury tags by name and club, with when its news last changed; none when
-    they can't be read."""
+def _no_match(*_: object) -> None:
+    return None
+
+
+async def _sleeper(service: WaiverService, season: int, week: int) -> tuple[Tags, Match]:
+    """Sleeper's injury tags by name and club, with when its news last changed, and its
+    id for a player; neither when its list can't be read."""
     try:
         players: dict[str, LivePlayer] = await service.directory(str(season), week)
     except (AdapterError, ValueError) as exc:
         _log.warning("Sleeper's injury tags can't be read (%s)", type(exc).__name__)
-        return {}
+        return {}, _no_match
     found = {}
     for player_id, player in players.items():
         team = team_code(player.team)
         if player.injury and team and (at := service.news_at(player_id)) is not None:
             found[(name_key(player.name), team)] = (player.injury, at)
-    return found
+    return found, listed_match(players)
 
 
 def _row(
@@ -109,6 +115,7 @@ def _row(
     days: tuple[date, ...],
     today: date,
     tags: Tags,
+    match: Match,
 ) -> InjuredPlayer:
     team = team_code(player.team) or player.team
     injury, status = _latest(player)
@@ -120,6 +127,7 @@ def _row(
     )
     return InjuredPlayer(
         player_id=player_id,
+        sleeper_id=match(player.name, team, player.position),
         name=player.name,
         team=team,
         position=player.position,
@@ -132,7 +140,11 @@ def _row(
 
 
 def games_of(
-    pairs: list[tuple[str, str, datetime]], week: Week, today: date, tags: Tags
+    pairs: list[tuple[str, str, datetime]],
+    week: Week,
+    today: date,
+    tags: Tags,
+    match: Match = _no_match,
 ) -> list[InjuryGame]:
     """The week's games in order of kickoff, each with its two clubs' listed players."""
     clubs: dict[str, list[tuple[str, Player]]] = {}
@@ -142,7 +154,7 @@ def games_of(
     for away, home, kickoff in sorted(pairs, key=lambda p: (p[2], p[1])):
         days = practice_dates(kickoff)
         listed = [
-            _row(player_id, player, week, days, today, tags)
+            _row(player_id, player, week, days, today, tags, match)
             for club in (away, home)
             for player_id, player in sorted(
                 clubs.get(club, []), key=lambda p: (_ORDER.get(p[1].position, 9), p[1].name)
@@ -162,13 +174,15 @@ async def _build(request: Request, service: WaiverService) -> Injuries:
     pairs = await lines.pairs(slate.season, slate.week)
     kept: Kept = request.app.state.practice_days.kept
     week = kept.seasons.get(slate.season, {}).get(slate.week, Week())
-    tags = await _tags(service, slate.season, slate.week) if week.published else {}
+    tags, match = (
+        await _sleeper(service, slate.season, slate.week) if week.published else ({}, _no_match)
+    )
     today = datetime.now(UTC).astimezone(EASTERN).date()
     return Injuries(
         season=slate.season,
         week=slate.week,
         published=datetime.fromisoformat(week.published[-1]) if week.published else None,
-        games=games_of(pairs, week, today, tags),
+        games=games_of(pairs, week, today, tags, match),
     )
 
 

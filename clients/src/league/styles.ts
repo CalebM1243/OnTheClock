@@ -237,8 +237,8 @@ section.otl-over h2 { margin: 0; color: var(--ot-bad); }
 .otl-menu h2 { margin: 0; font-family: var(--ot-font); color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; }
 .otl-menu-group { display: flex; flex-direction: column; gap: var(--ot-space-2); }
 .otl-menu ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.ots-frame .otl-menu button { display: flex; flex-direction: row; align-items: center; gap: var(--ot-space-3); width: 100%; min-height: var(--ot-control); padding: var(--ot-space-2) 0; box-sizing: border-box; border: 0; border-bottom: 1px solid var(--ot-line); border-radius: 0; white-space: normal; background: transparent; color: var(--ot-text); font: inherit; text-align: left; cursor: pointer; }
-.ots-frame .otl-menu li:last-child button { border-bottom: 0; }
+.ots-frame .otl-menu li > button { display: flex; flex-direction: row; align-items: center; gap: var(--ot-space-3); width: 100%; min-height: var(--ot-control); padding: var(--ot-space-2) 0; box-sizing: border-box; border: 0; border-bottom: 1px solid var(--ot-line); border-radius: 0; white-space: normal; background: transparent; color: var(--ot-text); font: inherit; text-align: left; cursor: pointer; }
+.ots-frame .otl-menu li:last-child > button { border-bottom: 0; }
 .otl-menu-text { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; gap: 2px; min-height: calc(1.5 * var(--ot-text-md) + 3 * var(--ot-text-sm) + 2px); justify-content: center; }
 .otl-menu-tile { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 40px; height: 40px; border-radius: var(--ot-radius-md); background: var(--ot-inset); color: var(--ot-accent-mark); }
 .otl-menu-figure { flex: 0 0 auto; font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -246,21 +246,38 @@ section.otl-over h2 { margin: 0; color: var(--ot-bad); }
 .otl-menu-new { animation: ot-in var(--ot-fast) ease-out; }
 @media ${TWO_FROM} {
   .otl-menu.otl-menu { gap: var(--ot-space-6); padding: var(--ot-space-5); }
-  .otl-menu ul { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--ot-space-2); margin: 0 calc(-1 * var(--ot-space-3)); }
-  .ots-frame .otl-menu button { height: 100%; padding: var(--ot-space-3); border: 0; border-radius: var(--ot-radius-md); }
-  .ots-frame .otl-menu button:hover { background: var(--ot-raised); }
+  .otl-menu-now ul { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--ot-space-2); margin: 0 calc(-1 * var(--ot-space-3)); }
+  .ots-frame .otl-menu li > button { height: 100%; padding: var(--ot-space-3); border: 0; border-radius: var(--ot-radius-md); }
+  .ots-frame .otl-menu li > button:hover { background: var(--ot-raised); }
   .otl-menu-go { display: none; }
   /* As tall with what a page is about as with your figure under the name. */
-  .ots-frame .otl-menu button { align-items: flex-start; min-height: 7rem; }
+  .ots-frame .otl-menu li > button { align-items: flex-start; min-height: 7rem; }
   .otl-menu-text { justify-content: flex-start; }
   /* The figure under the name: at the tile's far end it would stand by the next tile's icon. */
-  .ots-frame .otl-menu button:has(> .otl-menu-figure) { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: start; align-items: start; gap: var(--ot-space-1) var(--ot-space-3); }
+  .ots-frame .otl-menu li > button:has(> .otl-menu-figure) { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: start; align-items: start; gap: var(--ot-space-1) var(--ot-space-3); }
   .otl-menu-tile:has(~ .otl-menu-figure) { grid-row: 1 / 4; }
   .otl-menu-text:has(~ .otl-menu-figure) { display: contents; }
   .otl-menu-figure { grid-area: 2 / 2; font-size: var(--ot-text-title); }
 }
 .otl-menu-text span { overflow-wrap: anywhere; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otl-menu-text .otl-menu-yours { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: break-word; color: var(--ot-text); font-weight: 600; }
+.otl-menu-bar { display: flex; gap: var(--ot-space-2); align-items: center; }
+.otl-menu-bar label { flex: 1; min-width: 0; }
+.otl-menu-bar input { width: 100%; box-sizing: border-box; }
+.otl-menu-note { margin: 0; color: var(--ot-text-2); font-size: var(--ot-text-sm); }
+.otl-menu-note:empty { display: none; }
+.otl-menu ul.otl-tiles2 { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(9em, 100%), 1fr)); gap: var(--ot-space-2); margin: 0; }
+@media ${TWO_FROM} { .otl-menu ul.otl-tiles2 { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.otl-tiles2 li { display: flex; flex-direction: column; min-width: 0; }
+.ots-frame .otl-menu .otl-tiles2 button.otl-tile { display: flex; flex: 1; flex-direction: row; align-items: center; justify-content: flex-start; gap: var(--ot-space-2); width: 100%; height: auto; min-height: 52px; padding: var(--ot-space-1) var(--ot-space-2); border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); }
+.ots-frame .otl-menu .otl-tiles2 button.otl-tile[aria-pressed="true"] { border-color: var(--ot-accent-mark); }
+.otl-tile-icon { display: inline-flex; flex: none; color: var(--ot-accent-mark); }
+.otl-tile-words { display: flex; flex-direction: column; min-width: 0; }
+.otl-tile-words strong { font-size: var(--ot-text-sm); font-weight: 600; line-height: 1.2; overflow-wrap: break-word; }
+.otl-tile-words .otl-menu-figure { font-size: var(--ot-text-base); }
+.ots-frame .otl-menu .otl-tile-move { display: flex; gap: var(--ot-space-1); }
+.ots-frame .otl-menu .otl-tile-move button { justify-content: center; min-height: 44px; border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); font-size: var(--ot-text-sm); }
+.ots-frame .otl-menu .otl-tile-move button:disabled { color: var(--ot-muted); cursor: default; }
 .ots-frame .otl-back { box-shadow: none; align-self: flex-start; min-height: 44px; margin: calc(-1 * var(--ot-space-1)) 0 calc(-1 * var(--ot-space-1)) -6px; padding: 0 var(--ot-space-2) 0 0; border: 0; background: transparent; color: var(--ot-text-2); gap: var(--ot-space-1); }
 .ots-frame .otl-back:hover:not(:disabled) { color: var(--ot-text); text-decoration: underline; text-underline-offset: 3px; }
 .otl-week { display: flex; flex-direction: column; gap: var(--ot-space-2); }

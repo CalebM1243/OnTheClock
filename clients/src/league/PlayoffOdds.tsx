@@ -12,6 +12,7 @@ import { chatLeague, ChatCopy } from "./ChatCopy";
 import { oddsText } from "./chat-text";
 import { GamesLeft } from "./GamesLeft";
 import { PickWinners, type PickSource } from "./PickWinners";
+import { Places } from "./Places";
 import { Stale } from "./Stale";
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
@@ -164,6 +165,7 @@ function OddsView(props: {
       </section>
       <div class="otl-col">
         <GamesLeft odds={odds} team={chosenTeam(odds, picked)} />
+        <Places odds={odds} team={chosenTeam(odds, picked)} />
         <PickWinners
           odds={odds}
           team={chosenTeam(odds, picked)}

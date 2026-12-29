@@ -14,6 +14,7 @@ import { KeyForm, SignInRanOut } from "../site/KeyForm";
 import { LeagueBar } from "../site/LeagueBar";
 import { loadSetup, type LeagueSetup } from "../site/league-setup";
 import { PageHeader } from "../site/PageHeader";
+import { Problem } from "../site/Problem";
 import { Loading } from "../league/Loading";
 import { SiteFooter } from "../ui/SiteNav";
 import { Listing } from "./Listing";
@@ -89,7 +90,8 @@ export function TradeChartApp(props: TradeChartProps): JSX.Element {
   const [token, setToken] = useState(() => loadRemembered(storage).token);
   const [setup, setSetup] = useState(() => loadSetup(storage));
   const [choice] = useState(() => loadChoice(storage));
-  const loaded = useChart(props, token, setup, choice);
+  const [attempt, setAttempt] = useState(0);
+  const loaded = useChart(props, token, setup, choice, attempt);
   const useKey = (key: string): void => {
     saveRemembered(storage, { ...loadRemembered(storage), token: key });
     setSetup(loadSetup(storage));
@@ -111,10 +113,18 @@ export function TradeChartApp(props: TradeChartProps): JSX.Element {
           />
           {loaded === null && <Loading shape="rows">Working out the values…</Loading>}
           {loaded?.kind === "needs-key" && <KeyForm wrongKey={loaded.wrongKey} onKey={useKey} />}
-          {loaded?.kind === "problem" && (
-            <p class="otd-problem" role="alert">
+          {loaded?.kind === "closed" && (
+            <p class="ots-card" role="alert">
               {loaded.message}
             </p>
+          )}
+          {loaded?.kind === "problem" && (
+            <Problem
+              page
+              what="the trade chart"
+              message={loaded.message}
+              onRetry={() => setAttempt((n) => n + 1)}
+            />
           )}
           {loaded?.kind === "ok" && (
             <Chart {...props} chart={loaded.value} setup={setup} token={token} />

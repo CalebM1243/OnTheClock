@@ -2,6 +2,7 @@
 import type { WeekLeadersOut } from "../core/api.gen";
 import { BAD_ANSWER } from "../core/words";
 import {
+  ESPN_404,
   failure,
   loadTransactions,
   LOAD_TIMEOUT_MS,
@@ -77,7 +78,9 @@ async function ask(
           message: notReady(await answer.json().catch(() => null)).message,
         };
       }
-      if (answer.status !== 200) return failure(answer.status, sent, UNREAD);
+      if (answer.status !== 200) {
+        return failure(answer.status, sent, path.includes("/espn/") ? ESPN_404 : UNREAD);
+      }
       const body = await answer.json();
       if (!looksLikeLeaders(body)) return { kind: "problem", message: BAD_ANSWER };
       if (body.unread) return { kind: "problem", message: UNREAD };
@@ -133,9 +136,10 @@ export async function loadLeaders(
   }
   if (got.kind !== "problem") return got;
   const all = await ask(fetchFn, baseUrl, token, plainPath(asked), timeoutMs);
-  // A season not begun isn't a failed read: that is said as it is.
-  const note = got.message.startsWith("Your season starts")
-    ? got.message
-    : `Your league couldn't be read: ${got.message}`;
+  // A season not begun isn't a failed read, nor is a league not read yet: said as they are.
+  const note =
+    got.message === ESPN_404 || got.message.startsWith("Your season starts")
+      ? got.message
+      : `Your league couldn't be read: ${got.message}`;
   return all.kind === "ok" ? { ...all, note } : all;
 }

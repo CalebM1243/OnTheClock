@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 
 import {
     everythingRows,
+    relatedRows,
     footerRows,
     menuRows,
     reportRows,
@@ -44,6 +45,9 @@ const OPTIONAL = {
     description: (v) => text(v) && v.length <= 160,
     listed: (v) => order(v) && (v.when === undefined || v.when === "stats_public"),
     preview: flag,
+    related: (v) => Array.isArray(v) && v.every((a) => /^\/app\/([a-z-]+\/)?$/.test(a)),
+    /** Opens without an account; tests/e2e/open-pages.e2e.mjs holds it true. */
+    open: flag,
     sharePicture: (v) => /^share-[a-z-]+\.png$/.test(v),
     checks: (v) => Object.entries(v).every(([k, on]) => ["phone", "a11y"].includes(k) && flag(on)),
 };
@@ -137,6 +141,7 @@ const ROWS = {
     "page-search-rows.ts": { SEARCH: searchRows },
     "page-report-rows.ts": { REPORTS: reportRows },
     "page-everything-rows.ts": { EVERYTHING: everythingRows },
+    "page-related-rows.ts": { RELATED: relatedRows },
 };
 
 /** One of them written out as short lists. */

@@ -1,6 +1,7 @@
 {
   "label": "Sheet",
   "report": "Sheet",
+  "related": ["/app/board/", "/app/rankings/", "/app/host/"],
   "menu": {
     "section": "Prep",
     "order": 70
