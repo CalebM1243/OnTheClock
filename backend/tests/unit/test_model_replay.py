@@ -227,6 +227,8 @@ def small(monkeypatch: pytest.MonkeyPatch) -> None:
     model_replay._store.cache_clear()
 
 
+# Twenty seconds of replaying on its own; a busy check machine takes over thirty.
+@pytest.mark.timeout(90)
 @pytest.mark.usefixtures("small")
 def test_a_folder_is_level_with_itself(tmp_path: Path, board: Board) -> None:
     folder = folder_with_tables(tmp_path / "models-a", board)

@@ -79,6 +79,9 @@ export interface LeagueBarProps {
   readonly onSettled?: () => void;
   /** A page beside League: the league as one chip that opens the same settings. */
   readonly chip?: boolean;
+  /** Practice and Scouting: an ESPN league whose newer read has run out can be chosen too, as
+   * its last season ended. */
+  readonly lastSeason?: boolean;
 }
 
 /** A new source, or a draft type picked by hand, is no longer known to be linear. */
