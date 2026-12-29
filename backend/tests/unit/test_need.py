@@ -4,8 +4,12 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Sequence
+from types import SimpleNamespace
+from typing import Any
 
 from ontheclock.api import need as route
+from ontheclock.api import player as player_view
+from ontheclock.api import waivers
 from ontheclock.api.lineup import LineupLiveOut, LineupNameOut, LineupOut
 from ontheclock.lineups.need import at_least, reached, step
 
@@ -71,3 +75,34 @@ def test_games_that_cannot_be_read_change_nothing() -> None:
 
     out = _out(1, 0)
     assert asyncio.run(route.needed(out, broken)) is out
+
+
+def test_an_espn_leagues_games_come_from_the_callers_own_read(monkeypatch: Any) -> None:
+    async def past(*args: object) -> tuple[object, None]:
+        weeks = [SimpleNamespace(points=p) for p in (12.0, None, 3.5)]
+        return SimpleNamespace(games=weeks), None
+
+    held = {("me", "55"): object()}
+    monkeypatch.setattr(player_view, "_espn_past", past)
+    monkeypatch.setattr(waivers, "_caller_key", lambda request: "me")
+    monkeypatch.setattr(
+        waivers,
+        "get_espn_store_of",
+        lambda app: SimpleNamespace(get=lambda *key: held.get(key)),
+    )
+    request: Any = SimpleNamespace(app=None)
+    service: Any = None
+    assert asyncio.run(route.espn_games(request, service, "55")("7")) == [12.0, 3.5]
+    assert asyncio.run(route.espn_games(request, service, "56")("7")) == []
+
+
+def test_a_sleeper_leagues_games_are_the_weeks_he_scored(monkeypatch: Any) -> None:
+    async def stats(service: object, league_id: str) -> tuple[int, object, bool]:
+        return 2027, object() if league_id == "1" else None, False
+
+    weeks = [SimpleNamespace(points=p) for p in (None, 8.0)]
+    monkeypatch.setattr(player_view, "_sleeper_stats", stats)
+    monkeypatch.setattr(route, "played_weeks", lambda stats, player_id: weeks)
+    service: Any = None
+    assert asyncio.run(route.sleeper_games(service, "1")("7")) == [8.0]
+    assert asyncio.run(route.sleeper_games(service, "2")("7")) == []
