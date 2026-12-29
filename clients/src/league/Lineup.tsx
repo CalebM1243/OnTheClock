@@ -469,7 +469,7 @@ function pickupOpener(first: boolean | undefined, cover: string, pickups: Pickup
 function freeAsk(pickups: Pickups, cover: string) {
   const { asking, advice, open } = pickups;
   if (cover !== "" || asking === undefined || !hasStillFree(advice, asking.platform)) return {};
-  return { asking, onMore: open, locked: advice?.lockHold === "open" };
+  return { asking, onMore: open, advice };
 }
 
 function HoleItem(props: {
