@@ -29,9 +29,14 @@ export function nearMan(row: GameRow): Man | undefined {
   return near.find((man) => man.side !== "against") ?? near[0];
 }
 
-/** By home club, who is near now; empty once the games were read too long ago. */
-export function nearNow(rows: readonly GameRow[], age: number): ReadonlyMap<string, Man> {
-  if (!(age <= CLOCK_KEPT_MS)) return new Map();
+/** When a read of the scores stops counting as now. */
+export const staleAt = (asOf: string | null): number => Date.parse(asOf ?? "") + CLOCK_KEPT_MS;
+
+export const isFresh = (asOf: string | null, now: number): boolean => now <= staleAt(asOf);
+
+/** By home club, who is near now; empty once the scores were read too long ago. */
+export function nearNow(rows: readonly GameRow[], fresh: boolean): ReadonlyMap<string, Man> {
+  if (!fresh) return new Map();
   return new Map(
     rows.flatMap((row) => {
       const man = nearMan(row);
@@ -46,6 +51,7 @@ export function usePinned(
   rows: readonly GameRow[],
   near: ReadonlyMap<string, Man>,
   now: number,
+  stale: number,
 ): ReadonlySet<string> {
   const until = useRef(new Map<string, number>());
   const [, again] = useState(0);
@@ -54,7 +60,9 @@ export function usePinned(
     const game = rows.find((row) => row.game.home === home)?.game;
     if (end <= now || game === undefined || !playing(game)) until.current.delete(home);
   }
-  const next = Math.min(...[...until.current].filter(([h]) => !near.has(h)).map(([, end]) => end));
+  const ends = [...until.current].filter(([home]) => !near.has(home)).map(([, end]) => end);
+  // The page draws again when the words go stale, though no new answer came.
+  const next = Math.min(...ends, ...(near.size > 0 ? [stale + 1] : []));
   useEffect(() => {
     if (!Number.isFinite(next)) return undefined;
     const timer = setTimeout(() => again((n) => n + 1), Math.max(0, next - Date.now()));

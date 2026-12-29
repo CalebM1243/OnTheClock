@@ -25,7 +25,7 @@ import { byWeight, early, gameRows, men, slots, todos, type GameRow, type ToDo }
 import { playing, useLeagues, useWeeks, type Source } from "./use-weeks";
 import { Game } from "./GameCard";
 import { countedLine, lineupHref, shortName } from "./words";
-import { nearNow, turnWords, usePinned, withPinned } from "./near";
+import { isFresh, nearNow, staleAt, turnWords, usePinned, withPinned } from "./near";
 import { useCalmly } from "../league/goal-line";
 import type { NflGamesOut } from "../core/api.gen";
 
@@ -96,7 +96,6 @@ export function SundayPlanApp(props: SundayPlanProps): JSX.Element {
         <Plan
           source={source}
           games={answer.games}
-          readAt={games.arrivedAt}
           leagues={playing(mine.leagues)}
           unlisted={mine.failed.length > 0}
           now={props.now}
@@ -111,8 +110,6 @@ export function SundayPlanApp(props: SundayPlanProps): JSX.Element {
 interface PlanProps {
   readonly source: Source;
   readonly games: NflGamesOut;
-  /** When they arrived: who is near the goal line is said only of a fresh read. */
-  readonly readAt: number | null;
   readonly leagues: readonly MyLeague[];
   /** A site's list of leagues couldn't be read. */
   readonly unlisted: boolean;
@@ -175,7 +172,7 @@ function Plan(props: PlanProps): JSX.Element {
         ranked={order.ranked}
         many={leagues.length > 1}
         now={now()}
-        readAt={props.readAt}
+        asOf={games.asOf}
       />
       {games.games.some((game) => game.channel !== null) && rows.length > 0 && (
         <p class="osp-note">Channels are the ones most places get.</p>
@@ -251,11 +248,13 @@ function Times(props: {
   readonly ranked: boolean;
   readonly many: boolean;
   readonly now: number;
-  readonly readAt: number | null;
+  /** When the scores were read: old news says nothing of the goal line. */
+  readonly asOf: string | null;
 }): JSX.Element {
   const most = Math.max(0, ...props.rows.map((row) => row.expected));
-  const near = nearNow(props.rows, props.now - (props.readAt ?? -Infinity));
-  const pinned = usePinned(props.rows, near, props.now);
+  const fresh = isFresh(props.asOf, props.now);
+  const near = nearNow(props.rows, fresh);
+  const pinned = usePinned(props.rows, near, props.now, staleAt(props.asOf));
   const turn = (row: GameRow): string | undefined => {
     const man = near.get(row.game.home);
     return man && turnWords(shortName(man.player.name), row.game.channel);
@@ -281,8 +280,9 @@ function Times(props: {
               <Game
                 key={row.game.home}
                 row={row}
-                top={slot.pinned === true || (props.ranked && i === 0 && slot.rows.length > 1)}
+                top={!slot.pinned && props.ranked && i === 0 && slot.rows.length > 1}
                 turn={turn(row)}
+                fresh={fresh}
                 most={most}
                 many={props.many}
               />
