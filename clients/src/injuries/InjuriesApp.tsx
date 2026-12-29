@@ -4,6 +4,8 @@
  * your own players are listed first. Read-only, and no advice.
  */
 import type { JSX } from "preact";
+import { Loading } from "../league/Loading";
+import { KeptLine, useLast } from "../site/use-kept";
 import { useEffect, useState } from "preact/hooks";
 
 import type { InjuredPlayer, Injuries, InjuryGame } from "../core/api.gen";
@@ -17,7 +19,7 @@ import { SignInPage, useSignedOut } from "../site/SignInGate";
 import { PlayerMeta } from "../ui/PlayerMeta";
 import { PlayerPic } from "../ui/PlayerPic";
 import { SiteFooter } from "../ui/SiteNav";
-import { loadInjuries, type LoadedInjuries } from "./load";
+import { loadInjuries } from "./load";
 import { useRoster } from "./mine";
 import {
   dayWord,
@@ -212,18 +214,14 @@ function Report(props: {
 export function InjuriesApp(props: InjuriesProps): JSX.Element {
   const { storage, serverUrl, fetch } = props;
   const [token, setToken] = useState(() => loadRemembered(storage).token);
-  const [loaded, setLoaded] = useState<LoadedInjuries | null>(null);
   const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    let live = true;
-    setLoaded(null);
-    void loadInjuries(fetch, serverUrl, token).then((answer) => {
-      if (live) setLoaded(answer);
-    });
-    return () => {
-      live = false;
-    };
-  }, [fetch, serverUrl, token, attempt]);
+  const { loaded, kept } = useLast({
+    storage,
+    token,
+    what: "injuries",
+    read: () => loadInjuries(fetch, serverUrl, token),
+    again: [fetch, serverUrl, attempt],
+  });
   const mine = useRoster(fetch, serverUrl, token, storage);
   const signedOut = useSignedOut(token, loaded?.kind === "needs-key");
   if (signedOut) {
@@ -242,7 +240,8 @@ export function InjuriesApp(props: InjuriesProps): JSX.Element {
         help="injuries"
         line="Who practiced on which day, and who plays."
       />
-      {loaded === null && <p role="status">Reading the practice report…</p>}
+      {loaded === null && <Loading shape="rows">Reading the practice report…</Loading>}
+      <KeptLine shown={kept} what="the practice report" onRetry={() => setAttempt((n) => n + 1)} />
       {loaded?.kind === "ok" && (
         <PlayerOpener platform="sleeper">
           <Report report={loaded.report} mine={mine} now={(props.now ?? Date.now)()} />

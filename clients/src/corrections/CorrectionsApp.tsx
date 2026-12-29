@@ -11,6 +11,7 @@ import { loadChoice } from "../league/choice";
 import { Loading } from "../league/Loading";
 import type { LeagueFetch } from "../league/load";
 import { PlayerOpener } from "../player/Tap";
+import { Icon } from "../site/Icon";
 import { loadSetupWithLeague } from "../site/league-link";
 import { PageHeader } from "../site/PageHeader";
 import { Problem } from "../site/Problem";
@@ -99,23 +100,38 @@ function Week(props: WeekProps): JSX.Element {
   const shown = week ?? (found?.kind === "ok" ? found.value.week : null);
   return (
     <>
-      {weeks.length > 1 && (
-        <label class="osc-week">
-          Week
-          <select
-            value={String(shown ?? weeks[0])}
-            onChange={(e) => setWeek(Number(e.currentTarget.value))}
-          >
-            {weeks.map((n) => (
-              <option key={n} value={String(n)}>
-                Week {n}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
+      {weeks.length > 1 && <Steps weeks={weeks} week={shown} onWeek={setWeek} />}
       <Found {...props} found={found} onRetry={() => setAttempt((n) => n + 1)} />
     </>
+  );
+}
+
+/** `‹ Week 15 ›`, over the weeks that have corrections kept. */
+function Steps(props: {
+  readonly weeks: readonly number[];
+  readonly week: number | null;
+  readonly onWeek: (week: number) => void;
+}): JSX.Element {
+  const inOrder = [...props.weeks].sort((a, b) => a - b);
+  const week = props.week ?? Math.max(...inOrder);
+  const at = inOrder.indexOf(week);
+  const step = (to: number | undefined, name: "Week before" | "Week after"): JSX.Element => (
+    <button
+      type="button"
+      class="ot-btn"
+      aria-label={name}
+      disabled={to === undefined}
+      onClick={() => to !== undefined && props.onWeek(to)}
+    >
+      <Icon name={name === "Week before" ? "chevron-left" : "chevron-right"} />
+    </button>
+  );
+  return (
+    <div class="osc-week">
+      {step(inOrder[at - 1], "Week before")}
+      <strong aria-live="polite">Week {week}</strong>
+      {step(inOrder[at + 1], "Week after")}
+    </div>
   );
 }
 

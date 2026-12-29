@@ -113,9 +113,8 @@ function List(props: {
     <>
       <section class="ots-card">
         <p>
-          This follows Sleeper&apos;s list of depth charts, compared once a day. The list can lag
-          behind the club. A change shows once two days agree, dated to the first. These are the
-          last {props.days} days.
+          From Sleeper&apos;s depth charts, checked once a day, so they can lag behind the club. A
+          change shows once two days agree. These are the last {props.days} days.
           {out.since !== null && ` We have been watching since ${dayWords(out.since)}.`}
         </p>
         <Filters changes={out.changes} chosen={chosen} onChoose={setChosen} mine={mine} />

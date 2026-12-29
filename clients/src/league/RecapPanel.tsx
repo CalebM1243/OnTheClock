@@ -42,6 +42,11 @@ export function RecapPanel(props: {
       />
       <AwardsLine {...{ serverUrl, fetch, token, platform, leagueId, username }} />
       {/* Only once the league has finished, and only where drafts can be read (#2149). */}
+      <p class="otr-best">
+        <a class="ot-btn" href="/app/yearbook/">
+          {over === null ? "The book so far" : "The season's yearbook"}
+        </a>
+      </p>
       {finish !== null && (
         <BestDraft platform={platform} leagueId={leagueId} season={card.season} />
       )}

@@ -175,7 +175,7 @@ const SWITCHES = `
 .ot-seg button:hover:not([aria-pressed="true"]), .otl-platforms button:hover:not([aria-pressed="true"]) { color: var(--ot-text); background: var(--ot-raised); }
 .ot-seg button[aria-pressed="true"], .otl-platforms button[aria-pressed="true"] { background: var(--ot-text); color: var(--ot-bg); }
 @media (pointer: coarse) { .ot-seg button, .otl-platforms button { min-height: 40px; } }
-@media (max-width: 359px) { .ot-seg { display: flex; } .ot-seg button { flex: 1 1 auto; min-width: 0; padding: 0 var(--ot-space-2); } }
+@media (max-width: 359px) { .ot-seg { display: flex; } .ot-seg button { flex: 1 1 auto; min-width: 0; padding: 0 var(--ot-space-2); white-space: normal; } }
 /* In a Windows contrast theme the chosen one takes the system's highlight. */
 @media (forced-colors: active) { .ot-seg button[aria-pressed="true"], .ot-seg button[aria-checked="true"], .ot-seg label:has(input:checked), .otl-platforms button[aria-pressed="true"], .ot-chips button[aria-pressed="true"], button.otb-chip[aria-pressed="true"] { background: Highlight !important; color: HighlightText !important; border-color: Highlight !important; forced-color-adjust: none; } }
 
@@ -246,7 +246,7 @@ const LEAGUE_BAR = `
 .ots-league-set { min-width: 0; font-size: var(--ot-text-sm); line-height: 1.35; color: var(--ot-text-2); overflow-wrap: anywhere; }
 .ots-league-short { display: none; }
 .ots-leaguechip.ots-league { border: 0; background: none; box-shadow: none; padding: 0; }
-.ots-league-line .ots-chip { display: inline-flex; align-items: center; gap: var(--ot-space-2); flex: 0 1 auto; min-width: 0; max-width: 100%; min-height: var(--ot-control); padding: 0 var(--ot-space-3); border: 1px solid var(--ot-line-strong); border-radius: var(--ot-radius-pill); background: var(--ot-surface); color: var(--ot-text); font: inherit; text-align: left; cursor: pointer; }
+.ots-league-line .ots-chip { display: inline-flex; flex-wrap: wrap; align-items: center; column-gap: var(--ot-space-2); flex: 0 1 auto; min-width: 0; max-width: 100%; min-height: var(--ot-control); padding: 0 var(--ot-space-3); border: 1px solid var(--ot-line-strong); border-radius: var(--ot-radius-pill); background: var(--ot-surface); color: var(--ot-text); font: inherit; text-align: left; cursor: pointer; }
 .ots-chip strong { min-width: 0; font-size: var(--ot-text-base); }
 .ots-chip .ots-league-set { flex: 0 1 auto; }
 .ots-chip svg { flex: none; }

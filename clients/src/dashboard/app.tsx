@@ -33,6 +33,8 @@ import type { ByHandOffer, Refind } from "../core/view";
 import { SiteFooter } from "../ui/SiteNav";
 import { useHeadingOnNew } from "../site/AgainButton";
 import { GoogleOrKey, SignInRanOut } from "../site/KeyForm";
+import type { BoardFetch } from "../board/load";
+import { SinceLookedLater } from "../board/since-later";
 import { PageHeader } from "../site/PageHeader";
 import { practiceHref } from "../site/practice-link";
 import type { Readings } from "../site/draft-reading";
@@ -56,7 +58,7 @@ import { useKeptDraft, useOtherDrafts, type ReadOwn } from "./draft-memory";
 import { useDraftNight, type DraftNight, type LoadLeagues } from "./draft-night";
 import { whoKey } from "./draft-record-store";
 import { EspnStart } from "./EspnStart";
-import { OtherDraftFold, RoadLater } from "./Lobby";
+import { OtherDraftFold, PreseasonNow, RoadLater } from "./Lobby";
 import type { LoadDay } from "./lobby-read";
 import type { LoadYahoo } from "./yahoo-night";
 import { browserReadFeeds, useRefind, type DraftShape } from "./espn-refind";
@@ -135,6 +137,8 @@ export interface AppProps {
   readonly loadYahoo?: LoadYahoo;
   /** Reads the person's prep-board tags (badges in the panel); without it, none. */
   readonly loadTags?: (token: string) => Promise<readonly PlayerTag[] | null>;
+  /** For "Since you last looked"; none: the card isn't shown. */
+  readonly sinceFetch?: BoardFetch;
 }
 
 /** The league number carried back from sign-in, if it is one (nothing else is kept). */
@@ -296,21 +300,25 @@ export function practiceFrom(
   return night.kind === "form" && !espnChosen(setup.storage) ? practiceHref("sleeper", null) : null;
 }
 
-/** Where to go from here, under the form: the rest of the site is in the menu and footer. */
+/** Where to go from here, under the form (the rest of the site is in the menu and footer),
+ * and last the off-season's road: its code comes late, so nothing may sit under it. */
 function PageLinks(props: {
-  /** False once the card above has a button to the League page: "See your week" and a row
-   * to the same page under it said one thing twice (issue #1534). */
-  readonly league: boolean;
+  readonly night: DraftNight;
   readonly practice: string | null;
 }): JSX.Element {
   // Before a draft and after a season there is no week to speak of (issue #1618).
   const league = isSeasonOn(Date.now()) ? "Your league this week" : "Your league";
   return (
-    <p class="otd-privacy">
-      {props.league ? <a href="/app/league/">{league}</a> : null}
-      <a href="/app/board/">Get ready for a draft</a>
-      {props.practice === null ? null : <a href={props.practice}>Practice a draft</a>}
-    </p>
+    <>
+      <p class="otd-privacy">
+        {/* Not once the card above has a button to the League page: "See your week" and a
+            row to the same page under it said one thing twice (issue #1534). */}
+        {props.night.stage === "after" ? null : <a href="/app/league/">{league}</a>}
+        <a href="/app/board/">Get ready for a draft</a>
+        {props.practice === null ? null : <a href={props.practice}>Practice a draft</a>}
+      </p>
+      <RoadLater night={props.night} />
+    </>
   );
 }
 
@@ -440,6 +448,7 @@ interface SetupProps {
   readonly loadLeagues: LoadLeagues | undefined;
   readonly loadEspn: AppProps["loadEspn"];
   readonly loadDay: AppProps["loadDay"];
+  readonly sinceFetch: AppProps["sinceFetch"];
   readonly loadYahoo: AppProps["loadYahoo"];
   readonly onList: (leagues: readonly SleeperUserLeague[]) => void;
   /** A draft followed by name, and the league it is of. */
@@ -493,6 +502,18 @@ function whereYahooIsOn(problem: Problem, storage: TextStore): Problem {
   return offered ? YAHOO_PASTED_CHOOSE : problem;
 }
 
+/** "Since you last looked", for somebody with a way in. */
+function Since(props: {
+  readonly of: SetupProps;
+  readonly known: boolean;
+  readonly signedIn: boolean;
+}): JSX.Element | null {
+  const { sinceFetch, serverUrl, remembered } = props.of;
+  if (!props.known || sinceFetch === undefined) return null;
+  const token = props.signedIn ? "" : remembered.token.trim();
+  return <SinceLookedLater serverUrl={serverUrl} token={token} fetch={sinceFetch} />;
+}
+
 function Setup(props: SetupProps): JSX.Element {
   const [draft, setDraft] = useDraftBox(props.pasted, props.remembered.draftId);
   const [token, setToken] = useState(props.remembered.token);
@@ -544,6 +565,7 @@ function Setup(props: SetupProps): JSX.Element {
           lost={signedIn && props.leagueId === null && !otherChosen(props.storage)}
           auction={auction}
         />
+        <Since of={props} known={known} signedIn={signedIn} />
         <Lead
           night={night}
           setup={props}
@@ -560,15 +582,14 @@ function Setup(props: SetupProps): JSX.Element {
             Follow the draft
           </button>
         </Lead>
+        <PreseasonNow />
         <Place at="foot" away={sleeper}>
           {espn}
         </Place>
         <Place at="foot" away={placed} quiet>
           {who}
         </Place>
-        <PageLinks league={night.stage !== "after"} practice={practiceFrom(night, props)} />
-        {/* Its code comes late: last, so that nothing above it moves. */}
-        <RoadLater night={night} />
+        <PageLinks night={night} practice={practiceFrom(night, props)} />
       </form>
       <SiteFooter />
     </div>
@@ -707,6 +728,7 @@ function SetupScreen(props: {
       loadLeagues={app.loadLeagues}
       loadEspn={app.loadEspn}
       loadDay={app.loadDay}
+      sinceFetch={app.sinceFetch}
       loadYahoo={app.loadYahoo}
       onList={props.onList}
       onFollowLeague={props.onStart}

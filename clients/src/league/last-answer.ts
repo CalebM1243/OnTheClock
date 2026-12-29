@@ -10,8 +10,11 @@ import type { TextStore } from "../dashboard/remembered";
 export const LAST_ANSWER_KEY = "ontheclock.league.last.v1";
 /** Answers kept of each kind ("lineup", "waivers"), newest first. */
 export const KEPT_PER_KIND = 3;
-/** The longest entry kept, in characters. */
-export const LARGEST_ENTRY = 100_000;
+/** The longest entry kept, in characters: a whole season's plays near the goal line run past
+ * 100,000. */
+export const LARGEST_ENTRY = 400_000;
+/** All of them together: a browser gives a site about 5 million, shared with the rest. */
+export const MOST_KEPT = 1_500_000;
 
 /** Whose answer it is; every field must match to get it back. */
 export interface AnswerId {
@@ -56,12 +59,15 @@ const same = (a: AnswerId, b: AnswerId): boolean =>
 /** The newest first, at most `KEPT_PER_KIND` of each kind. */
 function newest(all: readonly Entry[]): Entry[] {
   const counts = new Map<string, number>();
+  let size = 0;
   return [...all]
     .sort((a, b) => b.savedAt - a.savedAt)
     .filter((e) => {
       const n = (counts.get(e.what) ?? 0) + 1;
       counts.set(e.what, n);
-      return n <= KEPT_PER_KIND;
+      if (n > KEPT_PER_KIND) return false;
+      size += JSON.stringify(e).length;
+      return size <= MOST_KEPT;
     });
 }
 

@@ -1,3 +1,5 @@
+import { PLAN_TO_CSS } from "./plan/to.styles";
+
 /** The prep board's styles, over the stats and league pages' frame and cards. Colour
  * is never the only signal: every badge and tier also says what it is in words. */
 export const BOARD_CSS = `
@@ -23,16 +25,28 @@ export const BOARD_CSS = `
 .otb-filters[data-stuck] { border-bottom-color: var(--ot-line); }
 .otb-section :is(h3, a, button, input, textarea) { scroll-margin-top: calc(var(--otb-bar-h, 56px) + var(--ot-space-4)); }
 .otb-search input { min-height: 44px; padding: 0 12px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-field); background: transparent; color: var(--ot-text); font: inherit; }
-.otbp-rounds, .otbp-choices, .otbp-found { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--ot-space-2); }
-.otbp-round { display: grid; gap: var(--ot-space-2); padding: var(--ot-space-3) 0; border-top: 1px solid var(--ot-line); min-width: 0; }
-.otbp-round h3 { margin: 0; font-size: var(--ot-text-md); }
-.otbp-choices li { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--ot-space-2); }
-.otbp-choices li > span { flex: 1 1 10em; min-width: 0; overflow-wrap: anywhere; }
-.otbp-add { display: grid; gap: var(--ot-space-1); }
-:is(#app, .ots-frame) :is(.otbp-note, .otbp-add input) { box-sizing: border-box; width: 100%; min-height: var(--ot-control); }
-:is(#app, .ots-frame) .otbp-found button { width: 100%; text-align: left; min-height: var(--ot-control); }
-.otbp-to { display: flex; flex-wrap: wrap; gap: var(--ot-space-2); align-items: center; }
-:is(#app, .ots-frame) .otbp-to :is(select, button) { min-height: var(--ot-control); }
+.otbp-rounds, .otbp-choices, .otbp-found, .otbp-chips { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--ot-space-2); }
+.otbp-rounds { grid-template-columns: repeat(auto-fill, minmax(min(100%, 22em), 1fr)); gap: var(--ot-space-3); align-items: start; }
+.otbp-round { display: grid; gap: var(--ot-space-2); align-content: start; min-width: 0; padding: var(--ot-space-3); border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); }
+.otbp-round h3 { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--ot-space-2); margin: 0; font-size: var(--ot-text-md); }
+.otbp-pick { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; font-variant-numeric: tabular-nums; }
+.otbp-choice { display: flex; align-items: center; gap: var(--ot-space-2); min-width: 0; }
+.otbp-choice[data-first] strong { font-size: var(--ot-text-md); }
+.otbp-n { min-width: 1em; color: var(--ot-muted); font-weight: 700; font-variant-numeric: tabular-nums; }
+.otbp-who { display: flex; flex: 1 1 0; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+:is(#app, .ots-frame) :is(.otbp-icon, .otbp-chip, .otbp-found button) { border: 1px solid var(--ot-line-strong); border-radius: var(--ot-radius-md); background: transparent; box-shadow: none; color: var(--ot-text); font: inherit; cursor: pointer; }
+:is(#app, .ots-frame) .otbp-icon { display: inline-flex; flex: none; align-items: center; justify-content: center; width: var(--ot-control); min-width: 0; min-height: var(--ot-control); padding: 0; }
+.otbp-up .ots-icon { transform: rotate(90deg); }
+.otbp-add { display: grid; gap: var(--ot-space-2); }
+.otbp-chips { grid-template-columns: repeat(auto-fill, minmax(min(100%, 10em), 1fr)); }
+:is(#app, .ots-frame) .otbp-chip { display: flex; align-items: center; gap: var(--ot-space-2); width: 100%; min-height: var(--ot-control); padding: var(--ot-space-1) var(--ot-space-2); text-align: left; overflow-wrap: anywhere; }
+.otbp-chip > span:not(.op-pic) { flex: 1; min-width: 0; line-height: 1.2; }
+:is(#app, .ots-frame) .otbp-more { justify-self: start; min-height: var(--ot-control); padding: 0; border: 0; background: none; box-shadow: none; color: var(--ot-link); font: inherit; font-weight: 600; cursor: pointer; }
+.otbp-search { display: grid; gap: var(--ot-space-1); }
+:is(#app, .ots-frame) :is(.otbp-note, .otbp-search input) { box-sizing: border-box; width: 100%; min-height: var(--ot-control); }
+:is(#app, .ots-frame) .otbp-found button { display: flex; align-items: center; justify-content: flex-start; gap: var(--ot-space-2); width: 100%; min-height: var(--ot-control); text-align: left; }
+.otbp-found button > span:not(.op-pic) { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+${PLAN_TO_CSS}
 .otb-count { color: var(--ot-muted); font-size: var(--ot-text-sm); margin: 6px 0 0 !important; }
 .otb-tier { --tier: var(--ot-accent-mark); margin-top: var(--ot-space-6); }
 /* On a phone a tier off the screen is not laid out or painted until it is scrolled near (257 rows froze a phone for over a second after the list showed). Its height is worked out from its rows meanwhile, so the scroll bar and a jump to a tier land where they should. What is drawn of it is cut at its padding, so the padding holds the rows' shadows and the margins take it back. Not on wider screens: they have the speed, and there it would change how letters are smoothed. */

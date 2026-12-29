@@ -15,10 +15,14 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
 
+from ontheclock.adapters.sleeper.projections import LIST_FIELDS
 from ontheclock.api.security import client_address, limit_client, require_token
+from ontheclock.api.shown_picks import picks_source, shown_picks
 from ontheclock.api.sleeper import Advice, Hub, Predictions, SleeperIdPath, followed
 from ontheclock.api.waivers import get_game_lines
+from ontheclock.board.shown_picks import SITE, Ours
 from ontheclock.features import EXPERT_MIX, feature_on
+from ontheclock.prediction.corpus import scoring_bucket
 from ontheclock.recommend.live import AdviceUnavailableError
 from ontheclock.sessions.advice import (
     AdviceBusyError,
@@ -89,6 +93,24 @@ async def _with_byes(request: Request, sheet: Sheet) -> Sheet:
     return sheet.model_copy(update={"board": board})
 
 
+async def _with_shown_picks(request: Request, sheet: Sheet, session: DraftSession) -> Sheet:
+    """The average picks the caller may see (#2918). Who is on the sheet, his value and the
+    order stay."""
+    if picks_source(request) == SITE:
+        return sheet
+    context = session.engine.context
+    bucket = scoring_bucket(context.scoring.points_per_reception, context.roster.is_superflex)
+    ours = [
+        Ours(p.player_id, p.name, p.position.value if p.position else "", p.nfl_team)
+        for p in sheet.board
+    ]
+    found = await asyncio.to_thread(
+        shown_picks(request).places, context.season, LIST_FIELDS[bucket], ours
+    )
+    board = tuple(p.model_copy(update={"adp": found.get(p.player_id)}) for p in sheet.board)
+    return sheet.model_copy(update={"board": board, "picks_from": "ffc"})
+
+
 async def _sheet(
     request: Request,
     advice: Advice,
@@ -108,7 +130,7 @@ async def _sheet(
             owner=feature_on(request, EXPERT_MIX),
             rookies=rookies,
         )
-        return await _with_byes(request, sheet)
+        return await _with_shown_picks(request, await _with_byes(request, sheet), session)
     except AdviceNotSetUpError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except AdviceUnavailableError as exc:

@@ -10,10 +10,6 @@
     "words": "pace pass run share points sacks teams"
   },
   "preview": false,
-  "checks": {
-    "phone": false,
-    "a11y": false
-  },
   "everything": {
     "group": "NFL",
     "line": "How does each offense play?"

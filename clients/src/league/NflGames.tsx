@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { LineupPlayerOut, NflGameOut, NflGamesOut } from "../core/api.gen";
 import { shortName } from "../core/short-name";
+import { driveOf } from "./goal-line";
 import { Tap, TapName } from "../player/Tap";
 import { ClubLink } from "../site/ClubLink";
 import { ProblemRow } from "../site/Problem";
@@ -125,7 +126,12 @@ function Men(props: {
       </span>
       <ul aria-label={`${props.whose}, starting in this game`}>
         {props.players.map((player) => (
-          <li key={player.playerId} class="ot-taps">
+          <li
+            key={player.playerId}
+            class="ot-taps"
+            data-drive={driveOf(player.drive)}
+            data-theirs={props.whose === "Theirs" || undefined}
+          >
             <Tap player={player} />
             <span>{shortName(player.name, player.position)}</span>
           </li>
@@ -157,7 +163,7 @@ function Game(props: {
         {game.redZone && (
           <>
             {state !== "" && " · "}
-            <b>In the red zone</b>
+            <b>Near the goal line</b>
           </>
         )}
       </p>

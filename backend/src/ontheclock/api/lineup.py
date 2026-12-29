@@ -79,6 +79,7 @@ from ontheclock.lineups.side_by_side import Side, of_team, side_by_side
 from ontheclock.lineups.sleeper import LineupService
 from ontheclock.lineups.subs import auto_subs
 from ontheclock.usage.features import Feature, counts_as
+from ontheclock.waivers.defenders import SITS_OUT
 from ontheclock.waivers.matchup import GameLines, WeekLines
 from ontheclock.waivers.resting import LAST_WEEK, settled_notes
 from ontheclock.waivers.service import LeagueNotReadyError
@@ -113,6 +114,31 @@ class PlayerGameOut(DomainModel):
     """While it is on: "Q3 4:12", "Half" or "OT 6:20"."""
     as_of: datetime
     """When the score was read."""
+
+
+class DriveOut(DomainModel):
+    """His club has the ball in the game being played."""
+
+    red_zone: bool
+    """It is inside the other side's 20."""
+    as_of: datetime
+    """When that was read."""
+
+
+_SCORERS = frozenset({"QB", "RB", "WR", "TE", "K"})
+"""Who is on the field with his club's ball; a defense never is."""
+
+
+def drive_of(
+    position: str | None,
+    team: str | None,
+    clocks: Mapping[str, Clock] | None,
+    injury: str | None = None,
+) -> DriveOut | None:
+    clock = (clocks or {}).get(team or "")
+    if clock is None or not clock.ball or position not in _SCORERS or injury in SITS_OUT:
+        return None
+    return DriveOut(red_zone=clock.red_zone, as_of=clock.as_of)
 
 
 class LineupPlayerOut(DomainModel):
@@ -160,6 +186,10 @@ class LineupPlayerOut(DomainModel):
     """What he has done in his game, in words ("6 rec, 84 yds, 1 TD"); a Sleeper league's
     player with points, while the week's stats can be read
     (:mod:`ontheclock.lineups.stat_lines`)."""
+    drive: DriveOut | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """Set while his club has the ball."""
 
 
 class LineupMoveOut(DomainModel):
@@ -247,6 +277,9 @@ class LineupNameOut(DomainModel):
         default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
     )
     """What he has scored in this week's game; left out before it."""
+    drive: DriveOut | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
     reached: int | None = Field(
         default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
     )
@@ -314,6 +347,10 @@ class TeamScoreOut(DomainModel):
         default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
     )
     """The one starter with some of his game left, for Sunday on the TV."""
+    near: LineupNameOut | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """A starter of this team near the goal line, for Sunday on the TV."""
 
 
 class LeagueGameOut(DomainModel):
@@ -453,6 +490,7 @@ def player_out(
     kickoffs: Mapping[str, datetime] | None = None,
     slot: str | None = None,
     clocks: Mapping[str, Clock] | None = None,
+    drives: Mapping[str, Clock] | None = None,
 ) -> LineupPlayerOut | None:
     """``slot``: the seat he is in, where he has one."""
     if player_id is None:
@@ -509,6 +547,12 @@ def player_out(
         scored=None if scored is None else round(scored, 2),
         before=before,
         kickoff=None if known.team is None else (kickoffs or {}).get(known.team),
+        drive=drive_of(
+            None if known.position is None else known.position.value,
+            known.team,
+            drives,
+            known.injury,
+        ),
         game=game_out(
             (clocks or {}).get(known.team or ""),
             scored is not None or (live is not None and player_id in live.started),
@@ -517,7 +561,13 @@ def player_out(
 
 
 def game_out(clock: Clock | None, started: bool) -> PlayerGameOut | None:
-    return None if clock is None or not started else PlayerGameOut(**asdict(clock))
+    if clock is None or not started:
+        return None
+    fields = asdict(clock)
+    # Who has the ball goes beside the score, not in it (:class:`DriveOut`): it is shown
+    # where an older read's score is not.
+    del fields["ball"], fields["red_zone"]
+    return PlayerGameOut(**fields)
 
 
 def side_minutes(
@@ -548,12 +598,13 @@ def lineup_out(
     week: LineupWeek,
     kickoffs: Mapping[str, datetime] | None = None,
     clocks: Mapping[str, Clock] | None = None,
+    drives: Mapping[str, Clock] | None = None,
 ) -> LineupOut:
     """``kickoffs``: the games still to start, by NFL team. ``clocks``: the real games'
     scores, by NFL team (:mod:`ontheclock.lineups.game_clock`)."""
     advice: Advice = advise(week)
 
-    player = partial(player_out, week, kickoffs=kickoffs, clocks=clocks)
+    player = partial(player_out, week, kickoffs=kickoffs, clocks=clocks, drives=drives)
 
     def odds(value: float | None) -> float | None:
         return None if value is None else round(value, 4)
@@ -612,6 +663,7 @@ def lineup_out(
                     player_id=p.player_id,
                     team=p.team,
                     scored=p.scored,
+                    drive=p.drive,
                 )
                 for p in found
                 if p
@@ -745,12 +797,13 @@ NO_MATCHUP = "There is no opponent to compare lineups with this week."
 def matchup_out(
     week: LineupWeek,
     kickoffs: Mapping[str, datetime] | None = None,
+    drives: Mapping[str, Clock] | None = None,
 ) -> MatchupOut | None:
     """``kickoffs`` as in :func:`lineup_out`; ``None`` without an opponent."""
     sides = side_by_side(week)
     if sides is None:
         return None
-    player = partial(player_out, week, kickoffs=kickoffs)
+    player = partial(player_out, week, kickoffs=kickoffs, drives=drives)
 
     def side(s: Side) -> MatchupSideOut:
         return MatchupSideOut(
@@ -822,6 +875,15 @@ async def shown_clocks(
     return {team: clock for team, clock in clocks.items() if clock.state == "over"}
 
 
+async def _drives(request: Request, week: LineupWeek, now: datetime) -> dict[str, Clock]:
+    """Who has the ball now. Its own, newer read than the points beside it is fine: an ESPN
+    league's older scores don't make this older."""
+    live = week.live
+    if live is None or not (live.started or live.share):
+        return {}
+    return await shown_clocks(request, week.season, week.week, None, now)
+
+
 async def _clocks(request: Request, week: LineupWeek, now: datetime) -> dict[str, Clock]:
     """:func:`shown_clocks`, asked for only once a player's game has started."""
     live = week.live
@@ -850,18 +912,42 @@ def _named(week: LineupWeek, player_id: str | None) -> LineupNameOut | None:
     return LineupNameOut(name=player.name, position=position, player_id=player_id, team=player.team)
 
 
+def _near(
+    week: LineupWeek, starters: Sequence[str], drives: Mapping[str, Clock]
+) -> LineupNameOut | None:
+    """The first of ``starters`` with the ball inside the 20."""
+    for player_id in starters:
+        player = week.players.get(player_id)
+        if player is None:
+            continue
+        position = None if player.position is None else player.position.value
+        drive = drive_of(position, player.team, drives, player.injury)
+        name = _named(week, player_id)
+        if drive is not None and drive.red_zone and name is not None:
+            return name.model_copy(update={"drive": drive})
+    return None
+
+
 def around_out(
-    week: LineupWeek, games: WeekLines | None, now: datetime, out: LineupOut
+    week: LineupWeek,
+    games: WeekLines | None,
+    now: datetime,
+    out: LineupOut,
+    drives: Mapping[str, Clock] | None = None,
 ) -> AroundOut | None:
     found = around_league(week, games, now)
     if found is None:
         return None
     live = out.live
+    listed = week.around
+    teams = [] if listed is None else [*(t for two in listed.games for t in two), *listed.ranked]
+    starters = {t.team_id: t.starters or () for t in teams}
 
     def side(team: TeamScore) -> TeamScoreOut:
         return TeamScoreOut(
             team_id=team.team_id, name=team.name, points=team.points, left=team.left,
             projected=team.projected, chance=team.chance, last=_named(week, team.last),
+            near=_near(week, starters.get(team.team_id, ()), drives or {}),
         )  # fmt: skip
 
     pairs = [LeagueGameOut(first=side(a), second=side(b)) for a, b in found.games]
@@ -954,8 +1040,11 @@ async def _answer(
     Sleeper league, nobody for ESPN, whose numbers are other people's there."""
     now = await _now(request, week)
     clocks = await _clocks(request, now.week, now.lines.now())
-    out = await _worked_out(request.app, partial(lineup_out, now.week, now.ahead, clocks))
-    out = out.model_copy(update={"around": around_out(now.week, now.games, now.at, out)})
+    drives = await _drives(request, now.week, now.lines.now())
+    out = await _worked_out(
+        request.app, partial(lineup_out, now.week, now.ahead, clocks, drives=drives)
+    )
+    out = out.model_copy(update={"around": around_out(now.week, now.games, now.at, out, drives)})
     out = with_names(out, listed)
     return await _rested(out, now.week, now.lines)
 
@@ -986,7 +1075,8 @@ async def _matchup(
     request: Request, week: LineupWeek, listed: Mapping[str, SleeperPlayer]
 ) -> MatchupOut:
     now = await _now(request, week)
-    out = await _worked_out(request.app, partial(matchup_out, now.week, now.ahead))
+    drives = await _drives(request, now.week, now.lines.now())
+    out = await _worked_out(request.app, partial(matchup_out, now.week, now.ahead, drives=drives))
     if out is None:
         raise HTTPException(status_code=409, detail=NO_MATCHUP)
     return with_names(out, listed)

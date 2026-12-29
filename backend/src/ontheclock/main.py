@@ -101,6 +101,7 @@ from ontheclock.api import (
     rewind,
     rivalries,
     scouting,
+    season_preview,
     sheet,
     trade_chart,
     trades,
@@ -127,9 +128,11 @@ from ontheclock.api.security import (
     may_read_owned,
 )
 from ontheclock.api.stat_lines import stat_lines_of
+from ontheclock.board import shown_picks
 from ontheclock.board.adp_history import ADP_FILE, AdpHistory
 from ontheclock.board.early_picks import EARLY_FILE, EarlyPicks
 from ontheclock.board.notes import NOTES_FILE, NoteStore
+from ontheclock.board.shown_picks import ShownPicks
 from ontheclock.board.snapshots import AdpSnapshotLoop
 from ontheclock.career.store import CareerStore
 from ontheclock.club_changes import CLUBS_FILE, ClubChanges
@@ -191,6 +194,7 @@ from ontheclock.scouting.service import Models as ScoutingModels
 from ontheclock.scouting.service import ScoutingService
 from ontheclock.scouting.store import ReportStore
 from ontheclock.sealing import DataKey, SealError
+from ontheclock.season_preview_store import PREVIEWS_FILE, SeasonPreviewStore
 from ontheclock.sessions import DraftHub, SessionLimits
 from ontheclock.sessions.advice import (
     AdviceLimits,
@@ -848,6 +852,38 @@ def _prizes_held(app: FastAPI, beside: Path | None, key: DataKey | None) -> Iter
         store.close()
 
 
+def _open_average_picks(app: FastAPI, beside: Path | None) -> None:
+    """Sleeper's average picks day by day, and the other list shown to everyone but the
+    owner (#2918), each with its file in the data folder."""
+    app.state.adp_history = AdpHistory(None if beside is None else beside.with_name(ADP_FILE))
+    app.state.shown_picks = ShownPicks(
+        None if beside is None else beside.with_name(shown_picks.FILE_NAME)
+    )
+
+
+@contextlib.contextmanager
+def _season_previews_held(app: FastAPI, beside: Path | None, key: DataKey | None) -> Iterator[None]:
+    """The season previews kept from before week 1, and the worker that makes them."""
+    path = None if beside is None else beside.with_name(PREVIEWS_FILE)
+    store = None
+    if path is not None:
+        store = opened_or_replaced(
+            lambda: SeasonPreviewStore(path, key=key),
+            path,
+            "season previews",
+            app.state.data_health,
+        )
+    store = app.state.season_previews = store or SeasonPreviewStore(None, key=key)
+    try:
+        yield
+    finally:
+        app.state.season_previews = None
+        store.close()
+        if (service := getattr(app.state, "season_preview_service", None)) is not None:
+            app.state.season_preview_service = None
+            service.close()
+
+
 @contextlib.contextmanager
 def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
     """The prep board's per-account notes, the followed players, trade offers and the
@@ -869,7 +905,7 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
             app.state.data_health,
         ) or OfferStore(None)
     app.state.trade_offers = offers
-    app.state.adp_history = AdpHistory(None if beside is None else beside.with_name(ADP_FILE))
+    _open_average_picks(app, beside)
     app.state.early_picks = EarlyPicks(None if beside is None else beside.with_name(EARLY_FILE))
     app.state.value_history = ValueHistory(
         None if beside is None else beside.with_name(VALUES_FILE)
@@ -887,7 +923,7 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
     chance_store = app.state.chance_lines = _open_chances(app, beside, key)
     pickup_store = app.state.pickup_record = _open_pickups(app, beside, key)
     try:
-        with _prizes_held(app, beside, key):
+        with _prizes_held(app, beside, key), _season_previews_held(app, beside, key):
             yield
     finally:
         app.state.followed = None
@@ -906,7 +942,7 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
         pickup_store.close()
         app.state.notes = None
         app.state.trade_offers = None
-        app.state.adp_history = None
+        app.state.adp_history = app.state.shown_picks = None
         app.state.early_picks = None
         app.state.value_history = None
         app.state.club_changes = app.state.depth_changes = app.state.injury_changes = None
@@ -1921,6 +1957,28 @@ def _register_prizes(app: FastAPI, holders: AccountDataHolders) -> None:
     )
 
 
+def _register_season_previews(app: FastAPI, holders: AccountDataHolders) -> None:
+    """The season previews kept from before week 1 (season_preview_store.py)."""
+
+    def previews_count(account_id: int) -> int:
+        return season_preview.get_preview_store_of(app).count(caller_key(account_id))
+
+    def previews_forget(account_id: int) -> int:
+        store = season_preview.get_preview_store_of(app)
+        gone = store.delete_account(caller_key(account_id))
+        settings: Settings = app.state.settings
+        if settings.accounts_db is not None:
+            remove_damaged(settings.accounts_db.parent)  # as for the notes, above
+        return gone
+
+    holders.register(
+        "season-previews",
+        "Your leagues' season previews",
+        count=previews_count,
+        forget=previews_forget,
+    )
+
+
 def _register_players_marked(app: FastAPI, holders: AccountDataHolders) -> None:
     """What a person keeps about players: their notes, and whom they follow."""
     _register_board_notes(app, holders)
@@ -1930,6 +1988,7 @@ def _register_players_marked(app: FastAPI, holders: AccountDataHolders) -> None:
     _register_chance_lines(app, holders)
     _register_pickup_record(app, holders)
     _register_prizes(app, holders)
+    _register_season_previews(app, holders)
 
 
 def _register_trade_offers(app: FastAPI, holders: AccountDataHolders) -> None:

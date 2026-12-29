@@ -130,6 +130,16 @@ describe("the page", () => {
     expect(screen.getByText(/comes from the betting line/)).toBeTruthy();
   });
 
+  it("names its table, and says the new order when the rows move", async () => {
+    app(() => json(200, ANSWER));
+    await screen.findByRole("table", { name: "Defenses by week" });
+    const said = () => screen.getByRole("status").textContent;
+    fireEvent.click(screen.getByRole("button", { name: "Week 12" }));
+    expect(said()).toBe("3 defenses, best in week 12 first");
+    fireEvent.click(screen.getByRole("button", { name: "Best two weeks together" }));
+    expect(said()).toBe("3 defenses, best two weeks together");
+  });
+
   it("asks again for kickers and says swapping them showed no gain", async () => {
     const fetch = app((url) =>
       json(200, url.includes("position=K") ? { ...ANSWER, rows: [row("KC", [7, 8])] } : ANSWER),

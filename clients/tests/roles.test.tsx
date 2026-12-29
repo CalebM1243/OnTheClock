@@ -114,6 +114,12 @@ describe("the playing time page", () => {
     expect(screen.queryByRole("heading", { name: "New team" })).toBeNull();
   });
 
+  it("says how many each list holds when a filter changes", async () => {
+    show(server(ROLES));
+    fireEvent.click(await screen.findByRole("button", { name: "RB" }));
+    expect(screen.getByRole("status").textContent).toBe("0 playing more, 1 playing less");
+  });
+
   it("says who has each player in the saved league, and can show only free ones", async () => {
     const store = new Store();
     store.setItem("ontheclock.league.platform.v1", "sleeper");

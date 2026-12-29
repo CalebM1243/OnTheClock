@@ -18,9 +18,7 @@ if (host !== null) {
       serverUrl={location.origin}
       storage={browserStore()}
       fetch={(url, init) => fetch(url, init)}
-      player={
-        /^\d{2}-\d{7}$/.exec(new URLSearchParams(location.search).get("player") ?? "")?.[0] ?? null
-      }
+      query={location.search}
     />,
     host,
   );

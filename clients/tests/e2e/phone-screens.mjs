@@ -5,7 +5,8 @@ import { checkedPages } from "../../scripts/pages.mjs";
 import { EARLY_PICKS } from "./early-fixture.mjs";
 import * as made from "./league-fixture.mjs";
 import { NEW_SCREENS } from "./new-screens.mjs";
-import { SHARED } from "./screens.mjs";
+import { HINDSIGHT_PATH } from "./newer-answers.mjs";
+import { SHARED, answers } from "./screens.mjs";
 
 export const PHONES = {
     "320 px": { viewport: { width: 320, height: 568 }, hasTouch: true, isMobile: true },
@@ -56,6 +57,7 @@ const ANSWERS = {
     "/built": made.built,
     "/awards": made.awardShelves,
     "/prizes": made.prizes,
+    "/season-preview": made.seasonPreview,
     "/rules": made.leagueRules,
     "/playoff-odds": made.playoffOdds,
     "/trade-league": made.tradeLeague,
@@ -300,12 +302,47 @@ async function compareTwo(page) {
     await settled(page);
 }
 
+/** Pages that show only "couldn't load" without answers of their own (#2273). */
+const FILLED = new Set(
+    [
+        "corrections",
+        "grade",
+        "handcuffs",
+        "how-long-out",
+        "near-the-goal",
+        "nfl-playoffs",
+        "offenses",
+        "playoff-pool",
+        "rankings",
+        "leaders",
+        "outlook",
+        "roles",
+        "schedule",
+        "scoring",
+        "standings",
+        "season",
+        "streamers",
+        "sunday",
+        "teams",
+    ].map((name) => `/${name}/`),
+);
+
 /** Every screen of the two servers: its name, its address, what to do `before` it opens (other
  * answers), and what to press to get to it.
  * `only` picks some by name. */
 export const screensOf = (site, demo, only) =>
     [
-        ...PAGES.map((path) => ({ name: path, url: `${address(site)}${path}` })),
+        ...PAGES.map((path) => ({
+            name: path,
+            url: `${address(site)}${path}`,
+            before: FILLED.has(path) ? answers : undefined,
+        })),
+        // It shows nothing until a draft is picked.
+        {
+            name: "a best possible draft",
+            url: `${address(site)}${HINDSIGHT_PATH.slice("/app".length)}`,
+            before: answers,
+        },
         ...TABS.map((tab) => ({ name: tab, url: `${address(site)}/league/`, act: press([tab]) })),
         {
             name: "Both lineups",

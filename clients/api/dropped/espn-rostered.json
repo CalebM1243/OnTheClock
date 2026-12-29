@@ -1,0 +1,5 @@
+{
+  "name": "GET /api/v1/espn/leagues/{league_id}/rostered",
+  "reason": "Only Touchdown luck and Who went where read it, for the Yours and Free marks. A page opened before the update shows its table without marks until it is reloaded.",
+  "safeFrom": "2026-12-29"
+}

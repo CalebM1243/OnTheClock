@@ -68,6 +68,7 @@ describe("the League page's buttons and the More list", () => {
         "records",
         "regret",
         "rivalries",
+        "season-preview",
         "league-history",
         "league-rules",
         "standings",

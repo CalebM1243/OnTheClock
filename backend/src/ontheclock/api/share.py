@@ -52,6 +52,9 @@ class ShareSnapshot(ExtensionModel):
     season: int = Field(ge=2000, le=2100)
     """The season of the league page (its draft counts once it is done)."""
     seasons: list[EspnPastSeason] = Field(default_factory=list, max_length=MAX_PAST_SEASONS)
+    wording: int | None = Field(default=None, ge=1, le=1000)
+    """Which words of the consent box were agreed to; 2 is the first that says the drafts
+    are shown back. Absent from older extensions."""
 
 
 class LeagueShare(DomainModel):
@@ -116,7 +119,9 @@ async def share_league(
 
     def keep() -> tuple[str, ...]:
         if drafts:
-            save_drafts(store, settings, account, "espn", league_id, drafts)
+            save_drafts(
+                store, settings, account, "espn", league_id, drafts, wording=snapshot.wording or 0
+            )
         return store.seasons(account, store.league_of("espn", league_id))
 
     try:

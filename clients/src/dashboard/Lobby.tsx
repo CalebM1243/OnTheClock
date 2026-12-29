@@ -276,6 +276,19 @@ export function OtherDraftFold(props: {
   );
 }
 
+/** While August's games are on (#2710). */
+export function PreseasonNow(): JSX.Element | null {
+  const [now] = useState(() => Date.now());
+  if (new Date(now).getUTCMonth() !== 7) return null;
+  return (
+    <section class="ots-card otd-summer">
+      <a class="otd-preseason" href="/app/preseason/">
+        Preseason games: who played, and who got the ball
+      </a>
+    </section>
+  );
+}
+
 /** The off-season's road (#2706), under a page with no draft date. */
 export function RoadLater(props: {
   /** What the page is about: a dated draft, one just done and a read under way have no road. */
@@ -283,11 +296,12 @@ export function RoadLater(props: {
 }): JSX.Element | null {
   const { kind, stage, dated } = props.night;
   const [now] = useState(() => Date.now());
-  if (!inRoadMonths(now) || stage === "after" || dated === true) return null;
-  // Its room is kept from the first draw, so the page's foot never shows and then moves down.
-  return (
+  // The road's room is kept from the first draw, so the page's foot never shows and then
+  // moves down.
+  const room = inRoadMonths(now) && stage !== "after" && dated !== true;
+  return room ? (
     <div class="otd-road-room">
       <LaterRoad now={now} wanted={kind !== "reading"} />
     </div>
-  );
+  ) : null;
 }

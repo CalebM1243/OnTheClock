@@ -138,6 +138,7 @@ def save_drafts(
     drafts: Sequence[CorpusDraft],
     *,
     only_existing: bool = False,
+    wording: int = 0,
 ) -> int:
     """Store ``drafts`` for ``account``, the excluded managers as unknown. Blocking.
     ``only_existing`` refreshes a shared league and saves nothing otherwise."""
@@ -154,4 +155,5 @@ def save_drafts(
         drafts,
         excluded=excluded,
         only_existing=only_existing,
+        wording=wording,
     )

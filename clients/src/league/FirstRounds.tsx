@@ -22,11 +22,21 @@ import {
   type Row,
 } from "./first-rounds";
 
+/** `played`: what there is to show, which before the end is the drafts that are in. */
 type Phase =
-  | { readonly kind: "idle" }
-  | { readonly kind: "working"; readonly done: number; readonly total: number }
+  | { readonly kind: "idle"; readonly played?: FirstRoundsOut | undefined }
+  | {
+      readonly kind: "working";
+      readonly done: number;
+      readonly total: number;
+      readonly played?: FirstRoundsOut | undefined;
+    }
   | { readonly kind: "done"; readonly played: FirstRoundsOut }
-  | { readonly kind: "failed"; readonly message: string };
+  | {
+      readonly kind: "failed";
+      readonly message: string;
+      readonly played?: FirstRoundsOut | undefined;
+    };
 
 const TOO_LONG =
   "This is taking longer than usual. The drafts are still being played: try again in a few minutes.";
@@ -44,20 +54,24 @@ async function play(
   if (!live()) return;
   if (!ready.ok) return void tell({ kind: "failed", message: ready.message });
   let waited = 0;
+  let played: FirstRoundsOut | undefined;
   for (let asks = 0; waited <= GIVE_UP_MS; asks += 1) {
     const answer = await askFirstRounds(client, ready.settings);
-    if (!answer.ok) return void tell({ kind: "failed", message: answer.message });
+    if (!answer.ok) return void tell({ kind: "failed", message: answer.message, played });
     const { state, done, total, message } = answer.value;
     if (state === "done") return void tell({ kind: "done", played: answer.value });
     if (state === "failed") {
-      return void tell({ kind: "failed", message: message ?? "That didn't work. Try again." });
+      const why = message ?? "That didn't work. Try again.";
+      return void tell({ kind: "failed", message: why, played });
     }
-    tell({ kind: "working", done, total });
+    // The server sends none until a few are in.
+    if (answer.value.runs.length > 0) played = answer.value;
+    tell({ kind: "working", done, total, played });
     const pause = pauseAfter(asks);
     waited += pause;
     if (!(await wait(pause))) return;
   }
-  tell({ kind: "failed", message: TOO_LONG });
+  tell({ kind: "failed", message: TOO_LONG, played });
 }
 
 /** The work of one press, dropped when the card goes. A stop is told to the server only
@@ -68,11 +82,12 @@ function usePlay(client: Client, asked: Asked) {
   const gone = useRef<(() => void) | null>(null);
   const turn = useRef<Promise<unknown>>(Promise.resolve());
   useEffect(() => () => gone.current?.(), []);
-  const stop = (): void => {
+  /** `keep`: go on showing the drafts that are in. */
+  const stop = (keep: boolean): void => {
     if (gone.current === null) return;
     gone.current();
     gone.current = null;
-    setPhase({ kind: "idle" });
+    setPhase((was) => ({ kind: "idle", played: keep ? was.played : undefined }));
     turn.current = turn.current.then(() => stopFirstRounds(client));
   };
   const start = (): void => {
@@ -201,9 +216,10 @@ function Played({ played }: { readonly played: FirstRoundsOut }): JSX.Element {
         ))}
       </ol>
       <p class="otl-note">
-        Played {played.total} times
-        {played.playedAt ? ` on ${when(played.playedAt)}` : ""} against computer drafters. Your
-        leaguemates will differ.
+        {played.state === "done"
+          ? `Played ${played.total} times${played.playedAt ? ` on ${when(played.playedAt)}` : ""}`
+          : `From the first ${played.runs.length} of ${played.total} drafts`}{" "}
+        against computer drafters. Your leaguemates will differ.
       </p>
       {(played.leftOut ?? []).map((note) => (
         <p key={note} class="otl-note">
@@ -232,7 +248,7 @@ export function FirstRounds(props: {
           teams={props.asked.teams}
           spot={chosen}
           onPick={(next) => {
-            stop();
+            stop(false);
             setChosen(next);
           }}
         />
@@ -246,14 +262,18 @@ export function FirstRounds(props: {
           {phase.total > 0 && (
             <progress value={phase.done} max={phase.total} aria-label="Drafts played" />
           )}
-          <p class="otl-note">This takes a few minutes, and waits while a live draft is on.</p>
-          <button type="button" class="ot-btn" onClick={stop}>
+          <p class="otl-note">
+            {phase.played === undefined
+              ? "The first ones show soon, and it waits while a live draft is on."
+              : "The numbers change as more come in."}
+          </p>
+          <button type="button" class="ot-btn" onClick={() => stop(true)}>
             Stop
           </button>
         </>
       )}
       {phase.kind === "failed" && <p role="alert">{phase.message}</p>}
-      {phase.kind === "done" && <Played played={phase.played} />}
+      {phase.played !== undefined && <Played played={phase.played} />}
       {(phase.kind === "idle" || phase.kind === "failed") && (
         <button type="button" class="ot-btn" disabled={spot === 0} onClick={start}>
           {phase.kind === "failed" ? "Try again" : "Play it out"}

@@ -126,7 +126,17 @@ CREATE TABLE IF NOT EXISTS imports (
     UNIQUE (account, league, season)
 );
 CREATE INDEX IF NOT EXISTS imports_by_account ON imports (account, league);
+CREATE TABLE IF NOT EXISTS agreed (
+    account TEXT NOT NULL,
+    league TEXT NOT NULL,
+    wording INTEGER NOT NULL,
+    PRIMARY KEY (account, league)
+);
 """
+_ORPHANED = (
+    "DELETE FROM agreed WHERE NOT EXISTS (SELECT 1 FROM imports "
+    "WHERE imports.account = agreed.account AND imports.league = agreed.league)"
+)
 
 
 class ImportLimitError(ValueError):
@@ -168,6 +178,20 @@ class ImportedLeague:
     seasons: tuple[str, ...]
     """Newest first."""
     added_at: datetime
+
+
+def _note_wording(db: sqlite3.Connection, account: str, league: str, wording: int) -> None:
+    """Inside a save's transaction, so a save that fails keeps what was held."""
+    held = db.execute(
+        "SELECT wording FROM agreed WHERE account = ? AND league = ?", (account, league)
+    ).fetchone()
+    if held is not None and held[0] >= wording:
+        return
+    db.execute("DELETE FROM imports WHERE account = ? AND league = ?", (account, league))
+    db.execute(
+        "INSERT OR REPLACE INTO agreed (account, league, wording) VALUES (?, ?, ?)",
+        (account, league, wording),
+    )
 
 
 class ImportStore:
@@ -470,6 +494,7 @@ class ImportStore:
         *,
         excluded: frozenset[str] = frozenset(),
         only_existing: bool = False,
+        wording: int = 0,
     ) -> int:
         """Keep ``drafts`` (one league's seasons, with raw manager keys) for
         ``account``, replacing what it held for the same seasons. Managers in
@@ -479,7 +504,11 @@ class ImportStore:
 
         ``only_existing``: a refresh. Write only while the account still holds the
         league, decided in the same transaction as the write, so a delete that lands
-        first is never undone."""
+        first is never undone.
+
+        ``wording``: which words of the consent box the person just agreed to (only a
+        share says). Newer words than the league was held under replace everything held
+        of it, so nothing shared under older words is ever counted under newer ones."""
         self._require_readable()
         self.expire()
         league = self.league_of(platform, league_id)
@@ -505,6 +534,8 @@ class ImportStore:
                 return 0
             if league not in leagues and len(leagues) >= MAX_LEAGUES:
                 raise ImportLimitError(f"an account may keep {MAX_LEAGUES} imported leagues")
+            if wording:
+                _note_wording(db, account, league, wording)
             sealed = [
                 (a, lg, season, self._seal(a, lg, season, _pack(d))) for a, lg, season, d in rows
             ]
@@ -534,9 +565,11 @@ class ImportStore:
             with self._writing() as db:
                 # added_at is always datetime.now(UTC).isoformat(): ISO text in one zone
                 # sorts like the times it names.
-                return db.execute(
+                gone = db.execute(
                     "DELETE FROM imports WHERE added_at < ?", (cutoff.isoformat(),)
                 ).rowcount
+                db.execute(_ORPHANED)
+                return gone
 
         gone = self._deleting(delete)
         if gone:
@@ -549,6 +582,7 @@ class ImportStore:
 
         def delete() -> int:
             with self._writing() as db:
+                db.execute("DELETE FROM agreed WHERE account = ? AND league = ?", (account, league))
                 return db.execute(
                     "DELETE FROM imports WHERE account = ? AND league = ?", (account, league)
                 ).rowcount
@@ -560,6 +594,7 @@ class ImportStore:
     def delete_account(self, account: str) -> int:
         def delete() -> int:
             with self._writing() as db:
+                db.execute("DELETE FROM agreed WHERE account = ?", (account,))
                 return db.execute("DELETE FROM imports WHERE account = ?", (account,)).rowcount
 
         gone = self._deleting(delete)
@@ -571,6 +606,7 @@ class ImportStore:
 
         def delete() -> int:
             with self._writing() as db:
+                db.execute("DELETE FROM agreed WHERE league = ?", (league,))
                 return db.execute("DELETE FROM imports WHERE league = ?", (league,)).rowcount
 
         gone = self._deleting(delete)
@@ -595,6 +631,14 @@ class ImportStore:
                 (account, league),
             ).fetchall()
         return tuple(row[0] for row in rows)
+
+    def wording(self, account: str, league: str) -> int:
+        """The consent words recorded for a league, or 0 (shared before they were)."""
+        with self._lock:
+            row = self._db.execute(
+                "SELECT wording FROM agreed WHERE account = ? AND league = ?", (account, league)
+            ).fetchone()
+        return 0 if row is None else int(row[0])
 
     def leagues(self, account: str) -> list[ImportedLeague]:
         self._require_readable()

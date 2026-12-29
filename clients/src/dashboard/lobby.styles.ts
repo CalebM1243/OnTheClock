@@ -66,6 +66,7 @@ export const LOBBY_CSS = `${CALENDAR_CSS}
 @media (max-width: 899px) { .otd-home:has(.otd-espnstart) .otd-art { display: none; } }
 .otd-other .otd-box { padding-top: var(--ot-space-1); }
 .otd-other .otd-espn { margin-top: var(--ot-space-4); }
+.otd-preseason { display: flex; align-items: center; min-height: 44px; color: var(--ot-link); }
 .otd-setup .otd-espn a { display: inline-block; padding: 11px 0; margin: -11px 0; }
 .otd-record-top { display: flex; align-items: center; gap: var(--ot-space-4); }
 .otd-record-words p { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); }
@@ -84,6 +85,11 @@ export const LOBBY_CSS = `${CALENDAR_CSS}
 .otd-every li > .op-cell { flex: 1; min-width: 0; }
 .otd-every b { font-variant-numeric: tabular-nums; }
 .otd-done > .otd-turnout { align-self: flex-start; display: inline-flex; align-items: center; min-height: var(--ot-control); }
+/* A tablet held upright: the column takes the page's width, and a button keeps a laptop's. */
+@media (min-width: 700px) and (max-width: 899px) {
+  .ots-frame > .otd-setup.otd-lobby { max-width: none; }
+  .otd-lead .otd-follow-league, .otd-lead-go > .otd-espn, .otd-done > .ot-btn { align-self: flex-start; width: 100%; max-width: 440px; }
+}
 /* The record's two parts are one column on a phone: the wrappers draw nothing there. */
 .otd-record-part { display: contents; }
 @media (min-width: 900px) {
@@ -93,7 +99,7 @@ export const LOBBY_CSS = `${CALENDAR_CSS}
      Last, the link box's line (left) and the ways on (right), which move up into a free half. */
   .ots-frame > .otd-setup.otd-lobby { display: grid; max-width: none; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-auto-flow: row dense; gap: var(--ot-space-4); }
   .ots-frame > .otd-lobby > * { grid-column: 1 / -1; }
-  .ots-frame > .otd-lobby:has(> .otd-left, > .otd-others) > .otd-lead:not(:has(.otd-order)), .ots-frame > .otd-lobby > :is(.otd-other, .otd-who-foot) { grid-column: 1; }
+  .ots-frame > .otd-lobby:has(> .otd-left, > .otd-others) > .otd-lead:not(:has(.otd-order)), .ots-frame > .otd-lobby > :is(.otd-other, .otd-summer, .otd-who-foot) { grid-column: 1; }
   .ots-frame > .otd-lobby > :is(.otd-left, .otd-others, .otd-privacy) { grid-column: 2; }
   .ots-frame > .otd-lobby:has(> .otd-left):has(> .otd-others) > .otd-lead:not(:has(.otd-order)) { grid-row: span 2; }
   .ots-frame > .otd-lobby:has(> .otd-lead > .otd-order) > .otd-left, .ots-frame > .otd-lobby:has(> .otd-lead > .otd-order):not(:has(> .otd-left)) > .otd-others { grid-column: 1; }

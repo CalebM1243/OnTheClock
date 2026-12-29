@@ -264,6 +264,7 @@ def test_a_list_not_yet_read_says_so() -> None:
         "games": [],
         "bye": None,
         "readAt": None,
+        "offSeason": None,
     }
 
 

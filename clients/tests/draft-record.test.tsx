@@ -125,7 +125,7 @@ describe("the card after the draft", () => {
     expect(document.querySelectorAll(".otd-faces li")[0]?.textContent).toContain("1.03");
     expect(document.querySelectorAll(".otd-every li")).toHaveLength(14);
     expect(screen.getByRole("link", { name: "See your week" })).toBeTruthy();
-    expect(screen.getByText(/uses the same projections as the advice/)).toBeTruthy();
+    expect(screen.queryByText(/uses the same projections as the advice/)).toBeNull();
     expect(screen.getByText("There are no 2027 projections yet.")).toBeTruthy();
     expect(turnedOut()).toBeNull();
     expect(tiles()).toEqual([]);

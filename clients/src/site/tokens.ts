@@ -265,7 +265,7 @@ const colorVars = (set: ColorSet): string =>
   ].join(" ");
 
 const DARK_VARS = colorVars({ color: COLOR, chart: CHART, position: POSITION });
-const LIGHT_VARS = colorVars(LIGHT);
+export const LIGHT_VARS = colorVars(LIGHT);
 
 /**
  * The tokens as CSS custom properties, for the top of every page's stylesheet.

@@ -18,6 +18,7 @@ lives in the server's memory only, ends when it is finished and left alone for a
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Sequence
 from datetime import UTC, datetime
@@ -29,6 +30,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from ontheclock.account_data import forget_if_deleted
 from ontheclock.adapters.errors import AdapterError
+from ontheclock.adapters.sleeper.projections import LIST_FIELDS
 from ontheclock.api.channel import LiveChannels
 from ontheclock.api.scouting import get_report_store_of
 from ontheclock.api.security import (
@@ -41,10 +43,12 @@ from ontheclock.api.security import (
     require_token,
     websocket_session,
 )
+from ontheclock.api.shown_picks import Source, picks_source, shown_picks
 from ontheclock.api.waivers import _caller_key
+from ontheclock.board.shown_picks import SITE, Ours
 from ontheclock.config import Settings
 from ontheclock.domain.enums import RosterSlot
-from ontheclock.domain.models import MAX_TEAMS, DomainModel, PlayerRef
+from ontheclock.domain.models import MAX_TEAMS, DomainModel, DraftContext, PlayerRef
 from ontheclock.engine import UpcomingPick
 from ontheclock.features import TRY_DRAFT, feature_on
 from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restored
@@ -70,7 +74,8 @@ from ontheclock.practice.espn import (
     espn_facts,
 )
 from ontheclock.practice.league import PracticeSettings
-from ontheclock.practice.many import ROUNDS, FirstRounds, FirstRoundsFullError
+from ontheclock.practice.many import ROUNDS, SOON, FirstRounds, FirstRoundsFullError
+from ontheclock.prediction.corpus import scoring_bucket
 from ontheclock.prediction.live import PredictionUnavailableError
 from ontheclock.sessions.hub import DraftSession
 from ontheclock.trydraft.keeper import PackKeeper
@@ -190,11 +195,14 @@ class PracticePlayer(DomainModel):
     name: str
     position: str | None
     nfl_team: str | None
-    adp: float
+    adp: float | None
+    """``None``: the list the caller is shown (#2918) does not have him."""
 
 
 class PracticePlayers(DomainModel):
     players: list[PracticePlayer]
+    picks_from: Source = "sleeper"
+    """Whose average picks these are (#2918)."""
 
 
 class PracticePick(DomainModel):
@@ -569,7 +577,7 @@ class FirstRoundsOut(DomainModel):
     rounds: int
     played_at: datetime | None = None
     runs: list[FirstRoundsRun] = Field(default_factory=list)
-    """The person's picks in each run, in order; sent once every run is played."""
+    """The person's picks in each run, in order; sent once a few are played, more each ask."""
     message: str | None = None
     left_out: list[str] = Field(default_factory=list)
     """What the league has that these drafts don't, to show with the numbers."""
@@ -592,7 +600,7 @@ async def first_rounds(request: Request) -> FirstRoundsOut:
         job = jobs.ask(settings, client_address(request))
     except FirstRoundsFullError as exc:
         raise HTTPException(status_code=429, detail=str(exc)) from exc
-    runs = job.runs if job.state == "done" else []
+    runs = job.runs if job.state == "done" or len(job.runs) >= SOON else []
     return FirstRoundsOut(
         state=job.state,
         done=len(job.runs),
@@ -749,6 +757,22 @@ async def practice_state(request: Request, draft_id: PracticeId, drafts: Drafts)
     return _state(await _mine(request, drafts, draft_id).view())
 
 
+async def _shown_adp(
+    request: Request, context: DraftContext, players: Sequence[PlayerRef]
+) -> dict[str, float] | None:
+    """``None``: the caller sees the list the draft runs on. Else their list's picks by
+    player id (#2918). The order of the players stays."""
+    if picks_source(request) == SITE:
+        return None
+    bucket = scoring_bucket(context.scoring.points_per_reception, context.roster.is_superflex)
+    ours = [
+        Ours(p.platform_id, p.name, p.position.value if p.position else "", p.nfl_team)
+        for p in players
+    ]
+    picks = shown_picks(request)
+    return await asyncio.to_thread(picks.places, context.season, LIST_FIELDS[bucket], ours)
+
+
 @router.get("/{draft_id}/players", response_model=PracticePlayers)
 @counts_as(Feature.PRACTICE)
 async def practice_players(
@@ -760,20 +784,21 @@ async def practice_players(
     limit: Annotated[int, Query(ge=1, le=300)] = 60,
 ) -> PracticePlayers:
     """The players still on the board, best by ADP first."""
-    found = await _mine(request, drafts, draft_id).available(
-        query=q, position=position, limit=limit
-    )
+    draft = _mine(request, drafts, draft_id)
+    found = await draft.available(query=q, position=position, limit=limit)
+    shown = await _shown_adp(request, draft.context, draft.everyone())
     return PracticePlayers(
+        picks_from=picks_source(request),
         players=[
             PracticePlayer(
                 player_id=p.player_id,
                 name=p.name,
                 position=p.position,
                 nfl_team=p.nfl_team,
-                adp=p.adp,
+                adp=p.adp if shown is None else shown.get(p.player_id),
             )
             for p in found
-        ]
+        ],
     )
 
 

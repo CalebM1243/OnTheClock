@@ -166,3 +166,12 @@ a league filled in from Sleeper or ESPN only sets the record. A person who has u
 cheat sheet, keepers or board before starts from what they last saved there (those old
 keys are read, never deleted). Seasons follow the advice: the season being played or the next,
 and next season stands in with this season's projections until its own are out.
+
+## Since you last looked (issue #2708)
+
+A card on the Draft page and at the top of the Board: the players on the person's list
+(Target, My bargain, Watch) who have a new club, injury word or depth chart place since
+they last pressed Got it, or else since their last visit before today, at most 45 days
+back. `GET /api/v1/board/since` answers it from the daily keeps; `POST .../since/got-it`
+notes it was read. Only those days are kept (`board-notes`, deleted with the account).
+No average picks or ranks. Off while the NFL regular season runs.

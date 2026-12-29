@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { answerAll, json, remember } from "./league-answers.mjs";
+import { HINDSIGHT_PATH, NEWER } from "./newer-answers.mjs";
 import { NEW_SCREENS } from "./new-screens.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -104,6 +105,55 @@ const NFL_TEAM = {
     games: [{ week: 16, opponent: "SF", home: false, kickoff: "2099-12-27T18:00:00Z" }],
     bye: 6,
     readAt: "2026-12-27T12:00:00Z",
+    // The club's off-season (#2716), made up.
+    offSeason: {
+        season: 2026,
+        inSeason: false,
+        targetsFree: 0.38,
+        carriesFree: 0.12,
+        gone: [
+            {
+                playerId: "gone1",
+                name: "Gone Receiver With A Long Name",
+                position: "WR",
+                other: "SF",
+                targetShare: 0.3,
+                carryShare: 0,
+            },
+            {
+                playerId: "gone2",
+                name: "Gone Back",
+                position: "RB",
+                other: null,
+                targetShare: 0.08,
+                carryShare: 0.12,
+            },
+        ],
+        new: [
+            {
+                playerId: "new1",
+                name: "New Tight End",
+                position: "TE",
+                other: "NE",
+                targetShare: 0.14,
+                carryShare: 0,
+            },
+        ],
+        rookies: [{ name: "New Rookie", position: "WR", round: 1, pick: 20, playerId: null }],
+    },
+};
+
+/** Every club's free work, made up. */
+const OPEN_WORK = {
+    season: 2026,
+    inSeason: false,
+    clubs: ["KC", "LAR", "SF"].map((team, i) => ({
+        team,
+        targetsFree: 0.1 * (i + 1),
+        carriesFree: 0.4 - 0.1 * i,
+        gone: NFL_TEAM.offSeason.gone[0],
+        new: NFL_TEAM.offSeason.new[0],
+    })),
 };
 export const scoreboard = readFileSync(
     join(root, "../backend/src/ontheclock/showcase/scoreboard.json"),
@@ -331,6 +381,7 @@ export const PUZZLE = {
 export async function answers(page) {
     await answerAll(page, false);
     await noPictures(page);
+    for (const [address, body] of NEWER) await page.route(address, (route) => json(route, body));
     await page.route("**/api/v1/recaps/demo", (route) => json(route, SHARED));
     await page.route("**/api/v1/board?**", (route) => json(route, BOARD));
     await page.route("**/api/v1/season-values?**", (route) => json(route, SEASON_VALUES));
@@ -346,6 +397,7 @@ export async function answers(page) {
     await page.route("**/api/v1/picks", (route) => json(route, PICKS));
     await page.route("**/api/v1/picks/**", (route) => json(route, PICKS));
     await page.route("**/api/v1/nfl/teams/**", (route) => json(route, NFL_TEAM));
+    await page.route("**/api/v1/nfl/open-work", (route) => json(route, OPEN_WORK));
     await page.route("**/api/v1/nfl/schedule", (route) => json(route, NFL_SCHEDULE));
     await page.route("**/api/v1/stats", (route) =>
         route.fulfill({ contentType: "application/json", body: scoreboard }),
@@ -487,6 +539,9 @@ export const SCREENS = [
         "schedule",
         "scoring",
         "corrections",
+        "streamers",
+        "roles",
+        "outlook",
         "career",
         "standings",
         "stats",
@@ -504,6 +559,7 @@ export const SCREENS = [
         "terms",
     ].map((page) => ({ name: page, path: `/app/${page}/` })),
     { name: "front page", path: "/app/" },
+    { name: "best possible draft", path: HINDSIGHT_PATH },
     { name: "shared recap", path: "/app/recap/?id=demo" },
     // Either name of a view: PR 1956 shortens the first two.
     ...[/^Bargains( & overpriced)?$/, /^(Movers|Moving up & down)$/, /^My notes$/].map((view) => ({

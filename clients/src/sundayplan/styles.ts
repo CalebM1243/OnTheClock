@@ -1,5 +1,7 @@
+import { GOAL_CSS } from "../league/goal-line.styles";
+
 /** "Your Sunday", over the shared site look. */
-export const SUNDAY_CSS = `
+export const SUNDAY_CSS = `${GOAL_CSS}
 .osp-back { margin: 0 0 var(--ot-space-3); }
 .osp-note { margin: 0 0 var(--ot-space-3); color: var(--ot-text-2); font-size: var(--ot-text-sm); }
 .osp-todo { margin-bottom: var(--ot-space-4); } .osp-todo h2, .osp-slot h2 { margin: 0 0 var(--ot-space-2); font: 700 var(--ot-text-lg)/1.2 var(--ot-font-head); }

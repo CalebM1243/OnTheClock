@@ -32,6 +32,7 @@ NOT_WATCHED = {
     "claude.com": "Claude's apps call us",
     "platform.claude.com": "a link in a message",
     "docs.sleeper.com": "a link in a comment",
+    "help.fantasyfootballcalculator.com": "a link in a comment",
     "github.com/CalebM1243": "links to this repository",
     "github.com/nflverse": "history and model files, read by jobs that fail where they run",
     "github.com/ffverse": "model files, read by jobs that fail where they run",

@@ -204,6 +204,58 @@ const withNearGoal = (page) =>
         route.fulfill({ contentType: "application/json", body: JSON.stringify(NEAR_GOAL) }),
     );
 
+/** With and without: one player's two teammates and the season's list. */
+const SPLIT_SIDE = (games, points) => ({ games, points, targets: 6.5, carries: 1 });
+const SPLIT_MAN = (playerId, name) => ({
+    playerId,
+    espnId: null,
+    name,
+    position: "WR",
+    team: "SEA",
+});
+const SPLIT = {
+    player: SPLIT_MAN("1", "Sam Sample"),
+    teammate: undefined,
+    withHim: SPLIT_SIDE(4, 10.5),
+    withoutHim: SPLIT_SIDE(2, 30.1),
+    weeksWith: [1, 2, 3, 4],
+    weeksWithout: [5, 6],
+};
+const MATE = { ...SPLIT, player: SPLIT_MAN("2", "Alex Example") };
+const withSplits = async (page) => {
+    await page.route("**/api/v1/nfl/splits?**", (route) =>
+        route.fulfill({
+            contentType: "application/json",
+            body: JSON.stringify({
+                closed: null,
+                rows: [{ player: SPLIT_MAN("1", "Sam Sample"), teammate: MATE }],
+            }),
+        }),
+    );
+    await page.route("**/api/v1/players/1/splits?**", (route) =>
+        route.fulfill({
+            contentType: "application/json",
+            body: JSON.stringify({
+                player: SPLIT_MAN("1", "Sam Sample"),
+                teammates: [MATE],
+                games: [1, 2, 3, 4, 5, 6].map((week) => ({
+                    week,
+                    points: week * 4,
+                    targets: week,
+                    carries: 0,
+                    snaps: 70,
+                    home: week % 2 === 0,
+                    opponent: "KC",
+                    leftEarly: false,
+                })),
+                home: SPLIT_SIDE(3, 16),
+                away: SPLIT_SIDE(3, 12),
+                closed: null,
+            }),
+        }),
+    );
+};
+
 /** How offenses play: two teams, one with no last season. */
 const FIGURES = {
     games: 15,
@@ -1232,6 +1284,90 @@ const movesShown = {
         await page.getByRole("heading", { name: "March 14, 2027" }).waitFor();
     },
 };
+// Player news (#2875): a change of each kind, one of them on the ESPN team of a made-up league.
+const news = (id, name, day, fact) => ({
+    day,
+    playerId: id,
+    espnId: Number(id),
+    name,
+    position: "WR",
+    team: "KC",
+    known: true,
+    facts: [fact],
+});
+const newsShown = {
+    prepare: async (page) => {
+        const mine = { playerId: "11", name: "Alexander Longname-Fieldingham", position: "WR" };
+        const routes = {
+            "**/api/v1/today?**": {
+                today: "2027-10-12",
+                days: 7,
+                missing: ["adds"],
+                rows: [
+                    news("12", "Bo Wide", "2027-10-12", {
+                        kind: "injury",
+                        before: "Questionable",
+                        after: "Out",
+                    }),
+                    news("11", mine.name, "2027-10-12", {
+                        kind: "club",
+                        before: "NYJ",
+                        after: "KC",
+                    }),
+                    news("13", "Cal Field", "2027-10-11", {
+                        kind: "snaps",
+                        before: "41",
+                        after: "78",
+                    }),
+                ],
+            },
+            "**/api/v1/practice/espn-leagues": [
+                {
+                    leagueId: "111",
+                    name: "Office League",
+                    season: 2027,
+                    teams: 10,
+                    drafted: true,
+                    readAgeSeconds: 60,
+                },
+            ],
+            "**/api/v1/espn/leagues/111/trade-league**": {
+                week: 6,
+                weeksCounted: 5,
+                weeklySource: "Sleeper",
+                projectionsAt: null,
+                deadlineAt: null,
+                deadlineWeek: null,
+                keepsPlayers: false,
+                maxPlayers: 16,
+                teams: [
+                    {
+                        teamId: "1",
+                        label: "Your team",
+                        mine: true,
+                        record: "3-2",
+                        reserve: [],
+                        tendency: null,
+                        players: [{ ...mine, team: "KC", injury: null, rosPoints: 100 }],
+                    },
+                ],
+            },
+        };
+        for (const [url, json] of Object.entries(routes)) {
+            await page.route(url, (route) => route.fulfill({ json }));
+        }
+    },
+    act: async (page) => {
+        await page.evaluate(() => {
+            globalThis.localStorage.setItem(
+                "ontheclock.dashboard.v1",
+                JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
+            );
+        });
+        await page.reload();
+        await page.getByText("Yours", { exact: true }).waitFor();
+    },
+};
 const luckShown = {
     prepare: (page) =>
         page.route("**/api/v1/touchdown-luck?**", (route) =>
@@ -1743,6 +1879,25 @@ async function main(colorScheme) {
             const url = `http://127.0.0.1:${dashboard.address().port}/`;
             screen(`dashboard / in March ${name}`, url, device, null, march, act);
         }
+        // A club's off-season, and every club's free work (#2716).
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+            ["360px", SMALL_PHONE],
+        ])
+            for (const [at, heading] of [
+                ["#team/KC", "This off-season"],
+                ["#free", "Free work"],
+            ]) {
+                const url = `http://127.0.0.1:${dashboard.address().port}/teams/${at}`;
+                const open = async (page) => {
+                    await answers(page);
+                    await noPictures(page);
+                    await savedKey(page);
+                };
+                const drawn = (page) => page.getByRole("heading", { name: heading }).waitFor();
+                screen(`dashboard /teams/${at} ${name}`, url, device, null, open, drawn);
+            }
         for (const path of checkedPages("a11y"))
             for (const [name, device] of [
                 ["desktop", DESKTOP],
@@ -1784,6 +1939,16 @@ async function main(colorScheme) {
             const url = `http://127.0.0.1:${dashboard.address().port}/moves/`;
             const { prepare, act } = movesShown;
             screen(`dashboard /moves/ answered ${name}`, url, device, null, prepare, act);
+        }
+        // Player news with the days' changes, one of them on your team.
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+            ["360px", SMALL_PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/today/`;
+            const { prepare, act } = newsShown;
+            screen(`dashboard /today/ answered ${name}`, url, device, null, prepare, act);
         }
         // Touchdown luck with both of its lists.
         for (const [name, device] of [
@@ -2078,6 +2243,16 @@ async function main(colorScheme) {
             };
             const at = `dashboard /offenses/ ${name}`;
             screen(at, url, device, null, withOffenses, chosen);
+        }
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/with-without/?p=1`;
+            const shown = (page) =>
+                page.getByRole("button", { name: "Alex Example", exact: true }).waitFor();
+            const at = `dashboard /with-without/ ${name}`;
+            screen(at, url, device, null, withSplits, shown);
         }
         // The account page: signed out, and signed in with what is kept and the delete form.
         for (const [state, prepare] of Object.entries(ACCOUNT_STATES))

@@ -188,6 +188,19 @@ describe("the screen", () => {
     expect(screen.queryByText("Fill the screen")).toBeNull();
   });
 
+  // Your game first on a phone (#2579), and nowhere else in the list.
+  it.each(["1", "3"])("lists the game of team %s, yours, once on a phone", (mine) => {
+    window720(390, 800);
+    const around = league(6);
+    const page = render(
+      <Board around={around} mine={mine} now={() => NOW} age={null} back={null} />,
+    ).container;
+    const cards = page.querySelectorAll(".osu-card");
+    expect(cards).toHaveLength(3);
+    expect(cards[0]?.textContent).toContain(`Team ${mine}`);
+    expect(screen.getAllByText(`Team ${mine}`)).toHaveLength(1);
+  });
+
   it("shows forecasts alone before kickoff", () => {
     window720();
     const page = board(

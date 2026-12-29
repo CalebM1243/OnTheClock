@@ -509,6 +509,20 @@ class SleeperClient:
             fresh=True,
         )
 
+    async def get_raw_preseason_stats(self, season: int, week: int) -> Any:
+        """Every player's stats of one preseason week, unparsed: the row shape of
+        :meth:`get_raw_week_stats`. Week 0 is the Hall of Fame game."""
+        if not 2000 <= season <= 2100 or not 0 <= week <= 4:
+            raise ValueError("not a preseason week")
+        asked = "&".join(f"position[]={position}" for position in ("QB", "RB", "WR", "TE"))
+        return await self._get_json(
+            f"/stats/nfl/{season}/{week}?season_type=pre&{asked}",
+            base_url=self._projections_url,
+            max_bytes=MAX_PROJECTION_BYTES,
+            off_loop=True,
+            fresh=True,
+        )
+
     async def get_raw_ownership(self, season: str, week: int) -> Any:
         """In what share of leagues each player is owned and started in one regular-season
         week, unparsed: ``{player id: {"owned", "started"}}``. Not part of the published
