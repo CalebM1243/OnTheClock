@@ -72,9 +72,10 @@ import {
   type Work,
 } from "./this-week";
 import {
-  allMarkedText,
+  AllMarked,
   DoneButton,
   DoneLines,
+  markedJob,
   isMarked,
   MarkedLeague,
   MarkNote,
@@ -424,7 +425,7 @@ function Rows(props: {
 }): JSX.Element {
   const { w, beside, onOpen } = props;
   const groups = groupsOf(w, beside, props.now);
-  const marked = w.done.map((job) => ({ mark: job.mark ?? job.key, what: job.first.text }));
+  const marked = w.done.map((job) => markedJob(job.mark ?? job.key, job.first));
   const changes = w.todo;
   return (
     <>
@@ -452,7 +453,7 @@ function Rows(props: {
       )}
       {w.picked !== null && !beside && <PickupNotes picked={w.picked} onOpen={onOpen} />}
       {w.count === 0 && marked.length > 0 && nothingToDo(w.mine, w.theirs, 0) && (
-        <p class="otl-week-nothing">{allMarkedText(marked.length)}</p>
+        <AllMarked count={marked.length} />
       )}
       <DoneLines jobs={marked} />
     </>

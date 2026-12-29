@@ -10,8 +10,24 @@ export const MARKED_CSS = `
 .otl-done > span { display: grid; place-items: center; box-sizing: border-box; width: 28px; height: 28px; border: 1.5px solid var(--ot-line-strong); border-radius: 50%; color: var(--ot-text); }
 li:has(.otl-donebar) .otl-job-detail, li:has(.otl-donebar) .otl-job-by, :has(> .otl-donebar) > p, li:has(.otl-donebar) .otl-job-tags { padding-right: 40px; }
 li:has(.otl-donebar) .otl-brief:not(:has(.otl-job-by)) { min-height: 72px; align-content: start; }
-.ots-frame .otl-marked .otl-undo { min-height: 44px; min-width: 72px; width: auto; margin: 0; padding: 0 var(--ot-space-3); font-size: var(--ot-text-sm); }
+.ots-frame .otl-marked .otl-undo { min-height: 44px; min-width: 44px; width: auto; margin: 0 -12px 0 auto; padding: 0 12px; border-color: transparent; background: transparent; box-shadow: none; color: var(--ot-link); font-size: var(--ot-text-sm); }
+.ots-frame .otl-marked .otl-undo:hover { background: var(--ot-btn-hover); }
 .otl-marked { list-style: none; margin: 0; padding: 0; }
-.otl-marked li { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-3); border-top: 1px solid var(--ot-line); padding-top: var(--ot-space-2); margin-top: var(--ot-space-2); color: var(--ot-muted); font-size: var(--ot-text-sm); }
-.otl-marked li > span { min-width: 0; overflow-wrap: anywhere; }
+.otl-marked li { display: flex; align-items: center; min-height: 60px; border-top: 1px solid var(--ot-line); }
+/* In a card of their own there is nothing above to be parted from. */
+.otl-marked:first-child li:first-child { border-top: 0; }
+.otl-marked .op-lead { flex: none; }
+.otl-marked-words { min-width: 0; overflow-wrap: anywhere; line-height: 1.35; }
+.otl-marked-words b { display: block; font-weight: 600; }
+.otl-marked-words small { display: flex; align-items: center; gap: 4px; font-size: var(--ot-text-sm); color: var(--ot-good); }
+/* Every job marked: as large as the jobs were. */
+.otl-alldone { display: flex; align-items: center; gap: var(--ot-space-3); padding-block: var(--ot-space-2) var(--ot-space-3); }
+.ots-card .otl-alldone p { margin: 0; color: var(--ot-text-2); }
+.otl-alldone strong { display: block; font-family: var(--ot-font-head); font-size: var(--ot-text-xl); line-height: 1.15; color: var(--ot-text); }
+@media (prefers-reduced-motion: no-preference) {
+  .otl-marked li[data-fresh="true"] { animation: otl-took .2s ease-out; }
+  .otl-marked li[data-fresh="true"] small svg { animation: otl-check .28s cubic-bezier(.2, .9, .3, 1.4) .06s backwards; }
+}
+@keyframes otl-took { from { opacity: 0; transform: translateY(-6px); } }
+@keyframes otl-check { from { opacity: 0; transform: scale(.3); } }
 `;

@@ -12,7 +12,7 @@ import { Icon } from "../site/Icon";
 import { GoLink, type Go } from "./GoLink";
 import { HandPart, useHandOff, type Hand } from "./hand-off";
 import {
-  allMarkedText,
+  AllMarked,
   DoneButton,
   DoneLines,
   MarkNote,
@@ -919,9 +919,7 @@ function Marked(props: {
   if (jobs.length === 0) return null;
   return (
     <section class="ots-card" aria-label="Marked done">
-      {left.holes.length === 0 && left.changes.length === 0 && (
-        <p class="otl-week-nothing">{allMarkedText(jobs.length)}</p>
-      )}
+      {left.holes.length === 0 && left.changes.length === 0 && <AllMarked count={jobs.length} />}
       <DoneLines jobs={jobs} />
     </section>
   );

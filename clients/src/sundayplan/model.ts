@@ -86,7 +86,8 @@ export type Side = "for" | "against" | "both";
 export interface Man {
   readonly key: string;
   readonly player: LineupPlayerOut;
-  readonly platform: MyLeague["platform"];
+  /** The league his id is from, where his view asks about him. */
+  readonly league: MyLeague;
   readonly side: Side;
   readonly mine: readonly MyLeague[];
   readonly theirs: readonly MyLeague[];
@@ -131,7 +132,7 @@ function manOf(key: string, seen: readonly Sighting[]): Man | null {
   return {
     key,
     player: first.player.full,
-    platform: first.league.platform,
+    league: first.league,
     side,
     mine,
     theirs,

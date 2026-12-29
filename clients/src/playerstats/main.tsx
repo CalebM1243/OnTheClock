@@ -1,4 +1,5 @@
 /** The stats page: glue between the browser and `StatsApp`. */
+import { fetchEarly } from "../core/early";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { STATS_CSS } from "../stats/styles";
 import { SITE_NAV_CSS } from "../ui/SiteNav";
@@ -18,7 +19,7 @@ if (host !== null) {
       serverUrl={location.origin}
       storage={browserStore()}
       search={location.search}
-      fetch={(url, init) => fetch(url, init)}
+      fetch={fetchEarly}
     />,
     host,
   );

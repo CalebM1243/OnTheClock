@@ -9,7 +9,7 @@ import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/rem
 import type { LeagueFetch } from "../league/load";
 import { Loading } from "../league/Loading";
 import { keyOf, type Yours } from "../milestones/yours-key";
-import { PlayerOpener } from "../player/Tap";
+import { PlayerOpener, TapName } from "../player/Tap";
 import { PageHeader } from "../site/PageHeader";
 import { focusHeading } from "../site/AgainButton";
 import { Problem } from "../site/Problem";
@@ -18,7 +18,7 @@ import { PicturesFrom } from "../ui/pics";
 import { SiteFooter } from "../ui/SiteNav";
 import { Chosen } from "./Chosen";
 import { loadSplits, loadTop, type Read, type SplitsPlace } from "./load";
-import { Bars, Who } from "./Rows";
+import { Bars, tapOf, Who } from "./Rows";
 
 export const HEADING = "With and without";
 const LINE = "How a player does when a teammate is out.";
@@ -192,7 +192,9 @@ function List(props: {
         {found.map((row) => (
           <li key={row.player.playerId} class="otsp">
             <Who player={row.player} platform="sleeper" />
-            <p class="otww-mate">With and without {row.teammate.player.name}</p>
+            <p class="otww-mate">
+              With and without <TapName player={tapOf(row.teammate.player, "sleeper")} />
+            </p>
             <Bars split={row.teammate} />
             <button
               type="button"

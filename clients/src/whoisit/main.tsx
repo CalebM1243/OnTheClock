@@ -1,4 +1,5 @@
 /** Who is it?: glue between the browser and `WhoIsItApp`. */
+import { fetchEarly } from "../core/early";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { STATS_CSS } from "../stats/styles";
 import { PLAYER_PIC_CSS } from "../ui/player-pic.styles";
@@ -14,11 +15,7 @@ if (host !== null) {
   style.textContent = DASHBOARD_CSS + STATS_CSS + SITE_NAV_CSS + WHOISIT_CSS + PLAYER_PIC_CSS;
   document.head.append(style);
   mountPage(
-    <WhoIsItApp
-      serverUrl={location.origin}
-      storage={browserStore()}
-      fetch={(url, init) => fetch(url, init)}
-    />,
+    <WhoIsItApp serverUrl={location.origin} storage={browserStore()} fetch={fetchEarly} />,
     host,
   );
 }

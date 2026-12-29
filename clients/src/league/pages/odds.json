@@ -18,5 +18,6 @@
   "on": "all",
   "what": "playoff odds",
   "before": "This page will show each team's chances of making the playoffs.",
+  "early": ["{league}/playoff-odds{user}"],
   "related": ["standings", "weeks-ahead", "whatif"]
 }

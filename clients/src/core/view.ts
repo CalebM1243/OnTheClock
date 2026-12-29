@@ -1618,7 +1618,7 @@ function noAdvice(
 
 /** Why a tab has nothing for the person's team yet: the server said why, the draft
  * is over, or it is still coming. */
-export const BEFORE_THE_DRAFT = "Your advice appears here when the draft starts.";
+export const BEFORE_THE_DRAFT = "Your plan appears here once it is ready.";
 
 function notHere(
   why: string | null,
@@ -1627,7 +1627,8 @@ function notHere(
 ): { readonly status: "none" | "pending"; readonly reason: string } {
   if (why !== null) return { status: "none", reason: why };
   if (snapshot.status === "complete") return { status: "none", reason: "The draft is over." };
-  // A start can be days off: nothing is being worked out that a spinner could wait for.
+  // Once a team is picked, the plan for its first pick comes in a few seconds, before the
+  // draft starts. Where none can come yet, the start can be days off: so no spinner.
   if (snapshot.status === "pre_draft") return { status: "none", reason: BEFORE_THE_DRAFT };
   return { status: "pending", reason: coming };
 }
