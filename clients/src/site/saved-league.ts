@@ -36,6 +36,7 @@ export const SAVED_LEAGUE_KEYS: readonly string[] = [
   "ontheclock.keepers.sleeperUser.v1",
   "ontheclock.board.format.v1",
   "ontheclock.board.asked.v1",
+  "ontheclock.asked.v1",
   "ontheclock.league.v1",
   "ontheclock.league.sleeperUser",
   "ontheclock.league.linked.v1",

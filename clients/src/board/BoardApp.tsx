@@ -17,6 +17,7 @@ import { sourceName } from "../core/words";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { boardPath, loadBoard, type BoardFetch, type Format, type Result } from "./load";
 import { rookieBoard, listIsNewer } from "./model";
+import { listTag } from "../core/my-list";
 import { useNotes, type NotesState } from "./use-notes";
 import { useView, type View } from "./use-view";
 import { DraftSpotContext, type DraftSpot } from "./DraftOrder";
@@ -269,6 +270,10 @@ function BoardLinks(): JSX.Element {
   );
 }
 
+/** Whether anyone is on the person's list, a star just given included. */
+const hasList = ({ byId }: NotesState): boolean =>
+  [...byId.keys()].some((id) => listTag(byId, id) !== null);
+
 /** The header, and under it what changed on the person's list. */
 function Top(props: ComponentProps<typeof SinceLookedLater>): JSX.Element {
   return (
@@ -320,7 +325,7 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
       <Sources storage={props.storage} server={{ fetch, serverUrl, token }}>
         <PlanAdding setup={setup} server={{ fetch, serverUrl, token }} board={board}>
           <PlayerOpener platform="sleeper">
-            <Top serverUrl={serverUrl} token={token} fetch={fetch} />
+            <Top serverUrl={serverUrl} token={token} fetch={fetch} listed={hasList(notes)} />
             <LeagueBar
               setup={setup}
               onChange={setSetup}

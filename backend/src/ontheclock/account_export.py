@@ -132,6 +132,10 @@ def _board_notes(app: FastAPI, account_id: int, names: Names) -> Any:
             for league in notes.mate_leagues(key)
             if (kept := read_mates(notes.mates(key, league))).held
         ],
+        "draftPrep": [
+            {"league": p.league, "done": json.loads(p.body), "updatedAt": p.updated_at.isoformat()}
+            for p in notes.preps_done(key)
+        ],
     }
 
 
@@ -460,6 +464,7 @@ TABLES: Mapping[str, str] = {
     "plans": "board-notes",
     "looks": "board-notes",
     "mates": "board-notes",
+    "prep_done": "board-notes",
     "followed": "followed-players",
     "champions": "espn-champions",
     "offers": "trade-offers",

@@ -34,6 +34,9 @@ MAX_MATE_LEAGUES_PER_ACCOUNT = 12
 MAX_EMPTIED_MATE_LEAGUES = 24
 """The most leagues remembered as emptied, so last season's notes don't come back; the
 oldest is forgotten first."""
+MAX_PREP_PER_ACCOUNT = 10
+"""The most leagues whose finished practice and printed sheet are kept, the newest
+(api/prep_done.py)."""
 NOTES_FILE = "notes.sqlite3"
 
 _SCHEMA = """
@@ -68,6 +71,13 @@ CREATE TABLE IF NOT EXISTS mates (
     league TEXT NOT NULL,
     body TEXT NOT NULL,
     emptied INTEGER NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (account, league)
+);
+CREATE TABLE IF NOT EXISTS prep_done (
+    account TEXT NOT NULL,
+    league TEXT NOT NULL,
+    body TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     PRIMARY KEY (account, league)
 );
@@ -419,14 +429,61 @@ class NoteStore:
         query = "SELECT COUNT(*) FROM mates WHERE account = ? AND league != ? AND emptied = 0"
         return int(self._db.execute(query, (account, league)).fetchone()[0])
 
+    def prep_done(self, account: str, league: str) -> str | None:
+        """What was done to prepare for a league's draft, as JSON text."""
+        with self._lock:
+            return self._prep_done(account, league)
+
+    def _prep_done(self, account: str, league: str) -> str | None:
+        row = self._db.execute(
+            "SELECT body FROM prep_done WHERE account = ? AND league = ?", (account, league)
+        ).fetchone()
+        return None if row is None else self._open_as(row[0], f"prep:{account}:{league}")
+
+    def preps_done(self, account: str) -> list[SavedPlan]:
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT league, body, updated_at FROM prep_done WHERE account = ? ORDER BY league",
+                (account,),
+            ).fetchall()
+        found = []
+        for league, sealed, at in rows:
+            text = self._open_as(sealed, f"prep:{account}:{league}")
+            if text is not None:
+                found.append(SavedPlan(league, text, datetime.fromisoformat(at)))
+        return found
+
+    def merge_prep_done(self, account: str, league: str, merge: Callable[[str | None], str]) -> str:
+        """Replace a league's row with ``merge`` of what is kept, in one step, so that two
+        devices saving at once lose nothing. Past the most leagues, the oldest goes."""
+        with self._lock:
+            body = merge(self._prep_done(account, league))
+            context = f"prep:{account}:{league}"
+            sealed = body if self._key is None else self._key.seal(body, context)
+            self._db.execute(
+                "INSERT INTO prep_done (account, league, body, updated_at) VALUES (?,?,?,?) "
+                "ON CONFLICT (account, league) DO UPDATE SET body = excluded.body, "
+                "updated_at = excluded.updated_at",
+                (account, league, sealed, datetime.now(UTC).isoformat()),
+            )
+            self._db.execute(
+                "DELETE FROM prep_done WHERE account = ? AND league NOT IN ("
+                "SELECT league FROM prep_done WHERE account = ? "
+                "ORDER BY updated_at DESC LIMIT ?)",
+                (account, account, MAX_PREP_PER_ACCOUNT),
+            )
+        return body
+
     def count(self, account: str) -> int:
-        """Players with notes, and leagues with a plan or notes on leaguemates."""
+        """Players with notes, and leagues with a plan, notes on leaguemates or finished
+        preparation."""
         with self._lock:
             return self._count(account) + sum(
                 int(self._db.execute(query, (account,)).fetchone()[0])
                 for query in (
                     "SELECT COUNT(*) FROM plans WHERE account = ?",
                     "SELECT COUNT(*) FROM mates WHERE account = ? AND emptied = 0",
+                    "SELECT COUNT(*) FROM prep_done WHERE account = ?",
                 )
             )
 
@@ -436,5 +493,6 @@ class NoteStore:
             self._db.execute("DELETE FROM looks WHERE account = ?", (account,))
             plans = self._db.execute("DELETE FROM plans WHERE account = ?", (account,))
             mates = self._db.execute("DELETE FROM mates WHERE account = ?", (account,))
+            done = self._db.execute("DELETE FROM prep_done WHERE account = ?", (account,))
             cursor = self._db.execute("DELETE FROM notes WHERE account = ?", (account,))
-            return cursor.rowcount + plans.rowcount + mates.rowcount
+            return cursor.rowcount + plans.rowcount + mates.rowcount + done.rowcount

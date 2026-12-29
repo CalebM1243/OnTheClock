@@ -9,8 +9,9 @@ import { useEffect, useState } from "preact/hooks";
 import { clock, weekday } from "../core/clock";
 import { injuryView } from "../core/injury";
 import { Pic } from "../ui/pics";
+import { LastGames } from "./LastGames";
 import type { LoadedPlayer, PlayerPlace } from "./load";
-import { factsOf, peekAt, type PeekFacts } from "./peek-read";
+import { factsOf, peekAt } from "./peek-read";
 import { PEEK_CSS } from "./peek.styles";
 import type { TapPlayer } from "./Tap";
 
@@ -59,22 +60,6 @@ function useGone(onClose: () => void): void {
   }, [onClose]);
 }
 
-function Games({ last }: { readonly last: PeekFacts["last"] }): JSX.Element | null {
-  if (last.length === 0) return null;
-  const top = Math.max(1, ...last.map((g) => g.points));
-  return (
-    <div class="ot-peek-games">
-      {last.map((g) => (
-        <span key={g.week}>
-          <small>{g.points.toFixed(1)}</small>
-          <i style={{ height: `${Math.max(2, (Math.max(0, g.points) / top) * 30)}px` }} />
-          <small>Wk {g.week}</small>
-        </span>
-      ))}
-    </div>
-  );
-}
-
 function Answered({ loaded }: { readonly loaded: LoadedPlayer | null }): JSX.Element | null {
   if (loaded?.kind !== "ok") return null;
   const facts = factsOf(loaded.view, when);
@@ -82,7 +67,7 @@ function Answered({ loaded }: { readonly loaded: LoadedPlayer | null }): JSX.Ele
     <>
       {facts.game !== null && <p>{facts.game}</p>}
       {facts.expected !== null && <p>{facts.expected.toFixed(1)} expected</p>}
-      <Games last={facts.last} />
+      <LastGames last={facts.last} />
     </>
   );
 }

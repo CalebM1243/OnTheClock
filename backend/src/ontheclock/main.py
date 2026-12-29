@@ -1781,7 +1781,7 @@ def _register_board_notes(app: FastAPI, holders: AccountDataHolders) -> None:
 
     holders.register(
         "board-notes",
-        "Your notes on players and leaguemates, your tags, and your draft plans",
+        "Your notes on players and leaguemates, tags, draft plans and preparation",
         count=notes_count,
         forget=notes_forget,
     )

@@ -858,7 +858,8 @@ def answers(api: TestClient, season: Season) -> dict[str, Any]:
         assert followed.status_code == 204, followed.text
     keep(out, api, "followed")
     adds |= set(following[:2])
-    for pid in sorted({str(p) for p in season.rosters[MINE]} | adds | {top_listed}):
+    # A row on Waivers that is opened reads that player, whichever free player he is.
+    for pid in sorted({str(p) for p in season.rosters[MINE]} | adds | listed_free | {top_listed}):
         keep(out, api, f"players/{pid}")
     keep(out, api, f"players/{theirs}")
     # A free player's view also asks what he would change.

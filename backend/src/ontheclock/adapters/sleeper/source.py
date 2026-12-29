@@ -13,7 +13,9 @@ Sleeper has no public push feed for drafts, so this polls:
 * the league, its users and rosters once, and again when the draft starts, when its
   order or settings change, and every few minutes before the start;
 * while paused, the picks too, every ``idle_seconds``: a draft can be opened during a
-  pause, and a commissioner undoes picks during one.
+  pause, and a commissioner undoes picks during one;
+* before the start of a keeper league's draft the picks too, whenever the draft and its
+  league are read: the commissioner puts the kept players on the board beforehand.
 
 **Looking sooner when told to.** The Sleeper draft page itself hears each pick the
 moment it is made, and the browser extension says so (it sends no pick, only "look
@@ -102,7 +104,7 @@ from ontheclock.adapters.sleeper.schemas import (
     SleeperTradedPick,
     SleeperUser,
 )
-from ontheclock.domain.enums import DraftStatus, DraftType, Position
+from ontheclock.domain.enums import DraftStatus, DraftType, LeagueKind, Position
 from ontheclock.domain.events import (
     AuctionBlock,
     AuctionBlockChanged,
@@ -950,6 +952,7 @@ class SleeperDraftSource:
             status is DraftStatus.COMPLETE
             or (status is DraftStatus.DRAFTING and self._picks_due(draft, refreshed))
             or (status is DraftStatus.PAUSED and self._paused_picks_due())
+            or (status is DraftStatus.PRE_DRAFT and self._has_keepers())
         ):
             changed = await self._poll_picks()
             if draft is not None and self._is_auction:
@@ -1010,6 +1013,12 @@ class SleeperDraftSource:
                 pick = pick.model_copy(update={"player": player})
                 self._sent[pick_no] = (own, pick)
                 self._pending.append(PickMade(pick=pick))
+
+    def _has_keepers(self) -> bool:
+        """Whether kept players may already sit on the board of a draft that has not
+        started: the commissioner puts each one in its round beforehand."""
+        context = self._live_context
+        return context.league_kind is LeagueKind.KEEPER or bool(context.keepers)
 
     def _paused_picks_due(self) -> bool:
         """While paused the picks are read every ``idle_seconds``, however often the

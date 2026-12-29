@@ -7,7 +7,7 @@
  * carries nothing that identifies the league beyond what the person chooses to post.
  */
 import { plural } from "./plural";
-import type { TransactionCard } from "../core/api.gen";
+import type { CardPlayerOut, TransactionCard } from "../core/api.gen";
 import { aboutEven, hasExtras } from "./insights";
 import type { Finish } from "./finish";
 
@@ -45,6 +45,8 @@ export interface DraftPickResult {
   /** The team's number in the league. */
   readonly teamNo?: number;
   readonly player: string;
+  /** Himself, for his view, where the server said his id. */
+  readonly man?: CardPlayerOut;
   readonly round: number;
   /** Season points above (positive) or below (negative) the slot's expectation. */
   readonly surplus: number;
@@ -85,6 +87,8 @@ export interface Award {
   /** Small under the figure: what would make it too wide beside the name. */
   readonly under?: string;
   readonly detail: string;
+  /** The players the detail names. */
+  readonly named?: readonly CardPlayerOut[];
   /** The person's own team: its disc wears the ring. */
   readonly mine?: string;
 }
@@ -130,6 +134,7 @@ function bestTrade(week: number | undefined, side: Side | undefined, name: Namer
     detail: sentence(
       `Week ${week}: got ${side.gets.join(", ") || "nothing"} for ${side.gives.join(", ") || "nothing"}`,
     ),
+    named: [...(side.getsPlayers ?? []), ...(side.givesPlayers ?? [])],
   };
 }
 
@@ -150,6 +155,7 @@ function worstTrade(week: number | undefined, side: Side | undefined, name: Name
     detail: sentence(
       `Week ${week}: got ${side.gets.join(", ") || "nothing"} for ${side.gives.join(", ") || "nothing"}`,
     ),
+    named: [...(side.getsPlayers ?? []), ...(side.givesPlayers ?? [])],
   };
 }
 
@@ -168,6 +174,7 @@ function pickupAward(card: TransactionCard, name: Namer): Maybe {
     team: side.team,
     stat: signed(pick.swing, "pts"),
     detail: sentence(`Week ${pick.week}: picked up ${side.gets.join(", ")}`),
+    named: side.getsPlayers ?? [],
   };
 }
 
@@ -282,6 +289,7 @@ function draftAward(draft: readonly DraftPickResult[], sign: 1 | -1): Maybe {
     ...(pick.teamNo === undefined ? {} : { team: pick.teamNo }),
     stat: signed(pick.surplus, "pts"),
     detail: `${pick.player}, round ${pick.round}.`,
+    ...(pick.man === undefined ? {} : { named: [pick.man] }),
   };
 }
 
