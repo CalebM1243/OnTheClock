@@ -69,7 +69,7 @@ import { COUNTS_ITSELF } from "./best-ball";
 import { NO_ONE_THERE, coverMoves, coverTexts, pickupListed } from "./cover";
 import type { Asking } from "./find-player";
 import { hasStillFree } from "./still-free";
-import { StillFree } from "./StillFree";
+import { FixRow } from "./fix-row";
 import { LineupGains } from "./gain";
 import { counted, livePaceMs, liveWords } from "./live-pace";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
@@ -451,16 +451,11 @@ function pickupOpener(first: boolean | undefined, cover: string, pickups: Pickup
   return first === true && known ? pickups.open : undefined;
 }
 
-/** Who is free and still plays, under a spot the pickups have nobody for. */
-function StillFreeHere(props: {
-  readonly pickups: Pickups;
-  readonly cover: string;
-  readonly slot: string;
-}): JSX.Element | null {
-  const { asking, advice, open } = props.pickups;
-  if (props.cover !== "" || asking === undefined) return null;
-  if (!hasStillFree(advice, asking.platform)) return null;
-  return <StillFree asking={asking} slot={props.slot} onOpen={open} />;
+/** Where a spot nobody fits looks for a free player, when the pickups have nobody. */
+function freeAsk(pickups: Pickups, cover: string) {
+  const { asking, advice, open } = pickups;
+  if (cover !== "" || asking === undefined || !hasStillFree(advice, asking.platform)) return {};
+  return { asking, onMore: open, locked: advice?.lockHold === "open" };
 }
 
 function HoleItem(props: {
@@ -503,15 +498,12 @@ function HoleItem(props: {
   const none = `${NO_ONE_THERE}${cover === "" ? "" : ` ${cover}`}${looked}`;
   return (
     <li class="otl-swap otl-hole" data-row>
-      <div class="otl-row">
-        <MoveRow
-          move={{
-            ...holeMove(hole, props.goal),
-            notes: [defender ? defenderHole(props.site) : none],
-            who: props.coverMove === null ? [] : [props.coverMove.add],
-          }}
-        />
-      </div>
+      <FixRow
+        hole={hole}
+        goal={props.goal}
+        words={defender ? defenderHole(props.site) : none}
+        {...freeAsk(pickups, cover)}
+      />
       {props.first && pickups.again !== undefined && (
         <AgainButton what="free players" onClick={pickups.again} />
       )}
@@ -520,7 +512,6 @@ function HoleItem(props: {
           See the pickup on Waivers
         </button>
       )}
-      <StillFreeHere pickups={pickups} cover={cover} slot={hole.slot} />
     </li>
   );
 }
@@ -950,7 +941,11 @@ function ToDo(all: ToDoProps): JSX.Element {
   }
   return (
     <>
-      {holes && <RowsCard lineup={lineup} title={first} holes rows={holeRows} />}
+      {holes && (
+        <RowsCard lineup={lineup} title={first} holes rows={holeRows}>
+          {!changes && !subs && <GoLink go={go} onSet={onSet} />}
+        </RowsCard>
+      )}
       {changes && (
         <RowsCard lineup={lineup} title={second} holes={false} rows={changeRows}>
           {!subs && <GoLink go={go} onSet={onSet} />}
@@ -959,8 +954,8 @@ function ToDo(all: ToDoProps): JSX.Element {
       {marked.length === 0 && <Fine {...props} />}
       <Marked jobs={marked} left={lineup} />
       <AutoSubs lineup={lineup} />
-      {/* Under the changes when they are the last to do, else after what is. */}
-      {(subs || (holes && !changes)) && <GoLink go={go} onSet={onSet} />}
+      {/* After the auto-subs, when there are some. */}
+      {subs && <GoLink go={go} onSet={onSet} />}
     </>
   );
 }
