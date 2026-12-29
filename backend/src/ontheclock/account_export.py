@@ -36,6 +36,7 @@ from ontheclock.api import (
     trades,
     waivers,
 )
+from ontheclock.board.notes import Look
 from ontheclock.draft_readings import DraftReadings
 from ontheclock.saved_league import SavedLeagues
 from ontheclock.story.shared import SharedStore
@@ -115,11 +116,16 @@ def _board_notes(app: FastAPI, account_id: int, names: Names) -> Any:
             for n in notes.all(key)
         ],
         "myList": [{"playerId": p, "player": _named(names, p)} for p in notes.order(key)],
+        "sinceYouLastLooked": _looked(notes.look(key)),
         "draftPlans": [
             {"league": p.league, "plan": json.loads(p.body), "updatedAt": p.updated_at.isoformat()}
             for p in notes.plans(key)
         ],
     }
+
+
+def _looked(look: Look) -> dict[str, str | None]:
+    return {"gotIt": look.got_it, "lastVisit": look.visit, "visitBefore": look.earlier}
 
 
 def _shared_recaps(app: FastAPI, account_id: int, names: Names) -> Any:
@@ -428,6 +434,7 @@ TABLES: Mapping[str, str] = {
     "notes": "board-notes",
     "list_order": "board-notes",
     "plans": "board-notes",
+    "looks": "board-notes",
     "followed": "followed-players",
     "champions": "espn-champions",
     "offers": "trade-offers",

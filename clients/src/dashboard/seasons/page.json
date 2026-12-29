@@ -1,7 +1,7 @@
 {
   "label": "Best seasons",
   "report": "Best seasons",
-  "related": ["/app/leaders/", "/app/ages/", "/app/who-is-it/"],
+  "related": ["/app/player-stats/", "/app/ages/", "/app/who-is-it/"],
   "menu": null,
   "footer": null,
   "search": {

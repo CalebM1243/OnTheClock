@@ -299,6 +299,10 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
   "/draft-class/index.html": titled(null, "Draft class", "Combine numbers and draft places.", {
     shape: "rows",
   }),
+  "/player-stats/index.html": gated(
+    "player-stats",
+    plain(null, "Player stats", "Every player's numbers, for any season since 1999.", "rows"),
+  ),
   "/this-or-that/index.html": titled(
     null,
     "This or that",
@@ -331,6 +335,10 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     }),
     css: DASHBOARD_CSS + PRACTICE_CSS,
   },
+  "/today/index.html": gated(
+    "today",
+    plain(null, "Player news", "What changed, your players first.", "rows"),
+  ),
   "/depth-watch/index.html": gated(
     "depth",
     plain(null, "Depth chart watch", "Who moved up or down.", "rows"),

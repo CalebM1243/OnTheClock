@@ -14,7 +14,7 @@ from typing import Literal
 
 from ontheclock.adapters.sleeper.projections import league_table, played_scorer
 from ontheclock.domain.models import ScoringSettings
-from ontheclock.seasons_past.build import DATA, standard_points
+from ontheclock.seasons_past.build import DATA, IDS, standard_points
 from ontheclock.waivers.player_games import stat_line
 
 SHOWN = 30
@@ -77,6 +77,13 @@ def every_season(folder: Path = DATA) -> Mapping[int, tuple[Season, ...]]:
     """By year. Read once: the files only change with the server."""
     paths = sorted(folder.glob("[0-9][0-9][0-9][0-9].json"))
     return {int(path.stem): tuple(_seasons_of(path)) for path in paths}
+
+
+@cache
+def sleeper_ids(path: Path = IDS) -> Mapping[str, str]:
+    """nflverse's player number to Sleeper's, for the players of the files who have one."""
+    found: dict[str, str] = json.loads(path.read_text(encoding="utf-8"))
+    return found
 
 
 def unpaid(scoring: ScoringSettings) -> bool:

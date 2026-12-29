@@ -82,3 +82,68 @@ export function lastsUntil(list: readonly BoardPlayer[], pick: number): readonly
     .sort((a, b) => (a.adp ?? 0) - (b.adp ?? 0))
     .slice(0, OFFERED);
 }
+
+/** How many are offered as chips for a round with room. */
+export const LIKELY = 4;
+
+export interface Likely {
+  readonly player: BoardPlayer;
+  /** From the person's own list. */
+  readonly listed: boolean;
+}
+
+/** Whom to offer for a pick: who usually lasts until it, from the person's own list first
+ * and then the board's by our value. Nobody planned already. */
+export function likelyFor(
+  board: readonly BoardPlayer[],
+  list: readonly BoardPlayer[],
+  pick: number,
+  planned: ReadonlySet<string>,
+): readonly Likely[] {
+  const free = (p: BoardPlayer): boolean => !planned.has(p.playerId);
+  const mine = lastsUntil(list.filter(free), pick).slice(0, LIKELY);
+  const held = new Set(mine.map((p) => p.playerId));
+  const rest = board
+    .filter((p) => free(p) && !held.has(p.playerId) && p.adp !== null && p.adp >= pick - 1)
+    .sort((a, b) => a.valueRank - b.valueRank)
+    .slice(0, LIKELY - mine.length);
+  return [
+    ...mine.map((player) => ({ player, listed: true })),
+    ...rest.map((player) => ({ player, listed: false })),
+  ];
+}
+
+/** Every player in any round. */
+export function allPlanned(rounds: readonly PlanRound[]): ReadonlySet<string> {
+  return new Set(rounds.flatMap((r) => (r.players ?? []).map((p) => p.playerId)));
+}
+
+/** The round "Add to plan" starts at: the one with room whose pick is nearest his usual
+ * pick (the round he usually goes in, without a spot); else the first. */
+export function startRound(
+  rows: readonly PlanRow[],
+  rounds: readonly PlanRound[],
+  usual: number | null,
+  teams: number,
+): number {
+  const open = rows.filter((row) => (roundOf(rounds, row.round).players ?? []).length < CHOICES);
+  if (usual === null) return open[0]?.round ?? 1;
+  const away = (row: PlanRow): number =>
+    row.picks === null
+      ? Math.abs(row.round - Math.ceil(usual / teams)) * teams
+      : Math.min(...row.picks.map((pick) => Math.abs(pick - usual)));
+  const near = open.filter((row) => row.picks === null || row.picks.length > 0);
+  const best = near.reduce<PlanRow | undefined>(
+    (was, row) => (was === undefined || away(row) < away(was) ? row : was),
+    undefined,
+  );
+  return best?.round ?? open[0]?.round ?? 1;
+}
+
+/** "Pick 3, 22, 27…", and how many rounds hold a plan. */
+export function summary(rows: readonly PlanRow[], rounds: readonly PlanRound[]): string {
+  const picks = rows.flatMap((row) => row.picks ?? []);
+  const done = rows.filter((row) => (roundOf(rounds, row.round).players ?? []).length > 0).length;
+  const count = `${done} of ${rows.length} rounds planned.`;
+  return picks.length === 0 ? count : `Pick ${picks.join(", ")}. ${count}`;
+}

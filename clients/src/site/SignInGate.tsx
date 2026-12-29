@@ -108,6 +108,7 @@ const WORDS = {
   ],
   sunday: ["Your Sunday", "Sign in to see your Sunday", "Which game to turn on."],
   rankings: ["Rankings", "Sign in to see the rankings", "This week and the rest of the season."],
+  "player-stats": ["Player stats", "Sign in to see player stats", "Any season since 1999."],
   timeout: [
     "How long out",
     "Sign in to see how long players miss",
@@ -166,6 +167,11 @@ const WORDS = {
     "Sign in to see who is trending",
     "Whom everybody is adding and dropping, and whether he is free in your leagues.",
   ],
+  today: [
+    "Player news",
+    "Sign in to see what changed",
+    "Injuries, moves and playing time, your players first.",
+  ],
   record: [
     "Lineup record",
     "Sign in to see your lineup record",
@@ -194,10 +200,12 @@ type Unlisted =
   | "who-is-it"
   | "touchdowns"
   | "moves"
+  | "today"
   | "depth"
   | "picks"
   | "record"
-  | "season";
+  | "season"
+  | "player-stats";
 const UNLISTED: ReadonlySet<GatedPage> = new Set<Unlisted>([
   "start",
   "outlook",
@@ -208,10 +216,12 @@ const UNLISTED: ReadonlySet<GatedPage> = new Set<Unlisted>([
   "who-is-it",
   "touchdowns",
   "moves",
+  "today",
   "depth",
   "picks",
   "record",
   "season",
+  "player-stats",
 ]);
 export const headerOf = (page: GatedPage): Exclude<GatedPage, Unlisted | "sunday"> | null => {
   if (page === "sunday") return "league";

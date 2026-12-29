@@ -11,7 +11,7 @@ import type { GatedPage } from "../src/site/SignInGate";
 afterEach(cleanup);
 
 /** Pages with nothing to show, and one whose look isn't settled: they keep the door. */
-const WITHOUT = ["panel", "account", "next-season", "who-is-it"];
+const WITHOUT = ["panel", "account", "next-season", "player-stats", "who-is-it"];
 
 const gated = (): string[] => {
   const source = readFileSync("src/site/SignInGate.tsx", "utf8");
