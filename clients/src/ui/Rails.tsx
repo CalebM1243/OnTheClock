@@ -6,9 +6,11 @@
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
-import type { OpponentRow, OpponentsView } from "../core/view";
+import type { LikelyView, OpponentRow, OpponentsView } from "../core/view";
 import { Notes } from "./common";
-import { LikelyChips } from "./words";
+import { percent, shortName } from "../core/format";
+import { Pic } from "./pics";
+import { LikelyName, Roster } from "./words";
 
 /** From these widths there is room for the team, and then for the other teams too. */
 const TEAM_FROM = "(min-width: 1000px) and (min-height: 480px)";
@@ -46,6 +48,12 @@ export function beforeYou(teams: number, notStarted = false, twice = false): str
   return teams === 1 ? `1 team picks ${when}` : `${teams} teams pick ${when}`;
 }
 
+/** The column's title, short enough for one line of it. */
+function columnTitle(teams: number, opponents: OpponentsView): string {
+  const words = beforeYou(teams, opponents.notStarted, opponents.onMyTurn === "twice");
+  return opponents.notStarted ? words : words.replace(/ picks? (before your|after your)/, " $1");
+}
+
 /** The divider before the teams that pick later still. */
 export function laterTeams(opponents: OpponentsView): string {
   return opponents.onMyTurn === "twice" ? "After that" : "After your next turn";
@@ -58,6 +66,50 @@ export function AsIf({ opponents }: { readonly opponents: OpponentsView }) {
   );
 }
 
+/** Who a team will likely take, a row each: picture, short name, chance. With two picks
+ * before the person's turn it is the likeliest at each, led by the pick, so that four such
+ * teams fit a laptop's column. */
+function Likely({
+  groups,
+}: {
+  readonly groups: readonly {
+    readonly pick: string | null;
+    readonly likely: readonly LikelyView[];
+  }[];
+}) {
+  if (groups.every((group) => group.likely.length === 0)) return null;
+  const led = groups.some((group) => group.pick !== null);
+  return (
+    <ul class="otc-turn-likely" data-led={String(led)} aria-label="Likeliest picks">
+      {groups.flatMap((group) =>
+        group.likely.slice(0, led ? 1 : 2).map((one) => (
+          <li key={`${group.pick ?? ""}-${one.playerId}`}>
+            {group.pick === null ? null : (
+              <span class="otc-turn-at num">
+                <span class="otc-sr">At </span>
+                {group.pick}
+              </span>
+            )}
+            <Pic
+              size="s"
+              player={{
+                playerId: one.playerId,
+                name: one.name,
+                position: one.position,
+                team: one.nflTeam,
+              }}
+            />
+            <span class="otc-turn-player" title={[one.name, one.position, one.nflTeam].join(" · ")}>
+              <LikelyName one={one} words={shortName(one.name, one.position)} />
+            </span>
+            <b class="num">{percent(one.chance)}</b>
+          </li>
+        )),
+      )}
+    </ul>
+  );
+}
+
 function Team({
   row,
   opponents,
@@ -66,6 +118,10 @@ function Team({
   readonly opponents: OpponentsView;
 }) {
   const picks = opponents.upcoming.filter((pick) => pick.managerId === row.managerId);
+  const groups =
+    picks.length === 0
+      ? [{ pick: null, likely: row.likely }]
+      : picks.map((one) => ({ pick: picks.length > 1 ? one.pick : null, likely: one.likely }));
   return (
     <li class="otc-turn" data-clock={String(row.onTheClock)}>
       <span class="otc-turn-top">
@@ -76,15 +132,9 @@ function Team({
       </span>
       <span class="otc-turn-sub num">
         {row.onTheClock ? <b>On the clock</b> : null}
-        {row.budget ?? (/\d/.test(row.roster) ? `Has ${row.roster}` : row.roster)}
+        {row.budget ?? <Roster row={row} />}
       </span>
-      {picks.length === 0 ? <LikelyChips likely={row.likely.slice(0, 2)} /> : null}
-      {picks.map((pick) => (
-        <div key={pick.pickNo}>
-          {picks.length > 1 ? <span class="otc-turn-sub num">At {pick.pick}</span> : null}
-          <LikelyChips likely={pick.likely.slice(0, 2)} />
-        </div>
-      ))}
+      <Likely groups={groups} />
     </li>
   );
 }
@@ -99,9 +149,7 @@ export function TurnRail({ opponents }: { readonly opponents: OpponentsView }): 
     <aside class="otc-rail otc-rail-turns" aria-label="Other teams" tabIndex={0}>
       {before.length > 0 ? (
         <>
-          <p class="otc-rail-title">
-            {beforeYou(before.length, opponents.notStarted, opponents.onMyTurn === "twice")}
-          </p>
+          <p class="otc-rail-title">{columnTitle(before.length, opponents)}</p>
           <AsIf opponents={opponents} />
           <ol class="otc-turns">
             {before.map((row) => (

@@ -933,6 +933,24 @@
        "title": "Position",
        "type": "string"
       }
+     },
+     {
+      "in": "query",
+      "name": "season",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 2100,
+         "minimum": 2000,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Season"
+      }
      }
     ],
     "responses": {
@@ -2894,6 +2912,24 @@
        "title": "Position",
        "type": "string"
       }
+     },
+     {
+      "in": "query",
+      "name": "season",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 2100,
+         "minimum": 2000,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Season"
+      }
      }
     ],
     "responses": {
@@ -3493,6 +3529,24 @@
        ],
        "title": "Scoring",
        "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "season",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 2100,
+         "minimum": 2000,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Season"
       }
      }
     ],
@@ -7254,9 +7308,29 @@
   "SteadyListOut": {
    "additionalProperties": false,
    "properties": {
+    "countedIn": {
+     "anyOf": [
+      {
+       "enum": [
+        "standard",
+        "half",
+        "ppr"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Countedin"
+    },
     "fewest": {
      "title": "Fewest",
      "type": "integer"
+    },
+    "last": {
+     "title": "Last",
+     "type": "boolean"
     },
     "marks": {
      "items": {
@@ -7286,6 +7360,28 @@
     },
     "scored": {
      "title": "Scored",
+     "type": "boolean"
+    },
+    "season": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Season"
+    },
+    "seasons": {
+     "items": {
+      "type": "integer"
+     },
+     "title": "Seasons",
+     "type": "array"
+    },
+    "started": {
+     "title": "Started",
      "type": "boolean"
     },
     "starters": {
@@ -7321,7 +7417,12 @@
     "marks",
     "starters",
     "team",
-    "players"
+    "players",
+    "season",
+    "last",
+    "seasons",
+    "started",
+    "countedIn"
    ],
    "title": "SteadyListOut",
    "type": "object"

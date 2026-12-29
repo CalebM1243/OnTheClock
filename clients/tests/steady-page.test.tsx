@@ -6,7 +6,15 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { SteadyListOut, SteadyRowOut } from "../src/core/api.gen";
 import type { LeagueSetup } from "../src/site/league-setup";
 import { SteadyApp } from "../src/steady/SteadyApp";
-import { emptyLine, leaguePath, loadSteady, openPath, sorted } from "../src/steady/load";
+import {
+  countedLine,
+  emptyLine,
+  leaguePath,
+  loadSteady,
+  openPath,
+  sorted,
+  topLine,
+} from "../src/steady/load";
 import { FIRST, SteadyList } from "../src/steady/SteadyPage";
 
 afterEach(cleanup);
@@ -40,6 +48,11 @@ function list(over: Partial<SteadyListOut> = {}): SteadyListOut {
     marks: [10, 15, 20],
     starters: 24,
     team: null,
+    season: 2026,
+    last: false,
+    seasons: [2026],
+    started: true,
+    countedIn: null,
     players: [
       row("Wild Will", { median: 14, low: 2, high: 30, reached: [3, 3, 3] }),
       row("Even Evan", { median: 12, low: 11, high: 13, mine: true }),
@@ -185,5 +198,74 @@ describe("the page's own league", () => {
     await waitFor(() =>
       expect(asked[0]).toContain("/sleeper/leagues/123456789012345678/steady?user=me"),
     );
+  });
+});
+
+describe("last season (#2780)", () => {
+  const old = { season: 2025, last: true, seasons: [2025], started: false } as const;
+
+  function page(answer: (url: string) => SteadyListOut, leagueStatus = 200) {
+    const kept: Record<string, string> = {
+      "ontheclock.league.v1": JSON.stringify({
+        leagueId: "123456789012345678",
+        username: "me",
+        name: "Ours",
+      }),
+    };
+    const asked: string[] = [];
+    render(
+      <SteadyApp
+        serverUrl="https://example.test"
+        storage={{
+          getItem: (key) => kept[key] ?? null,
+          setItem: (key, value) => void (kept[key] = value),
+        }}
+        fetch={(url) => {
+          asked.push(url);
+          const status = url.includes("/leagues/") ? leagueStatus : 200;
+          return Promise.resolve({ status, json: () => Promise.resolve(answer(url)) });
+        }}
+      />,
+    );
+    return asked;
+  }
+
+  it("says which season it is, with no switch while there is one", async () => {
+    page(() => list(old));
+    expect(await screen.findByRole("heading", { name: "2025 season" })).toBeTruthy();
+    expect(screen.queryByRole("group", { name: "Season" })).toBeNull();
+    expect(document.body.textContent).toContain("gave a good week in the 2025 season");
+  });
+
+  it("switches between the two once both have a list", async () => {
+    const asked = page((url) =>
+      url.includes("season=2025")
+        ? list({ ...old, seasons: [2025, 2026], started: true })
+        : list({ seasons: [2025, 2026] }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "2025" }));
+    expect(await screen.findByRole("heading", { name: "2025 season" })).toBeTruthy();
+    expect(asked[asked.length - 1]).toContain("&season=2025");
+    expect(screen.getByRole("button", { name: "2025" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("doesn't call the league unreadable before the season starts", async () => {
+    page(() => list(old), 404);
+    await screen.findByRole("heading", { name: "2025 season" });
+    expect(document.body.textContent).not.toContain("can't be read");
+  });
+
+  it("still does once it has started", async () => {
+    page(() => list(), 404);
+    await screen.findByRole("heading", { name: "2026 season" });
+    expect(document.body.textContent).toContain("can't be read right now");
+  });
+
+  it("says what a league with its own scoring is counted in", () => {
+    expect(countedLine(list())).toBeNull();
+    expect(countedLine(list({ countedIn: "half" }))).toBe(
+      "Counted in half-PPR scoring. Your league's scoring is different.",
+    );
+    expect(topLine(null)).toContain("so far");
   });
 });

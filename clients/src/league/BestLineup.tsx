@@ -6,6 +6,7 @@ import type { LineupOut, LineupPlayerOut } from "../core/api.gen";
 import { PlayerMeta } from "../ui/PlayerMeta";
 import { ifHePlays, range, shownPoints } from "./counted";
 import { SlotName } from "./slot-name";
+import { holeRowId, outWord } from "./fix-row";
 import { stageOf } from "./MatchupCard";
 import { type ClockLine, clockLine } from "./clock-line";
 import { Gain, useGain } from "./gain";
@@ -16,6 +17,16 @@ import { notRated, ratedSeats, rowWhen, satOut, seatStage } from "./seat-game";
 function toStart(lineup: LineupOut): ReadonlySet<string> {
   const swaps = [...lineup.changes, ...lineup.holes.map((hole) => hole.fix)];
   return new Set(swaps.flatMap((swap) => (swap?.start ? [swap.start.playerId] : [])));
+}
+
+/** The starters nobody on the bench can stand in for, with the word for why. */
+function toComeOut(lineup: LineupOut): ReadonlyMap<string, string> {
+  return new Map(
+    lineup.holes.flatMap((hole) => {
+      const word = hole.fix === null ? outWord(hole) : null;
+      return hole.player && word !== null ? [[hole.player.playerId, word] as const] : [];
+    }),
+  );
 }
 
 /** Every ten points up to the lineup's highest likely score. */
@@ -114,7 +125,7 @@ function Slot(props: { readonly seat: Seat }): JSX.Element {
   const { player, slot } = props.seat;
   const position = player === null || player.position === slot ? null : player.position;
   return (
-    <span class="otl-slot">
+    <span class="otl-slot ot-hue" data-pos={player?.position ?? slot}>
       <SlotName slot={slot} />
       {position !== null && (
         <span class="op-pos" data-pos={position}>
@@ -155,6 +166,25 @@ export function Did(props: { readonly player: LineupPlayerOut }): JSX.Element | 
   );
 }
 
+/** On a laptop, a starter to come out says so in his row, and leads to what to do about it. */
+function ToOut(props: {
+  readonly player: LineupPlayerOut;
+  readonly word: string | undefined;
+}): JSX.Element | null {
+  if (props.word === undefined) return null;
+  const go = (): void => {
+    const row = document.getElementById(holeRowId(props.player.playerId));
+    row?.scrollIntoView({ block: "center" });
+    row?.focus();
+  };
+  return (
+    <button type="button" class="otl-seat-out" onClick={go}>
+      {props.word}
+      <span class="ot-sr">, what to do</span>
+    </button>
+  );
+}
+
 /** Who sits in a slot, and what to know about him. */
 function SeatWho(props: {
   readonly seat: LineupOut["best"][number];
@@ -162,6 +192,8 @@ function SeatWho(props: {
   readonly current: boolean;
   /** The lineup's highest likely score. */
   readonly most: number;
+  /** Why he is to come out, where the answer says so and nobody fills his spot. */
+  readonly out: string | undefined;
 }): JSX.Element {
   const { player } = props.seat;
   if (player === null)
@@ -178,7 +210,8 @@ function SeatWho(props: {
     : clockLine(player.team, player.game, seatStage(player), props.current);
   return (
     <span class="otl-seat-who">
-      <strong>{player.name}</strong> <Did player={player} />
+      <strong>{player.name}</strong> <ToOut player={player} word={props.out} />
+      <Did player={player} />
       <PlayerMeta
         // The score names his club and theirs, so neither is said twice.
         player={{
@@ -235,6 +268,7 @@ export function BestLineupTable(props: { readonly lineup: LineupOut }): JSX.Elem
   const { lineup } = props;
   const benched = toStart(lineup);
   const current = stageOf(lineup) !== "read";
+  const out = toComeOut(lineup);
   // An unrated defender has a row for his name and points; an empty defender seat has none.
   const seats = lineup.best.filter(
     (seat) => seat.player?.unrated === true || ratedSeats([seat]).length > 0,
@@ -269,7 +303,12 @@ export function BestLineupTable(props: { readonly lineup: LineupOut }): JSX.Elem
             <td>
               <span class="otl-seat ot-taps">
                 <Slot seat={seat} /> {seat.player !== null && <Tap player={seat.player} />}
-                <SeatWho seat={seat} current={current} most={most} />
+                <SeatWho
+                  seat={seat}
+                  current={current}
+                  most={most}
+                  out={out.get(seat.player?.playerId ?? "")}
+                />
               </span>
             </td>
             {ranged && <RangeCell seat={seat} most={most} />}

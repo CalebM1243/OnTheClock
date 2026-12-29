@@ -168,11 +168,7 @@ describe("see also", () => {
   };
 
   it("offers the pages chosen for this one and notes it as opened", () => {
-    expect(offered("/app/board/")).toEqual([
-      "/app/cheatsheet/",
-      "/app/rankings/",
-      "/app/practice/",
-    ]);
+    expect(offered("/app/board/")).toEqual(["/app/cheatsheet/", "/app/steady/", "/app/practice/"]);
     expect(localStorage.getItem(OPENED_KEY)).toContain("/app/board/");
   });
 
