@@ -904,7 +904,7 @@ function NoEspnLeagues(
       <p class="ots-status">
         {returning ? "What we read from ESPN has expired" : "No ESPN league yet"}: open your league
         on ESPN in a browser where the Handcuff extension is signed in.
-        <GetExtension />
+        <GetExtension /> Or <a href="/app/sample/">walk through a sample league</a>.
       </p>
       <NotRenewed leagueId={lastLeague} now={now} />
       <button type="button" class="ot-btn" onClick={props.onLook}>

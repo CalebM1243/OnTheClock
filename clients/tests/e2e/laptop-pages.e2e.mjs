@@ -78,16 +78,37 @@ try {
     const off = Math.abs(copy.y + copy.height / 2 - (share.y + share.height / 2));
     check(off <= 1, `the two buttons of the recap are level (${off} px off)`);
 
-    await page.goto(`${base}/seasons/`);
-    await page.locator(".otse-list li").first().waitFor();
-    const controls = await page.locator(".otse-controls").boundingBox();
-    check(controls.height <= 180, `best seasons: the choices are short (${controls.height} px)`);
+    await page.goto(`${base}/board/`);
+    await page.locator(".otb-row").first().waitFor();
+    const [chart, order] = await Promise.all(
+        [".otb-strip", ".otb-order"].map((part) => page.locator(part).boundingBox()),
+    );
+    check(chart.height <= 100, `board: the tier chart stays low (${chart.height} px)`);
+    check(order.y < chart.y + chart.height, "board: the order choice stands beside the chart");
 
+    await page.goto(`${base}/seasons/`);
+    const [what, scoring] = await Promise.all(
+        [page.getByRole("group", { name: "What to list" }), page.locator(".otse-scoring")].map(
+            (part) => part.boundingBox(),
+        ),
+    );
+    check(scoring.y < what.y + what.height, "best seasons: the choices share a row");
     await page.goto(`${base}/draft-order/`);
     const [teams, how] = await Promise.all(
         ["#oto-teams", "#oto-how"].map((id) => page.locator(id).boundingBox()),
     );
     check(how.x > teams.x + teams.width, "draft order: how to draw stands beside the teams");
+
+    await page.goto(`${base}/cheatsheet/`);
+    const see = page.locator(".ot-see");
+    await see.waitFor();
+    const [row, label, first, mark] = await Promise.all(
+        [see, see.locator("span"), see.locator("a").first(), page.locator(".ot-sitefoot-mark")].map(
+            (part) => part.boundingBox(),
+        ),
+    );
+    check(mark.y >= row.y + row.height, "See also has a row of its own above the footer's links");
+    check(first.x - (label.x + label.width) >= 6, "a gap stands after 'See also'");
 
     await page.goto(`${base}/standings/`);
     const names = page.locator(".onf-table tbody .ot-club");

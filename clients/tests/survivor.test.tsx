@@ -193,6 +193,15 @@ function show(answer: unknown, status = 200) {
 }
 
 describe("the page", () => {
+  it("lists each club of the week by logo and name", async () => {
+    show(DATA);
+    await screen.findByRole("heading", { name: "This week: week 17" });
+    const list = screen.getByRole("list");
+    expect(within(list).getByText(/Bills/)).toBeTruthy();
+    expect(within(list).getByText(/Chiefs/)).toBeTruthy();
+    expect(list.querySelector('img[src*="teamlogos/nfl/500/buf"]')).toBeTruthy();
+  });
+
   it("shows this week's choices and marks a pick", async () => {
     const storage = show(DATA);
     await screen.findByRole("heading", { name: "This week: week 17" });

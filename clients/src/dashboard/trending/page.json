@@ -1,6 +1,7 @@
 {
   "label": "Trending",
   "report": "Trending",
+  "related": ["/app/roles/", "/app/injuries/", "/app/streamers/"],
   "menu": {
     "section": null,
     "order": 127
