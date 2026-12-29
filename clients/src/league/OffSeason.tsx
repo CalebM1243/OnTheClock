@@ -8,6 +8,7 @@ import { useEffect, useState } from "preact/hooks";
 
 import type { PlayoffOdds, TransactionCard } from "../core/api.gen";
 import { Icon, type IconName } from "../site/Icon";
+import { LaterRoad } from "../site/road-later";
 import { Skeleton } from "../site/Skeleton";
 import { TeamDisc } from "../site/TeamDisc";
 import { useGuillotine } from "./kind";
@@ -435,6 +436,7 @@ export function OffSeason(props: OffSeasonProps): JSX.Element {
       <style>{OFF_SEASON_CSS}</style>
       <div class="otl-page otl-off">
         <Ended {...props} answers={{ ...answers, reading }} chop={chop} />
+        <LaterRoad now={props.now()} wanted={!reading} />
         <div class="otl-off-cols">
           {onOpenTab !== undefined &&
             (reading ? (
