@@ -165,6 +165,10 @@ try {
         check(words === "Everything, Report a problem, More links", `the foot shows ${words}`);
         const one = await tops();
         check(Math.max(...one) - Math.min(...one) <= 2, `in one row at ${width} px (${one})`);
+        const sizes = await row.evaluateAll((all) =>
+            all.map((e) => globalThis.getComputedStyle(e).fontSize),
+        );
+        check(new Set(sizes).size === 1, `all in one size (${sizes})`);
         await phone.page.getByRole("button", { name: "Search", exact: true }).tap();
         await still(phone.page, true);
         const link = phone.page.locator("a.ot-jump-all");
@@ -191,6 +195,10 @@ try {
         await link.tap();
         await phone.page.waitForURL((url) => url.pathname.endsWith("/all/"), { timeout: WAIT });
         check(true, "the link goes to Everything");
+        await phone.page.goto(`${base}/all/`, { waitUntil: "load" });
+        const here = phone.page.locator('footer.ot-sitefoot a[aria-current="page"]');
+        await here.waitFor({ timeout: WAIT });
+        check((await here.textContent()) === "Everything", "whose foot marks it as this page");
         await phone.context.close();
     }
     const wide = await open(browser, WIDE);
