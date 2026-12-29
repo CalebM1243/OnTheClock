@@ -316,6 +316,7 @@ def test_the_dummy_reads_another_players_numbers_but_its_own_kickoff(season: lg.
     assert Dealt(found.sun, lambda p, w: True, found.stats).expected(name, 3) == 0.0
 
 
+@pytest.mark.timeout(90)  # replays a whole league: 26 s seen on a busy runner
 def test_a_claim_loses_to_a_higher_bid_and_a_drop_frees_a_seat(season: lg.Season) -> None:
     """A FAAB league where a rival bids the whole budget on the star every week."""
     league = made.league(
