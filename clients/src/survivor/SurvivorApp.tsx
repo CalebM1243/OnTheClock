@@ -62,6 +62,11 @@ function Season(
       <h2 class="onv-year" data-page-heading>
         {data.season} season
       </h2>
+      {data.status === "over" && (
+        <p class="ots-card onv-card">
+          This season is over. The next one opens with the {data.season + 1} schedule in May.
+        </p>
+      )}
       <Board data={data} storage={props.storage} />
     </>
   );
