@@ -152,6 +152,8 @@ describe("signing out", () => {
 const HARMLESS: readonly string[] = [
   // Addresses of pages opened lately on this device, for Everything's row.
   "ontheclock.opened.v1",
+  // Addresses of pages pinned on this device (#2536): no league or name in them.
+  "ontheclock.pinned.v1",
   // Sleeper's public list of players, for hosting a draft (#2236).
   "ontheclock.host.players.v1",
   // How many broken-page reports were sent today (#1345): a date and a number.

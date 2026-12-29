@@ -1,6 +1,7 @@
 {
   "label": "Keepers",
   "report": "Keepers",
+  "related": ["/app/dynasty/", "/app/draft-order/", "/app/cheatsheet/"],
   "menu": {
     "section": "Prep",
     "order": 50

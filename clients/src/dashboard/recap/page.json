@@ -1,6 +1,7 @@
 {
   "label": "Shared recap",
   "report": "Shared recap",
+  "related": ["/app/sample/", "/app/league/"],
   "menu": null,
   "footer": null,
   "search": null,
@@ -10,5 +11,6 @@
     "a11y": false
   },
   "everything": null,
-  "description": "A week of a fantasy football league, told in plain words."
+  "description": "A week of a fantasy football league, told in plain words.",
+  "open": true
 }

@@ -66,7 +66,7 @@ export const BOARD_CSS = `
 .otb-chartrow { display: flex; flex-direction: column; }
 .otb-strip { display: flex; gap: 4px; margin: var(--ot-space-2) 0; }
 /* A phone: the order's button stands beside the chart, so the list starts no lower for it. */
-@media (min-width: 375px) and (max-width: 700px) { .otb-chartrow { flex-direction: row; align-items: center; gap: var(--ot-space-2); } .otb-chartrow .otb-strip { flex: 1 1 0; min-width: 0; } .otb-chartrow .ot-chips.otb-order { flex: 0 0 auto; margin: 0; } .otb-chartrow .otb-order .otb-chip { width: 58px; min-height: 48px; padding: 0 2px; white-space: normal; line-height: 1.15; font-size: var(--ot-text-xs); } }
+@media (min-width: 375px) { .otb-chartrow { flex-direction: row; align-items: center; gap: var(--ot-space-2); } .otb-chartrow .otb-strip { flex: 1 1 0; min-width: 0; } .otb-chartrow .ot-chips.otb-order { flex: 0 0 auto; margin: 0; } .otb-chartrow .otb-order .otb-chip { width: 58px; min-height: 48px; padding: 0 2px; white-space: normal; line-height: 1.15; font-size: var(--ot-text-xs); } }
 @media (max-width: 700px) { .otb-chartrow + .otb-tier { margin-top: 0; } }
 .otb-strip-tier { display: flex; flex-direction: column; flex: 1 1 24px; min-width: 24px; padding: 0; border: 0; background: none; cursor: pointer; border-radius: var(--ot-radius-sm); }
 .otb-strip-tier.otb-tier-1 { --tier: var(--ot-accent-mark); } .otb-strip-tier { margin: 0; }
@@ -78,7 +78,7 @@ export const BOARD_CSS = `
 @media (min-width: 760px) { .otb-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 /* Two to a row on an upright tablet: a narrower figure, so the name keeps the room. */
 @media (min-width: 760px) and (max-width: 899.98px) { .otb-row { grid-template-columns: 24px auto minmax(0, 1fr) 58px 44px; gap: 0 8px; padding-right: 0; } }
-@media (min-width: 900px) { .otb-rows, .otb-loading .ots-skel { gap: 10px; } .otb-strip-bars { height: 110px; } }
+@media (min-width: 900px) { .otb-rows, .otb-loading .ots-skel { gap: 10px; } .otb-strip-bars { height: 56px; } }
 @media (min-width: 1600px) { .otb-rows { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 /* Bargains and Movers stand in two halves on a wide screen: each half is one column of rows, or a name gets no room. */
 .ots-two .otb-rows { grid-template-columns: minmax(0, 1fr); }
