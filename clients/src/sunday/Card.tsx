@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { TeamScoreOut } from "../core/api.gen";
 import { percent } from "../core/format";
 import { leftText, score } from "../league/around-words";
+import { cardNeed } from "../league/need";
 import { TeamDisc } from "../site/TeamDisc";
 import type { Card } from "./scores";
 
@@ -74,12 +75,14 @@ export function GameCard(props: {
   readonly mine?: string | undefined;
 }): JSX.Element {
   const { card, mine } = props;
+  const need = cardNeed(card);
   return (
     <li class={props.lead === true ? "osu-card osu-lead" : "osu-card"}>
       {card.map((side) => (
         <Side key={side.teamId} side={side} you={side.teamId === mine} />
       ))}
       <Chances card={card} />
+      {need !== "" && <p class="osu-need">{need}</p>}
     </li>
   );
 }

@@ -983,7 +983,7 @@
   },
   "/api/v1/espn/leagues/{league_id}/streamers": {
    "get": {
-    "description": "As :func:`sleeper_streamers`, for a league the extension read on ESPN, in\nstandard scoring.",
+    "description": "As :func:`sleeper_streamers`, for a league the extension read on ESPN, by the rules\nit sent; standard scoring for a read without them.",
     "operationId": "espn_streamers_api_v1_espn_leagues__league_id__streamers_get",
     "parameters": [
      {

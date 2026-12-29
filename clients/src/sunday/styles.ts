@@ -28,6 +28,7 @@ export const SUNDAY_CSS = `
 .osu-chance { display: flex; align-items: center; gap: var(--ot-space-3); font-size: var(--ot-text-md); font-variant-numeric: tabular-nums; }
 .osu-bar { flex: 1; height: 8px; border-radius: var(--ot-radius-pill); overflow: hidden; background: var(--ot-axis); }
 .osu-bar i { display: block; height: 100%; background: var(--ot-accent-mark); }
+.osu-need { margin: 0; font-size: var(--ot-text-md); font-weight: 600; text-wrap: balance; }
 .osu-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--ot-space-2) var(--ot-space-5); font-size: var(--ot-text-md); color: var(--ot-muted); }
 .osu-foot p { margin: 0; }
 .osu-foot .osu-best { color: var(--ot-text); font-size: var(--ot-text-lg); font-weight: 600; }
