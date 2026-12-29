@@ -41,7 +41,8 @@ export const FIND_CSS = `${LAST_GAMES_CSS}${MEETS_CSS}${FREE_MEETS_CSS}
 /* Room for the first rows, so the cards under them are not pushed away as they arrive. */
 .otl-free-wait { min-height: 60vh; }
 .otl-free-lead, .otl-free-wait { margin: var(--ot-space-2) 0 var(--ot-space-1); color: var(--ot-muted); font-size: var(--ot-text-sm); }
-.otl-free-lead { margin-block: 0 var(--ot-space-1); }
+.otl-free-lead { margin-block: var(--ot-space-1); }
+@media (max-width: 599px) { .otl-free-lead { margin-top: 0; } }
 /* A chip that stays pressed in. The box itself is drawn over it, unseen, so a tap and the
    keyboard are its own. */
 .otl-free-still { position: relative; display: flex; align-items: center; margin-right: auto; min-height: 44px; padding: 0 var(--ot-space-3); border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); color: var(--ot-text-2); font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; }
