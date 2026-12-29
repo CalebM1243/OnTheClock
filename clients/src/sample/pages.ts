@@ -22,6 +22,7 @@ export const SAMPLE_TABS: ReadonlySet<string> = new Set([
   "odds",
   "week-recap",
   "league-history",
+  "players",
 ]);
 
 /** The sample league, on `tab` where it has that tab. */
