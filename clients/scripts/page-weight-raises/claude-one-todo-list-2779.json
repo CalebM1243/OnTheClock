@@ -1,5 +1,11 @@
 {
   ". +boot-app": 650,
+  "board+later": 30,
+  "handcuffs+later": 20,
+  "keepers+later": 20,
   "keepers": 530,
-  "new": 100
+  "leaders+later": 20,
+  "league+later": 4460,
+  "new": 90,
+  "rookies+later": 20
 }
