@@ -15,6 +15,7 @@ import { SiteFooter } from "../ui/SiteNav";
 import { Games } from "./Games";
 import { loadPreseason, type LoadedPreseason } from "./load";
 import { useListed } from "./mine";
+import { Loading } from "../league/Loading";
 
 export interface PreseasonProps {
   readonly serverUrl: string;
@@ -62,7 +63,7 @@ export function PreseasonApp(props: PreseasonProps): JSX.Element {
         help="preseason"
         line="Who played with the starters, and who got the ball."
       />
-      {loaded === null && <p role="status">Reading the preseason games…</p>}
+      {loaded === null && <Loading shape="rows">Reading the preseason games…</Loading>}
       {loaded?.kind === "ok" && loaded.games.lines.length === 0 && (
         <p class="ots-status">No preseason games have been played yet.</p>
       )}

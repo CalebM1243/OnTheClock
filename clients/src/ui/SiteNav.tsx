@@ -198,7 +198,7 @@ export const SITE_NAV_CSS = `
 .ot-sitefoot-mark { display: flex; justify-content: center; width: 100%; margin: 0 0 var(--ot-space-1, 4px); }
 /* While the page waits for its first answer its foot isn't drawn: under the grey shapes it would
  * jump away when the answer comes. */
-.ots-frame:has(.ots-loading .ots-skel) > .ot-sitefoot { visibility: hidden; }
+.ots-frame:has(.ots-skel) .ot-sitefoot { visibility: hidden; }
 .ot-sitefoot a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; color: var(--ot-muted, #9aa6b2); text-decoration: none; }
 /* Body size where it fits (not on the narrowest phone with large text). */
 @media (min-width: 360px) { .ot-sitefoot a[href="/app/all/"] { font-size: var(--ot-text-base); color: var(--ot-text-2); } }

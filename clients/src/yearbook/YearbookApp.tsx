@@ -105,40 +105,39 @@ interface Part {
   readonly body: JSX.Element | null;
 }
 
-/** The parts that have something in them. */
 const hasAwards = (book: Book): boolean =>
   (book.awards?.teams.some((t) => t.badges.length > 0) ?? false) ||
   (book.prizes?.rows.some((r) => !r.provisional && r.winners.length > 0) ?? false);
 
+/** Every part a book can have, in order; one with nothing in it (yet) has no body. */
 function partsOf(league: string, book: Book): Part[] {
   const { card, ended, odds, draft, awards, prizes, built } = book;
   const made = seasonOf(card);
   const list = made === null ? [] : marks(card, made);
-  const all: (Part | null)[] = [
-    ended === undefined
-      ? null
-      : { id: "cover", title: "Cover", body: <Cover {...{ league, card, ended, odds }} /> },
+  return [
+    {
+      id: "cover",
+      title: "Cover",
+      body: ended === undefined ? null : <Cover {...{ league, card, ended, odds }} />,
+    },
     {
       id: "standings",
       title: "Standings",
       sheet: true,
       body: card.luck === null ? null : <Standings card={card} odds={odds} />,
     },
-    made === null || made.tables.length === 0
-      ? null
-      : {
-          id: "line",
-          title: "The season",
-          body: <SeasonLine card={card} made={made} />,
-        },
-    !draft || draft.picks.length === 0
-      ? null
-      : {
-          id: "draft",
-          title: "The draft",
-          sheet: true,
-          body: <Draft report={draft} card={card} />,
-        },
+    {
+      id: "line",
+      title: "The season",
+      body:
+        made === null || made.tables.length === 0 ? null : <SeasonLine card={card} made={made} />,
+    },
+    {
+      id: "draft",
+      title: "The draft",
+      sheet: true,
+      body: !draft || draft.picks.length === 0 ? null : <Draft report={draft} card={card} />,
+    },
     {
       id: "awards",
       title: "Awards",
@@ -154,24 +153,19 @@ function partsOf(league: string, book: Book): Part[] {
       title: "Record book",
       body: list.length === 0 ? null : <Records list={list} />,
     },
-    made === null
-      ? null
-      : {
-          id: "teams",
-          title: "Every team",
-          sheet: true,
-          body: <Teams card={card} made={made} built={built} />,
-        },
-    made === null
-      ? null
-      : {
-          id: "scores",
-          title: "Every score",
-          sheet: true,
-          body: <Scores card={card} made={made} />,
-        },
+    {
+      id: "teams",
+      title: "Every team",
+      sheet: true,
+      body: made === null ? null : <Teams card={card} made={made} built={built} />,
+    },
+    {
+      id: "scores",
+      title: "Every score",
+      sheet: true,
+      body: made === null ? null : <Scores card={card} made={made} />,
+    },
   ];
-  return all.filter((p): p is Part => p !== null && p.body !== null);
 }
 
 function chatText(book: Book): string {
@@ -218,14 +212,22 @@ function Missing({ book }: { book: Book }): JSX.Element | null {
 }
 
 export function BookView(props: { league: string; book: Book; done: boolean }): JSX.Element {
-  const parts = partsOf(props.league, props.book);
+  const all = partsOf(props.league, props.book);
+  const parts = all.filter((part) => part.body !== null);
+  // While the season is still being read the list names every part, so that none of them moves
+  // when one more comes in; what turns out empty goes at the end.
+  const listed = props.done ? parts : all;
   return (
     <div class="oty">
       <nav class="oty-list" aria-label="Parts of the book">
         <ol>
-          {parts.map((part) => (
+          {listed.map((part) => (
             <li key={part.id}>
-              <a href={`#${part.id}`}>{part.title}</a>
+              {part.body === null ? (
+                <span>{part.title}</span>
+              ) : (
+                <a href={`#${part.id}`}>{part.title}</a>
+              )}
             </li>
           ))}
         </ol>

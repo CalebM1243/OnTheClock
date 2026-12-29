@@ -245,7 +245,8 @@ those months a move is fine, with a line in What's new saying where the thing we
   `ot-taps`; inside a button or a label keep `Pic`. The view is its own script, fetched at the first tap.
 - **Order of a page:** title, at most one line of text, then the thing the page is for within the
   first 300 px on a phone. Explanations go in a fold at the end.
-- **Loading:** grey shapes of what is coming, never a lone sentence. **Nothing to show:** a small
+- **Loading:** grey shapes of what is coming, never a lone sentence. Where the person's own part goes
+  above the page's, wait a moment for both (`ui/hold.ts`), so nothing moves down under a finger. **Nothing to show:** a small
   drawing, one heading, one sentence, one button.
 - **Icons:** one line-drawn set, 20 to 24 px, always with a word beside or under it. No emoji.
 - **Amber:** the one next action, the chosen tab and your own numbers. Nothing else.
