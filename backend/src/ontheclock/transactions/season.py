@@ -54,10 +54,8 @@ def season_input(
             continue
         rosters[week.week] = {t.roster_id: frozenset(t.players) for t in played}
         points[week.week] = {p: v for t in played for p, v in t.player_points.items()}
-        # A starter not on the team (Sleeper has listed one) scored nothing for it, while
-        # the week's points may hold what he scored for the team that had him.
         starters[week.week] = {
-            t.roster_id: frozenset(t.starters) & frozenset(t.players) - {EMPTY_SLOT} for t in played
+            t.roster_id: frozenset(p for p in t.starters if p != EMPTY_SLOT) for t in played
         }
         replacement[week.week] = replacement_level(
             ((set(t.starters), t.player_points) for t in played), positions
