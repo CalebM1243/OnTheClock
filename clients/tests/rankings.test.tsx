@@ -90,7 +90,7 @@ describe("the rankings page", () => {
     expect(asked[0]).toContain("position=FLEX&span=week");
     fireEvent.click(screen.getByRole("button", { name: "WR" }));
     fireEvent.click(screen.getByRole("button", { name: "Rest of season" }));
-    fireEvent.click(screen.getByRole("button", { name: "Standard" }));
+    fireEvent.change(screen.getByLabelText("Scoring"), { target: { value: "std" } });
     await waitFor(() =>
       expect(asked.at(-1)).toContain("scoring=std&te_premium=0&position=WR&span=rest"),
     );

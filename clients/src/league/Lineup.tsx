@@ -38,6 +38,7 @@ import type {
   WaiverAdvice,
   WaiverMove,
 } from "../core/api.gen";
+import { spares } from "./Bench";
 import { BestLineupTable } from "./BestLineup";
 import { BothContext } from "./both";
 import { AFTER, AfterDrop, goUnder } from "./OverRosterCard";
@@ -451,6 +452,7 @@ export function shownPlayers(lineup: LineupOut): (LineupPlayerOut | null)[] {
   ];
   return [
     ...lineup.best.map((seat) => seat.player),
+    ...spares(lineup),
     ...lineup.holes.map((hole) => hole.player),
     ...swaps.flatMap(swapPlayers),
   ];

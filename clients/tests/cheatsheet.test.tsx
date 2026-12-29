@@ -897,8 +897,12 @@ describe("the page from league settings", () => {
   });
 
   it("keeps what the sheet was printed for, only for a league that was chosen", async () => {
-    const fn: SheetFetch = () =>
-      Promise.resolve({
+    const puts: string[] = [];
+    const fn: SheetFetch = (url, init) => {
+      if (url.includes("/prep-done/") && (init as { method?: string }).method === "PUT") {
+        puts.push(url);
+      }
+      return Promise.resolve({
         status: 200,
         json: () =>
           Promise.resolve({
@@ -909,6 +913,7 @@ describe("the page from league settings", () => {
             board: [],
           }),
       });
+    };
     vi.stubGlobal("print", vi.fn());
     const printFor = async (store: ReturnType<typeof memory>): Promise<void> => {
       render(<CheatSheetApp serverUrl="https://otc.example" storage={store} fetch={fn} />);
@@ -923,6 +928,7 @@ describe("the page from league settings", () => {
     const typed = memory();
     await printFor(typed);
     expect(loadReady(typed).printed).toEqual({});
+    expect(puts).toEqual([]);
     const chosen = memory();
     saveSetup(chosen, {
       ...loadSetup(chosen),
@@ -939,6 +945,8 @@ describe("the page from league settings", () => {
       auction: false,
       lineup: "1qb",
     });
+    // And the account is told, so other devices tick it too (#2979).
+    expect(puts).toEqual(["https://otc.example/api/v1/prep-done/espn%3A111"]);
     vi.unstubAllGlobals();
   });
 
