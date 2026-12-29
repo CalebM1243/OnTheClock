@@ -120,6 +120,42 @@ async function playSleeper(target) {
     );
 }
 
+/** On a slow connection the page can be read and typed in before its code is here: what was
+ * typed stays, and what was pressed is done once it can be. */
+async function beforeItsCode(browser, base) {
+    const context = await browser.newContext({
+        viewport: { width: 390, height: 844 },
+        isMobile: true,
+        hasTouch: true,
+        serviceWorkers: "block",
+    });
+    context.setDefaultTimeout(WAIT);
+    await playSleeper(context);
+    let arrive;
+    const here = new Promise((done) => (arrive = done));
+    await context.route("**/assets/*.js", async (route) => {
+        await here;
+        await route.continue();
+    });
+    const page = await context.newPage();
+    await page.goto(`${base}/`, { waitUntil: "commit" });
+    const field = page.locator("[data-boot] #otf-peek-name");
+    await field.fill("me_myself");
+    // The guard, a small file of its own, is what hears the press.
+    await page.waitForFunction(() =>
+        performance.getEntriesByType("resource").some((r) => r.name.endsWith("boot-guard.js")),
+    );
+    await page.locator("[data-boot] .otf-peek-row button").tap();
+    await page.locator("[data-boot] button[data-pressed]").waitFor();
+    arrive();
+    await page.locator(".otp footer").waitFor();
+    check(
+        (await page.locator("#otf-peek-name").inputValue()) === "me_myself",
+        "a name typed and sent before the page's code came is kept, and its league shown",
+    );
+    await context.close();
+}
+
 /** Waits until the page has asked for nothing for half a second, so what the league's own
  * drawing still loads is not counted against whatever is tapped next. */
 async function quiet({ page, requests }) {
@@ -328,16 +364,21 @@ async function main() {
         check(await page.getByLabel("Access key").isVisible(), "I have an access key opens it");
         await page.getByLabel("Access key").fill("otc_phone_key_0123456789");
         await page.getByRole("button", { name: "Use this key" }).tap();
+        await page.waitForURL(/\/league\//);
+        check(true, "a key leads to the League page, as Google's sign-in does");
+        await page.goto(`${run.url}/`);
         await page.getByRole("button", { name: "Follow the draft" }).waitFor();
         check(
             (await page.title()) === "Handcuff" &&
                 (await page.getByLabel("Access key").inputValue()) === "otc_phone_key_0123456789",
-            "a key leads to the draft page with the key saved, and its own title",
+            "with the key saved, this address is the draft page, with its own title",
         );
         await page.reload();
         await page.getByRole("button", { name: "Follow the draft" }).waitFor();
         check(true, "with a key saved, the next visit opens the draft page, not the front page");
         await page.context().close();
+
+        await beforeItsCode(browser, run.url);
 
         // Sent from the League page's "See your league without one": the name typed there is
         // saved, which alone would open the draft page; the link still gets the front page,
