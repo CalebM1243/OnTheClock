@@ -1402,6 +1402,33 @@ describe("the schedule", () => {
     expect("snapshot" in made && made.snapshot.pairings).toEqual(pairings.slice(1, 3));
   });
 
+  it("keeps the unfinished pairings of two-week matchups", () => {
+    const periods = Object.fromEntries(
+      [1, 2, 3, 4, 5, 6, 7].map((m) => [String(m), [2 * m - 1, 2 * m]]),
+    );
+    const league = {
+      settings: {
+        rosterSettings: { lineupSlotCounts: { "2": 1 } },
+        scheduleSettings: { matchupPeriodCount: 7, matchupPeriods: periods },
+      },
+    };
+    const teams = [{ id: 1, players: [1], starters: [1], points: { "1": 5 } }];
+    const pairings = [1, 2, 3, 4, 5, 6, 7, 8].map((week) => ({ week, home: 1, away: 2 }));
+    const made = historySnapshot(
+      2026,
+      league,
+      [1, 2, 3, 4].map((period) => ({ period, teams })),
+      [],
+      new Map(),
+      [],
+      [],
+      undefined,
+      pairings,
+    );
+    // Four weeks are played, so matchups 1 and 2 are over and 3 to 7 are ahead.
+    expect("snapshot" in made && made.snapshot.pairings).toEqual(pairings.slice(2, 7));
+  });
+
   it("is read from one request and sent with the season split", () => {
     expect(scheduleUrl(PAGE)).toContain("view=mStandings");
     const league = {

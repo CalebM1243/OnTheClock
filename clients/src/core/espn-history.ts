@@ -30,6 +30,8 @@ export const IR_SLOT = 21;
 export const MAX_MOVES = 800;
 export const MAX_WEEKS = 22;
 const MAX_BRACKET_GAMES = 128; // the server's limit
+const MAX_DIVISION_ID = 63; // the server's limit
+const LAST_NFL_WEEK = 18;
 const MAX_GAMES = 352; // 22 weeks of 16 games (the server's limit)
 
 export interface HistoryTeamWeek {
@@ -60,7 +62,7 @@ export interface HistorySnapshot {
   readonly moves: HistoryMove[];
   readonly players: { id: number; fullName: string; defaultPositionId: number }[];
   /** Team names as ESPN shows them (kept in the browser; the server keeps them a week at most, sealed if on disk). */
-  readonly teams: { id: number; name: string }[];
+  readonly teams: { id: number; name: string; division?: number }[];
   /** ESPN's `draftSettings.keeperCount`: how many players a team keeps. */
   readonly keeperCount?: number;
   /** The league's own name and the person's own team (never a manager's name or account):
@@ -81,6 +83,10 @@ export interface HistorySnapshot {
   /** Scoring weeks in each playoff matchup period, first round first. */
   readonly playoffRoundWeeks?: number[];
   readonly regularWeeks?: number;
+  /** Matchup number -> its NFL weeks, only when some matchup is longer than a week. */
+  readonly matchupWeeks?: Record<string, number[]>;
+  /** Each week the top half of the scoring gets one more win. */
+  readonly medianGame?: true;
   readonly playoffTeams?: number;
   /** The league's last scoring week as ESPN names it (absent: not said). */
   readonly finalScoringPeriod?: number;
@@ -592,6 +598,7 @@ function seasonSplit(league: unknown): {
   playoffTeams?: number;
   playoffReseed?: boolean;
   playoffRoundWeeks?: number[];
+  matchupWeeks?: Record<string, number[]>;
 } {
   const schedule = recordOf(recordOf(recordOf(league).settings).scheduleSettings);
   const regular = intOrNull(schedule.matchupPeriodCount);
@@ -603,15 +610,38 @@ function seasonSplit(league: unknown): {
     .filter((n) => Number.isInteger(n) && regular !== null && n > regular)
     .sort((a, b) => a - b)
     .map((n) => list(periods[String(n)]).length);
+  const matchups = matchupWeeks(periods);
   const sane = lengths.length > 0 && lengths.length <= 8 && lengths.every((n) => n >= 1 && n <= 4);
   return {
     ...(typeof schedule.playoffReseed === "boolean"
       ? { playoffReseed: schedule.playoffReseed }
       : {}),
     ...(sane ? { playoffRoundWeeks: lengths } : {}),
+    ...(matchups === null ? {} : { matchupWeeks: matchups }),
     ...(regular !== null && regular >= 1 && regular <= MAX_WEEKS ? { regularWeeks: regular } : {}),
     ...(playoffs !== null && playoffs >= 1 && playoffs <= 32 ? { playoffTeams: playoffs } : {}),
   };
+}
+
+/** ESPN's `matchupPeriods` (matchup number -> scoring weeks) as the server takes it, or
+ * null when every matchup is one week or the calendar makes no sense. */
+function matchupWeeks(periods: Json): Record<string, number[]> | null {
+  const out: Record<string, number[]> = {};
+  const seen = new Set<number>();
+  let long = false;
+  for (const [key, value] of Object.entries(periods)) {
+    const matchup = Number(key);
+    const weeks = list(value).map(intOrNull);
+    if (!Number.isInteger(matchup) || matchup < 1 || matchup > MAX_WEEKS) return null;
+    if (weeks.length < 1 || weeks.length > 4) return null;
+    for (const week of weeks) {
+      if (week === null || week < 1 || week > LAST_NFL_WEEK || seen.has(week)) return null;
+      seen.add(week);
+    }
+    long ||= weeks.length > 1;
+    out[key] = weeks as number[];
+  }
+  return long ? out : null;
 }
 
 /** The schedule's parts the playoff odds use: unfinished regular-season pairings, the bracket. */
@@ -620,8 +650,13 @@ function schedulePart(
   bracket: readonly HistoryBracketGame[],
   finished: number,
   regularWeeks: number | undefined,
+  matchupWeeks: Record<string, number[]> | undefined,
 ): { pairings?: HistoryPairing[]; bracket?: HistoryBracketGame[] } {
-  const ahead = pairings.filter((p) => p.week > finished && p.week <= (regularWeeks ?? MAX_WEEKS));
+  // A pairing counts matchups and `finished` NFL weeks: compare the matchup's last week.
+  const lastWeek = (matchup: number): number => Math.max(...(matchupWeeks?.[matchup] ?? [matchup]));
+  const ahead = pairings.filter(
+    (p) => lastWeek(p.week) > finished && p.week <= (regularWeeks ?? MAX_WEEKS),
+  );
   return {
     ...(ahead.length > 0 ? { pairings: ahead.slice(0, MAX_GAMES) } : {}),
     ...(bracket.length > 0 ? { bracket: bracket.slice(0, MAX_BRACKET_GAMES) } : {}),
@@ -640,6 +675,28 @@ function ownPart(league: unknown, teamId?: number): { leagueName?: string; teamI
     ...(name === undefined ? {} : { leagueName: name }),
     ...(teamId === undefined ? {} : { teamId }),
   };
+}
+
+/** Whether the league gives the week's top half an extra win. */
+function bonusWins(league: unknown): { medianGame?: true } {
+  const scoring = recordOf(recordOf(recordOf(league).settings).scoringSettings);
+  return scoring.scoringEnhancementType === "WIN_BONUS_TOP_HALF" ? { medianGame: true } : {};
+}
+
+/** The teams' names, each with its division when ESPN gives it one. */
+function teamsWithDivisions(league: unknown): { id: number; name: string; division?: number }[] {
+  const divisions = new Map<number, number>();
+  for (const raw of list(recordOf(league).teams)) {
+    const id = intOrNull(recordOf(raw).id);
+    const division = intOrNull(recordOf(raw).divisionId);
+    if (id !== null && division !== null && division >= 0 && division <= MAX_DIVISION_ID) {
+      divisions.set(id, division);
+    }
+  }
+  return teamNames(league).map((team) => {
+    const division = divisions.get(team.id);
+    return division === undefined ? team : { ...team, division };
+  });
 }
 
 export function historySnapshot(
@@ -678,11 +735,12 @@ export function historySnapshot(
       moves: movesOf(transactions, weeks, activity),
       players: [...players.values()],
       ...(games.length > 0 ? { games: games.slice(0, MAX_GAMES) } : {}),
-      ...schedulePart(pairings, bracket, finished, split.regularWeeks),
+      ...schedulePart(pairings, bracket, finished, split.regularWeeks, split.matchupWeeks),
       ...split,
+      ...bonusWins(league),
       ...lastWeekPart(recordOf(league)),
       ...keeperCount(recordOf(recordOf(league).settings)),
-      teams: teamNames(league),
+      teams: teamsWithDivisions(league),
       ...ownPart(league, ownTeamId),
       ...(draft !== undefined && draft.picks.length > 0
         ? { draft: draft.picks, draftAuction: draft.auction }
