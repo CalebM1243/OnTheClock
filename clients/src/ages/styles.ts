@@ -5,11 +5,13 @@ export const AGES_CSS = `
 .otag-scoring { display: flex; align-items: center; gap: var(--ot-space-3); }
 .otag-note { color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otag-note a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; }
-.otag-four { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: var(--ot-space-4); }
+.otag-four { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ot-space-4); }
+@media (min-width: 1000px) { .otag-four { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .otag-chart { min-width: 0; }
 .otag-pick { display: none; }
 .otag-pick button { min-height: 44px; min-width: 64px; }
 @media (max-width: 599px) {
+  .otag-four { grid-template-columns: minmax(0, 1fr); }
   .otag-pick { display: inline-flex; }
   .otag-chart[data-picked="false"] { display: none; }
 }
@@ -23,7 +25,7 @@ button.otag-bar:disabled { cursor: default; }
 .otag-age { flex: 0 0 2ch; text-align: right; font-variant-numeric: tabular-nums; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otag-track { flex: 1; min-width: 0; height: 14px; }
 .otag-track span { display: block; height: 100%; min-width: 0; border-radius: var(--ot-radius-sm); background: var(--ot-accent-mark); }
-.otag-count { flex: 0 0 6ch; text-align: left; font-variant-numeric: tabular-nums; font-size: var(--ot-text-sm); }
+.otag-count { flex: 0 0 8ch; white-space: nowrap; text-align: left; font-variant-numeric: tabular-nums; font-size: var(--ot-text-sm); }
 .otag-faces { display: flex; flex-wrap: wrap; justify-content: flex-end; max-width: 45%; }
 .otag-faces:empty { display: none; }
 .otag-behind { flex-basis: 100%; }

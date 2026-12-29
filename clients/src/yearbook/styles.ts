@@ -25,8 +25,8 @@ export const YEARBOOK_CSS = `
   .oty-stack, .oty-stack thead, .oty-stack tbody { display: block; }
   .oty-stack tr { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--ot-space-3); border-bottom: 1px solid var(--ot-line); }
   .oty-stack th, .oty-stack td { border: 0; }
-  .oty-stack tr > :first-child { flex: 1 1 10rem; min-width: 0; }
-  .oty-stack tr > :not(:first-child) { flex: 0 1 5rem; min-width: 0; white-space: normal; }
+  .oty-stack tr > :first-child { flex: 1 1 7rem; min-width: 0; }
+  .oty-stack tr > :not(:first-child) { flex: 0 1 4rem; min-width: 0; white-space: normal; }
   .oty-line tr > :nth-child(2) { flex: 0 1 8rem; }
   .oty-spark { max-width: 100%; }
 }
