@@ -21,6 +21,7 @@ import type { Hash } from "../teams/TeamsApp";
 import { loadSchedule, type LoadedSchedule } from "./load";
 import { mineByClub, type Mine } from "./mine";
 import { ScheduleView } from "./ScheduleView";
+import { PLAYERS_LATER, saysClosed } from "../league/before-start";
 import { Note } from "../league/Note";
 
 export interface ScheduleAppProps {
@@ -81,7 +82,8 @@ function useMine(props: ScheduleAppProps, token: string, setup: LeagueSetup) {
   // Before the season there is nothing to read: said as it is, not as a failure.
   const early = loaded?.kind === "problem" && loaded.waiting === true;
   const asItIs = failed === null || early || failed === ESPN_404;
-  const problem = asItIs ? failed : `Your players couldn't be read: ${failed}`;
+  const said = early && saysClosed(failed ?? "") ? PLAYERS_LATER : failed;
+  const problem = asItIs ? said : `Your players couldn't be read: ${failed}`;
   return { mine, problem };
 }
 

@@ -1,10 +1,13 @@
-/** "Keep on this phone", beside Print (#1985): puts the sheet on the screen where it opens
+/** "Keep on this phone" (or device), beside Print (#1985): puts the sheet on the screen where it opens
  * with no signal. Shown only where the browser can do that. */
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import { withTimeout } from "../core/timeout";
 import { dropKeptSheet, keepSheet, keptSheetMade } from "../site/kept-sheet-store";
+
+/** Where the sheet is the white page, not the phone's one list. */
+const WIDE = "(min-width: 721px)";
 
 /** The parts of the browser that keeping needs; without them there is no button. */
 export interface Keeper {
@@ -59,6 +62,8 @@ export function KeepSheet(props: {
   const { able, made, setMade } = useKept(browser);
   const [state, setState] = useState<"" | "keeping" | "failed">("");
   if (browser === null || !able) return null;
+  // A laptop is no phone.
+  const here = window.matchMedia?.(WIDE).matches ? "device" : "phone";
   const keep = async (): Promise<void> => {
     setState("keeping");
     try {
@@ -81,18 +86,17 @@ export function KeepSheet(props: {
   return (
     <div class="cs-keep cs-noprint">
       <p role="status">
-        {made !== null && `Kept on this phone, made ${shortWhen(made)}. `}
-        {state === "failed"
-          ? "This browser couldn't keep it. Print it instead."
-          : "Open it once on draft day to check."}
+        {made !== null && `Kept on this ${here}, made ${shortWhen(made)}. `}
+        {state === "failed" && "This browser couldn't keep it. Print it instead."}
+        {state !== "failed" && made !== null && "Open it once on draft day to check."}
       </p>
       <button
         type="button"
-        class={made === null ? undefined : "cs-back"}
+        class="cs-back"
         disabled={state === "keeping"}
         onClick={() => void keep()}
       >
-        {made === null ? "Keep on this phone" : "Update"}
+        {made === null ? `Keep on this ${here}` : "Update"}
       </button>
       {made !== null && (
         <button type="button" class="cs-back" onClick={() => void remove()}>

@@ -8,7 +8,7 @@ import { readPages } from "../scripts/pages.mjs";
 import { ENTRIES, GROUPS, isNew, matching } from "../src/everything/entries";
 import { EverythingApp } from "../src/everything/EverythingApp";
 import { noteOpened, opened, OPENED_KEY } from "../src/everything/opened";
-import { fitting, FITS } from "../src/everything/season";
+import { fitting, FITS, groupsFor } from "../src/everything/season";
 import { LEAGUE_PLACES } from "../src/site/jump-list";
 import { SeeAlso } from "../src/site/SeeAlso";
 import { SIGNED_IN_NOTE } from "../src/site/signed-in-note";
@@ -60,11 +60,48 @@ describe("what fits the date", () => {
     expect(fitting(new Date(day))[0]).toBe(first);
   });
 
+  const DRAFT = "Getting ready to draft";
+  const summer = ["/app/board/", "/app/strategies/"];
+  const july = ["/app/board/", "/app/practice/", "/app/scouting/"];
+  const august = ["/app/", "/app/board/", "/app/practice/", "/app/cheatsheet/", "/app/scoring/"];
+  it.each([
+    [5, summer, DRAFT],
+    [6, summer, DRAFT],
+    [7, july, DRAFT],
+    [8, august, DRAFT],
+  ])("month %i: its picks, and the draft's group first", (month, picks, first) => {
+    const day = new Date(2027, month - 1, 15, 12);
+    expect(fitting(day)).toEqual(picks);
+    expect(picks.length).toBeLessThanOrEqual(6);
+    expect(groupsFor(day, GROUPS, DRAFT)[0]).toBe(first);
+  });
+
+  it.each([1, 2, 3, 4, 9, 10, 11, 12])("month %i: the groups as listed", (month) => {
+    expect(groupsFor(new Date(2027, month - 1, 15, 12), GROUPS, DRAFT)).toEqual([...GROUPS]);
+  });
+
+  it("turns from the draft to this week between August and September", () => {
+    expect(groupsFor(new Date(2027, 7, 31, 23, 59), GROUPS, DRAFT)[0]).toBe(DRAFT);
+    expect(groupsFor(new Date(2027, 8, 1, 0, 1), GROUPS, DRAFT)[0]).toBe("This week");
+  });
+
   it("is New for two weeks and no longer", () => {
     const entry = { ...ENTRIES[0]!, added: "2027-03-01" };
     expect(isNew(entry, new Date("2027-03-14T12:00"))).toBe(true);
     expect(isNew(entry, new Date("2027-03-15T12:00"))).toBe(false);
     expect(isNew(ENTRIES[0]!, new Date("2027-03-01T12:00"))).toBe(false);
+  });
+});
+
+describe("the page in summer", () => {
+  it("opens the draft's group and this week", () => {
+    const { container } = render(
+      <EverythingApp storage={store()} now={new Date("2027-08-20T12:00")} />,
+    );
+    const groups = [...container.querySelectorAll("details")];
+    expect(groups[0]?.querySelector("h2")?.textContent).toBe("Getting ready to draft");
+    expect(groups.map((g) => g.open)).toEqual(groups.map((_, at) => at < 2));
+    expect(groups).toHaveLength(GROUPS.length);
   });
 });
 

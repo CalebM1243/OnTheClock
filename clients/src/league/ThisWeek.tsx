@@ -44,10 +44,10 @@ import {
 } from "./load";
 import { ChanceContext } from "./chance-seen";
 import { COUNTS_ITSELF } from "./best-ball";
-import { coverTexts, pickupListed } from "./cover";
+import { pickupListed } from "./cover";
 import type { Asking } from "./find-player";
 import { hasStillFree } from "./still-free";
-import { StillFree } from "./StillFree";
+import { FixRow } from "./fix-row";
 import { BYE_HEADING, onBye } from "./playoff-week";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { NeedsKey } from "./NeedsKey";
@@ -166,6 +166,7 @@ function JobRow(props: {
   readonly job: Job;
   readonly short: boolean;
   readonly onOpen: (id: string) => void;
+  readonly free: FreeLook;
 }): JSX.Element {
   const { job } = props;
   return (
@@ -179,7 +180,18 @@ function JobRow(props: {
           aria-label={jobLabel(job)}
           onClick={() => props.onOpen(job.from)}
         />
-        {props.short ? <BriefRow move={job} /> : <MoveRow move={job} alone />}
+        {job.bare === undefined ? (
+          <Shown job={job} short={props.short} />
+        ) : (
+          <FixRow
+            hole={job.bare.hole}
+            goal={job.bare.goal}
+            words={job.notes.join(" ")}
+            asking={job.bare.look ? props.free.asking : undefined}
+            locked={props.free.locked}
+            onMore={() => props.onOpen("waivers")}
+          />
+        )}
         <DoneButton
           mark={job.mark}
           what={job.first.text}
@@ -189,6 +201,24 @@ function JobRow(props: {
       </div>
     </li>
   );
+}
+
+/** Where a bare spot's row looks for a free player, and whether drops are locked. */
+interface FreeLook {
+  readonly asking: Asking | undefined;
+  readonly locked: boolean;
+}
+const NO_LOOK: FreeLook = { asking: undefined, locked: false };
+
+function freeLook(w: Work, asking: Asking | undefined): FreeLook {
+  if (asking === undefined || !hasStillFree(w.theirs, asking.platform)) return NO_LOOK;
+  return { asking, locked: w.theirs?.lockHold === "open" };
+}
+
+const hasBare = (w: Work): boolean => w.jobs.some((job) => job.bare?.look === true);
+
+function Shown(props: { readonly job: Job; readonly short: boolean }): JSX.Element {
+  return props.short ? <BriefRow move={props.job} /> : <MoveRow move={props.job} alone />;
 }
 
 /** Grey shapes of what is coming, about its size, so the page does not jump when it lands. */
@@ -343,6 +373,7 @@ function Group(props: {
   readonly name: string | null;
   readonly jobs: readonly Job[];
   readonly onOpen: (id: string) => void;
+  readonly free?: FreeLook;
 }): JSX.Element {
   const short = useShort();
   return (
@@ -350,7 +381,13 @@ function Group(props: {
       {props.name !== null && <h3 class="otl-group">{props.name}</h3>}
       <ul class="otl-jobs">
         {props.jobs.map((job) => (
-          <JobRow key={job.key} job={job} short={short} onOpen={props.onOpen} />
+          <JobRow
+            key={job.key}
+            job={job}
+            short={short}
+            onOpen={props.onOpen}
+            free={props.free ?? NO_LOOK}
+          />
         ))}
       </ul>
     </>
@@ -377,6 +414,7 @@ function Rows(props: {
   readonly beside: boolean;
   readonly go?: Go;
   readonly onOpen: (id: string) => void;
+  readonly asking: Asking | undefined;
 }): JSX.Element {
   const { w, beside, onOpen } = props;
   const groups = groupsOf(w, beside, props.now);
@@ -396,6 +434,7 @@ function Rows(props: {
           }
           jobs={group.jobs}
           onOpen={onOpen}
+          free={freeLook(w, props.asking)}
         />
       ))}
       {(w.jobs.length > 0 || changes > 0) && (
@@ -410,33 +449,6 @@ function Rows(props: {
         <p class="otl-week-nothing">{allMarkedText(marked.length)}</p>
       )}
       <DoneLines jobs={marked} />
-    </>
-  );
-}
-
-/** A line for each spot nobody on the bench fits and the pickups have nobody for. */
-function StillLines(props: {
-  readonly w: Work;
-  readonly asking: Asking | undefined;
-  readonly onOpen: (id: string) => void;
-}): JSX.Element | null {
-  const { w, asking } = props;
-  if (asking === undefined || w.mine === null || !hasStillFree(w.theirs, asking.platform)) {
-    return null;
-  }
-  const covers = coverTexts(w.mine.holes, w.theirs);
-  return (
-    <>
-      {w.mine.holes.map((hole, i) =>
-        hole.fix !== null || covers[i] !== "" ? null : (
-          <StillFree
-            key={`${hole.slot}-${i}`}
-            asking={asking}
-            slot={hole.slot}
-            onOpen={() => props.onOpen("waivers")}
-          />
-        ),
-      )}
     </>
   );
 }
@@ -481,6 +493,8 @@ function Foot(props: {
   readonly jobs: readonly Job[];
   /** There is nothing to do, so the card says so. */
   readonly quiet?: boolean;
+  /** A row above already says the drops are locked. */
+  readonly lockSaid?: boolean;
 }): JSX.Element {
   const { mine, theirs } = props;
   // A quiet best ball week says this in the card above, in place of the tick's line.
@@ -496,7 +510,9 @@ function Foot(props: {
             {note}
           </p>
         ))}
-      {theirs !== null && <LockNote hold={theirs.lockHold} platform={props.platform} />}
+      {theirs !== null && props.lockSaid !== true && (
+        <LockNote hold={theirs.lockHold} platform={props.platform} />
+      )}
       {theirs?.guillotine?.over === true && <p class="otl-note">{LEAGUE_OVER}</p>}
       <AboutWeek {...props} />
     </div>
@@ -625,6 +641,7 @@ function WeekFoot(props: ViewProps): JSX.Element {
       pickups={w.adds}
       jobs={[...w.ir, ...w.jobs, ...(w.picked?.pickups ?? []), ...w.done]}
       quiet={isQuiet(w, props.kept)}
+      lockSaid={w.theirs?.lockHold === "open" && hasBare(w) && freeLook(w, props.asking).locked}
     />
   );
 }
@@ -679,9 +696,9 @@ function Jobs(
           now={props.now}
           beside={props.beside}
           onOpen={props.onOpen}
+          asking={props.asking}
           {...goUnder(w.over, go)}
         />
-        <StillLines w={w} asking={props.asking} onOpen={props.onOpen} />
         <Missing name="lineup" loaded={lineup} onAgain={props.onAgain} />
         {!(props.beside && advice === null) && (
           <Missing name="waiver moves" loaded={advice} onAgain={props.onAgain} />
