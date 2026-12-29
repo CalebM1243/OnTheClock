@@ -2,6 +2,7 @@
  * (issue #2499). A new place that takes a word from another fails here. */
 import { describe, expect, it } from "vitest";
 
+import { ENTRIES, matching } from "../src/everything/entries";
 import { find, listed } from "../src/site/jump-list";
 
 const L = "/app/league/#";
@@ -128,7 +129,6 @@ const PHRASES: readonly (readonly [string, ...string[]])[] = [
   ["past draft", "/app/rewind/"],
   ["replay", "/app/rewind/"],
   ["guillotine", "/app/guillotine/"],
-  ["survivor", "/app/guillotine/"],
   ["settings", "/app/account/"],
   ["league settings", `${L}league-rules`],
   ["scoring", "/app/scoring/"],
@@ -144,6 +144,53 @@ const PHRASES: readonly (readonly [string, ...string[]])[] = [
   ["zero rb", "/app/strategies/"],
 ];
 
+/** Questions as people ask them, and the page that must come first, in search and in the
+ * field on Everything. */
+const QUESTIONS: readonly (readonly [string, string])[] = [
+  ["who should I pick up", `${L}waivers`],
+  ["who should I drop", `${L}waivers`],
+  ["how much money do I have left", `${L}waivers`],
+  ["who should I sit", `${L}lineup`],
+  ["flex", `${L}lineup`],
+  ["am I winning", `${L}week`],
+  ["what do I need on Sunday", `${L}week`],
+  ["is my player hurt", `${L}who-is-hurt`],
+  ["is he playing", "/app/injuries/"],
+  ["injury report", "/app/injuries/"],
+  ["suspended", "/app/injuries/"],
+  ["news", "/app/today/"],
+  ["who won last week", `${L}week-recap`],
+  ["TV schedule", `${L}nfl-games`],
+  ["best defense", "/app/streamers/"],
+  ["will I make the playoffs", `${L}odds`],
+  ["clinched", `${L}odds`],
+  ["NFL playoffs", "/app/nfl-playoffs/"],
+  ["am I in last place", `${L}standings`],
+  ["who has the best team", `${L}power`],
+  ["how does scoring work", `${L}league-rules`],
+  ["dues", `${L}prizes`],
+  ["how did my draft turn out", `${L}draft`],
+  ["last year's draft", `${L}past-drafts`],
+  ["draft board", "/app/board/"],
+  ["sleepers", "/app/board/"],
+  ["when is my draft", "/app/"],
+  ["rest of season", "/app/rankings/"],
+  ["ROS", "/app/rankings/"],
+  ["wind", "/app/outlook/"],
+  ["connect Sleeper", `${L}leagues`],
+  ["turn off alerts", "/app/account/"],
+  ["is this trade fair", `${L}trade`],
+  ["who made a trade", `${L}moves`],
+  ["who is everyone adding", "/app/trending/"],
+  ["hot players", "/app/trending/"],
+  ["best matchup", `${L}defenses`],
+  ["unlucky", `${L}luck`],
+  ["other teams' rosters", `${L}all-rosters`],
+  ["who do I play next week", `${L}weeks-ahead`],
+  ["game log", "/app/player-stats/"],
+  ["survivor", "/app/survivor/"],
+];
+
 const found = (typed: string): readonly string[] =>
   find(typed).map((place) => place.href ?? place.label);
 
@@ -154,6 +201,15 @@ describe("search finds what people type", () => {
         .slice(0, 3)
         .some((href) => right.includes(href)),
     ).toBe(true);
+  });
+
+  it.each(QUESTIONS)("%s: %s comes first", (typed, href) => {
+    expect(found(typed)[0]).toBe(href);
+    if (ENTRIES.some((entry) => entry.href === href)) expect(matching(typed)[0]?.href).toBe(href);
+  });
+
+  it("finds a page while its question is still being typed", () => {
+    expect(found("who should i pi")).toContain(`${L}waivers`);
   });
 
   it("finds nothing for nonsense or a player's name", () => {

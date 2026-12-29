@@ -507,6 +507,14 @@ function useKept(
   }, [picks.teamA, picks.teamB, picks.givesA, picks.givesB, view, checked, three]);
 }
 
+/** Each of the two buttons goes as it is pressed: the keyboard's place moves to the other. */
+function toOther(press: () => void): void {
+  press();
+  requestAnimationFrame(() =>
+    document.querySelector<HTMLElement>(".otl-start-over button")?.focus(),
+  );
+}
+
 /** A quiet way to empty both sides, and its Undo. */
 function StartOver(props: {
   readonly over: ReturnType<typeof useCheck>["over"];
@@ -520,13 +528,13 @@ function StartOver(props: {
       {over.cleared && (
         <p>
           Trade cleared.{" "}
-          <button type="button" class="otl-loss-find" onClick={over.undo}>
+          <button type="button" class="otl-loss-find" onClick={() => toOther(over.undo)}>
             Undo
           </button>
         </p>
       )}
       {!nothing && (
-        <button type="button" class="otl-loss-find" onClick={over.startOver}>
+        <button type="button" class="otl-loss-find" onClick={() => toOther(over.startOver)}>
           Start over
         </button>
       )}
@@ -616,7 +624,7 @@ function CheckView(
             walls={{ first: mine !== undefined, second: mine !== undefined && wide, nothing }}
             onFind={findFor}
             onIdeas={canFind && nothing ? find.openIdeas : null}
-            onTeams={canTeams && picks.givesB.size === 0 ? () => find.setView("teams") : null}
+            onTeams={canTeams && picks.givesB.size === 0 ? () => showTeams(find.setView) : null}
             named={find.named}
             picked={picked}
             busy={result === "busy"}
@@ -648,6 +656,15 @@ function beginWith(picks: ReturnType<typeof useTradePicks>, mine: string, teamId
   picks.pickA(mine);
   picks.pickB(teamId);
   requestAnimationFrame(() => document.getElementById("otl-side-you-get")?.focus());
+}
+
+/** To "Teams" from under an empty side. That button goes with its view, so the keyboard's
+ * place moves to the chosen view's button. */
+function showTeams(setView: (view: View) => void): void {
+  setView("teams");
+  requestAnimationFrame(() =>
+    document.querySelector<HTMLElement>('[aria-label="Trades"] [aria-pressed="true"]')?.focus(),
+  );
 }
 
 function TradeBuilder(props: TradeAnalyzerProps & { readonly league: TradeLeagueOut }) {

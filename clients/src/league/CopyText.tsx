@@ -1,6 +1,7 @@
 /** A button that copies a few words. Where the clipboard is blocked they are shown, selected. */
 import type { JSX } from "preact";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
+import { Icon } from "../site/Icon";
 import { OnlyPages } from "./limit";
 
 export function CopyText(props: {
@@ -33,8 +34,15 @@ export function CopyText(props: {
   if (sample) return null;
   return (
     <>
-      <button type="button" class="ot-btn" onClick={copy}>
-        {done === "copied" ? "Copied" : props.label}
+      {/* Its own new words are read out: focus stays on it. */}
+      <button type="button" class="ot-btn" aria-live="polite" onClick={copy}>
+        {done === "copied" ? (
+          <>
+            <Icon name="check" size={18} /> Copied
+          </>
+        ) : (
+          props.label
+        )}
       </button>
       {done === "shown" && (
         <textarea ref={box} readOnly rows={3} aria-label={props.name} value={text} />

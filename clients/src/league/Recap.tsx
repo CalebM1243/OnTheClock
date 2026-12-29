@@ -10,6 +10,7 @@ import { ShareSeason } from "../share/ShareSeason";
 import { TeamDisc } from "../site/TeamDisc";
 import { Figure } from "./TeamRow";
 import { seasonResult } from "./season-result";
+import { withNames } from "../player/Tap";
 import { buildAwards, recapText, type Award, type RecapInput } from "./recap-text";
 
 const YOU = " (you)";
@@ -54,7 +55,7 @@ function AwardCard(props: { readonly award: Award; readonly lead?: boolean }): J
       <span class="otl-team-words">
         <span class="otl-kicker">{a.title}</span>
         <strong class="otr-winner">{a.winner}</strong>
-        {a.detail !== "" && <span class="otl-team-sub">{a.detail}</span>}
+        {a.detail !== "" && <span class="otl-team-sub">{withNames(a.detail, a.named ?? [])}</span>}
       </span>
       <Stat award={a} />
     </>
@@ -84,7 +85,9 @@ function YourAwards(props: { readonly awards: readonly Award[] }): JSX.Element {
           <li key={a.id}>
             <span class="otl-team-words">
               <strong class="otl-team-name">{a.id === "your-season" ? a.winner : a.title}</strong>
-              {a.detail !== "" && <span class="otl-team-sub">{a.detail}</span>}
+              {a.detail !== "" && (
+                <span class="otl-team-sub">{withNames(a.detail, a.named ?? [])}</span>
+              )}
             </span>
             <Stat award={a} />
           </li>

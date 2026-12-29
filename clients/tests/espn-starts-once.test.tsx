@@ -79,7 +79,7 @@ describe("the loaders", () => {
 
 describe("the ten pages", () => {
   const noTry = async () => {
-    await waitFor(() => expect(screen.getByText("Starts with week 1")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Opens after week 1")).toBeTruthy());
     expect(screen.queryByText("Try again")).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(document.body.textContent).not.toContain("open any page of the league");

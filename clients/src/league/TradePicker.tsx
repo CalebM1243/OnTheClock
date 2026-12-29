@@ -15,6 +15,7 @@ import { PlayerMeta } from "../ui/PlayerMeta";
 import { Pic } from "./pics";
 import { plural } from "./plural";
 import type { NamedPlayer } from "./trade-load";
+import { DEADLINE_PASSED, deadlineNotice } from "./TradeAnalyzer";
 import { teamNumber } from "./TradePieces";
 import { FINDABLE } from "./TradeTheirLoss";
 
@@ -155,7 +156,9 @@ function AskTeams(props: { readonly onAsk: (() => void) | null | undefined }): J
  * pick another team from. */
 function TeamHead(props: TeamCardProps & { readonly id: string }): JSX.Element {
   const { team, league } = props;
-  const tendency = team === undefined || team.mine ? null : (team.tendency ?? null);
+  // Once no trade can be made, who trades often no longer matters (#3006).
+  const over = league.tradesOff === true || deadlineNotice(league, Date.now()) === DEADLINE_PASSED;
+  const tendency = team === undefined || team.mine || over ? null : (team.tendency ?? null);
   return (
     <div class="otl-side-top">
       {team !== undefined && (

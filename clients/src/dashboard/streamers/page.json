@@ -7,5 +7,6 @@
   "search": null,
   "preview": false,
   "everything": null,
-  "description": "Every fantasy football defense and kicker for the next four weeks in one grid, with who is free in your league."
+  "description": "Every fantasy football defense and kicker for the next four weeks in one grid, with who is free in your league.",
+  "early": ["{league}/streamers?{mine}position=DEF"]
 }

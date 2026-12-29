@@ -38,6 +38,7 @@ from ontheclock.adapters.errors import (
 )
 from ontheclock.adapters.espn.mapping import defense_team
 from ontheclock.api.lineup import OMITTED
+from ontheclock.api.meets import MeetsOut, meets_field, meets_of, with_meets
 from ontheclock.api.ownership import owned_now
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.turns import turns_of
@@ -234,6 +235,8 @@ class FreePlayerOut(DomainModel):
         default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
     )
     """The percent of Sleeper leagues that start him this week."""
+    meets: MeetsOut | None = meets_field()
+    """Whom he plays this week."""
 
     @classmethod
     def of(cls, row: FreePlayer) -> FreePlayerOut:
@@ -344,9 +347,10 @@ async def _free_in_turn(
     a fifth of a second and more, which no other request should wait for (a 429 when the
     account has too many calculations waiting)."""
     games = None if season is None else await lines.week(season, context.view.week)
-    return await turns_of(request.app).run(
+    answer = await turns_of(request.app).run(
         _caller_key(request), _free_of, context, position, games, lines.now()
     )
+    return with_meets(answer, meets_of(games))
 
 
 def _drops_of(context: Context, add: LivePlayer) -> DropChoicesAnswer:

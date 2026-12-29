@@ -496,6 +496,51 @@ async function pickupRows(browser, base) {
     return found;
 }
 
+/** A League page's own "See also" (#2957): a press opens the page in place with focus on its
+ * heading, and Back returns. */
+async function seeAlsoOpens(browser, base) {
+    const found = [];
+    for (const [device, settings] of [
+        ["phone", PHONE],
+        ["laptop", DESKTOP],
+    ]) {
+        const page = await browser.newPage(settings);
+        page.setDefaultTimeout(WAIT);
+        try {
+            await answerAll(page, false);
+            await page.goto(`${base}/league/`);
+            await remember(page);
+            await page.reload();
+            await openTab(page, "Standings");
+            const see = page.getByRole("navigation", { name: "See also" });
+            await see.getByRole("button", { name: "Luck", exact: true }).click();
+            await page.locator('.ots-frame[data-view="luck"] [data-page-heading]').waitFor();
+            await page.waitForFunction(
+                () => document.activeElement?.matches("[data-page-heading]"),
+                null,
+                { timeout: 5000 },
+            );
+            // Injury luck shares Luck's code, so its heading is not behind a loading line.
+            await see.getByRole("button", { name: "Injury luck", exact: true }).click();
+            await page.locator('.ots-frame[data-view="injury-luck"] [data-page-heading]').waitFor();
+            await page.waitForFunction(
+                () => document.activeElement?.textContent === "Injury luck",
+                null,
+                { timeout: 5000 },
+            );
+            await page.goBack();
+            await page.locator('.ots-frame[data-view="luck"]').waitFor();
+            await page.goBack();
+            await page.locator('.ots-frame[data-view="standings"]').waitFor();
+        } catch (error) {
+            found.push(`${device}: ${error.message.split("\n")[0]}`);
+        } finally {
+            await page.close();
+        }
+    }
+    return found;
+}
+
 /** Standings while a week is being played (#1982): a Sleeper league with one week of the
  * regular season left and six games on. Both views pass the screen checks, a row keeps its
  * height in both, and the switch keeps its place. */
@@ -583,6 +628,11 @@ async function singleChecks(browser, base) {
     check(
         pickups.length === 0,
         `each pickup is one line, with one player and with two${pickups.length ? `: ${pickups.join("; ")}` : ""}`,
+    );
+    const also = await seeAlsoOpens(browser, base);
+    check(
+        also.length === 0,
+        `"See also" opens a League page in place and Back returns${also.length ? `: ${also.join("; ")}` : ""}`,
     );
     await newLineShown(browser, base, PHONE);
     await newLineShown(browser, base, SMALL_PHONE);

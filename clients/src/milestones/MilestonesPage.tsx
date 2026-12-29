@@ -7,6 +7,7 @@ import { useState } from "preact/hooks";
 
 import type { MilestoneMark, MilestonePlayer, Milestones } from "../core/api.gen";
 import { PageHeader } from "../site/PageHeader";
+import { NO_CONNECTION, OUR_SIDE, Problem } from "../site/Problem";
 import { Skeleton } from "../site/Skeleton";
 import { PlayerOpener, TapName } from "../player/Tap";
 import { PlayerMeta } from "../ui/PlayerMeta";
@@ -18,7 +19,6 @@ import { keyOf, type Yours } from "./yours-key";
 export const HEADING = "Milestones";
 export const LINE = "Who is close to a round number, or to passing their own best season.";
 export const WINK = "Fun to know. It doesn't change our numbers.";
-export const MISSING = "Couldn't read the numbers. Try again in a minute.";
 export const OVER = "The regular season is over. Milestones are back in September.";
 export const NONE = "Nobody is close to a mark yet.";
 /** Rows of a list shown before "Show all". */
@@ -149,6 +149,7 @@ export function MilestonesPage(props: {
   readonly found: Milestones | null;
   /** The numbers were asked for and did not come. */
   readonly missing: boolean;
+  readonly onRetry?: () => void;
   readonly yours: Yours | null;
 }): JSX.Element {
   const { found, missing, yours } = props;
@@ -161,24 +162,30 @@ export function MilestonesPage(props: {
           {found !== null ? (
             <Lists found={found} yours={yours} />
           ) : missing ? (
-            <p class="oms-none" role="status">
-              {MISSING}
-            </p>
+            <Problem
+              page
+              what="the milestones"
+              message={navigator.onLine ? OUR_SIDE : NO_CONNECTION}
+              onRetry={props.onRetry}
+            />
           ) : (
             <Skeleton shape="rows" />
           )}
-          <details class="ots-card oms-fold">
-            <summary>How this works</summary>
-            <p>
-              Regular season only, from Sleeper's stats. A mark is listed when a player is within
-              two of their average games of it, or one touchdown away. Before week 12, a season mark
-              is shown only as the pace a player is on.
-            </p>
-            <p>
-              Career numbers and best seasons are counted from 2009 on, so a player who started
-              earlier has none here.
-            </p>
-          </details>
+          {/* Not under the grey shapes: the list would push it off the screen. */}
+          {(found !== null || missing) && (
+            <details class="ots-card oms-fold">
+              <summary>How this works</summary>
+              <p>
+                Regular season only, from Sleeper's stats. A mark is listed when a player is within
+                two of their average games of it, or one touchdown away. Before week 12, a season
+                mark is shown only as the pace a player is on.
+              </p>
+              <p>
+                Career numbers and best seasons are counted from 2009 on, so a player who started
+                earlier has none here.
+              </p>
+            </details>
+          )}
         </div>
         <SiteFooter from="milestones" />
       </div>

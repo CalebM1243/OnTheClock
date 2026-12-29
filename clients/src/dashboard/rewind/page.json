@@ -20,5 +20,6 @@
   "checks": {
     "a11y": false
   },
-  "description": "Replay your past fantasy football draft and see how it would have gone with Handcuff's advice."
+  "description": "Replay your past fantasy football draft and see how it would have gone with Handcuff's advice.",
+  "early": ["/api/v1/rewind"]
 }

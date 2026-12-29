@@ -1,4 +1,5 @@
 /** The dynasty trade page: glue between the browser and `DynastyApp`. */
+import { fetchEarly } from "../core/early";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { STATS_CSS } from "../stats/styles";
 import { SITE_NAV_CSS } from "../ui/SiteNav";
@@ -17,7 +18,7 @@ if (host !== null) {
     <DynastyApp
       serverUrl={location.origin}
       storage={browserStore()}
-      fetch={(url, init) => fetch(url, init)}
+      fetch={fetchEarly}
       thisYear={nextRookieDraft(new Date())}
     />,
     host,

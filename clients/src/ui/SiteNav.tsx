@@ -14,7 +14,7 @@ import { Icon, type IconName } from "../site/Icon";
 import { openJump, watchJumpKeys } from "../site/jump-open";
 import { openedPage } from "../site/lately-pages";
 import { HelpButton } from "../site/help-button";
-import { SeeAlsoSlot } from "../site/see-also-slot";
+import { SeeAlsoSlot, type LeagueLinks } from "../site/see-also-slot";
 import { addressOf } from "../site/page-address";
 import { FOOTER, MENU } from "../site/page-menu-rows";
 import { wasSignedIn } from "../site/signed-in-note";
@@ -198,7 +198,7 @@ export const SITE_NAV_CSS = `
 .ot-sitefoot-mark { display: flex; justify-content: center; width: 100%; margin: 0 0 var(--ot-space-1, 4px); }
 /* While the page waits for its first answer its foot isn't drawn: under the grey shapes it would
  * jump away when the answer comes. */
-.ots-frame:has(.ots-loading .ots-skel) > .ot-sitefoot { visibility: hidden; }
+.ots-frame:has(.ots-skel) .ot-sitefoot { visibility: hidden; }
 .ot-sitefoot a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; color: var(--ot-muted, #9aa6b2); text-decoration: none; }
 /* Body size where it fits (not on the narrowest phone with large text). */
 @media (min-width: 360px) { .ot-sitefoot a[href="/app/all/"] { font-size: var(--ot-text-base); color: var(--ot-text-2); } }
@@ -294,8 +294,11 @@ export function SiteFooter({
   current,
   from,
   lead,
+  league,
 }: {
   readonly current?: string;
+  /** The League page's own pages, for "See also". */
+  readonly league?: LeagueLinks | undefined;
   /** What the footer opens with: where a page's data is from, if its source asks for that. */
   readonly lead?: ComponentChildren;
   /** Where "Report a problem" says it was written from: a name from the fixed list. Left
@@ -316,7 +319,10 @@ export function SiteFooter({
         aria-label="More Handcuff pages"
       >
         {lead ? <p class="ot-sitefoot-lead">{lead}</p> : null}
-        <SeeAlsoSlot />
+        <SeeAlsoSlot
+          view={from?.startsWith("league-") ? from.slice(7) : undefined}
+          league={league}
+        />
         <div class="ot-theme-foot">
           <ThemeSwitch idPrefix="foot" />
         </div>

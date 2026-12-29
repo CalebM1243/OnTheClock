@@ -68,6 +68,22 @@ const open = (answer: Record<string, unknown>) => {
   return s.asked;
 };
 
+describe("without a list", () => {
+  const OFF = { since: "2027-07-04", off: false, hasList: false, players: [] };
+  const card = (listed: boolean) => (
+    <SinceLooked serverUrl="" token="t" fetch={fetch} listed={listed} />
+  );
+  const { fetch } = server(OFF);
+
+  it("offers to make one, until the page has a player on it", async () => {
+    const { rerender } = render(card(false));
+    expect(await screen.findByRole("link", { name: "Make your list" })).toBeTruthy();
+    rerender(card(true));
+    expect(screen.queryByRole("link", { name: "Make your list" })).toBeNull();
+    expect(screen.getByText(/players on your list will show here/)).toBeTruthy();
+  });
+});
+
 describe("the words", () => {
   it("says each kind of change plainly, two of them in one line", () => {
     expect(changeWords(moved)).toBe("Now with Denver.");

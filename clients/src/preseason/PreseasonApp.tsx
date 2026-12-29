@@ -9,12 +9,13 @@ import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/rem
 import type { LeagueFetch } from "../league/load";
 import { PlayerOpener } from "../player/Tap";
 import { PageHeader } from "../site/PageHeader";
-import { ProblemRow } from "../site/Problem";
+import { OUR_SIDE, Problem } from "../site/Problem";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
 import { SiteFooter } from "../ui/SiteNav";
 import { Games } from "./Games";
 import { loadPreseason, type LoadedPreseason } from "./load";
 import { useListed } from "./mine";
+import { Loading } from "../league/Loading";
 
 export interface PreseasonProps {
   readonly serverUrl: string;
@@ -62,7 +63,7 @@ export function PreseasonApp(props: PreseasonProps): JSX.Element {
         help="preseason"
         line="Who played with the starters, and who got the ball."
       />
-      {loaded === null && <p role="status">Reading the preseason games…</p>}
+      {loaded === null && <Loading shape="rows">Reading the preseason games…</Loading>}
       {loaded?.kind === "ok" && loaded.games.lines.length === 0 && (
         <p class="ots-status">No preseason games have been played yet.</p>
       )}
@@ -73,9 +74,10 @@ export function PreseasonApp(props: PreseasonProps): JSX.Element {
         </PlayerOpener>
       )}
       {loaded !== null && loaded.kind !== "ok" && (
-        <ProblemRow
-          part="Preseason"
-          message={"message" in loaded ? loaded.message : undefined}
+        <Problem
+          page
+          what="the preseason"
+          message={"message" in loaded ? loaded.message : OUR_SIDE}
           onRetry={() => setAttempt((n) => n + 1)}
         />
       )}

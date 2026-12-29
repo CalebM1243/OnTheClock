@@ -4,7 +4,7 @@
 import type { JSX } from "preact";
 
 import type { LineupHoleOut } from "../core/api.gen";
-import { Tap } from "../player/Tap";
+import { Tap, TapName } from "../player/Tap";
 import { Icon } from "../site/Icon";
 import { PlayerMeta } from "../ui/PlayerMeta";
 import type { Asking } from "./find-player";
@@ -13,6 +13,13 @@ import { askFree, slotPosition, stillFreeLine, type StillFreeLine } from "./stil
 import { useFreeAt } from "./StillFree";
 
 export const DROP_LOCKED = "Your usual drops are locked. Drop someone on a bye.";
+
+/** What a lock on drops means for this spot: the player leaving it may be the one on a bye. */
+export function lockedLine(hole: LineupHoleOut): string {
+  const { player } = hole;
+  if (hole.onBye !== true || player === null || player.locked === true) return DROP_LOCKED;
+  return `${player.name} is on a bye, so he can still be dropped.`;
+}
 
 /** The row in To do of a spot whose player won't score. */
 export const holeRowId = (playerId: string): string => `otl-hole-${playerId}`;
@@ -52,7 +59,7 @@ function Name({ hole, goal }: Pick<FixRowProps, "hole" | "goal">): JSX.Element {
   return (
     <strong>
       <span class="ot-sr">{title.slice(0, title.indexOf(":") + 2)}</span>
-      {hole.player.name}
+      <TapName player={hole.player} beside />
     </strong>
   );
 }
@@ -81,7 +88,9 @@ function Free({ line }: { readonly line: StillFreeLine & { readonly best: object
     <span class="otl-fix-side">
       <Tap player={player} alone />
       <span class="otl-fix-words">
-        <strong>{player.name}</strong>
+        <strong>
+          <TapName player={player} beside />
+        </strong>
         <PlayerMeta player={player} marks={<span class="otl-tag">Free</span>} />
         <span>{notes.filter(Boolean).join(" · ")}</span>
       </span>
@@ -116,7 +125,7 @@ export function FixRow(props: FixRowProps): JSX.Element {
       </div>
       {line !== null && (
         <div class="otl-fix-tail">
-          {best !== null && props.locked === true && <p class="otl-note">{DROP_LOCKED}</p>}
+          {best !== null && props.locked === true && <p class="otl-note">{lockedLine(hole)}</p>}
           {onMore !== undefined && (
             <button type="button" class="otl-fix-more" onClick={more}>
               {line.link}

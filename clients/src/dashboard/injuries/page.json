@@ -13,5 +13,10 @@
     "group": "Players",
     "line": "Who practiced, and who is out?"
   },
-  "description": "Who practiced on which day this week, and who is listed for each NFL game."
+  "description": "Who practiced on which day this week, and who is listed for each NFL game.",
+  "early": ["/api/v1/injuries", "{league}/trade-league{user}"],
+  "more": {
+    "order": 20,
+    "when": ["season", "january", "august"]
+  }
 }

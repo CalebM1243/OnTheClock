@@ -14,7 +14,7 @@ import type { LeagueFetch } from "../league/load";
 import { PlayerOpener, Tap } from "../player/Tap";
 import { ClubLink } from "../site/ClubLink";
 import { PageHeader } from "../site/PageHeader";
-import { ProblemRow } from "../site/Problem";
+import { OUR_SIDE, Problem } from "../site/Problem";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
 import { PlayerMeta } from "../ui/PlayerMeta";
 import { PlayerPic } from "../ui/PlayerPic";
@@ -248,9 +248,10 @@ export function InjuriesApp(props: InjuriesProps): JSX.Element {
         </PlayerOpener>
       )}
       {loaded !== null && loaded.kind !== "ok" && (
-        <ProblemRow
-          part="Practice report"
-          message={"message" in loaded ? loaded.message : undefined}
+        <Problem
+          page
+          what="the practice report"
+          message={"message" in loaded ? loaded.message : OUR_SIDE}
           onRetry={() => setAttempt((n) => n + 1)}
         />
       )}

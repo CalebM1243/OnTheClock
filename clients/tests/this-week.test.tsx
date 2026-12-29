@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
   LineupOut,
@@ -23,6 +23,9 @@ import { SEASON_OVER_START } from "../src/league/season-over";
 import { openTab } from "./more-tabs";
 import { MoveRow } from "../src/league/move-row";
 import { lineupJobs, MAX_PICKUPS, pickupJobs } from "../src/league/this-week";
+import { leagueCode } from "./league-code";
+
+beforeAll(leagueCode);
 
 afterEach(cleanup);
 
@@ -444,7 +447,7 @@ describe.each([["sleeper"], ["espn"]] as const)("the This week tab on %s", (plat
     app(ok(), platform);
     await screen.findByRole("heading", { name: "Do now, week 16" });
     expect(document.querySelector(".otl-match")?.textContent).toContain("Rams");
-    expect(document.querySelector(".otl-starters .otl-faces")).not.toBeNull();
+    expect(document.querySelector(".otl-starters :is(.otl-faces, .otl-named)")).not.toBeNull();
     expect(document.querySelector(".otl-weekpage table")).toBeNull();
     const match = document.querySelector(".otl-match") as Node;
     expect(match.compareDocumentPosition(document.querySelector(".otl-week") as Node)).toBe(

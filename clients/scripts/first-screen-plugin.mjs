@@ -182,6 +182,8 @@ export const FIRST_CSS =
     ".otc-boot-say{padding:0 24px 24px;text-align:center}" +
     ".otc-boot[data-first] .otc-boot-first{animation-delay:4s}" +
     ".otc-boot .ot-theme-toggle{visibility:hidden}" +
+    // Heard before the page's code is here (boot-guard.js).
+    ".otc-boot button[data-pressed]{opacity:.7}" +
     // As tall as the sentence that will stand there (.ots-skel .ots-status).
     ".ots-skel .otc-first-say{margin:0;font-size:var(--ot-text-base)}" +
     ":root:not([data-known]) .otc-first-known,:root[data-known] .otc-first-new{display:none}" +

@@ -17,5 +17,7 @@
   "linked": true,
   "on": "all",
   "what": "the players",
-  "before": null
+  "before": null,
+  "early": ["{league}/players?{mine}over=4&sort=points&page=1"],
+  "related": ["waivers", "/app/player-stats/", "/app/rankings/"]
 }

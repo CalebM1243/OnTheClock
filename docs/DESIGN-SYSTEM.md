@@ -245,7 +245,8 @@ those months a move is fine, with a line in What's new saying where the thing we
   `ot-taps`; inside a button or a label keep `Pic`. The view is its own script, fetched at the first tap.
 - **Order of a page:** title, at most one line of text, then the thing the page is for within the
   first 300 px on a phone. Explanations go in a fold at the end.
-- **Loading:** grey shapes of what is coming, never a lone sentence. **Nothing to show:** a small
+- **Loading:** grey shapes of what is coming, never a lone sentence. Where the person's own part goes
+  above the page's, wait a moment for both (`ui/hold.ts`), so nothing moves down under a finger. **Nothing to show:** a small
   drawing, one heading, one sentence, one button.
 - **Icons:** one line-drawn set, 20 to 24 px, always with a word beside or under it. No emoji.
 - **Amber:** the one next action, the chosen tab and your own numbers. Nothing else.
@@ -317,8 +318,17 @@ accessibility checks need (`clients/scripts/pages.mjs` checks it). Ten lines:
   "report": "Bye weeks",
   "menu": { "section": "Prep", "order": 65 },
   "footer": null,
-  "search": { "order": 65, "icon": "clock", "words": "off week", "where": "Prep" },
-  "everything": { "group": "NFL", "line": "When is my player off?", "added": "2027-03-01" },
+  "search": {
+    "order": 65,
+    "icon": "clock",
+    "words": "off week",
+    "where": "Prep"
+  },
+  "everything": {
+    "group": "NFL",
+    "line": "When is my player off?",
+    "added": "2027-03-01"
+  },
   "description": "Every NFL team's bye week, for planning your fantasy football roster."
 }
 ```
@@ -329,10 +339,23 @@ accessibility checks need (`clients/scripts/pages.mjs` checks it). Ten lines:
 - `sharePicture` (`share-<page>.png`) is the page's own picture under a shared link, drawn by
   `npm run share:images`. Without one the link shows `share.png`.
 - `listed` (`{ "order": 100 }`) lets search engines list it. Leave it out unless that is meant.
+- `early` is what the page asks the server for first, exactly as its code asks
+  (`["/api/v1/ages?scoring=ppr"]`; in a league `"{league}/transactions{user}"`): at most four.
+  A small script asks for it while the page's code is on its way, which shows the page about a
+  quarter of a second sooner on a slow phone. The page passes `fetchEarly` (`core/early.ts`)
+  to its app as `fetch`, so that it takes the answer over. `tests/e2e/early-answers.e2e.mjs`
+  fails for an address the page doesn't ask for, or asks for again.
 - `checks` (`{ "phone": false }`) leaves it out of a walk. Leave it out: every page is walked.
 
 - `everything` puts it on Everything (/app/all/): its group, the question it answers, and the
   day it was added (marked New for two weeks). A page under More says these in its own file.
+- `related` (up to three addresses under /app/): the "See also" links at its foot, the pages
+  that answer the next question someone has there.
+- `more` (`{ "order": 40, "when": ["season", "january"] }`) also gives it a tile under More of
+  the League page, at those times of year (`timeOf` in `league/kickoff.ts`: `season`,
+  `january`, `off`, `august`). For a page someone in a league looks for there.
+- How people ask for a page in their own words ("who is hurt") goes in `site/search-also.ts`;
+  `tests/search-words.test.ts` holds the everyday questions to the page they should find.
 
 ## A new League page
 
@@ -347,7 +370,12 @@ A page under More on the League page is three new files and no line in a shared 
   - `search`: `order`, `icon`, `words`, and `group` and `line` for Everything.
   - `linked` (an address or site search may open it), `on` (whose list has the row: `"all"`,
     `"not-yahoo"` or `"sleeper"`).
+  - `related`, the one field that may be left out: the "See also" links at its foot, two or
+    three of them: other League pages by id (or a tab: `lineup`, `waivers`, `trade`), and
+    pages outside by address. A League page opens in place, and is left out in a league that
+    doesn't have it.
   - `what` (after "We couldn't load "), `before` (what it will show before week 1).
+  - `early` (may be left out): what it asks the server for first, as for a page above.
 - `clients/src/league/pages/<name>.ts`: `css`, and `load` to fetch the page's code.
 - `clients/src/league/help/<id>.json`: its help.
 

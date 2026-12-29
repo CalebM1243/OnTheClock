@@ -404,6 +404,26 @@ describe("buildView: what can be missing or wrong", () => {
     expect(buildView(lost as DraftState, 7, NOW).clock).toBeNull();
   });
 
+  it("speaks of bids and sales, not picks, when an auction's board may be behind", () => {
+    const stale = withLive(auctionState(), (live) => (live.snapshot.stale = true));
+    expect(buildView(stale, 7, NOW).notices).toEqual([
+      "Sleeper can't be reached right now. This board may be a few sales behind.",
+    ]);
+    const espn = withLive(stale, (live) => {
+      (live.snapshot.context as { platform: string }).platform = "espn";
+    });
+    expect(buildView(espn, 7, NOW).notices[0]).toMatch(/ESPN's own board before you bid\.$/);
+    const lost = {
+      ...auctionState(),
+      connection: { phase: "waiting", attempt: 2, retryInMs: 3000 },
+      statusAt: NOW,
+      troubleSince: NOW - 9000,
+    } as DraftState;
+    const { connection } = buildView(lost, 7, NOW);
+    expect(connection.alert).toBe("Connection lost. Check the draft room before you bid.");
+    expect(connection.detail).toMatch(/Check the draft room before you bid\.$/);
+  });
+
   it("says when the board may be behind, or is the last one seen", () => {
     const stale = withLive(demoState(), (live) => (live.snapshot.stale = true));
     expect(buildView(stale, 7, NOW).notices).toEqual([
@@ -1193,6 +1213,7 @@ describe("buildView: the player on the block", () => {
       position: "RB",
       nflTeam: "KC",
       bidLine: `$10 by ${team3}`,
+      bidBy: `by ${team3}`,
       secondsLeft: 31,
       verdict: "bid",
       headline: "Bid up to $60",

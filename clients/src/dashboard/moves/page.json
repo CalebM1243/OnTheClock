@@ -17,5 +17,10 @@
     "group": "NFL",
     "line": "Who changed clubs?"
   },
-  "description": "NFL players Sleeper lists at a new club, with what each left behind."
+  "description": "NFL players Sleeper lists at a new club, with what each left behind.",
+  "early": ["/api/v1/club-changes"],
+  "more": {
+    "order": 110,
+    "when": ["off", "august"]
+  }
 }

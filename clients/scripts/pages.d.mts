@@ -24,6 +24,7 @@ export interface PageFacts {
     } | null;
     readonly description?: string;
     readonly open?: boolean;
+    readonly early?: readonly string[];
 }
 export const PAGES_ROOT: string;
 export const SECTIONS: readonly string[];
@@ -47,3 +48,4 @@ export function readLeaguePages(
     root?: string,
 ): import("../src/site/league-row-lists.mjs").LeaguePage[];
 export function leagueScripts(root?: string): Record<string, string>;
+export function leagueAsks(root?: string): Record<string, readonly string[]>;

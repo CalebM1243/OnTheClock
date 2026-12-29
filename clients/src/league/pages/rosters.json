@@ -17,5 +17,7 @@
   "linked": true,
   "on": "all",
   "what": "every team's roster",
-  "before": null
+  "before": null,
+  "early": ["{league}/trade-league{user}"],
+  "related": ["trade", "power", "/app/trade-chart/"]
 }

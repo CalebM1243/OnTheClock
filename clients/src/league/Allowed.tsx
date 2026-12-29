@@ -12,6 +12,7 @@ import { Tap } from "../player/Tap";
 import { Problem } from "../site/Problem";
 import { shadeOf } from "./allowed-shade";
 import { ALLOWED_CSS } from "./allowed.styles";
+import { takePosition } from "./allowed-ask";
 import { loadAllowed, type LoadedAllowed } from "./allowed-load";
 import { AllowedStarters, Club } from "./AllowedStarters";
 import {
@@ -196,7 +197,7 @@ export function AllowedView(props: {
   readonly starters: readonly LineupPlayerOut[];
 }): JSX.Element {
   const { found } = props;
-  const [chosen, setChosen] = useState("QB");
+  const [chosen, setChosen] = useState(() => takePosition() ?? "QB");
   const wide = useWide();
   if (found.unread || found.early) {
     return (

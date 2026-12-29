@@ -30,3 +30,6 @@ export const howLong = (part: string, position: string): string =>
 export const TOUCHDOWN_LUCK = "/app/touchdowns/";
 /** League's "What defenses give up". */
 export const DEFENSES_GIVE = "/app/league/#allowed";
+
+/** The Board with the "Get ready" list open (LeagueBar.tsx). */
+export const READY_HREF = "/app/board/#get-ready";
