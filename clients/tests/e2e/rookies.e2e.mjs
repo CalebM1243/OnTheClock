@@ -63,7 +63,8 @@ try {
     for (const [name, width, colorScheme] of [
         ["small", 320, "dark"],
         ["phone", 390, "light"],
-        ["desktop", 1200, "dark"],
+        ["desktop", 1440, "dark"],
+        ["desktop-light", 1440, "light"],
     ]) {
         const device =
             width > 800
@@ -91,8 +92,8 @@ try {
         });
         await page.goto(`${base}rookies/`);
         await page.getByRole("heading", { name: "2027 rookies" }).waitFor();
-        for (const order of ["Our rank", "Average pick"]) {
-            await page.getByRole("button", { name: order }).click();
+        for (const order of ["Our rank", width > 800 ? "Average pick" : "Avg pick"]) {
+            await page.getByRole("button", { name: new RegExp(`^${order}`) }).click();
             await still(page);
             const problems = await pageProblems(page, ".ots-frame", device);
             check(problems.length === 0, `${name}, ${order}: ${problems.join("; ") || "fine"}`);

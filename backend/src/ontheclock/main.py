@@ -233,7 +233,7 @@ from ontheclock.transactions.store import CardStore
 from ontheclock.trydraft.build import PackBuilder
 from ontheclock.trydraft.keeper import PackKeeper, builder_make, models_fingerprint
 from ontheclock.trydraft.pack import PackStore
-from ontheclock.waivers import past_seasons
+from ontheclock.waivers import past_seasons, steady_past
 from ontheclock.waivers.espn import EspnWaiverSnapshot
 from ontheclock.waivers.espn_news import News
 from ontheclock.waivers.espn_numbers import FOLDER as ESPN_NUMBERS_FOLDER
@@ -320,6 +320,7 @@ async def _public_files_kept(app: FastAPI) -> AsyncIterator[None]:
         asyncio.create_task(app.state.handcuffs.run(), name="handcuff-list"),
         asyncio.create_task(app.state.practice_days.run(), name="practice-days"),
         asyncio.create_task(app.state.past_seasons.run(), name="past-seasons"),
+        asyncio.create_task(app.state.steady_past.run(), name="steady-past"),
         asyncio.create_task(app.state.draft_class.run(), name="draft-class"),
     ]
     try:
@@ -672,9 +673,13 @@ def _timed(app: FastAPI) -> FastAPI:
 
 
 def _add_kept_reads(app: FastAPI, settings: Settings) -> None:
-    """What is read in the background and kept: the handcuffs list and past seasons."""
+    """What is read in the background and kept: the handcuffs list, past seasons and last
+    season's Steady lists."""
     handcuffs_api.add_public_routes(app, settings.kept_dir)
     app.state.past_seasons = past_seasons.PastSeasons(
+        settings.kept_dir, lambda: getattr(app.state, "sleeper_client", None)
+    )
+    app.state.steady_past = steady_past.SteadyPast(
         settings.kept_dir, lambda: getattr(app.state, "sleeper_client", None)
     )
 
