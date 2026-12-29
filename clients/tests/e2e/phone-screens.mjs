@@ -320,7 +320,9 @@ const FILLED = new Set(
         "schedule",
         "scoring",
         "standings",
+        "season",
         "streamers",
+        "sunday",
         "teams",
     ].map((name) => `/${name}/`),
 );
