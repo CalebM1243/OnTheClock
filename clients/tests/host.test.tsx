@@ -161,7 +161,7 @@ describe("hosting a draft", () => {
   it("runs without a connection once the list is kept, and says so when there is none", async () => {
     const storage = store();
     open(storage, offline);
-    expect(await screen.findByText(/player list couldn't be read/)).toBeTruthy();
+    expect(await screen.findByText("We couldn't load the player list")).toBeTruthy();
     cleanup();
     open(storage);
     await waitFor(() => expect(storage.data.has(PLAYERS_KEY)).toBe(true));

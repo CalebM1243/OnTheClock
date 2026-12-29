@@ -87,23 +87,24 @@ def candidates() -> Mapping[str, Candidate]:
         for position in POSITIONS:
             for placed in leaders.of_season(year, position, SCORING, "total")[:TOP]:
                 tops[placed.season.player_id] = tops.get(placed.season.player_id, 0) + 1
+    totals = leaders.totals(SCORING)
     out: dict[str, Candidate] = {}
     for player_id, top in tops.items():
-        held = sorted(leaders.of_player(player_id, SCORING, "total"), key=lambda p: p.season.year)
-        best = max(held, key=lambda p: (p.points, p.season.year))
-        teams = [p.season.team for p in held if p.season.team is not None]
+        held = totals[player_id]
+        best, points = max(held, key=lambda one: (one[1], one[0].year))
+        teams = [season.team for season, _ in held if season.team is not None]
         clubs = dict.fromkeys(_NOW.get(team, team) for team in teams)
         out[player_id] = Candidate(
             player_id=player_id,
-            name=best.season.name,
-            position=best.season.position,
+            name=best.name,
+            position=best.position,
             clubs=tuple(clubs),
-            years=tuple(p.season.year for p in held),
-            best=best.points,
-            best_year=best.season.year,
-            best_club=best.season.team,
-            line=clue_line(best.season.position, best.season.stats),
-            seasons=tuple((p.season.year, p.points) for p in held),
+            years=tuple(season.year for season, _ in held),
+            best=points,
+            best_year=best.year,
+            best_club=best.team,
+            line=clue_line(best.position, best.stats),
+            seasons=tuple((season.year, total) for season, total in held),
             top=top,
         )
     return out
