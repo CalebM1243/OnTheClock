@@ -46,7 +46,7 @@ from ontheclock.domain.models import DraftContext
 from ontheclock.engine import DraftEngine
 from ontheclock.prediction.live import AvailabilityReport
 from ontheclock.prediction.simulate import SimulationStopped
-from ontheclock.recommend.limits import room_left
+from ontheclock.recommend.limits import has_a_use, room_left
 from ontheclock.recommend.live import advise_draft, open_levels
 from ontheclock.recommend.picks import AdviceSettings, Option
 from ontheclock.recommend.taken import found_by_name, gone_keys
@@ -256,8 +256,11 @@ def make_plan(request: PlanRequest, stop: Callable[[], bool]) -> Plan:
         score = float(ranking.scores[n])
         if score <= -1e8:
             continue
+        key = inputs.board_ids[int(ranking.options[n])]
+        if not has_a_use(available[key].baseline.position, context.roster.slots):
+            continue
         behind = 0.0 if not order else max(0.0, ranking.best_played - score)
-        order.append((inputs.board_ids[int(ranking.options[n])], behind))
+        order.append((key, behind))
     listed = {option.player_id for option in request.served.advice.advice.options}
     missing = {key for key, _ in order} - listed
     extras: dict[str, Option] = {}
