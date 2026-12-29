@@ -37,7 +37,7 @@ ${CLUB_LINK_CSS}
 .ont-read { margin: var(--ot-space-2) 0; }
 .ont-views { display: flex; gap: var(--ot-space-4); margin-bottom: var(--ot-space-3); }
 .ont-views a { display: inline-flex; align-items: center; min-height: var(--ot-control); color: var(--ot-muted); font-weight: 600; }
-.ont-views a[aria-current="page"] { color: var(--ot-text); }
+.ont-views a[aria-current="page"] { color: var(--ot-text); border-bottom: 3px solid var(--ot-accent-mark); }
 .ont-off h2, .ont-free h2 { margin: 0 0 var(--ot-space-2); font-size: var(--ot-text-md); }
 .ont-off h3 { margin: var(--ot-space-3) 0 var(--ot-space-1); font-size: var(--ot-text-base); }
 .ont-off ul { list-style: none; margin: 0; padding: 0; }

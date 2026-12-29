@@ -892,7 +892,6 @@ function Body(props: {
         platform={props.place.platform}
         parts={parts}
       />
-      <AmongAll place={props.place} view={view} />
       {latest.length > 0 && (
         <p class="otv-latest">
           {latest.map((part) => (
@@ -905,6 +904,8 @@ function Body(props: {
       {weeks.length > 0 && <WeekBars weeks={weeks} team={known(props.place.player, view).team} />}
       {weeks.length === 0 && empty && <p class="otv-note">{nothing(view)}</p>}
       <Actions {...props} />
+      {/* Under the buttons, which stay in reach on a short screen. */}
+      {whole && <AmongAll place={props.place} view={view} />}
       <GameLog weeks={weeks} parts={parts} />
       <GoodWeeks
         view={view}
