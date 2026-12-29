@@ -95,6 +95,29 @@ try {
         }),
     );
     check(new Set(lefts).size === 1, `standings: club names share a left edge (${lefts})`);
+
+    const total = {
+        ...{ advised: 1, right: 1, wrong: 0, level: 0, unknown: 0 },
+        ...{ made: 0, points: 2, outReplaced: 0, outPoints: 0 },
+    };
+    const weeks = [{ week: 4, state: "waiting", swaps: [] }];
+    await page.route("**/advice-record", (route) =>
+        json(route, { season: 2026, missing: [], total, weeks }),
+    );
+    await page.route("**/pickup-record", (route) =>
+        json(route, {
+            season: 2026,
+            scored: true,
+            pickups: [],
+            total: { advised: 0, made: 0, madePoints: 0, scored: 0, allPoints: 0, lost: 0 },
+        }),
+    );
+    await page.goto(`${base}/record/`);
+    await page.locator(".otrc-pickups").waitFor();
+    const [week, pickups] = await Promise.all(
+        [".otrc-weeks", ".otrc-pickups"].map((part) => page.locator(part).boundingBox()),
+    );
+    check(pickups.x > week.x + week.width, "lineup record: pickups stand beside the weeks");
 } finally {
     await browser.close();
     server.close();
