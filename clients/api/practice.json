@@ -1203,8 +1203,15 @@
    "additionalProperties": false,
    "properties": {
     "adp": {
-     "title": "Adp",
-     "type": "number"
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Adp"
     },
     "name": {
      "title": "Name",
@@ -1250,6 +1257,15 @@
   "PracticePlayers": {
    "additionalProperties": false,
    "properties": {
+    "picksFrom": {
+     "default": "sleeper",
+     "enum": [
+      "sleeper",
+      "ffc"
+     ],
+     "title": "Picksfrom",
+     "type": "string"
+    },
     "players": {
      "items": {
       "$ref": "#/components/schemas/PracticePlayer"
