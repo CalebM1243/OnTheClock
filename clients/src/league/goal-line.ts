@@ -19,7 +19,7 @@ export function driveOf(drive: DriveOut | undefined): Drive | undefined {
 export const NEAR_WORDS = "near the goal line";
 
 /** About what fits on one line of a phone. */
-const FITS = 46;
+const FITS = 50;
 
 const near = (players: readonly LineupNameOut[] | null | undefined): string[] =>
   (players ?? [])

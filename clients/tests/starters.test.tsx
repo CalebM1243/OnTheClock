@@ -330,3 +330,23 @@ describe("an IR tag beside words that say to IR", () => {
     expect(tag("IR", "Drop Ann").querySelector(".op-injury")).not.toBeNull();
   });
 });
+
+describe("near the goal line (#2874)", () => {
+  const drive = (redZone: boolean) => ({ redZone, asOf: new Date().toISOString() });
+
+  it("marks who has the ball, in place of playing when near", () => {
+    const best = [
+      player("A", { ...playing("A"), drive: drive(true) }),
+      player("B", { ...playing("B"), drive: drive(false) }),
+      playing("C"),
+    ].map((p) => ({ slot: "RB", player: p }));
+    const view = render(
+      <Starters lineup={lineup({ best })} kept={false} onOpen={() => undefined} />,
+    );
+    const faces = [...view.container.querySelectorAll(".otl-faces li")];
+    expect(faces.map((f) => f.getAttribute("data-drive"))).toEqual(["near", "ball", null]);
+    expect(faces[0]?.textContent).toContain("near the goal line");
+    expect(faces[1]?.textContent).toContain("has the ball");
+    expect(faces[1]?.textContent).not.toContain("goal line");
+  });
+});
