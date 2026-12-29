@@ -2321,3 +2321,56 @@ export function weekPreview() {
         swapOpen: true,
     };
 }
+
+/** Season preview: twelve teams after their draft, yours opened. */
+export function seasonPreview(extremes = false) {
+    const names = rivalries(extremes).teamNames;
+    const spots = ["QB", "RB1", "RB2", "WR1", "WR2", "TE", "FLEX", "K", "DEF"];
+    const players = [
+        "Josh Allen",
+        "Bijan Robinson",
+        "Jahmyr Gibbs",
+        extremes ? "Amon-Ra St. Brown-Featherstonehaugh" : "Ja'Marr Chase",
+        "Puka Nacua",
+        "Trey McBride",
+        "Saquon Barkley",
+        "Brandon Aubrey",
+        "Denver Broncos",
+    ];
+    const clubs = ["BUF", "ATL", "DET", "CIN", "LAR", "ARI", "PHI", "DAL", "DEN"];
+    return {
+        season: "2027",
+        frozen: false,
+        madeAt: "2027-09-01T12:00:00Z",
+        regularWeeks: 14,
+        playoffTeams: 6,
+        leagueSettings: true,
+        myTeam: 1,
+        teams: Array.from({ length: 12 }, (_, i) => ({
+            team: i + 1,
+            name: names[i + 1] ?? `Team ${i + 1}`,
+            playoffs: [0.81, 0.999, 0.74, 0.66, 0.58, 0.55, 0.47, 0.41, 0.33, 0.24, 0.18, 0.004][i],
+            bye: 0.17,
+            title: [0.14, 0.27, 0.11, 0.1, 0.08, 0.08, 0.07, 0.05, 0.04, 0.03, 0.02, 0.01][i],
+            finishBest: 1 + Math.floor(i / 2),
+            finishWorst: Math.min(12, 6 + i),
+            wins: (92 - i * 4) / 10,
+            points: 1800 - i * 30,
+            strongest: "WR1",
+            weakest: "TE",
+            opponent: i % 2 === 0 ? i + 2 : i,
+            winsNow: 0,
+            lossesNow: 0,
+            tiesNow: 0,
+            lineup: spots.map((label, n) => ({
+                label,
+                playerId: `sleeper:${label === "DEF" ? "DEN" : 4000 + n}`,
+                playerName: players[n],
+                position: label.replace(/\d|FLEX/g, "") || "RB",
+                club: clubs[n],
+                points: 300 - n * 20,
+                leagueRank: 1 + ((n + i) % 12),
+            })),
+        })),
+    };
+}
