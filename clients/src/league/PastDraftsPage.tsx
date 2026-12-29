@@ -121,26 +121,28 @@ function YouByRound({ drafts }: { drafts: readonly PastDraft[] }): JSX.Element |
         {mine.length === 1 ? "One season so far." : `Over ${mine.length} seasons.`} Your picks
         against where you took them.
       </p>
-      <table class="otpd-you">
-        <thead>
-          <tr>
-            <th scope="col">Where</th>
-            <th scope="col">Beat</th>
-            <th scope="col">Matched</th>
-            <th scope="col">Missed</th>
-          </tr>
-        </thead>
-        <tbody>
-          {bands.map((band) => (
-            <tr key={band.label}>
-              <th scope="row">{band.label}</th>
-              <td>{band.beat}</td>
-              <td>{band.matched}</td>
-              <td>{band.missed}</td>
+      <div class="otpd-fit">
+        <table class="otpd-you">
+          <thead>
+            <tr>
+              <th scope="col">Where</th>
+              <th scope="col">Beat</th>
+              <th scope="col">Matched</th>
+              <th scope="col">Missed</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {bands.map((band) => (
+              <tr key={band.label}>
+                <th scope="row">{band.label}</th>
+                <td data-said="Beat">{band.beat}</td>
+                <td data-said="Matched">{band.matched}</td>
+                <td data-said="Missed">{band.missed}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }

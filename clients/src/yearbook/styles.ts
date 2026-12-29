@@ -30,6 +30,11 @@ export const YEARBOOK_CSS = `
   .oty-line tr > :nth-child(2) { flex: 0 1 8rem; }
   .oty-spark { max-width: 100%; }
 }
+/* Too narrow for the name beside both numbers: they share the line under it, as under their
+   headings, and one is never left alone below. */
+@media screen and (max-width: 22em) {
+  .oty-stack tr > :first-child { flex-basis: 100%; }
+}
 .oty-part .otrb-grid tbody th, .oty-part .otrb-grid thead th:first-child { width: max(24px, 2.5ch); }
 .oty-teams { display: grid; gap: var(--ot-space-5); grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); }
 /* A label beside its words, or above them once the words would have too little room. */
