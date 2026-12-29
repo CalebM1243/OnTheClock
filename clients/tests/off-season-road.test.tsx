@@ -95,6 +95,21 @@ describe("the road's card", () => {
     expect(container.textContent).toBe("");
   });
 
+  it("keeps the road's room on the Draft page from the first draw, in its months", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(noon("2027-06-01"));
+    const room = () => document.querySelector(".otd-road-room");
+    render(<RoadLater night={{ kind: "reading" }} />);
+    expect(room()?.textContent).toBe("");
+    cleanup();
+    render(<RoadLater night={{ kind: "form", dated: true }} />);
+    expect(room()).toBeNull();
+    cleanup();
+    vi.setSystemTime(noon("2027-10-01"));
+    render(<RoadLater night={{ kind: "reading" }} />);
+    expect(room()).toBeNull();
+  });
+
   it("is fetched for the Draft page in the road's months only", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(noon("2027-06-01"));
