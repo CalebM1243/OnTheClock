@@ -35,6 +35,11 @@ const card = (allLeague: AllLeagueOut | null, mine = 1): TransactionCard =>
   }) as unknown as TransactionCard;
 
 describe("the all-league team", () => {
+  it("holds the two teams in one pair, side by side on a wide screen", () => {
+    const { container } = render(<AllLeague card={card(FOUND)} />);
+    expect(container.querySelectorAll(".ota-pair > section")).toHaveLength(2);
+  });
+
   it("shows both teams, the mentions and how many are yours", () => {
     render(<AllLeague card={card(FOUND)} />);
     expect(screen.getByRole("heading", { name: "So far this season" })).toBeTruthy();
