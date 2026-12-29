@@ -313,6 +313,7 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     { shape: "rows" },
   ),
   "/season/index.html": gated("season", titled(null, "Your season", undefined, { shape: "card" })),
+  "/yearbook/index.html": gated("yearbook", titled(null, "Yearbook", undefined, { shape: "card" })),
   "/milestones/index.html": titled(
     null,
     "Milestones",

@@ -39,6 +39,7 @@ const PAGES = [
   "steady",
   "record",
   "season",
+  "yearbook",
   "near-the-goal",
   "offenses",
   "seasons",
