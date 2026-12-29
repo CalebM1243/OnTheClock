@@ -33,9 +33,11 @@ from ontheclock.api import (
     pickup_record,
     playoff_odds,
     prizes,
+    season_preview,
     trades,
     waivers,
 )
+from ontheclock.board.notes import Look
 from ontheclock.draft_readings import DraftReadings
 from ontheclock.saved_league import SavedLeagues
 from ontheclock.story.shared import SharedStore
@@ -115,11 +117,16 @@ def _board_notes(app: FastAPI, account_id: int, names: Names) -> Any:
             for n in notes.all(key)
         ],
         "myList": [{"playerId": p, "player": _named(names, p)} for p in notes.order(key)],
+        "sinceYouLastLooked": _looked(notes.look(key)),
         "draftPlans": [
             {"league": p.league, "plan": json.loads(p.body), "updatedAt": p.updated_at.isoformat()}
             for p in notes.plans(key)
         ],
     }
+
+
+def _looked(look: Look) -> dict[str, str | None]:
+    return {"gotIt": look.got_it, "lastVisit": look.visit, "visitBefore": look.earlier}
 
 
 def _shared_recaps(app: FastAPI, account_id: int, names: Names) -> Any:
@@ -206,6 +213,12 @@ def _chance_lines(app: FastAPI, account_id: int, names: Names) -> Any:
         }
         for season, week, line in store.everything(caller_key(account_id))
     ]
+
+
+def _season_previews(app: FastAPI, account_id: int, names: Names) -> Any:
+    store = season_preview.get_preview_store_of(app)
+    kept = store.everything(caller_key(account_id))
+    return [{"league": number, **json.loads(text)} for number, text in enumerate(kept, start=1)]
 
 
 def _prizes(app: FastAPI, account_id: int, names: Names) -> Any:
@@ -379,6 +392,7 @@ EXPORTS: Mapping[str, Export] = {
     "pickup-record": _pickup_record,
     "chance-lines": _chance_lines,
     "prizes": _prizes,
+    "season-previews": _season_previews,
     "trade-offers": _trade_offers,
     "phone-alerts": _phone_alerts,
     "problem-reports": _problem_reports,
@@ -428,6 +442,7 @@ TABLES: Mapping[str, str] = {
     "notes": "board-notes",
     "list_order": "board-notes",
     "plans": "board-notes",
+    "looks": "board-notes",
     "followed": "followed-players",
     "champions": "espn-champions",
     "offers": "trade-offers",
@@ -451,6 +466,7 @@ TABLES: Mapping[str, str] = {
     "recaps": "shared-recaps",
     "picks": "game-picks",
     "prizes": "prizes",
+    "previews": "season-previews",
 }
 """Every table that keeps something about a person, and the holder whose export gives it.
 ``test_account_export.py`` fails on a table that is neither here nor in the next."""

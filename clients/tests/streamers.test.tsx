@@ -151,6 +151,20 @@ describe("the page", () => {
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
+  it("says when the league gives kickers nothing, not a page of zeros", async () => {
+    app((url) =>
+      json(200, {
+        ...ANSWER,
+        scoring: "league",
+        rows: url.includes("position=K") ? [row("KC", [0, 0, null])] : ANSWER.rows,
+      }),
+    );
+    await screen.findByRole("table");
+    fireEvent.click(screen.getByRole("button", { name: "Kickers" }));
+    expect(await screen.findByText("Your league has no points for kickers")).toBeTruthy();
+    expect(screen.queryByRole("table")).toBeNull();
+  });
+
   it("leaves out the grid of a position the league doesn't start", async () => {
     app((url) =>
       url.includes("position=DEF")

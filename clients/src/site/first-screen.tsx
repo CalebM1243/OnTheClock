@@ -299,6 +299,10 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
   "/draft-class/index.html": titled(null, "Draft class", "Combine numbers and draft places.", {
     shape: "rows",
   }),
+  "/player-stats/index.html": gated(
+    "player-stats",
+    plain(null, "Player stats", "Every player's numbers, for any season since 1999.", "rows"),
+  ),
   "/this-or-that/index.html": titled(
     null,
     "This or that",
@@ -331,6 +335,10 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     }),
     css: DASHBOARD_CSS + PRACTICE_CSS,
   },
+  "/today/index.html": gated(
+    "today",
+    plain(null, "Player news", "What changed, your players first.", "rows"),
+  ),
   "/depth-watch/index.html": gated(
     "depth",
     plain(null, "Depth chart watch", "Who moved up or down.", "rows"),
@@ -427,6 +435,19 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
   "/seasons/index.html": gated(
     "seasons",
     plain(null, "Best seasons", "The best fantasy seasons of every year since 1999.", "rows"),
+  ),
+  "/rounds/index.html": gated(
+    "rounds",
+    plain(null, "What each round gives", "How often a pick paid off, round by round.", "rows"),
+  ),
+  "/ages/index.html": gated(
+    "ages",
+    plain(null, "How old the best are", "The ages of the best players since 1999.", "rows"),
+  ),
+  "/who-is-it/index.html": gated(
+    "who-is-it",
+    // No "?": the small cut of the headline font has no such letter.
+    plain(null, "Who is it", "One great fantasy player a day. Six guesses.", "card"),
   ),
   "/leaders/index.html": gated(
     "leaders",
@@ -588,6 +609,12 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     }),
   ),
   "/rankings/index.html": gated("rankings", plain(null, "Rankings", undefined, "rows")),
+  "/with-without/index.html": gated(
+    "with-without",
+    titled(null, "With and without", "How a player does when a teammate is out.", {
+      shape: "rows",
+    }),
+  ),
   "/how-long-out/index.html": gated("timeout", plain(null, "How long out", undefined, "rows")),
   "/trending/index.html": gated(
     "trending",

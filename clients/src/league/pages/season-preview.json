@@ -1,0 +1,21 @@
+{
+  "id": "season-preview",
+  "label": "Season preview",
+  "needsOpponents": false,
+  "order": 75,
+  "group": "race",
+  "section": "The league",
+  "about": "Each team's chances, before week 1.",
+  "icon": "trending-up",
+  "search": {
+    "order": 45,
+    "icon": "trending-up",
+    "words": "preview predictions draft playoffs title projected before the season",
+    "group": "Your league",
+    "line": "How will my league's season go?"
+  },
+  "linked": true,
+  "on": "not-yahoo",
+  "what": "the season preview",
+  "before": null
+}

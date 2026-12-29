@@ -1,7 +1,7 @@
 {
   "label": "Playing time",
   "report": "Playing time",
-  "related": ["/app/trending/", "/app/handcuffs/", "/app/near-the-goal/"],
+  "related": ["/app/trending/", "/app/handcuffs/", "/app/with-without/"],
   "menu": null,
   "footer": null,
   "search": {

@@ -36,6 +36,7 @@ from ontheclock.api.chance_line import chance_after
 from ontheclock.api.espn_count import counted, espn_lined, espn_scorer
 from ontheclock.api.listed import DEFENDER, listed_players, with_names
 from ontheclock.api.moments import MomentOut, moments_of
+from ontheclock.api.need import espn_games, needed, sleeper_games
 from ontheclock.api.over_roster import OverRosterOut, over_roster_out
 from ontheclock.api.security import Caller, limit_client, require_token
 from ontheclock.api.stat_lines import lined
@@ -236,6 +237,24 @@ class LineupNameOut(DomainModel):
 
     name: str
     position: str | None
+    player_id: str | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    team: str | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    scored: float | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """What he has scored in this week's game; left out before it."""
+    reached: int | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """Only for the one player left in the matchup: in how many of his ``games`` this season
+    he scored what his side still needs (:mod:`ontheclock.lineups.need`)."""
+    games: int | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
 
 
 class LineupLiveOut(DomainModel):
@@ -291,6 +310,10 @@ class TeamScoreOut(DomainModel):
     """Where its score is headed, for a team in a game whose win odds can be told."""
     chance: float | None = None
     """Its chance to win that game, with the lineups as they are set."""
+    last: LineupNameOut | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """The one starter with some of his game left, for Sunday on the TV."""
 
 
 class LeagueGameOut(DomainModel):
@@ -582,7 +605,17 @@ def lineup_out(
 
         def names(ids: tuple[str, ...]) -> list[LineupNameOut]:
             found = (player(p) for p in ids)
-            return [LineupNameOut(name=p.name, position=p.position) for p in found if p]
+            return [
+                LineupNameOut(
+                    name=p.name,
+                    position=p.position,
+                    player_id=p.player_id,
+                    team=p.team,
+                    scored=p.scored,
+                )
+                for p in found
+                if p
+            ]
 
         board = LineupLiveOut(
             points=round(at.points, 2),
@@ -805,6 +838,18 @@ def _slot(app: FastAPI) -> asyncio.Semaphore:
     return slot
 
 
+def _only(names: list[LineupNameOut] | None) -> LineupNameOut | None:
+    return names[0] if names is not None and len(names) == 1 else None
+
+
+def _named(week: LineupWeek, player_id: str | None) -> LineupNameOut | None:
+    player = None if player_id is None else week.players.get(player_id)
+    if player is None:
+        return None
+    position = None if player.position is None else player.position.value
+    return LineupNameOut(name=player.name, position=position, player_id=player_id, team=player.team)
+
+
 def around_out(
     week: LineupWeek, games: WeekLines | None, now: datetime, out: LineupOut
 ) -> AroundOut | None:
@@ -816,7 +861,7 @@ def around_out(
     def side(team: TeamScore) -> TeamScoreOut:
         return TeamScoreOut(
             team_id=team.team_id, name=team.name, points=team.points, left=team.left,
-            projected=team.projected, chance=team.chance,
+            projected=team.projected, chance=team.chance, last=_named(week, team.last),
         )  # fmt: skip
 
     pairs = [LeagueGameOut(first=side(a), second=side(b)) for a, b in found.games]
@@ -824,9 +869,19 @@ def around_out(
         # My own game says what the matchup card above it says.
         ours, theirs = pairs[0].first, pairs[0].second
         pairs[0] = LeagueGameOut(
-            first=ours.model_copy(update={"points": live.points, "left": live.left}),
+            first=ours.model_copy(
+                update={
+                    "points": live.points,
+                    "left": live.left,
+                    "last": _only(live.left_names),
+                }
+            ),
             second=theirs.model_copy(
-                update={"points": live.opponent_points, "left": live.opponent_left}
+                update={
+                    "points": live.opponent_points,
+                    "left": live.opponent_left,
+                    "last": _only(live.opponent_left_names),
+                }
             ),
         )
     if pairs and pairs[0].first.team_id == week.mine.team_id:
@@ -1051,6 +1106,7 @@ async def sleeper_lineup(
     refresh: bool = False,
 ) -> LineupOut:
     week, out = await sleeper_advice(request, league_id, user, service, refresh)
+    out = await needed(out, sleeper_games(get_waivers(request), league_id))
     keep_after(request, background, "sleeper", league_id, week, out, user)
     chance_after(request, background, "sleeper", league_id, week, out, user)
     return out
@@ -1099,6 +1155,7 @@ async def espn_lineup(
             update={"live": out.live.model_copy(update={"counted_since": count.since})}
         )
     out = await _missed(request, await espn_lined(request, out, week, count))
+    out = await needed(out, espn_games(request, get_waivers(request), league_id))
     keep_after(request, background, "espn", league_id, week, out)
     chance_after(request, background, "espn", league_id, week, out)
     kept = get_espn_store_of(request.app).get(caller, league_id)

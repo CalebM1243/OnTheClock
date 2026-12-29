@@ -5,19 +5,26 @@ import { useState } from "preact/hooks";
 import type { TapPlayer } from "../../player/Tap";
 import type { LeagueSetup } from "../../site/league-setup";
 import type { PlanServer } from "./load";
-import { CHOICES, leagueKey, planRows, roundOf, rowTitle, withRound } from "./model";
+import { CHOICES, leagueKey, planRows, roundOf, rowTitle, startRound, withRound } from "./model";
 import { PLAN_CHANGED, usePlan } from "./use-plan";
 
 export function AddToPlan(props: {
   readonly player: TapPlayer;
   readonly setup: LeagueSetup;
   readonly server: PlanServer;
+  /** His usual pick, where the board says it; chooses the round offered first. */
+  readonly usual?: ((playerId: string) => number | null) | undefined;
 }): JSX.Element | null {
   const { player, setup, server } = props;
   const plan = usePlan(server, leagueKey(setup.source));
-  const [round, setRound] = useState(1);
+  const [chosen, setRound] = useState<number>();
   const { rounds } = plan;
   if (setup.auction || rounds === null || player.playerId === "") return null;
+  const rows = planRows(setup);
+  const teams = setup.leagueTeams ?? setup.teams;
+  const usual = props.usual?.(player.playerId) ?? null;
+  const inRound = rounds.find((r) => r.players?.some((p) => p.playerId === player.playerId));
+  const round = chosen ?? inRound?.round ?? startRound(rows, rounds, usual, teams);
   const here = roundOf(rounds, round);
   const players = here.players ?? [];
   const held = players.some((p) => p.playerId === player.playerId);
@@ -36,7 +43,7 @@ export function AddToPlan(props: {
         value={String(round)}
         onChange={(e) => setRound(Number(e.currentTarget.value))}
       >
-        {planRows(setup).map((row) => (
+        {rows.map((row) => (
           <option key={row.round} value={String(row.round)}>
             {rowTitle(row)}
           </option>

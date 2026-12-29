@@ -29,7 +29,12 @@ const WEEK_MS = 7 * 86_400_000;
  * playoffs, the race for the title; after the final and until kickoff, the season looked
  * back on. A page a league doesn't have is left out by the list. */
 export function nowPages(now: number): readonly MoreId[] {
-  if (!isSeasonOn(now)) return ["recap", "awards", "draft"];
+  if (!isSeasonOn(now)) {
+    // August and early September: leagues are drafting, and the preview is what is new.
+    const date = new Date(now);
+    const drafting = date.getUTCMonth() >= 7 && now < openingThursday(date.getUTCFullYear());
+    return drafting ? ["season-preview", "draft", "recap"] : ["recap", "awards", "draft"];
+  }
   const opening = openingThursday(new Date(now).getUTCFullYear());
   // In January the season that is on opened the year before.
   const start = now >= opening ? opening : openingThursday(new Date(now).getUTCFullYear() - 1);

@@ -157,7 +157,23 @@ function Body(props: {
       </Empty>
     );
   }
+  if (props.spot === "K" && answer.scoring === "league" && paysNothing(answer.rows)) {
+    return (
+      <Empty
+        heading="Your league has no points for kickers"
+        action={{ label: "Open League", href: "../league/" }}
+      >
+        Any kicker will do.
+      </Empty>
+    );
+  }
   return <Grid answer={answer} spot={props.spot} />;
+}
+
+/** Every projected number is nothing: the league's rules pay a kicker for nothing. */
+function paysNothing(rows: readonly StreamerRow[]): boolean {
+  const points = rows.flatMap((row) => row.cells.flatMap((cell) => cell.points ?? []));
+  return points.length > 0 && points.every((n) => Math.abs(n) < 0.05);
 }
 
 /** What the numbers are, under the table. */
