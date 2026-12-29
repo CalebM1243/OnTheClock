@@ -50,6 +50,11 @@ const ESPN = `espn/${ESPN_LEAGUE_ID}`;
 const FRESH = { readAgo: 0 };
 /** Phones looking at once. */
 const LANES = 4;
+/** CI plays the season in two jobs side by side (`SEASON_HALF` 1 and 2). Both play every
+ * moment; each looks at every other page, and checks the More list and the filed faults at
+ * every other moment. Unset: everything. */
+const HALF = Number(process.env.SEASON_HALF ?? 0);
+if (![0, 1, 2].includes(HALF)) throw new Error("SEASON_HALF is 1 or 2");
 const TABS = ["This week", "Lineup", "Waivers", "Trades"];
 
 /** What the League page's first tab is called through the year. */
@@ -592,9 +597,15 @@ async function arrive(page: Page, moment: Moment, run: Run): Promise<void> {
   }
 }
 
-/** The More list's rows, the moment's known and fixed faults, and its lineup. */
+/** The More list's rows and the moment's known and fixed faults (checkPages), and its lineup. */
 async function checkMoment(page: Page, moment: Moment, sleeper: Sleeper, run: Run): Promise<void> {
   await arrive(page, moment, run);
+  if (HALF === 0 || MOMENTS.indexOf(moment) % 2 === HALF - 1) await checkPages(page, moment, run);
+  // In both halves: the next moments are played from the lineup set here.
+  if (moment.follow) await followLineup(page, sleeper);
+}
+
+async function checkPages(page: Page, moment: Moment, run: Run): Promise<void> {
   const rows = await moreRowNames(page);
   run.faults.push(
     ...rowFaults(rows, moment.when ?? "season", moment.espn !== undefined).map(
@@ -623,7 +634,6 @@ async function checkMoment(page: Page, moment: Moment, sleeper: Sleeper, run: Ru
     const fault = checkFixed(fixed, await page.locator("body").innerText());
     if (fault) run.faults.push(fault);
   }
-  if (moment.follow) await followLineup(page, sleeper);
 }
 
 type Browser = Awaited<ReturnType<typeof launchBrowser>>;
@@ -697,7 +707,7 @@ async function main(): Promise<void> {
       }
       await moveClock(moment.at);
       // Each moment has many pages: several phones look at once.
-      const jobs = jobsAt(moment);
+      const jobs = jobsAt(moment).filter((_, i) => HALF === 0 || i % 2 === HALF - 1);
       await Promise.all(
         Array.from({ length: LANES }, (_, lane) => {
           const mine = jobs.filter((_, i) => i % LANES === lane);

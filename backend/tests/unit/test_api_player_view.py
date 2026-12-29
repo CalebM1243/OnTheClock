@@ -106,6 +106,14 @@ def _api(lines: Lines | None = None) -> TestClient:
     return TestClient(app)
 
 
+def _hold_a_list(api: TestClient) -> None:
+    """A list that has been read, so that a player not in it is one nobody knows."""
+    other = SleeperPlayer("4901", "Somebody Else", Position.RB, "KC")
+    api.app.state.sleeper_players = SimpleNamespace(  # type: ignore[attr-defined]
+        positions=lambda: {"4901": other}
+    )
+
+
 def _view(api: TestClient, player: str, status: int = 200) -> dict[str, Any]:
     response = api.get(f"{ROUTE}/players/{player}", params=USER)
     assert response.status_code == status, response.text
@@ -257,6 +265,7 @@ def test_a_player_this_weeks_numbers_leave_out_still_has_his_games(
 
     league.router.get(url__regex=STATS).mock(side_effect=answer)
     with _api() as api:
+        _hold_a_list(api)
         view = _view(api, "quiet")
         assert view["ahead"] is None
         assert view["restPoints"] is None
@@ -730,6 +739,7 @@ def test_without_a_league_he_has_his_season_and_game_and_nothing_of_a_league(
     league: FakeSleeperAPI,
 ) -> None:
     with _api() as api:
+        _hold_a_list(api)
         body = api.get("/api/v1/players/fa", params={"scoring": "ppr"}).json()
         std = api.get("/api/v1/players/fa", params={"scoring": "std"}).json()
         gone = api.get("/api/v1/players/nobody")
