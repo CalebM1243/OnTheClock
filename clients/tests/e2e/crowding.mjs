@@ -248,6 +248,10 @@ function measure({ scope, gap }) {
         return { left: r.left, right: r.right, top: r.top + trim, bottom: r.bottom - trim };
     };
     for (const t of texts) {
+        // A grey shape held for words on their way draws none: its see-through text only
+        // gives the shape its size.
+        if (t.e.closest("[data-wait]") !== null && /, 0\)$|transparent/.test(style(t.e).color))
+            continue;
         // Words against the edge of the box drawn around them.
         for (let up = t.e; up !== null && up !== root; up = up.parentElement) {
             const u = style(up);
