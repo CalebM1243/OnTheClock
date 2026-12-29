@@ -12,6 +12,7 @@ import { useFold } from "./use-fold";
 import { useMoney } from "./use-money";
 
 export const PLAN_BIDS_CSS = `${PLAN_NOW_CSS}
+.otc-main > .otc-bids { max-height: none; }
 .otc-bids-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--ot-space-3); }
 .otc-bids .otc-bids-stand { margin: 0; font-size: var(--ot-text-sm); font-weight: 600; }
 /* A window on the plan: the advice above it keeps its room. */

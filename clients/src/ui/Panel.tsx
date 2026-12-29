@@ -151,6 +151,8 @@ export interface PanelProps {
   /** The panel has a whole page to itself: on a computer's width the person's team, and on
    * a wide one the teams picking before their turn, stay beside the advice. */
   readonly wholePage?: boolean;
+  /** Stands under the advice, which scrolls above it. */
+  readonly underAdvice?: ComponentChildren;
   /** The website's live draft: the way out is an arrow called "Your drafts" (in the
    * extension it opens the settings, and says so). */
   readonly ownPage?: boolean;
@@ -2247,6 +2249,7 @@ function PanelFrame(props: PanelProps): JSX.Element {
             {view.me !== null && open ? (
               <MySheet me={view.me} sheet={sheet} picker={picker} />
             ) : null}
+            {tab === "advice" && !open ? props.underAdvice : null}
           </div>
 
           {showsTeam ? null : <TeamSide me={view.me} {...{ rails, sheet, picker }} />}
