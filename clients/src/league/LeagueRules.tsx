@@ -9,7 +9,7 @@ import type { LeagueRulesAnswer, RuleGroup } from "../core/api.gen";
 import { Empty } from "../site/Empty";
 import { Problem } from "../site/Problem";
 import { Loading } from "./Loading";
-import { MORE } from "./more-meta";
+import { meta } from "./more-meta";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { NeedsKey } from "./NeedsKey";
 import { leaguePage, siteName } from "./platform-link";
@@ -156,6 +156,6 @@ function RulesPanel(props: TabProps): JSX.Element {
 }
 
 export const rulesTab: LeagueTab = {
-  ...MORE.rules,
+  ...meta("rules"),
   panel: (props) => <RulesPanel {...props} />,
 };
