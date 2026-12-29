@@ -21,6 +21,19 @@ Trade ideas have their own section below.
 Code: `backend/src/ontheclock/trades/`, routes in `api/trades.py`, page in
 `clients/src/league/TradeAnalyzer.tsx` and `trade-load.ts`.
 
+## Teams
+
+A third view beside "Check a trade" and "Find a trade" (issue #2950): a row for each team,
+yours first, the rest by record (a tie counts as half; points for aren't in this answer), and a
+column for each position, holding the team's place from `GET .../strengths` (one read). "Strong
+at" sorts by a position. A tap opens the team's players beside yours, with "Check a trade with
+them" (nothing else filled in) and "Find a trade", narrowed to the sorted position (`wants`).
+
+It describes and advises nothing: a test on past seasons found no gain in aiming trades at
+another team's needs (`trades/strengths.py`), so it never ranks partners or says who needs
+what. Offered where the ideas are, and in leagues that keep their players until the deadline;
+not in best ball or guillotine leagues, nor on Yahoo. Code: `clients/src/league/TradeTeams.tsx`.
+
 ## Routes
 
 | Route | What |
