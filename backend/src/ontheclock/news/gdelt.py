@@ -53,6 +53,7 @@ MAX_DOMAIN = 253
 MAX_TITLE = 500
 MAX_DESC = 2_000
 MAX_DATE = 40
+MAX_LANG = 10
 MAX_AGE = timedelta(hours=72)
 STALE = ("later than its file", "over 72 hours old", "an earlier year in the URL")
 """Why :func:`staleness` drops an article."""
@@ -202,6 +203,9 @@ class _Minute:
     bad_lines: int
     articles: list[Article]
     stale: list[str]
+    langs: list[str]
+    """The language GDELT gives each of ``articles`` (``en``), in their order. Beside them,
+    not in them: an article's fields are what :func:`build_body` writes."""
 
 
 def _text(raw: Mapping[str, Any], name: str, limit: int) -> str:
@@ -219,6 +223,7 @@ def read_file(data: bytes, file: str, stored_at: str, names: Names) -> _Minute:
         raise GdeltError(f"{file}: an empty answer")
     lines = bad = unpacked = 0
     found: list[Article] = []
+    langs: list[str] = []
     stale: list[str] = []
     minute = datetime.strptime(file, "%Y%m%d%H%M%S").replace(tzinfo=UTC)
     try:
@@ -258,6 +263,7 @@ def read_file(data: bytes, file: str, stored_at: str, names: Names) -> _Minute:
                 elif reason:
                     stale.append(reason)
                 else:
+                    langs.append(_text(raw, "lang", MAX_LANG))
                     found.append(
                         Article(
                             file,
@@ -273,14 +279,20 @@ def read_file(data: bytes, file: str, stored_at: str, names: Names) -> _Minute:
                     )
     except (OSError, EOFError, zlib.error) as exc:
         raise GdeltError(f"{file}: not a whole gzip file ({exc})") from None
-    return _Minute(len(data), lines, bad, found, stale)
+    return _Minute(len(data), lines, bad, found, stale, langs)
+
+
+def title_key(title: str) -> str:
+    """A title as repeats are told by: without the part after its last ``|`` or ``-``
+    separator (the site's name), and without case."""
+    title = re.split(r" [|-] (?!.* [|-] )", title, maxsplit=1)[0]
+    return " ".join(title.casefold().split())
 
 
 def _dedupe_key(article: Article) -> tuple[str, str]:
-    """The title before its last ``|`` or ``-`` separator (the site's name) and the first
-    60 characters of the summary: a syndicated copy differs in neither."""
-    title = re.split(r" [|-] (?!.* [|-] )", article.title, maxsplit=1)[0]
-    return " ".join(title.casefold().split()), " ".join(article.desc.casefold().split())[:60]
+    """The title's key and the first 60 characters of the summary: a syndicated copy
+    differs in neither."""
+    return title_key(article.title), " ".join(article.desc.casefold().split())[:60]
 
 
 def dedupe(articles: Sequence[Article]) -> list[Article]:
@@ -293,6 +305,38 @@ def dedupe(articles: Sequence[Article]) -> list[Article]:
             seen.add(key)
             out.append(article)
     return out
+
+
+def file_url(stamp: str) -> str:
+    """The address of the file of one minute, named ``YYYYMMDDHHMMSS``."""
+    return f"{BASE}{stamp}.gal.json.gz"
+
+
+def download(
+    client: httpx.Client, url: str, arrived: Callable[[int], None]
+) -> tuple[bytes, str] | None:
+    """(the file as stored, when the server stored it), or None for a 404. ``arrived`` is
+    told the size of each piece and may raise to stop."""
+    headers = {"Accept-Encoding": "gzip"}  # as stored: never unpacked on the way
+    with client.stream("GET", url, headers=headers, follow_redirects=False) as response:
+        if response.status_code == 404:
+            return None
+        if response.status_code != 200:
+            raise GdeltError(f"answered {response.status_code}")
+        try:
+            stored = parsedate_to_datetime(response.headers["last-modified"])
+            stored_at = stored.astimezone(UTC).isoformat()
+        except (KeyError, ValueError, TypeError, OverflowError):
+            raise GdeltError("no usable Last-Modified time") from None
+        chunks: list[bytes] = []
+        size = 0
+        for chunk in response.iter_raw():
+            size += len(chunk)
+            if size > MAX_FILE_BYTES:
+                raise GdeltError(f"over {MAX_FILE_BYTES} bytes")
+            arrived(len(chunk))
+            chunks.append(chunk)
+    return b"".join(chunks), stored_at
 
 
 class Reader:
@@ -366,7 +410,7 @@ class _DayRun:
 
     def _minute(self, stamp: str) -> _Minute | None:
         """One minute's matches, None when it has no file."""
-        url = f"{BASE}{stamp}.gal.json.gz"
+        url = file_url(stamp)
         problem = ""
         for attempt in range(ATTEMPTS):
             self._check_going()
@@ -388,28 +432,11 @@ class _DayRun:
             raise GdeltError("the day took too long")
 
     def _get(self, url: str) -> tuple[bytes, str] | None:
-        """(the file as stored, when the server stored it), or None for a 404."""
-        headers = {"Accept-Encoding": "gzip"}  # as stored: never unpacked on the way
-        with self._client.stream("GET", url, headers=headers, follow_redirects=False) as response:
-            if response.status_code == 404:
-                return None
-            if response.status_code != 200:
-                raise GdeltError(f"answered {response.status_code}")
-            try:
-                stored = parsedate_to_datetime(response.headers["last-modified"])
-                stored_at = stored.astimezone(UTC).isoformat()
-            except (KeyError, ValueError, TypeError, OverflowError):
-                raise GdeltError("no usable Last-Modified time") from None
-            chunks: list[bytes] = []
-            size = 0
-            for chunk in response.iter_raw():
-                size += len(chunk)
-                if size > MAX_FILE_BYTES:
-                    raise GdeltError(f"over {MAX_FILE_BYTES} bytes")
-                self._count(len(chunk))
-                self._check_going()
-                chunks.append(chunk)
-        return b"".join(chunks), stored_at
+        def arrived(size: int) -> None:
+            self._count(size)
+            self._check_going()
+
+        return download(self._client, url, arrived)
 
     def _count(self, size: int) -> None:
         with self._lock:
