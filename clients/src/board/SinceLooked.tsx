@@ -1,7 +1,7 @@
 /** The card "Since you last looked" (issue #2708): what changed for the players on the
  * person's list, on the Draft page and at the top of the Board. */
 import type { JSX } from "preact";
-import { useState } from "preact/hooks";
+import { useRef, useState } from "preact/hooks";
 
 import { PlayerOpener, Tap } from "../player/Tap";
 import type { BoardFetch } from "./load";
@@ -45,6 +45,14 @@ export function SinceCard(props: {
   const { out, twoWeeks, gotIt } = props.since;
   const first = props.first ?? FIRST_ROWS;
   const [every, setEvery] = useState(false);
+  const said = useRef<HTMLParagraphElement>(null);
+  const read = async (): Promise<void> => {
+    await gotIt();
+    // The button is gone with the changes: a keyboard goes on from the line that says so.
+    setTimeout(() => {
+      if (document.activeElement === document.body) said.current?.focus();
+    });
+  };
   if (out === null || out.off) return null;
   const shown = every ? out.players : out.players.slice(0, first);
   return (
@@ -62,7 +70,9 @@ export function SinceCard(props: {
         </p>
       ) : (
         <>
-          <p role="status">{countWords(out.players.length, out.since)}</p>
+          <p role="status" ref={said} tabIndex={-1}>
+            {countWords(out.players.length, out.since)}
+          </p>
           {shown.length > 0 && <Rows players={shown} />}
           <div class="ot-since-actions">
             {out.players.length > first && !every && (
@@ -71,7 +81,7 @@ export function SinceCard(props: {
               </button>
             )}
             {out.players.length > 0 && (
-              <button type="button" class="ot-btn" onClick={() => void gotIt()}>
+              <button type="button" class="ot-btn" onClick={() => void read()}>
                 Got it
               </button>
             )}

@@ -77,5 +77,6 @@ export function useOnTop(
   if (!listed) decided.current = null;
   const hold = listed && decided.current === null && news && card === "coming";
   if (listed && !hold) decided.current ??= news && card === "here";
-  return { onTop: news && decided.current === true, hold };
+  // It stays once the changes are read ("Got it"): it then says that nothing changed since.
+  return { onTop: decided.current === true, hold };
 }

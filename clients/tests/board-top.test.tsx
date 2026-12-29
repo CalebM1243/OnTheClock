@@ -1,5 +1,5 @@
 /** The Board opens on players (issue #3093): what stands over the list, and what does not. */
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/preact";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { BoardApp } from "../src/board/BoardApp";
@@ -98,7 +98,8 @@ async function open(since: unknown) {
   storage.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: "k".repeat(24) }));
   const answer = (body: unknown) => ({ status: 200, json: () => Promise.resolve(body) });
   const fetch: BoardFetch = async (url) => {
-    if (url.includes("/board/since")) return answer(await since);
+    if (url.endsWith("/got-it")) return { status: 204, json: () => Promise.resolve(null) };
+    if (url.includes("/board/since")) return answer({ ...((await since) as object) });
     if (url.endsWith("/board/notes")) return answer([]);
     if (url.includes("/api/v1/board?")) {
       await new Promise((done) => setTimeout(done, 5));
@@ -151,6 +152,20 @@ describe("the top of the Board", () => {
     expect(over(card()!, screen.getByText("Player 1"))).toBe(true);
     expect(within(card()!).queryByText("Show the last two weeks")).toBeNull();
     expect(views().getByRole("button", { name: "My notes" })).toBeTruthy();
+  });
+
+  it("says so in the card once they are read, and a keyboard goes on from there", async () => {
+    wide(1440);
+    const since = { ...SINCE };
+    await open(since);
+    since.since = "2027-07-20";
+    since.players = [];
+    const button = within(card()!).getByRole("button", { name: "Got it" });
+    button.focus();
+    fireEvent.click(button);
+    const line = await screen.findByText(/^Nothing changed on your list since/);
+    await waitFor(() => expect(document.activeElement).toBe(line));
+    expect(card()).not.toBeNull();
   });
 
   it("counts them on My notes on a phone, and tells them there", async () => {
@@ -207,6 +222,11 @@ describe("whether the card stands over the players", () => {
     expect(said()).toBe("hold");
     rerender(<Shown news card="here" listed />);
     expect(said()).toBe("top");
+    // The changes are read: the card stays, to say so.
+    rerender(<Shown news={false} card="here" listed />);
+    expect(said()).toBe("top");
+    // Another view and back: there is nothing to tell any more.
+    rerender(<Shown news={false} card="here" listed={false} />);
     rerender(<Shown news={false} card="here" listed />);
     expect(said()).toBe("notes");
   });
