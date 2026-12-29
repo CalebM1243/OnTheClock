@@ -1,7 +1,8 @@
 /**
  * "All players" (issue #2008), opened from Waivers: every player of the league to sort and
  * filter, with what each has scored in its scoring. A list of what happened, not advice: the
- * advice stays on Waivers. A row opens his player view. The choices hold for the visit.
+ * advice stays on Waivers. A row opens his player view. The choices hold for the tab, so a
+ * reload doesn't lose them.
  */
 import type { JSX } from "preact";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
@@ -9,12 +10,14 @@ import { OnlyPages } from "./limit";
 
 import type { PlayerListOut, PlayerRowOut } from "../core/api.gen";
 import { Empty } from "../site/Empty";
+import { keepChoice, keptChoice } from "../site/keep-choice";
 import { Problem, ProblemRow } from "../site/Problem";
 import { useAddedRows } from "../ui/added-rows";
 import type { Asking } from "./find-player";
 import { captionOf, cell, Heading, points, used, Who, type Order } from "./all-cells";
 import { WideTable } from "./AllWide";
 import { DefensesFor } from "./Meets";
+import { keptChoices } from "./kept-choices";
 import { chosenLeague } from "./load";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { PicturesFrom } from "./pics";
@@ -40,8 +43,6 @@ const PERIODS: readonly { readonly over: Over; readonly label: string }[] = [
   { over: "season", label: "Season" },
 ];
 
-/** By league, what was last chosen on this visit. */
-const chosenBefore = new Map<string, Choices>();
 const FIRST_CHOICES: Choices = {
   position: null,
   freeOnly: false,
@@ -49,11 +50,6 @@ const FIRST_CHOICES: Choices = {
   sort: "points",
   show: "points",
 };
-
-/** Forgets the choices of this visit (tests start clean). */
-export function forgetChoices(): void {
-  chosenBefore.clear();
-}
 
 /** A window where the card has room for every column (1,000 px of table). */
 const WIDE_TABLE = "(min-width: 1100px)";
@@ -546,8 +542,9 @@ function Results(props: {
  * points is only the alphabet, so this week's points stand in until the next choice. That
  * stand-in isn't stored: only what the person chose is. */
 function useOrder(asking: Asking, wide: boolean) {
-  const id = `${asking.platform}:${asking.leagueId}`;
-  const [choices, setChoices] = useState(() => chosenBefore.get(id) ?? FIRST_CHOICES);
+  const id = `players.${asking.platform}:${asking.leagueId}`;
+  // By league: one league's choices say nothing about another's.
+  const [choices, setChoices] = useState(() => keptChoice(id, keptChoices, FIRST_CHOICES));
   /** The choices that came back with no scores. */
   const [unread, setUnread] = useState("");
   const stands = unread === JSON.stringify(choices);
@@ -563,7 +560,7 @@ function useOrder(asking: Asking, wide: boolean) {
   }, [fallBack, choices]);
   const change = (next: Choices): void => {
     const made = settled({ ...next, all: wide });
-    chosenBefore.set(id, made);
+    keepChoice(id, made);
     setChoices(made);
   };
   const sortBy = (sort: ListSort): void => {

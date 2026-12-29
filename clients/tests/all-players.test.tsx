@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { PlayerListOut, PlayerRowOut } from "../src/core/api.gen";
-import { forgetChoices, holder, playersTab } from "../src/league/AllPlayers";
+import { holder, playersTab } from "../src/league/AllPlayers";
 import type { LeagueFetch } from "../src/league/load";
 import { listPath } from "../src/league/players-load";
 import { besideOf } from "../src/league/thumb";
@@ -12,7 +12,7 @@ import type { TabProps } from "../src/league/types";
 
 afterEach(() => {
   cleanup();
-  forgetChoices();
+  sessionStorage.clear();
   vi.unstubAllGlobals();
 });
 
@@ -168,7 +168,7 @@ describe("All players", () => {
     page(() => ({ status: 409, body: { detail: "this league's season is over" } }));
     await screen.findByText("This season is over. The pages under More still work.");
     cleanup();
-    forgetChoices();
+    sessionStorage.clear();
     let tries = 0;
     page(() => (tries++ === 0 ? { status: 500, body: null } : { status: 200, body: answer() }));
     fireEvent.click(await screen.findByRole("button", { name: /Try again/ }));
