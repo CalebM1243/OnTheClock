@@ -427,6 +427,18 @@ describe("what the closed tabs offer (#2819)", () => {
   });
 });
 
+describe("under a finished season's Lineup", () => {
+  it("offers no weeks ahead", async () => {
+    const detail = "This league's season ended after week 17. The pages under More still work.";
+    const seen: string[] = [];
+    open({ format: { status: "in_season" }, detail }, "2027-01-20", "lineup", seen);
+    await screen.findByRole("heading", { name: "This season is over" });
+    await new Promise((done) => setTimeout(done, 50)); // the page below is told after the card
+    expect(seen.some((url) => url.includes("/lineup"))).toBe(true);
+    expect(screen.queryByRole("button", { name: "Weeks ahead" })).toBeNull();
+  });
+});
+
 describe("one name for the first tab (#2819)", () => {
   const firstTab = (): string =>
     screen.getByRole("group", { name: "Section" }).querySelector("button")?.textContent ?? "";
