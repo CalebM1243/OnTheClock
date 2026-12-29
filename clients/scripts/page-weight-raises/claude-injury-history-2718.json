@@ -1,9 +1,16 @@
 {
-  "board+later": 3500,
-  "career+later": 3520,
-  "hindsight+later": 3510,
-  "league+later": 3470,
-  "next-season+later": 3520,
-  "streamers+later": 3520,
-  "touchdowns+later": 3520
+  "board+later": 1970,
+  "career+later": 1970,
+  "hindsight+later": 1970,
+  "injuries+later": 1970,
+  "league+later": 2090,
+  "moves+later": 1970,
+  "next-season+later": 1970,
+  "rewind": 10,
+  "rookies+later": 1970,
+  "sample+later": 2090,
+  "streamers+later": 1970,
+  "sunday-plan+later": 1970,
+  "touchdowns+later": 1970,
+  "trending+later": 1970
 }
