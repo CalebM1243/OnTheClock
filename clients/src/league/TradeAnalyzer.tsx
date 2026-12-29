@@ -393,11 +393,11 @@ function TradeBuilder(props: TradeAnalyzerProps & { readonly league: TradeLeague
         />
       )}
       {view === "check" && (result === null || result === "busy") && <HowValued />}
-      <p class="otl-note">
+      {/* Rows 16 px apart: each link reaches 8 px past its words for a finger. */}
+      <p class="otl-note" style="display: flex; flex-wrap: wrap; gap: 16px 24px">
         <a class="ots-asked" href={TRADE_CHECK}>
           Check any trade
-        </a>{" "}
-        ·{" "}
+        </a>
         <a class="ots-asked" href={TRADE_CHART}>
           What everyone is worth
         </a>
