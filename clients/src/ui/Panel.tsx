@@ -1189,8 +1189,11 @@ function fitReasons(list: HTMLUListElement): boolean {
 function Reasons(props: {
   readonly reasons: readonly string[];
   readonly more: boolean;
+  /** All of them show from the start, with no "Why". */
+  readonly all?: boolean;
 }): JSX.Element {
-  const [open, setOpen] = useContext(ReasonsOpen);
+  const [asked, setOpen] = useContext(ReasonsOpen);
+  const open = asked || props.all === true;
   const list = useRef<HTMLUListElement>(null);
   const [cut, setCut] = useState(false);
   useLayoutEffect(() => {
@@ -1507,8 +1510,13 @@ function BestCard(props: {
       {best.tossUp === null || best.band?.kind === "toss" ? null : (
         <p class="otc-tossup">{best.tossUp}</p>
       )}
+      {best.early ? <p class="otc-early">{best.early}</p> : null}
       {best.reasons.length === 0 && !(mine && best.findings.length > 0) ? null : (
-        <Reasons reasons={best.reasons} more={mine && best.findings.length > 0} />
+        <Reasons
+          reasons={best.reasons}
+          more={mine && best.findings.length > 0}
+          all={!!best.early}
+        />
       )}
       {was === null ? null : <p class="otc-was">Was {was} a moment ago.</p>}
       <RowFindings findings={best.findings} named />
