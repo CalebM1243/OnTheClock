@@ -24,6 +24,6 @@
   "description": "This year's NFL rookies for fantasy football: depth chart place, our rank and average draft pick.",
   "more": {
     "order": 120,
-    "when": ["off", "august"]
+    "when": ["off"]
   }
 }

@@ -33,7 +33,7 @@ const IN_SEASON: Readonly<Record<string, readonly string[]>> = {
 };
 /** The same tabs once there is no lineup to set. */
 const OUT_OF_SEASON = ["/app/season/", "/app/yearbook/", "/app/career/"];
-const DRAFT_TIME = ["/app/scouting/", "/app/schedule/", "/app/career/"];
+const DRAFT_TIME = ["/app/scouting/", "/app/handcuffs/", "/app/career/"];
 
 function leagueRelated(view: string, now: number): readonly string[] | undefined {
   const own = LEAGUE_RELATED[view];

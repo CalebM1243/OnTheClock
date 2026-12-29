@@ -96,6 +96,8 @@ describe("More", () => {
     expect(nowPages(at("2026-12-24"))[0]).toBe("odds"); // week 16
     expect(nowPages(at("2027-01-12"))[0]).toBe("recap"); // after the final
     expect(nowPages(at("2027-07-15"))).toEqual(["recap", "awards", "draft"]);
+    // Before a draft there is no season to look back on, from the first of August.
+    expect(nowPages(at("2027-08-03"))).toEqual(["season-preview", "managers", "league-rules"]);
   });
 
   it("looks back once this league's season is over, before the calendar says so", () => {
