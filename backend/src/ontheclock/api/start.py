@@ -22,6 +22,7 @@ from ontheclock.api.waivers import get_game_lines, get_waivers, league_place
 from ontheclock.domain.models import DomainModel
 from ontheclock.features import STAND_IN, feature_on
 from ontheclock.lineups.rain import rain_over, rainy
+from ontheclock.usage.features import not_counted
 from ontheclock.waivers.live import LivePlayer
 from ontheclock.waivers.matchup import WeekLines
 from ontheclock.waivers.player_games import opponent_of
@@ -81,6 +82,7 @@ def expected(player: StartPlayer) -> float:
 
 
 @router.get("/start", response_model=WhoToStartOut, dependencies=[Depends(league_place)])
+@not_counted("a look something up page, with no part of its own in the totals")
 async def who_to_start(
     request: Request,
     players: Annotated[str, Query(pattern=_IDS)],

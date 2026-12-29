@@ -13,13 +13,15 @@ const ROWS = MORE_PAGES.map((page) => page.label).filter(
 );
 
 describe("the season check's pages", () => {
-  it("has a line for every page under More, and no other", () => {
+  it("has a line only for pages the app has", () => {
     expect(unlisted()).toEqual([]);
   });
 
-  it("names a page added without a line", () => {
-    const pages = [...MORE_PAGES, { id: "team-pages" }];
-    expect(unlisted(pages)).toEqual(['tests/season/pages.ts has no line for "team-pages"']);
+  it("names a line for a page the app has not", () => {
+    const pages = MORE_PAGES.filter((page) => page.id !== "roster");
+    expect(unlisted(pages)).toEqual([
+      'tests/season/pages.ts has a line for "roster", which the app has not',
+    ]);
   });
 
   it("names a row that is missing, and one that should not be there", () => {

@@ -371,6 +371,9 @@ NFL numbers only: no league, roster or matchup.
   captures' floor. The owner's alert says there is no room from the day before, while there
   is time to make some. It runs on its own loop, so it can't make another capture late.
 * Routes, admin or models token: `GET /api/v1/admin/live-day` and `.../file?path=NAME`.
+* `/healthz` shows `liveDay`: the next day to be kept, what the last look did (`waiting`,
+  `kept`, `last`, `no room`, `no games` or `failed`), and how many reads the day's file
+  holds with the time of the last one. No key is needed, so it can be watched on the day.
 * To replay: `tests/live_day.py` (`Replay`). The full file is Sleeper's data and stays out
   of the repository; `OTC_LIVE_DAY=<folder> uv run pytest tests/unit/test_live_day.py -s`
   checks that no game went from over back to on and prints each total that went down.

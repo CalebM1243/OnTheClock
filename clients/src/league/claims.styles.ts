@@ -15,4 +15,5 @@ export const CLAIMS_CSS = `
 .otcn-money summary { min-height: 44px; }
 .otcn .otl-avatar { align-self: flex-start; }
 @media (min-width: 900px) { .otl-page.otcn[data-cols] > .otcn-wide { grid-column: 1 / -1; } }
+@media (min-width: 900px) { .otcn-weeks { justify-content: flex-start; } .otcn-weeks .ot-btn { flex: 0 0 auto; } }
 `;

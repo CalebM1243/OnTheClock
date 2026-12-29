@@ -17,7 +17,7 @@ import { about, asShown, shownPoints } from "./counted";
 import { DropChoices } from "./DropChoices";
 import type { Asking } from "./find-player";
 import { keptFree, loadFreeKept, type FreePosition, type FreeRead } from "./free-load";
-import { MORE } from "./more-meta";
+import { meta } from "./more-meta";
 import { dayAndTime, howToAdd } from "./move-row";
 import { percent } from "./owned";
 import { Half, type RowTag } from "./PlayerRow";
@@ -321,7 +321,7 @@ function List(props: {
 /** The way to every player of the league, sorted and filtered (AllPlayers.tsx). */
 function AllLink(props: { readonly onOpen: (id: string) => void }): JSX.Element {
   return (
-    <button type="button" class="otl-refresh" onClick={() => props.onOpen(MORE.players.id)}>
+    <button type="button" class="otl-refresh" onClick={() => props.onOpen(meta("players").id)}>
       All players
     </button>
   );

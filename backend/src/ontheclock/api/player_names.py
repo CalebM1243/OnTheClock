@@ -30,6 +30,7 @@ from ontheclock.sessions.advice import (
     AdviceService,
     ProjectionsUnavailableError,
 )
+from ontheclock.usage.features import ON_THE_WAY, not_counted
 
 _log = logging.getLogger(__name__)
 
@@ -126,6 +127,7 @@ async def _made(app: FastAPI) -> _Kept:
     response_model=PlayerNamesOut,
     responses={503: {"description": "The player list isn't read yet."}},
 )
+@not_counted(ON_THE_WAY)
 async def player_names(request: Request) -> Response:
     kept = await _made(request.app)
     headers = {"ETag": kept.etag, "Cache-Control": "private, max-age=3600"}

@@ -25,9 +25,8 @@ async function loader(arrives: () => boolean) {
       arrives()
         ? Promise.resolve(luck)
         : Promise.reject(new Error("Failed to fetch dynamically imported module"));
-    return { PAGE_CODE: { luck: bring } };
+    return { PAGE_CODE: { luck: bring }, MORE_CSS: ".x{}" };
   });
-  vi.doMock("../src/league/more-styles", () => ({ MORE_CSS: ".x{}" }));
   return import("../src/league/more-loader");
 }
 
@@ -46,7 +45,6 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   vi.doUnmock("../src/league/more-pages");
-  vi.doUnmock("../src/league/more-styles");
 });
 
 describe("MorePage", () => {

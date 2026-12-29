@@ -37,6 +37,7 @@ from ontheclock.api.waivers import (
 from ontheclock.domain.models import DomainModel
 from ontheclock.league_copies import Kind, restored
 from ontheclock.league_owners import Owners, Status, espn_owners, sleeper_owners
+from ontheclock.usage.features import Feature, counts_as
 from ontheclock.waivers.service import WaiverService
 
 router = APIRouter(
@@ -124,6 +125,7 @@ async def espn_league_owners_of(request: Request, league_id: str, now: datetime)
     response_model=LeagueOwners,
     dependencies=[Depends(league_place)],
 )
+@counts_as(Feature.WAIVERS)
 async def sleeper_owners_route(
     request: Request,
     league_id: SleeperLeagueId,
@@ -148,6 +150,7 @@ async def sleeper_owners_route(
     response_model=LeagueOwners,
     dependencies=[restored(Kind.WAIVERS)],
 )
+@counts_as(Feature.WAIVERS)
 async def espn_owners_route(
     request: Request, league_id: EspnLeagueId, ids: PlayerIds, lines: Lines
 ) -> LeagueOwners:

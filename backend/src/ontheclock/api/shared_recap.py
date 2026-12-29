@@ -31,6 +31,7 @@ from ontheclock.rivalry.service import RivalryService
 from ontheclock.story.shared import Shared, SharedLimitError, SharedStore
 from ontheclock.transactions.service import TransactionService
 from ontheclock.transactions.store import CardStore
+from ontheclock.usage.features import SHARED_RECAP, Feature, counts_as, not_counted
 
 GONE = "This recap isn't here any more."
 TOO_MANY = "You have as many shared recaps as you can. Take one back first."
@@ -186,6 +187,7 @@ open_router = APIRouter(
 
 
 @router.post("/sleeper/leagues/{league_id}/recaps", dependencies=[Depends(league_place)])
+@counts_as(Feature.WEEK_RECAP)
 async def share_sleeper_recap(
     request: Request,
     league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
@@ -205,6 +207,7 @@ async def share_sleeper_recap(
     "/espn/leagues/{league_id}/recaps",
     dependencies=[restored(Kind.HISTORY, Kind.RIVALRIES, Kind.WAIVERS)],
 )
+@counts_as(Feature.WEEK_RECAP)
 async def share_espn_recap(
     request: Request,
     league_id: Annotated[str, Path(pattern=r"^\d{1,12}$")],
@@ -217,6 +220,7 @@ async def share_espn_recap(
 
 
 @router.get("/recaps")
+@not_counted(SHARED_RECAP)
 async def my_recaps(
     request: Request, store: Annotated[SharedStore, Depends(_store)]
 ) -> SharedLinks:
@@ -225,6 +229,7 @@ async def my_recaps(
 
 
 @router.delete("/recaps/{recap_id}", status_code=204)
+@not_counted(SHARED_RECAP)
 async def take_back(
     request: Request, recap_id: str, store: Annotated[SharedStore, Depends(_store)]
 ) -> Response:
@@ -233,6 +238,7 @@ async def take_back(
 
 
 @open_router.get("/recaps/{recap_id}")
+@not_counted(SHARED_RECAP)
 async def read_recap(request: Request, recap_id: str, response: Response) -> SharedRecap:
     """For everyone with the address. A wrong, ended or taken-back one answers alike."""
     if not stranger_may_see(request, RECAP_LINK):
@@ -243,3 +249,6 @@ async def read_recap(request: Request, recap_id: str, response: Response) -> Sha
     response.headers["X-Robots-Tag"] = "noindex, nofollow"
     response.headers["Cache-Control"] = "no-store"
     return SharedRecap.model_validate_json(kept.body)
+
+
+ROUTERS = (router, open_router)

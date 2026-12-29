@@ -3,7 +3,7 @@ import { cleanup, render, screen } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { EverythingApp } from "../src/everything/EverythingApp";
-import { MORE } from "../src/league/more-meta";
+import { meta } from "../src/league/more-meta";
 import { parseDeepLink } from "../src/league/deep-link";
 import { sampleAddress, SAMPLE_PAGES, SAMPLE_TABS } from "../src/sample/pages";
 import { forgetAccountProbe } from "../src/site/account-probe";
@@ -84,8 +84,7 @@ describe("the sign-in card", () => {
 describe("what the sample has", () => {
   it("names tabs its own address opens", () => {
     for (const tab of SAMPLE_TABS) expect(parseDeepLink(`#${tab}`)?.tab).toBe(tab);
-    for (const page of SAMPLE_PAGES)
-      expect(SAMPLE_TABS, page).toContain(MORE[page as keyof typeof MORE].id);
+    for (const page of SAMPLE_PAGES) expect(SAMPLE_TABS, page).toContain(meta(page).id);
     expect(sampleAddress(null)).toBe("/app/sample/");
   });
 });
