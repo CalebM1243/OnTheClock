@@ -1596,6 +1596,28 @@ async def test_a_claim_needs_the_allowance_for_both_its_calls(
     assert asked == [False, True]
 
 
+async def test_a_pause_told_with_the_allowance_spent_is_read_with_the_next_feed(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    """The extension sends the draft only every 30 s; a run of quick picks just before
+    the pause has spent the allowance, and the picks go on being fed."""
+    driver.fake.responses[PICKS] = all_picks[:10]
+    source = driver.source(sleeper_client)
+
+    def pause(fake: FakeSleeperAPI) -> None:
+        set_status("paused")(fake)
+        source._tokens, source._tokens_at = 0.0, driver.now
+        source.accept_feed(all_picks[:10], current_draft(fake), current_trades(fake))
+
+    driver.at(1.0, pause)
+    driver.at(11.0, feed(source, all_picks[:10]))
+    driver.at(40.0, set_status("complete"))
+    events = await timed(source, driver)
+
+    paused = [at for at, e in events if isinstance(e, StatusChanged)]
+    assert paused[0] <= 12
+
+
 async def test_a_claim_whose_read_failed_is_tried_again(
     driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
 ) -> None:

@@ -17,6 +17,8 @@ import { forwardable, isDraftSocket } from "../core/espn";
 
 export const TAP_LINES = "ontheclock-espn-lines";
 export const TAP_BACKLOG = "ontheclock-espn-backlog";
+/** `open: true` when a draft socket opens, `false` when the last open one has closed. */
+export const TAP_SOCKET = "ontheclock-espn-socket";
 /** About 2,000 picks' worth of chatter: a 20-round, 16-team draft, with room. */
 export const MAX_BUFFERED = 20_000;
 
@@ -41,6 +43,25 @@ export function installTap(win: TapWindow): boolean {
     win.postMessage({ kind: TAP_LINES, lines }, win.location.origin);
   };
 
+  const open = new Set<WebSocket>();
+  /** A draft socket closed (or failed) and none is open. */
+  let lost = false;
+  const socketIs = (up: boolean): void => {
+    lost = !up;
+    win.postMessage({ kind: TAP_SOCKET, open: up }, win.location.origin);
+  };
+  const watch = (socket: WebSocket): void => {
+    socket.addEventListener("message", (event: MessageEvent) => forward(event.data));
+    socket.addEventListener("open", () => {
+      open.add(socket);
+      socketIs(true);
+    });
+    socket.addEventListener("close", () => {
+      open.delete(socket);
+      if (open.size === 0) socketIs(false);
+    });
+  };
+
   const Original = win.WebSocket;
   if (typeof Original === "function") {
     // A Proxy, not a subclass: `instanceof WebSocket`, the constants and the
@@ -49,9 +70,7 @@ export function installTap(win: TapWindow): boolean {
       construct(target, args: unknown[], newTarget) {
         const socket = Reflect.construct(target, args, newTarget) as WebSocket;
         try {
-          if (isDraftSocket(args[0], win.location.href)) {
-            socket.addEventListener("message", (event: MessageEvent) => forward(event.data));
-          }
+          if (isDraftSocket(args[0], win.location.href)) watch(socket);
         } catch {
           // Never let our listener break ESPN's socket.
         }
@@ -65,6 +84,7 @@ export function installTap(win: TapWindow): boolean {
     if (event.source !== (win as unknown) || typeof data !== "object" || data === null) return;
     if ((data as { kind?: unknown }).kind !== TAP_BACKLOG) return;
     win.postMessage({ kind: TAP_LINES, lines: buffer.slice(), backlog: true }, win.location.origin);
+    if (lost) socketIs(false); // it closed before the content script was listening
   });
   return true;
 }

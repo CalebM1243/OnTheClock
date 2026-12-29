@@ -40,6 +40,7 @@ import {
   remoteSource,
   type FreshnessDeps,
 } from "../src/extension/freshness";
+import { DEFAULT_SERVER_URL, serverFor } from "../src/extension/settings";
 import {
   AUTH_PROBLEM,
   ENABLED_KEY,
@@ -565,6 +566,12 @@ describe("what the worker asks the server", () => {
     const fetchFn = vi.fn();
     expect(await fetchAccessStatus({ ...ok, token: "" }, fetchFn)).toBe(NO_KEY);
     expect(fetchFn).not.toHaveBeenCalled();
+  });
+
+  it("knows that nobody is signed in on Handcuff's own server, so nothing was refused", async () => {
+    const signedOut = serverFor({ serverUrl: DEFAULT_SERVER_URL, token: "" });
+    const server = signedOut.ok ? { ...signedOut, token: "" } : signedOut;
+    expect(await fetchAccessStatus(server, vi.fn())).toBe(NO_KEY);
   });
 
   it("ignores a fingerprint in a failed answer", async () => {

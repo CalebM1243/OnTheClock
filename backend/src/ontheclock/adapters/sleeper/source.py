@@ -327,6 +327,9 @@ class SleeperDraftSource:
         """A feed said the draft changed: the next tick reads it (see :meth:`_weigh`)."""
         self._claim: tuple[object, object] | None = None
         self._claim_at = -math.inf
+        self._put_off: tuple[SleeperDraft | None, list[SleeperTradedPick] | None] | None = None
+        """What a feed said of the draft when the hint allowance was spent (picks spend
+        it too): weighed again with the next feed, which is seldom one with the draft."""
         self._known: tuple[SleeperDraft, frozenset[_Trade] | None] | None = None
         """Sleeper's last answer about the draft and its traded picks (``None``: a
         draft of no league, whose trades are not read)."""
@@ -411,6 +414,8 @@ class SleeperDraftSource:
             self._fed = _Fed(parsed, before.draft, now, before.draft_at)
         else:
             self._fed = _Fed(parsed, None, now, now)
+        if parsed_draft is None and trades is None and self._put_off is not None:
+            parsed_draft, trades = self._put_off
         self._weigh(parsed_draft, trades)
         self._wake.set()
         return True
@@ -420,6 +425,7 @@ class SleeperDraftSource:
         read of Sleeper now. Nothing of them is used otherwise. One claim is looked
         into once in ``draft_seconds``, and each costs two calls of the hint allowance,
         so a feed that keeps claiming what isn't so costs no more than hints do."""
+        self._put_off = None
         if self._known is None:
             return
         known, trades = self._known
@@ -438,6 +444,7 @@ class SleeperDraftSource:
         if claim == self._claim and now - self._claim_at < self._config.draft_seconds:
             return
         if not self._take_token(2):
+            self._put_off = (draft, traded)
             return  # asked again with the next feed
         self._claim, self._claim_at = claim, now
         self._doubted = True
@@ -701,7 +708,7 @@ class SleeperDraftSource:
         self._finished, self._block, self._picks_mark, self._picks_tries = False, None, None, 0
         self._block_said = (None, None)
         self._checked_moment = 0
-        self._doubted, self._claim = False, None
+        self._doubted, self._claim, self._put_off = False, None, None
         self._sent.clear()
         self._fitted = (None, None)
         self._next_draft_check = self._monotonic() + self._draft_interval()

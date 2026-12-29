@@ -6,9 +6,11 @@ import {
   AGREE_FIRST,
   AGREE_LABEL,
   askAgreed,
+  askConsent,
   CONSENT_MESSAGE,
   whenAgreed,
   type ConsentRequest,
+  UPDATED_TEXT,
 } from "./consent";
 import { draftRoomFromUrl } from "../core/espn";
 import { EspnCapture, type CapturePortLike } from "./espn-capture";
@@ -118,11 +120,15 @@ if (window.top === window) {
   if (capture.room !== null) {
     let said = false;
     void whenAgreed({
-      ask: mayRead,
+      ask: () => askConsent(send),
       start,
-      waiting: () => {
+      waiting: (old) => {
         if (said) return;
         said = true;
+        if (old) {
+          showNotice(UPDATED_TEXT);
+          return;
+        }
         const open = () => void send({ kind: CONSENT_MESSAGE, action: "open" });
         showNotice(AGREE_FIRST, { label: AGREE_LABEL, run: open });
       },

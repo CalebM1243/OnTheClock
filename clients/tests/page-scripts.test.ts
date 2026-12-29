@@ -276,6 +276,18 @@ describe("ESPN league pages", () => {
     expect(setNote.mock.calls[0]?.[0]).toMatchObject({ kind: "signin" });
   });
 
+  it("says to reload the extension when the worker is from before an update", async () => {
+    chrome.runtime.sendMessage = vi.fn(() => Promise.resolve(undefined));
+    const before = window.location.href;
+    const page = "https://fantasy.espn.com/football/team?leagueId=123&seasonId=2027";
+    (window as unknown as { happyDOM: { setURL(url: string): void } }).happyDOM.setURL(page);
+    await start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(order).toEqual(["panel"]);
+    expect(setNote.mock.calls[0]?.[0]).toMatchObject({ kind: "updated" });
+    (window as unknown as { happyDOM: { setURL(url: string): void } }).happyDOM.setURL(before);
+  });
+
   it("reads again after a sign-in made while the read was failing", async () => {
     const page = await start();
     expect(ports.map((port) => port.name)).toEqual([LEAGUE_PORT_NAME]);
