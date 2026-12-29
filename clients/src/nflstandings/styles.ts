@@ -9,6 +9,8 @@ export const STANDINGS_CSS = `
 .onf-table th, .onf-table td { padding: var(--ot-space-1) var(--ot-space-2); border-top: 1px solid var(--ot-line); text-align: center; white-space: nowrap; vertical-align: middle; }
 .onf-table thead th { color: var(--ot-muted); font-size: var(--ot-text-xs); }
 .onf-table tr > th:first-child { position: sticky; left: 0; z-index: 1; background: var(--ot-surface); text-align: left; min-width: 9.5em; }
+/* A laptop: every division keeps the same columns, so the eye reads straight down. */
+@media (min-width: 900px) { .onf-table { table-layout: fixed; } .onf-table tr > th:first-child { width: 15em; } }
 .onf-club { display: flex; align-items: center; gap: var(--ot-space-2); font-weight: 700; }
 .onf-club small, .onf-next { font-weight: 400; color: var(--ot-muted); font-size: var(--ot-text-xs); }
 .onf-who { display: block; min-width: 0; }
