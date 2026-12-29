@@ -13,10 +13,11 @@ import { useEffect, useState } from "preact/hooks";
 import { ordinal } from "../core/format";
 import { AddToCalendar } from "../site/AddToCalendar";
 import { Empty } from "../site/Empty";
-import { Icon, type IconName } from "../site/Icon";
+import { readDraftReadings } from "../site/draft-reading";
+import { LeftToDo, type Also } from "../site/LeftToDo";
 import { TeamDisc } from "../site/TeamDisc";
 import { describeSetup, type LeagueSetup } from "../site/league-setup";
-import { ago, dateWords, daysBetween, leagueKey, loadReady, readyList } from "../site/ready";
+import { ago, dateWords, daysBetween, leagueKey, loadReady } from "../site/ready";
 import { AroundPickCard } from "./AroundPick";
 import { FirstRounds } from "./FirstRounds";
 import type { PracticeFetch } from "../practice/load";
@@ -239,97 +240,44 @@ function practiced(props: BeforeDraftProps, day: DraftDay): number | undefined {
   return loadReady(props.storage).practiced[leagueKey(day.setup.source) ?? ""];
 }
 
-interface Todo {
-  readonly icon: IconName;
-  readonly name: string;
-  readonly text: string;
-  readonly href?: string;
-}
-
-/** What is left before the night, beside the button in the lead card. */
-function todos(props: BeforeDraftProps, day: DraftDay | null): readonly Todo[] {
+/** The rows under the list with nothing to tick: what the night itself takes. */
+function nights(props: BeforeDraftProps, day: DraftDay | null): readonly Also[] {
+  if (props.platform === "espn") {
+    return [
+      {
+        icon: "timer",
+        name: "On draft night",
+        text: "Open the draft room on your computer with the extension on. The advice appears by itself.",
+      },
+    ];
+  }
   const follow = followHref(props);
-  const today = daysLeft(day, props.now()) === 0;
-  const sheet = day === null ? undefined : sheetOf(props, day);
+  if (follow === null || daysLeft(day, props.now()) === 0) return [];
   return [
     {
-      icon: "list-ordered",
-      name: "Look over the players",
-      text: "Mark the ones you want and the ones you don't",
-      href: "/app/board/",
+      icon: "timer",
+      name: "Follow this league's draft",
+      text: "On draft night, open it here. It tells you who to take.",
+      href: follow,
     },
-    {
-      icon: "printer",
-      name:
-        sheet?.link?.label === "Print again"
-          ? "Print the cheat sheet again"
-          : "Print a cheat sheet",
-      text:
-        sheet === undefined || sheet.link?.label === "Make the sheet"
-          ? "Your league's list on paper, just in case"
-          : sheet.text,
-      href: "/app/cheatsheet/",
-    },
-    ...(props.platform === "espn"
-      ? [
-          {
-            icon: "timer",
-            name: "On draft night",
-            text: "Open the draft room on your computer with the extension on. The advice appears by itself.",
-          } as const,
-        ]
-      : follow === null || today
-        ? []
-        : [
-            {
-              icon: "timer",
-              name: "Follow this league's draft",
-              text: "On draft night, open it here. It tells you who to take.",
-              href: follow,
-            } as const,
-          ]),
   ];
 }
 
-/** What the "Get ready" list says of the printed sheet. */
-function sheetOf(props: BeforeDraftProps, day: DraftDay) {
-  const key = leagueKey(day.setup.source);
-  if (key === null) return undefined;
-  const store = loadReady(props.storage);
-  return readyList({
-    setup: day.setup,
-    facts: day.facts,
-    printed: store.printed[key],
-    practicedAt: store.practiced[key],
-    now: props.now(),
-  }).items.at(-1);
-}
-
-function Todos(props: BeforeDraftProps & { readonly day: DraftDay | null }): JSX.Element {
+/** What is left before the night: the same list as the Draft page and the Board. */
+function Todos(props: BeforeDraftProps & { readonly day: DraftDay | null }): JSX.Element | null {
+  const { storage, platform, fetch, serverUrl, token, day } = props;
+  const id = platform === "espn" ? props.espnId : props.leagueId;
+  if (id === null) return null;
   return (
-    <section class="ots-card otl-todos" aria-labelledby="otl-todos-title">
-      <h2 id="otl-todos-title">Before draft night</h2>
-      <ul>
-        {todos(props, props.day).map((todo, index) => (
-          <li key={todo.name}>
-            <span class="otl-give-icon">
-              <Icon name={todo.icon} />
-            </span>
-            <span class="otl-give-words">
-              {todo.href === undefined ? (
-                <strong>{todo.name}</strong>
-              ) : (
-                <a href={todo.href} aria-describedby={`otl-todo-${index}`}>
-                  {todo.name}
-                </a>
-              )}
-              <span id={`otl-todo-${index}`}>{todo.text}</span>
-            </span>
-            {todo.href === undefined ? null : <Icon name="chevron-right" />}
-          </li>
-        ))}
-      </ul>
-    </section>
+    <LeftToDo
+      storage={storage}
+      league={`${platform}:${id}`}
+      spot={day?.setup.slot}
+      read={() => readDraftReadings(fetch, serverUrl, token, `${platform}:${id}`)}
+      onBoard={() => location.assign("/app/board/")}
+      also={nights(props, day)}
+      now={props.now()}
+    />
   );
 }
 

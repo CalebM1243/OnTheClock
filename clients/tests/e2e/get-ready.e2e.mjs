@@ -171,8 +171,9 @@ try {
         const listBottom = await first.page
             .locator(".ots-ready")
             .evaluate((e) => Math.round(e.getBoundingClientRect().bottom));
+        // Above the phone's tab bar, with the row for making a list (#2779) in it.
         check(
-            listBottom <= device.viewport.height * 0.75,
+            listBottom <= device.viewport.height * 0.83,
             `${name}: the list ends at ${listBottom} px, within the first screen`,
         );
         if (process.env.OTC_SHOTS)
