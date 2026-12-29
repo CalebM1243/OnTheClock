@@ -13,6 +13,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/ho
 
 import type { DraftReminderProps } from "./DraftReminder";
 import { DraftReminderLater } from "./DraftReminderLater";
+import { LeagueSwitchLater } from "./LeagueSwitchLater";
 import { RereadLater } from "./RereadLater";
 import type { TextStore } from "../dashboard/remembered";
 import { readLeague, type KeepersFetch } from "../keepers/load";
@@ -353,6 +354,14 @@ function useEspnWatch(props: PartProps): Offer | null {
     props.say(lines.join(" "));
     // Once per read: `set` and `setup` change with the fill itself.
   }, [known]);
+  // A league switched to on the page (LeagueSwitch.tsx) with nothing kept is filled in too.
+  const unread = setup.source.kind === "espn" && !setup.settingsRead ? setup.source.id : null;
+  useEffect(() => {
+    const mine = known?.find((l) => l.leagueId === unread);
+    if (mine === undefined) return;
+    applyEspn(set, setup, storage, mine);
+    props.say(quietWords(mine));
+  }, [unread]);
   const only = known === null ? undefined : onlyLeague(known, setup);
   if (only === undefined || !hasSavedLeague(storage)) return null;
   const size = only.teams === null ? "" : ` (${only.teams} teams)`;
@@ -608,6 +617,7 @@ export function LeagueBar(props: LeagueBarProps): JSX.Element {
           {open === "form" ? "Done" : "Change"}
         </button>
       </div>
+      <LeagueSwitchLater {...part} />
       <Said message={said} />
       <Notes note={props.note} defenders={setup.defenders} source={setup.source} />
       {tag ? (
