@@ -9,7 +9,7 @@ import { Loading } from "../league/Loading";
 import { PageHeader } from "../site/PageHeader";
 import { Problem } from "../site/Problem";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
-import { markOf, useRosters, type Rosters } from "../touchdowns/mine";
+import { markOf, useMarks, type Marks } from "../touchdowns/mine";
 import { PlayerCell } from "../ui/PlayerPic";
 import { SiteFooter } from "../ui/SiteNav";
 import { teamWash } from "../ui/team-colors";
@@ -50,7 +50,8 @@ export function MovesApp(props: MovesAppProps): JSX.Element {
   const [locked, setLocked] = useState(false);
   const signedOut = useSignedOut(token, locked);
   const { result, kept, retry } = useMoves(props, token, signedOut);
-  const rosters = useRosters(props.fetch, props.serverUrl, token, storage, signedOut);
+  const ids = result?.kind === "ok" ? result.value.changes.map((c) => c.playerId) : [];
+  const marks = useMarks(props.fetch, props.serverUrl, token, storage, ids);
   useEffect(() => {
     if (result?.kind === "needs-key") setLocked(true);
   }, [result]);
@@ -70,24 +71,21 @@ export function MovesApp(props: MovesAppProps): JSX.Element {
         <Problem page what="the list of moves" message={result.message} onRetry={retry} />
       )}
       <KeptLine shown={kept} what="the list of moves" onRetry={retry} />
-      {result?.kind === "ok" && <List out={result.value} rosters={rosters} />}
+      {result?.kind === "ok" && <List out={result.value} marks={marks} />}
       <SiteFooter from="moves" />
     </div>
   );
 }
 
-const shows = (change: ClubChangeOut, chosen: Chosen, rosters: Rosters | null): boolean =>
+const shows = (change: ClubChangeOut, chosen: Chosen, marks: Marks | null): boolean =>
   (chosen.position === "" || change.position === chosen.position) &&
   (chosen.club === "" || change.before === chosen.club || change.after === chosen.club) &&
-  (!chosen.mine || markOf(rosters, change) === "Yours");
+  (!chosen.mine || markOf(marks, change.playerId) === "Yours");
 
-function List(props: {
-  readonly out: ClubChangesOut;
-  readonly rosters: Rosters | null;
-}): JSX.Element {
-  const { out, rosters } = props;
+function List(props: { readonly out: ClubChangesOut; readonly marks: Marks | null }): JSX.Element {
+  const { out, marks } = props;
   const [chosen, setChosen] = useState(EVERY);
-  const shown = out.changes.filter((c) => shows(c, chosen, rosters));
+  const shown = out.changes.filter((c) => shows(c, chosen, marks));
   const days = [...new Set(shown.map((c) => c.day))];
   const open = chosen.club === "" ? "" : openWords(chosen.club, out.changes);
   return (
@@ -97,7 +95,7 @@ function List(props: {
           What Sleeper&apos;s list of players says, compared once a day. A move shows the day we
           first saw it, not the day it was signed. No forecast of who gets the work left behind.
         </p>
-        <Filters changes={out.changes} chosen={chosen} onChoose={setChosen} rosters={rosters} />
+        <Filters changes={out.changes} chosen={chosen} onChoose={setChosen} marks={marks} />
       </section>
       <p class="otl-note" role="status">
         {shown.length === 1 ? "1 move." : `${shown.length} moves.`}
@@ -117,7 +115,7 @@ function List(props: {
             {shown
               .filter((c) => c.day === day)
               .map((c) => (
-                <Row key={`${c.playerId}-${c.after}`} change={c} out={out} rosters={rosters} />
+                <Row key={`${c.playerId}-${c.after}`} change={c} out={out} marks={marks} />
               ))}
           </ul>
         </section>
@@ -130,7 +128,7 @@ function Filters(props: {
   readonly changes: readonly ClubChangeOut[];
   readonly chosen: Chosen;
   readonly onChoose: (chosen: Chosen) => void;
-  readonly rosters: Rosters | null;
+  readonly marks: Marks | null;
 }): JSX.Element {
   const { chosen } = props;
   const clubs = [
@@ -166,7 +164,7 @@ function Filters(props: {
           ))}
         </select>
       </label>
-      {props.rosters !== null && (
+      {props.marks !== null && (
         <label class="ot-mv-mine">
           <input
             type="checkbox"
@@ -185,11 +183,11 @@ function Filters(props: {
 function Row(props: {
   readonly change: ClubChangeOut;
   readonly out: ClubChangesOut;
-  readonly rosters: Rosters | null;
+  readonly marks: Marks | null;
 }): JSX.Element {
   const { change } = props;
   const team = change.after ?? change.before;
-  const mark = markOf(props.rosters, change);
+  const mark = markOf(props.marks, change.playerId);
   const numbers = numberWords(change, props.out.season);
   return (
     <li style={{ "--team": teamWash(team) }}>

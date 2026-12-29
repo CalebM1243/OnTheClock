@@ -16,7 +16,7 @@ import { SignInPage, useSignedOut } from "../site/SignInGate";
 import { SiteFooter } from "../ui/SiteNav";
 import { askLuck, type Group, type TouchdownLuckOut, type Weeks } from "./load";
 import { TouchdownsIntro } from "./Intro";
-import { useRosters, type Rosters } from "./mine";
+import { useMarks } from "./mine";
 import { Table } from "./Table";
 
 export interface TouchdownsAppProps {
@@ -71,7 +71,6 @@ export function TouchdownsApp(props: TouchdownsAppProps): JSX.Element {
   const [locked, setLocked] = useState(false);
   const signedOut = useSignedOut(token, locked);
   const { result, kept, retry } = useLuck(props, token, group, weeks, signedOut);
-  const rosters = useRosters(props.fetch, props.serverUrl, token, storage, signedOut);
   useEffect(() => {
     if (result?.kind === "needs-key") setLocked(true);
   }, [result]);
@@ -93,7 +92,7 @@ export function TouchdownsApp(props: TouchdownsAppProps): JSX.Element {
         <Problem page what="the touchdown numbers" message={result.message} onRetry={retry} />
       )}
       <KeptLine shown={kept} what="the touchdown numbers" onRetry={retry} />
-      {result?.kind === "ok" && <Both out={result.value} weeks={weeks} rosters={rosters} />}
+      {result?.kind === "ok" && <Both of={props} token={token} out={result.value} weeks={weeks} />}
       {result !== null && <Credit />}
       <SiteFooter from="touchdowns" />
     </div>
@@ -101,13 +100,17 @@ export function TouchdownsApp(props: TouchdownsAppProps): JSX.Element {
 }
 
 function Both(props: {
+  readonly of: TouchdownsAppProps;
+  readonly token: string;
   readonly out: TouchdownLuckOut;
   readonly weeks: Weeks;
-  readonly rosters: Rosters | null;
 }): JSX.Element {
   const { out } = props;
   const rows = [...out.more, ...out.fewer];
   const most = Math.max(0, ...rows.map((r) => Math.abs(r.difference)));
+  const { fetch, serverUrl, storage } = props.of;
+  const ids = rows.map((r) => r.playerId);
+  const marks = useMarks(fetch, serverUrl, props.token, storage, ids);
   return (
     <>
       <p class="otl-note" role="status">
@@ -128,7 +131,7 @@ function Both(props: {
             side="more"
             rows={out.more}
             most={most}
-            rosters={props.rosters}
+            marks={marks}
           />
           <Table
             id="ot-td-fewer"
@@ -136,7 +139,7 @@ function Both(props: {
             side="fewer"
             rows={out.fewer}
             most={most}
-            rosters={props.rosters}
+            marks={marks}
           />
         </div>
       )}
