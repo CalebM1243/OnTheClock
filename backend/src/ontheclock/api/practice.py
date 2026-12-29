@@ -798,7 +798,7 @@ async def practice_players(
                 adp=p.adp if shown is None else shown.get(p.player_id),
             )
             for p in found
-        ]
+        ],
     )
 
 
