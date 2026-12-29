@@ -1,0 +1,61 @@
+# Temporary, on a throwaway branch: every check with the clock moved. Never merge.
+name: date sweep
+on:
+  push:
+    branches: [claude/date-sweep-run]
+permissions:
+  contents: read
+jobs:
+  sweep:
+    name: ${{ matrix.date }} ${{ matrix.suite }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        date: ["2027-01-01", "2027-01-03", "2027-01-02", "2026-12-31", "2027-01-04", "2027-01-05", "2026-12-30", "2027-01-12", "2027-08-01"]
+        suite: [server-1, server-2, server-3, server-4, server-5, server-6, a11y, keys, league, slow, walks, text, boards, rest, espn, season-1, season-2, replay]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 2
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        with:
+          enable-cache: true
+          prune-cache: true
+          save-cache: false
+          cache-dependency-glob: backend/uv.lock
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: clients/package-lock.json
+      - name: Install
+        run: |
+          sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d 2>/dev/null | xargs -r sudo rm -f || true
+          sudo apt-get update -q && sudo apt-get install -y -q faketime
+          case "${{ matrix.suite }}" in
+            server-*|replay) (cd backend && uv sync --locked) ;;
+            *) (cd backend && uv sync --locked)
+               cd clients && npm ci --no-audit --no-fund
+               ../.github/scripts/install-browser.sh chromium
+               npm run build:extension && npm run build:dashboard && npm run build:demo ;;
+          esac
+      - name: Run with the clock moved
+        env:
+          SUITE: ${{ matrix.suite }}
+          OPENBLAS_NUM_THREADS: "1"
+          OMP_NUM_THREADS: "1"
+        run: |
+          target=$(TZ=America/New_York date -d "${{ matrix.date }}T12:00" +%s)
+          export FAKETIME="+$((target - $(date +%s)))" FAKETIME_DONT_FAKE_MONOTONIC=1
+          export LD_PRELOAD=/usr/lib/x86_64-linux-gnu/faketime/libfaketime.so.1
+          date
+          case "$SUITE" in
+            server-*) cd backend && OTC_TEST_SHARD=${SUITE#server-}/6 uv run pytest -n auto --dist loadfile -m "not replay and not chaos"
+              if [ "$SUITE" = server-1 ]; then cd .. && for f in deploy/tests/test_*.py .github/scripts/test_*.py; do python3 "$f"; done; fi ;;
+            replay) cd backend && uv run pytest -m replay -p no:cacheprovider ;;
+            season-*) cd clients && SEASON_HALF=${SUITE#season-} npm run test:season ;;
+            *) cd clients && npm run test:e2e:$SUITE ;;
+          esac
