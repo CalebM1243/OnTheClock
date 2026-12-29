@@ -27,6 +27,7 @@ from ontheclock.alerts_push.store import PushStore
 from ontheclock.api import (
     advice_record,
     board,
+    called,
     chance_line,
     followed,
     picks,
@@ -239,6 +240,14 @@ def _chance_lines(app: FastAPI, account_id: int, names: Names) -> Any:
     ]
 
 
+def _called(app: FastAPI, account_id: int, names: Names) -> Any:
+    store = called.get_called_of(app)
+    return [
+        {"season": season, **asdict(card)}
+        for season, _, card in store.everything(caller_key(account_id))
+    ]
+
+
 def _season_previews(app: FastAPI, account_id: int, names: Names) -> Any:
     store = season_preview.get_preview_store_of(app)
     kept = store.everything(caller_key(account_id))
@@ -431,6 +440,7 @@ EXPORTS: Mapping[str, Export] = {
     "advice-record": _advice_record,
     "pickup-record": _pickup_record,
     "chance-lines": _chance_lines,
+    "called-picks": _called,
     "prizes": _prizes,
     "season-previews": _season_previews,
     "trade-offers": _trade_offers,

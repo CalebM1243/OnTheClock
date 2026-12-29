@@ -85,6 +85,7 @@ from ontheclock.api import (
     alerts,
     auth,
     board,
+    called,
     chance_line,
     counts,
     earlier_assets,
@@ -135,6 +136,7 @@ from ontheclock.board.early_picks import EARLY_FILE, EarlyPicks
 from ontheclock.board.notes import NOTES_FILE, NoteStore
 from ontheclock.board.shown_picks import ShownPicks
 from ontheclock.board.snapshots import AdpSnapshotLoop
+from ontheclock.called import CALLED_FILE, CalledService, CalledStore
 from ontheclock.career.store import CareerStore
 from ontheclock.club_changes import CLUBS_FILE, ClubChanges
 from ontheclock.config import Settings, get_settings
@@ -608,7 +610,10 @@ def create_app(
             )
             practice = _start_practice(app, settings, predictions, advice, client, reports)
             try:
-                async with _trying_drafts(app, settings, predictions, advice):
+                async with (
+                    _trying_drafts(app, settings, predictions, advice),
+                    _counting_calls(app, predictions),
+                ):
                     yield
             finally:
                 # First the people watching: they are told, then nothing asks any more.
@@ -798,6 +803,38 @@ def _open_chances(app: FastAPI, beside: Path | None, key: DataKey | None) -> Cha
     ) or ChanceStore(None, key=key)
 
 
+@contextlib.contextmanager
+def _called_held(app: FastAPI, beside: Path | None, key: DataKey | None) -> Iterator[None]:
+    """The "Did we call it?" cards (ontheclock.called), open while the server runs."""
+    path = None if beside is None else beside.with_name(CALLED_FILE)
+    store = None
+    if path is not None:
+        store = opened_or_replaced(
+            lambda: CalledStore(path, key=key), path, "called picks", app.state.data_health
+        )
+    store = app.state.called = store or CalledStore(None, key=key)
+    try:
+        yield
+    finally:
+        app.state.called = None
+        store.close()
+
+
+@asynccontextmanager
+async def _counting_calls(app: FastAPI, predictions: PredictionService) -> AsyncIterator[None]:
+    """Count how many picks we called once a followed draft is over (ontheclock.called)."""
+    service = app.state.called_service = CalledService(
+        predictions,
+        lambda: called.get_called_of(app),
+        busy=lambda: _drafts_under_way(app) > 0,
+    )
+    try:
+        yield
+    finally:
+        app.state.called_service = None
+        await service.close()
+
+
 def _open_pickups(app: FastAPI, beside: Path | None, key: DataKey | None) -> PickupStore:
     """The pickups advised for each person's own teams (waivers/record.py)."""
     if beside is None:
@@ -924,7 +961,11 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
     chance_store = app.state.chance_lines = _open_chances(app, beside, key)
     pickup_store = app.state.pickup_record = _open_pickups(app, beside, key)
     try:
-        with _prizes_held(app, beside, key), _season_previews_held(app, beside, key):
+        with (
+            _prizes_held(app, beside, key),
+            _season_previews_held(app, beside, key),
+            _called_held(app, beside, key),
+        ):
             yield
     finally:
         app.state.followed = None
@@ -1941,6 +1982,30 @@ def _register_chance_lines(app: FastAPI, holders: AccountDataHolders) -> None:
     )
 
 
+def _register_called(app: FastAPI, holders: AccountDataHolders) -> None:
+    """How many picks we called in a person's drafts (ontheclock.called)."""
+
+    def called_count(account_id: int) -> int:
+        return called.get_called_of(app).count(caller_key(account_id))
+
+    def called_forget(account_id: int) -> int:
+        key = caller_key(account_id)
+        if (service := called.service_of(app)) is not None:
+            service.forget(key)
+        gone = called.get_called_of(app).delete_account(key)
+        settings: Settings = app.state.settings
+        if settings.accounts_db is not None:
+            remove_damaged(settings.accounts_db.parent)  # as for the notes, above
+        return gone
+
+    holders.register(
+        "called-picks",
+        "How many picks we called in your drafts",
+        count=called_count,
+        forget=called_forget,
+    )
+
+
 def _register_pickup_record(app: FastAPI, holders: AccountDataHolders) -> None:
     """The pickups advised for a person's own teams (waivers/record_store.py)."""
 
@@ -2012,6 +2077,7 @@ def _register_players_marked(app: FastAPI, holders: AccountDataHolders) -> None:
     _register_picks(app, holders)
     _register_advice_record(app, holders)
     _register_chance_lines(app, holders)
+    _register_called(app, holders)
     _register_pickup_record(app, holders)
     _register_prizes(app, holders)
     _register_season_previews(app, holders)

@@ -49,6 +49,8 @@ HOLDERS: dict[str, str] = {
     "ontheclock.career.store.CareerStore": "career",
     "ontheclock.picks.PickStore": "game-picks",
     "ontheclock.lineups.chance_store.ChanceStore": "chance-lines",
+    "ontheclock.called.CalledStore": "called-picks",
+    "ontheclock.called.CalledService": "called-picks",
     "ontheclock.playoffodds.champions.ChampionStore": "espn-champions",
     "ontheclock.lineups.record_store.RecordStore": "advice-record",
     "ontheclock.waivers.record_store.PickupStore": "pickup-record",
