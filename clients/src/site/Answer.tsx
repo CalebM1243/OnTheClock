@@ -146,6 +146,37 @@ const waiting = (question: Settled): readonly ToldRow[] => {
   return men.map((player) => ({ player }));
 };
 
+/** The sentence, the men and the button; the same places are held while it is on its way. */
+function Reply(props: {
+  readonly question: Settled;
+  readonly told: Told | null;
+  readonly onGo: (go: Told["go"]) => void;
+}): JSX.Element {
+  const { question, told } = props;
+  const detail = told === null ? "\u00a0" : told.detail;
+  return (
+    <>
+      <div role="status">
+        <h2>{told?.headline ?? ""}</h2>
+        {detail !== undefined && <p>{detail}</p>}
+      </div>
+      <ul>
+        {(told?.rows ?? waiting(question)).map((row) => (
+          <Man key={row.player.playerId} row={row} />
+        ))}
+      </ul>
+      <div class="ot-ans-foot">
+        <small>{told === null ? "Working it out…" : (told.league ?? "")}</small>
+        {told !== null && (
+          <button type="button" onClick={() => props.onGo(told.go)}>
+            {told.go.label}
+          </button>
+        )}
+      </div>
+    </>
+  );
+}
+
 export interface AnswerProps {
   readonly question: Answerable;
   readonly place: AskPlace;
@@ -202,28 +233,7 @@ export function Answer(props: AnswerProps): JSX.Element {
         />
       )}
       {settled === null && !asks && <h2 />}
-      {settled !== null && (
-        <>
-          <div role="status">
-            <h2>{told?.headline ?? ""}</h2>
-            {/* Its line is held while the answer is on its way, so the results stay put. */}
-            {told === null ? <p>&nbsp;</p> : told.detail !== undefined && <p>{told.detail}</p>}
-          </div>
-          <ul>
-            {(told?.rows ?? waiting(settled)).map((row) => (
-              <Man key={row.player.playerId} row={row} />
-            ))}
-          </ul>
-          <div class="ot-ans-foot">
-            <small>{told?.league ?? (told === null ? "Working it out…" : "")}</small>
-            {told !== null && (
-              <button type="button" onClick={() => props.onGo(told.go)}>
-                {told.go.label}
-              </button>
-            )}
-          </div>
-        </>
-      )}
+      {settled !== null && <Reply question={settled} told={told} onGo={props.onGo} />}
     </section>
   );
 }
