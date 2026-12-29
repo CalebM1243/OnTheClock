@@ -569,6 +569,7 @@ def run_pipeline(source: Source, config: PipelineConfig | None = None) -> Pipeli
         "split_plan": split.to_dict(),
         "max_rounds": ds.max_rounds,
         "adp_week_decay": ds.adp_week_decay,
+        "adp_kept_drafts": ds.adp_kept_drafts,
         "min_teams": ds.min_teams,
         "max_teams": ds.max_teams,
         "model_half_drafts_by_season": dict(sorted(seasons.items())),

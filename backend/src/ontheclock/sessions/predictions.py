@@ -83,6 +83,7 @@ from ontheclock.prediction.live import (
     check_predictable,
     live_max_rounds,
     load_book,
+    season_table_for,
 )
 from ontheclock.prediction.models import PickModel, load_model
 from ontheclock.prediction.pipeline import trained_max_rounds, trained_team_range
@@ -263,13 +264,15 @@ class ModelStore:
         max_rounds = live_max_rounds(trained)
         team_range = self._team_range
         check_predictable(context, max_rounds=max_rounds, team_range=team_range)
+        table = adp_for(book, context)
         return LivePredictor(
             model,
-            adp_for(book, context),
+            table,
             runs=self.runs,
             max_rounds=max_rounds,
             team_range=team_range,
             player_id_of=player_id_for(context.platform),
+            season_adp=season_table_for(book, table),
         )
 
 

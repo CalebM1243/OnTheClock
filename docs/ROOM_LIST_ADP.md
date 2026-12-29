@@ -30,7 +30,7 @@ Since this change it is used for more than the autopick style:
 
 ESPN drafts use ESPN's ranking, sent by the extension, as the room list
 (`adapters/espn/rankings.py`). A draft with no readable list is predicted from the table
-alone. The report's `playersFromList` counts the players added from the list.
+and the season's other players ([A draft with no list](#a-draft-with-no-list)). The report's `playersFromList` counts the players added from the list.
 
 ## Measurement (12-12, scratch scripts in project files `rookies/`)
 
@@ -130,3 +130,43 @@ A player the table and the list both know takes the list's spelling ("James Cook
 table comes from past drafts, whose names lack it. Matched by id, and no number changes.
 ESPN and Yahoo lists are spelled with Sleeper's name, which is the advice's. Practice
 drafts take the advice's name for every player the projections know, with or without a list.
+
+## A draft with no list
+
+A scoring format's table leaves out everyone taken in few of its drafts, so it can hold
+fewer players than a draft takes. The superflex PPR table of 24 Dec held 198 for a
+14-team board of 238 picks, none of them kickers or defenses. The simulated room never
+takes a player it doesn't know, so it ran out of players before the end, anyone could be
+had later for nothing, and the whole-draft planner put a kicker first in round 6 (pick
+78). It was not the kickers' own odds: with the other missing players added and the
+kickers still unknown, the kicker falls 16 points behind.
+
+So with no list, `prediction.adp.fill_from_season` adds the players of the season's
+every-format table that the format's table lacks, placed by order as a list's are. The
+ones the format's table has keep their numbers.
+
+## A few late drafts must not replace the season
+
+Behind the short table was the weekly decay (`adp_week_decay`, 0.2 on the server's
+model). It weighed the older weeks down however few drafts the new week had, so one or
+two drafts in December counted for nearly everything: in the 2026 half PPR table one
+draft held almost all the weight of 1,151, and a kicker taken once at pick 81 had an
+average pick of 81. Rooms with a list were hurt too, since half of a player's place is
+the table's.
+
+`DatasetConfig.adp_kept_drafts` (100) is the floor: the older weeks together never count
+for less than 100 drafts, or than they were. In August, with hundreds of drafts a week,
+it changes nothing. Tables have to be built again for it to take effect.
+
+Brier score of "lasts to the next pick" on real Sleeper drafts, 300 simulated runs,
+tables as they stood the week before each draft, no list, against no floor:
+
+| Drafts | No floor | Floor 100 | Floor 100 and the season's players |
+| --- | --- | --- | --- |
+| 2025, weeks 41 to 52 (160 drafts) | 0.0330 | 0.0000 [-0.0005, +0.0004] | 0.0000 |
+| 2026, weeks 45 to 52 (51 drafts) | 0.0329 | 0.0000 [-0.0012, +0.0011] | 0.0000 [-0.0013, +0.0011] |
+| 2026, weeks 33 to 36, on the whole 2025 tables (36 drafts, what a 2027 draft gets) | 0.0342 | **-0.0033 [-0.0041, -0.0026]** | **-0.0036 [-0.0044, -0.0028]** |
+| The same, with the room's list | 0.0186 | 0.0175 | |
+
+Floors of 30 and 300 score about the same (-0.0030 and -0.0023 on the third row), so the
+exact number matters little. It was set at 100 on the 2025 rows.

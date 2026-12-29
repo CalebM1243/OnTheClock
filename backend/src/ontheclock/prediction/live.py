@@ -31,6 +31,7 @@ import json
 import logging
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from functools import cached_property
 from pathlib import Path
 
 import numpy as np
@@ -40,7 +41,7 @@ from pydantic import Field
 from ontheclock.domain.enums import DraftType, LeagueKind, Position, Presence
 from ontheclock.domain.models import DomainModel, DraftContext, DraftPick, PlayerRef
 from ontheclock.engine.state import DraftEngine
-from ontheclock.prediction.adp import AdpTable, RoomList, fill_from_list
+from ontheclock.prediction.adp import AdpTable, RoomList, fill_from_list, fill_from_season
 from ontheclock.prediction.calibration import AvailabilityCalibration
 from ontheclock.prediction.corpus import scoring_bucket
 from ontheclock.prediction.cpu_seats import model_for_room
@@ -304,6 +305,13 @@ def adp_for(book: AdpBook, context: DraftContext) -> AdpTable:
     return table
 
 
+def season_table_for(book: AdpBook, table: AdpTable) -> AdpTable | None:
+    """The every-format table of the season ``table`` covers; ``None`` when there is
+    none, or ``table`` is it."""
+    season = book.tables.get(table.key.split("/", 1)[0])
+    return None if season is None or season is table or not season.entries else season
+
+
 MAX_SEASONS_BACK = 2
 """How old a stand-in ADP table may be: a draft for next season, on models fitted
 before this season's drafts were in the corpus, is two back. Older than that and the
@@ -366,12 +374,14 @@ def load_predictor(
     if not model_path.is_file():
         raise PredictionUnavailableError(f"missing {model_path}")
     book = load_book(models_dir)
+    table = adp_for(book, context)
     return LivePredictor(
         load_model(model_path),
-        adp_for(book, context),
+        table,
         runs=runs,
         max_rounds=max_rounds,
         team_range=team_range,
+        season_adp=season_table_for(book, table),
     )
 
 
@@ -500,8 +510,11 @@ class LivePredictor:
         player_id_of: Callable[[PlayerRef], str] = lambda player: player.platform_id,
         max_rounds: int | None = LIVE_MAX_ROUNDS,
         team_range: tuple[int, int] | None = TEAM_RANGE,
+        season_adp: AdpTable | None = None,
     ) -> None:
-        """``player_id_of`` maps a pick's player to the id used in the ADP table (for
+        """``season_adp``: the season's table over every scoring format, for the players
+        ``adp`` lacks when the room gives no list (:func:`season_table_for`).
+        ``player_id_of`` maps a pick's player to the id used in the ADP table (for
         Sleeper they are the same id). ``max_rounds`` and ``team_range`` as in
         :func:`check_predictable`."""
         if not 1 <= runs <= MAX_RUNS:
@@ -510,6 +523,7 @@ class LivePredictor:
             raise ValueError("the ADP table is empty")
         self.model = model
         self.adp = adp
+        self._season_adp = season_adp
         self._known = frozenset(e.player_id for e in adp.entries)
         self.runs = runs
         self.likely_picks = likely_picks
@@ -530,9 +544,10 @@ class LivePredictor:
         (:data:`REFRESH_STAND_IN`), part of the way for the season's own
         (:data:`REFRESH_SAME_SEASON`). With a stand-in table, players the list doesn't
         place also move behind the ones it does. Only a :class:`RoomList` names its
-        players; with anything else, the table as it is."""
+        players; with anything else, the table with the season's other players added
+        (:func:`~ontheclock.prediction.adp.fill_from_season`)."""
         if not isinstance(room_list, RoomList) or not room_list.players:
-            return self.adp
+            return self._without_list
         stand_in = _is_stand_in(self.adp, season)
         # Worked out at every prediction: a few milliseconds at most on 1,500 players.
         return fill_from_list(
@@ -541,6 +556,12 @@ class LivePredictor:
             refresh=REFRESH_STAND_IN if stand_in else REFRESH_SAME_SEASON,
             unlisted_last=stand_in,
         )
+
+    @cached_property
+    def _without_list(self) -> AdpTable:
+        if self._season_adp is None:
+            return self.adp
+        return fill_from_season(self.adp, self._season_adp)
 
     def _universe(
         self, context: DraftContext, room_list: Mapping[str, float] | None = None
@@ -707,7 +728,7 @@ class LivePredictor:
             listed = dict(room_list)
         return _Basis(
             model=self.model,
-            adp=self.adp,
+            adp=self.adp if listed is not None else self._without_list,
             max_rounds=self.max_rounds,
             team_range=self.team_range,
             context=engine.context,
@@ -910,7 +931,9 @@ class LivePredictor:
             ),
             upcoming_picks=_upcoming(teams, universe, counted, picked),
             unknown_players_drafted=live.unknown_players_drafted,
-            players_from_list=sum(pid not in self._known for pid in universe.player_ids),
+            players_from_list=sum(pid not in self._known for pid in universe.player_ids)
+            if isinstance(room_list, RoomList)
+            else 0,
             position_limits=spec.position_limits,
             odds_corrected=correction is not None and next_pick_no is not None,
             history=history,
