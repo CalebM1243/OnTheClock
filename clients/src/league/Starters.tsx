@@ -15,6 +15,7 @@ import { shownPoints } from "./counted";
 import { stageOf } from "./MatchupCard";
 import { clockLine } from "./clock-line";
 import { Gain, useGain } from "./gain";
+import { type Drive, driveOf, NEAR_WORDS } from "./goal-line";
 import { onHisBye, ratedSeats, satOut, seatStage, seatWhen } from "./seat-game";
 
 /** One slot of the set lineup. */
@@ -166,8 +167,35 @@ export function faceScore(player: LineupPlayerOut, current: boolean): FaceScore 
   };
 }
 
-function Score(props: { readonly score: FaceScore; readonly playerId: string }): JSX.Element {
-  const { points, scored, tag, when, live } = props.score;
+/** Under his points: what he has just scored, else where he is in his game. A face is too
+ * narrow for all of "near the goal line". */
+function When(props: {
+  readonly score: FaceScore;
+  readonly gain: number | null;
+  readonly drive: Drive | undefined;
+}): JSX.Element {
+  const { gain, score } = props;
+  if (gain !== null) return <Gain by={gain} class="otl-face-when" />;
+  if (props.drive === "near")
+    return (
+      <span class="otl-face-when" data-near="">
+        <span aria-hidden="true">goal line</span>
+        <span class="ot-sr">{NEAR_WORDS}</span>
+      </span>
+    );
+  return (
+    <span class="otl-face-when" data-live={score.live}>
+      {score.when}
+    </span>
+  );
+}
+
+function Score(props: {
+  readonly score: FaceScore;
+  readonly playerId: string;
+  readonly drive: Drive | undefined;
+}): JSX.Element {
+  const { points, scored, tag } = props.score;
   // What he has just scored stands where his game's clock does, for a few seconds.
   const gain = useGain(props.playerId);
   // New points rise into place; they never count up.
@@ -187,13 +215,7 @@ function Score(props: { readonly score: FaceScore; readonly playerId: string }):
           {scored && <span class="ot-sr"> so far</span>}
         </span>
       )}
-      {gain === null ? (
-        <span class="otl-face-when" data-live={live}>
-          {when}
-        </span>
-      ) : (
-        <Gain by={gain} class="otl-face-when" />
-      )}
+      <When score={props.score} gain={gain} drive={props.drive} />
     </span>
   );
 }
@@ -220,11 +242,13 @@ function Face(props: {
   ]
     .filter(Boolean)
     .join(", ");
+  const drive = driveOf(player.drive);
   return (
-    <li data-change={change}>
+    <li data-change={change} data-drive={drive}>
       <Tap player={player} alone />
       {said !== "" && <span class="ot-sr">{said}</span>}
-      {score !== null && <Score score={score} playerId={player.playerId} />}
+      {drive === "ball" && <span class="ot-sr">has the ball</span>}
+      {score !== null && <Score score={score} playerId={player.playerId} drive={drive} />}
     </li>
   );
 }
