@@ -5,7 +5,7 @@ import { useState } from "preact/hooks";
 
 import { PlayerPic } from "../ui/PlayerPic";
 
-import { type Draft, ownerOf, type Player, takenAt, teamName } from "./model";
+import type { Player } from "./model";
 import { byHand, type Listed, search } from "./players";
 
 const POSITIONS = ["QB", "RB", "WR", "TE", "K", "DEF", "LB", "DL", "DB"];
@@ -15,16 +15,11 @@ interface Option {
   readonly taken: string | null;
 }
 
-function options(
-  draft: Draft,
-  players: readonly Listed[],
-  typed: string,
-  except: number | null,
-): Option[] {
-  return search(players, typed).map((player) => {
-    const at = takenAt(draft, player.id, except ?? undefined);
-    return { player, taken: at === null ? null : teamName(draft.setup, ownerOf(draft, at)) };
-  });
+/** The team that already has a player, or null. */
+export type TakenBy = (playerId: string) => string | null;
+
+function options(players: readonly Listed[], typed: string, takenBy: TakenBy): Option[] {
+  return search(players, typed).map((player) => ({ player, taken: takenBy(player.id) }));
 }
 
 /** The first one still to be had: what Enter takes before any arrow key. */
@@ -35,15 +30,13 @@ const firstFree = (found: readonly Option[]): number =>
   );
 
 export function Search(props: {
-  readonly draft: Draft;
+  readonly takenBy: TakenBy;
   readonly players: readonly Listed[];
-  /** The pick being changed, whose own player isn't "taken". */
-  readonly pickNo: number | null;
   readonly onPlayer: (player: Player) => void;
 }): JSX.Element {
   const [typed, setTyped] = useState("");
   const [moved, setMoved] = useState<number | null>(null);
-  const found = options(props.draft, props.players, typed, props.pickNo);
+  const found = options(props.players, typed, props.takenBy);
   const at = moved ?? firstFree(found);
   const take = (option: Option | undefined): void => {
     if (option === undefined || option.taken !== null) return;
