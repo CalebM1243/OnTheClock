@@ -190,7 +190,7 @@ function JobRow(props: {
             goal={job.bare.goal}
             words={job.notes.join(" ")}
             asking={job.bare.look ? props.free.asking : undefined}
-            locked={props.free.locked}
+            advice={props.free.advice}
             onMore={() => props.onOpen("waivers")}
           />
         )}
@@ -205,16 +205,16 @@ function JobRow(props: {
   );
 }
 
-/** Where a bare spot's row looks for a free player, and whether drops are locked. */
+/** Where a bare spot's row looks for a free player, and the waiver answer beside it. */
 interface FreeLook {
   readonly asking: Asking | undefined;
-  readonly locked: boolean;
+  readonly advice: WaiverAdvice | null;
 }
-const NO_LOOK: FreeLook = { asking: undefined, locked: false };
+const NO_LOOK: FreeLook = { asking: undefined, advice: null };
 
 function freeLook(w: Work, asking: Asking | undefined): FreeLook {
   if (asking === undefined || !hasStillFree(w.theirs, asking.platform)) return NO_LOOK;
-  return { asking, locked: w.theirs?.lockHold === "open" };
+  return { asking, advice: w.theirs };
 }
 
 const hasBare = (w: Work): boolean => w.jobs.some((job) => job.bare?.look === true);
@@ -499,7 +499,7 @@ function Foot(props: {
   readonly jobs: readonly Job[];
   /** There is nothing to do, so the card says so. */
   readonly quiet?: boolean;
-  /** A row above already says the drops are locked. */
+  /** A row above already says whom to drop while drops are locked. */
   readonly lockSaid?: boolean;
 }): JSX.Element {
   const { mine, theirs } = props;
@@ -647,7 +647,11 @@ function WeekFoot(props: ViewProps): JSX.Element {
       pickups={w.adds}
       jobs={[...w.ir, ...w.jobs, ...(w.picked?.pickups ?? []), ...w.done]}
       quiet={isQuiet(w, props.kept)}
-      lockSaid={w.theirs?.lockHold === "open" && hasBare(w) && freeLook(w, props.asking).locked}
+      lockSaid={
+        w.theirs?.lockHold === "open" &&
+        hasBare(w) &&
+        freeLook(w, props.asking).asking !== undefined
+      }
     />
   );
 }

@@ -10,6 +10,7 @@ import { part } from "../site/later";
 import { ANALYZER_CSS } from "./analyzer.styles";
 import { LINEUP_CSS } from "./lineup.styles";
 import { Loading } from "./Loading";
+import { FIX_CSS } from "./fix-row.styles";
 import { MARKED_CSS } from "./marked.styles";
 import type { LeagueTab, TabProps } from "./types";
 import { WAIVERS_CSS } from "./waivers.styles";
@@ -40,7 +41,7 @@ const LATER = {
     () => import("./Lineup").then((module) => module.lineupPage),
   ),
   waivers: laterTab(
-    { id: "waivers", label: "Waivers", css: `${MARKED_CSS}${WAIVERS_CSS}${FIND_CSS}` },
+    { id: "waivers", label: "Waivers", css: `${MARKED_CSS}${WAIVERS_CSS}${FIND_CSS}${FIX_CSS}` },
     "your waivers",
     () => import("./Waivers").then((module) => module.waiversPage),
   ),
