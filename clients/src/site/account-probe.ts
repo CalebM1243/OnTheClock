@@ -11,7 +11,7 @@ import { useEffect, useState } from "preact/hooks";
 
 import { browserStore } from "./browser-store";
 import {
-  noteAccountMark,
+  forgetAccountMark,
   noteExtension,
   noteSignedIn,
   ranOut,
@@ -116,7 +116,7 @@ async function ask(fetchFn: ProbeFetch, timeoutMs: number): Promise<AccountProbe
     if (typeof body !== "object" || body === null) return null;
     const record = body as Record<string, unknown>;
     const whose = record.signedIn === true && typeof record.email === "string";
-    mark = whose ? seenMark(`google:${record.email as string}`) : null;
+    mark = whose ? markFor(record.email) : null;
     return {
       google: record.google === true,
       signedIn: record.signedIn === true,
@@ -147,9 +147,8 @@ export function probeAccount(
       last = found;
       const store = browserStore();
       ended = !found.signedIn && (wasSignedIn(store) || ranOut(store));
-      noteSignedIn(store, found.signedIn);
+      noteSignedIn(store, found.signedIn, mark);
       noteExtension(store, found.extension === true);
-      noteAccountMark(store, mark);
       // Read by site search (Jump.tsx).
       if (found.gradeDraft && typeof document !== "undefined")
         document.documentElement.dataset.grades = "true";
@@ -217,6 +216,25 @@ const NEXT =
 /** A question on "Who should I start?" (start/load.ts). */
 const ASKED =
   /^\/app\/start\/\?players=[A-Za-z0-9]{1,8}(\.[A-Za-z0-9]{1,8}){0,3}(&scoring=(half|std))?(&passTd=6)?(&te=(0\.5|1))?$/;
+
+/** The mark for an address the server named (never kept itself). */
+export function markFor(email: unknown): string | null {
+  return typeof email === "string" ? seenMark(`google:${email}`) : null;
+}
+
+/** A tap on any sign-in link drops the last account's mark. Every page with such a link
+ * loads this file. */
+export function watchSignInLinks(doc: Document): void {
+  doc.addEventListener(
+    "click",
+    (event) => {
+      const target = event.target as Element | null;
+      if (target?.closest?.('a[href*="/auth/google/start"]')) forgetAccountMark(browserStore());
+    },
+    true,
+  );
+}
+if (typeof document !== "undefined") watchSignInLinks(document);
 
 /** The server's sign-in address, coming back to `path` (a page under /app/) after. No
  * hash, and no query but a tried draft's (`?try=`, see try/link.ts), a followed one's

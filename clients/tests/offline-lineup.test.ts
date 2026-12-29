@@ -8,7 +8,8 @@ import { seenMark } from "../src/league/choice";
 import { keepAnswer, LAST_ANSWER_KEY } from "../src/league/last-answer";
 import { sameGameWeek } from "../src/league/stale-lineup";
 import { forgetOnDevice } from "../src/site/sign-out";
-import { noteAccountMark, noteSignedIn } from "../src/site/signed-in-note";
+import { markFor, watchSignInLinks } from "../src/site/account-probe";
+import { noteSignedIn } from "../src/site/signed-in-note";
 import { shortSlot } from "../src/league/slot-name";
 
 const PUBLIC = join(import.meta.dirname, "../src/dashboard/public");
@@ -241,19 +242,35 @@ describe("a kept lineup on the No signal screen", () => {
     localStorage.removeItem("ontheclock.dashboard.v1");
     keep({ who: "abc" });
     expect(open().cards).toHaveLength(0);
-    noteSignedIn(localStorage, true);
-    noteAccountMark(localStorage, "abc");
+    noteSignedIn(localStorage, true, "abc");
     expect(open().cards).toHaveLength(1);
-    noteAccountMark(localStorage, "someone-else");
+    noteSignedIn(localStorage, true, "someone-else");
     expect(open().cards).toHaveLength(0);
-    noteAccountMark(localStorage, "abc");
+    noteSignedIn(localStorage, true, "abc");
     noteSignedIn(localStorage, false); // the sign-in ran out
+    expect(localStorage.getItem("ontheclock.account.mark.v1")).toBeNull();
     expect(open().cards).toHaveLength(0);
   });
 
-  it("shows nothing after signing out", () => {
+  it("drops the mark when a sign-in can't say who, and when someone sets off to sign in", () => {
+    localStorage.removeItem("ontheclock.dashboard.v1");
+    keep({ who: "abc" });
+    noteSignedIn(localStorage, true, "abc");
     noteSignedIn(localStorage, true);
-    noteAccountMark(localStorage, seenMark(TOKEN));
+    expect(open().cards).toHaveLength(0);
+    noteSignedIn(localStorage, true, "abc");
+    watchSignInLinks(document);
+    const link = document.body.appendChild(document.createElement("a"));
+    link.href = "/auth/google/start?next=%2Fapp%2F";
+    link.addEventListener("click", (event) => event.preventDefault());
+    link.click();
+    expect(localStorage.getItem("ontheclock.account.mark.v1")).toBeNull();
+    expect(markFor(undefined)).toBeNull();
+    expect(markFor("a@b.c")).toBe(seenMark("google:a@b.c"));
+  });
+
+  it("shows nothing after signing out", () => {
+    noteSignedIn(localStorage, true, seenMark(TOKEN));
     keep();
     expect(open().cards).toHaveLength(1);
     forgetOnDevice(localStorage);

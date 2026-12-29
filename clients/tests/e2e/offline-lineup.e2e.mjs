@@ -28,14 +28,14 @@ const watchdog = setTimeout(() => {
 /** The built files under /app/ and who is signed in; `state.down` cuts it off. */
 async function app() {
     const files = await serve(join(root, "dist/dashboard"));
-    const state = { down: false, signedIn: true };
+    const state = { down: false, signedIn: true, email: "a@example.com" };
     const server = createServer(async (request, response) => {
         if (state.down) return request.socket.destroy();
         const url = new URL(request.url, "http://x");
         const json = { "content-type": "application/json" };
         if (url.pathname === "/auth/me") {
             const me = state.signedIn
-                ? { google: false, signedIn: true, email: "someone@example.com" }
+                ? { google: false, signedIn: true, email: state.email }
                 : { google: false, signedIn: false };
             return response.writeHead(200, json).end(JSON.stringify(me));
         }
@@ -77,7 +77,7 @@ try {
     ]) {
         for (const colorScheme of ["dark", "light"]) {
             const name = `${size}-${colorScheme}`;
-            Object.assign(state, { down: false, signedIn: true });
+            Object.assign(state, { down: false, signedIn: true, email: "a@example.com" });
             const context = await browser.newContext({ ...device, colorScheme });
             context.setDefaultTimeout(WAIT);
             await context.addInitScript((league) => {
@@ -125,6 +125,37 @@ try {
             await context.setOffline(false);
             await page.getByRole("heading", { name: "No signal" }).waitFor({ state: "detached" });
             check(true, `${name}: with the signal back the page opens`);
+
+            // Someone else signs in over the first person, with no sign-out in between: the
+            // tap on the sign-in link, then their session, on a page that asks who is here
+            // (Draft) and on one that never does (Guide).
+            for (const where of ["", "guide/"]) {
+                state.email = "a@example.com";
+                await page.goto(`${base}league/`);
+                await page.waitForFunction(() =>
+                    globalThis.localStorage.getItem("ontheclock.account.mark.v1"),
+                );
+                await page.evaluate(() => {
+                    const link = globalThis.document.body.appendChild(
+                        globalThis.document.createElement("a"),
+                    );
+                    link.href = "/auth/google/start?next=%2Fapp%2F";
+                    link.addEventListener("click", (event) => event.preventDefault());
+                    link.click();
+                });
+                state.email = "b@example.com";
+                await page.goto(`${base}${where}`);
+                await page.waitForLoadState("networkidle");
+                state.down = true;
+                drop();
+                await page.goto(`${base}league/`);
+                await page.getByRole("heading", { name: "No signal" }).waitFor();
+                check(
+                    (await page.locator("section").count()) === 0,
+                    `${name}: another account on ${where || "draft"} never sees the lineup`,
+                );
+                state.down = false;
+            }
 
             // Signed out: nothing is shown.
             await page.goto(base);

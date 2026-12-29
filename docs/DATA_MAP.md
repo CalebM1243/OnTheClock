@@ -191,7 +191,7 @@ app is on the home screen, a record holding only the word `installed`. Never a l
 a lineup, an API answer or a normal page. The screen itself shows the lineup from
 `ontheclock.league.last.v1` (#2981), which the League pages already keep, on this device only. So
 that it shows only the signed-in account's own, the site also keeps `ontheclock.account.mark.v1`,
-a short mark of the Google account (never the address); signing out removes it. A kept lineup
+a short mark of the Google account (never the address). It is written only together with the sign-in note, and removed on signing out, when a sign-in has run out, and on a tap on a sign-in link. A kept lineup
 answer also holds the league's name.
 
 The one exception is asked for: **Keep on this phone** on the cheat sheet writes that sheet

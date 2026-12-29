@@ -1,5 +1,6 @@
 /** The practice page's first screen: the league to practice in. */
 import { browserStore } from "../site/browser-store";
+import { forgetAccountMark } from "../site/signed-in-note";
 import { Loading } from "../league/Loading";
 import { Problem } from "../site/Problem";
 import type { ComponentChildren, JSX } from "preact";
@@ -695,6 +696,7 @@ function useBeforeSignIn(
     clear: (): void => clearKept(tab),
     goSignIn: (form: KeptForm): void => {
       saveKept(tab, form);
+      forgetAccountMark(browserStore());
       (signIn ?? ((href) => location.assign(href)))(googleStartHref(currentPath()));
     },
   };
