@@ -84,10 +84,11 @@ export function RivalrySheet(props: {
   readonly team: number;
   readonly rows: readonly VersusRow[];
   readonly storage: TextStore;
+  readonly against?: number;
   readonly onClose: () => void;
 }): JSX.Element | null {
   const { data, team, rows, storage } = props;
-  const [against, setAgainst] = useState(() => startOpponent(rows));
+  const [against, setAgainst] = useState(() => props.against ?? startOpponent(rows));
   const [leaveOut, setLeaveOut] = useLeaveOut(storage);
   const row = rivals(rows).find((r) => r.opponent === against);
   const card = useMemo(

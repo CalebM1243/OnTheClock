@@ -211,6 +211,31 @@ def test_the_route_follows_managers_across_seasons(league: FakeSleeperAPI) -> No
     assert body["leftOut"] == 0
 
 
+def test_every_meeting_adds_up_to_the_record_and_follows_the_manager(
+    league: FakeSleeperAPI,
+) -> None:
+    base = f"/api/v1/sleeper/leagues/{NOW}/rivalries"
+    with _api() as api:
+        pair = api.get(base).json()["pairs"][0]
+        one = api.get(f"{base}/1/games", params={"with": 2}).json()
+        two = api.get(f"{base}/2/games", params={"with": 1}).json()
+        nobody = api.get(f"{base}/1/games", params={"with": 9}).json()
+        herself = api.get(f"{base}/1/games", params={"with": 1}).json()
+    assert one["seasons"] == 2
+    assert [(g["season"], g["week"]) for g in one["games"]] == [
+        (2026, 2),
+        (2026, 1),
+        (2025, 2),
+        (2025, 1),
+    ]
+    won = sum(g["points"] > g["rivalPoints"] for g in one["games"])
+    assert (won, len(one["games"]) - won) == (pair["winsA"], pair["winsB"])
+    # Last year's seats were swapped: the manager's own scores still come first.
+    assert one["games"][-1] == {"season": 2025, "week": 1, "points": 100.0, "rivalPoints": 130.0}
+    assert [g["points"] for g in two["games"]] == [g["rivalPoints"] for g in one["games"]]
+    assert nobody["games"] == herself["games"] == []
+
+
 def test_a_missing_current_league_is_404_and_no_games_yet_is_409(
     fake_sleeper: FakeSleeperAPI,
 ) -> None:
@@ -345,3 +370,18 @@ def test_the_running_week_is_left_out_of_the_games(league: FakeSleeperAPI) -> No
     with _api() as api:
         body = api.get(f"/api/v1/sleeper/leagues/{NOW}/rivalries").json()
     assert body["games"] == 3  # this season's week 1 only, plus both of last season's
+
+
+def test_espn_meetings_come_from_the_kept_games_with_a_tie() -> None:
+    games = [_game(1, 1, 2, 100, 100), _game(2, 2, 3, 80, 70)]
+    with _api() as api:
+        url = f"{ESPN}/1/games"
+        assert api.get(url, params={"with": 2}).status_code == 404
+        api.post(ESPN, json=_espn(seasons=[{"season": 2026, "games": games}]))
+        body = api.get(url, params={"with": 2}).json()
+        assert api.get(url, params={"with": 3}).json()["games"] == []
+        assert api.get(url).status_code == 422
+    assert body == {
+        "games": [{"season": 2026, "week": 1, "points": 100.0, "rivalPoints": 100.0}],
+        "seasons": 1,
+    }
