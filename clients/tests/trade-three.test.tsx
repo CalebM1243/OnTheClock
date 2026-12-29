@@ -116,7 +116,7 @@ const open = async () => {
   fireEvent.click(await screen.findByRole("button", { name: "Add a third team" }));
   await screen.findByRole("button", { name: "Remove the third team" });
 };
-const check = () => screen.queryByRole("button", { name: "Check the trade" });
+const bar = () => document.querySelector("[data-analyze]");
 
 /** Both first picks, the third side open, and its player picked. */
 async function build(tab = memory()) {
@@ -148,12 +148,11 @@ describe("three teams", () => {
     await open();
     expect(screen.getByText("Club 3 gives nobody yet.")).toBeTruthy();
     expect(screen.getByText("You get nobody yet.")).toBeTruthy();
-    expect(check()).toBeNull();
+    expect(bar()).toBeNull();
     await tick(/Cy Third/);
     fireEvent.click(screen.getByRole("button", { name: "Add a player: Second team gives" }));
     await tick(/Bo Get/);
-    fireEvent.click(await screen.findByRole("button", { name: "Check the trade" }));
-    await waitFor(() => expect(asked).toHaveLength(1));
+    await waitFor(() => expect(asked).toHaveLength(1), { timeout: 2000 });
     expect(asked[0]?.sides).toEqual([
       { team: "1", gives: [{ player: "a", to: "2" }] },
       { team: "2", gives: [{ player: "b", to: "3" }] },
@@ -180,7 +179,6 @@ describe("three teams", () => {
 
   it("answers a line a team, yours first, with no odds line, and copies all three", async () => {
     await build();
-    fireEvent.click(screen.getByRole("button", { name: "Check the trade" }));
     const result = await screen.findByRole("region", { name: "What this trade changes" });
     const names = within(result)
       .getAllByRole("heading", { level: 3 })
@@ -199,17 +197,16 @@ describe("three teams", () => {
     expect(screen.getByRole("button", { name: "Remove Ann Give" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Remove Bo Get" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Remove Cy Third" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Analyze trade" })).toBeTruthy();
+    expect(bar()).not.toBeNull();
   });
 
   it("is kept with the tab, and asked again where it had its answer", async () => {
     const { tab, asked } = await build();
-    fireEvent.click(screen.getByRole("button", { name: "Check the trade" }));
     await waitFor(() => expect(readKept(tab, "sleeper:55")?.three?.checked).toBe(true));
     cleanup();
     const again = show(tab);
     await screen.findByRole("button", { name: "Remove Cy Third" });
-    await waitFor(() => expect(again.asked).toHaveLength(1));
+    await waitFor(() => expect(again.asked).toHaveLength(1), { timeout: 2000 });
     expect(again.asked[0]).toEqual(asked[0]);
   });
 

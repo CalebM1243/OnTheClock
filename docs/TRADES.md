@@ -74,6 +74,18 @@ more than two teams (support.sleeper.com, "How to Trade", read 29 Dec 2026).
 players it gives, each with the team he goes to. Each side is worked out by the
 same function as a side of a two-team trade.
 
+## The answer by itself (#3092)
+
+There is no "Analyze trade" button. Once every side has a player and nothing has
+changed for 700 ms the trade is checked; an idea or a player added with a tap is
+checked at once. While the new answer is worked out the old one stays, dimmed
+and out of reach, with "Checking…". The last ten answers of a visit to the tab
+are kept by their players, so going back to a trade asks nothing. A late answer
+to an earlier question is never shown. After a failure (also "too many tries")
+the page says so and waits for "Check again". An answer that came while picking
+never scrolls the page; a screen reader hears it once, as one sentence. A phone
+folds the finished side's players when the other side is opened.
+
 ## Routes
 
 | Route | What |
@@ -774,12 +786,12 @@ Client only: no number changes, and the first trade idea is the same.
 
 - **A way in.** "Got an offer? Check it" at the top of the Trades tab goes to the analyzer
   (it shows while trades are listed). Your team is already picked on the left, so a
-  one-for-one check is that tap, the other team, two players, "Analyze trade".
+  one-for-one check is that tap, the other team, two players (see "The answer by itself").
 - **Phone (640 px wide or less).** Each team's players show at full height, one line each,
   with no list that scrolls inside the page. "Find a trade for him" / "Find offers for him"
-  shows only under a ticked player. "Analyze trade" stays at the bottom of the screen with
-  what is picked once each side has a player ("You give Hubbard, get Walker III"; with
-  neither side yours: "Team gives X, gets Y"; the bar sticks only from then on). The bar is the last thing in the card, so at
+  shows only under a ticked player. A bar stays at the bottom of the screen with what is
+  picked and its number once each side has a player ("Hubbard for Walker III, +2.3 a
+  week"; with neither side yours the team is named; the bar sticks only from then on). The bar is the last thing in the card, so at
   the end of a list it never covers a player's checkbox. A browser check holds all of this
   at 390 and 360 px, laptop size is as it was.
 - **The result starts with you** when your team is one of the two. "Good for you: about

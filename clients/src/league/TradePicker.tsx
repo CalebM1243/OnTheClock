@@ -29,6 +29,10 @@ export interface TeamCardProps {
   readonly nothing: boolean;
   /** Counts the trades filled in from an idea: each closes the rosters. */
   readonly filled: number;
+  /** On a phone: counts the times the other side was opened, each folding this one once it
+   * has its players; and this side's own opening, to say so. */
+  readonly fold?: number | undefined;
+  readonly onOpen?: (() => void) | undefined;
   /** Said under "Add a player" while this side has nobody. */
   readonly hint?: string | undefined;
   readonly league: TradeLeagueOut;
@@ -58,19 +62,13 @@ export interface Goes {
   readonly move: () => void;
 }
 
-export function TeamCard(props: TeamCardProps): JSX.Element {
-  const { team, gives, league } = props;
-  const { fromStart, nothing, filled } = props;
+/** Whether this side's roster is open, and how it got there. */
+function useWall(props: TeamCardProps) {
+  const { fromStart, nothing, filled, gives } = props;
   // "start": shown without being asked, so it takes no focus; "tapped": the person opened it.
   const [wall, setWall] = useState<"start" | "tapped" | null>(
     fromStart && nothing ? "start" : null,
   );
-  // What a choice from another team changed, for a screen reader.
-  const [said, setSaid] = useState("");
-  const take = (from: TradeTeamOut, player: TradePlayerOut): void => {
-    setSaid(`${props.title}: ${teamName(from)}. ${player.name} chosen.`);
-    props.onTake?.(from.teamId, player.playerId);
-  };
   const add = useRef<HTMLButtonElement>(null);
   const closed = useRef(false);
   useEffect(() => {
@@ -80,9 +78,24 @@ export function TeamCard(props: TeamCardProps): JSX.Element {
     if (filled > 0) setWall(null);
   }, [filled]);
   useEffect(() => {
+    if ((props.fold ?? 0) > 0 && gives.size > 0) setWall(null);
+  }, [props.fold]);
+  useEffect(() => {
     if (closed.current && wall === null) add.current?.focus();
     closed.current = false;
   }, [wall]);
+  return { wall, setWall, add, closed };
+}
+
+export function TeamCard(props: TeamCardProps): JSX.Element {
+  const { team, gives, league, nothing } = props;
+  const { wall, setWall, add, closed } = useWall(props);
+  // What a choice from another team changed, for a screen reader.
+  const [said, setSaid] = useState("");
+  const take = (from: TradeTeamOut, player: TradePlayerOut): void => {
+    setSaid(`${props.title}: ${teamName(from)}. ${player.name} chosen.`);
+    props.onTake?.(from.teamId, player.playerId);
+  };
   // A roster shown from the start has nothing to be done with until someone is chosen.
   const done =
     wall === "tapped" || !nothing
@@ -121,7 +134,10 @@ export function TeamCard(props: TeamCardProps): JSX.Element {
             class={chosen.length === 0 ? "otl-add otl-add-first" : "otl-add"}
             aria-label={`Add a player: ${props.title}`}
             aria-describedby={hint !== null ? `${id}-hint` : undefined}
-            onClick={() => setWall("tapped")}
+            onClick={() => {
+              setWall("tapped");
+              props.onOpen?.();
+            }}
           >
             <span class="otl-add-mark" aria-hidden="true">
               <Icon name="plus" />
