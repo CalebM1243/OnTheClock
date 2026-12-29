@@ -2285,6 +2285,11 @@ function BoardTab({ board }: { readonly board: PanelBoard }): JSX.Element {
 /** The latest picks under the clock while it is someone else's turn; on the person's own
  * the advice keeps the room. It keeps its height, so a pick landing moves nothing. Not
  * announced: the clock already is, and a line per pick would talk over it. */
+/** The strip shows who is up before the first pick too: the button must have words. */
+function takenWords(taken: string, board: PanelBoard | undefined): string {
+  return taken || (board?.strip ? "No picks yet" : "");
+}
+
 function Taken(props: {
   readonly board: PanelBoard | undefined;
   readonly view: PanelView;
@@ -2307,8 +2312,7 @@ function Taken(props: {
         props.onOpen();
       }}
     >
-      {/* The strip shows who is up before the first pick too: the button must have words. */}
-      <span class="otc-taken-names">{taken || (props.board?.strip ? "No picks yet" : "")}</span>
+      <span class="otc-taken-names">{takenWords(taken, props.board)}</span>
       {props.board?.strip}
       {since === "" ? null : <span class="otc-taken-since">{since}</span>}
     </button>
