@@ -58,7 +58,7 @@ import { useKeptDraft, useOtherDrafts, type ReadOwn } from "./draft-memory";
 import { useDraftNight, type DraftNight, type LoadLeagues } from "./draft-night";
 import { whoKey } from "./draft-record-store";
 import { EspnStart } from "./EspnStart";
-import { OtherDraftFold, RoadLater } from "./Lobby";
+import { OtherDraftFold, PreseasonNow, RoadLater } from "./Lobby";
 import type { LoadDay } from "./lobby-read";
 import type { LoadYahoo } from "./yahoo-night";
 import { browserReadFeeds, useRefind, type DraftShape } from "./espn-refind";
@@ -300,21 +300,25 @@ export function practiceFrom(
   return night.kind === "form" && !espnChosen(setup.storage) ? practiceHref("sleeper", null) : null;
 }
 
-/** Where to go from here, under the form: the rest of the site is in the menu and footer. */
+/** Where to go from here, under the form (the rest of the site is in the menu and footer),
+ * and last the off-season's road: its code comes late, so nothing may sit under it. */
 function PageLinks(props: {
-  /** False once the card above has a button to the League page: "See your week" and a row
-   * to the same page under it said one thing twice (issue #1534). */
-  readonly league: boolean;
+  readonly night: DraftNight;
   readonly practice: string | null;
 }): JSX.Element {
   // Before a draft and after a season there is no week to speak of (issue #1618).
   const league = isSeasonOn(Date.now()) ? "Your league this week" : "Your league";
   return (
-    <p class="otd-privacy">
-      {props.league ? <a href="/app/league/">{league}</a> : null}
-      <a href="/app/board/">Get ready for a draft</a>
-      {props.practice === null ? null : <a href={props.practice}>Practice a draft</a>}
-    </p>
+    <>
+      <p class="otd-privacy">
+        {/* Not once the card above has a button to the League page: "See your week" and a
+            row to the same page under it said one thing twice (issue #1534). */}
+        {props.night.stage === "after" ? null : <a href="/app/league/">{league}</a>}
+        <a href="/app/board/">Get ready for a draft</a>
+        {props.practice === null ? null : <a href={props.practice}>Practice a draft</a>}
+      </p>
+      <RoadLater night={props.night} />
+    </>
   );
 }
 
@@ -578,14 +582,14 @@ function Setup(props: SetupProps): JSX.Element {
             Follow the draft
           </button>
         </Lead>
-        <RoadLater night={night} />
+        <PreseasonNow />
         <Place at="foot" away={sleeper}>
           {espn}
         </Place>
         <Place at="foot" away={placed} quiet>
           {who}
         </Place>
-        <PageLinks league={night.stage !== "after"} practice={practiceFrom(night, props)} />
+        <PageLinks night={night} practice={practiceFrom(night, props)} />
       </form>
       <SiteFooter />
     </div>
