@@ -18,5 +18,6 @@
   "on": "not-yahoo",
   "what": "who is hurt",
   "before": null,
+  "early": ["{league}/hurt{user}"],
   "related": ["injury-luck", "lineup", "/app/injuries/"]
 }

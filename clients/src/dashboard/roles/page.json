@@ -15,6 +15,7 @@
     "line": "Who is playing more, or less?"
   },
   "description": "Which running backs, receivers and tight ends are playing more or less: snaps, targets and carries over the last two games.",
+  "early": ["/api/v1/nfl/roles", "{league}/trade-league"],
   "more": {
     "order": 60,
     "when": ["season"]

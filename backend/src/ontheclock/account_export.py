@@ -123,6 +123,10 @@ def _board_notes(app: FastAPI, account_id: int, names: Names) -> Any:
             {"league": p.league, "plan": json.loads(p.body), "updatedAt": p.updated_at.isoformat()}
             for p in notes.plans(key)
         ],
+        "draftPrep": [
+            {"league": p.league, "done": json.loads(p.body), "updatedAt": p.updated_at.isoformat()}
+            for p in notes.preps_done(key)
+        ],
     }
 
 
@@ -453,6 +457,7 @@ TABLES: Mapping[str, str] = {
     "list_order": "board-notes",
     "plans": "board-notes",
     "looks": "board-notes",
+    "prep_done": "board-notes",
     "followed": "followed-players",
     "champions": "espn-champions",
     "offers": "trade-offers",

@@ -1,5 +1,5 @@
 /** The Draft page before a draft (#1421): the countdown, what is left, the folded link box. */
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SleeperUserLeague } from "../src/core/api.gen";
@@ -184,6 +184,23 @@ describe("the card about the next draft", () => {
     expect(document.querySelector(".otd-spot")?.textContent).toBe("You pick 3rd of 12");
     fireEvent.click(button);
     await waitFor(() => expect(followed).toEqual(["900001"]));
+  });
+
+  it("leads with practice until the draft's own day, with opening it still there", async () => {
+    const links = () => document.querySelector(".otd-lead-go a.otd-follow-league");
+    open([league({ draftStart: NOW + 14 * DAY })], 3);
+    expect((await main()).classList.contains("otd-follow-league")).toBe(false);
+    expect(links()?.textContent).toBe("Practice this draft");
+    expect(links()?.getAttribute("href")).toContain(MINE);
+    cleanup();
+    open([league({ draftStart: NOW + 3 * HOUR })], 3);
+    expect((await main()).classList.contains("otd-follow-league")).toBe(true);
+    expect(links()).toBeNull();
+    cleanup();
+    // A league practice can't copy has only its draft to open.
+    open([league({ draftStart: NOW + 14 * DAY, teams: 20 })], 3);
+    expect((await main()).classList.contains("otd-follow-league")).toBe(true);
+    expect(links()).toBeNull();
   });
 
   it("says today for a draft later today", async () => {
@@ -395,7 +412,7 @@ describe("what is left to do", () => {
     const card = document.querySelector(".otd-left") as HTMLElement;
     expect(card.querySelectorAll(".otd-rows li")).toHaveLength(3);
     const all = screen.getByRole("link", { name: "The whole list" });
-    expect(all.getAttribute("href")).toBe("/app/board/");
+    expect(all.getAttribute("href")).toBe("/app/board/#get-ready");
   });
 
   it("does not say the order isn't set under a card that names the spot", async () => {
@@ -413,7 +430,9 @@ describe("what is left to do", () => {
 
   it("names what to do, not how things stand", async () => {
     open([league({ draftStart: NOW + 3 * DAY })], 3);
-    const practice = await screen.findByRole("link", { name: "Practice this draft" });
+    await screen.findByRole("heading", { name: /left to do/ });
+    const rows = within(document.querySelector(".otd-left") as HTMLElement);
+    const practice = rows.getByRole("link", { name: "Practice this draft" });
     expect(practice.getAttribute("href")).toBe("/app/practice/");
     const sheet = screen.getByRole("link", { name: "Print your cheat sheet" });
     expect(sheet.getAttribute("href")).toBe("/app/cheatsheet/");

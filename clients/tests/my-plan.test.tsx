@@ -1,6 +1,6 @@
 /** My plan on the Board (#2712). Every league and player is made up. */
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { BoardFetch } from "../src/board/load";
 import {
@@ -12,6 +12,7 @@ import {
   spotWords,
   startRound,
 } from "../src/board/plan/model";
+import { DraftSpotContext } from "../src/board/DraftOrder";
 import { PlanView } from "../src/board/plan/PlanView";
 import { REPLACED } from "../src/board/plan/use-plan";
 import type { BoardOut, BoardPlayer, PlanOut } from "../src/core/api.gen";
@@ -137,6 +138,23 @@ function draw(s: ReturnType<typeof server>, more: Partial<LeagueSetup> = {}) {
   );
 }
 
+it("opens the draft spot where the page asks for it", async () => {
+  const setSpot = vi.fn();
+  render(
+    <DraftSpotContext.Provider value={{ picks: null, setSpot } as never}>
+      <PlanView
+        board={BOARD}
+        setup={setup({ slot: 0 })}
+        notes={{ byId: new Map() } as never}
+        server={server().server}
+        storage={{ getItem: () => null, setItem: () => undefined }}
+      />
+    </DraftSpotContext.Provider>,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Set your spot" }));
+  expect(setSpot).toHaveBeenCalledOnce();
+});
+
 const search = async (): Promise<HTMLElement> => {
   const shut = screen.queryByRole("searchbox", { name: /Add a player to Round 1,/ });
   if (shut !== null) return shut;
@@ -212,7 +230,7 @@ describe("the page", () => {
     draw(server(), { slot: 0 });
     await screen.findByRole("button", { name: "Add a player to Round 1" });
     expect(screen.queryByRole("list", { name: /^Likely there/ })).toBeNull();
-    expect(screen.getByText("Set your draft spot above to see your pick numbers.")).toBeTruthy();
+    expect(screen.getByText(/pick numbers show here once your draft spot is set/)).toBeTruthy();
   });
 
   it("says when a save went over another one", async () => {

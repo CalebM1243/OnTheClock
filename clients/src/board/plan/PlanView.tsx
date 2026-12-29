@@ -1,12 +1,13 @@
 /** My plan (#2712): for each round, whom the person hopes to take and who comes next. It is
  * their own writing, shown back to them: nothing here is advice. */
 import type { JSX } from "preact";
-import { useMemo } from "preact/hooks";
+import { useContext, useMemo } from "preact/hooks";
 
 import type { BoardOut, BoardPlayer, PlanRound } from "../../core/api.gen";
 import { listTag } from "../../core/my-list";
 import type { LeagueSetup } from "../../site/league-setup";
 import type { TextStore } from "../../dashboard/remembered";
+import { DraftSpotContext } from "../DraftOrder";
 import { MoneyLater } from "../plan-later";
 import type { NoteActions } from "../views";
 import type { PlanServer } from "./load";
@@ -63,13 +64,24 @@ function SnakePlan(props: PlanViewProps & { readonly list: readonly BoardPlayer[
   const own = useOwnPicks(setup, server, props.storage);
   const rows = useMemo(() => planRows(setup, own), [setup, own]);
   const { rounds } = plan;
+  const spot = useContext(DraftSpotContext);
+  const setSpot = spot?.setSpot;
   const moved = spotWords(plan.madeFor, setup.slot);
   return (
     <>
       <p>
         Your own plan: up to {CHOICES} players a round, first choice first. It changes no advice.
       </p>
-      {setup.slot === 0 && <p>Set your draft spot above to see your pick numbers.</p>}
+      {setup.slot === 0 && (
+        <p>
+          Your pick numbers show here once your draft spot is set.{" "}
+          {setSpot === undefined ? null : (
+            <button type="button" class="otb-link" onClick={setSpot}>
+              Set your spot
+            </button>
+          )}
+        </p>
+      )}
       {moved !== null && <p>{moved} The plan stays.</p>}
       <p role="status" class="otd-problem">
         {plan.said}

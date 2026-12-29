@@ -15,5 +15,6 @@
     "line": "Can you name him from his seasons?",
     "added": "2026-12-29"
   },
-  "description": "A daily puzzle: name the player from his best fantasy season, in six guesses."
+  "description": "A daily puzzle: name the player from his best fantasy season, in six guesses.",
+  "early": ["/api/v1/puzzle"]
 }
