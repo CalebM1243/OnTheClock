@@ -89,6 +89,27 @@ def test_a_live_draft_holds_it_back(fake_sleeper: FakeSleeperAPI, tmp_path: Path
         assert [t["pickNo"] for t in got["runs"][0]["picks"][:2]] == [16, 17]
 
 
+def test_stopping_ends_the_callers_job_and_lets_the_next_start(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    first, second = {"teams": 8, "slot": 3}, {"teams": 8, "slot": 4}
+    with serving(tmp_path) as api:
+        held = jobs(api, runs=2)
+        live = [True]
+        held._busy = lambda: live[0]
+        assert api.post(ROUTE, json=first).json()["state"] == "working"
+        assert api.post(ROUTE, json=second).status_code == 429
+        assert api.delete(ROUTE).status_code == 204
+        # Stopped with nothing left over: other settings start, and so do the same again.
+        assert api.post(ROUTE, json=first).json()["state"] == "working"
+        live[0] = False
+        got = finished(api, first)
+        assert (got["state"], got["done"]) == ("done", 2), got
+        # A finished job is kept: there is nothing to stop.
+        assert api.delete(ROUTE).status_code == 204
+        assert api.post(ROUTE, json=first).json() == got
+
+
 def test_a_run_a_live_draft_interrupts_is_played_again_the_same(
     fake_sleeper: FakeSleeperAPI, tmp_path: Path
 ) -> None:

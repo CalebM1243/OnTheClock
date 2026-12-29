@@ -115,6 +115,19 @@
    }
   },
   "/api/v1/practice/first-rounds": {
+   "delete": {
+    "description": "Stop playing out the caller's first rounds.",
+    "operationId": "stop_first_rounds_api_v1_practice_first_rounds_delete",
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Stop First Rounds",
+    "tags": [
+     "practice"
+    ]
+   },
    "post": {
     "description": "Play the first rounds of the settings' draft many times, in the background. Ask\nagain for how far it is: the answer is kept for the day.",
     "operationId": "first_rounds_api_v1_practice_first_rounds_post",

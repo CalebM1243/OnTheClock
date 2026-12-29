@@ -97,6 +97,7 @@ export const START_CSS = `${TEAM_DISC_CSS}${CALENDAR_CSS}
 .otl-first h2 { margin: 0; }
 .otl-first p { margin: 0; }
 .otl-first > .ot-btn { align-self: flex-start; }
+.otl-first progress { width: 100%; accent-color: var(--ot-accent-mark); }
 .otl-first-spot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-2); }
 .otl-first-spot select { min-height: 44px; }
 .otl-first ol, .otl-first ul { list-style: none; margin: 0; padding: 0; }

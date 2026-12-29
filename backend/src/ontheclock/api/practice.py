@@ -604,6 +604,14 @@ async def first_rounds(request: Request) -> FirstRoundsOut:
     )
 
 
+@router.delete("/first-rounds", status_code=204)
+async def stop_first_rounds(request: Request) -> None:
+    """Stop playing out the caller's first rounds."""
+    jobs: FirstRounds | None = getattr(request.app.state, "first_rounds", None)
+    if jobs is not None:
+        jobs.cancel(client_address(request))
+
+
 @router.post(
     "/from-draft",
     response_model=PracticeState,

@@ -16,6 +16,7 @@ import {
   pressed,
   rows,
   settingsFor,
+  stopFirstRounds,
   type Asked,
   type Choice,
   type Row,
@@ -27,7 +28,8 @@ type Phase =
   | { readonly kind: "done"; readonly played: FirstRoundsOut }
   | { readonly kind: "failed"; readonly message: string };
 
-const TOO_LONG = "This is taking longer than usual. Try again in a few minutes.";
+const TOO_LONG =
+  "This is taking longer than usual. The drafts are still being played: try again in a few minutes.";
 
 /** Asks until the drafts are played, with growing pauses, and stops after five minutes. */
 async function play(
@@ -221,21 +223,31 @@ export function FirstRounds(props: {
         />
       )}
       {phase.kind === "working" && (
-        <p role="status">
-          Playing it out
-          {phase.total > 0 ? `: ${phase.done} of ${phase.total} drafts` : "…"}
-        </p>
+        <>
+          <p role="status">
+            Playing it out
+            {phase.total > 0 ? `: ${phase.done} of ${phase.total} drafts` : "…"}
+          </p>
+          {phase.total > 0 && (
+            <progress value={phase.done} max={phase.total} aria-label="Drafts played" />
+          )}
+          <p class="otl-note">This takes a few minutes, and waits while a live draft is on.</p>
+          <button
+            type="button"
+            class="ot-btn"
+            onClick={() => {
+              drop();
+              void stopFirstRounds(props.client);
+            }}
+          >
+            Stop
+          </button>
+        </>
       )}
       {phase.kind === "failed" && <p role="alert">{phase.message}</p>}
-      {phase.kind === "done" ? (
-        <Played played={phase.played} />
-      ) : (
-        <button
-          type="button"
-          class="ot-btn"
-          disabled={phase.kind === "working" || spot === 0}
-          onClick={start}
-        >
+      {phase.kind === "done" && <Played played={phase.played} />}
+      {(phase.kind === "idle" || phase.kind === "failed") && (
+        <button type="button" class="ot-btn" disabled={spot === 0} onClick={start}>
           {phase.kind === "failed" ? "Try again" : "Play it out"}
         </button>
       )}

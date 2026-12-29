@@ -80,6 +80,7 @@ const played = (state: FirstRoundsOut["state"], done: number): FirstRoundsOut =>
 });
 
 interface Sent {
+  method: string;
   url: string;
   body: unknown;
 }
@@ -88,7 +89,11 @@ interface Sent {
 function server(answers: readonly [number, unknown][], sent: Sent[] = []): PracticeFetch {
   let next = 0;
   return (url, init) => {
-    sent.push({ url, body: init.body === undefined ? null : JSON.parse(init.body) });
+    sent.push({
+      method: init.method ?? "GET",
+      url,
+      body: init.body === undefined ? null : JSON.parse(init.body),
+    });
     const answer: [number, unknown] = url.includes("/first-rounds")
       ? (answers[Math.min(next++, answers.length - 1)] ?? [500, {}])
       : url.includes("/espn-leagues")
@@ -223,6 +228,18 @@ describe("the card", () => {
     expect(asked).toBeLessThan(30);
     await pass(60_000);
     expect(firstRounds(sent)).toHaveLength(asked);
+  });
+
+  it("has a stop, which tells the server and asks no more", async () => {
+    const sent: Sent[] = [];
+    draw(server([[200, played("working", 2)]], sent));
+    await press();
+    expect(screen.getByRole<HTMLProgressElement>("progressbar").value).toBe(2);
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    await pass(60_000);
+    expect(firstRounds(sent).map((s) => s.method)).toEqual(["POST", "DELETE"]);
+    expect(screen.getByRole("button", { name: "Play it out" })).toBeTruthy();
+    expect(screen.queryByRole("progressbar")).toBeNull();
   });
 
   it("stops asking when it goes", async () => {

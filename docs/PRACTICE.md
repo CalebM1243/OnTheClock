@@ -315,6 +315,10 @@ whole-draft planner. It answers only your picks in each run. Nothing is kept as 
 - The seeds come from the settings, the season and the day, so the numbers hold for a day.
   Results are in memory: a restart plays them again and gets the same ones, as long as the
   projections have not changed.
+- `DELETE /api/v1/practice/first-rounds` stops your own: the pick being worked out is
+  finished, the rest is dropped.
+- On one processor with the real pick model 40 runs took 223 s (29 Dec 2026). A followed
+  live draft held them still, and they carried on once it was left.
 - One draft of yours is played out at a time; other settings get a 429 until it is done. So
   does anyone past twelve people waiting.
 - Snake and linear drafts only. Without a league it needs your draft spot.

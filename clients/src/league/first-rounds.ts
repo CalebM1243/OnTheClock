@@ -55,6 +55,9 @@ export async function settingsFor(client: Client, asked: Asked): Promise<Readied
 export const askFirstRounds = (client: Client, settings: PracticeSettings) =>
   call<FirstRoundsOut>(client, "/first-rounds", "POST", settings);
 
+/** Tells the server to stop playing them. */
+export const stopFirstRounds = (client: Client) => call<null>(client, "/first-rounds", "DELETE");
+
 /** How long to wait before asking again: longer each time, at most 15 seconds. */
 export const pauseAfter = (asks: number): number => Math.min(15_000, 2_000 * 1.4 ** asks);
 /** The page stops asking after this long. */
