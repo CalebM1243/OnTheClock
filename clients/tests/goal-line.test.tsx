@@ -75,10 +75,14 @@ describe("the line under the score", () => {
     expect(heard()).toBe("");
     expect(view.container.querySelector("p.otl-near")?.textContent).toBe("");
 
-    void act(() => vi.advanceTimersByTime(10_000));
+    void act(() => {
+      vi.advanceTimersByTime(10_000);
+    });
     view.rerender(<NearLine lineup={lineup([who("Cy Larkin", drive(true, -10_000))])} />);
     expect(heard()).toBe("");
-    void act(() => vi.advanceTimersByTime(50_000));
+    void act(() => {
+      vi.advanceTimersByTime(50_000);
+    });
     expect(heard()).toBe("C. Larkin is near the goal line.");
   });
 });
