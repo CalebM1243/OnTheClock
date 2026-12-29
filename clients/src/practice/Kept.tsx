@@ -68,7 +68,10 @@ function rowsOf(league: KeptLeague, typed: readonly TypedKept[]): Row[] {
     name: t.name,
     position: t.position,
     team: t.team,
-    words: t.team === null ? "left in the draft" : cost(t.team, t.round, teams, mine),
+    words:
+      t.team === null
+        ? "left in the draft"
+        : cost(t.team, t.round, teams, mine) + (t.fromKeepers ? ", from your Keepers page" : ""),
     typed: true,
   }));
   return [...own, ...listed].sort((a, b) => Number(b.team === mine) - Number(a.team === mine));

@@ -1,0 +1,150 @@
+{
+ "paths": {
+  "/api/v1/depth-changes": {
+   "get": {
+    "operationId": "depth_changes_api_v1_depth_changes_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "days",
+      "required": false,
+      "schema": {
+       "default": 30,
+       "maximum": 60,
+       "minimum": 1,
+       "title": "Days",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DepthChangesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Depth Changes",
+    "tags": [
+     "depth changes"
+    ]
+   }
+  }
+ },
+ "schemas": {
+  "DepthChangeOut": {
+   "additionalProperties": false,
+   "properties": {
+    "after": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "After"
+    },
+    "before": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Before"
+    },
+    "club": {
+     "title": "Club",
+     "type": "string"
+    },
+    "day": {
+     "title": "Day",
+     "type": "string"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "playerId": {
+     "title": "Playerid",
+     "type": "string"
+    },
+    "position": {
+     "title": "Position",
+     "type": "string"
+    },
+    "wasClub": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Wasclub"
+    }
+   },
+   "required": [
+    "playerId",
+    "name",
+    "position",
+    "club",
+    "wasClub",
+    "before",
+    "after",
+    "day"
+   ],
+   "title": "DepthChangeOut",
+   "type": "object"
+  },
+  "DepthChangesOut": {
+   "additionalProperties": false,
+   "properties": {
+    "changes": {
+     "items": {
+      "$ref": "#/components/schemas/DepthChangeOut"
+     },
+     "title": "Changes",
+     "type": "array"
+    },
+    "since": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Since"
+    }
+   },
+   "required": [
+    "since",
+    "changes"
+   ],
+   "title": "DepthChangesOut",
+   "type": "object"
+  }
+ }
+}
