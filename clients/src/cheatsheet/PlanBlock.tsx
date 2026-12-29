@@ -21,13 +21,16 @@ const PlanContext = createContext<{
 }>({ rounds: [], rows: [] });
 
 export function SheetPlan(props: {
-  readonly server: PlanServer;
+  /** The sheet's own server and storage. */
+  readonly at: Omit<PlanServer, "token"> & { readonly storage: TextStore };
+  readonly token: string;
   readonly setup: LeagueSetup;
-  readonly storage: TextStore;
   readonly children: ComponentChildren;
 }): JSX.Element {
-  const plan = usePlan(props.server, leagueKey(props.setup.source));
-  const own = useOwnPicks(props.setup, props.server, props.storage);
+  const { serverUrl, fetch, storage } = props.at;
+  const server = { serverUrl, fetch, token: props.token };
+  const plan = usePlan(server, leagueKey(props.setup.source));
+  const own = useOwnPicks(props.setup, server, storage);
   const value = { rounds: plan.rounds ?? [], rows: planRows(props.setup, own) };
   return <PlanContext.Provider value={value}>{props.children}</PlanContext.Provider>;
 }

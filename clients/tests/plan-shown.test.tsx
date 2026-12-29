@@ -60,7 +60,7 @@ describe("the cheat sheet", () => {
   it("lists each round's choices in order, and nothing without a plan", async () => {
     const draw = (rounds: PlanRound[]) =>
       render(
-        <SheetPlan server={server(rounds).server} setup={setup} storage={STORE}>
+        <SheetPlan at={{ ...server(rounds).server, storage: STORE }} token="k" setup={setup}>
           <PlanBlock players={[]} season="2027" loadNames={undefined} />
         </SheetPlan>,
       );

@@ -221,11 +221,7 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
   return (
     <div class="ots-frame cs-frame">
       <Header />
-      <SheetPlan
-        server={{ serverUrl: props.serverUrl, token, fetch: props.fetch }}
-        setup={setup}
-        storage={props.storage}
-      >
+      <SheetPlan at={props} token={token} setup={setup}>
         <View
           step={step}
           text={text}
