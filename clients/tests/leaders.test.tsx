@@ -7,6 +7,7 @@ import type { LeagueFetch } from "../src/league/load";
 import { cardData } from "../src/leaders/card";
 import { LeadersApp, type Hash } from "../src/leaders/LeadersApp";
 import { leaguePath, loadLeaders, plainPath, UNREAD, type Asked } from "../src/leaders/load";
+import { SCORES_LATER } from "../src/league/before-start";
 import { comparison, heading, holder, under, weekFromHash, weekHash } from "../src/leaders/words";
 import { DEFAULT_SETUP, saveSetup, type Source } from "../src/site/league-setup";
 
@@ -137,8 +138,21 @@ describe("loadLeaders", () => {
       "key",
       asked({ source: { kind: "espn", id: "7" } }),
     );
-    expect(got.kind === "ok" && got.note).toBe(early);
+    expect(got.kind === "ok" && got.note).toBe(SCORES_LATER);
   });
+
+  it.each(["this league hasn't drafted yet", "waiver advice is for the regular season"])(
+    "says only what is missing of a league not started (%s)",
+    async (detail) => {
+      const { fetch } = server({
+        "/api/v1/espn/": () => json({ detail }, 409),
+        "/api/v1/week-leaders": () => json(WEEK),
+      });
+      const espn = asked({ source: { kind: "espn", id: "7" } });
+      const got = await loadLeaders(fetch, SERVER, "key", espn);
+      expect(got.kind === "ok" && got.note).toBe(SCORES_LATER);
+    },
+  );
 
   it("says the scores are unread", async () => {
     const { fetch } = server({
@@ -240,6 +254,18 @@ describe("the page", () => {
     show({ ...WEEK, week: 1, latest: 1, positions: [], best: [], total: 0 });
     await screen.findByText("No games have been played yet.");
     expect(screen.queryByRole("button", { name: /Share/ })).toBeNull();
+  });
+
+  it("says why nothing is here once, before the season", async () => {
+    const empty = { ...WEEK, positions: [], best: [], total: 0 };
+    const { fetch } = server({
+      "/api/v1/espn/": () => json({ detail: "this league hasn't drafted yet" }, 409),
+      "/api/v1/week-leaders": () => json(empty),
+    });
+    const storage = signedIn({ kind: "espn", id: "7" });
+    render(<LeadersApp serverUrl={SERVER} storage={storage} fetch={fetch} hash={hashAt("")} />);
+    await screen.findByText(SCORES_LATER);
+    expect(screen.queryByText("No games have been played yet.")).toBeNull();
   });
 
   it("offers to try again when the scores can't be read", async () => {

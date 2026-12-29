@@ -163,3 +163,12 @@ def test_sleeper_down_says_so(fake_sleeper: FakeSleeperAPI) -> None:
         body = api.get(f"/api/v1/sleeper/leagues/{LEAGUE}/season-leaders").json()
     assert body["rows"] == []
     assert body["closed"]
+
+
+def test_the_passing_touchdown_setting_is_read_from_the_address() -> None:
+    """The text a page sends, not only the default (issue #2773)."""
+    path = "/api/v1/season-leaders?season=2006&position=QB&scoring=ppr&passTd="
+    with _api() as api:
+        four, six, five = (api.get(f"{path}{n}") for n in (4, 6, 5))
+    assert (four.status_code, six.status_code, five.status_code) == (200, 200, 422)
+    assert six.json()["rows"][0]["points"] > four.json()["rows"][0]["points"]

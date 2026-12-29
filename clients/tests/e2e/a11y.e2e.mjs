@@ -600,6 +600,10 @@ const strategiesOpen = {
 const SHEET = JSON.parse(readFileSync(join(root, "tests/fixtures/sheet-12x16.json"), "utf8"));
 const sheetShown = {
     prepare: async (page) => {
+        // A starred player, so the sheet's head holds "Print my list" to be read too.
+        await page.route("**/api/v1/board/notes", (route) =>
+            route.fulfill(json([{ playerId: SHEET.board[0].playerId, tag: "target", note: "" }])),
+        );
         await page.route("**/api/v1/sheet", (route) =>
             route.fulfill(
                 json({
@@ -636,6 +640,7 @@ const sheetShown = {
     act: async (page) => {
         await page.getByRole("button", { name: "Make my sheet" }).click();
         await page.getByText("Choose your spot").waitFor();
+        await page.getByRole("checkbox", { name: "Print my list" }).waitFor();
         // The row under the pointer is read too: it must keep the paper's color.
         await page.locator(".cs-windows tbody tr").first().hover();
     },

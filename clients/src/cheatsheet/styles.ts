@@ -45,6 +45,12 @@ export const CHEATSHEET_CSS = `
 .cs-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; border-bottom: 2px solid #111; padding-bottom: 6px; margin-bottom: 8px; }
 .cs-head h2 { margin: 0; font-size: 20px; }
 .cs-head p { margin: 0; flex: 1; }
+/* The wide screen's two rows are of these boxes; a phone and paper see only what is in them. */
+.cs-facts, .cs-actions { display: contents; }
+/* The white sheet's own ink in dark mode too: the page's label and link colors are light. */
+.cs-head label, .cs-head .cs-keep p { color: inherit; }
+.cs-head a, .ots-frame .cs-head a.ot-btn { color: #7a5200; }
+.ots-frame .cs-head a.ot-btn { display: inline-flex; align-items: center; min-height: var(--ot-control); padding: 0; border: 0; background: none; box-shadow: none; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .cs-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 14px; }
 @media (max-width: 720px) { .cs-grid { grid-template-columns: 1fr; } }
 .cs-pos { break-inside: avoid; }
@@ -87,6 +93,16 @@ export const CHEATSHEET_CSS = `
  * drop to a line of its own, and the padding keeps the 24 px to tap. */
 @media screen { .cs-sheet .cs-windows td { line-height: 24px; } .cs-sheet .cs-windows .ot-tapname { display: inline; padding: 4px 0; line-height: inherit; } }
 @media screen and (max-width: 720px) { .cs-sheet { padding: var(--ot-space-4); } .cs-head p { flex: 1 0 100%; } .cs-head button { flex: 1 1 0; } .ots-frame .cs-windows th, .ots-frame .cs-windows td { padding: 7px 5px; } }
+@media screen and (min-width: 721px) {
+  .cs-head { column-gap: 14px; row-gap: 10px; }
+  .cs-head h2 { flex: 0 1 auto; }
+  .cs-facts { display: flex; flex: 1 1 0; flex-wrap: wrap; align-items: baseline; gap: 0 12px; min-width: 260px; font-size: var(--ot-text-sm); }
+  .cs-head .cs-facts p { flex: 0 1 auto; }
+  .cs-spot-line { order: 1; }
+  .cs-actions { display: flex; flex: 1 0 100%; flex-wrap: wrap; align-items: center; gap: var(--ot-space-2) var(--ot-space-3); order: 2; }
+  .cs-actions .cs-keep { flex: 0 1 auto; }
+  .cs-head .cs-actions .cs-keep p { flex: 0 1 auto; order: 1; font-size: var(--ot-text-sm); }
+}
 /* The names of the positions, to jump by: a phone only. */
 .cs-jump { display: none; }
 /* On a phone the sheet is read, not printed: the app's colors, one player a line, the tier's
@@ -96,6 +112,7 @@ export const CHEATSHEET_CSS = `
   .cs-sheet { background: var(--ot-surface); color: var(--ot-text); }
   .cs-head { border-color: var(--ot-line-strong); }
   .cs-head .cs-back { color: var(--ot-text); border-color: var(--ot-line-strong); }
+  .cs-head a, .ots-frame .cs-head a.ot-btn { color: var(--ot-link); }
   .cs-jump { display: flex; overflow-x: auto; position: sticky; top: 0; z-index: 2; gap: 4px; margin: 0 -4px 8px; padding: 4px; background: var(--ot-surface); border-bottom: 1px solid var(--ot-line); }
   .cs-jump a { flex: 1 0 0; min-width: min-content; min-height: 44px; display: flex; align-items: center; justify-content: center; border-radius: 8px; background: var(--ot-raised); color: var(--ot-text); font-weight: 700; text-decoration: none; }
   .cs-pos, .ots-frame .cs-windows { scroll-margin-top: 60px; }

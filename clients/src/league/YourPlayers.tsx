@@ -11,6 +11,7 @@ import { AgainButton } from "../site/AgainButton";
 import { Empty } from "../site/Empty";
 import { StatusTag } from "../ui/StatusTag";
 import { Back } from "./Back";
+import { dayAndTime } from "./move-row";
 import {
   BUSY_MS,
   KEEP_MS,
@@ -62,6 +63,8 @@ export interface YourPlayersProps {
   readonly onBack: () => void;
   /** Every league of yours has finished its season. */
   readonly ended?: boolean;
+  /** No league has drafted yet; the soonest draft, if its date is known. */
+  readonly undrafted?: { readonly draftAt: number | null } | undefined;
 }
 
 /** What one league adds: its players, that it couldn't be read, nothing, or not yet. */
@@ -287,6 +290,25 @@ function Ended({ onBack }: { readonly onBack: () => void }): JSX.Element {
   );
 }
 
+/** No league has drafted, so there is nobody to list and nothing to count (issue #2781). */
+function Undrafted(props: {
+  readonly draftAt: number | null;
+  readonly now: number;
+  readonly onBack: () => void;
+}): JSX.Element {
+  const { draftAt, now, onBack } = props;
+  return (
+    <div class="olp">
+      <Back to={LEAGUES_LABEL} onBack={onBack} />
+      <p class="ots-card">
+        Your players show here after your draft.
+        {draftAt !== null &&
+          ` Your next draft is ${dayAndTime(new Date(draftAt).toISOString(), now)}.`}
+      </p>
+    </div>
+  );
+}
+
 export function YourPlayers(props: YourPlayersProps): JSX.Element {
   const leagues = props.leagues.slice(0, MAX_READ);
   const { states, redraw } = useStates(props, leagues);
@@ -300,6 +322,9 @@ export function YourPlayers(props: YourPlayersProps): JSX.Element {
   };
   const oneLeague = props.leagues.length === 1;
   if (props.ended === true && props.leagues.length === 0) return <Ended onBack={props.onBack} />;
+  if (props.undrafted !== undefined) {
+    return <Undrafted {...props.undrafted} now={props.now()} onBack={props.onBack} />;
+  }
   return (
     <PlayerOpener
       platform="sleeper"
