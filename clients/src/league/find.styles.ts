@@ -16,7 +16,7 @@ export const FIND_CSS = `
 /* "Best free players" (FreePlayers.tsx). The positions scroll sideways where they don't fit. */
 .ots-frame .otl-free { grid-template-columns: minmax(0, 1fr); }
 /* The title, with the way to every player at its end. */
-.otl-free-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ot-space-2); margin: calc(-1 * var(--ot-space-1)) 0 var(--ot-space-4); }
+.otl-free-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ot-space-4) var(--ot-space-2); margin: calc(-1 * var(--ot-space-1)) 0 var(--ot-space-4); }
 /* A way to another page, so it reads as a link with its arrow. Its tap area is taller than the
    title's line and hangs out of it evenly, and the title sits a little into the card's top
    padding: the two stay level and the first free player stays on the first screen. */

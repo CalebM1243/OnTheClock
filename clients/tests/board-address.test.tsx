@@ -14,6 +14,7 @@ describe("an address for each tab", () => {
     ["#movers", "movers"],
     ["#my-notes", "notes"],
     ["#my-list", "notes"],
+    ["#my-plan", "plan"],
     ["#nothing-here", "tiers"],
   ])("%j opens %s", (hash, view) => {
     expect(viewAt(hash)).toBe(view);
