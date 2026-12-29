@@ -15,10 +15,10 @@ export const ORDER_CSS = `
 .oto-paste { align-self: stretch; }
 .oto-paste summary { cursor: pointer; min-height: var(--ot-control); display: flex; align-items: center; font-weight: 600; }
 .oto-paste label { display: flex; flex-direction: column; gap: var(--ot-space-1); margin-bottom: var(--ot-space-2); }
-:is(#app, .ots-frame) .oto-paste textarea { width: 100%; max-width: none; padding-block: var(--ot-space-2); }
+:is(#app, .ots-frame) .oto-paste textarea { width: 100%; max-width: 420px; padding-block: var(--ot-space-2); }
 .oto-teams, .oto-order { list-style: none; margin: 0; padding: 0; align-self: stretch; }
 .oto-team { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-1) var(--ot-space-2); margin-bottom: var(--ot-space-2); }
-:is(#app, .ots-frame) .oto-team .oto-name { flex: 1 1 0; width: 0; max-width: none; }
+:is(#app, .ots-frame) .oto-team .oto-name { flex: 1 1 0; width: 0; max-width: 420px; }
 .oto-remove { min-width: var(--ot-control); }
 .oto-balls { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-2); font-size: var(--ot-text-sm); }
 .oto-balls label { display: flex; align-items: center; gap: var(--ot-space-2); }

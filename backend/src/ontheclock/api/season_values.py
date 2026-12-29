@@ -14,8 +14,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from ontheclock.adapters.sleeper.seasons import obj
 from ontheclock.api.security import limit_client, require_token
+from ontheclock.api.shown_picks import Source, picks_source, shown_picks
+from ontheclock.board.shown_picks import SITE
 from ontheclock.domain.models import DomainModel
-from ontheclock.report.season_values import Season, season_values, tally_season
+from ontheclock.report.season_values import Season, season_values, tally_season, with_their_picks
 from ontheclock.usage.features import not_counted
 
 _LOG = logging.getLogger(__name__)
@@ -62,6 +64,8 @@ class SeasonValuesOut(DomainModel):
     read_on: date
     """The day the average picks and the stats were read."""
     players: list[SeasonValueOut]
+    picks_from: Source = "sleeper"
+    """Whose average picks these are (#2918)."""
 
 
 def which_season(state: dict[str, Any]) -> tuple[int, int]:
@@ -133,11 +137,18 @@ async def get_season_values(
     except Exception as error:  # the feed is someone else's: any failure is the same here
         _LOG.warning("season values: Sleeper couldn't be read: %s", type(error).__name__)
         raise HTTPException(503, "Couldn't read the season's numbers. Try again.") from None
+    source = picks_source(request)
+    if source != SITE:
+        numbers = await asyncio.to_thread(with_their_picks, numbers, shown_picks(request), season)
+        if not any(player.adp for player in numbers.players.values()):
+            # Without a list everyone would read as taken by nobody.
+            raise HTTPException(503, "Couldn't read the season's average picks. Try again.")
     rows = await asyncio.to_thread(season_values, numbers, scoring, teams)
     return SeasonValuesOut(
         season=str(season),
         weeks=numbers.weeks,
         teams=teams,
         read_on=read_on,
+        picks_from=source,
         players=[SeasonValueOut.model_validate(row, from_attributes=True) for row in rows],
     )

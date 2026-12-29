@@ -14,9 +14,10 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from ontheclock.adapters.sleeper.projections import NOT_LISTED, SleeperStatRow
+from ontheclock.board.shown_picks import Ours, ShownPicks
 from ontheclock.transactions.draft import slot_curve
 
 SCORING_FIELDS = {
@@ -93,6 +94,21 @@ def _tally(players: dict[str, Tally], row: SleeperStatRow) -> Tally | None:
     team = row.team or (None if row.player is None else row.player.team)
     players[row.player_id] = made = Tally(name, position, team)
     return made
+
+
+def with_their_picks(season: Season, picks: ShownPicks, year: int) -> Season:
+    """``season`` with Fantasy Football Calculator's average picks of that year in place of
+    Sleeper's (#2918). Blocks on a read."""
+    ours = [Ours(pid, t.name, t.position, t.team) for pid, t in season.players.items()]
+    found = {
+        scoring: picks.places(str(year), listed, ours)
+        for scoring, (_, listed) in SCORING_FIELDS.items()
+    }
+    players = {
+        pid: replace(t, adp={s: at[pid] for s, at in found.items() if pid in at})
+        for pid, t in season.players.items()
+    }
+    return replace(season, players=players)
 
 
 def tally_season(

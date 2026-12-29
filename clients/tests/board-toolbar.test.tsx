@@ -30,6 +30,7 @@ const player = (n: number, position: string): BoardPlayer => ({
 const board = {
   season: "2027",
   standsInFor: null,
+  picksFrom: "sleeper",
   unread: false,
   teams: 12,
   players: [player(1, "RB"), player(2, "WR")],

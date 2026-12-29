@@ -582,6 +582,10 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     "injuries",
     plain(null, "Practice report", "Who practiced on which day, and who plays.", "rows"),
   ),
+  "/preseason/index.html": gated(
+    "preseason",
+    plain(null, "Preseason", "Who played with the starters, and who got the ball.", "rows"),
+  ),
   "/dynasty/index.html": gated(
     "dynasty",
     plain(

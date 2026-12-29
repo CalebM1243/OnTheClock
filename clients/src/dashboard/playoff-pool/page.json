@@ -12,10 +12,6 @@
     "icon": "trending-up",
     "words": "playoffs pool january"
   },
-  "checks": {
-    "phone": false,
-    "a11y": false
-  },
   "everything": {
     "group": "NFL",
     "line": "Who will score most in the playoffs?"

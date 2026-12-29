@@ -324,6 +324,8 @@ class Sheet(DomainModel):
     no_odds_because: str | None = None
     board: tuple[SheetPlayer, ...] = ()
     """Every projected player still on the board, most value first."""
+    picks_from: Literal["sleeper", "ffc"] = "sleeper"
+    """Whose average picks ``board`` holds (#2918)."""
 
 
 def sheet_board(

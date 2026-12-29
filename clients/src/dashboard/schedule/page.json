@@ -12,10 +12,6 @@
     "icon": "clock",
     "words": "nfl schedule bye byes strength playoff weeks opponents grid"
   },
-  "checks": {
-    "phone": false,
-    "a11y": false
-  },
   "everything": {
     "group": "NFL",
     "line": "Who plays who, and who is off?"

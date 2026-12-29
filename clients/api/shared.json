@@ -8349,6 +8349,17 @@
      "title": "Name",
      "type": "string"
     },
+    "near": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/LineupNameOut"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "x-omitted": true
+    },
     "points": {
      "anyOf": [
       {

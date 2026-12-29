@@ -10,6 +10,7 @@ import { Loading } from "../league/Loading";
 import { PlayerOpener, TapName, type TapPlayer } from "../player/Tap";
 import type { Owner } from "../roles/owners";
 import { useOwners, type OwnerOf } from "../roles/use-owners";
+import { MoreRight } from "../site/MoreRight";
 import { PageHeader } from "../site/PageHeader";
 import { Problem } from "../site/Problem";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
@@ -166,26 +167,33 @@ function List(props: {
         {shown.length === 0 ? (
           <p>{words.NOBODY}</p>
         ) : (
-          <table class="otng-table" aria-label="Chances near the goal line">
-            <thead>
-              <tr>
-                <th scope="col">Player</th>
-                <th scope="col">
-                  <abbr title="Carries">Car</abbr>
-                </th>
-                <th scope="col">
-                  <abbr title="Targets">Tgt</abbr>
-                </th>
-                <th scope="col">TDs</th>
-                <th scope="col">Share</th>
-              </tr>
-            </thead>
-            <tbody>
-              {shown.map((row) => (
-                <Line key={row.playerId} row={row} zone={row[zone]} owner={owners?.(row) ?? null} />
-              ))}
-            </tbody>
-          </table>
+          <MoreRight scroll="otng-scroll" label="Chances table">
+            <table class="otng-table" aria-label="Chances near the goal line">
+              <thead>
+                <tr>
+                  <th scope="col">Player</th>
+                  <th scope="col">
+                    <abbr title="Carries">Car</abbr>
+                  </th>
+                  <th scope="col">
+                    <abbr title="Targets">Tgt</abbr>
+                  </th>
+                  <th scope="col">TDs</th>
+                  <th scope="col">Share</th>
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((row) => (
+                  <Line
+                    key={row.playerId}
+                    row={row}
+                    zone={row[zone]}
+                    owner={owners?.(row) ?? null}
+                  />
+                ))}
+              </tbody>
+            </table>
+          </MoreRight>
         )}
         {rows.length > SHOWN && !all && (
           <button type="button" class="ot-btn" onClick={() => setAll(true)}>

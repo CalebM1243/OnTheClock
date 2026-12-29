@@ -120,6 +120,10 @@ function Lists(props: {
           </button>
         )}
       </div>
+      {/* A filter changes both lists: a screen reader is told how many each holds now. */}
+      <p class="otro-said" role="status">
+        {way("up").length} playing more, {way("down").length} playing less
+      </p>
       <Section id="otro-more" heading="Playing more" rows={way("up")} owners={owners} />
       <Section id="otro-less" heading="Playing less" rows={way("down")} owners={owners} />
       <Moved players={wanted(roles.newTeam)} owners={owners} />
