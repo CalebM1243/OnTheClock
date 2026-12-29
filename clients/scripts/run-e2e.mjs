@@ -41,6 +41,8 @@ export const OWN_PARTS = {
         "boot-guard.e2e.mjs",
         "espn-league-note.e2e.mjs",
         "by-hand-carry.e2e.mjs",
+        // Half of the League pages' screens ("league" has the rest).
+        "league-pages-2.e2e.mjs",
     ],
     // The next slowest, which walk many pages each (13 to 54 s each on CI, 12-27).
     walks: [
@@ -82,6 +84,7 @@ const SIZE_LIMIT_MS = 4 * 60 * 1000;
 const LONGER_LIMITS_MS = {
     "a11y.e2e.mjs": 8 * 60 * 1000,
     "league-pages.e2e.mjs": 8 * 60 * 1000,
+    "league-pages-2.e2e.mjs": 8 * 60 * 1000,
     "focus-sweep.e2e.mjs": 8.5 * 60 * 1000,
     "focus-sweep-2.e2e.mjs": 8.5 * 60 * 1000,
     // It stops itself at 6.
