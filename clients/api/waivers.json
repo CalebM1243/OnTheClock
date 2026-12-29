@@ -3457,6 +3457,144 @@
     ]
    }
   },
+  "/api/v1/stats/players": {
+   "get": {
+    "description": "Every player's stats for a season, or for some weeks of this one.",
+    "operationId": "player_stats_api_v1_stats_players_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "season",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 2100,
+         "minimum": 1999,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Season"
+      }
+     },
+     {
+      "in": "query",
+      "name": "from",
+      "required": false,
+      "schema": {
+       "default": 1,
+       "maximum": 18,
+       "minimum": 1,
+       "title": "From",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "to",
+      "required": false,
+      "schema": {
+       "default": 18,
+       "maximum": 18,
+       "minimum": 1,
+       "title": "To",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "position",
+      "required": false,
+      "schema": {
+       "default": "all",
+       "enum": [
+        "all",
+        "QB",
+        "RB",
+        "WR",
+        "TE",
+        "FLEX"
+       ],
+       "title": "Position",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "per",
+      "required": false,
+      "schema": {
+       "default": "total",
+       "enum": [
+        "total",
+        "game"
+       ],
+       "title": "Per",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "scoring",
+      "required": false,
+      "schema": {
+       "default": "ppr",
+       "enum": [
+        "ppr",
+        "half",
+        "std"
+       ],
+       "title": "Scoring",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "te_premium",
+      "required": false,
+      "schema": {
+       "default": "0",
+       "enum": [
+        "0",
+        "0.5",
+        "1"
+       ],
+       "title": "Te Premium",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PlayerStatsOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Player Stats",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
   "/api/v1/steady": {
    "get": {
     "description": "Everyone at a position with six games or more.",
@@ -5681,6 +5819,88 @@
    "title": "PlayerSeason",
    "type": "object"
   },
+  "PlayerStatsOut": {
+   "additionalProperties": false,
+   "properties": {
+    "closed": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Closed"
+    },
+    "endWeek": {
+     "title": "Endweek",
+     "type": "integer"
+    },
+    "firstSeason": {
+     "title": "Firstseason",
+     "type": "integer"
+    },
+    "firstWeek": {
+     "title": "Firstweek",
+     "type": "integer"
+    },
+    "hidden": {
+     "title": "Hidden",
+     "type": "integer"
+    },
+    "lastSeason": {
+     "title": "Lastseason",
+     "type": "integer"
+    },
+    "latestWeek": {
+     "title": "Latestweek",
+     "type": "integer"
+    },
+    "per": {
+     "enum": [
+      "total",
+      "game"
+     ],
+     "title": "Per",
+     "type": "string"
+    },
+    "players": {
+     "items": {
+      "$ref": "#/components/schemas/StatRowOut"
+     },
+     "title": "Players",
+     "type": "array"
+    },
+    "season": {
+     "title": "Season",
+     "type": "integer"
+    },
+    "source": {
+     "enum": [
+      "weeks",
+      "season",
+      "best"
+     ],
+     "title": "Source",
+     "type": "string"
+    }
+   },
+   "required": [
+    "season",
+    "firstSeason",
+    "lastSeason",
+    "source",
+    "latestWeek",
+    "firstWeek",
+    "endWeek",
+    "per",
+    "hidden",
+    "players"
+   ],
+   "title": "PlayerStatsOut",
+   "type": "object"
+  },
   "PlayerUnrated": {
    "additionalProperties": false,
    "description": "A player on a roster whom our numbers leave out, as Sleeper's player list has him.",
@@ -7225,6 +7445,228 @@
     "guillotine"
    ],
    "title": "SleeperUserLeague",
+   "type": "object"
+  },
+  "StatRowOut": {
+   "additionalProperties": false,
+   "properties": {
+    "attempts": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Attempts"
+    },
+    "carries": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Carries"
+    },
+    "catches": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Catches"
+    },
+    "clubs": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Clubs",
+     "type": "array"
+    },
+    "completions": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Completions"
+    },
+    "games": {
+     "title": "Games",
+     "type": "integer"
+    },
+    "interceptions": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Interceptions"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "nearGoal": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Neargoal"
+    },
+    "passTouchdowns": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Passtouchdowns"
+    },
+    "passYards": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Passyards"
+    },
+    "playerId": {
+     "title": "Playerid",
+     "type": "string"
+    },
+    "points": {
+     "title": "Points",
+     "type": "number"
+    },
+    "position": {
+     "title": "Position",
+     "type": "string"
+    },
+    "recTouchdowns": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Rectouchdowns"
+    },
+    "recYards": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Recyards"
+    },
+    "rushTouchdowns": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Rushtouchdowns"
+    },
+    "rushYards": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Rushyards"
+    },
+    "snaps": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Snaps"
+    },
+    "targets": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Targets"
+    },
+    "team": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Team"
+    }
+   },
+   "required": [
+    "playerId",
+    "name",
+    "position",
+    "team",
+    "clubs",
+    "games",
+    "points",
+    "completions",
+    "attempts",
+    "passYards",
+    "passTouchdowns",
+    "interceptions",
+    "carries",
+    "rushYards",
+    "rushTouchdowns",
+    "targets",
+    "catches",
+    "recYards",
+    "recTouchdowns",
+    "snaps",
+    "nearGoal"
+   ],
+   "title": "StatRowOut",
    "type": "object"
   },
   "SteadyGameOut": {
