@@ -18,7 +18,7 @@ import { SIGNED_IN_NOTE } from "./signed-in-note";
 
 const CSS = `
 .ot-see { flex: 0 0 100%; grid-column: 1 / -1; width: 100%; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--ot-space-2); padding: var(--ot-space-3) 0; font-size: var(--ot-text-sm); color: var(--ot-muted); }
-.ot-see :is(a, button) { display: inline-flex; align-items: center; min-height: 40px; padding: 0 var(--ot-space-3); border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); color: var(--ot-text-2); text-decoration: none; }
+.ot-see :is(a, button) { box-sizing: content-box; display: inline-flex; align-items: center; min-height: 40px; padding: 0 var(--ot-space-3); border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); color: var(--ot-text-2); text-decoration: none; }
 .ot-see button { background: transparent; font: inherit; cursor: pointer; }
 .ot-see :is(a, button):hover { color: var(--ot-text); border-color: var(--ot-line-strong); }
 @media print { .ot-see { display: none; } }
