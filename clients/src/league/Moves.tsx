@@ -50,9 +50,8 @@ function NoEspnYet(): JSX.Element {
     <>
       {has
         ? "No ESPN league yet."
-        : "No ESPN league yet: open your league on ESPN with the extension."}{" "}
-      Or <a href="/app/sample/">walk through a sample league</a>.
-      <GetExtension />
+        : "No ESPN league yet: open your league on ESPN with the extension."}
+      <GetExtension /> Or <a href="/app/sample/">walk through a sample league</a>.
     </>
   );
 }
