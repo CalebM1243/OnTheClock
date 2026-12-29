@@ -177,14 +177,14 @@ function useLeagueState(props: TabProps): Known | null {
 /** What stands in a tab's place once the season is over: the off-season page on the first
  * tab, a short word on the others. */
 function offPage(shared: TabProps, tab: string, known: Known | null): OffSeasonPage {
-  if (tab !== "week") {
-    return (message) => <ClosedTab {...shared} message={message} tab={tab} />;
-  }
   const { storage, platform } = shared;
   const leagueId =
     platform === "espn"
       ? (known?.espnId ?? chosenEspnLeague(storage))
       : (chosenLeague(storage, platform)?.leagueId ?? null);
+  if (tab !== "week") {
+    return (message) => <ClosedTab {...shared} message={message} tab={tab} leagueId={leagueId} />;
+  }
   return (message) => <OffSeasonLater {...shared} message={message} leagueId={leagueId} />;
 }
 

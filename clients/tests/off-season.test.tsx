@@ -5,8 +5,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { PlayoffOdds, TransactionCard } from "../src/core/api.gen";
 import type { TextStore } from "../src/dashboard/remembered";
 import { nextKickoff, toKickoff } from "../src/league/kickoff";
+import { KIND_KEY, NO_MOVES_KEY } from "../src/league/kind";
 import { LeagueApp } from "../src/league/LeagueApp";
 import { ESPN_CHOICE_KEY, saveChoice, savePlatform, type LeagueFetch } from "../src/league/load";
+import { ClosedTab } from "../src/league/ClosedTab";
 import { looksBack } from "../src/league/OffSeason";
 import { championOf, mySeason } from "../src/league/off-season-facts";
 import { startOn } from "./more-tabs";
@@ -173,7 +175,14 @@ function server(ask: Server): LeagueFetch {
   };
 }
 
-function open(ask: Server, now: string, tab = "week"): Store {
+const counted =
+  (fetch: LeagueFetch, seen: string[]): LeagueFetch =>
+  (url, init) => {
+    seen.push(url);
+    return fetch(url, init);
+  };
+
+function open(ask: Server, now: string, tab = "week", seen: string[] = []): Store {
   const store = new Store();
   saveChoice(store, { leagueId: OLD, username: "me", name: "Office" });
   store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
@@ -181,7 +190,7 @@ function open(ask: Server, now: string, tab = "week"): Store {
     <LeagueApp
       serverUrl="https://x.test"
       storage={store}
-      fetch={server(ask)}
+      fetch={counted(server(ask), seen)}
       now={() => at(now)}
       tabHistory={startOn(tab)}
     />,
@@ -301,5 +310,118 @@ describe("Lineup, Waivers and Trades with no games to play", () => {
     screen.getByText(/About 16 weeks to kickoff\./);
     fireEvent.click(screen.getByRole("button", { name: "Go to Off-season" }));
     await screen.findByText("Missed the playoffs");
+  });
+});
+
+describe("what the closed tabs offer (#2819)", () => {
+  const rowNames = (): string[] =>
+    [...document.querySelectorAll(".otl-menu li strong")].map((name) => name.textContent ?? "");
+  const rows = (names: string[]) => waitFor(() => expect(rowNames()).toEqual(names));
+
+  interface Closed {
+    readonly tab: string;
+    readonly platform?: "sleeper" | "espn" | "yahoo";
+    readonly play?: boolean | "best";
+    readonly noMoves?: string;
+    readonly ask?: Server;
+  }
+
+  function closed({ tab, platform = "sleeper", play, noMoves, ask = {} }: Closed) {
+    const store = new Store();
+    const league = platform === "espn" ? "4455" : OLD;
+    if (platform === "espn") store.setItem(ESPN_CHOICE_KEY, league);
+    else saveChoice(store, { leagueId: OLD, username: "me", name: "Office" });
+    if (play !== undefined) {
+      store.setItem(KIND_KEY, JSON.stringify({ [`${platform}:${league}`]: play }));
+    }
+    if (noMoves !== undefined) {
+      store.setItem(NO_MOVES_KEY, JSON.stringify({ [`${platform}:${league}`]: noMoves }));
+    }
+    const opened: string[] = [];
+    render(
+      <ClosedTab
+        serverUrl="https://x.test"
+        storage={store}
+        fetch={server(ask)}
+        token={TOKEN}
+        platform={platform}
+        now={() => at("2027-01-20")}
+        onOpenTab={(id) => opened.push(id)}
+        onKey={() => undefined}
+        tab={tab}
+        leagueId={league}
+        message="This season is over"
+      />,
+    );
+    return opened;
+  }
+
+  it.each([
+    ["sleeper", "lineup", ["Left on your bench", "What if", "All-league team"]],
+    ["sleeper", "waivers", ["Trades and pickups", "Waiver results"]],
+    ["sleeper", "trade", ["Trades and pickups", "What if", "Rivalries"]],
+    ["espn", "waivers", ["Trades and pickups"]],
+  ] as const)("on %s %s lists its pages", async (platform, tab, names) => {
+    closed({ platform, tab, play: false });
+    await rows([...names]);
+  });
+
+  it.each([
+    ["a guillotine league", true, "lineup", ["Left on your bench", "All-league team"]],
+    ["a guillotine league", true, "trade", ["Trades and pickups"]],
+    ["best ball", "best", "lineup", ["What if", "All-league team"]],
+  ] as const)("leaves out what %s can't have (%s, %s)", async (_, play, tab, names) => {
+    closed({ tab, play });
+    await rows([...names]);
+  });
+
+  it("leaves out trades and pickups a league never had", async () => {
+    closed({ tab: "trade", play: false, noMoves: "tp" });
+    await rows(["Rivalries"]);
+  });
+
+  it("keeps the one card for Yahoo and for a page under More", async () => {
+    closed({ platform: "yahoo", tab: "trade" });
+    screen.getByText("Trades open again with week 1.", { exact: false });
+    expect(rowNames()).toEqual([]);
+    cleanup();
+    closed({ tab: "regret" });
+    screen.getByText("This page opens again with week 1.", { exact: false });
+    expect(rowNames()).toEqual([]);
+  });
+
+  it("opens a page from its row", async () => {
+    const opened = closed({ tab: "lineup", play: false });
+    fireEvent.click(await screen.findByRole("button", { name: /All-league team/ }));
+    expect(opened).toEqual(["all-league"]);
+  });
+
+  it("puts your figures on the bench and moves rows", async () => {
+    closed({ tab: "lineup", play: false, ask: { odds: ODDS, card: CARD } });
+    await screen.findByText("272");
+    screen.getByText("3 losses your best lineup would have won");
+    cleanup();
+    closed({ tab: "trade", play: false, ask: { odds: ODDS, card: CARD } });
+    await screen.findByText("What your 9 moves added");
+  });
+
+  it("stands without figures while they are read, and when the reads fail", async () => {
+    closed({ tab: "lineup", play: false });
+    await rows(["Left on your bench", "What if", "All-league team"]);
+    expect(document.querySelector(".otl-menu li")?.textContent).not.toContain("points will");
+    expect(screen.queryByText("272")).toBeNull();
+  });
+
+  it("reads each answer once when moving between the tabs", async () => {
+    const seen: string[] = [];
+    open({ format: over, odds: ODDS, card: CARD }, "2027-05-20", "lineup", seen);
+    await screen.findByText("272");
+    fireEvent.click(screen.getByRole("button", { name: "Trades" }));
+    await screen.findByText("What your 9 moves added");
+    fireEvent.click(screen.getByRole("button", { name: "Go to Off-season" }));
+    await screen.findByText("Missed the playoffs");
+    for (const path of ["/playoff-odds", "/transactions"]) {
+      expect(seen.filter((url) => url.includes(path))).toHaveLength(1);
+    }
   });
 });
