@@ -78,7 +78,7 @@ describe("the rules", () => {
       "Other position",
       "No club in common",
       "No season overlap",
-      "His best was lower",
+      "Answer's best was lower",
     ]);
     expect(compare(player("x", "X", { best: 100 }), ANSWER).best).toBe("higher");
   });
@@ -118,9 +118,11 @@ describe("the rules", () => {
     expect(matching(names, "c", [])).toEqual([]);
   });
 
-  it("stands under Good for today from February to August", () => {
-    for (const month of [1, 2, 3, 4, 5, 6, 7])
+  it("stands under Good for today from February to July", () => {
+    for (const month of [1, 2, 3, 4, 5, 6])
       expect(fitting(new Date(2027, month, 10))).toContain("/app/who-is-it/");
+    // August is full with the draft's own pages.
+    expect(fitting(new Date(2027, 7, 10))).not.toContain("/app/who-is-it/");
     expect(fitting(new Date(2027, 9, 10))).not.toContain("/app/who-is-it/");
   });
 });

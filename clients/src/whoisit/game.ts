@@ -27,7 +27,7 @@ export function words(squares: Squares): readonly (readonly [string, boolean])[]
     [squares.club ? "A club in common" : "No club in common", squares.club],
     [squares.years ? "Seasons overlap" : "No season overlap", squares.years],
     [
-      squares.best === "same" ? "Same best season" : `His best was ${squares.best}`,
+      squares.best === "same" ? "Same best season" : `Answer's best was ${squares.best}`,
       squares.best === "same",
     ],
   ];
