@@ -16,7 +16,7 @@ import { DraftReminderLater } from "./DraftReminderLater";
 import { LeagueSwitchLater } from "./LeagueSwitchLater";
 import { RereadLater } from "./RereadLater";
 import type { TextStore } from "../dashboard/remembered";
-import { readLeague, type KeepersFetch } from "../keepers/load";
+import { readLeague, type KeepersFetch } from "../keepers/ask";
 import { GoogleButton } from "../ui/GoogleButton";
 import { IDP_NOTICE } from "../core/idp";
 import { currentPath, googleStartHref, useAccountProbe } from "./account-probe";

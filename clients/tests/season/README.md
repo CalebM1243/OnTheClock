@@ -4,6 +4,7 @@
 ESPN league, on a phone, in a real browser against the real server with a moved clock. At each
 moment from the first week on it opens the four tabs, every page under More and the pages elsewhere that say what week
 it is, on four phones at once. It takes two to three minutes.
+CI splits it between two jobs (`SEASON_HALF=1` and `2`), each looking at every other page.
 CI runs it when the League pages or the server code behind them change (`season, short`).
 
 Once, from the repository's root:
