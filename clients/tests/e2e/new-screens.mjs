@@ -45,6 +45,11 @@ export const NEW_SCREENS = [
         async act(page) {
             await tab(page, "Waivers");
             await button(page, "All players").click();
+            // From 1100 px there is one full table, with how each is used in it, and no menu.
+            if (page.viewportSize().width >= 1100) {
+                await page.locator(".otl-all tbody tr").first().waitFor(WAIT);
+                return;
+            }
             await page.getByLabel("Show").selectOption("use");
             await page.locator(".otl-all-use tbody tr").first().waitFor(WAIT);
         },

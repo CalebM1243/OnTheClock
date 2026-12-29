@@ -1,5 +1,6 @@
 /** What the Board knows of a player, for his view: here apart from the Board's rows, so a
  * League page can show the same without loading the Board. */
+import type { JSX } from "preact";
 import type { BoardOut, BoardPlayer } from "../core/api.gen";
 import { bareId } from "../core/player-id";
 import type { Pick } from "../core/pick-order";
@@ -15,6 +16,38 @@ const NO_PICKS: readonly Pick[] = [];
 export function priceLine(auction: Auction, player: BoardPlayer): string {
   if (auction.prices !== null) return auction.prices.by.get(bareId(player.playerId))?.text ?? "$1";
   return auction.failed ? "" : "…";
+}
+
+/** The row's large number in an auction: the likely price, and under it the most worth
+ * bidding. Both lines are there while the prices are on their way, so nothing moves. */
+export function PriceTag(props: {
+  readonly auction: Auction;
+  readonly player: BoardPlayer;
+}): JSX.Element {
+  const { auction, player } = props;
+  if (auction.prices === null)
+    return (
+      <span class="otb-pricetag">
+        <span class="otb-valnum" aria-hidden="true">
+          …
+        </span>
+        <span class="ot-sr">price on its way</span>
+        <small aria-hidden="true">{"\u00a0"}</small>
+      </span>
+    );
+  const found = auction.prices.by.get(bareId(player.playerId));
+  const price = found?.price ?? 1;
+  const most = found?.bidUpTo ?? 1;
+  const words = `likely price $${price}` + (most > price ? `, worth up to $${most}` : "");
+  return (
+    <span class="otb-pricetag" title="Likely price, and the most worth bidding">
+      <span class="ot-sr">{words}</span>
+      <span class="otb-valnum" aria-hidden="true">
+        ${price}
+      </span>
+      <small aria-hidden="true">{most > price ? `up to $${most}` : "\u00a0"}</small>
+    </span>
+  );
 }
 
 export function noteFieldId(playerId: string): string {

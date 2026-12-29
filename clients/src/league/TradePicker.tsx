@@ -136,7 +136,7 @@ function AskTeams(props: { readonly onAsk: (() => void) | null | undefined }): J
   if (props.onAsk === undefined || props.onAsk === null) return null;
   return (
     <button type="button" class="otl-loss-find" onClick={props.onAsk}>
-      Not sure whom to ask? See every team's strong and weak spots
+      Not sure whom to ask? See every team's strong and thin spots
     </button>
   );
 }

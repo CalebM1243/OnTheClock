@@ -2278,3 +2278,13 @@ a file that can't be read is fetched once more. Five seasons take about 1 MB on 
 Sleeper's season totals count single-game bonuses (`bonus_rec_yd_100` is the number of
 100-yard games, and matched the weeks for 2021 and 2025), so they are paid. A season is
 marked "without bonuses" only when the league pays a `bonus_` stat no player of it has.
+
+## All players: one table (issue #2949)
+
+From 1,100 px of window, All players is one table: **This week** (opponent, expected), **So far**
+(points, per game, games, last week), **Use** (the position's columns), **On Sleeper** (owned, started,
+change in a week) and the bye. There is no Points/Use switch; the page asks for both (`show=all`). Every
+column sorts, a second press turns it round (`reverse=true`), and players without the figure are last
+both ways. Ownership is Sleeper's, for all Sleeper leagues, so it says "On Sleeper" for ESPN too. A
+finished season has no This week, bye or On Sleeper columns. On a phone the Use view's three figures
+stand under the name, and a team that has a player is its disc alone.

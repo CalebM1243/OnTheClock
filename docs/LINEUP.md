@@ -783,3 +783,13 @@ keeper page's (`GET /api/v1/keepers/players`).
 Under a point between the best two it says "Too close to call". A player on a bye, ruled
 out, whose game has started, with no projection or unknown is said so and put last. Outside
 the regular season it says when it opens and shows no numbers.
+
+## The bench and injured reserve (issue #2948)
+
+Under the starters, in the same table: **Bench**, everyone who could start and has no seat in the
+best lineup, most points first, then **Injured reserve** (with the taxi squad when there is one).
+The answer holds them as `bench` and `reserve`, in the shape of a starter, both left out when empty,
+so a lineup kept from before draws as it did. Bench points are never added to a total. They share the
+starters' points scale. A player the changes start says "start", one they sit says "sit". A bench
+player with no game says "Bye". In a best ball league, during games, the heading is "Not counted so
+far". "Compare two of your players" keeps its own row of faces.

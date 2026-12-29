@@ -125,7 +125,13 @@ section.otl-danger { border: 2px solid var(--ot-bad); }
 }
 /* Large text. */
 @container (max-width: 17em) { .otl-seats :is(.otl-seat-under, .otl-seat-when) { white-space: normal; } }
+/* Very large text: the name goes under the slot and picture, so a long injury tag has the whole cell. */
+@container (max-width: 14em) { .otl-seats .otl-seat { flex-wrap: wrap; } .otl-seats .otl-seat .otl-seat-who { flex: 1 1 100%; } }
 .otl-benched { color: var(--ot-text); font-weight: 600; }
+/* Under the lineup: the bench and injured reserve, a little quieter than the starters. */
+.ots-frame .otl-seats .otl-group th { padding: var(--ot-space-3) 0 var(--ot-space-1); text-align: start; color: var(--ot-text); font-family: var(--ot-font-head); font-size: var(--ot-text-base); font-weight: 700; text-transform: none; border-bottom: 1px solid var(--ot-line); }
+.otl-spare strong { font-weight: 500; color: var(--ot-text-2); }
+.ots-frame .otl-seats .otl-spare .otl-seat-pts { font-weight: 500; color: var(--ot-text-2); }
 /* From the low to the high likely score, on one scale for the lineup; the mark is the points.
    In a narrow card it is a line under his name, in the room the row has anyway. */
 .otl-range-bar { position: relative; display: block; height: 10px; border-radius: var(--ot-radius-pill); }

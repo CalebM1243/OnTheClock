@@ -832,6 +832,8 @@ def answers(api: TestClient, season: Season) -> dict[str, Any]:
         ("season", 1, {"position": "DEF", "who": "free"}),
     ):
         keep(out, api, "players", **extra, over=over, sort="points", page=page)
+        # A wide screen asks for what each was given to do as well.
+        keep(out, api, "players", **extra, over=over, sort="points", show="all", page=page)
     # The top row of "All players" is opened too, whoever has him.
     top_listed = out["players?over=4&sort=points&page=1"]["players"][0]["playerId"]
     for name in ("draft-report", "trade-league"):

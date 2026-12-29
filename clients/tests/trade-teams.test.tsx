@@ -169,10 +169,21 @@ describe("the Teams grid", () => {
     expect(asked.some((u) => u.endsWith("/trade-ideas"))).toBe(true);
   });
 
-  it("is offered from the empty second side", async () => {
+  it("is offered beside the ideas, once, while nothing is chosen", async () => {
     show(league(4));
-    fireEvent.click(await screen.findByRole("button", { name: /Not sure whom to ask\?/ }));
+    const link = await screen.findByRole("button", { name: "See what each team needs" });
+    expect(screen.queryByRole("button", { name: /Not sure whom to ask\?/ })).toBeNull();
+    fireEvent.click(link);
     expect(await screen.findByRole("table")).toBeTruthy();
+  });
+
+  it("is offered from the empty second side where there are no ideas", async () => {
+    show(league(4, { keepsPlayers: true }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Not sure whom to ask\?.*strong and thin spots/ }),
+    );
+    expect(await screen.findByRole("table")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "See what each team needs" })).toBeNull();
   });
 
   it("is there for a league that keeps players, saying this season, with no ideas", async () => {
@@ -189,7 +200,7 @@ describe("the Teams grid", () => {
     show(league(4, more));
     await screen.findByLabelText("You get: team");
     expect(screen.queryByRole("button", { name: "Teams" })).toBeNull();
-    expect(screen.queryByRole("button", { name: /Not sure whom/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Not sure whom|each team needs/ })).toBeNull();
   });
 });
 
