@@ -24,7 +24,7 @@ from ontheclock.domain.models import DomainModel
 from ontheclock.features import GAME_CLOCK, feature_on
 from ontheclock.league_facts import EASTERN
 from ontheclock.lineups import milestones as worked
-from ontheclock.lineups.milestone_reads import Reads
+from ontheclock.lineups.milestone_reads import PLAYER_FIELDS, Reads
 from ontheclock.lineups.milestone_stats import Game, kept_career, parse_week
 
 _LOG = logging.getLogger(__name__)
@@ -98,7 +98,7 @@ def _state_of(app: FastAPI) -> _State:
             return await app.state.sleeper_client.get_raw_week_stats(str(season), number)
 
         async def players() -> object:
-            return await app.state.sleeper_client.get_raw_players()
+            return await app.state.sleeper_client.get_raw_players(PLAYER_FIELDS)
 
         state = _State(Reads(week, players))
         app.state.milestones = state
