@@ -206,7 +206,7 @@ def test_an_espn_league_has_the_same_columns(league: FakeSleeperAPI) -> None:
     assert row["use"]["carries"] == (sum(w.get("carries") or 0 for w in weeks) or None)
 
 
-@pytest.mark.parametrize("query", [{"show": "all"}, {"sort": "snap"}])
+@pytest.mark.parametrize("query", [{"show": "every"}, {"sort": "snap"}])
 def test_a_bad_question_is_refused(league: FakeSleeperAPI, query: dict[str, Any]) -> None:
     with _api() as api:
         _list(api, 422, **query)
