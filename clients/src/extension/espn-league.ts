@@ -499,6 +499,7 @@ export class LeagueReader {
       parsePairings(schedule),
       parseBracket(schedule),
       team,
+      await this.readRunning(page, league, period, known),
     );
     if ("problem" in made) return `history: ${made.problem}`;
     const result = await this.sendHistory(page.leagueId, made.snapshot);
@@ -507,6 +508,23 @@ export class LeagueReader {
       this.history = { key: keyOf(page), at: this.deps.now(), snapshot: made.snapshot };
     }
     return result;
+  }
+
+  /** The transactions of the week under way, for "Lately" (one more request), and the
+   * names of the players now on a roster. Nothing once the season is over, or when ESPN
+   * doesn't answer: the history goes without them. */
+  private async readRunning(
+    page: LeaguePage,
+    league: unknown,
+    period: number,
+    known: Parameters<typeof teamWeeks>[3],
+  ): Promise<ReturnType<typeof parseTransactions>> {
+    const last = finalPeriod(league as Json);
+    if (last !== null && period > last) return [];
+    const answer = await this.json(transactionsUrl(page, period), {});
+    if (answer === null) return [];
+    teamWeeks(league, page.season, period, known);
+    return parseTransactions(answer);
   }
 
   /** The league's finished drafts for the scouting report: read from ESPN at most every
