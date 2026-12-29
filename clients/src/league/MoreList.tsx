@@ -11,12 +11,13 @@ import { Icon, type IconName } from "../site/Icon";
 import { usePins, type Pins } from "../site/pinned";
 import { OnlyPages } from "./limit";
 import { loadMorePage } from "./more-loader";
-import { dynastyLeague, knownNoMoves, usePlay } from "./kind";
+import { dynastyLeague, knownNoMoves, knownPlay, usePlay } from "./kind";
 import { ONE_SEASON, splitLine, useFirstLines, useLinesNow, type Lines } from "./more-facts";
 import { BESIDE_SECTION, besidePages, nowPages, SECTION_OF, SECTIONS } from "./more-layout";
 import { pressProps, TileGroup, type MoreEntry, type TileActions } from "./MoreTiles";
 import { OFF_SEASON } from "./off-season";
-import { FIRST_TAB, moreRows, type MoreGroup } from "./tabs";
+import { WILL_SHOW } from "../site/league-before-rows";
+import { FIRST_TAB, MAIN_TABS, moreRows, type MoreGroup } from "./tabs";
 import type { TabProps } from "./types";
 
 type LeagueItem = MoreGroup["items"][number];
@@ -51,7 +52,7 @@ type Props = Parameters<typeof usePlay>[0] &
   Pick<TabProps, "now" | "firstTab"> & { readonly onPick: (id: string) => void };
 
 /** The pages this league has, in the order the tabs name them, each once. */
-function useItems(props: Props, lines: Lines, play: ReturnType<typeof usePlay>) {
+function useItems(props: Omit<Props, "onPick">, lines: Lines, play: ReturnType<typeof usePlay>) {
   const only = useContext(OnlyPages);
   const rows = onlyPages(moreRows(play, dynastyLeague(props), knownNoMoves(props)), only);
   return rows.flatMap((group) =>
@@ -60,6 +61,24 @@ function useItems(props: Props, lines: Lines, play: ReturnType<typeof usePlay>) 
       // Nothing is left to come once the season is known to be over (issue #2500).
       .filter(({ page }) => page !== "weeks" || props.firstTab !== OFF_SEASON),
   );
+}
+
+/** The League pages "See also" may name: those More lists for this league, and the tabs.
+ * Before the draft a page that would only say what it will show is left out, and so are the
+ * tabs after the first. `waiting`: the league hasn't drafted. */
+export function useLeagueLabels(
+  props: Omit<Props, "onPick">,
+  waiting: boolean,
+): (id: string) => string | null {
+  const lines = useLinesNow(props);
+  // A page is never left out on a guess: a league not yet known counts as a usual one.
+  const items = useItems(props, lines, knownPlay(props) ?? "usual");
+  const pages = [
+    ...MAIN_TABS.map((tab) => ({ tab, soon: tab !== MAIN_TABS[0] })),
+    ...items.map(({ tab, page }) => ({ tab, soon: page in WILL_SHOW })),
+  ];
+  return (id) =>
+    pages.find((page) => page.tab.id === id && !(waiting && page.soon))?.tab.label ?? null;
 }
 
 /** A page beside League: its id is its address. */
