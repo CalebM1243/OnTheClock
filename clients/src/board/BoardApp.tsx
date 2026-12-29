@@ -316,7 +316,7 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
   return (
     <div class="ots-frame">
       <Sources storage={props.storage} server={{ fetch, serverUrl, token }}>
-        <PlanAdding setup={setup} server={{ fetch, serverUrl, token }}>
+        <PlanAdding setup={setup} server={{ fetch, serverUrl, token }} board={board}>
           <PlayerOpener platform="sleeper">
             <Top serverUrl={serverUrl} token={token} fetch={fetch} />
             <LeagueBar
