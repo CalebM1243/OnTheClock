@@ -21,6 +21,7 @@ from ontheclock.api.security import limit_client, require_token
 from ontheclock.domain.models import DomainModel
 from ontheclock.features import HEADLINES, feature_on
 from ontheclock.headlines import Headline, Headlines
+from ontheclock.usage.features import TABLE, not_counted
 
 MOST_DAYS: Final = 14
 MOST_PLAYERS: Final = 60
@@ -119,6 +120,7 @@ def _row(row: Headline, listed: Mapping[str, SleeperPlayer]) -> HeadlineOut | No
 
 
 @router.get("/headlines", response_model=HeadlinesOut)
+@not_counted(TABLE)
 def headlines(
     request: Request,
     players: Annotated[str | None, Query(max_length=1000)] = None,
