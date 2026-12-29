@@ -104,6 +104,55 @@ const NFL_TEAM = {
     games: [{ week: 16, opponent: "SF", home: false, kickoff: "2099-12-27T18:00:00Z" }],
     bye: 6,
     readAt: "2026-12-27T12:00:00Z",
+    // The club's off-season (#2716), made up.
+    offSeason: {
+        season: 2026,
+        inSeason: false,
+        targetsFree: 0.38,
+        carriesFree: 0.12,
+        gone: [
+            {
+                playerId: "gone1",
+                name: "Gone Receiver With A Long Name",
+                position: "WR",
+                other: "SF",
+                targetShare: 0.3,
+                carryShare: 0,
+            },
+            {
+                playerId: "gone2",
+                name: "Gone Back",
+                position: "RB",
+                other: null,
+                targetShare: 0.08,
+                carryShare: 0.12,
+            },
+        ],
+        new: [
+            {
+                playerId: "new1",
+                name: "New Tight End",
+                position: "TE",
+                other: "NE",
+                targetShare: 0.14,
+                carryShare: 0,
+            },
+        ],
+        rookies: [{ name: "New Rookie", position: "WR", round: 1, pick: 20, playerId: null }],
+    },
+};
+
+/** Every club's free work, made up. */
+const OPEN_WORK = {
+    season: 2026,
+    inSeason: false,
+    clubs: ["KC", "LAR", "SF"].map((team, i) => ({
+        team,
+        targetsFree: 0.1 * (i + 1),
+        carriesFree: 0.4 - 0.1 * i,
+        gone: NFL_TEAM.offSeason.gone[0],
+        new: NFL_TEAM.offSeason.new[0],
+    })),
 };
 export const scoreboard = readFileSync(
     join(root, "../backend/src/ontheclock/showcase/scoreboard.json"),
@@ -318,6 +367,7 @@ export async function answers(page) {
     await page.route("**/api/v1/picks", (route) => json(route, PICKS));
     await page.route("**/api/v1/picks/**", (route) => json(route, PICKS));
     await page.route("**/api/v1/nfl/teams/**", (route) => json(route, NFL_TEAM));
+    await page.route("**/api/v1/nfl/open-work", (route) => json(route, OPEN_WORK));
     await page.route("**/api/v1/nfl/schedule", (route) => json(route, NFL_SCHEDULE));
     await page.route("**/api/v1/stats", (route) =>
         route.fulfill({ contentType: "application/json", body: scoreboard }),

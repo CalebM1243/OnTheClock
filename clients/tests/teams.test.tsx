@@ -1,7 +1,13 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { NflTeamOut, SpotOut, TradeLeagueOut } from "../src/core/api.gen";
+import type {
+  NflTeamOut,
+  OffSeasonOut,
+  OpenWorkOut,
+  SpotOut,
+  TradeLeagueOut,
+} from "../src/core/api.gen";
 import { saveChoice, type LeagueFetch } from "../src/league/load";
 import { DEFAULT_SETUP, saveSetup } from "../src/site/league-setup";
 import { saveRemembered } from "../src/dashboard/remembered";
@@ -329,5 +335,88 @@ describe("the page", () => {
   it("asks to sign in when the server wants a key", async () => {
     page(server({}, 401), hashAt("#team/LAR"), memory());
     await screen.findByRole("heading", { name: /Sign in to see depth charts/ });
+  });
+});
+
+describe("this off-season (#2716)", () => {
+  const offSeason: OffSeasonOut = {
+    season: 2026,
+    inSeason: false,
+    targetsFree: 0.384,
+    carriesFree: 0.12,
+    gone: [
+      {
+        playerId: "g1",
+        name: "Gone Guy",
+        position: "WR",
+        other: null,
+        targetShare: 0.3,
+        carryShare: 0.001,
+      },
+    ],
+    new: [
+      {
+        playerId: "n1",
+        name: "New Guy",
+        position: "TE",
+        other: "NE",
+        targetShare: 0.14,
+        carryShare: 0,
+      },
+    ],
+    rookies: [{ name: "Kid Catch", position: "WR", round: 1, pick: 20, playerId: null }],
+  };
+
+  it("shows who left, who came and the rookies above the depth chart", async () => {
+    page(server({ ...TEAM, offSeason }), hashAt("#team/LAR"));
+    await screen.findByRole("heading", { name: "This off-season" });
+    screen.getByText("38% of 2026 targets are free");
+    screen.getByText("WR · 30% of targets");
+    screen.getByText("Not signed");
+    screen.getByText("Round 1, pick 20", { exact: false });
+    const titles = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    expect(titles.indexOf("This off-season")).toBeLessThan(titles.indexOf("Quarterbacks"));
+  });
+
+  it("folds to one line while a season is played", async () => {
+    const { container } = page(
+      server({ ...TEAM, offSeason: { ...offSeason, inSeason: true } }),
+      hashAt("#team/LAR"),
+    );
+    await screen.findByText("This off-season: 38% of 2026 targets are free");
+    expect(container.querySelector("details.ont-off")?.hasAttribute("open")).toBe(false);
+  });
+
+  it("lists every club's free work, sorted by either, and each opens its club", async () => {
+    const row = (team: string, targetsFree: number, carriesFree: number) => ({
+      team,
+      targetsFree,
+      carriesFree,
+      gone: offSeason.gone[0] ?? null,
+      new: null,
+    });
+    const work: OpenWorkOut = {
+      season: 2026,
+      inSeason: false,
+      clubs: [row("KC", 0.1, 0.5), row("SF", 0.4, 0.2)],
+    };
+    const fetch: LeagueFetch = () =>
+      Promise.resolve({ status: 200, json: () => Promise.resolve(work) });
+    page(fetch, hashAt("#free"));
+    await screen.findByRole("heading", { name: "Free work" });
+    const first = () => within(screen.getAllByRole("row")[1]!).getByRole("link");
+    expect(first().getAttribute("href")).toBe("#team/SF");
+    fireEvent.click(screen.getByRole("button", { name: "Carries" }));
+    expect(first().getAttribute("href")).toBe("#team/KC");
+  });
+
+  it("says so while last season's numbers aren't held", async () => {
+    const fetch: LeagueFetch = () =>
+      Promise.resolve({
+        status: 200,
+        json: () => Promise.resolve({ season: null, inSeason: false, clubs: [] }),
+      });
+    page(fetch, hashAt("#free"));
+    await screen.findByText("Last season's numbers aren't ready yet.");
   });
 });
