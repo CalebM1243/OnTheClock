@@ -52,7 +52,9 @@ function all(): Readonly<Record<string, unknown>> {
 
 export function keptChoice<T>(name: string, check: Check<T>, ordinary: T): T {
   const chosen = all();
-  return Object.hasOwn(chosen, name) ? (check(chosen[name]) ?? ordinary) : ordinary;
+  if (!Object.hasOwn(chosen, name)) return ordinary;
+  const found = check(chosen[name]);
+  return found === undefined ? ordinary : found;
 }
 
 export function keepChoice(name: string, value: unknown): void {

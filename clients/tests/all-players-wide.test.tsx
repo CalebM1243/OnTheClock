@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { PlayerListOut, PlayerRowOut } from "../src/core/api.gen";
-import { forgetChoices, playersTab } from "../src/league/AllPlayers";
+import { playersTab } from "../src/league/AllPlayers";
 import type { LeagueFetch } from "../src/league/load";
 import type { TabProps } from "../src/league/types";
 
@@ -18,7 +18,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
-  forgetChoices();
+  sessionStorage.clear();
   vi.unstubAllGlobals();
 });
 
@@ -134,7 +134,7 @@ describe("All players on a wide screen", () => {
     const rows = table.querySelectorAll("tbody tr");
     expect(rows[1]?.textContent).toContain("–");
     cleanup();
-    forgetChoices();
+    sessionStorage.clear();
     page(answer({ players: [bare] }));
     await screen.findByRole("table");
     expect(screen.queryByRole("columnheader", { name: "On Sleeper" })).toBeNull();
