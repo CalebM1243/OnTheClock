@@ -66,3 +66,24 @@ export function notCounted(totals: CareerTotals, older = 0): string | null {
   ];
   return said.length === 0 ? null : said.join(" ");
 }
+
+export const FIRST_SEASON = "Your first season is still on. Your record goes here once it ends.";
+export const NOT_COUNTED_HERE = "These leagues aren't counted here.";
+
+/** For someone with no league counted yet: what to say instead of a card of zeros (#2672). */
+export function nothingYet(
+  leagues: readonly CareerLeague[],
+  totals: CareerTotals,
+  older = 0,
+): string {
+  if (leagues.every((l) => l.kind === "playing")) return FIRST_SEASON;
+  // Something older was played too, so it isn't a first season.
+  if (leagues.some((l) => l.kind === "playing")) {
+    return "Your record goes here once this season ends.";
+  }
+  return [NOT_COUNTED_HERE, notCounted(totals, older)].filter(Boolean).join(" ");
+}
+
+/** True where a league here has a title to show, counted apart ones included. */
+export const hasTitle = (leagues: readonly CareerLeague[]): boolean =>
+  leagues.some((l) => l.title && (l.kind === "counted" || l.kind === "apart"));
