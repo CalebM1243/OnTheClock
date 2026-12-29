@@ -2,6 +2,7 @@
 // All players, Your players, the drawn playoff bracket, the dynasty movers, the player view
 // opened from a name, and "Share my season". screens.mjs and phone-screens.mjs both walk
 // these. `before` puts answers in place before the page opens; `act` gets to the screen.
+import { remember } from "./league-answers.mjs";
 import * as made from "./league-fixture.mjs";
 
 const json = (route, body) =>
@@ -134,6 +135,39 @@ export const NEW_SCREENS = [
         },
     },
 ];
+
+/** The playoffs once your team has won them: the season's cards open after that. */
+const won = () => {
+    const odds = made.playoffOddsInPlayoffs();
+    const mine = odds.mine ?? 1;
+    const teams = odds.bracket.teams.map((row) =>
+        row.team === mine ? { ...row, state: "champion", outRound: null } : row,
+    );
+    return { ...odds, mine, bracket: { ...odds.bracket, teams } };
+};
+
+NEW_SCREENS.push(
+    {
+        name: "Your season, the cards",
+        path: "/season/",
+        before: answer(/\/playoff-odds/, won),
+        async act(page) {
+            // Both pages are empty without a saved league, and read it as they open.
+            await remember(page);
+            await page.reload();
+            await page.getByRole("button", { name: /next/i }).first().waitFor(WAIT);
+        },
+    },
+    {
+        name: "Sunday on the TV",
+        path: "/sunday/",
+        async act(page) {
+            await remember(page);
+            await page.reload();
+            await page.locator(".osu-card").first().waitFor(WAIT);
+        },
+    },
+);
 
 NEW_SCREENS.push({
     name: "Practice report",
