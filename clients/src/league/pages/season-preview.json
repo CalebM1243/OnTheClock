@@ -18,5 +18,5 @@
   "on": "not-yahoo",
   "what": "the season preview",
   "before": null,
-  "related": ["/app/scouting/", "/app/schedule/"]
+  "related": ["power", "weeks-ahead", "/app/scouting/"]
 }

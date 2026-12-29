@@ -17,5 +17,6 @@
   "linked": true,
   "on": "all",
   "what": "power rankings",
-  "before": "This page will rank your league's teams by how they have played."
+  "before": "This page will rank your league's teams by how they have played.",
+  "related": ["standings", "all-rosters", "odds"]
 }

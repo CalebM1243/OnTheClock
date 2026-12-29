@@ -8,6 +8,7 @@ import { AgainButton } from "./AgainButton";
 import { askedLately, CHECK_INTERNET, passes, useAskAgain } from "./ask-again";
 import { ConnectYahoo } from "./ConnectYahoo";
 import { Instead } from "./instead";
+import { askBesides, useShowsFailure } from "./page-failed";
 import { needsYahoo, NO_CONNECTION, OUR_SIDE, siteWhy } from "./problem-words";
 
 export { NO_CONNECTION, OUR_SIDE };
@@ -66,6 +67,12 @@ export function Problem(props: {
 }): JSX.Element {
   const { sentence, code, offline } = plainProblem(props.message);
   useAskAgain(props.what, passes(props.message) ? props.onRetry : undefined);
+  useShowsFailure();
+  const { onRetry } = props;
+  const again = (): void => {
+    onRetry?.();
+    askBesides();
+  };
   const calm = useContext(Instead)?.(props.message) ?? null;
   if (calm !== null) return calm;
   return (
@@ -82,7 +89,7 @@ export function Problem(props: {
         <AgainButton
           what={props.what}
           kind={props.page === true ? "primary" : undefined}
-          onClick={props.onRetry}
+          onClick={again}
         >
           {props.button}
         </AgainButton>

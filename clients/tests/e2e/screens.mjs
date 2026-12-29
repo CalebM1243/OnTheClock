@@ -558,6 +558,7 @@ export const SCREENS = [
         "draft-order",
         "season",
         "account",
+        "away",
         "new",
         "next-season",
         "guide",

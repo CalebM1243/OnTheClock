@@ -17,6 +17,7 @@ from ontheclock.luck.health import (
     Files,
     HealthStore,
     health_of,
+    healths_of,
 )
 from ontheclock.luck.injuries import Health, InjuryBase, InjuryLuck, injury_luck
 from ontheclock.main import create_app
@@ -160,6 +161,20 @@ def test_the_files_are_read_once_a_day_and_a_failure_keeps_the_last() -> None:
 def test_espn_players_are_matched_by_their_espn_number() -> None:
     row = _roster(1, "7", "RES", "R01") | {"espn_id": "4001"}
     assert health_of([row], [], "espn_id").hurt == {"4001": {1}}
+
+
+def test_one_reading_of_the_files_gives_both_sites_players() -> None:
+    rows = [
+        _roster(1, "7", "RES", "R01") | {"espn_id": "4001"},
+        _roster(2, "7", "ACT") | {"espn_id": "4001"},
+        _roster(2, "8", "INA") | {"espn_id": ""},
+    ]
+    listed = [_report(2, "8", "Doubtful")]
+    # An iterator gives its rows once, as a file does.
+    both = healths_of(iter(rows), iter(listed), ("sleeper_id", "espn_id"))
+    assert both == [health_of(rows, listed), health_of(rows, listed, "espn_id")]
+    assert both[0].hurt == {"7": {1}, "8": {2}}
+    assert both[1].known == {"4001"}
 
 
 def _history() -> dict[str, Any]:

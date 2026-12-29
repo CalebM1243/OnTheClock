@@ -52,7 +52,7 @@ const SENTENCE = (
 function Shapes({ shape = "both" }: { readonly shape?: Shape | undefined }): JSX.Element {
   return <Skeleton shape={shape}>{SENTENCE}</Skeleton>;
 }
-type Shape = "card" | "rows" | "both";
+type Shape = "card" | "rows" | "both" | "tab";
 
 /** The place of "Your league" (site/LeagueBar.tsx). */
 function LeagueLine({ chip = false }: { readonly chip?: boolean }): JSX.Element {
@@ -130,7 +130,7 @@ function LeagueFirst(): JSX.Element {
         ))}
       </div>
       <div class="ots-loading otc-first-tab">
-        <Shapes />
+        <Shapes shape="tab" />
       </div>
       <div class="ots-loading otc-first-list">
         <Shapes shape="rows" />
@@ -447,6 +447,10 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
   "/rounds/index.html": gated(
     "rounds",
     plain(null, "What each round gives", "How often a pick paid off, round by round.", "rows"),
+  ),
+  "/away/index.html": gated(
+    "away",
+    plain(null, "Can't make your draft", "Your list to type into ESPN or Sleeper.", "card"),
   ),
   "/ages/index.html": gated(
     "ages",

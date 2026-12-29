@@ -368,7 +368,12 @@ export function Lineup(props: LineupProps): JSX.Element {
   useEffect(() => {
     if (settled) props.onSettled?.(gone, failed);
   }, [settled, gone, failed]);
-  if (loaded === null) return <Loading onAgain={read.restart}>Working out your lineup…</Loading>;
+  if (loaded === null)
+    return (
+      <Loading shape="tab" onAgain={read.restart}>
+        Working out your lineup…
+      </Loading>
+    );
   if (loaded.kind === "needs-key") return <NeedsKey wrongKey={loaded.wrongKey} />;
   if (loaded.kind === "stale")
     return (
@@ -625,6 +630,11 @@ function Notes(props: { readonly lineup: LineupOut; readonly rainAsked?: boolean
 }
 
 /** Everything that explains the tab's numbers, each thing once, with Refresh. */
+const MARK_WORDS =
+  "The mark after an opponent is where that defense stands for points given up to the " +
+  "position: ▲ among the ten that give up the most, ▼ among the ten that give up the fewest. " +
+  "Expected points already count the opponent.";
+
 function AboutLineup(props: {
   readonly lineup: LineupOut;
   readonly platform?: Platform;
@@ -676,6 +686,7 @@ function AboutLineup(props: {
             : ". Refresh to update."}
         </p>
       )}
+      {lineup.best.some((seat) => seat.player?.meets !== undefined) && <p>{MARK_WORDS}</p>}
       <RainNote players={shownPlayers(lineup)} />
       {lineup.best.length > 0 && (
         <p>

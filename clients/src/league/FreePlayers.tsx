@@ -21,6 +21,7 @@ import { findWished, onFindWish } from "./find-wish";
 import { freeGroups, gone, goneLast, helps } from "./free-groups";
 import { keptFree, loadFreeKept, type FreePosition, type FreeRead } from "./free-load";
 import { meta } from "./more-meta";
+import { DefensesFor, meetsOf } from "./Meets";
 import { dayAndTime, howToAdd } from "./move-row";
 import { percent } from "./owned";
 import { Half, type RowTag } from "./PlayerRow";
@@ -190,6 +191,7 @@ function Row(props: {
           note={note === "" ? null : note}
           marks={tags}
           extra={row.owned !== undefined && <Owned share={row.owned} />}
+          meets={meetsOf({ ...row.player, meets: row.meets })}
         />
         {helps(row) ? (
           <button
@@ -546,22 +548,24 @@ export function FreePlayers(
           <ProblemRow part="The free players" message={read.message} onRetry={again} quiet />
         )}
         {read?.kind === "ok" && (
-          <List
-            answer={read.answer}
-            asking={props}
-            position={position}
-            still={still}
-            onAll={(tab) => {
-              choose(tab);
-              // The button is gone with the groups: its tab takes the focus, in view.
-              const tabButtons =
-                card.current?.querySelectorAll<HTMLElement>(".otl-free-tabs button");
-              tabButtons?.[tabs.indexOf(tab)]?.focus();
-            }}
-            suggested={props.suggested}
-            opened={opened}
-            onOpen={setOpened}
-          />
+          <DefensesFor league={props} week={read.answer.week} onOpenTab={props.onOpenTab}>
+            <List
+              answer={read.answer}
+              asking={props}
+              position={position}
+              still={still}
+              onAll={(tab) => {
+                choose(tab);
+                // The button is gone with the groups: its tab takes the focus, in view.
+                const tabButtons =
+                  card.current?.querySelectorAll<HTMLElement>(".otl-free-tabs button");
+                tabButtons?.[tabs.indexOf(tab)]?.focus();
+              }}
+              suggested={props.suggested}
+              opened={opened}
+              onOpen={setOpened}
+            />
+          </DefensesFor>
         )}
       </div>
       {props.platform !== "yahoo" && <RestLink position={position} />}
