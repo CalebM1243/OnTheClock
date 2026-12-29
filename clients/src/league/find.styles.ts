@@ -16,14 +16,17 @@ export const FIND_CSS = `
 /* "Best free players" (FreePlayers.tsx). The positions scroll sideways where they don't fit. */
 .ots-frame .otl-free { grid-template-columns: minmax(0, 1fr); }
 /* The title, with the way to every player at its end. */
-.otl-free-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ot-space-2); margin: calc(-1 * var(--ot-space-1)) 0 var(--ot-space-4); }
+.otl-free-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ot-space-4) var(--ot-space-2); margin: calc(-1 * var(--ot-space-1)) 0 var(--ot-space-4); }
 /* A way to another page, so it reads as a link with its arrow. Its tap area is taller than the
    title's line and hangs out of it evenly, and the title sits a little into the card's top
    padding: the two stay level and the first free player stays on the first screen. */
-.otl-free-head button { min-height: 40px; margin-block: -8px; padding: 0 0 0 var(--ot-space-2); border-color: transparent; background: none; box-shadow: none; color: var(--ot-link); }
-.otl-free-head button::after { content: ""; box-sizing: border-box; width: 7px; height: 7px; margin: 0 3px 0 6px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); }
+.otl-free-acts { display: flex; align-items: center; gap: var(--ot-space-3); margin-left: auto; }
+.otl-free-head button:not(.otl-free-look) { min-height: 40px; margin-block: -8px; padding: 0 0 0 var(--ot-space-2); border-color: transparent; background: none; box-shadow: none; color: var(--ot-link); }
+.otl-free-head button:not(.otl-free-look)::after { content: ""; box-sizing: border-box; width: 7px; height: 7px; margin: 0 3px 0 6px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); }
 .otl-free-head h2 { margin: 0; }
-.otl-free-tabs { display: flex; flex-wrap: wrap; gap: 2px; padding: 3px; border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); }
+/* One row where it fits: the positions and "Still to play". */
+.otl-free-tools { display: flex; flex-wrap: wrap; align-items: stretch; justify-content: flex-end; gap: var(--ot-space-2); }
+.otl-free-tabs { flex: 1 1 280px; display: flex; flex-wrap: wrap; gap: 2px; padding: 3px; border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); }
 .otl-free-tabs button { flex: 1 0 auto; min-width: 40px; min-height: 44px; padding: 0 var(--ot-space-2); border: 0; border-radius: var(--ot-radius-sm); background: transparent; color: var(--ot-text-2); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; }
 .otl-free-tabs button:hover:not([aria-pressed="true"]) { color: var(--ot-text); background: var(--ot-raised); }
 .otl-free-tabs button[aria-pressed="true"] { background: var(--ot-text); color: var(--ot-bg); }
@@ -32,7 +35,30 @@ export const FIND_CSS = `
 .otl-free-wait { min-height: 60vh; }
 .otl-free-lead, .otl-free-wait { margin: var(--ot-space-2) 0 var(--ot-space-1); color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otl-free-lead { margin-block: var(--ot-space-1) var(--ot-space-3); }
-.otl-free-still { display: flex; align-items: center; gap: var(--ot-space-2); min-height: 44px; font-size: var(--ot-text-sm); cursor: pointer; }
+/* A chip that stays pressed in. The box itself is drawn over it, unseen, so a tap and the
+   keyboard are its own. */
+.otl-free-still { position: relative; display: flex; align-items: center; margin-right: auto; min-height: 44px; padding: 0 var(--ot-space-3); border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); color: var(--ot-text-2); font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; }
+.otl-free-still input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.otl-free-still:has(input:checked) { border-color: var(--ot-text); background: var(--ot-text); color: var(--ot-bg); }
+.otl-free-still:has(input:focus-visible) { outline: 2px solid var(--ot-link); outline-offset: 2px; }
+/* Beside "All players" on the title's line, and hanging out of it as that does. */
+.otl-free-look { display: flex; flex: none; align-items: center; justify-content: center; width: 44px; min-height: 44px; margin-block: -10px; padding: 0; border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); background: transparent; color: var(--ot-text-2); cursor: pointer; }
+.otl-free-look[aria-expanded="true"] { border-color: var(--ot-text); background: var(--ot-text); color: var(--ot-bg); }
+.otl-free-look svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+@media (forced-colors: active) { .otl-free-still:has(input:checked), .otl-free-look[aria-expanded="true"] { background: Highlight; color: HighlightText; forced-color-adjust: none; } }
+.otl-free-field { margin-top: var(--ot-space-3); }
+/* "All": each position under its heading, two beside each other where the card has room.
+   Those who would help take its whole width, so an opened row's drops have it. */
+.otl-free-groups { container-type: inline-size; }
+.otl-free-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ot-space-4) var(--ot-space-5); align-items: start; }
+@container (min-width: 560px) {
+  .otl-free-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .otl-free-group[data-help] { grid-column: 1 / -1; }
+}
+.otl-free-group-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-2); border-bottom: 1px solid var(--ot-line); }
+.otl-free-group-head h3 { margin: 0; padding: var(--ot-space-1) 0; font-family: var(--ot-font-head); font-size: var(--ot-text-base); }
+.otl-free-group-head button { min-width: 44px; min-height: 40px; padding: 0 0 0 var(--ot-space-3); border: 0; background: transparent; color: var(--ot-link); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; text-align: right; cursor: pointer; }
+.otl-free-group-head button::after { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 2px 1px 6px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); }
 /* A free player: one slim row, his name on the left and his figures on the right. */
 .otl-advice.otl-slim { padding: var(--ot-space-2) 0; }
 .otl-slim-row { display: flex; align-items: center; gap: var(--ot-space-3); min-height: 44px; }
@@ -45,13 +71,21 @@ export const FIND_CSS = `
 /* The same room without the chevron, so the points stand in one column. */
 .otl-slim-plain { padding-right: calc(var(--ot-space-2) + 10px); }
 .otl-slim-figs { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.2; font-variant-numeric: tabular-nums; }
-.otl-slim-pts { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; }
+.otl-slim-pts { font-family: var(--ot-font-head); font-size: var(--ot-text-xl); font-weight: 700; }
+/* Done for the week: the word where his points would be, the row quieter. */
+.otl-slim[data-gone] .op-pic { opacity: 0.5; }
+.otl-slim[data-gone] :is(.otl-job-title, .otl-slim-pts) { color: var(--ot-muted); }
+.otl-slim[data-gone] .otl-slim-pts { font-size: var(--ot-text-sm); }
 .otl-slim-gain { color: var(--ot-gain); font-size: var(--ot-text-sm); font-weight: 600; }
 /* How owned he is takes only the room left on his second line: where it does not fit whole,
    it wraps out of sight. */
 .otl-slim .op-meta > .otl-owned { display: flex; flex: 1 1 0; flex-wrap: wrap; min-width: 0; height: 1.3em; overflow: hidden; }
 .otl-owned::before { content: ""; height: 1.3em; }
 .otl-owned > span { white-space: nowrap; }
+.otl-owned-bar { display: inline-block; width: 32px; height: 5px; margin-right: var(--ot-space-1); vertical-align: middle; border-radius: var(--ot-radius-sm); background: var(--ot-line); overflow: hidden; }
+.otl-owned-bar > span { display: block; height: 100%; background: var(--ot-muted); }
+/* A contrast theme drops the fills: the bar keeps an edge, and its share the text's color. */
+@media (forced-colors: active) { .otl-owned-bar { box-sizing: border-box; border: 1px solid CanvasText; } .otl-owned-bar > span { background: CanvasText; forced-color-adjust: none; } }
 .otl-slim-more { padding-top: var(--ot-space-2); }
 .otl-slim-more > p { margin: 0 0 var(--ot-space-1); font-size: var(--ot-text-sm); color: var(--ot-text-2); }
 /* A lost read stands as tall as the wait for it did: the page under it doesn't move. */
