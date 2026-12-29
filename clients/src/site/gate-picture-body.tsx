@@ -82,6 +82,11 @@ export const PICTURES: Readonly<Partial<Record<GatedPage, readonly [string, stri
   record: ["Which swaps were advised", "What both players scored", "Whether you made it"],
   seasons: ["The best seasons since 1999", "By position and year", "In your scoring"],
   season: ["How you finished", "Your best player and best week", "Cards to send to your league"],
+  rounds: [
+    "How often each round paid off",
+    "Where each position falls off",
+    "Your own picks marked",
+  ],
   roles: ["Who is playing more", "Who is playing less", "Who is free in your league"],
 };
 

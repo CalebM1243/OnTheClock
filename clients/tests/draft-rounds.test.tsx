@@ -101,7 +101,8 @@ describe("the page", () => {
   it("names a round by its picks in a draft of another size", async () => {
     open(setup({ teams: 10, slot: 3 }));
     await waitFor(() => screen.getByText("Picks 13–24"));
-    expect(screen.getByText("your picks 18 and 23")).toBeTruthy();
+    expect(screen.getByText("yours: 18, 23")).toBeTruthy();
+    expect(screen.getByText(/running backs after pick 24/)).toBeTruthy();
   });
 
   it("opens a number to the names behind it", async () => {

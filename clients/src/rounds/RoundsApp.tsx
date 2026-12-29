@@ -187,7 +187,7 @@ function yourPicks(round: number, mine: Mine, per: number): string {
   const said = here.map((n) =>
     mine.teams === per ? `${round}.${String(n - (round - 1) * per).padStart(2, "0")}` : String(n),
   );
-  return `${here.length === 1 ? "your pick" : "your picks"} ${said.join(" and ")}`;
+  return here.length === 1 ? `your pick ${said.join("")}` : `yours: ${said.join(", ")}`;
 }
 
 function Table(props: {
@@ -348,8 +348,7 @@ function Names(props: {
         <strong>
           {hits(cell, cut)} of {cell.drafted}
         </strong>{" "}
-        {SINGLE[position]} drafted in round {round} of a {teams}-team draft finished among the best{" "}
-        {cut}.
+        {SINGLE[position]} drafted {where} finished among the best {cut}.
       </p>
       <div class="otro-two">
         <List heading="Best picks" picks={cell.best} position={position} />

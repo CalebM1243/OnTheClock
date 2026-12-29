@@ -379,6 +379,37 @@ const offense = (team, points, passShare, pace) => {
     return { team, season, recent: season, lastSeason: season, sentence: null };
 };
 
+// Round and position: how many of 50 finished among the best 12, 24 and 36.
+const SHARES = {
+    QB: [0, 40, 41, 42, 30, 32, 20, 31, 28],
+    RB: [38, 36, 32, 22, 20, 14, 18, 12, 10],
+    WR: [40, 30, 33, 24, 18, 14, 11, 9, 8],
+    TE: [45, 44, 42, 41, 22, 30, 21, 16, 26],
+};
+const picked = (i) => ({
+    playerId: null,
+    name: NAMES[i],
+    team: "KC",
+    year: 2019 + i,
+    place: i + 1,
+});
+const DRAFT_ROUNDS = {
+    teams: 12,
+    years: [2015, 2025],
+    rounds: SHARES.RB.map((_, r) => ({
+        round: r + 1,
+        cells: Object.entries(SHARES).map(([position, made]) => ({
+            position,
+            drafted: made[r] === 0 ? 0 : 50,
+            top12: Math.round(made[r] / 2),
+            top24: made[r],
+            top36: made[r],
+            best: [picked(0), picked(1), picked(2)],
+            worst: [picked(3), picked(4), picked(5)],
+        })),
+    })),
+};
+
 export const EXTRA = [
     ["**/api/v1/near-goal?**", { season: 2027, through: 11, rows: some(8, nearGoal) }],
     ["**/api/v1/nfl/playoffs", PLAYOFFS],
@@ -570,6 +601,7 @@ export const EXTRA = [
             },
         },
     ],
+    ["**/api/v1/draft-rounds**", DRAFT_ROUNDS],
     [
         "**/api/v1/trending",
         { hours: 24, week: 9, added: some(8, trend), dropped: some(4, (i) => trend(i + 8)) },
