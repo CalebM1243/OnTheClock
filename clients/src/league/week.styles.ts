@@ -397,5 +397,8 @@ ${CALM_CSS}
 .otl-tile-pts { flex: none; font-family: var(--ot-font-head); font-size: var(--ot-text-md); font-weight: 700; font-variant-numeric: tabular-nums; }
 .otl-tile-side[data-behind="true"] :is(.otl-tile-name, .otl-tile-pts) { color: var(--ot-muted); }
 .otl-tile-side[data-won="true"] .otl-tile-name { font-weight: 600; }
+.otl-tile-side[data-odds="true"] { position: relative; padding-bottom: 6px; }
+.otl-tile-side[data-odds="true"]::before { content: ""; position: absolute; left: 28px; right: 0; bottom: 0; height: 3px; border-radius: var(--ot-radius-sm); background: linear-gradient(to right, var(--ot-accent-mark) calc(var(--p) * 100%), var(--ot-line) 0); }
+.otl-tile-side[data-odds="true"][data-behind="true"]::before { background: linear-gradient(to right, var(--ot-muted) calc(var(--p) * 100%), var(--ot-line) 0); }
 .otl-tile-under { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ot-muted); font-size: var(--ot-text-xs); }
 `;

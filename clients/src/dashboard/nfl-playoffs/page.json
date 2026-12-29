@@ -1,6 +1,7 @@
 {
   "label": "Playoffs",
   "report": "Playoffs",
+  "related": ["/app/playoff-pool/", "/app/standings/", "/app/schedule/"],
   "menu": {
     "section": null,
     "order": 132

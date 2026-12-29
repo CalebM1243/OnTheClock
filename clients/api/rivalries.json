@@ -127,6 +127,71 @@
     ]
    }
   },
+  "/api/v1/espn/leagues/{league_id}/rivalries/{team}/games": {
+   "get": {
+    "operationId": "espn_rival_games_api_v1_espn_leagues__league_id__rivalries__team__games_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "team",
+      "required": true,
+      "schema": {
+       "maximum": 1000,
+       "minimum": 0,
+       "title": "Team",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "with",
+      "required": true,
+      "schema": {
+       "maximum": 1000,
+       "minimum": 0,
+       "title": "With",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RivalGamesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Rival Games",
+    "tags": [
+     "rivalries"
+    ]
+   }
+  },
   "/api/v1/sleeper/leagues/{league_id}/history": {
    "get": {
     "operationId": "sleeper_history_api_v1_sleeper_leagues__league_id__history_get",
@@ -246,6 +311,71 @@
      }
     },
     "summary": "Sleeper Rivalries",
+    "tags": [
+     "rivalries"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/rivalries/{team}/games": {
+   "get": {
+    "operationId": "sleeper_rival_games_api_v1_sleeper_leagues__league_id__rivalries__team__games_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "team",
+      "required": true,
+      "schema": {
+       "maximum": 1000,
+       "minimum": 0,
+       "title": "Team",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "with",
+      "required": true,
+      "schema": {
+       "maximum": 1000,
+       "minimum": 0,
+       "title": "With",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RivalGamesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Rival Games",
     "tags": [
      "rivalries"
     ]

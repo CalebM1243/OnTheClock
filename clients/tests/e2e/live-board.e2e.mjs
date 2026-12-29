@@ -227,6 +227,12 @@ async function bigProblems(page, settings, tell, shot) {
     if (settings.viewport.width < 1024)
         return (await button.isVisible()) ? ["a narrow screen offers the big screen"] : [];
     const problems = [];
+    const choice = page.locator(".otd-board-switch");
+    if ((await choice.count()) > 0) {
+        const [a, b] = await Promise.all([choice.boundingBox(), button.boundingBox()]);
+        if (b.y > a.y + a.height || a.y > b.y + b.height)
+            problems.push("the big screen button is not on the choice's row");
+    }
     for (const size of [settings.viewport, { width: 1920, height: 1080 }]) {
         await page.setViewportSize(size);
         tell(MADE, "drafting");

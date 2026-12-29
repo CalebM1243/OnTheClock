@@ -1,6 +1,7 @@
 {
   "label": "Lineup record",
   "report": "Lineup record",
+  "related": ["/app/stats/", "/app/corrections/", "/app/career/"],
   "menu": null,
   "footer": null,
   "search": null,

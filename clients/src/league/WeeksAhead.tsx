@@ -6,7 +6,7 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { AheadSeat, AheadWeek, WaiverPlayer, WeeksAheadAnswer } from "../core/api.gen";
-import { Tap, withNames } from "../player/Tap";
+import { Tap, TapName, withNames } from "../player/Tap";
 import { Empty } from "../site/Empty";
 import { Problem } from "../site/Problem";
 import { PlayerMeta } from "../ui/PlayerMeta";
@@ -47,7 +47,9 @@ function Seat({ seat }: { readonly seat: AheadSeat }): JSX.Element {
       </span>
       <Tap player={seat.player} />
       <span class="otl-wk-who">
-        <span>{seat.player.name}</span>
+        <span>
+          <TapName player={seat.player} beside />
+        </span>
         <PlayerMeta player={seat.player} />
       </span>
       <b>{seat.points.toFixed(1)}</b>
