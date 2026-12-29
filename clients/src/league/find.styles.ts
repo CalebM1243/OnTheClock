@@ -41,7 +41,7 @@ export const FIND_CSS = `${LAST_GAMES_CSS}${MEETS_CSS}${FREE_MEETS_CSS}
 /* Room for the first rows, so the cards under them are not pushed away as they arrive. */
 .otl-free-wait { min-height: 60vh; }
 .otl-free-lead, .otl-free-wait { margin: var(--ot-space-2) 0 var(--ot-space-1); color: var(--ot-muted); font-size: var(--ot-text-sm); }
-.otl-free-lead { margin-block: var(--ot-space-1) var(--ot-space-2); }
+.otl-free-lead { margin-block: 0 var(--ot-space-1); }
 /* A chip that stays pressed in. The box itself is drawn over it, unseen, so a tap and the
    keyboard are its own. */
 .otl-free-still { position: relative; display: flex; align-items: center; margin-right: auto; min-height: 44px; padding: 0 var(--ot-space-3); border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); color: var(--ot-text-2); font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; }
@@ -68,6 +68,8 @@ export const FIND_CSS = `${LAST_GAMES_CSS}${MEETS_CSS}${FREE_MEETS_CSS}
 .otl-free-group-head button::after { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 2px 1px 6px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); }
 /* A free player: one slim row, his name on the left and his figures on the right. */
 .otl-advice.otl-slim { padding: var(--ot-space-2) 0; }
+/* The first one too: his name stands clear of the line under its head. */
+.otl-free .otl-jobs > .otl-slim:first-child { padding-top: var(--ot-space-2); }
 .otl-slim-row { display: flex; align-items: center; gap: var(--ot-space-3); min-height: 44px; }
 .otl-slim-row > .otl-half { flex: 1 1 0; }
 .otl-slim .op-pic { --d: 40px; }
