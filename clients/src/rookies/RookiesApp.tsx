@@ -11,19 +11,19 @@ import type { Rookie, RookiesOut } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import type { BoardFetch } from "../board/load";
 import { Loading } from "../league/Loading";
-import { PlayerOpener, Tap, type TapPlayer } from "../player/Tap";
+import { PlayerOpener } from "../player/Tap";
 import { LeagueBar } from "../site/LeagueBar";
 import { boardFormat, type LeagueSetup } from "../site/league-setup";
 import { loadSetupWithLeague } from "../site/league-link";
 import { PageHeader } from "../site/PageHeader";
 import { Problem } from "../site/Problem";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
-import { PlayerPic } from "../ui/PlayerPic";
 import { SiteFooter } from "../ui/SiteNav";
-import { StatusTag } from "../ui/StatusTag";
-import { Star, StarContext, TagsContext } from "../ui/tags";
+import { StarContext } from "../ui/tags";
 import { loadRookies, type LoadedRookies } from "./load";
-import { chartWords, inOrder, movedWords, pointsWords, whereWords, type Order } from "./words";
+import { Players, useWide } from "./Players";
+import { arrow, pressed, type Sorting } from "./sorting";
+import { chartWords, inOrder, SHORT_WORDS, type Order } from "./words";
 
 export interface RookiesProps {
   readonly serverUrl: string;
@@ -31,65 +31,15 @@ export interface RookiesProps {
   readonly fetch: BoardFetch;
 }
 
-function asTap(player: Rookie, days: number | null): TapPlayer {
-  const tiles = [
-    { name: "Our rank", value: player.valueRank === null ? "" : String(player.valueRank) },
-    { name: "Average pick", value: player.adp === null ? "" : player.adp.toFixed(0) },
-    { name: "Projected points", value: player.points === null ? "" : player.points.toFixed(0) },
-    { name: "Depth chart", value: player.depth === null ? "" : String(player.depth) },
-    { name: "NFL draft pick", value: player.draftPick === null ? "" : String(player.draftPick) },
-  ].filter((t) => t.value !== "");
-  const note = movedWords(player, days);
-  return {
-    playerId: player.playerId,
-    name: player.name,
-    position: player.position,
-    team: player.team,
-    facts: note === "" ? { tiles } : { tiles, note },
-  };
-}
-
-function Row(props: {
-  readonly player: Rookie;
-  readonly days: number | null;
-  readonly notes: NotesState;
-}): JSX.Element {
-  const { player, days, notes } = props;
-  const note = notes.byId.get(player.playerId);
-  const tags = new Map(note === undefined ? [] : [[player.playerId, note]]);
-  const extra = [pointsWords(player), movedWords(player, days)].filter((w) => w !== "");
-  return (
-    <li class="otr-row ot-taps">
-      <Tap player={asTap(player, days)} pic={<PlayerPic player={player} source="sleeper" />} />
-      <div class="otr-main">
-        <p class="otr-name">
-          <b>{player.name}</b>{" "}
-          <small>
-            <span class="op-pos" data-pos={player.position}>
-              {player.position}
-            </span>{" "}
-            {player.team ?? "no club"}
-          </small>{" "}
-          {player.injury !== null && <StatusTag status={player.injury} />}
-        </p>
-        <p class="otr-where">{whereWords(player)}</p>
-        {extra.length > 0 && <p class="otr-extra">{extra.join(" · ")}</p>}
-      </div>
-      <TagsContext.Provider value={tags}>
-        <Star playerId={player.playerId} name={player.name} />
-      </TagsContext.Provider>
-    </li>
-  );
-}
-
 function Seg<T extends string>(props: {
   readonly label: string;
+  readonly class?: string;
   readonly chosen: T;
   readonly choices: readonly (readonly [T, string])[];
   readonly onChoose: (choice: T) => void;
 }): JSX.Element {
   return (
-    <div class="ot-seg otr-seg" role="group" aria-label={props.label}>
+    <div class={`ot-seg otr-seg ${props.class ?? ""}`} role="group" aria-label={props.label}>
       {props.choices.map(([id, words]) => (
         <button
           key={id}
@@ -106,52 +56,45 @@ function Seg<T extends string>(props: {
 
 const POSITIONS = ["QB", "RB", "WR", "TE", "K", "DEF"] as const;
 
-/** The list, filtered and in the chosen order. */
-function Listed(props: { readonly list: RookiesOut; readonly notes: NotesState }): JSX.Element {
-  const { list, notes } = props;
-  const [position, setPosition] = useState("all");
-  const [order, setOrder] = useState<Order>("rank");
-  const all = [...list.players, ...list.unnumbered];
-  const present = POSITIONS.filter((p) => all.some((r) => r.position === p));
-  const here = (r: Rookie): boolean => position === "all" || r.position === position;
-  const players = inOrder(list.players.filter(here), order);
-  const later = list.unnumbered.filter(here);
-  const rows = (of: readonly Rookie[]): JSX.Element => (
-    <ul class="ots-card otr-list">
-      {of.map((p) => (
-        <Row key={p.playerId} player={p} days={list.adpDays} notes={notes} />
-      ))}
-    </ul>
-  );
+function Filters(props: {
+  readonly present: readonly string[];
+  readonly position: string;
+  readonly onPosition: (position: string) => void;
+  readonly sorting: Sorting;
+  readonly onOrder: (order: Order) => void;
+  readonly wide: boolean;
+}): JSX.Element {
+  const { sorting } = props;
   return (
-    <section aria-labelledby="otr-head">
-      <h2 id="otr-head" data-page-heading>
-        {list.lastSeason ? "Last season's rookies" : `${list.season} rookies`}
-      </h2>
-      {list.lastSeason && <p class="otr-note">The new list isn't in yet.</p>}
+    <>
       <Seg
         label="Position"
-        chosen={position}
-        choices={[["all", "All"], ...present.map((p) => [p, p] as const)]}
-        onChoose={setPosition}
+        chosen={props.position}
+        choices={[["all", "All"], ...props.present.map((p) => [p, p] as const)]}
+        onChoose={props.onPosition}
       />
-      <Seg
-        label="Order by"
-        chosen={order}
-        choices={[
-          ["rank", "Our rank"],
-          ["adp", "Average pick"],
-        ]}
-        onChoose={setOrder}
-      />
-      {players.length === 0 && later.length === 0 && <p class="ots-status">No rookies here.</p>}
-      {players.length > 0 && rows(players)}
-      {later.length > 0 && (
-        <>
-          <h3 class="otr-later">No numbers yet</h3>
-          {rows(later)}
-        </>
+      {/* On a laptop the table's own column heads order it. */}
+      {!props.wide && (
+        <Seg
+          label="Order by"
+          class="otr-order"
+          chosen={sorting.order}
+          choices={(Object.keys(SHORT_WORDS) as Order[]).map((order) => [
+            order,
+            order === sorting.order
+              ? `${SHORT_WORDS[order]} ${arrow(sorting)}`
+              : SHORT_WORDS[order],
+          ])}
+          onChoose={props.onOrder}
+        />
       )}
+    </>
+  );
+}
+
+function Notes(props: { readonly list: RookiesOut }): JSX.Element {
+  return (
+    <>
       <p class="otr-note">
         Our rank and the average pick count every player, as in a one-year league. The Board ranks
         rookies among themselves, for a rookie draft.
@@ -161,7 +104,49 @@ function Listed(props: { readonly list: RookiesOut; readonly notes: NotesState }
           Open the Board
         </a>
       </p>
-      <p class="otr-note">{chartWords(list)}</p>
+      <p class="otr-note">{chartWords(props.list)}</p>
+    </>
+  );
+}
+
+/** The list, filtered and in the chosen order. */
+function Listed(props: { readonly list: RookiesOut; readonly notes: NotesState }): JSX.Element {
+  const { list, notes } = props;
+  const [position, setPosition] = useState("all");
+  const [sorting, setSorting] = useState<Sorting>({ order: "rank", reversed: false });
+  const wide = useWide();
+  const all = [...list.players, ...list.unnumbered];
+  const present = POSITIONS.filter((p) => all.some((r) => r.position === p));
+  const here = (r: Rookie): boolean => position === "all" || r.position === position;
+  const players = inOrder(list.players.filter(here), sorting.order, sorting.reversed);
+  const later = inOrder(list.unnumbered.filter(here), sorting.order, sorting.reversed);
+  const onOrder = (order: Order): void => setSorting((now) => pressed(now, order));
+  const shared = { days: list.adpDays, charts: list.depthDate !== null, notes, wide, sorting };
+  const title = list.lastSeason ? "Last season's rookies" : `${list.season} rookies`;
+  return (
+    <section aria-labelledby="otr-head">
+      <div class="otr-top">
+        <h2 id="otr-head" data-page-heading>
+          {title}
+        </h2>
+        <Filters
+          present={present}
+          position={position}
+          onPosition={setPosition}
+          sorting={sorting}
+          onOrder={onOrder}
+          wide={wide}
+        />
+      </div>
+      {list.lastSeason && <p class="otr-note">The new list isn't in yet.</p>}
+      {list.adpSeason && (
+        <p class="otr-note">Average picks are from early {list.adpSeason} drafts.</p>
+      )}
+      {players.length === 0 && later.length === 0 && <p class="ots-status">No rookies here.</p>}
+      {players.length + later.length > 0 && (
+        <Players {...shared} players={players} later={later} onOrder={onOrder} label={title} />
+      )}
+      <Notes list={list} />
     </section>
   );
 }
@@ -191,6 +176,7 @@ function useRookies(
 
 export function RookiesApp(props: RookiesProps): JSX.Element {
   const { storage, serverUrl, fetch } = props;
+  const wide = useWide();
   const [token, setToken] = useState(() => loadRemembered(storage).token);
   const [setup, setSetup] = useState<LeagueSetup>(() => loadSetupWithLeague(storage));
   const [attempt, setAttempt] = useState(0);
@@ -209,7 +195,11 @@ export function RookiesApp(props: RookiesProps): JSX.Element {
   return (
     <div class="ots-frame">
       <PlayerOpener platform="sleeper">
-        <PageHeader page="rookies" line="Where this year's rookies stand, and where they go." />
+        {/* A phone leaves the line out, so three rookies fit on its first screen. */}
+        <PageHeader
+          page="rookies"
+          line={wide ? "Where this year's rookies stand, and where they go." : undefined}
+        />
         <LeagueBar
           setup={setup}
           onChange={setSetup}
