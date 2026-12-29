@@ -1,6 +1,6 @@
 /** The career card (#2224): the big numbers and the titles. League names only when ticked.
  * ESPN seasons (#2537) stay apart from Sleeper's, on a line of their own. */
-import { espnSpan, espnTotals } from "../career/espn";
+import { espnSpan, espnTitles, espnTotals } from "../career/espn";
 import type { CareerLeague, CareerTotals, EspnCareerLeague } from "../core/api.gen";
 import { percent, record, winShare } from "../career/words";
 import {
@@ -39,6 +39,10 @@ export function careerData(
   espn: readonly EspnCareerLeague[] = [],
 ): CareerData {
   const on = espn.length > 0 ? espnTotals(espn) : null;
+  const onEspn = espnTitles(espn).map((t) => ({
+    season: t.season,
+    name: names ? `${cleanName(t.league)} (ESPN)` : "ESPN",
+  }));
   if (totals === null) {
     const only = on ?? espnTotals([]);
     return {
@@ -46,20 +50,21 @@ export function careerData(
       record: record(only),
       line: espnSpan(only),
       espn: "Against managers still in my leagues",
-      titles: null,
-      more: 0,
+      // With no title known, nothing is said of titles.
+      titles: onEspn.length > 0 ? onEspn.slice(0, MOST) : null,
+      more: Math.max(0, onEspn.length - MOST),
     };
   }
-  const won = leagues.filter((l) => l.title && (l.kind === "counted" || l.kind === "apart"));
+  const won = leagues
+    .filter((l) => l.title && (l.kind === "counted" || l.kind === "apart"))
+    .map((l) => ({ season: l.season, name: names ? cleanName(l.name) : "" }))
+    .concat(onEspn);
   return {
     heading: on === null ? "My career" : "ESPN and Sleeper",
     record: record(totals),
     line: `${percent(winShare(totals))} won, ${totals.seasons.length} seasons, ${totals.leagues} leagues`,
     espn: on === null ? null : `ESPN, against managers still in: ${record(on)}`,
-    titles: won.slice(0, MOST).map((l) => ({
-      season: l.season,
-      name: names ? cleanName(l.name) : "",
-    })),
+    titles: won.slice(0, MOST),
     more: Math.max(0, won.length - MOST),
   };
 }

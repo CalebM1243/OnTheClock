@@ -62,7 +62,8 @@ not shown against the most active managers; the lineup gain needs a check before
 kickoff and is about 0.5 points a week with ESPN's lineup spots. Both seasons' title numbers
 are on the Stats page, with the notes that 2025 did most of it, that 2026 was scored on 13
 weeks (weeks 11 to 13 as the playoffs), that titles swing with one hot player, and the
-version tested. Before anything is published, the playoff and title numbers are rerun on
+version tested. (On the Stats page, Caleb had the two statements about any skill and the
+most active managers removed on 28 December 2026.) Before anything is published, the playoff and title numbers are rerun on
 the current version and the text is changed or dropped to match.
 
 Not to be said: a single season's title number, "twice as many titles", that it beats sharp or active managers, any waiver or trade gain, a result worded
