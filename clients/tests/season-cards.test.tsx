@@ -420,6 +420,22 @@ describe("the page", () => {
     );
   };
 
+  it("reports no fault for an ESPN league with no weeks read yet", async () => {
+    const kept = new Map([
+      ["ontheclock.league.platform.v1", "espn"],
+      ["ontheclock.league.espn.v1", "4242"],
+    ]);
+    render(
+      <SeasonApp
+        serverUrl="https://example.test"
+        storage={{ getItem: (k) => kept.get(k) ?? null, setItem: () => undefined }}
+        fetch={() => Promise.resolve({ status: 404, json: () => Promise.resolve({}) })}
+      />,
+    );
+    expect(await screen.findByRole("heading", { name: "No cards yet" })).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("says the season isn't over while your team is still playing", async () => {
     open("alive");
     expect(await screen.findByText(NOT_OVER)).toBeTruthy();
