@@ -93,6 +93,15 @@ describe("PlayerPic", () => {
     expect(container.querySelector(".op-letters")?.getAttribute("data-letters")).toBe("MIN");
   });
 
+  it("finds a defense's logo by its id where a list leaves its club out", () => {
+    const def = { playerId: "sleeper:DET", name: "Detroit Lions", position: "DEF", team: null };
+    const { container } = render(<PlayerPic player={def} source="sleeper" />);
+    expect(container.querySelector(".op-big-logo")?.getAttribute("src")).toContain("/det.png");
+    cleanup();
+    const other = render(<PlayerPic player={{ ...def, position: "WR" }} source="sleeper" />);
+    expect(other.container.querySelector("img")).toBeNull();
+  });
+
   it("shows only letters for an id we cannot use", () => {
     const { container } = render(
       <PlayerPic player={{ ...JJ, playerId: "x", team: null }} source="sleeper" />,
