@@ -20,7 +20,11 @@ export interface Described {
         readonly added?: string;
     } | null;
     readonly open?: boolean;
+    /** Its tile under More of the League page. */
+    readonly more?: { readonly order: number; readonly when: readonly string[] };
 }
+export type MoreRow = readonly [string, string, string, string, readonly string[]];
+export function moreRows(pages: readonly Described[]): MoreRow[];
 export type EverythingRow = readonly [string, string, string, string, string, string, boolean];
 export function everythingRows(pages: readonly Described[]): EverythingRow[];
 export type MenuRow = readonly [string, string, string];

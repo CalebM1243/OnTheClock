@@ -169,20 +169,17 @@ const wordsOf = (text: string): readonly string[] =>
     .split(/[^a-z0-9]+/)
     .filter((word) => word !== "");
 
-/** Words that need not fit, unless nothing else was typed. */
-const SMALL: ReadonlySet<string> = new Set([
-  "a",
-  "do",
-  "how",
-  "i",
-  "is",
-  "my",
-  "of",
-  "the",
-  "to",
-  "what",
-  "who",
-]);
+/** Words that need not fit, unless nothing else was typed: what a question is made of. */
+const SMALL: ReadonlySet<string> = new Set(
+  (
+    "a am any are at can did do does for get got had has have he him his how i in is it me my of " +
+    "on or our should the to us was we what when where which who whos will"
+  ).split(" "),
+);
+
+/** The words of a question that say what it is about. */
+const bigOf = (words: readonly string[]): readonly string[] =>
+  words.filter((word) => !SMALL.has(word));
 
 /** The one of a word typed as many: "injuries" is "injury". */
 const one = (word: string): string | null => {
@@ -192,13 +189,20 @@ const one = (word: string): string | null => {
 
 interface Read {
   readonly phrases: readonly string[];
+  /** The phrases without their small words: "who should I pick up" is "pick up". */
+  readonly asks: readonly string[];
   readonly words: readonly string[];
 }
 
 function readOf(place: Place): Read {
   const phrases = (ALSO[place.href ?? place.label] ?? "").split(",");
   const words = wordsOf(`${place.words ?? ""} ${place.where} ${phrases.join(" ")}`);
-  return { phrases: [place.label, ...phrases].map((p) => wordsOf(p).join(" ")), words };
+  const said = [place.label, ...phrases].map(wordsOf);
+  return {
+    phrases: said.map((p) => p.join(" ")),
+    asks: said.map((p) => bigOf(p).join(" ")),
+    words,
+  };
 }
 
 /** How well one typed word fits a place: 3 starts a word of its name, 2 is inside its name,
@@ -212,8 +216,10 @@ function fit(typed: string, place: Place, words: readonly string[]): number {
   return single !== null && [...name, ...words].includes(single) ? 1 : 0;
 }
 
-/** A phrase of the place typed whole comes before any fit of single words. */
+/** A phrase of the place typed whole comes before any fit of single words, and one typed
+ * whole but for its small words before the rest. */
 const WHOLE = 100;
+const ASKED = 50;
 
 interface Scored {
   readonly place: Place;
@@ -223,11 +229,12 @@ interface Scored {
 }
 
 function score(asked: readonly string[], typed: string, place: Place, at: number): Scored {
-  const { phrases, words } = readOf(place);
+  const { phrases, asks, words } = readOf(place);
   const fits = asked.map((word) => fit(word, place, words));
   // A word that only begins one, and is very short, is not enough to show a place by itself.
   const counted = asked.filter((word, n) => fits[n] !== 0 && word.length >= 3).length;
-  const whole = phrases.includes(typed) ? WHOLE : 0;
+  const near = asks.includes(asked.join(" ")) ? ASKED : 0;
+  const whole = phrases.includes(typed) ? WHOLE : near;
   const fitted = fits.filter((n) => n > 0).length;
   return {
     place,
@@ -242,7 +249,7 @@ function score(asked: readonly string[], typed: string, place: Place, at: number
 export function find(typed: string, places: readonly Place[] = PLACES): readonly Place[] {
   const all = wordsOf(typed);
   if (all.length === 0) return places;
-  const big = all.filter((word) => !SMALL.has(word));
+  const big = bigOf(all);
   const asked = big.length > 0 ? big : all;
   const scored = places.map((place, at) => score(asked, all.join(" "), place, at));
   const most = Math.max(0, ...scored.map((s) => s.fitted));

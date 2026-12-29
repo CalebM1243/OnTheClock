@@ -23,6 +23,8 @@ export interface LeaguePage {
     readonly on: "all" | "not-yahoo" | "sleeper";
     readonly what: string;
     readonly before: string | null;
+    /** What "See also" offers at its foot. */
+    readonly related?: readonly string[];
 }
 export interface MoreMeta {
     readonly id: string;
@@ -45,3 +47,4 @@ export function whatRows(pages: readonly LeaguePage[]): Record<string, string>;
 export function beforeRows(pages: readonly LeaguePage[]): Record<string, string>;
 export function linkRows(pages: readonly LeaguePage[]): string[];
 export function nameRows(pages: readonly LeaguePage[]): string[];
+export function relatedRows(pages: readonly LeaguePage[]): Record<string, readonly string[]>;

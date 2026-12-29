@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/preact";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { readPages } from "../scripts/pages.mjs";
 import { ENTRIES, GROUPS, isNew, matching } from "../src/everything/entries";
@@ -10,6 +10,8 @@ import { EverythingApp } from "../src/everything/EverythingApp";
 import { noteOpened, opened, OPENED_KEY } from "../src/everything/opened";
 import { fitting, FITS, groupsFor } from "../src/everything/season";
 import { LEAGUE_PLACES } from "../src/site/jump-list";
+import { LEAGUE_RELATED } from "../src/site/league-related-rows";
+import { RELATED } from "../src/site/page-related-rows";
 import { SeeAlso } from "../src/site/SeeAlso";
 import { SIGNED_IN_NOTE } from "../src/site/signed-in-note";
 
@@ -43,8 +45,7 @@ describe("what is listed", () => {
       const folder = href.replace(/#.*$/, "").replace(/^\/app\//, "");
       expect(existsSync(resolve("src/dashboard", folder, "index.html")), href).toBe(true);
     }
-    for (const { hrefs } of FITS)
-      for (const href of hrefs) expect(ENTRIES.map((e) => e.href)).toContain(href);
+    for (const href of FITS) expect(ENTRIES.map((e) => e.href)).toContain(href);
   });
 });
 
@@ -52,7 +53,10 @@ describe("what fits the date", () => {
   it.each([
     ["2026-10-06T12:00", "/app/league/#waivers"], // Tuesday in the season
     ["2026-10-08T12:00", "/app/league/#lineup"], // Thursday
-    ["2027-01-10T12:00", "/app/league/#recap"],
+    ["2026-09-05T12:00", "/app/"], // the last draft weekend before the opening game
+    ["2027-01-03T12:00", "/app/league/#lineup"], // title games: the season isn't over yet
+    ["2027-01-10T12:00", "/app/nfl-playoffs/"],
+    ["2027-02-14T12:00", "/app/nfl-playoffs/"], // the Super Bowl
     ["2027-03-10T12:00", "/app/dynasty/"],
     ["2027-07-10T12:00", "/app/board/"],
     ["2027-08-20T12:00", "/app/"],
@@ -61,6 +65,7 @@ describe("what fits the date", () => {
   });
 
   const DRAFT = "Getting ready to draft";
+  const AFTER = "After the season";
   const summer = ["/app/board/", "/app/this-or-that/", "/app/strategies/", "/app/who-is-it/"];
   const july = ["/app/board/", "/app/practice/", "/app/scouting/", "/app/who-is-it/"];
   const august = [
@@ -80,16 +85,35 @@ describe("what fits the date", () => {
     const day = new Date(2027, month - 1, 15, 12);
     expect(fitting(day)).toEqual(picks);
     expect(picks.length).toBeLessThanOrEqual(6);
-    expect(groupsFor(day, GROUPS, DRAFT)[0]).toBe(first);
+    expect(groupsFor(day, GROUPS, DRAFT, AFTER)[0]).toBe(first);
   });
 
-  it.each([1, 2, 3, 4, 9, 10, 11, 12])("month %i: the groups as listed", (month) => {
-    expect(groupsFor(new Date(2027, month - 1, 15, 12), GROUPS, DRAFT)).toEqual([...GROUPS]);
+  it.each([
+    [1, AFTER],
+    [2, AFTER],
+    [3, AFTER],
+    [4, AFTER],
+    [9, "This week"],
+    [10, "This week"],
+    [11, "This week"],
+    [12, "This week"],
+  ])("month %i: %s first, the rest as listed", (month, first) => {
+    const groups = groupsFor(new Date(2027, month - 1, 15, 12), GROUPS, DRAFT, AFTER);
+    expect(groups).toEqual([first, ...GROUPS.filter((group) => group !== first)]);
   });
 
-  it("turns from the draft to this week between August and September", () => {
-    expect(groupsFor(new Date(2027, 7, 31, 23, 59), GROUPS, DRAFT)[0]).toBe(DRAFT);
-    expect(groupsFor(new Date(2027, 8, 1, 0, 1), GROUPS, DRAFT)[0]).toBe("This week");
+  it("turns from the draft to this week at the opening game, not on the first of September", () => {
+    const first = (day: string) => groupsFor(new Date(day), GROUPS, DRAFT, AFTER)[0];
+    expect(first("2027-09-08T12:00")).toBe(DRAFT);
+    expect(first("2027-09-10T12:00")).toBe("This week");
+    expect(first("2028-01-02T12:00")).toBe("This week");
+  });
+
+  it("offers the bracket, and no trades, in the fantasy playoffs", () => {
+    const wednesday = fitting(new Date("2026-12-23T12:00"));
+    expect(wednesday).toContain("/app/league/#odds");
+    expect(wednesday).not.toContain("/app/league/#trade");
+    expect(fitting(new Date("2026-11-18T12:00"))).toContain("/app/league/#trade");
   });
 
   it("is New for two weeks and no longer", () => {
@@ -141,9 +165,9 @@ describe("the page", () => {
     show();
     const box = screen.getByRole("searchbox", { name: "Find a page" });
     fireEvent.input(box, { target: { value: "bench" } });
-    expect(matching("bench").map((e) => e.label)).toEqual(["Lineup regret"]);
+    expect(matching("bench").map((e) => e.label)).toEqual(["Lineup", "Lineup regret"]);
     expect(within(screen.getByRole("region", { name: "Found" })).getAllByRole("link")).toHaveLength(
-      1,
+      2,
     );
     fireEvent.input(box, { target: { value: "zzzz" } });
     expect(screen.getByRole("status").textContent).toContain("No page fits that");
@@ -184,6 +208,37 @@ describe("see also", () => {
     cleanup();
     localStorage.setItem(SIGNED_IN_NOTE, "1");
     expect(offered("/app/")).toEqual([]);
+  });
+
+  it("on League, follows the open tab and the time of year", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const at = (day: string, view: string) => {
+        cleanup();
+        vi.setSystemTime(new Date(day));
+        render(<SeeAlso address="/app/league/" view={view} />);
+        return screen.getAllByRole("link").map((a) => a.getAttribute("href"));
+      };
+      expect(at("2026-11-15T12:00", "waivers")).toContain("/app/streamers/");
+      expect(at("2026-11-15T12:00", "week")).toContain("/app/sunday-plan/");
+      // No lineup to set in March, so nothing about setting one.
+      expect(at("2027-03-15T12:00", "lineup")).toEqual([
+        "/app/season/",
+        "/app/yearbook/",
+        "/app/career/",
+      ]);
+      // A page under More says its own, whatever the date; one that says none has the usual.
+      expect(at("2027-03-15T12:00", "draft")).toContain("/app/hindsight/");
+      expect(at("2026-11-15T12:00", "luck")).toContain("/app/career/");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("names only pages there are, on every League page", () => {
+    const pages = new Set(RELATED.map(([href]) => href));
+    for (const [id, hrefs] of Object.entries(LEAGUE_RELATED))
+      for (const href of hrefs) expect(pages.has(href), `${id}: ${href}`).toBe(true);
   });
 
   it("is absent where there is no page", () => {

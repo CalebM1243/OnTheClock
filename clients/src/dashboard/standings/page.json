@@ -16,5 +16,9 @@
     "group": "NFL",
     "line": "Who leads each division?"
   },
-  "description": "NFL standings by division and conference, right after each game."
+  "description": "NFL standings by division and conference, right after each game.",
+  "more": {
+    "order": 100,
+    "when": ["season", "january"]
+  }
 }
