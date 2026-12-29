@@ -18,5 +18,6 @@
     "group": "Players",
     "line": "What is a player worth in a dynasty trade?"
   },
-  "description": "Dynasty fantasy football player values, to check a trade before you offer it."
+  "description": "Dynasty fantasy football player values, to check a trade before you offer it.",
+  "early": ["/api/v1/dynasty/trade-values?format=1qb"]
 }

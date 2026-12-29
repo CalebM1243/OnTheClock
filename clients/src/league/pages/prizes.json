@@ -18,5 +18,6 @@
   "on": "not-yahoo",
   "what": "the prizes",
   "before": null,
+  "early": ["{league}/prizes"],
   "related": ["standings", "awards"]
 }
