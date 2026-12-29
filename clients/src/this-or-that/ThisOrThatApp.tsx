@@ -15,6 +15,7 @@ import { Loading } from "../league/Loading";
 import { useViewFacts } from "../league/around-facts";
 import { PlayerOpener } from "../player/Tap";
 import { boardFormat, type LeagueSetup } from "../site/league-setup";
+import { PricesContext, usePrices } from "../site/use-prices";
 import { loadSetupWithLeague } from "../site/league-link";
 import { useHeadingOnNew } from "../site/AgainButton";
 import { KeyForm } from "../site/KeyForm";
@@ -77,6 +78,7 @@ function Play(props: {
   // Details shows what the Board knows of him: before a draft the league has no numbers.
   const [day] = useState(() => ({ setup: loadSetupWithLeague(storage) }));
   const facts = useViewFacts({ fetch, serverUrl, token, day }, props.board, null);
+  const prices = usePrices({ fetch, serverUrl, token }, storage, day.setup);
   const shown =
     facts === null ? players : new Map([...players].map(([id, p]) => [id, { ...p, ...facts(p) }]));
   /** A round left unfinished waits behind "Go on", on the first screen. */
@@ -124,19 +126,21 @@ function Play(props: {
   return (
     <>
       {saved && <p class="ot-sr">This round is saved.</p>}
-      <Round
-        progress={progress}
-        players={shown}
-        notes={notes}
-        place={{ fetch, serverUrl, token, storage, platform: "sleeper", leagueId: "" }}
-        onProgress={change}
-        onSaved={() => {
-          // Kept on screen for its Undo; a page opened again starts fresh.
-          keepProgress(storage, null);
-          setSaved(true);
-        }}
-        onStartOver={() => change(null)}
-      />
+      <PricesContext.Provider value={prices}>
+        <Round
+          progress={progress}
+          players={shown}
+          notes={notes}
+          place={{ fetch, serverUrl, token, storage, platform: "sleeper", leagueId: "" }}
+          onProgress={change}
+          onSaved={() => {
+            // Kept on screen for its Undo; a page opened again starts fresh.
+            keepProgress(storage, null);
+            setSaved(true);
+          }}
+          onStartOver={() => change(null)}
+        />
+      </PricesContext.Provider>
     </>
   );
 }

@@ -77,6 +77,8 @@ ${PLAN_TO_CSS}
 .otb-val { display: flex; flex-direction: column; gap: 6px; text-align: right; }
 .otb-row .op-injury { flex: 0 1 auto; white-space: normal; }
 .otb-valnum { white-space: nowrap; font: 700 calc(24 * var(--ot-u))/1 var(--ot-font-head); font-variant-numeric: tabular-nums; }
+.otb-pricetag { display: flex; flex-direction: column; gap: 4px; text-align: right; }
+.otb-pricetag small { min-width: 10ch; white-space: nowrap; font: 500 calc(12 * var(--ot-u))/1.2 var(--ot-font); color: var(--ot-muted); }
 .otb-valnum small { display: block; margin-bottom: 3px; font: 500 calc(12 * var(--ot-u))/1 var(--ot-font); color: var(--ot-muted); }
 .otb-bar { height: 5px; border-radius: 2px; background: var(--ot-line); overflow: hidden; }
 .otb-bar i { display: block; height: 100%; background: var(--tier, var(--ot-accent-mark)); border-radius: 2px; }
@@ -86,7 +88,7 @@ ${PLAN_TO_CSS}
 .otb-tier-top .otb-name { font: 700 var(--ot-text-xl)/1.05 var(--ot-font-head); }
 .otb-tier-top .otb-rank { font-size: var(--ot-text-xl); color: var(--ot-text); }
 .otb-tier-top .otb-valnum { font-size: var(--ot-text-display); }
-.otb-tier-top .otb-num, .otb-tier-top .otb-valnum small { color: var(--ot-text-2); }
+.otb-tier-top .otb-num, .otb-tier-top .otb-valnum small, .otb-tier-top .otb-pricetag small { color: var(--ot-text-2); }
 .otb-chartrow { display: flex; flex-direction: column; }
 .otb-strip { display: flex; gap: 4px; margin: var(--ot-space-2) 0; }
 /* A phone: the order's button stands beside the chart, so the list starts no lower for it. */
@@ -114,7 +116,6 @@ ${PLAN_TO_CSS}
 .otb-facts { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--ot-text-2); font-size: var(--ot-text-sm); font-variant-numeric: tabular-nums; }
 .otb-values { display: inline-block; min-height: 24px; padding: 4px 0; margin: -4px 0; box-sizing: border-box; }
 @media (pointer: coarse) { .otb-values { padding: 17px 0 8px; margin: -17px 0 -8px; } }
-.otb-price { display: inline-block; min-width: 9ch; }
 .otb-badges { display: flex; flex-wrap: wrap; gap: 6px; }
 .otb-badges:empty { display: none; }
 .otb-kept { color: var(--ot-muted); border-color: var(--ot-line-strong); }
