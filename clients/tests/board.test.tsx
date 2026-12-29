@@ -9,6 +9,7 @@ import {
   changeText,
   gaps,
   isBargain,
+  isOverpriced,
   gapText,
   hurtTargets,
   hurtTargetsText,
@@ -140,6 +141,18 @@ describe("board model", () => {
     const good = player(2, { label: "sleeper", adpGap: 20, value: 5 });
     expect(gaps([worthless, nothing, good]).sleepers).toEqual([good]);
     expect([worthless, nothing, good].map(isBargain)).toEqual([false, false, true]);
+  });
+
+  it("lists as overpriced only who goes inside the draft, the earliest first", () => {
+    const late = (rank: number, adp: number | null) =>
+      player(rank, { label: "overvalued", adp, adpGap: -rank });
+    const all = [late(1, 201), late(2, 160), late(3, 19), late(4, 161), late(5, null)];
+    // 10 teams, 16 rounds; 8 teams, 10 rounds; 14 teams, 20 rounds.
+    expect(gaps(all, 160).overvalued.map((p) => p.valueRank)).toEqual([3, 2]);
+    expect(gaps(all, 80).overvalued.map((p) => p.valueRank)).toEqual([3]);
+    expect(gaps(all, 280).overvalued.map((p) => p.valueRank)).toEqual([3, 2, 4, 1]);
+    expect(isOverpriced(late(1, 160), 160)).toBe(true);
+    expect(isOverpriced(late(1, 161), 160)).toBe(false);
   });
 
   it("says gaps, moves and draft slots in words", () => {
@@ -298,8 +311,9 @@ describe("the board's rows", () => {
   });
   it("keeps a value bar between 2 and 100 percent of the top player's", () => {
     expect(barPercent(50, 100)).toBe(50);
-    expect(barPercent(0, 100)).toBe(2);
-    expect(barPercent(-5, 100)).toBe(2);
+    expect(barPercent(0, 100)).toBe(0);
+    expect(barPercent(-5, 100)).toBe(0);
+    expect(barPercent(0.5, 100)).toBe(2);
     expect(barPercent(150, 100)).toBe(100);
   });
 });
@@ -859,7 +873,16 @@ describe("the board in draft order", () => {
     expect(screen.getByText("Where players usually go. It is not our ranking.")).toBeTruthy();
     expect(screen.queryByText(/Set your draft spot/)).toBeNull();
     expect(screen.queryByText("Tier 1")).toBeNull();
-    expect(document.querySelector(".otb-rank")?.textContent).toBe("5");
+    // The big number counts the draft order; our rank moves to the second line.
+    expect([...document.querySelectorAll(".otb-rank")].map((n) => n.textContent)).toEqual([
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+    ]);
+    expect(document.querySelector(".otb-ours")?.textContent).toBe("our 5th");
   });
 
   it("remembers the choice on this device", async () => {
