@@ -47,7 +47,7 @@ from ontheclock.prediction.corpus import CorpusDraft, CorpusPick
 from ontheclock.rewind.data import build_pack
 from ontheclock.rewind.service import InlineRunner, RewindService
 from ontheclock.waivers import espn_whole
-from ontheclock.waivers.matchup import Game, Venue, WeekLines
+from ontheclock.waivers.matchup import Game, ScheduledGame, Venue, WeekLines
 from tests.conftest import FakeSleeperAPI
 
 LEAGUE = "24681357"
@@ -286,8 +286,8 @@ class Lines:
     def now(self) -> datetime:
         return NOW
 
-    async def season_games(self, season: int) -> list[Any]:
-        """No lines or results here: the season's dates are then said by week."""
+    async def season_games(self, season: int) -> list[ScheduledGame]:
+        """No schedule file: League rules says its weeks without their dates."""
         return []
 
     async def byes(self, season: int) -> dict[str, int]:
