@@ -169,7 +169,8 @@ export class Overlay {
   /** Who the page's socket last said was up for bids (null: nobody). */
   private blockPlayer: string | null = null;
   private facts: WorkerFacts | null = null;
-  private tags: ReadonlyMap<string, PlayerTag> = new Map();
+  /** Undefined until the worker has read them: no star before that. */
+  private tags: ReadonlyMap<string, PlayerTag> | undefined;
   private readonly onResize = (): void => this.layout();
   private readonly onOnline = (): void => this.online();
   private readonly onOffline = (): void => this.offline();

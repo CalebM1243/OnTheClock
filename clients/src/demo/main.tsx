@@ -376,6 +376,7 @@ function show(): void {
           show();
         }}
         onOpenSettings={() => undefined}
+        tags={NO_MARKS}
         saveTag={saved}
         onSayPresence={(team, presence) => {
           // No server here: keep the word as the server would, and answer at once.
@@ -391,6 +392,9 @@ function show(): void {
     host,
   );
 }
+
+/** Nothing kept yet; the panel offers stars once it has the tags. */
+const NO_MARKS = new Map<string, never>();
 
 /** No server here: a star is kept as the server would keep it. The same function at every
  * draw, so the stars hold their state. */

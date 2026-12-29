@@ -16,6 +16,7 @@ from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import get_game_lines
 from ontheclock.domain.models import DomainModel
 from ontheclock.lineups.outlook import OutlookGame, forecasts, rows
+from ontheclock.usage.features import NFL_NUMBERS, not_counted
 
 _LOG = logging.getLogger(__name__)
 
@@ -61,6 +62,7 @@ async def _build(request: Request) -> tuple[OutlookOut, float]:
 
 
 @router.get("/outlook", response_model=OutlookOut)
+@not_counted(NFL_NUMBERS)
 async def nfl_outlook(request: Request) -> OutlookOut:
     state = request.app.state
     lock: asyncio.Lock | None = getattr(state, "outlook_lock", None)

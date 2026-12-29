@@ -77,6 +77,7 @@ from ontheclock.lineups.rain import PLACES, rained
 from ontheclock.lineups.side_by_side import Side, of_team, side_by_side
 from ontheclock.lineups.sleeper import LineupService
 from ontheclock.lineups.subs import auto_subs
+from ontheclock.usage.features import Feature, counts_as
 from ontheclock.waivers.matchup import GameLines, WeekLines
 from ontheclock.waivers.resting import LAST_WEEK, settled_notes
 from ontheclock.waivers.service import LeagueNotReadyError
@@ -1051,6 +1052,7 @@ async def espn_counted_points(
     response_model=LineupOut,
     dependencies=[Depends(league_place)],
 )
+@counts_as(Feature.LINEUP)
 async def sleeper_lineup(
     request: Request,
     league_id: SleeperId,
@@ -1070,6 +1072,7 @@ async def sleeper_lineup(
     response_model=MatchupOut,
     dependencies=[Depends(league_place)],
 )
+@counts_as(Feature.LINEUP)
 async def sleeper_matchup(
     request: Request,
     league_id: SleeperId,
@@ -1088,6 +1091,7 @@ async def sleeper_matchup(
     response_model=LineupOut,
     dependencies=[restored(Kind.WAIVERS, Kind.HISTORY)],
 )
+@counts_as(Feature.LINEUP)
 async def espn_lineup(
     request: Request, league_id: EspnId, background: BackgroundTasks
 ) -> LineupOut:
@@ -1118,6 +1122,7 @@ async def espn_lineup(
     response_model=MatchupOut,
     dependencies=[restored(Kind.WAIVERS)],
 )
+@counts_as(Feature.LINEUP)
 async def espn_matchup(request: Request, league_id: EspnId, team: OtherTeam = None) -> MatchupOut:
     week = _game_of(await _espn_week(request, league_id), team)
     week, count = await counted(

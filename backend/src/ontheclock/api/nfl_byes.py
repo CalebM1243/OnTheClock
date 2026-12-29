@@ -15,6 +15,7 @@ from ontheclock.adapters.sleeper.seasons import obj
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import get_game_lines
 from ontheclock.domain.models import DomainModel
+from ontheclock.usage.features import NFL_NUMBERS, not_counted
 
 _LOG = logging.getLogger(__name__)
 
@@ -46,6 +47,7 @@ async def _season(request: Request) -> int | None:
 
 
 @router.get("/byes", response_model=NflByesOut)
+@not_counted(NFL_NUMBERS)
 async def nfl_byes(request: Request, response: Response) -> NflByesOut | Response:
     season = await _season(request)
     byes = None if season is None else await get_game_lines(request).byes(season)

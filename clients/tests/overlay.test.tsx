@@ -1361,9 +1361,22 @@ describe("the star beside a player, in the panel in a draft room", () => {
     await r.start();
     r.feed({ picksMade: 26 });
     (await r.button("Who lasts")).click();
+    r.port.send({ kind: "tags", tags: [] });
     const star = await r.button("Jaxon Smith-Njigba on my list");
     return { r, star };
   }
+
+  it("offers no star until the worker has sent the tags", async () => {
+    const r = rig();
+    r.storage.data = { slots: { "123": 7 } };
+    await r.start();
+    r.feed({ picksMade: 26 });
+    (await r.button("Who lasts")).click();
+    await settle();
+    expect(r.overlay.panel?.querySelector(".otc-star")).toBeNull();
+    r.port.send({ kind: "tags", tags: [] });
+    await r.button("Jaxon Smith-Njigba on my list");
+  });
 
   it("asks the worker to save a Target, and stays on once it is saved", async () => {
     const { r, star } = await whoLasts();

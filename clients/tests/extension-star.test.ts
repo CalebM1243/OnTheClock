@@ -114,7 +114,7 @@ describe("the worker saves the tag with the person's key", () => {
       {
         url: "https://example.test/api/v1/board/notes/sleeper%3A4034",
         method: "PUT",
-        body: JSON.stringify({ tag: "target", note: "my guy" }),
+        body: JSON.stringify({ tag: "target" }),
         key: "Bearer tok",
       },
     ]);
