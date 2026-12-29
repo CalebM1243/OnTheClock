@@ -98,6 +98,8 @@ const KEPT = [
   "ontheclock.practice.before-sign-in.v1",
   "ontheclock.theme.v1",
   "ontheclock.front.signedin.v1",
+  // Whether the account has used the extension: cleared on sign-out, not with a league.
+  "ontheclock.front.extension.v1",
   // When What's new was last opened: about the site, not a league (#1349).
   "ontheclock.whatsnew.v1",
   // How many times a person was forgotten here: other windows compare it.

@@ -12,6 +12,7 @@ import {
   type LeagueFetch,
 } from "../src/league/load";
 import { Rivalries, gameSides } from "../src/league/Rivalries";
+import { meetingMarks } from "../src/league/OneRival";
 import { extremes, overall, recordText, streakText, versus } from "../src/league/rivalry";
 
 afterEach(cleanup);
@@ -326,5 +327,71 @@ describe("the Rivalries tab", () => {
     await openTab("Rivalries");
     await waitFor(() => expect(screen.getByText("Biggest blowouts")).toBeTruthy());
     expect(urls.some((u) => u.includes(`/sleeper/leagues/${LEAGUE}/rivalries?user=`))).toBe(true);
+  });
+});
+
+describe("one rival opened", () => {
+  const MEETINGS = {
+    games: [
+      { season: 2026, week: 9, points: 120, rivalPoints: 80 },
+      { season: 2026, week: 4, points: 90, rivalPoints: 91 },
+      { season: 2025, week: 4, points: 101, rivalPoints: 100 },
+      { season: 2025, week: 1, points: 70, rivalPoints: 130 },
+    ],
+    seasons: 2,
+  };
+
+  function show(games: unknown = MEETINGS, status = 200) {
+    const asked: string[] = [];
+    const fetchFn: LeagueFetch = (url) => {
+      asked.push(url);
+      return Promise.resolve(
+        url.includes("/games") ? answer(status, games) : answer(200, { ...NAMED, myTeam: 1 }),
+      );
+    };
+    render(
+      <Rivalries
+        serverUrl="https://otc.example"
+        fetch={fetchFn}
+        token={TOKEN}
+        platform="sleeper"
+        leagueId={LEAGUE}
+        storage={new Store()}
+      />,
+    );
+    return asked;
+  }
+
+  const row = async (name: RegExp) => screen.findByRole("button", { name });
+
+  it("shows every game on a tap, with the biggest wins and the closest marked", async () => {
+    const asked = show();
+    const bench = await row(/^Team 2 /);
+    expect(bench.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(bench);
+    await screen.findByText(/2026, week 9/);
+    expect(asked.at(-1)).toBe(
+      `https://otc.example/api/v1/sleeper/leagues/${LEAGUE}/rivalries/1/games?with=2`,
+    );
+    expect(screen.getByText("2026, week 9 · Your biggest win")).toBeTruthy();
+    expect(screen.getByText("2025, week 1 · Team 2's biggest win")).toBeTruthy();
+    expect(screen.getByText("2026, week 4 · Closest game")).toBeTruthy();
+    expect(screen.getByText("2025, week 4")).toBeTruthy();
+    expect(screen.getByText(/from 2 seasons read/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Share this rivalry" })).toBeTruthy();
+    fireEvent.click(bench);
+    expect(screen.queryByText(/2026, week 9/)).toBeNull();
+  });
+
+  it("says when the games can't be read, and asks again", async () => {
+    const asked = show({}, 500);
+    fireEvent.click(await row(/^Team 2 /));
+    fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(asked.filter((u) => u.includes("/games"))).toHaveLength(2));
+  });
+
+  it("marks nothing for a single meeting", () => {
+    expect(meetingMarks(MEETINGS.games.slice(0, 1), "mine", "theirs")).toEqual([""]);
+    expect(meetingMarks([], "mine", "theirs")).toEqual([]);
   });
 });

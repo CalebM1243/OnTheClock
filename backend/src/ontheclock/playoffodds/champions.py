@@ -43,6 +43,9 @@ class Titled:
     """ESPN's team number that season."""
     name: str
     """The team's name that season; empty when ESPN sent none."""
+    mine: bool | None = None
+    """Whether it was the person's own team, as that upload numbered them; ``None``: the
+    upload didn't say which team is theirs."""
 
 
 class ChampionStore:
@@ -82,7 +85,7 @@ class ChampionStore:
     def put(self, account: str, league_id: str, champion: Titled) -> None:
         """Write a season's champion down, over whatever was there for that season."""
         league = self._league(league_id)
-        data = json.dumps({"team": champion.team, "name": champion.name})
+        data = json.dumps({"team": champion.team, "name": champion.name, "mine": champion.mine})
         if self._key is not None:
             data = self._key.seal(data, self._context(account, league, champion.season))
         with self._lock:
@@ -108,7 +111,7 @@ class ChampionStore:
             except SealError:
                 return None
         kept = json.loads(data)
-        return Titled(season, kept["team"], kept["name"])
+        return Titled(season, kept["team"], kept["name"], kept.get("mine"))
 
     def of_league(self, account: str, league_id: str) -> list[Titled]:
         """The league's champions, newest season first."""
