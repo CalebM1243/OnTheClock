@@ -31,7 +31,8 @@ import type { TextStore } from "../dashboard/remembered";
 import { cloneElement, createContext, type ComponentChildren, type JSX } from "preact";
 import { Tap, TapName, withNames } from "../player/Tap";
 import { FindPlayer } from "./FindPlayer";
-import { DropChoices, DropsLeague } from "./DropChoices";
+import { DropChoices, DropKnown, DropsLeague, type Known } from "./DropChoices";
+import { onHisBye } from "./seat-game";
 import type { Asking } from "./find-player";
 import { FreePlayers } from "./FreePlayers";
 import { Followed } from "./Followed";
@@ -817,18 +818,40 @@ function OnlyTable(props: {
   );
 }
 
+/** What "Other drops" says of a player: whether the page starts him, and whether the kept
+ * lineup for this week has him on a bye. */
+function useKnown(advice: WaiverAdvice): Known {
+  const lineup = useContext(SpotLineup);
+  return useMemo(() => {
+    const week = lineup?.week === advice.week ? lineup : null;
+    const players = [
+      ...(week?.best ?? []).map((seat) => seat.player),
+      ...(week?.bench ?? []),
+      ...(week?.reserve ?? []),
+    ];
+    const byes = [
+      ...players.flatMap((p) => (p !== null && onHisBye(p) ? [p.playerId] : [])),
+      ...(week?.holes ?? []).flatMap((h) => (h.onBye && h.player ? [h.player.playerId] : [])),
+    ];
+    return { starters: new Set(advice.starters), byes: new Set(byes) };
+  }, [advice, lineup]);
+}
+
 export function AdviceView(props: Parameters<typeof PlayingView>[0]): JSX.Element {
   const over = props.advice.overRoster;
   const advice = useMemo(() => afterDrops(props.advice, over), [props.advice, over]);
+  const known = useKnown(advice);
   const league = outOf(props.advice.guillotine);
   if (league !== null) return <OnlyTable league={league} fresh={props.fresh} />;
   return (
     // The free players card knows the league: the first move asks about its drops with it.
     <DropsLeague.Provider value={leagueOf(props.free)}>
-      <AfterDrop over={over} go={props.go} more={props.advice.moves.length > 0}>
-        {/* The card over the limit has the button to the site already. */}
-        <PlayingView {...props} advice={advice} {...(over ? { go: undefined } : {})} />
-      </AfterDrop>
+      <DropKnown.Provider value={known}>
+        <AfterDrop over={over} go={props.go} more={props.advice.moves.length > 0}>
+          {/* The card over the limit has the button to the site already. */}
+          <PlayingView {...props} advice={advice} {...(over ? { go: undefined } : {})} />
+        </AfterDrop>
+      </DropKnown.Provider>
     </DropsLeague.Provider>
   );
 }

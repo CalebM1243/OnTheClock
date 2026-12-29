@@ -109,8 +109,10 @@ export const FIND_CSS = `${LAST_GAMES_CSS}${MEETS_CSS}${FREE_MEETS_CSS}
 .otl-drops-open:hover { text-decoration: underline; text-underline-offset: 3px; }
 .otl-drops-lead { margin: 0 0 var(--ot-space-1); color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otl-drops { list-style: none; margin: 0; padding: 0; }
-.otl-drop { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-3); min-height: 44px; padding: var(--ot-space-1) 0; border-top: 1px solid var(--ot-line); }
-.otl-drop-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; line-height: 1.25; }
+.otl-drop-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--ot-space-3); margin: 0; padding: var(--ot-space-2) 0 var(--ot-space-1); border-top: 1px solid var(--ot-line); font-weight: 600; }
+.otl-drop-group { list-style: none; margin: 0; padding: 0; }
+.otl-drop { display: flex; align-items: center; gap: var(--ot-space-3); gap: var(--ot-space-3); min-height: 44px; padding: var(--ot-space-1) 0; border-top: 1px solid var(--ot-line); }
+.otl-drop-who { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; line-height: 1.25; }
 .otl-drop-who strong { font-weight: 650; overflow-wrap: anywhere; }
 .otl-drop[data-cant] strong { color: var(--ot-muted); }
 .otl-drop-ours { color: var(--ot-text); font-weight: 600; }
