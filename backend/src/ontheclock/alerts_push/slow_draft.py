@@ -137,6 +137,8 @@ class SlowDrafts:
         finally:
             await self.rooms.let_go(room)
 
-    def forget(self, accounts: list[int]) -> None:
+    def keep_only(self, accounts: list[int]) -> None:
+        """Drop when each draft was looked at for everyone who isn't in ``accounts`` (the
+        switch is off, or the account was deleted)."""
         self._looked = {k: v for k, v in self._looked.items() if k[0] in accounts}
         self._nothing = {k: v for k, v in self._nothing.items() if k[0] in accounts}

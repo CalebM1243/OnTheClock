@@ -249,6 +249,17 @@ async def test_the_switch_off_says_nothing_and_reads_nothing(slow: Slow) -> None
     assert (slow.looked, slow.reads) == (0, 0)
 
 
+async def test_nothing_is_remembered_of_an_account_that_is_gone(slow: Slow) -> None:
+    slow.pick(2, at(20, 9))
+    await slow.look(at(20, 9))
+    assert slow.one is not None
+    assert slow.one.slow._looked
+    slow.store.delete_account(1)
+    await slow.look(at(20, 9, 5))
+    assert not slow.one.slow._looked
+    assert not slow.one.slow._nothing
+
+
 async def test_a_quiet_board_is_read_every_quarter_of_an_hour(slow: Slow) -> None:
     slow.pick(5, at(20, 12))
     assert await slow.through(at(20, 12), at(20, 18)) == []

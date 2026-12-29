@@ -145,7 +145,7 @@ class PickNear:
     async def tick(self) -> None:
         accounts = await asyncio.to_thread(self.store.near_accounts)
         self._found = {a: v for a, v in self._found.items() if a in accounts}
-        self.slow.forget(accounts)
+        self.slow.keep_only(accounts)
         for account in accounts:
             try:
                 if self.active(account):
