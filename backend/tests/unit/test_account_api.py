@@ -96,6 +96,7 @@ def test_the_server_registers_every_per_account_store(app: FastAPI) -> None:
         "draft-reading",
         "draft-rewinds",
         "espn-champions",
+        "espn-last-season",
         "espn-league-copies",
         "espn-lineups",
         "espn-live-drafts",
@@ -158,6 +159,10 @@ def test_an_account_sees_what_is_kept_about_it(
         {"what": "When your browser last read a draft room, and how many picks", "count": 0},
         {"what": "Past drafts you rewound against the advice", "count": 0},
         {"what": "Who won your ESPN leagues' titles", "count": 0},
+        {
+            "what": "Your ESPN leagues as last season ended, encrypted (kept up to 400 days)",
+            "count": 0,
+        },
         {"what": "Your last ESPN league page reads, encrypted (kept up to two weeks)", "count": 0},
         {"what": "ESPN leagues read for lineup advice", "count": 0},
         {"what": "ESPN drafts being followed live", "count": 0},

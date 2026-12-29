@@ -12,6 +12,7 @@ import type {
   AccountDataOut,
   DeletedOut,
   ImportedLeagueOut,
+  LastSeasonOut,
   YahooAccountOut,
 } from "../core/api.gen";
 
@@ -241,6 +242,55 @@ export function loadImports(
     },
     timeoutMs,
     IMPORTS_PATH,
+  );
+}
+
+export const LAST_SEASON_PATH = "/api/v1/last-season";
+
+export type LoadedLastSeasons =
+  { readonly kind: "ok"; readonly leagues: readonly LastSeasonOut[] } | Failure;
+
+/** The ESPN leagues kept as their last season ended. Never throws. */
+export function loadLastSeasons(
+  fetchFn: AccountFetch,
+  baseUrl: string,
+  token: string,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<LoadedLastSeasons> {
+  return call<LoadedLastSeasons>(
+    fetchFn,
+    baseUrl,
+    token,
+    { method: "GET" },
+    (status, body, sentKey) => {
+      if (status !== 200) return failure(status, body, sentKey);
+      return Array.isArray(body)
+        ? { kind: "ok", leagues: body as LastSeasonOut[] }
+        : { kind: "problem", message: BAD_ANSWER };
+    },
+    timeoutMs,
+    LAST_SEASON_PATH,
+  );
+}
+
+/** Delete one of them. `league` is the server's code for it. Never throws. */
+export function deleteLastSeason(
+  fetchFn: AccountFetch,
+  baseUrl: string,
+  token: string,
+  league: string,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<ImportDeleted> {
+  return call<ImportDeleted>(
+    fetchFn,
+    baseUrl,
+    token,
+    { method: "DELETE" },
+    (status, body, sentKey) =>
+      // 404: already gone, which is what was asked for.
+      status === 204 || status === 404 ? { kind: "deleted" } : failure(status, body, sentKey),
+    timeoutMs,
+    `${LAST_SEASON_PATH}/${encodeURIComponent(league)}`,
   );
 }
 

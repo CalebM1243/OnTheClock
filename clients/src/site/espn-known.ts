@@ -46,6 +46,8 @@ export interface EspnKnown {
   readonly drafted: boolean;
   /** Set for a guillotine league, which only the waivers list says. */
   readonly guillotine?: true;
+  /** The newer read has run out: this is the league as its last season ended. */
+  readonly lastSeason?: true;
 }
 
 const LOAD_MS = 15_000;
@@ -180,6 +182,24 @@ export async function loadKnownRead(
     leagues: mergeKnown(kept.kind === "ok" ? kept.leagues : [], practice),
     needsKey: kept.kind === "needs-key",
   };
+}
+
+/** The ESPN leagues whose newer read has run out, as their last season ended. For Practice
+ * and Scouting alone. Never throws: a failed read is none. */
+export async function loadLastSeason(
+  fetchFn: LeagueFetch,
+  baseUrl: string,
+  token: string,
+): Promise<readonly EspnKnown[]> {
+  const got = await request<unknown>(
+    fetchFn,
+    baseUrl,
+    token,
+    "/api/v1/practice/last-season",
+    async (answer) => (answer.status === 200 ? answer.json() : []),
+    LOAD_MS,
+  );
+  return mergeKnown([], got).map((l) => ({ ...l, lastSeason: true }));
 }
 
 export const NO_ORDER = "Draft spot not set on ESPN yet. If you know yours, set it under Change.";

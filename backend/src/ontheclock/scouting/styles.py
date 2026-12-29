@@ -6,8 +6,8 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Sequence
-from dataclasses import dataclass, fields
+from collections.abc import Collection, Sequence
+from dataclasses import dataclass, fields, replace
 from typing import Any
 
 import numpy as np
@@ -40,6 +40,9 @@ class TeamStyles:
     """ESPN team id -> log-probability of each of the model's styles."""
     same_league: tuple[str, ...]
     """The teams whose past drafts are this league's own."""
+    last_year: bool = False
+    """Worked out from last season's copy, where a team stands for its manager: the notes
+    say so. Not part of the saved form."""
 
     def starts(self, model: PickModel) -> Starts | None:
         """The priors for ``model``; ``None`` for any other model than theirs."""
@@ -47,6 +50,14 @@ class TeamStyles:
             return None
         return Starts(
             {team: np.array(values) for team, values in self.priors.items()}, self.same_league
+        )
+
+    def only(self, teams: Collection[str]) -> TeamStyles:
+        """Without the teams that are not in ``teams`` (they left the league)."""
+        return replace(
+            self,
+            priors={t: v for t, v in self.priors.items() if t in teams},
+            same_league=tuple(t for t in self.same_league if t in teams),
         )
 
     @property

@@ -93,6 +93,7 @@ ESPN_NO_STYLES = (
     "The computer teams pick like average managers. Open your league on ESPN with the "
     "extension on, and they will pick like themselves."
 )
+LAST_YEARS_TEAMS = "The other teams draft like last year's team in their place."
 TOO_MANY_PICKS = (
     "There aren't enough players for a draft this long. Use fewer teams or bench spots."
 )
@@ -1229,11 +1230,13 @@ class PracticeDrafts:
         owner: object | None,
         client: str,
         styles: TeamStyles | None = None,
+        league: KeptLeague | None = None,
     ) -> HeldDraft:
         """A new practice draft, with the computer seats run up to the person's first
         turn. Raises :class:`PracticeError` (the person's settings can't be used),
         :class:`TooManyPracticeDraftsError`, :class:`PredictionUnavailableError`
-        (no pick models for it) or an adapter error (Sleeper can't be read)."""
+        (no pick models for it) or an adapter error (Sleeper can't be read). ``league``: an
+        ESPN league to use when the extension's own read of it has run out."""
         self._prune()
         by_hand = settings.mode == "byHand"
         self._check_room(client, by_hand=by_hand)
@@ -1264,6 +1267,7 @@ class PracticeDrafts:
                 rng,
                 left_out,
                 slot=settings.slot,
+                last=league,
                 without_kept=settings.without_kept,
                 **_order(by_hand),
             )
@@ -1482,7 +1486,7 @@ class PracticeDrafts:
             kept = None if styles is None else styles.starts(predictor.model)
             if kept and styles is not None:
                 priors = kept
-                notes.append(_from_past(styles.seasons))
+                notes.append(LAST_YEARS_TEAMS if styles.last_year else _from_past(styles.seasons))
             else:
                 notes.append(ESPN_NO_STYLES)
         else:
@@ -1522,6 +1526,7 @@ class PracticeDrafts:
         seed: int,
         *,
         styles: TeamStyles | None = None,
+        league: KeptLeague | None = None,
     ) -> Rehearsals:
         """A practice snake draft's room, to play over and over without holding a draft
         (:mod:`ontheclock.practice.many`). ``seed`` draws what a new draft would draw.
@@ -1546,6 +1551,7 @@ class PracticeDrafts:
                 rng,
                 left_out,
                 slot=settings.slot,
+                last=league,
                 **order,
             )
         elif settings.slot is None:
@@ -1744,8 +1750,10 @@ class PracticeDrafts:
         need_order: bool = False,
         carry: bool = False,
         without_kept: bool = False,
+        last: KeptLeague | None = None,
     ) -> tuple[DraftContext, Manager]:
-        kept = self.espn_leagues.get(client, league_id)
+        kept = self.espn_leagues.get(client, league_id) or last
+        left_out.last_season = None if kept is None else kept.last_season
         if kept is None:
             raise PracticeError(
                 "Open this league on ESPN with the Handcuff extension on, then try again."

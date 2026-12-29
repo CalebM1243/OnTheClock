@@ -193,6 +193,32 @@
     ]
    }
   },
+  "/api/v1/practice/last-season": {
+   "get": {
+    "description": "The person's ESPN leagues whose newer read has run out, as their last season ended.\nOnly Practice and Scouting ask for them: they are not this season's leagues.",
+    "operationId": "last_season_leagues_api_v1_practice_last_season_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/EspnPracticeLeague"
+         },
+         "title": "Response Last Season Leagues Api V1 Practice Last Season Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Last Season Leagues",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
   "/api/v1/practice/leagues/{league_id}": {
    "get": {
     "description": "A Sleeper league's teams, to choose which is yours.",
@@ -854,6 +880,11 @@
      },
      "title": "Keptteams",
      "type": "array"
+    },
+    "lastSeason": {
+     "default": false,
+     "title": "Lastseason",
+     "type": "boolean"
     },
     "leagueId": {
      "title": "Leagueid",
