@@ -7,19 +7,10 @@ import type { TextStore } from "../dashboard/remembered";
 import { LeagueApp, type LeagueAppProps } from "../league/LeagueApp";
 import { OnlyPages } from "../league/limit";
 import { sampleFetch } from "./answers";
+import { SAMPLE_PAGES } from "./pages";
 
 /** Tuesday of week 10, before its games. */
 export const SAMPLE_NOW = Date.UTC(2026, 10, 10, 18);
-
-/** The pages under More that the sample has answers for. */
-export const SAMPLE_PAGES: ReadonlySet<string> = new Set([
-  "standings",
-  "power",
-  "odds",
-  "story",
-  "history",
-  "players",
-]);
 
 const LEAGUE_ID = "100000000000000002";
 

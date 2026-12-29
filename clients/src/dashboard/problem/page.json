@@ -1,6 +1,7 @@
 {
   "label": "Report a problem",
   "report": "Report a problem",
+  "related": ["/app/guide/", "/app/privacy/"],
   "menu": null,
   "footer": {
     "order": 60
@@ -15,5 +16,6 @@
     "phone": false,
     "a11y": false
   },
-  "description": "Tell us what went wrong in Handcuff, a free fantasy football helper."
+  "description": "Tell us what went wrong in Handcuff, a free fantasy football helper.",
+  "open": true
 }

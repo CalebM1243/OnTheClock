@@ -22,10 +22,11 @@ import { extremes, overall, recordText, streakText, versus, type VersusRow } fro
 import { TeamTap } from "./TeamTap";
 import { Loading } from "./Loading";
 import { GameRows } from "./GameRows";
-import { Figure, TeamRow, toneOf } from "./TeamRow";
+import { Figure, toneOf } from "./TeamRow";
 import { ShareRivalry } from "../share/ShareButton";
 import { NeedsKey } from "./NeedsKey";
 import { useMoreLines } from "./more-facts";
+import { useOpenRival, type RivalSource } from "./OneRival";
 import { rivalLine, seasonsLine } from "./more-lines";
 
 export interface RivalriesProps {
@@ -86,7 +87,13 @@ export function Rivalries(props: RivalriesProps): JSX.Element {
       />
     );
   }
-  return <RivalryView data={loaded.rivalries} storage={storage} leagueId={leagueId} />;
+  return (
+    <RivalryView
+      data={loaded.rivalries}
+      storage={storage}
+      source={{ serverUrl, fetch, token, platform, leagueId }}
+    />
+  );
 }
 
 /** The teams picked here, by league: one league's number is no one in another. */
@@ -120,11 +127,12 @@ function useMyTeam(
 function RivalryView(props: {
   readonly data: RivalriesOut;
   readonly storage: TextStore;
-  readonly leagueId: string;
+  readonly source: RivalSource;
 }): JSX.Element {
-  const { data, storage } = props;
-  const [mine, choose] = useMyTeam(data, storage, props.leagueId);
+  const { data, storage, source } = props;
+  const [mine, choose] = useMyTeam(data, storage, source.leagueId);
   const rows = mine === null ? [] : versus(data.pairs, mine);
+  const rival = useOpenRival({ source, data, storage, team: mine, rows });
   const { nemesis, victim } = extremes(rows);
   const other = otherTeam(data, mine);
   const said = headings(other);
@@ -153,7 +161,13 @@ function RivalryView(props: {
               : "No games played yet."}
           </p>
         ) : (
-          <VersusList rows={rows} names={data.teamNames} />
+          <VersusList
+            rows={rows}
+            names={data.teamNames}
+            open={rival.open}
+            onOpen={rival.choose}
+            below={rival.below}
+          />
         )}
         <p class="otl-note">
           Regular-season games over {data.seasons} {data.seasons === 1 ? "season" : "seasons"} (
@@ -164,6 +178,7 @@ function RivalryView(props: {
         </p>
       </section>
       <div class="otl-col">
+        {rival.beside !== null && <section class="ots-card">{rival.beside}</section>}
         <GameList
           id="otv-close"
           title="Closest games"
@@ -296,30 +311,46 @@ function Rival(props: {
 function VersusList(props: {
   readonly rows: readonly VersusRow[];
   readonly names: TeamNames;
+  /** The rival whose games are open. */
+  readonly open: number | null;
+  readonly onOpen: (rival: number | null) => void;
+  /** The open rival's games, where they stand under the row (a phone). */
+  readonly below: JSX.Element | null;
 }): JSX.Element {
   return (
     <ul class="otl-teams">
-      {props.rows.map((row) => (
-        <li key={row.opponent} class="ot-taps">
-          <TeamRow
-            opens
-            team={row.opponent}
-            name={teamLabel(props.names, row.opponent)}
-            right={
-              <Figure
-                tone={toneOf(row.wins - row.losses)}
-                under={row.streak === 0 ? "no streak" : `streak ${streakText(row.streak)}`}
-              >
-                {recordText(row)}
-              </Figure>
-            }
-          >
-            <span class="otl-team-sub">
-              {row.pointsFor.toFixed(1)} points for, {row.pointsAgainst.toFixed(1)} against
-            </span>
-          </TeamRow>
-        </li>
-      ))}
+      {props.rows.map((row) => {
+        const open = props.open === row.opponent;
+        const name = teamLabel(props.names, row.opponent);
+        return (
+          <li key={row.opponent} class="otv-item">
+            <TeamTap team={row.opponent} name={name} alone />
+            <button
+              type="button"
+              class="otv-open"
+              aria-expanded={open}
+              {...(open ? { "aria-controls": "otv-one" } : {})}
+              onClick={() => props.onOpen(open ? null : row.opponent)}
+            >
+              <span class="otl-team-words">
+                <strong class="otl-team-name">{name}</strong>{" "}
+                <span class="otl-team-sub">
+                  {row.pointsFor.toFixed(1)} points for, {row.pointsAgainst.toFixed(1)} against
+                </span>
+              </span>{" "}
+              <span class="otl-team-right">
+                <Figure
+                  tone={toneOf(row.wins - row.losses)}
+                  under={row.streak === 0 ? "no streak" : `streak ${streakText(row.streak)}`}
+                >
+                  {recordText(row)}
+                </Figure>
+              </span>
+            </button>
+            {open && props.below}
+          </li>
+        );
+      })}
     </ul>
   );
 }

@@ -446,7 +446,7 @@ async def deliver(
         outcome = await sender.send(device, payload, ttl=ttl)
         outcomes.append(outcome)
         if outcome is Delivery.GONE:
-            await asyncio.to_thread(store.remove, account, device.endpoint)
+            await asyncio.to_thread(store.drop_gone, account, device.endpoint)
     await kept_messages.keep(
         store,
         account,

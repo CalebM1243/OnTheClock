@@ -1,6 +1,7 @@
 {
   "label": "Your career",
   "report": "Your career",
+  "related": ["/app/league/", "/app/season/", "/app/record/"],
   "menu": {
     "section": null,
     "order": 129

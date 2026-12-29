@@ -25,6 +25,9 @@ export function NotNow(): JSX.Element {
         <a href="/app/board/">Player tiers</a>
         <a href="/app/cheatsheet/">Cheat sheet</a>
       </p>
+      <p>
+        Or <a href="/app/sample/">walk through a sample league</a>
+      </p>
     </div>
   );
 }

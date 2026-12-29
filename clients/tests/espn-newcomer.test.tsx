@@ -135,6 +135,7 @@ describe("the line under the start page", () => {
       ["Practice draft", "/app/practice/"],
       ["Player tiers", "/app/board/"],
       ["Cheat sheet", "/app/cheatsheet/"],
+      ["walk through a sample league", "/app/sample/"],
     ]);
     expect(document.querySelectorAll(".otl-start-none")).toHaveLength(1);
   });

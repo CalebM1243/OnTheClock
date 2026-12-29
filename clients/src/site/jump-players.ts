@@ -117,6 +117,8 @@ export interface Asked {
   readonly lately: readonly Opened[];
   /** Addresses of the pages opened lately, newest first. */
   readonly pages?: readonly string[];
+  /** Addresses of the pages the person pinned: they lead the box when nothing is typed. */
+  readonly pinned?: readonly string[];
   /** The page the box is open over. */
   readonly here?: string | null;
   readonly store: Store;
@@ -130,16 +132,28 @@ function pagePlaces(pages: readonly string[], here: string | null): readonly Pla
 }
 
 /** Everything the box lists, in the order the arrow keys walk it. */
+/** With nothing typed: the pinned pages, then what was opened lately, then every page;
+ * none twice. */
+function untyped(asked: Asked, places: readonly Row[]): readonly Row[] {
+  const { lately, store } = asked;
+  const pinned = pagePlaces(asked.pinned ?? [], asked.here ?? null);
+  const pages = pagePlaces(asked.pages ?? [], asked.here ?? null).filter(
+    (place) => !pinned.includes(place),
+  );
+  const leading = pages.slice(0, PAGES_SHOWN);
+  const opened = [...lately.map((one) => playerRow(one, store)), ...leading];
+  const rest = places.filter((place) => !leading.includes(place) && !pinned.includes(place));
+  const yours = headed(pinned, "Yours");
+  if (opened.length === 0)
+    return yours.length === 0 ? places : [...yours, ...headed(rest, "Pages")];
+  return [...yours, ...headed([...opened, CLEAR], "Opened lately"), ...headed(rest, "Pages")];
+}
+
 export function rowsFor(asked: Asked): readonly Row[] {
-  const { typed, grades, find, lately, store } = asked;
+  const { typed, grades, find, store } = asked;
   const pages = pagePlaces(asked.pages ?? [], asked.here ?? null);
   const places: readonly Row[] = listed(typed, grades, pages);
-  if (typed.trim() === "" && lately.length + pages.length > 0) {
-    const leading = pages.slice(0, PAGES_SHOWN);
-    const opened = [...lately.map((one) => playerRow(one, store)), ...leading];
-    const rest = places.filter((place) => !leading.includes(place));
-    return [...headed([...opened, CLEAR], "Opened lately"), ...headed(rest, "Pages")];
-  }
+  if (typed.trim() === "") return untyped(asked, places);
   const players = (find?.(typed) ?? []).map((one: FoundName) =>
     playerRow({ ...one, platform: "sleeper" }, store),
   );

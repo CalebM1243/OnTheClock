@@ -11,6 +11,7 @@ export const compareMore = (ids: readonly string[]): string =>
 
 export const GAME_WEATHER = "/app/outlook/";
 export const TRADE_CHECK = "/app/trade-check/";
+export const TRADE_CHART = "/app/trade-chart/";
 export const HOST_DRAFT = "/app/host/";
 
 /** The best possible draft. An ESPN league is named with its season; a Sleeper manager
@@ -25,3 +26,7 @@ export const PLAYING_TIME = "/app/roles/";
 /** How long others were out with this injury, on his position. */
 export const howLong = (part: string, position: string): string =>
   `/app/how-long-out/?part=${encodeURIComponent(part)}&position=${encodeURIComponent(position)}`;
+
+export const TOUCHDOWN_LUCK = "/app/touchdowns/";
+/** League's "What defenses give up". */
+export const DEFENSES_GIVE = "/app/league/#allowed";
