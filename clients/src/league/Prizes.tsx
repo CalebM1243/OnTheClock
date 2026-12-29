@@ -8,7 +8,6 @@ import { useEffect, useState } from "preact/hooks";
 import type { PrizeSetup, PrizesOut } from "../core/api.gen";
 import { Empty } from "../site/Empty";
 import { Problem } from "../site/Problem";
-import { TeamDisc } from "../site/TeamDisc";
 import { CopyText } from "./CopyText";
 import { Loading } from "./Loading";
 import { MORE } from "./more-meta";
@@ -16,6 +15,7 @@ import { NoLeague, useChosenLeague } from "./Moves";
 import { NeedsKey } from "./NeedsKey";
 import { loadPrizes, savePrizes, type LoadedPrizes } from "./prizes-load";
 import { chatText, labelOf, money, moneyLines, nameOf, resultOf } from "./prizes-words";
+import { TeamTap } from "./TeamTap";
 import { PrizesEdit } from "./PrizesEdit";
 import { Stale } from "./Stale";
 import type { LeagueTab, TabProps } from "./types";
@@ -109,13 +109,17 @@ function Results(props: { readonly prizes: PrizesOut; readonly onEdit: () => voi
       ) : (
         <ul class="otpz-rows">
           {prizes.rows.map((row) => (
-            <li key={`${row.kind}-${row.week ?? ""}`} data-open={row.open ? "" : undefined}>
+            <li
+              key={`${row.kind}-${row.week ?? ""}`}
+              class="ot-taps"
+              data-open={row.open ? "" : undefined}
+            >
               <span class="otpz-what">{labelOf(row)}</span>
               <b>{money(prizes, row.amount)}</b>
               {row.winners.length > 0 && (
                 <span class="otpz-discs">
                   {row.winners.map((team) => (
-                    <TeamDisc key={team} team={team} name={nameOf(prizes, team)} size="s" />
+                    <TeamTap key={team} team={team} name={nameOf(prizes, team)} size="s" alone />
                   ))}
                 </span>
               )}
@@ -130,8 +134,8 @@ function Results(props: { readonly prizes: PrizesOut; readonly onEdit: () => voi
             <h3 class="otl-group">Won so far</h3>
             <ul class="otpz-totals">
               {totals.map((t) => (
-                <li key={t.team}>
-                  <TeamDisc team={t.team} name={nameOf(prizes, t.team)} size="s" />
+                <li key={t.team} class="ot-taps">
+                  <TeamTap team={t.team} name={nameOf(prizes, t.team)} size="s" alone />
                   <span class="otpz-name">{nameOf(prizes, t.team)}</span>
                   <b>{money(prizes, t.won)}</b>
                 </li>

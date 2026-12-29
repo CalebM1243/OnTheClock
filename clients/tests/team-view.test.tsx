@@ -439,6 +439,7 @@ const PLAIN_DISCS: Record<string, string> = {
     "the season table, whose discs a phone hides; the leaderboard opens teams",
   "league/PlayoffOdds.tsx":
     "picker chips are buttons; your own disc is hidden from a screen reader",
+  "league/PrizesEdit.tsx": "the disc in a tick box's label",
   "league/Bracket.tsx": "the bracket's games are hidden from a screen reader",
   "league/KnockedOut.tsx": "a team an older server gives no number for",
   "league/WaiverMoney.tsx": "rows of a sheet over the Waivers tab: no sheet over a sheet",
