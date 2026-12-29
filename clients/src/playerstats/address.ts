@@ -70,7 +70,7 @@ export function viewOf(search: string): View {
     min: number(got.get("min"), -1000, 100_000),
     who: oneOf(["mine", "free"], got.get("who")) ?? START.who,
     q: (got.get("q") ?? "").slice(0, 60),
-    player: got.get("player")?.slice(0, 20) ?? null,
+    player: got.get("player")?.slice(0, 60) ?? null,
   };
 }
 

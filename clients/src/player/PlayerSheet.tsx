@@ -380,6 +380,35 @@ function scoredSoFar(view: PlayerView): Now | null {
   return now === null || now.points === null || satOut(view, now) ? null : now;
 }
 
+const AMONG: Readonly<Record<string, string>> = {
+  QB: "quarterbacks",
+  RB: "backs",
+  WR: "receivers",
+  TE: "tight ends",
+};
+
+/** From his season line to the stats table, open at his row (#2879). Another site numbers
+ * players its own way, so there the table finds him by name. */
+function AmongAll(props: {
+  readonly place: SheetProps;
+  readonly view: Ready["view"];
+}): JSX.Element | null {
+  const { place, view } = props;
+  const position = view.ahead?.player.position ?? place.player.position ?? "";
+  const who = place.platform === "sleeper" ? view.playerId : place.player.name;
+  if (view.season === null || !Object.hasOwn(AMONG, position) || !who) return null;
+  return (
+    <p class="otv-note">
+      <a
+        class="ots-asked"
+        href={`/app/player-stats/?position=${position}&player=${encodeURIComponent(who)}`}
+      >
+        See him among all {AMONG[position]}
+      </a>
+    </p>
+  );
+}
+
 function Tiles(props: {
   readonly view: PlayerView;
   readonly team: string | null;
@@ -862,6 +891,7 @@ function Body(props: {
         platform={props.place.platform}
         parts={parts}
       />
+      <AmongAll place={props.place} view={view} />
       {latest.length > 0 && (
         <p class="otv-latest">
           {latest.map((part) => (

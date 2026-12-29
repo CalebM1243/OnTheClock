@@ -85,7 +85,7 @@ export function StatsApp(props: StatsAppProps): JSX.Element {
           <PageHeader
             page={null}
             heading="Player stats"
-            help="player-stats"
+            help="playerstats"
             line="Every player's numbers, for any season since 1999."
           />
           <div class="ots-page">

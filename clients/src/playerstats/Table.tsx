@@ -32,7 +32,8 @@ export function tint(value: number | null, most: number): string | undefined {
 
 export function StatsTable(props: TableProps): JSX.Element {
   const { rows, at, sort } = props;
-  const found = at === null ? -1 : rows.findIndex((row) => row.playerId === at);
+  // By his number, or by name from a site that numbers players its own way.
+  const found = rows.findIndex((row) => row.playerId === at || row.name === at);
   const [shown, setShown] = useState(() => Math.max(PAGE, found + 1));
   const added = useAddedRows(shown);
   const marked = useRef<HTMLTableRowElement>(null);
@@ -56,7 +57,7 @@ export function StatsTable(props: TableProps): JSX.Element {
                 columns={columns}
                 sort={sort}
                 most={most}
-                mark={row.playerId === at ? marked : undefined}
+                mark={found >= 0 && row === rows[found] ? marked : undefined}
               />
             ))}
           </tbody>
@@ -147,7 +148,11 @@ function Row(props: {
   // The oldest seasons come with their own player numbers: no face and no view for those.
   const playerId = props.source === "best" ? "" : row.playerId;
   return (
-    <tr {...(props.mark && { ref: props.mark })} title={titleOf(row)} data-at={props.mark !== undefined}>
+    <tr
+      {...(props.mark && { ref: props.mark })}
+      title={titleOf(row)}
+      data-at={props.mark !== undefined}
+    >
       <th scope="row">
         <span class="otps-who ot-taps">
           <Tap player={{ playerId, name: row.name, position: row.position, team: row.team }} />
