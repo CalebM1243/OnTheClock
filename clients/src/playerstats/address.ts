@@ -1,4 +1,5 @@
 /** What the stats page shows, to and from the address's query. Pure. */
+import { isMeasure } from "./chart-math";
 import { isKey, type Dir, type Key } from "./columns";
 import type { Per, Position, Scoring } from "./load";
 
@@ -19,6 +20,15 @@ export interface View {
   readonly min: number | null;
   readonly who: Who;
   readonly q: string;
+  /** The chart in place of the table. */
+  readonly chart: boolean;
+  /** The chart's numbers across and up (chart.ts `MEASURES`). */
+  readonly x: string;
+  readonly y: string;
+  /** Every dot, not only the best at each position. */
+  readonly all: boolean;
+  /** Draw where my players stood last season. */
+  readonly vs: boolean;
   /** A player to open the table at (from his player view). */
   readonly player: string | null;
 }
@@ -36,6 +46,11 @@ export const START: View = {
   min: null,
   who: "all",
   q: "",
+  chart: false,
+  x: "targets",
+  y: "points",
+  all: false,
+  vs: false,
   player: null,
 };
 
@@ -52,6 +67,19 @@ const whole = (word: string | null, least: number, most: number): number | null 
   const value = number(word, least, most);
   return value !== null && Number.isInteger(value) ? value : null;
 };
+
+/** The chart's words of an address. */
+function chartOf(got: URLSearchParams): Pick<View, "chart" | "x" | "y" | "all" | "vs"> {
+  const measure = (word: string | null, start: string): string =>
+    word !== null && isMeasure(word) ? word : start;
+  return {
+    chart: got.get("chart") === "1",
+    x: measure(got.get("x"), START.x),
+    y: measure(got.get("y"), START.y),
+    all: got.get("all") === "1",
+    vs: got.get("vs") === "1",
+  };
+}
 
 /** The view an address asks for; a word it can't read is left at its start. */
 export function viewOf(search: string): View {
@@ -70,6 +98,7 @@ export function viewOf(search: string): View {
     min: number(got.get("min"), -1000, 100_000),
     who: oneOf(["mine", "free"], got.get("who")) ?? START.who,
     q: (got.get("q") ?? "").slice(0, 60),
+    ...chartOf(got),
     player: got.get("player")?.slice(0, 60) ?? null,
   };
 }
