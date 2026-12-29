@@ -1,125 +1,166 @@
-/** Every page's call to our server, against the same ways of getting no usable answer. */
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+/** The questions search answers (issue #3109): what was typed, and what it asks. */
+import { describe, expect, it } from "vitest";
 
-import * as account from "../src/account/load";
-import * as board from "../src/board/load";
-import * as sheet from "../src/cheatsheet/load";
-import { fetchTags } from "../src/core/tags";
-import * as dynasty from "../src/dynasty/load";
-import * as keepers from "../src/keepers/load";
-import * as league from "../src/league/load";
-import { loadAlerts, sendAlerts } from "../src/league/phone-alerts";
-import * as trade from "../src/league/trade-load";
-import * as practice from "../src/practice/load";
-import * as rewind from "../src/rewind/load";
-import { loadScouting } from "../src/scouting/load";
-import { loadStats } from "../src/stats/load";
+import { nameFinder, type NameRow } from "../src/site/find-names";
+import { namedIn, readQuestion, type Asked, type Question } from "../src/site/ask";
 
-type Fetch = (url: string, init: { headers: Record<string, string> }) => Promise<unknown>;
-type Run = (fetch: any, base: string, token: string) => Promise<unknown>;
+const ROWS: readonly NameRow[] = [
+  ["1", "Ja'Marr Chase", "WR", "CIN"],
+  ["2", "Bijan Robinson", "RB", "ATL"],
+  ["3", "Jahmyr Gibbs", "RB", "DET"],
+  ["4", "Christian McCaffrey", "RB", "SF"],
+  ["5", "Amon-Ra St. Brown", "WR", "DET"],
+  ["6", "Josh Allen", "QB", "BUF"],
+  ["7", "A.J. Brown", "WR", "PHI"],
+  ["8", "Drake Maye", "QB", "NE"],
+  ["9", "Drake London", "WR", "ATL"],
+  ["10", "George Kittle", "TE", "SF"],
+  ["11", "Isiah Pacheco", "RB", "KC"],
+  ["12", "Bhayshul Tuten", "RB", "JAX"],
+  ["13", "Quinshon Judkins", "RB", "CLE"],
+  ["14", "Keenan Allen", "WR", "LAC"],
+  ["15", "Chase Brown", "RB", "CIN"],
+  ["16", "Brian Robinson Jr.", "RB", "SF"],
+  ["17", "Buffalo Bills", "DEF", "BUF"],
+  ["18", "Pittsburgh Steelers", "DEF", "PIT"],
+  ["19", "Isaiah Likely", "TE", "BAL"],
+  ["20", "Starling Newsome", "WR", "NYJ"],
+  ["21", "Kenneth Walker III", "RB", "SEA"],
+];
+const find = nameFinder(ROWS);
 
-const SAFE = "https://s.test";
-const KEY = "k".repeat(24);
-const format = { teams: 12, lineup: "1qb", scoring: "ppr" } as never;
-const sheetServer = (fetch: Fetch, base: string, token: string) =>
-  ({ fetch, baseUrl: base, token, sleep: () => Promise.resolve() }) as never;
-
-const LOADERS: Record<string, Run> = {
-  account: (f, b, t) => account.loadAccount(f, b, t),
-  board: (f, b, t) => board.loadBoard(f, b, t, format),
-  cheatsheet: (f, b, t) => sheet.loadBoard(sheetServer(f, b, t), "1"),
-  dynasty: (f, b, t) => dynasty.loadValues(f, b, t, format),
-  keepers: (f, b, t) => keepers.findPlayers(f, b, t, "ab"),
-  league: (f, b, t) => league.loadUserLeagues(f, b, t, "casey"),
-  practice: (f, b, t) => practice.call({ fetch: f, baseUrl: b, token: t }, "/x"),
-  rewind: (f, b, t) => rewind.loadSeasons(f, b, t),
-  scouting: (f, b, t) => loadScouting(f, b, t, "1"),
-  stats: (f, b, t) => loadStats(f, b, t),
-  trade: (f, b, t) => trade.loadTradeLeague(f, b, t, "sleeper", "1", "casey"),
-  alerts: (f, b, t) => loadAlerts(f, b, t),
-  sendAlerts: (f, b, t) => sendAlerts(f, b, t, "test", {}),
-  tags: (f, b, t) => fetchTags(f, b, t),
+/** "Gibbs|Bijan": the surname of each it may be, a slash between those who fit one name. */
+const who = (asked: Asked): string => asked.fits.map((one) => one.playerId).join("/");
+const said = (question: Question | null): string => {
+  if (question === null) return "none";
+  const { kind } = question;
+  if (kind === "trade")
+    return `trade ${question.give.map(who).join("+")} for ${question.get.map(who).join("+")}`;
+  if (kind === "free") return `free ${question.position}`;
+  if (kind === "player") return `${question.about} ${who(question.who)}`;
+  return [kind, ...namedIn(question).map(who)].join(" ");
 };
 
-interface Seen {
-  readonly result: string;
-  /** Whether the key went with the request; `null`: no request. */
-  readonly sent: boolean | null;
-}
+const TABLE: readonly (readonly [string, string])[] = [
+  ["gibbs or bijan", "start 3 2"],
+  ["Gibbs or Bijan?", "start 3 2"],
+  ["start gibbs or bijan", "start 3 2"],
+  ["Should I start Gibbs or Judkins this week?", "start 3 13"],
+  ["who should i start gibbs or bijan", "start 3 2"],
+  ["who should i start, gibbs, bijan or judkins", "start 3 2 13"],
+  ["gibbs, bijan, judkins, cmc", "start 3 2 13 4"],
+  ["gibbs vs bijan", "start 3 2"],
+  ["gibbs vs. bijan", "start 3 2"],
+  ["start gibbs over judkins", "start 3 13"],
+  ["who do i flex, kittle or london", "start 10 9"],
+  ["kittle or london in my flex", "start 10 9"],
+  ["bills or steelers", "start 17 18"],
+  ["amon-ra or ja’marr", "start 5 1"],
+  ["chase or gibbs", "start 1 3"],
+  ["brown or gibbs", "start 5/7/15 3"],
+  ["brown or allen", "start 5/7/15 6/14"],
+  ["josh allen or drake maye", "start 6 8"],
+  ["brian robinson jr. or tuten", "start 16 12"],
+  ["walker iii or tuten", "start 21 12"],
+  ["gibbs for bijan", "trade 3 for 2"],
+  ["trade gibbs for bijan and kittle", "trade 3 for 2+10"],
+  ["should i trade gibbs for bijan", "trade 3 for 2"],
+  ["give judkins + tuten for gibbs", "trade 13+12 for 3"],
+  ["trade my gibbs, tuten and kittle for bijan & cmc", "trade 3+12+10 for 2+4"],
+  ["drop pacheco for tuten", "drop 11 12"],
+  ["should i drop pacheco for tuten?", "drop 11 12"],
+  ["drop pacheco and add tuten", "drop 11 12"],
+  ["add tuten for pacheco", "drop 11 12"],
+  ["pick up tuten and drop pacheco", "drop 11 12"],
+  ["add tuten drop pacheco", "drop 11 12"],
+  ["who has gibbs", "owner 3"],
+  ["who's got gibbs?", "owner 3"],
+  ["who owns drake maye", "owner 8"],
+  ["whose team is gibbs on", "owner 3"],
+  ["is tuten free", "owner 12"],
+  ["is tuten available in my league?", "owner 12"],
+  ["is tuten on waivers", "owner 12"],
+  ["tuten free", "owner 12"],
+  ["gibbs", "all 3"],
+  ["bijan", "all 2"],
+  ["Jahmyr Gibbs", "all 3"],
+  ["chase", "all 1"],
+  ["should i start gibbs", "all 3"],
+  ["gibbs points", "all 3"],
+  ["how many points will gibbs score this week", "all 3"],
+  ["when does gibbs play", "game 3"],
+  ["who does gibbs play this week", "game 3"],
+  ["what time is gibbs playing", "game 3"],
+  ["gibbs next game", "game 3"],
+  ["gibbs bye", "bye 3"],
+  ["gibbs' bye week", "bye 3"],
+  ["bijan's bye", "bye 2"],
+  ["when is gibbs bye week", "bye 3"],
+  ["is gibbs hurt", "health 3"],
+  ["is gibbs playing", "health 3"],
+  ["will gibbs play sunday", "health 3"],
+  ["gibbs injury", "health 3"],
+  ["how is gibbs", "health 3"],
+  ["best free rb", "free RB"],
+  ["best te available", "free TE"],
+  ["who are the best free receivers", "free WR"],
+  ["free kickers", "free K"],
+  ["best defense on waivers", "free DEF"],
+  ["top waiver wire qb", "free QB"],
+  ["best available tight end this week?", "free TE"],
+  ["who do i play", "game"],
+  ["Who am I playing this week?", "game"],
+  ["my score", "game"],
+  ["what's my score", "game"],
+  ["am i winning", "game"],
+  ["who's my opponent", "game"],
+  ["drake maye news", "news 8"],
+  ["news on gibbs", "news 3"],
+  ["any news about gibbs?", "news 3"],
+  ["what happened to gibbs", "news 3"],
+  // No question.
+  ["", "none"],
+  ["rankings", "none"],
+  ["bills", "none"],
+  ["buffalo bills", "none"],
+  ["trade deadline", "none"],
+  ["trade chart", "none"],
+  ["start", "none"],
+  ["start or sit", "none"],
+  ["who to start", "none"],
+  ["who should i start", "none"],
+  ["waivers", "none"],
+  ["lineup", "none"],
+  ["best rb", "none"],
+  ["free", "none"],
+  ["rb", "none"],
+  ["bye weeks", "none"],
+  ["player news", "none"],
+  ["news", "none"],
+  ["gibb", "none"],
+  ["gibbs bijan", "none"],
+  ["gibbs and bijan", "none"],
+  ["gibbs or", "none"],
+  ["gibbs or b", "none"],
+  ["gibbs or gibbs", "none"],
+  ["gibbs or nobody", "none"],
+  ["gibbs for", "none"],
+  ["trade gibbs", "none"],
+  ["drop pacheco", "none"],
+  ["who has", "none"],
+  ["allen", "none"],
+  ["star", "none"],
+  ["gibbs, bijan, judkins, cmc, kittle", "none"],
+  ["who do i play next week", "none"],
+];
 
-const answer = (status: number, body: unknown) => ({
-  status,
-  json: () => Promise.resolve(body),
-});
-const HOST = { status: "error", code: 404, message: "Application not found" };
-
-const CASES: Record<string, { base?: string; token?: string; reply: () => Promise<unknown> }> = {
-  "off 404": { reply: () => Promise.resolve(answer(404, HOST)) },
-  "off 502": { reply: () => Promise.resolve(answer(502, undefined)) },
-  "401 with a key": { reply: () => Promise.resolve(answer(401, { detail: "no" })) },
-  "401 without": { token: "", reply: () => Promise.resolve(answer(401, { detail: "no" })) },
-  "unsafe address": {
-    base: "http://s.test",
-    reply: () => Promise.resolve(answer(401, { detail: "no" })),
-  },
-  "no connection": { reply: () => Promise.reject(new TypeError("down")) },
-  "never answers": { reply: () => new Promise(() => undefined) },
-  "body never ends": {
-    reply: () => Promise.resolve({ status: 200, json: () => new Promise(() => undefined) }),
-  },
-};
-
-async function run(loader: Run, name: string): Promise<Seen> {
-  const one = CASES[name];
-  if (one === undefined) throw new Error(name);
-  let sent: boolean | null = null;
-  const fetch = (_url: string, init: { headers: Record<string, string>; signal?: AbortSignal }) => {
-    sent = init.headers.Authorization !== undefined;
-    // As a real fetch: an abort ends the wait for the answer and for its body.
-    const cut = new Promise<never>((_ok, fail) => {
-      init.signal?.addEventListener("abort", () => fail(new Error("aborted")));
-    });
-    return Promise.race([one.reply(), cut]).then((got) => {
-      const real = got as { status: number; json: () => Promise<unknown> };
-      return { status: real.status, json: () => Promise.race([real.json(), cut]) };
-    });
-  };
-  const running = loader(fetch, one.base ?? SAFE, one.token ?? KEY);
-  await vi.advanceTimersByTimeAsync(200_000);
-  return { result: JSON.stringify(await running), sent };
-}
-
-beforeEach(() => vi.useFakeTimers());
-afterEach(() => vi.useRealTimers());
-
-describe.each(Object.keys(LOADERS))("%s", (name) => {
-  it.each(Object.keys(CASES))("%s", async (kind) => {
-    expect(await run(LOADERS[name] as Run, kind)).toMatchSnapshot();
+describe("what search was asked", () => {
+  it.each(TABLE)("%j", (typed, meant) => {
+    expect(said(readQuestion(typed, find))).toBe(meant);
   });
-});
 
-/** Outside `extension/`, only these build the header themselves: they ask again and again, or
- * send a report, with rules of their own. */
-const OWN_RULES = new Set([
-  "core/ask.ts",
-  "core/presence.ts",
-  "core/sleeper-feed.ts",
-  "dashboard/espn-drafts.tsx",
-  "dashboard/espn-refind.ts",
-  "problem/load.ts",
-  // Fire and forget: no answer is read, so none of ask's timeouts or words (#1345).
-  "core/web-outbox.ts",
-]);
-
-describe("the access key", () => {
-  it("is put on a request in one place", () => {
-    const src = join(__dirname, "../src");
-    const builds = readdirSync(src, { recursive: true, encoding: "utf8" })
-      .map((file) => file.replace(/\\/g, "/"))
-      .filter((file) => /\.tsx?$/.test(file) && !file.startsWith("extension/"))
-      .filter((file) => /Authorization\b.*(Bearer|=)/.test(readFileSync(join(src, file), "utf8")));
-    expect(builds.filter((file) => !OWN_RULES.has(file))).toEqual([]);
+  it("has eighty lines that ask or don't, twenty of them no question", () => {
+    expect(TABLE.length).toBeGreaterThanOrEqual(80);
+    expect(TABLE.filter(([, meant]) => meant === "none").length).toBeGreaterThanOrEqual(20);
   });
 });

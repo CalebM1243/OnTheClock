@@ -356,6 +356,10 @@ accessibility checks need (`clients/scripts/pages.mjs` checks it). Ten lines:
   `january`, `off`, `august`). For a page someone in a league looks for there.
 - How people ask for a page in their own words ("who is hurt") goes in `site/search-also.ts`;
   `tests/search-words.test.ts` holds the everyday questions to the page they should find.
+- A question about players ("Gibbs or Bijan?") is read by `site/ask.ts` (fixed patterns, no AI)
+  and answered over the results by `site/answers.ts`, from the same route and in the same
+  words as the page that shows it. A new kind of question is a reader in the first, an answer
+  in the second and a row in `tests/ask.test.ts`; never a sum of its own.
 
 ## A new League page
 
