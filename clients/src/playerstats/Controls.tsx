@@ -177,7 +177,7 @@ export function Narrow(props: {
   const { view, onPick } = props;
   return (
     <div class="otps-row">
-      <label class="otps-pick">
+      <label class="otps-pick otps-find">
         <span>Find a player</span>
         <input type="search" value={view.q} onInput={(e) => onPick({ q: e.currentTarget.value })} />
       </label>
