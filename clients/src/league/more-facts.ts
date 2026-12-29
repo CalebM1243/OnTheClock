@@ -30,10 +30,10 @@ interface Fact {
   readonly line: string;
   readonly at: number;
 }
-type Facts = Readonly<Partial<Record<MoreId, Fact>>>;
+type Facts = Readonly<Record<MoreId, Fact>>;
 
 /** Headlines by page: `null` says that the page has none now, a page left out says nothing. */
-export type Lines = Readonly<Partial<Record<MoreId, string | null>>>;
+export type Lines = Readonly<Record<MoreId, string | null>>;
 
 const looksLikeFacts = (body: unknown): body is Facts =>
   typeof body === "object" && body !== null && !Array.isArray(body);
