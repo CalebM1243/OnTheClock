@@ -291,7 +291,7 @@ describe("the dashboard", () => {
     });
     const card = await screen.findByLabelText("On the block");
     expect(card.textContent).toContain(top.name);
-    expect(card.textContent).toContain("High bid $4 by");
+    expect(card.textContent).toContain("$4 high bid by");
     // (The panel last ticked a moment before the word came.)
     expect(card.textContent).toMatch(/0:(29|30|31) left/);
     // Sold: nobody is up until the next nomination.
