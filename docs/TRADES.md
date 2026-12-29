@@ -59,6 +59,21 @@ team or a player wins over what was kept. A player who has since changed team
 is taken out, with a line that says so. "Start over" clears the trade and can
 be undone, and signing out forgets it.
 
+## Three teams (#2982, Sleeper only)
+
+"Add a third team" under the two sides opens a third roster; its code is
+fetched then. Each picked player goes to the next team round, and one tap moves
+him to the other one. Every team has to give a player and get one, and what is
+missing is said in words. The answer has a line a team (gives, gets, who it must
+drop, the change in its best lineup), the person's own first, then who gains
+most and who loses. There is no "how often trades like this go that way" line:
+that was measured between two teams only. Sleeper's help says a trade may take
+more than two teams (support.sleeper.com, "How to Trade", read 29 Dec 2026).
+
+`POST /api/v1/sleeper/leagues/{league_id}/trade-three`, with each team and the
+players it gives, each with the team he goes to. Each side is worked out by the
+same function as a side of a two-team trade.
+
 ## Routes
 
 | Route | What |

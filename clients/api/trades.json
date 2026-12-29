@@ -432,6 +432,59 @@
     ]
    }
   },
+  "/api/v1/sleeper/leagues/{league_id}/trade-three": {
+   "post": {
+    "operationId": "sleeper_trade_three_api_v1_sleeper_leagues__league_id__trade_three_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TradeThreeRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TradeThreeOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Trade Three",
+    "tags": [
+     "trades"
+    ]
+   }
+  },
   "/api/v1/{platform}/leagues/{league_id}/trade-offers": {
    "get": {
     "description": "What the person marked in this league, newest first.",
@@ -652,6 +705,51 @@
    "title": "EvenPlayerOut",
    "type": "object"
   },
+  "Move": {
+   "additionalProperties": false,
+   "properties": {
+    "player": {
+     "maxLength": 40,
+     "title": "Player",
+     "type": "string"
+    },
+    "to": {
+     "pattern": "^\\d{1,4}$",
+     "title": "To",
+     "type": "string"
+    }
+   },
+   "required": [
+    "player",
+    "to"
+   ],
+   "title": "Move",
+   "type": "object"
+  },
+  "ThreeSide": {
+   "additionalProperties": false,
+   "properties": {
+    "gives": {
+     "items": {
+      "$ref": "#/components/schemas/Move"
+     },
+     "maxItems": 20,
+     "title": "Gives",
+     "type": "array"
+    },
+    "team": {
+     "pattern": "^\\d{1,4}$",
+     "title": "Team",
+     "type": "string"
+    }
+   },
+   "required": [
+    "team",
+    "gives"
+   ],
+   "title": "ThreeSide",
+   "type": "object"
+  },
   "TradeEvenOut": {
    "additionalProperties": false,
    "properties": {
@@ -728,6 +826,70 @@
     "team"
    ],
    "title": "TradeEvenRequest",
+   "type": "object"
+  },
+  "TradeThreeOut": {
+   "additionalProperties": false,
+   "properties": {
+    "byesKnown": {
+     "title": "Byesknown",
+     "type": "boolean"
+    },
+    "projectionsAt": {
+     "anyOf": [
+      {
+       "format": "date-time",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Projectionsat"
+    },
+    "sides": {
+     "items": {
+      "$ref": "#/components/schemas/TradeSideOut"
+     },
+     "title": "Sides",
+     "type": "array"
+    },
+    "week": {
+     "title": "Week",
+     "type": "integer"
+    },
+    "weeksCounted": {
+     "title": "Weekscounted",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "week",
+    "weeksCounted",
+    "sides",
+    "projectionsAt",
+    "byesKnown"
+   ],
+   "title": "TradeThreeOut",
+   "type": "object"
+  },
+  "TradeThreeRequest": {
+   "additionalProperties": false,
+   "properties": {
+    "sides": {
+     "items": {
+      "$ref": "#/components/schemas/ThreeSide"
+     },
+     "maxItems": 3,
+     "minItems": 3,
+     "title": "Sides",
+     "type": "array"
+    }
+   },
+   "required": [
+    "sides"
+   ],
+   "title": "TradeThreeRequest",
    "type": "object"
   }
  }
