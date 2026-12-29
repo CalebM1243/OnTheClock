@@ -134,6 +134,12 @@ const WORDS = {
     "How often a pick paid off, round by round.",
   ],
   ages: ["How old the best are", "Sign in to see how old the best are", "By position, since 1999."],
+  "who-is-it": [
+    // No "?": the small cut of the headline font has no such letter.
+    "Who is it",
+    "Sign in to play today's puzzle",
+    "Name a player from his best fantasy season, in six guesses.",
+  ],
   roles: ["Playing time", "Sign in to see who is playing more", "Snaps, targets and carries."],
   offenses: [
     "How offenses play",
@@ -176,7 +182,7 @@ const WORDS = {
 export type GatedPage = keyof typeof WORDS;
 
 /** The page the header marks as open. Some are in no part of the menu: "Who should I start?",
- * and the weather, injury, best seasons, rounds, ages, touchdown, club change, picks, lineup record and
+ * and the weather, injury, best seasons, rounds, ages, puzzle, touchdown, club change, picks, lineup record and
  * season cards pages, so none for them. */
 type Unlisted =
   | "start"
@@ -185,6 +191,7 @@ type Unlisted =
   | "seasons"
   | "ages"
   | "rounds"
+  | "who-is-it"
   | "touchdowns"
   | "moves"
   | "depth"
@@ -198,6 +205,7 @@ const UNLISTED: ReadonlySet<GatedPage> = new Set<Unlisted>([
   "seasons",
   "rounds",
   "ages",
+  "who-is-it",
   "touchdowns",
   "moves",
   "depth",

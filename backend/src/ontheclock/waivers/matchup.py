@@ -114,6 +114,8 @@ class Game:
     kickoff: datetime
     venue: Venue | None = None
     """Where it is played; ``None`` where the schedule file didn't say."""
+    postponed: bool = False
+    """Called off for now: ``kickoff`` is the time it did not start at."""
 
 
 @dataclass(frozen=True)
@@ -135,6 +137,18 @@ class WeekLines:
     def started(self, team: str | None, now: datetime) -> bool:
         game = None if team is None else self.games.get(team)
         return game is not None and game.kickoff <= now
+
+    def as_played(self, now: datetime) -> WeekLines:
+        """These games for judging what is over at ``now``: a postponed one is still to
+        come. Its made-up time is for that alone and is never shown."""
+        if not any(game.postponed for game in self.games.values()):
+            return self
+        later = now + timedelta(days=1)
+        games = {
+            team: replace(game, kickoff=later) if game.postponed else game
+            for team, game in self.games.items()
+        }
+        return replace(self, games=games)
 
 
 def _number(text: str | None) -> float | None:
@@ -177,8 +191,10 @@ def parse_week(rows: Iterable[Mapping[str, str]], season: int, week: int) -> dic
             return {}  # a game we can't place would pass for two byes
         spread, total = _number(row.get("spread_line")), _number(row.get("total_line"))
         venue = _venue(row)
-        games[home] = Game(spread, total, True, kickoff, venue)
-        games[away] = Game(None if spread is None else -spread, total, False, kickoff, venue)
+        off = row.get("postponed") == "1"
+        games[home] = Game(spread, total, True, kickoff, venue, off)
+        away_spread = None if spread is None else -spread
+        games[away] = Game(away_spread, total, False, kickoff, venue, off)
         count += 1
     return games if count >= MIN_GAMES else {}
 
@@ -492,6 +508,8 @@ def retimed(
             if new is not None and old is not None and abs(new - old) <= FURTHEST_MOVE:
                 local = new.astimezone(EASTERN)
                 row = {**row, "gameday": f"{local:%Y-%m-%d}", "gametime": f"{local:%H:%M}"}
+            if (away, home) in getattr(times, "postponed", ()):
+                row = {**row, "postponed": "1"}
         out.append(row)
     return out
 
@@ -769,8 +787,9 @@ class GameLines:
             return None
         games: dict[str, Game] = {}
         for (away, home), kickoff in found.items():
-            games[away] = Game(None, None, False, kickoff)
-            games[home] = Game(None, None, True, kickoff)
+            off = (away, home) in getattr(found, "postponed", ())
+            games[away] = Game(None, None, False, kickoff, postponed=off)
+            games[home] = Game(None, None, True, kickoff, postponed=off)
         return WeekLines(games, self._clock())
 
     async def _sleeper_slate(self) -> Slate | None:
