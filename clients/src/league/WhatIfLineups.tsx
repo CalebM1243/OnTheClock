@@ -57,9 +57,17 @@ export function WhatIfLineups({ card }: { readonly card: TransactionCard }): JSX
         <div role="status">
           <p class="otw-finding">{lineupFinding(card, found, whose)}</p>
         </div>
-        <Flips flips={found.flips} />
       </section>
-      <section class="ots-card" aria-labelledby="otl-lineups-table-title">
+      {found.flips.length > 0 && (
+        <section class="ots-card otw-weeks" aria-labelledby="otl-lineups-weeks-title">
+          <h2 id="otl-lineups-weeks-title">Your weeks that change</h2>
+          <Flips flips={found.flips} />
+        </section>
+      )}
+      <section
+        class={found.flips.length > 0 ? "ots-card otw-both" : "ots-card otl-wide"}
+        aria-labelledby="otl-lineups-table-title"
+      >
         <h2 id="otl-lineups-table-title">The standings, both ways</h2>
         <Standings
           whatif={found.season}

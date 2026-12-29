@@ -212,6 +212,23 @@ def test_renewal_survives_a_restart(tmp_path: Path, clock: Clock) -> None:
         assert store.authenticate(token) is not None
 
 
+def test_an_extension_sign_in_is_remembered_after_it_ends(
+    store: AccountStore, clock: Clock
+) -> None:
+    web = signed_in(store)
+    session = store.session_for(web)
+    assert session is not None
+    account = session.account_id
+    assert not store.used_extension(account)
+    store.start_session(account, "extension")
+    clock.now += timedelta(days=400)
+    store.start_session(account, "web")  # clears the sessions that have ended
+    assert [s.kind for s in store.sessions_of(account)] == ["web"]
+    assert store.used_extension(account)
+    store.delete_own(account)
+    assert not store.used_extension(account)
+
+
 def test_taking_an_email_off_the_list_ends_its_sessions_at_once(store: AccountStore) -> None:
     token = signed_in(store)
     digest = key_hash(token)
@@ -702,6 +719,7 @@ def test_an_invited_browser_signs_in_and_uses_the_api_with_its_cookie(
         "email": None,
         "name": None,
         "admin": False,
+        "extension": False,
         "signup": "invite",
         "features": [],
         "frontResults": False,
@@ -720,6 +738,7 @@ def test_an_invited_browser_signs_in_and_uses_the_api_with_its_cookie(
     assert api.get(CONTEXT).status_code == 200
     me = api.get("/auth/me").json()
     assert (me["signedIn"], me["email"], me["admin"]) == (True, FRIEND, False)
+    assert me["extension"] is False
 
 
 def test_someone_not_invited_gets_the_invite_only_page_and_no_account(
