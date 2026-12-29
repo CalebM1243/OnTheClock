@@ -178,6 +178,11 @@ const WORDS = {
     "Every swap we advised, and how it came out.",
   ],
   season: ["Your season", "Sign in to see your season", "Your season as a few cards to send."],
+  yearbook: [
+    "Yearbook",
+    "Sign in to see your yearbook",
+    "Your season in one book, to print or keep.",
+  ],
   account: [
     "Account",
     "Sign in to see your account",
@@ -205,7 +210,8 @@ type Unlisted =
   | "picks"
   | "record"
   | "season"
-  | "player-stats";
+  | "player-stats"
+  | "yearbook";
 const UNLISTED: ReadonlySet<GatedPage> = new Set<Unlisted>([
   "start",
   "outlook",
@@ -222,6 +228,7 @@ const UNLISTED: ReadonlySet<GatedPage> = new Set<Unlisted>([
   "record",
   "season",
   "player-stats",
+  "yearbook",
 ]);
 export const headerOf = (page: GatedPage): Exclude<GatedPage, Unlisted | "sunday"> | null => {
   if (page === "sunday") return "league";
