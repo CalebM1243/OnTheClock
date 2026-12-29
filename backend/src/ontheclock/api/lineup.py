@@ -219,6 +219,13 @@ class LineupHoleOut(DomainModel):
     player: LineupPlayerOut | None
     reason: str
     fix: LineupSwapOut | None
+    on_bye: bool = Field(default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED)
+    """His club is known to be on its bye this week, so a locked drop doesn't hold him."""
+
+
+def _on_bye(week: LineupWeek, player_id: str | None) -> bool:
+    known = week.players.get(player_id or "") or week.defenders.get(player_id or "")
+    return known is not None and known.bye_week == week.week
 
 
 class LineupUpsideOut(DomainModel):
@@ -767,12 +774,19 @@ def lineup_out(
                 slot=h.slot,
                 player=player(h.player),
                 reason=h.reason,
+                on_bye=_on_bye(week, h.player),
                 fix=None if h.fix is None else swap(h.fix),
             )
             for h in advice.holes
         ]
         + [
-            LineupHoleOut(slot=slot, player=player(player_id), reason=reason, fix=None)
+            LineupHoleOut(
+                slot=slot,
+                player=player(player_id),
+                reason=reason,
+                on_bye=_on_bye(week, player_id),
+                fix=None,
+            )
             for slot, player_id, reason in out_defenders(week)
         ],
         changes=[swap(s) for s in advice.changes],
