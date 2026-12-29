@@ -51,8 +51,8 @@ function leaguePaths(store: TextStore, hash: string, savedTab: string | null): s
 
 /** The part of the League page each of its main tabs is in. A page under More is named by
  * its tab, and the build knows its script (scripts/early-start-plugin.mjs). */
-const TAB_PARTS: Readonly<Record<string, string | null>> = {
-  week: null,
+const TAB_PARTS: Readonly<Record<string, string>> = {
+  week: "ThisWeek",
   lineup: "Lineup",
   waivers: "Waivers",
   trade: "TradeAnalyzer",
@@ -69,9 +69,14 @@ export function openingPart(
 ): string | null {
   if (!pathname.startsWith("/app/league/")) return /[?&]draft=./.test(search) ? "live-part" : null;
   const tab = parseDeepLink(hash)?.tab ?? savedTab ?? "week";
-  const own = TAB_PARTS[tab];
-  return own === undefined ? tab : own;
+  return TAB_PARTS[tab] ?? tab;
 }
+
+/** On the League page with no league chosen the start page stands in the tab's place. */
+const startsOver = (store: TextStore, hash: string, part: string | null): boolean =>
+  part === TAB_PARTS.week &&
+  loadPlatform(store) !== "yahoo" &&
+  forLeague("{league}/", store, hash) === null;
 
 /** Asks for the part's files, named on this script's own tag by the build. */
 function askForPart(page: Window, part: string | null): void {
@@ -159,7 +164,8 @@ export function startEarly(page: Window & typeof globalThis): void {
       if (path === ask) askGuess(origin, token, path, store);
       else askEarly(origin, token, path);
     }
-    askForPart(page, openingPart(pathname, search, hash, savedTab));
+    const part = openingPart(pathname, search, hash, savedTab);
+    askForPart(page, startsOver(store, hash, part) ? "StartPage" : part);
   } catch {
     // Blocked storage: the page asks for itself.
   }

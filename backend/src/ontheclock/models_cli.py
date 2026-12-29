@@ -21,6 +21,11 @@ the data folder::
 
     {"id": "promote-big-2026", "models": "models-big-2026", "note": "who and why"}
 
+A folder whose newest average-pick tables are too short for a draft, or much shorter than
+in the folder sent before it, is refused (:mod:`ontheclock.prediction.tablecheck`). To
+send it all the same, add ``"short_tables": true`` to the request, or
+``--allow-short-tables`` to a push.
+
 Nothing in it is trusted: the folder must be a direct child of the data folder named
 ``models-...``, hold the model files and load here before anything is sent. Each
 request ends up in ``promote/done/<id>.json`` with what happened; one the server could
@@ -55,6 +60,8 @@ from ontheclock.model_upload import (
     folder_digest,
     model_files,
 )
+from ontheclock.prediction.live import PredictionUnavailableError, load_book
+from ontheclock.prediction.tablecheck import short_tables
 from ontheclock.rewind.cli import push_pack
 
 TIMEOUT_SECONDS = 180.0
@@ -87,6 +94,11 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     models.add_argument("--server", help="the server's https address (or ONTHECLOCK_SERVER)")
     models.add_argument("--data", type=Path, help="the data folder (promote)")
     models.add_argument("--season", help="the season of a draft-rewind pack (rewind)")
+    models.add_argument(
+        "--allow-short-tables",
+        action="store_true",
+        help="send a folder whose average-pick tables are too short for a draft (push)",
+    )
 
 
 def run(args: argparse.Namespace, base: str) -> int:
@@ -111,7 +123,7 @@ def run(args: argparse.Namespace, base: str) -> int:
     if args.action == "push":
         if args.folder is None:
             raise SystemExit("`models push` needs the models FOLDER")
-        return push(server, args.folder)
+        return push(server, args.folder, allow_short=args.allow_short_tables)
     if args.data is None:
         raise SystemExit(f"`models {args.action}` needs --data (the data folder)")
     if args.action == "resend":
@@ -208,10 +220,34 @@ def check_folder(folder: Path) -> str:
     return folder_digest(folder)[1]
 
 
-def push(server: Server, folder: Path) -> int:
+def refuse_short_tables(folder: Path) -> None:
+    """Raises :class:`RequestRejectedError` when ``folder``'s newest average-pick tables
+    are too short for a draft, or much shorter than in the folder sent last (when that
+    one is still next to it)."""
+    data = folder.resolve().parent
+    sent = remembered_send(data)
+    before = None
+    if sent is not None and sent[0] != folder.name:
+        try:
+            before = load_book(data / sent[0])
+        except (
+            OSError,
+            ValueError,
+            PredictionUnavailableError,
+        ):  # gone or damaged: judged on its own
+            before = None
+    said = short_tables(load_book(folder), before)
+    if said:
+        raise RequestRejectedError(
+            f"{folder.name}: average-pick tables too short ({'; '.join(said)}). See "
+            "docs/DEPLOY.md, 'New models without a deploy'"
+        )
+
+
+def push(server: Server, folder: Path, *, allow_short: bool = False) -> int:
     """Checks ``folder`` here, skips it if the server already has it, else uploads it."""
     try:
-        outcome = push_folder(server, folder)
+        outcome = push_folder(server, folder, allow_short=allow_short)
     except RequestRejectedError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
@@ -224,9 +260,10 @@ def push(server: Server, folder: Path) -> int:
     return 1
 
 
-def push_folder(server: Server, folder: Path) -> dict[str, Any]:
+def push_folder(server: Server, folder: Path, *, allow_short: bool = False) -> dict[str, Any]:
     """What happened, as a promote result: status is ``pushed``, ``already-live``,
-    ``rejected`` (the server said no) or ``unreachable``."""
+    ``rejected`` (the server said no) or ``unreachable``. A folder the server doesn't
+    have is refused for short tables unless ``allow_short``."""
     digest = check_folder(folder)
     status, current = server.call("GET", "")
     if status == 0:
@@ -240,6 +277,8 @@ def push_folder(server: Server, folder: Path) -> dict[str, Any]:
             "message": f"the server already has {folder.name}",
             "digest": digest,
         }
+    if not allow_short:
+        refuse_short_tables(folder)
     content = zip_folder(folder)
     if len(content) > MAX_UPLOAD_BYTES:
         raise RequestRejectedError(f"{folder.name} is larger than the server takes")
@@ -256,8 +295,9 @@ def push_folder(server: Server, folder: Path) -> dict[str, Any]:
 # --------------------------------------------------------------------- promote
 
 
-def read_request(path: Path, data: Path) -> tuple[str, Path]:
-    """The request's id and the models folder it names, both checked."""
+def read_request(path: Path, data: Path) -> tuple[str, Path, bool]:
+    """The request's id and the models folder it names, both checked, and whether it asks
+    for short average-pick tables to be sent all the same."""
     if path.stat().st_size > MAX_REQUEST_BYTES:
         raise RequestRejectedError("the request file is too large")
     try:
@@ -266,7 +306,7 @@ def read_request(path: Path, data: Path) -> tuple[str, Path]:
         raise RequestRejectedError("the request is not JSON") from exc
     if not isinstance(body, dict):
         raise RequestRejectedError("the request must be a JSON object")
-    unknown = set(body) - {"id", "models", "note"}
+    unknown = set(body) - {"id", "models", "note", "short_tables"}
     if unknown:
         raise RequestRejectedError(f"unknown fields: {', '.join(sorted(unknown))[:100]}")
     request_id, name = body.get("id"), body.get("models")
@@ -276,11 +316,14 @@ def read_request(path: Path, data: Path) -> tuple[str, Path]:
         raise RequestRejectedError("the file must be named <id>.json")
     if not isinstance(name, str) or not MODELS_NAME.fullmatch(name):
         raise RequestRejectedError("models must name a folder models-... in the data folder")
+    allow_short = body.get("short_tables", False)
+    if not isinstance(allow_short, bool):
+        raise RequestRejectedError("short_tables must be true or false")
     folder = data / name
     root = data.resolve()
     if folder.is_symlink() or folder.resolve().parent != root:
         raise RequestRejectedError(f"{name} must be a folder directly in the data folder")
-    return request_id, folder
+    return request_id, folder, allow_short
 
 
 def promote(server: Server, data: Path) -> int:
@@ -322,8 +365,9 @@ def promote(server: Server, data: Path) -> int:
 
 def _promote_one(server: Server, path: Path, data: Path) -> dict[str, Any]:
     try:
-        request_id, folder = read_request(path, data)
-        return {"id": request_id, "models": folder.name, **push_folder(server, folder)}
+        request_id, folder, allow_short = read_request(path, data)
+        outcome = push_folder(server, folder, allow_short=allow_short)
+        return {"id": request_id, "models": folder.name, **outcome}
     except RequestRejectedError as exc:
         return {"status": "refused", "message": str(exc)}
     except OSError as exc:
@@ -494,7 +538,8 @@ def resend(server: Server, data: Path, now: datetime | None = None) -> int:
         print(f"not sent: could not write the day's note ({type(exc).__name__})")
         return 1
     try:
-        outcome = push_folder(server, folder)
+        # It was live before: having it back beats having no models at all.
+        outcome = push_folder(server, folder, allow_short=True)
     except RequestRejectedError as exc:
         print(f"not sent: {exc}")
         return 1

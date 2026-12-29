@@ -139,8 +139,7 @@ function useRank(rows: readonly GameRow[], done: boolean) {
 
 function Plan(props: PlanProps): JSX.Element {
   const { games, leagues, now } = props;
-  const live = games.games.some((game) => game.state === "on");
-  const { reads, again } = useWeeks(props.source, leagues, games.week, live);
+  const { reads, again } = useWeeks(props.source, leagues, games.week, games.games, now);
   const weeks = leagues.flatMap((league) => {
     const read = reads[leagueKey(league)];
     return read?.kind === "in" ? [read.week] : [];

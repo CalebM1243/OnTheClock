@@ -4,6 +4,7 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { NflScheduleOut } from "../core/api.gen";
+import { inAddress, oneOf, type Check } from "../site/keep-choice";
 import { PHONE } from "../ui/SiteNav";
 import { TeamList } from "../teams/TeamList";
 import type { Club } from "../teams/clubs";
@@ -24,6 +25,23 @@ function usePhone(): boolean {
     return () => asked.removeEventListener("change", changed);
   }, []);
   return phone;
+}
+
+/** A choice the address keeps (`?weeks=playoffs`), so that the page can be sent to someone.
+ * The ordinary one is left out. */
+function useInAddress<T extends string>(
+  name: string,
+  check: Check<T>,
+  ordinary: T,
+): readonly [T, (value: T) => void] {
+  const [value, setValue] = useState<T>(
+    () => check(new URLSearchParams(location.search).get(name)) ?? ordinary,
+  );
+  const choose = (next: T): void => {
+    setValue(next);
+    inAddress({ [name]: next === ordinary ? null : next });
+  };
+  return [value, choose];
 }
 
 function Choice<T extends string>(props: {
@@ -69,9 +87,9 @@ export function ScheduleView(props: {
 }): JSX.Element {
   const { schedule, club } = props;
   const phone = usePhone();
-  const [span, setSpan] = useState<Span>("all");
-  const [which, setWhich] = useState<"all" | "mine">("all");
-  const [view, setView] = useState<"club" | "week">("club");
+  const [span, setSpan] = useInAddress<Span>("weeks", oneOf("all", "ahead", "playoffs"), "all");
+  const [which, setWhich] = useInAddress<"all" | "mine">("clubs", oneOf("all", "mine"), "all");
+  const [view, setView] = useInAddress<"club" | "week">("view", oneOf("club", "week"), "club");
   const now = schedule.week;
   const mine: Mine = props.mine ?? new Map();
   const onlyMine = which === "mine" && props.mine !== null;

@@ -11,6 +11,7 @@ import { Loading } from "../league/Loading";
 import { keyOf, type Yours } from "../milestones/yours-key";
 import { PlayerOpener, TapName } from "../player/Tap";
 import { PageHeader } from "../site/PageHeader";
+import { focusHeading } from "../site/AgainButton";
 import { Problem } from "../site/Problem";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
 import { PicturesFrom } from "../ui/pics";
@@ -208,6 +209,8 @@ function List(props: {
                   mate: row.teammate.player.playerId,
                 });
                 window.scrollTo?.({ top: 0 });
+                // His games open at the top, far from this button: the keyboard goes there too.
+                focusHeading();
               }}
             >
               Every game

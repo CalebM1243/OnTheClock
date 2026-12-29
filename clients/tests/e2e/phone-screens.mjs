@@ -317,6 +317,7 @@ const FILLED = new Set(
         "leaders",
         "outlook",
         "roles",
+        "rounds",
         "schedule",
         "scoring",
         "standings",

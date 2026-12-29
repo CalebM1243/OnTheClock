@@ -13,6 +13,7 @@ import { Loading } from "../league/Loading";
 import type { LeagueFetch } from "../league/load";
 import { Tap, PlayerOpener } from "../player/Tap";
 import { Empty } from "../site/Empty";
+import { upTo, useKept } from "../site/keep-choice";
 import { KeyForm } from "../site/KeyForm";
 import { loadSetup } from "../site/league-setup";
 import { PageHeader } from "../site/PageHeader";
@@ -94,6 +95,7 @@ export function RankingsApp(props: RankingsAppProps): JSX.Element {
     ...own(storage),
     ...(first.position === undefined ? {} : { position: first.position }),
     ...(first.span === undefined ? {} : { span: first.span }),
+    ...(first.scoring === undefined ? {} : { scoring: first.scoring }),
   }));
   // The four columns need a wide screen: a narrow one starts where it always has.
   const choice = useMemo<Choice>(
@@ -102,7 +104,7 @@ export function RankingsApp(props: RankingsAppProps): JSX.Element {
   );
   const [attempt, setAttempt] = useState(0);
   const { whose, teams } = useWhose(props, token);
-  useAddress(query(show, choice));
+  useAddress(query(show, choice, { picked, scoring: own(storage).scoring }));
   const { loaded, kept } = useLast({
     storage,
     token,
@@ -430,7 +432,8 @@ function List(props: {
   readonly whose: Whose | null;
 }): JSX.Element {
   const { players } = props;
-  const [shown, setShown] = useState(PAGE);
+  // Kept, so that a reload has the rows to come back to.
+  const [shown, setShown] = useKept("rankings.shown", upTo(5_000), PAGE);
   const added = useAddedRows(shown);
   return (
     <section class="ots-card otrk" aria-label="Ranked players">

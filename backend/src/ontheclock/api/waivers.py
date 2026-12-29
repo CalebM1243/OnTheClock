@@ -126,12 +126,13 @@ from ontheclock.waivers.last_pool import with_last_pool
 from ontheclock.waivers.last_schedule import with_last_opponent
 from ontheclock.waivers.last_week import in_last_week
 from ontheclock.waivers.live import LiveAdvice, LiveMove, LivePlayer, LockHold
+from ontheclock.waivers.live_form import week_to_read
 from ontheclock.waivers.matchup import Candidate, GameLines, picks
 from ontheclock.waivers.news import news_window, refresh_seconds
 from ontheclock.waivers.resting import LAST_WEEK, settled_notes
 from ontheclock.waivers.rules import IDP_SLOTS
 from ontheclock.waivers.season_end import season_over_text
-from ontheclock.waivers.service import MAX_WEEK, LeagueNotReadyError, WaiverService, opener_near
+from ontheclock.waivers.service import LeagueNotReadyError, WaiverService, opener_near
 from ontheclock.waivers.sleeper_average import SleeperAverage
 from ontheclock.waivers.spot_pool import SpotPool
 from ontheclock.waivers.stats import SeasonStats
@@ -1735,10 +1736,8 @@ async def season_to_date(
     store the Sleeper pages share holds one season); after the regular season, all of them.
     ``asked`` is false when there is nothing to read yet, or the season is another."""
     state = obj(await service.client.get_raw_nfl_state())
-    if str(state.get("season")) != str(season) or state.get("season_type") == "pre":
-        return False, None
-    week = state.get("week") if state.get("season_type") == "regular" else MAX_WEEK
-    if not isinstance(week, int) or not 1 <= week <= MAX_WEEK:
+    week = week_to_read(state)
+    if str(state.get("season")) != str(season) or week is None:
         return False, None
     return True, await service.season_stats(str(season), week, scoring)
 

@@ -16,6 +16,7 @@ import { useViewFacts } from "../league/around-facts";
 import { PlayerOpener } from "../player/Tap";
 import { boardFormat, type LeagueSetup } from "../site/league-setup";
 import { loadSetupWithLeague } from "../site/league-link";
+import { useHeadingOnNew } from "../site/AgainButton";
 import { KeyForm } from "../site/KeyForm";
 import { PageHeader } from "../site/PageHeader";
 import { Problem } from "../site/Problem";
@@ -89,6 +90,8 @@ function Play(props: {
     setWaiting(false);
   };
   const order = notes.listOrder?.players ?? null;
+  // Start and Start over take their own buttons away.
+  useHeadingOnNew(progress === null || waiting ? "setup" : "round");
   const start = (position: string | null, depth: number): void => {
     void notes.readAll().then((all) => {
       setUnread(all === null);

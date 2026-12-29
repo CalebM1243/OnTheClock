@@ -403,7 +403,7 @@ const UNREAD = "Scores can't be read right now, so the list goes by this week's 
 /** What stays on top: only that the scores couldn't be read. */
 function warning(answer: PlayerListOut, sort: ListSort): string | null {
   if (answer.scored) return null;
-  return sort === "ahead" ? UNREAD : "This season's scores can't be read right now.";
+  return sort === "ahead" ? UNREAD : "This season's scores can't be shown here now.";
 }
 
 /** What the figures are, and what couldn't be listed: at the foot. */

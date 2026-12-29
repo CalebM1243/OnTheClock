@@ -1,10 +1,11 @@
 /** One round: questions, a look at what moved after each ten, and the end. */
-import type { JSX } from "preact";
-import { useMemo, useState } from "preact/hooks";
+import type { JSX, RefObject } from "preact";
+import { useMemo, useRef, useState } from "preact/hooks";
 
 import type { BoardPlayer } from "../core/api.gen";
 import type { NoteActions } from "../board/views";
 import type { PastPlace } from "../player/EarlierSeasons";
+import { useHeadingOnNew } from "../site/AgainButton";
 import { Bar } from "./Bar";
 import { Question } from "./Question";
 import { movedWords, Moves } from "./Moves";
@@ -32,11 +33,14 @@ function Checkpoint(props: {
   readonly reached: number;
   readonly onGo: () => void;
   readonly onDone: () => void;
+  readonly title: RefObject<HTMLHeadingElement | null>;
 }): JSX.Element {
   const moved = changes(props.before, props.after);
   return (
     <section class="ott-ask" aria-labelledby="ott-check">
-      <h2 id="ott-check">{movedWords(moved.length)}</h2>
+      <h2 id="ott-check" ref={props.title}>
+        {movedWords(moved.length)}
+      </h2>
       <p class="ot-sr" role="status">
         {movedWords(moved.length)}
       </p>
@@ -60,13 +64,16 @@ function End(
     readonly more: boolean;
     readonly onMore: () => void;
     readonly onUndo: () => void;
+    readonly title: RefObject<HTMLHeadingElement | null>;
   },
 ): JSX.Element {
   const { progress, list } = props;
   const moved = changes(progress.start, list);
   return (
     <section class="ott-ask" aria-labelledby="ott-end">
-      <h2 id="ott-end">Your new order</h2>
+      <h2 id="ott-end" ref={props.title}>
+        Your new order
+      </h2>
       <p>{movedWords(moved.length)}.</p>
       <div class="ott-keepsave">
         <Save notes={props.notes} start={progress.start} sorted={list} onSaved={props.onSaved} />
@@ -107,7 +114,11 @@ export function Round(props: Props): JSX.Element {
     setSeen((was) => Math.min(was, answers.length - 1));
     setDone(false);
   };
-  if (done || next === null) {
+  const title = useRef<HTMLHeadingElement>(null);
+  const view = done || next === null ? "end" : answers.length - seen >= EVERY ? "check" : "ask";
+  // Each of the three takes the last one's buttons away.
+  useHeadingOnNew(view, title);
+  if (view === "end" || next === null) {
     return (
       <End
         {...props}
@@ -115,10 +126,11 @@ export function Round(props: Props): JSX.Element {
         more={next !== null}
         onMore={() => setDone(false)}
         onUndo={undo}
+        title={title}
       />
     );
   }
-  if (answers.length - seen >= EVERY) {
+  if (view === "check") {
     return (
       <Checkpoint
         players={players}
@@ -127,6 +139,7 @@ export function Round(props: Props): JSX.Element {
         reached={reached}
         onGo={() => setSeen(answers.length)}
         onDone={() => setDone(true)}
+        title={title}
       />
     );
   }
@@ -142,6 +155,7 @@ export function Round(props: Props): JSX.Element {
       onAnswer={answer}
       onUndo={undo}
       onDone={() => setDone(true)}
+      title={title}
     />
   );
 }

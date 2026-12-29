@@ -69,6 +69,7 @@ ROUTE_LIMITS = {
     "lineup": 35.0,
     "matchup": 35.0,
     "trade-analysis": 35.0,
+    "trade-even": 35.0,
     "trade-ideas": 35.0,
     "trade-league": 35.0,
     "waivers": 45.0,
@@ -411,8 +412,8 @@ def league_routes(openapi: Mapping[str, Any]) -> list[tuple[str, str, str, bool]
                 continue  # a question about named players (swap, player), not a page read
             user = any(p["name"] == "user" for p in parameters)
             routes.append((route_name(path), method, path, user))
-    # The analysis takes its players from the trade league.
-    return sorted(routes, key=lambda r: r[0] == "trade-analysis")
+    # The analysis and "closer to even" take their players from the trade league.
+    return sorted(routes, key=lambda r: r[0] in ("trade-analysis", "trade-even"))
 
 
 def players_in(value: object) -> Iterator[dict[str, Any]]:
@@ -1012,6 +1013,9 @@ async def check_league(
         if method == "post":
             if name == "trade-analysis":
                 body = context.analysis = context.trade_request()
+            elif name == "trade-even":
+                asked = context.trade_request()
+                body = None if asked is None else {**asked, "team": asked["teamA"]}
             elif name == "trade-ideas":
                 number = context.mine.get("roster_id")
                 body = None if number is None else {"team": str(number)}

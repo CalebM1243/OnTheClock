@@ -99,6 +99,30 @@ def _games(body: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return {g["id"]: g for g in body["games"]}
 
 
+@pytest.mark.parametrize(
+    ("state", "days", "shown"),
+    [
+        # The next round isn't set yet: the last one played.
+        ({"season": "2027", "season_type": "post", "week": 2}, 131, (2027, 19)),
+        # The new season has no schedule: the one before, to its end.
+        ({"season": "2028", "season_type": "off", "week": 0}, 170, (2027, 19)),
+        ({"season": "2028", "season_type": "pre", "week": 1}, 320, (2027, 19)),
+        # The schedule is out, nothing played.
+        ({"season": "2027", "season_type": "off", "week": 0}, -100, (2027, 1)),
+    ],
+)
+def test_with_no_games_that_week_the_nearest_is_shown(
+    server: Any, fake_sleeper: FakeSleeperAPI, state: dict[str, Any], days: int, shown: Any
+) -> None:
+    api, lines, _, auth = server
+    fake_sleeper.responses["/state/nfl"] = state
+    lines.at = SUNDAY + timedelta(days=days)
+    answer = api.get("/api/v1/picks", headers=auth["ann"])
+    assert answer.status_code == 200, answer.text
+    body = answer.json()
+    assert (body["season"], body["week"]) == shown
+
+
 def test_the_week_and_who_is_favored(server: Any) -> None:
     api, _, _, auth = server
     body = api.get("/api/v1/picks", headers=auth["ann"]).json()

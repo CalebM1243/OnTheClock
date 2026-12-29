@@ -34,6 +34,10 @@ export function favoredLine(game: PickGame, team: string): string {
   return game.favorite === team && game.by !== null ? `Favored by ${game.by}` : "";
 }
 
+/** The season's last game is over: nothing is left to pick until the next one. */
+export const isOver = ({ week, games }: PicksOut): boolean =>
+  weekName(week) === "Super Bowl" && games.every((g) => g.winner !== null);
+
 /** How a finished game went for you; `null` while it has no result. */
 export function outcome(game: PickGame): "Right" | "Wrong" | "Tie" | "No pick" | null {
   if (game.winner === null) return null;
