@@ -247,7 +247,7 @@ describe("the player view", () => {
     Element.prototype.getAnimations = running;
     try {
       const { sheet, onOpenTab } = await open();
-      fireEvent.click(await within(sheet).findByRole("button", { name: "See your lineup" }));
+      fireEvent.click(await within(sheet).findByRole("button", { name: "Your lineup" }));
       expect(sheet.hasAttribute("data-leaving")).toBe(true);
       fireEvent.click(within(sheet).getByRole("button", { name: "Close" }));
       fireEvent(sheet, new Event("cancel", { cancelable: true }));
@@ -286,7 +286,7 @@ describe("the player view", () => {
     // Closed by its own button, the entry goes too; a tab is opened only after that.
     fireEvent.click(button);
     const again = await screen.findByRole("dialog");
-    fireEvent.click(await within(again).findByRole("button", { name: "See your lineup" }));
+    fireEvent.click(await within(again).findByRole("button", { name: "Your lineup" }));
     await waitFor(() => expect(onOpenTab).toHaveBeenCalledWith("lineup"));
     expect(entries).toHaveLength(1);
     expect(tabs).toEqual(["lineup", "lineup"]);
@@ -307,21 +307,22 @@ describe("the player view", () => {
       cleanup();
       return found;
     };
-    expect(await buttons(VIEW, "week")).toEqual(["See your lineup", "Find a trade for him"]);
-    expect(await buttons(VIEW, "lineup")).toEqual(["Find a trade for him"]);
-    expect(await buttons(TAKEN, "trade")).toEqual([]);
+    expect(await buttons(VIEW, "week")).toEqual(["Your lineup", "Find a trade", "Compare"]);
+    expect(await buttons(VIEW, "lineup")).toEqual(["Find a trade", "Compare"]);
+    expect(await buttons(TAKEN, "trade")).toEqual(["Compare"]);
     expect(await buttons(FREE, "week")).toEqual([
       "Open your team on Sleeper",
       "See him on Waivers",
+      "Compare",
     ]);
     const locked = { ...FREE, ahead: { ...FREE.ahead!, addable: "no" as const } };
-    expect(await buttons(locked, "waivers")).toEqual([]);
+    expect(await buttons(locked, "waivers")).toEqual(["Compare"]);
   });
 
   it("hands him to the Trades tab, once", async () => {
     const { sheet, onOpenTab } = await open({ fetch: answers(TAKEN) });
     await within(sheet).findByText("On Punt Intended");
-    fireEvent.click(within(sheet).getByRole("button", { name: "Find a trade for him" }));
+    fireEvent.click(within(sheet).getByRole("button", { name: "Find a trade" }));
     expect(onOpenTab).toHaveBeenCalledWith("trade");
     expect(takeTradeWish()).toEqual({ kind: "get", playerId: "77", name: "Ann Runner" });
     expect(takeTradeWish()).toBeNull();
@@ -393,10 +394,16 @@ describe("the player view", () => {
       closed: "this league's season is over",
     };
     const { sheet } = await open({ fetch: answers(over) });
-    await within(sheet).findByText(/^This season is over\./);
-    expect(sheet.querySelectorAll(".otv-tile")).toHaveLength(1);
+    await within(sheet).findByRole("group", { name: "Points each week" });
+    const tiles = [...sheet.querySelectorAll(".otv-tile")].map((tile) => tile.textContent);
+    expect(tiles).toEqual(["This seasonRB4 of 80 ", "Points21.4 21.4 a game ", "Games1 played "]);
+    // His season stands there whole: that it is over needs no words.
+    expect(within(sheet).queryByText(/season is over/)).toBeNull();
     expect(sheet.querySelectorAll(".otv-col")).toHaveLength(4);
-    expect(sheet.querySelector(".otv-actions")).toBeNull();
+    const ways = [...sheet.querySelectorAll(".otv-actions button")].map((b) => b.textContent);
+    expect(ways).toEqual(["Compare"]);
+    // The seasons it is held against come first.
+    expect(sheet.querySelector(".otv-folds summary")?.textContent).toBe("Earlier seasons");
   });
 });
 
@@ -769,23 +776,21 @@ describe("what a week's points are made of (#2043)", () => {
 describe("his good weeks (#2077)", () => {
   const games = [12, 8, 22, 16].map((points, i) => ({ week: i + 1, points, bye: false }));
 
-  it("draws a dot a game under the log and says how often he reached the level", async () => {
+  it("says under the bars how often he reached the level", async () => {
     const { sheet } = await open({ fetch: answers({ ...VIEW, games }) });
-    const title = await within(sheet).findByRole("heading", { name: "Good weeks" });
-    const part = title.closest("section")!;
-    expect(part.querySelectorAll(".otv-steady-dot")).toHaveLength(4);
-    expect(part.textContent).toContain("10 or more in 3 of 4 games.");
-    expect(within(part).getByRole("img").getAttribute("aria-label")).toContain("week 3: 22.0");
+    await within(sheet).findByText(/^10 or more in 3 of 4 games\./);
+    // The bars already show each week: no second drawing of them.
+    expect(sheet.querySelector(".otv-steady-dot")).toBeNull();
   });
 
-  it("gives no sentence under four games, and nothing before the first", async () => {
+  it("says nothing under four games, or before the first", async () => {
     const few = await open({ fetch: answers({ ...VIEW, games: games.slice(0, 2) }) });
-    const title = await within(few.sheet).findByRole("heading", { name: "Good weeks" });
-    expect(title.closest("section")!.querySelector(".otv-steady-words")).toBeNull();
+    await within(few.sheet).findByRole("group", { name: "Points each week" });
+    expect(few.sheet.querySelector(".otv-steady-words")).toBeNull();
     cleanup();
     const none = await open({ fetch: answers({ ...VIEW, games: [] }) });
     await within(none.sheet).findByText("This week");
-    expect(within(none.sheet).queryByRole("heading", { name: "Good weeks" })).toBeNull();
+    expect(none.sheet.querySelector(".otv-steady-words")).toBeNull();
   });
 
   it("stacks dots that would sit on each other", () => {
@@ -799,6 +804,38 @@ describe("his good weeks (#2077)", () => {
     );
     expect(found.map((dot) => dot.up)).toEqual([0, 1, 0]);
     expect(found.map((dot) => dot.at)).toEqual([50, 50, 100]);
+  });
+});
+
+describe("the order he is read in", () => {
+  it("is what is ahead, what to do, his weeks, what stands out, then the folds", async () => {
+    const usage = [{ week: 1, snaps: 60 }];
+    const standsOut = [{ kind: "ahead", way: "most", count: 2, of: 3 }] as const;
+    const { sheet } = await open({ fetch: answers({ ...VIEW, usage, standsOut }) });
+    const body = await waitFor(() => {
+      const found = sheet.querySelector(".otv-body[data-came]");
+      expect(found).not.toBeNull();
+      return found!;
+    });
+    const parts = [".otv-tiles", ".otv-actions", ".otv-chart", ".otv-stands", ".otv-folds"];
+    // All there with the numbers: nothing comes later and pushes them down.
+    const found = parts.map((part) => body.querySelector(part)!);
+    expect(found.every(Boolean)).toBe(true);
+    found.slice(1).forEach((part, i) => {
+      const after = found[i]!.compareDocumentPosition(part) & Node.DOCUMENT_POSITION_FOLLOWING;
+      expect(after, parts[i + 1]).toBeTruthy();
+    });
+    expect([...body.querySelectorAll("details")].every((fold) => !fold.open)).toBe(true);
+  });
+
+  it("points the arrow down for one who has less to do", async () => {
+    const less = {
+      kind: "role", way: "down", by: "snaps", snapsBefore: 78, snapsNow: 55,
+      targetsBefore: 4, targetsNow: 4, carriesBefore: 0, carriesNow: 0,
+    } as const; // prettier-ignore
+    const { sheet } = await open({ fetch: answers({ ...VIEW, standsOut: [less] }) });
+    const row = (await within(sheet).findByText(/^On the field for 55%/)).closest("li");
+    expect(row?.getAttribute("data-down")).toBe("true");
   });
 });
 
@@ -821,6 +858,11 @@ describe("links where the view raises a question (#2535)", () => {
   it("links who is playing more under how he is used, only while the season is on", async () => {
     const usage = [{ week: 1, snaps: 60 }];
     const { sheet } = await open({ fetch: answers({ ...VIEW, usage }) });
+    const fold = (await within(sheet).findByText("60% of snaps in week 1")).closest("details")!;
+    expect(fold.open).toBe(false);
+    expect(within(sheet).queryByRole("link", { name: /playing more/ })).toBeNull();
+    fold.open = true;
+    fireEvent(fold, new Event("toggle"));
     const link = await within(sheet).findByRole("link", { name: "Who is playing more or less" });
     expect(link.getAttribute("href")).toBe("/app/roles/");
   });
