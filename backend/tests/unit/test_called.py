@@ -496,3 +496,19 @@ def test_the_owners_line_has_totals_only() -> None:
     assert "90 / 70" in words
     assert "180 / 150" in words
     assert "No draft counted yet" in _called([])
+
+
+def test_the_odds_are_the_ones_the_live_report_gave() -> None:
+    context = _context(teams=8, rounds=4)
+    predictor, engine = _predictor(), DraftEngine(context)
+    for pick in _picked(context, _some_players(11)):
+        engine.apply(PickMade(pick=pick))
+    odds = predictor.clock_odds(engine)
+    assert odds is not None
+    shown = predictor.predict(engine, "m1").current_pick_likely
+    assert shown
+    names = list(odds.chances)[: len(shown)]
+    assert [one.player_id for one in shown] == names
+    assert [one.probability for one in shown] == pytest.approx(
+        [odds.chances[name] for name in names], abs=1e-3
+    )
