@@ -107,6 +107,8 @@ const KEPT = [
 ];
 /** Addresses of the pages opened lately, for Everything (#2223): no league in them. */
 KEPT.push("ontheclock.opened.v1");
+/** The half-made trade, in the tab's own store: cleared on sign-out, ids only (#2975). */
+KEPT.push("ontheclock.league.trade.v1");
 /** How many broken-page reports left this browser today (#1345): a date and a count. */
 KEPT.push("ontheclock.pageErrors.v1");
 

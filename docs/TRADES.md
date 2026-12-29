@@ -49,6 +49,16 @@ guess, not measured. **Closer is not accepted**: we have no data on refusals, so
 trade fair or says anyone will take it. Code: `trades/even.py`, `api/trade_even.py`,
 `clients/src/league/TradeEven.tsx`.
 
+## A half-made trade is kept (#2975)
+
+The page keeps the two teams, the picked players, the view and whether the
+trade was checked in the tab's session storage, one entry per league (the
+newest 10). Coming back to the tab or reloading puts them back, and a checked
+trade is asked again, so the answer is never an old one. A link that names a
+team or a player wins over what was kept. A player who has since changed team
+is taken out, with a line that says so. "Start over" clears the trade and can
+be undone, and signing out forgets it.
+
 ## Routes
 
 | Route | What |

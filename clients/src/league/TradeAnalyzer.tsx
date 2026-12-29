@@ -33,6 +33,7 @@ import { More } from "./More";
 import { Result } from "./TradeAnswer";
 import { TradeEven, type Added } from "./TradeEven";
 import { TradeIdeas } from "./TradeIdeas";
+import { readKept, tidy, writeKept, type KeptTrade } from "./trade-kept";
 import { TradeTeams } from "./TradeTeams";
 import { keptIn, type Asked, type Wanted } from "./TradeWants";
 import { hasOffers, OffersPanel, useOffers, type OffersState } from "./TradeOffers";
@@ -57,11 +58,18 @@ export interface TradeAnalyzerProps {
   readonly username: string | null;
   /** Where the players to keep out of trade ideas are remembered. */
   readonly storage?: TextStore | undefined;
+  /** Where the half-made trade is kept; the browser tab's own store when left out. */
+  readonly tab?: TextStore | undefined;
   /** A dynasty league: the way to the values that look past this season is offered. */
   readonly dynasty?: boolean;
 }
 
+/** One league's analyzer: another league starts afresh, never with this one's trade. */
 export function TradeAnalyzer(props: TradeAnalyzerProps): JSX.Element {
+  return <LeagueAnalyzer key={`${props.platform}:${props.leagueId}`} {...props} />;
+}
+
+function LeagueAnalyzer(props: TradeAnalyzerProps): JSX.Element {
   const { serverUrl, fetch, token, platform, leagueId, username } = props;
   const [loaded, setLoaded] = useState<LoadedTradeLeague | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -135,21 +143,77 @@ interface TradeAsked {
   readonly bGives: string[];
 }
 
-/** The team asked for from its team view, else another than the person's. */
-function startTeam(league: TradeLeagueOut, mine: string): string {
+/** A player or team asked for from elsewhere on the site, taken once. */
+function takeAsked(league: TradeLeagueOut, mine: string) {
+  const named = takeTradeWish();
   const asked = takeTradeTeam();
   const found = league.teams.some((t) => t.teamId === asked && asked !== mine);
-  return found && asked !== null ? asked : otherTeam(league, mine);
+  return { named, team: found ? asked : null };
+}
+
+/** What the builder opens with: what was asked for from elsewhere always wins over the
+ * trade kept in this tab. */
+function opening(props: TradeAnalyzerProps & { readonly league: TradeLeagueOut }) {
+  const { league } = props;
+  const mine = (league.teams.find((t) => t.mine) ?? league.teams[0])?.teamId ?? "";
+  const { named, team } = takeAsked(league, mine);
+  const kept = named === null && team === null ? keptFor(props) : null;
+  return {
+    named,
+    removed: kept?.removed ?? null,
+    ...sidesOf(league, mine, kept?.trade, team),
+    view: kept?.trade.view ?? (named === null ? ("check" as const) : ("find" as const)),
+    checked: kept?.trade.checked === true,
+  };
+}
+
+/** This tab's trade for the league, as far as it is still true. */
+function keptFor(props: TradeAnalyzerProps & { readonly league: TradeLeagueOut }) {
+  const found = readKept(tabStore(props), `${props.platform}:${props.leagueId}`);
+  return found === null ? null : tidy(found, props.league);
+}
+
+/** The two teams and their picks to begin with. */
+function sidesOf(
+  league: TradeLeagueOut,
+  mine: string,
+  kept: KeptTrade | undefined,
+  asked: string | null,
+) {
+  const teamA = kept === undefined || kept.teamA === "" ? mine : kept.teamA;
+  const other = asked ?? kept?.teamB ?? "";
+  return {
+    teamA,
+    teamB: other !== "" && other !== teamA ? other : otherTeam(league, teamA),
+    givesA: kept?.givesA ?? [],
+    givesB: kept?.givesB ?? [],
+  };
+}
+
+function useStart(props: TradeAnalyzerProps & { readonly league: TradeLeagueOut }) {
+  return useState(() => opening(props))[0];
+}
+
+type Start = ReturnType<typeof useStart>;
+
+/** Where the half-made trade is kept: this browser tab. */
+function tabStore(props: TradeAnalyzerProps): TextStore | undefined {
+  if (props.tab !== undefined) return props.tab;
+  try {
+    return typeof sessionStorage === "undefined" ? undefined : sessionStorage;
+  } catch {
+    return undefined;
+  }
 }
 
 /** The two teams and the players each would give; changing any of it clears the
  * shown result (`onChange`). */
-function useTradePicks(league: TradeLeagueOut, onChange: () => void) {
+function useTradePicks(league: TradeLeagueOut, start: Start, onChange: () => void) {
   const mine = league.teams.find((t) => t.mine) ?? league.teams[0];
-  const [teamA, setTeamA] = useState(mine?.teamId ?? "");
-  const [teamB, setTeamB] = useState(() => startTeam(league, mine?.teamId ?? ""));
-  const [givesA, setGivesA] = useState<ReadonlySet<string>>(new Set());
-  const [givesB, setGivesB] = useState<ReadonlySet<string>>(new Set());
+  const [teamA, setTeamA] = useState(start.teamA);
+  const [teamB, setTeamB] = useState(start.teamB);
+  const [givesA, setGivesA] = useState<ReadonlySet<string>>(new Set(start.givesA));
+  const [givesB, setGivesB] = useState<ReadonlySet<string>>(new Set(start.givesB));
   const [filled, setFilled] = useState(0);
   return {
     teamA,
@@ -200,6 +264,14 @@ function useTradePicks(league: TradeLeagueOut, onChange: () => void) {
     },
     giveB: (next: ReadonlySet<string>): void => {
       setGivesB(next);
+      onChange();
+    },
+    /** Both sides at once: "Start over" and its Undo. */
+    giveBoth: (a: ReadonlySet<string>, b: ReadonlySet<string>): void => {
+      setGivesA(a);
+      setGivesB(b);
+      // Put back: the rosters close again, as after a suggested trade.
+      if (a.size + b.size > 0) setFilled((n) => n + 1);
       onChange();
     },
   };
@@ -266,14 +338,14 @@ function ideasOffered(league: TradeLeagueOut, now: number): boolean {
 /** Which of the two views is shown, the person's offers, and whether the ideas have been
  * asked for: they are worked out only once the person opens them (the heaviest read of the
  * League pages). A league that gets none says so then, and only the check is left. */
-function useFind(props: TradeAnalyzerProps & { readonly league: TradeLeagueOut }) {
+function useFind(props: TradeAnalyzerProps & { readonly league: TradeLeagueOut }, start: Start) {
   const mine = props.league.teams.find((t) => t.mine);
-  const [named, setNamed] = useState<NamedPlayer | null>(takeTradeWish);
+  const [named, setNamed] = useState<NamedPlayer | null>(start.named);
   const [canFind, setCanFind] = useState(
     mine !== undefined && ideasOffered(props.league, Date.now()),
   );
   const canTeams = teamsOffered(props, canFind);
-  const [view, setView] = useView(canFind, canTeams, named === null ? "check" : "find");
+  const [view, setView] = useView(canFind, canTeams, start.view);
   const [asks, setAsks] = useState<Asked>(null);
   const [opened, setOpened] = useState(view === "find");
   if (view === "find" && !opened) setOpened(true);
@@ -320,17 +392,19 @@ function useFind(props: TradeAnalyzerProps & { readonly league: TradeLeagueOut }
 }
 
 /** The two sides, and the server's answer about them. */
-function useCheck(props: TradeAnalyzerProps & { readonly league: TradeLeagueOut }) {
+function useCheck(props: TradeAnalyzerProps & { readonly league: TradeLeagueOut }, start: Start) {
   const { league } = props;
   const [result, setResult] = useState<LoadedTrade | "busy" | null>(null);
   const [asked, setAsked] = useState<TradeAsked | null>(null);
   const [added, setAdded] = useState<Added | null>(null);
   // Only the newest question's answer is shown: changing a pick drops the one still out.
   const latest = useRef(0);
-  const picks = useTradePicks(league, () => {
+  const [cleared, setCleared] = useState<Sides | null>(null);
+  const picks = useTradePicks(league, start, () => {
     latest.current += 1;
     setResult(null);
     setAdded(null);
+    setCleared(null);
   });
   const ready = picks.givesA.size > 0 && picks.givesB.size > 0;
   const check = (trade: TradeAsked): void => {
@@ -356,6 +430,19 @@ function useCheck(props: TradeAnalyzerProps & { readonly league: TradeLeagueOut 
   const open = (idea: TradeIdeaOut): void => {
     check(picks.fill(idea));
   };
+  // Back in the tab with a trade that had its answer: ask once more, so it is never old.
+  useEffect(() => {
+    if (start.checked && ready) analyze();
+  }, []);
+  /** Empties both sides; Undo puts them back. */
+  const startOver = (): void => {
+    const was = { a: picks.givesA, b: picks.givesB };
+    picks.giveBoth(new Set(), new Set());
+    setCleared(was);
+  };
+  const undo = (): void => {
+    if (cleared !== null) picks.giveBoth(cleared.a, cleared.b);
+  };
   // A trade filled in from an idea brings its button into view, once it is on the page: the
   // two sides are above it, and the answer follows.
   useEffect(() => {
@@ -377,7 +464,62 @@ function useCheck(props: TradeAnalyzerProps & { readonly league: TradeLeagueOut 
     setAdded(add ? player : null);
     check({ ...asked, [first ? "aGives" : "bGives"]: [...ids] });
   };
-  return { picks, result, analyze, open, picked, asked, added, change };
+  const over = { cleared: cleared !== null, startOver, undo };
+  return { picks, result, analyze, open, picked, asked, added, change, over, answered };
+}
+
+interface Sides {
+  readonly a: ReadonlySet<string>;
+  readonly b: ReadonlySet<string>;
+}
+
+/** Writes the trade down as it changes. */
+function useKept(
+  props: TradeAnalyzerProps & { readonly league: TradeLeagueOut },
+  view: View,
+  checking: ReturnType<typeof useCheck>,
+  start: Start,
+): void {
+  const { picks, answered, result } = checking;
+  // While a check that was answered before is asked for again, it still counts as answered.
+  const checked = answered || (start.checked && result === "busy");
+  useEffect(() => {
+    writeKept(tabStore(props), `${props.platform}:${props.leagueId}`, {
+      teamA: picks.teamA,
+      teamB: picks.teamB,
+      givesA: [...picks.givesA],
+      givesB: [...picks.givesB],
+      view,
+      checked,
+    });
+  }, [picks.teamA, picks.teamB, picks.givesA, picks.givesB, view, checked]);
+}
+
+/** A quiet way to empty both sides, and its Undo. */
+function StartOver(props: {
+  readonly over: ReturnType<typeof useCheck>["over"];
+  readonly nothing: boolean;
+  readonly removed: string | null;
+}): JSX.Element {
+  const { over, nothing } = props;
+  return (
+    <div class="otl-start-over" aria-live="polite">
+      {props.removed !== null && !over.cleared && !nothing && <p>{props.removed}</p>}
+      {over.cleared && (
+        <p>
+          Trade cleared.{" "}
+          <button type="button" class="otl-loss-find" onClick={over.undo}>
+            Undo
+          </button>
+        </p>
+      )}
+      {!nothing && (
+        <button type="button" class="otl-loss-find" onClick={over.startOver}>
+          Start over
+        </button>
+      )}
+    </div>
+  );
 }
 
 /** A check begun from "Teams": that team chosen beside yours, and no players. */
@@ -389,9 +531,11 @@ function beginWith(picks: ReturnType<typeof useTradePicks>, mine: string, teamId
 
 function TradeBuilder(props: TradeAnalyzerProps & { readonly league: TradeLeagueOut }) {
   const { league } = props;
-  const find = useFind(props);
+  const start = useStart(props);
+  const find = useFind(props, start);
   const { view, canFind, canTeams, offers, mine } = find;
-  const checking = useCheck(props);
+  const checking = useCheck(props, start);
+  useKept(props, view, checking, start);
   const { picks, result, analyze, open, picked } = checking;
   const wide = useWide();
   const a = league.teams.find((t) => t.teamId === picks.teamA);
@@ -420,6 +564,7 @@ function TradeBuilder(props: TradeAnalyzerProps & { readonly league: TradeLeague
       )}
       <LoneOffers shown={!find.opened && !canFind} offers={offers} />
       <div hidden={view !== "check"}>
+        <StartOver over={checking.over} nothing={nothing} removed={start.removed} />
         <AnalyzerCards
           league={league}
           picks={picks}

@@ -31,6 +31,9 @@ export const ANALYZER_CSS = `
 .otl-posn-list li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--ot-space-1); min-height: 44px; font-size: var(--ot-text-sm); }
 .otl-posn-who { min-width: 0; line-height: 1.2; overflow-wrap: anywhere; }
 .otl-posn-pts { color: var(--ot-text-2); font-variant-numeric: tabular-nums; }
+.otl-start-over { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0 var(--ot-space-3); }
+.otl-start-over:empty { display: none; }
+.otl-start-over p { margin: 0; flex: 1 1 auto; color: var(--ot-text-2); font-size: var(--ot-text-base); }
 .otl-analyzer { display: flex; flex-direction: column; gap: var(--ot-space-3); }
 .otl-trade-cols { display: grid; gap: var(--ot-space-3); }
 @media (min-width: 700px) { .otl-trade-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--ot-space-4); } .otl-trade-cols .otl-side-top { min-height: 72px; } }
