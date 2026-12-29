@@ -12,7 +12,8 @@ from pathlib import Path
 
 import pytest
 
-from ontheclock.domain.enums import DraftType
+from ontheclock.domain.enums import DraftStatus, DraftType
+from ontheclock.domain.events import StatusChanged
 from ontheclock.sessions.places import BUSY_TEXT, FILE_NAME, AdvicePlaces
 from tests.factories import make_context
 from tests.unit.test_channel import QUICK, FakeSocket
@@ -151,6 +152,7 @@ async def test_with_two_places_the_third_draft_gets_its_board_and_the_busy_word(
     assert third.of("advice") == []
 
     # A draft that ends frees its place; the third gets advice without a reload.
+    source.send(StatusChanged(previous=DraftStatus.DRAFTING, current=DraftStatus.COMPLETE))
     source.finish()
     await advised.over(first)
     await third.until(lambda: third.of("advice"))
@@ -228,9 +230,9 @@ async def test_the_default_leaves_a_small_server_as_it_is(advised: Advised) -> N
 
 @pytest.mark.parametrize(
     ("setting", "workers", "expected"),
-    [(None, 1, 20), (None, 2, 40), (None, 3, 60), (None, 8, 60), (0, 1, 0), (7, 4, 7)],
+    [(None, 1, 100), (None, 2, 200), (None, 3, 300), (None, 8, 300), (0, 1, 0), (7, 4, 7)],
 )
-def test_the_limit_is_the_setting_else_twenty_per_advice_worker(
+def test_the_limit_is_the_setting_else_a_hundred_per_advice_worker(
     setting: int | None, workers: int, expected: int
 ) -> None:
     from ontheclock.config import Settings
@@ -277,3 +279,35 @@ async def test_an_auction_needs_no_place_and_is_not_told_it_is_busy(advised: Adv
     assert busy(auction) == []
     assert not advised.advice.places.holds("d2")  # it never took a place
     assert advised.advice.places.refused == 0
+
+
+# ----------------------------------------------------------- shared between people
+
+
+def test_an_account_past_its_own_limit_gives_up_its_oldest_place() -> None:
+    clock = Clock()
+    places = AdvicePlaces(20, per_account=2, clock=clock)
+    for name in "abc":
+        clock.now += 1
+        assert places.claim(name, "one")
+    assert [places.holds(name) for name in "abc"] == [False, True, True]
+
+
+def test_someone_with_fewer_gets_a_place_when_all_are_taken() -> None:
+    clock = Clock()
+    places = AdvicePlaces(4, clock=clock)
+    for name in "abcd":
+        clock.now += 1
+        assert places.claim(name, "one")
+    assert places.claim("x", "two")
+    assert not places.holds("a")
+    assert places.claim("y", "two")
+    assert places.claim("z", "two") is False  # two each: nobody has more
+    assert places.claim("a", "one") is False
+    assert len(places) == 4
+
+
+def test_one_place_each_is_never_taken_away() -> None:
+    places = AdvicePlaces(3)
+    assert all(places.claim(name, name) for name in "abc")
+    assert places.claim("d", "d") is False

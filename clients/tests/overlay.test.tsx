@@ -1,5 +1,5 @@
 import { fireEvent, waitFor } from "@testing-library/preact";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { BlockNews } from "../src/core/auction-block";
 import { demoAuctionMessages, demoMessages } from "../src/demo/scenario";
@@ -7,11 +7,13 @@ import {
   HOST_ID,
   MAX_PORT_FAILURES,
   Overlay,
+  RENEW_WAIT_MS,
   draftIdFromUrl,
   type OverlayDeps,
   type WorkerPort,
 } from "../src/extension/overlay";
 import { DOCK_GAP, DOCK_STYLE_ID, ESPN_DOCK, PANEL_WIDTH, pageCss } from "../src/extension/dock";
+import { ROOM_CSS } from "../src/extension/room.styles";
 import type { ToPage, ToWorker } from "../src/extension/protocol";
 import { FakeStorage, FakeTimers, demo, settle } from "./helpers";
 
@@ -297,25 +299,35 @@ describe("Overlay", () => {
       r.overlay.panel!.querySelector('[aria-label="Who picks for Screen Pass Society"]')!;
     const choice = (label: string): HTMLButtonElement =>
       [...group().querySelectorAll("button")].find((b) => b.textContent === label)!;
+    const who = (): HTMLButtonElement =>
+      [...r.overlay.panel!.querySelectorAll<HTMLButtonElement>("button[aria-expanded]")].find((b) =>
+        b.textContent.startsWith("Who picks for Screen Pass Society:"),
+      )!;
+    await waitFor(() => expect(who()).toBeTruthy());
+    who().click();
     await waitFor(() => expect(group()).toBeTruthy());
     choice("On autopick").click();
     await settle();
     expect(r.port.said.at(-1)).toEqual({ kind: "presence", slot: 9, presence: "autopick" });
-    await waitFor(() => expect(choice("Here").disabled).toBe(true));
+    await waitFor(() => expect(choice("Here").getAttribute("aria-disabled")).toBe("true"));
     r.port.send({
       kind: "presence",
       result: { ok: true, teams: [{ slot: 9, presence: "autopick" }] },
     });
-    await waitFor(() => expect(choice("On autopick").getAttribute("aria-checked")).toBe("true"));
-    expect(choice("Here").disabled).toBe(false);
+    // The answer is in: the switch closes, and the button says the word.
+    await waitFor(() => expect(who().getAttribute("aria-expanded")).toBe("false"));
+    expect(who().textContent).toContain("On autopick");
+    who().click();
+    await waitFor(() => expect(group()).toBeTruthy());
+    expect(choice("Here").getAttribute("aria-disabled")).toBeNull();
 
     choice("Here").click();
     await settle();
     r.port.send({
       kind: "presence",
-      result: { ok: false, detail: "The server could not be reached." },
+      result: { ok: false, detail: "We can't connect. Check your internet, then try again." },
     });
-    await r.see("The server could not be reached.");
+    await r.see("We can't connect. Check your internet, then try again.");
 
     // A word whose worker goes away is not left hanging.
     choice("Here").click();
@@ -341,6 +353,58 @@ describe("Overlay", () => {
     await settle();
     expect(r.storage.data.collapsed).toBe(false);
     await r.see("Trey McBride");
+  });
+
+  it("keeps its message line and its focus in the closed shadow root", async () => {
+    const r = rig();
+    r.storage.data = { slots: { "123": 7 }, collapsed: true };
+    await r.start();
+    r.feed({ picksMade: 20 });
+    await settle();
+    const live = (): HTMLElement =>
+      r.overlay.panel?.querySelector('[data-testid="otc-live"]') as HTMLElement;
+    const inside = (): Element | null =>
+      (r.overlay.panel?.getRootNode() as ShadowRoot).activeElement;
+    await waitFor(() => expect(live()).toBeTruthy());
+    await waitFor(() => expect(live().textContent).not.toBe(""));
+    const before = live();
+    expect(before.textContent).toMatch(/^You're up (next|in \d+ picks)$/);
+    // The draft room's own search box has focus: a turn starting must not take it.
+    const theirs = document.createElement("input");
+    document.body.append(theirs);
+    theirs.focus();
+    for (const message of demoMessages(demo({ picksMade: 30 }))) {
+      r.port.send({ kind: "message", message });
+    }
+    await waitFor(() => expect(live().textContent).toMatch(/^You're on the clock\. Best pick: /));
+    expect(live()).toBe(before);
+    expect(document.activeElement).toBe(theirs);
+    expect(inside()).toBeNull();
+    theirs.remove();
+    // Unfolding with the keyboard lands on the fold button, folding on the pill.
+    const pill = r.overlay.panel?.querySelector(".otc-pill") as HTMLButtonElement;
+    pill.focus();
+    pill.click();
+    await waitFor(() => expect(inside()?.getAttribute("aria-label")).toBe("Collapse panel"));
+    (inside() as HTMLButtonElement).click();
+    await waitFor(() => expect(inside()?.classList.contains("otc-pill")).toBe(true));
+  });
+
+  it("moves focus to the clock heading when My team closes itself in the shadow root", async () => {
+    const r = rig();
+    r.storage.data = { slots: { "123": 7 } };
+    await r.start();
+    r.feed({ picksMade: 20 });
+    await settle();
+    (await r.button("My team:")).click();
+    const inside = (): Element | null =>
+      (r.overlay.panel?.getRootNode() as ShadowRoot).activeElement;
+    await waitFor(() => expect(inside()?.getAttribute("aria-label")).toBe("My team"));
+    for (const message of demoMessages(demo({ picksMade: 30 }))) {
+      r.port.send({ kind: "message", message });
+    }
+    await waitFor(() => expect(inside()?.classList.contains("otc-clock-head")).toBe(true));
+    expect(r.overlay.panel?.querySelector(".otc-sheet")).toBeNull();
   });
 
   it("follows the page to another draft and away from drafts", async () => {
@@ -535,9 +599,7 @@ describe("Overlay", () => {
     expect(ports).toBe(MAX_PORT_FAILURES + 1);
     r.timers.advance(600_000);
     expect(r.ports).toHaveLength(ports);
-    await r.see(
-      "The server did not answer after several tries. Check your internet connection, then try again.",
-    );
+    await r.see("We couldn't connect after several tries. Check your internet, then try again.");
     (await r.button("Try again")).click();
     expect(r.ports).toHaveLength(ports + 1);
   });
@@ -866,7 +928,7 @@ describe("Overlay docked beside the page (ESPN)", () => {
 
   it("makes room on the page for the open panel", async () => {
     const r = await espn(1920);
-    expect(pageStyle()).toBe(pageCss(PANEL_WIDTH));
+    expect(pageStyle()).toBe(pageCss({ width: PANEL_WIDTH, gap: DOCK_GAP }));
     expect(r.host?.style.width).toBe(`${PANEL_WIDTH}px`);
     expect(document.querySelectorAll(`#${DOCK_STYLE_ID}`)).toHaveLength(1);
   });
@@ -875,7 +937,21 @@ describe("Overlay docked beside the page (ESPN)", () => {
     const r = await espn(1366);
     const width = 1366 - ESPN_DOCK.minPageWidth - 2 * DOCK_GAP;
     expect(r.host?.style.width).toBe(`${width}px`);
-    expect(pageStyle()).toBe(pageCss(width));
+    expect(pageStyle()).toBe(pageCss({ width, gap: DOCK_GAP }));
+  });
+
+  it("asks for its heading font as it is drawn, and not before", async () => {
+    setWidth(1920);
+    const onMount = vi.fn();
+    extraDeps = { draftId: () => null, onMount };
+    const none = rig();
+    await none.start();
+    expect(onMount).not.toHaveBeenCalled();
+    extraDeps = { draftId: () => FEED, defaultSlot: () => 4, onMount };
+    const r = rig();
+    await r.start();
+    expect(onMount).toHaveBeenCalledTimes(1);
+    expect(r.overlay.panel?.querySelector("style")?.textContent).toContain(ROOM_CSS);
   });
 
   it("follows the window as it is resized, and floats when it gets too narrow", async () => {
@@ -889,7 +965,7 @@ describe("Overlay docked beside the page (ESPN)", () => {
     expect(r.host?.style.cssText).toContain("max-width");
     setWidth(1920);
     window.dispatchEvent(new Event("resize"));
-    expect(pageStyle()).toBe(pageCss(PANEL_WIDTH));
+    expect(pageStyle()).toBe(pageCss({ width: PANEL_WIDTH, gap: DOCK_GAP }));
   });
 
   it("gives the page its width back when folded, and takes it again when opened", async () => {
@@ -904,7 +980,7 @@ describe("Overlay docked beside the page (ESPN)", () => {
     expect(pageStyle()).toBeNull();
     (r.overlay.panel?.querySelector(".otc-pill") as HTMLButtonElement).click();
     await settle();
-    expect(pageStyle()).toBe(pageCss(PANEL_WIDTH));
+    expect(pageStyle()).toBe(pageCss({ width: PANEL_WIDTH, gap: DOCK_GAP }));
   });
 
   it("draws in the colours the person chose for the panel, from the first draw", async () => {
@@ -942,7 +1018,7 @@ describe("Overlay docked beside the page (ESPN)", () => {
     const r = await espn(1920);
     document.getElementById(DOCK_STYLE_ID)?.remove();
     r.overlay.sync();
-    expect(pageStyle()).toBe(pageCss(PANEL_WIDTH));
+    expect(pageStyle()).toBe(pageCss({ width: PANEL_WIDTH, gap: DOCK_GAP }));
     r.overlay.stop();
     expect(pageStyle()).toBeNull();
     window.dispatchEvent(new Event("resize"));
@@ -1101,5 +1177,178 @@ describe("Overlay: the person's own team (ESPN)", () => {
     r.port.send(board(4));
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(best()).toBeNull();
+  });
+});
+
+describe("Overlay on a finished draft", () => {
+  const finished = {
+    kind: "status",
+    status: { phase: "stopped", reason: "finished", detail: "" },
+  } as const;
+  const pings = (port: Port) => port.said.filter((m) => m.kind === "ping").length;
+
+  async function done() {
+    const r = rig({ defaultSlot: () => 1 });
+    await r.start();
+    r.feed();
+    await r.see("Live");
+    r.port.send(finished);
+    await r.see("Draft over");
+    return r;
+  }
+
+  it("stops pinging, and leaves a stopped worker alone", async () => {
+    const r = await done();
+    const port = r.port;
+    const before = pings(port);
+    r.timers.advance(10 * 60_000);
+    expect(pings(port)).toBe(before);
+    port.drop();
+    r.timers.advance(10 * 60_000);
+    await r.see("Draft over");
+    expect(r.ports).toHaveLength(1);
+  });
+
+  it("opens another draft in the same tab as usual", async () => {
+    const r = await done();
+    r.port.drop();
+    r.href = "https://sleeper.com/draft/nfl/999";
+    r.overlay.sync();
+    await settle();
+    expect(r.ports).toHaveLength(2);
+    expect(r.port.said[0]).toMatchObject({ kind: "watch", draftId: "999" });
+  });
+
+  it("asks a new worker for another team's finished board", async () => {
+    const r = await done();
+    r.port.drop();
+    await r.changeTeam(2);
+    expect(r.ports).toHaveLength(2);
+    expect(r.port.said).toContainEqual({ kind: "watch", draftId: "123", slot: 2 });
+  });
+});
+
+describe("Overlay follows the team when the draft order changes", () => {
+  /** A live message whose board puts manager `who` in column `column` and another
+   * manager in the column `who` left (or none: `who` gone). */
+  function reshuffled(order: Record<string, string>): ToPage {
+    const live = demoMessages(demo()).find((m) => m.type === "live")!;
+    const context = { ...live.snapshot.context, slotToManagerId: order };
+    return { kind: "message", message: { ...live, snapshot: { ...live.snapshot, context } } };
+  }
+  const watched = (r: Rig): (number | null)[] =>
+    r.port.said.flatMap((m) => (m.kind === "watch" ? [m.slot] : []));
+
+  it("remembers who holds the chosen column, then goes where they go", async () => {
+    const r = rig();
+    r.storage.data = { slots: { "123": 3 } };
+    await r.start();
+    r.port.send({ kind: "status", status: { phase: "open" } });
+    r.port.send(reshuffled({ "3": "mine", "10": "other" }));
+    await settle();
+    expect(r.storage.data.managers).toEqual({ "123": "mine" });
+    r.port.send(reshuffled({ "10": "mine", "3": "other" }));
+    await settle();
+    expect(watched(r)).toEqual([3, 10]);
+    expect(r.storage.data.slots).toEqual({ "123": 10 });
+    await r.see("The draft order changed: your first pick is now 1.10.");
+    // The same board again changes nothing.
+    r.port.send(reshuffled({ "10": "mine", "3": "other" }));
+    expect(watched(r)).toEqual([3, 10]);
+  });
+
+  it("uses the manager saved earlier, even if the order changed while the page was closed", async () => {
+    const r = rig();
+    r.storage.data = { slots: { "123": 3 }, managers: { "123": "mine" } };
+    await r.start();
+    r.port.send(reshuffled({ "10": "mine", "3": "other" }));
+    await settle();
+    expect(watched(r)).toEqual([3, 10]);
+  });
+
+  it("asks for the team again when the manager has left the draft", async () => {
+    const r = rig();
+    r.storage.data = { slots: { "123": 3 }, managers: { "123": "mine" } };
+    await r.start();
+    r.port.send(reshuffled({ "3": "other" }));
+    await settle();
+    expect(watched(r)).toEqual([3, null]);
+    expect(r.storage.data.slots).toEqual({});
+    expect(r.storage.data.managers).toEqual({});
+    await r.see("no longer in this draft");
+  });
+
+  it("forgets the old manager when the person picks another team by hand", async () => {
+    const r = rig();
+    r.storage.data = { slots: { "123": 7 } };
+    await r.start();
+    r.feed();
+    await settle();
+    expect(Object.keys(r.storage.data.managers as object)).toEqual(["123"]);
+    await r.changeTeam(5);
+    expect(r.storage.data.slots).toEqual({ "123": 5 });
+    expect(r.storage.data.managers ?? {}).toEqual({});
+  });
+});
+
+describe("Overlay when a room's feed is renewed", () => {
+  let feed = "espn-a";
+  let room = "77/2027/4";
+
+  async function open() {
+    feed = "espn-a";
+    room = "77/2027/4";
+    const r = rig({ draftId: () => feed, room: () => room, defaultSlot: () => 1 });
+    await r.start();
+    r.feed();
+    await r.see("Live");
+    return r;
+  }
+  const watches = (port: Port) => port.said.filter((m) => m.kind === "watch");
+
+  it("keeps the panel, what is open and the chosen team", async () => {
+    const r = await open();
+    await r.changeTeam(5);
+    r.feed();
+    (await r.button("Opponents")).click();
+    await settle();
+    const host = r.host;
+    const shown = r.text;
+    feed = "espn-b";
+    r.overlay.sync();
+    await settle();
+    expect(r.host).toBe(host);
+    expect(r.ports).toHaveLength(1);
+    expect(watches(r.port).at(-1)).toEqual({ kind: "watch", draftId: "espn-b", slot: 5 });
+    expect((r.storage.data.slots as Record<string, number>)["espn-b"]).toBe(5);
+    expect(r.text.length).toBeGreaterThan(shown.length / 2);
+  });
+
+  it("asks once, for the last of two new ids", async () => {
+    const r = await open();
+    const before = watches(r.port).length;
+    feed = "espn-b";
+    feed = "espn-c";
+    r.overlay.sync();
+    r.overlay.sync();
+    expect(watches(r.port).slice(before)).toEqual([{ kind: "watch", draftId: "espn-c", slot: 1 }]);
+  });
+
+  it("builds again for another room", async () => {
+    const r = await open();
+    const host = r.host;
+    feed = "espn-b";
+    room = "78/2027/4";
+    r.overlay.sync();
+    await settle();
+    expect(r.host).not.toBe(host);
+  });
+
+  it("says it is reconnecting when the new feed stays silent", async () => {
+    const r = await open();
+    feed = "espn-b";
+    r.overlay.sync();
+    r.timers.advance(RENEW_WAIT_MS);
+    await r.see("Reconnecting");
   });
 });

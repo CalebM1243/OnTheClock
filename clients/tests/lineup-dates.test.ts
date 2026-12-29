@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { dayAndTime } from "../src/league/Lineup";
+import { dayAndTime } from "../src/league/move-row";
 
 const ZONE = process.env.TZ;
 afterEach(() => {

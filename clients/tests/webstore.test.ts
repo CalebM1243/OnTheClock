@@ -13,6 +13,7 @@ import {
   codeProblems,
   ESPN_API_HOST,
   forWebStore,
+  STORE_TITLE,
   MAX_DESCRIPTION,
   OPTIONAL_PERMISSIONS,
   PAGE_HOSTS,
@@ -116,6 +117,12 @@ describe("the Chrome Web Store build's manifest", () => {
 
   it("passes every rule", () => {
     expect(storeProblems(store, builtFiles(store), sizesOf(store))).toEqual([]);
+  });
+
+  it("titles the listing with what the app is, and keeps the short name", () => {
+    expect(store).toMatchObject({ name: STORE_TITLE, short_name: "Handcuff" });
+    expect(MANIFEST).toMatchObject({ name: "Handcuff" });
+    expect(LISTING).toContain(`**Name:** ${STORE_TITLE}`);
   });
 
   it("drops the key and asks at install only for Handcuff's own host", () => {

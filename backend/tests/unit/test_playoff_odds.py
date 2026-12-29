@@ -10,10 +10,11 @@ import pytest
 
 from ontheclock.backtest.season import SeasonFormat
 from ontheclock.inseason.seasons import LeagueKindCode, LeagueSeason, TeamRecord, TeamWeek, Week
-from ontheclock.playoffodds.calibrate import calibrate, made_playoffs
+from ontheclock.playoffodds import weekly
+from ontheclock.playoffodds.calibrate import calibrate, calibrate_games, made_playoffs
 from ontheclock.playoffodds.convert import NotASeasonError, games_of
 from ontheclock.playoffodds.service import OddsNotReadyError, report_of
-from ontheclock.playoffodds.weekly import SeasonGames, odds_after, swing_weeks
+from ontheclock.playoffodds.weekly import SeasonGames, chances_ahead, odds_after, swing_weeks
 
 
 def _schedule(teams: int, weeks: int) -> np.ndarray[Any, Any]:
@@ -562,3 +563,153 @@ def test_a_huge_score_from_sleeper_is_a_409_not_a_500(fake_sleeper: Any) -> None
     fake_sleeper.responses[f"/league/{LEAGUE}/matchups/2"][0]["points"] = 1e300
     with _api() as api:
         assert api.get(ROUTE).status_code == 409
+
+
+def test_a_league_without_playoffs_says_so(fake_sleeper: Any) -> None:
+    _fake_league(fake_sleeper)
+    fake_sleeper.responses[f"/league/{LEAGUE}"]["settings"]["playoff_week_start"] = 0
+    with _api() as api:
+        response = api.get(ROUTE)
+    assert response.status_code == 409
+    assert response.json()["detail"] == "This league has no playoffs, so there are no playoff odds."
+
+
+def test_a_league_whose_teams_never_play_each_other_has_no_odds(fake_sleeper: Any) -> None:
+    _fake_league(fake_sleeper)
+    for path, rows in fake_sleeper.responses.items():
+        if "/matchups/" in path:
+            for row in rows:
+                row["matchup_id"] = None
+    with _api() as client:
+        response = client.get(f"/api/v1/sleeper/leagues/{LEAGUE}/playoff-odds")
+    assert response.status_code == 409
+    assert response.json()["detail"] == (
+        "Teams in this league don't play each other, so there are no playoff odds."
+    )
+
+
+def test_a_league_no_team_can_reach_the_playoffs_of_says_so(fake_sleeper: Any) -> None:
+    _fake_league(fake_sleeper)
+    fake_sleeper.responses[f"/league/{LEAGUE}"]["settings"]["playoff_teams"] = 0
+    with _api() as client:
+        response = client.get(f"/api/v1/sleeper/leagues/{LEAGUE}/playoff-odds")
+    assert response.json()["detail"].startswith("This league has no playoffs")
+
+
+# ------------------------------------------------------------- the games ahead (#1928)
+
+
+def _sides(games: SeasonGames, week: int) -> dict[tuple[int, int], float]:
+    return {(g.week, g.team): g.chance for g in chances_ahead(games, week)}
+
+
+def test_games_ahead_cover_every_later_regular_week_and_add_to_one() -> None:
+    games = _games(_random_points(8, 9), regular=7, playoff_teams=4)
+    found = chances_ahead(games, 3)
+    assert sorted({g.week for g in found}) == [4, 5, 6, 7]
+    assert len(found) == 4 * 8
+    sides = _sides(games, 3)
+    for g in found:
+        assert games.opponent[g.week - 1, g.team] == g.opponent
+        assert g.chance + sides[(g.week, g.opponent)] == pytest.approx(1)
+    assert chances_ahead(games, 7) == []
+
+
+def test_two_equal_teams_are_even_and_a_better_team_is_favoured() -> None:
+    points = [[100.0, 90.0], [100.0, 90.0], [150.0, 140.0], [60.0, 50.0]]
+    games = _games(points, regular=5, playoff_teams=2)
+    sides = _sides(games, 2)
+    for (week, team), chance in sides.items():
+        other = int(games.opponent[week - 1, team])
+        if {team, other} == {0, 1}:
+            assert chance == 0.5
+        if team == 2:
+            assert chance > 0.5
+
+
+def test_a_league_with_no_spread_at_all_does_not_divide_by_zero() -> None:
+    games = _games([[0.0], [0.0], [0.0], [0.0]], regular=3, playoff_teams=2)
+    assert {g.chance for g in chances_ahead(games, 1)} == {0.5}
+
+
+def test_games_ahead_ignore_every_later_score() -> None:
+    points = _random_points(6, 9)
+    later = [row[:3] + [9999.0 * (i + 1)] * 6 for i, row in enumerate(points)]
+    a = _games(points, regular=6, playoff_teams=4)
+    b = _games(later, regular=6, playoff_teams=4)
+    assert chances_ahead(a, 3) == chances_ahead(b, 3)
+
+
+def test_a_bye_has_no_chance_and_an_unknown_week_is_left_out() -> None:
+    games = _games(_random_points(5, 8), regular=6, playoff_teams=2)
+    opponent = games.opponent.copy()
+    opponent[4, 0] = -2  # week 5: one pairing unknown
+    found = chances_ahead(SeasonGames(games.points, opponent, games.fmt), 2)
+    assert sorted({g.week for g in found}) == [3, 4, 6]
+    assert all(len([g for g in found if g.week == w]) == 4 for w in (3, 4, 6))
+
+
+def test_the_week_asked_for_must_be_in_the_season() -> None:
+    games = _games(_random_points(4, 6), regular=4, playoff_teams=2)
+    for week in (0, games.fmt.weeks + 1):
+        with pytest.raises(ValueError, match="week must be"):
+            chances_ahead(games, week)
+
+
+@pytest.mark.timeout(60)
+def test_the_closed_form_agrees_with_drawing_the_same_model() -> None:
+    games = _games(_random_points(6, 9, seed=7), regular=8, playoff_teams=4)
+    week, draws = 4, 20_000
+    mean, spread = weekly._model(games.points[:, :week])
+    level_spread = weekly.MEAN_SPREAD * spread / np.sqrt(week + weekly.PRIOR_WEEKS)
+    rng = np.random.default_rng(3)
+    level = rng.normal(mean, level_spread, size=(draws, games.teams))
+    scored = rng.normal(level, spread)
+    for g in chances_ahead(games, week):
+        share = float((scored[:, g.team] > scored[:, g.opponent]).mean())
+        assert g.chance == pytest.approx(share, abs=0.03)
+
+
+def test_the_present_odds_are_unchanged_by_the_games_ahead() -> None:
+    games = _games(_random_points(8, 8), regular=6, playoff_teams=4)
+    before = odds_after(games, 3, sims=100)
+    chances_ahead(games, 3)
+    assert odds_after(games, 3, sims=100) == before
+
+
+def test_a_report_lists_games_by_team_number_and_league_week() -> None:
+    now = datetime(2026, 10, 1, tzinfo=UTC)
+    report = report_of(_season(scored=3), through=None, divisions=None, sims=40, now=now)
+    _, _, ids = games_of(_season(scored=3))
+    assert report.ahead
+    assert {g.week for g in report.ahead} == {4, 5}
+    assert {g.team for g in report.ahead} <= set(ids)
+    assert not report.median_game
+    over = report_of(_season(), through=None, divisions=None, sims=40, now=now)
+    assert over.ahead == ()
+
+
+def test_the_route_sends_the_games_left(fake_sleeper: Any) -> None:
+    _fake_league(fake_sleeper)
+    with _api() as api:
+        body = api.get(ROUTE).json()
+    assert body["medianGame"] is False
+    assert [(g["week"], g["team"]) for g in body["ahead"]] == [
+        (w, t) for w in (4, 5) for t in (1, 2, 3, 4)
+    ]
+    for g in body["ahead"]:
+        assert g["chance"] == round(g["chance"], 2)
+        assert 0 <= g["chance"] <= 1
+        other = next(
+            o for o in body["ahead"] if o["week"] == g["week"] and o["team"] == g["opponent"]
+        )
+        assert g["chance"] + other["chance"] == pytest.approx(1, abs=0.011)
+
+
+def test_game_chances_are_scored_against_who_won() -> None:
+    season = _season(teams=8, regular=10, playoff_week_start=11.0)
+    result = calibrate_games([season, _season(scored=2)])
+    assert result.seasons == 1
+    seen = sum(len(v) for v in result.brier.values())
+    assert 0 < seen <= 8 * sum(10 - w for w in range(1, 10))
+    assert {n for v in result.naive.values() for n in v} == {0.25}

@@ -1,5 +1,5 @@
-/** An ESPN league in week 1 has no look-back history to show: all ten pages say when they
- * start, calmly and without "Try again" or the ESPN steps (issue #1038). */
+/** An ESPN league in week 1 has no look-back history to show: all ten pages say they
+ * start with week 1, calmly and without "Try again" or the ESPN steps (issue #1038). */
 import { cleanup, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -12,7 +12,7 @@ import { loadDraftReport } from "../src/league/draft-load";
 import { loadRivalries, loadTransactions, type LeagueFetch } from "../src/league/load";
 import { loadPlayoffOdds } from "../src/league/oddsLoad";
 import { loadPower } from "../src/league/power-load";
-import { STARTS_START, startsOnceOf, startsSentence } from "../src/league/season-over";
+import { STARTS_START, startsSentence } from "../src/league/season-over";
 
 afterEach(cleanup);
 
@@ -30,16 +30,12 @@ const starts = server(409, { detail: SAID });
 const base = { serverUrl: SERVER, fetch: starts, token: TOKEN, platform: "espn" as const };
 
 describe("the sentence", () => {
-  it("is recognised by its start only, in a 409 only", async () => {
+  it("is recognised by its start only", () => {
     expect(STARTS_START).toBe("This page starts once week");
     expect(startsSentence({ detail: SAID })).toBe(SAID);
     expect(startsSentence({ detail: "No week has been played" })).toBeNull();
     expect(startsSentence({ detail: 4 })).toBeNull();
     expect(startsSentence(null)).toBeNull();
-    const ok = { status: 200, json: () => Promise.resolve({ detail: SAID }) };
-    expect(await startsOnceOf(ok)).toBeNull();
-    const broken = { status: 409, json: () => Promise.reject(new Error("no")) };
-    expect(await startsOnceOf(broken)).toBeNull();
   });
 
   it("is plain text of a short length", () => {
@@ -70,7 +66,7 @@ describe("the loaders", () => {
   });
 
   it("keep their own words for any other 409", async () => {
-    const other = server(409, { detail: "no week has been played yet" });
+    const other = server(409, { detail: "something else" });
     const got = await loadPower(other, SERVER, TOKEN, "sleeper", LEAGUE);
     expect(got).toEqual({
       kind: "problem",
@@ -83,7 +79,7 @@ describe("the loaders", () => {
 
 describe("the ten pages", () => {
   const noTry = async () => {
-    await waitFor(() => expect(screen.getByText(SAID)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Starts with week 1")).toBeTruthy());
     expect(screen.queryByText("Try again")).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(document.body.textContent).not.toContain("open any page of the league");

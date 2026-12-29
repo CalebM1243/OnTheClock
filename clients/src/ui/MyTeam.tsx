@@ -4,10 +4,61 @@
  * layout are decided in `core/my-team.ts`; this only draws them.
  */
 import type { ComponentChildren, JSX } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { createContext } from "preact";
+import { useContext, useEffect, useRef, useState } from "preact/hooks";
 
-import type { MyTeamView } from "../core/view";
+import { byeOf, mostOff, type ByeList } from "../core/byes";
+import type { MyTeamView, OnBlockView } from "../core/view";
 import type { SheetRow } from "../core/my-team";
+import { RISE, SETTLE, useMove } from "./motion";
+import { Pos } from "./words";
+import { Pic } from "./pics";
+import type { PicPlayer, PicSize } from "./PlayerPic";
+import { useBackCloses } from "./back-closes";
+
+/** Whether focus is inside `element`, also when it is in a shadow root (the extension's
+ * panel is in a closed one, where `document.activeElement` is only the host). */
+export function focusIn(element: HTMLElement): boolean {
+  const root = element.getRootNode() as Document | ShadowRoot;
+  const active = root.activeElement;
+  return active !== null && element.contains(active);
+}
+
+/** What the website adds to the roster's rows; the extension gives nothing, so its rows
+ * stay pictures and it carries none of the player view. */
+export interface TeamPlayers {
+  /** The row's picture, as a way into his details. */
+  readonly picture: (row: SheetRow & { name: string; playerId: string }) => JSX.Element;
+  /** The same for the player up for bids. */
+  readonly block?: (block: OnBlockView, name: string) => JSX.Element;
+  /** A picture anywhere else in the panel, `of` the row it stands in (for his numbers). */
+  readonly face?: (player: PicPlayer, size: PicSize, of?: object) => JSX.Element;
+  /** A name that opens the player, in the list of who nobody took. */
+  readonly name?: (player: PicPlayer) => JSX.Element;
+  /** The person's turn has started: anything over the advice must go. */
+  readonly myTurn: () => void;
+}
+
+export const TeamPlayersContext = createContext<TeamPlayers | null>(null);
+
+/** Given by the website only: the extension's panel shows no byes. */
+export const ByesContext = createContext<ByeList | null>(null);
+
+// Set by the extension's build, which shows no pictures and opens no player view.
+declare const __OTC_NO_PICTURES__: boolean | undefined;
+
+/** His picture; a way into his details where the website says so. */
+export function Face(props: {
+  readonly player: PicPlayer;
+  readonly size: PicSize;
+  readonly of?: object | undefined;
+}): JSX.Element {
+  // A build constant, so the hook's order never changes.
+  const face =
+    typeof __OTC_NO_PICTURES__ === "undefined" ? useContext(TeamPlayersContext)?.face : undefined;
+  const { player, size } = props;
+  return face ? face(player, size, props.of) : <Pic player={player} size={size} />;
+}
 
 /** What the panel needs to run the sheet: whether it is open, and the ways to change it. */
 export interface TeamSheetControl {
@@ -30,6 +81,16 @@ export function useTeamSheet(id: string, myTurn: boolean, hasTeam: boolean): Tea
   const footerRef = useRef<HTMLButtonElement | null>(null);
   const sheetRef = useRef<HTMLElement | null>(null);
   const shown = open && hasTeam;
+  useBackCloses(shown, () => {
+    // As its own button does: a keyboard that stood in the sheet goes back to the bar.
+    const sheet = sheetRef.current;
+    if (sheet !== null && focusIn(sheet)) footerRef.current?.focus();
+    setOpen(false);
+  });
+  const players = useContext(TeamPlayersContext);
+  useEffect(() => {
+    if (myTurn) players?.myTurn();
+  }, [myTurn]);
   useEffect(() => {
     if (!shown) return;
     // Focus without scrolling (it would scroll every box around the sheet, the Practice
@@ -39,7 +100,14 @@ export function useTeamSheet(id: string, myTurn: boolean, hasTeam: boolean): Tea
     sheetRef.current?.querySelector(".otc-sheet-head")?.scrollIntoView?.({ block: "nearest" });
   }, [shown]);
   useEffect(() => {
-    if (myTurn) setOpen(false);
+    if (!myTurn) return;
+    // Closing by itself must not drop the person's place: if focus is in the sheet, it goes
+    // to the clock's heading (the sheet is about to go). Otherwise focus is left alone.
+    const sheet = sheetRef.current;
+    if (sheet !== null && focusIn(sheet)) {
+      sheet.closest(".otc")?.querySelector<HTMLElement>(".otc-clock-head")?.focus();
+    }
+    setOpen(false);
   }, [myTurn]);
   // Another team chosen (the old team's view is gone for a moment): start closed.
   useEffect(() => {
@@ -61,11 +129,44 @@ export function useTeamSheet(id: string, myTurn: boolean, hasTeam: boolean): Tea
 /** What the bar says about open starting slots: during the draft they are needs, once
  * it is over they are for the waiver wire. */
 export function footerNeeds(me: MyTeamView): string {
+  if (me.rookie) {
+    const none = me.sheet.summary.startsWith("Your") ? "No picks yet" : "";
+    return me.roster.map((line) => line.name).join(", ") || none;
+  }
   if (me.needs.length === 0) return "Lineup filled";
   if (!me.finished) return `Need ${me.needs.join(", ")}`;
   if (me.bestBall) return `${me.needs.join(", ")} open`; // no waivers to fill it from
   const them = me.needs.length === 1 && !/^\d/.test(me.needs[0] ?? "") ? "it" : "them";
   return `${me.needs.join(", ")} open: fill ${them} from waivers`;
+}
+
+/** More starting slots than this and the strip shows only its colors, not the letters. */
+const STRIP_WITH_LETTERS = 10;
+
+/** One slot of the strip; it settles when a player fills it. */
+function Slot({ row, letters }: { readonly row: SheetRow; readonly letters: boolean }) {
+  const slot = useMove<HTMLElement>(row.name, row.name === null ? null : SETTLE);
+  return (
+    <i ref={slot} data-open={String(row.name === null)} data-pos={row.position ?? ""}>
+      {letters ? row.slot.replace("SUPERFLEX", "SFLX").replace("FLEX", "FLX") : ""}
+    </i>
+  );
+}
+
+/** The starting lineup in one line: a filled slot in its player's color, an open one as an
+ * empty frame. The words above it say the same, so it is hidden from screen readers. */
+function SlotStrip({ me }: { readonly me: MyTeamView }) {
+  const { rows, byPosition } = me.sheet;
+  // A rookie draft lists only the picks made, a chip each.
+  if ((byPosition && !me.rookie) || rows.length === 0) return null;
+  const letters = rows.length <= STRIP_WITH_LETTERS;
+  return (
+    <span class="otc-strip" aria-hidden="true">
+      {rows.map((row, index) => (
+        <Slot key={index} row={row} letters={letters} />
+      ))}
+    </span>
+  );
 }
 
 /** The bar under the panel: how full the team is and what it still needs. The whole bar
@@ -83,31 +184,205 @@ export function TeamFooter(props: { readonly me: MyTeamView; readonly sheet: Tea
       onClick={sheet.toggle}
     >
       <span class="otc-foot-main">
-        <span class="otc-foot-title">{me.sheet.summary}</span>
-        <span class="otc-foot-text" title={needs}>
-          {needs}
+        <span class="otc-foot-line">
+          <span class="otc-foot-title">{me.sheet.summary}</span>{" "}
+          <span
+            class="otc-foot-text"
+            title={needs}
+            data-need={!me.finished && me.needs.length > 0 ? "" : undefined}
+          >
+            {needs}
+          </span>
         </span>
+        <SlotStrip me={me} />
       </span>
-      <span class="otc-foot-arrow" aria-hidden="true">
-        {sheet.open ? "▾" : "▴"}
-      </span>
+      <svg
+        class="otc-foot-arrow"
+        width="20"
+        height="20"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <path d={sheet.open ? "m6 9 6 6 6-6" : "m18 15-6-6-6 6"} />
+      </svg>
     </button>
   );
 }
 
-function Row({ row }: { readonly row: SheetRow }) {
-  const open = row.name === null;
+function Bye({ week }: { readonly week: number | null }) {
+  if (week === null) return null;
   return (
-    <li class="otc-sheet-row" data-open={String(open)}>
-      <span class="otc-sheet-slot">{row.slot}</span>
-      <span class="otc-sheet-player">
-        {open ? "open" : row.name}
-        {!open && row.position !== null && row.position !== row.slot ? (
-          <span class="otc-sheet-pos"> · {row.position}</span>
-        ) : null}
+    <span class="otc-sheet-pos">
+      {" · "}
+      <span aria-hidden="true">Bye {week}</span>
+      <span class="otc-sr">bye week {week}</span>
+    </span>
+  );
+}
+
+function Row(props: {
+  readonly row: SheetRow;
+  readonly clubs: boolean;
+  readonly bye: number | null;
+}) {
+  const { row, clubs, bye } = props;
+  const open = row.name === null;
+  const line = useMove<HTMLLIElement>(row.name, open ? null : RISE);
+  const players = useContext(TeamPlayersContext);
+  return (
+    <li
+      class={`otc-sheet-row${players === null ? "" : " ot-taps"}`}
+      data-open={String(open)}
+      ref={line}
+    >
+      <span class="otc-sheet-slot">
+        {/* Listed by position, the line under the name says the position already. */}
+        {clubs && row.slot === row.position ? null : row.slot === "SUPERFLEX" ? (
+          <>
+            <span aria-hidden="true">SFLX</span>
+            <span class="otc-sr">{row.slot}</span>
+          </>
+        ) : (
+          row.slot
+        )}
       </span>
+      {row.name === null || row.playerId === null ? (
+        <span class="otc-sheet-hole" aria-hidden="true" />
+      ) : players !== null ? (
+        players.picture({ ...row, name: row.name, playerId: row.playerId })
+      ) : (
+        <Pic
+          player={{
+            playerId: row.playerId,
+            name: row.name,
+            position: row.position,
+            team: row.nflTeam,
+          }}
+          size="s"
+        />
+      )}
+      <Who row={row} clubs={clubs} bye={bye} />
       <span class="otc-sheet-pick num">{row.pick ?? ""}</span>
     </li>
+  );
+}
+
+/** The name, with where he plays and when he is off. */
+function Who(props: {
+  readonly row: SheetRow;
+  readonly clubs: boolean;
+  readonly bye: number | null;
+}) {
+  const { row, clubs, bye } = props;
+  if (row.name === null) return <span class="otc-sheet-player">open</span>;
+  return (
+    <span class="otc-sheet-player">
+      {row.name}
+      {clubs ? (
+        <Club row={row} bye={bye} />
+      ) : (
+        <>
+          {row.position !== null && row.position !== row.slot ? (
+            <span class="otc-sheet-pos">
+              {" · "}
+              <Pos position={row.position} />
+            </span>
+          ) : null}
+          <Bye week={bye} />
+        </>
+      )}
+    </span>
+  );
+}
+
+/** The player's position and NFL team, on their own line under the name. */
+function Club({ row, bye }: { readonly row: SheetRow; readonly bye: number | null }) {
+  return (
+    <span class="otc-sheet-club">
+      {row.position === null ? null : <Pos position={row.position} />} {row.nflTeam ?? ""}
+      <Bye week={bye} />
+    </span>
+  );
+}
+
+/** The roster in its slots, whose team it is, and the way to choose another one: what the
+ * sheet and the computer's column both show. */
+export function Roster(props: {
+  readonly me: MyTeamView;
+  readonly picker: ComponentChildren;
+  /** Each row also says the player's position and NFL team. */
+  readonly clubs?: boolean;
+}) {
+  const { me } = props;
+  const clubs = props.clubs === true;
+  const [picking, setPicking] = useState(false);
+  const roster = me.sheet;
+  const list = useContext(ByesContext);
+  // A rookie draft's team isn't the season's team.
+  const byeFor = (row: SheetRow): number | null =>
+    me.rookie ? null : byeOf(list, me.season, row.nflTeam);
+  const off = mostOff(
+    [...roster.rows, ...roster.bench].filter((row) => row.name !== null).map(byeFor),
+  );
+  if (picking) {
+    return (
+      <div class="otc-sheet-picker">
+        <button type="button" class="otc-btn" onClick={() => setPicking(false)}>
+          Back to my team
+        </button>
+        <div onClick={() => setPicking(false)}>{props.picker}</div>
+      </div>
+    );
+  }
+  return (
+    <>
+      {roster.byPosition && !me.rookie ? (
+        <p class="otc-sheet-note">
+          {me.needs.length === 0
+            ? "Lineup filled."
+            : `Open starting slots: ${me.needs.join(", ")}.`}
+        </p>
+      ) : null}
+      <ul class="otc-sheet-rows" aria-label={roster.byPosition ? "Players" : "Starting lineup"}>
+        {roster.rows.map((row, index) => (
+          <Row row={row} clubs={clubs} bye={byeFor(row)} key={index} />
+        ))}
+      </ul>
+      {roster.byPosition ? null : <Bench roster={roster} clubs={clubs} byeFor={byeFor} />}
+      {off === null ? null : (
+        <p class="otc-sheet-note">
+          Most off at once: week {off.week}, {off.count} of your players
+        </p>
+      )}
+      <div class="otc-sheet-foot">
+        <span>Following {me.name}</span>
+        <button type="button" class="otc-btn" onClick={() => setPicking(true)}>
+          Not my team?
+        </button>
+      </div>
+    </>
+  );
+}
+
+/** On a computer, where there is room: the team beside the advice, always in view. */
+export function TeamRail(props: {
+  readonly me: MyTeamView;
+  readonly picker: ComponentChildren;
+}): JSX.Element {
+  const { me } = props;
+  return (
+    <aside class="otc-rail otc-rail-team" aria-label="My team">
+      <div class="otc-rail-head">
+        <h2 class="otc-sheet-title">{me.sheet.summary}</h2>
+        {me.sheet.byPosition ? null : <p class="otc-rail-sub">{footerNeeds(me)}</p>}
+      </div>
+      <Roster me={me} picker={props.picker} />
+    </aside>
   );
 }
 
@@ -119,8 +394,6 @@ export function MySheet(props: {
   readonly picker: ComponentChildren;
 }): JSX.Element {
   const { me, sheet } = props;
-  const [picking, setPicking] = useState(false);
-  const roster = me.sheet;
   return (
     <section
       class="otc-sheet"
@@ -130,46 +403,22 @@ export function MySheet(props: {
       ref={sheet.sheetRef}
     >
       <div class="otc-sheet-head">
-        <h2 class="otc-sheet-title">{roster.summary}</h2>
+        <h2 class="otc-sheet-title">{me.sheet.summary}</h2>
         <button type="button" class="otc-btn" onClick={sheet.close}>
           Close
         </button>
       </div>
-      {picking ? (
-        <div class="otc-sheet-picker">
-          <button type="button" class="otc-btn" onClick={() => setPicking(false)}>
-            Back to my team
-          </button>
-          <div onClick={() => setPicking(false)}>{props.picker}</div>
-        </div>
-      ) : (
-        <>
-          {roster.byPosition ? (
-            <p class="otc-sheet-note">
-              {me.needs.length === 0
-                ? "Lineup filled."
-                : `Open starting slots: ${me.needs.join(", ")}.`}
-            </p>
-          ) : null}
-          <ul class="otc-sheet-rows" aria-label={roster.byPosition ? "Players" : "Starting lineup"}>
-            {roster.rows.map((row, index) => (
-              <Row row={row} key={index} />
-            ))}
-          </ul>
-          {roster.byPosition ? null : <Bench roster={roster} />}
-          <div class="otc-sheet-foot">
-            <span>Following {me.name}</span>
-            <button type="button" class="otc-btn" onClick={() => setPicking(true)}>
-              Not my team?
-            </button>
-          </div>
-        </>
-      )}
+      <Roster me={me} picker={props.picker} />
     </section>
   );
 }
 
-function Bench({ roster }: { readonly roster: MyTeamView["sheet"] }) {
+function Bench(props: {
+  readonly roster: MyTeamView["sheet"];
+  readonly clubs: boolean;
+  readonly byeFor: (row: SheetRow) => number | null;
+}) {
+  const { roster, clubs, byeFor } = props;
   if (roster.bench.length === 0 && roster.benchOpen === 0) return null;
   if (roster.bench.length === 0) {
     return (
@@ -183,11 +432,12 @@ function Bench({ roster }: { readonly roster: MyTeamView["sheet"] }) {
       <h3 class="otc-sheet-sub">Bench</h3>
       <ul class="otc-sheet-rows" aria-label="Bench">
         {roster.bench.map((row, index) => (
-          <Row row={row} key={index} />
+          <Row row={row} clubs={clubs} bye={byeFor(row)} key={index} />
         ))}
         {roster.benchOpen > 0 ? (
           <li class="otc-sheet-row" data-open="true">
             <span class="otc-sheet-slot">bench</span>
+            <span class="otc-sheet-hole" aria-hidden="true" />
             <span class="otc-sheet-player">{roster.benchOpen} open</span>
             <span class="otc-sheet-pick" />
           </li>

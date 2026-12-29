@@ -16,7 +16,8 @@ import { SERVER_OFF, SERVER_OFF_RESULT } from "../core/host-answer";
 import { AGREE_FIRST, AGREE_LABEL } from "./consent";
 import { SIGN_IN_FIRST, type KeyValueStore } from "./settings";
 
-export type NoteKind = "sent" | "agree" | "signin" | "espn" | "not-yours" | "unreachable" | "off";
+export type NoteKind =
+  "sent" | "last-season" | "agree" | "signin" | "espn" | "not-yours" | "unreachable" | "off";
 
 /** What the worker's answer to the waivers send means for the person: null when there is
  * nothing to say (not one of the worker's own answers, a finished season's 409, a 413, 422
@@ -26,6 +27,7 @@ export function classifySend(result: string): NoteKind | null {
   if (!result.startsWith("waivers: ")) return null;
   if (result.startsWith("waivers: sent ")) return "sent";
   if (result.includes(AGREE_FIRST)) return "agree";
+  if (result.endsWith("this is last season's page")) return "last-season";
   if (result.includes(SIGN_IN_FIRST) || /server answered 40[13]$/.test(result)) return "signin";
   if (result.endsWith(SERVER_OFF_RESULT)) return "off";
   if (result.endsWith("couldn't reach the server") || /server answered 50[234]$/.test(result)) {
@@ -39,7 +41,7 @@ export function retryable(kind: NoteKind | null): boolean {
   return kind === "signin" || kind === "unreachable" || kind === "off";
 }
 
-export type NoteAction = "settings" | "league" | "keep";
+export type NoteAction = "settings" | "league" | "keep" | "board";
 
 export interface NoteView {
   readonly kind: NoteKind;
@@ -60,6 +62,11 @@ export const NOTE_TEXT: Record<NoteKind, Omit<NoteView, "kind">> = {
     title: "One step left",
     lines: ["See what Handcuff reads, and agree, before it reads this league."],
     action: { label: AGREE_LABEL, run: "settings" },
+  },
+  "last-season": {
+    title: "This is last season's page",
+    lines: ["We keep showing this season."],
+    action: { label: "See this week's lineup", run: "league" },
   },
   signin: {
     title: "Handcuff can't read this league yet",
@@ -88,16 +95,21 @@ export const NOTE_TEXT: Record<NoteKind, Omit<NoteView, "kind">> = {
   },
 };
 
-export function noteView(kind: NoteKind): NoteView {
-  return { kind, ...NOTE_TEXT[kind] };
+/** The note for `kind`. Before the league's draft the "sent" note leads to the Board's
+ * "Get ready" list, not to this week's lineup (which says the draft hasn't happened). */
+export function noteView(kind: NoteKind, drafted: boolean | null = null): NoteView {
+  const view = { kind, ...NOTE_TEXT[kind] };
+  return kind === "sent" && drafted === false
+    ? { ...view, action: { label: "Get ready for your draft", run: "board" } }
+    : view;
 }
 
 export const ONLY_WHEN_OPEN = "Read just now. It is read again when you open it on ESPN.";
 export const KEEP_LABEL = "Keep this league up to date when ESPN isn't open";
 
 /** The "sent" note. `away`: the worker may read the league with no ESPN tab open. */
-export function sentView(answer: NoteAnswer): NoteView {
-  const view = noteView("sent");
+export function sentView(answer: NoteAnswer, drafted: boolean | null = null): NoteView {
+  const view = noteView("sent", drafted);
   if (answer.away !== false) return view;
   return {
     ...view,
@@ -120,7 +132,7 @@ export const SIGN_IN_COUNT_KEY = "espnSignInCount";
 
 export type NoteRequest = {
   readonly kind: typeof NOTE_MESSAGE;
-  readonly action: "first-time" | "open-settings" | "open-league" | "keep-current";
+  readonly action: "first-time" | "open-settings" | "open-league" | "keep-current" | "open-board";
   readonly leagueId: string;
   readonly season: number;
 };
@@ -137,7 +149,7 @@ export function noteMessage(message: unknown): NoteRequest | null {
   if (typeof message !== "object" || message === null) return null;
   const v = message as Record<string, unknown>;
   if (v.kind !== NOTE_MESSAGE) return null;
-  const actions = ["first-time", "open-settings", "open-league", "keep-current"];
+  const actions = ["first-time", "open-settings", "open-league", "keep-current", "open-board"];
   if (typeof v.action !== "string" || !actions.includes(v.action)) return null;
   if (typeof v.leagueId !== "string" || !/^\d{1,12}$/.test(v.leagueId)) return null;
   if (!Number.isInteger(v.season) || (v.season as number) < 2000 || (v.season as number) > 2100) {
@@ -266,6 +278,13 @@ export interface LeagueNotesDeps {
   readonly ask: (request: NoteRequest) => Promise<NoteAnswer | undefined>;
 }
 
+const OPEN: Record<NoteAction, NoteRequest["action"]> = {
+  settings: "open-settings",
+  league: "open-league",
+  keep: "keep-current",
+  board: "open-board",
+};
+
 export class LeagueNotes {
   /** Leagues whose problem note was closed on this page. */
   private readonly closed = new Set<string>();
@@ -279,7 +298,12 @@ export class LeagueNotes {
 
   /** A read of the league ended as `kind` (null: nothing to say, which also takes away a
    * problem note an earlier read left). */
-  async reported(leagueId: string, season: number, kind: NoteKind | null): Promise<void> {
+  async reported(
+    leagueId: string,
+    season: number,
+    kind: NoteKind | null,
+    drafted: boolean | null = null,
+  ): Promise<void> {
     const mine = (this.latest += 1);
     if (kind === null) {
       if (this.shown !== null && this.shown !== "sent") this.show(null, undefined);
@@ -297,7 +321,7 @@ export class LeagueNotes {
         .ask(this.request("first-time", leagueId, season))
         .catch(() => undefined);
       if (mine !== this.latest) return;
-      this.show(answer?.first === true ? sentView(answer) : null, handlers);
+      this.show(answer?.first === true ? sentView(answer, drafted) : null, handlers);
       return;
     }
     if (this.closed.has(leagueId)) return;
@@ -318,12 +342,7 @@ export class LeagueNotes {
 
   private async run(action: NoteAction, leagueId: string, season: number): Promise<void> {
     try {
-      const asks = {
-        settings: "open-settings",
-        league: "open-league",
-        keep: "keep-current",
-      } as const;
-      await this.deps.ask(this.request(asks[action], leagueId, season));
+      await this.deps.ask(this.request(OPEN[action], leagueId, season));
     } catch {
       // The extension was reloaded under this page: nothing to open.
     }

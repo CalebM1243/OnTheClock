@@ -16,15 +16,24 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from ontheclock.accounts import AccountStore
-from ontheclock.alerts_push.store import MAX_DEVICES, PUSH_FILE, opened_push_store
+from ontheclock.alerts_push.store import (
+    MAX_DEVICES,
+    PUSH_FILE,
+    Kind,
+    Message,
+    Setting,
+    opened_push_store,
+)
 from ontheclock.alerts_push.webpush import Sender, Subscription
 from ontheclock.config import Settings
+from ontheclock.damaged import DataHealth
 from ontheclock.main import create_app
 from ontheclock.sealing import DataKey, SealError
 from tests.unit.test_alerts_webpush import AUTH, UA_PUBLIC
 
 DATA_KEY = "d" * 44
 TOKEN = "t" * 40
+ADMIN = "a" * 40
 ALERTS = "/api/v1/alerts"
 
 
@@ -172,7 +181,27 @@ def test_a_dropped_subscription_is_forgotten(
     service.status = status
     named = {"endpoint": _endpoint("phone-token")}
     assert api.post(f"{ALERTS}/test", json=named, headers=keys["jake"]).status_code == 404
-    assert api.get(ALERTS, headers=keys["jake"]).json()["devices"] == 0
+    told = api.get(ALERTS, headers=keys["jake"]).json()
+    assert told["devices"] == 0
+    assert told["droppedAt"] > 0
+    assert "droppedAt" not in api.get(ALERTS, headers=keys["sam"]).json()
+    api.post(f"{ALERTS}/devices", json=_device("new-phone"), headers=keys["jake"])
+    assert "droppedAt" not in api.get(ALERTS, headers=keys["jake"]).json()
+
+
+def test_a_phone_turned_off_by_the_person_is_not_called_dropped(
+    api: TestClient, keys: dict[str, dict[str, str]], service: Service
+) -> None:
+    api.post(f"{ALERTS}/devices", json=_device("one"), headers=keys["jake"])
+    api.post(f"{ALERTS}/devices", json=_device("two"), headers=keys["jake"])
+    api.post(f"{ALERTS}/devices/remove", json={"endpoint": _endpoint("one")}, headers=keys["jake"])
+    assert "droppedAt" not in api.get(ALERTS, headers=keys["jake"]).json()
+    service.status = 410
+    api.post(f"{ALERTS}/test", json={"endpoint": _endpoint("two")}, headers=keys["jake"])
+    assert api.get(ALERTS, headers=keys["jake"]).json()["droppedAt"] > 0
+    # "Turn off on all devices" is the person's own word: the note goes with it.
+    api.post(f"{ALERTS}/off", json={}, headers=keys["jake"])
+    assert "droppedAt" not in api.get(ALERTS, headers=keys["jake"]).json()
 
 
 def test_a_push_service_that_is_down_keeps_the_phone(
@@ -217,7 +246,10 @@ def test_without_the_data_key_the_feature_is_off_and_says_so(
             "leagues": [],
             "allLeagues": None,
             "allWaivers": False,
+            "allKickoff": True,
+            "allRecap": False,
             "leftOut": [],
+            "draftReminders": False,
         }
         assert api.post(f"{ALERTS}/devices", json=_device(), headers=headers).status_code == 503
     assert not (tmp_path / PUSH_FILE).exists()
@@ -272,18 +304,89 @@ def test_a_phone_added_while_the_account_is_deleted_is_not_kept(
         assert db.execute("SELECT COUNT(*) FROM devices").fetchone()[0] == 0
 
 
-def test_a_changed_data_key_makes_a_new_signing_key(tmp_path: Path) -> None:
+def test_a_changed_data_key_deletes_no_phone(tmp_path: Path) -> None:
     path = tmp_path / PUSH_FILE
     device = Subscription.checked(_endpoint("x"), UA_PUBLIC, AUTH)
     with opened_push_store(path, DataKey(DATA_KEY)) as store:
         assert store is not None
         first = store.signing_key().public
         store.add(1, device)
+        assert store.drop_unreadable() is None  # the key opens: nothing changes
     with opened_push_store(path, DataKey("e" * 44)) as store:
         assert store is not None
-        assert store.devices(1) == []  # sealed with the other key
-        assert store.signing_key().public != first
+        with pytest.raises(SealError):
+            store.signing_key()
+        assert store.count(1) == 1
+    with opened_push_store(path, DataKey(DATA_KEY)) as store:
+        assert store is not None
+        assert store.signing_key().public == first
+        assert store.devices(1) == [device]
+
+
+def test_dropping_a_lost_data_keys_phones_makes_a_new_signing_key(tmp_path: Path) -> None:
+    path = tmp_path / PUSH_FILE
+    with opened_push_store(path, DataKey(DATA_KEY)) as store:
+        assert store is not None
+        first = store.signing_key().public
+        store.add(1, Subscription.checked(_endpoint("x"), UA_PUBLIC, AUTH))
+    with opened_push_store(path, DataKey("e" * 44)) as store:
+        assert store is not None
+        assert store.drop_unreadable() == 1
         assert store.count(1) == 0
+        assert store.signing_key().public != first
+        assert store.drop_unreadable() is None
+
+
+def test_a_wrong_data_key_turns_alerts_off_and_keeps_every_phone(
+    tmp_path: Path, accounts_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    other = "e" * 44
+    with AccountStore(accounts_path, key=DataKey(DATA_KEY)) as accounts:
+        auth = {"Authorization": f"Bearer {accounts.create('jake')[1]}"}
+    with TestClient(_app(accounts_path)) as api:
+        api.post(f"{ALERTS}/devices", json=_device(), headers=auth)
+    with TestClient(_app(accounts_path, data_key=other)) as api:
+        assert api.get("/healthz").json()["data"] == "damaged"
+        assert api.get(ALERTS, headers=auth).json()["available"] is False
+        assert api.post(f"{ALERTS}/devices", json=_device(), headers=auth).status_code == 503
+    assert "phone alerts are off" in caplog.text
+    assert "web.push.apple.com" not in caplog.text
+    with TestClient(_app(accounts_path)) as api:
+        assert api.get(ALERTS, headers=auth).json()["devices"] == 1
+
+
+def test_the_operator_drops_a_lost_keys_phones_and_alerts_are_back_after_a_restart(
+    tmp_path: Path, accounts_path: Path
+) -> None:
+    other = "e" * 44
+    admin = {"Authorization": f"Bearer {ADMIN}"}
+    url = "/api/v1/admin/sign-in-data/drop-unreadable"
+    with AccountStore(accounts_path, key=DataKey(DATA_KEY)) as accounts:
+        auth = {"Authorization": f"Bearer {accounts.create('jake')[1]}"}
+    with TestClient(_app(accounts_path)) as api:
+        api.post(f"{ALERTS}/devices", json=_device(), headers=auth)
+    with TestClient(_app(accounts_path, data_key=other, admin_token=ADMIN)) as api:
+        answer = api.post(url, headers=admin).json()
+        assert (answer["phones"], answer["alertsRestart"]) == (1, True)
+    with TestClient(_app(accounts_path, data_key=other, admin_token=ADMIN)) as api:
+        assert api.get(ALERTS, headers=auth).json()["available"] is True
+        assert api.get(ALERTS, headers=auth).json()["devices"] == 0
+        assert api.post(url, headers=admin).json()["alertsRestart"] is False
+
+
+@pytest.mark.parametrize("name", [PUSH_FILE, "espn_leagues.sqlite3"])
+def test_a_damaged_file_is_replaced_at_the_same_start(accounts_path: Path, name: str) -> None:
+    with AccountStore(accounts_path, key=DataKey(DATA_KEY)) as accounts:
+        auth = {"Authorization": f"Bearer {accounts.create('jake')[1]}"}
+    path = accounts_path.parent / name
+    path.write_bytes(b"\x00garbage" * 2000)
+    with TestClient(_app(accounts_path)) as api:
+        assert api.get(ALERTS, headers=auth).json()["available"] is True
+        assert api.app.state.league_restorer is not None  # type: ignore[attr-defined]
+        data = api.get("/healthz").json()["data"]
+        assert data == ("damaged" if name == PUSH_FILE else "ok")
+        gone = api.request("DELETE", "/api/v1/account", headers=auth, json={"confirm": "jake"})
+        assert gone.status_code == 200, gone.text
 
 
 def test_phones_are_still_deleted_once_the_data_key_is_gone(tmp_path: Path) -> None:
@@ -300,14 +403,42 @@ def test_phones_are_still_deleted_once_the_data_key_is_gone(tmp_path: Path) -> N
         assert store.delete_account(1) == 1
 
 
-def test_a_file_that_is_no_database_turns_the_feature_off(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
+def test_a_dropped_phones_note_goes_with_the_account_and_stays_through_the_switches(
+    tmp_path: Path,
 ) -> None:
+    with opened_push_store(tmp_path / PUSH_FILE, DataKey(DATA_KEY)) as store:
+        assert store is not None
+        for account in (1, 2):
+            store.add(account, Subscription.checked(_endpoint(f"a{account}"), UA_PUBLIC, AUTH))
+            store.drop_gone(account, _endpoint(f"a{account}"))
+        kinds: tuple[Kind, ...] = ("kickoff", "waivers", "recap", "status", "scores")
+        for kind in kinds:
+            for on in (True, False):
+                store.set_kind(1, kind, on)
+        assert store.dropped_at(1) is not None
+        store.delete_account(1)
+        assert store.dropped_at(1) is None
+        assert store.dropped_at(2) is not None
+
+
+def test_a_file_that_is_no_database_is_moved_aside(tmp_path: Path) -> None:
     path = tmp_path / PUSH_FILE
     path.write_bytes(b"not a database at all, " * 100)
-    with opened_push_store(path, DataKey(DATA_KEY)) as store:
+    health = DataHealth()
+    with opened_push_store(path, DataKey(DATA_KEY), health) as store:
+        assert store is not None
+        assert store.count(1) == 0
+    assert list(tmp_path.glob(PUSH_FILE + ".damaged-*"))
+    assert not health.off
+
+
+def test_a_file_that_cannot_be_opened_turns_the_feature_off(tmp_path: Path) -> None:
+    path = tmp_path / PUSH_FILE
+    path.mkdir()  # not damage: nothing is moved
+    health = DataHealth()
+    with opened_push_store(path, DataKey(DATA_KEY), health) as store:
         assert store is None
-    assert "phone alerts are off" in caplog.text
+    assert health.off == {"phone alerts"}
     with opened_push_store(None, DataKey(DATA_KEY)) as store:
         assert store is None
 
@@ -317,7 +448,19 @@ def test_a_league_is_switched_on_and_off(
 ) -> None:
     jake = keys["jake"]
     league = {"platform": "sleeper", "leagueId": "123456789", "username": "jake_s", "on": True}
-    on = [{"platform": "sleeper", "leagueId": "123456789", "waivers": False, "found": False}]
+    on = [
+        {
+            "platform": "sleeper",
+            "leagueId": "123456789",
+            "waivers": False,
+            "found": False,
+            "recap": False,
+            "status": True,  # a new account
+            "kickoff": True,
+            "muted": False,
+            "name": "",
+        }
+    ]
     assert api.post(f"{ALERTS}/leagues", json=league, headers=jake).json() == {"leagues": on}
     assert api.get(ALERTS, headers=jake).json()["leagues"] == on
     assert api.get(ALERTS, headers=keys["sam"]).json()["leagues"] == []
@@ -354,3 +497,84 @@ def test_the_running_server_has_the_loop(api: TestClient, app: FastAPI) -> None:
 
     assert api.portal is not None
     assert "phone-alerts" in api.portal.call(names)
+
+
+def test_draft_reminders_are_switched_on_and_off(api: TestClient, keys: dict[str, Any]) -> None:
+    jake = keys["jake"]
+    assert api.get(ALERTS, headers=jake).json()["draftReminders"] is False
+    answer = api.post(f"{ALERTS}/drafts", json={"on": True}, headers=jake)
+    assert answer.json() == {"draftReminders": True}
+    after = api.get(ALERTS, headers=jake).json()
+    assert (after["draftReminders"], after["allLeagues"]) == (True, None)  # never chosen
+    everything = api.post(f"{ALERTS}/all", json={"on": False}, headers=jake).json()
+    assert everything["draftReminders"] is False
+    assert api.post(f"{ALERTS}/all", json={"on": True}, headers=jake).json()["draftReminders"]
+    off = api.post(f"{ALERTS}/drafts", json={"on": False}, headers=jake)
+    assert off.json() == {"draftReminders": False}
+
+
+def test_the_near_pick_message_is_switched_on_and_off(
+    api: TestClient, keys: dict[str, Any]
+) -> None:
+    jake = keys["jake"]
+    assert "nearPick" not in api.get(ALERTS, headers=jake).json()
+    answer = api.post(f"{ALERTS}/near", json={"on": True, "username": "jo"}, headers=jake)
+    assert answer.json() == {"nearPick": True}
+    assert api.get(ALERTS, headers=jake).json()["nearPick"] is True
+    assert "nearPick" not in api.get(ALERTS, headers=keys["sam"]).json()
+    off = api.post(f"{ALERTS}/near", json={"on": False}, headers=jake)
+    assert off.json() == {"nearPick": False}
+    assert api.post(f"{ALERTS}/near", json={"on": True}).status_code == 401
+
+
+@pytest.mark.parametrize(
+    ("address", "origin"),
+    [("https://handcuff.example", "https://handcuff.example"), (None, None)],
+)
+def test_the_sender_is_given_this_servers_own_address(
+    accounts_path: Path,
+    keys: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    address: str | None,
+    origin: str | None,
+) -> None:
+    monkeypatch.delenv("RAILWAY_PUBLIC_DOMAIN", raising=False)
+    more = {} if address is None else {"public_url": address}
+    with TestClient(_app(accounts_path, **more)) as client:
+        assert client.app.state.alerts.sender._origin == origin  # type: ignore[attr-defined]
+
+
+def test_the_messages_can_be_read_and_emptied_by_their_owner_only(
+    api: TestClient, app: FastAPI, keys: dict[str, dict[str, str]]
+) -> None:
+    mine, theirs = list(keys.values())[:2]
+    path = "/api/v1/alerts/messages"
+    assert api.get(path, headers=mine).json() == {"messages": []}
+    account = api.get("/api/v1/account", headers=mine)
+    assert account.status_code == 200
+    store = app.state.alerts.store
+    for number in (1, 2):
+        store.save_setting(number, Setting(chosen=True))
+        store.keep_message(
+            number,
+            Message(f"waivers-{number}", "Title", f"Body {number}", "/app/x", 50, sent=False),
+        )
+    [told] = api.get(path, headers=mine).json()["messages"]
+    assert {**told, "at": 0} == {
+        "at": 0,
+        "kind": "waivers",
+        "title": "Title",
+        "body": told["body"],
+        "url": "/app/x",
+        "until": 50,
+        "sent": False,
+    }
+    [other] = api.get(path, headers=theirs).json()["messages"]
+    assert other["body"] != told["body"]
+    assert api.delete(path, headers=mine).json() == {"messages": []}
+    assert api.get(path, headers=mine).json() == {"messages": []}
+    assert len(api.get(path, headers=theirs).json()["messages"]) == 1
+
+
+def test_the_messages_need_an_account(api: TestClient) -> None:
+    assert api.get("/api/v1/alerts/messages").status_code == 401

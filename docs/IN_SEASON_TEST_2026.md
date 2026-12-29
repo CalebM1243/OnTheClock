@@ -103,7 +103,10 @@ player on each side). News is `reports`. Seats are drawn with seed 0. Only a ran
 verdict. Where a mean is compared as well, it says so, and it can file an issue but change
 nothing on the page. A question whose range
 misses its line is "not shown", never "nearly". Each has about 1 chance in 40 of passing by
-luck, so about 1 in 6 (seven questions) that at least one does.
+luck, so about 1 in 6 (seven questions) that at least one does. A question whose dummy
+passes in the sealed run is void: it decides nothing, the page stays as it is, and the fault
+is fixed before the question is asked again on another season (added 26 December 2026, see
+"Changes before step 5").
 
 ### 1. Do the helper's moves beat making none?
 
@@ -122,7 +125,9 @@ luck, so about 1 in 6 (seven questions) that at least one does.
 
 - **Measure:** the first trade idea (PR 569), points a week over the regular-season weeks left,
   as its own backtest does: one team, before week 4, 6, 8 or 10.
-- **Pass:** your range is above 0. The list stays.
+- **Pass:** your range is above 0. The list stays. In a draw a row is weighed by its league's
+  draw times the mean of its two players' draws (since 26 December 2026, #1867, see "Changes
+  before step 5"); the range as it was printed before stands beside it and decides nothing.
 - **Fail:** "Trades worth offering" comes off the page.
 - **Mean only:** your gain against that of a random trade that looks as real (spread 0.67, so
   one season shows a gap of 1.9). If your mean is behind, the list stays as the range says and
@@ -164,6 +169,7 @@ luck, so about 1 in 6 (seven questions) that at least one does.
 - **Pass:** the range is above 0.
 - **Pass means:** the page asks you to look again after Friday's injury reports. **Fail:** it
   doesn't, and nothing else changes.
+- **Dummy:** none of its own; question 1's dummy uses the same second look.
 
 ### 6. Do player props set better lineups than Sleeper's number alone?
 
@@ -179,9 +185,12 @@ Added 23 December 2026, before any 2026 price file was opened (#715).
   16 to 18 have been compared price against price.
 - **Prices:** the free collections of 2026 found on 23 December (listed in the project's
   files), rows from The Odds API only. DraftKings, FanDuel, BetMGM and Caesars, as far as they
-  are there, and the six markets the weights use. A decision reads each game's last snapshot
-  taken at least 30 minutes before it and before that game's kickoff, median over books. A row
-  with no snapshot time is left out.
+  are there, and the six markets the weights use. A decision reads, for each game, book and
+  market, the last snapshot taken at least 30 minutes before it and before that game's kickoff
+  that holds that book's market for the game at all, median over books (per book and market
+  since 26 December 2026, see "Changes before step 5"; before, each game's last snapshot). A
+  player a book left out of its last copy of a market is unpriced by that book. A row with no
+  snapshot time is left out.
 - **A game with no price** by then keeps Sleeper's number for all its players. A player of a
   priced game with no price, including one whose name can't be matched, gets the frozen rule's
   correction for an unpriced player.
@@ -524,6 +533,49 @@ would stand in for the fuller copy, since a decision reads only a game's last mo
 accepted: a midweek JSON copy is read instead of a fresher Sunday table. The command that makes
 the quote file prints how many games that happens to.
 
+**26 December 2026, issue #1838: question 6 reads the last copy per game, book and market (no
+2026 price file had been opened, no 2026 league read).** Before, a decision read only each
+game's last copy. A last copy thinner than an earlier one (a collection cut short, or one that
+asked for fewer books or markets) then made every player it lacks "unpriced in a priced game",
+with the frozen rule's markdown, although an earlier copy priced him. Found by a planted case
+on 2025 tune leagues (300 leagues, 1,061 competitive seats, weeks 3 to 15, all quotes): one
+more copy holding pass yards only, two hours before each kickoff of weeks 4, 8 and 12, took
+props minus Sleeper from +0.66 [+0.12, +1.25] to +0.54 [-0.00, +1.16], so a pass became "not shown".
+With the change the planted file gives rows identical, byte for byte, to the file without
+the planted copies. What the change did to 2025's own
+number, known when it was made: 2025's copies are not all whole. In 23 of the 192 games of
+weeks 3 to 15 the last copy before kickoff lacks a book's markets that an earlier copy held
+(BetMGM in 21 of them; 11 of the games are in week 11), and those are now read from that
+book's earlier copy, at the median 6 hours older, at most 71. On the same 300 leagues that
+changed the rows of 158 leagues in the three arms that read prices (the Sleeper arms and the
+managers' own lineups are byte for byte the same) and moved props minus Sleeper from +0.66
+[+0.12, +1.25] to +0.65 [+0.09, +1.26]; the change itself is -0.01 [-0.06, +0.03], so it is
+not in the rule's favour. `backtest props-quotes` now prints, for each week, in how many games
+the last copy lacks a book's market that an earlier one held, and how many book and market
+pairs: counts only. The rule above for a game in both collections stays as it is.
+
+**26 December 2026, issue #1839: a passing dummy makes its question void (no 2026 league had
+been read).** Question 7 already said so; questions 1 to 4 and 6 printed "PASS" and what the
+pass calls for, with "this question's test is broken" only on the dummy's line, and the rules
+only covered a dummy that passes in the 2025 reference run. Now their verdict line is
+"VERDICT: VOID. The dummy passed, so this question's test is broken and decides nothing.",
+nothing it would call for is printed, and the rule stands under "Rules for all". Question 5 has
+no dummy of its own and says so under its lines; question 1's dummy uses the same second look.
+No saved row changes. Known then: on 2025 tune leagues every dummy fails.
+
+**26 December 2026, issue #1840: a plain "+1" passes question 6, and the code was left as it is
+(no 2026 price file had been opened, no 2026 league read).** A known answer the yardstick gets
+wrong, found by a planted arm on 2025 tune leagues (300 leagues, 1,061 competitive seats,
+weeks 3 to 15): Sleeper's number plus 1 point for every player scores +0.10 [+0.07, +0.15]
+against Sleeper's number, where a plain shift should score 0. The cause is the kept last
+number (question 6, "Sleeper's number"): the arms that correct numbers never correct a kept
+one, so an arm that lifts everybody else benches that player a little more often, and he
+mostly scores nothing. The frozen rule does not gain from this. Correcting the kept number
+like any other would move props minus Sleeper on those seats from +0.66 to +0.72 (+0.06
+[+0.02, +0.10]), and the "+1" arm to -0.01 [-0.06, +0.04]. Because that fix would raise the
+rule's own 2025 number days before the freeze, it was not made: the kept number stays
+uncorrected in the one run, which on 2025 leaned against the lead by that +0.06.
+
 **23 December 2026 (no 2026 league had been crawled): ranges of the waiver questions corrected.**
 
 * The ranges of questions 1 and 5, their dummies and the reported-only waiver rows were about two
@@ -552,6 +604,48 @@ the quote file prints how many games that happens to.
 
 **23 December 2026 (no 2026 league had been crawled), issue #834: a small lean in the replay.** The replay leaves players the real manager added between Wednesday and Sunday open to our side. On the explored leagues of 2022 to 2025 that is worth about 0.15 a week to question 7's first step (at most 0.3) and about 0.05 to the second. The replay stays as it is, and the lines move instead: the first step passes only if its range is above +0.3, the second only above +0.1, and an issue about the real manager is filed only if that range is above +0.3. All were 0 before.
 
+**26 December 2026, issue #1868: question 7's lines moved up again (no 2026 league, result or
+price file had been opened). Every change makes a pass harder, none easier.** The lean of #834
+was measured again, on the test's own replay. 2025 tune leagues, 1,211 competitive seats in 300
+leagues, the forecast fitted without 2025, points a week. "Fair pool": a player the manager
+added between Wednesday and Sunday is gone at our Sunday look with the chance that busy leagues
+of that size had added him by then. "Closed": he is never open to us.
+
+| | as the test runs | fair pool | closed | lean, test minus fair | lean, test minus closed |
+|---|---|---|---|---|---|
+| First step | +4.26 [+3.00, +5.63] | +3.96 | +3.79 | +0.30 [+0.10, +0.53] | +0.47 [+0.21, +0.76] |
+| Second step | +1.69 [+0.77, +2.66] | +1.58 | +1.54 | +0.12 [-0.06, +0.30] | +0.15 [-0.07, +0.39] |
+
+On older tune leagues (inputs rebuilt quickly and not vouched for, so only the paired leans):
+first step 2022 +0.16, 2023 +0.14, 2024 +0.06; second step +0.12, +0.09, -0.09. The four
+seasons average 0.16 and 0.06, as the note of 23 December says. But one season's lean is known
+only to about 0.2 either way, 2025's sits on the old first line and above the old second, and
+"at most 0.3" was wrong (closed cost 0.47 in 2025). So the first step now passes only above
++0.5 (was +0.3), the second only above +0.2 (was +0.1), and an issue about the real manager is
+filed only above +0.5 (was +0.3). The replay is unchanged and no saved row changes.
+
+**26 December 2026, issue #1867: question 2's range corrected (no 2026 league, result or price
+file had been opened). This makes question 2 easier to pass.** Its range was about twice as
+wide as the luck it stands for. A draw weighed a row by its league's draw times the draw of
+the player given times the draw of the player got; with about one idea a league and nearly
+every pair of players its own, the same one-off luck was counted three times. Checked on 2025
+tune leagues (831 first ideas in 1,031 leagues) with 200 made-up seasons on the real ideas
+(each idea's gain is a planted gain plus player luck shared by every league that holds him):
+the value really moved by 0.35 from season to season, the test printed a spread of 0.67, and
+its range held the planted gain in 200 of 200 seasons; a planted +1.5 a week (2025 measured
++1.56) passed in only 69%. A row is now weighed by its league's draw times the mean of its two
+players' draws: printed spread 1.05 times the real one, the range holds the truth in 95.5%,
+a planted 0 passes in 4 of 200 and a planted +1.5 in 197. The worthless versions still fail
+under it on 2025: the dummy +0.15 [-0.52, +0.85], a random look-alike trade +0.19 [-0.53,
++0.86]. On 2025 tune rows the first idea reads +1.56 [+0.91, +2.24] (before [+0.35, +2.90]).
+The pass line stays at 0, no saved row changes, and questions 3 and 4 keep the product (real
+trades come about four a league with the same stars again and again; their printed spread was
+1.07 and 1.15 times the real one). The report prints the range as it was before beside the
+new one, for the first idea and for the dummy, labelled and deciding nothing. Question 2's
+2025 columns in the table above (spread, smallest effect, chance to pass) are replaced at the
+freeze. The test owner's stand-in (the project's coordinator) agreed to both changes on 26
+December 2026.
+
 **23 December 2026 (no 2026 league had been crawled): question 7 added.** Known then: the version
 had passed on 2,605 teams of 2022 to 2025 (+3.24 [+2.49, +4.09]), and nobody had scored it on 2026.
 
@@ -567,17 +661,21 @@ Eastern, a floor of 2, up to 4 moves a look, and the Wednesday forecast.
   files. Seats: every competitive manager (`backtest/whole_attention.py`, `COMPETITIVE`) in the
   first 1,000 sealed leagues by hash that the frozen code can replay. Range: 95%, leagues and
   players resampled, each start above an average start at the position, as above.
-* **Pass:** the range is above +0.3 (`FIRST_STEP_ABOVE`, the most the replay's lean was worth, #834). The docs may then say that the whole version held in a season it
+* **Pass:** the range is above +0.5 (`FIRST_STEP_ABOVE`; the replay's lean, #834, was worth 0.30 to it on 2025; it was +0.3 until 26 December 2026, #1868). The docs may then say that the whole version held in a season it
   wasn't built on. That says nothing about ESPN leagues, one part of it alone, or managers.
 * **Miss:** "not shown in 2026", and the word "confirmed" comes out of the docs and the page. The
   version stays on until 2027's check (#646), unless the top of the range is below +1.6, half of
   what it showed before. Then those leagues go back to the floor of 6, 2 moves and no forecast.
 * **Second step, read only after a pass:** the version minus the plain Sunday look (`SUN`), same
-  range. Above +0.1 (`SECOND_STEP_ABOVE`): the lower floor and the forecast held too. Otherwise that is "not shown" and
+  range. Above +0.2 (`SECOND_STEP_ABOVE`, +0.1 until 26 December 2026, #1868): the lower floor and the forecast together held. The
+  forecast alone is not judged: the lower floor and the four moves can pass this step without
+  it (26 December 2026, #1845, under "How the results are judged"). Otherwise that is "not shown" and
   nothing changes.
 * **Reported beside it, deciding nothing:** the version minus the real manager, minus `SUN` if the
-  first step missed, minus no moves, and without any Sleeper number. The first can't take "not
-  proven" off. If its whole range is above +0.3 (`REAL_MANAGER_ABOVE`), an issue is filed.
+  first step missed, minus no moves, without any Sleeper number, and the version minus the same
+  without the forecast (its floor, moves and Sunday look on Wednesday's plain numbers; added 26
+  December 2026, #1845), which is the forecast's own share. The first can't take "not
+  proven" off. If its whole range is above +0.5 (`REAL_MANAGER_ABOVE`, +0.3 until 26 December 2026), an issue is filed.
 * **Dummy:** the version with each player's numbers swapped among the six nearest at his position.
   It must not pass.
 * **Size:** from the 2022 to 2025 range, one season's spread is about 0.8 for the first step
@@ -607,6 +705,25 @@ aren't ready or it fails, the others go ahead and it runs once later, under this
 **How the results are judged.** With seven questions, the chance that at least one passes by luck
 is about 1 in 6 (it was 1 in 8 with five). The second step adds nothing to that, because it is read
 only after a pass. No question's range is widened for it: each decides its own thing on the page.
+
+**26 December 2026, issue #1845: the second step does not judge the forecast alone (no 2026
+league had been read; no pass line moved).** Its pass text said "the lower floor and the
+forecast held too". Planted forecasts on 2025 tune leagues (767 competitive seats, the forecast
+fitted without 2025) showed that the step can't tell whether the forecast held. Minus the plain
+Sunday look, points a week: the version +1.68 [+0.71, +2.60]; the version with no forecast at
+all (floor 2 and 4 moves only) +1.00 [+0.27, +1.73], which passes; the version with the
+forecast's corrections dealt among like players +0.86 [-0.16, +1.88]. The forecast's own share
+on those seats, the version minus the same without the forecast, was +0.68 [+0.08, +1.32], and
+nothing in the report measured it. So the pass text is now "the lower floor and the forecast
+together held (the forecast alone is not judged)", and one more arm is replayed and printed
+beside the others whatever the verdict, deciding nothing: "the version minus the same without
+the forecast". The verdict's arms, lines and logic are unchanged, and no action hangs on the
+second step. The ranges count each start above an average start at the position over every
+arm of the report, so the new arm is left out of every line but its own: on 60 of the 2025
+tune leagues (208 competitive seats) the saved points, starts and moves of every other arm
+were byte for byte the same with it, and every other line of the report too (without that
+care the second step's range had moved from [+0.33, +2.59] to [+0.31, +2.59]). There the new
+line read +0.62 [-0.18, +1.42].
 
 **23 December 2026 (no 2026 league had been crawled): a reported-only row for an ESPN waiver version.**
 

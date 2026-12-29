@@ -16,11 +16,14 @@ import {
   sizeNote,
   type LeagueSetup,
   type Scoring,
+  isScoring,
 } from "./league-setup";
 
 export interface EspnKnown {
   readonly leagueId: string;
   readonly name: string | null;
+  /** The person's own team's name; null or absent when ESPN's read doesn't say. */
+  readonly yourTeam?: string | null;
   readonly teams: number | null;
   readonly slots: EspnLeagueKept["slots"];
   /** ESPN's draft spot for the person: null until ESPN sets a whole order (and always for
@@ -41,6 +44,8 @@ export interface EspnKnown {
   readonly readAt: number | null;
   /** True once ESPN says the draft has started or is over. */
   readonly drafted: boolean;
+  /** Set for a guillotine league, which only the waivers list says. */
+  readonly guillotine?: true;
 }
 
 const LOAD_MS = 15_000;
@@ -48,9 +53,8 @@ const LOAD_MS = 15_000;
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 const orNull = <T>(v: unknown, ok: (x: unknown) => x is T): T | null => (ok(v) ? v : null);
 const isWhole = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v > 0;
-const isNumber = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const isText = (v: unknown): v is string => typeof v === "string" && v !== "";
-const isScoring = (v: unknown): v is Scoring => v === "ppr" || v === "half" || v === "std";
+const isNumber = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const isPassTd = (v: unknown): v is 4 | 6 => v === 4 || v === 6;
 
 /** A practice read as the pages use it. Every field is checked: an older server leaves the
@@ -60,6 +64,7 @@ function fromPractice(raw: unknown): EspnKnown | null {
   return {
     leagueId: raw.leagueId,
     name: orNull(raw.name, isText),
+    yourTeam: orNull(raw.yourTeam, isText),
     teams: orNull(raw.teams, isWhole),
     slots: isRecord(raw.slots) ? raw.slots : {},
     draftSlot: orNull(raw.draftSlot, isWhole),
@@ -79,7 +84,7 @@ function fromPractice(raw: unknown): EspnKnown | null {
 
 const fromKept = (k: EspnLeagueKept): EspnKnown => ({
   leagueId: k.leagueId,
-  name: null,
+  name: orNull(k.name, isText),
   teams: typeof k.teams === "number" ? k.teams : null,
   slots: isRecord(k.slots) ? k.slots : {},
   draftSlot: null,
@@ -92,6 +97,7 @@ const fromKept = (k: EspnLeagueKept): EspnKnown => ({
   draftDate: null,
   readAt: null,
   drafted: false,
+  ...(k.guillotine ? { guillotine: true as const } : {}),
 });
 
 /** A draft spot past the size the pages use (an 18-team league's 18th) is "not known": the
@@ -125,8 +131,10 @@ export function mergeKnown(
         ? fromKept(k)
         : {
             ...have,
+            name: have.name ?? orNull(k.name, isText),
             teams: have.teams ?? k.teams,
             slots: Object.keys(k.slots).length > 0 ? k.slots : have.slots,
+            ...(k.guillotine ? { guillotine: true as const } : {}),
           },
     );
   }
@@ -187,7 +195,10 @@ export function setupFromKnown(known: EspnKnown, setup: LeagueSetup): Partial<Le
         ? { kind: "espn", id: known.leagueId }
         : { kind: "espn", id: known.leagueId, name },
     platform: "espn",
+    defenders: 0, // ESPN's lineup is read without defenders
     teams: known.teams === null ? setup.teams : fitTeams(known.teams),
+    ...(known.teams === null ? {} : { leagueTeams: known.teams }),
+    ...(known.guillotine === true ? { formatName: "guillotine" } : {}),
     slot: known.draftSlot ?? 0,
     ...(known.scoring === null
       ? { scoringChecked: false }

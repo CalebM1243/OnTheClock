@@ -1279,3 +1279,109 @@ def test_an_undo_in_which_a_clock_line_comes_twice_is_followed() -> None:
     feed(board, selecting(board, 31), selecting(board, 26), owner_line(board, 26, 6026))
     feed(board, selecting(board, 27), selecting(board, 27), owner_line(board, 27, 6027))
     assert removed(feed(board, selecting(board, 28))) == [26]
+
+
+# ------------------------------------------- the pick clock after a reload (#1279)
+
+
+def reloaded(picks: int = 24, **kwargs: object) -> PickTracker:
+    board = tracker(**kwargs)
+    records = [(int(board.context.owner_of_pick(n)), 1000 + n) for n in range(1, picks + 1)]
+    feed(board, f"INIT {encode_init(records, league_id=LEAGUE)}")
+    return board
+
+
+def clock_line(board: PickTracker, pick_no: int, millis: int) -> str:
+    return f"CLOCK 6 {millis} {board.context.owner_of_pick(pick_no)}"
+
+
+def timer_of(board: PickTracker) -> int:
+    timer = board.context.settings.pick_timer_seconds
+    assert timer
+    return timer
+
+
+def test_a_reload_mid_pick_dates_the_last_pick_to_when_the_turn_began() -> None:
+    board = reloaded()
+    events = at(board, 0, clock_line(board, 25, 8000))
+    began = NOW - timedelta(seconds=timer_of(board) - 8)
+    assert [e.pick.pick_no for e in events if isinstance(e, PickMade)] == [24]
+    assert board.picks[24].picked_at == began
+    assert board.picks[24].observed_at == NOW
+
+
+def test_later_clock_lines_of_the_same_turn_send_nothing_more() -> None:
+    board = reloaded()
+    at(board, 0, clock_line(board, 25, 40_000))
+    assert at(board, 5, clock_line(board, 25, 35_000)) == []
+    assert at(board, 10, clock_line(board, 25, 30_000)) == []
+
+
+@pytest.mark.parametrize("case", ["other team", "over the timer", "no team", "another phase"])
+def test_a_clock_line_that_says_nothing_about_this_turn_changes_nothing(case: str) -> None:
+    board = reloaded()
+    timer = timer_of(board) * 1000
+    other = next(
+        t for t in range(1, 11) if str(t) != board.context.owner_of_pick(25)
+    )  # fmt: skip
+    line = {
+        "other team": f"CLOCK 6 8000 {other}",
+        "over the timer": clock_line(board, 25, timer + 1),
+        "no team": "CLOCK 6 8000",
+        "another phase": f"CLOCK 4 8000 {board.context.owner_of_pick(25)}",
+    }[case]
+    assert at(board, 0, line) == []
+    assert board.picks[24].picked_at is None
+
+
+def test_the_same_lines_after_a_restart_date_the_last_pick_the_same_way() -> None:
+    board = reloaded()
+    for millis in (timer_of(board) * 1000, 60_000, 30_000, 8000):  # all in one batch
+        at(board, 0, clock_line(board, 25, millis))
+    assert board.picks[24].picked_at == NOW - timedelta(seconds=timer_of(board) - 8)
+
+
+def test_a_pick_heard_live_is_never_sent_again_by_its_clock() -> None:
+    board = tracker()
+    play(board, 24)
+    timer = timer_of(board) * 1000
+    events: list[DraftEvent] = []
+    for gone in range(0, 40, 5):
+        events += at(board, gone, clock_line(board, 25, timer - gone * 1000))
+    events += at(board, 45, clock_line(board, 25, timer - 43_000))  # a line 2 s late
+    assert events == []
+
+
+def test_a_kept_player_is_not_the_pick_the_turn_followed() -> None:
+    board = reloaded()
+    board.keepers([(30, int(board.context.owner_of_pick(30)), 7030)], NOW)
+    at(board, 0, clock_line(board, 25, 8000))
+    assert board.picks[24].picked_at is not None
+    assert board.picks[30].picked_at is None
+
+
+def test_an_auctions_clock_dates_nothing() -> None:
+    board = auction_board()
+    assert not [e for e in at(board, 0, "CLOCK 6 8000 3") if isinstance(e, PickMade)]
+    assert all(p.picked_at is None for p in board.picks.values())
+
+
+def test_a_dated_pick_reaches_the_engine() -> None:
+    board = tracker()
+    engine = DraftEngine(board.context)
+    records = [(int(board.context.owner_of_pick(n)), 1000 + n) for n in range(1, 25)]
+    for event in feed(board, f"INIT {encode_init(records, league_id=LEAGUE)}"):
+        engine.apply(event)
+    for event in at(board, 0, clock_line(board, 25, 8000)):
+        engine.apply(event)
+    assert engine.snapshot().picks[-1].picked_at == board.picks[24].picked_at
+    assert board.picks[24].picked_at is not None
+
+
+@pytest.mark.parametrize("early", [1, 3])
+def test_a_pick_heard_a_little_late_is_not_sent_again(early: int) -> None:
+    board = tracker()
+    play(board, 24)
+    timer = timer_of(board) * 1000
+    # The clock puts the start of the turn a few seconds before the pick's line came.
+    assert at(board, 0, clock_line(board, 25, timer - early * 1000)) == []

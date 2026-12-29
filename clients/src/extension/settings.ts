@@ -52,7 +52,7 @@ export function serverFor(
 ): { readonly ok: true; readonly url: string } | { readonly ok: false; readonly problem: string } {
   // The one gate every send goes through: nothing leaves before the person has agreed.
   if (settings.agreed === false) return { ok: false, problem: AGREE_FIRST };
-  if (settings.serverUrl === "") return { ok: false, problem: "No server has been set up yet." };
+  if (settings.serverUrl === "") return { ok: false, problem: "Nothing is set up yet." };
   const checked = checkServerUrl(settings.serverUrl);
   if (!checked.ok) return checked;
   if (settings.token === "" && checked.origin === new URL(DEFAULT_SERVER_URL).origin) {
@@ -98,6 +98,9 @@ export async function saveServerSettings(
  * script reads and writes this itself, so it is never kept with the token. */
 export interface PanelMemory {
   readonly slots: Readonly<Record<string, number>>;
+  /** The manager held in each remembered column: when the draft order changes, the
+   * team stays the person's and only its column moves. Missing for old entries. */
+  readonly managers: Readonly<Record<string, string>>;
   readonly collapsed: boolean;
   /** The colours the person chose for the panel on draft pages: "device" (the default),
    * "light" or "dark". Separate from the website's choice: the extension cannot read the
@@ -118,37 +121,78 @@ const MAX_DRAFTS = 50;
 export const THEME_STORAGE_KEY = "theme";
 
 export async function loadPanelMemory(store: KeyValueStore): Promise<PanelMemory> {
-  const raw = await store.get(["slots", "collapsed", THEME_STORAGE_KEY]);
-  const slots: Record<string, number> = {};
-  if (typeof raw.slots === "object" && raw.slots !== null) {
-    for (const [draftId, slot] of Object.entries(raw.slots as Record<string, unknown>)) {
-      if (
-        (/^\d{1,25}$/.test(draftId) || /^espn-[0-9a-f]{32}$/.test(draftId)) &&
-        Number.isInteger(slot) &&
-        (slot as number) >= 1 &&
-        (slot as number) <= 64
-      ) {
-        slots[draftId] = slot as number;
-      }
-    }
-  }
+  const raw = await store.get(["slots", "managers", "collapsed", THEME_STORAGE_KEY]);
+  const slots = savedSlots(raw.slots);
   return {
     slots,
+    managers: savedManagers(raw.managers, slots),
     collapsed: raw.collapsed === true,
     theme: parsePanelTheme(raw[THEME_STORAGE_KEY]),
   };
 }
 
+/** The saved columns: only real drafts and board columns. */
+function savedSlots(raw: unknown): Record<string, number> {
+  const slots: Record<string, number> = {};
+  if (typeof raw !== "object" || raw === null) return slots;
+  for (const [draftId, slot] of Object.entries(raw as Record<string, unknown>)) {
+    if (
+      (/^\d{1,25}$/.test(draftId) || /^espn-[0-9a-f]{32}$/.test(draftId)) &&
+      Number.isInteger(slot) &&
+      (slot as number) >= 1 &&
+      (slot as number) <= 64
+    ) {
+      slots[draftId] = slot as number;
+    }
+  }
+  return slots;
+}
+
+/** The saved managers: text, and only for a draft that still has a team. */
+function savedManagers(raw: unknown, slots: Record<string, number>): Record<string, string> {
+  const managers: Record<string, string> = {};
+  if (typeof raw !== "object" || raw === null) return managers;
+  for (const [draftId, manager] of Object.entries(raw as Record<string, unknown>)) {
+    if (
+      Object.hasOwn(slots, draftId) &&
+      typeof manager === "string" &&
+      manager.length >= 1 &&
+      manager.length <= 100
+    ) {
+      managers[draftId] = manager;
+    }
+  }
+  return managers;
+}
+
+/** Remember the team chosen for a draft: its column, and (when known) its manager. A
+ * choice made by hand leaves the manager out; the next live board fills it in. */
 export async function rememberSlot(
   store: KeyValueStore,
   draftId: string,
   slot: number,
+  managerId: string | null = null,
 ): Promise<void> {
   const memory = await loadPanelMemory(store);
   const entries = Object.entries(memory.slots).filter(([id]) => id !== draftId);
   entries.push([draftId, slot]);
   // The oldest go first (object keys keep the order they were added in).
-  await store.set({ slots: Object.fromEntries(entries.slice(-MAX_DRAFTS)) });
+  const slots = Object.fromEntries(entries.slice(-MAX_DRAFTS));
+  const managers = Object.fromEntries(
+    Object.entries(memory.managers).filter(([id]) => id !== draftId && id in slots),
+  );
+  if (managerId !== null) managers[draftId] = managerId;
+  await store.set({ slots, managers });
+}
+
+/** Forget the team for a draft (it is no longer in the draft). */
+export async function forgetSlot(store: KeyValueStore, draftId: string): Promise<void> {
+  const memory = await loadPanelMemory(store);
+  const slots = Object.fromEntries(Object.entries(memory.slots).filter(([id]) => id !== draftId));
+  const managers = Object.fromEntries(
+    Object.entries(memory.managers).filter(([id]) => id !== draftId),
+  );
+  await store.set({ slots, managers });
 }
 
 export async function rememberCollapsed(store: KeyValueStore, collapsed: boolean): Promise<void> {

@@ -1,17 +1,24 @@
 /** The League page's news alerts card (see `news-alerts.ts`). */
 import type { JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import type { Platform } from "./load";
+import { useEffect, useMemo } from "preact/hooks";
 
-import type { WaiverAdvice, WaiverAlert, WaiverPlayer } from "../core/api.gen";
+import type { WaiverAdvice, WaiverAlert, WaiverMove, WaiverPlayer } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
-import { More } from "./More";
+import { Icon } from "../site/Icon";
+import { about, asShown } from "./counted";
+import { Half, PlayerRow, type RowTag } from "./PlayerRow";
 import {
   actionText,
   cleared,
+  foldedRisingText,
   isNew,
   loadSeen,
+  mustSit,
+  restLabel,
   saveSeen,
-  stakeText,
+  sortAlerts,
+  stakeOf,
   statusesOf,
   type Seen,
 } from "./news-alerts";
@@ -22,106 +29,269 @@ export interface SeenStore {
   readonly key: string;
 }
 
-export function AlertsSection(props: {
-  readonly advice: WaiverAdvice;
-  readonly seen?: SeenStore | undefined;
-  readonly now: number;
-  readonly label: (player: WaiverPlayer) => string;
-}): JSX.Element {
-  const { label } = props;
-  const { advice, seen } = props;
-  // The baseline is what was seen before this page opened, so an alert stays "new"
-  // through auto-refreshes until the next visit.
-  const [before] = useState<Seen | null>(() =>
-    seen === undefined ? null : loadSeen(seen.storage, seen.key),
-  );
+/** What the alerts' points and actions rest on, for the tab's fold. */
+export function alertsHow(platform: Platform | undefined): string {
+  const news =
+    platform === "espn"
+      ? "ESPN gives the player, or Sleeper where its news is newer"
+      : "your league's site gives the player";
+  return `Points are the best lineup your roster can field each week left in your league's regular season (this week alone in the playoffs), with the player as he is now against the same roster with him healthy. Injury news is the status ${news}; a new role shows only as many people adding him, a count we get from Sleeper. What to do about the news is a suggestion. We haven't been able to test it against real managers yet.`;
+}
+
+/** The page's alerts, by where they stand. */
+export interface SortedAlerts {
+  /** Over the moves: what asks for something (see `sortAlerts`). */
+  readonly above: readonly WaiverAlert[];
+  /** Under them, in a fold. */
+  readonly below: readonly WaiverAlert[];
+  /** Players who came off the injury report since the last visit. */
+  readonly back: readonly WaiverPlayer[];
+  /** What this browser had seen before this visit. */
+  readonly before: Seen | null;
+}
+
+/** Sorts the alerts, and keeps what is shown as the next visit's baseline. */
+export function useSortedAlerts(
+  advice: WaiverAdvice,
+  seen: SeenStore | undefined,
+  now: number,
+): SortedAlerts {
   const storage = seen?.storage;
   const key = seen?.key;
-  const { now } = props;
+  // The baseline is what was seen before this page opened, so an alert stays "new"
+  // through auto-refreshes until the next visit.
+  const before = useMemo(
+    () => (storage === undefined || key === undefined ? null : loadSeen(storage, key)),
+    [key],
+  );
   useEffect(() => {
     if (storage !== undefined && key !== undefined) {
       saveSeen(storage, key, statusesOf(advice), now);
     }
     // `now` is when the answer arrived; a new clock tick alone is not a new visit.
   }, [advice, storage, key]);
-  const back = cleared(advice, before);
-  const fresh = advice.alerts.filter((a) => isNew(a, before)).length + back.length;
+  return {
+    ...sortAlerts(advice.alerts, advice.moves, before),
+    back: cleared(advice, before),
+    before,
+  };
+}
+
+/** The alerts that lead the page; with no news at all, the card that says what was checked. */
+export function AlertsSection(props: {
+  readonly advice: WaiverAdvice;
+  readonly alerts: SortedAlerts;
+  readonly onOpenTab?: ((id: string) => void) | undefined;
+  /** What else was checked and needs nothing, said in the same card. */
+  readonly also?: string | null;
+}): JSX.Element {
+  const { advice, onOpenTab } = props;
+  const { above, back, before } = props.alerts;
+  const fresh = above.filter((a) => isNew(a, before)).length + back.length;
+  const also = props.also ?? null;
+  if (above.length === 0 && back.length === 0) {
+    return (
+      <Checked
+        lines={[
+          advice.addsOff === true
+            ? "No injury news on your roster."
+            : "No injury news on your roster, and no rising free agent worth a claim.",
+          ...(also === null ? [] : [also]),
+        ]}
+      />
+    );
+  }
   return (
     <section class="ots-card otl-alerts" aria-labelledby="otl-alerts-title">
       <h2 id="otl-alerts-title">
-        News alerts{" "}
+        Player news{" "}
         {fresh > 0 && <span class="otl-new-count">{fresh} new since your last visit</span>}
       </h2>
-      {advice.alerts.length === 0 && back.length === 0 ? (
-        <p>No injury news on your roster, and no rising free agent worth a claim.</p>
-      ) : (
-        <ul class="otl-moves">
-          {advice.alerts.map((alert) => (
-            <AlertItem
-              key={alert.player.playerId}
-              alert={alert}
-              fresh={isNew(alert, before)}
-              label={label}
-              benched={!advice.starters.includes(alert.player.playerId)}
-              hasMoves={advice.moves.length > 0}
+      <ul class="otl-jobs otl-alert-list">
+        <AlertItems advice={advice} alerts={above} before={before} onOpenTab={onOpenTab} />
+        {back.map((p) => (
+          <li key={p.playerId} class="otl-advice otl-row">
+            <PlayerRow
+              first={<Half player={p} text={p.name} marks={[NEW]} />}
+              by={["No longer on the injury report: back to a full week."]}
             />
-          ))}
-          {back.map((p) => (
-            <li key={p.playerId} class="otl-move otl-alert otl-alert-back">
-              <strong>{label(p)}</strong>
-              <span class="otl-tag otl-tag-new">New</span>
-              <span class="otl-why">No longer on the injury report: back to a full week.</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      <More label="How these are worked out">
-        <p class="otl-note">
-          Points are the best lineup your roster can field each week left in your league's regular
-          season (this week alone in the playoffs), with the player as he is now against the same
-          roster with him healthy. Injury news is the status your league's site (Sleeper or ESPN)
-          gives the player; role changes show only as a rising add count, which only Sleeper sends.
-          The suggested actions are not yet scored against real managers: past injury news isn't
-          kept anywhere, so the 2027 season will score them.
-        </p>
-      </More>
+          </li>
+        ))}
+      </ul>
+      {also !== null && <p class="otl-note">{also}</p>}
     </section>
   );
 }
 
+/** The alerts that ask for nothing the moves above don't say, folded under them. */
+export function AlertsFold(props: {
+  readonly advice: WaiverAdvice;
+  readonly alerts: SortedAlerts;
+  readonly onOpenTab?: ((id: string) => void) | undefined;
+}): JSX.Element | null {
+  const { below, before } = props.alerts;
+  if (below.length === 0) return null;
+  return (
+    <details class="ots-card otl-foldcard">
+      <summary>{restLabel(below)}</summary>
+      <ul class="otl-jobs otl-alert-list">
+        <AlertItems {...props} alerts={below} before={before} folded />
+      </ul>
+    </details>
+  );
+}
+
+function AlertItems(props: {
+  readonly advice: WaiverAdvice;
+  readonly alerts: readonly WaiverAlert[];
+  readonly before: Seen | null;
+  /** Under the moves. */
+  readonly folded?: boolean;
+  readonly onOpenTab?: ((id: string) => void) | undefined;
+}): JSX.Element {
+  const { advice, alerts, before, onOpenTab } = props;
+  return (
+    <>
+      {alerts.map((alert) => (
+        <AlertItem
+          key={alert.player.playerId}
+          alert={alert}
+          fresh={isNew(alert, before)}
+          benched={!advice.starters.includes(alert.player.playerId)}
+          moves={advice.moves}
+          folded={props.folded === true}
+          addsOff={advice.addsOff === true}
+          onOpenTab={onOpenTab}
+        />
+      ))}
+    </>
+  );
+}
+
+/** What was looked at and needs nothing, one ticked line each. */
+function Checked(props: { readonly lines: readonly string[] }): JSX.Element {
+  return (
+    <section class="ots-card otl-alerts" aria-labelledby="otl-alerts-title">
+      <h2 id="otl-alerts-title">Also checked</h2>
+      <ul class="otl-checked">
+        {props.lines.map((line) => (
+          <li key={line}>
+            <span aria-hidden="true">
+              <Icon name="check" />
+            </span>
+            {line}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+const RISING: RowTag = { short: "Rising" };
+const NEW: RowTag = { short: "New" };
+
 function AlertItem(props: {
   readonly alert: WaiverAlert;
   readonly fresh: boolean;
-  readonly label: (player: WaiverPlayer) => string;
   readonly benched: boolean;
-  readonly hasMoves: boolean;
+  readonly moves: readonly WaiverMove[];
+  /** Nobody can be added here, so no row speaks of a pickup, not even of there being none. */
+  readonly addsOff: boolean;
+  readonly folded: boolean;
+  readonly onOpenTab?: ((id: string) => void) | undefined;
 }) {
-  const { alert, fresh, label, benched, hasMoves } = props;
-  const status = alert.kind === "rising" ? "Rising" : (alert.player.injury ?? "");
+  const { alert, benched, moves, onOpenTab } = props;
+  const added = alert.kind === "rising" ? alert.player : alert.replacement?.add;
+  const listed = moves.find((move) => move.add.playerId === added?.playerId);
+  const words =
+    props.folded && alert.kind === "rising"
+      ? foldedRisingText(alert)
+      : actionText(alert, benched, moves.length > 0, listed !== undefined, props.addsOff);
+  const marks = [...(alert.kind === "rising" ? [RISING] : []), ...(props.fresh ? [NEW] : [])];
   return (
-    <li class={`otl-move otl-alert otl-alert-${alert.kind}`}>
-      <strong>
-        {label(alert.player)} <span class="otl-tag">{status}</span>
-        {fresh && <span class="otl-tag otl-tag-new">New</span>}
-      </strong>
-      <span class="otl-gain" data-none={alert.pointsAtStake < 0.05}>
-        {stakeText(alert)}
-      </span>
-      <span class="otl-why">{actionText(alert, label, benched, hasMoves)}</span>
+    <li class="otl-advice otl-row">
+      <PlayerRow
+        first={
+          <Half
+            player={alert.player}
+            text={alert.player.name}
+            note={about(asShown(alert.player))}
+            marks={marks}
+          />
+        }
+        {...stakeOf(alert)}
+        by={[
+          onLineupTab(alert) ? (
+            <LineupLink text="Decide on the Lineup tab" onOpenTab={onOpenTab} />
+          ) : mustSit(alert) && onOpenTab !== undefined ? (
+            <>
+              {words} <LineupLink text="Fix your lineup" onOpenTab={onOpenTab} />
+            </>
+          ) : (
+            <>
+              {words} {listed !== undefined && <SeeMove playerId={listed.add.playerId} />}
+            </>
+          ),
+        ]}
+      />
     </li>
   );
 }
 
+/** The id of a move's row on the page, for the links to it. */
+export const moveId = (playerId: string): string => `otl-move-${playerId}`;
+
+/** Takes the reader to the move in the card below instead of saying it twice. */
+function SeeMove(props: { readonly playerId: string }): JSX.Element {
+  const go = (): void => {
+    const row = document.getElementById(moveId(props.playerId));
+    row?.scrollIntoView?.({ block: "center" });
+    row?.focus({ preventScroll: true });
+  };
+  return (
+    <button type="button" class="otl-textlink" onClick={go}>
+      See the move
+    </button>
+  );
+}
+
+/** Whether all there is to say about him is on the Lineup tab: he is in the lineup the
+ * person set, and the best one leaves him out. */
+function onLineupTab(alert: WaiverAlert): boolean {
+  return (
+    alert.action === "watch" &&
+    // Sent by a newer server: a best ball league has nothing to decide.
+    (alert as { readonly bestBall?: boolean }).bestBall !== true &&
+    !alert.inLineup &&
+    alert.inSetLineup === true
+  );
+}
+
+function LineupLink(props: {
+  readonly text: string;
+  readonly onOpenTab: ((id: string) => void) | undefined;
+}): JSX.Element {
+  const { text, onOpenTab } = props;
+  if (onOpenTab === undefined) return <>{text}</>;
+  return (
+    <button type="button" class="otl-textlink" onClick={() => onOpenTab("lineup")}>
+      {text}
+    </button>
+  );
+}
+
 export const ALERTS_CSS = `
-.otl-new-count { margin-left: 8px; padding: 2px 8px; border-radius: var(--ot-radius-pill); background: var(--ot-bad-bg); color: var(--ot-bad); font-size: var(--ot-text-sm); font-weight: 700; vertical-align: middle; }
-.otl-alert-injury { border-left: 4px solid var(--ot-bad); }
-.otl-alert-rising { border-left: 4px solid var(--ot-good); }
-.otl-alert-back { border-left: 4px solid var(--ot-link); }
-.otl-alert-rising .otl-gain { color: var(--ot-good); }
-.otl-alert-injury .otl-gain { color: var(--ot-bad); }
-.otl-alert .otl-gain[data-none="true"] { color: var(--ot-muted); font-weight: 600; }
-/* Side by side on a phone, a long verdict squeezes the player name onto three lines. */
-@media (max-width: 480px) { .otl-alert .otl-gain { grid-column: 1 / -1; text-align: left; } }
-.otl-tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: var(--ot-radius-sm); background: var(--ot-raised); color: var(--ot-text-2); font-size: var(--ot-text-xs); font-weight: 600; vertical-align: middle; }
-.otl-tag-new { background: var(--ot-accent); color: var(--ot-accent-ink); }
+.ots-frame .ots-card .otl-window { color: var(--ot-muted); }
+.ots-card .otl-heading-tags { float: right; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--ot-space-1); margin: 2px 0 var(--ot-space-1) var(--ot-space-2); }
+.ots-card .otl-heading-tags:empty { display: none; }
+.ots-card .otl-heading-tags .otl-tag { margin-left: 0; }
+.ots-frame .otl-textlink { position: relative; padding: 0; border: 0; background: none; color: var(--ot-link); font: inherit; text-decoration: underline; cursor: pointer; }
+.ots-frame .otl-textlink::after { content: ""; position: absolute; inset: -13px 0; }
+.otl-new-count { margin-left: 8px; color: var(--ot-muted); font-family: var(--ot-font); font-size: var(--ot-text-sm); font-weight: 600; }
+/* The full-width card above the moves: two alerts to a line where there is room. */
+@media (min-width: 1200px) {
+  .otl-wv-head .otl-alert-list { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--ot-space-8); }
+  .otl-wv-head .otl-alert-list > li:only-child { grid-column: 1 / -1; }
+  .otl-wv-head .otl-alert-list > li:nth-child(2) { border-top: 0; padding-top: 0; }
+}
 `;

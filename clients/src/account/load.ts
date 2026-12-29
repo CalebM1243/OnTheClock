@@ -3,19 +3,29 @@
  * (`GET /api/v1/account`) and deleting it (`DELETE /api/v1/account`). No browser
  * globals here: the page passes its own `fetch`.
  */
+import { readableDetail } from "../site/problem-words";
+import type { KeptOut, SharedLink } from "../core/api.gen";
+import { ask, noAnswerProblem, unanswered } from "../core/ask";
 import { isHostAnswer, SERVER_OFF } from "../core/host-answer";
-import type { AccountDataOut, DeletedOut, ImportedLeagueOut } from "../core/api.gen";
-import { checkServerUrl } from "../core/server-url";
-import { NEEDS_HTTPS } from "../stats/load";
+import { BAD_ANSWER, NEEDS_HTTPS, TOO_MANY, errorText } from "../core/words";
+import type {
+  AccountDataOut,
+  DeletedOut,
+  ImportedLeagueOut,
+  YahooAccountOut,
+} from "../core/api.gen";
 
 export const ACCOUNT_PATH = "/api/v1/account";
 export const IMPORTS_PATH = "/api/v1/imports";
+export const ALERTS_PATH = "/api/v1/alerts";
+export const DATA_PATH = "/api/v1/account/data";
+export const DATA_FILE = "handcuff-my-data.json";
 export const LOAD_TIMEOUT_MS = 15_000;
 
 export type AccountFetch = (
   url: string,
   init: {
-    method?: "GET" | "DELETE";
+    method?: "GET" | "DELETE" | "POST";
     headers: Record<string, string>;
     body?: string;
     signal?: AbortSignal;
@@ -33,50 +43,35 @@ type Failure =
 export type LoadedAccount = { readonly kind: "ok"; readonly data: AccountDataOut } | Failure;
 export type DeleteResult = { readonly kind: "deleted"; readonly result: DeletedOut } | Failure;
 
-const UNREACHABLE = "Couldn't reach the server. Try again in a moment.";
-
 async function call<R>(
   fetchFn: AccountFetch,
   baseUrl: string,
   token: string,
-  init: { method: "GET" | "DELETE"; body?: string },
+  init: { method: "GET" | "DELETE" | "POST"; body?: string },
   read: (status: number, body: unknown, sentKey: boolean) => R | Failure,
   timeoutMs: number,
   path: string = ACCOUNT_PATH,
 ): Promise<R | Failure> {
-  // The key goes only to a server the dashboard would send it to; a signed-in
-  // browser's cookie goes along on its own (same origin only).
-  const secure = checkServerUrl(baseUrl).ok;
-  const headers: Record<string, string> = { Accept: "application/json" };
-  if (token !== "" && secure) headers.Authorization = `Bearer ${token}`;
-  if (init.body !== undefined) headers["Content-Type"] = "application/json";
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const answer = await fetchFn(`${baseUrl}${path}`, {
-      ...init,
-      headers,
-      signal: controller.signal,
-      credentials: "same-origin",
-    });
-    let body: unknown = null;
-    try {
-      body = await answer.json();
-    } catch {
-      body = null;
-    }
-    // The host's own answer (server switched off) is not "already gone" or any refusal.
-    if (isHostAnswer(answer.status, body ?? undefined))
-      return { kind: "problem", message: SERVER_OFF };
-    const result = read(answer.status, body, headers.Authorization !== undefined);
-    if (isFailure(result) && result.kind === "needs-key" && !secure)
-      return { kind: "problem", message: NEEDS_HTTPS };
-    return result;
-  } catch {
-    return { kind: "problem", message: UNREACHABLE };
-  } finally {
-    clearTimeout(timer);
-  }
+  const got = await ask(
+    fetchFn,
+    baseUrl,
+    token,
+    path,
+    // Every answer's body is read, a refusal too, so the host's is told apart here.
+    { ...init, ownAnswer: () => true },
+    timeoutMs,
+    async (answer, { secure, sent }): Promise<R | Failure> => {
+      const body: unknown = await answer.json().catch(() => null);
+      // The host's own answer (server switched off) is not "already gone" or any refusal.
+      if (isHostAnswer(answer.status, body ?? undefined))
+        return { kind: "problem", message: SERVER_OFF };
+      const result = read(answer.status, body, sent !== "");
+      if (isFailure(result) && result.kind === "needs-key" && !secure)
+        return { kind: "problem", message: NEEDS_HTTPS };
+      return result;
+    },
+  );
+  return unanswered(got) ? noAnswerProblem(got) : got;
 }
 
 function isFailure(value: unknown): value is Failure {
@@ -84,19 +79,14 @@ function isFailure(value: unknown): value is Failure {
   return kind === "needs-key" || kind === "no-account" || kind === "problem";
 }
 
-/** The server's own words for a refusal, when it sent some; else `fallback`. */
-function detail(body: unknown, fallback: string): string {
-  const text = (body as { detail?: unknown } | null)?.detail;
-  return typeof text === "string" && text.length > 0 && text.length <= 300 ? text : fallback;
-}
-
 function failure(status: number, body: unknown, sentKey: boolean): Failure {
   if (status === 401) return { kind: "needs-key", wrongKey: sentKey };
   if (status === 409) return { kind: "no-account" };
-  if (status === 429) return { kind: "problem", message: "Too many requests. Wait a minute." };
+  if (status === 429) return { kind: "problem", message: TOO_MANY };
   if (status === 403)
-    return { kind: "problem", message: "The server refused this request. Reload the page." };
-  return { kind: "problem", message: detail(body, `The server answered ${status}.`) };
+    return { kind: "problem", message: "We couldn't accept that request. Reload the page." };
+  const said = readableDetail(status, (body as { detail?: unknown } | null)?.detail);
+  return { kind: "problem", message: said ?? errorText(status) };
 }
 
 export function looksLikeAccountData(body: unknown): body is AccountDataOut {
@@ -145,9 +135,35 @@ export function loadAccount(
       if (status !== 200) return failure(status, body, sentKey);
       return looksLikeAccountData(body)
         ? { kind: "ok", data: body }
-        : { kind: "problem", message: "The server's answer didn't make sense." };
+        : { kind: "problem", message: BAD_ANSWER };
     },
     timeoutMs,
+  );
+}
+
+export type LoadedData = { readonly kind: "ok"; readonly text: string } | Failure;
+
+/** Everything kept for this account, as the text of the file to save. Never throws. */
+export function loadData(
+  fetchFn: AccountFetch,
+  baseUrl: string,
+  token: string,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<LoadedData> {
+  return call<LoadedData>(
+    fetchFn,
+    baseUrl,
+    token,
+    { method: "GET" },
+    (status, body, sentKey) => {
+      if (status !== 200) return failure(status, body, sentKey);
+      const file = body as { account?: unknown; kept?: unknown } | null;
+      return typeof file?.account === "object" && Array.isArray(file.kept)
+        ? { kind: "ok", text: `${JSON.stringify(file, null, 2)}\n` }
+        : { kind: "problem", message: BAD_ANSWER };
+    },
+    timeoutMs,
+    DATA_PATH,
   );
 }
 
@@ -169,7 +185,7 @@ export function deleteAccount(
       if (status !== 200) return failure(status, body, sentKey);
       return looksLikeDeleted(body)
         ? { kind: "deleted", result: body }
-        : { kind: "problem", message: "The server's answer didn't make sense." };
+        : { kind: "problem", message: BAD_ANSWER };
     },
     timeoutMs,
   );
@@ -221,10 +237,58 @@ export function loadImports(
       if (status !== 200) return failure(status, body, sentKey);
       return Array.isArray(body) && body.every(looksLikeImport)
         ? { kind: "ok", leagues: body }
-        : { kind: "problem", message: "The server's answer didn't make sense." };
+        : { kind: "problem", message: BAD_ANSWER };
     },
     timeoutMs,
     IMPORTS_PATH,
+  );
+}
+
+export const RECAPS_PATH = "/api/v1/recaps";
+
+export type LoadedRecapLinks = { readonly kind: "ok"; readonly links: SharedLink[] } | Failure;
+
+/** The week recaps this account made links to. Never throws. */
+export function loadRecapLinks(
+  fetchFn: AccountFetch,
+  baseUrl: string,
+  token: string,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<LoadedRecapLinks> {
+  return call<LoadedRecapLinks>(
+    fetchFn,
+    baseUrl,
+    token,
+    { method: "GET" },
+    (status, body, sentKey) => {
+      if (status !== 200) return failure(status, body, sentKey);
+      const links = (body as { links?: unknown } | null)?.links;
+      return Array.isArray(links)
+        ? { kind: "ok", links: links as SharedLink[] }
+        : { kind: "problem", message: BAD_ANSWER };
+    },
+    timeoutMs,
+    RECAPS_PATH,
+  );
+}
+
+/** Take one link back. Never throws. */
+export function deleteRecapLink(
+  fetchFn: AccountFetch,
+  baseUrl: string,
+  token: string,
+  id: string,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<ImportDeleted> {
+  return call<ImportDeleted>(
+    fetchFn,
+    baseUrl,
+    token,
+    { method: "DELETE" },
+    (status, body, sentKey) =>
+      status === 204 ? { kind: "deleted" } : failure(status, body, sentKey),
+    timeoutMs,
+    `${RECAPS_PATH}/${encodeURIComponent(id)}`,
   );
 }
 
@@ -246,5 +310,180 @@ export function deleteImport(
       status === 204 || status === 404 ? { kind: "deleted" } : failure(status, body, sentKey),
     timeoutMs,
     `${IMPORTS_PATH}/${league}`,
+  );
+}
+
+export type LoadedAlerts =
+  { readonly kind: "ok"; readonly available: boolean; readonly devices: number } | Failure;
+
+/** Whether phone alerts can be had here and on how many phones they are set up for this
+ * account. Never throws. */
+export function loadAlerts(
+  fetchFn: AccountFetch,
+  baseUrl: string,
+  token: string,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<LoadedAlerts> {
+  return call<LoadedAlerts>(
+    fetchFn,
+    baseUrl,
+    token,
+    { method: "GET" },
+    (status, body, sentKey) => {
+      if (status !== 200) return failure(status, body, sentKey);
+      const value = body as { available?: unknown; devices?: unknown } | null;
+      return typeof value?.available === "boolean" &&
+        typeof value.devices === "number" &&
+        Number.isInteger(value.devices) &&
+        value.devices >= 0
+        ? { kind: "ok", available: value.available, devices: value.devices }
+        : { kind: "problem", message: BAD_ANSWER };
+    },
+    timeoutMs,
+    ALERTS_PATH,
+  );
+}
+
+export interface KeptSplit {
+  /** The places that hold something (or whose count failed, which is never hidden). */
+  readonly shown: readonly KeptOut[];
+  /** The places that hold nothing. */
+  readonly empty: readonly KeptOut[];
+}
+
+/** Split what is kept into what holds something and what holds nothing. A count that
+ * failed (-1) is "shown": the person may not be told "nothing" when we don't know. */
+export function splitKept(kept: readonly KeptOut[]): KeptSplit {
+  return {
+    shown: kept.filter((k) => k.count !== 0),
+    empty: kept.filter((k) => k.count === 0),
+  };
+}
+
+export const SIGN_OUT_OTHERS_PATH = "/auth/signout-others";
+
+export type OthersSignedOut =
+  | { readonly kind: "done"; readonly sessionsEnded: number; readonly phonesRemoved: number }
+  | Failure;
+
+/** End every other session of this account and stop alerts on all its phones; the session
+ * asking stays signed in. Never throws. */
+export function signOutOthers(
+  fetchFn: AccountFetch,
+  baseUrl: string,
+  token: string,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<OthersSignedOut> {
+  return call<OthersSignedOut>(
+    fetchFn,
+    baseUrl,
+    token,
+    { method: "POST" },
+    (status, body, sentKey) => {
+      if (status !== 200) return failure(status, body, sentKey);
+      const value = body as { sessionsEnded?: unknown; phonesRemoved?: unknown } | null;
+      const count = (n: unknown): n is number =>
+        typeof n === "number" && Number.isInteger(n) && n >= 0;
+      return count(value?.sessionsEnded) && count(value?.phonesRemoved)
+        ? { kind: "done", sessionsEnded: value.sessionsEnded, phonesRemoved: value.phonesRemoved }
+        : { kind: "problem", message: "That answer didn't make sense. Try again." };
+    },
+    timeoutMs,
+    SIGN_OUT_OTHERS_PATH,
+  );
+}
+
+export const SIGN_OUT_ONE_PATH = "/auth/signout-one";
+
+/** `gone`: that sign-in had already ended. */
+export type OneSignedOut = { readonly kind: "done" } | { readonly kind: "gone" } | Failure;
+
+/** End one other sign-in of this account, by its number. Never throws. */
+export function signOutOne(
+  fetchFn: AccountFetch,
+  baseUrl: string,
+  token: string,
+  session: number,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<OneSignedOut> {
+  return call<OneSignedOut>(
+    fetchFn,
+    baseUrl,
+    token,
+    { method: "POST", body: JSON.stringify({ session }) },
+    (status, body, sentKey) => {
+      if (status === 204) return { kind: "done" };
+      return status === 404 ? { kind: "gone" } : failure(status, body, sentKey);
+    },
+    timeoutMs,
+    SIGN_OUT_ONE_PATH,
+  );
+}
+
+export const YAHOO_ACCOUNT_PATH = "/api/v1/yahoo/account";
+
+export type LoadedYahoo = { readonly kind: "ok"; readonly yahoo: YahooAccountOut } | Failure;
+
+function readYahoo(status: number, body: unknown, sentKey: boolean): LoadedYahoo {
+  if (status !== 200) return failure(status, body, sentKey);
+  const value = body as Partial<YahooAccountOut> | null;
+  return typeof value?.available === "boolean" && typeof value.connected === "boolean"
+    ? {
+        kind: "ok",
+        yahoo: {
+          available: value.available,
+          connected: value.connected,
+          connectedAt: typeof value.connectedAt === "string" ? value.connectedAt : null,
+          savedMarks: typeof value.savedMarks === "number" ? value.savedMarks : 0,
+        },
+      }
+    : { kind: "problem", message: BAD_ANSWER };
+}
+
+/** Whether a Yahoo account is, or can be, connected to this one. Never throws. */
+export function loadYahoo(
+  fetchFn: AccountFetch,
+  baseUrl: string,
+  token: string,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<LoadedYahoo> {
+  const init = { method: "GET" } as const;
+  return call(fetchFn, baseUrl, token, init, readYahoo, timeoutMs, YAHOO_ACCOUNT_PATH);
+}
+
+/** Disconnect Yahoo: the server forgets its permission and what it read. Never throws. */
+export function disconnectYahoo(
+  fetchFn: AccountFetch,
+  baseUrl: string,
+  token: string,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<LoadedYahoo> {
+  const init = { method: "DELETE" } as const;
+  return call(fetchFn, baseUrl, token, init, readYahoo, timeoutMs, YAHOO_ACCOUNT_PATH);
+}
+
+/** The address of Yahoo's own page where the person says yes. Never throws. */
+export function startYahoo(
+  fetchFn: AccountFetch,
+  baseUrl: string,
+  token: string,
+  /** The page Yahoo's yes leads back to; a no always comes to the account page. */
+  back: "account" | "league" = "account",
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<{ readonly kind: "go"; readonly url: string } | Failure> {
+  return call<{ readonly kind: "go"; readonly url: string }>(
+    fetchFn,
+    baseUrl,
+    token,
+    { method: "POST" },
+    (status, body, sentKey) => {
+      if (status !== 200) return failure(status, body, sentKey);
+      const url = (body as { url?: unknown } | null)?.url;
+      return typeof url === "string" && url.startsWith("https://")
+        ? { kind: "go", url }
+        : { kind: "problem", message: BAD_ANSWER };
+    },
+    timeoutMs,
+    `${YAHOO_ACCOUNT_PATH}/connect?back=${back}`,
   );
 }

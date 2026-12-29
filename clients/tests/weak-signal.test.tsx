@@ -4,12 +4,17 @@
  * by hand: no test waits for real.
  */
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/preact";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { LeagueApp } from "../src/league/LeagueApp";
 import { ESPN_CHOICE_KEY, savePlatform, type LeagueFetch } from "../src/league/load";
+import { COUNT_KEY } from "../src/league/league-count";
 import { STUCK_AFTER_MS } from "../src/league/Loading";
 import { startOn } from "./more-tabs";
+import { loadTabs } from "../src/league/later-tabs";
+
+// Time stands still in these tests: the tabs are here from the start.
+beforeAll(loadTabs);
 
 const TOKEN = "league-token-0123456789";
 const LEAGUE = "1180208371531350016";
@@ -41,6 +46,7 @@ function open(platform: "sleeper" | "espn", fetch: LeagueFetch): void {
     setItem: (k: string, v: string) => void store.set(k, v),
   };
   storage.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
+  storage.setItem(COUNT_KEY, JSON.stringify({ n: 1, at: Date.now() })); // counted already
   if (platform === "sleeper") {
     storage.setItem(
       "ontheclock.league.v1",
@@ -69,7 +75,10 @@ describe("Try again on a wait that never ends (#1007)", () => {
   it("Sleeper Waivers: the button comes at 15 seconds and sends one more plain request", async () => {
     const urls: string[] = [];
     open("sleeper", (url) => {
-      urls.push(url);
+      // Only the tab's own read is the page's wait. The circles' pictures and the chooser's
+      // league lists are asked for too, when their code has arrived, which may be sooner or
+      // later than the 15 seconds.
+      if (url.includes("/waivers")) urls.push(url);
       return hangs();
     });
     await time(0);
@@ -122,9 +131,10 @@ describe("Try again on a wait that never ends (#1007)", () => {
     await time(STUCK_AFTER_MS);
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await time(0);
-    expect(screen.getByRole("status").textContent).not.toContain("The first look can take");
+    const line = (): string => document.querySelector("[data-loading]")?.textContent ?? "";
+    expect(line()).not.toContain("The first look can take");
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
     await time(3000);
-    expect(screen.getByRole("status").textContent).toContain("The first look can take");
+    expect(line()).toContain("The first look can take");
   });
 });

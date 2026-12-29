@@ -2,7 +2,7 @@
 // new feed with a new id, the old one is "not found", and the page must find the new
 // one by itself, or say so plainly and stop asking.
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/preact";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ChannelOptions } from "../src/core/channel";
 import { demoMessages } from "../src/demo/scenario";
@@ -11,6 +11,10 @@ import type { ReadFeeds } from "../src/dashboard/espn-drafts";
 import { matchingDraft, REFIND_EVERY_MS, REFIND_FOR_MS } from "../src/dashboard/espn-refind";
 import { REQUEST_MS } from "../src/dashboard/espn-drafts";
 import { demo } from "./helpers";
+import { loadLive } from "../src/dashboard/live-later";
+
+// Time stands still in these tests: the panel is here from the start.
+beforeAll(loadLive);
 
 const KEY = "ontheclock.dashboard.v1";
 const TOKEN = "dashboard-token-0123456789";
@@ -201,7 +205,7 @@ describe("after a server restart in an ESPN draft", () => {
     const { clients } = show(read);
     await followThenLose(read, clients);
     await pass(REFIND_EVERY_MS + 100);
-    fireEvent.click(screen.getByRole("button", { name: /settings/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Your drafts" }));
     const asked = read.mock.calls.length;
     await pass(REFIND_FOR_MS);
     // Only the setup page's own list asks now (every 15 s), not the search every 3.

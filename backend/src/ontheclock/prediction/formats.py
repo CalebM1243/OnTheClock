@@ -50,7 +50,6 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 import numpy as np
-from scipy import stats
 
 from ontheclock.domain.enums import LeagueKind, Position
 from ontheclock.prediction.adp import AdpAccumulator, AdpEntry, AdpTable
@@ -232,6 +231,8 @@ def compare(
     """How far ``group``'s ADP is from ``reference``'s, over the reference's top
     players. A player the group never drafted is left out of the averages (and shows in
     ``players`` being below ``top``)."""
+    from scipy import stats  # 23 MB of memory: only for this
+
     theirs = {entry.player_id: entry for entry in group.entries}
     pairs = [(e, theirs[e.player_id]) for e in reference.entries[:top] if e.player_id in theirs]
     if len(pairs) < 3 or reference.drafts == 0 or group.drafts == 0:
@@ -321,6 +322,8 @@ def compare_same_weeks(
     that week. So the answer is "the group against reference drafts held when the group
     drafted". A player missing from either side in a week is left out of that week.
     """
+    from scipy import stats  # 23 MB of memory: only for this
+
     total = sum(week.drafts for week in group.values())
     weeks = sorted(
         week for week in group if week in reference and reference[week].drafts >= min_week_drafts

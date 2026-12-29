@@ -29,6 +29,7 @@ describe("the ESPN draft page's content script", () => {
     vi.stubGlobal("chrome", {
       runtime: {
         getManifest: () => ({ version: "1" }),
+        getURL: () => "chrome-extension://abc/",
         sendMessage: () => Promise.resolve({ agreed: true }),
       },
       storage: { sync: {}, onChanged: { addListener: () => undefined } },

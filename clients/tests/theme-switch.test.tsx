@@ -8,7 +8,7 @@ function addThemeColorTags(): void {
   document.head.replaceChildren();
   for (const [color, scheme] of [
     ["#1a1210", "dark"],
-    ["#f4f1ea", "light"],
+    ["#f5efe3", "light"],
   ] as const) {
     const meta = document.createElement("meta");
     meta.name = "theme-color";

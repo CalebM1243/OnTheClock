@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -486,3 +487,70 @@ def test_a_bad_anchor_is_not_counted_as_checked(tmp_path: Path) -> None:
     report = store.verify(now=NOW, trust={"a": [TSA_B.root]})  # the wrong root
     assert report.problems
     assert report.notes[0].startswith("no timestamp anchor is signature-checked")
+
+
+# ------------------------------------------------------------ http (DigiCert's address)
+
+
+def over_http(name: str, tsa: FakeTsa) -> Authority:
+    return replace(authority(name, tsa), url=f"http://{name}.example")
+
+
+@pytest.mark.parametrize("fault", ["signature", "nonce", "digest", "timeout"])
+def test_a_bad_answer_over_http_is_not_kept_and_the_other_is_still_asked(
+    tmp_path: Path, fault: str
+) -> None:
+    store = filled(tmp_path)
+    seen: list[str] = []
+    good = tsa_handler(seen)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host != "a.example":
+            return good(request)
+        assert request.url.scheme == "http"
+        _, content, _ = anchor._read(request.content, 0)
+        items = anchor._children(content)
+        imprint = anchor._children(items[1][1])[1][1]
+        nonce = int.from_bytes(items[2][1], "big")
+        if fault == "timeout":
+            raise httpx.ConnectTimeout("slow")
+        # "signature": everything right, but signed by someone else's key
+        answer = (TSA_B if fault == "signature" else TSA_A).answer(
+            imprint_of(9, "0" * 64) if fault == "digest" else imprint,
+            7 if fault == "nonce" else nonce,
+            STAMPED,
+        )
+        return httpx.Response(200, content=answer)
+
+    run = run_collect(store, handler, (over_http("a", TSA_A), over_http("b", TSA_B)))
+    assert run.anchors[0].startswith("anchor a: failed (")
+    assert run.anchors[1].endswith("signature checked")
+    assert [a.authority for a in store.anchors()[0]] == ["b"]
+    assert not (tmp_path / "anchors/3-a.tsr").exists()
+
+
+def test_a_good_answer_over_http_is_kept(tmp_path: Path) -> None:
+    store = filled(tmp_path)
+    run = run_collect(store, tsa_handler([]), (over_http("a", TSA_A),))
+    assert run.anchors == ["anchor a: stamped seq 3 at 2027-03-04 09:01 UTC, signature checked"]
+    assert problems(store) == []
+
+
+def test_an_http_authority_without_a_shipped_root_is_never_asked(tmp_path: Path) -> None:
+    store = filled(tmp_path)
+    seen: list[str] = []
+    plain = replace(fetched_authority(), url="http://a.example")
+    run = run_collect(store, tsa_handler(seen), (plain,), root_fetcher(TSA_A.root_pem.encode(), []))
+    assert run.anchors == ["anchor a: failed (authorities are reached over https only)"]
+    assert seen == []
+    assert store.anchors()[0] == []
+
+
+def test_a_root_is_never_fetched_over_http(tmp_path: Path) -> None:
+    store = filled(tmp_path)
+    seen: list[str] = []
+    plain = replace(fetched_authority(), root_url="http://a.example/cacert.pem")
+    run = run_collect(store, tsa_handler([]), (plain,), root_fetcher(TSA_A.root_pem.encode(), seen))
+    assert "signature NOT checked yet (no root)" in run.anchors[0]
+    assert seen == []
+    assert not (tmp_path / "roots").exists()

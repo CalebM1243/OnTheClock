@@ -15,6 +15,8 @@ import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright-core";
 
+import { AXE_RULES } from "./audit.mjs";
+
 import { panelOf } from "./panel.mjs";
 import { standInServer } from "./server.mjs";
 
@@ -194,10 +196,9 @@ async function main() {
         check(true, "agreeing by keyboard shows the sign-in and the rest");
         // The settings page meets the same accessibility rules as the panel (a11y.e2e.mjs).
         await welcome.evaluate(readFileSync(AXE, "utf8"));
-        const audit = await welcome.evaluate(() =>
-            globalThis.axe.run(document, {
-                runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"],
-            }),
+        const audit = await welcome.evaluate(
+            (rules) => globalThis.axe.run(document, { runOnly: rules }),
+            AXE_RULES,
         );
         const small = await welcome.evaluate(() =>
             [...document.querySelectorAll("button, a, summary, input")]
@@ -207,7 +208,7 @@ async function main() {
         );
         check(
             audit.violations.length === 0 && small.length === 0,
-            `the settings page passes WCAG 2.1 AA and the target sizes (${JSON.stringify([
+            `the settings page passes WCAG 2.2 AA and the target sizes (${JSON.stringify([
                 audit.violations.map((v) => v.id),
                 small,
             ])})`,
@@ -232,14 +233,13 @@ async function main() {
             "a server without Google sign-in asks for the access key in step 1, not with a Google button",
         );
         await keyOnly.evaluate(readFileSync(AXE, "utf8"));
-        const keyAudit = await keyOnly.evaluate(() =>
-            globalThis.axe.run(document, {
-                runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"],
-            }),
+        const keyAudit = await keyOnly.evaluate(
+            (rules) => globalThis.axe.run(document, { runOnly: rules }),
+            AXE_RULES,
         );
         check(
             keyAudit.violations.length === 0,
-            `the access key settings page passes WCAG 2.1 AA (${JSON.stringify(keyAudit.violations.map((v) => v.id))})`,
+            `the access key settings page passes WCAG 2.2 AA (${JSON.stringify(keyAudit.violations.map((v) => v.id))})`,
         );
         await context.route(`${DEFAULT_SERVER}/healthz`, (route) =>
             route.fulfill({ contentType: "application/json", body: "{}" }),
@@ -374,6 +374,17 @@ async function main() {
         await panel.click('[role="tab"]', { text: "Opponents" });
         await panel.see("Team 1");
         check(true, "the three views show");
+        // The headings' font comes from the extension's own files, through the worker: the
+        // page's rules about where fonts may come from do not matter.
+        const fonts = await page.evaluate(() =>
+            [...document.fonts]
+                .filter((face) => /Barlow Condensed/.test(face.family))
+                .map((face) => `${face.weight} ${face.status}`),
+        );
+        check(
+            JSON.stringify(fonts) === JSON.stringify(["600 loaded", "700 loaded"]),
+            `the panel's headline font is there (${fonts})`,
+        );
 
         // The player finder: what is typed into it stays in the panel. The page's own
         // listeners (Sleeper has keyboard shortcuts) hear no key at all.
@@ -444,8 +455,8 @@ async function main() {
             `chrome.storage.sync.get(null).then((found) => JSON.stringify(found))`,
         );
         check(
-            remembered === JSON.stringify({ slots: { 123: 2 } }),
-            "what the panel remembers holds the team and nothing else",
+            remembered === JSON.stringify({ managers: { 123: "m2" }, slots: { 123: 2 } }),
+            "what the panel remembers holds the team, whose it is, and nothing else",
         );
 
         // Folding away, and the choice being remembered across a reload.

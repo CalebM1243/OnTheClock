@@ -24,6 +24,12 @@ from ontheclock.waivers.matchup import WeekLines
 from ontheclock.waivers.replay import NOT_ROSTER, lineup_seats
 
 
+def deadline_at(snapshot: EspnWaiverSnapshot) -> datetime | None:
+    """When the league's trades close; ``None``: no deadline, or not known."""
+    at = snapshot.trade_deadline
+    return datetime.fromtimestamp(at / 1000, UTC) if at else None
+
+
 def espn_trade_league(
     snapshot: EspnWaiverSnapshot,
     read_at: datetime,
@@ -62,9 +68,5 @@ def espn_trade_league(
         teams=teams,
         free=frozenset(players) - rostered,
         projections_at=read_at,
-        deadline_at=(
-            datetime.fromtimestamp(snapshot.trade_deadline / 1000, UTC)
-            if snapshot.trade_deadline
-            else None
-        ),
+        deadline_at=deadline_at(snapshot),
     )

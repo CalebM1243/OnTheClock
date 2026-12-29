@@ -17,7 +17,8 @@ import numpy as np
 
 from ontheclock.lineups.advice import lineup_worth, set_lineup_points
 from ontheclock.lineups.league import LineupWeek
-from ontheclock.playoffodds.bracket import SPREAD_SHARE, Field, Forecast
+from ontheclock.lineups.live import Side, side_chance
+from ontheclock.playoffodds.bracket import SPREAD_SHARE, Field, PairForecast
 from ontheclock.playoffodds.title import round_columns
 from ontheclock.playoffodds.weekly import SeasonGames, _model
 from ontheclock.waivers.live import RESERVE_STATUSES, STATUS_CHANCE, LivePlayer
@@ -53,8 +54,11 @@ class TeamLine:
     """The best lineup's expected points 1, 2, ... weeks later."""
     holes: tuple[str, ...] = ()
     """Each empty or ruled-out spot of the set lineup, in words."""
-    left: float = 1.0
-    """The share of this week's variance still to play (games already played are fixed)."""
+    side: Side | None = None
+    """The set lineup this week: what it has scored and what each player has left. Without
+    it this week counts one team's usual spread."""
+    filled_side: Side | None = None
+    """The same with every hole filled from the bench."""
 
 
 def hurt_share(player: LivePlayer, ahead: int) -> float:
@@ -91,7 +95,7 @@ def team_line(week: LineupWeek, horizon: int = HORIZON) -> TeamLine:
     """One team's :class:`TeamLine` from its Lineup week."""
     now = set_lineup_points(week)
     later = tuple(lineup_worth(week, _worth(week, k)) for k in range(1, horizon + 1))
-    return TeamLine(now.mean, now.filled, later, now.holes, now.left)
+    return TeamLine(now.mean, now.filled, later, now.holes, now.side, now.filled_side)
 
 
 def lineup_forecast(
@@ -100,10 +104,11 @@ def lineup_forecast(
     field: Field,
     done: int,
     lines: Mapping[int, TeamLine],
-) -> Forecast:
+) -> PairForecast:
     """What each team is expected to score in each round: a week played counts its points,
     this week the set lineup, a later week the best lineup. A team without a line (no
-    owner, a read that failed) is on its points so far."""
+    owner, a read that failed) is on its points so far. A round with only this week left
+    is won with the Lineup tab's own chance (issue #1952)."""
     regular = games.fmt.regular_weeks
     known = np.nan_to_num(games.points[:, :regular])
     weekly, _ = _model(known)
@@ -118,9 +123,16 @@ def lineup_forecast(
             return line.this_week
         return line.later[min(col - done, len(line.later)) - 1] if line.later else line.this_week
 
-    def left_of(team: int, col: int) -> float:
+    def side_of(team: int) -> Side | None:
         line = lines.get(team)
-        return line.left if line is not None and col == done else 1.0
+        return None if line is None else line.side
+
+    def spread_of(team: int, col: int) -> float:
+        side = side_of(team) if col == done else None
+        return sigma2 if side is None else side.total().variance
+
+    def scored(team: int, col: int) -> float:
+        return float(np.nansum(games.points[index[team], col : col + 1]))
 
     def forecast(team: int, r: int) -> tuple[float, float]:
         cols = round_columns(field, regular, r)
@@ -128,15 +140,25 @@ def lineup_forecast(
         variance = 0.0
         for col in cols:
             if col < done:
-                total += float(np.nansum(games.points[index[team], col : col + 1]))
+                total += scored(team, col)
             else:
                 total += week_mean(team, col)
-                variance += left_of(team, col) * sigma2
+                variance += spread_of(team, col)
         return total, variance
 
-    return forecast
+    def beats(a: int, b: int, r: int) -> float | None:
+        cols = round_columns(field, regular, r)
+        first, second = side_of(a), side_of(b)
+        if [c for c in cols if c >= done] != [done] or first is None or second is None:
+            return None
+        ahead = sum(scored(a, c) - scored(b, c) for c in cols if c < done)
+        return side_chance(replace(first, points=first.points + ahead), second)
+
+    return PairForecast(forecast, beats)
 
 
 def fill_all(lines: Mapping[int, TeamLine]) -> Mapping[int, TeamLine]:
     """``lines`` with every team's holes filled this week."""
-    return {t: replace(line, this_week=line.filled) for t, line in lines.items()}
+    return {
+        t: replace(line, this_week=line.filled, side=line.filled_side) for t, line in lines.items()
+    }

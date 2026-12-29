@@ -1,10 +1,11 @@
 import { openTab } from "./more-tabs";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { TransactionCard } from "../src/core/api.gen";
 import type { TextStore } from "../src/dashboard/remembered";
 import { LeagueApp } from "../src/league/LeagueApp";
+import { PicturesFrom } from "../src/league/pics";
 import { Transactions, points, sideText } from "../src/league/Transactions";
 import { loadTransactions, looksLikeCard, saveChoice, type LeagueFetch } from "../src/league/load";
 
@@ -66,8 +67,8 @@ const CARD: TransactionCard = {
           gain: 28,
           weeks: 8,
           firstWeek: 4,
-          getsPhotos: [],
-          givesPhotos: [],
+          getsPlayers: [],
+          givesPlayers: [],
           trail: [5, 12],
           trailWeeks: [4, 5],
         },
@@ -78,8 +79,8 @@ const CARD: TransactionCard = {
           gain: -18,
           weeks: 8,
           firstWeek: 4,
-          getsPhotos: [],
-          givesPhotos: [],
+          getsPlayers: [],
+          givesPlayers: [],
           trail: [5, 12],
           trailWeeks: [4, 5],
         },
@@ -98,8 +99,8 @@ const CARD: TransactionCard = {
           gain: 12.5,
           weeks: 6,
           firstWeek: 4,
-          getsPhotos: [],
-          givesPhotos: [],
+          getsPlayers: [],
+          givesPlayers: [],
           trail: [5, 12],
           trailWeeks: [4, 5],
         },
@@ -151,7 +152,7 @@ describe("transactions", () => {
     expect(await read(404)).toMatchObject({ kind: "problem" });
     const espn404 = await loadTransactions(give(404), base, TOKEN, "espn", "555");
     expect(espn404).toMatchObject({ kind: "problem" });
-    expect((espn404 as { message: string }).message).toContain("after the server restarts");
+    expect((espn404 as { message: string }).message).toContain("Open your league on ESPN");
     expect((espn404 as { message: string }).message).not.toContain("npm");
     expect(await read(200, { moves: 1 })).toMatchObject({ kind: "problem" });
     const offline: LeagueFetch = () => Promise.reject(new Error("offline"));
@@ -174,7 +175,7 @@ describe("transactions", () => {
         onKey={() => undefined}
       />,
     );
-    expect(await screen.findByText(/Team 3 won the trade/)).toBeTruthy();
+    expect(await screen.findByText(/Team 3 won by [\d.]+ pts/)).toBeTruthy();
     expect(screen.getAllByText("+28.0 pts").length).toBeGreaterThan(0);
     expect(screen.getAllByText("-18.0 pts").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Star Back").length).toBeGreaterThan(0);
@@ -184,6 +185,69 @@ describe("transactions", () => {
     expect(screen.getByText("Best trader")).toBeTruthy();
     expect(screen.getByText(/Ranked by points above replacement/)).toBeTruthy();
     expect(screen.getAllByRole("list", { name: /Net starting/ }).length).toBe(1);
+  });
+
+  const show = (card: TransactionCard) => {
+    const fetch: LeagueFetch = () => Promise.resolve(answer(200, card));
+    render(
+      <Transactions
+        serverUrl="https://example.test"
+        fetch={fetch}
+        token={TOKEN}
+        platform="sleeper"
+        leagueId={LEAGUE}
+        onKey={() => undefined}
+      />,
+    );
+  };
+
+  it("does not list a move that only dropped a player as a pickup", async () => {
+    const [, pickup] = CARD.moves;
+    const [mine] = pickup!.sides;
+    show({ ...CARD, moves: [{ ...pickup!, sides: [{ ...mine!, gets: [], gives: ["Dan"] }] }] });
+    expect(await screen.findByText("Nothing to grade yet")).toBeTruthy();
+    expect(screen.queryByText("A pickup")).toBeNull();
+    expect(screen.queryByText("Best pickup")).toBeNull();
+  });
+
+  it("says picks and waiver money changed hands and names no winner", async () => {
+    const [trade] = CARD.moves;
+    const [mine, theirs] = trade!.sides;
+    const sides = [mine!, { ...theirs!, gets: [] }];
+    for (const [extra, note, nothing] of [
+      [{ picks: 2 }, "Also traded, but not in the points: 2 draft picks.", "Draft picks"],
+      [{ picks: 1 }, "Also traded, but not in the points: 1 draft pick.", "Draft picks"],
+      [{ money: true }, "Also traded, but not in the points: waiver money.", "Waiver money"],
+      [
+        { picks: 2, money: true },
+        "Also traded, but not in the points: 2 draft picks and waiver money.",
+        "Draft picks and waiver money",
+      ],
+    ] as const) {
+      show({ ...CARD, moves: [{ ...trade!, ...extra, sides }] });
+      expect(await screen.findByText(note)).toBeTruthy();
+      expect(screen.getByText(nothing)).toBeTruthy();
+      expect(screen.queryByText("Nothing")).toBeNull();
+      expect(screen.queryByText(/won by|Even trade|Team 3 won/)).toBeNull();
+      cleanup();
+    }
+  });
+
+  it("says how many trades have no grade", async () => {
+    for (const [ungradedTrades, text] of [
+      [
+        1,
+        "1 more trade was for draft picks or waiver money only, or between three or more teams, so it has no grade.",
+      ],
+      [
+        2,
+        "2 more trades were for draft picks or waiver money only, or between three or more teams, so they have no grade.",
+      ],
+    ] as const) {
+      show({ ...CARD, ungradedTrades });
+      expect(await screen.findByText(text)).toBeTruthy();
+      cleanup();
+    }
   });
 
   it("says '1 played week' after one week and '2 played weeks' after two", async () => {
@@ -213,21 +277,26 @@ describe("transactions", () => {
       ...CARD,
       moves: CARD.moves.map((m) => ({
         ...m,
-        sides: m.sides.map((s) => ({ ...s, getsPhotos: s.gets.map(() => photo) })),
+        sides: m.sides.map((s) => ({
+          ...s,
+          getsPlayers: s.gets.map((name) => ({ playerId: "1", name, position: "WR", team: "KC" })),
+        })),
       })),
     };
     const fetch: LeagueFetch = () => Promise.resolve(answer(200, withPhoto));
     const { container } = render(
-      <Transactions
-        serverUrl="https://example.test"
-        fetch={fetch}
-        token={TOKEN}
-        platform="sleeper"
-        leagueId={LEAGUE}
-        onKey={() => undefined}
-      />,
+      <PicturesFrom platform="sleeper">
+        <Transactions
+          serverUrl="https://example.test"
+          fetch={fetch}
+          token={TOKEN}
+          platform="sleeper"
+          leagueId={LEAGUE}
+          onKey={() => undefined}
+        />
+      </PicturesFrom>,
     );
-    await screen.findByText(/Team 3 won the trade/);
+    await screen.findByText(/Team 3 won by [\d.]+ pts/);
     const img = container.querySelector(`img[src="${photo}"]`) as HTMLImageElement;
     expect(img.getAttribute("alt")).toBe("");
     fireEvent.error(img);
@@ -247,12 +316,12 @@ describe("transactions", () => {
         onKey={() => undefined}
       />,
     );
-    expect(await screen.findByText(/Little Lambs won the trade/)).toBeTruthy();
+    expect(await screen.findByText(/Little Lambs won by/)).toBeTruthy();
     expect(screen.getAllByText("Little Lambs").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Team 5").length).toBeGreaterThan(0);
   });
 
-  it("shows a card per manager, with badges and plain words for gaps", async () => {
+  it("reads the Managers page from the card", async () => {
     const fetch: LeagueFetch = () => Promise.resolve(answer(200, CARD));
     render(
       <Transactions
@@ -265,14 +334,34 @@ describe("transactions", () => {
         as="managers"
       />,
     );
-    expect(await screen.findByRole("heading", { name: "Team 3" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Every manager" })).toBeTruthy();
     expect(screen.getByText("Trade shark")).toBeTruthy();
     expect(screen.queryByText("mystery_code")).toBeNull();
-    expect(screen.getByText("1, +28.0 pts net")).toBeTruthy();
-    expect(screen.getByText("2, 1 added points (50%)")).toBeTruthy();
-    expect(screen.getByText("93% of the best lineup, 55 pts left on the bench")).toBeTruthy();
-    expect(screen.getByText("Dropped Dan, 41 pts for others")).toBeTruthy();
-    expect(screen.getByText("Not known")).toBeTruthy();
+  });
+
+  it("marks your own team, but not in the recap's text for a group chat", async () => {
+    const team = CARD.profiles[0]!.team;
+    const own = `Team ${team} (you)`;
+    const card = { ...CARD, teamNames: {}, mine: team };
+    const show = (as: "managers" | "recap"): void => {
+      cleanup();
+      render(
+        <Transactions
+          serverUrl="https://example.test"
+          fetch={() => Promise.resolve(answer(200, card))}
+          token={TOKEN}
+          platform="sleeper"
+          leagueId={LEAGUE}
+          onKey={() => undefined}
+          as={as}
+        />,
+      );
+    };
+    show("managers");
+    expect((await screen.findAllByText(own)).length).toBeGreaterThan(0);
+    show("recap");
+    await screen.findByRole("button", { name: /Copy as text/ });
+    expect(screen.queryByText(own)).toBeNull();
   });
 
   it("says so when a card has no profiles", async () => {
@@ -302,8 +391,8 @@ describe("transactions", () => {
           gain: 0,
           weeks: 0,
           firstWeek: 4,
-          getsPhotos: [],
-          givesPhotos: [],
+          getsPlayers: [],
+          givesPlayers: [],
           trail: [5, 12],
           trailWeeks: [4, 5],
         },
@@ -318,8 +407,8 @@ describe("transactions", () => {
         gain: 0,
         weeks: 0,
         firstWeek: 4,
-        getsPhotos: [],
-        givesPhotos: [],
+        getsPlayers: [],
+        givesPlayers: [],
         trail: [5, 12],
         trailWeeks: [4, 5],
       }),
@@ -340,9 +429,11 @@ describe("transactions", () => {
     render(
       <LeagueApp serverUrl="https://example.test" storage={store} fetch={fetch} now={() => 0} />,
     );
-    openTab("Trades and pickups");
-    await waitFor(() => expect(screen.getByText(/Team 3 won the trade/)).toBeTruthy());
-    expect(urls.some((u) => u.endsWith(`/sleeper/leagues/${LEAGUE}/transactions`))).toBe(true);
+    await openTab("Trades and pickups");
+    await waitFor(() => expect(screen.getByText(/Team 3 won by [\d.]+ pts/)).toBeTruthy());
+    expect(urls.some((u) => u.includes(`/sleeper/leagues/${LEAGUE}/transactions?user=`))).toBe(
+      true,
+    );
   });
 
   it("asks for a league first when none is picked", () => {
@@ -379,6 +470,39 @@ describe("Transactions as the season recap", () => {
   });
 });
 
+describe("Transactions as the all-league team", () => {
+  it('says "(you)" once on the person\'s own team', async () => {
+    const player = { playerId: "1", name: "Ace Alder", position: "QB", team: "CHI" };
+    const card = {
+      ...CARD,
+      teamNames: { "3": "Gridiron Gang" },
+      mine: 3,
+      allLeague: {
+        first: [{ ...player, fantasyTeam: 3, points: 99, weeks: 1, slot: "QB" }],
+        second: [],
+        pickup: null,
+        benched: null,
+        weeks: 9,
+        over: false,
+      },
+    };
+    const { container } = render(
+      <Transactions
+        serverUrl="https://example.test"
+        fetch={() => Promise.resolve(answer(200, card))}
+        token={TOKEN}
+        platform="sleeper"
+        leagueId={LEAGUE}
+        onKey={() => undefined}
+        as="stars"
+      />,
+    );
+    await screen.findByText("Ace Alder");
+    expect(container.textContent).toContain("Gridiron Gang (you)");
+    expect(container.textContent).not.toContain("(you) (you)");
+  });
+});
+
 describe("every trade and pickup can be seen", () => {
   // The real ESPN league snapshot (backend/tests/fixtures/espn/league/snapshots/
   // history.json) grades to 31 trades; test_espn_league_real.py pins that count.
@@ -404,19 +528,52 @@ describe("every trade and pickup can be seen", () => {
       />,
     );
 
-  it("shows the top 8 trades, then all 31 on request, and back", async () => {
+  it.each([
+    ["phone", false, 3],
+    ["laptop", true, 4],
+  ])("shows the top trades on a %s, then all 31 on request, and back", async (_, wide, top) => {
+    vi.stubGlobal("matchMedia", () => ({
+      matches: wide,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
     const { container } = show({ ...CARD, moves: many(31, "trade") });
     const button = await screen.findByRole("button", { name: "Show all 31 trades" });
     const tradeRows = () => container.querySelectorAll(".otl-trade").length;
-    expect(tradeRows()).toBe(8);
+    expect(tradeRows()).toBe(top);
     expect(button.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(button);
     expect(tradeRows()).toBe(31);
     expect(screen.getAllByText("trade player 31").length).toBeGreaterThan(0);
-    const back = screen.getByRole("button", { name: "Show the top 8 trades" });
+    const back = screen.getByRole("button", { name: `Show the top ${top} trades` });
     expect(back.getAttribute("aria-expanded")).toBe("true");
     fireEvent.click(back);
-    expect(tradeRows()).toBe(8);
+    expect(tradeRows()).toBe(top);
+    // The charts wait under one line on a phone; the table has the same numbers.
+    const chart = screen.getByRole("heading", { name: "Net points from moves, by team" });
+    expect(chart.closest("details") !== null).toBe(!wide);
+    vi.unstubAllGlobals();
+  });
+
+  // Every trade even and no pickup worth anything leaves only the biggest gap, which a
+  // phone lists first below instead: a heading with nothing under it was left behind.
+  it.each([
+    ["phone", false, 0],
+    ["laptop", true, 1],
+  ])("has no empty leaderboard on a %s when only a trade's gap is left", async (_, wide, cards) => {
+    vi.stubGlobal("matchMedia", () => ({
+      matches: wide,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    const trade = CARD.moves[0]!;
+    // A gap of 9 with no points to either team: nothing for the other tiles to say.
+    const even = { ...trade, swing: 9, sides: trade.sides.map((side) => ({ ...side, gain: 0 })) };
+    const { container } = show({ ...CARD, moves: [even] });
+    await screen.findByRole("heading", { name: "Trades, biggest gap first" });
+    expect(container.querySelector(".otl-leadcard") === null).toBe(cards === 0);
+    expect(screen.queryAllByText("League leaderboard")).toHaveLength(cards);
+    vi.unstubAllGlobals();
   });
 
   it("lets every pickup be seen too", async () => {
@@ -425,9 +582,23 @@ describe("every trade and pickup can be seen", () => {
     expect(container.querySelectorAll(".otl-pickup")).toHaveLength(12);
   });
 
+  it("does not list a move that only dropped a player as a pickup", async () => {
+    const [, pickup] = CARD.moves;
+    const [mine] = pickup!.sides;
+    show({ ...CARD, moves: [{ ...pickup!, sides: [{ ...mine!, gets: [], gives: ["Dan"] }] }] });
+    expect(await screen.findByText("Nothing to grade yet")).toBeTruthy();
+    expect(screen.queryByText("Best pickup")).toBeNull();
+  });
+
+  it("goes without the trades card in a league that only picked players up", async () => {
+    show({ ...CARD, moves: many(2, "waiver") });
+    expect(await screen.findByText("No trades to grade yet.")).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: /Trades, biggest gap/ })).toBeNull();
+  });
+
   it("has no button when everything already fits", async () => {
-    show({ ...CARD, moves: many(8, "trade") });
-    await screen.findAllByText(/won the trade/);
+    show({ ...CARD, moves: many(5, "trade") });
+    await screen.findAllByText(/won by/);
     expect(screen.queryByRole("button", { name: /Show all/ })).toBeNull();
   });
 });

@@ -13,6 +13,7 @@ import { join, resolve } from "node:path";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { pageInputs } from "../scripts/pages.mjs";
 import { extensionFingerprint, extensionSources } from "../scripts/extension-fingerprint.mjs";
 import { installList, installSteps } from "../scripts/install-steps.mjs";
 import { publishExtension } from "../scripts/publish-extension.mjs";
@@ -37,11 +38,19 @@ const INFO = { version: VERSION, size: 140_421, sha256: "a".repeat(64) };
 const fetchInfo = () => Promise.resolve({ ok: true, json: () => Promise.resolve(INFO) });
 
 describe("the extension page", () => {
+  it("does not tell someone who signed up themself that they were invited", () => {
+    const settings = readFileSync("src/extension/options.html", "utf8").replace(/\s+/g, " ");
+    for (const text of [installList("the folder").join(" "), settings])
+      expect(text).not.toContain("you were invited with");
+  });
+
   it("offers the zip, its version and size, and the install steps from the zip's own list", async () => {
     render(<GetExtensionApp origin="https://x.test" phone={false} fetch={fetchInfo} />);
     const link = screen.getByRole("link", { name: "Download the extension" });
     expect(link.getAttribute("href")).toBe("./ontheclock-extension.zip");
+    expect(link.getAttribute("download")).toBe("handcuff-extension.zip");
     expect(link.hasAttribute("download")).toBe(true);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Get the Chrome extension");
     await screen.findByText(new RegExp(`Version ${VERSION.replace(/\./g, "\\.")}, 140 KB`));
     const steps = [...document.querySelectorAll(".ote-steps li")].map((li) => li.textContent);
     expect(steps).toEqual(installList(`Handcuff-${VERSION}`));
@@ -89,6 +98,24 @@ describe("the extension page", () => {
     expect(shared[0]?.url).toBe("https://x.test/app/extension/");
   });
 
+  it("keeps the download and the steps closed on a phone, and open on a computer", async () => {
+    const page = (phone: boolean) =>
+      render(<GetExtensionApp origin="https://x.test" phone={phone} fetch={fetchInfo} />);
+    const { container } = page(true);
+    await screen.findByText(/SHA-256/);
+    const closed = container.querySelector("details");
+    expect(closed?.open).toBe(false);
+    expect(closed?.querySelector("summary")?.textContent).toBe("Install it on this device anyway");
+    expect(closed?.querySelector("a[download]")).not.toBeNull();
+    expect(closed?.querySelector(".ote-steps")).not.toBeNull();
+    expect(container.querySelectorAll("a[download]")).toHaveLength(1);
+    cleanup();
+    const computer = page(false);
+    expect(computer.container.querySelector("details")).toBeNull();
+    const link = computer.container.querySelector("a[download]");
+    expect(link?.getAttribute("data-kind")).toBe("primary");
+  });
+
   it("falls back to copying the link, then to showing it", async () => {
     const copied: string[] = [];
     const url = "https://x.test/app/extension/";
@@ -130,14 +157,16 @@ describe("every 'no ESPN league' text links to the page", () => {
   const FILES = [
     "src/league/LeagueChooser.tsx",
     "src/league/Moves.tsx", // Lineup, Trades, Power rankings, Rivalries and the rest
-    "src/league/Waivers.tsx",
+    "src/league/NoEspnLeague.tsx", // Waivers, Sunday on the TV, Defenses and kickers
+    "src/league/Note.tsx", // Best of the week, Schedule
     "src/dashboard/espn-drafts.tsx", // the Draft page's ESPN line
     "src/practice/Setup.tsx",
     "src/scouting/ScoutingApp.tsx",
     "src/account/AccountApp.tsx",
   ];
   it.each(FILES)("%s has the link", (file) => {
-    expect(readFileSync(join(root, file), "utf8")).toContain("<GetExtension />");
+    // The Draft page's sentence says what the extension is for itself: only the link.
+    expect(readFileSync(join(root, file), "utf8")).toMatch(/<GetExtension (linkOnly )?\/>/);
   });
 
   it("is one component with the address of the page", () => {
@@ -153,9 +182,7 @@ describe("every 'no ESPN league' text links to the page", () => {
     expect(readFileSync(join(root, "src/dashboard/guide/index.html"), "utf8")).toContain(
       'href="/app/extension/"',
     );
-    expect(readFileSync(join(root, "vite.dashboard.config.ts"), "utf8")).toContain(
-      'resolve(root, "extension/index.html")',
-    );
+    expect(Object.keys(pageInputs())).toContain("extension");
   });
 });
 

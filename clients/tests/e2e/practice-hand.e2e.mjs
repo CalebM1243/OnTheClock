@@ -145,9 +145,13 @@ async function start(page, base) {
             JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
         ),
     );
+    // By hand the draft spot is the one "Your league" holds (set on any Prep page).
+    await page.evaluate(
+        (slot) => globalThis.localStorage.setItem("ontheclock.setup.v1", JSON.stringify({ slot })),
+        ME,
+    );
     await page.reload();
     await page.getByRole("radio", { name: "I enter every pick" }).click();
-    await page.getByLabel("Your draft spot").selectOption(String(ME));
     await page.getByRole("button", { name: "Start the practice draft" }).click();
     await page.getByRole("region", { name: "Enter the picks" }).waitFor();
 }
@@ -206,6 +210,12 @@ async function main() {
         check(desk.server.picks.at(-1) === "1061", "the right player was entered after the undo");
         // The server restarts and forgets the draft.
         const before = [...desk.server.picks];
+        // The browser's copy is saved just after the page shows a pick: a reload in between
+        // is faster than a person, and finds 60 picks.
+        await page.waitForFunction(() => {
+            const kept = globalThis.localStorage.getItem("ontheclock.practice.hand.v1");
+            return kept && JSON.parse(kept).entered.length === 61;
+        });
         desk.server.hasDraft = false;
         await page.reload();
         await page.getByRole("button", { name: "Start again from your 61 picks" }).click();

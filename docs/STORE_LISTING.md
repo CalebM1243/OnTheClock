@@ -18,7 +18,7 @@ is published: no rebuild on anyone's computer.
   hand-install build (`scripts/webstore.mjs`):
   - no `"key"` in the manifest: the store gives the item its own id and refuses a
     manifest with one;
-  - it cannot reach any server but OnTheClock's: it has no `localhost` or "any website"
+  - it cannot reach any server but Handcuff's: it has no `localhost` or "any website"
     permission, and its settings page takes an access key but no server address. The
     hand-install build keeps both.
 - **For a friend before the listing exists, send them `/app/extension/` on the server
@@ -31,7 +31,7 @@ is published: no rebuild on anyone's computer.
   and the account page.
 - The packaging refuses to write the zip when the build breaks a store rule or ours:
   a permission without a justification below, a page outside Sleeper or ESPN fantasy
-  football, a host other than OnTheClock's server at install, `<all_urls>`, a missing
+  football, a host other than Handcuff's server at install, `<all_urls>`, a missing
   or wrong-size icon, a description over 132 characters, a bad version, remote or
   `eval`'d code. `tests/webstore.test.ts` checks the same rules on every pull request.
 - GitHub builds the same zip on every merge to `main` (workflow **chrome web store**) and
@@ -39,7 +39,8 @@ is published: no rebuild on anyone's computer.
 
 ## Listing text
 
-**Name:** OnTheClock
+**Name:** Handcuff: Fantasy Football Helper (the store takes it from the manifest; the
+packaging sets it, and the extension keeps the short name Handcuff)
 
 **Summary** (the manifest's description, 118 of 132 characters):
 
@@ -49,9 +50,9 @@ is published: no rebuild on anyone's computer.
 
 **Language:** English (United States)
 
-**Description:**
+**Description** (every claim in it must match [CLAIMS.md](CLAIMS.md)):
 
-> OnTheClock sits next to your fantasy football draft board on Sleeper and ESPN and
+> Handcuff sits next to your fantasy football draft board on Sleeper and ESPN and
 > answers the two questions that matter when you're on the clock:
 >
 > WHO WILL STILL BE THERE? It watches how every manager in your draft has picked so far
@@ -67,20 +68,27 @@ is published: no rebuild on anyone's computer.
 > • Best pick now, with the reasons and the runner-ups
 > • "Who lasts": each player's chance to be there at your next pick
 > • Opponents: who each team is likely to take before you pick again
-> • Snake, auction and keeper drafts, redraft and dynasty
+> • Snake and auction drafts, budgets from $1 to $1,000, in leagues with superflex, tight end
+> premium, custom lineups and unusual scoring
 > • A post-draft report: grades, power ranking and season odds
 > • Practice drafts, a keeper value calculator and a printable backup cheat sheet
 > • In season, a League page for your Sleeper and ESPN leagues: waiver suggestions,
 > a report card for every trade and pickup, a trade analyzer, power rankings,
-> playoff odds, rivalries and a luck score
+> playoff odds (Sleeper leagues), rivalries and a luck score
 > • A phone page for drafting away from your computer
+>
+> Its numbers are suggestions, and what we claim is limited to what past leagues showed
+> (see the guide's "Which numbers are tested"): lineup checks before kickoff gained about
+> 0.7 points a week on past Sleeper leagues (about 0.5 with ESPN's lineup spots), and the draft
+> advice is compared with real managers of any skill. Waiver and trade moves are not
+> shown to beat active managers.
 >
 > It only reads. It never makes a pick, a bid or any other change in your league, and
 > it never sees your Sleeper or ESPN password.
 >
-> OnTheClock is invite-only for now: you need an invitation to sign in.
+> Handcuff is invite-only for now: you need an invitation to sign in.
 >
-> OnTheClock is not made, endorsed or sponsored by Sleeper, ESPN or the NFL.
+> Handcuff is not made, endorsed or sponsored by Sleeper, ESPN or the NFL.
 > Privacy policy: https://ontheclock-production.up.railway.app/app/privacy/
 
 **Homepage URL:** https://ontheclock-production.up.railway.app/app/guide/
@@ -90,22 +98,28 @@ is published: no rebuild on anyone's computer.
 
 ### Pictures
 
-All in `clients/store/`, made by `npm run store:images` from the demo's made-up drafts
-(after `npm run build`):
+All in `clients/store/`. In `clients/`, `npm run pictures` builds the app and retakes these and
+the Guide's pictures, in about half a minute. Run it whenever the look changes,
+then look at every picture. (`npm run store:images` after `npm run build` makes only these.)
 
 | File                               | Size                                  | Where                         |
 | ---------------------------------- | ------------------------------------- | ----------------------------- |
 | `src/extension/icons/icon-128.png` | 128 x 128, art 96 px with 16 px clear | Store icon                    |
 | `screenshot-1-advice.png`          | 1280 x 800                            | Screenshot 1                  |
 | `screenshot-2-who-lasts.png`       | 1280 x 800                            | Screenshot 2                  |
-| `screenshot-3-opponents.png`       | 1280 x 800                            | Screenshot 3                  |
-| `screenshot-4-auction.png`         | 1280 x 800                            | Screenshot 4                  |
-| `screenshot-5-report.png`          | 1280 x 800                            | Screenshot 5                  |
+| `screenshot-3-auction.png`         | 1280 x 800                            | Screenshot 3                  |
+| `screenshot-4-report.png`          | 1280 x 800                            | Screenshot 4                  |
+| `screenshot-5-this-week.png`       | 1280 x 800                            | Screenshot 5                  |
 | `promo-small.png`                  | 440 x 280                             | Small promo tile              |
 | `promo-marquee.png`                | 1400 x 560                            | Marquee promo tile (optional) |
 
-They show real NFL player names on invented drafts and no Sleeper or ESPN logos or
-pages, so nothing in them suggests either company made it.
+Sizes checked against Google's [image guide](https://developer.chrome.com/docs/webstore/images)
+on 25 Dec 2026: the icon and one screenshot are required, up to five screenshots fit.
+
+The app is shown dark, and the League page (screenshot 5) light. The leagues, team names and
+numbers are made up. The draft screenshots name real NFL players; the League page one uses
+made-up players. No player photos, team logos or Sleeper or ESPN pages appear, and they must
+not be added (the script blocks every picture from another server).
 
 ## Privacy practices tab
 
@@ -125,7 +139,7 @@ pages, so nothing in them suggests either company made it.
 | `alarms`                                                                  | Wakes the extension every few minutes to refresh the ESPN leagues the user has opened (see "ESPN leagues kept up to date" in the settings page), so alerts and the Lineup and Waivers tabs stay current with no ESPN tab open. Only once the user has turned that on.                                                                                                                                                                                                                    |
 | Optional permission `background`                                          | Asked only when the user turns on the settings page switch "Also when no Chrome window is open", and given back when they turn it off. It lets Chrome start with the computer and keep running with no window, so the reads of leagues the user has opened go on while every window is closed. Never asked at install.                                                                                                                                                                   |
 | Optional host permission `https://lm-api-reads.fantasy.espn.com/*`        | ESPN's data host. Asked only when the user turns on the settings page switch "Keep my ESPN leagues up to date when ESPN isn't open". With it, the extension's own background requests for a league the user has already opened carry their ESPN login automatically, so the league is read again without a tab. The login is never read, stored or sent to Handcuff. Read-only; at most 10 leagues, one request at a time. Turning the switch off gives it back. Never asked at install. |
-| Host permission `https://ontheclock-production.up.railway.app/*`          | OnTheClock's own server: the extension sends it the draft's picks and gets the advice back.                                                                                                                                                                                                                                                                                                                                                                                              |
+| Host permission `https://ontheclock-production.up.railway.app/*`          | Handcuff's own server: the extension sends it the draft's picks and gets the advice back.                                                                                                                                                                                                                                                                                                                                                                                                |
 | Content scripts on sleeper.com, sleeper.app and fantasy.espn.com/football | Read the draft room as it happens (picks, teams, clock, auction bids) and, on ESPN league pages, the rosters, free agents, trades, transactions and standings the League page needs; show the panel beside the board. ESPN league pages also get a "Share past drafts" button; only when pressed, it reads the league's finished drafts, shows what sharing does and, if the person agrees, sends them to be saved.                                                                      |
 
 **Remote code:** No, I am not using remote code. (All code is in the package; the
@@ -154,8 +168,18 @@ Don't publish that update in the week before a draft.
 - Authentication information: **yes** (the sign-in session the extension keeps;
   never a Sleeper or ESPN password or cookie).
 - Website content: **yes** (draft boards, rosters, weekly lineups and points, player lists,
-  team names, trades, pickups and standings on Sleeper and ESPN fantasy football pages; the
+  team names, team picture addresses, trades, pickups and standings on Sleeper and ESPN
+  fantasy football pages; the
   privacy policy lists each read, and docs/DATA_MAP.md what the server does with it).
+- "Report a problem" (optional, only when a person presses it): the text they write plus the
+  page, app version, browser and window size shown above the Send button, and the account
+  if signed in. It counts under what the ticks above already cover; the notice says so.
+  Only the operator reads it, and it is deleted with the account.
+- Usage notes: the server notes which parts of the app an account used on which day
+  (no times, leagues or players; deleted after 35 days and with the account; no outside
+  analytics). Before the first upload, check this against Chrome's current wording for
+  "User activity" (today it names clicks, keystrokes, mouse movement and scrolling, none
+  of which is collected) and tick it if it covers this.
 - Not collected: health, financial and payment, personal communications, location,
   web history, user activity (clicks, keystrokes, mouse movement).
 
@@ -236,7 +260,7 @@ said.
    `REMOVAL CONTACT` placeholder and the terms' `OPERATOR` placeholder
    (`clients/src/dashboard/privacy/index.html`, `clients/src/dashboard/terms/index.html`)
    say where it goes. The store also asks for a support email.
-4. **Data licensing.** OnTheClock reads data it doesn't own: Sleeper's public API
+4. **Data licensing.** Handcuff reads data it doesn't own: Sleeper's public API
    (drafts, players, projections from `api.sleeper.com`, trending adds), ESPN's draft
    rankings and league data (read in the user's own browser), and NFL player names.
    Sleeper's API terms ask for credit (docs/CAPTURES.md); what they allow for

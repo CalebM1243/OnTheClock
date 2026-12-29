@@ -411,7 +411,7 @@ async def test_a_new_session_drops_the_old_ones_running_simulation() -> None:
         report = await fresh
         assert report.manager_id == "m2"
         assert service._drafts["d1"].session is again.session
-        assert service._drafts["d1"].reports == {"m2": report}
+        assert service._drafts["d1"].reports == {("m2", ()): report}
     finally:
         workshop.gate.set()
         await service.close()
@@ -670,7 +670,7 @@ async def test_a_waiting_simulation_nobody_waits_for_any_more_is_dropped() -> No
             await asyncio.sleep(0.005)
         await settle()
         assert service.simulations == 1  # nothing ran for m2
-        assert set(service._drafts["d1"].reports) == {"m1"}
+        assert set(service._drafts["d1"].reports) == {("m1", ())}
     finally:
         workshop.gate.set()
         await service.close()
@@ -718,7 +718,7 @@ async def test_asking_again_right_after_a_simulation_was_dropped_starts_a_new_on
             await leaving
         # Straight away, before the dropped simulation has been cleared away: the
         # request must not be tied to it.
-        dropped = service._drafts["d1"].running["m2"]
+        dropped = service._drafts["d1"].running[("m2", ())]
         assert dropped.task.done()
         workshop.gate.set()
         report = await service.availability(draft.session, "m2")
@@ -741,7 +741,7 @@ async def test_a_request_does_not_join_a_simulation_that_is_being_dropped() -> N
         await workshop.wait_started()
         queued = asyncio.create_task(service.availability(draft.session, "m2"))
         await settle()
-        doomed = service._drafts["d1"].running["m2"]
+        doomed = service._drafts["d1"].running[("m2", ())]
         doomed.task.cancel()  # asked to stop, not stopped yet
         assert not doomed.task.done()
         workshop.gate.set()
@@ -987,6 +987,22 @@ def with_past(past: Past, limits: PredictionLimits = QUICK) -> tuple[Workshop, P
     return workshop, PredictionService(workshop.predictor_for, limits, history=past)
 
 
+@pytest.mark.parametrize(("used", "words"), [(1, "(1 draft)"), (2, "(2 drafts)")])
+async def test_a_practice_draft_counts_past_drafts_in_plain_english(used: int, words: str) -> None:
+    async def past(_context: DraftContext) -> Starts:
+        report = HistoryReport(
+            managers_total=4, managers_matched=1, drafts_used=used, seasons=("2026",)
+        )
+        return {"m1": np.log(np.array([0.9, 0.1]))}, report
+
+    _workshop, service = with_past(past)  # type: ignore[arg-type]
+    try:
+        _priors, note = await service.starting_styles(Followed().context)
+    finally:
+        await service.close()
+    assert note == f"1 of 4 leaguemates have past drafts {words}"
+
+
 def style_of(report: AvailabilityReport, manager_id: str) -> tuple[float, ...]:
     (outlook,) = [o for o in report.opponents if o.manager_id == manager_id]
     return tuple(round(p, 3) for p in outlook.style_probabilities)
@@ -1180,7 +1196,7 @@ async def test_a_report_begun_before_the_past_drafts_were_in_is_given_but_not_ke
         report = await early
         assert report.history is not None
         assert report.history.notes == READING  # true of what it was worked out from
-        assert "m3" not in service._drafts["d1"].reports
+        assert ("m3", ()) not in service._drafts["d1"].reports
         fresh = await service.availability(draft.session, "m3")
         assert fresh is not report
         assert style_of(fresh, "m1") == (0.9, 0.1)
@@ -1197,7 +1213,7 @@ async def test_the_recent_report_outlasts_the_past_drafts_coming_in() -> None:
         report = await service.availability(draft.session, "m3")  # starts the read
         past.gate.set()
         await history_read(service)
-        assert "m3" not in service._drafts["d1"].reports  # not served for any board
+        assert ("m3", ()) not in service._drafts["d1"].reports  # not served for any board
         assert service.recent(draft.session, "m3") is report  # still good for advice
         fresh = await service.availability(draft.session, "m3")
         assert fresh is not report
@@ -1212,7 +1228,7 @@ async def test_a_recent_report_from_ahead_of_the_board_is_not_given() -> None:
     try:
         draft.pick()
         report = await service.availability(draft.session, "m3")
-        service._drafts["d1"].reports["m3"] = report.model_copy(update={"engine_version": 9})
+        service._drafts["d1"].reports[("m3", ())] = report.model_copy(update={"engine_version": 9})
         assert service.recent(draft.session, "m3") is None
     finally:
         await service.close()

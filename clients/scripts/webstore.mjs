@@ -45,10 +45,16 @@ export const MAX_NAME = 75;
 export const MAX_SHORT_NAME = 12;
 export const MAX_DESCRIPTION = 132;
 
+/** The store shows the manifest's name as the listing's title. Another fantasy football
+ * site is called Handcuff, so the title always says what this one is. */
+export const STORE_TITLE = "Handcuff: Fantasy Football Helper";
+
 /** The manifest as the store takes it. Doesn't change `manifest`. */
 export function forWebStore(manifest) {
     const out = JSON.parse(JSON.stringify(manifest));
     delete out.key;
+    out.short_name = out.name;
+    out.name = STORE_TITLE;
     const later = (out.host_permissions ?? []).filter((host) => LATER_HOSTS.includes(host));
     out.host_permissions = (out.host_permissions ?? []).filter(
         (host) => !LATER_HOSTS.includes(host) && !LOCAL_HOSTS.includes(host),

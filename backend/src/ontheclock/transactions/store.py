@@ -1,17 +1,19 @@
 """The last ESPN report card per person and league, kept in memory only (like
 :class:`ontheclock.waivers.espn_store.EspnWaiverStore`): a restart forgets it until the
-extension sends the league again. Only the graded card is kept, never the history."""
+extension sends the league again. The graded card is kept, and of the history only each
+week's rosters and points (the record of advised pickups reads them)."""
 
 from __future__ import annotations
 
-import time
-from collections import OrderedDict
-from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 
 from ontheclock.config import MAX_ACCOUNTS_LIMIT
+from ontheclock.league_memory import LeagueMemory
+from ontheclock.rewind.espn import EspnDraft
+from ontheclock.transactions.activity import Activity
 from ontheclock.transactions.draft import DraftCard
+from ontheclock.transactions.grade import SeasonData
 from ontheclock.transactions.report import Card
 
 KEEP_SECONDS = 7 * 24 * 3600.0
@@ -31,12 +33,17 @@ class KeptCard:
     """How long it lives: longer for a season that is over (issue #813)."""
     last_week: int = 0
     """The newest week in the history it came from (0: not known)."""
+    activity: tuple[Activity, ...] = ()
+    """The league's newest moves (:mod:`.activity`)."""
+    picks: EspnDraft | None = None
+    """The draft itself, for rewinding it (#2263)."""
+    season_data: SeasonData | None = None
+    """Each week's rosters and real points, for the record of advised pickups (#2511)."""
 
 
-class CardStore:
-    def __init__(self, monotonic: Callable[[], float] = time.monotonic) -> None:
-        self._monotonic = monotonic
-        self._by_caller: OrderedDict[str, OrderedDict[str, KeptCard]] = OrderedDict()
+class CardStore(LeagueMemory[KeptCard]):
+    def _limits(self) -> tuple[int, int]:
+        return MAX_LEAGUES_PER_CALLER, MAX_CALLERS
 
     def put(
         self,
@@ -49,45 +56,32 @@ class CardStore:
         age: float = 0.0,
         keep: float = KEEP_SECONDS,
         last_week: int = 0,
+        activity: tuple[Activity, ...] = (),
+        picks: EspnDraft | None = None,
+        season_data: SeasonData | None = None,
     ) -> None:
-        leagues = self._by_caller.setdefault(caller, OrderedDict())
-        self._by_caller.move_to_end(caller)
-        leagues[league_id] = KeptCard(
-            league_id, season, card, read_at, self._monotonic() - age, draft, keep, last_week
+        self._keep(
+            caller,
+            league_id,
+            KeptCard(
+                league_id,
+                season,
+                card,
+                read_at,
+                self._monotonic() - age,
+                draft,
+                keep,
+                last_week,
+                activity,
+                picks,
+                season_data,
+            ),
         )
-        leagues.move_to_end(league_id)
-        while len(leagues) > MAX_LEAGUES_PER_CALLER:
-            leagues.popitem(last=False)
-        while len(self._by_caller) > MAX_CALLERS:
-            self._by_caller.popitem(last=False)
 
     def get(self, caller: str, league_id: str) -> KeptCard | None:
+        return self._entry(caller, league_id)
+
+    def leagues(self, caller: str) -> list[KeptCard]:
+        """The caller's kept leagues."""
         self._expire(caller)
-        return self._by_caller.get(caller, OrderedDict()).get(league_id)
-
-    def count(self, caller: str) -> int:
-        self._expire(caller)
-        return len(self._by_caller.get(caller, {}))
-
-    def forget(self, caller: str) -> int:
-        return len(self._by_caller.pop(caller, {}))
-
-    def drop_league(self, caller: str, league_id: str) -> bool:
-        """Let one league go from memory (it comes back from its saved copy). Whether it
-        was kept."""
-        leagues = self._by_caller.get(caller)
-        if leagues is None or leagues.pop(league_id, None) is None:
-            return False
-        if not leagues:
-            del self._by_caller[caller]
-        return True
-
-    def _expire(self, caller: str) -> None:
-        leagues = self._by_caller.get(caller)
-        if leagues is None:
-            return
-        now = self._monotonic()
-        for league_id in [k for k, v in leagues.items() if now - v.at >= v.keep]:
-            del leagues[league_id]
-        if not leagues:
-            del self._by_caller[caller]
+        return list(self._by_caller.get(caller, {}).values())

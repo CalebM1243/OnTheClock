@@ -20,12 +20,15 @@
 //
 // A content script and a service worker are each one classic script file, so each
 // entry is bundled alone (Vite's library mode, one build per entry).
+import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import preact from "@preact/preset-vite";
 import { build } from "vite";
+
+import { pageRowsPlugin } from "./pages.mjs";
 
 import { extensionFingerprint } from "./extension-fingerprint.mjs";
 import { ICON_SIZES } from "./icons.mjs";
@@ -34,6 +37,8 @@ import { sourceFingerprint } from "./source-fingerprint.mjs";
 import { forWebStore } from "./webstore.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
+// The types are not committed. In a process of its own: it exits when they are current.
+execFileSync(process.execPath, [`${root}scripts/gen-api.mjs`], { stdio: "inherit" });
 const source = `${root}src/extension`;
 const webstore = process.argv.includes("--webstore");
 const hand = process.argv.includes("--hand");
@@ -64,13 +69,15 @@ for (const [name, entry, format] of [
         root,
         configFile: false,
         logLevel: "warn",
-        plugins: [preact()],
+        plugins: [preact(), pageRowsPlugin()],
         define: {
             "process.env.NODE_ENV": JSON.stringify("production"),
             __OTC_DEV_BUILD__: JSON.stringify(buildId),
             __OTC_SOURCE__: JSON.stringify(sourceId),
             __OTC_EXT__: JSON.stringify(extensionId),
             __OTC_WEBSTORE__: JSON.stringify(webstore),
+            // The extension never shows player pictures: their addresses are built out.
+            __OTC_NO_PICTURES__: "true",
         },
         build: {
             outDir: out,
@@ -97,6 +104,10 @@ writeFileSync(`${out}/manifest.json`, `${JSON.stringify(manifest, null, 2)}\n`);
 mkdirSync(`${out}/icons`, { recursive: true });
 for (const size of ICON_SIZES)
     copyFileSync(`${source}/icons/icon-${size}.png`, `${out}/icons/icon-${size}.png`);
+// The site's headline font for the panel (src/extension/card-font.ts), with its license.
+mkdirSync(`${out}/fonts`, { recursive: true });
+for (const file of ["OFL.txt", "barlow-condensed-600-v1.woff2", "barlow-condensed-700-v1.woff2"])
+    copyFileSync(`${source}/../dashboard/public/fonts/${file}`, `${out}/fonts/${file}`);
 const page = readFileSync(`${source}/options.html`, "utf8");
 if (!page.includes('src="./options.ts"'))
     throw new Error("options.html no longer loads ./options.ts");

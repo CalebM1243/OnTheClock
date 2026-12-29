@@ -229,3 +229,13 @@ def test_captures_are_kept_on_the_volume_unless_the_server_says_otherwise(tmp_pa
 def test_without_a_volume_nothing_is_captured(tmp_path: Path) -> None:
     seen, _ = run(tmp_path, ci_bundle(tmp_path))
     assert "ONTHECLOCK_CAPTURES_DIR" not in seen
+
+
+def test_earlier_scripts_are_kept_on_the_volume_unless_the_server_says_otherwise(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "data").mkdir()
+    env, _ = run(tmp_path, ci_bundle(tmp_path))
+    assert env["ONTHECLOCK_EARLIER_ASSETS_DIR"] == str(tmp_path / "data" / "earlier_assets")
+    env, _ = run(tmp_path, ci_bundle(tmp_path), ONTHECLOCK_EARLIER_ASSETS_DIR="/x")
+    assert "ONTHECLOCK_EARLIER_ASSETS_DIR" not in env  # unchanged: the server's own

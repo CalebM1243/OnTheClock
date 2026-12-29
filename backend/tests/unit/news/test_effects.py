@@ -93,17 +93,37 @@ def reasons(out: Adjusted) -> list[str]:
     return [s.reason for s in out.skipped]
 
 
-def test_a_season_ending_injury_and_a_retirement_need_no_snapshot() -> None:
-    for kind, detail in (("injury", "out_for_season"), ("retirement", None)):
-        out = adjust(STATS, "4881", [event(kind, detail)], EffectMap())
-        assert out.factor == 0.0
-        assert out.stats["rec_yd"] == 0.0
-        assert out.stats["pts_ppr"] == 0.0
-        assert out.stats["gp"] == 16.0  # Sleeper's constant, left as it came
-        assert out.stats["adp_ppr"] == 30.0  # not a season count
-        assert out.stats["rec_pct"] == 0.66
-        assert out.changed
-        assert out.skipped == ()
+def test_a_season_ending_injury_needs_no_snapshot() -> None:
+    out = adjust(STATS, "4881", [event("injury", "out_for_season")], EffectMap())
+    assert out.factor == 0.0
+    assert out.stats["rec_yd"] == 0.0
+    assert out.stats["pts_ppr"] == 0.0
+    assert out.stats["gp"] == 16.0  # Sleeper's constant, left as it came
+    assert out.stats["adp_ppr"] == 30.0  # not a season count
+    assert out.stats["rec_pct"] == 0.66
+    assert out.changed
+    assert out.skipped == ()
+
+
+@pytest.mark.parametrize(
+    "mapped",
+    [EffectMap(), EffectMap("x", {"retirement": Effect(games_share=0.0)})],
+)
+def test_a_retirement_moves_nothing_and_is_reported(mapped: EffectMap) -> None:
+    out = run(STATS, [event("retirement")], mapped)
+    assert not out.changed
+    assert out.factor == 1.0
+    assert out.stats == STATS
+    assert reasons(out) == ["unpriced: no effect for this class"]
+
+
+def test_a_retirement_beside_a_priced_injury_changes_nothing_extra() -> None:
+    injury = event("injury", "out_long")
+    alone = run(STATS, [injury])
+    both = run(STATS, [injury, event("retirement")])
+    assert both.stats == alone.stats
+    assert both.applied == alone.applied
+    assert reasons(both) == ["unpriced: no effect for this class"]
 
 
 def test_a_season_ending_event_covers_the_others() -> None:
@@ -117,7 +137,7 @@ def test_a_season_ending_event_covers_the_others() -> None:
 def test_structural_effects_cannot_be_overridden_by_a_map() -> None:
     mapped = EffectMap("x", {"injury:out_for_season": Effect(games_share=1.0)})
     assert run(STATS, [event("injury", "out_for_season")], mapped).stats["pts_ppr"] == 0.0
-    assert set(STRUCTURAL) == {"injury:out_for_season", "retirement"}
+    assert set(STRUCTURAL) == {"injury:out_for_season"}
 
 
 def test_sleeper_has_not_moved_so_the_full_cut_applies() -> None:
@@ -378,6 +398,11 @@ def test_a_map_is_read_with_its_provenance() -> None:
 def test_anything_unexpected_refuses_the_whole_map(bad: str) -> None:
     with pytest.raises(EffectError):
         parse_effects(bad)
+
+
+def test_a_map_that_prices_retirement_says_why_it_is_refused() -> None:
+    with pytest.raises(EffectError, match="retirement is not priced"):
+        parse_effects(doc(effects={"retirement": {"games_share": 0.0}}))
 
 
 def test_the_hard_bounds_are_inclusive() -> None:

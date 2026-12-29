@@ -47,6 +47,7 @@ from ontheclock.waivers.espn import EspnWaiverSnapshot
 from ontheclock.waivers.knowledge import Knowledge, Outlook
 from ontheclock.waivers.live import LiveKnowledge, LivePlayer
 from ontheclock.waivers.live_form import LiveForm
+from ontheclock.waivers.matchup import WeekLines
 from tests.conftest import FakeSleeperAPI
 from tests.unit.test_trade_finder import _any_model, season_league, season_stats
 
@@ -372,6 +373,20 @@ def test_ideas_for_the_real_league_come_quickly(sleeper: FakeSleeperAPI) -> None
         assert again.json() == body
 
 
+def test_a_position_and_players_to_keep_narrow_the_ideas(sleeper: FakeSleeperAPI) -> None:
+    snapshot = _snapshot()
+    with _api() as api:
+        usual = _ask(api, snapshot).json()["ideas"]
+        kept = [p["playerId"] for p in usual[0]["gives"]]
+        route = f"{ROUTE}/trade-ideas"
+        body = api.post(route, json={"team": "4", "wants": "RB", "keep": kept}).json()
+        for idea in body["ideas"]:
+            assert "RB" in {p["position"] for p in idea["gets"]}
+            assert not set(kept) & {p["playerId"] for p in idea["gives"]}
+        assert api.post(route, json={"team": "4", "wants": "K"}).status_code == 422
+        assert api.post(route, json={"team": "4", "keep": ["1"] * 6}).status_code == 422
+
+
 def test_the_leagues_scoring_reaches_the_form_estimate(
     sleeper: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -537,6 +552,29 @@ def test_values_are_as_known_now_and_an_unmatched_player_takes_the_larger_number
     assert value.outlook("new1", 12, 9) == pytest.approx(later * 9)
 
 
+def _named_teams() -> dict[str, Any]:
+    teams = [{**t, "name": f"Club {t['id']}"} for t in REAL["teams"]]
+    return _snapshot(teams=teams)
+
+
+def test_ideas_and_the_trades_tab_give_a_team_the_same_name(sleeper: FakeSleeperAPI) -> None:
+    """Ideas are worked out from a copy of the read that keeps no names."""
+    with _api() as api:
+        answer = _ask(api, _named_teams())
+        assert answer.status_code == 200, answer.text
+        ideas = answer.json()["ideas"]
+        assert ideas
+        assert [i["label"] for i in ideas] == [f"Club {i['teamId']}" for i in ideas]
+        teams = api.get(f"{ROUTE}/trade-league").json()["teams"]
+        assert {i["teamId"]: i["label"] for i in ideas}.items() <= {
+            t["teamId"]: t["label"] for t in teams
+        }.items()
+    with _api() as api:
+        plain = _ask(api, _snapshot()).json()["ideas"]
+    # Only the names differ: the same trades, points and drops.
+    assert [i | {"label": ""} for i in ideas] == [i | {"label": ""} for i in plain]
+
+
 def test_two_espn_players_on_one_sleeper_player_and_who_is_projected() -> None:
     raw = _snapshot()
     snapshot = EspnWaiverSnapshot.model_validate(raw)
@@ -553,7 +591,13 @@ def test_two_espn_players_on_one_sleeper_player_and_who_is_projected() -> None:
     assert matches.finder("888888") not in matches.projected
 
 
+WEEKS_GAMES = WeekLines({}, datetime(2026, 9, 1, tzinfo=UTC))
+
+
 class _Byes:
+    async def week(self, season: int, week: int) -> WeekLines:
+        return WEEKS_GAMES
+
     async def byes(self, season: int) -> dict[str, int]:
         return {"KC": 10}
 
@@ -561,12 +605,12 @@ class _Byes:
 def test_the_route_passes_on_news_byes_and_the_account(
     sleeper: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    seen: list[tuple[Any, ...]] = []
+    seen: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
     real = espn_trade_league
 
-    def watched(*args: Any) -> TradeLeague:
-        seen.append(args)
-        return real(*args)
+    def watched(*args: Any, **kwargs: Any) -> TradeLeague:
+        seen.append((args, kwargs))
+        return real(*args, **kwargs)
 
     monkeypatch.setattr(trades_api, "as_trade_league", watched)
     monkeypatch.setattr(trades_api, "get_game_lines", lambda _: _Byes())
@@ -576,9 +620,24 @@ def test_the_route_passes_on_news_byes_and_the_account(
         assert _ask(api, _snapshot()).json()["ideas"]
         [key] = api.app.state.trade_ideas  # type: ignore[attr-defined]
     assert key[0] == "someone"  # one person's kept ideas are never another's
-    [(_, _, statuses, byes)] = seen
+    [((_, _, statuses, byes), named)] = seen
     assert statuses is not None
     assert byes == {"KC": 10}
+    assert set(named) == {"games", "sleeper"}
+    assert named["games"] is WEEKS_GAMES
+
+
+def test_ideas_made_without_sleepers_numbers_go_once_they_are_in(sleeper: FakeSleeperAPI) -> None:
+    with _api() as api:
+        assert _ask(api, _snapshot()).json()["ideas"]
+        store = waivers_api.get_espn_store_of(api.app)  # type: ignore[arg-type]
+        (leagues,) = store._by_caller.values()
+        [(league_id, kept)] = leagues.items()
+        assert not kept.inputs.sleeper
+        numbers = {p.id: 30.0 for p in kept.snapshot.players} if kept.snapshot else {}
+        leagues[league_id] = replace(kept, inputs=replace(kept.inputs, sleeper=numbers))
+        assert api.post(f"{ROUTE}/trade-ideas", json={"team": "4"}).status_code == 200
+        assert len(api.app.state.trade_ideas) == 2  # type: ignore[attr-defined]
 
 
 @pytest.mark.parametrize(("slots", "superflex"), [({}, False), ({"7": 1}, True)])

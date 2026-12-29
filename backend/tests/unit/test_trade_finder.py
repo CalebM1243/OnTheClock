@@ -955,21 +955,21 @@ def _key(idea: finder.Idea) -> tuple[str, tuple[str, ...], tuple[str, ...]]:
     return idea.team_id, idea.gives, idea.gets
 
 
+@pytest.mark.parametrize("part", [0, 1, 2])
 @pytest.mark.parametrize("week", [4, 6, 9])
 def test_choosing_is_the_same_as_before_except_ideas_that_show_nothing(
-    monkeypatch: pytest.MonkeyPatch, week: int
+    monkeypatch: pytest.MonkeyPatch, week: int, part: int
 ) -> None:
     """Old rule: the shown number and the blend were one. Ranking and both cost limits
     by the blend are unchanged, so every old idea that shows a gain is still offered, in
-    the same order."""
+    the same order. In three parts, each a third of the teams: all of them at once passed
+    the 30 s limit on a slow runner (12-24)."""
     league, _ = season_league(week=week)
-    new = {
-        t.team_id: finder.find_trades(league, t.team_id, model=_any_model()) for t in league.teams
-    }
+    teams = league.teams[part::3]
+    assert teams
+    new = {t.team_id: finder.find_trades(league, t.team_id, model=_any_model()) for t in teams}
     monkeypatch.setattr(finder.Idea, "mine_per_week", property(lambda i: i.finder_mine_per_week))
-    old = {
-        t.team_id: finder.find_trades(league, t.team_id, model=_any_model()) for t in league.teams
-    }
+    old = {t.team_id: finder.find_trades(league, t.team_id, model=_any_model()) for t in teams}
     monkeypatch.undo()
     for team, before in old.items():
         kept = [_key(i) for i in before if i.sides[0].value > 0]
@@ -1109,3 +1109,59 @@ def test_getting_a_player_who_is_already_mine_gives_no_offers() -> None:
     league, _ = season_league()
     mine = _named_player(league, "give")
     assert finder.find_trades(league, "1", model=_any_model(), get=mine) == []
+
+
+# ------------------------------------------------ a position asked for, players kept
+
+
+def test_asking_for_nothing_changes_nothing() -> None:
+    league, _ = season_league()
+    model = _any_model()
+    usual = finder.find_trades(league, "1", model=model)
+    assert finder.find_trades(league, "1", model=model, wants=None, keep=frozenset()) == usual
+
+
+@pytest.mark.parametrize("wants", [Position.QB, Position.RB, Position.WR, Position.TE])
+def test_a_position_asked_for_is_in_every_idea(wants: Position) -> None:
+    league, _ = season_league()
+    ideas = finder.find_trades(league, "1", model=_any_model(), wants=wants)
+    assert len(ideas) <= finder.IDEAS_SHOWN
+    teams = [i.team_id for i in ideas]
+    assert all(teams.count(t) <= finder.PER_TEAM_ASKED for t in teams)
+    for idea in ideas:
+        assert wants in {league.players[p].position for p in idea.gets}
+        assert idea.mine_per_week > 0
+        assert idea.finder_theirs_per_week >= -finder.OTHER_TEAM_COST
+
+
+def test_a_kept_player_is_in_no_idea() -> None:
+    league, _ = season_league()
+    model = _any_model()
+    usual = finder.find_trades(league, "1", model=model)
+    assert usual
+    kept = frozenset(usual[0].gives)
+    for idea in finder.find_trades(league, "1", model=model, keep=kept):
+        assert kept.isdisjoint(idea.gives)
+        assert kept.isdisjoint(idea.sides[0].dropped)
+
+
+def test_a_named_player_wins_over_a_position() -> None:
+    league, _ = season_league()
+    model = _any_model()
+    theirs = league.teams[1].players[0]
+    named = finder.find_trades(league, "1", model=model, get=theirs)
+    assert finder.find_trades(league, "1", model=model, get=theirs, wants=Position.TE) == named
+
+
+def test_two_ideas_may_come_from_one_team_when_a_position_is_asked_for() -> None:
+    def idea(team: str, value: float) -> Any:
+        return SimpleNamespace(team_id=team, finder_mine_per_week=value)
+
+    passed = [idea("2", 5.0), idea("2", 4.0), idea("2", 3.0), idea("3", 1.0)]
+    shown = finder._shown(passed, None, Position.RB)
+    assert [(i.team_id, i.finder_mine_per_week) for i in shown] == [
+        ("2", 5.0),
+        ("2", 4.0),
+        ("3", 1.0),
+    ]
+    assert [i.team_id for i in finder._shown(passed, None)] == ["2", "3"]

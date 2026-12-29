@@ -6,6 +6,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import logging
 import re
 import secrets
 import sqlite3
@@ -43,6 +44,7 @@ from ontheclock.signin import (
     GOOGLE_AUTH_URL,
     GOOGLE_TOKEN_URL,
     MAX_PENDING,
+    PENDING_PER_ADDRESS,
     SESSION_COOKIE,
     SignIn,
     SignInError,
@@ -208,6 +210,23 @@ def test_renewal_survives_a_restart(tmp_path: Path, clock: Clock) -> None:
     clock.advance(timedelta(days=25))  # 50 days after sign-in, 25 after its last use
     with AccountStore(path, now=clock) as store:
         assert store.authenticate(token) is not None
+
+
+def test_an_extension_sign_in_is_remembered_after_it_ends(
+    store: AccountStore, clock: Clock
+) -> None:
+    web = signed_in(store)
+    session = store.session_for(web)
+    assert session is not None
+    account = session.account_id
+    assert not store.used_extension(account)
+    store.start_session(account, "extension")
+    clock.now += timedelta(days=400)
+    store.start_session(account, "web")  # clears the sessions that have ended
+    assert [s.kind for s in store.sessions_of(account)] == ["web"]
+    assert store.used_extension(account)
+    store.delete_own(account)
+    assert not store.used_extension(account)
 
 
 def test_taking_an_email_off_the_list_ends_its_sessions_at_once(store: AccountStore) -> None:
@@ -607,6 +626,55 @@ def test_pending_sign_ins_are_bounded(signin: SignIn) -> None:
     assert len(signin) == MAX_PENDING
 
 
+def test_sign_ins_are_counted_by_place(signin: SignIn, google: FakeGoogle) -> None:
+    url, binding = signin.start_web(None, "198.51.100.7")
+    for _ in range(PENDING_PER_ADDRESS * 3):
+        signin.start_web(None, "203.0.113.9")
+    assert len(signin) == PENDING_PER_ADDRESS + 1
+    assert signin.take_flow(google.authorize(url)[0], binding) is not None
+
+
+def test_a_place_keeps_its_newest_sign_ins_only(signin: SignIn, google: FakeGoogle) -> None:
+    first = signin.start_web(None, "203.0.113.9")
+    for _ in range(PENDING_PER_ADDRESS):
+        signin.start_web(None, "203.0.113.9")
+    assert len(signin) == PENDING_PER_ADDRESS
+    with pytest.raises(SignInError, match="expired"):
+        signin.take_flow(google.authorize(first[0])[0], first[1])
+
+
+def test_a_place_may_start_up_to_its_limit(signin: SignIn) -> None:
+    for _ in range(PENDING_PER_ADDRESS - 1):
+        signin.start_web(None, "192.0.2.50")
+    assert len(signin) == PENDING_PER_ADDRESS - 1
+
+
+def test_the_total_limit_is_kept_by_place(
+    signin: SignIn, google: FakeGoogle, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from ontheclock import signin as module
+
+    monkeypatch.setattr(module, "MAX_PENDING", 30)
+    monkeypatch.setattr(module, "PENDING_PER_ADDRESS", 20)
+    person = signin.start_web(None, "198.51.100.1")
+    for n in range(20):
+        signin.start_web(None, f"203.0.113.{n}")
+    for _ in range(20):
+        signin.start_web(None, "203.0.113.200")
+    assert len(signin) <= 30
+    state, _ = google.authorize(person[0])
+    assert signin.take_flow(state, person[1]) is not None
+
+
+def test_finished_sign_ins_free_their_place(signin: SignIn, google: FakeGoogle) -> None:
+    for _ in range(PENDING_PER_ADDRESS):
+        url, binding = signin.start_web(None, "192.0.2.77")
+        signin.take_flow(google.authorize(url)[0], binding)
+    assert len(signin) == 0
+    url, binding = signin.start_web(None, "192.0.2.77")
+    assert signin.take_flow(google.authorize(url)[0], binding) is not None
+
+
 # --------------------------------------------------------------- through the API
 
 
@@ -651,7 +719,11 @@ def test_an_invited_browser_signs_in_and_uses_the_api_with_its_cookie(
         "email": None,
         "name": None,
         "admin": False,
+        "extension": False,
         "signup": "invite",
+        "features": [],
+        "frontResults": False,
+        "statsPublic": False,
     }
     accounts(api).allow_email(FRIEND)
     done = browser_sign_in(api, google, "/app/?draft=1180000000000000101")
@@ -666,6 +738,7 @@ def test_an_invited_browser_signs_in_and_uses_the_api_with_its_cookie(
     assert api.get(CONTEXT).status_code == 200
     me = api.get("/auth/me").json()
     assert (me["signedIn"], me["email"], me["admin"]) == (True, FRIEND, False)
+    assert me["extension"] is False
 
 
 def test_someone_not_invited_gets_the_invite_only_page_and_no_account(
@@ -692,6 +765,52 @@ def test_a_sign_in_finished_in_another_browser_or_twice_is_refused(
     assert refused.status_code == 400
     assert google.requests == []  # Google was never asked
     assert api.get("/auth/google/callback", params={"state": "made-up"}).status_code == 400
+
+
+def test_a_sign_in_that_came_back_without_its_cookie_says_what_an_iphone_does(
+    api: TestClient, google: FakeGoogle
+) -> None:
+    start = api.get("/auth/google/start")
+    state, code = google.authorize(start.headers["location"])
+    api.cookies.clear()  # an iPhone's sign-in sheet has its own, empty, cookies
+    refused = api.get("/auth/google/callback", params={"state": state, "code": code})
+    assert refused.status_code == 400
+    assert SESSION_COOKIE not in api.cookies
+    assert "started in another browser" in refused.text
+    assert (
+        "On an iPhone: close this page, then sign in in Safari, remove the app from your "
+        "Home Screen and add it again."
+    ) in refused.text
+
+
+def test_another_failed_sign_in_keeps_to_its_own_words(api: TestClient, google: FakeGoogle) -> None:
+    """The iPhone sentence is only for a missing cookie: not for a wrong one, nor for a
+    link that is used up while the browser still has its cookie."""
+    start = api.get("/auth/google/start")
+    state, code = google.authorize(start.headers["location"])
+    api.cookies.clear()
+    api.cookies.set(FLOW_COOKIE, "someone-elses-cookie")
+    wrong = api.get("/auth/google/callback", params={"state": state, "code": code})
+    api.cookies.set(FLOW_COOKIE, "someone-elses-cookie")
+    used = api.get("/auth/google/callback", params={"state": "made-up", "code": code})
+    for answer in (wrong, used):
+        assert answer.status_code == 400
+        assert "On an iPhone" not in answer.text
+
+
+def test_no_cookie_a_browser_sends_reaches_the_log(
+    api: TestClient, google: FakeGoogle, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The League page's carry cookie holds a league and a username, and comes with every
+    request for that page's files; the sign-in cookies are secrets."""
+    caplog.set_level(logging.DEBUG)
+    carried = "lineup%2Fsleeper%2F1179000000000000001%2FSomeManager42"
+    headers = {"Cookie": f"otc_carry={carried}; {SESSION_COOKIE}=secret-session-value"}
+    api.get("/app/league/", headers=headers)
+    api.get("/auth/google/callback", params={"state": "made-up"}, headers=headers)
+    api.get("/auth/me", headers=headers)
+    for value in (carried, "SomeManager42", "secret-session-value"):
+        assert value not in caplog.text
 
 
 def test_a_cancelled_sign_in_changes_nothing(api: TestClient, google: FakeGoogle) -> None:
@@ -820,6 +939,16 @@ def test_sign_in_steps_are_rate_limited_per_address(api: TestClient) -> None:
     answers = [api.get("/auth/google/start").status_code for _ in range(40)]
     assert answers.count(302) == 30
     assert answers[-1] == 429
+
+
+def test_the_front_page_results_switch_is_off_unless_the_server_turns_it_on(
+    tmp_path: Path,
+) -> None:
+    for value, expected in ((None, False), (True, True)):
+        extra = {} if value is None else {"front_results": value}
+        app = create_app(settings(tmp_path, **extra))
+        with TestClient(app, base_url=ORIGIN, follow_redirects=False) as api:
+            assert api.get("/auth/me").json()["frontResults"] is expected
 
 
 def test_a_server_without_google_says_so(tmp_path: Path) -> None:
@@ -962,3 +1091,29 @@ def test_page_text_is_escaped(api: TestClient, google: FakeGoogle) -> None:
     page = api.get("/admin", params={"note": "<script>alert(1)</script>"})
     assert "<script>" not in page.text
     assert re.search(r"&lt;script&gt;", page.text)
+
+
+def test_a_cancelled_sign_in_offers_one_way_back_to_where_it_was_going(
+    api: TestClient, google: FakeGoogle
+) -> None:
+    start = api.get("/auth/google/start", params={"next": "/app/league/"})
+    state = parse_qs(urlsplit(start.headers["location"]).query)["state"][0]
+    done = api.get("/auth/google/callback", params={"state": state, "error": "access_denied"})
+    assert done.text.count('class="button primary"') == 1
+    assert 'href="/auth/google/start?next=%2Fapp%2Fleague%2F">Try again</a>' in done.text
+
+
+def test_a_blocked_cookie_says_what_to_allow_and_leaves_iphones_out_of_it_elsewhere(
+    api: TestClient, google: FakeGoogle
+) -> None:
+    for agent, iphone_line in (("Mozilla/5.0 (Windows NT 10.0)", False), ("iPhone", True)):
+        start = api.get("/auth/google/start")
+        state, code = google.authorize(start.headers["location"])
+        api.cookies.clear()
+        refused = api.get(
+            "/auth/google/callback",
+            params={"state": state, "code": code},
+            headers={"user-agent": agent},
+        )
+        assert "Allow cookies for this site, then try again." in refused.text
+        assert ("On an iPhone" in refused.text) is iphone_line

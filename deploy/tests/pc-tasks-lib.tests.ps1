@@ -180,6 +180,13 @@ try {
     $third = Add-WaitingJobs -JobsSource $source -Data $data -Check $check -RespectStop
     Check ($third.Added -eq 0 -and (@(Get-ChildItem $queue -Filter *.json).Count -eq 0)) "and not after they ran: exactly once over three ticks"
 
+    New-Item -ItemType Directory -Force -Path (Join-Path $data "jobs/superseded") | Out-Null
+    Set-Content (Join-Path $source "e.json") '{"id": "e", "command": "predict train", "args": {"out": "models-e"}}'
+    Set-Content (Join-Path $data "jobs/superseded/e.json") "set aside"
+    $aside = Add-WaitingJobs -JobsSource $source -Data $data -Check $check -RespectStop
+    Check ($aside.Added -eq 0 -and $aside.Known -eq 3 -and -not (Test-Path (Join-Path $queue "e.json"))) "a job set aside as superseded is not queued again"
+    Remove-Item (Join-Path $source "e.json")
+
     Set-Content (Join-Path $source "d.json") '{"id": "d", "command": "predict train", "args": {"out": "models-d"}}'
     New-Item -ItemType Directory -Force -Path (Join-Path $data "jobs") | Out-Null
     Set-Content (Join-Path $data "jobs/STOP") "stop"

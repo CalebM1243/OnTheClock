@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import time
 from collections.abc import AsyncIterator
 from dataclasses import replace
 from datetime import date
@@ -194,7 +195,12 @@ class Adviser:
         self.waits.append(seconds)
 
     async def advice(
-        self, session: DraftSession, manager_id: str, *, client: str | None = None
+        self,
+        session: DraftSession,
+        manager_id: str,
+        *,
+        client: str | None = None,
+        owner: bool = False,
     ) -> ServedAdvice:
         self.calls.append((session.engine.version, manager_id, client))
         await self.gate.wait()
@@ -377,11 +383,14 @@ async def test_a_board_shown_again_without_a_change_is_not_a_wait(hold: Hold) ->
         source.send(PlatformUnavailableError("gave up on Sleeper"))
         await socket.until(lambda: socket.of("live")[-1]["feed"] == "stopped")
         await asyncio.sleep(0.5)  # the same board, shown again, with its advice
+        new_board = time.monotonic()
         await advised.world.advance(11.0)  # a new feed, and a new board
         await socket.until(lambda: socket.of("live")[-1]["feed"] == "following")
         await socket.until(lambda: len(socket.of("advice")) >= 2)
         assert len(advised.waits) == 2
-        assert advised.waits[1] < 0.5
+        # From the new board, not from the stopped one half a second before it. Measured
+        # against the clock here, not a fixed limit: a busy machine takes its time.
+        assert advised.waits[1] <= time.monotonic() - new_board
     finally:
         await advised.close()
 
@@ -722,6 +731,41 @@ async def test_advice_that_stays_on_older_odds_is_asked_again_only_once() -> Non
         await asyncio.sleep(0.2)
         assert len(adviser.calls) == 2
         assert odds_versions(socket) == [(0, None), (0, None)]
+    finally:
+        await room.close()
+
+
+async def test_a_finished_answer_stands_while_the_same_board_is_checked_again() -> None:
+    """New odds for a board start its advice again with a quick answer. That one may name
+    another player for a second, so it is not sent over a finished one."""
+    room = Room(limits=QUICK)
+    try:
+        served = await real_advice(0)
+
+        def answer(pending: bool) -> ServedAdvice:
+            return served.model_copy(update={"plan_pending": pending})
+
+        adviser = Adviser(*(answer(p) for p in (True, False, True, True, False))).into(room)
+        socket = room.connect(HELLO)
+        await socket.until(lambda: len(socket.of("advice")) == 3)
+        assert [m["planPending"] for m in socket.of("advice")] == [True, False, False]
+        assert len(adviser.calls) >= 5
+    finally:
+        await room.close()
+
+
+async def test_a_new_board_gets_its_quick_answer_at_once() -> None:
+    room = Room(limits=QUICK)
+    try:
+        first, second = await real_advice(0), await real_advice(1)
+        quick = second.model_copy(update={"plan_pending": True})
+        Adviser(first.model_copy(update={"plan_pending": False}), quick).into(room)
+        socket = room.connect(HELLO)
+        await socket.until(lambda: len(socket.of("advice")) == 1)
+        source = room.world.source("d1")
+        source.send(source.pick(1))
+        await socket.until(lambda: len(socket.of("advice")) == 2)
+        assert socket.of("advice")[1]["planPending"] is True
     finally:
         await room.close()
 

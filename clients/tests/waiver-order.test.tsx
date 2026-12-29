@@ -2,7 +2,7 @@ import { cleanup, render, screen } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { WaiverAdvice, WaiverMove, WaiverPlayer } from "../src/core/api.gen";
-import { AdviceView } from "../src/league/LeagueApp";
+import { AdviceView } from "../src/league/Waivers";
 import { orderText } from "../src/league/order";
 
 afterEach(cleanup);
@@ -51,6 +51,7 @@ const SECOND = move(GAY, DARNOLD, { gain: 4.7, after: [STROUD], dropStarts: true
 const ADVICE: WaiverAdvice = {
   played: [],
   week: 16,
+  season: 2026,
   budgetLeft: null,
   projectionsAt: null,
   starters: [],
@@ -70,6 +71,7 @@ const ADVICE: WaiverAdvice = {
   smallMoves: false,
   wednesdayForecast: false,
   lockHold: "",
+  keepsPlayers: false,
   irReturns: [],
   lookAgain: null,
   guillotine: null,

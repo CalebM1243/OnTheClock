@@ -6,9 +6,10 @@ from __future__ import annotations
 from types import SimpleNamespace
 from typing import Any, cast
 
+import numpy as np
 import pytest
 
-from ontheclock.domain.enums import DraftType, Position, RosterSlot
+from ontheclock.domain.enums import DraftType, LeagueKind, Position, RosterSlot
 from ontheclock.domain.events import PickMade
 from ontheclock.domain.models import DraftContext, Manager, SeasonSettings
 from ontheclock.engine import DraftEngine
@@ -17,6 +18,7 @@ from ontheclock.recommend.live import AdviceUnavailableError
 from ontheclock.report.build import (
     GRADES,
     ReportUnavailableError,
+    _places_by_points,
     _ranks,
     _sim_player,
     grade_for,
@@ -232,7 +234,9 @@ def test_the_same_draft_gets_the_same_report() -> None:
 
 
 def twelve_teams(
-    season: SeasonSettings | None = None, divisions: tuple[int | None, ...] = ()
+    season: SeasonSettings | None = None,
+    divisions: tuple[int | None, ...] = (),
+    kind: LeagueKind = LeagueKind.REDRAFT,
 ) -> DraftEngine:
     """A finished twelve-team draft, best players first, in a league with ``season``
     and, if given, a division for each team (in board order)."""
@@ -243,7 +247,12 @@ def twelve_teams(
         for i in range(1, teams + 1)
     )
     ctx = make_context(
-        teams=teams, rounds=len(lineup), lineup=lineup, season_settings=season, managers=managers
+        teams=teams,
+        rounds=len(lineup),
+        lineup=lineup,
+        season_settings=season,
+        managers=managers,
+        league_kind=kind,
     )
     engine = DraftEngine(ctx)
     order = sorted(POOL, key=lambda p: -POOL[p][1])
@@ -266,6 +275,29 @@ def test_a_twelve_team_league_has_playoff_and_title_odds() -> None:
     # Three in twelve per slot is a strength, three a weak spot.
     for team in report.teams:
         assert not set(team.strengths) & set(team.weak_spots)
+
+
+def test_a_guillotine_league_has_no_playoffs_and_the_same_grades() -> None:
+    """Issue #1627: the lowest score goes out each week, so there is nothing to seed."""
+    usual = report_draft(twelve_teams(), BASELINES, adp=ADP, sim=QUICK)
+    report = report_draft(twelve_teams(kind=LeagueKind.GUILLOTINE), BASELINES, adp=ADP, sim=QUICK)
+    assert (usual.guillotine, report.guillotine) == (False, True)
+    assert report.playoff_teams is None
+    assert all(team.playoffs is None and team.title is None for team in report.teams)
+    other = {"playoffs", "title", "finish_best", "finish_worst"}
+    assert [team.model_dump(exclude=other) for team in report.teams] == [
+        team.model_dump(exclude=other) for team in usual.teams
+    ]
+    # Its places are by points alone: the team with the most of them is likely near the top.
+    most = max(report.teams, key=lambda team: team.points)
+    least = min(report.teams, key=lambda team: team.points)
+    assert (most.finish_best, least.finish_worst) == (1, 12)
+    assert most.finish_worst < 12
+
+
+def test_places_by_points_are_one_to_each_team() -> None:
+    points = np.array([[90.0, 120.0, 100.0], [100.0, 100.0, 50.0]])
+    assert _places_by_points(points).tolist() == [[2, 0, 1], [0, 1, 2]]
 
 
 def auction(amounts: dict[str, list[tuple[str, int]]]) -> DraftEngine:

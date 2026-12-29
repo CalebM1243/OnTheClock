@@ -298,9 +298,9 @@ class Done:
     lines: list[str] = field(default_factory=list)
 
 
-def _stores(request: Request) -> list[Store]:
+def _stores(snapshots: Path | None, captures: Path | None) -> list[Store]:
     stores: list[Store] = []
-    given = ((request.snapshots, SnapshotStore), (request.captures, CaptureStore))
+    given = ((snapshots, SnapshotStore), (captures, CaptureStore))
     for folder, kind in given:
         if folder is None:
             continue
@@ -311,6 +311,39 @@ def _stores(request: Request) -> list[Store]:
     if not stores:
         raise SnapshotError("give --snapshots, --captures or both")
     return stores
+
+
+def _copies_by(stores: Sequence[Store], season: str, cutoff: datetime) -> list[Copy]:
+    """The copies at or before the cutoff, oldest first; never none."""
+    seen = copies(stores, season, cutoff)
+    if seen:
+        return seen
+    later = copies(stores, season)
+    found = f"the oldest copy found is {later[0].name}" if later else "no copy was found at all"
+    raise SnapshotError(
+        f"no copy of season {season} at or before the cutoff ({found}); never move the cutoff "
+        "of a real seal; look for an earlier copy in the other folder (--captures, --snapshots)"
+    )
+
+
+def check(
+    season: str, cutoff: datetime, snapshots: Path | None, captures: Path | None
+) -> list[str]:
+    """The copy :func:`build` would start from, read but not written anywhere: what to run
+    on the night before the news is read."""
+    newest = _copies_by(_stores(snapshots, captures), season, cutoff)[-1]
+    players = len(projected_rows(newest, season))
+    age = (cutoff - newest.taken_at).total_seconds() / 86_400
+    return [
+        f"would use: {newest.name} ({age:.1f} days before the cutoff), {players} players",
+        *_stale(age),
+    ]
+
+
+def _stale(age: float) -> list[str]:
+    if age <= STALE_DAYS:
+        return []
+    return [f"WARNING: the newest copy is more than {STALE_DAYS} days old"]
 
 
 def _read_events(paths: Sequence[Path]) -> list[Event]:
@@ -394,10 +427,8 @@ def seal_command(request: Request, names: Sequence[str]) -> str:
 
 def build(request: Request, arms: Sequence[Arm] = ARMS) -> Done:
     """Write each arm's forecast, the effect map, the usable events and a report."""
-    stores = _stores(request)
-    seen = copies(stores, request.season, request.cutoff)
-    if not seen:
-        raise SnapshotError(f"no copy of season {request.season} at or before the cutoff")
+    stores = _stores(request.snapshots, request.captures)
+    seen = _copies_by(stores, request.season, request.cutoff)
     newest = seen[-1]
     evidence = EvidenceStore(request.evidence)
     events = _read_events(request.events)
@@ -470,8 +501,7 @@ def _lines(
 ) -> list[str]:
     age = (request.cutoff - newest.taken_at).total_seconds() / 86_400
     lines = [f"newest copy: {newest.name} ({age:.1f} days before the cutoff)"]
-    if age > STALE_DAYS:
-        lines.append(f"WARNING: the newest copy is more than {STALE_DAYS} days old")
+    lines += _stale(age)
     for o in outcomes:
         who = o.player_name or o.player_id or "team"
         notes = "; ".join(n for n in (o.detail, o.reference) if n)

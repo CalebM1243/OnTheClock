@@ -1,0 +1,95 @@
+/** The sample league's stand-in for the server: the same addresses, answered from files in
+ * the page. Nothing is sent anywhere. Each group's answers are loaded when first asked. */
+export const NOT_IN_SAMPLE = "Not in the sample";
+
+type Answer = (query: URLSearchParams) => Promise<unknown>;
+
+const week = () => import("./league/week");
+const lineup = () => import("./league/lineup");
+const trade = () => import("./league/trade");
+const race = () => import("./league/race");
+const recap = () => import("./league/recap");
+const scores = () => import("./league/scores");
+const taps = () => import("./league/taps");
+
+const ANSWERS: Readonly<Record<string, Answer>> = {
+  format: async () => (await week()).format,
+  pictures: async () => (await week()).pictures,
+  waivers: async () => (await week()).waivers,
+  "last-week": async () => (await week()).lastWeek,
+  followed: async () => (await week()).followed,
+  free: async (query) => {
+    const all = (await week()).free;
+    const position = query.get("position");
+    if (position === null) return all;
+    return { ...all, position, players: all.players.filter((p) => p.player.position === position) };
+  },
+  lineup: async () => (await lineup()).lineup,
+  "lineup/matchup": async (query) => {
+    const team = query.get("team");
+    const own = (await lineup()).matchup;
+    if (team === null || team === own.mine.teamId || team === own.theirs.teamId) return own;
+    const games = Object.values((await scores()).matchups);
+    return games.find((g) => g.mine.teamId === team || g.theirs.teamId === team);
+  },
+  preview: async () => (await lineup()).preview,
+  "waiver-money": async () => (await taps()).waiverMoney,
+  drops: async (query) =>
+    ((await taps()).drops as Readonly<Record<string, unknown>>)[query.get("add") ?? ""],
+  rivalries: async () => (await race()).rivalries,
+  "trade-league": async () => (await trade()).tradeLeague,
+  "trade-offers": async () => (await trade()).tradeOffers,
+  transactions: async () => (await race()).transactions,
+  power: async () => (await race()).power,
+  strengths: async () => (await race()).strengths,
+  "playoff-odds": async () => (await race()).odds,
+  story: async (query) => {
+    const stories = (await recap()).stories as Readonly<Record<string, unknown>>;
+    const asked = query.get("week");
+    return asked === null ? stories[String(Object.keys(stories).length)] : stories[asked];
+  },
+  history: async () => (await recap()).history,
+};
+
+const reply = (status: number, body: unknown): Response =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+
+/** The one question asked by sending something that the sample can answer. */
+const SENT: Readonly<Record<string, Answer>> = {
+  "trade-ideas": async () => (await trade()).tradeIdeas,
+};
+
+/** Asked for outside the league's own address. */
+const ELSEWHERE: Readonly<Record<string, Answer>> = {
+  "/api/v1/corrections/league": async () => (await taps()).corrections,
+  // Search has no made-up players to offer, only its pages.
+  "/api/v1/nfl/players/names": () => Promise.resolve({ players: [] }),
+};
+
+/** The server's own word for an answer it doesn't have. */
+function missing(method: string, url: URL): Response {
+  const asked = `${method} ${url.pathname}${url.search}`;
+  // In the page, noted for the browser check; while developing, loud.
+  ((globalThis as { sampleMissed?: string[] }).sampleMissed ??= []).push(asked);
+  if (import.meta.env.DEV) throw new Error(`The sample has no answer for ${asked}`);
+  return reply(404, { detail: NOT_IN_SAMPLE });
+}
+
+export const sampleFetch = async (
+  address: string,
+  init?: { method?: string },
+): Promise<Response> => {
+  const url = new URL(address, "https://sample.invalid");
+  const name = /^\/api\/v1\/sleeper\/leagues\/[^/]+\/(.+)$/.exec(url.pathname)?.[1];
+  const method = init?.method ?? "GET";
+  const from = method === "GET" ? ANSWERS : method === "POST" ? SENT : {};
+  const elsewhere = method === "GET" ? ELSEWHERE[url.pathname] : undefined;
+  const answer = name === undefined ? elsewhere : from[name];
+  const body = await answer?.(url.searchParams);
+  if (body !== undefined) return reply(200, body);
+  // What would change something is refused in the words the pages show (422's `detail`).
+  return method === "GET" ? missing(method, url) : reply(422, { detail: NOT_IN_SAMPLE });
+};

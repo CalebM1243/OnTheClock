@@ -13,12 +13,13 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Mapping, Sequence
-from dataclasses import replace
+from dataclasses import asdict, replace
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Query, Request
 from pydantic import Field
+from pydantic.config import JsonDict
 
 from ontheclock.adapters.errors import (
     NotFoundError,
@@ -35,9 +36,10 @@ from ontheclock.keep_seconds import WEEK_SECONDS
 from ontheclock.league_copies import Kind, restored
 from ontheclock.lineups.live import live_week
 from ontheclock.lineups.sleeper import LineupService
+from ontheclock.playoffodds.champions import ChampionStore, Titled
 from ontheclock.playoffodds.convert import NotASeasonError
 from ontheclock.playoffodds.espn import EspnGame, EspnPairing, espn_games
-from ontheclock.playoffodds.espn_bracket import EspnBracketGame
+from ontheclock.playoffodds.espn_bracket import EspnBracketGame, field_from_espn
 from ontheclock.playoffodds.espn_title import (
     EspnTitleInputs,
     KeptLines,
@@ -53,13 +55,18 @@ from ontheclock.playoffodds.service import (
     report_of_games,
 )
 from ontheclock.playoffodds.store import KeptOdds, OddsStore
-from ontheclock.playoffodds.title import BracketReport
+from ontheclock.playoffodds.title import BracketReport, seed_order
+from ontheclock.playoffodds.weekly import SeasonGames
 from ontheclock.transactions.espn import team_names
 from ontheclock.waivers.matchup import GameLines
 
 log = logging.getLogger(__name__)
 ESPN_SIMULATIONS = 300
 ESPN_DEFAULT_REGULAR_WEEKS = 14
+TWO_WEEK_ODDS = "Playoff odds are not worked out for leagues with two-week matchups."
+
+_OMITTED: JsonDict = {"x-omitted": True}
+"""As ``api.transactions.OMITTED_WHEN_OFF``, which imports this module."""
 
 router = APIRouter(
     prefix="/api/v1",
@@ -74,6 +81,9 @@ class OddsTeamOut(DomainModel):
     """Chance of making the playoffs after each week in ``weeks``."""
     title: list[float]
     """Chance of winning the title after each week in ``weeks``."""
+    places: list[float] = Field(default_factory=list)
+    """Chance of ending the regular season 1st, 2nd and so on (by the playoff seeding), as
+    of the last week in ``weeks``. Empty when not worked out."""
 
 
 class OddsSwingOut(DomainModel):
@@ -81,6 +91,14 @@ class OddsSwingOut(DomainModel):
     week: int
     change: float
     """Playoff odds after ``week`` minus after the week before (a fraction)."""
+
+
+class OddsGameOut(DomainModel):
+    week: int
+    team: int
+    opponent: int
+    chance: float
+    """Chance that ``team`` wins this game (a fraction)."""
 
 
 class BracketTeamOut(DomainModel):
@@ -102,6 +120,34 @@ class BracketTeamOut(DomainModel):
     """The title chance with every hole filled from the bench, when a team still in has one."""
 
 
+class BracketSideOut(DomainModel):
+    team: int | None = None
+    """``None``: not known yet."""
+    seed: int | None = None
+    points: float | None = None
+    """Points scored in this round so far."""
+    chance: float | None = None
+    """Chance to win this game, while it is open in the round being played."""
+    either: list[int] = Field(default_factory=list)
+    """For an unknown side: the two teams whose winner it will be, when known."""
+
+
+class BracketGameOut(DomainModel):
+    a: BracketSideOut
+    b: BracketSideOut | None = None
+    """``None``: a bye."""
+    winner: int | None = None
+
+
+class BracketRoundOut(DomainModel):
+    name: str
+    weeks: list[int]
+    games: list[BracketGameOut]
+    """In bracket order: games ``2k`` and ``2k + 1`` feed game ``k`` of the next round."""
+    weeks_played: int = 0
+    current: bool = False
+
+
 class BracketOut(DomainModel):
     """Who is still in once the playoffs have started, and each team's chance at the title
     from where the bracket stands (``weeks``, ``playoffs`` and ``title`` above keep their
@@ -120,6 +166,10 @@ class BracketOut(DomainModel):
     note: str | None = None
     """Why the numbers are what they are, when that isn't the usual."""
     caveats: list[str] = Field(default_factory=list)
+    rounds: list[BracketRoundOut] = Field(default_factory=list)
+    """The bracket to draw, first round first."""
+    reseed: bool = False
+    """The best seed left plays the worst each round: later pairings aren't fixed."""
 
     @classmethod
     def of(cls, report: BracketReport) -> BracketOut:
@@ -145,6 +195,8 @@ class BracketOut(DomainModel):
             two_week=report.two_week,
             note=report.note,
             caveats=list(report.caveats),
+            rounds=[BracketRoundOut.model_validate(asdict(r)) for r in report.rounds],
+            reseed=report.reseed,
         )
 
 
@@ -163,13 +215,26 @@ class PlayoffOdds(DomainModel):
     read_at: datetime
     bracket: BracketOut | None = None
     """Once the playoffs have started: who is still in and the chance of each at the title."""
+    ahead: list[OddsGameOut] = Field(default_factory=list)
+    """Each team's regular-season games still to play. A bye has no entry, and a week whose
+    pairings aren't known has none at all."""
+    median_game: bool = False
+    """Each week also holds a game against the league's median score (not in ``ahead``)."""
+    own_order: bool = Field(default=False, exclude_if=lambda v: not v, json_schema_extra=_OMITTED)
+    """The league has divisions, so its table is not only wins then points scored."""
+    best_ball: bool = Field(default=False, exclude_if=lambda v: not v, json_schema_extra=_OMITTED)
 
     @classmethod
     def of(cls, report: OddsReport, mine: int | None) -> PlayoffOdds:
         return cls(
             weeks=list(report.weeks),
             teams=[
-                OddsTeamOut(team=t.team, playoffs=list(t.playoffs), title=list(t.title))
+                OddsTeamOut(
+                    team=t.team,
+                    playoffs=list(t.playoffs),
+                    title=list(t.title),
+                    places=list(t.places),
+                )
                 for t in report.teams
             ],
             playoff_teams=report.playoff_teams,
@@ -180,6 +245,15 @@ class PlayoffOdds(DomainModel):
             team_names={str(k): v for k, v in report.team_names.items()},
             read_at=report.read_at,
             bracket=None if report.bracket is None else BracketOut.of(report.bracket),
+            ahead=[
+                OddsGameOut(
+                    week=g.week, team=g.team, opponent=g.opponent, chance=round(g.chance, 2)
+                )
+                for g in report.ahead
+            ],
+            median_game=report.median_game,
+            own_order=report.own_order,
+            best_ball=report.best_ball,
         )
 
 
@@ -206,7 +280,8 @@ def _lines_of(lineups: LineupService, lines: GameLines) -> LineRead:
                 made[team] = team_line(live)
                 if live.live is not None and live.live.note is not None:
                     note = (
-                        "Some games' scores could not be read: the chances are from before kickoff."
+                        "We couldn't read some games' scores, "
+                        "so the chances are from before kickoff."
                     )
             return made, note
 
@@ -281,24 +356,14 @@ def espn_report_and_inputs(
 ) -> tuple[OddsReport | None, EspnTitleInputs | None]:
     """:func:`espn_report` and, once the playoffs have started, what the title odds need
     to be worked out again when the lineups are read (kept beside the report)."""
+    if _long_regular_matchups(snapshot):
+        return _no_numbers(snapshot, now), None
     raw_games: Sequence[Any] = getattr(snapshot, "games", None) or ()
     if not raw_games:
         return None, None
-    games = [EspnGame(g.week, g.home, g.away, g.home_score, g.away_score) for g in raw_games]
-    ahead: Sequence[Any] = getattr(snapshot, "pairings", None) or ()
-    pairings = [EspnPairing(p.week, p.home, p.away) for p in ahead]
     finished = max((w.week for w in snapshot.weeks), default=0)
-    teams = {t.id for w in snapshot.weeks for t in w.teams}
-    regular = getattr(snapshot, "regular_weeks", None) or ESPN_DEFAULT_REGULAR_WEEKS
     try:
-        season_games, done, ids = espn_games(
-            games,
-            teams=sorted(teams),
-            finished=finished,
-            regular_weeks=regular,
-            playoff_teams=getattr(snapshot, "playoff_teams", None),
-            pairings=pairings,
-        )
+        season_games, done, ids = _espn_games(snapshot, raw_games, finished)
         report = report_of_games(season_games, done, ids, start=1, sims=ESPN_SIMULATIONS, now=now)
         inputs = None
         if not report.in_season:
@@ -307,20 +372,101 @@ def espn_report_and_inputs(
                 games=season_games,
                 ids=tuple(ids),
                 done=done,
-                listed=tuple(
-                    EspnBracketGame(g.week, g.home, g.away, g.winner)
-                    for g in getattr(snapshot, "bracket", None) or ()
-                ),
+                listed=_listed(snapshot),
                 reseed=bool(getattr(snapshot, "playoff_reseed", None)),
                 round_weeks=tuple(getattr(snapshot, "playoff_round_weeks", None) or ()),
                 finished=finished,
                 week_scores=_week_scores(snapshot),
             )
             report = replace(report, bracket=espn_bracket(inputs, now))
-        return replace(report, team_names=team_names(snapshot)), inputs
+        divided = {t.division for t in getattr(snapshot, "teams", ()) if hasattr(t, "division")}
+        own_order = len(divided - {None}) >= 2
+        return replace(report, team_names=team_names(snapshot), own_order=own_order), inputs
     except (NotASeasonError, OddsNotReadyError, ValueError) as exc:
         log.info("ESPN history makes no playoff odds: %s", exc)
         return None, None
+
+
+def _espn_games(
+    snapshot: Any, raw_games: Sequence[Any], finished: int
+) -> tuple[SeasonGames, int, list[int]]:
+    """The history's schedule as :func:`espn_games` reads it."""
+    games = [EspnGame(g.week, g.home, g.away, g.home_score, g.away_score) for g in raw_games]
+    ahead: Sequence[Any] = getattr(snapshot, "pairings", None) or ()
+    pairings = [EspnPairing(p.week, p.home, p.away) for p in ahead]
+    teams = {t.id for w in snapshot.weeks for t in w.teams}
+    regular = getattr(snapshot, "regular_weeks", None) or ESPN_DEFAULT_REGULAR_WEEKS
+    return espn_games(
+        games,
+        teams=sorted(teams),
+        finished=finished,
+        regular_weeks=regular,
+        playoff_teams=getattr(snapshot, "playoff_teams", None),
+        pairings=pairings,
+        median_game=bool(getattr(snapshot, "median_game", False)),
+        divisions={
+            t.id: t.division
+            for t in getattr(snapshot, "teams", ())
+            if getattr(t, "division", None) is not None
+        },
+        reseed=bool(getattr(snapshot, "playoff_reseed", None)),
+        round_weeks=tuple(getattr(snapshot, "playoff_round_weeks", None) or ()),
+    )
+
+
+def _listed(snapshot: Any) -> tuple[EspnBracketGame, ...]:
+    return tuple(
+        EspnBracketGame(g.week, g.home, g.away, g.winner)
+        for g in getattr(snapshot, "bracket", None) or ()
+    )
+
+
+def espn_champion(snapshot: Any) -> Titled | None:
+    """The champion of this history: ESPN's own winner of the final, with the name the team
+    had that season. ``None`` while the final is not decided (the higher score never counts),
+    without playoffs, or for a bracket that makes no sense."""
+    raw_games: Sequence[Any] = getattr(snapshot, "games", None) or ()
+    listed = _listed(snapshot)
+    season = int(getattr(snapshot, "season", 0))
+    if not raw_games or not listed or not season:
+        return None
+    finished = max((w.week for w in snapshot.weeks), default=0)
+    try:
+        games, _done, ids = _espn_games(snapshot, raw_games, finished)
+        champion = field_from_espn(
+            listed,
+            seeded=seed_order(games, ids),
+            playoff_teams=games.fmt.playoff_teams,
+            regular_weeks=games.fmt.regular_weeks,
+            reseed=bool(getattr(snapshot, "playoff_reseed", None)),
+        ).champion
+    except (NotASeasonError, OddsNotReadyError, ValueError) as exc:
+        log.info("ESPN history names no champion: %s", exc)
+        return None
+    if champion is None:
+        return None
+    return Titled(season, champion, team_names(snapshot).get(champion, ""))
+
+
+def _long_regular_matchups(snapshot: Any) -> bool:
+    """Whether a regular-season matchup lasts more than a week: the simulation only plays
+    one-week ones (long playoff rounds it does follow)."""
+    spans: Mapping[int, Sequence[int]] = getattr(snapshot, "matchup_weeks", None) or {}
+    regular = getattr(snapshot, "regular_weeks", None) or ESPN_DEFAULT_REGULAR_WEEKS
+    return any(len(spans.get(matchup, ())) > 1 for matchup in range(1, regular + 1))
+
+
+def _no_numbers(snapshot: Any, now: datetime) -> OddsReport:
+    """A report with no weeks: kept so the page can say why there are no odds."""
+    return OddsReport(
+        weeks=(),
+        teams=(),
+        playoff_teams=getattr(snapshot, "playoff_teams", None) or 0,
+        regular_weeks=getattr(snapshot, "regular_weeks", None) or ESPN_DEFAULT_REGULAR_WEEKS,
+        in_season=True,
+        swings=(),
+        read_at=now,
+    )
 
 
 def _week_scores(snapshot: Any) -> dict[tuple[int, int], float]:
@@ -331,6 +477,13 @@ def _week_scores(snapshot: Any) -> dict[tuple[int, int], float]:
         for t in w.teams
         if hasattr(t, "starters") and hasattr(t, "points")
     }
+
+
+def get_champion_store_of(app: FastAPI) -> ChampionStore:
+    store: ChampionStore | None = getattr(app.state, "champions", None)
+    if store is None:
+        store = app.state.champions = ChampionStore(None)
+    return store
 
 
 def keep_espn_odds(
@@ -369,6 +522,8 @@ def espn_playoff_odds(
             status_code=404,
             detail="No ESPN schedule read for this league yet: open it on ESPN with the extension.",
         )
+    if not kept.report.weeks:
+        raise HTTPException(status_code=409, detail=TWO_WEEK_ODDS)
     caller = _caller_key(request)
     # ``?team=`` wins; else the person's team from their waivers read of this league.
     wanted = team if team is not None else own_team(request.app, caller, league_id)

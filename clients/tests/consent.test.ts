@@ -143,8 +143,15 @@ describe("what the version covers", () => {
     "/api/v1/espn/feeds/{}/goodbye",
     "/api/v1/espn/leagues/{}/share",
     "/api/v1/espn/leagues/{}/{}",
+    // Named by shared code; the extension itself never asks for it.
+    "/api/v1/nfl/byes",
+    // A fault of the panel, and that a picture was shared: the settings page's step says so.
+    "/api/v1/page-errors",
     "/api/v1/sleeper/drafts/{}",
     "/api/v1/sleeper/drafts/{}/feed",
+    // The panel's search further down the board, in the draft already followed.
+    "/api/v1/sleeper/drafts/{}/find",
+    "/api/v1/usage/shared",
     "/auth/extension/token",
     "/auth/google/start",
     "/auth/me",

@@ -5,7 +5,9 @@
  * (`POST .../trade-ideas`). Read-only: none ever proposes a trade on the platform.
  * No browser globals here: the page passes its own `fetch`.
  */
-import { hostAnswered, SERVER_OFF } from "../core/host-answer";
+import { readableDetail, siteDown } from "../site/problem-words";
+import { ask, noAnswerProblem, unanswered } from "../core/ask";
+import { BAD_ANSWER, NEEDS_HTTPS, errorText } from "../core/words";
 import type {
   OfferIn,
   OffersOut,
@@ -14,15 +16,18 @@ import type {
   TradeLeagueOut,
   TradeRequest,
 } from "../core/api.gen";
-import { checkServerUrl } from "../core/server-url";
-import { NEEDS_HTTPS } from "../stats/load";
 import {
   ESPN_404,
   ESPN_EXPIRED,
+  CONNECT_YAHOO,
+  connectYahoo,
   LOAD_TIMEOUT_MS,
   notReady,
+  YAHOO_404,
   type LeagueFetch,
   type Platform,
+  yahooIsDown,
+  YAHOO_DOWN,
 } from "./load";
 
 /** The server gives up looking for ideas after 30 seconds; wait a little longer. */
@@ -38,8 +43,7 @@ export type LoadedTradeLeague = { readonly kind: "ok"; readonly league: TradeLea
 export type LoadedTradeIdeas = { readonly kind: "ok"; readonly found: TradeIdeasOut } | Problem;
 export type LoadedTrade = { readonly kind: "ok"; readonly analysis: TradeAnalysisOut } | Problem;
 
-const UNEXPECTED = "The server's answer wasn't what this page expects.";
-const UNREACHABLE = "Couldn't reach the server. Try again in a moment.";
+const UNEXPECTED = BAD_ANSWER;
 
 async function call(
   fetchFn: LeagueFetch,
@@ -50,36 +54,35 @@ async function call(
   timeoutMs: number,
   method?: "PUT" | "DELETE",
 ): Promise<{ status: number; json: unknown; sent: string } | Problem> {
-  const secure = checkServerUrl(baseUrl).ok;
-  const headers: Record<string, string> = { Accept: "application/json" };
-  if (token !== "" && secure) headers.Authorization = `Bearer ${token}`;
-  if (body !== null) headers["Content-Type"] = "application/json";
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const answer = await fetchFn(`${baseUrl}${path}`, {
-      headers,
-      signal: controller.signal,
-      credentials: "same-origin",
-      ...(method !== undefined
-        ? { method, ...(body === null ? {} : { body }) }
-        : body === null
-          ? {}
-          : { method: "POST" as const, body }),
-    });
-    if (answer.status === 401 && !secure) return { kind: "problem", message: NEEDS_HTTPS };
-    if (await hostAnswered(answer)) return { kind: "problem", message: SERVER_OFF };
-    const json =
-      answer.status === 200 || answer.status === 422 || answer.status === 409
+  const got = await ask(
+    fetchFn,
+    baseUrl,
+    token,
+    path,
+    {
+      ...(method !== undefined ? { method } : body === null ? {} : { method: "POST" }),
+      ...(body === null ? {} : { body }),
+    },
+    timeoutMs,
+    async (answer, { secure, sent }) => {
+      if (answer.status === 401 && !secure)
+        return { kind: "problem", message: NEEDS_HTTPS } as const;
+      if (answer.status === CONNECT_YAHOO)
+        return connectYahoo(await answer.json().catch(() => null));
+      const json = [200, 409, 422, 503].includes(answer.status)
         ? await answer.json().catch(() => null)
         : null;
-    return { status: answer.status, json, sent: secure ? token : "" };
-  } catch {
-    return { kind: "problem", message: UNREACHABLE };
-  } finally {
-    clearTimeout(timer);
-  }
+      return { status: answer.status, json, sent };
+    },
+  );
+  return unanswered(got) ? noAnswerProblem(got) : got;
 }
+
+const NOT_FOUND: Record<Platform, string> = {
+  espn: ESPN_404,
+  sleeper: "That league, or your team in it, wasn't found.",
+  yahoo: YAHOO_404,
+};
 
 function failure(status: number, sent: string, json: unknown, platform: Platform): Problem {
   switch (status) {
@@ -88,18 +91,22 @@ function failure(status: number, sent: string, json: unknown, platform: Platform
     case 404:
       return {
         kind: "problem",
-        message: platform === "espn" ? ESPN_404 : "That league, or your team in it, wasn't found.",
+        message: NOT_FOUND[platform],
       };
     case 410:
       return { kind: "problem", message: ESPN_EXPIRED };
     case 409:
       return notReadyProblem(json);
     case 422:
-      return { kind: "problem", message: detail(json) ?? "That trade can't be analyzed." };
+      return {
+        kind: "problem",
+        message: readableDetail(status, detail(json)) ?? "That trade can't be analyzed.",
+      };
     case 429:
       return { kind: "problem", message: "Too many tries from here. Wait a minute." };
     default:
-      return { kind: "problem", message: `The server answered ${status}. Try again soon.` };
+      if (yahooIsDown(status, json)) return { kind: "problem", message: YAHOO_DOWN };
+      return { kind: "problem", message: siteDown(status, detail(json)) ?? errorText(status) };
   }
 }
 
@@ -122,7 +129,11 @@ function base(platform: Platform, leagueId: string): string {
   return `/api/v1/${platform}/leagues/${encodeURIComponent(leagueId)}`;
 }
 
-/** Every team and its players. `username` (Sleeper) marks the person's own team. */
+/** Every team and its players. `username` (Sleeper) marks the person's own team.
+ * A finished Sleeper league's rosters are for looking back: only a page that asks
+ * (`lookBack`) gets them; every other one hears that the season is over. An ESPN league's
+ * teams are given after its season too, unless `trading`: there is nothing left to trade
+ * then, and the Trades tab says so. */
 export async function loadTradeLeague(
   fetchFn: LeagueFetch,
   baseUrl: string,
@@ -131,16 +142,20 @@ export async function loadTradeLeague(
   leagueId: string,
   username: string | null,
   timeoutMs = LOAD_TIMEOUT_MS,
+  lookBack = false,
+  trading = false,
 ): Promise<LoadedTradeLeague> {
   const user =
     platform === "sleeper" && username !== null ? `?user=${encodeURIComponent(username)}` : "";
-  const path = `${base(platform, leagueId)}/trade-league${user}`;
+  const rosters = platform === "espn" && !trading ? "?rosters=true" : "";
+  const path = `${base(platform, leagueId)}/trade-league${user}${rosters}`;
   const got = await call(fetchFn, baseUrl, token, path, null, timeoutMs);
   if ("kind" in got) return got;
   if (got.status !== 200) return failure(got.status, got.sent, got.json, platform);
-  return looksLikeTradeLeague(got.json)
-    ? { kind: "ok", league: got.json }
-    : { kind: "problem", message: UNEXPECTED };
+  if (!looksLikeTradeLeague(got.json)) return { kind: "problem", message: UNEXPECTED };
+  const { over } = got.json;
+  if (over !== undefined && over !== null && !lookBack) return { kind: "over", message: over };
+  return { kind: "ok", league: got.json };
 }
 
 /** What the trade does to both teams. */
@@ -179,15 +194,23 @@ export async function loadTradeIdeas(
   teamId: string,
   timeoutMs = IDEAS_TIMEOUT_MS,
   named: NamedPlayer | null = null,
+  wants: string | null = null,
+  keep: readonly string[] = [],
 ): Promise<LoadedTradeIdeas> {
   const path = `${base(platform, leagueId)}/trade-ideas`;
-  const body = JSON.stringify(
-    named === null ? { team: teamId } : { team: teamId, [named.kind]: named.playerId },
-  );
+  // A player named to give is not also kept; a named player wins over a position.
+  const kept = keep.filter((id) => named?.kind !== "give" || id !== named.playerId);
+  const body = JSON.stringify({
+    team: teamId,
+    ...(named === null ? {} : { [named.kind]: named.playerId }),
+    ...(named === null && wants !== null ? { wants } : {}),
+    ...(kept.length === 0 ? {} : { keep: kept }),
+  });
   const got = await call(fetchFn, baseUrl, token, path, body, timeoutMs);
   if ("kind" in got) return got;
   if (got.status === 503) {
-    return { kind: "problem", message: "The server couldn't look for trades just now." };
+    const said = siteDown(got.status, detail(got.json));
+    return { kind: "problem", message: said ?? "We couldn't look for trades just now." };
   }
   if (got.status !== 200) return failure(got.status, got.sent, got.json, platform);
   return looksLikeIdeas(got.json)
@@ -242,15 +265,33 @@ export function looksLikeAnalysis(body: unknown): body is TradeAnalysisOut {
   return Array.isArray(value.sides) && value.sides.length === 2 && typeof value.week === "number";
 }
 
-/** "+12.5" / "-3.0": a points change with its sign. */
+/** "+12.5" / "−3.0": a points change with its sign (a true minus sign, not a hyphen). What
+ * rounds to nothing has no sign. */
 export function signed(value: number): string {
-  const rounded = value.toFixed(1);
-  return value > 0 ? `+${rounded}` : rounded;
+  const rounded = Math.abs(value).toFixed(1);
+  if (Number(rounded) === 0) return rounded;
+  return value > 0 ? `+${rounded}` : `−${rounded}`;
 }
 
 export const OFFERS_SIGNED_IN = "Offers are kept for signed-in accounts only.";
 
 export type Done = { readonly kind: "ok" } | Problem;
+
+/** What the person marked in this league; null when it can't be read now. */
+export async function loadTradeOffers(
+  fetchFn: LeagueFetch,
+  baseUrl: string,
+  token: string,
+  platform: Platform,
+  leagueId: string,
+  teamId: string,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<OffersOut | null> {
+  const path = `${base(platform, leagueId)}/trade-offers?team=${encodeURIComponent(teamId)}`;
+  const got = await call(fetchFn, baseUrl, token, path, null, timeoutMs);
+  if ("kind" in got || got.status !== 200) return null;
+  return looksLikeOffers(got.json) ? got.json : null;
+}
 
 /** Say what happened to an idea (or an analyzed trade): offered, accepted, refused or not
  * interested. The app never sends an offer; this only remembers what the person did. */

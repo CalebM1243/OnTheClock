@@ -100,7 +100,7 @@ def test_the_alert_reader_also_goes_quiet_when_the_nfl_has_moved_past_the_last_w
 
     league = League("espn", "11111111", zone="America/Chicago")
     found = asyncio.run(EspnReader(keeper, reporter, week_of, clock=lambda: NOW)(1, league, over))
-    assert found == Read()
+    assert found == Read(last_week=SCHEDULE.season * 100 + WEEK)
 
 
 def test_the_start_of_the_season_over_sentence_is_what_the_pages_match() -> None:

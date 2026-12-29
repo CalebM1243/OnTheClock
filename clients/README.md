@@ -12,7 +12,17 @@ The panel shows, for your team in a live draft:
 - **Advice**: the best pick now with plain-word reasons, the other options with how far
   behind they are, and the chance each one is still there at your next pick.
 - **Who lasts**: every player's chance to still be on the board at your next pick and
-  the one after.
+  the one after. Above the table, "Likely gone by 3.07: 4 RB · 3 WR · 1 QB": the chances
+  added up by position (`src/core/going.ts`), in whole players that sum to the picks the
+  chances expect before yours. On your own turn it counts to the pick after. Only shown.
+- **Since your pick** (the website's Draft page; `src/core/since.ts`): beside "Just taken"
+  the line under the clock counts the picks made since your last one ("8 since your pick",
+  with "RB run" in front when three of the last five were one position). It opens the Board
+  tab on those picks, latest first: who took whom, and "12 picks early" or "9 picks late"
+  where a player went at least half a round and a fifth of his usual pick away from it. A
+  taken player's usual pick is the one a report named while he was still free, so a page
+  opened after he went shows him without it. "Whole board" beside it shows the grid. Only
+  shown: no advice, value or order changes.
 - **Backup cheat sheet** (`/app/cheatsheet/`, from the dashboard's start page): one printed
   page for when the screen or the connection fails. Made from league settings (ESPN or any
   league; `POST /api/v1/sheet` drafts a made-up league of that shape with nothing picked) or
@@ -26,7 +36,7 @@ The panel shows, for your team in a live draft:
 
 ## Setup
 
-Node 22 or newer.
+Node 22.6 or newer. The checks and the server build use Node 24.
 
 ```bash
 cd clients
@@ -35,16 +45,17 @@ npm ci
 
 ## Everyday commands
 
-| Task                                                 | Command                                                                            |
-| ---------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| The panel in a browser, on made-up data              | `npm run dev`, then open http://127.0.0.1:5173                                     |
-| Tests                                                | `npm test`                                                                         |
-| Tests with coverage (what CI runs)                   | `npm run test:coverage`                                                            |
-| Type-check                                           | `npm run typecheck`                                                                |
-| Lint                                                 | `npm run lint`                                                                     |
-| Format                                               | `npm run format`                                                                   |
-| Build the extension, dashboard and demo              | `npm run build`                                                                    |
-| The built extension and dashboard in a real Chromium | `npm run build && npm run test:e2e` (once: `npx playwright-core install chromium`) |
+| Task                                                                | Command                                                                                                                                            |
+| ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The panel in a browser, on made-up data                             | `npm run dev`, then open http://127.0.0.1:5173                                                                                                     |
+| Tests                                                               | `npm test`                                                                                                                                         |
+| Tests with coverage (what CI runs)                                  | `npm run test:coverage`                                                                                                                            |
+| Type-check                                                          | `npm run typecheck`                                                                                                                                |
+| Lint                                                                | `npm run lint`                                                                                                                                     |
+| Format                                                              | `npm run format`                                                                                                                                   |
+| Build the extension, dashboard and demo                             | `npm run build`                                                                                                                                    |
+| The built extension and dashboard in a real Chromium                | `npm run build && npm run test:e2e` (once: `npx playwright-core install chromium`)                                                                 |
+| The dashboard pages in WebKit (Safari's engine, as on every iPhone) | `npm run build && npx playwright-core install webkit && npm run test:e2e:webkit` (one check: `OTC_ENGINE=webkit node tests/e2e/dashboard.e2e.mjs`) |
 
 The demo page needs no server: it feeds the real panel a made-up 12-team draft. Its
 links switch between the panel's states (on the clock, waiting, choosing a team,
@@ -88,7 +99,8 @@ is the settings page, which opens by itself on install: sign in, then "Check my 
 button opens the same page and says whether the page the person is on is a draft room,
 and where to find one if not. The user guide for them is `/app/guide/`
 (`src/dashboard/guide/`); its pictures come from `npm run guide:screenshots` after
-`npm run build`.
+`npm run build`. `npm run pictures` does both and retakes the store's pictures too: run it
+whenever the look changes, then look at them.
 
 **ESPN.** Open your league's draft room (a mock draft in your own league works). The
 extension listens to the room's own connection (it never sends anything on it), reads
@@ -101,10 +113,10 @@ works for a test, and its rooms open at the same address as a league's draft roo
 ## How it is put together
 
 ```
-api/openapi.json     the backend's description of its JSON (written by scripts/dump_openapi.py)
+api/                 the backend's description of its JSON, a file per area (scripts/dump_openapi.py)
 src/core/            no browser, no framework: everything here is plain functions and classes
   espn.ts            ESPN: which socket lines may leave the page, the room's address, trimming league JSON
-  api.gen.ts         types generated from api/openapi.json (npm run gen:api)
+  api.gen.ts         types made from api/, not committed (npm makes it; npm run gen:api)
   messages.ts        the live channel's messages; every incoming one is checked here
   channel.ts         the websocket client: hello, reconnects with back-off, gives up after a limit
   state.ts           the last board, predictions and advice, folded from messages
@@ -125,7 +137,7 @@ src/extension/       Manifest V3 extension
   espn-relay.ts      ...the worker's half: starts a feed on the server and posts the lines to it
   espn-content.ts    ESPN content script glue (capture + overlay)
   options.*          the settings page
-src/dashboard/       the dashboard page: a form (draft link, token), then the panel, full screen
+src/dashboard/       the dashboard page: the front page for a stranger, or a form (draft link, token), then the panel, full screen
 src/demo/            the demo page and the made-up draft (also the tests' fixture)
 tests/               Vitest; tests/fixtures/channel-recorded.json is what the backend really sent
 tests/e2e/           the built extension, and the built dashboard on a phone-sized screen,
@@ -178,7 +190,7 @@ response shape changes in `backend/`:
 
 ```bash
 cd backend
-uv run python ../clients/scripts/dump_openapi.py ../clients/api/openapi.json
+uv run python ../clients/scripts/dump_openapi.py ../clients/api
 uv run python ../clients/scripts/record_channel.py ../clients/tests/fixtures/channel-recorded.json
 uv run python ../clients/scripts/record_lineup.py ../clients/tests/fixtures/lineup-recorded.json
 cd ../clients
@@ -187,7 +199,7 @@ npm run typecheck && npm test
 ```
 
 CI does the same on every pull request that touches `backend/` or `clients/` and fails
-if `api/openapi.json` or `src/core/api.gen.ts` is out of date, so a changed shape shows
+if a file of `api/` is out of date, so a changed shape shows
 up as a type error here instead of as a broken panel during a draft. It also records
 the channel and the Lineup route afresh and runs the contract tests on those recordings.
 
@@ -204,6 +216,36 @@ Content-Security-Policy it was built for (`backend/src/ontheclock/api/web.py`); 
 server image builds it (`backend/Dockerfile`). The page talks only to the origin it was
 loaded from, so there is nothing to configure in it and no cross-origin request.
 
+- A stranger (nothing saved in the browser, no `?draft=` in the address, no sign-in seen
+  there) first gets the **front page** (`src/dashboard/front/`): one sentence on what it does,
+  a picture of the panel, "Works with Sleeper and ESPN", Sign in with Google (its words follow
+  `signup` from `/auth/me`: open, invite only or full; a server that says nothing is read as
+  invite only), the extension, a practice draft after sign-in, and the access key folded under
+  "I have an access key". Anyone else gets the form below, exactly as before, and a stranger who
+  turns out to be signed in is sent on to it. The front page and the draft page are separate
+  scripts fetched on demand (`main.tsx` picks), so a stranger never downloads the live-draft
+  code; `check:weight` budgets each visit (`. +open`, `. +boot-app`). Its picture and the share
+  picture are made from the demo by `npm run front:images` (checked in, never run in CI). The head
+  carries the title, description and share picture; the backend serves `/robots.txt`, which lists
+  only the front page, guide, privacy and terms. The share picture's address is relative
+  (`/app/share.png`) because no web address is in the repo yet: once there is one, make it absolute.
+- **Opening fast on a phone.** Five parts, each of which the page works without. (1) The build
+  draws every page's header, title and grey shapes into its HTML (`src/site/first-screen.tsx`,
+  `scripts/first-screen-plugin.mjs`): change a page's title and `tests/e2e/first-screen.e2e.mjs`
+  asks for the same change there. (2) `src/site/early-start.ts`, a small script ahead of the
+  page's own code, asks for the first answers, and `fetchEarly` (`src/core/early.ts`) hands them
+  over once: a page's `fetch` prop should be `fetchEarly`. The Prep board asks for the list it
+  showed last time (`lastBoardPath` there; `tests/e2e/prep-list.e2e.mjs`). A long list is drawn
+  a screenful first and the rest in idle moments (`src/ui/growing.ts`), and on a phone the tiers
+  off the screen are not laid out until scrolled near (`.otb-tier` in `src/board/styles.ts`). (3) Lineup, Waivers and This week open
+  on the last visit's answer (`src/league/kept.ts`) with its time beside it. (4) Three seconds
+  after a page is up, the other pages of the bottom bar are fetched into the browser's store,
+  the pages themselves first and then their code (`next.json`), never on a weak signal or
+  during a draft; the server lets a browser keep a bar page for five minutes (`PAGE_CACHE` in
+  `backend/src/ontheclock/api/web.py`), so a tap on the bar asks the server for nothing but
+  the league's numbers (`tests/e2e/bar-ahead.e2e.mjs`). (5) The build leaves a
+  brotli-packed copy beside each script (`scripts/packed-plugin.mjs`) and the server sends
+  that copy to browsers that take it: an eighth less to download on a first open.
 - It opens on a form: the draft's link (or number) and the server's access token.
   `?draft=<number>` in the address skips the form, so a link can be sent to a phone.
 - The token, the last draft and the team chosen per draft are kept in that browser's

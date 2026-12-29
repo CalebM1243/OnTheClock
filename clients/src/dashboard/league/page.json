@@ -1,0 +1,16 @@
+{
+  "label": "League",
+  "report": "League",
+  "related": ["/app/career/", "/app/record/", "/app/start/"],
+  "menu": {
+    "section": "League",
+    "order": 10
+  },
+  "footer": null,
+  "search": null,
+  "everything": null,
+  "checks": {
+    "phone": false
+  },
+  "description": "Your fantasy football week in one place: lineup, waivers, trades and matchup, for Sleeper and ESPN leagues."
+}

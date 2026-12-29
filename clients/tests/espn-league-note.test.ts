@@ -24,7 +24,12 @@ import {
   type NoteKind,
   type NoteRequest,
 } from "../src/extension/espn-league-note";
-import { LeagueReader, WAIVERS_SENT, type ReaderFetch } from "../src/extension/espn-league";
+import {
+  LeagueReader,
+  WAIVERS_LAST_SEASON,
+  WAIVERS_SENT,
+  type ReaderFetch,
+} from "../src/extension/espn-league";
 import { SharePanel } from "../src/extension/espn-share-panel";
 import { SIGN_IN_FIRST } from "../src/extension/settings";
 import { hintForPage, hintText } from "../src/extension/page-hint";
@@ -50,6 +55,12 @@ describe("what a read says", () => {
   it("leaves an answer that isn't the worker's alone", () => {
     expect(classifySend("sent")).toBeNull();
     expect(classifySend("")).toBeNull();
+  });
+
+  it("says a page of an older season is last season's", () => {
+    expect(classifySend(WAIVERS_LAST_SEASON)).toBe("last-season");
+    expect(noteView("last-season").lines).toEqual(["We keep showing this season."]);
+    expect(retryable("last-season")).toBe(false);
   });
 
   it.each<[string, NoteKind]>([
@@ -79,6 +90,12 @@ describe("what a read says", () => {
     }
     expect(noteView("signin").action?.run).toBe("settings");
     expect(noteView("sent").action?.run).toBe("league");
+    expect(noteView("sent", true).action?.run).toBe("league"); // after the draft
+    expect(noteView("sent", false).action).toEqual({
+      label: "Get ready for your draft",
+      run: "board",
+    }); // before it: this week's lineup says the draft hasn't happened
+    expect(noteView("signin", false).action?.run).toBe("settings");
     expect(noteView("espn").lines.join(" ")).toMatch(/Log in to ESPN, then reload/);
     expect(noteView("not-yours").lines.join(" ")).toMatch(/None of this league's teams is yours/);
     expect(noteView("unreachable").lines.join(" ")).toMatch(/try again by itself/);
@@ -89,6 +106,7 @@ describe("messages and sign-in changes", () => {
   it("takes only a well-formed request", () => {
     const ok = { kind: NOTE_MESSAGE, action: "first-time", leagueId: "123", season: 2026 };
     expect(noteMessage(ok)).not.toBeNull();
+    expect(noteMessage({ ...ok, action: "open-board" })).not.toBeNull();
     for (const bad of [
       null,
       "x",
@@ -217,6 +235,15 @@ describe("the note on the page", () => {
     await n.reported("1249989", 2026, "signin");
     await n.reported("1249989", 2026, "sent");
     expect(shown(panel)).toBe("");
+  });
+
+  it("before the draft the 'sent' note opens the Board's Get ready list", async () => {
+    const panel = pagePanel();
+    const { n, asked } = notes(panel);
+    await n.reported("1249989", 2026, "sent", false);
+    press(panel, "Get ready for your draft");
+    await Promise.resolve();
+    expect(asked.map((a) => a.action)).toEqual(["first-time", "open-board"]);
   });
 
   it("opens the settings or the league from the buttons, and says nothing if the extension is gone", async () => {

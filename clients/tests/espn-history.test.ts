@@ -601,6 +601,19 @@ describe("espn history reading", () => {
     ).toHaveLength(32);
   });
 
+  it("sends the league's name, cut, and whose team is the person's (#1616)", () => {
+    const names = known();
+    const teams = teamWeeks(rosters(1, [10, 11], [20]), 2026, 1, names);
+    const rosterSettings = { lineupSlotCounts: { "2": 1, "20": 6 } };
+    const settings = { name: ` ${"\u{1f3c8}".repeat(120)} `, rosterSettings };
+    const week = [{ period: 1, teams }];
+    const made = historySnapshot(2026, { settings }, week, [], names, [], [], undefined, [], [], 2);
+    if (!("snapshot" in made)) throw new Error(made.problem);
+    expect(made.snapshot.teamId).toBe(2);
+    expect(Array.from(made.snapshot.leagueName ?? "").length).toBeLessThanOrEqual(100);
+    expect(made.snapshot.leagueName).toMatch(/^(\u{1f3c8})+$/u);
+  });
+
   it("makes the snapshot, or says why not", () => {
     const names = known();
     const teams = teamWeeks(rosters(1, [10, 11], [20]), 2026, 1, names);
@@ -611,6 +624,9 @@ describe("espn history reading", () => {
     expect("snapshot" in made && made.snapshot.lineupSlotCounts).toEqual({ "2": 1, "20": 6 });
     expect("snapshot" in made && made.snapshot.players).toHaveLength(3);
     expect("snapshot" in made && made.snapshot.teams).toEqual([]);
+    expect("snapshot" in made && ("leagueName" in made.snapshot || "teamId" in made.snapshot)).toBe(
+      false,
+    );
     expect(historySnapshot(2026, league, [{ period: 1, teams: [] }], [], names)).toEqual({
       problem: "no week has been played yet",
     });
@@ -876,6 +892,22 @@ describe("the history in the reader and the worker", () => {
 
   const HALF_HOUR = 30 * 60_000;
 
+  it("reads this season's page at once after last season's, everything again", async () => {
+    let href = "https://fantasy.espn.com/football/team?leagueId=1111&seasonId=2025";
+    const { reader, sent } = run(true, { href: () => href });
+    await reader.check();
+    const before = sent.length;
+    href = "https://fantasy.espn.com/football/team?leagueId=1111&seasonId=2026";
+    await reader.check();
+    const second = sent
+      .slice(before)
+      .map((m) => [m.route ?? "waivers", (m.snapshot as { season?: number }).season]);
+    // Not sent again from what was kept for last season: waivers, history and games.
+    expect(second).toContainEqual(["waivers", 2026]);
+    expect(second).toContainEqual(["transactions", 2026]);
+    expect(second.map((s) => s[0])).toContain("rivalries");
+  });
+
   it("asks the activity feed with the page's filter and uses its trades", async () => {
     const msg = (from: number, to: number, player: number) => ({
       messageTypeId: 244,
@@ -999,6 +1031,19 @@ describe("the history in the reader and the worker", () => {
         // the history, then the Rivalries games; no waiver, practice or scouting send
         expect(sent.map((m) => m.route)).toEqual(["transactions", "rivalries"]);
         expect(reader.rivalriesOutcome).toBe(RIVALRIES_SENT);
+      },
+    );
+
+    it.each([17, 18, 16])(
+      "a page opened after the season sends no week past the league's last one (%i)",
+      async (final) => {
+        // ESPN's period stands at 19 all winter, whatever week the league ended.
+        const league = { ...over(final), scoringPeriodId: 19 };
+        const { reader, sent } = run(true, { league });
+        await reader.check();
+        expect(weeksSent(sent)).toEqual(Array.from({ length: final }, (_, i) => i + 1));
+        const history = sent.find((m) => m.route === "transactions")?.snapshot as HistorySnapshot;
+        expect(history.finalScoringPeriod).toBe(final);
       },
     );
 
@@ -1228,6 +1273,20 @@ describe("the schedule", () => {
       { week: 3, home: 1, away: 2, homeScore: 101.23, awayScore: 90 },
     ]);
     expect(parseGames(null)).toEqual([]);
+  });
+
+  it("leaves out a game that is still being played, and keeps a finished tie", () => {
+    const side = (teamId: number, totalPoints: number) => ({ teamId, totalPoints });
+    const made = (matchupPeriodId: number, winner: string) => ({
+      matchupPeriodId,
+      winner,
+      home: side(1, 12),
+      away: side(2, 31),
+    });
+    const payload = {
+      schedule: [made(1, "HOME"), made(2, "AWAY"), made(3, "TIE"), made(4, "UNDECIDED")],
+    };
+    expect(parseGames(payload).map((g) => g.week)).toEqual([1, 2, 3]);
   });
 
   it("lists the pairings of unplayed games without any score", () => {

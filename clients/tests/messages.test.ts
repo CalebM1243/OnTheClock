@@ -120,7 +120,6 @@ describe("parseMessage", () => {
     ["a chance over 1", (m: any) => (m.report.players[0].pNext = 1.5)],
     ["a chance that is not a number", (m: any) => (m.report.players[2].pFollowing = "high")],
     ["an opponent without an id", (m: any) => delete m.report.opponents[0].managerId],
-    ["history notes that are not text", (m: any) => (m.report.history = { notes: [1] })],
     [
       "a likely pick without a name",
       (m: any) => (m.report.currentPickLikely = [{ playerId: "p", probability: 0.2 }]),
@@ -153,7 +152,6 @@ describe("parseMessage", () => {
     ["options that are not a list", (m: any) => (m.advice.advice.options = "none")],
     ["an option without a score", (m: any) => delete m.advice.advice.options[0].score],
     ["a score that is not finite", (m: any) => (m.advice.advice.options[0].teamValue = null)],
-    ["research that is a string", (m: any) => (m.research = "yes")],
     ["no projections", (m: any) => (m.projections = null)],
     ["open slots that are not text", (m: any) => (m.advice.advice.openSlots = [1])],
     ["findings that are not a list", (m: any) => (m.advice.advice.options[0].findings = "x")],

@@ -50,6 +50,48 @@ export function Logo({ size = 22 }: { readonly size?: number }): JSX.Element {
   );
 }
 
+/** The wait for a draft's board or its first advice: grey shapes where the clock, the tabs
+ * and the best pick will be, so the draft is on screen while it connects and nothing moves
+ * when it comes. Only the sentence is announced. */
+export function Waiting(props: {
+  /** The clock and the tabs are still to come too (before the first board). */
+  readonly whole?: boolean;
+  readonly children: ComponentChildren;
+}) {
+  return (
+    <div class="otc-wait" data-whole={props.whole ? "true" : "false"}>
+      <div class="otc-shapes" aria-hidden="true">
+        {props.whole ? (
+          <>
+            <span class="otc-shape" data-is="clock" />
+            <span class="otc-shape-tabs">
+              <span class="otc-shape" />
+              <span class="otc-shape" />
+              <span class="otc-shape" />
+            </span>
+          </>
+        ) : null}
+        <span class="otc-shape-card">
+          <span class="otc-shape" data-is="short" />
+          <span class="otc-shape-pick">
+            <span class="otc-shape" data-is="disc" />
+            <span class="otc-shape-lines">
+              <span class="otc-shape" data-is="name" />
+              <span class="otc-shape" data-is="short" />
+            </span>
+            <span class="otc-shape" data-is="value" />
+          </span>
+          <span class="otc-shape" />
+          <span class="otc-shape" data-is="long" />
+        </span>
+      </div>
+      <div class="otc-empty-text" role="status">
+        {props.children}
+      </div>
+    </div>
+  );
+}
+
 /** Nothing to list yet: a mark (a spinner while waiting), the reason, and any buttons
  * that can help, kept together in the middle of the body. */
 export function Empty(props: {

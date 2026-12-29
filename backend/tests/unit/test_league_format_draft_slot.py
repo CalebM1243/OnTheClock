@@ -1,4 +1,4 @@
-"""``/sleeper/leagues/{id}/format?user=`` answers the user's seat in the league's draft."""
+"""``/sleeper/leagues/{id}/format``: the user's seat in the league's draft, and its date."""
 
 from __future__ import annotations
 
@@ -112,3 +112,72 @@ def test_with_no_place_free_the_seat_is_not_read(sleeper: FakeSleeperAPI) -> Non
 def test_a_bad_username_is_refused(sleeper: FakeSleeperAPI, user: str) -> None:
     status, _ = _get(f"?user={user}")
     assert status == 422
+
+
+START = 1_810_000_000_000
+
+
+def _dynasty(sleeper: FakeSleeperAPI, status: str = "pre_draft", start: object = START) -> None:
+    """A league whose teams keep their players, with its rookie draft on the calendar."""
+    sleeper.responses[f"/league/{LEAGUE}"] = {
+        "league_id": LEAGUE,
+        "season": "2026",
+        "status": status,
+        "draft_id": DRAFT,
+        "settings": {"type": 2},
+    }
+    sleeper.responses[f"/league/{LEAGUE}/rosters"] = [{"roster_id": 1, "players": ["4034"]}]
+    sleeper.responses[f"/draft/{DRAFT}"] = {**_draft(None), "start_time": start}
+
+
+def test_a_league_with_players_gets_the_date_of_its_coming_draft(sleeper: FakeSleeperAPI) -> None:
+    _dynasty(sleeper)
+    status, body = _get("")
+    assert (status, body["draftStart"], body["hasPlayers"]) == (200, START, True)
+    assert [c for c in sleeper.calls if c.startswith(("/user/", "/draft/"))] == [f"/draft/{DRAFT}"]
+
+
+@pytest.mark.parametrize("start", [None, 0, 1_500_000_000, 9_999_999_999_999])
+def test_no_date_or_an_odd_one_is_no_date(sleeper: FakeSleeperAPI, start: object) -> None:
+    _dynasty(sleeper, start=start)
+    status, body = _get("")
+    assert (status, body["draftStart"]) == (200, None)
+
+
+@pytest.mark.parametrize("league", ["drafting", "in_season", "complete"])
+def test_a_draft_that_is_on_or_done_has_no_date_to_come(
+    sleeper: FakeSleeperAPI, league: str
+) -> None:
+    _dynasty(sleeper, status=league)
+    status, body = _get("")
+    assert (status, body["draftStart"]) == (200, None)
+    assert f"/draft/{DRAFT}" not in sleeper.calls
+
+
+@pytest.mark.parametrize("code", [404, 500])
+def test_when_the_draft_cannot_be_read_the_rest_still_answers(
+    sleeper: FakeSleeperAPI, code: int
+) -> None:
+    _dynasty(sleeper)
+    sleeper.broken[f"/draft/{DRAFT}"] = code
+    status, body = _get("")
+    assert (status, body["draftStart"], body["hasPlayers"]) == (200, None, True)
+    assert body["draftStatus"] is None
+
+
+def test_the_seat_and_the_date_come_from_one_read_of_the_draft(sleeper: FakeSleeperAPI) -> None:
+    _dynasty(sleeper)
+    sleeper.responses[f"/draft/{DRAFT}"]["draft_order"] = {ME: 4}
+    _, body = _get()
+    assert (body["draftSlot"], body["draftStart"]) == (4, START)
+    assert sleeper.calls.count(f"/draft/{DRAFT}") == 1
+
+
+@pytest.mark.parametrize("draft", ["drafting", "paused", "complete"])
+def test_the_drafts_own_state_is_said_while_the_league_says_pre_draft(
+    sleeper: FakeSleeperAPI, draft: str
+) -> None:
+    _dynasty(sleeper)
+    sleeper.responses[f"/draft/{DRAFT}"]["status"] = draft
+    status, body = _get("")
+    assert (status, body["draftStatus"], body["draftStart"]) == (200, draft, None)

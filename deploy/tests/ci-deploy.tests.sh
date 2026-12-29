@@ -262,13 +262,61 @@ echo "$out" | grep -q "2 draft(s) under way" || p+=("should say it waits for the
   "$(echo "$out" | grep -n "uploading" | cut -d: -f1)" ] || p+=("uploaded before the draft ended")
 check "a draft under way: waits for it to end, then deploys" "${p[@]}"
 
+# After the wait, a push-triggered run leaves the commit to the quiet-hour run (exit 3).
 scenario "$(live "$c1" 1)" "$(h NEW present)"
 run "$c2" OTC_DRAFT_POLL=0.2 OTC_DRAFT_WAIT=1
 p=()
+[ "$code" = 3 ] || p+=("exit $code, expected 3 (waiting for a quiet hour)")
+echo "$out" | grep -q "quiet-hour run" || p+=("should say the quiet-hour run deploys it")
+[ "$(calls 'railway up ')" = 0 ] || p+=("uploaded mid-draft")
+check "a draft that never ends: a push run does not deploy, exit 3" "${p[@]}"
+
+# The quiet-hour run (OTC_NIGHT=1).
+scenario "$(live "$c1" 0)" "$(h NEW present)"
+run "$c2" OTC_NIGHT=1 OTC_NIGHT_WAIT=1 OTC_DRAFT_POLL=0.2
+p=()
 [ "$code" = 0 ] || p+=("exit $code, expected 0")
-echo "$out" | grep -q "deploying anyway" || p+=("should warn that it deploys mid-draft after the wait")
 [ "$(calls 'railway up ')" = 1 ] || p+=("expected one upload")
-check "a draft that never ends (a tab left open): deploys after the longest wait" "${p[@]}"
+check "quiet hour, zero drafts: deploys at once" "${p[@]}"
+
+scenario "$(live "$c1" 3)" "$(h NEW present)"
+run "$c2" OTC_NIGHT=1 OTC_NIGHT_WAIT=1 OTC_DRAFT_POLL=0.2
+p=()
+[ "$code" = 0 ] || p+=("exit $code, expected 0")
+echo "$out" | grep -q "3 draft(s) still under way" || p+=("should say it goes ahead with 3")
+[ "$(calls 'railway up ')" = 1 ] || p+=("expected one upload")
+check "quiet hour, always 3 drafts: deploys after the short wait" "${p[@]}"
+
+scenario "$(live "$c1" 5)" "$(h NEW present)"
+run "$c2" OTC_NIGHT=1 OTC_NIGHT_WAIT=1 OTC_DRAFT_POLL=0.2
+p=()
+[ "$code" = 0 ] || p+=("exit $code, expected 0 (five is still allowed)")
+check "quiet hour, exactly 5 drafts: deploys" "${p[@]}"
+
+scenario "$(live "$c1" 50)" "$(h NEW present)"
+run "$c2" OTC_NIGHT=1 OTC_NIGHT_WAIT=1 OTC_DRAFT_POLL=0.2
+p=()
+[ "$code" = 3 ] || p+=("exit $code, expected 3")
+echo "$out" | grep -q "next night" || p+=("should say it tries again the next night")
+[ "$(calls 'railway up ')" = 0 ] || p+=("uploaded with 50 drafts under way")
+check "quiet hour, always 50 drafts: never deploys, exit 3" "${p[@]}"
+
+scenario "$(live "$c1" 2)" "$(h NEW present)"
+(sleep 1.5; live "$c1" 0 >"$state/health.tmp"; mv "$state/health.tmp" "$state/health") &
+ender=$!
+run "$c2" OTC_NIGHT=1 OTC_NIGHT_WAIT=30 OTC_DRAFT_POLL=0.2
+wait "$ender"
+p=()
+[ "$code" = 0 ] || p+=("exit $code, expected 0")
+[ "$(echo "$out" | grep -c "not deploying")" = 0 ] || p+=("should have deployed once the drafts ended")
+check "quiet hour: drafts that end during the wait: deploys without going over the limit" "${p[@]}"
+
+scenario "$(printf '{"status":"ok","commit":"%s","models":"present"}' "$c1")" "$(h NEW present)"
+run "$c2" OTC_NIGHT=1 OTC_NIGHT_WAIT=1 OTC_DRAFT_POLL=0.2
+p=()
+[ "$code" = 3 ] || p+=("exit $code, expected 3: an unreadable count is not 'five or fewer'")
+[ "$(calls 'railway up ')" = 0 ] || p+=("uploaded without knowing the count")
+check "quiet hour, count not readable: does not deploy" "${p[@]}"
 
 scenario "$(live "$c1" 1)" "$(h NEW present)"
 run "$c2" OTC_FORCE=1 OTC_DRAFT_POLL=30
@@ -282,18 +330,18 @@ for nonsense in '"two"' '-3' 'null' '1.5' 'true'; do
     scenario "$(live "$c1" "$nonsense")" "$(h NEW present)"
     run "$c2" OTC_DRAFT_POLL=0.2 OTC_DRAFT_WAIT=1
     p=()
-    [ "$code" = 0 ] || p+=("exit $code, expected 0")
+    [ "$code" = 3 ] || p+=("exit $code, expected 3")
     echo "$out" | grep -q "doesn't say how many drafts" || p+=("should wait as for a draft")
-    echo "$out" | grep -q "deploying anyway" || p+=("should deploy only after the longest wait")
-    [ "$(calls 'railway up ')" = 1 ] || p+=("expected one upload")
-    check "liveDrafts $nonsense: waited on like a draft (issue #225)" "${p[@]}"
+    [ "$(calls 'railway up ')" = 0 ] || p+=("uploaded without knowing the count")
+    check "liveDrafts $nonsense: waited on like a draft, then left to the quiet hour (issue #225)" "${p[@]}"
 done
 
 scenario "$(printf '{"status":"ok","commit":"%s","models":"present"}' "$c1")" "$(h NEW present)"
 run "$c2" OTC_DRAFT_POLL=0.2 OTC_DRAFT_WAIT=1
 p=()
 echo "$out" | grep -q "doesn't say how many drafts" || p+=("a missing count should be waited on")
-[ "$(calls 'railway up ')" = 1 ] || p+=("expected one upload after the wait")
+[ "$code" = 3 ] || p+=("exit $code, expected 3")
+[ "$(calls 'railway up ')" = 0 ] || p+=("uploaded without knowing the count")
 check "no liveDrafts at all: waited on like a draft" "${p[@]}"
 
 # A server with a status token (issue #225).

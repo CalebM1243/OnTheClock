@@ -100,7 +100,7 @@ def test_an_auction_is_refused(fake_sleeper: FakeSleeperAPI, tmp_path: Path) -> 
         follow(api, "1180000000000000303")
         refused = api.post(FROM, json={"draftId": "1180000000000000303", "slot": 1})
         assert refused.status_code == 422
-        assert "only snake" in refused.json()["detail"]
+        assert "Only snake" in refused.json()["detail"]
 
 
 def test_a_finished_draft_has_nothing_to_enter(
@@ -111,7 +111,7 @@ def test_a_finished_draft_has_nothing_to_enter(
         follow(api)
         refused = api.post(FROM, json={"draftId": SNAKE, "slot": 3})
         assert refused.status_code == 422
-        assert "every pick is already in" in refused.json()["detail"]
+        assert "Every pick is already in" in refused.json()["detail"]
 
 
 def test_keepers_a_missing_team_and_bad_bodies_are_refused(

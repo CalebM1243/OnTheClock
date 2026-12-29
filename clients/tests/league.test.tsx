@@ -1,10 +1,14 @@
-import { startOn } from "./more-tabs";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
+import { addLeague, startOn } from "./more-tabs";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { WaiverAdvice } from "../src/core/api.gen";
 import type { TextStore } from "../src/dashboard/remembered";
-import { autoRefreshMs, LeagueApp, playerLabel, trendWorth } from "../src/league/LeagueApp";
+import { LeagueApp } from "../src/league/LeagueApp";
+import { autoRefreshMs } from "../src/league/waiver-words";
+import { trendWorth } from "../src/league/Waivers";
+import { COUNT_KEY } from "../src/league/league-count";
+import { DRAFTS_KEY } from "../src/league/draft-note";
 import { AdviceView } from "../src/league/Waivers";
 import {
   ageText,
@@ -58,6 +62,7 @@ const ADVICE: WaiverAdvice = {
   played: [],
   lookAgain: null,
   guillotine: null,
+  season: 2026,
   week: 6,
   budgetLeft: 74,
   projectionsAt: "2026-10-14T16:00:00Z",
@@ -86,6 +91,7 @@ const ADVICE: WaiverAdvice = {
   smallMoves: false,
   wednesdayForecast: false,
   lockHold: "",
+  keepsPlayers: false,
   trendingAt: "2026-10-14T17:30:00Z",
   newsWindow: null,
   refreshSeconds: null,
@@ -140,10 +146,24 @@ function answer(status: number, body: unknown = {}) {
   return { status, json: () => Promise.resolve(body) };
 }
 
+/** The addresses the "Best free players" and "Players you follow" cards read, and an answer
+ * with nobody in it. */
+const FREE_READ = /\/(free|followed)(\?|$)/;
+const NOBODY_FREE = {
+  week: 6,
+  weeks: 4,
+  position: null,
+  players: [],
+  positions: [],
+  projectionsAt: null,
+};
+
 function server(status = 200) {
   const calls: { url: string; auth: string | undefined }[] = [];
   const fetch: LeagueFetch = (url, init) => {
     const auth = init.headers.Authorization;
+    // The free players card's own read, made with the page, is not one of the page's.
+    if (FREE_READ.test(url)) return Promise.resolve(answer(200, NOBODY_FREE));
     calls.push({ url, auth });
     if (auth !== `Bearer ${TOKEN}`) return Promise.resolve(answer(401));
     return Promise.resolve(answer(status, status === 200 ? ADVICE : { detail: "no" }));
@@ -186,7 +206,7 @@ describe("league inputs", () => {
     expect(ageText("nonsense", NOW)).toBe("");
     expect(ageText("2026-10-14T17:48:00Z", NOW)).toBe("12 min old");
     expect(ageText("2026-10-14T15:00:00Z", NOW)).toBe("3 h old");
-    expect(ageText("2026-10-14T19:00:00Z", NOW)).toBe("0 min old");
+    expect(ageText("2026-10-14T19:00:00Z", NOW)).toBe("just now");
     expect(ageText("2026-10-12T19:00:00Z", NOW)).toBe("47 h old");
     expect(ageText("2026-10-12T18:00:00Z", NOW)).toBe("2 days old");
     expect(ageText("2026-08-13T18:00:00Z", NOW)).toBe("62 days old");
@@ -195,22 +215,24 @@ describe("league inputs", () => {
   it("says what a trending player is worth to this roster", () => {
     const rest = { adds: 5, drop: null, toIr: null, overLimit: null, addable: null };
     const base = { player: player("1", "Ann"), ...rest };
-    expect(trendWorth({ ...base, gain: -1, worthClaim: false })).toBe(
-      "Wouldn't improve your lineup",
-    );
+    expect(trendWorth({ ...base, gain: -1, worthClaim: false })).toBe("");
     expect(trendWorth({ ...base, gain: 2, worthClaim: true })).toBe("+2.0 pts for you");
+    expect(trendWorth({ ...base, gain: 2, worthClaim: true }, true)).toBe(
+      "+2.0 pts for you, needs one more open spot",
+    );
     // The server says whether it clears the floor; a rounded 2.0 may not.
     expect(trendWorth({ ...base, gain: 2, worthClaim: false })).toBe(
-      "+2.0 pts for you: not worth a claim yet",
+      "+2.0 pts for you over the next weeks. Not worth a claim yet",
+    );
+    expect(trendWorth({ ...base, gain: 2, worthClaim: false }, false, 4)).toBe(
+      "+2.0 pts for you over the next 4 weeks. Not worth a claim yet",
+    );
+    expect(trendWorth({ ...base, gain: 2, worthClaim: false }, false, 1)).toBe(
+      "+2.0 pts for you this week. Not worth a claim yet",
     );
     expect(trendWorth({ ...base, gain: 2, worthClaim: true, toIr: player("3", "Cy") })).toBe(
-      `+2.0 pts for you, moving ${playerLabel(player("3", "Cy"))} to IR`,
+      "+2.0 pts for you, moving Cy to IR",
     );
-  });
-
-  it("labels players", () => {
-    expect(playerLabel(player("1", "Ann"))).toBe("Ann (RB, KC)");
-    expect(playerLabel(player("1", "Ann", { position: null, team: null }))).toBe("Ann");
   });
 });
 
@@ -284,30 +306,30 @@ describe("LeagueApp", () => {
     const { calls, fetch } = server();
     app(new Store(), fetch);
     expect(screen.getByLabelText("Your Sleeper username")).toBeTruthy();
-    expect(screen.getByLabelText("Or paste a league link")).toBeTruthy();
+    expect(screen.getByLabelText("Sleeper league link or number")).toBeTruthy();
     expect(calls).toEqual([]);
   });
 
   it("refuses a bad league or username without asking the server", () => {
     const { calls, fetch } = server();
     app(new Store(), fetch);
-    fireEvent.input(screen.getByLabelText("Or paste a league link"), {
+    fireEvent.input(screen.getByLabelText("Sleeper league link or number"), {
       target: { value: "not a league" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Use this league" }));
     expect(screen.getByRole("alert").textContent).toContain("league link");
-    fireEvent.input(screen.getByLabelText("Or paste a league link"), {
-      target: { value: LEAGUE },
+    // A name that can't be one. With a league link it asks which team is theirs (team-pick).
+    fireEvent.input(screen.getByLabelText("Your Sleeper username"), {
+      target: { value: "not a name" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Use this league" }));
-    expect(screen.getByRole("alert").textContent).toContain("username");
     fireEvent.click(screen.getByRole("button", { name: "Find my leagues" }));
     expect(screen.getByRole("alert").textContent).toContain("username");
     expect(calls).toEqual([]);
   });
 
-  it("shows the remembered league's name on top, and the chooser only when asked", () => {
+  it("shows the remembered league's name on top, and the chooser only when asked", async () => {
     const store = new Store();
+    store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
     saveChoice(store, { leagueId: LEAGUE, username: "me", name: "Test league" });
     const { fetch } = server();
     app(store, fetch);
@@ -316,17 +338,28 @@ describe("LeagueApp", () => {
     expect(screen.queryByLabelText("Your Sleeper username")).toBeNull();
     const button = screen.getByRole("button", { name: "Switch league" });
     expect(button.getAttribute("aria-expanded")).toBe("false");
-    fireEvent.click(button);
+    await addLeague();
     expect(button.getAttribute("aria-expanded")).toBe("true");
     expect(screen.getByLabelText("Your Sleeper username")).toBeTruthy();
-    expect(screen.getByLabelText("Or paste a league link")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "ESPN" }));
-    expect(screen.getByRole("button", { name: "Sleeper" })).toBeTruthy();
+    expect(screen.getByLabelText("Sleeper league link or number")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^ESPN/ }));
+    expect(screen.getByRole("button", { name: /^Sleeper/ })).toBeTruthy();
+  });
+
+  it("asks to sign in with the page's one card when Waivers' answer needs it", async () => {
+    // The card notes the open tab for after the sign-in; a form inside the tab did not.
+    const store = new Store();
+    saveChoice(store, { leagueId: LEAGUE, username: "me", name: "Test league" });
+    app(store, server().fetch);
+    await screen.findByRole("heading", { name: "Sign in to see your league" });
+    expect(screen.queryByRole("group", { name: "Section" })).toBeNull();
   });
 
   it("fades the edge of the section buttons while more are past it", async () => {
     const { fetch } = server();
-    app(new Store(), fetch);
+    const store = new Store();
+    saveChoice(store, { leagueId: LEAGUE, username: "me", name: "Test league" });
+    app(store, fetch);
     const bar = screen.getByRole("group", { name: "Section" });
     const names = [...bar.querySelectorAll("button")].map((b) => b.textContent);
     expect(names).toEqual(["This week", "Lineup", "Waivers", "Trades", "More"]);
@@ -347,7 +380,7 @@ describe("LeagueApp", () => {
     const store = new Store();
     const { calls, fetch } = server();
     app(store, fetch);
-    fireEvent.input(screen.getByLabelText("Or paste a league link"), {
+    fireEvent.input(screen.getByLabelText("Sleeper league link or number"), {
       target: { value: `https://sleeper.com/leagues/${LEAGUE}/team` },
     });
     fireEvent.input(screen.getByLabelText("Your Sleeper username"), {
@@ -359,23 +392,35 @@ describe("LeagueApp", () => {
     fireEvent.input(screen.getByLabelText("Access key"), { target: { value: TOKEN } });
     fireEvent.submit(screen.getByLabelText("Access key").closest("form")!);
     await waitFor(() => screen.getByText("Week 6 waiver moves"));
-    expect(screen.getByText(/Projections 2 h old\./).textContent).toContain("FAAB left: $74.");
+    expect(document.querySelector(".ots-about summary")?.textContent).toBe(
+      "About these numbers · updated 2 h ago",
+    );
+    expect(screen.getByText("Waiver money (FAAB) left: $74.")).toBeTruthy();
     expect(screen.getByText("+8.3 pts")).toBeTruthy();
-    expect(screen.getByText(/Drop Ben Bench \(RB\) · bid \$12/)).toBeTruthy();
-    expect(screen.getByText("(Out)")).toBeTruthy();
+    expect(screen.getByText("Drop Ben Bench")).toBeTruthy();
+    expect(screen.getByText(/^Bid \$12/)).toBeTruthy();
+    expect(screen.getByText("Out", { selector: ".op-injury" })).toBeTruthy();
     expect(screen.queryByText("Start")).toBeNull();
     expect(screen.queryByText("Bench")).toBeNull();
     expect(screen.queryByRole("columnheader", { name: "Lineup" })).toBeNull();
-    expect(screen.getByText("Who to start: see the Lineup tab.")).toBeTruthy();
     expect(screen.getByText("Trending on Sleeper, free in your league")).toBeTruthy();
-    expect(screen.getByText("12,345 adds")).toBeTruthy();
-    expect(screen.getByText(/Trending data from Sleeper, 30 min old\./)).toBeTruthy();
-    expect(screen.getByText("+4.5 pts for you, dropping Ben Bench (RB)")).toBeTruthy();
-    expect(screen.getByText("+1.2 pts for you: not worth a claim yet")).toBeTruthy();
-    expect(screen.getByText("Wouldn't improve your lineup")).toBeTruthy();
+    expect(screen.getByText("12,345").parentElement?.textContent).toBe("12,345 adds today");
+    expect(
+      screen.getByText(/The counts are Sleeper's, for the last 24 hours, 30 min old\./),
+    ).toBeTruthy();
+    expect(screen.getByText("+4.5 pts for you, dropping Ben Bench")).toBeTruthy();
+    expect(
+      screen.getByText("+1.2 pts for you over the next weeks. Not worth a claim yet"),
+    ).toBeTruthy();
+    expect(screen.queryByText("None of these would improve your lineup.")).toBeNull();
     const before = calls.length;
-    expect(screen.getByText("Sleeper's projection for him: 3 h old")).toBeTruthy();
-    expect(screen.getByText("Sleeper's projection for him: 12 min old")).toBeTruthy();
+    // His name is a button, so the line is read whole from its paragraph.
+    expect(
+      screen.getByText(
+        (_, at) =>
+          at?.tagName === "P" && /^Sleeper's projection for .+: 3 h old\.$/.test(at.textContent),
+      ),
+    ).toBeTruthy();
     expect(screen.queryByText(/injury news is checked/)).toBeNull(); // no news window
     expect(calls.at(-1)?.url).not.toContain("refresh");
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
@@ -400,7 +445,8 @@ describe("LeagueApp", () => {
       );
     app(store, fetch);
     await waitFor(() => screen.getByText(/No add beats your roster/));
-    expect(screen.getByText(/Projection age unknown\./).textContent).not.toContain("FAAB");
+    expect(screen.getByText("Projection age unknown.")).toBeTruthy();
+    expect(screen.queryByText(/FAAB/)).toBeNull();
     expect(screen.queryByText(/Trending on Sleeper/)).toBeNull();
   });
 
@@ -410,10 +456,12 @@ describe("LeagueApp", () => {
     store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
     const { calls, fetch } = server(404);
     app(store, fetch);
-    await waitFor(() => screen.getByText(/wasn't found/));
+    await waitFor(() => screen.getByText("This league isn't here any more"));
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     // The league's state is asked once (the draft gate); the advice is asked twice.
-    await waitFor(() => expect(calls.filter((c) => !c.url.endsWith("/format")).length).toBe(2));
+    await waitFor(() =>
+      expect(calls.filter((c) => !/\/(format|pictures)$/.test(c.url)).length).toBe(2),
+    );
   });
 });
 
@@ -429,7 +477,7 @@ describe("injured reserve", () => {
     const hurt = player("7", "Quin Doubt", { injury: "Questionable", projected: 14, counted: 8.8 });
     const text = view({ ...ADVICE, roster: [hurt] });
     // The tag is printed once, beside the name, not again inside the counted note.
-    expect(text).toContain("(Questionable) (14.0 if he plays)");
+    expect(text).toContain("14.0 if he plays");
     expect(text).toContain("8.8");
     expect(text?.match(/Questionable/g)).toHaveLength(1);
     expect(text?.match(/14\.0/g)).toHaveLength(1);
@@ -455,11 +503,12 @@ describe("injured reserve", () => {
         row("3", "Walt Worth", 3, true),
       ],
     });
-    expect(text).toContain("Wouldn't improve your lineup");
-    expect(text).toContain("+0.4 pts for you: not worth a claim yet");
+    expect(text).not.toContain("would improve your lineup"); // one of them does
+    expect(text).toContain("+0.4 pts for you over the next weeks. Not worth a claim yet");
     expect(text).not.toContain("add Zed Zero now");
     expect(text).not.toContain("add Sam Small now");
-    expect(text).toContain("+3.0 pts for you · add Walt Worth now");
+    expect(text).toContain("Add Walt Worth now");
+    expect(text).toContain("+3.0 pts for you");
   });
 
   it("says a trending player is suggested above when a move or stream has him", () => {
@@ -493,7 +542,7 @@ describe("injured reserve", () => {
       trending: [row(inMove), row(stream), row(player("L", "Lee Loose"))],
     });
     expect(text?.match(/Suggested above/g)).toHaveLength(2);
-    expect(text).toContain("+3.0 pts for you · add Lee Loose");
+    expect(text).toContain("Add Lee Loose now");
     expect(text).not.toContain("add Cal Pickup now");
   });
 
@@ -504,7 +553,7 @@ describe("injured reserve", () => {
       moves: [{ ...ADVICE.moves[0]!, add: hurt }],
       trending: [{ ...ADVICE.trending[0]!, player: { ...hurt, playerId: "8" } }],
     });
-    expect(text?.match(/\(Questionable\) \(8\.8 this week, 14\.0 if he plays\)/g)).toHaveLength(2);
+    expect(text?.match(/8\.8 pts, 14\.0 if he plays/g)).toHaveLength(2);
     expect(text?.match(/Questionable/g)).toHaveLength(2);
   });
 
@@ -527,8 +576,8 @@ describe("injured reserve", () => {
       ...ADVICE,
       irReturns: [{ player: back, drop: benched, toIr: null, noRoom: false }],
     });
-    expect(text).toContain(`Move ${playerLabel(back)} out of IR`);
-    expect(text).toContain(`Drop ${playerLabel(benched)} to make room.`);
+    expect(text).toContain(`Move ${back.name} out of IR`);
+    expect(text).toContain(`Drop ${benched.name} to make room.`);
   });
 
   it("just says to drop him when he is the one to cut", () => {
@@ -536,7 +585,7 @@ describe("injured reserve", () => {
       ...ADVICE,
       irReturns: [{ player: back, drop: back, toIr: null, noRoom: false }],
     });
-    expect(text).toContain(`Drop ${playerLabel(back)}. He may not stay in IR`);
+    expect(text).toContain(`Drop ${back.name}. He may not stay in IR`);
     expect(text).not.toContain("out of IR");
   });
 
@@ -545,7 +594,7 @@ describe("injured reserve", () => {
       ...ADVICE,
       irReturns: [{ player: back, drop: null, toIr: benched, noRoom: false }],
     });
-    expect(moved).toContain(`Move ${playerLabel(benched)} to IR to make room.`);
+    expect(moved).toContain(`Move ${benched.name} to IR to make room.`);
     cleanup();
     const open = view({
       ...ADVICE,
@@ -564,7 +613,7 @@ describe("injured reserve", () => {
     const [move] = ADVICE.moves;
     if (move === undefined) throw new Error("no move");
     const text = view({ ...ADVICE, moves: [{ ...move, drop: null, toIr: benched }] });
-    expect(text).toContain(`Move ${playerLabel(benched)} to IR`);
+    expect(text).toContain(`Move ${benched.name} to IR`);
   });
 });
 
@@ -608,6 +657,8 @@ describe("news windows", () => {
     const store = new Store();
     saveChoice(store, { leagueId: LEAGUE, username: "me", name: "Test league" });
     store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
+    store.setItem(COUNT_KEY, JSON.stringify({ n: 2, at: NOW })); // counted already
+    store.setItem(DRAFTS_KEY, JSON.stringify({ at: NOW, drafts: [] })); // and no draft near
     return store;
   }
 
@@ -616,7 +667,9 @@ describe("news windows", () => {
     const urls: string[] = [];
     let status = 200;
     const fetch: LeagueFetch = (url) => {
-      if (!url.endsWith("/format")) urls.push(url); // the draft gate's own read isn't counted
+      // The draft gate's own read, the team pictures and the free players card aren't counted.
+      if (FREE_READ.test(url)) return Promise.resolve(answer(200, NOBODY_FREE));
+      if (!/\/(format|pictures)$/.test(url)) urls.push(url);
       return Promise.resolve(answer(status, WINDOW));
     };
     render(
@@ -649,7 +702,9 @@ describe("news windows", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const urls: string[] = [];
     const fetch: LeagueFetch = (url) => {
-      if (!url.endsWith("/format")) urls.push(url); // the draft gate's own read isn't counted
+      // The draft gate's own read, the team pictures and the free players card aren't counted.
+      if (FREE_READ.test(url)) return Promise.resolve(answer(200, NOBODY_FREE));
+      if (!/\/(format|pictures)$/.test(url)) urls.push(url);
       return Promise.resolve(answer(200, ADVICE));
     };
     render(
@@ -696,13 +751,31 @@ describe("ESPN leagues", () => {
         tabHistory={startOn("waivers")}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "ESPN" }));
+    fireEvent.click(screen.getByRole("button", { name: /^ESPN/ }));
   }
 
-  it("lists the leagues the extension sent and shows the newest one's moves", async () => {
+  /** The same list from "Switch league", for someone already on ESPN: a first connection
+   * that finds two leagues opens "Your leagues" instead. */
+  async function espnSwitcher(store: Store, fetch: LeagueFetch) {
+    store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
+    store.setItem("ontheclock.league.platform.v1", "espn");
+    render(
+      <LeagueApp
+        serverUrl="https://x.test"
+        storage={store}
+        fetch={fetch}
+        now={() => NOW}
+        tabHistory={startOn("waivers")}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Switch league" }));
+  }
+
+  it("lists the leagues the extension sent and shows the chosen one's moves", async () => {
     const store = new Store();
     const { calls, fetch } = espnServer();
-    espnApp(store, fetch);
+    await espnSwitcher(store, fetch);
+    fireEvent.click(await screen.findByRole("button", { name: /^ESPN league 1249989/ }));
     await waitFor(() => screen.getByText("Week 6 waiver moves"));
     expect(calls).toContain("https://x.test/api/v1/espn/leagues/1249989/waivers");
     expect(screen.getByText(/last time this league was open on ESPN/).textContent).toContain(
@@ -711,14 +784,42 @@ describe("ESPN leagues", () => {
     expect(store.getItem("ontheclock.league.platform.v1")).toBe("espn");
     expect(await screen.findByText("League 1249989 (2026)")).toBeTruthy(); // on top, in the bar
     fireEvent.click(screen.getByRole("button", { name: "Switch league" }));
-    fireEvent.click(await screen.findByRole("button", { name: "League 1754697 (2026)" }));
-    await waitFor(() => screen.getByText(/No ESPN read of this league yet/));
+    fireEvent.click(await screen.findByRole("button", { name: /^ESPN league 1754697/ }));
+    await waitFor(() => screen.getByText(/We haven't read this league yet/));
     expect(screen.getByText("League 1754697 (2026)")).toBeTruthy();
     expect(store.getItem("ontheclock.league.espn.v1")).toBe("1754697");
   });
 
+  it("calls an ESPN league by its own name once the practice copy has it", async () => {
+    const { fetch } = espnServer();
+    const named: LeagueFetch = (url, init) =>
+      url.endsWith("/api/v1/practice/espn-leagues")
+        ? Promise.resolve({
+            status: 200,
+            json: () =>
+              Promise.resolve([
+                { leagueId: "1249989", name: "Sunday League" },
+                { leagueId: "1754697", name: "ESPN league 1754697" },
+                { leagueId: 5, name: null },
+                null,
+              ]),
+          })
+        : fetch(url, init);
+    await espnSwitcher(new Store(), named);
+    fireEvent.click(await screen.findByRole("button", { name: /^Sunday League/ }));
+    expect(await screen.findByText("Sunday League")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Switch league" }));
+    expect(
+      within(document.getElementById("otl-chooser")!).getByRole("button", {
+        name: /^Sunday League/,
+      }),
+    ).toBeTruthy();
+    // The stand-in name says no more than our own words, so those stay.
+    expect(screen.getByRole("button", { name: /^ESPN league 1754697/ })).toBeTruthy();
+  });
+
   it("lists a finished league whose waivers read is gone, so its tabs answer plainly", async () => {
-    const over = "This league's season ended after week 17. The look-back tabs still work.";
+    const over = "This league's season ended after week 17. The pages under More still work.";
     const finished = [
       { leagueId: "1249989", season: 2026, readAt: "2026-12-10T17:50:00Z", seasonOver: true },
     ];
@@ -733,13 +834,16 @@ describe("ESPN leagues", () => {
     expect(screen.queryByText(/open the league on ESPN on your computer/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Look again" })).toBeNull();
     expect(screen.queryByText("No ESPN league yet")).toBeNull();
-    expect(screen.queryByText("The last ESPN read has expired")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "It's been over a week" })).toBeNull();
   });
 
   it("explains how to send a league when there is none", async () => {
     const { fetch } = espnServer([]);
     espnApp(new Store(), fetch);
-    await waitFor(() => screen.getByText("No ESPN league yet"));
+    await screen.findByText("Open your league on ESPN");
+    expect(screen.getByRole("link", { name: "Get the extension" }).getAttribute("href")).toBe(
+      "/app/extension/",
+    );
     expect(screen.queryByRole("list", { name: "Your ESPN leagues" })).toBeNull();
   });
 
@@ -748,15 +852,15 @@ describe("ESPN leagues", () => {
     markSeen(store, TOKEN);
     const { fetch } = espnServer([]);
     espnApp(store, fetch);
-    await waitFor(() => screen.getByText("The last ESPN read has expired"));
+    await waitFor(() => screen.getByRole("heading", { name: "It's been over a week" }));
     expect(screen.queryByText("No ESPN league yet")).toBeNull();
   });
 
   it("remembers that a league was listed, for the day its read expires", async () => {
     const store = new Store();
-    espnApp(store, espnServer().fetch);
-    await waitFor(() => screen.getByText("Week 6 waiver moves"));
-    expect(espnLeagueWasKnown(store, TOKEN)).toBe(true);
+    await espnSwitcher(store, espnServer().fetch);
+    await screen.findByRole("list", { name: "Your leagues" });
+    await waitFor(() => expect(espnLeagueWasKnown(store, TOKEN)).toBe(true));
     expect(espnLeagueWasKnown(store, "another-account-key-000")).toBe(false);
   });
 
@@ -765,8 +869,8 @@ describe("ESPN leagues", () => {
     markSeen(store, "another-account-key-000");
     const { fetch } = espnServer([]);
     espnApp(store, fetch);
-    await waitFor(() => screen.getByText("No ESPN league yet"));
-    expect(screen.queryByText("The last ESPN read has expired")).toBeNull();
+    await screen.findByText("Open your league on ESPN");
+    expect(screen.queryByRole("heading", { name: "It's been over a week" })).toBeNull();
   });
 
   it("asks for the key, and refuses a list of the wrong shape", async () => {
@@ -780,7 +884,7 @@ describe("ESPN leagues", () => {
         tabHistory={startOn("waivers")}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "ESPN" }));
+    fireEvent.click(screen.getByRole("button", { name: /^ESPN/ }));
     await waitFor(() => screen.getByLabelText("Access key"));
     const odd = await loadEspnLeagues(
       espnServer([{ leagueId: "../x", season: 2026, readAt: "" }]).fetch,
@@ -799,7 +903,7 @@ describe("ESPN leagues", () => {
     expect(loadPlatform(store)).toBe("sleeper");
     store.setItem("ontheclock.league.platform.v1", "espn");
     expect(loadPlatform(store)).toBe("espn");
-    store.setItem("ontheclock.league.platform.v1", "yahoo");
+    store.setItem("ontheclock.league.platform.v1", "newsite");
     expect(loadPlatform(store)).toBe("sleeper");
   });
 });
@@ -859,21 +963,30 @@ describe("how sure the waiver advice is", () => {
     return container;
   };
 
-  it("is one short line, with the explanation folded and the no-claim line kept in view", async () => {
+  it("says each thing once, all of it in the tab's one closed fold", async () => {
     const page = await shown(ADVICE);
     expect(page.querySelector(".otl-sure")?.textContent).toBe(
       "How sure: not proven to beat competitive managers.",
     );
-    const fold = [...page.querySelectorAll("details.otl-more")].find((d) =>
-      d.textContent?.includes("Moves come from projected points"),
-    );
-    expect(fold?.querySelector("summary")?.textContent).toBe("How these are worked out");
-    expect(fold?.hasAttribute("open")).toBe(false);
-    const never = [...page.querySelectorAll("p")].find((p) =>
-      p.textContent?.includes("This page never makes a claim for you."),
-    );
-    expect(never).toBeTruthy();
-    expect(never?.closest("details")).toBeNull();
+    const folds = page.querySelectorAll("details.ots-about");
+    expect(folds).toHaveLength(1);
+    expect(folds[0]?.hasAttribute("open")).toBe(false);
+    for (const words of [
+      "How sure:",
+      "Moves come from projected points",
+      "This page never makes a claim for you.",
+      "Points are the best lineup your roster can field",
+    ]) {
+      expect(page.textContent?.split(words)).toHaveLength(2);
+      expect(folds[0]?.textContent).toContain(words);
+    }
+  });
+
+  it("says once that no trending player helps, not on every row", async () => {
+    const trending = ADVICE.trending.map((t) => ({ ...t, gain: 0, worthClaim: false }));
+    const page = await shown({ ...ADVICE, moves: [], trending });
+    expect(page.textContent?.split("None of these would improve your lineup.")).toHaveLength(2);
+    expect(page.textContent).not.toContain("Wouldn't improve");
   });
 
   it("keeps 'tested on made-up leagues' for the late guillotine bid rule", async () => {
@@ -907,16 +1020,17 @@ describe("an ESPN waiver read a week behind", () => {
 
   it("is plain text with a quiet Look again button, not an alert", async () => {
     const { container } = espn(409);
-    await waitFor(() => screen.getByText(/This is last week's read of your league\./));
+    await waitFor(() => screen.getByRole("heading", { name: "A new week has started" }));
     expect(screen.queryByRole("alert")).toBeNull();
     expect(container.querySelector(".otd-problem")).toBeNull();
-    expect(container.textContent).toContain("no more moves to show");
+    const open = screen.getByRole("link", { name: "Open my league on ESPN" });
+    expect(open.getAttribute("href")).toContain("leagueId=1249989");
     expect(screen.getByRole("button", { name: "Look again" })).toBeTruthy();
   });
 
   it("a server error is still an alert", async () => {
     espn(500);
     await waitFor(() => screen.getByRole("alert"));
-    expect(screen.queryByText(/last week's read/)).toBeNull();
+    expect(screen.queryByText("A new week has started")).toBeNull();
   });
 });

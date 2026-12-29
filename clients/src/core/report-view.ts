@@ -8,18 +8,65 @@ import type {
   DraftSnapshot,
   MarketPick,
   MarketView,
+  Position,
   ServedReport,
   TeamReport,
 } from "./api.gen";
+import { RUNS_HIGH } from "./runs-high";
+import { gradeTone, type GradeTone } from "./grade-tone";
+import { leftRows, type LeftRow } from "./left-over";
+import { Position_VALUES } from "./api.gen";
 import { ordinal, percent, slotName } from "./format";
+import { DEFENDER_SLOTS } from "./idp";
+import { rookieDraft } from "./rookie";
+import { ESPN_FEED_ID } from "./ids";
+import type { OwnGrade } from "./grade-card";
 import type { DraftState } from "./state";
 import { unappliedNote } from "./unapplied";
 
-export type GradeTone = "a" | "b" | "c" | "d";
+export { gradeTone, type GradeTone } from "./grade-tone";
+
+/** A drafted player as a row shows him: enough for his picture, position and team. */
+export interface ReportPlayer {
+  /** "" when the board can't say which player the name is: his letters, no picture. */
+  readonly playerId: string;
+  readonly name: string;
+  readonly position: Position | null;
+  readonly team: string | null;
+}
+
+/** The team's best value or biggest reach. */
+export interface ReportPick {
+  readonly what: string;
+  readonly player: ReportPlayer;
+  /** "pick 123, usually 97", or the auction's two prices. */
+  readonly words: string;
+}
+
+/** One of the league's steals or reaches. */
+export interface ReportSwing {
+  readonly key: string;
+  readonly player: ReportPlayer;
+  /** Who took him. */
+  readonly team: string;
+  readonly mine: boolean;
+  /** "pick 61, usually 38", or the auction's two prices. */
+  readonly words: string;
+  /** What the copied text says: the league's own pick or price, without the platform's
+   * average, which stays on the signed-in screen. */
+  readonly copied: string;
+}
 
 export interface ReportSlotRow {
   readonly key: string;
   readonly label: string;
+  /** Who fills it; null for the bench and for a spot left to the waiver wire. */
+  readonly who: ReportPlayer | null;
+  /** The position the spot itself names; null for the bench and a flex spot, which take several. */
+  readonly spot: Position | null;
+  /** Nobody on the team fills this spot. */
+  readonly open: boolean;
+  /** His name, or what stands in for one. */
   readonly player: string;
   readonly points: string;
   readonly rank: string;
@@ -39,11 +86,9 @@ export interface ReportTeamRow {
   readonly points: string;
   readonly pointsRange: string;
   readonly finish: string;
-  readonly strengths: readonly string[];
-  readonly weakSpots: readonly string[];
   readonly market: string | null;
-  readonly bestValue: string | null;
-  readonly reach: string | null;
+  readonly bestValue: ReportPick | null;
+  readonly reach: ReportPick | null;
   readonly lineup: readonly ReportSlotRow[];
   readonly missing: string | null;
 }
@@ -57,28 +102,44 @@ export interface ReportView {
   readonly message: string | null;
   readonly rows: readonly ReportTeamRow[];
   readonly mine: ReportTeamRow | null;
+  /** The lowest score is out each week: no weekly games and no playoffs to speak of (#1627). */
+  readonly guillotine: boolean;
+  /** The weeks the projected points are for. */
+  readonly weeks: number;
+  /** The draft belongs to a league, so there is a season to go on to. */
+  readonly inLeague: boolean;
+  /** The ESPN league's number, when the draft is an ESPN league's. */
+  readonly espnLeague?: string;
+  /** The person's own grade as a picture to share; null when their team isn't known. */
+  readonly gradeCard: OwnGrade | null;
   /** One line about the person's team, for the top of the tab. */
   readonly headline: string | null;
+  /** In a dynasty league, the one season the grades are for; else null. */
+  readonly onlySeason: string | null;
   /** Under the person's own team: why its grade runs generous when they followed
-   * the advice (measured on real drafts, see GENEROUS). */
+   * the advice, in a sentence. The measured numbers are in `how` (see GENEROUS). */
   readonly caveat: string | null;
+  /** What is unusual about this report's numbers: always in view. */
   readonly notes: readonly string[];
+  /** How the grades work, for the fold. */
+  readonly how: readonly string[];
   /** The power ranking as plain text, for the person to copy and share. */
   readonly shareText: string;
+  /** The best players nobody took; none in a report without the list. */
+  readonly left: readonly LeftRow[];
+  /** The draft's season, which a list of byes must match. */
+  readonly season: string;
+  /** The league's biggest steals and earliest reaches; none in a report without them. */
+  readonly steals: readonly ReportSwing[];
+  readonly reaches: readonly ReportSwing[];
+  /** What the two lists are measured against. */
+  readonly swingNote: string;
 }
 
 const WAITING = "The draft is over. Working out the draft report…";
 
 function isOver(snapshot: DraftSnapshot | null, feed: string | undefined): boolean {
   return feed === "finished" || snapshot?.status === "complete";
-}
-
-export function gradeTone(grade: string): GradeTone {
-  const letter = grade.charAt(0);
-  if (letter === "A") return "a";
-  if (letter === "B") return "b";
-  if (letter === "C") return "c";
-  return "d";
 }
 
 const SLOT_WORDS: Readonly<Record<string, string>> = {
@@ -99,9 +160,27 @@ export function slotLabel(slot: string, label: string): string {
   return which === "" ? word : `${word} ${which}`;
 }
 
-function labelFor(team: TeamReport, label: string): string {
-  const slot = team.lineup.find((one) => one.label === label);
-  return slot === undefined ? label : slotLabel(slot.slot, slot.label);
+/** Finds a team's player on the final board by the name the report gives. */
+type Finder = (name: string, position: Position | null) => ReportPlayer;
+
+function finderFor(snapshot: DraftSnapshot | null, managerId: string): Finder {
+  const entries = snapshot?.teams.find((team) => team.managerId === managerId)?.entries ?? [];
+  return (name, position) => {
+    const found = entries.filter((entry) => entry.player.name === name);
+    // Two of one name on one team: a picture could be the other man's, so neither gets one.
+    const player = found.length === 1 ? found[0]?.player : undefined;
+    return {
+      playerId: player?.playerKey ?? "",
+      name,
+      position: player?.position ?? position,
+      team: player?.nflTeam ?? null,
+    };
+  };
+}
+
+/** The position a lineup slot itself names; null for a flex, which takes several. */
+function slotPosition(slot: string): Position | null {
+  return Position_VALUES.find((position) => position === slot) ?? null;
 }
 
 function thousands(value: number): string {
@@ -115,43 +194,90 @@ function gainWords(market: MarketView): string {
     return gain >= 0 ? `${amount} under the market's prices` : `${amount} over the market's prices`;
   }
   const count = Math.abs(Math.round(gain));
-  const word = count === 1 ? "pick" : "picks";
-  return gain >= 0 ? `${count} ${word} of value vs ADP` : `${count} ${word} of reaches vs ADP`;
+  if (count === 0) return "as early as usual";
+  return `${count} ${count === 1 ? "spot" : "spots"} ${gain > 0 ? "later" : "earlier"} than usual`;
 }
 
 function pickWords(pick: MarketPick, unit: MarketView["unit"]): string {
   if (unit === "dollars" && pick.paid !== null && pick.expectedPrice !== null) {
-    return `${pick.playerName}: $${pick.paid} paid, about $${Math.round(pick.expectedPrice)} expected`;
+    return `$${pick.paid} paid, about $${Math.round(pick.expectedPrice)} expected`;
   }
   const at = pick.pickNo === null ? "" : `pick ${pick.pickNo}, `;
-  return `${pick.playerName} (${at}ADP ${Math.round(pick.adp)})`;
+  return `${at}usually ${Math.round(pick.adp)}`;
 }
 
 function marketPick(
   what: string,
   market: MarketView | null,
   pick: MarketPick | null,
-): string | null {
-  return market === null || pick === null ? null : `${what}: ${pickWords(pick, market.unit)}`;
+  find: Finder,
+): ReportPick | null {
+  if (market === null || pick === null) return null;
+  const player = find(pick.playerName, pick.position);
+  return { what, player, words: pickWords(pick, market.unit) };
 }
 
-function lineupRows(team: TeamReport, teams: number): ReportSlotRow[] {
-  return team.lineup.map((slot) => {
+/** We don't rate individual defenders, so a defender spot says nothing about a team. */
+const rated = (slot: TeamReport["lineup"][number]): boolean => !DEFENDER_SLOTS.includes(slot.slot);
+
+function lineupRows(team: TeamReport, teams: number, find: Finder): ReportSlotRow[] {
+  return team.lineup.filter(rated).map((slot) => {
     const bench = slot.slot === "BN";
     const strong = team.strengths.includes(slot.label);
     const weak = team.weakSpots.includes(slot.label);
     return {
       key: slot.label,
       label: slotLabel(slot.slot, slot.label),
+      who:
+        bench || slot.playerName === null ? null : find(slot.playerName, slotPosition(slot.slot)),
+      spot: slotPosition(slot.slot),
+      open: !bench && slot.playerName === null,
       player: bench ? "Backups over waiver pickups" : (slot.playerName ?? "Waiver pickup"),
-      points: bench ? `+${Math.round(slot.points)} pts/season` : `${slot.points.toFixed(1)} pts/wk`,
+      points: bench ? `+${Math.round(slot.points)} a season` : `${slot.points.toFixed(1)} a week`,
       rank: `${ordinal(slot.leagueRank)} of ${teams}`,
       tone: strong ? "strong" : weak ? "weak" : null,
     };
   });
 }
 
-function teamRow(team: TeamReport, teams: number, mySlot: number | null): ReportTeamRow {
+/** The names of this team's drafted defenders, as the draft has them. */
+function defendersOf(snapshot: DraftSnapshot | null, managerId: string): ReadonlySet<string> {
+  const entries = snapshot?.teams.find((team) => team.managerId === managerId)?.entries ?? [];
+  return new Set(
+    entries
+      .filter(({ player }) => DEFENDER_SLOTS.includes(player.position ?? ""))
+      .map(({ player }) => player.name),
+  );
+}
+
+/** What the grade leaves out: a league's defender spots, said once, and the players who
+ * have no projection. */
+function missingLine(
+  team: TeamReport,
+  defenders: ReadonlySet<string>,
+  mine: boolean,
+): string | null {
+  const spots = team.lineup.filter((slot) => !rated(slot)).length;
+  const whose = mine ? "Your" : "Their";
+  const said: string[] = [];
+  if (spots === 1) said.push(`${whose} defender isn't rated and doesn't count in this grade.`);
+  if (spots > 1) {
+    said.push(`${whose} ${spots} defenders aren't rated and don't count in this grade.`);
+  }
+  const names = team.withoutProjection.filter((name) => !defenders.has(name));
+  if (names.length > 0) {
+    said.push(`No projection for ${names.join(", ")}: counted as waiver pickups.`);
+  }
+  return said.length === 0 ? null : said.join(" ");
+}
+
+function teamRow(
+  team: TeamReport,
+  teams: number,
+  mySlot: number | null,
+  snapshot: DraftSnapshot | null,
+): ReportTeamRow {
+  const find = finderFor(snapshot, team.managerId);
   const market = team.market;
   const finish =
     team.finishBest === team.finishWorst
@@ -170,17 +296,16 @@ function teamRow(team: TeamReport, teams: number, mySlot: number | null): Report
     points: thousands(team.points),
     pointsRange: `${thousands(team.pointsLow)}–${thousands(team.pointsHigh)}`,
     finish,
-    strengths: team.strengths.map((label) => labelFor(team, label)),
-    weakSpots: team.weakSpots.map((label) => labelFor(team, label)),
     market:
       market === null ? null : `${gainWords(market)} (${ordinal(market.leagueRank)} of ${teams})`,
-    bestValue: marketPick("Best value", market, market?.bestValue ?? null),
-    reach: marketPick("Biggest reach", market, market?.biggestReach ?? null),
-    lineup: lineupRows(team, teams),
-    missing:
-      team.withoutProjection.length === 0
-        ? null
-        : `No projection for ${team.withoutProjection.join(", ")}: counted as waiver pickups.`,
+    bestValue: marketPick("Best value", market, market?.bestValue ?? null, find),
+    reach: marketPick("Biggest reach", market, market?.biggestReach ?? null, find),
+    lineup: lineupRows(team, teams, find),
+    missing: missingLine(
+      team,
+      defendersOf(snapshot, team.managerId),
+      mySlot !== null && team.slot === mySlot,
+    ),
   };
 }
 
@@ -196,10 +321,14 @@ function teamRow(team: TeamReport, teams: number, mySlot: number | null): Report
 export const GENEROUS =
   "Followed the pick advice? Read this grade as generous: it uses the same projections the advice picks by. In real 2025 and 2026 drafts, teams following the advice graded A- or better 74-89% of the time (about 13% of all teams did) and made the playoffs 62-68% of the time (51-52% for the rest): in 2025 about 9 points less often than their odds said, in 2026 about as often.";
 
+/** The same for a guillotine league, which has no playoffs. */
+export const GENEROUS_GUILLOTINE =
+  "Followed the pick advice? Read this grade as generous: it uses the same projections the advice picks by. In real 2025 and 2026 drafts, teams following the advice graded A- or better 74-89% of the time (about 13% of all teams did).";
+
 function headline(mine: ReportTeamRow | null, teams: number): string | null {
   if (mine === null) return null;
-  const odds = mine.playoffs === null ? "" : ` · ${mine.playoffs} playoff odds`;
-  return `Grade ${mine.grade} · ${ordinal(mine.rank)} of ${teams} in the power ranking${odds}`;
+  // The grade is on its badge and the playoff odds are a figure below: only the rank is new.
+  return `${ordinal(mine.rank)} of ${teams} in the power ranking`;
 }
 
 /** The playoff rounds' lengths in words, or null for one week a round. */
@@ -230,20 +359,37 @@ export function seasonNote(report: DraftReport): string | null {
   return `Uses your league's season: ${base}${extras.length ? `, ${extras.join(", ")}` : ""}.`;
 }
 
-function notes(served: ServedReport): string[] {
+/** How the grades work where the lowest score goes out each week. */
+function howGuillotine(report: DraftReport, hasTeam: boolean): string[] {
+  return [
+    ...(hasTeam ? [GENEROUS_GUILLOTINE] : []),
+    "The lowest score goes out each week. This report doesn't say who lasts: it compares the teams by the points they should score.",
+    `Grades come from ${report.seasons.toLocaleString("en-US")} simulated seasons on the same projections the pick advice uses, so a team that followed the advice will tend to grade well. "Usual" is where the market takes a player on average, without our numbers.`,
+    "Preseason projections miss a lot: most of a season is still luck, injuries and waiver moves. Treat one step between two grades as a lean, not a verdict.",
+  ];
+}
+
+function how(served: ServedReport, hasTeam: boolean): string[] {
   const report = served.report;
+  if (report.guillotine) return howGuillotine(report, hasTeam);
   const out = [
-    `Grades and odds come from ${report.seasons.toLocaleString("en-US")} simulated seasons on the same projections the pick advice uses, so a team that followed the advice will tend to grade well. "Vs ADP" is the market's view of the same picks, without our numbers.`,
+    ...(hasTeam ? [GENEROUS] : []),
+    `Grades and odds come from ${report.seasons.toLocaleString("en-US")} simulated seasons on the same projections the pick advice uses, so a team that followed the advice will tend to grade well. "Usual" is where the market takes a player on average, without our numbers.`,
     "Preseason projections miss a lot: on real 2025 and 2026 drafts these odds were right on average, but most of a season is still luck, injuries and waiver moves. Treat a 10-point gap in playoff odds as a lean, not a verdict.",
   ];
   const season = seasonNote(report);
   if (season !== null) out.push(season);
+  return out;
+}
+
+function notes(served: ServedReport): string[] {
+  const out: string[] = [];
   const standsIn = served.projections.standsInFor;
   if (standsIn !== null && standsIn !== undefined) {
     const used = `${served.projections.season ?? "last season"}'s`;
     out.push(
       served.projections.unread
-        ? `The ${standsIn} projections could not be read, so this uses ${used} for now.`
+        ? `The ${standsIn} projections couldn't be read, so this uses ${used} for now.`
         : `There are no ${standsIn} projections yet, so this uses ${used}.`,
     );
   }
@@ -252,17 +398,93 @@ function notes(served: ServedReport): string[] {
   return out;
 }
 
-function shareText(rows: readonly ReportTeamRow[], served: ServedReport): string {
+type Swings = Pick<ReportView, "steals" | "reaches" | "swingNote">;
+
+function swings(
+  report: DraftReport,
+  rows: readonly ReportTeamRow[],
+  snapshot: DraftSnapshot | null,
+): Swings {
+  const auction = report.draftType === "auction";
+  const unit = auction ? "dollars" : "picks";
+  const listed = (picks: DraftReport["steals"]): ReportSwing[] =>
+    // A server older than this client sends neither list.
+    (picks ?? []).map((pick) => {
+      const row = rows.find((team) => team.key === pick.managerId);
+      const player = finderFor(snapshot, pick.managerId)(pick.playerName, pick.position);
+      return {
+        key: `${pick.managerId}:${pick.pickNo ?? pick.playerName}`,
+        player,
+        team: row?.name ?? "",
+        mine: row?.mine ?? false,
+        words: pickWords(pick, unit),
+        copied: auction ? `$${pick.paid ?? 0} paid` : `pick ${pick.pickNo ?? "?"}`,
+      };
+    });
+  const against = auction ? "what he usually costs" : "where he usually goes";
+  return {
+    steals: listed(report.steals),
+    reaches: listed(report.reaches),
+    swingNote: `Against ${against}. It says nothing about how good he will be.`,
+  };
+}
+
+function swingLines(title: string, rows: readonly ReportSwing[]): string[] {
+  if (rows.length === 0) return [];
+  const lines = rows.map((r, i) => `${i + 1}. ${r.player.name} (${r.team}): ${r.copied}`);
+  return ["", title, ...lines];
+}
+
+function shareText(
+  rows: readonly ReportTeamRow[],
+  served: ServedReport,
+  { steals, reaches }: Swings,
+): string {
+  const { guillotine } = served.report;
   const playoffs = served.report.playoffTeams !== null;
   const lines = rows.map((row) => {
+    if (guillotine) {
+      return `${row.rank}. ${row.name}: ${row.grade} (beats ${row.winRate} of the league in a week)`;
+    }
     const odds = playoffs ? `, playoffs ${row.playoffs ?? "–"}, title ${row.title ?? "–"}` : "";
     return `${row.rank}. ${row.name}: ${row.grade} (wins ${row.winRate} of weekly matchups${odds})`;
   });
-  return ["Draft report (Handcuff)", ...lines].join("\n");
+  const extra = [...swingLines("Steals", steals), ...swingLines("Reaches", reaches)];
+  return ["Draft report (Handcuff)", ...lines, ...extra].join("\n");
+}
+
+/** A dynasty league's season, the one year its grades are for; else null. */
+function onlySeason(state: DraftState): string | null {
+  const context = state.live?.snapshot.context;
+  return context?.leagueKind === "dynasty" ? context.season : null;
+}
+
+const numbered = (id: string | null) => ({ espnLeague: String(id) });
+
+/** Whether the draft is a league's, and which ESPN league the followed feed is a draft of. */
+function leagueOf(context: { draftId: string; leagueId?: string | null } | undefined) {
+  const id = context?.leagueId ?? null;
+  const espn = context !== undefined && ESPN_FEED_ID.test(context.draftId);
+  return { inLeague: id !== null, ...(espn && /^\d{1,20}$/.test(id ?? "") ? numbered(id) : {}) };
 }
 
 /** The report tab, or null while the draft is on (there is no tab then). */
 export function reportView(state: DraftState, slot: number | null): ReportView | null {
+  // A rookie draft isn't graded: no tab (#1577).
+  const context = state.live?.snapshot.context;
+  return context !== undefined && rookieDraft(context) ? null : gradedView(state, slot);
+}
+
+/** Who nobody took, and the draft's season for their byes. */
+function stillFree(
+  report: DraftReport,
+  own: TeamReport | undefined,
+  snapshot: DraftSnapshot | null,
+): Pick<ReportView, "left" | "season"> {
+  return { left: leftRows(report, own), season: snapshot?.context.season ?? "" };
+}
+
+function gradedView(state: DraftState, slot: number | null): ReportView | null {
   const served = state.draftReport;
   if (served === null) {
     const over = isOver(state.live?.snapshot ?? null, state.live?.feed);
@@ -272,19 +494,32 @@ export function reportView(state: DraftState, slot: number | null): ReportView |
     return over ? empty("waiting", WAITING) : null;
   }
   const report = served.report;
+  // Absent from a server older than this client, which reads as a league as usual.
+  const { guillotine } = report;
   const teams = report.teams.length;
-  const rows = report.teams.map((team) => teamRow(team, teams, slot));
+  const snapshot = state.live?.snapshot ?? null;
+  const rows = report.teams.map((team) => teamRow(team, teams, slot, snapshot));
   const mine = rows.find((row) => row.mine) ?? null;
+  const own = report.teams.find((team) => slot !== null && team.slot === slot);
+  const league = swings(report, rows, snapshot);
   return {
     status: "ready",
     key: `${report.draftId}:${report.engineVersion}`,
     message: null,
     rows,
     mine,
+    ...leagueOf(state.live?.snapshot.context),
+    ...stillFree(report, own, snapshot),
+    gradeCard: own === undefined ? null : { team: own, teams, draftId: report.draftId },
+    guillotine,
+    weeks: report.regularWeeks,
     headline: headline(mine, teams),
-    caveat: mine === null ? null : GENEROUS,
+    onlySeason: onlySeason(state),
+    caveat: mine === null ? null : RUNS_HIGH,
     notes: notes(served),
-    shareText: shareText(rows, served),
+    how: how(served, mine !== null),
+    ...league,
+    shareText: shareText(rows, served, league),
   };
 }
 
@@ -295,9 +530,20 @@ function empty(status: "waiting" | "none", message: string): ReportView {
     message,
     rows: [],
     mine: null,
+    left: [],
+    season: "",
+    steals: [],
+    reaches: [],
+    swingNote: "",
+    guillotine: false,
+    weeks: 0,
+    inLeague: false,
+    gradeCard: null,
     headline: null,
+    onlySeason: null,
     caveat: null,
     notes: [],
+    how: [],
     shareText: "",
   };
 }

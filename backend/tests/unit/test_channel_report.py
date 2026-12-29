@@ -55,7 +55,7 @@ class Reporter:
         self.gate = asyncio.Event()
         self.gate.set()
 
-    async def report(self, session: DraftSession) -> ServedReport:
+    async def report(self, session: DraftSession, *, owner: bool = False) -> ServedReport:
         self.calls += 1
         await self.gate.wait()
         answer = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
@@ -146,8 +146,30 @@ async def test_a_fault_in_the_report_still_ends_the_channel_properly(room: Room)
     await room.quiet()
 
 
-async def test_beats_go_on_while_the_report_is_worked_out_and_the_wait_is_bounded() -> None:
-    limits: ChannelLimits = replace(QUICK, beat_seconds=0.02, report_seconds=0.3)
+async def test_beats_go_on_while_the_report_is_worked_out() -> None:
+    # The report comes once three beats have: no race between them and a time limit.
+    limits: ChannelLimits = replace(QUICK, beat_seconds=0.02, report_seconds=60.0)
+    room = Room(limits=limits)
+    try:
+        reporter = Reporter(SERVED).into(room)
+        reporter.gate.clear()
+        socket = room.connect(HELLO)
+        await socket.until(lambda: socket.of("live"))
+        finish(room)
+        await socket.until(lambda: reporter.calls == 1)
+        before = len(socket.of("beat"))
+        await socket.until(lambda: len(socket.of("beat")) >= before + 3, "no beats while waiting")
+        assert not socket.of("report")
+        reporter.gate.set()
+        assert await room.over(socket) == (DRAFT_OVER, "the draft is over")
+        assert len(socket.of("report")) == 1
+        await room.quiet()
+    finally:
+        await room.close()
+
+
+async def test_the_wait_for_the_report_is_bounded() -> None:
+    limits: ChannelLimits = replace(QUICK, report_seconds=0.3)
     room = Room(limits=limits)
     try:
         reporter = Reporter(SERVED).into(room)
@@ -155,7 +177,6 @@ async def test_beats_go_on_while_the_report_is_worked_out_and_the_wait_is_bounde
         socket = room.connect(HELLO)
         await socket.until(lambda: socket.of("live"))
         finish(room)
-        await socket.until(lambda: len(socket.of("beat")) >= 3, "no beats while waiting")
         assert await room.over(socket) == (DRAFT_OVER, "the draft is over")
         assert [m["detail"] for m in socket.of("reportUnavailable")] == [
             "the draft report took too long; open the draft again to retry"

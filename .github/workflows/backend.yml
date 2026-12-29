@@ -6,6 +6,10 @@ on:
     paths:
       - ".github/scripts/affected.py"
       - ".github/scripts/test_affected.py"
+      - ".github/scripts/settle_added.py"
+      - ".github/scripts/test_settle_added.py"
+      - ".github/scripts/try_faults.py"
+      - ".github/scripts/test_try_faults.py"
       - "backend/**"
       - "clients/**"
       - "deploy/**"
@@ -19,6 +23,10 @@ on:
     paths:
       - ".github/scripts/affected.py"
       - ".github/scripts/test_affected.py"
+      - ".github/scripts/settle_added.py"
+      - ".github/scripts/test_settle_added.py"
+      - ".github/scripts/try_faults.py"
+      - ".github/scripts/test_try_faults.py"
       - "backend/**"
       - "clients/**"
       - "deploy/**"
@@ -31,11 +39,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: backend-${{ github.ref }}
+  group: backend-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
   # A newer push replaces a pull request's run. On main nothing is cancelled: the deploy
   # follows only a completed backend run and waits for every check on the commit, so a
   # merge cancelling the run before it left main undeployed (12-16, five merges in a row).
-  # A main run waits for the one under way; GitHub keeps only the newest waiting.
+  # On main every commit is its own group: a merge used to wait for the whole run of the
+  # merge before it (up to 13 minutes, 12-24), and the deploy takes the newest that passed.
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 defaults:
@@ -43,20 +52,23 @@ defaults:
     working-directory: backend
 
 jobs:
-  # The tests in four parts side by side (tests/heavy_first.py), each on its own runner:
+  # The tests in six parts side by side (tests/heavy_first.py), each on its own runner:
   # two halves still ended last in 65 of 66 main runs, up to 542 of their 600 s (12-23).
+  # By 26 December one part of four reached 600 s too: the list was measured again and
+  # the test step has 15 minutes, the job 19. By 28 December four parts took up to 613 s
+  # (#2349): six, and each imports only its own test files (tests/conftest.py).
   # The first part also formats, lints and type-checks. Coverage is judged on all parts
   # together, in the "coverage" job. The deploy waits for the whole run, so for every part.
   check:
     name: lint, type-check, test (${{ matrix.shard }} of ${{ strategy.job-total }})
     runs-on: ubuntu-latest
-    timeout-minutes: 14
+    timeout-minutes: 19
     strategy:
       fail-fast: false
       matrix:
         # The number of parts is this list: the job name, OTC_TEST_SHARD and the coverage
         # check all read it (strategy.job-total), so they cannot drift apart.
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -65,18 +77,39 @@ jobs:
         timeout-minutes: 2
         working-directory: .
         run: python3 .github/scripts/test_affected.py
+      - name: The merged-with-main check's own tests
+        if: matrix.shard == 1
+        timeout-minutes: 2
+        working-directory: .
+        run: python3 .github/scripts/test_check_merged.py
+      - name: The which-merge-together script's own tests
+        if: matrix.shard == 1
+        timeout-minutes: 2
+        working-directory: .
+        run: python3 .github/scripts/test_merge_together.py
+      - name: The settle-added-lines script's own tests
+        if: matrix.shard == 1
+        timeout-minutes: 2
+        working-directory: .
+        run: python3 .github/scripts/test_settle_added.py
       - id: affected
         name: Can these changes affect this job?
         working-directory: .
         run: python3 .github/scripts/affected.py backend-tests
-      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
         if: steps.affected.outputs.run == 'true'
         with:
           enable-cache: true
+          # Keeps the saved cache small, so fetching it stays quick (off by default since 9.0).
+          prune-cache: true
           cache-dependency-glob: backend/uv.lock
       - name: Install
         if: steps.affected.outputs.run == 'true'
         run: uv sync --locked
+      - name: The fault-finding script's own tests
+        if: steps.affected.outputs.run == 'true' && matrix.shard == 1
+        timeout-minutes: 3
+        run: uv run python ../.github/scripts/test_try_faults.py
       - name: Format
         if: steps.affected.outputs.run == 'true' && matrix.shard == 1
         run: uv run ruff format --check .
@@ -105,9 +138,10 @@ jobs:
           key: mypy-${{ runner.os }}-${{ hashFiles('backend/uv.lock', 'backend/pyproject.toml') }}-${{ github.sha }}
       - name: Test
         if: steps.affected.outputs.run == 'true'
-        # Each part is about 140 to 330 s of testing, by the runner (12-23). A hung test
-        # is still stopped by its own 30 s limit.
-        timeout-minutes: 10
+        # Each part is about 260 to 600 s of testing, by the runner (12-26: the suite has
+        # grown from 1,500 to 5,100 s of tests, and one part reached the old 10 minutes).
+        # A hung test is still stopped by its own 30 s limit.
+        timeout-minutes: 15
         # On every core; a test file stays on one worker (what its tests share is built once),
         # slowest files first (tests/heavy_first.py). The real-draft replay has its own job
         # below. Coverage (lines and branches) is 98%; the floor is 95, checked in the
@@ -124,15 +158,22 @@ jobs:
           COVERAGE_FILE: .coverage.shard${{ matrix.shard }}
           OTC_TEST_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
         # The slowest tests are listed in the log, to see the next one nearing its limit.
-        run: >-
-          uv run pytest -n auto --dist loadfile -m "not replay and not chaos"
-          $COVERAGE_FLAGS --durations=15
+        # A part nearing its time is said here, long before the step's limit stops it.
+        run: |
+          started=$SECONDS
+          uv run pytest -n auto --dist loadfile -m "not replay and not chaos" \
+            $COVERAGE_FLAGS --durations=15
+          took=$((SECONDS - started))
+          df -h /dev/shm
+          if [ "$took" -gt 450 ]; then
+            echo "::warning::This part took ${took} s. Measure the files again (backend/tests/measure_heavy.py)."
+          fi
       - name: Say how many parts there are
         if: steps.affected.outputs.run == 'true' && github.event.pull_request.draft != true
         run: echo "${{ strategy.job-total }}" > shards-total
       - name: Keep this part's coverage
         if: steps.affected.outputs.run == 'true' && github.event.pull_request.draft != true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-${{ matrix.shard }}
           path: |
@@ -158,10 +199,11 @@ jobs:
         name: Can these changes affect this job?
         working-directory: .
         run: python3 .github/scripts/affected.py backend-tests
-      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
         if: steps.affected.outputs.run == 'true'
         with:
           enable-cache: true
+          prune-cache: true
           cache-dependency-glob: backend/uv.lock
       - name: Install
         if: steps.affected.outputs.run == 'true'
@@ -169,7 +211,7 @@ jobs:
       - name: Fetch every part
         if: steps.affected.outputs.run == 'true'
         timeout-minutes: 3
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: coverage-*
           path: backend/coverage-parts
@@ -206,10 +248,11 @@ jobs:
         name: Can these changes affect this job?
         working-directory: .
         run: python3 .github/scripts/affected.py replay
-      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
         if: steps.affected.outputs.run == 'true'
         with:
           enable-cache: true
+          prune-cache: true
           cache-dependency-glob: backend/uv.lock
       - name: Install
         if: steps.affected.outputs.run == 'true'
@@ -255,15 +298,16 @@ jobs:
         name: Can these changes affect this job?
         working-directory: .
         run: python3 .github/scripts/affected.py chaos
-      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
         if: steps.affected.outputs.run == 'true'
         with:
           enable-cache: true
+          prune-cache: true
           cache-dependency-glob: backend/uv.lock
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         if: steps.affected.outputs.run == 'true'
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
           cache-dependency-path: clients/package-lock.json
       - name: Install
@@ -317,10 +361,11 @@ jobs:
         name: Can these changes affect this job?
         working-directory: .
         run: python3 .github/scripts/affected.py sanity
-      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
         if: steps.affected.outputs.run == 'true'
         with:
           enable-cache: true
+          prune-cache: true
           cache-dependency-glob: backend/uv.lock
       - name: Install
         if: steps.affected.outputs.run == 'true'
@@ -342,7 +387,7 @@ jobs:
           fi
       - name: Keep the report
         if: always() && steps.affected.outputs.run == 'true'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sanity-report
           path: backend/sanity-report.json
@@ -363,11 +408,11 @@ jobs:
         name: Can these changes affect this job?
         working-directory: .
         run: python3 .github/scripts/affected.py docker
-      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         if: steps.affected.outputs.run == 'true'
       - name: Build image
         if: steps.affected.outputs.run == 'true'
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           # The repository root: the image also builds the dashboard from clients/.
           context: .

@@ -7,7 +7,9 @@ import { Fragment, type JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { LineupOut, LineupSwapOut, WaiverAdvice } from "../core/api.gen";
-import { clockText } from "./keep-current";
+import { sinceText } from "../core/clock";
+import { withNames, type Named } from "../player/Tap";
+import { focusHeading } from "../site/AgainButton";
 
 /** One thing that is new: a stable key (to see later whether it still holds), what to say,
  * and the heading "Show me" goes to. */
@@ -15,11 +17,14 @@ export interface Item {
   readonly key: string;
   readonly text: string;
   readonly target: string;
+  /** The players the words name, so each opens his view. */
+  readonly who?: readonly (Named | null)[];
 }
 
 const MOST_NAMED = 2;
 
-function swapKey(swap: LineupSwapOut): string {
+/** One swap, by who starts and who sits. */
+export function swapKey(swap: LineupSwapOut): string {
   return `${swap.start?.playerId ?? ""}>${swap.sit?.playerId ?? ""}`;
 }
 
@@ -47,7 +52,8 @@ export function whatChanged(before: LineupOut, after: LineupOut): Item[] {
     if (hole.player !== null) {
       if (!hadPlayer.has(hole.player.playerId)) {
         const text = `${hole.player.name} is ${hole.reason}`;
-        items.push({ key: `hole:${hole.player.playerId}`, text, target: HOLES });
+        const who = [hole.player];
+        items.push({ key: `hole:${hole.player.playerId}`, text, target: HOLES, who });
       }
       continue;
     }
@@ -63,7 +69,8 @@ export function whatChanged(before: LineupOut, after: LineupOut): Item[] {
   }
   const hadSwap = new Set(before.changes.map(swapKey));
   for (const change of after.changes.filter((c) => !hadSwap.has(swapKey(c)))) {
-    items.push({ key: `swap:${swapKey(change)}`, text: swapText(change), target: CHANGES });
+    const who = [change.start, change.sit];
+    items.push({ key: `swap:${swapKey(change)}`, text: swapText(change), target: CHANGES, who });
   }
   return items;
 }
@@ -93,6 +100,7 @@ export function whatChangedWaivers(before: WaiverAdvice, after: WaiverAdvice): I
       key: `injury:${p.playerId}:${p.injury ?? ""}`,
       text: `${p.name} is now ${p.injury ?? ""}`,
       target: "otl-moves-title",
+      who: [p],
     }));
   // Two near-equal pickups swapping places is not news: only a top pickup not in the
   // earlier top three is.
@@ -100,7 +108,7 @@ export function whatChangedWaivers(before: WaiverAdvice, after: WaiverAdvice): I
   const hadTop = new Set(before.moves.slice(0, 3).map((m) => m.add.playerId));
   if (first !== undefined && !hadTop.has(first.playerId)) {
     const text = `the top pickup is now ${first.name}`;
-    items.push({ key: `top:${first.playerId}`, text, target: "otl-moves-title" });
+    items.push({ key: `top:${first.playerId}`, text, target: "otl-moves-title", who: [first] });
   }
   return items;
 }
@@ -161,14 +169,6 @@ export function useNews<T>(
   return { news, dismiss: () => setNews(null) };
 }
 
-/** "9:50 AM", or "Sat 7:34 PM" when the earlier answer is from another day. */
-export function sinceText(at: number, now: number): string {
-  const day = (t: number): string => new Date(t).toDateString();
-  if (day(at) === day(now)) return clockText(at);
-  const weekday = new Date(at).toLocaleDateString("en-US", { weekday: "short" });
-  return `${weekday} ${clockText(at)}`;
-}
-
 const FALLBACKS = [HOLES, CHANGES, "otl-lineup-best", "otl-moves-title"];
 
 /** Scrolls to the first heading that is on the page, the items' own first, and puts the
@@ -193,6 +193,10 @@ export function WhatChanged(props: {
   readonly onDismiss: () => void;
 }): JSX.Element {
   const { news } = props;
+  const dismiss = (): void => {
+    focusHeading(); // the button goes with the line
+    props.onDismiss();
+  };
   const named = news === null ? [] : news.items.slice(0, MOST_NAMED);
   const rest = news === null ? 0 : news.items.length - MOST_NAMED;
   return (
@@ -204,7 +208,7 @@ export function WhatChanged(props: {
             {named.map((item, i) => (
               <Fragment key={item.key}>
                 {i > 0 && <span key={`sep:${item.key}`}>, </span>}
-                <span>{item.text}</span>
+                <span>{withNames(item.text, item.who ?? [])}</span>
               </Fragment>
             ))}
             {rest > 0 && <span key="more"> and {rest} more</span>}
@@ -214,7 +218,7 @@ export function WhatChanged(props: {
             <button type="button" class="ot-btn" onClick={() => showMe(news.items)}>
               Show me
             </button>
-            <button type="button" class="ot-btn" onClick={props.onDismiss}>
+            <button type="button" class="ot-btn" onClick={dismiss}>
               Dismiss
             </button>
           </div>

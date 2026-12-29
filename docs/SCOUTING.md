@@ -7,10 +7,19 @@
 - the habits that **don't repeat**, named under "No pattern" without values;
 - how much history it rests on ("1 season: low confidence", "2 seasons", ...);
 - once the draft order is set, the **likeliest players for each of their picks in rounds 1-2**.
+  Until then only round 1, for no team ("1st pick"), and nobody's habits count in it.
 
 API: `GET /api/v1/sleeper/leagues/{league_id}/scouting` (token or account, like every
 route). Code: `backend/src/ontheclock/scouting/`. The in-draft habit lines of the panel
 (PR 147) read past drafts through the same function, `sessions/habits.manager_drafts`.
+
+## First picks
+
+Under the habits, each leaguemate's **first three picks of each past season** (up to 5,
+newest first; in an auction the three dearest, with the price), from the same drafts and
+with the same people left out (`scouting/firsts.py`). Kept players and picks with no name
+are left out. An ESPN report's saved copy never holds them: after a restart the block is
+missing until the extension sends the league again, and a note says so.
 
 ## Which habits are shown
 
@@ -104,11 +113,16 @@ the League page's waivers and history, `clients/src/extension/espn-scouting.ts`)
 - Teams are sent with their **name** and **owner key** (the hash made in the page); an
   ESPN account id never leaves the page, and the server drops any value that isn't a key.
 - `POST /api/v1/espn/leagues/{id}/scouting` makes the report (habits only: the coming
-  draft's order is read only in the draft room, where the panel predicts picks), refreshes
+  upload waits for no predictions), refreshes
   a league the account has shared and saves nothing otherwise (`keep_history`: exclusion
   list, encryption, deletable on the account page), and keeps the report in server memory for
   7 days, at most 10 leagues per person (`scouting/store.py`, registered as account
   data `espn-scouting`). `GET` the same path returns it.
+- `GET` also works out the likely picks in rounds 1-2 (round 1 by pick while no order is set)
+  from the copy of the league sent for practice (`POST .../practice`) and each team's starting
+  style, and remembers them until either is sent again. Without a copy the note says to open
+  the league on ESPN. An auction, a finished or running draft and a keeper league have none,
+  and say why.
 - ESPN is read again at most every 6 hours; in between the kept snapshot is sent again
   (the server forgets reports at each deploy).
 - The page's ESPN tab lists the leagues the extension sent (`GET /api/v1/espn/leagues`)

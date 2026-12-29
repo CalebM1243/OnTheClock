@@ -8,6 +8,7 @@
  * the worker, which holds the server's address and token. No team, manager or league
  * name is sent. One league at a time: the one on the page.
  */
+import { UNREACHABLE, errorText } from "../core/words";
 import { hostAnswered, SERVER_OFF } from "../core/host-answer";
 import type { Digest, Json } from "../core/espn";
 import { leagueViewsUrl, ownTeam, type LeaguePage } from "../core/espn-waivers";
@@ -149,11 +150,10 @@ export async function callShare(
     const detail = body?.detail;
     return {
       ok: false,
-      problem:
-        typeof detail === "string" ? detail.slice(0, 300) : `The server answered ${reply.status}.`,
+      problem: typeof detail === "string" ? detail.slice(0, 300) : errorText(reply.status),
     };
   } catch {
-    return { ok: false, problem: "Couldn't reach the Handcuff server." };
+    return { ok: false, problem: UNREACHABLE };
   } finally {
     clearTimeout(timer);
   }

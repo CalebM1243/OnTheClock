@@ -108,6 +108,11 @@ fi
 if [ -z "${ONTHECLOCK_KEPT_DIR:-}" ] && [ -d "$volume" ] && [ -w "$volume" ]; then
     export ONTHECLOCK_KEPT_DIR="$volume/kept"
 fi
+# The dashboard's scripts of earlier versions, so pages opened before an update go on
+# working (docs/DEPLOY.md).
+if [ -z "${ONTHECLOCK_EARLIER_ASSETS_DIR:-}" ] && [ -d "$volume" ] && [ -w "$volume" ]; then
+    export ONTHECLOCK_EARLIER_ASSETS_DIR="$volume/earlier_assets"
+fi
 # The files behind the stand-in for Sleeper's weekly numbers (docs/WAIVERS.md).
 if [ -z "${ONTHECLOCK_OWN_WEEK_DIR:-}" ] && [ -d "$volume" ] && [ -w "$volume" ]; then
     export ONTHECLOCK_OWN_WEEK_DIR="$volume/own_week"

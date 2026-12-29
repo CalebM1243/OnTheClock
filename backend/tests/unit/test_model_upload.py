@@ -879,3 +879,30 @@ def test_a_resend_through_the_command_line_against_the_real_server(
     # Without --data the command says what it needs.
     with pytest.raises(SystemExit, match="needs --data"):
         main(["admin", "models", "resend", *where])
+
+
+def _started(live: Path) -> Settings:
+    return Settings(
+        environment="test",
+        models_dir=live,
+        model_uploads=True,
+        models_token=SecretStr(MODELS_TOKEN),
+        deployed_commit="ab" * 32,
+    )
+
+
+def test_a_swap_cut_short_is_not_reported_as_missing(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    live = write_models(tmp_path / "bundle" / "models")
+    live.rename(live.with_name("models.prev"))  # a stop between an upload's two renames
+    with TestClient(create_app(_started(live))) as client:
+        assert (live / "archetypes.json").is_file()  # the start did put it back
+        assert client.get("/healthz").json()["models"] == "present"
+
+
+def test_the_models_read_at_start_are_kept(fake_sleeper: FakeSleeperAPI, tmp_path: Path) -> None:
+    live = write_models(tmp_path / "bundle" / "models")
+    app = create_app(_started(live))
+    with TestClient(app):
+        assert app.state.model_swapper.store._loaded is not None, "read, then thrown away"

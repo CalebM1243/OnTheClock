@@ -189,7 +189,7 @@ def stamping_fixture(monkeypatch: pytest.MonkeyPatch, seen: list[str], when: dat
     http = httpx.Client(transport=httpx.MockTransport(tsa_handler(seen, when=when)))
     monkeypatch.setattr(
         "ontheclock.news.collect.request_stamp",
-        lambda url, imprint, client=None: request_stamp(url, imprint, http),
+        lambda url, imprint, client=None, **more: request_stamp(url, imprint, http, **more),
     )
 
 

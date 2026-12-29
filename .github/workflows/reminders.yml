@@ -1,0 +1,46 @@
+name: reminders
+
+# The few things only the owner can do, each on its day (#1666): deploy/reminders.json.
+# One issue for each, assigned to the owner; docs/MONITORING.md. Started by the health
+# check's chain when GitHub's cron skips it (deploy/health_chain.py).
+
+on:
+  schedule:
+    - cron: "11 15 * * *" # daily, 9:11 AM Central (10:11 in summer time)
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/reminders.yml"
+      - "deploy/reminders.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reminders
+  cancel-in-progress: false
+
+jobs:
+  remind:
+    name: "monitor: open the reminders that are due"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          # The workflows too: the chain's test reads their cron lines.
+          sparse-checkout: |
+            deploy
+            .github/workflows
+      - name: The alert script's own tests
+        timeout-minutes: 2
+        run: python3 deploy/tests/test_server_alert.py
+      - name: Open what is due
+        if: github.event_name != 'pull_request'
+        timeout-minutes: 3
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 deploy/server_alert.py reminders

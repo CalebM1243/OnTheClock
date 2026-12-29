@@ -5,6 +5,8 @@
   Sleeper is read by the server (``?user=`` marks the person's own team); ESPN is the
   league the extension last sent (the same snapshot as the waiver helper's, kept in
   memory).
+  Once a Sleeper league's season is over, its rosters as they ended with each player's
+  points of the season, and ``over``: the analyzer and the ideas stay closed (#2497).
 * ``POST /api/v1/{sleeper|espn}/leagues/{league_id}/trade-analysis``: for a swap of
   players between two teams, each side's value over the rest of the regular season:
   the change in its best-lineup points plus a quarter of the players' expected points
@@ -22,7 +24,7 @@ from __future__ import annotations
 import asyncio
 import time
 from collections import OrderedDict
-from collections.abc import Callable, Collection, Hashable, Iterator
+from collections.abc import Awaitable, Callable, Collection, Hashable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
@@ -39,20 +41,29 @@ from ontheclock.adapters.errors import (
     PlatformUnavailableError,
     UnexpectedPayloadError,
 )
-from ontheclock.api.security import is_owner, limit_client, require_token
+from ontheclock.adapters.espn.players import SleeperPlayer
+from ontheclock.api.listed import listed_players, read_players, with_defenders, with_names
+from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.turns import places_of
 from ontheclock.api.waivers import (
+    OMITTED,
+    WEEK_ONE,
     _caller_account,
     _caller_key,
+    before_week_one,
     current_league,
+    espn_notes,
     get_espn_store_of,
     get_game_lines,
     get_waivers,
+    last_read_of,
     league_place,
+    news_notes,
     no_espn_read,
 )
-from ontheclock.domain.enums import RosterSlot
+from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.domain.models import DomainModel
+from ontheclock.features import STAND_IN, feature_on
 from ontheclock.league_copies import Kind, restored
 from ontheclock.trades.analysis import (
     MAX_TRADE_PLAYERS,
@@ -71,17 +82,21 @@ from ontheclock.trades.espn_finder import (
     scoring_of,
 )
 from ontheclock.trades.finder import Idea, blocked, find_trades, hidden, unavailable
+from ontheclock.trades.keeping import KeepingTradeLeague
 from ontheclock.trades.league import TradeLeague, TradeTeam
 from ontheclock.trades.offers import (
+    YAHOO,
     Marked,
     Offer,
     OfferStore,
     Status,
 )
 from ontheclock.trades.points import PlayerPoints
-from ontheclock.trades.sleeper import TradeService
+from ontheclock.trades.sleeper import TRADES_OFF, Finished, TradeService
 from ontheclock.trades.store import get_trade_store_of
 from ontheclock.waivers.live import LivePlayer
+from ontheclock.waivers.player_list import NONE_PLAYED, Played, played_totals
+from ontheclock.waivers.rules import IDP_SLOTS
 from ontheclock.waivers.service import LeagueNotReadyError, WaiverService
 
 router = APIRouter(
@@ -103,6 +118,16 @@ class TradePlayerOut(DomainModel):
     injury: str | None
     ros_points: float
     """Expected points over the weeks counted, if he started every week."""
+    unrated: bool = Field(
+        default=False, exclude_if=lambda v: not v, json_schema_extra={"x-omitted": True}
+    )
+    """A player we have no numbers for in a league that starts individual defenders: the
+    pages say so instead of showing 0 (issue #1538)."""
+    season_points: float | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """A finished league's: what he scored over the season in its scoring (``None``: not
+    known). ``ros_points`` is 0 then."""
 
 
 class TradeTeamOut(DomainModel):
@@ -128,9 +153,23 @@ class TradeLeagueOut(DomainModel):
     """As for waiver advice: where this week's numbers came from."""
     max_players: int = MAX_TRADE_PLAYERS
     deadline_at: datetime | None = None
-    """When trades close (ESPN); ``None``: no deadline or not known."""
+    """When trades close (ESPN, Yahoo); ``None``: no deadline or not known."""
     deadline_week: int | None = None
     """Trades close after this week's last game (Sleeper)."""
+    trades_off: bool = Field(default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED)
+    """The league has trades switched off now (Sleeper): the page says so, and offers no
+    ideas."""
+    keeps_players: bool = False
+    """The league keeps players from year to year: the numbers count this season only."""
+    notes: list[str] = Field(
+        default_factory=list, exclude_if=lambda v: not v, json_schema_extra=OMITTED
+    )
+    """What to know about the numbers before going by them: no injury news, or an older read."""
+    over: str | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """The season is over, in the server's words: the rosters are as they ended, and the
+    analyzer and the ideas stay closed."""
 
 
 class TradeRequest(DomainModel):
@@ -219,7 +258,33 @@ def _player(points: PlayerPoints, player_id: str) -> TradePlayerOut:
         team=None if known is None else known.team,
         injury=None if known is None else known.injury,
         ros_points=round(points.of(player_id), 1),
+        unrated=_unrated(points.league, player_id),
     )
+
+
+def trades_off(league: TradeLeague) -> bool:
+    """Whether the league has trades switched off now."""
+    return league.deadline_week == TRADES_OFF
+
+
+def _unrated(league: TradeLeague, player_id: str) -> bool:
+    """ESPN sends its own numbers for defenders, so there they are among ``players``. Someone
+    this week's projections leave out (a bye) but the season's hold is rated too."""
+    return (
+        player_id not in league.players
+        and league.unseated.get(player_id) is None
+        and not IDP_SLOTS.isdisjoint(league.seats)
+    )
+
+
+def _for_a_trade(notes: list[str]) -> list[str]:
+    """The Lineup page's notes, for players of both sides and no kickoff."""
+    return [
+        note.replace("Check your players", "Check the players").replace(
+            "before kickoff", "before you trade"
+        )
+        for note in notes
+    ]
 
 
 def league_out(league: TradeLeague) -> TradeLeagueOut:
@@ -246,7 +311,9 @@ def league_out(league: TradeLeague) -> TradeLeagueOut:
         projections_at=league.projections_at,
         weekly_source=league.weekly_source,
         deadline_at=league.deadline_at,
-        deadline_week=league.deadline_week,
+        deadline_week=None if trades_off(league) else league.deadline_week,
+        trades_off=trades_off(league),
+        keeps_players=isinstance(league, KeepingTradeLeague),
     )
 
 
@@ -379,8 +446,74 @@ async def sleeper_trade_league(
     service: Annotated[TradeService, Depends(get_trades)],
     user: SleeperUser | None = None,
 ) -> TradeLeagueOut:
-    league = await _sleeper_league(service, league_id, user, owner=is_owner(request))
-    return await asyncio.to_thread(league_out, league)
+    try:
+        return await open_trade_league(request, league_id, service, user)
+    except HTTPException as refused:
+        if refused.status_code != 409:
+            raise
+        finished = await service.finished(league_id, user)
+        if finished is None:
+            raise
+    from ontheclock.api.player import _sleeper_stats  # player reads lineup, which reads this
+
+    season, stats, *_ = await _sleeper_stats(service.waivers, league_id)
+    totals = {} if season is None or stats is None else played_totals(stats, 1)
+    known = await read_players(request.app)
+    return await asyncio.to_thread(finished_out, finished, known, totals)
+
+
+def finished_out(
+    finished: Finished, known: Mapping[str, SleeperPlayer], totals: Mapping[str, Played]
+) -> TradeLeagueOut:
+    """A finished league's teams, each with the season's scorers first."""
+
+    def player(player_id: str) -> TradePlayerOut:
+        entry, played = known.get(player_id), totals.get(player_id)
+        position = None if entry is None or entry.position is None else entry.position.value
+        return TradePlayerOut(
+            player_id=player_id,
+            name=(None if entry is None else entry.name) or player_id,
+            position=position,
+            team=None if entry is None else entry.team,
+            injury=None,
+            ros_points=0.0,
+            season_points=None if played is None else round(played.points, 1),
+        )
+
+    teams = []
+    for team in finished.teams:
+        ordered = sorted(
+            team.players, key=lambda p: (p not in totals, -totals.get(p, NONE_PLAYED).points, p)
+        )
+        teams.append(
+            TradeTeamOut(
+                team_id=team.team_id,
+                label=team.label,
+                mine=team.mine,
+                record=team.record,
+                players=[player(p) for p in ordered],
+                reserve=sorted(set(team.reserve)),
+            )
+        )
+    return TradeLeagueOut(
+        week=finished.final_week,
+        weeks_counted=0,
+        teams=teams,
+        projections_at=None,
+        over=finished.over,
+    )
+
+
+async def open_trade_league(
+    request: Request, league_id: str, service: TradeService, user: str | None
+) -> TradeLeagueOut:
+    """The teams of a league still being played, with what each player is expected to do."""
+    league = await _sleeper_league(service, league_id, user, owner=feature_on(request, STAND_IN))
+    out = await asyncio.to_thread(league_out, league)
+    if notes := news_notes(service.waivers, league.season, league.week):
+        out = out.model_copy(update={"notes": _for_a_trade(notes)})
+    out = await _with_defender_places(request, league, out)
+    return with_names(out, listed_players(request.app))
 
 
 @router.post(
@@ -394,8 +527,18 @@ async def sleeper_trade_analysis(
     body: TradeRequest,
     service: Annotated[TradeService, Depends(get_trades)],
 ) -> TradeAnalysisOut:
-    league = await _sleeper_league(service, league_id, None, owner=is_owner(request))
-    return await _analyze(request.app, league, body)
+    league = await _sleeper_league(service, league_id, None, owner=feature_on(request, STAND_IN))
+    out = await _analyze(request.app, league, body)
+    out = await _with_defender_places(request, league, out)
+    return with_names(out, listed_players(request.app))
+
+
+async def _with_defender_places[T](request: Request, league: TradeLeague, out: T) -> T:
+    """Sleeper says where each defender plays, in a league that starts some."""
+    if IDP_SLOTS.isdisjoint(league.seats):
+        return out
+    found = await get_waivers(request).defenders(str(league.season), league.week)
+    return with_defenders(out, found)
 
 
 # ----------------------------------------------------------------- trade ideas
@@ -409,6 +552,12 @@ class TradeIdeasRequest(DomainModel):
     """Only offers that get this player (he is on another team)."""
     give: Annotated[str, Field(min_length=1, max_length=40)] | None = None
     """Only offers that give this player (he is on the person's team)."""
+    wants: Literal["QB", "RB", "WR", "TE"] | None = None
+    """Only offers that bring a starter at this position."""
+    keep: Annotated[
+        list[Annotated[str, Field(min_length=1, max_length=40)]], Field(max_length=5)
+    ] = Field(default_factory=list)
+    """Players of the person's team no offer may give away."""
 
     @model_validator(mode="after")
     def _one_player(self) -> TradeIdeasRequest:
@@ -423,13 +572,30 @@ NO_MATCH = (
 )
 
 
-def _named_finder(find: Any, get: str | None, give: str | None) -> Any:
-    """``find`` asked for one named player; unnamed, ``find`` itself (so nothing changes)."""
+def _named_finder(
+    find: Any,
+    get: str | None,
+    give: str | None,
+    wants: str | None = None,
+    keep: Collection[str] = (),
+) -> Any:
+    """``find`` asked for one named player, a position or players to keep; asked for
+    nothing, ``find`` itself (so nothing changes)."""
+    asked: dict[str, Any] = {}
     if get is not None:
-        return partial(find, get=get)
+        asked["get"] = get
     if give is not None:
-        return partial(find, give=give)
-    return find
+        asked["give"] = give
+    if wants is not None:
+        asked["wants"] = Position(wants)
+    if keep:
+        asked["keep"] = frozenset(keep)
+    return partial(find, **asked) if asked else find
+
+
+def _asked(body: TradeIdeasRequest) -> tuple[str | None, str | None, str | None, tuple[str, ...]]:
+    """What was asked for, as the kept ideas are told apart."""
+    return body.get, body.give, body.wants, tuple(sorted(set(body.keep)))
 
 
 def _check_named(league: TradeLeague, body: TradeIdeasRequest) -> None:
@@ -526,13 +692,21 @@ def _offer_player(points: PlayerPoints, player_id: str, offer: Offer) -> TradePl
     )
 
 
+def _offer_team(teams: Mapping[str, str], offer: Offer) -> str:
+    """The team as it was named when the offer was marked; one kept without a name goes by
+    the league's."""
+    plain = f"Team {offer.team_id}"
+    return teams.get(offer.team_id, plain) if offer.label in ("", plain) else offer.label
+
+
 def offers_out(league: TradeLeague, found: list[Offer]) -> list[OfferOut]:
     points = PlayerPoints(league)
+    teams = {t.team_id: t.label for t in league.teams}
     return [
         OfferOut(
             id=o.idea,
             team_id=o.team_id,
-            label=o.label,
+            label=_offer_team(teams, o),
             gives=[_offer_player(points, p, o) for p in o.gives],
             gets=[_offer_player(points, p, o) for p in o.gets],
             week=o.week,
@@ -543,6 +717,9 @@ def offers_out(league: TradeLeague, found: list[Offer]) -> list[OfferOut]:
         )
         for o in found
     ]
+
+
+SWITCHED_OFF = "Your league has trades switched off."
 
 
 def ideas_out(
@@ -557,7 +734,7 @@ def ideas_out(
         week=league.week,
         weeks_counted=points.window(),
         hidden=hidden(league),
-        unavailable=why,
+        unavailable=SWITCHED_OFF if why is not None and trades_off(league) else why,
         ideas=[
             TradeIdeaOut(
                 team_id=i.team_id,
@@ -584,11 +761,24 @@ def _kept_ideas(app: FastAPI) -> OrderedDict[Hashable, list[Idea]]:
 
 
 def forget_ideas(app: FastAPI, caller: str) -> int:
-    """Drop the ideas kept for an account's ESPN leagues (their key starts with it)."""
+    """Drop the ideas kept for an account's ESPN leagues (their key starts with it) and
+    Yahoo leagues (:func:`private_ideas`)."""
     kept = _kept_ideas(app)
-    mine = [key for key in kept if isinstance(key, tuple) and key[0] == caller]
+    mine = [
+        key
+        for key in list(kept)  # a copy: pages add to it while this runs in a thread
+        if isinstance(key, tuple)
+        and (
+            key[0] == caller
+            or (
+                isinstance(key[0], tuple)
+                and isinstance(key[0][0], tuple)
+                and key[0][0][0] == caller
+            )
+        )
+    ]
     for key in mine:
-        del kept[key]
+        kept.pop(key, None)
     return len(mine)
 
 
@@ -604,7 +794,7 @@ def _account_lock(app: FastAPI, key: str) -> asyncio.Lock:
     return lock
 
 
-def _ideas_key(league_id: str, team: str, league: TradeLeague) -> Hashable:
+def _ideas_key(league_id: Hashable, team: str, league: TradeLeague) -> Hashable:
     """What ideas are kept by: they are worked out again when the week, a roster or a
     rostered player's injury tag changes."""
     rostered = sorted({p for t in league.teams for p in t.players})
@@ -629,21 +819,56 @@ async def sleeper_trade_ideas(
     body: TradeIdeasRequest,
     service: Annotated[TradeService, Depends(get_trades)],
 ) -> TradeIdeasOut:
-    app = request.app
     # Only while the league is read: the search below has turns of its own.
-    async with places_of(app).place(_caller_key(request)):
-        league = await _sleeper_league(service, league_id, None, owner=is_owner(request))
+    async with places_of(request.app).place(_caller_key(request)):
+        league = await _sleeper_league(
+            service, league_id, None, owner=feature_on(request, STAND_IN)
+        )
+    return await _ideas_in(
+        request,
+        league,
+        body,
+        league_id,
+        lambda: _marks(request, "sleeper", league_id, league, body.team),
+    )
+
+
+async def _ideas_in(
+    request: Request,
+    league: TradeLeague,
+    body: TradeIdeasRequest,
+    kept_as: Hashable,
+    marked: Callable[[], Awaitable[_Marks]],
+) -> TradeIdeasOut:
+    """The ideas for a league the server read itself. ``kept_as``: what its worked-out
+    ideas are kept by, with everything that changes them."""
+    app = request.app
     if league.team(body.team) is None:
         raise HTTPException(status_code=422, detail="that team is not in the league")
     _check_named(league, body)
-    marks = await _marks(request, "sleeper", league_id, league, body.team)
+    marks = await marked()
     if (why := unavailable(league)) is not None:
         return ideas_out(league, [], why, marks.view)
-    key = (_ideas_key(league_id, body.team, league), marks.blocked, body.get, body.give)
-    named = _named_finder(find_trades, body.get, body.give) if body.get or body.give else None
+    key = (_ideas_key(kept_as, body.team, league), marks.blocked, *_asked(body))
+    named = _named_finder(find_trades, body.get, body.give, body.wants, body.keep)
+    named = None if named is find_trades else named
     async with _account_lock(app, _caller_key(request)):
         ideas = await _worked_out(app, key, league, body.team, find=_worked_with(marks, named))
     return await asyncio.to_thread(ideas_out, league, ideas, None, marks.view)
+
+
+async def private_ideas(
+    request: Request, league: TradeLeague, body: TradeIdeasRequest, league_id: str
+) -> TradeIdeasOut:
+    """Ideas for a league read with the caller's own sign-in (Yahoo): kept for the caller
+    alone, like the marks (:func:`mark_private`)."""
+    return await _ideas_in(
+        request,
+        league,
+        body,
+        (_caller_key(request), league_id),
+        lambda: _marks(request, YAHOO, league_id, league, body.team),
+    )
 
 
 async def _worked_out(
@@ -725,7 +950,7 @@ def rosters_of(
 
 
 async def _marks(
-    request: Request, platform: Platform, league_id: str, league: TradeLeague, team: str
+    request: Request, platform: str, league_id: str, league: TradeLeague, team: str
 ) -> _Marks:
     """The person's marked ideas in this league. An ``offered`` idea the rosters now show
     as done becomes ``accepted`` first."""
@@ -777,7 +1002,7 @@ async def _league_of(
     if platform == "espn":
         return await _kept(request, league_id)
     async with places_of(request.app).place(_caller_key(request)):
-        return await _sleeper_league(service, league_id, None, owner=is_owner(request))
+        return await _sleeper_league(service, league_id, None, owner=feature_on(request, STAND_IN))
 
 
 @router.put("/{platform}/leagues/{league_id}/trade-offers", response_model=OfferIn)
@@ -790,19 +1015,39 @@ async def mark_trade_offer(
 ) -> OfferIn:
     """Say what happened to an idea (``offered``, ``accepted``, ``refused`` or
     ``not_interested``). The same players on both sides replace the earlier mark."""
+    target = _may_mark(request, platform, league_id, body)
+    names = await _names_of(request, platform, league_id, service, [*body.gives, *body.gets])
+    await _save(request, target, body, label=body.label, names=names)
+    return body
+
+
+def _may_mark(
+    request: Request, platform: str, league_id: str, body: OfferIn
+) -> tuple[OfferStore, str, str]:
     target = _offer_target(request, platform, league_id)
     if target is None:
         raise HTTPException(status_code=403, detail=NO_OFFERS)
     if not body.gives and not body.gets:
         raise HTTPException(status_code=422, detail="name at least one player")
+    return target
+
+
+async def _save(
+    request: Request,
+    target: tuple[OfferStore, str, str],
+    body: OfferIn,
+    *,
+    label: str,
+    names: dict[str, tuple[str, str | None]],
+    platform: str = "",
+) -> None:
     store, account, tag = target
-    names = await _names_of(request, platform, league_id, service, [*body.gives, *body.gets])
     await asyncio.to_thread(
         lambda: store.mark(
             account,
             tag,
             team_id=body.team_id,
-            label=body.label,
+            label=label,
             gives=body.gives,
             gets=body.gets,
             week=body.week,
@@ -810,11 +1055,36 @@ async def mark_trade_offer(
             theirs=body.their_weekly,
             status=body.status,
             names=names,
+            platform=platform,
         )
     )
     # A request let in just before the account was deleted must not leave a mark.
     await forget_if_deleted(request.app, _caller_account(request))
+
+
+async def mark_private(request: Request, league_id: str, body: OfferIn) -> OfferIn:
+    """The same in a league read with the caller's own sign-in (Yahoo). What is kept is
+    what the person said: the players' ids, the team's number and our own points. The
+    league's words, its team names, are left out and read again when the mark is shown."""
+    target = _may_mark(request, YAHOO, league_id, body)
+    await _save(request, target, body, label="", names={}, platform=YAHOO)
     return body
+
+
+async def private_offers(
+    request: Request, league_id: str, league: TradeLeague, team: str
+) -> OffersOut:
+    return (await _marks(request, YAHOO, league_id, league, team)).view
+
+
+def count_private_offers(request: Request) -> int:
+    """How many marks the caller has in Yahoo leagues."""
+    return get_offers_of(request.app).count_platform(_caller_key(request), YAHOO)
+
+
+def forget_private_offers(request: Request) -> int:
+    """Remove every mark the caller made in a Yahoo league."""
+    return get_offers_of(request.app).delete_platform(_caller_key(request), YAHOO)
 
 
 async def _names_of(
@@ -846,6 +1116,10 @@ async def undo_trade_offer(
     idea: Annotated[str, Path(pattern=r"^[0-9a-f]{64}$")],
 ) -> None:
     """Take a mark back: the idea can be shown again."""
+    await undo_mark(request, platform, league_id, idea)
+
+
+async def undo_mark(request: Request, platform: str, league_id: str, idea: str) -> None:
     target = _offer_target(request, platform, league_id)
     if target is None:
         raise HTTPException(status_code=403, detail=NO_OFFERS)
@@ -861,12 +1135,18 @@ NO_OFFERS = "Offers are kept for signed-in accounts only."
 EspnId = Annotated[str, Path(pattern=r"^\d{1,12}$")]
 
 
-async def _kept(request: Request, league_id: str) -> TradeLeague:
+async def _kept(request: Request, league_id: str, *, rosters: bool = False) -> TradeLeague:
     # Today's injury news. A league read in an earlier week is still shown: rosters and
     # values over the weeks left are not last week's moves.
-    await current_league(request, league_id, this_week_only=False)
+    # ``rosters``: who is on which team outlives the season; a trade doesn't.
+    if rosters:
+        await last_read_of(request, league_id)
+    else:
+        await current_league(request, league_id, this_week_only=False)
     league = get_trade_store_of(request.app).get(_caller_key(request), league_id)
     if league is None:
+        if await before_week_one(request, league_id):
+            raise HTTPException(status_code=409, detail=WEEK_ONE)
         raise await no_espn_read(request, league_id)
     return league
 
@@ -876,8 +1156,19 @@ async def _kept(request: Request, league_id: str) -> TradeLeague:
     response_model=TradeLeagueOut,
     dependencies=[restored(Kind.WAIVERS, Kind.HISTORY)],
 )
-async def espn_trade_league(request: Request, league_id: EspnId) -> TradeLeagueOut:
-    return await asyncio.to_thread(league_out, await _kept(request, league_id))
+async def espn_trade_league(
+    request: Request, league_id: EspnId, rosters: bool = False
+) -> TradeLeagueOut:
+    """``rosters``: the asker only wants who is on which team, so a finished season's
+    teams are given too."""
+    league = await _kept(request, league_id, rosters=rosters)
+    out = await asyncio.to_thread(league_out, league)
+    read = get_espn_store_of(request.app).get(_caller_key(request), league_id)
+    notes = [] if read is None else espn_notes(request.app, _caller_key(request), read)
+    update: dict[str, Any] = {"notes": _for_a_trade(notes)} if notes else {}
+    if read is not None and read.shape is not None and read.shape.keepers:
+        update["keeps_players"] = True
+    return out.model_copy(update=update) if update else out
 
 
 @router.post(
@@ -913,10 +1204,13 @@ async def espn_trade_ideas(
     if read is None or read.snapshot is None:
         raise await no_espn_read(request, league_id)
     snapshot = read.snapshot
-    byes = await get_game_lines(request).byes(snapshot.season)
-    league = get_trade_store_of(app).labelled(
-        caller, league_id, as_trade_league(snapshot, read.read_at, read.statuses, byes)
-    )
+    lines = get_game_lines(request)
+    byes = await lines.byes(snapshot.season)
+    games = await lines.week(snapshot.season, snapshot.period)
+    # The same numbers as the Trades tab shows (``_keep_for_other_tabs`` in api/waivers.py).
+    news, sleeper = read.inputs.statuses, read.inputs.sleeper
+    made_of = as_trade_league(snapshot, read.read_at, news, byes, games=games, sleeper=sleeper)
+    league = get_trade_store_of(app).labelled(caller, league_id, made_of)
     if league.team(body.team) is None:
         raise HTTPException(status_code=422, detail="that team is not in the league")
     _check_named(league, body)
@@ -928,10 +1222,11 @@ async def espn_trade_ideas(
     key = (
         caller,
         read.read_at,
+        # Ideas made on ESPN's numbers alone (Sleeper was down) go once Sleeper's are in.
+        bool(sleeper),
         _ideas_key(league_id, body.team, league),
         marks.blocked,
-        body.get,
-        body.give,
+        *_asked(body),
     )
     async with _account_lock(app, caller):
         if (ideas := _kept_ideas(app).get(key)) is None:
@@ -974,6 +1269,8 @@ async def espn_trade_ideas(
                         partial(find_trades, board=made.board, untradeable=made.untradeable),
                         None if body.get is None else matches.ids[body.get],
                         None if body.give is None else matches.ids[body.give],
+                        body.wants,
+                        [matches.ids.get(p, UNMATCHED + p) for p in body.keep],
                     ),
                 ),
             )

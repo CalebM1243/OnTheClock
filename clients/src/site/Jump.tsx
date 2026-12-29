@@ -1,0 +1,290 @@
+/**
+ * Site search: a box over the page that takes you anywhere, or to any player in your league,
+ * by typing a few letters
+ * (Ctrl or Cmd with K, "/" or the menu's Search button; site/jump-open.ts loads this file
+ * the first time). Arrow keys move, Enter goes, Escape closes. It leaves the way it came.
+ */
+import { render, type JSX } from "preact";
+import { useEffect, useRef, useState } from "preact/hooks";
+
+import { browserStore } from "./browser-store";
+import { Icon } from "./Icon";
+import type { Place } from "./jump-list";
+import { nameFinder } from "./find-names";
+import { loadNames, rowsFor, type Row as Item } from "./jump-players";
+import { forgetOpened, openedLately } from "./lately";
+import { newPages } from "./new-pages";
+import { forgetPages, pageHere, pagesLately } from "./lately-pages";
+import { pins } from "./pinned";
+import { setChoice } from "./theme";
+import { leave } from "../ui/leave";
+import { PLAYER_PIC_CSS } from "../ui/player-pic.styles";
+import { PlayerPic } from "../ui/PlayerPic";
+
+export const JUMP_CSS = `
+.ot-jump { width: min(560px, calc(100vw - 32px)); max-height: min(520px, calc(100dvh - 96px)); margin: 72px auto auto; padding: 0; border: 1px solid var(--ot-line-strong); border-radius: var(--ot-radius-lg, 16px); background: var(--ot-surface); color: var(--ot-text); box-shadow: 0 24px 64px rgb(0 0 0 / 0.45); overflow: hidden; }
+.ot-jump[open] { display: flex; flex-direction: column; animation: ot-jump-in 200ms cubic-bezier(.2,.8,.2,1); }
+.ot-jump::backdrop { background: rgb(0 0 0 / 0.5); animation: ot-in 200ms ease-out; }
+.ot-jump[data-leaving] { animation: ot-jump-out 150ms ease-in forwards; }
+.ot-jump[data-leaving]::backdrop { animation: ot-out 150ms ease-in forwards; }
+@keyframes ot-jump-in { from { opacity: 0; transform: translateY(-8px) scale(.98); } }
+@keyframes ot-jump-out { to { opacity: 0; transform: translateY(-8px) scale(.98); } }
+@keyframes ot-out { to { opacity: 0; } }
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .ot-jump::backdrop { background: rgb(0 0 0 / 0.35); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+}
+.ot-jump-ask { display: flex; align-items: center; gap: 12px; padding: 0 16px; border-bottom: 1px solid var(--ot-line); color: var(--ot-muted); }
+.ot-jump-ask input { flex: 1; min-width: 0; height: 56px; border: 0; outline: 0; background: transparent; color: var(--ot-text); font: inherit; font-size: var(--ot-text-lg); }
+.ot-jump-ask input::placeholder { color: var(--ot-muted); }
+.ot-jump-ask kbd, .ot-jump-foot kbd { padding: 2px 6px; border: 1px solid var(--ot-line-strong); border-radius: var(--ot-radius-sm); font: inherit; font-size: var(--ot-text-xs); color: var(--ot-muted); }
+.ot-jump-list { margin: 0; padding: 8px; list-style: none; overflow-y: auto; overscroll-behavior: contain; }
+.ot-jump-list li { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: var(--ot-radius-md); color: var(--ot-text-2); cursor: pointer; scroll-margin: 8px; }
+.ot-jump-list li[aria-selected="true"] { background: var(--ot-raised); color: var(--ot-text); box-shadow: inset 3px 0 0 var(--ot-accent-mark); }
+.ot-jump-list li b { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ot-jump-list li em { font-style: normal; font-size: var(--ot-text-xs); font-weight: 700; padding: 0 6px; border: 1px solid currentColor; border-radius: var(--ot-radius-pill, 999px); }
+.ot-jump-list li span { font-size: var(--ot-text-sm); color: var(--ot-muted); white-space: nowrap; }
+.ot-jump-list li.ot-jump-head { min-height: 0; padding: 12px 12px 4px; font-size: var(--ot-text-xs); font-weight: 600; color: var(--ot-muted); cursor: default; }
+.ot-jump-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.ot-jump-none { margin: 0; padding: 24px 20px; color: var(--ot-text-2); }
+.ot-jump-foot { display: flex; gap: 16px; margin: 0; padding: 10px 16px; border-top: 1px solid var(--ot-line); font-size: var(--ot-text-xs); color: var(--ot-muted); }
+@media (max-width: 720px) { .ot-jump { margin-top: 12px; max-height: calc(100dvh - 24px); } .ot-jump-foot { display: none; } }
+@media (pointer: coarse) { .ot-jump-foot { display: none; } }
+@media (prefers-reduced-motion: reduce) { .ot-jump, .ot-jump::backdrop { animation: none !important; } }
+@media (forced-colors: active) { .ot-jump-list li[aria-selected="true"] { background: Highlight; color: HighlightText; forced-color-adjust: none; } .ot-jump-list li[aria-selected="true"] span { color: inherit; } }
+@media print { .ot-jump { display: none !important; } }
+`;
+
+/** Go to a place: its address, or what it does here. */
+function take(place: Place): void {
+  if (place.act !== undefined) setChoice(place.act);
+  else if (place.href !== undefined) location.assign(place.href);
+}
+
+/** The key's move through a list `count` long from `at`; null for any other key. */
+export function moved(key: string, at: number, count: number): number | null {
+  if (count === 0) return null;
+  if (key === "ArrowDown") return (at + 1) % count;
+  if (key === "ArrowUp") return (at - 1 + count) % count;
+  if (key === "Home") return 0;
+  if (key === "End") return count - 1;
+  return null;
+}
+
+/** Worked out when search is first opened, which is when this file loads. */
+const FRESH = newPages(new Date());
+
+function Row(props: {
+  readonly item: Item;
+  readonly at: number;
+  readonly marked: boolean;
+  readonly onMark: () => void;
+  readonly onTake: () => void;
+}): JSX.Element {
+  const { item } = props;
+  return (
+    <>
+      {item.head !== undefined && (
+        <li class="ot-jump-head" role="presentation" aria-hidden="true">
+          {item.head}
+        </li>
+      )}
+      <li
+        id={`ot-jump-${props.at}`}
+        role="option"
+        aria-selected={props.marked}
+        onPointerMove={props.onMark}
+        onClick={props.onTake}
+      >
+        {item.face === undefined ? (
+          <Icon name={item.icon} size={18} />
+        ) : (
+          <PlayerPic player={item.face.player} source={item.face.source} size="s" />
+        )}
+        <b>{item.label}</b>
+        {FRESH.has(item.href ?? "") && <em>New</em>}
+        <span>{item.where}</span>
+      </li>
+    </>
+  );
+}
+
+/** The players search can find: what was opened lately, and the list of names once read. */
+function usePlayers() {
+  const [lately, setLately] = useState(() => openedLately(browserStore()));
+  const [pages, setPages] = useState(() => pagesLately());
+  const [pinned] = useState(() => pins(browserStore()));
+  const [find, setFind] = useState<ReturnType<typeof nameFinder> | null>(null);
+  useEffect(() => {
+    let live = true;
+    void loadNames(browserStore()).then((rows) => {
+      if (live && rows !== null) setFind(() => nameFinder(rows));
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+  const clear = (): void => {
+    forgetOpened(browserStore());
+    forgetPages();
+    setLately([]);
+    setPages([]);
+  };
+  return { lately, pages, pinned, here: pageHere(), find, clear };
+}
+
+/** Said to a screen reader when the number found changes, not at each letter. */
+function Said(props: { readonly rows: readonly Item[]; readonly typed: string }): JSX.Element {
+  const players = props.rows.filter((row) => row.face !== undefined).length;
+  const found = props.typed.trim() !== "" && players > 0;
+  return (
+    <p class="ot-jump-said" role="status">
+      {found ? `${players} ${players === 1 ? "player" : "players"} found` : ""}
+    </p>
+  );
+}
+
+function List(props: {
+  readonly rows: readonly Item[];
+  readonly at: number;
+  readonly onMark: (at: number) => void;
+  readonly onTake: (row: Item) => void;
+}): JSX.Element {
+  if (props.rows.length === 0) {
+    return (
+      <p class="ot-jump-none" role="status">
+        Nothing by that name. Try a page, like Lineup, or a player's name.
+      </p>
+    );
+  }
+  return (
+    <ul id="ot-jump-list" class="ot-jump-list" role="listbox" aria-label="Places and players">
+      {props.rows.map((item, index) => (
+        <Row
+          key={`${item.href ?? item.label} ${item.label}`}
+          item={item}
+          at={index}
+          marked={index === props.at}
+          onMark={() => props.onMark(index)}
+          onTake={() => props.onTake(item)}
+        />
+      ))}
+    </ul>
+  );
+}
+
+/** The line that is typed in: a combo box that names the marked row to screen readers. */
+function Ask(props: {
+  readonly typed: string;
+  readonly marked: string | undefined;
+  readonly onTyped: (text: string) => void;
+  readonly onKey: (event: KeyboardEvent) => void;
+}): JSX.Element {
+  return (
+    <label class="ot-jump-ask">
+      <Icon name="search" size={20} />
+      <input
+        type="text"
+        role="combobox"
+        aria-expanded="true"
+        aria-controls="ot-jump-list"
+        aria-activedescendant={props.marked}
+        aria-label="Where to?"
+        placeholder="A page or a player"
+        autocomplete="off"
+        spellcheck={false}
+        enterkeyhint="go"
+        value={props.typed}
+        onInput={(event) => props.onTyped(event.currentTarget.value)}
+        onKeyDown={props.onKey}
+      />
+      <kbd>Esc</kbd>
+    </label>
+  );
+}
+
+export function Jump(props: { readonly onGone: () => void }): JSX.Element {
+  const box = useRef<HTMLDialogElement>(null);
+  const [typed, setTyped] = useState("");
+  const [at, setAt] = useState(0);
+  const players = usePlayers();
+  // Set once the server has said it grades pasted drafts (account-probe.ts). A mark on the
+  // page, so search doesn't carry the probe's code.
+  const grades = document.documentElement.dataset.grades === "true";
+  const found = rowsFor({ ...players, typed, grades, store: browserStore() });
+  const close = (): void => leave(box.current, props.onGone);
+  const go = (place: Item | undefined): void => {
+    if (place === undefined) return;
+    if (place.clear === true) {
+      players.clear();
+      setAt(0);
+      return;
+    }
+    close();
+    take(place);
+  };
+  useEffect(() => {
+    if (box.current?.open === false) box.current.showModal();
+  }, []);
+  useEffect(() => {
+    box.current?.querySelector(`#ot-jump-${at}`)?.scrollIntoView?.({ block: "nearest" });
+  }, [at]);
+  const onKey = (event: KeyboardEvent): void => {
+    const next = moved(event.key, at, found.length);
+    if (next !== null) {
+      event.preventDefault();
+      setAt(next);
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      go(found[at]);
+    }
+  };
+  return (
+    <dialog
+      ref={box}
+      class="ot-jump"
+      aria-label="Search Handcuff"
+      onCancel={(event) => {
+        event.preventDefault();
+        close();
+      }}
+      onClick={(event) => {
+        if (event.target === box.current) close(); // the shade around the box
+      }}
+    >
+      <style>{PLAYER_PIC_CSS + JUMP_CSS}</style>
+      <Ask
+        typed={typed}
+        marked={found.length > 0 ? `ot-jump-${at}` : undefined}
+        onTyped={(text) => {
+          setTyped(text);
+          setAt(0);
+        }}
+        onKey={onKey}
+      />
+      <List rows={found} at={at} onMark={setAt} onTake={go} />
+      {found.length > 0 && <Said rows={found} typed={typed} />}
+      <p class="ot-jump-foot" aria-hidden="true">
+        <span>
+          <kbd>↑</kbd> <kbd>↓</kbd> to move
+        </span>
+        <span>
+          <kbd>Enter</kbd> to go
+        </span>
+      </p>
+    </dialog>
+  );
+}
+
+/** Opens the box over the page; a second call while it is open does nothing. */
+export function showJump(doc: Document = document): void {
+  if (doc.querySelector(".ot-jump") !== null) return;
+  const host = doc.createElement("div");
+  doc.body.append(host);
+  const back = doc.activeElement instanceof HTMLElement ? doc.activeElement : null;
+  const gone = (): void => {
+    render(null, host);
+    host.remove();
+    back?.focus();
+  };
+  render(<Jump onGone={gone} />, host);
+}

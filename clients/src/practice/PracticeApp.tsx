@@ -7,17 +7,13 @@
  * the list on the left; on the right is the same panel as in a live draft (who to take,
  * who will last, and the draft report at the end), on the draft's live channel.
  */
-import { useSiteTheme } from "../ui/useSiteTheme";
-import { SERVER_OFF } from "../core/host-answer";
+import { AgainButton } from "../site/AgainButton";
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 
-import { ChannelClient, type ChannelOptions, type ChannelStatus } from "../core/channel";
-import { DraftStore } from "../core/state";
+import type { ChannelOptions } from "../core/channel";
 import type { PlayerTag } from "../core/tags";
-import { useTags } from "../dashboard/useTags";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
-import { LivePanel } from "../ui/LivePanel";
 import { PageHeader } from "../site/PageHeader";
 import { leagueOfPractice, rememberPracticeDone, rememberPracticeStart } from "../site/ready";
 import { SiteFooter } from "../ui/SiteNav";
@@ -32,7 +28,7 @@ import {
   type PracticeSettings,
   type PracticeState,
 } from "./load";
-import { HandBoard } from "./Hand";
+import { FromTry } from "./FromTry";
 import {
   copyOf,
   loadHandCopy,
@@ -41,11 +37,20 @@ import {
   saveHandCopy,
   type HandCopy,
 } from "./hand-copy";
-import { AdvisedButton } from "./Advised";
-import { Board, useSender, type Sender } from "./Board";
-import { KeyForm } from "../site/KeyForm";
-import { loadSetupWithLeague } from "../site/league-link";
-import { ESPN_ID, SetupForm, StartProblem, type WantedEspn } from "./Setup";
+import { PastDrafts } from "./Past";
+import { forgetPast, freshLast, lastAlone, loadLast, loadPast, saveLast } from "./past-list";
+import { DraftLater } from "./PanelLater";
+import { useHeadingAfter } from "./place";
+import { useSender } from "./sender";
+import { KeyForm, SignInRanOut } from "../site/KeyForm";
+import { askAccountAgain } from "../site/account-probe";
+import type { LeagueSetup } from "../site/league-setup";
+import { loadSetupWithLeague, sleeperUserOf } from "../site/league-link";
+import { DraftsOnly } from "../site/DraftsOnly";
+import { LeagueBar } from "../site/LeagueBar";
+import { SetupForm, StartProblem } from "./Setup";
+import type { SpotOffer } from "./Spot";
+import { SpotBoard } from "./SpotBoard";
 
 export interface PracticeAppProps {
   readonly serverUrl: string;
@@ -59,6 +64,8 @@ export interface PracticeAppProps {
   readonly espnFromAddress?: string | null;
   /** Reads the person's prep-board tags (badges in the panel); without it, none. */
   readonly loadTags?: (token: string) => Promise<readonly PlayerTag[] | null>;
+  /** Saves a tag, for the star beside a player ("My list"); without it, no stars. */
+  readonly saveTag?: (token: string, tag: PlayerTag) => Promise<boolean>;
   /** The page's query string (`?from=…&slot=…` asks to go on by hand from a followed
    * draft); left out, none. */
   readonly search?: string;
@@ -73,20 +80,6 @@ export interface PracticeAppProps {
 }
 
 const KEY = "ontheclock.practice.v1";
-const ADVICE = { top: 150, advice: true, adviceTop: 40, report: true } as const;
-
-/** The ESPN league the form should open on: the one in the address (said so when it can't
- * be practiced), else, with no league in the address, the "Your league" bar's, if it is
- * an ESPN league. */
-function wantedEspn(props: PracticeAppProps): WantedEspn | null {
-  const linked = props.espnFromAddress ?? "";
-  if (ESPN_ID.test(linked)) return { id: linked, fromLink: true };
-  if (props.leagueFromAddress) return null;
-  const { source } = loadSetupWithLeague(props.storage);
-  return source.kind === "espn" && ESPN_ID.test(source.id)
-    ? { id: source.id, fromLink: false }
-    : null;
-}
 
 /** The practice draft this browser was last in, if any. */
 export function rememberedDraft(storage: TextStore): string | null {
@@ -98,77 +91,14 @@ function remember(storage: TextStore, draftId: string | null): void {
   storage.setItem(KEY, draftId ?? "");
 }
 
-/** The panel on the draft's live channel, for the person's team. */
-function Advice(props: {
-  readonly props: PracticeAppProps;
-  readonly token: string;
-  readonly draft: PracticeState;
-  readonly api: Client;
-  readonly sender: Sender;
-  /** The channel says the server has no such draft. */
-  readonly onGone: (status: number) => void;
-}): JSX.Element {
-  const { draftId, slot } = props.draft;
-  const store = useMemo(() => new DraftStore(), [draftId]);
-  // A practice draft the server lost shows the ended card, not the live panel's hint about
-  // a Sleeper link or an ESPN draft (which is no use here).
-  const { onGone } = props;
-  useEffect(
-    () =>
-      store.subscribe(() => {
-        const { connection } = store.state;
-        if (connection.phase === "stopped" && connection.reason === "notFound") onGone(404);
-      }),
-    [store, onGone],
-  );
-  const [client, setClient] = useState<{ retry(): void } | null>(null);
-  const siteTheme = useSiteTheme();
-  const finished = useRef(props.draft.complete);
-  finished.current = props.draft.complete;
-  const { serverUrl, createClient, loadTags } = props.props;
-  const tags = useTags(loadTags, props.token);
-  useEffect(() => {
-    const options: ChannelOptions = {
-      baseUrl: serverUrl,
-      draftId,
-      hello: { token: props.token, slot, ...ADVICE },
-      onStatus: (status) => {
-        // A finished draft's board and report stay readable when the server lets the
-        // draft go: the panel keeps what it has instead of showing a "not found" hint.
-        // The panel says "Draft over" (true, and it keeps the report) instead of "Not found"
-        // or a "Reconnecting" that nothing is trying any more.
-        const lost = status.phase === "stopped" && status.reason === "notFound";
-        const shown: ChannelStatus =
-          finished.current && lost ? { phase: "stopped", reason: "finished", detail: "" } : status;
-        store.dispatch({ kind: "status", status: shown, at: Date.now() });
-      },
-      onMessage: (message) => store.dispatch({ kind: "message", message, heardAt: Date.now() }),
-    };
-    const made = (createClient ?? ((o: ChannelOptions) => new ChannelClient(o)))(options);
-    made.start();
-    setClient(made);
-    return () => made.stop();
-  }, [serverUrl, createClient, draftId, slot, props.token, store]);
-  return (
-    <LivePanel
-      theme={siteTheme}
-      store={store}
-      slot={slot}
-      tags={tags}
-      onChooseSlot={() => undefined}
-      onRetry={() => client?.retry()}
-      below={(view, state) => (
-        <AdvisedButton
-          api={props.api}
-          draft={props.draft}
-          view={view}
-          boardPicks={state.live?.snapshot.picksMade ?? null}
-          busy={props.sender.busy}
-          onSend={props.sender.send}
-        />
-      )}
-    />
-  );
+/** What a draft was started with, for "Draft again" at its end (a reload keeps it). */
+function keepLast(
+  storage: TextStore,
+  draft: PracticeState | null,
+  settings: PracticeSettings | undefined,
+): void {
+  if (draft === null || draft.byHand) return;
+  saveLast(storage, freshLast(draft.draftId, settings ?? null, lastAlone(storage)));
 }
 
 /** The settings a by-hand draft was started with, and which draft they belong to: the
@@ -197,6 +127,8 @@ function useResume(
   readonly retry: () => void;
 } {
   const [setup, setSetup] = useState<SetupOf | null>(() => {
+    const last = loadLast(storage, rememberedDraft(storage));
+    if (last?.settings) return { draftId: last.draftId, settings: last.settings };
     const kept = loadHandCopy(storage);
     return kept === null ? null : { draftId: kept.draftId, settings: kept.settings };
   });
@@ -213,12 +145,8 @@ function useResume(
       const mine = kept !== null && kept.draftId === saved;
       if (answer.ok) setDraft(answer.value);
       else if (answer.status === 404 && mine) setLost(kept);
-      else if (answer.status !== 401 && answer.status !== 403) {
-        // A by-hand draft is the person's own record of a real draft: keep it. So is any
-        // draft while the server is switched off: it comes back with the server.
-        if (mine || answer.message === SERVER_OFF) setTrouble(answer.message);
-        else remember(storage, null);
-      }
+      else if (answer.status === 404) remember(storage, null);
+      else if (answer.status !== 401 && answer.status !== 403) setTrouble(answer.message);
       setResuming(false);
     });
   }, [api.token, attempt]);
@@ -249,6 +177,8 @@ function useKeyedClient(props: PracticeAppProps): {
       fetch: async (url, init) => {
         const answer = await props.fetch(url, init);
         if (answer.status === 401 || answer.status === 403) setRefused(true);
+        // The sign-in may have run out since the page asked who is here.
+        if (answer.status === 401 && token === "") void askAccountAgain();
         return answer;
       },
       baseUrl: props.serverUrl,
@@ -270,7 +200,6 @@ function useRestart(
   api: Client,
   storage: TextStore,
   show: (draft: PracticeState | null, settings?: PracticeSettings) => void,
-  redraw: () => void,
 ): {
   readonly restartProblem: string | null;
   readonly startAgain: (copy: HandCopy) => void;
@@ -279,11 +208,12 @@ function useRestart(
   readonly dropHand: (board?: string) => void;
 } {
   const [restartProblem, setRestartProblem] = useState<string | null>(null);
+  const [, setDropped] = useState(0);
   const dropHand = (board?: string): void => {
     const kept = loadHandCopy(storage);
     if (board === undefined || kept === null || kept.draftId === board) saveHandCopy(storage, null);
     show(null);
-    redraw(); // the offer is read from storage: draw it again
+    setDropped((n) => n + 1); // the offer is read from storage: draw it again
   };
   const startAgain = (copy: HandCopy): void => {
     setRestartProblem(null);
@@ -361,6 +291,37 @@ function useGone(
   return [gone, endedId];
 }
 
+/** A finished practice draft counts for the league it was started for (Get ready list). */
+function useReadyList(storage: TextStore, draft: PracticeState | null): void {
+  const finished = draft?.complete === true ? draft.draftId : null;
+  useEffect(() => {
+    if (finished !== null) rememberPracticeDone(storage, finished, Date.now());
+  }, [finished]);
+}
+
+/** The browser's copy follows every change of a by-hand board. */
+function useHandCopy(
+  storage: TextStore,
+  draft: PracticeState | null,
+  setup: ReturnType<typeof useResume>["setup"],
+): void {
+  useEffect(() => {
+    if (draft === null || !draft.byHand || setup === null) return;
+    if (setup.draftId !== null && setup.draftId !== draft.draftId) return;
+    saveHandCopy(storage, copyOf(draft, setup.settings));
+  }, [draft, setup]);
+}
+
+/** Started for a league: finishing it counts for that league (the Get ready list). */
+function countFor(
+  storage: PracticeAppProps["storage"],
+  draft: PracticeState | null,
+  settings: PracticeSettings | undefined,
+): void {
+  const league = settings === undefined ? null : leagueOfPractice(settings);
+  if (draft !== null && league !== null) rememberPracticeStart(storage, draft.draftId, league);
+}
+
 export function PracticeApp(props: PracticeAppProps): JSX.Element {
   const { api, token, refused, useKey } = useKeyedClient(props);
   const [draft, setDraft] = useState<PracticeState | null>(null);
@@ -370,32 +331,20 @@ export function PracticeApp(props: PracticeAppProps): JSX.Element {
     draft,
     setDraft,
   );
+  useHeadingAfter(draft !== null);
   const [gone, endedId] = useGone(props.storage, draft, setLost, setDraft);
   const sender = useSender(api, setDraft, gone);
-  const finishedId = draft?.complete === true ? draft.draftId : null;
-  useEffect(() => {
-    if (finishedId !== null) rememberPracticeDone(props.storage, finishedId, Date.now());
-  }, [finishedId]);
-  useEffect(() => {
-    // The browser's copy follows every change of a by-hand board.
-    if (draft === null || !draft.byHand || setup === null) return;
-    if (setup.draftId !== null && setup.draftId !== draft.draftId) return;
-    saveHandCopy(props.storage, copyOf(draft, setup.settings));
-  }, [draft, setup]);
-  const show = (next: PracticeState | null, settings?: PracticeSettings): void => {
+  useReadyList(props.storage, draft);
+  useHandCopy(props.storage, draft, setup);
+  const show = (next: PracticeState | null, settings?: PracticeSettings) => {
     remember(props.storage, next?.draftId ?? null);
+    keepLast(props.storage, next, settings);
     if (settings !== undefined) setSetup({ draftId: next?.draftId ?? null, settings });
-    // Started for a league: finishing it counts for that league (the Get ready list).
-    const league = settings === undefined ? null : leagueOfPractice(settings);
-    if (next !== null && league !== null)
-      rememberPracticeStart(props.storage, next.draftId, league);
+    countFor(props.storage, next, settings);
     setLost(null);
     setDraft(next);
   };
-  const [, setDropped] = useState(0);
-  const { restartProblem, startAgain, dropHand } = useRestart(api, props.storage, show, () =>
-    setDropped((n) => n + 1),
-  );
+  const { restartProblem, startAgain, dropHand } = useRestart(api, props.storage, show);
   const carry = useCarryOver(api, props, resuming, (next) => {
     setSetup(null);
     show(next);
@@ -423,16 +372,26 @@ export function PracticeApp(props: PracticeAppProps): JSX.Element {
     );
   }
   if (endedId !== null && endedId === draft.draftId) {
-    return <EndedDraft api={api} setup={setup} endedId={endedId} keyForm={keyForm} show={show} />;
+    return (
+      <EndedDraft
+        api={api}
+        app={props}
+        setup={setup}
+        endedId={endedId}
+        keyForm={keyForm}
+        show={show}
+      />
+    );
   }
   return (
-    <ActiveDraft
+    <DraftLater
       props={props}
       token={token}
       draft={draft}
       api={api}
       sender={sender}
       onChange={setDraft}
+      onStarted={show}
       onNew={() => show(null)}
       onDrop={() => dropHand(draft?.draftId)}
       onGone={gone}
@@ -460,11 +419,21 @@ function BeforeDraft(a: {
     <SetupScreen
       api={api}
       league={props.leagueFromAddress ?? null}
-      espn={wantedEspn(props)}
+      espn={props.espnFromAddress ?? null}
+      props={props}
+      token={api.token}
       keyForm={keyForm}
       onStarted={show}
       keptPicks={kept?.entered.length ?? 0}
     >
+      <FromTry
+        api={api}
+        search={props.search ?? ""}
+        onStarted={(draft) => {
+          show(draft);
+          props.onCarried?.();
+        }}
+      />
       {carry.problem === null ? null : (
         <ResumeTrouble message={carry.problem} onRetry={carry.retry} />
       )}
@@ -481,63 +450,11 @@ function BeforeDraft(a: {
   );
 }
 
-/** The draft being played: the board to pick on (or enter picks on) and the advice. */
-function ActiveDraft(a: {
-  readonly props: PracticeAppProps;
-  readonly token: string;
-  readonly draft: PracticeState;
-  readonly api: Client;
-  readonly sender: Sender;
-  readonly onChange: (draft: PracticeState) => void;
-  readonly onNew: () => void;
-  readonly onDrop: () => void;
-  readonly onGone: (status: number) => void;
-  readonly keyForm: ComponentChildren;
-}): JSX.Element {
-  const { draft, api, sender } = a;
-  // A new draft opens at the top, where the advice is (the setup form was scrolled down on
-  // a phone). Once per draft: never again on a pick, so the page doesn't move under a finger.
-  useEffect(() => window.scrollTo(0, 0), [draft.draftId]);
-  return (
-    <div class="otp-draft">
-      {draft.byHand ? (
-        <HandBoard
-          api={api}
-          draft={draft}
-          onNew={a.onDrop}
-          sender={sender}
-          onGone={a.onGone}
-          keyForm={a.keyForm}
-        />
-      ) : (
-        <Board
-          api={api}
-          draft={draft}
-          onChange={a.onChange}
-          onNew={a.onNew}
-          onGone={a.onGone}
-          sender={sender}
-          keyForm={a.keyForm}
-        />
-      )}
-      <div class="otp-advice">
-        <Advice
-          props={a.props}
-          token={a.token}
-          draft={draft}
-          api={api}
-          sender={sender}
-          onGone={a.onGone}
-        />
-      </div>
-    </div>
-  );
-}
-
 /** The page's draft is gone from the server (a restart, three idle hours, or the same
  * account starting others elsewhere): one card, and a way to go on. */
 function EndedDraft(props: {
   readonly api: Client;
+  readonly app: PracticeAppProps;
   readonly setup: SetupOf | null;
   readonly endedId: string;
   readonly keyForm: ComponentChildren;
@@ -571,16 +488,18 @@ function EndedDraft(props: {
       api={api}
       league={null}
       espn={null}
+      props={props.app}
+      token={api.token}
       keyForm={props.keyForm}
       onStarted={onStarted}
       keptPicks={0}
       hideForm
     >
       <section class="otp-restart otp-ended" role="status" aria-label="Practice draft ended">
-        <h1>This practice draft has ended</h1>
+        <h2>This practice draft has ended</h2>
         <p>
-          The server lets a practice draft go after a restart, after three hours with nothing
-          picked, or when the same account starts others elsewhere.
+          A practice draft ends when we restart, after three hours without a pick, or when you start
+          others somewhere else.
         </p>
         {settings === null ? (
           <button type="button" onClick={() => show(null)}>
@@ -621,10 +540,20 @@ function ResumeTrouble(props: {
   return (
     <div class="otp-restart" role="alert">
       <p>{props.message}</p>
-      <button type="button" onClick={props.onRetry}>
-        Try again
-      </button>
+      <AgainButton what="practice draft" onClick={props.onRetry} />
     </div>
+  );
+}
+
+/** A link named a league that "Your league" is not: nothing on this page knows its spot. */
+function isAnother(
+  named: { readonly league: string | null; readonly espn: string | null },
+  { source }: LeagueSetup,
+): boolean {
+  const own = "id" in source ? source.id : null;
+  const id = named.league ?? named.espn;
+  return (
+    id !== null && (own !== id || source.kind !== (named.league === null ? "espn" : "sleeper"))
   );
 }
 
@@ -633,28 +562,71 @@ function ResumeTrouble(props: {
 function SetupScreen(props: {
   readonly api: Client;
   readonly league: string | null;
-  readonly espn: WantedEspn | null;
+  readonly espn: string | null;
+  readonly props: PracticeAppProps;
+  readonly token: string;
   readonly keyForm: ComponentChildren;
   readonly onStarted: (draft: PracticeState, settings: PracticeSettings) => void;
   readonly keptPicks: number;
   readonly hideForm?: boolean;
   readonly children: ComponentChildren;
 }): JSX.Element {
+  const { storage } = props.props;
+  const [setup, setSetup] = useState(() => loadSetupWithLeague(storage));
+  const [past, setPast] = useState(() => loadPast(storage));
+  const [spot, setSpot] = useState<SpotOffer | null>(null);
+  const [needSpot, setNeedSpot] = useState(0);
   return (
     <div class="ots-frame">
-      <PageHeader page="practice" />
+      <PageHeader
+        page="practice"
+        {...(props.hideForm === true
+          ? {}
+          : {
+              line: "Draft against teams that pick the way real people do.",
+            })}
+      />
       <div class="otp-setup-wrap">
+        <SignInRanOut />
         {props.children}
         {props.hideForm === true ? null : (
-          <SetupForm
-            api={props.api}
-            league={props.league}
-            espn={props.espn}
-            onStarted={props.onStarted}
-            keptPicks={props.keptPicks}
-          />
+          <>
+            <LeagueBar
+              setup={setup}
+              onChange={setSetup}
+              storage={props.props.storage}
+              serverUrl={props.props.serverUrl}
+              token={props.token}
+              fetch={props.props.fetch}
+              needSpot={needSpot}
+            />
+            <SetupForm
+              api={props.api}
+              onNeedSpot={() => setNeedSpot((n) => n + 1)}
+              setup={setup}
+              league={props.league}
+              espn={props.espn}
+              user={sleeperUserOf(props.props.storage)}
+              onStarted={props.onStarted}
+              keptPicks={props.keptPicks}
+              past={past}
+              onSpot={setSpot}
+            />
+            {/* Under Start, not over it: Start stays on a phone's first screen (#1969). */}
+            <DraftsOnly setup={setup} storage={props.props.storage} />
+            <PastDrafts
+              past={past}
+              onClear={() => {
+                forgetPast(storage);
+                setPast([]);
+              }}
+            />
+          </>
         )}
         {props.keyForm}
+        {props.hideForm === true || (spot === null && isAnother(props, setup)) ? null : (
+          <SpotBoard setup={setup} offer={spot} />
+        )}
       </div>
       <SiteFooter />
     </div>

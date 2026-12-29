@@ -9,11 +9,15 @@
  * (`offers.available`).
  */
 import type { JSX } from "preact";
-import { useCallback, useState } from "preact/hooks";
+import { useCallback, useEffect, useState } from "preact/hooks";
 
 import type { OfferOut, OffersOut, Status } from "../core/api.gen";
+import { headingOnceKept } from "../site/AgainButton";
+import { More } from "./More";
+import { Figure, TeamRow, toneOf } from "./TeamRow";
+import { Swap, teamNumber } from "./TradePieces";
 import type { LeagueFetch, Platform } from "./load";
-import { markTradeOffer, signed, undoTradeOffer } from "./trade-load";
+import { loadTradeOffers, markTradeOffer, signed, undoTradeOffer } from "./trade-load";
 
 /** The idea or trade being marked: the person's team gives `gives` for `gets`. */
 export interface MarkEntry {
@@ -33,8 +37,9 @@ export interface OffersState {
   readonly problem: string | null;
   /** The ideas call brought the person's offers. */
   readonly seen: (offers: OffersOut) => void;
-  readonly mark: (entry: MarkEntry, status: Status) => void;
-  readonly undo: (id: string) => void;
+  /** Both say whether it was kept. */
+  readonly mark: (entry: MarkEntry, status: Status) => Promise<boolean>;
+  readonly undo: (id: string) => Promise<boolean>;
 }
 
 interface Env {
@@ -45,38 +50,63 @@ interface Env {
   readonly leagueId: string;
 }
 
-export function useOffers(env: Env): OffersState {
+/** `readFor`: the person's team, to read their offers here; null while the ideas, which
+ * bring them, are read instead. */
+export function useOffers(env: Env, readFor: string | null): OffersState {
   const { serverUrl, fetch, token, platform, leagueId } = env;
   const [offers, setOffers] = useState<OffersOut | null>(null);
   const [version, setVersion] = useState(0);
   const [problem, setProblem] = useState<string | null>(null);
-  const done = useCallback((r: { readonly kind: string }, message?: string): void => {
+  useEffect(() => {
+    if (readFor === null) return;
+    let live = true;
+    void loadTradeOffers(fetch, serverUrl, token, platform, leagueId, readFor).then((r) => {
+      // Without them there are no offer buttons, and nothing else changes.
+      if (live && r !== null) setOffers(r);
+    });
+    return () => {
+      live = false;
+    };
+  }, [fetch, serverUrl, token, platform, leagueId, readFor, version]);
+  const done = useCallback((r: { readonly kind: string }, message?: string): boolean => {
     if (r.kind === "ok") {
       setProblem(null);
       setVersion((n) => n + 1);
     } else {
       setProblem(message ?? "That couldn't be saved. Try again.");
     }
+    return r.kind === "ok";
   }, []);
   return {
     offers,
     version,
     problem,
     seen: setOffers,
-    mark: (entry, status): void => {
-      void markTradeOffer(fetch, serverUrl, token, platform, leagueId, {
+    mark: (entry, status) =>
+      markTradeOffer(fetch, serverUrl, token, platform, leagueId, {
         ...entry,
         gives: [...entry.gives],
         gets: [...entry.gets],
         status,
-      }).then((r) => done(r, r.kind === "problem" ? r.message : undefined));
-    },
-    undo: (id): void => {
-      void undoTradeOffer(fetch, serverUrl, token, platform, leagueId, id).then((r) =>
+      }).then((r) => done(r, r.kind === "problem" ? r.message : undefined)),
+    undo: (id) =>
+      undoTradeOffer(fetch, serverUrl, token, platform, leagueId, id).then((r) =>
         done(r, r.kind === "problem" ? r.message : undefined),
-      );
-    },
+      ),
   };
+}
+
+/** A marked idea leaves the list, and its two buttons with it: the keyboard goes on from the
+ * heading of the ideas. */
+function markIdea(event: Event, kept: Promise<boolean>): void {
+  headingOnceKept(event.currentTarget as HTMLElement, kept);
+}
+
+/** In "Your offers" an answer or "Undo" takes its own button away. The list's heading stays,
+ * unless the last offer is taken back: then the page's does. */
+function markOffer(event: Event, kept: Promise<boolean>, last = false): void {
+  const button = event.currentTarget as HTMLElement;
+  headingOnceKept(button, kept, last ? null : button.closest(".otl-offers"));
 }
 
 /** "I offered this" and "Not interested" for one idea or analyzed trade. */
@@ -91,17 +121,18 @@ export function MarkButtons(props: {
     <div class="otl-mark">
       <button
         type="button"
-        class="otl-small"
+        class="ot-btn"
         aria-label={`I offered this: ${what}`}
-        onClick={() => state.mark(entry, "offered")}
+        onClick={(event) => markIdea(event, state.mark(entry, "offered"))}
       >
         I offered this
       </button>
       <button
         type="button"
-        class="otl-small"
+        class="ot-btn"
+        data-kind="quiet"
         aria-label={`Not interested: ${what}`}
-        onClick={() => state.mark(entry, "not_interested")}
+        onClick={(event) => markIdea(event, state.mark(entry, "not_interested"))}
       >
         Not interested
       </button>
@@ -115,10 +146,6 @@ const STATUS_TEXT: Record<Status, string> = {
   refused: "They said no.",
   not_interested: "You weren't interested.",
 };
-
-function names(players: OfferOut["gives"]): string {
-  return players.length === 0 ? "nothing" : players.map((p) => p.name).join(" and ");
-}
 
 function entryOf(o: OfferOut): MarkEntry {
   return {
@@ -142,63 +169,92 @@ export function hasOffers(state: OffersState): boolean {
 
 /** The short list of what the person marked in this league. It shows whether or not the
  * ideas do: an offer still open after the trade deadline still needs its answer. */
-export function OffersPanel(props: {
-  readonly state: OffersState;
-  /** Alone in its own card, so the title is a section heading. */
-  readonly alone?: boolean;
-}): JSX.Element | null {
+export function OffersPanel(props: { readonly state: OffersState }): JSX.Element | null {
   const { state } = props;
-  const Title = props.alone === true ? "h2" : "h3";
   const offers = state.offers;
   if (offers === null || !hasOffers(state)) return null;
   return (
-    <section class="otl-offers" aria-labelledby="otl-offers-title">
-      <Title id="otl-offers-title">Your offers</Title>
-      <p class="otl-note">
-        Only what you tell us: nothing is sent to your league. An offer you made turns into "They
-        accepted" by itself when the trade shows up on both rosters.
-      </p>
+    <section class="ots-card otl-offers" aria-labelledby="otl-offers-title">
+      <h2 id="otl-offers-title">Your offers</h2>
       {state.problem !== null && (
         <p class="otd-problem" role="alert">
           {state.problem}
         </p>
       )}
-      <ul class="otl-ideas">
+      <ul class="otl-offer-list">
         {offers.offers.map((o) => (
-          <li key={o.id} class="otl-trade-side">
-            <p>
-              <strong>{names(o.gives)}</strong> to {o.label} for <strong>{names(o.gets)}</strong>
-            </p>
-            <p class="otl-trade-meta">
-              Week {o.week}. Planned: {signed(o.yourWeekly)} points a week for you,{" "}
-              {signed(o.theirWeekly)} for them. {STATUS_TEXT[o.status]}
-            </p>
-            <div class="otl-mark">
-              {o.status === "offered" && (
-                <>
-                  <button
-                    type="button"
-                    class="otl-small"
-                    onClick={() => state.mark(entryOf(o), "accepted")}
-                  >
-                    They accepted
-                  </button>
-                  <button
-                    type="button"
-                    class="otl-small"
-                    onClick={() => state.mark(entryOf(o), "refused")}
-                  >
-                    They said no
-                  </button>
-                </>
-              )}
-              <button type="button" class="otl-small" onClick={() => state.undo(o.id)}>
-                Undo
-              </button>
-            </div>
-          </li>
+          <Offer key={o.id} offer={o} state={state} only={offers.offers.length === 1} />
         ))}
       </ul>
+      <More label="How offers are kept">
+        <p>
+          Only what you tell us: nothing is sent to your league. An offer you made turns into "They
+          accepted" by itself when the trade shows up on both rosters.
+        </p>
+      </More>
     </section>
+  );
+}
+
+/** One marked trade: whom, how it stands, the two sides, and what can still be said. */
+function Offer(props: {
+  readonly offer: OfferOut;
+  readonly state: OffersState;
+  /** The only one in the list, which goes with it. */
+  readonly only: boolean;
+}): JSX.Element {
+  const { offer: o, state } = props;
+  return (
+    <li>
+      <div class="otl-half-team">
+        <TeamRow
+          team={teamNumber(o.teamId)}
+          name={o.label}
+          right={
+            // The number kept with an offer that wasn't judged left a player out.
+            [...o.gives, ...o.gets].some((p) => p.unrated === true) ? (
+              <span class="otl-team-sub">Not judged</span>
+            ) : (
+              <Figure tone={toneOf(o.yourWeekly)} under="a week planned">
+                {signed(o.yourWeekly)}
+              </Figure>
+            )
+          }
+        >
+          <span class="otl-team-sub">
+            Week {o.week}. {STATUS_TEXT[o.status]}
+          </span>
+        </TeamRow>
+      </div>
+      <Swap gives={o.gives} gets={o.gets} />
+      <div class="otl-mark">
+        {o.status === "offered" && (
+          <>
+            <button
+              type="button"
+              class="ot-btn"
+              onClick={(event) => markOffer(event, state.mark(entryOf(o), "accepted"))}
+            >
+              They accepted
+            </button>
+            <button
+              type="button"
+              class="ot-btn"
+              onClick={(event) => markOffer(event, state.mark(entryOf(o), "refused"))}
+            >
+              They said no
+            </button>
+          </>
+        )}
+        <button
+          type="button"
+          class="ot-btn"
+          data-kind="quiet"
+          onClick={(event) => markOffer(event, state.undo(o.id), props.only)}
+        >
+          Undo
+        </button>
+      </div>
+    </li>
   );
 }

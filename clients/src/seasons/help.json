@@ -1,0 +1,8 @@
+{
+  "name": "Best seasons",
+  "href": "/app/seasons/",
+  "answers": "The best fantasy seasons of every year since 1999, at each position.",
+  "read": "Choose a year, a position and your scoring. A tap on a name shows that player's years.",
+  "source": "NFL game records, added up in the scoring you choose.",
+  "limits": "Old seasons say nothing about the next one."
+}

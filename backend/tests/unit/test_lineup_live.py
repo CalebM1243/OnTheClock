@@ -12,6 +12,7 @@ import numpy as np
 import pytest
 from scipy import stats
 
+from ontheclock.api.lineup import player_out
 from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.domain.nfl import NFL_TEAMS
 from ontheclock.lineups.advice import _Planner, _Roster, _upside, advise
@@ -25,7 +26,7 @@ from ontheclock.lineups.live import (
     live_week,
     share_left,
 )
-from ontheclock.lineups.odds import Spread
+from ontheclock.lineups.odds import Spread, player_spread
 from ontheclock.waivers.espn import EspnWaiverSnapshot
 from ontheclock.waivers.live import LivePlayer
 from ontheclock.waivers.matchup import Game, WeekLines
@@ -276,6 +277,9 @@ class _Lines:
     async def week(self, season: int, week: int) -> WeekLines:
         return self._games
 
+    async def byes(self, season: int) -> dict[str, int] | None:
+        return None
+
 
 def test_the_sleeper_route_shows_the_score_and_the_locks(league: FakeSleeperAPI) -> None:
     teams = {t: THURSDAY for t in ("KC", "BUF", "SF", "DAL", "PHI", "MIA")}
@@ -293,6 +297,23 @@ def test_the_sleeper_route_shows_the_score_and_the_locks(league: FakeSleeperAPI)
     for player in locked:
         assert player["projected"] == player["low"] == player["high"] == player["scored"]
     assert body["live"]["points"] == pytest.approx(31.5)
+    # What was expected of him before his game stays, though the game is over.
+    for player in locked:
+        assert player["before"] > 0
+    unplayed = [s["player"] for s in body["best"] if s["player"] and "scored" not in s["player"]]
+    assert all("before" not in player for player in unplayed)
+
+
+def test_the_figure_from_before_the_game_is_left_out_until_it_counts() -> None:
+    week = _week([_player("a", "EAR", 12.3), _player("z", "MNF", 10.0)], ("a",), ("z",),
+                 scored={"a": 8.0})  # fmt: skip
+    early = player_out(week, "a")
+    assert early is not None
+    assert "before" not in early.model_dump()
+    half = player_out(live_week(week, GAMES, SUNDAY_1 + timedelta(minutes=97.5)), "a")
+    assert half is not None
+    assert half.before == 12.3
+    assert half.projected == pytest.approx(8.0 + 6.15, abs=0.1)
 
 
 def test_an_espn_read_with_scores_is_counted() -> None:
@@ -489,6 +510,8 @@ def test_a_visit_before_every_game_counts_no_scores_and_says_so() -> None:
     # By the clock an hour after Sunday's 1 PM kickoff: Thursday's game is over, that
     # one is still on, and the rest are to come. Mine: b (on), c. Theirs: x, y, z.
     assert (board.left, board.opponent_left) == (2, 3)
+    # The names are the players the two counts count.
+    assert (board.left_ids, board.opponent_left_ids) == (("b", "c"), ("x", "y", "z"))
 
 
 def test_between_two_kickoffs() -> None:
@@ -662,3 +685,13 @@ def test_an_hour_old_espn_score_counts_the_game_left_at_the_read() -> None:
     # The score is as old as the read: 30 minutes into the game, not 90.
     assert set(live.share.values()) == {share_left(kickoff, AT)}
     assert share_left(kickoff, AT) > share_left(kickoff, AT + timedelta(hours=1))
+
+
+def test_a_level_game_reads_the_same_from_both_sides() -> None:
+    """One side has a little left and the other nothing: the two chances add up to one
+    (issue #2177)."""
+    left = [(Position.RB, player_spread(Position.RB, 1.0))]
+    mine = Remaining().chance(left, [], 0.0)
+    theirs = Remaining().chance([], left, 0.0)
+    assert mine + theirs == pytest.approx(1.0, abs=1e-9)
+    assert 0.5 < mine < 1.0

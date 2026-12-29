@@ -3,17 +3,30 @@
  * rate, recent weeks weighted more), with the move since last week, a one-line note
  * built from its numbers, and its rank week by week.
  */
+import { ordinal } from "../core/ordinal";
+import { Icon } from "../site/Icon";
+import { Problem } from "../site/Problem";
+import { TeamTap } from "./TeamTap";
+import { BeforeWeekOne } from "./BeforeWeekOne";
 import { Stale } from "./Stale";
+import { chatLeague, ChatCopy } from "./ChatCopy";
+import { powerText } from "./chat-text";
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { PowerRankings as Power, PowerTeamOut } from "../core/api.gen";
-import type { LeagueFetch, Platform } from "./load";
+import { usernameFor, type LeagueFetch, type Platform } from "./load";
+import { YOU } from "./names";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { loadPower, type LoadedPower } from "./power-load";
 import type { LeagueTab, TabProps } from "./types";
+import { StrengthsCard, useStrengths } from "./Strengths";
 import { Loading } from "./Loading";
+import { More } from "./More";
 import { NeedsKey } from "./NeedsKey";
+import { useMoreLines } from "./more-facts";
+import { powerLine } from "./more-lines";
+import { MORE } from "./more-meta";
 
 export interface PowerRankingsProps {
   readonly serverUrl: string;
@@ -21,40 +34,62 @@ export interface PowerRankingsProps {
   readonly token: string;
   readonly platform: Platform;
   readonly leagueId: string;
+  readonly username?: string | undefined;
+  /** The league's name for "Copy for the chat", where this browser knows it. */
+  readonly leagueName?: string | null | undefined;
 }
 
 export function PowerRankings(props: PowerRankingsProps): JSX.Element {
-  const { serverUrl, fetch, token, platform, leagueId } = props;
+  const { serverUrl, fetch, token, platform, leagueId, username } = props;
+  const strengths = useStrengths(props);
   const [loaded, setLoaded] = useState<LoadedPower | null>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
     setLoaded(null);
-    void loadPower(fetch, serverUrl, token, platform, leagueId).then((result) => {
-      if (live) setLoaded(result);
-    });
+    void loadPower(fetch, serverUrl, token, platform, leagueId, undefined, username).then(
+      (result) => {
+        if (live) setLoaded(result);
+      },
+    );
     return () => {
       live = false;
     };
-  }, [fetch, serverUrl, token, platform, leagueId, attempt]);
+  }, [fetch, serverUrl, token, platform, leagueId, username, attempt]);
+  useMoreLines(leagueId, loaded?.kind === "ok" ? { power: powerLine(loaded.power) } : undefined);
   if (loaded === null) return <Loading>Ranking your league…</Loading>;
   if (loaded.kind === "needs-key") {
     return <NeedsKey wrongKey={loaded.wrongKey} />;
   }
-  if (loaded.kind === "stale") return <Stale message={loaded.message} />;
-  if (loaded.kind !== "ok") {
-    return (
-      <div class="ots-status">
-        <p class="otd-problem" role="alert">
-          {loaded.message}
-        </p>
-        <button type="button" onClick={() => setAttempt((n) => n + 1)}>
-          Try again
-        </button>
-      </div>
+  if (loaded.kind === "stale") {
+    return loaded.waiting === true ? (
+      <BeforeWeekOne page="power" message={loaded.message} />
+    ) : (
+      <Stale message={loaded.message} />
     );
   }
-  return <PowerView power={loaded.power} />;
+  if (loaded.kind !== "ok") {
+    return (
+      <Problem
+        page
+        what="the power rankings"
+        message={loaded.message}
+        onRetry={() => setAttempt((n) => n + 1)}
+      />
+    );
+  }
+  const { power } = loaded;
+  return (
+    <>
+      <PowerView power={power} platform={platform} league={props.leagueName ?? null} />
+      <StrengthsCard
+        loaded={strengths.loaded}
+        names={power.teams}
+        mine={power.myTeam}
+        onAgain={strengths.again}
+      />
+    </>
+  );
 }
 
 /** "▲ 2" / "▼ 1" / "–" and the words a screen reader says instead. */
@@ -88,59 +123,217 @@ export function allPlayRecord(team: PowerTeamOut): string {
   return `${show(wins)}-${show(losses)}`;
 }
 
-function PowerView(props: { readonly power: Power }): JSX.Element {
+/** The rows that keep their sentence in view: the leader, the week's biggest climb and its
+ * biggest fall. Of two level moves the higher ranked team's counts; none in a first week. */
+export function callouts(teams: readonly PowerTeamOut[]): ReadonlySet<number> {
+  const moved = teams.filter((t) => t.previousRank !== null);
+  const most = (way: 1 | -1): PowerTeamOut | undefined =>
+    moved.reduce<PowerTeamOut | undefined>(
+      (best, t) => (t.movement * way > (best?.movement ?? 0) * way ? t : best),
+      undefined,
+    );
+  return new Set([teams[0], most(1), most(-1)].flatMap((t) => (t === undefined ? [] : [t.team])));
+}
+
+/** Your own place, over the list: the one large figure of the page, with its move and the
+ * numbers behind it, and where you stood after each week. */
+function YourPlace(props: { readonly team: PowerTeamOut; readonly power: Power }): JSX.Element {
+  const { team, power } = props;
+  const move = movementText(team.movement, team.previousRank);
+  return (
+    <div class="otl-yours">
+      <p class="otl-yours-place">
+        <span class="otl-yours-who">
+          <TeamTap team={team.team} name={team.name} mine size="s" alone />
+          <span>Your place</span>
+        </span>{" "}
+        <strong>{ordinal(team.rank)}</strong>{" "}
+        <span class={`otl-yours-move otl-${move.tone}`}>
+          {team.movement !== 0 && <span aria-hidden="true">{move.glyph}</span>}
+          <span class={team.movement === 0 ? undefined : "otl-sr"}>{move.words}</span>
+        </span>
+      </p>
+      <PlaceChart history={team.history} teams={power.teams.length} week={power.week} />
+      <ul class="otl-yours-facts">
+        <li>
+          <strong class="otl-fig-num">{allPlayRecord(team)}</strong> vs all
+        </li>
+        <li>
+          <strong class="otl-fig-num">{team.averagePoints.toFixed(1)}</strong> points a game
+        </li>
+        <li>
+          <strong class="otl-fig-num">{power.leagueAveragePoints.toFixed(1)}</strong> league average
+        </li>
+      </ul>
+    </div>
+  );
+}
+
+const CHART_W = 240;
+const CHART_H = 84;
+
+/** Your place after each week, first place at the top; nothing for a single week. */
+export function PlaceChart(props: {
+  readonly history: readonly number[];
+  readonly teams: number;
+  readonly week: number;
+}): JSX.Element | null {
+  const { history, teams, week } = props;
+  if (history.length < 2 || teams < 2) return null;
+  const x = (i: number): number => 6 + (i / (history.length - 1)) * (CHART_W - 12);
+  const y = (rank: number): number => 8 + ((rank - 1) / (teams - 1)) * (CHART_H - 16);
+  const at = history.map((rank, i) => ({ x: x(i).toFixed(1), y: y(rank).toFixed(1) }));
+  const end = at[at.length - 1] as (typeof at)[number];
+  return (
+    <figure class="otl-yours-chart">
+      <span aria-hidden="true">1st</span>
+      <span aria-hidden="true">{ordinal(teams)}</span>
+      <svg
+        viewBox={`0 0 ${CHART_W} ${CHART_H}`}
+        role="img"
+        aria-label={`Your place by week: ${history.map(ordinal).join(", ")}`}
+      >
+        {[1, teams].map((rank) => (
+          <line key={rank} x1="0" x2={CHART_W} y1={y(rank)} y2={y(rank)} stroke="var(--ot-line)" />
+        ))}
+        <polyline
+          points={at.map((p) => `${p.x},${p.y}`).join(" ")}
+          fill="none"
+          stroke="var(--ot-other)"
+          stroke-width="2.5"
+          stroke-linejoin="round"
+        />
+        {at.slice(0, -1).map((p) => (
+          <circle key={p.x} cx={p.x} cy={p.y} r="3" fill="var(--ot-other)" />
+        ))}
+        <circle cx={end.x} cy={end.y} r="6" fill="var(--ot-accent-mark)" />
+      </svg>
+      <figcaption aria-hidden="true">
+        <span>Week {week - history.length + 1}</span>
+        <span>Week {week}</span>
+      </figcaption>
+    </figure>
+  );
+}
+
+function PowerView(props: {
+  readonly power: Power;
+  readonly platform: Platform;
+  readonly league: string | null;
+}): JSX.Element {
   const { power } = props;
   const teams = power.teams.length;
+  const said = callouts(power.teams);
+  const mine = power.teams.find((t) => t.team === power.myTeam);
   return (
-    <section class="ots-card" aria-labelledby="otl-power-title">
-      <h2 id="otl-power-title">Power rankings after week {power.week}</h2>
-      <ol class="otl-power">
-        {power.teams.map((team) => (
-          <PowerRow key={team.team} team={team} teams={teams} />
-        ))}
-      </ol>
-      <p class="otl-note">
-        Ranked by all-play: how many of the other teams each team would have beaten each week, with
-        recent weeks counting more (a week's weight halves every 6 weeks). Ties go to points per
-        game. On 40 real Sleeper seasons this predicted the rest of the regular season better than
-        the win-loss record did. League average: {power.leagueAveragePoints.toFixed(1)} points a
-        game.
-        {power.includesPlayoffs ? " Includes playoff weeks." : ""}
-      </p>
+    <section class="ots-card otl-page otl-topcard" aria-labelledby="otl-power-title">
+      <h2 id="otl-power-title" data-page-heading>
+        Power rankings after week {power.week}
+      </h2>
+      {mine !== undefined && <YourPlace team={mine} power={power} />}
+      <div>
+        {/* One head for each column of the list; every row says the same to a screen reader. */}
+        <div class="otl-power-heads" aria-hidden="true">
+          {[0, 1].map((column) => (
+            <p key={column}>
+              <span>vs all</span>
+              <span>pts a game</span>
+            </p>
+          ))}
+        </div>
+        <ol class="otl-teams ots-list2" data-led={mine === undefined ? undefined : ""}>
+          {power.teams.map((team) => (
+            <PowerRow
+              key={team.team}
+              team={team}
+              name={team.team === power.myTeam ? `${team.name}${YOU}` : team.name}
+              teams={teams}
+              said={said.has(team.team)}
+              big={mine === undefined && team.rank === 1}
+            />
+          ))}
+        </ol>
+      </div>
+      <More label="How the ranking works">
+        <p class="otl-note">
+          "Vs all" is your record if you had played every team, every week. Ranked by that record:
+          how many of the other teams each team would have beaten each week, with recent weeks
+          counting more (a week's weight halves every 6 weeks). Ties go to points per game. On 40
+          real Sleeper seasons this predicted the rest of the regular season better than the
+          win-loss record did.
+          {props.platform === "espn" ? " Not tested on ESPN leagues." : ""} League average:{" "}
+          {power.leagueAveragePoints.toFixed(1)} points a game.
+          {power.includesPlayoffs ? " Includes playoff weeks." : ""}
+        </p>
+      </More>
+      <ChatCopy
+        tab="power"
+        league={props.league}
+        text={(head) => powerText(head, power.teams, power.week)}
+      />
     </section>
   );
 }
 
-function PowerRow(props: { readonly team: PowerTeamOut; readonly teams: number }): JSX.Element {
-  const { team, teams } = props;
+/** The team's sentence without its points a game: that number stands beside it. */
+export function withoutAverage(blurb: string): string {
+  return blurb
+    .replace(/^Holds at /, "Holds steady at ")
+    .replace(/ at \d+(\.\d+)? points a game/, "");
+}
+
+/** One line a team. `said`: its sentence stands under it; else a tap on the row opens it. */
+function PowerRow(props: {
+  readonly team: PowerTeamOut;
+  readonly name: string;
+  readonly teams: number;
+  readonly said: boolean;
+  /** The leader leads the page itself while nobody is known to be you. */
+  readonly big: boolean;
+}): JSX.Element {
+  const { team, name, teams, said, big } = props;
+  const [open, setOpen] = useState(false);
   const move = movementText(team.movement, team.previousRank);
   return (
     <li class="otl-power-row">
-      <span class="otl-power-rank" aria-hidden="true">
-        {team.rank}
-      </span>
-      <span class={`otl-power-move otl-${move.tone}`}>
-        <span aria-hidden="true">{move.glyph}</span>
-        <span class="otl-sr">{move.words}</span>
-      </span>
-      <div class="otl-power-main">
-        <strong>
-          <span class="otl-sr">Rank {team.rank}: </span>
-          {team.name}
-        </strong>
-        <span class="otl-power-blurb">{team.blurb}</span>
-        <span class="otl-power-stats">
-          All-play {allPlayRecord(team)} · {team.averagePoints.toFixed(1)} pts a game
-          {team.history.length >= 3 ? ` · last 3: ${team.recentPoints.toFixed(1)}` : ""}
+      <span class="otl-place">
+        <span aria-hidden="true">{team.rank}</span>
+        <span class="otl-sr">Rank {team.rank}: </span>
+        <span class={`otl-power-move otl-${move.tone}`}>
+          {team.movement !== 0 && <span aria-hidden="true">{move.glyph}</span>}
+          <span class="otl-sr">{move.words}</span>
         </span>
-      </div>
-      <RankLine history={team.history} teams={teams} />
+      </span>{" "}
+      <TeamTap team={team.team} name={name} size={big ? "l" : "m"} alone />
+      {said ? (
+        <strong class="otl-team-name">{name}</strong>
+      ) : (
+        <button
+          type="button"
+          class="otl-team-name otl-power-open"
+          aria-expanded={open}
+          onClick={() => setOpen((now) => !now)}
+        >
+          {name}
+          <Icon name="chevron-right" size={14} />
+        </button>
+      )}{" "}
+      <RankLine history={team.history} teams={teams} />{" "}
+      <span class="otl-power-all">
+        {allPlayRecord(team)}
+        <span class="otl-sr"> against everyone</span>
+      </span>{" "}
+      <span class="otl-fig-num">
+        {team.averagePoints.toFixed(1)}
+        <span class="otl-sr"> points a game</span>
+      </span>
+      {(said || open) && <p class="otl-power-blurb">{withoutAverage(team.blurb)}</p>}
     </li>
   );
 }
 
-const LINE_W = 96;
-const LINE_H = 32;
+const LINE_W = 72;
+const LINE_H = 24;
 
 /** Rank by week as a small line (1 at the top). */
 export function RankLine(props: {
@@ -160,16 +353,12 @@ export function RankLine(props: {
       width={LINE_W}
       height={LINE_H}
       viewBox={`-3 0 ${LINE_W + 6} ${LINE_H}`}
+      preserveAspectRatio="xMaxYMid meet"
       role="img"
       aria-label={`Rank by week: ${history.join(", ")}`}
     >
-      <polyline
-        points={points.join(" ")}
-        fill="none"
-        stroke="var(--ot-series-1)"
-        stroke-width="2"
-      />
-      <circle cx={LINE_W} cy={y(last)} r="3" fill="var(--ot-series-1)" />
+      <polyline points={points.join(" ")} fill="none" stroke="var(--ot-other)" stroke-width="2" />
+      <circle cx={LINE_W} cy={y(last)} r="3" fill="var(--ot-text)" />
     </svg>
   );
 }
@@ -195,33 +384,13 @@ function PowerPanel(props: TabProps): JSX.Element {
       token={props.token}
       platform={props.platform}
       leagueId={leagueId}
+      username={usernameFor(props.storage, leagueId)}
+      leagueName={chatLeague(props.storage, props.platform, leagueId)}
     />
   );
 }
 
-export const POWER_CSS = `
-.otl-power { list-style: none; margin: 0 0 4px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.otl-power-row { display: grid; grid-template-columns: 36px 52px 1fr auto; align-items: center; gap: 4px 12px; padding: 12px 14px; border-radius: var(--ot-radius-md); background: var(--ot-inset); border: 1px solid var(--ot-line); }
-.otl-power-rank { font-size: var(--ot-text-xl); font-weight: 800; color: var(--ot-text); text-align: center; font-variant-numeric: tabular-nums; }
-.otl-power-move { font-size: var(--ot-text-sm); font-weight: 700; font-variant-numeric: tabular-nums; }
-.otl-up { color: var(--ot-good); }
-.otl-down { color: var(--ot-bad); }
-.otl-same { color: var(--ot-muted); }
-.otl-power-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.otl-power-main strong { font-size: var(--ot-text-base); overflow-wrap: anywhere; }
-.otl-power-blurb { color: var(--ot-text-2); font-size: var(--ot-text-sm); }
-.otl-power-stats { color: var(--ot-muted); font-size: var(--ot-text-xs); font-variant-numeric: tabular-nums; }
-.otl-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-@media (max-width: 640px) {
-  .otl-power-row { grid-template-columns: 32px 44px 1fr; }
-  .otl-power-line { grid-column: 3; }
-}
-`;
-
 export const powerTab: LeagueTab = {
-  needsOpponents: true,
-  id: "power",
-  label: "Power rankings",
+  ...MORE.power,
   panel: (props) => <PowerPanel {...props} />,
-  css: POWER_CSS,
 };

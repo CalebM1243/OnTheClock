@@ -3,17 +3,21 @@
  * page passes its own `fetch`. Every call answers, never throws, and gives up after
  * `timeoutMs`.
  */
-import { hostAnswered, SERVER_OFF } from "../core/host-answer";
+import type { Slots } from "../cheatsheet/settings";
+import { readableDetail } from "../site/problem-words";
+import { ask, unanswered } from "../core/ask";
+import { SERVER_OFF } from "../core/host-answer";
 import type {
   EspnPracticeLeague,
   PracticePlayer,
   PracticeState,
+  PracticeKept,
   PracticeTeam,
   RecentPickOut,
 } from "../core/api.gen";
 import { checkServerUrl } from "../core/server-url";
 import { leagueIdFromInput } from "../league/load";
-import { NEEDS_HTTPS } from "../stats/load";
+import { BUSY, NEEDS_HTTPS, UNREACHABLE, errorText } from "../core/words";
 
 export { leagueIdFromInput };
 
@@ -36,10 +40,22 @@ export interface PracticeSettings {
   readonly flex: number;
   readonly kicker: boolean;
   readonly tePremium: number;
+  /** Points for a passing touchdown (4 when not sent). */
+  readonly passTd?: 4 | 6;
+  /** The league's own lineup and bench; with it, lineup, flex, bench and kicker say nothing. */
+  readonly slots?: Slots;
   /** null: drawn at random. */
   readonly slot: number | null;
   readonly sleeperLeague?: string;
   readonly team?: string;
+  /** With sleeperLeague: leave the league's kept players in the draft. */
+  readonly withoutKept?: boolean;
+  /** With a league: kept players typed in over its own list. */
+  readonly kept?: readonly {
+    readonly player: string;
+    readonly team: string | null;
+    readonly round: number | null;
+  }[];
   /** An ESPN league the extension sent from a league page. */
   readonly espnLeague?: string;
   /** Without a league (a league's own draft says which). */
@@ -69,33 +85,44 @@ export const DEFAULT_SETTINGS: PracticeSettings = {
 export type { PracticePlayer, PracticeState } from "../core/api.gen";
 export type PracticePick = RecentPickOut;
 export type Team = PracticeTeam;
+export type KeptPlayer = PracticeKept;
 export type EspnLeague = EspnPracticeLeague;
 
 export type Answer<T> =
   | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly status: number; readonly message: string };
+  /* `code`: the server's short name for a refusal a page acts on (#1618). */
+  | {
+      readonly ok: false;
+      readonly status: number;
+      readonly message: string;
+      readonly code?: string;
+    };
 
 export const TIMEOUT_MS = 45_000;
 const PRACTICE = "/api/v1/practice";
 
 /** What the server's answer `status` means for the person. */
-export function problemFor(status: number, detail: string | null): string {
+export function problemFor(status: number, sent: string | null): string {
+  const detail = readableDetail(status, sent);
   if (status === 401 || status === 403) {
-    return "Sign in first: enter your access key below, or sign in on the Draft panel page and come back.";
+    return "Sign in to start your practice draft.";
   }
   if (status === 404) return "That practice draft has ended. Start a new one.";
   if (status === 429 || status === 503) {
-    return detail ?? "The server is busy. Try again in a minute.";
+    return detail ?? BUSY;
   }
-  return detail ?? `The server answered ${status}.`;
+  return detail ?? errorText(status);
 }
 
-async function detailOf(answer: { json(): Promise<unknown> }): Promise<string | null> {
+async function saidIn(answer: {
+  json(): Promise<unknown>;
+}): Promise<{ readonly detail: string | null; readonly code?: string }> {
   try {
-    const body = (await answer.json()) as { detail?: unknown };
-    return typeof body.detail === "string" ? body.detail : null;
+    const body = (await answer.json()) as { detail?: unknown; code?: unknown };
+    const detail = typeof body.detail === "string" ? body.detail : null;
+    return typeof body.code === "string" ? { detail, code: body.code } : { detail };
   } catch {
-    return null;
+    return { detail: null };
   }
 }
 
@@ -113,38 +140,35 @@ export async function call<T>(
   method: "GET" | "POST" | "DELETE" = "GET",
   body?: unknown,
 ): Promise<Answer<T>> {
-  const secure = checkServerUrl(client.baseUrl).ok;
-  if (!secure) return { ok: false, status: 0, message: NEEDS_HTTPS };
-  const headers: Record<string, string> = { Accept: "application/json" };
-  if (client.token !== "") headers.Authorization = `Bearer ${client.token}`;
-  if (body !== undefined) headers["Content-Type"] = "application/json";
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), client.timeoutMs ?? TIMEOUT_MS);
-  try {
-    const answer = await client.fetch(`${client.baseUrl}${PRACTICE}${path}`, {
-      method,
-      headers,
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      signal: controller.signal,
-      credentials: "same-origin",
-    });
-    // Status 503, not the host's 404: the page reads a 404 as "this draft is gone" (and
-    // lets a by-hand board go), and a 503 is asked again by itself.
-    if (await hostAnswered(answer)) return { ok: false, status: 503, message: SERVER_OFF };
-    if (answer.status >= 200 && answer.status < 300) {
-      const value = answer.status === 204 ? null : await answer.json();
-      return { ok: true, value: value as T };
-    }
-    return {
-      ok: false,
-      status: answer.status,
-      message: problemFor(answer.status, await detailOf(answer)),
-    };
-  } catch {
-    return { ok: false, status: 0, message: "Couldn't reach the server. Try again in a moment." };
-  } finally {
-    clearTimeout(timer);
-  }
+  // Without a safe address nothing is sent at all.
+  if (!checkServerUrl(client.baseUrl).ok) return { ok: false, status: 0, message: NEEDS_HTTPS };
+  const got = await ask(
+    client.fetch,
+    client.baseUrl,
+    client.token,
+    `${PRACTICE}${path}`,
+    { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) },
+    client.timeoutMs ?? TIMEOUT_MS,
+    async (answer): Promise<Answer<T>> => {
+      if (answer.status >= 200 && answer.status < 300) {
+        const value = answer.status === 204 ? null : await answer.json();
+        return { ok: true, value: value as T };
+      }
+      const { detail, code } = await saidIn(answer);
+      return {
+        ok: false,
+        status: answer.status,
+        message: problemFor(answer.status, detail),
+        ...(code === undefined ? {} : { code }),
+      };
+    },
+  );
+  if (!unanswered(got)) return got;
+  // Status 503, not the host's 404: the page reads a 404 as "this draft is gone" (and
+  // lets a by-hand board go), and a 503 is asked again by itself.
+  return got.noAnswer === "off"
+    ? { ok: false, status: 503, message: SERVER_OFF }
+    : { ok: false, status: 0, message: UNREACHABLE };
 }
 
 export function startPractice(
@@ -167,7 +191,7 @@ export async function startFromDraft(
     ? {
         ...answer,
         message:
-          "The server isn't following that draft any more (or it belongs to another account). Open the draft panel on it, then try again.",
+          "We aren't following that draft any more (or it belongs to another account). Open the draft panel on it, then try again.",
       }
     : answer;
 }
@@ -182,12 +206,51 @@ export function carryOverAsk(search: string): { from: string; slot: number } | n
   return Number.isInteger(slot) && slot >= 1 && slot <= 64 ? { from, slot } : null;
 }
 
+/** A Sleeper league's teams. */
 export async function leagueTeams(
   client: Client,
   leagueId: string,
 ): Promise<Answer<readonly Team[]>> {
-  const answer = await call<{ teams: Team[] }>(client, `/leagues/${encodeURIComponent(leagueId)}`);
+  const answer = await leagueRead(client, leagueId);
   return answer.ok ? { ok: true, value: answer.value.teams } : answer;
+}
+
+/** A Sleeper league's teams and how many starting spots take individual defenders (0:
+ * none, or a server from before the count). */
+export async function leagueRead(
+  client: Client,
+  leagueId: string,
+): Promise<
+  Answer<{
+    readonly teams: readonly Team[];
+    readonly defenders: number;
+    /** The kept players a practice draft would start with. */
+    readonly kept: readonly KeptPlayer[];
+    readonly rounds: number;
+    /** A keeper league: kept players can be typed in. */
+    readonly keeperLeague: boolean;
+  }>
+> {
+  const answer = await call<{
+    teams: Team[];
+    defenders?: number;
+    kept?: KeptPlayer[];
+    rounds?: number;
+    keeperLeague?: boolean;
+  }>(client, `/leagues/${encodeURIComponent(leagueId)}`);
+  if (!answer.ok) return answer;
+  const { teams, defenders, kept, rounds, keeperLeague } = answer.value;
+  return {
+    ok: true,
+    value: {
+      teams,
+      defenders: typeof defenders === "number" ? defenders : 0,
+      // A server from before the list says nothing of them.
+      kept: Array.isArray(kept) ? kept : [],
+      rounds: typeof rounds === "number" ? rounds : 0,
+      keeperLeague: keeperLeague === true,
+    },
+  };
 }
 
 export function practiceState(client: Client, draftId: string): Promise<Answer<PracticeState>> {
@@ -235,7 +298,7 @@ export async function endHandDrafts(client: Client): Promise<Answer<{ ended: num
   return call<{ ended: number }>(client, "/by-hand", "DELETE");
 }
 
-/** By hand: take the last pick back. */
+/** Takes the last pick back (by hand), or the person's own last one and every pick after it. */
 export function undoPick(
   client: Client,
   draftId: string,
@@ -244,6 +307,16 @@ export function undoPick(
   return call<PracticeState>(client, `/${encodeURIComponent(draftId)}/undo`, "POST", {
     ...(lastPickNo === undefined ? {} : { lastPickNo }),
   });
+}
+
+/** A new draft that goes on from just before the person's pick `pickNo` in a finished one:
+ * the same picks before it, and the person on the clock. */
+export function practiceAgain(
+  client: Client,
+  draftId: string,
+  pickNo: number,
+): Promise<Answer<PracticeState>> {
+  return call<PracticeState>(client, `/${encodeURIComponent(draftId)}/again`, "POST", { pickNo });
 }
 
 /** In an auction, on the person's turn: put `playerId` up, paying at most `maxBid`. */

@@ -104,6 +104,7 @@ describe("an alert's link", () => {
       JSON.stringify({ leagueId: "999", username: "someone_else" }),
     );
     const page = open(store, fetch, `#lineup/sleeper/${SLEEPER}/me`);
+    await waitFor(() => expect(count(`/leagues/${SLEEPER}/lineup`)).toBe(1));
     await settle();
     expect(count(`/leagues/${SLEEPER}/lineup`)).toBe(1);
     expect(count("/leagues/999/")).toBe(0); // the league used last is never read
@@ -211,6 +212,20 @@ describe("the first draw", () => {
     );
   });
 
+  it.each(["waivers", "lineup"])(
+    "the home-screen menu's #%s, with no league, opens the league used last",
+    async (tab) => {
+      const { count, fetch } = server();
+      const store = new Store();
+      store.data.set("ontheclock.league.v1", JSON.stringify({ leagueId: SLEEPER, username: "me" }));
+      const page = open(store, fetch, `#${tab}`);
+      await waitFor(() => expect(count(`/leagues/${SLEEPER}/${tab}`)).toBeGreaterThan(0));
+      expect(page.location.hash).toBe("");
+      const name = tab === "lineup" ? "Lineup" : "Waivers";
+      expect(screen.getByRole("button", { name }).getAttribute("aria-pressed")).toBe("true");
+    },
+  );
+
   it("the same link tapped again later opens like any later link", async () => {
     const { count, fetch } = server();
     const hash = `#lineup/sleeper/${SLEEPER}/me`;
@@ -220,8 +235,7 @@ describe("the first draw", () => {
       if (type === "hashchange") watchers.push(f);
     }) as never;
     open2(new Store(), fetch, hash, page);
-    await settle();
-    expect(count(`/leagues/${SLEEPER}/lineup`)).toBe(1);
+    await waitFor(() => expect(count(`/leagues/${SLEEPER}/lineup`)).toBe(1));
     page.location.hash = hash;
     for (const f of watchers) f();
     await waitFor(() => expect(count(`/leagues/${SLEEPER}/lineup`)).toBe(2));

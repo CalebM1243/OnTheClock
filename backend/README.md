@@ -381,8 +381,8 @@ what waits.
   that needs one is skipped (and logged) until `deploy\model-promote-task.ps1 -Action
   Register` has been run once. It never touches its own task.
 - *Queues waiting jobs*: a new file in `deploy/pc-jobs` is queued once, by the same allowlist
-  check as `home-setup.ps1`, never when it was already queued, run or refused, and not while
-  `data\jobs\STOP` exists.
+  check as `home-setup.ps1`, never when it was already queued, run, refused or moved to
+  `data\jobs\superseded`, and not while `data\jobs\STOP` exists.
 - *Runs the daily news and Sleeper snapshot tasks from the runner copy's backend* (always
   current main), or from your clone's `backend\.venv` when the runner copy's `ontheclock`
   does not start; their `task.log` says which. The output folders did not move.
@@ -774,8 +774,8 @@ slots.
   room will pay more for than they are worth to the team. `pricesMissing` counts sales
   whose price the board does not have (every price is then too high by their share).
   `top` limits these options too.
-* **Expert ranks are optional, and off by default.** `ONTHECLOCK_ADVICE_CONSENSUS=true`
-  mixes FantasyPros' consensus ranks into the projections a draft is advised on: the
+* **Expert ranks are optional, and off by default.** `ONTHECLOCK_ADVICE_CONSENSUS=owner`
+  (the operator's own account only) or `all` (the same for the mix: another account never gets it; `true` still means this) mixes FantasyPros' consensus ranks into the projections a draft is advised on: the
   player the experts rank k-th at his position gets Sleeper's k-th highest projection
   there, and his points become 75% his own and 25% that (QB, RB, WR, TE; a player
   listed as out is never raised). Measured on dated August projections of 2019, 2020,
@@ -786,10 +786,13 @@ slots.
   start and daily, never making a pick wait. Ranks over 14 days old, of another season,
   or unreadable are left out, as is the whole mix while last season's projections stand
   in; `projections.expertRanks` says which. Waivers, trades, other league pages and the
-  saved projection copies keep Sleeper's numbers. **The ranks are for personal,
-  non-commercial use only** (credit FantasyPros): keep the switch off on a public or
-  paid server (issue #222). To turn it on for your own server, add the variable to the
-  service's variables and redeploy.
+  saved projection copies keep Sleeper's numbers. **Credit FantasyPros.** With `owner`,
+  the operator (the shared token, or an account signed in with an admin email) gets the
+  mix on every way into a draft's advice (the channel, `/advice`, the sheet, the draft
+  report, practice drafts) and everyone else gets Sleeper's numbers with no
+  `expertRanks`; a server with `ONTHECLOCK_SIGNUP=open` refuses to start with `all`
+  (issues #222, #1111). To turn it on, add the variable to the service's variables and
+  redeploy.
 * **Research is optional.** Set `ONTHECLOCK_RESEARCH_DIR` to the folder a research run
   filled (`research run --dir`, `data/research` unless told) and the server applies
   the findings in it to the projections. It runs the check above by itself each time
@@ -986,15 +989,20 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_ACCOUNTS_DB` | none | The SQLite file of user accounts (invite only; created if missing). Each account sends its own key (`Authorization: Bearer otc_...`, or in the channel's hello) and has its own limits. On Railway it must be on the volume: `/data/accounts.sqlite3`. See `docs/DEPLOY.md` |
 | `ONTHECLOCK_DATA_KEY` | none | Seals imported league drafts and Google sign-in emails and ids at rest (AES-256-GCM; at least 32 characters, from `ontheclock admin new-secret`). Keep it in the host's variables, never on the volume. In production no imports are kept without it and `ONTHECLOCK_IMPORT_SALT` |
 | `ONTHECLOCK_IMPORT_SALT` | none (a file beside the imports) | Hex secret that imported drafts' league and manager ids are hashed with (`ontheclock admin new-secret --hex`). Required in production for imports to be kept |
+| `ONTHECLOCK_CONNECTOR` | `owner` | The Claude connector at `/mcp` (docs/CONNECTOR.md): `owner` lets the operator's own account (an `ONTHECLOCK_ADMIN_EMAILS` email) connect Claude to it, and works only with Google sign-in and a public address; `off` is the kill switch. Any other value stops startup |
 | `ONTHECLOCK_ADMIN_TOKEN` | none | Turns on `/api/v1/admin/accounts` for `ontheclock admin accounts ...`. Not set: those routes don't exist. At least 32 characters in production, and not the same as the API token. It can't read drafts |
+| `ONTHECLOCK_USAGE_COUNTS` | on | Notes which parts of the app each account used on which day, for totals only (needs the accounts file). `off`: nothing new is noted; what is kept is still deleted on time. See `docs/DEPLOY.md`, "Usage counts" |
 | `ONTHECLOCK_STATUS_TOKEN` | none | Hides `/healthz`'s details (commit, models, `liveDrafts`, alerts): without this token, or the admin or models token, it answers only `{"status": "ok"}`. Not set: the details are public. At least 32 characters in production, and not the same as the API token. See `docs/MONITORING.md` |
 | `ONTHECLOCK_API_TOKEN` | none | One shared key for the operator (local use, or beside accounts). **In production the API needs accounts or this token**: with neither (or with the token left blank) it answers 503 and only `/healthz` works. In production it must be at least 32 characters, or the server refuses to start. |
 | `ONTHECLOCK_API_REQUESTS_PER_MINUTE` | `240` | Per account (per client address for the shared token); over it the API answers 429 with `Retry-After`. Sized for a client that asks for the board every second or two and for predictions after each pick |
 | `ONTHECLOCK_LIVE_DRAFTS_PER_ACCOUNT` | `3` | Live drafts one account may have the server follow at once (1 to 20); one more answers 429. A draft counts while the account watches it and for `LIVE_IDLE_SECONDS` after |
 | `ONTHECLOCK_CHANNEL_CONNECTIONS_PER_ACCOUNT` | `6` | Live channels one account may hold |
 | `ONTHECLOCK_DASHBOARD_DIR` | none (`/app/dashboard` in the image) | The built phone dashboard, served at `/app/` with its own Content-Security-Policy; `/` redirects there |
+| `ONTHECLOCK_EARLIER_ASSETS_DIR` | none (`/data/earlier_assets` in the image) | Where earlier versions' script files are kept, so pages opened before an update go on working. Not set: nothing is kept. See `docs/DEPLOY.md` |
 | `ONTHECLOCK_PLAYER_PICTURES` | `true` | Player pictures and team logos come from ESPN's and Sleeper's image servers. `off` drops both from the dashboard's Content-Security-Policy, so none are requested and players show letters |
+| `ONTHECLOCK_FRONT_RESULTS` | `false` | Lets the public front page show the replay results (championships, playoffs). `/auth/me` carries it as `frontResults`; off, the page shows no numbers except the lineup one. Turn it on only after the results are rerun on the finished 2026 season |
 | `ONTHECLOCK_SLEEPER_CALLS_PER_MINUTE` | `600` | Budget for every Sleeper call the server makes, all users together (at most 840, because the shared burst of 60 is added to it and the sum stays under 900; Sleeper blocks an IP above 1,000). Per process: with several workers or replicas behind one address, divide it by their number |
+| `ONTHECLOCK_SLEEPER_PAGE_WAIT_SECONDS` | `8` | How long a League page's first Sleeper call waits for its turn before the page is refused; once it has had one, its other calls wait up to twice this. At most 12 |
 | `ONTHECLOCK_SLEEPER_MAX_WAIT_SECONDS` | `5` | A Sleeper call that would wait longer than this for its turn fails (the API answers 503) instead of queueing |
 | `ONTHECLOCK_SLEEPER_SHARE_READS` | `true` | The season pages and phone alerts keep Sleeper's repeated answers for a short time (the week 60 s, a username's id 1 h, league members 1 day, league, rosters, matchups and transactions 20 s) and requests for the same thing share one call; `false` makes every page ask Sleeper itself |
 | `ONTHECLOCK_SLEEPER_BACKGROUND_SHARE` | `0.3` | The part of the Sleeper budget that one-off lookups may use. The rest is kept for following live drafts |
@@ -1019,13 +1027,13 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_PREDICTION_PER_CLIENT` | `2` | Simulations one client address may have running or waiting at once (1 to 64). Raise it if a proxy makes every client look like one address |
 | `ONTHECLOCK_ADVICE_PROJECTIONS` | `off` | `sleeper`: give pick advice, from Sleeper's season projections (an endpoint outside its published API). `off`: no advice |
 | `ONTHECLOCK_SLEEPER_PROJECTIONS_URL` | `https://api.sleeper.com` | Where those projections are read |
-| `ONTHECLOCK_ADVICE_CONSENSUS` | `false` | `true`: mix FantasyPros' expert ranks into the projections drafts are advised on (below). Personal, non-commercial use only |
+| `ONTHECLOCK_ADVICE_CONSENSUS` | `off` | `owner`: mix FantasyPros' expert ranks into the projections the operator's own drafts are advised on; `all`: the same as `owner`, refused with open sign-up; `true`/`false` = `all`/`off` (below) |
 | `ONTHECLOCK_ADVICE_CONSENSUS_WEIGHT` | `0.25` | The ranks' share of that mix (0 to 1) |
 | `ONTHECLOCK_ADVICE_PROJECTIONS_HOURS` | `6` | How long a season's projections are used before they are read again (up to 168) |
 | `ONTHECLOCK_IN_SEASON_FORM` | `true` | On the live Sleeper waiver and trade pages, value the weeks after this one from this season's games. `false`: from the season projection, which Sleeper leaves at its draft-day value (docs/WAIVERS.md) |
 | `ONTHECLOCK_LEAGUE_WARM_UP` | `true` | After a start, in the regular season, read once in the background what the first Waivers or Lineup page would (projections, weekly stats, schedule, ESPN's week). `false`: the first page reads them itself |
 | `ONTHECLOCK_ADVICE_WORKERS` | `1` | Advice calculations at once. 1: a thread of this process. 2 or more: that many worker processes (about 80 MB each), so advice can use more than one core. 0: one per core this process may use, at most 4. See `docs/CAPACITY.md` |
-| `ONTHECLOCK_MAX_ADVISED_DRAFTS` | 20 per advice worker, at most 60 | Snake drafts that get advice at once. A draft keeps its place until it ends (reloads and restarts too); one without a place keeps its live board, is told "Busy right now" and asks again every 30 s. Auctions need none. 0: no limit. See `docs/CAPACITY.md` |
+| `ONTHECLOCK_MAX_ADVISED_DRAFTS` | 100 per advice worker, at most 300 | Snake drafts that get advice at once. A draft keeps its place until it ends (reloads and restarts too); one without a place keeps its live board, is told "Busy right now" and asks again every 30 s. Auctions need none. 0: no limit. See `docs/CAPACITY.md` |
 | `ONTHECLOCK_ADVICE_TIMEOUT_SECONDS` | `10` | How long a request waits for its advice before it is told to ask again |
 | `ONTHECLOCK_ADVICE_PER_CLIENT` | `4` | Advice calculations one client address may have running or waiting at once (1 to 64) |
 | `ONTHECLOCK_RESEARCH_DIR` | none | The folder a research run filled. Its findings are applied to pick advice once they pass the check of a researched board; the server only reads it. Without it advice is from the projections alone |
@@ -1052,18 +1060,35 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_CAPTURES_DIR` | none (`/data/captures` in the image) | Where the hourly in-season Sleeper captures are kept. Not set: nothing is captured. See `docs/CAPTURES.md` |
 | `ONTHECLOCK_REWIND_DIR` | none (`/data/rewind` in the image) | Where draft rewinds keep each season's files (Sleeper's projections and stats, and the operator's pack). Not set: rewinds answer 503. See `docs/REWIND.md` |
 | `ONTHECLOCK_KEPT_DIR` | none (`/data/kept` in the image) | Where copies of Sleeper's season projections and player list are kept, used after a restart. Not set: nothing is kept. See `docs/DEPLOY.md` |
+| `ONTHECLOCK_TRY_DRAFT_PACK` | `false` | Make the saved answers of the try-draft in quiet time (needs `ONTHECLOCK_KEPT_DIR`, pick models and advice). See `docs/PRACTICE.md` |
+| `ONTHECLOCK_STORY_AI` | `false` | Claude's version of the weekly recap. **Costs money** when on, on the Anthropic account of `ANTHROPIC_API_KEY`; stays off without `ONTHECLOCK_STORY_DIR` and a key. See `docs/STORY.md` |
+| `ONTHECLOCK_STORY_DIR` | _(unset)_ | Where the written recaps and what they cost are kept |
+| `ONTHECLOCK_STORY_MODEL` | `claude-haiku-5-5` | The model that writes them |
+| `ONTHECLOCK_STORY_WEEK_CAP` | `0.50` | Most dollars for one league's week, both styles together |
+| `ONTHECLOCK_STORY_ACCOUNT_DAY_CAP` | `1` | Most dollars for one account in a day |
+| `ONTHECLOCK_STORY_DAY_CAP` | `3` | Most dollars in a day, everyone together |
+| `ONTHECLOCK_STORY_MONTH_CAP` | `20` | Most dollars in a month, everyone together |
 | `ONTHECLOCK_OWN_WEEK_DIR` | none (`/data/own_week` in the image) | Where the files behind the stand-in for Sleeper's weekly numbers are kept (about 150 MB). Not set: no stand-in. See `docs/WAIVERS.md` |
 | `ONTHECLOCK_WEEKLY_SOURCE` | `auto` | This week's numbers on the Sleeper League pages: `auto` (Sleeper's; the stand-in, for the owner, when they can't be read), `sleeper` or `own` |
 | `ONTHECLOCK_CAPTURES_MAX_MB` | `300` | The most the captures may take on disk |
 | `ONTHECLOCK_CAPTURES_MIN_FREE_MB` | `100` | Captures stop saving when the disk has less than this left |
+| `ONTHECLOCK_LIVE_DAY_DATES` | `2027-01-03,2027-01-10` | Days (Eastern) whose live scores are kept whole for tests, comma separated; empty: none. Needs the captures folder |
 | `ONTHECLOCK_STATS_PUBLIC` | `false` | Opens `GET /api/v1/stats` and `GET /api/v1/strategies` (the stats and strategies pages' data) to callers without a key. Nothing else is opened |
+| `ONTHECLOCK_SEARCH_LISTING` | `false` | Lets search engines list the pages anyone can read, under `ONTHECLOCK_PUBLIC_URL` only, which must then be the site's own address ([DEPLOY.md](../docs/DEPLOY.md#being-found-on-google-and-bing)). Off: every answer says "noindex" |
 | `ONTHECLOCK_PUBLIC_URL` | none (`https://` + `RAILWAY_PUBLIC_DOMAIN` if set) | This server's own address: where Google sends people back after sign-in, and the only origin that may use a sign-in cookie |
 | `ONTHECLOCK_GOOGLE_CLIENT_ID` | none | The Google OAuth client's id. With the secret and `ONTHECLOCK_ACCOUNTS_DB` it turns on Sign in with Google (`docs/DEPLOY.md`) |
 | `ONTHECLOCK_GOOGLE_CLIENT_SECRET` | none | The Google OAuth client's secret |
+| `ONTHECLOCK_YAHOO_CLIENT_ID` | none | The Yahoo developer app's client id. With the secret, `ONTHECLOCK_ACCOUNTS_DB`, `ONTHECLOCK_DATA_KEY` and a public address, people can connect Yahoo leagues once the `yahoo_leagues` feature is on (`docs/YAHOO_SEASON.md`) |
+| `ONTHECLOCK_YAHOO_CLIENT_SECRET` | none | The Yahoo developer app's client secret |
+| `ONTHECLOCK_YAHOO_API_URL` | Yahoo's own | Where Yahoo's Fantasy API answers. Changed only in tests |
+| `ONTHECLOCK_YAHOO_LOGIN_URL` | Yahoo's own | Where Yahoo's sign-in answers. Changed only in tests |
+| `ONTHECLOCK_YAHOO_CALLS_PER_MINUTE` | `60` | Calls to Yahoo's Fantasy API a minute, all users together (0 to 600) |
 | `ONTHECLOCK_ADMIN_EMAILS` | none | Comma-separated emails of the operator: they may always sign in, and only they see the admin page (`/admin`), where the invite list is kept |
+| `ONTHECLOCK_FEATURES` | none | Feature switches (docs/DEPLOY.md, "Feature switches"): `name=level` pairs such as `stand_in=off`. Levels: `off` (always wins), `owner`, `chosen` (the owner and accounts ticked on `/admin`), `all`; none wider than the feature allows. A feature not named keeps its default. A wrong name or level stops startup |
 | `ONTHECLOCK_SIGNUP` | `invite` | `invite`: only the operator's emails and the invite list may sign in with Google. `open`: anyone, up to the two caps below (invited people and the operator skip them). In production `open` needs `ONTHECLOCK_DATA_KEY`. See docs/DEPLOY.md, "Opening sign-up to anyone" |
 | `ONTHECLOCK_MAX_ACCOUNTS` | `200` | With open sign-up, accounts in all after which new people are told it is full (1 to 5000) |
 | `ONTHECLOCK_NEW_ACCOUNTS_PER_DAY` | `50` | With open sign-up, new accounts per UTC day (1 to 5000) |
+| `ONTHECLOCK_FORGET_AFTER_DAYS` | `0` (off) | Remove accounts from open sign-up that nothing has used for this many days (300 to 3650; 400 suggested). See `docs/DEPLOY.md`, Unused accounts |
 | `ONTHECLOCK_LEAGUE_COPIES_TOTAL_MB` | `50` (20 on a volume of 1 GB or less) | The most the saved ESPN league pages hold in all (MB); when full the account using the most gives up its oldest read |
 | `ONTHECLOCK_ESPN_UPLOADS_TOTAL_MB` | `40` | The most the ESPN uploads kept in memory (for newer injury news) hold in all (MB) |
 | `ONTHECLOCK_ESPN_LEAGUES_IN_MEMORY` | `150` | How many ESPN leagues stay in memory; past it the league unused for longest leaves memory and comes back from its saved copy on the next page or alert |

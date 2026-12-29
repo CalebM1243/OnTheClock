@@ -13,7 +13,15 @@
  * `?view=mRoster&scoringPeriodId=N` gives each team's roster and slot that period, with
  * the player's actual points in `stats` (season, period, source 0, split 1).
  */
-import { READS, teamNames, type LeaguePage } from "./espn-waivers";
+import {
+  finalPeriod,
+  keeperCount,
+  leagueName,
+  READS,
+  teamNames,
+  type LeaguePage,
+} from "./espn-waivers";
+import { intOrNull, recordOf } from "./guards";
 
 export { teamNames };
 
@@ -53,6 +61,12 @@ export interface HistorySnapshot {
   readonly players: { id: number; fullName: string; defaultPositionId: number }[];
   /** Team names as ESPN shows them (kept in the browser; the server keeps them a week at most, sealed if on disk). */
   readonly teams: { id: number; name: string }[];
+  /** ESPN's `draftSettings.keeperCount`: how many players a team keeps. */
+  readonly keeperCount?: number;
+  /** The league's own name and the person's own team (never a manager's name or account):
+   * after the season this read is all the server keeps of the league. */
+  readonly leagueName?: string;
+  readonly teamId?: number;
   /** The league's finished draft, for the draft-vs-reality card (absent: none). */
   readonly draft?: HistoryPick[];
   readonly draftAuction?: boolean;
@@ -68,6 +82,8 @@ export interface HistorySnapshot {
   readonly playoffRoundWeeks?: number[];
   readonly regularWeeks?: number;
   readonly playoffTeams?: number;
+  /** The league's last scoring week as ESPN names it (absent: not said). */
+  readonly finalScoringPeriod?: number;
 }
 /** One game of the winners bracket (a consolation game is never one). A bye has no
  * `away`. `winner` is ESPN's own word for who won. */
@@ -89,14 +105,8 @@ export interface HistoryGame extends HistoryPairing {
 
 type Json = Record<string, unknown>;
 
-function obj(value: unknown): Json {
-  return typeof value === "object" && value !== null ? (value as Json) : {};
-}
 function list(value: unknown): unknown[] {
   return Array.isArray(value) ? value : [];
-}
-function int(value: unknown): number | null {
-  return typeof value === "number" && Number.isInteger(value) ? value : null;
 }
 
 export function rosterUrl(page: LeaguePage, period: number): string {
@@ -126,26 +136,26 @@ export function draftOf(
   payload: unknown,
   league: unknown = {},
 ): { picks: HistoryPick[]; auction: boolean } {
-  const detail = obj(obj(payload).draftDetail);
+  const detail = recordOf(recordOf(payload).draftDetail);
   const picks: HistoryPick[] = [];
   if (detail.drafted !== true) return { picks, auction: false };
   for (const raw of list(detail.picks)) {
-    const pick = draftPick(obj(raw));
+    const pick = draftPick(recordOf(raw));
     if (pick !== null) picks.push(pick);
     if (picks.length >= MAX_DRAFT_PICKS) break;
   }
-  const kind = obj(obj(obj(league).settings).draftSettings).type;
+  const kind = recordOf(recordOf(recordOf(league).settings).draftSettings).type;
   return { picks, auction: kind === "AUCTION" || picks.some((p) => p.amount !== undefined) };
 }
 
 function draftPick(p: Json): HistoryPick | null {
-  const pick = int(p.overallPickNumber);
-  const round = int(p.roundId);
-  const team = int(p.teamId);
-  const player = int(p.playerId);
+  const pick = intOrNull(p.overallPickNumber);
+  const round = intOrNull(p.roundId);
+  const team = intOrNull(p.teamId);
+  const player = intOrNull(p.playerId);
   if (pick === null || round === null || team === null || player === null) return null;
   if (pick < 1 || round < 1 || player === 0 || player === -1) return null;
-  const bid = int(p.bidAmount);
+  const bid = intOrNull(p.bidAmount);
   return {
     pick,
     round,
@@ -161,20 +171,22 @@ export function scheduleUrl(page: LeaguePage): string {
   return `${READS}/${page.season}/segments/0/leagues/${page.leagueId}` + "?view=mStandings";
 }
 
-/** The games in a schedule payload that have a score for both teams (a bye or an
- * unplayed week is left out), at most `MAX_WEEKS` weeks. */
+/** The finished games in a schedule payload that have a score for both teams (a bye, an
+ * unplayed week or a game ESPN still calls `UNDECIDED` is left out), at most
+ * `MAX_WEEKS` weeks. */
 export function parseGames(payload: unknown): HistoryGame[] {
   const out: HistoryGame[] = [];
-  for (const raw of list(obj(payload).schedule)) {
-    const game = obj(raw);
-    const week = int(game.matchupPeriodId);
-    const home = obj(game.home);
-    const away = obj(game.away);
-    const homeId = int(home.teamId);
-    const awayId = int(away.teamId);
+  for (const raw of list(recordOf(payload).schedule)) {
+    const game = recordOf(raw);
+    const week = intOrNull(game.matchupPeriodId);
+    const home = recordOf(game.home);
+    const away = recordOf(game.away);
+    const homeId = intOrNull(home.teamId);
+    const awayId = intOrNull(away.teamId);
     const homeScore = home.totalPoints;
     const awayScore = away.totalPoints;
     if (
+      game.winner === "UNDECIDED" ||
       week === null ||
       week < 1 ||
       week > MAX_WEEKS ||
@@ -203,11 +215,11 @@ export function parseGames(payload: unknown): HistoryGame[] {
  * scores (a bye has one side only and is left out). */
 export function parsePairings(payload: unknown): HistoryPairing[] {
   const out: HistoryPairing[] = [];
-  for (const raw of list(obj(payload).schedule)) {
-    const game = obj(raw);
-    const week = int(game.matchupPeriodId);
-    const home = int(obj(game.home).teamId);
-    const away = int(obj(game.away).teamId);
+  for (const raw of list(recordOf(payload).schedule)) {
+    const game = recordOf(raw);
+    const week = intOrNull(game.matchupPeriodId);
+    const home = intOrNull(recordOf(game.home).teamId);
+    const away = intOrNull(recordOf(game.away).teamId);
     if (week === null || week < 1 || week > MAX_WEEKS || home === null || away === null) continue;
     out.push({ week, home, away });
   }
@@ -219,12 +231,12 @@ export function parsePairings(payload: unknown): HistoryPairing[] {
  * home team ESPN has not named yet is left out; one without an away team is a bye. */
 export function parseBracket(payload: unknown): HistoryBracketGame[] {
   const out: HistoryBracketGame[] = [];
-  for (const raw of list(obj(payload).schedule)) {
-    const game = obj(raw);
+  for (const raw of list(recordOf(payload).schedule)) {
+    const game = recordOf(raw);
     if (game.playoffTierType !== "WINNERS_BRACKET") continue;
-    const week = int(game.matchupPeriodId);
-    const home = int(obj(game.home).teamId);
-    const away = int(obj(game.away).teamId);
+    const week = intOrNull(game.matchupPeriodId);
+    const home = intOrNull(recordOf(game.home).teamId);
+    const away = intOrNull(recordOf(game.away).teamId);
     if (week === null || week < 1 || week > MAX_WEEKS || home === null) continue;
     const winner = game.winner === "HOME" || game.winner === "AWAY" ? game.winner : "UNDECIDED";
     out.push({ week, home, ...(away === null ? {} : { away }), winner });
@@ -262,15 +274,15 @@ export interface ActivityTrade {
  * player moved (`from` and `to` are team numbers, `targetId` the player). */
 export function parseActivity(payload: unknown): ActivityTrade[] {
   const out: ActivityTrade[] = [];
-  for (const topicRaw of list(obj(payload).topics)) {
-    const topic = obj(topicRaw);
-    const at = int(topic.date);
+  for (const topicRaw of list(recordOf(payload).topics)) {
+    const topic = recordOf(topicRaw);
+    const at = intOrNull(topic.date);
     if (at === null || topic.isDeleted === true) continue;
     const items = list(topic.messages).flatMap((raw) => {
-      const m = obj(raw);
-      const from = int(m.from);
-      const to = int(m.to);
-      const player = int(m.targetId);
+      const m = recordOf(raw);
+      const from = intOrNull(m.from);
+      const to = intOrNull(m.to);
+      const player = intOrNull(m.targetId);
       return m.messageTypeId === 244 && from !== null && to !== null && player !== null
         ? [{ from, to, player }]
         : [];
@@ -337,7 +349,7 @@ type Known = Map<number, { id: number; fullName: string; defaultPositionId: numb
 /** The player's real points in one period: season, period, source 0 (actual), split 1. */
 function periodPoints(player: Json, season: number, period: number): number | null {
   for (const statRaw of list(player.stats)) {
-    const stat = obj(statRaw);
+    const stat = recordOf(statRaw);
     if (
       stat.seasonId === season &&
       stat.scoringPeriodId === period &&
@@ -353,7 +365,7 @@ function periodPoints(player: Json, season: number, period: number): number | nu
 }
 
 function noteName(playerId: number, player: Json, known: Known): void {
-  const position = int(player.defaultPositionId);
+  const position = intOrNull(player.defaultPositionId);
   if (position === null || known.has(playerId)) return;
   const name = typeof player.fullName === "string" ? player.fullName : "";
   known.set(playerId, { id: playerId, fullName: name.slice(0, 80), defaultPositionId: position });
@@ -367,21 +379,21 @@ export function teamWeeks(
   known: Known,
 ): HistoryTeamWeek[] {
   const out: HistoryTeamWeek[] = [];
-  for (const raw of list(obj(payload).teams)) {
-    const team = obj(raw);
-    const id = int(team.id);
+  for (const raw of list(recordOf(payload).teams)) {
+    const team = recordOf(raw);
+    const id = intOrNull(team.id);
     if (id === null) continue;
     const players: number[] = [];
     const starters: number[] = [];
     const points: Record<string, number> = {};
-    for (const entryRaw of list(obj(team.roster).entries)) {
-      const entry = obj(entryRaw);
-      const playerId = int(entry.playerId);
+    for (const entryRaw of list(recordOf(team.roster).entries)) {
+      const entry = recordOf(entryRaw);
+      const playerId = intOrNull(entry.playerId);
       if (playerId === null) continue;
       players.push(playerId);
-      const slot = int(entry.lineupSlotId);
+      const slot = intOrNull(entry.lineupSlotId);
       if (slot !== null && slot !== BENCH_SLOT && slot !== IR_SLOT) starters.push(playerId);
-      const player = obj(obj(entry.playerPoolEntry).player);
+      const player = recordOf(recordOf(entry.playerPoolEntry).player);
       noteName(playerId, player, known);
       const scored = periodPoints(player, season, period);
       if (scored !== null) points[String(playerId)] = scored;
@@ -406,14 +418,14 @@ interface Transaction {
 
 export function parseTransactions(payload: unknown): Transaction[] {
   const out: Transaction[] = [];
-  for (const raw of list(obj(payload).transactions)) {
-    const t = obj(raw);
+  for (const raw of list(recordOf(payload).transactions)) {
+    const t = recordOf(raw);
     if (typeof t.id !== "string") continue;
     const items = list(t.items).flatMap((itemRaw) => {
-      const item = obj(itemRaw);
-      const player = int(item.playerId);
-      const from = int(item.fromTeamId);
-      const to = int(item.toTeamId);
+      const item = recordOf(itemRaw);
+      const player = intOrNull(item.playerId);
+      const from = intOrNull(item.fromTeamId);
+      const to = intOrNull(item.toTeamId);
       return typeof item.type === "string" && player !== null && from !== null && to !== null
         ? [{ type: item.type, from, to, player }]
         : [];
@@ -422,11 +434,11 @@ export function parseTransactions(payload: unknown): Transaction[] {
       id: t.id,
       type: String(t.type),
       status: typeof t.status === "string" ? t.status : null,
-      period: int(t.scoringPeriodId) ?? 0,
-      team: int(t.teamId),
+      period: intOrNull(t.scoringPeriodId) ?? 0,
+      team: intOrNull(t.teamId),
       // Most accepts on a real league carry only `proposedDate` (the moment it was
       // accepted, within a second of its feed topic); `processDate` is often missing.
-      processed: int(t.processDate) ?? int(t.proposedDate),
+      processed: intOrNull(t.processDate) ?? intOrNull(t.proposedDate),
       related: typeof t.relatedTransactionId === "string" ? t.relatedTransactionId : null,
       items,
     });
@@ -581,11 +593,11 @@ function seasonSplit(league: unknown): {
   playoffReseed?: boolean;
   playoffRoundWeeks?: number[];
 } {
-  const schedule = obj(obj(obj(league).settings).scheduleSettings);
-  const regular = int(schedule.matchupPeriodCount);
-  const playoffs = int(schedule.playoffTeamCount);
+  const schedule = recordOf(recordOf(recordOf(league).settings).scheduleSettings);
+  const regular = intOrNull(schedule.matchupPeriodCount);
+  const playoffs = intOrNull(schedule.playoffTeamCount);
   // Scoring weeks of each playoff matchup period (`matchupPeriods`: period -> weeks).
-  const periods = obj(schedule.matchupPeriods);
+  const periods = recordOf(schedule.matchupPeriods);
   const lengths = Object.keys(periods)
     .map(Number)
     .filter((n) => Number.isInteger(n) && regular !== null && n > regular)
@@ -616,6 +628,20 @@ function schedulePart(
   };
 }
 
+function lastWeekPart(league: Record<string, unknown>): { finalScoringPeriod?: number } {
+  const last = finalPeriod(league);
+  return last === null ? {} : { finalScoringPeriod: last };
+}
+
+/** The league's name, and whose team is the person's. */
+function ownPart(league: unknown, teamId?: number): { leagueName?: string; teamId?: number } {
+  const { name } = leagueName(recordOf(recordOf(league).settings));
+  return {
+    ...(name === undefined ? {} : { leagueName: name }),
+    ...(teamId === undefined ? {} : { teamId }),
+  };
+}
+
 export function historySnapshot(
   season: number,
   league: unknown,
@@ -627,10 +653,11 @@ export function historySnapshot(
   draft?: { picks: HistoryPick[]; auction: boolean },
   pairings: readonly HistoryPairing[] = [],
   bracket: readonly HistoryBracketGame[] = [],
+  ownTeamId?: number,
 ): { snapshot: HistorySnapshot } | { problem: string } {
-  const slots = obj(obj(obj(league).settings).rosterSettings).lineupSlotCounts;
+  const slots = recordOf(recordOf(recordOf(league).settings).rosterSettings).lineupSlotCounts;
   const lineupSlotCounts: Record<string, number> = {};
-  for (const [key, count] of Object.entries(obj(slots))) {
+  for (const [key, count] of Object.entries(recordOf(slots))) {
     if (/^\d+$/.test(key) && typeof count === "number" && count >= 0 && count <= 20) {
       lineupSlotCounts[key] = count;
     }
@@ -653,7 +680,10 @@ export function historySnapshot(
       ...(games.length > 0 ? { games: games.slice(0, MAX_GAMES) } : {}),
       ...schedulePart(pairings, bracket, finished, split.regularWeeks),
       ...split,
+      ...lastWeekPart(recordOf(league)),
+      ...keeperCount(recordOf(recordOf(league).settings)),
       teams: teamNames(league),
+      ...ownPart(league, ownTeamId),
       ...(draft !== undefined && draft.picks.length > 0
         ? { draft: draft.picks, draftAuction: draft.auction }
         : {}),

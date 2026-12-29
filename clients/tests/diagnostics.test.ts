@@ -39,10 +39,10 @@ describe("buildDiagnostics", () => {
   });
 
   it.each([
-    [1006, "network"],
-    [4429, "429"],
+    [1006, "internet"],
+    [4429, "Too many tries"],
     [4503, "Sleeper"],
-    [4408, "first message"],
+    [4408, "slow"],
   ])("explains close code %s", (code, words) => {
     const out = text({ phase: "waiting", attempt: 3, retryInMs: 1000, why: "", code });
     expect(out).toContain(`close code: ${code}`);

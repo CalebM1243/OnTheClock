@@ -98,9 +98,9 @@ describe("a lost list of ESPN leagues (#1002)", () => {
 
   it("a good empty list still says no league yet", async () => {
     espn(() => Promise.resolve(answer(200, [])));
-    await waitFor(() =>
-      screen.getByText(/^No ESPN league yet: open your league on ESPN with the extension/),
-    );
+    // The start page takes the tab's place, with the steps that send a league.
+    await screen.findByRole("heading", { level: 1, name: "Find your team" });
+    await screen.findByText("Open your league on ESPN");
   });
 
   it("a signed-out list shows the sign-in form", async () => {

@@ -3,16 +3,16 @@
  * globals: the page passes its own `fetch`. Every call is bounded by a timeout and never
  * throws; an access key goes only to a server the dashboard would send it to.
  */
-import { hostAnswered, SERVER_OFF } from "../core/host-answer";
-import type { BoardOut, NoteOut } from "../core/api.gen";
-import { checkServerUrl } from "../core/server-url";
-import { NEEDS_HTTPS } from "../stats/load";
+import type { Slots } from "../cheatsheet/settings";
+import { ask, noAnswerProblem, unanswered } from "../core/ask";
+import { BAD_ANSWER, NEEDS_HTTPS, TOO_MANY, errorText } from "../core/words";
+import type { AveragePicks, BoardOut, NoteOut } from "../core/api.gen";
 import { TAGS, type Tag } from "./model";
 
 export type BoardFetch = (
   url: string,
   init: {
-    method?: "GET" | "PUT" | "DELETE";
+    method?: "GET" | "POST" | "PUT" | "DELETE";
     headers: Record<string, string>;
     body?: string;
     signal?: AbortSignal;
@@ -26,7 +26,7 @@ export type Result<T> =
   | { readonly kind: "problem"; readonly message: string };
 
 /** The answer to a 429; loading a notes file waits and goes on when it sees it. */
-export const TOO_MANY = "Too many tries from here. Wait a minute.";
+export { TOO_MANY };
 export const LOAD_TIMEOUT_MS = 30_000;
 export const MAX_NOTE = 500;
 
@@ -35,6 +35,12 @@ export interface Format {
   readonly superflex: boolean;
   readonly teams: number;
   readonly passTd: 4 | 6;
+  /** Extra points per tight end catch, when the league pays any. */
+  readonly tePremium?: number;
+  /** The league's lineup and bench, when its starters are not the usual ones. */
+  readonly slots?: Slots;
+  /** Only this season's rookies, for a league before its rookie draft. */
+  readonly pool?: "rookies";
 }
 
 export function boardPath(format: Format): string {
@@ -44,6 +50,12 @@ export function boardPath(format: Format): string {
     teams: String(format.teams),
     pass_td: String(format.passTd),
   });
+  if (format.tePremium !== undefined) q.set("te_premium", String(format.tePremium));
+  if (format.slots !== undefined) {
+    const spots = Object.entries(format.slots).flatMap(([slot, n]) => Array<string>(n).fill(slot));
+    q.set("slots", spots.join(","));
+  }
+  if (format.pool !== undefined) q.set("pool", format.pool);
   return `/api/v1/board?${q.toString()}`;
 }
 
@@ -62,16 +74,16 @@ function failure(status: number, token: string): Result<never> {
     case 503:
       return {
         kind: "problem",
-        message: "The server can't read the projections right now. Try again in a minute.",
+        message: "We can't read the projections right now. Try again in a minute.",
       };
     default:
-      return { kind: "problem", message: `The server answered ${status}. Try again soon.` };
+      return { kind: "problem", message: errorText(status) };
   }
 }
 
-const UNEXPECTED = "The server's answer wasn't what this page expects.";
+const UNEXPECTED = BAD_ANSWER;
 
-async function call<T>(
+export async function call<T>(
   fetchFn: BoardFetch,
   baseUrl: string,
   token: string,
@@ -80,30 +92,24 @@ async function call<T>(
   read: (body: unknown) => T | undefined,
   timeoutMs: number,
 ): Promise<Result<T>> {
-  const secure = checkServerUrl(baseUrl).ok;
-  const headers: Record<string, string> = { Accept: "application/json" };
-  if (token !== "" && secure) headers.Authorization = `Bearer ${token}`;
-  if (init.body !== undefined) headers["Content-Type"] = "application/json";
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const answer = await fetchFn(`${baseUrl}${path}`, {
+  const got = await ask(
+    fetchFn,
+    baseUrl,
+    token,
+    path,
+    {
       method: init.method ?? "GET",
-      headers,
       ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
-      signal: controller.signal,
-      credentials: "same-origin",
-    });
-    if (answer.status === 401 && !secure) return { kind: "problem", message: NEEDS_HTTPS };
-    if (await hostAnswered(answer)) return { kind: "problem", message: SERVER_OFF };
-    if (answer.status !== 200) return failure(answer.status, secure ? token : "");
-    const value = read(await answer.json());
-    return value === undefined ? { kind: "problem", message: UNEXPECTED } : { kind: "ok", value };
-  } catch {
-    return { kind: "problem", message: "Couldn't reach the server. Try again in a moment." };
-  } finally {
-    clearTimeout(timer);
-  }
+    },
+    timeoutMs,
+    async (answer, { secure, sent }): Promise<Result<T>> => {
+      if (answer.status === 401 && !secure) return { kind: "problem", message: NEEDS_HTTPS };
+      if (answer.status !== 200) return failure(answer.status, sent);
+      const value = read(await answer.json());
+      return value === undefined ? { kind: "problem", message: UNEXPECTED } : { kind: "ok", value };
+    },
+  );
+  return unanswered(got) ? noAnswerProblem(got) : got;
 }
 
 export function looksLikeBoard(body: unknown): body is BoardOut {
@@ -138,6 +144,25 @@ export function loadBoard(
     boardPath(format),
     {},
     (b) => (looksLikeBoard(b) ? b : undefined),
+    timeoutMs,
+  );
+}
+
+export function loadAveragePicks(
+  fetchFn: BoardFetch,
+  baseUrl: string,
+  token: string,
+  playerId: string,
+  list: string,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<Result<AveragePicks>> {
+  return call(
+    fetchFn,
+    baseUrl,
+    token,
+    `/api/v1/board/players/${encodeURIComponent(playerId)}/average-picks?list=${list}`,
+    {},
+    (b) => (Array.isArray((b as AveragePicks | null)?.days) ? (b as AveragePicks) : undefined),
     timeoutMs,
   );
 }

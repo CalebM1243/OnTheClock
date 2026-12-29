@@ -9,11 +9,18 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
+from ontheclock.adapters.espn.players import SleeperIndex, SleeperPlayer
+from ontheclock.domain.enums import Position
+from ontheclock.transactions.draft import grade_draft
 from ontheclock.transactions.espn import (
     EspnHistorySnapshot,
+    espn_about,
+    espn_draft_names,
     espn_draft_picks,
     espn_input,
+    espn_other_positions,
     espn_schedule,
+    espn_teams,
 )
 
 
@@ -188,6 +195,32 @@ def test_a_pick_is_not_a_keeper_and_a_draft_is_a_snake_unless_said() -> None:
     )
 
 
+def test_a_pick_cut_before_week_1_counts_and_a_defender_does_not() -> None:
+    players = [
+        {"id": 11, "fullName": "Ann", "defaultPositionId": 2},
+        {"id": 12, "fullName": "Backer", "defaultPositionId": 11},
+        {"id": 21, "fullName": "Punter", "defaultPositionId": 7},
+    ]
+    drafted = [(1, 2, 99), (2, 1, 11), (3, 1, 12), (4, 2, 21)]  # nobody rostered 99
+    draft = [{"pick": n, "round": 1, "team": t, "player": p} for n, t, p in drafted]
+    body = _base() | {"draft": draft, "players": players}
+    snapshot = EspnHistorySnapshot.model_validate(body)
+    data, _, names = espn_input(snapshot)
+    card = grade_draft(
+        data,
+        espn_draft_picks(snapshot),
+        espn_draft_names(snapshot, names),
+        others=espn_other_positions(snapshot),
+    )
+    assert card is not None
+    assert [(p.name, p.unrated) for p in card.picks] == [
+        ("Dropped before week 1", False),
+        ("Ann", False),
+        ("Backer", True),
+        ("Punter", True),
+    ]
+
+
 def test_the_schedule_leaves_out_unplayed_games_only() -> None:
     games = [
         _game(week=1, homeScore=0.0, awayScore=0.0),  # not played yet
@@ -195,7 +228,8 @@ def test_the_schedule_leaves_out_unplayed_games_only() -> None:
         _game(week=3, homeScore=7.5, awayScore=0.0),
         _game(week=4, homeScore=1.0, awayScore=1.0),
     ]
-    snapshot = EspnHistorySnapshot.model_validate(_base() | {"games": games})
+    weeks = [{"week": w, "teams": [_team(1), _team(2)]} for w in range(1, 5)]
+    snapshot = EspnHistorySnapshot.model_validate(_base() | {"games": games, "weeks": weeks})
     schedule = espn_schedule(snapshot)
     assert [(g.week, g.home_score, g.away_score) for g in schedule.games] == [
         (2, 0.0, 7.5),
@@ -207,6 +241,13 @@ def test_the_schedule_leaves_out_unplayed_games_only() -> None:
     assert (espn_schedule(told).regular_weeks, espn_schedule(told).playoff_teams) == (13, 6)
 
 
+def test_the_schedule_leaves_out_games_of_weeks_the_history_does_not_hold() -> None:
+    # The week being played is listed with its score so far.
+    games = [_game(week=1), _game(week=2, homeScore=12.0, awayScore=45.0)]
+    snapshot = EspnHistorySnapshot.model_validate(_base() | {"games": games})
+    assert [g.week for g in espn_schedule(snapshot).games] == [1]
+
+
 def test_espn_input_reads_rosters_starters_and_names() -> None:
     body = _base()
     body["weeks"].append({"week": 2, "teams": [_team(1) | {"starters": []}]})  # not played
@@ -216,3 +257,57 @@ def test_espn_input_reads_rosters_starters_and_names() -> None:
     assert data.starters[1] == {1: frozenset({"11"}), 2: frozenset({"21"})}
     assert names == {"11": "Ann"}
     assert moves == []
+
+
+# ------------------------------------------------- NFL teams on the past weeks (#1930)
+
+
+def _named(pid: int, name: str, position_id: int = 2) -> dict[str, Any]:
+    return {"id": pid, "fullName": name, "defaultPositionId": position_id}
+
+
+def _with_players() -> EspnHistorySnapshot:
+    body = _base()
+    ids = [11, 12, 13, 14, -16007]
+    body["weeks"][0]["teams"][0] = _team(1, ids)
+    body["players"] = [
+        _named(11, "Ann Back"),
+        _named(12, "Bea Back"),
+        _named(13, "Nobody Known"),
+        _named(14, "Twin Back"),
+        _named(-16007, "Broncos D/ST", 16),
+    ]
+    body["draft"] = [_pick(player=15)]
+    return EspnHistorySnapshot.model_validate(body)
+
+
+def _sleeper(pid: str, name: str, team: str | None, espn_id: int | None) -> SleeperPlayer:
+    return SleeperPlayer(pid, name, Position.RB, team, espn_id)
+
+
+def _index() -> SleeperIndex:
+    return SleeperIndex(
+        [
+            _sleeper("1", "Ann Back", "SF", 11),
+            _sleeper("2", "Bea Back", "NYJ", None),  # no ESPN number: found by name
+            _sleeper("3", "Twin Back", "KC", None),
+            _sleeper("4", "Twin Back", "LV", None),  # two of a name: neither is believed
+            _sleeper("5", "Cut Since", "DAL", 15),  # drafted, on no roster sent
+        ]
+    )
+
+
+def test_a_player_is_matched_and_a_defense_says_its_own_team() -> None:
+    snapshot = _with_players()
+    teams = espn_teams(snapshot, _index())
+    assert teams == {"11": "SF", "12": "NYJ", "15": "DAL", "-16007": "DEN"}
+    about = espn_about(snapshot, teams)
+    assert about("11") == ("RB", "SF")
+    assert about("-16007") == ("DEF", "DEN")
+    assert about("13") == ("RB", None)  # no match
+
+
+def test_without_the_player_list_there_are_no_teams() -> None:
+    snapshot = _with_players()
+    assert espn_teams(snapshot, None) == {}
+    assert espn_about(snapshot, {})("-16007") == ("DEF", None)

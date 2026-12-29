@@ -2,14 +2,12 @@
  * "Draft <name>", in an auction "Put up <name>" (paying up to what the panel says he is
  * worth). It names the panel's own first choice, so it shows only on the person's turn. */
 import type { JSX } from "preact";
+import { useEffect, useRef } from "preact/hooks";
 
 import type { PanelView } from "../core/view";
+import { toTurnLine } from "./place";
 import { makePick, nominate, type Answer, type Client, type PracticeState } from "./load";
-
-/** The platform's player id, from the key advice uses ("sleeper:4046" is "4046"). */
-export function practiceId(playerId: string): string {
-  return playerId.startsWith("sleeper:") ? playerId.slice("sleeper:".length) : playerId;
-}
+import { bareId } from "../core/player-id";
 
 interface Advised {
   readonly playerId: string;
@@ -36,13 +34,13 @@ export function advisedPlayer(
   if (auction === null) {
     const best = advice.best;
     if (!draft.yourTurn || best === null) return null;
-    return { playerId: practiceId(best.playerId), name: best.name, most: 0 };
+    return { playerId: bareId(best.playerId), name: best.name, most: 0 };
   }
   if (auction.phase !== "nominate" || advice.auction === null) return null;
   const row = advice.auction.nominate[0] ?? advice.auction.putUp[0] ?? advice.auction.rows[0];
   if (row === undefined) return null;
   const most = Math.max(1, Math.min(row.bidUpTo, auction.maxBid));
-  return { playerId: practiceId(row.playerId), name: row.name, most };
+  return { playerId: bareId(row.playerId), name: row.name, most };
 }
 
 export function AdvisedButton(props: {
@@ -55,6 +53,23 @@ export function AdvisedButton(props: {
   readonly onSend: (call: () => Promise<Answer<PracticeState>>) => void;
 }): JSX.Element | null {
   const advised = advisedPlayer(props.view, props.draft, props.boardPicks);
+  const shown = advised !== null;
+  const pressed = useRef(false);
+  // The button keeps focus while its pick is sent (a second press does nothing), so after an
+  // error it can be pressed again. Once the pick is made it goes away: focus goes to the
+  // turn line, not to the top of the page. Nothing moves focus when the person is somewhere else (the search
+  // box), or when the button comes back for the next turn.
+  useEffect(() => {
+    if (!shown) return undefined;
+    return () => {
+      if (pressed.current) toTurnLine();
+      pressed.current = false;
+    };
+  }, [shown]);
+  // The answer is in and the button is still here: the pick failed, and that press is over.
+  useEffect(() => {
+    if (!props.busy) pressed.current = false;
+  }, [props.busy]);
   if (advised === null) return null;
   const { api, draft } = props;
   const verb = draft.auction === null ? "Draft" : "Put up";
@@ -64,7 +79,16 @@ export function AdvisedButton(props: {
       : nominate(api, draft.draftId, advised.playerId, advised.most);
   return (
     <div class="otp-advised">
-      <button type="button" disabled={props.busy} onClick={() => props.onSend(call)}>
+      <button
+        type="button"
+        aria-disabled={props.busy}
+        data-busy={props.busy}
+        onClick={() => {
+          if (props.busy) return;
+          pressed.current = true;
+          props.onSend(call);
+        }}
+      >
         {verb} {advised.name}
       </button>
     </div>

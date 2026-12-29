@@ -5,12 +5,20 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
+from typing import Literal
 
 from ontheclock.domain.enums import RosterSlot
+from ontheclock.waivers.defenders import Defender
 from ontheclock.waivers.live import LivePlayer
+from ontheclock.waivers.roster_size import OverRoster
 
 EMPTY = "0"
 """Sleeper's id for a starting slot left empty."""
+LONG_MATCHUP = (
+    "This matchup lasts more than one week, and the projections cover one, so there are "
+    "no win odds."
+)
+"""``no_odds`` of a league whose games run over two weeks."""
 MAX_PLAYERS_SHOWN = 60
 """Most active players a roster is read for."""
 
@@ -35,6 +43,34 @@ class Knockout:
 
     rivals: tuple[LineupTeam, ...]
     """The other teams still in."""
+    last_week: bool = False
+    """This is the league's last week: it decides the league, not just who goes out."""
+    all_known: bool = True
+    """No team starts a player the advice left out (a defensive player on ESPN)."""
+
+
+@dataclass(frozen=True)
+class WeekTeam:
+    """One team of the league this week, whoever it plays."""
+
+    team_id: str
+    name: str
+    points: float | None
+    """Its score so far."""
+    starters: tuple[str, ...] | None
+
+
+@dataclass(frozen=True)
+class WeekGames:
+    """The league's games this week (:mod:`ontheclock.lineups.around`)."""
+
+    games: tuple[tuple[WeekTeam, WeekTeam], ...] = ()
+    ranked: tuple[WeekTeam, ...] = ()
+    """Teams with a score but no known opponent."""
+    idle: tuple[WeekTeam, ...] = ()
+    """Teams without a game this week."""
+    read_at: datetime | None = None
+    """When the scores were read; ``None``: just now."""
 
 
 @dataclass(frozen=True)
@@ -59,8 +95,20 @@ class Live:
     stops mid-game."""
     finished: frozenset[str] = frozenset()
     """Players whose game is over by the clock now (not by the read)."""
+    pending: frozenset[str] = frozenset()
+    """Starters whose game is still to come or on, by the clock now."""
     as_of: datetime | None = None
     """When the scores were read, if that is before some game that has started."""
+
+
+@dataclass(frozen=True)
+class Playoffs:
+    round: str
+    """``quarterfinals``, ``semifinals``, ``final`` or ``round N``."""
+    state: Literal["in", "bye", "out"]
+    """``out``: knocked out, or never made the bracket."""
+    last_week: bool
+    """The league's final is this week: nothing comes after it."""
 
 
 @dataclass(frozen=True)
@@ -77,6 +125,8 @@ class LineupWeek:
     """Where this week's numbers came from (:mod:`ontheclock.waivers.stand_in`)."""
     out: bool = False
     """The person's team has been knocked out, so there is no lineup to set."""
+    out_week: int | None = None
+    """The week it went out; ``None`` while in, or when the platform didn't say."""
     knockout: Knockout | None = None
     """A guillotine league with my team still in: who else is."""
     season: int = 0
@@ -95,9 +145,32 @@ class LineupWeek:
     max_subs: int | None = None
     """Sleeper leagues with auto-subs on (best ball and guillotine leagues left out): the
     most subs a team may name; ``None`` everywhere else (:mod:`ontheclock.lineups.subs`)."""
+    best_ball: bool = False
+    """Sleeper best ball: the platform counts each team's best lineup by itself, so the set
+    lineup means nothing and no player is locked (issue #1227)."""
+    median_game: bool = False
+    """Sleeper: every team also plays the week's median."""
+    long_matchup: bool = False
+    """A playoff matchup that lasts two weeks."""
+    first_of_two: bool | None = None
+    """With :attr:`long_matchup`: whether this is its first week; ``None`` if not known."""
     rain_pending: bool = False
     """The rain forecast for a game of this week is still being read and none is held, so
     this answer has no rain in it yet; a later ask will."""
     rain_in: Mapping[str, str] = field(default_factory=dict)
     """NFL team -> the city of its game where rain is forecast and the rain rule counts
     its players for less (:mod:`ontheclock.lineups.rain`); empty when it doesn't."""
+    playoffs: Playoffs | None = None
+    """From the first playoff week: the round, a bye or out (``lineups/playoffs.py``)."""
+    defenders: Mapping[str, Defender] = field(default_factory=dict)
+    """Sleeper leagues that start defenders: who they are and whether they play
+    (:mod:`ontheclock.waivers.defenders`). Not in ``players``: the advice doesn't see them."""
+    around: WeekGames | None = None
+    """Every team's score this week, for "Around the league"."""
+    over: OverRoster | None = None
+    """Sleeper: the team holds more players than the league allows."""
+    scoring: Mapping[str, float] = field(default_factory=dict)
+    """Sleeper leagues: what each stat pays (``scoring_settings``)."""
+    teams: tuple[LineupTeam, ...] = ()
+    """Every team of the league, for another game's lineups
+    (:func:`ontheclock.lineups.side_by_side.of_team`); empty where only mine is read."""

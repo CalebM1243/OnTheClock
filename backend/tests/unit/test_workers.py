@@ -5,9 +5,12 @@ from __future__ import annotations
 import multiprocessing
 import time
 from collections.abc import Iterator
+from concurrent.futures import ProcessPoolExecutor
+from functools import partial
 
 import pytest
 
+from ontheclock import workers as pool_module
 from ontheclock.workers import run_jobs
 
 
@@ -69,6 +72,20 @@ def _gone_soon(before: set[int]) -> bool:
     return True
 
 
+@pytest.fixture
+def clean_workers(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Start the pool's workers from a process with no threads of its own. Forked from
+    the test process, which has several, a worker can now and then fail to exit, and a
+    run that waits for its workers at the end then hangs (#1438, still to be fixed in
+    ``workers.py``). For the tests that get that far: the others end their workers."""
+    if "forkserver" in multiprocessing.get_all_start_methods():
+        context = multiprocessing.get_context("forkserver")
+        monkeypatch.setattr(
+            pool_module, "ProcessPoolExecutor", partial(ProcessPoolExecutor, mp_context=context)
+        )
+
+
+@pytest.mark.usefixtures("clean_workers")
 @pytest.mark.parametrize("workers", [0, 2])
 def test_results_come_back_in_the_jobs_order(workers: int) -> None:
     taken: list[int] = []
@@ -79,6 +96,7 @@ def test_results_come_back_in_the_jobs_order(workers: int) -> None:
     assert started == 10
 
 
+@pytest.mark.usefixtures("clean_workers")
 @pytest.mark.parametrize("workers", [0, 2])
 def test_no_job_starts_once_the_time_is_up(workers: int) -> None:
     taken: list[int] = []
@@ -101,6 +119,7 @@ def test_no_job_starts_once_the_time_is_up(workers: int) -> None:
     assert taken == [n * n for n in range(started)]
 
 
+@pytest.mark.usefixtures("clean_workers")
 def test_a_spent_budget_starts_nothing() -> None:
     taken: list[int] = []
     for workers in (0, 1):
@@ -117,6 +136,7 @@ def test_a_spent_budget_starts_nothing() -> None:
     assert taken == []
 
 
+@pytest.mark.usefixtures("clean_workers")
 @pytest.mark.parametrize("workers", [0, 1])
 def test_a_job_that_fails_gives_what_failed_says(workers: int) -> None:
     taken: list[int] = []
@@ -143,6 +163,7 @@ def test_without_failed_a_job_that_fails_ends_the_run(workers: int) -> None:
     assert _gone_soon(before)
 
 
+@pytest.mark.usefixtures("clean_workers")
 @pytest.mark.parametrize("workers", [0, 1])
 def test_a_job_that_raises_timeout_error_has_failed_and_is_not_stuck(workers: int) -> None:
     taken: list[int] = []
@@ -167,6 +188,7 @@ def test_a_job_that_raises_timeout_error_has_failed_and_is_not_stuck(workers: in
         )
 
 
+@pytest.mark.usefixtures("clean_workers")
 def test_the_pool_runs_there_after_setting_each_worker_up_once() -> None:
     taken: list[int] = []
     run_jobs(
@@ -184,6 +206,7 @@ def test_the_pool_runs_there_after_setting_each_worker_up_once() -> None:
     assert _OFFSET == 0  # set in the workers only
 
 
+@pytest.mark.usefixtures("clean_workers")
 def test_the_pool_is_never_handed_more_than_two_jobs_per_worker_ahead() -> None:
     pulled = 0
 

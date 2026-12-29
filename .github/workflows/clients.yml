@@ -3,21 +3,22 @@ name: clients
 on:
   push:
     branches: [main]
-    paths: ["clients/**", "backend/**", ".github/workflows/clients.yml", ".github/scripts/affected.py"]
+    paths: ["clients/**", "backend/**", ".github/workflows/clients.yml", ".github/scripts/affected.py", ".github/scripts/*install*browser*"]
   pull_request:
     # A draft skips the browser tests: marking it ready runs them.
     types: [opened, synchronize, reopened, ready_for_review]
-    paths: ["clients/**", "backend/**", ".github/workflows/clients.yml", ".github/scripts/affected.py"]
+    paths: ["clients/**", "backend/**", ".github/workflows/clients.yml", ".github/scripts/affected.py", ".github/scripts/*install*browser*"]
 
 permissions:
   contents: read
 
 concurrency:
-  group: clients-${{ github.ref }}
+  group: clients-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
   # A newer push replaces a pull request's run. On main nothing is cancelled: the deploy
   # follows only a completed backend run and waits for every check on the commit, so a
   # merge cancelling the run before it left main undeployed (12-16, five merges in a row).
-  # A main run waits for the one under way; GitHub keeps only the newest waiting.
+  # On main every commit is its own group: a merge used to wait for the whole run of the
+  # merge before it (up to 13 minutes, 12-24), and the deploy takes the newest that passed.
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 defaults:
@@ -28,7 +29,7 @@ jobs:
   check:
     name: format, lint, type-check, test, build
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -37,15 +38,30 @@ jobs:
         name: Can these changes affect this job?
         working-directory: .
         run: python3 .github/scripts/affected.py clients
+      - name: The browser installer's own tests
+        if: steps.affected.outputs.run == 'true'
+        working-directory: .
+        timeout-minutes: 1
+        run: python3 .github/scripts/test_install_browser.py
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         if: steps.affected.outputs.run == 'true'
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
           cache-dependency-path: clients/package-lock.json
       - name: Install
         if: steps.affected.outputs.run == 'true'
         run: npm ci --no-audit --no-fund
+      # Prettier skips a file whose content it has passed before (main's cache; a pull
+      # request can read no other's). ESLint gets no cache on purpose: its rules read types
+      # across files, so a kept "fine" can be wrong after a change in another file.
+      - name: What Prettier passed in an earlier run
+        if: steps.affected.outputs.run == 'true'
+        uses: actions/cache@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+        with:
+          path: clients/node_modules/.cache/prettier
+          key: prettier-${{ hashFiles('clients/package-lock.json', 'clients/.prettierrc.json', 'clients/.prettierignore') }}-${{ github.sha }}
+          restore-keys: prettier-${{ hashFiles('clients/package-lock.json', 'clients/.prettierrc.json', 'clients/.prettierignore') }}-
       - name: Format
         if: steps.affected.outputs.run == 'true'
         run: npm run format:check
@@ -57,8 +73,11 @@ jobs:
         run: npm run typecheck
       - name: Test
         if: steps.affected.outputs.run == 'true'
-        timeout-minutes: 5
-        run: npm run test:coverage
+        # With coverage: 280 s on main on 28 December, then past 8 minutes on a slow runner.
+        timeout-minutes: 12
+        # A draft goes without coverage, in half the time (vitest.config.ts): marking it ready
+        # runs the tests again with it, and so does the push to main.
+        run: ${{ github.event.pull_request.draft == true && 'npm test' || 'npm run test:coverage' }}
       - name: Build
         if: steps.affected.outputs.run == 'true'
         timeout-minutes: 3
@@ -77,7 +96,8 @@ jobs:
           test -s dist/dashboard/guide/index.html || { echo "missing the user guide"; exit 1; }
       - name: No page's code has crept up (gzip budgets in scripts/page-weight.json)
         if: steps.affected.outputs.run == 'true'
-        timeout-minutes: 1
+        # 3: a page over its limit has the base built too, to compare.
+        timeout-minutes: 3
         run: npm run check:weight
       - name: The extension packages into an installable zip, the same bytes every time
         if: steps.affected.outputs.run == 'true'
@@ -97,10 +117,12 @@ jobs:
           npm run package:extension
           test "$first" = "$(sha256sum "$zip" | cut -d' ' -f1)" || { echo "the zip changed between builds"; exit 1; }
 
-  # Three parts side by side (npm run test:e2e:<part>; tests/e2e-parts.test.ts checks that
-  # every browser check file is in one, and scripts/run-e2e.mjs finds the files): the accessibility pass and the League pages took
-  # about 2 minutes each of one 5.8 minute run, which had outgrown its 4 and then its
-  # 6 minute limit (12-23). Each part builds on its own, which takes seconds.
+  # Eight parts side by side (npm run test:e2e:<part>; tests/e2e-parts.test.ts checks that
+  # every browser check file is in one, and scripts/run-e2e.mjs finds the files): the
+  # accessibility pass, half the focus sweep, the League pages, the other long walks spread over
+  # four ("slow", "walks", "text", "boards") and the rest. One run outgrew its 6 minute limit on
+  # 12-23, the rest without "slow" did on 12-26, and without "walks" on 12-27. Each part builds
+  # on its own, which takes seconds.
   e2e:
     name: the extension and the dashboard in a real browser (${{ matrix.part }})
     runs-on: ubuntu-latest
@@ -108,7 +130,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [a11y, league, rest]
+        part: [a11y, keys, league, slow, walks, text, boards, rest]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -120,7 +142,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         if: steps.affected.outputs.run == 'true'
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
           cache-dependency-path: clients/package-lock.json
       - name: Install
@@ -128,23 +150,16 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Install Chromium
         if: steps.affected.outputs.run == 'true'
-        timeout-minutes: 10
-        run: |
-          # Installing Chromium's system libraries runs "apt-get update", which fails
-          # when any package source on the runner is down. The runner image lists
-          # packages.microsoft.com, which this job needs nothing from and which has
-          # answered 403; leave it out so only Ubuntu's own sources are read.
-          sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d 2>/dev/null \
-            | xargs -r sudo rm -f || true
-          # Its downloads from the Ubuntu mirror have taken over 5 minutes, hence 10.
-          npx playwright-core install --with-deps chromium
+        timeout-minutes: 6
+        run: ../.github/scripts/install-browser.sh chromium
       - name: Build the extension, the dashboard and the demo
         if: steps.affected.outputs.run == 'true'
         timeout-minutes: 3
         run: npm run build:extension && npm run build:dashboard && npm run build:demo
       - name: Run them
         if: steps.affected.outputs.run == 'true'
-        timeout-minutes: 6
+        # 8: "slow" is just under 6 on a good runner and passed it on slower ones (12-28).
+        timeout-minutes: 10
         run: npm run test:e2e:${{ matrix.part }}
       - name: The panel connects (and this check fails when it can't)
         if: steps.affected.outputs.run == 'true' && matrix.part == 'rest'
@@ -156,19 +171,168 @@ jobs:
             exit 1
           fi
 
+  # Every League page of the made-up ESPN league. The server writes its answers first
+  # (league-fixture.mjs), so unlike the parts above this runs for a server change too.
+  e2e-espn:
+    name: the ESPN League pages against the real server's answers
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 2
+      - id: affected
+        name: Can these changes affect this job?
+        working-directory: .
+        run: python3 .github/scripts/affected.py espn-pages
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        if: steps.affected.outputs.run == 'true'
+        with:
+          enable-cache: true
+          prune-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        if: steps.affected.outputs.run == 'true'
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: clients/package-lock.json
+      - name: Install
+        if: steps.affected.outputs.run == 'true'
+        run: |
+          npm ci --no-audit --no-fund
+          cd ../backend && uv sync --locked
+      - name: Install Chromium
+        if: steps.affected.outputs.run == 'true'
+        timeout-minutes: 6
+        run: ../.github/scripts/install-browser.sh chromium
+      - name: Build the dashboard
+        if: steps.affected.outputs.run == 'true'
+        timeout-minutes: 3
+        run: npm run build:dashboard
+      - name: Run them
+        if: steps.affected.outputs.run == 'true'
+        timeout-minutes: 5
+        run: npm run test:e2e:espn
+
+  # The same page checks that need no extension, in WebKit: every browser on an iPhone uses
+  # Safari's engine, and Chromium alone cannot see a fault that only it has (#1219 is one).
+  # Not here: extension checks (WebKit has no extensions), Firefox (it showed no fault of
+  # its own), and boot-guard, which joins when #1219 is fixed. Run one on your own machine:
+  # `npx playwright-core install webkit && OTC_ENGINE=webkit node tests/e2e/dashboard.e2e.mjs`.
+  e2e-webkit:
+    name: the dashboard pages in WebKit (Safari's engine)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 2
+      - id: affected
+        name: Can these changes affect this job?
+        working-directory: .
+        run: python3 .github/scripts/affected.py browser
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        if: steps.affected.outputs.run == 'true'
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: clients/package-lock.json
+      - name: Install
+        if: steps.affected.outputs.run == 'true'
+        run: npm ci --no-audit --no-fund
+      - name: Install WebKit
+        if: steps.affected.outputs.run == 'true'
+        timeout-minutes: 6
+        run: ../.github/scripts/install-browser.sh webkit
+      - name: Build the extension, the dashboard and the demo
+        if: steps.affected.outputs.run == 'true'
+        timeout-minutes: 3
+        run: npm run build:extension && npm run build:dashboard && npm run build:demo
+      - name: Run them in WebKit
+        if: steps.affected.outputs.run == 'true'
+        timeout-minutes: 4
+        run: npm run test:e2e:webkit
+
+  # Nine moments of a year of one made-up league in a real browser, against the real server
+  # with a moved clock: faults that depend on the date (clients/tests/season/README.md).
+  season:
+    name: season, short (${{ matrix.half }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        half: [1, 2]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 2
+      - id: affected
+        name: Can these changes affect this job?
+        working-directory: .
+        run: python3 .github/scripts/affected.py season
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        if: steps.affected.outputs.run == 'true'
+        with:
+          enable-cache: true
+          prune-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        if: steps.affected.outputs.run == 'true'
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: clients/package-lock.json
+      - name: Install
+        if: steps.affected.outputs.run == 'true'
+        run: |
+          npm ci --no-audit --no-fund
+          cd ../backend && uv sync --locked
+      - name: Install Chromium
+        if: steps.affected.outputs.run == 'true'
+        timeout-minutes: 10
+        run: |
+          # As in the browser job: leave out the package source that has answered 403.
+          sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d 2>/dev/null \
+            | xargs -r sudo rm -f || true
+          npx playwright-core install --with-deps chromium
+      - name: Build the dashboard
+        if: steps.affected.outputs.run == 'true'
+        timeout-minutes: 3
+        run: npm run build:dashboard
+      - name: Play the season
+        if: steps.affected.outputs.run == 'true'
+        timeout-minutes: 5
+        env:
+          SEASON_HALF: ${{ matrix.half }}
+        run: npm run test:season
+      - name: Keep what every moment showed (7 days)
+        if: failure() && steps.affected.outputs.run == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: season-short-${{ matrix.half }}
+          path: clients/test-results/season
+          retention-days: 7
+          if-no-files-found: ignore
+
   contract:
     name: types match the backend
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          # The commit before this one too: it has main's description.
+          fetch-depth: 2
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
         with:
           enable-cache: true
+          prune-cache: true
           cache-dependency-glob: backend/uv.lock
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
           cache-dependency-path: clients/package-lock.json
       - name: Install
@@ -178,14 +342,23 @@ jobs:
       - name: Write the backend's OpenAPI document and the types from it
         timeout-minutes: 3
         run: |
-          (cd ../backend && uv run python ../clients/scripts/dump_openapi.py ../clients/api/openapi.json)
+          (cd ../backend && uv run python ../clients/scripts/dump_openapi.py ../clients/api)
           npm run gen:api
       - name: They are the ones committed
         run: |
-          if ! git diff --exit-code -- api/openapi.json src/core/api.gen.ts; then
+          # -N: a new area's file is a change too.
+          git add -N api
+          if ! git diff --exit-code -- api; then
             echo "::error::The backend's response shapes changed. Run the commands in clients/README.md (\"The contract with the backend\") and commit the result."
             exit 1
           fi
+      - name: Nothing that open pages read is dropped
+        if: github.event_name == 'pull_request'
+        timeout-minutes: 1
+        run: |
+          mkdir "$RUNNER_TEMP/was"
+          git -C .. archive HEAD^1 clients/api | tar -x -C "$RUNNER_TEMP/was"
+          node scripts/api-kept.mjs "$RUNNER_TEMP/was/clients/api" api
       - name: What the backend's channel sends today still fits
         timeout-minutes: 3
         run: |

@@ -8,7 +8,7 @@
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { chromium } from "playwright-core";
+import { launchBrowser } from "./browser.mjs";
 
 import { DESKTOP, PHONE, WAIT, check, serve } from "./audit.mjs";
 
@@ -63,7 +63,7 @@ async function open(browser, base, device, notes = []) {
     return { context, page, asked };
 }
 
-const browser = await chromium.launch({ executablePath: process.env.OTC_CHROMIUM });
+const browser = await launchBrowser();
 const server = await serve(join(root, "dist/dashboard"));
 const base = `http://127.0.0.1:${server.address().port}`;
 try {
@@ -92,6 +92,47 @@ try {
     await page.goto(`${base}/cheatsheet/`, { waitUntil: "load" });
     await page.getByText("12 teams", { exact: false }).first().waitFor({ timeout: WAIT });
     check(true, "the cheat sheet shows the 12-team league set on the board");
+    // No lineup box runs out of its own frame and under the next one.
+    await page.$$eval("details.cs-fold", (folds) => folds.forEach((fold) => (fold.open = true)));
+    for (const width of [360, 390, 1100, 1366, 1440, 1920]) {
+        await page.setViewportSize({ width, height: 900 });
+        const out = await page.$$eval(".cs-slots label", (boxes) =>
+            boxes
+                .filter(
+                    (b) =>
+                        b.querySelector("input").getBoundingClientRect().right >
+                        b.getBoundingClientRect().right,
+                )
+                .map((b) => b.textContent),
+        );
+        check(
+            (await page.locator(".cs-slots label").first().boundingBox()) !== null,
+            "the lineup boxes are on the screen",
+        );
+        check(out.length === 0, `at ${width} px every lineup box holds its number`, out);
+    }
+    // The practice page, opened next: the same league, and it is what a draft starts with.
+    const started = [];
+    await page.route("**/api/v1/practice", (route) => {
+        if (route.request().method() === "POST") {
+            started.push(JSON.parse(route.request().postData() ?? "{}"));
+            return route.fulfill({ status: 500, json: { detail: "Not in this test." } });
+        }
+        return route.fulfill({ json: [] });
+    });
+    await page.goto(`${base}/practice/`, { waitUntil: "load" });
+    await page.getByText("12 teams", { exact: false }).first().waitFor({ timeout: WAIT });
+    check(
+        (await page.getByLabel("Teams", { exact: true }).count()) <= 1,
+        "Practice has no settings form of its own",
+    );
+    await page.getByRole("button", { name: "Start the practice draft" }).click();
+    await page.getByRole("alert").waitFor({ timeout: WAIT });
+    check(
+        started.length === 1 && started[0].teams === 12 && started[0].tePremium === 0.5,
+        "the practice draft starts with the 12 teams and TE premium set on the board",
+        started,
+    );
     await context.close();
 
     const kept = [

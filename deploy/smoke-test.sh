@@ -59,9 +59,23 @@ echo "--- the dashboard is served with its own policy"
 page_headers="$(curl -sSI -m 5 "$base/app/")"
 grep -qi "^content-security-policy: default-src 'none'; script-src 'self'" <<<"$page_headers" \
     || fail "the dashboard's CSP is missing"
-script="$(curl -sS -m 5 "$base/app/" | grep -o 'assets/[^"]*\.js' | head -1)"
+script="$(curl -sS -m 5 "$base/app/" | grep -o 'assets/[^" ]*\.js' | head -1)"
 [ -n "$script" ] || fail "the page names no script"
 [ "$(code "$base/app/$script")" = 200 ] || fail "the dashboard's script is not served"
+
+echo "--- scripts go out packed to a browser that takes brotli, and as built to one that doesn't"
+packed=""
+for name in $(curl -sS -m 5 "$base/app/league/" | grep -o 'assets/[^" ]*\.js'); do
+    name_headers="$(curl -sSI -m 5 -H 'Accept-Encoding: gzip, br' "$base/app/$name")"
+    if grep -qi '^content-encoding: br' <<<"$name_headers"; then
+        packed="$name"
+        break
+    fi
+done
+[ -n "$packed" ] || fail "no script of the League page goes out packed: the build left no .br copies"
+plain_headers="$(curl -sSI -m 5 -H 'Accept-Encoding: gzip' "$base/app/$packed")"
+grep -qi '^content-encoding:' <<<"$plain_headers" && fail "a browser without brotli got a packed script"
+grep -qi '^vary: accept-encoding' <<<"$plain_headers" || fail "a script's answer does not say it varies"
 
 echo "--- the extension page and the zip are served, and the zip is the one extension.json describes"
 [ "$(code "$base/app/extension/")" = 200 ] || fail "/app/extension/ should serve the extension page"

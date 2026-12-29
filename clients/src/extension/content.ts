@@ -2,6 +2,7 @@
 import { readBlockMessage, readSleeperDraft } from "../core/auction-block";
 import { readDraftChanged, readPickSeen } from "../core/sleeper";
 import { askAgreed } from "./consent";
+import { useCardFonts } from "./card-font";
 import { Overlay, type WorkerPort } from "./overlay";
 import { PORT_NAME } from "./protocol";
 import { parsePanelTheme, THEME_STORAGE_KEY } from "./settings";
@@ -18,11 +19,14 @@ function connect(): WorkerPort {
 
 // Only in the top page, never in a frame inside it.
 if (window.top === window) {
+  const loadFont = useCardFonts();
   const overlay = new Overlay({
     document,
     href: () => location.href,
     connect,
+    onMount: () => void loadFont(),
     build: chrome.runtime.getManifest().version,
+    reports: { base: chrome.runtime.getURL(""), site: "sleeper" },
     // Not `local`: that holds the token and is closed to content scripts.
     storage: chrome.storage.sync,
     setInterval: (callback, ms) => setInterval(callback, ms),

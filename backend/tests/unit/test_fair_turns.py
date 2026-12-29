@@ -3,19 +3,40 @@
 from __future__ import annotations
 
 import asyncio
+import threading
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any
 
 import httpx
 import pytest
 import respx
+from fastapi.testclient import TestClient
 
 from ontheclock.adapters.errors import RequestBudgetExceededError
-from ontheclock.adapters.fair import AccountScope, FairTurns, current_account, note_account
+from ontheclock.adapters.fair import (
+    _REQUEST,
+    FINISH_CALLS,
+    AccountScope,
+    FairTurns,
+    Request,
+    current_account,
+    note_account,
+)
 from ontheclock.adapters.ratelimit import RateLimiter
 from ontheclock.adapters.sleeper import SharedSleeperClient
 from ontheclock.adapters.sleeper.client import DEFAULT_BASE_URL
 from ontheclock.adapters.sleeper.shared import UNKNOWN_LEAGUES
+from ontheclock.api import swap as swap_module
+from ontheclock.api.turns import TooManyWaiting, turns_of
+from ontheclock.config import Settings
+from ontheclock.main import create_app
+from tests.conftest import FakeSleeperAPI
+from tests.swap_helpers import ROUTE as SLEEPER_ROUTE
+from tests.swap_helpers import install
+from tests.unit.test_api_swap_espn import LEAGUE as ESPN_LEAGUE
+from tests.unit.test_api_swap_espn import _body as espn_body
 
 
 async def test_a_sixth_account_waits_for_one_turn_each_not_for_the_flood() -> None:
@@ -198,10 +219,10 @@ def test_a_request_nobody_named_is_not_the_servers_own_call() -> None:
 
 
 async def test_each_accounts_alerts_take_their_own_turn_among_busy_accounts() -> None:
-    from ontheclock.adapters.fair import _ACCOUNT, alert_turn
+    from ontheclock.adapters.fair import alert_turn
 
     def note_account_here(key: str) -> None:
-        _ACCOUNT.set([key])
+        _REQUEST.set(Request(key))
 
     inner = RateLimiter(600, burst=1)  # 0.1 s a call
     turns = FairTurns(inner, max_wait_seconds=5, alert_wait_seconds=30)
@@ -231,3 +252,177 @@ async def test_each_accounts_alerts_take_their_own_turn_among_busy_accounts() ->
             task.cancel()
         await asyncio.gather(*flooders, return_exceptions=True)
     assert (done, refused) == (10, 0)
+
+
+class Gate:
+    """A limiter that lets a call through each time the test says so."""
+
+    def __init__(self) -> None:
+        self.places = asyncio.Semaphore(0)
+
+    async def acquire(self) -> None:
+        await self.places.acquire()
+
+
+def page(turns: FairTurns, account: str, calls: int, done: list[str]) -> asyncio.Task[None]:
+    """A page of ``account`` that needs ``calls`` calls, one after the other."""
+
+    async def run() -> None:
+        with_request = Request(account)
+        _REQUEST.set(with_request)
+        for _ in range(calls):
+            await turns.acquire()
+            done.append(account)
+
+    return asyncio.create_task(run())
+
+
+async def let_through(gate: Gate, calls: int) -> None:
+    for _ in range(calls):
+        gate.places.release()
+        await asyncio.sleep(0.01)
+
+
+async def test_a_page_that_was_started_is_finished_before_another_is_started() -> None:
+    gate, done = Gate(), list[str]()
+    turns = FairTurns(gate)
+    pages = [page(turns, name, 3, done) for name in "abc"]
+    await asyncio.sleep(0)
+    await let_through(gate, 9)
+    await asyncio.gather(*pages)
+    # (a's first call went straight to the limiter, so b was served while a's second call
+    # was still on its way; from then on whole pages, not one call each in turn.)
+    assert done[-3:] == ["c", "c", "c"]
+    assert sorted(done) == [*"aaabbbccc"]
+
+
+async def test_a_page_refused_before_its_first_call_costs_nothing_and_a_started_one_waits() -> None:
+    gate, done = Gate(), list[str]()
+    turns = FairTurns(gate, max_wait_seconds=0.1, finish_wait_seconds=5.0)
+    started = page(turns, "a", 2, done)
+    await asyncio.sleep(0)
+    await let_through(gate, 1)
+    refused = page(turns, "b", 2, done)
+    with pytest.raises(RequestBudgetExceededError):
+        await refused
+    assert done == ["a"]  # nothing spent on b, and a still waits past the 0.1 s
+    assert not started.done()
+    await let_through(gate, 1)
+    await started
+    assert done == ["a", "a"]
+    assert turns.waiting() == 0
+
+
+async def test_a_long_read_gets_ahead_for_its_first_calls_only() -> None:
+    gate, done = Gate(), list[str]()
+    turns = FairTurns(gate)
+    long = page(turns, "long", 40, done)
+    await asyncio.sleep(0)
+    await let_through(gate, 1)
+    short = page(turns, "short", 3, done)
+    await asyncio.sleep(0)
+    await let_through(gate, 18)
+    await short  # done long before the 40 calls are
+    assert done.count("long") <= FINISH_CALLS + 6
+    long.cancel()
+    await asyncio.gather(long, return_exceptions=True)
+
+
+async def test_calls_side_by_side_of_one_page_get_ahead_together() -> None:
+    gate, order = Gate(), list[str]()
+    turns = FairTurns(gate)
+
+    def beside(account: str, calls: int) -> list[asyncio.Task[None]]:
+        request = Request(account)
+
+        async def one() -> None:
+            _REQUEST.set(request)
+            await turns.acquire()
+            order.append(account)
+
+        return [asyncio.create_task(one()) for _ in range(calls)]
+
+    tasks = beside("first", 1)
+    await asyncio.sleep(0)
+    for name in "abc":
+        tasks += beside(name, 3)
+    await asyncio.sleep(0)
+    await let_through(gate, 10)
+    await asyncio.gather(*tasks)
+    assert "".join(name[0] for name in order[1:]) == "aaabbbccc"
+
+
+# ------------------------------------------------ swap and player pricing (issue #1926)
+
+SWAP_ROUTES = [("sleeper", "swap"), ("sleeper", "player"), ("espn", "swap"), ("espn", "player")]
+PRICED = {"swap": "ontheclock.api.swap.swap", "player": "ontheclock.api.swap.look"}
+
+
+@pytest.fixture
+def swap_api(fake_sleeper: FakeSleeperAPI) -> Iterator[TestClient]:
+    """The server with a made-up Sleeper league and the same kind of ESPN league read."""
+    install(fake_sleeper)
+    app = create_app(Settings(environment="test", api_requests_per_minute=100_000))
+    with TestClient(app) as client:
+        read = client.post(f"/api/v1/espn/leagues/{ESPN_LEAGUE}/waivers", json=espn_body())
+        assert read.status_code == 200, read.text
+        yield client
+
+
+def _asked(platform: str, route: str, name: str) -> tuple[str, dict[str, str]]:
+    query = {"add" if route == "swap" else "name": name}
+    if platform == "sleeper":
+        return f"{SLEEPER_ROUTE}/{route}", {"user": "me_user", **query}
+    return f"/api/v1/espn/leagues/{ESPN_LEAGUE}/{route}", query
+
+
+@pytest.mark.parametrize(("platform", "route"), SWAP_ROUTES)
+def test_others_are_answered_while_a_swap_or_a_player_is_priced(
+    swap_api: TestClient, monkeypatch: pytest.MonkeyPatch, platform: str, route: str
+) -> None:
+    priced = getattr(swap_module, "swap" if route == "swap" else "look")
+    started, release, finished = threading.Event(), threading.Event(), threading.Event()
+
+    def slow(*args: Any, **kwargs: Any) -> Any:
+        started.set()
+        # Only runs out when nothing else can be answered: half a second was also reached
+        # on a loaded test machine, with the pricing off the shared thread as it should be.
+        release.wait(5)
+        finished.set()
+        return priced(*args, **kwargs)
+
+    monkeypatch.setattr(PRICED[route], slow)
+    url, query = _asked(platform, route, "Fay Free")
+    with ThreadPoolExecutor(1) as pool:
+        asking = pool.submit(swap_api.get, url, params=query)
+        assert started.wait(10)
+        assert swap_api.get("/healthz").status_code == 200
+        answered_first = not finished.is_set()
+        release.set()
+        response = asking.result(timeout=10)
+    assert response.status_code == 200, response.text
+    assert answered_first, "the cheap request waited for the pricing"
+
+
+@pytest.mark.parametrize(("platform", "route"), SWAP_ROUTES)
+def test_only_a_known_player_takes_a_turn(
+    swap_api: TestClient, monkeypatch: pytest.MonkeyPatch, platform: str, route: str
+) -> None:
+    async def full(*_: Any, **__: Any) -> Any:
+        raise TooManyWaiting
+
+    url, query = _asked(platform, route, "Fay Free")
+    assert swap_api.get(url, params=query).status_code == 200  # the league is read
+    run = turns_of(swap_api.app).run  # type: ignore[arg-type]
+
+    async def only_the_league(caller: str, work: Any, *args: Any) -> Any:
+        if work.__name__ == "kept_context":  # an ESPN league's read takes its own turn
+            return await run(caller, work, *args)
+        return await full()
+
+    monkeypatch.setattr(turns_of(swap_api.app), "run", only_the_league)  # type: ignore[arg-type]
+    for name, status in (("Nobody Atall", 404), ("Smith", 422), ("Fay Free", 429)):
+        url, query = _asked(platform, route, name)
+        response = swap_api.get(url, params=query)
+        assert response.status_code == status, (name, response.text)
+    assert response.headers["Retry-After"] == "30"

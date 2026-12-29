@@ -3,33 +3,37 @@
  * see it replayed with Handcuff's advice in your seat, pick by pick, scored on the
  * real season. Read-only.
  */
+import { SignInPage, useSignedOut } from "../site/SignInGate";
+import { Problem } from "../site/Problem";
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type {
   DraftRewindOut,
-  RewindDraftOut,
   RewindPickOut,
   RewindPlayerOut,
   RewindTotalsOut,
 } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
+import { draftName, DraftsBody, keptUser, USER_KEY, useDrafts, UserForm } from "./DraftPicker";
 import {
-  heldOn,
   LINEUPS,
-  loadDrafts,
   loadRewind,
   percent,
   place,
   signed,
-  validUsername,
-  type LoadedDrafts,
   type LoadedRewind,
+  type LoadedSeasons,
   type RewindFetch,
+  type SiteDraft,
 } from "./load";
 import { noSeasons, useSeasons } from "./ready";
+import { Empty } from "../site/Empty";
 import { PageHeader } from "../site/PageHeader";
+import { Loading } from "../league/Loading";
 import { KeyForm } from "../site/KeyForm";
+import { PlayerOpener, Tap, type TapPlayer } from "../player/Tap";
+import { PlayerCell, PlayerPic } from "../ui/PlayerPic";
 import { SiteFooter } from "../ui/SiteNav";
 
 export interface RewindAppProps {
@@ -38,31 +42,16 @@ export interface RewindAppProps {
   readonly fetch: RewindFetch;
 }
 
-const USER_KEY = "ontheclock.rewind.user.v1";
-
 export function RewindApp(props: RewindAppProps): JSX.Element {
   const { storage, fetch, serverUrl } = props;
   const [token, setToken] = useState(() => loadRemembered(storage).token);
-  const [user, setUser] = useState(() => {
-    const kept = storage.getItem(USER_KEY) ?? "";
-    return validUsername(kept) ? kept : "";
-  });
-  const [drafts, setDrafts] = useState<LoadedDrafts | null>(null);
-  const [chosen, setChosen] = useState<RewindDraftOut | null>(null);
+  const [user, setUser] = useState(() => keptUser(storage));
+  const [chosen, setChosen] = useState<SiteDraft | null>(null);
   const [attempt, setAttempt] = useState(0);
   const seasons = useSeasons(fetch, serverUrl, token);
   const none = noSeasons(seasons);
-  useEffect(() => {
-    if (user === "" || seasons === null || seasons.kind === "needs-key" || none) return undefined;
-    let live = true;
-    setDrafts(null);
-    void loadDrafts(fetch, serverUrl, token, user).then((result) => {
-      if (live) setDrafts(result);
-    });
-    return () => {
-      live = false;
-    };
-  }, [fetch, serverUrl, token, user, attempt, none, seasons]);
+  const ready = seasons !== null && seasons.kind !== "needs-key" && !none;
+  const lists = useDrafts(props, token, user, ready, attempt);
   const useKey = (key: string): void => {
     saveRemembered(storage, { ...loadRemembered(storage), token: key });
     setToken(key);
@@ -73,154 +62,94 @@ export function RewindApp(props: RewindAppProps): JSX.Element {
     setUser(name);
     setAttempt((n) => n + 1);
   };
+  const signedOut = useSignedOut(token, seasons?.kind === "needs-key");
+  if (signedOut) {
+    const wrong = seasons?.kind === "needs-key" && seasons.wrongKey;
+    return <SignInPage page="rewind" wrongKey={wrong} onKey={useKey} />;
+  }
   return (
     <div class="ots-frame">
-      <PageHeader page="rewind" />
-      <Intro />
-      {seasons === null && <p class="ots-status">Checking which seasons are ready…</p>}
-      {seasons?.kind === "needs-key" && <KeyForm wrongKey={seasons.wrongKey} onKey={useKey} />}
-      {none && <p class="ots-status">No past season is ready to replay yet.</p>}
-      {seasons !== null && seasons.kind !== "needs-key" && !none && (
-        <UserForm user={user} onChoose={choose} />
-      )}
-      {!none && seasons?.kind !== "needs-key" && user !== "" && chosen === null && (
+      <PageHeader
+        page="rewind"
+        heading="Your past draft"
+        line="Replay one of your drafts with Handcuff picking for you."
+      />
+      {seasons === null && <Loading shape="card">Checking which seasons are ready…</Loading>}
+      {chosen === null && <Start seasons={seasons} user={user} onChoose={choose} />}
+      {ready && chosen === null && (
         <DraftsBody
-          loaded={drafts}
+          lists={lists}
+          user={user}
           onKey={useKey}
           onRetry={() => setAttempt((n) => n + 1)}
           onPick={setChosen}
         />
       )}
       {!none && chosen !== null && (
-        <RewindPanel
-          {...props}
-          token={token}
-          user={user}
-          draft={chosen}
-          onKey={useKey}
-          onBack={() => setChosen(null)}
-        />
+        <PlayerOpener platform="sleeper">
+          <RewindPanel
+            {...props}
+            token={token}
+            user={user}
+            draft={chosen}
+            onKey={useKey}
+            onBack={() => setChosen(null)}
+          />
+        </PlayerOpener>
       )}
       <SiteFooter />
     </div>
   );
 }
 
-function Intro(): JSX.Element {
+/** Two drafts side by side, drawn: yours and the advice's, the same picks lined up. */
+function SidesArt(): JSX.Element {
+  const rows = [
+    ["RB", "RB"],
+    ["WR", "RB"],
+    ["QB", "WR"],
+    ["WR", "WR"],
+    ["TE", "QB"],
+  ] as const;
   return (
-    <p class="otw-intro">
-      Replay one of your past drafts with Handcuff in your seat. Everyone else keeps their real
-      picks, the advice knows only what was known on draft day, and both teams are scored on how the
-      season really went.
-    </p>
-  );
-}
-
-function UserForm(props: {
-  readonly user: string;
-  readonly onChoose: (user: string) => void;
-}): JSX.Element {
-  const [value, setValue] = useState(props.user);
-  const [problem, setProblem] = useState("");
-  return (
-    <form
-      class="otl-form otw-form"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!validUsername(value)) {
-          setProblem("Enter your Sleeper username.");
-          return;
-        }
-        setProblem("");
-        props.onChoose(value.trim());
-      }}
-    >
-      <label>
-        Sleeper username
-        <input
-          autocomplete="username"
-          autocapitalize="off"
-          spellcheck={false}
-          maxLength={40}
-          value={value}
-          onInput={(event) => setValue((event.target as HTMLInputElement).value)}
-        />
-      </label>
-      <button type="submit">Find my drafts</button>
-      {problem !== "" && (
-        <p class="otd-problem" role="alert">
-          {problem}
-        </p>
+    <div class="otw-art" aria-hidden="true">
+      <b>You</b>
+      <b>Advice</b>
+      {rows.flatMap((row, i) =>
+        row.map((pos, side) => (
+          <i key={`${i}-${side}`} class="ot-hue" data-pos={pos} data-same={row[0] === row[1]}>
+            {pos}
+          </i>
+        )),
       )}
-    </form>
-  );
-}
-
-function Problem(props: { readonly message: string; readonly onRetry: () => void }): JSX.Element {
-  return (
-    <div class="ots-status">
-      <p class="otd-problem" role="alert">
-        {props.message}
-      </p>
-      <button type="button" class="otl-refresh" onClick={props.onRetry}>
-        Try again
-      </button>
     </div>
   );
 }
 
-function DraftsBody(props: {
-  readonly loaded: LoadedDrafts | null;
-  readonly onKey: (key: string) => void;
-  readonly onRetry: () => void;
-  readonly onPick: (draft: RewindDraftOut) => void;
-}): JSX.Element {
-  const { loaded } = props;
-  if (loaded === null) return <p class="ots-status">Looking for your drafts…</p>;
-  if (loaded.kind === "needs-key")
-    return <KeyForm wrongKey={loaded.wrongKey} onKey={props.onKey} />;
-  if (loaded.kind === "problem")
-    return <Problem message={loaded.message} onRetry={props.onRetry} />;
-  if (loaded.drafts.length === 0) {
-    return <p class="ots-status">No finished 2025 or 2026 Sleeper drafts for that username.</p>;
+/** The first card: whose drafts to look up, or that no season can be replayed yet. */
+function Start(props: {
+  readonly seasons: LoadedSeasons | null;
+  readonly user: string;
+  readonly onChoose: (user: string) => void;
+}): JSX.Element | null {
+  const { seasons, user } = props;
+  if (seasons === null || seasons.kind === "needs-key") return null;
+  if (noSeasons(seasons)) {
+    return (
+      <Empty
+        heading="No past season is ready to replay yet"
+        action={{ label: "Practice a draft", href: "/app/practice/" }}
+      >
+        Your past draft replays here, pick by pick, once a season's results are in.
+      </Empty>
+    );
   }
   return (
-    <section class="ots-card" aria-labelledby="otw-drafts-title">
-      <h2 id="otw-drafts-title" class="otw-kicker">
-        Your drafts
-      </h2>
-      <ul class="otw-drafts">
-        {loaded.drafts.map((draft) => (
-          <li key={draft.draftId}>
-            <button
-              type="button"
-              class="otw-draft"
-              disabled={draft.problem !== null}
-              aria-describedby={draft.problem === null ? undefined : `otw-why-${draft.draftId}`}
-              onClick={() => props.onPick(draft)}
-            >
-              <strong>{draftName(draft)}</strong>
-              <span>
-                {draft.season} · {heldOn(draft.startedAt)}
-                {draft.teams !== null && ` · ${draft.teams} teams`}
-                {draft.rounds !== null && `, ${draft.rounds} rounds`}
-              </span>
-            </button>
-            {draft.problem !== null && (
-              <p class="otw-why" id={`otw-why-${draft.draftId}`}>
-                {draft.problem}
-              </p>
-            )}
-          </li>
-        ))}
-      </ul>
+    <section class="ots-card otw-start">
+      <UserForm user={user} onChoose={props.onChoose} />
+      {user === "" && <SidesArt />}
     </section>
   );
-}
-
-function draftName(draft: RewindDraftOut): string {
-  if (draft.mock) return "Mock draft";
-  return draft.name ?? "League draft";
 }
 
 function RewindPanel(props: {
@@ -228,7 +157,7 @@ function RewindPanel(props: {
   readonly fetch: RewindFetch;
   readonly token: string;
   readonly user: string;
-  readonly draft: RewindDraftOut;
+  readonly draft: SiteDraft;
   readonly onKey: (key: string) => void;
   readonly onBack: () => void;
 }): JSX.Element {
@@ -238,7 +167,7 @@ function RewindPanel(props: {
   useEffect(() => {
     let live = true;
     setLoaded(null);
-    void loadRewind(fetch, serverUrl, token, draft.draftId, user).then((result) => {
+    void loadRewind(fetch, serverUrl, token, draft, user).then((result) => {
       if (live) setLoaded(result);
     });
     return () => {
@@ -251,22 +180,41 @@ function RewindPanel(props: {
         ← All my drafts
       </button>
       {loaded === null ? (
-        <p class="ots-status" role="status">
-          Replaying {draftName(draft)} with the advice… this takes a few seconds.
-        </p>
+        <Loading>
+          {`Replaying ${draftName(draft)} with the advice… this takes a few seconds.`}
+        </Loading>
       ) : loaded.kind === "needs-key" ? (
         <KeyForm wrongKey={loaded.wrongKey} onKey={props.onKey} />
       ) : loaded.kind === "problem" ? (
-        <Problem message={loaded.message} onRetry={() => setAttempt((n) => n + 1)} />
+        <Problem
+          page
+          what="this replay"
+          message={loaded.message}
+          onRetry={() => setAttempt((n) => n + 1)}
+        />
       ) : (
-        <RewindView rewind={loaded.rewind} title={draftName(draft)} />
+        <>
+          <RewindView rewind={loaded.rewind} title={draftName(draft)} />
+          <p class="otw-best">
+            <a class="ot-btn" href={hindsightLink(draft)}>
+              Your best possible draft
+            </a>
+          </p>
+        </>
       )}
     </>
   );
 }
 
+function hindsightLink(draft: SiteDraft): string {
+  const id = `draft=${draft.draftId}`;
+  return draft.site === "espn"
+    ? `/app/hindsight/?site=espn&${id}&season=${draft.season}`
+    : `/app/hindsight/?${id}`;
+}
+
 export function RewindView(props: {
-  readonly rewind: DraftRewindOut;
+  readonly rewind: DraftRewindOut & { readonly notes?: readonly string[] };
   readonly title: string;
 }): JSX.Element {
   const { rewind } = props;
@@ -294,8 +242,15 @@ export function RewindView(props: {
           </div>
         )}
         {totals !== undefined && <Headline totals={totals} />}
-        {totals !== undefined && <Numbers totals={totals} />}
-        <EdgeStrip rewind={rewind} />
+        {rewind.notes?.map((line) => (
+          <p key={line} class="ots-meaning">
+            {line}
+          </p>
+        ))}
+        <div class="otw-both">
+          {totals !== undefined && <Numbers totals={totals} />}
+          <EdgeStrip rewind={rewind} />
+        </div>
         <details class="otw-fold">
           <summary>How this is figured</summary>
           <Fairness rewind={rewind} />
@@ -490,20 +445,36 @@ function Gap(props: { readonly gap: number | null; readonly listed: boolean }): 
   return <span class="otw-tag otw-edge">Draft-day edge {signed(props.gap)}</span>;
 }
 
+/** His picture, as the line draws it without the button. */
+function Head({ player }: { readonly player: RewindPlayerOut }): JSX.Element {
+  return <PlayerPic player={{ ...player, team: player.nflTeam }} source="sleeper" size="s" />;
+}
+
+/** What the replay holds of him, for his view. */
+function tapped(player: RewindPlayerOut): TapPlayer {
+  const points = player.seasonPoints.toFixed(1);
+  return {
+    ...player,
+    team: player.nflTeam,
+    facts: { tiles: [{ name: "Season", value: points, under: "points" }] },
+  };
+}
+
 function PlayerLine(props: {
   readonly who: string;
   readonly player: RewindPlayerOut;
 }): JSX.Element {
   const { player } = props;
   return (
-    <p class="otw-player">
+    <div class="otw-player ot-taps">
       <span class="otw-who">{props.who}</span>
-      <strong>{player.name}</strong>
-      <span class="otw-pos">
-        {player.position ?? "?"}
-        {player.nflTeam !== null && ` · ${player.nflTeam}`}
-      </span>
+      <PlayerCell
+        player={{ ...player, team: player.nflTeam }}
+        source="sleeper"
+        size="s"
+        pic={<Tap player={tapped(player)} pic={<Head player={player} />} />}
+      />
       <span class="otw-pts">{player.seasonPoints.toFixed(1)} pts</span>
-    </p>
+    </div>
   );
 }

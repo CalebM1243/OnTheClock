@@ -15840,6 +15840,8 @@
  ],
  "regularWeeks": 14,
  "playoffTeams": 6,
+ "finalScoringPeriod": 17,
+ "keeperCount": 0,
  "teams": [
   {
    "id": 1,
@@ -15890,6 +15892,8 @@
    "name": "Team 12"
   }
  ],
+ "leagueName": "Test League",
+ "teamId": 4,
  "draft": [
   {
    "pick": 1,

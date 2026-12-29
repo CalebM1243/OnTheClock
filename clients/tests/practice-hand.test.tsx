@@ -28,8 +28,11 @@ const BARKLEY: PracticePlayer = {
   adp: 3.4,
 };
 
+/** "Your league" with the draft spot known (by hand the spot is a fact about the room). */
+const SPOT_ONE = JSON.stringify({ slot: 1 });
+
 function memory(start: Record<string, string> = {}): TextStore & { data: Record<string, string> } {
-  const data = { ...start };
+  const data: Record<string, string> = { "ontheclock.setup.v1": SPOT_ONE, ...start };
   return {
     data,
     getItem: (key) => data[key] ?? null,
@@ -133,7 +136,6 @@ describe("entering picks by hand", () => {
     open(memory(), fetch);
     fireEvent.click(await screen.findByRole("radio", { name: "I enter every pick" }));
     expect(screen.queryByText("Draft type")).toBeNull();
-    expect(screen.queryByRole("option", { name: "Random" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Start the practice draft" }));
     await screen.findByRole("region", { name: "Enter the picks" });
     const started = seen.find((s) => s.method === "POST");
@@ -142,6 +144,25 @@ describe("entering picks by hand", () => {
       slot: 1,
       draftType: "snake",
     });
+  });
+
+  it("asks for the draft spot in Your league before a by-hand draft starts without one", async () => {
+    const { fetch, seen } = room();
+    open(memory({ "ontheclock.setup.v1": JSON.stringify({ slot: 0 }) }), fetch);
+    fireEvent.click(await screen.findByRole("radio", { name: "I enter every pick" }));
+    expect(screen.getByText(/and set your draft spot first/)).toBeTruthy();
+    const start = screen.getByRole("button", { name: "Start the practice draft" });
+    expect(start.getAttribute("data-waiting")).toBe("true");
+    fireEvent.submit(start.closest("form")!);
+    expect(seen.some((s) => s.method === "POST")).toBe(false);
+    // The press goes to the spot in "Your league" (#1592).
+    await waitFor(() =>
+      expect(document.activeElement?.closest("[data-field]")?.getAttribute("data-field")).toBe(
+        "slot",
+      ),
+    );
+    fireEvent.click(screen.getByRole("radio", { name: "Computer teams pick" }));
+    expect(start.getAttribute("data-waiting")).toBe("false");
   });
 
   it("shows who Enter takes, takes the first match with only typing and Enter, and is ready again", async () => {
@@ -442,9 +463,9 @@ describe("entering picks by hand", () => {
     expect(JSON.parse(pickBody)).toEqual({ playerId: "4866", pickNo: 2 });
     // What was typed is back for another try, and the board was loaded again.
     expect(box.value).toBe("sa");
-    expect(base.seen.filter((x) => x.method === "GET" && !x.url.includes("/players")).length).toBe(
-      2,
-    );
+    expect(
+      base.seen.filter((x) => x.method === "GET" && !/\/players|\/nfl\/byes/.test(x.url)).length,
+    ).toBe(2);
   });
 
   it("leaves the box empty when the answer was lost but the reloaded board has the pick", async () => {

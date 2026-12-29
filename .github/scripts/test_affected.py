@@ -17,6 +17,9 @@ REPO = Path(__file__).resolve().parents[2]
 SCRIPT = Path(__file__).with_name("affected.py")
 
 
+OWN_LISTS = {"season", "espn-pages"}
+
+
 def jobs_for(*files: str) -> set[str]:
     return {job for job in affected.RULES if affected.affected(job, list(files))}
 
@@ -51,8 +54,92 @@ class Rules(unittest.TestCase):
         for name, jobs in cases.items():
             with self.subTest(name):
                 # The browser tests read what the clients tests read.
-                jobs = jobs - {"browser"} | ({"browser"} if "clients" in jobs else set())
-                self.assertEqual(jobs_for(name), jobs)
+                jobs = jobs - {"browser"} | (
+                    {"browser"} if "clients" in jobs else set()
+                )
+                # "season" and "espn-pages" have their own lists: see the tests below.
+                self.assertEqual(jobs_for(name) - OWN_LISTS, jobs - OWN_LISTS)
+
+    def test_a_doc_runs_only_what_reads_it(self) -> None:
+        pages = {"clients", "browser"}
+        self.assertEqual(jobs_for("docs/DESIGN-SYSTEM.md") - OWN_LISTS, pages)
+        self.assertEqual(
+            jobs_for("clients/src/league/ThisWeek.tsx") - OWN_LISTS, pages | {"docker"}
+        )
+        # Every doc a backend test builds a path to runs the backend tests.
+        named = set()
+        for test in (REPO / "backend" / "tests").rglob("*.py"):
+            text = test.read_text(encoding="utf-8")
+            named.update(re.findall(r'/ "docs" / "([^"]+)"', text))
+        # And every doc the server's data names as a source, which a test opens.
+        for data in (REPO / "backend" / "src").rglob("*.json"):
+            text = data.read_text(encoding="utf-8")
+            named.update(re.findall(r'"source": *"docs/([^"]+)"', text))
+        self.assertIn("ARCHITECTURE.md", named)
+        for name in named:
+            path = f"docs/{name}"
+            if (REPO / path).is_dir():
+                path += "/file"
+            with self.subTest(path):
+                self.assertIn("backend-tests", jobs_for(path))
+
+    def test_what_the_chaos_drivers_import_runs_chaos(self) -> None:
+        clients = REPO / "clients"
+        todo = list((clients / "tests" / "chaos").glob("*.ts"))
+        seen: set[Path] = set()
+        while todo:
+            file = todo.pop().resolve()
+            if file in seen:
+                continue
+            seen.add(file)
+            name = file.relative_to(REPO).as_posix()
+            with self.subTest(name):
+                self.assertIn("chaos", jobs_for(name))
+            text = file.read_text(encoding="utf-8")
+            for spec in re.findall(
+                r'(?:from |import\(|^import )"(\.[^"]+)"', text, re.M
+            ):
+                if spec.endswith("/api.gen"):
+                    # Generated from clients/api/, not committed: that runs chaos.
+                    self.assertIn("chaos", jobs_for("clients/api/shared.json"))
+                    continue
+                base = file.parent / spec
+                found = [
+                    p
+                    for p in (
+                        base,
+                        Path(f"{base}.ts"),
+                        Path(f"{base}.tsx"),
+                        base / "index.ts",
+                    )
+                    if p.is_file()
+                ]
+                self.assertTrue(found, f"{name} imports {spec}, which was not found")
+                todo.append(found[0])
+        self.assertIn((clients / "src" / "core" / "channel.ts").resolve(), seen)
+
+    def test_what_runs_the_short_season(self) -> None:
+        for name in (
+            "clients/src/league/ThisWeek.tsx",
+            "clients/tests/season/season.ts",
+            "backend/src/ontheclock/waivers/service.py",
+            "backend/src/ontheclock/lineups/advice.py",
+            "backend/src/ontheclock/alerts_push/loop.py",
+            "backend/src/ontheclock/playoffodds/x.py",
+            "backend/src/ontheclock/api/lineup.py",
+            ".github/workflows/clients.yml",
+            ".github/scripts/affected.py",
+        ):
+            with self.subTest(name):
+                self.assertIn("season", jobs_for(name))
+        for name in (
+            "clients/src/core/view.ts",
+            "backend/src/ontheclock/api/auth.py",
+            "README.md",
+            ".github/workflows/backend.yml",
+        ):
+            with self.subTest(name):
+                self.assertNotIn("season", jobs_for(name))
 
     def test_everything_the_dockerfile_copies_builds_the_image(self) -> None:
         dockerfile = (REPO / "backend" / "Dockerfile").read_text(encoding="utf-8")
@@ -72,8 +159,26 @@ class Rules(unittest.TestCase):
             with self.subTest(source):
                 self.assertTrue(affected.affected("docker", [name]))
 
+    def test_what_runs_the_espn_pages(self) -> None:
+        for name in (
+            "clients/src/league/ThisWeek.tsx",
+            "clients/tests/e2e/league-fixture.mjs",
+            "backend/src/ontheclock/api/story.py",
+            "backend/tests/conftest.py",
+            "backend/tests/espn_e2e_league.py",
+            "backend/uv.lock",
+            ".github/workflows/clients.yml",
+        ):
+            with self.subTest(name):
+                self.assertIn("espn-pages", jobs_for(name))
+        for name in ("docs/DATA_MAP.md", "deploy/ci-deploy.sh", "backend/tests/unit/test_x.py"):
+            with self.subTest(name):
+                self.assertNotIn("espn-pages", jobs_for(name))
+
     def test_any_one_file_is_enough_and_no_files_runs(self) -> None:
-        self.assertEqual(jobs_for("clients/a.ts", "backend/a.py"), set(affected.RULES))
+        self.assertEqual(
+            jobs_for("clients/a.ts", "backend/a.py"), set(affected.RULES) - {"season"}
+        )
         self.assertEqual(jobs_for(), set(affected.RULES))
 
     def test_what_the_tests_read_across_folders_runs_them(self) -> None:
@@ -81,7 +186,7 @@ class Rules(unittest.TestCase):
         must not be skippable when x changes."""
         found = 0
         for job, folder, other, skip in (
-            ("clients", "clients/tests", "backend", ("chaos", "espn-live")),
+            ("clients", "clients/tests", "backend", ("chaos", "espn-live", "season")),
             ("backend-tests", "backend/tests", "clients", ("chaos",)),
         ):
             for path in (REPO / folder).rglob("*"):
@@ -222,6 +327,44 @@ class Script(unittest.TestCase):
             ):
                 with self.subTest(workflow.name):
                     self.assertRegex(text, r"(?m)^    types: \[.*\bready_for_review\b")
+
+    def test_jobs_that_skip_drafts_run_when_marked_ready_and_off_pull_requests(
+        self,
+    ) -> None:
+        rule = "github.event_name != 'pull_request' || !github.event.pull_request.draft"
+        skipping = {}
+        for workflow in (REPO / ".github" / "workflows").glob("*.yml"):
+            head, jobs = workflow.read_text(encoding="utf-8").split("\njobs:\n", 1)
+            for job in re.split(r"(?m)^  (?=[\w-]+:$)", jobs)[1:]:
+                condition = re.search(r"(?m)^    if: (.*pull_request\.draft.*)$", job)
+                if not condition or "pull_request.draft != true" in condition[1]:
+                    continue
+                name = job.split(":", 1)[0]
+                skipping.setdefault(workflow.name, set()).add(name)
+                with self.subTest(f"{workflow.name}: {name}"):
+                    # Main, the nightly runs and runs by hand are never skipped.
+                    self.assertEqual(condition[1], rule)
+                    self.assertRegex(head, r"(?m)^    types: \[.*\bready_for_review\b")
+        self.assertEqual(
+            skipping,
+            {
+                "deploy-scripts.yml": {
+                    "scripts",
+                    "job-runner-windows",
+                    "home-setup-windows",
+                },
+                "espn-mock.yml": {"mock"},
+                "sleeper-mock.yml": {"mock"},
+            },
+        )
+
+    def test_main_runs_the_deploy_scripts_for_what_a_pull_request_does(self) -> None:
+        text = (REPO / ".github" / "workflows" / "deploy-scripts.yml").read_text("utf-8")
+        head = text.split("\npermissions:\n", 1)[0]
+        push, pull = head.split("\n  push:\n", 1)[1].split("\n  pull_request:\n", 1)
+        paths = [re.findall(r'(?m)^      - "([^"]+)"$', part) for part in (push, pull)]
+        self.assertIn("deploy/**", paths[0])
+        self.assertEqual(paths[0], paths[1])
 
     def test_an_unknown_job_fails(self) -> None:
         done = subprocess.run(

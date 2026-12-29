@@ -44,7 +44,7 @@ const DEVICE: Device = {
 function alertsServer(leagues: readonly object[]) {
   const status = { available: true, reason: null, publicKey: KEY, devices: 1, leagues };
   const fetch: LeagueFetch = (_url, init) => {
-    const body = init.method === "POST" ? {} : status;
+    const body = init.method === "POST" ? { kept: true } : status;
     return Promise.resolve({ status: 200, json: () => Promise.resolve(body) });
   };
   return fetch;
@@ -58,6 +58,7 @@ function held(): PushBrowser {
     blocked: () => false,
     current: () => Promise.resolve(DEVICE),
     subscribe: () => Promise.resolve(DEVICE),
+    onTestArrived: () => () => undefined,
     unsubscribe: () => Promise.resolve(),
   };
 }
@@ -85,7 +86,7 @@ async function watched(
 }
 
 describe("phone alerts say which league they are on for", () => {
-  const SLEEPER = { platform: "sleeper", leagueId: "111111", waivers: false };
+  const SLEEPER = { platform: "sleeper", leagueId: "111111", waivers: false, kickoff: true };
 
   it("is on only when the platform and the number both match", async () => {
     expect(await watched([SLEEPER], "sleeper", "111111")).toBe(true);
@@ -97,8 +98,8 @@ describe("phone alerts say which league they are on for", () => {
 
   it("finds the league among several the server watches", async () => {
     const others = [
-      { platform: "espn", leagueId: "111111", waivers: false },
-      { platform: "sleeper", leagueId: "999999", waivers: false },
+      { platform: "espn", leagueId: "111111", waivers: false, kickoff: true },
+      { platform: "sleeper", leagueId: "999999", waivers: false, kickoff: true },
     ];
     expect(await watched([...others, SLEEPER], "sleeper", "111111")).toBe(true);
     expect(await watched(others, "sleeper", "111111")).toBe(false);
@@ -264,9 +265,9 @@ describe("the Lineup tab says what is true of this week", () => {
         { slot: "RB", player: p("Healthy") },
       ],
     });
-    expect(text).toContain("SUPER FLEX Flexed Questionable");
-    expect(text).toContain("K No one to start");
-    expect(text).toContain("RB Healthy");
+    expect(text).toContain("SUPER FLEX WR Flexed  KC Questionable");
+    expect(text).toMatch(/K No one to start–RB/); // one dash, under Pts
+    expect(text).toContain("RB WR Healthy");
     expect(text.match(/Questionable/g)).toHaveLength(1);
   });
 
@@ -318,6 +319,7 @@ const MOVE: WaiverMove = {
 };
 
 const ADVICE: WaiverAdvice = {
+  season: 2026,
   week: 16,
   guillotine: null,
   starters: [],
@@ -341,6 +343,7 @@ const ADVICE: WaiverAdvice = {
   smallMoves: false,
   wednesdayForecast: false,
   lockHold: "",
+  keepsPlayers: false,
   played: [],
 };
 
@@ -359,11 +362,11 @@ function moveText(addable: WaiverMove["addable"]): string {
 
 describe("why a move's points come later", () => {
   it("blames a started game only when the player could be added", () => {
-    expect(moveText("now")).toContain("from next week (Cal Pickup's game has started)");
-    expect(moveText("unknown")).toContain("from next week (Cal Pickup's game has started)");
+    expect(moveText("now")).toContain("From next week (Cal Pickup's game has started)");
+    expect(moveText("unknown")).toContain("From next week (Cal Pickup's game has started)");
     for (const locked of ["claim", "no"] as const) {
       const text = moveText(locked);
-      expect(text).toContain(" · from next week");
+      expect(text).toContain("From next week");
       expect(text).not.toContain("game has started");
     }
   });
@@ -434,4 +437,12 @@ describe("a link to an odd league number", () => {
     const fine = parseDeepLink("#lineup/sleeper/12345678/some_user");
     expect(fine).toMatchObject({ leagueId: "12345678", username: "some_user" });
   });
+});
+
+it("says once, over the first list, that Lineup waits for the drop", () => {
+  const over = { count: 2, drop: [], ir: [], taxi: [], pickupsOnly: false };
+  const waiting = words({ changes: [SWAP], overRoster: over });
+  expect(waiting.split("After that")).toHaveLength(2);
+  expect(waiting).not.toContain("Changes to make");
+  expect(words({ changes: [SWAP] })).toContain("Changes to make");
 });

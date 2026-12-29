@@ -7,26 +7,64 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { TextStore } from "../dashboard/remembered";
+import { useComeBack } from "./come-back";
+import type { Readings } from "./draft-reading";
 
-export function GetReadyLineLater(props: { readonly storage: TextStore }): JSX.Element | null {
-  const [line, setLine] = useState<JSX.Element | null>(null);
+type Props = Parameters<typeof GetReadyLineLater>[0];
+
+const parts = () =>
+  Promise.all([import("./GetReady"), import("./league-setup"), import("./ready")]);
+type Parts = Awaited<ReturnType<typeof parts>>;
+
+let here: Parts | null = null;
+
+/** Fetches the line's code while the page is still reading, so the line comes with the form
+ * and doesn't push it down after. */
+export function readyLineSoon(): void {
+  parts().then(
+    (got) => (here = got),
+    () => undefined, // asked again by the line itself
+  );
+}
+
+const lineOf = ([page, setup, ready]: Parts, props: Props, readings?: Readings): JSX.Element => (
+  <page.GetReadyLine
+    setup={setup.loadSetup(props.storage)}
+    ready={ready.loadReady(props.storage)}
+    readings={readings}
+    {...(props.name === undefined ? {} : { name: props.name })}
+  />
+);
+
+export function GetReadyLineLater(props: {
+  readonly storage: TextStore;
+  /** The league's name, said when there are several. */
+  readonly name?: string;
+  /** Asks the server when draft rooms were last read, with this way in; without both,
+   * that item is left out. */
+  readonly load?: ((token: string) => Promise<Readings | undefined>) | undefined;
+  /** The key to ask with ("" for a sign-in), or null while there is no way in. */
+  readonly token?: string | null;
+}): JSX.Element | null {
+  const { load, token = null } = props;
+  const [line, setLine] = useState<JSX.Element | null>(() =>
+    here === null ? null : lineOf(here, props),
+  );
+  const back = useComeBack();
   useEffect(() => {
     let live = true;
-    void Promise.all([import("./GetReady"), import("./league-setup"), import("./ready")]).then(
-      ([page, setup, ready]) => {
-        if (!live) return;
-        setLine(
-          <page.GetReadyLine
-            setup={setup.loadSetup(props.storage)}
-            ready={ready.loadReady(props.storage)}
-          />,
-        );
-      },
-      () => undefined,
-    ); // a chunk that can't load: no line, the page works without it
+    const draw = (readings?: Readings): void =>
+      void parts().then(
+        (got) => live && setLine(lineOf(got, props, readings)),
+        () => undefined,
+      ); // a chunk that can't load: no line, the page works without it
+    const asked = token === null ? undefined : load?.(token);
+    // Not held back for the server's answer, which only changes its words.
+    if (asked === undefined || line === null) draw();
+    void asked?.then(draw, () => undefined); // no answer: the line drawn above stays
     return () => {
       live = false;
     };
-  }, [props.storage]);
+  }, [props.storage, props.name, load, token, back]);
   return line;
 }

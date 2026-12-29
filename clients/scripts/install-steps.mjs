@@ -13,7 +13,7 @@ export function installList(folder) {
         "In Chrome, type chrome://extensions in the address bar at the top and press Enter.",
         'Switch on "Developer mode" (top right).',
         `Click "Load unpacked" and choose the "${folder}" folder.`,
-        'Handcuff\'s settings page opens by itself. Sign in with the Google account you were invited with (or enter the access key you were given), then click "Check my setup". It should say "Ready".',
+        'Handcuff\'s settings page opens by itself. Sign in with Google, using the same account as on the website (or enter the access key you were given), then click "Check my setup". It should say "Ready".',
         "Optional: click the puzzle piece next to the address bar and pin Handcuff, so its button is always there.",
     ];
 }

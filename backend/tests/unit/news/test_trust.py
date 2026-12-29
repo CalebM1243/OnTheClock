@@ -12,9 +12,16 @@ import pytest
 from cryptography import x509
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.serialization import pkcs7
 
 from ontheclock.news import anchor
-from ontheclock.news.anchor import AnchorError, Authority, imprint_of, parse_answer
+from ontheclock.news.anchor import (
+    AnchorError,
+    Authority,
+    check_answer,
+    imprint_of,
+    parse_answer,
+)
 from ontheclock.news.fetch import Fetcher
 from ontheclock.news.trust import check_signature, fetch_root, load_roots, pinned_roots
 from tests.unit.news.fake_tsa import FakeTsa, make_certificate, pem, sha256_text
@@ -24,6 +31,10 @@ WHEN = datetime(2027, 3, 1, 9, 30, tzinfo=UTC)
 IMPRINT = imprint_of(3, "ab" * 32)
 TSA = FakeTsa(name="T", intermediate=True)
 ROOTS = [TSA.root]
+
+
+# real answers got on the owner's PC on 24 December 2026
+REAL_ANSWERS = Path(__file__).parents[2] / "fixtures/news"
 
 
 def good() -> bytes:
@@ -253,3 +264,51 @@ def test_a_root_file_larger_than_a_certificate_is_not_taken(tmp_path: Path) -> N
     with pytest.raises(AnchorError, match="could not be fetched"):
         fetch_root(wanted, fetcher_serving(b"x" * 20_001, []), tmp_path / "big")
     assert not (tmp_path / "big").exists()
+
+
+def _real_roots(authority: Authority, answer: bytes, folder: Path) -> list[x509.Certificate]:
+    """The pinned roots. FreeTSA's is not shipped, but its answer carries it: only the
+    certificate with the pinned hash is taken."""
+    if authority.root_pem is None:
+        top = anchor._children(anchor._expect(anchor._children(answer), 0, 0x30))
+        token = anchor._tlv(0x30, top[1][1])
+        carried = [
+            c.public_bytes(serialization.Encoding.PEM)
+            for c in pkcs7.load_der_pkcs7_certificates(token)
+        ]
+        (root,) = [p for p in carried if hashlib.sha256(p).hexdigest() == authority.root_sha256]
+        (folder / f"{authority.name}.pem").write_bytes(root)
+    roots = pinned_roots(authority, folder)
+    assert roots is not None
+    return roots
+
+
+@pytest.mark.parametrize(
+    ("name", "file", "seq", "head", "stamped"),
+    [
+        (
+            "freetsa",
+            "15-freetsa.tsr",
+            15,
+            "6664cdbe2a0adb293714fb2e3437763eb65dea8d923e7b35bc4b6c5dfb4bfb88",
+            datetime(2026, 12, 24, 23, 29, 23, tzinfo=UTC),
+        ),
+        ("digicert", "1-digicert.tsr", 1, "0" * 64, datetime(2026, 12, 24, 23, 35, 22, tzinfo=UTC)),
+    ],
+)
+def test_a_real_answer_verifies_against_the_pinned_root(
+    tmp_path: Path, name: str, file: str, seq: int, head: str, stamped: datetime
+) -> None:
+    answer = (REAL_ANSWERS / file).read_bytes()
+    authority_ = next(a for a in anchor.AUTHORITIES if a.name == name)
+    roots = _real_roots(authority_, answer, tmp_path)
+    imprint = imprint_of(seq, head)
+    stamp = check_answer(answer, imprint)
+    assert stamp.gen_time.replace(microsecond=0) == stamped
+    check_signature(answer, roots, stamp.gen_time)
+    # one changed byte in the signed part: the digest the answer says it stamped
+    assert answer.count(imprint) == 1
+    at = answer.index(imprint)
+    changed = answer[:at] + bytes([answer[at] ^ 1]) + answer[at + 1 :]
+    with pytest.raises(AnchorError):
+        check_signature(changed, roots, stamp.gen_time)

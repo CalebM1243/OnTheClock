@@ -1,0 +1,72 @@
+/**
+ * A draft held in one room (#2236): the host types each pick, and a second window shows
+ * the board on the TV. No account; everything is kept in this browser.
+ */
+import type { JSX } from "preact";
+import { useEffect, useState } from "preact/hooks";
+
+import type { TextStore } from "../dashboard/remembered";
+import type { LeagueFetch } from "../league/load";
+import { PageHeader } from "../site/PageHeader";
+import { SiteFooter } from "../ui/SiteNav";
+import { keptPlayers, type Listed, loadPlayers, type PlayersFetch } from "./players";
+import { RunView } from "./RunView";
+import { SetupView } from "./SetupView";
+import { TvView } from "./TvView";
+import { useDraft } from "./use-draft";
+
+export interface HostAppProps {
+  readonly storage: TextStore;
+  readonly fetch: PlayersFetch;
+  /** This window is the TV's. */
+  readonly tv: boolean;
+  /** The server, for "Fill in from my league". */
+  readonly door?: { readonly serverUrl: string; readonly fetch: LeagueFetch };
+  /** Milliseconds since 1970 (tests pass a fixed clock). */
+  readonly now?: () => number;
+}
+
+function usePlayers(props: HostAppProps, now: () => number): readonly Listed[] | null {
+  const [players, setPlayers] = useState<readonly Listed[] | null>(() => {
+    const kept = keptPlayers(props.storage).players;
+    return kept.length > 0 ? kept : null;
+  });
+  useEffect(() => {
+    if (props.tv) return;
+    void loadPlayers(props.fetch, props.storage, now()).then(setPlayers);
+  }, []);
+  return players;
+}
+
+export function HostApp(props: HostAppProps): JSX.Element {
+  const now = props.now ?? Date.now;
+  const { draft, saved, set } = useDraft(props.storage, props.tv);
+  const players = usePlayers(props, now);
+  if (props.tv) return <TvView draft={draft} now={now} storage={props.storage} />;
+  return (
+    <div class="ots-frame oth-frame">
+      <PageHeader
+        page={null}
+        heading="Host a draft"
+        help="host"
+        line={draft === null ? "Type each pick in, and show the board on your TV." : undefined}
+      />
+      <div class="ots-page">
+        {!saved && (
+          <p role="alert">This browser isn't keeping the draft. Save a file before you close it.</p>
+        )}
+        {players !== null && players.length === 0 && (
+          <p role="alert">
+            The player list couldn't be read. Reload once you're online, or add players by name.
+          </p>
+        )}
+        {draft === null ? (
+          <SetupView now={now} onStart={set} storage={props.storage} door={props.door} />
+        ) : (
+          <RunView draft={draft} players={players ?? []} now={now} set={set} />
+        )}
+      </div>
+      <SiteFooter />
+    </div>
+  );
+}

@@ -1,16 +1,44 @@
-/** The board's lists: tiers, sleepers and reaches, ADP movers, and one player's row. */
-import type { JSX } from "preact";
-import { useRef, useState } from "preact/hooks";
+/** The board's lists: tiers, bargains and overpriced, who is moving, and one player's row. */
+import { createContext, type ComponentChildren, type FunctionComponent, type JSX } from "preact";
+import { useCallback, useContext, useMemo, useRef, useState } from "preact/hooks";
 
 import type { BoardOut, BoardPlayer, NoteOut } from "../core/api.gen";
+import { EmptyState } from "../site/PageTitle";
 import { PlayerPic } from "../ui/PlayerPic";
+import { AveragePickLine } from "./AveragePickLine";
+import { Tap, type Facts } from "../player/Tap";
+import { useGrowing } from "../ui/growing";
+import { StatusTag } from "../ui/StatusTag";
 import { teamWash } from "../ui/team-colors";
 import { MAX_NOTE } from "./load";
+import type { CompareBoardProps } from "./CompareBoard";
+import type { Prices } from "./prices";
+import { bareId } from "../core/player-id";
+import { NO_ROOKIES } from "../core/no-rookies";
+import { STAR_TAG } from "../core/my-list";
+import { Star, TagsContext } from "../ui/tags";
 import { TierStrip, tierHeadId } from "./TierStrip";
+import { Toolbar } from "./Toolbar";
+import { KindChoice, LazyTierChart, useKind } from "./ChartChoice";
+import { useFilter, type Filtering } from "./use-filter";
+import type { Pick } from "../core/pick-order";
+import { orderBlocks } from "./draft-order";
+import type { ListOrder } from "./use-list-order";
+import { standingOf } from "./standing";
+import {
+  DraftSpotContext,
+  OrderChoice,
+  OrderWords,
+  PickLine,
+  useOrder,
+  type Order,
+} from "./DraftOrder";
 import {
   changeText,
   gaps,
+  isBargain,
   gapText,
+  priceGaps,
   hurtTargets,
   hurtTargetsText,
   injuryText,
@@ -25,10 +53,16 @@ import {
   type PositionFilter,
   type Tag,
   type Tier,
+  positionRank,
+  listIsNewer,
 } from "./model";
 
 export interface NoteActions {
   readonly byId: ReadonlyMap<string, NoteOut>;
+  /** What the server has, where it differs from what is shown (use-notes.ts). */
+  readonly saved?: ReadonlyMap<string, NoteOut>;
+  /** The order of "My list". */
+  readonly listOrder?: ListOrder;
   /** Save (both empty: remove); whether it worked. */
   readonly save: (playerId: string, tag: Tag | null, note: string) => Promise<boolean>;
   /** The first read of the notes failed, and none has worked since. */
@@ -40,6 +74,16 @@ export interface NoteActions {
     notes: readonly { playerId: string; tag: Tag | null; note: string }[],
     onWait?: () => void,
   ) => Promise<{ readonly done: number; readonly failed: string | null }>;
+  /** The last paste of the person's own rankings, so it can be undone while the page is open. */
+  readonly pasted?: Pasted | null;
+  readonly setPasted?: (pasted: Pasted | null) => void;
+}
+
+export interface Pasted {
+  /** How many players it saved. */
+  readonly count: number;
+  /** Takes it back; what to say. */
+  readonly undo: () => Promise<string>;
 }
 
 interface ListProps {
@@ -72,13 +116,46 @@ export function HurtTargetsNotice(props: {
   );
 }
 
-export function TiersView(props: ListProps): JSX.Element {
+/** Which numbers the list is made of, after its count: "2026 projections", and why when they
+ * stand in for another season's. */
+export function numbersFrom(board: BoardOut, twoQb: boolean): string {
+  const season = `${board.season ?? "last season's"} projections`;
+  const why = !board.standsInFor
+    ? ""
+    : board.unread
+      ? ` (${board.standsInFor}'s couldn't be read)`
+      : `, until ${board.standsInFor}'s are out`;
+  return `${season}${why}${twoQb ? " · superflex list" : ""}`;
+}
+
+export function TiersView(
+  props: ListProps & {
+    readonly twoQb?: boolean;
+    readonly dynasty?: boolean;
+  },
+): JSX.Element {
   const { board, notes, onSeeNotes } = props;
+  const rookies = useContext(RookiesContext);
   const [position, setPosition] = useState<PositionFilter>("all");
   const [query, setQuery] = useState("");
-  const shown = visible(board.players, position, query);
-  const tiers = tiersOf(shown, position);
   const searching = query.trim() !== "";
+  const spot = useContext(DraftSpotContext);
+  const { offered, order, choose: chooseOrder } = useOrder(spot, board.players);
+  const [kind, setKind] = useKind();
+  // One position can be drawn; every position at once can't (issue #2115).
+  const charted = position !== "all" && kind === "chart";
+  const inOrder = !charted && order === "draft";
+  const filter = useFilter({
+    board,
+    notes: notes.byId,
+    position,
+    query: query.trim(),
+    rookieList: rookies,
+  });
+  const shown = filter.players;
+  const tiers = useMemo(() => tiersOf(shown, position), [shown, position]);
+  // Its bar for every player is not drawn again for a note.
+  const strip = useMemo(() => <TierStrip tiers={tiers} />, [tiers]);
   const section = useRef<HTMLElement>(null);
   const choose = (next: PositionFilter): void => {
     setPosition(next);
@@ -91,77 +168,337 @@ export function TiersView(props: ListProps): JSX.Element {
       data-plain="true"
       aria-labelledby="otb-tiers-title"
     >
-      <div class="otb-head">
-        <h2 id="otb-tiers-title">{position === "all" ? "Overall tiers" : `${position} tiers`}</h2>
-        <p class="otb-count" role="status">
-          {shown.length} players in {tiers.filter((t) => t.number > 0).length} tiers
-        </p>
-      </div>
-      <Filters position={position} onPosition={choose} query={query} onQuery={setQuery} />
-      {!searching && <TierStrip tiers={tiers} />}
-      <HurtTargetsNotice board={board} notes={notes} onSeeNotes={onSeeNotes} />
-      {tiers.some((t) => t.number === 0) && <InjuredNote />}
-      {shown.length === 0 && <NoPlayers query={query.trim()} position={position} />}
-      {tiers.map((tier, at) => (
-        <div
-          key={tier.number}
-          class={`otb-tier ${tier.number === 0 ? "otb-tier-out" : `otb-tier-${Math.min(tier.number, 8)}`}${isTop(tier) ? " otb-tier-top" : ""}`}
-        >
-          <TierHead
-            tier={tier}
-            next={tiers[at + 1]?.number === 0 ? undefined : tiers[at + 1]?.players}
-            searching={searching}
-          />
-          <ol class="otb-rows">
-            {tier.players.map((p) => (
-              <PlayerRow
-                key={p.playerId}
-                player={p}
-                board={board}
-                notes={notes}
-                large={isTop(tier)}
-              />
-            ))}
-          </ol>
-        </div>
-      ))}
+      <h2 id="otb-tiers-title" class="otb-sr">
+        {tiersTitle(position, rookies, inOrder)}
+      </h2>
+      <Toolbar
+        positions={rookies ? rookiePositions(board, position) : POSITIONS}
+        position={position}
+        onPosition={choose}
+        query={query}
+        onQuery={setQuery}
+        after={filter.chip}
+      />
+      {props.dynasty === true && <OneSeason />}
+      {inOrder && spot !== null && <OrderWords spot={spot} />}
+      <Listed
+        charted={charted}
+        kind={position === "all" ? null : <KindChoice kind={kind} onKind={setKind} />}
+        order={offered ? order : null}
+        onOrder={chooseOrder}
+        strip={searching || filter.on || inOrder ? null : strip}
+        inOrder={inOrder}
+        tiers={tiers}
+        players={shown}
+        position={position}
+        query={query.trim()}
+        filter={filter}
+        board={board}
+        notes={notes}
+        onSeeNotes={onSeeNotes}
+      />
+      <Count
+        players={shown.length}
+        tiers={inOrder ? null : tiers}
+        board={board}
+        twoQb={props.twoQb === true}
+      />
     </section>
   );
 }
 
-/** The position chips and the search box, over every list of tiers. */
-function Filters(props: {
+const NO_PICKS: readonly Pick[] = [];
+
+/** Everything between the toolbar and the count: the players as a list or, for one position,
+ * as a chart, with what stands over either. */
+function Listed(props: {
+  readonly charted: boolean;
+  /** "List" or "Chart", where one position is chosen. */
+  readonly kind: JSX.Element | null;
+  readonly order: Order | null;
+  readonly onOrder: (order: Order) => void;
+  readonly strip: JSX.Element | null;
+  readonly inOrder: boolean;
+  readonly tiers: readonly Tier[];
+  readonly players: readonly BoardPlayer[];
   readonly position: PositionFilter;
-  readonly onPosition: (position: PositionFilter) => void;
   readonly query: string;
-  readonly onQuery: (query: string) => void;
+  readonly filter: Filtering;
+  readonly board: BoardOut;
+  readonly notes: NoteActions;
+  readonly onSeeNotes?: (() => void) | undefined;
 }): JSX.Element {
+  const { board, notes, position, query, filter, charted, inOrder } = props;
+  const spot = useContext(DraftSpotContext);
+  // Some players are left out, so tiers next to each other aren't compared.
+  const partial = query !== "" || filter.on;
   return (
-    <div class="otb-filters">
-      <div class="ot-chips otb-chips" role="group" aria-label="Position">
-        {(["all", ...POSITIONS] as const).map((p) => (
-          <button
-            key={p}
-            type="button"
-            class="otb-chip"
-            data-pos={p}
-            aria-pressed={props.position === p}
-            onClick={() => props.onPosition(p)}
-          >
-            {p === "all" ? "All" : p}
-          </button>
-        ))}
-      </div>
-      <label class="otb-search">
-        <span class="otb-search-label">Find a player or team</span>
-        <input
-          type="search"
-          placeholder="Find a player or team"
-          maxLength={40}
-          value={props.query}
-          onInput={(e) => props.onQuery((e.target as HTMLInputElement).value)}
+    <>
+      {props.kind}
+      {!charted && <ChartRow order={props.order} onOrder={props.onOrder} strip={props.strip} />}
+      <HurtTargetsNotice board={board} notes={notes} onSeeNotes={props.onSeeNotes} />
+      {!charted && !inOrder && props.tiers.some((t) => t.number === 0) && <InjuredNote />}
+      {filter.line}
+      {props.players.length === 0 &&
+        (filter.nothing ?? <NothingListed board={board} query={query} position={position} />)}
+      {charted ? (
+        <LazyTierChart
+          board={board}
+          notes={notes}
+          position={position}
+          players={props.players}
+          searching={partial}
         />
-      </label>
+      ) : (
+        <List
+          inOrder={inOrder}
+          tiers={props.tiers}
+          players={props.players}
+          picks={spot?.picks ?? NO_PICKS}
+          list={`${position} ${query}${filter.key}`}
+          board={board}
+          notes={notes}
+          searching={partial}
+        />
+      )}
+    </>
+  );
+}
+
+function NothingListed(props: {
+  readonly board: BoardOut;
+  readonly query: string;
+  readonly position: PositionFilter;
+}): JSX.Element {
+  const rookies = useContext(RookiesContext);
+  if (rookies && props.board.players.length === 0) return <NoRookies />;
+  return <NoPlayers query={props.query} position={props.position} />;
+}
+
+/** Before a rookie draft: the positions that have a rookie, and the one that is chosen. */
+function rookiePositions(board: BoardOut, chosen: PositionFilter): (typeof POSITIONS)[number][] {
+  return POSITIONS.filter((p) => p === chosen || visible(board.players, p, "").length > 0);
+}
+
+/** The order's buttons, where it is offered, and the tier chart, where it is shown. */
+function ChartRow(props: {
+  readonly order: Order | null;
+  readonly onOrder: (order: Order) => void;
+  readonly strip: JSX.Element | null;
+}): JSX.Element | null {
+  if (props.order === null && props.strip === null) return null;
+  return (
+    <div class="otb-chartrow">
+      {props.order !== null && <OrderChoice order={props.order} onOrder={props.onOrder} />}
+      {props.strip}
+    </div>
+  );
+}
+
+/** How many players and what numbers, after the list; a search's answer is read out. */
+function Count(props: {
+  readonly players: number;
+  /** Null in draft order, which has none. */
+  readonly tiers: readonly Tier[] | null;
+  readonly board: BoardOut;
+  readonly twoQb: boolean;
+}): JSX.Element {
+  const tiers = props.tiers?.filter((t) => t.number > 0).length;
+  return (
+    <p class="otb-count" role="status">
+      <span>{`${props.players} players${tiers === undefined ? "" : ` in ${tiers} tiers`}`}</span>{" "}
+      <span>· {numbersFrom(props.board, props.twoQb)}</span>
+    </p>
+  );
+}
+
+/** The players, in their tiers or in the order they usually go. */
+function List(props: {
+  readonly inOrder: boolean;
+  readonly tiers: readonly Tier[];
+  readonly players: readonly BoardPlayer[];
+  readonly picks: readonly Pick[];
+  readonly list: string;
+  readonly board: BoardOut;
+  readonly notes: NoteActions;
+  readonly searching: boolean;
+}): JSX.Element {
+  const { board, notes, list } = props;
+  if (props.inOrder) {
+    return (
+      <OrderCards
+        players={props.players}
+        picks={props.picks}
+        list={`draft ${list}`}
+        board={board}
+        notes={notes}
+      />
+    );
+  }
+  return (
+    <TierCards
+      tiers={props.tiers}
+      list={list}
+      board={board}
+      notes={notes}
+      searching={props.searching}
+    />
+  );
+}
+
+function tiersTitle(position: PositionFilter, rookies: boolean, inOrder: boolean): string {
+  if (inOrder) return position === "all" ? "Draft order" : `${position} draft order`;
+  if (position === "all") return rookies ? "Rookies for your draft" : "Overall tiers";
+  return `${position} ${rookies ? "rookies" : "tiers"}`;
+}
+
+function NoRookies(): JSX.Element {
+  return (
+    <EmptyState>
+      <p>{NO_ROOKIES}</p>
+    </EmptyState>
+  );
+}
+
+/** A dynasty league's line (issue #1567): the list rates one season, and the way to the
+ * values that look further ahead. */
+function OneSeason(): JSX.Element {
+  return (
+    <p class="otb-count">
+      One season only ·{" "}
+      <a class="otb-values" href="/app/dynasty/">
+        Dynasty values
+      </a>
+    </p>
+  );
+}
+
+interface Drawn {
+  readonly card: JSX.Element;
+  /** The notes on the card's players as it was drawn. */
+  readonly noted: readonly (NoteOut | undefined)[];
+}
+
+/** Cards one under the other, a piece at a time (ui/growing.ts). The count of rows drawn
+ * so far lives here, so a new piece draws its own cards and nothing above the list again. */
+function Cards<T extends { readonly players: readonly BoardPlayer[] }>(props: {
+  readonly groups: readonly T[];
+  /** Names the list: another position or search starts from the top. */
+  readonly list: string;
+  readonly notes: NoteActions;
+  /** Anything else a drawn card was made from. */
+  readonly from: readonly unknown[];
+  readonly card: (group: T, at: number) => JSX.Element;
+}): JSX.Element {
+  const { groups, notes } = props;
+  const rows = useGrowing(
+    props.list,
+    groups.reduce((sum, group) => sum + group.players.length, 0),
+  );
+  // A drawn card is kept as it is while the next ones come in, and until a note on one of
+  // its players changes: a star must not draw every card again.
+  const drawn = useMemo(() => new Map<T, Drawn>(), [groups, ...props.from]);
+  let before = 0;
+  return (
+    <>
+      {groups.map((group, at) => {
+        const inReach = before < rows;
+        before += group.players.length;
+        if (!inReach) return null;
+        const noted = group.players.map((p) => notes.byId.get(p.playerId));
+        const kept = drawn.get(group);
+        if (kept !== undefined && kept.noted.every((note, i) => note === noted[i]))
+          return kept.card;
+        const card = props.card(group, at);
+        drawn.set(group, { card, noted });
+        return card;
+      })}
+    </>
+  );
+}
+
+function TierCards(props: {
+  readonly tiers: readonly Tier[];
+  readonly list: string;
+  readonly board: BoardOut;
+  readonly notes: NoteActions;
+  readonly searching: boolean;
+}): JSX.Element {
+  const { tiers, board, notes, searching } = props;
+  return (
+    <Cards
+      groups={tiers}
+      list={props.list}
+      notes={notes}
+      from={[board, searching]}
+      card={(tier, at) => {
+        const next = tiers[at + 1];
+        return (
+          <TierCard
+            key={at}
+            tier={tier}
+            next={next?.number === 0 ? undefined : next?.players}
+            board={board}
+            notes={notes}
+            searching={searching}
+          />
+        );
+      }}
+    />
+  );
+}
+
+/** The players in the order they usually go, the person's picks between them. */
+function OrderCards(props: {
+  readonly players: readonly BoardPlayer[];
+  readonly picks: readonly Pick[];
+  readonly list: string;
+  readonly board: BoardOut;
+  readonly notes: NoteActions;
+}): JSX.Element {
+  const { players, picks, board, notes } = props;
+  const blocks = useMemo(() => orderBlocks(players, picks), [players, picks]);
+  return (
+    <Cards
+      groups={blocks}
+      list={props.list}
+      notes={notes}
+      from={[board]}
+      card={(block, at) => (
+        <div key={at} class="otb-tier otb-block" style={{ "--n": block.players.length }}>
+          {block.picks.length > 0 && <PickLine picks={block.picks} />}
+          {block.unranked && <h3>No usual pick</h3>}
+          <ol class="otb-rows">
+            {block.players.map((p) => (
+              <PlayerRow key={p.playerId} player={p} board={board} notes={notes} />
+            ))}
+          </ol>
+        </div>
+      )}
+    />
+  );
+}
+
+function TierCard(props: {
+  readonly tier: Tier;
+  readonly next: readonly BoardPlayer[] | undefined;
+  readonly board: BoardOut;
+  readonly notes: NoteActions;
+  readonly searching: boolean;
+}): JSX.Element {
+  const { tier, board, notes } = props;
+  const kind = tier.number === 0 ? "otb-tier-out" : `otb-tier-${Math.min(tier.number, 8)}`;
+  return (
+    <div
+      class={`otb-tier ${kind}${isTop(tier) ? " otb-tier-top" : ""}`}
+      style={{ "--n": tier.players.length }}
+    >
+      <TierHead tier={tier} next={props.next} searching={props.searching} />
+      <ol class="otb-rows">
+        {tier.players.map((p) => (
+          <PlayerRow key={p.playerId} player={p} board={board} notes={notes} large={isTop(tier)} />
+        ))}
+      </ol>
     </div>
   );
 }
@@ -177,9 +514,11 @@ function TierHead(props: {
   return (
     <h3 id={tierHeadId(number)} tabIndex={-1}>
       <span class="otb-tier-badge">{number === 0 ? "Injured, not tiered" : `Tier ${number}`}</span>
+      <span class="ot-sr">, </span>
       <span class="otb-tier-size">
         {players.length} player{players.length === 1 ? "" : "s"}
       </span>
+      <span class="ot-sr">, </span>
       <span class="otb-tier-drop">{!props.searching && dropText(players, props.next)}</span>
     </h3>
   );
@@ -196,11 +535,13 @@ function NoPlayers(props: {
 }): JSX.Element {
   const kind = props.position === "all" ? "player or team" : props.position;
   return (
-    <p class="otb-empty">
-      {props.query === ""
-        ? "There are no players here yet."
-        : `No ${kind} matches “${props.query}”. Check the spelling, or clear the search.`}
-    </p>
+    <EmptyState>
+      <p>
+        {props.query === ""
+          ? "There are no players here yet."
+          : `No ${kind} matches “${props.query}”. Check the spelling, or clear the search.`}
+      </p>
+    </EmptyState>
   );
 }
 
@@ -231,12 +572,27 @@ export function dropText(
   const first = next?.[0];
   if (last === undefined || first === undefined) return "";
   const drop = last.value - first.value;
-  return drop >= 1 ? `next tier is ${drop.toFixed(0)} lower` : "";
+  if (drop < 1) return "";
+  const points = drop.toFixed(0);
+  return `next tier is ${points} ${points === "1" ? "point" : "points"} lower`;
 }
 
 export function GapsView(props: ListProps): JSX.Element {
   const { board, notes } = props;
-  const { sleepers, overvalued } = gaps(board.players);
+  const by = useContext(AuctionContext)?.prices?.by;
+  const keeping = useContext(KeptContext);
+  // Nobody can draft a kept player, whatever he would go for.
+  const players = board.players.filter((p) => !keeping.has(bareId(p.playerId)));
+  const { sleepers, overvalued } =
+    by === undefined ? gaps(players) : priceGaps(players, (p) => by.get(bareId(p.playerId)));
+  // An auction compares prices, so only the list's places can be a year out of step.
+  if (by === undefined && listIsNewer(board))
+    return (
+      <section class="ots-card otb-section" data-plain="true" aria-labelledby="otb-sleepers-title">
+        <h2 id="otb-sleepers-title">Bargains</h2>
+        <p>Bargains show once the {board.standsInFor} projections are out.</p>
+      </section>
+    );
   return (
     <div class="ots-two">
       <section
@@ -245,17 +601,18 @@ export function GapsView(props: ListProps): JSX.Element {
         aria-labelledby="otb-sleepers-title"
       >
         <h2 id="otb-sleepers-title">
-          <span aria-hidden="true">▲ </span>Sleepers
+          <span aria-hidden="true">▲ </span>Bargains
         </h2>
         <p class="ots-meaning">
-          The room drafts these players well after our value says they are worth: you can likely
-          wait on them, or take them a bit early and still win the pick.
+          {by === undefined
+            ? "Other managers draft these players well after we would. You can likely wait, or take one a little early and still come out ahead."
+            : "Worth bidding more for than he is likely to cost."}
         </p>
         <Rows
           players={sleepers}
           board={board}
           notes={notes}
-          empty="No big sleepers in this format."
+          empty="No big bargains in this format."
         />
       </section>
       <section
@@ -264,17 +621,18 @@ export function GapsView(props: ListProps): JSX.Element {
         aria-labelledby="otb-reaches-title"
       >
         <h2 id="otb-reaches-title">
-          <span aria-hidden="true">▼ </span>Overvalued
+          <span aria-hidden="true">▼ </span>Overpriced
         </h2>
         <p class="ots-meaning">
-          The room takes these players well before our value: someone else will likely pay the
-          price, so plan around them.
+          {by === undefined
+            ? "Other managers take these players well before we would. Let someone else pay the price."
+            : "Likely to cost more than he is worth bidding. Let someone else pay it."}
         </p>
         <Rows
           players={overvalued}
           board={board}
           notes={notes}
-          empty="Nobody is badly overvalued."
+          empty="Nobody is badly overpriced."
         />
       </section>
     </div>
@@ -286,10 +644,10 @@ export function MoversView(props: ListProps): JSX.Element {
   if (board.adpDays === null)
     return (
       <section class="ots-card otb-section" data-plain="true" aria-labelledby="otb-movers-title">
-        <h2 id="otb-movers-title">ADP movers</h2>
+        <h2 id="otb-movers-title">Moving up &amp; down</h2>
         <p>
-          The server keeps one copy of Sleeper's ADP a day and has {board.historyDays} so far.
-          Movers show once there are two days to compare; a week gives the clearest picture.
+          We compare average picks day by day. The first changes show{" "}
+          {board.historyDays > 0 ? "tomorrow" : "in two days"}.
         </p>
       </section>
     );
@@ -306,7 +664,7 @@ export function MoversView(props: ListProps): JSX.Element {
           <span aria-hidden="true">▲ </span>Rising
         </h2>
         <p class="ots-meaning">
-          Drafted earlier {days}: news, a role, hype. Act before the room does.
+          Drafted earlier {days}: news, a new role, hype. Look at them before your leaguemates do.
         </p>
         <Rows players={rising} board={board} notes={notes} empty="Nobody moved up much." />
       </section>
@@ -318,7 +676,9 @@ export function MoversView(props: ListProps): JSX.Element {
         <h2 id="otb-falling-title">
           <span aria-hidden="true">▼ </span>Falling
         </h2>
-        <p class="ots-meaning">Drafted later {days}. Check why before you pass or pounce.</p>
+        <p class="ots-meaning">
+          Drafted later {days}. Check why before you pass on them or pick them.
+        </p>
         <Rows players={falling} board={board} notes={notes} empty="Nobody moved down much." />
       </section>
     </div>
@@ -341,22 +701,285 @@ export function Rows(
   );
 }
 
+function noteFieldId(playerId: string): string {
+  return `otb-note-${playerId.replace(/[^A-Za-z0-9_-]/g, "")}`;
+}
+
+/** What the board already knows of him, for the player view. */
+/** What he goes for: his average pick, or in an auction his prices. */
+function pickTile(
+  player: BoardPlayer,
+  board: BoardOut,
+  move: string,
+  auction: Auction | null,
+): Facts["tiles"] {
+  const under = move === "" ? undefined : move;
+  if (auction !== null) {
+    if (auction.prices === null) return [];
+    return [{ name: "Price", value: priceLine(auction, player), under }];
+  }
+  if (player.adp === null || player.adp < 1) return [];
+  return [{ name: "Avg pick", value: roundPick(player.adp, board.teams), under }];
+}
+
+/** How his average pick has moved, where the list shows one. */
+function pickHistory(
+  player: BoardPlayer,
+  board: BoardOut,
+  auction: Auction | null,
+): Partial<Facts> {
+  if (auction !== null || player.adp === null || player.adp < 1) return {};
+  return {
+    extra: (
+      <AveragePickLine
+        key={player.playerId}
+        playerId={player.playerId}
+        list={board.listField}
+        teams={board.teams}
+      />
+    ),
+  };
+}
+
+export function boardFacts(
+  player: BoardPlayer,
+  board: BoardOut,
+  write: () => void,
+  auction: Auction | null = null,
+  picks: readonly Pick[] = NO_PICKS,
+  compare: ((playerId: string) => void) | null = null,
+): Facts {
+  const move = changeText(player, board.adpDays);
+  return {
+    tiles: [
+      {
+        name: "Value rank",
+        value: `${player.position ?? "No. "}${positionRank(player, board.players)}`,
+        under: player.positionTier > 0 ? `tier ${player.positionTier}` : "out",
+      },
+      { name: "Projected", value: player.points.toFixed(0), under: "points" },
+      ...pickTile(player, board, move, auction),
+      ...(player.bye === null ? [] : [{ name: "Bye", value: `Week ${player.bye}` }]),
+    ],
+    ...pickHistory(player, board, auction),
+    ways: [
+      { label: "Write a note", run: write },
+      ...(compare === null || board.players.length < 2
+        ? []
+        : [{ label: "Compare", run: () => compare(player.playerId) }]),
+    ],
+    standing: () =>
+      standingOf(player, board.players, {
+        teams: board.teams,
+        auction: auction !== null,
+        picks,
+      }),
+    open: (playerId) => {
+      const other = board.players.find((p) => p.playerId === playerId);
+      if (other === undefined) return null;
+      // His note is written on his own row, where the list has drawn one.
+      const edit = document
+        .querySelector(`.ot-tap[data-player="${playerId.replace(/["\\]/g, "")}"]`)
+        ?.closest("li")
+        ?.querySelector<HTMLButtonElement>(".otb-edit");
+      const writeHis = (): void => {
+        if (edit?.getAttribute("aria-expanded") !== "true") edit?.click();
+        setTimeout(() => document.getElementById(noteFieldId(playerId))?.focus(), 0);
+      };
+      const facts = boardFacts(other, board, writeHis, auction, picks, compare);
+      // Without a row of his there is no note to write; he can still be compared.
+      const ways = edit ? facts.ways : (facts.ways ?? []).slice(1);
+      return { ...other, facts: { ...facts, ways: ways ?? [] } };
+    },
+  };
+}
+
+function NoteButton(props: {
+  readonly player: BoardPlayer;
+  readonly noted: boolean;
+  readonly editing: boolean;
+  readonly onClick: () => void;
+}): JSX.Element {
+  const { player, noted, editing } = props;
+  return (
+    <button
+      type="button"
+      class="otb-edit"
+      data-noted={noted ? "true" : undefined}
+      aria-expanded={editing}
+      aria-label={`${noted ? "Edit" : "Add"} note on ${player.name}`}
+      title={noted ? "Edit note" : "Add a note"}
+      onClick={props.onClick}
+    >
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+        <path
+          d="M2.5 13.5l.7-3L10.8 2.9a1.3 1.3 0 0 1 1.8 0l.5.5a1.3 1.3 0 0 1 0 1.8L5.5 12.8z"
+          fill={noted ? "currentColor" : "none"}
+          stroke="currentColor"
+          stroke-width="1.4"
+          stroke-linejoin="round"
+        />
+      </svg>
+    </button>
+  );
+}
+
+/** An auction's prices (`null` while they are on their way, or when they can't be read);
+ * the context is `null` outside an auction. */
+export interface Auction {
+  readonly prices: Prices | null;
+  readonly failed: boolean;
+  /** Whose money the prices are for, to stand after other words. */
+  readonly words: string;
+}
+
+export const AuctionContext = createContext<Auction | null>(null);
+
+/** Opens the comparison for a player; `null` where there is none to open. */
+export const CompareContext = createContext<((playerId: string) => void) | null>(null);
+
+interface Comparing {
+  readonly playerId: string;
+  readonly from: HTMLElement | null;
+  /** The list it was opened over: another one closes it. */
+  readonly board: BoardOut;
+}
+
+/** Holds the comparison over the Board's views, so a star set there shows on every row. Its
+ * script comes at the first Compare (issue #2065). */
+export function CompareHost(props: {
+  readonly board: BoardOut;
+  readonly notes: NoteActions;
+  readonly children: ComponentChildren;
+}): JSX.Element {
+  const [Sheet, setSheet] = useState<FunctionComponent<CompareBoardProps> | null>(null);
+  const [open, setOpen] = useState<Comparing | null>(null);
+  const [failed, setFailed] = useState(false);
+  const latest = useRef(props.board);
+  latest.current = props.board;
+  const compare = useCallback((playerId: string): void => {
+    setFailed(false);
+    // After the player view has closed and handed the focus back to its row.
+    setTimeout(() => {
+      const at = document.activeElement;
+      const from = at instanceof HTMLElement && at !== document.body ? at : null;
+      void import("./CompareBoard").then(
+        (module) => {
+          setSheet(() => module.CompareBoard);
+          setOpen({ playerId, from, board: latest.current });
+        },
+        () => setFailed(true),
+      );
+    }, 0);
+  }, []);
+  return (
+    <CompareContext.Provider value={compare}>
+      {props.children}
+      {failed && (
+        <p class="otd-problem" role="alert">
+          Compare didn't load. Check your internet, then try again.
+        </p>
+      )}
+      {Sheet !== null && open !== null && (
+        <Sheet
+          board={open.board}
+          notes={props.notes}
+          playerId={open.playerId}
+          from={open.from}
+          stale={open.board !== props.board}
+          onClose={() => setOpen(null)}
+        />
+      )}
+    </CompareContext.Provider>
+  );
+}
+
+/** A player's prices as written on his row: "$1" when the sheet names none. */
+function priceLine(auction: Auction, player: BoardPlayer): string {
+  if (auction.prices !== null) return auction.prices.by.get(bareId(player.playerId))?.text ?? "$1";
+  return auction.failed ? "" : "…";
+}
+
+/** Whether the list is only this season's rookies, for a rookie draft (#1578). */
+export const RookiesContext = createContext(false);
+
+/** The players a keeper league has kept, by Sleeper's bare id: still listed, marked and
+ * grayed (#1539). */
+export const KeptContext = createContext<ReadonlySet<string>>(new Set());
+
+/** What he goes for, on his row: his average pick, or in an auction his prices. */
+function Cost(props: {
+  readonly player: BoardPlayer;
+  readonly board: BoardOut;
+  /** Kept by his team, so he is not up for a pick or a price. */
+  readonly kept: boolean;
+}): JSX.Element | null {
+  const auction = useContext(AuctionContext);
+  if (props.kept) return <span class="otb-badge otb-kept">Kept</span>;
+  // No usual draft spot (no rookie has one): nothing to say, rather than a dash.
+  if (auction === null && props.player.adp === null) return null;
+  if (auction !== null) {
+    return (
+      <span class="otb-num otb-price" title="Likely price, and the most worth bidding">
+        {priceLine(auction, props.player)}
+      </span>
+    );
+  }
+  return (
+    <span class="otb-num" title="Average draft position">
+      <span class="otb-avg">avg </span>pick {roundPick(props.player.adp, props.board.teams)}
+    </span>
+  );
+}
+
+/** His bye on his row; narrow phones leave it to the player view. */
+function Bye({ week }: { readonly week: number }): JSX.Element {
+  return (
+    <span class="otb-bye">
+      <span aria-hidden="true">Bye {week}</span>
+      <span class="ot-sr">bye week {week}</span>
+    </span>
+  );
+}
+
 export function PlayerRow(props: {
   readonly player: BoardPlayer;
   readonly board: BoardOut;
   readonly notes: NoteActions;
   readonly large?: boolean;
+  /** Say a plain Target too (My list). */
+  readonly sayTag?: boolean;
+  /** Stands under the row. */
+  readonly children?: ComponentChildren;
 }): JSX.Element {
   const { player, board, notes } = props;
   const [editing, setEditing] = useState(false);
+  const kept = useContext(KeptContext).has(bareId(player.playerId));
+  const auction = useContext(AuctionContext);
+  const picks = useContext(DraftSpotContext)?.picks;
+  const compare = useContext(CompareContext);
   const note = notes.byId.get(player.playerId);
   const top = Math.max(1, ...board.players.map((p) => p.value));
+  const write = (): void => {
+    setEditing(true);
+    // After the view has closed and handed focus back.
+    setTimeout(() => document.getElementById(noteFieldId(player.playerId))?.focus(), 0);
+  };
+  const done = (): void => setEditing(false);
   return (
-    <li class="otb-row" style={{ "--team": teamWash(player.team) }}>
+    <li
+      class="otb-row ot-taps"
+      data-kept={kept ? "true" : undefined}
+      style={{ "--team": kept ? "var(--ot-muted)" : teamWash(player.team) }}
+    >
       <span class="otb-rank" title="Rank by our value">
         {player.valueRank}
       </span>
-      <PlayerPic player={player} source="sleeper" size={props.large === true ? "l" : "m"} />
+      <Tap
+        player={{ ...player, facts: boardFacts(player, board, write, auction, picks, compare) }}
+        alone={editing}
+        pic={<PlayerPic player={player} source="sleeper" size={props.large === true ? "l" : "m"} />}
+      />
       <span class="otb-main">
         <span class="otb-name">{player.name}</span>
         <span class="otb-meta">
@@ -364,60 +987,38 @@ export function PlayerRow(props: {
             {player.position ?? "?"}
           </span>
           {player.team !== null && <span class="otb-team">{player.team}</span>}
-          <span class="otb-num" title="Projected points">
+          {player.bye !== null && <Bye week={player.bye} />}
+          {player.injury !== null && (
+            <StatusTag
+              status={player.injury}
+              about={listedOut(player) ? injuryText(player) : undefined}
+              season={board.standsInFor === null ? null : board.season}
+            />
+          )}
+          <span class="otb-num otb-pts" title="Projected points">
             {player.points.toFixed(0)} pts
           </span>
-          <span class="otb-num" title="Average draft position">
-            ADP {roundPick(player.adp, board.teams)}
-          </span>
+          <Cost player={player} board={board} kept={kept} />
         </span>
         <Badges
           player={player}
           days={board.adpDays}
-          asOf={board.standsInFor === null ? null : board.season}
           note={note}
+          kept={kept}
+          sayTag={props.sayTag}
         />
         {note !== undefined && note.note !== "" && <span class="otb-note">“{note.note}”</span>}
       </span>
-      <span
-        class="otb-val"
-        title={`Value ${player.value.toFixed(1)} (the top player is ${top.toFixed(0)})`}
-      >
-        <span class="otb-valnum">
-          <small>value </small>
-          {player.value.toFixed(0)}
-        </span>
-        <span class="otb-bar" aria-hidden="true">
-          <i style={{ width: `${barPercent(player.value, top)}%` }} />
-        </span>
-      </span>
-      <button
-        type="button"
-        class="otb-edit"
-        data-noted={note === undefined ? undefined : "true"}
-        aria-expanded={editing}
-        aria-label={`${note ? "Edit" : "Add"} note on ${player.name}`}
-        title={note ? "Edit note" : "Add a note"}
+      <Value player={player} top={top} />
+      <RowStar player={player} note={note} />
+      <NoteButton
+        player={player}
+        noted={note !== undefined}
+        editing={editing}
         onClick={() => setEditing(!editing)}
-      >
-        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-          <path
-            d="M2.5 13.5l.7-3L10.8 2.9a1.3 1.3 0 0 1 1.8 0l.5.5a1.3 1.3 0 0 1 0 1.8L5.5 12.8z"
-            fill={note ? "currentColor" : "none"}
-            stroke="currentColor"
-            stroke-width="1.4"
-            stroke-linejoin="round"
-          />
-        </svg>
-      </button>
-      {editing && (
-        <NoteEditor
-          player={player}
-          note={note}
-          onSave={notes.save}
-          onDone={() => setEditing(false)}
-        />
-      )}
+      />
+      {editing && <NoteEditor player={player} note={note} onSave={notes.save} onDone={done} />}
+      {props.children}
     </li>
   );
 }
@@ -425,19 +1026,21 @@ export function PlayerRow(props: {
 function Badges(props: {
   readonly player: BoardPlayer;
   readonly days: number | null;
-  /** The season the injury statuses are from, when it is not the one being drafted. */
-  readonly asOf: string | null;
   readonly note: NoteOut | undefined;
+  readonly kept: boolean;
+  readonly sayTag?: boolean | undefined;
 }): JSX.Element {
   const { player, note } = props;
-  const gap = gapText(player);
+  const auction = useContext(AuctionContext) !== null;
+  const noGap = auction || props.kept;
+  const gap = noGap ? "" : gapText(player);
   const move = changeText(player, props.days);
   const rising = (player.adpChange ?? 0) > 0;
   return (
     <span class="otb-badges">
-      {player.label !== null && (
+      {!noGap && player.label !== null && (player.label !== "sleeper" || isBargain(player)) && (
         <span class={`otb-badge otb-${player.label}`} title={gap}>
-          {player.label === "sleeper" ? "▲ Sleeper" : "▼ Overvalued"}
+          {player.label === "sleeper" ? "▲ Bargain" : "▼ Overpriced"}
           <span class="otb-sr">: {gap}</span>
         </span>
       )}
@@ -446,19 +1049,52 @@ function Badges(props: {
           {rising ? "↑" : "↓"} {move}
         </span>
       )}
-      {listedOut(player) && (
-        <span class="otb-badge otb-injured" title={injuryText(player)}>
-          ✚ {player.injury}
-          {props.asOf !== null && ` (as of ${props.asOf})`}
-          <span class="otb-sr">: {injuryText(player)}</span>
-        </span>
-      )}
-      {player.injury !== null && !listedOut(player) && (
-        <span class="otb-badge otb-hurt">✚ {player.injury}</span>
-      )}
-      {note?.tag && <span class={`otb-badge otb-tag-${note.tag}`}>{TAG_LABEL[note.tag]}</span>}
+      <TagChip note={note} always={props.sayTag === true} />
     </span>
   );
+}
+
+/** His value, as a number and a bar against the top player's. */
+function Value({ player, top }: { readonly player: BoardPlayer; readonly top: number }) {
+  const words = `Value ${player.value.toFixed(1)} (the top player is ${top.toFixed(0)})`;
+  return (
+    <span class="otb-val" title={words}>
+      <span class="otb-valnum">
+        <small>value </small>
+        {player.value.toFixed(0)}
+      </span>
+      <span class="otb-bar" aria-hidden="true">
+        <i style={{ width: `${barPercent(player.value, top)}%` }} />
+      </span>
+    </span>
+  );
+}
+
+/** The star, told of this player's note alone: a press elsewhere draws nothing here. */
+function RowStar(props: {
+  readonly player: BoardPlayer;
+  readonly note: NoteOut | undefined;
+}): JSX.Element {
+  const { player, note } = props;
+  const mine = useMemo(
+    () => new Map(note === undefined ? [] : [[player.playerId, note]]),
+    [player.playerId, note],
+  );
+  return (
+    <TagsContext.Provider value={mine}>
+      <Star playerId={player.playerId} name={player.name} />
+    </TagsContext.Provider>
+  );
+}
+
+/** The note's tag, said on the row. A plain Target is what the pressed star already says. */
+function TagChip(props: {
+  readonly note: NoteOut | undefined;
+  readonly always: boolean;
+}): JSX.Element | null {
+  const { note, always } = props;
+  if (!note?.tag || (!always && note.tag === STAR_TAG && note.note === "")) return null;
+  return <span class={`otb-badge otb-tag-${note.tag}`}>{TAG_LABEL[note.tag]}</span>;
 }
 
 export function NoteEditor(props: {
@@ -477,7 +1113,7 @@ export function NoteEditor(props: {
     setBusy(false);
     if (ok) props.onDone();
   };
-  const id = `otb-note-${player.playerId.replace(/[^A-Za-z0-9_-]/g, "")}`;
+  const id = noteFieldId(player.playerId);
   return (
     <form
       class="otb-editor"

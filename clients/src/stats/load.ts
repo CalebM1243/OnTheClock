@@ -2,9 +2,11 @@
  * Fetching the stats page's data (`GET /api/v1/stats`) and what each answer means for
  * the page. No browser globals here: the page passes its own `fetch`.
  */
-import { hostAnswered, SERVER_OFF } from "../core/host-answer";
+import { ask, noAnswerProblem, unanswered } from "../core/ask";
+import { BAD_ANSWER, NEEDS_HTTPS, errorText } from "../core/words";
+
+export { NEEDS_HTTPS };
 import type { Scoreboard } from "../core/api.gen";
-import { checkServerUrl } from "../core/server-url";
 
 export type StatsFetch = (
   url: string,
@@ -19,9 +21,6 @@ export type Loaded<T = Scoreboard> =
 
 export const STATS_PATH = "/api/v1/stats";
 export const LOAD_TIMEOUT_MS = 10_000;
-
-export const NEEDS_HTTPS =
-  "This page only sends your access key over https. Open it at its https:// address.";
 
 /** Ask the server for the stats, with the key if there is one. The key goes only to
  * a server the dashboard would send it to (https, or http on this computer); over
@@ -46,23 +45,21 @@ export async function loadShowcase<T>(
   looksRight: (body: unknown) => body is T,
   timeoutMs = LOAD_TIMEOUT_MS,
 ): Promise<Loaded<T>> {
-  const secure = checkServerUrl(baseUrl).ok;
-  const headers: Record<string, string> = { Accept: "application/json" };
-  if (token !== "" && secure) headers.Authorization = `Bearer ${token}`;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const answer = await fetchFn(baseUrl + path, { headers, signal: controller.signal });
-    if (await hostAnswered(answer)) return { kind: "problem", message: SERVER_OFF };
-    const loaded = await readAnswer(answer, secure ? token : "", looksRight);
-    return loaded.kind === "needs-key" && !secure
-      ? { kind: "problem", message: NEEDS_HTTPS }
-      : loaded;
-  } catch {
-    return { kind: "problem", message: "Couldn't reach the server. Try again in a moment." };
-  } finally {
-    clearTimeout(timer);
-  }
+  const got = await ask(
+    fetchFn,
+    baseUrl,
+    token,
+    path,
+    {},
+    timeoutMs,
+    async (answer, { secure, sent }): Promise<Loaded<T>> => {
+      const loaded = await readAnswer(answer, sent, looksRight);
+      return loaded.kind === "needs-key" && !secure
+        ? { kind: "problem", message: NEEDS_HTTPS }
+        : loaded;
+    },
+  );
+  return unanswered(got) ? noAnswerProblem(got) : got;
 }
 
 async function readAnswer<T>(
@@ -75,16 +72,16 @@ async function readAnswer<T>(
       const body = await answer.json();
       return looksRight(body)
         ? { kind: "ok", board: body }
-        : { kind: "problem", message: "The server's answer wasn't what this page expects." };
+        : { kind: "problem", message: BAD_ANSWER };
     }
     case 401:
       return { kind: "needs-key", wrongKey: token !== "" };
     case 429:
       return { kind: "problem", message: "Too many tries from here. Wait a minute." };
     case 503:
-      return { kind: "problem", message: "The server isn't open yet." };
+      return { kind: "problem", message: "We aren't open yet." };
     default:
-      return { kind: "problem", message: `The server answered ${answer.status}.` };
+      return { kind: "problem", message: errorText(answer.status) };
   }
 }
 

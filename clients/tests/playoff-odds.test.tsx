@@ -47,13 +47,15 @@ const ODDS: Odds = {
   teamNames: {},
   readAt: "2026-12-16T03:00:00Z",
   teams: [
-    { team: 1, playoffs: [0.5, 0.7, 0.9], title: [0.25, 0.3, 0.45] },
-    { team: 2, playoffs: [0.5, 0.2, 0.15], title: [0.25, 0.1, 0.05] },
-    { team: 3, playoffs: [0.5, 0.6, 0.55], title: [0.25, 0.3, 0.3] },
-    { team: 4, playoffs: [0.5, 0.5, 0.4], title: [0.25, 0.3, 0.2] },
+    { team: 1, playoffs: [0.5, 0.7, 0.9], title: [0.25, 0.3, 0.45], places: [] },
+    { team: 2, playoffs: [0.5, 0.2, 0.15], title: [0.25, 0.1, 0.05], places: [] },
+    { team: 3, playoffs: [0.5, 0.6, 0.55], title: [0.25, 0.3, 0.3], places: [] },
+    { team: 4, playoffs: [0.5, 0.5, 0.4], title: [0.25, 0.3, 0.2], places: [] },
   ],
   swings: [{ team: 2, week: 2, change: -0.3 }],
   bracket: null,
+  ahead: [],
+  medianGame: false,
 };
 
 class Store implements TextStore {
@@ -269,11 +271,19 @@ describe("loading playoff odds", () => {
       kind: "problem",
       message: "No regular-season week of this league has been played yet.",
     });
+    expect(
+      await at(409, { detail: "This league has no playoffs, so there are no playoff odds." }),
+    ).toEqual({
+      kind: "stale",
+      message: "This league has no playoffs, so there are no playoff odds.",
+    });
+    const said = "Playoff odds are not worked out for leagues with two-week matchups.";
+    expect(await at(409, { detail: said })).toEqual({ kind: "stale", message: said });
     expect((await at(404)).kind).toBe("problem");
     expect((await at(401)).kind).toBe("needs-key");
     expect(await at(200, { nope: 1 })).toEqual({
       kind: "problem",
-      message: "The server's answer wasn't what this page expects.",
+      message: "Something went wrong on our side. Reload the page.",
     });
     expect(looksLikeOdds(null)).toBe(false);
   });
@@ -304,7 +314,9 @@ describe("the playoff odds view", () => {
     expect(
       screen.getByText("Team 2 (you): playoff odds down 30 points in week 2 (50% to 20%)"),
     ).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Team 2 (you)" })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: (n: string) => n.startsWith("Team 2 (you)") }),
+    ).toBeTruthy();
   });
 
   it("uses the names managers gave their teams, as text, and marks yours", async () => {
@@ -314,23 +326,33 @@ describe("the playoff odds view", () => {
     };
     const { container } = view(() => Promise.resolve(answer(200, named)));
     await screen.findByText("Playoff chances, week by week");
-    expect(screen.getByRole("button", { name: "Little Lambs" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "<b>Gurus</b> 🏈 (you)" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Team 3" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "x".repeat(40) })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: (n: string) => n.startsWith("Little Lambs") }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: (n: string) => n.startsWith("<b>Gurus</b> 🏈 (you)") }),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Team 3/ })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: (n: string) => n.startsWith("x".repeat(40)) }),
+    ).toBeTruthy();
     expect(screen.getByRole("rowheader", { name: "Little Lambs" })).toBeTruthy();
     expect(
       screen.getByText("<b>Gurus</b> 🏈 (you): playoff odds down 30 points in week 2 (50% to 20%)"),
     ).toBeTruthy();
     expect(container.querySelector("b")).toBeNull(); // text, never markup
-    expect(container.querySelector("title")?.textContent).toBe("Little Lambs");
+    expect([...container.querySelectorAll("title")].map((t) => t.textContent)).toContain(
+      "Little Lambs",
+    );
   });
 
   it("opens an answer with no names, as an older server sends it", async () => {
     const old = JSON.parse(JSON.stringify(ODDS)) as Record<string, unknown>;
     delete old.teamNames;
     view(() => Promise.resolve(answer(200, old)));
-    expect(await screen.findByRole("button", { name: "Team 2 (you)" })).toBeTruthy();
+    expect(
+      await screen.findByRole("button", { name: (n: string) => n.startsWith("Team 2 (you)") }),
+    ).toBeTruthy();
   });
 
   it("switches to title odds and highlights a picked team", async () => {
@@ -339,7 +361,7 @@ describe("the playoff odds view", () => {
     fireEvent.click(screen.getByRole("button", { name: "Title" }));
     expect(screen.getByText("Title chances, week by week")).toBeTruthy();
     expect(container.querySelectorAll(".otl-swing")).toHaveLength(0);
-    const team3 = screen.getByRole("button", { name: "Team 3" });
+    const team3 = screen.getByRole("button", { name: /^Team 3/ });
     fireEvent.click(team3);
     expect(team3.getAttribute("aria-pressed")).toBe("true");
     expect(container.querySelectorAll(".otl-picked rect")).toHaveLength(3);
@@ -350,13 +372,15 @@ describe("the playoff odds view", () => {
   it("remembers the picked team for the league", async () => {
     const store = new Store();
     view(ok, store);
-    fireEvent.click(await screen.findByRole("button", { name: "Team 4" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: (n: string) => n.startsWith("Team 4") }),
+    );
     expect(loadPicked(store, LEAGUE)).toBe(4);
     cleanup();
     const { container } = view(ok, store);
     await screen.findByText("Playoff chances, week by week");
     expect(container.querySelectorAll(".otl-picked rect")).toHaveLength(3);
-    fireEvent.click(screen.getByRole("button", { name: "Team 4" }));
+    fireEvent.click(screen.getByRole("button", { name: (n: string) => n.startsWith("Team 4") }));
     expect(loadPicked(store, LEAGUE)).toBeNull();
     savePicked(store, "other", 2);
     expect(loadPicked(store, "other")).toBe(2);
@@ -384,16 +408,21 @@ describe("the playoff odds view", () => {
     const now = container.querySelector(".otl-now");
     expect(now?.textContent).toContain("15%");
     expect(now?.textContent).toContain("to make the playoffs, after week 3");
-    expect(now?.textContent).toContain("Down from 20% last week. 2 of 4 make it. Title: 5%.");
+    expect(now?.querySelector(".otl-now-move")?.textContent).toBe("▼ Down from 20% last week");
+    expect([...(now?.querySelectorAll(".otl-now-fact") ?? [])].map((f) => f.textContent)).toEqual([
+      "5% title chance",
+      "2 of 4 make the playoffs",
+    ]);
+    expect(now?.getAttribute("aria-label")).toContain("Down from 20% last week.");
     expect(now?.getAttribute("aria-label")).toContain("Your chance to make the playoffs");
     expect(now?.textContent).toContain("15%");
     // it is above the chart and its buttons, and the explanation is below the chart
-    const heading = screen.getByRole("heading", { level: 2 });
+    const heading = screen.getAllByRole("heading", { level: 2 })[0] as HTMLElement;
     expect(
       heading.compareDocumentPosition(now as Node) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     const note = container.querySelector(".otl-note") as Element;
-    const chart = container.querySelector(".otl-chart") as Element;
+    const chart = screen.getByRole("heading", { name: "Playoff chances, week by week" });
     expect(chart.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // the number equals the last value in the table
     const row = screen.getAllByRole("row")[2] as HTMLElement;
@@ -407,14 +436,14 @@ describe("the playoff odds view", () => {
     const noMine = { ...ODDS, mine: null };
     const { container } = view(() => Promise.resolve(answer(200, noMine)));
     await screen.findByText("Pick your team below to see its chance.");
-    fireEvent.click(screen.getByRole("button", { name: "Team 3" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Team 3/ }));
     expect(container.querySelector(".otl-now-num")?.textContent).toBe("55%");
     expect(container.querySelector(".otl-now")?.textContent).toContain("Team 3:");
-    fireEvent.click(screen.getByRole("button", { name: "Team 3" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Team 3/ }));
     expect(screen.getByText("Pick your team below to see its chance.")).toBeTruthy();
   });
 
-  it("opens the chart and the table on the newest week", async () => {
+  it("opens the table on the newest week", async () => {
     const width = vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(900);
     // jsdom does no layout, so scrollLeft would not keep what is set: record it.
     const set = vi.fn<(v: number) => void>();
@@ -427,7 +456,7 @@ describe("the playoff odds view", () => {
     try {
       const { container } = view(ok);
       await screen.findByText("Playoff chances, week by week");
-      expect(container.querySelectorAll(".otl-scroll")).toHaveLength(2);
+      expect(container.querySelectorAll(".otl-scroll")).toHaveLength(1);
       await waitFor(() => expect(set).toHaveBeenCalledWith(900));
       // the table's box has no width while <details> is closed: it moves again on opening
       set.mockClear();
@@ -479,7 +508,7 @@ describe("the league page's playoff odds tab", () => {
     cleanup();
     saveChoice(store, { leagueId: LEAGUE, username: "alice", name: "Alice's league" });
     app(store, () => Promise.resolve(answer(200, ODDS)));
-    openTab("Playoff odds");
+    await openTab("Playoff odds");
     await waitFor(() => expect(screen.getByText("Playoff chances, week by week")).toBeTruthy());
   });
 
@@ -497,7 +526,7 @@ describe("the league page's playoff odds tab", () => {
       return Promise.resolve(answer(200, { ...ODDS, mine: null }));
     };
     app(store, fetchFn);
-    openTab("Playoff odds");
+    await openTab("Playoff odds");
     await screen.findByText("Playoff chances, week by week");
     expect(seen).toContain("https://x.test/api/v1/espn/leagues/555111/playoff-odds");
   });
@@ -506,11 +535,10 @@ describe("the league page's playoff odds tab", () => {
     const store = new Store();
     savePlatform(store, "espn");
     app(store, () => Promise.resolve(answer(200, [])));
-    openTab("Playoff odds");
-    await screen.findByText(/No ESPN league yet: open your league on ESPN with the extension\./);
-    expect(screen.getByRole("link", { name: "Get the extension" }).getAttribute("href")).toBe(
-      "/app/extension/",
-    );
+    // Nothing for any tab to read: the start page says how a league gets here.
+    await screen.findByRole("heading", { level: 1, name: "Find your team" });
+    const get = await screen.findByRole("link", { name: "Get the extension" });
+    expect(get.getAttribute("href")).toBe("/app/extension/");
   });
 
   it("says the visit is old when a league was known before", async () => {
@@ -519,8 +547,8 @@ describe("the league page's playoff odds tab", () => {
     store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
     markSeen(store, TOKEN);
     app(store, () => Promise.resolve(answer(200, [])));
-    openTab("Playoff odds");
-    await screen.findByText(/The last ESPN read has expired/);
+    await openTab("Playoff odds");
+    await screen.findByRole("heading", { name: "It's been over a week" });
   });
 });
 
@@ -547,6 +575,8 @@ const BRACKET: BracketOut = {
   twoWeek: false,
   note: null,
   caveats: [],
+  reseed: false,
+  rounds: [],
   teams: [
     bt(2, { title: 0.31, opponent: 3, winThis: 0.57, projected: 128 }),
     bt(3, { title: 0.22, opponent: 2, winThis: 0.43, projected: 121 }),
@@ -565,6 +595,22 @@ describe("your chance once the playoffs have started", () => {
       "From points so far. You're projected 128 to 121 this week, a 57% chance.",
     );
     expect(own?.spoken).toContain("Your chance to win the title, from the semifinals: 31%.");
+  });
+
+  it.each([
+    [0.87, "an 87%"],
+    [0.08, "an 8%"],
+    [0.11, "an 11%"],
+    [0.18, "an 18%"],
+    [0.8, "an 80%"],
+    [0.12, "a 12%"],
+    [0.57, "a 57%"],
+    [0.008, "a <1%"],
+  ])("says %f as %s", (winThis, words) => {
+    const teams = [bt(2, { title: 0.31, opponent: 3, winThis, projected: 128 })];
+    const other = bt(3, { opponent: 2, projected: 121 });
+    const odds = { ...PLAYOFFS, bracket: { ...BRACKET, teams: [...teams, other] } };
+    expect(ownChance(odds, "title", null)?.detail).toContain(`, ${words} chance.`);
   });
 
   it("does not change with the chart's switch, and says the lineup basis plainly", () => {
@@ -693,8 +739,8 @@ describe("your chance once the playoffs have started", () => {
     expect(rows).toHaveLength(3);
     expect(rows[0]).toContain("Team 2 (you)");
     expect(rows[0]).toContain("vs Team 3");
-    expect(rows[1]).toBe("Team 322%vs Team 2 (you)");
-    expect(rows[2]).toBe("Team 147%bye");
+    expect(rows[1]).toMatch(/Team 3.*vs Team 2 \(you\).*22%/);
+    expect(rows[2]).toMatch(/Team 1.*bye.*47%/);
     expect(container.querySelector(".otl-bk-out")?.textContent).toContain(
       "Team 4: out in the quarterfinals",
     );
@@ -727,5 +773,97 @@ describe("your chance once the playoffs have started", () => {
     await screen.findByText("You won the title");
     expect(screen.queryByText(/Lineups can still change/)).toBeNull();
     expect(screen.getByText("Team 3: out in the final")).toBeTruthy();
+  });
+});
+
+describe("the games left (issue #1928)", () => {
+  const game = (week: number, team: number, opponent: number, chance: number) => [
+    { week, team, opponent, chance },
+    { week, team: opponent, opponent: team, chance: Math.round((1 - chance) * 100) / 100 },
+  ];
+  // Weeks 1 to 3 are played of 6: week 4 is this week, week 6's schedule is unknown.
+  const LEFT: Odds = {
+    ...ODDS,
+    regularWeeks: 6,
+    teamNames: { "1": "Little Lambs", "3": "Gurus" },
+    ahead: [
+      ...game(4, 2, 1, 0.3),
+      ...game(4, 3, 4, 0.5),
+      ...game(5, 2, 3, 0.62),
+      ...game(5, 1, 4, 0.8),
+    ],
+  };
+  const view = (odds: unknown, storage: TextStore = new Store()) =>
+    render(
+      <PlayoffOdds
+        serverUrl="https://x.test"
+        fetch={() => Promise.resolve(answer(200, odds))}
+        token={TOKEN}
+        platform="sleeper"
+        storage={storage}
+        leagueId={LEAGUE}
+        username="a"
+      />,
+    );
+  const card = () => screen.getByRole("heading", { name: /^Games left/ }).closest("section")!;
+  const rows = () => [...card().querySelectorAll("li")].map((li) => li.textContent ?? "");
+
+  it("lists your weeks with the opponent and the chance, under a line of expected wins", async () => {
+    view(LEFT);
+    await screen.findByRole("heading", { name: "Games left" });
+    expect(card().querySelector("p")?.textContent).toBe("2 games left, about 0.9 wins expected.");
+    expect(rows()).toHaveLength(2);
+    expect(rows()[0]).toContain("Little Lambs");
+    expect(rows()[1]).toContain("Gurus");
+    expect(rows()[1]).toContain("62%");
+    expect(card().querySelector<HTMLElement>(".otl-meter > span")?.style.width).toBe("62.0%");
+    expect(card().textContent).toContain("Not counted: week 6, because the schedule");
+  });
+
+  it("gives this week's game no figure, and a link to This week", async () => {
+    view(LEFT);
+    await screen.findByRole("heading", { name: "Games left" });
+    const first = card().querySelector("li")!;
+    expect(first.textContent).not.toContain("%");
+    expect(first.querySelector(".otl-meter")).toBeNull();
+    expect(first.querySelector("a")?.getAttribute("href")).toBe("#week");
+    expect(card().querySelectorAll("a")).toHaveLength(1);
+  });
+
+  it("follows the team picker, and says whose games they are", async () => {
+    view(LEFT);
+    await screen.findByRole("heading", { name: "Games left" });
+    fireEvent.click(screen.getByRole("button", { name: /^Gurus/ }));
+    expect(card().querySelector("h2")?.textContent).toBe("Games left for Gurus");
+    expect(rows()[1]).toContain("Team 2 (you)");
+    expect(rows()[1]).toContain("38%");
+    // another team's chance is not painted as yours
+    expect(card().querySelector(".otl-meter")?.hasAttribute("data-mine")).toBe(false);
+  });
+
+  it("asks you to pick a team first where none is yours, then shows its games", async () => {
+    view({ ...LEFT, mine: null });
+    await screen.findByText("Playoff chances, week by week");
+    expect(screen.queryByRole("heading", { name: /^Games left/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Little Lambs/ }));
+    expect(card().querySelector("h2")?.textContent).toBe("Games left for Little Lambs");
+  });
+
+  it("shows a week the team sits out, and says games against teams with a median game", async () => {
+    view({ ...LEFT, medianGame: true, ahead: [...game(4, 2, 1, 0.3), ...game(5, 1, 3, 0.5)] });
+    await screen.findByRole("heading", { name: "Games left" });
+    expect(card().querySelector("p")?.textContent).toBe(
+      "1 game against teams left, about 0.3 wins expected.",
+    );
+    expect(rows()[1]).toContain("No game this week");
+  });
+
+  it.each([
+    ["the season is over", { ...LEFT, ahead: [] }],
+    ["an older kept answer has no list", { ...LEFT, ahead: undefined, medianGame: undefined }],
+  ])("draws no card when %s", async (_why, odds) => {
+    view(odds);
+    await screen.findByText("Playoff chances, week by week");
+    expect(screen.queryByRole("heading", { name: /^Games left/ })).toBeNull();
   });
 });

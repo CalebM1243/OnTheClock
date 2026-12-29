@@ -7,6 +7,8 @@
  * The person's word on who makes a team's picks goes to the server from here too,
  * so the token never reaches the page.
  */
+import type { AuctionOption } from "../core/api.gen";
+import { findPast } from "../core/find-past";
 import { ChannelClient, type ChannelOptions, type ChannelStatus } from "../core/channel";
 import { originOf } from "../core/diagnostics";
 import type { Hello } from "../core/messages";
@@ -36,8 +38,12 @@ export interface RelayDeps {
   readonly openSettings: () => void;
   /** Opens the Practice page in a new tab, going on by hand from a followed draft. */
   readonly openPractice?: (draftId: string, slot: number) => void;
+  /** Sends a fault of the panel, or a shared picture, on to the server. */
+  readonly tell?: (message: Extract<ToWorker, { kind: "pageError" | "shared" }>) => void;
   readonly createClient?: (options: ChannelOptions) => ClientLike;
   readonly log?: (text: string) => void;
+  /** A page's draft ended (true), or goes on after all. */
+  readonly over?: (port: PagePort, over: boolean) => void;
   /** For the person's word on a team (`presence`); without it the word is refused. */
   readonly fetch?: FetchLike;
   /** For handing a Sleeper draft's picks to the server (see `sleeper-feed.ts`): reads
@@ -117,6 +123,9 @@ export class DraftRelay {
       case "presence":
         void this.presence(port, served, message);
         return;
+      case "find":
+        void this.find(port, served, message);
+        return;
       case "openSettings":
         this.deps.openSettings();
         return;
@@ -158,8 +167,15 @@ export class DraftRelay {
         served.client?.offline();
         return true;
       default:
-        return false;
+        return this.told(message);
     }
+  }
+
+  /** A fault of the panel, or a shared picture: on to the server. True if it was one. */
+  private told(message: ToWorker): boolean {
+    if (message.kind !== "pageError" && message.kind !== "shared") return false;
+    this.deps.tell?.(message);
+    return true;
   }
 
   /** Read the person's tags once per watch and pass them on; nothing on a failure. */
@@ -284,7 +300,11 @@ export class DraftRelay {
     if (status.phase === "stopped") {
       served.feeder?.stop();
       served.feeder = null;
-    } else if (
+      if (status.reason === "finished") this.deps.over?.(port, true);
+      return;
+    }
+    if (status.phase === "connecting") this.deps.over?.(port, false);
+    if (
       status.phase === "connecting" &&
       served.feeder === null &&
       served.refeed !== null &&
@@ -385,6 +405,37 @@ export class DraftRelay {
       clearTimeout: (handle: unknown) => clearTimeout(handle as ReturnType<typeof setTimeout>),
     };
     return sayPresence(deps, watching.draftId, message.slot, message.presence);
+  }
+
+  /** A name looked up past the sheet's first players, in the draft this page watches. */
+  private async find(
+    port: PagePort,
+    served: Served,
+    message: Extract<ToWorker, { kind: "find" }>,
+  ): Promise<void> {
+    const rows = await this.found(served, message);
+    if (this.pages.get(port) === served) {
+      this.send(port, { kind: "found", ask: message.ask, rows });
+    }
+  }
+
+  private async found(
+    served: Served,
+    message: Extract<ToWorker, { kind: "find" }>,
+  ): Promise<readonly AuctionOption[] | null> {
+    const fetchFn = this.deps.fetchTags;
+    const watching = served.watching;
+    if (fetchFn === undefined || watching === null) return null;
+    let settings: ServerSettings;
+    try {
+      settings = await this.deps.loadSettings();
+    } catch {
+      return null;
+    }
+    const checked = serverFor(settings);
+    if (!checked.ok) return null;
+    const { slot, name } = message;
+    return findPast(fetchFn, checked.url, settings.token, watching.draftId, slot, name);
   }
 
   private unconfigured(port: PagePort, why: string): void {

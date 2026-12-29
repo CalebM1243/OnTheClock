@@ -1,14 +1,16 @@
 /**
- * The backup cheat sheet's numbers, worked out from what the server already answers
+ * The cheat sheet's numbers, worked out from what the server already answers
  * for a draft (`/live`, `/advice`, `/availability`): the user's pick numbers, tiers
  * per position, who is likely to last to each pick, and an auction's price lines.
  * Pure functions, no browser globals: the page prints what they return.
  */
+import { pickOf, runsForward } from "../core/pick-order";
 import { bareId } from "../core/player-id";
 import { tagOf, type PlayerTag } from "../core/tags";
 import type {
   AvailabilityReport,
   DraftContext,
+  DraftSnapshot,
   Position,
   ServedAdvice,
   SheetPlayer,
@@ -30,6 +32,8 @@ export interface Row {
   readonly adp: number | null;
   /** His injury status as the projections list it (`IR`, `Questionable` ...), when any. */
   readonly injury?: string | null;
+  /** His team's week off, when the server knows it. */
+  readonly bye?: number;
 }
 
 /** Statuses of a player who is not playing: left out of the tiers, listed apart. */
@@ -123,6 +127,7 @@ export function rowsOf(served: ServedAdvice, board: readonly SheetPlayer[] = [])
       bidUpTo: p.bidUpTo ?? priced.get(p.playerId)?.bidUpTo ?? null,
       adp: p.adp,
       injury: p.injury ?? null,
+      ...(p.bye === undefined ? {} : { bye: p.bye }),
     }));
   }
   if (auction !== null) {
@@ -170,15 +175,27 @@ export function myPickNumbers(
   };
   const picks: { pickNo: number; round: number; roundPick: number }[] = [];
   for (let round = 1; round <= rounds; round++) {
-    const direction = reversalRound > 0 && round >= reversalRound ? round - 1 : round;
-    const forward = draftType === "linear" || direction % 2 === 1;
+    const forward = runsForward(round, draftType === "linear", reversalRound);
     for (let column = 1; column <= teams; column++) {
       if (owner(round, column) !== mine) continue;
-      const roundPick = forward ? column : teams + 1 - column;
-      picks.push({ pickNo: (round - 1) * teams + roundPick, round, roundPick });
+      picks.push(pickOf(round, column, teams, forward));
     }
   }
   return picks.sort((a, b) => a.pickNo - b.pickNo);
+}
+
+/** The team's picks still to be made. Keepers put picks of later rounds on the board before
+ * the draft reaches them, so the count of picks made says nothing about where it is. */
+export function picksToCome(
+  snapshot: DraftSnapshot,
+  slot: number,
+): ReturnType<typeof myPickNumbers> {
+  if (snapshot.status === "complete") return [];
+  const made = new Set((snapshot.picks ?? []).map((p) => p.pickNo));
+  const next = snapshot.onTheClock?.pickNo ?? 1;
+  return myPickNumbers(snapshot.context, slot).filter(
+    (p) => p.pickNo >= next && !made.has(p.pickNo),
+  );
 }
 
 /** Split a position's players (best first) into tiers: a new tier starts where the
@@ -332,4 +349,28 @@ export function windowsOf(
     const later = (farther >= 0 ? chances[farther]?.map : undefined) ?? null;
     return windowFor(pick, here?.map ?? new Map(), later, rows, here?.basis ?? "adp");
   });
+}
+
+/** Picks directly after one another (a snake's turn; three after a trade) are one row. */
+export function turnsOf(windows: readonly Window[]): readonly (readonly Window[])[] {
+  const turns: Window[][] = [];
+  for (const window of windows) {
+    const turn = turns[turns.length - 1];
+    if (turn !== undefined && window.pickNo === (turn[turn.length - 1]?.pickNo ?? 0) + 1) {
+      turn.push(window);
+    } else turns.push([window]);
+  }
+  return turns;
+}
+
+/** True when every pick of a turn lists the same players, so they are printed once. */
+export function sameRows(lists: readonly (readonly Row[])[]): boolean {
+  const names = lists.map((rows) => rows.map((r) => r.id).join(" "));
+  return names.every((n) => n === names[0]);
+}
+
+/** A player's two prices in an auction, as the cheat sheet and the tier list write them:
+ * what the room is likely to pay, and the most worth bidding when that is more. */
+export function priceText(price: number, bidUpTo: number | null): string {
+  return bidUpTo !== null && bidUpTo > price ? `$${price}–$${bidUpTo}` : `$${price}`;
 }

@@ -67,7 +67,8 @@ a time and memory stays under 0.5 GB.
 ### 1. Install Node.js and the Railway CLI
 
 The deploy script needs [Node.js](https://nodejs.org) 22.6 or newer (Railway's CLI uses
-it to read `.railway/railway.ts`) and the Railway CLI 5.80.5 or newer:
+it to read `.railway/railway.ts`; take 24, as support for 22 ends in April 2027) and the
+Railway CLI 5.80.5 or newer:
 
 ```powershell
 node --version
@@ -127,7 +128,12 @@ ONTHECLOCK_ADVICE_PROJECTIONS=sleeper
 ONTHECLOCK_PREDICTION_WORKERS=1
 ```
 
-Leave `ONTHECLOCK_API_TOKEN` unset: accounts replace it on the server. The image already
+Leave `ONTHECLOCK_API_TOKEN` unset: accounts replace it on the server.
+
+The Claude connector (docs/CONNECTOR.md) needs no variable: it turns on by itself for the
+owner once Sign in with Google (steps 10 and 11), `ONTHECLOCK_PUBLIC_URL` and
+`ONTHECLOCK_ADMIN_EMAILS` are set. To turn it off, set `ONTHECLOCK_CONNECTOR=off`; the
+kill switch needs no deploy beyond the restart that follows a variable change. The image already
 sets `ONTHECLOCK_ENVIRONMENT=production` and serves the dashboard.
 
 Optional, for predictions that use managers' past drafts: deploy with `-Exclusions`
@@ -304,6 +310,17 @@ made, so a Sleeper outage does not leave an ESPN draft without advice. Two seaso
 one list are kept, a few megabytes at most. It is public data: no accounts, leagues or
 keys. Deleting the folder is safe.
 
+## Scripts of earlier versions
+
+Each build gives its script files new names, and a page opened before an update asks for
+the old ones when a part of it is first used. So each start copies its scripts to
+`/data/earlier_assets` on the volume (`ONTHECLOCK_EARLIER_ASSETS_DIR`; the image sets it),
+and `/app/assets/` answers from there for a file the new build no longer has. A running
+server dates its own again once a day, so the 7 days start when its version is replaced: a
+file no server has used for 7 days is removed, and the oldest first above 28 MB on disk
+(one version is about 3 MB of files and 4 on disk, as most are small). With under 200 MB
+free, those older than 2 days go too ([CAPACITY.md](CAPACITY.md#what-is-on-the-volume)). Only scripts and style sheets, never pages. Deleting the folder is safe.
+
 ## The stand-in for Sleeper's weekly numbers
 
 The server also keeps about 150 MB of public nflverse, ffopportunity and DynastyProcess
@@ -320,29 +337,46 @@ turns it off. See [WAIVERS.md](WAIVERS.md), "This week's numbers without Sleeper
 
 After a merge to `main`, GitHub deploys the new code by itself
 (`.github/workflows/deploy.yml`, which runs `deploy/ci-deploy.sh`). A deploy that fails
-or rolls back opens a `deploy-alert` issue, which GitHub emails
+or rolls back opens a `deploy-alert` issue, and you are emailed if it stays open for 3 hours
 ([MONITORING.md](MONITORING.md)). The steps:
 
 1. it picks what to deploy: the **newest commit on main whose checks have all passed**,
-   at or after the merged commit (`deploy/deploy_target.py`). It waits (30 minutes at
-   most) while the merged commit's checks run, and deploys nothing if one failed. When
+   at or after the merged commit (`deploy/deploy_target.py`). It waits (an hour at
+   most) while the merged commit's checks run, and deploys nothing if one failed. A commit
+   with a cancelled check is never deployed itself, but while newer commits are still
+   being checked the run waits for one of those instead of failing. When
    merges come faster than the checks run, each run still deploys the newest ready
    commit, so the server never falls more than one round of checks behind (before
    12-16 each run left it to the next, and production sat on one commit for over an
    hour). The run's summary says which commit it deployed and why. Only the checks the
    push itself started count: a scheduled check (the Sleeper league pages, the mock
-   drafts, captures health, the weekly audit) attaches to whatever commit is newest on
+   drafts, captures health, the weekly audit, the monthly build) attaches to whatever commit is newest on
    main, and a Sleeper or ESPN that misbehaves must not hold back a finished fix; each
    of those reports its own failure (#981). The server health check's own checks
-   (`monitor:`) aren't waited for either;
+   (`monitor:`) aren't waited for either, nor are the dependency audit and the store
+   zip, though a failure of theirs seen by then stops the deploy;
 2. it waits while a draft is under way: `/healthz` says how many running (or paused)
    drafts someone follows (`"liveDrafts"`; a practice draft used in the last 10 minutes
    and a by-hand board used in the last 30 count too), and a deploy restarts the server, which with
    a volume means a short outage and everyone's board and advice gone until it is back.
-   It looks every minute, for four hours at most (then deploys anyway, so a tab left
-   open on a paused draft can't hold deploys back for ever). To deploy mid-draft on
-   purpose: **Actions**, **deploy**, **Run workflow**, tick **Deploy now even if a
-   draft is under way**;
+   It looks every minute, for 15 minutes at most (short, because all deploy runs share
+   one queue). If drafts are still under way then, it
+   does **not** deploy (the run ends green with a notice, exit status 3) and leaves the
+   commit to the **quiet-hour run**: a scheduled run at **4:17 AM Central** all year
+   (two crons, 09:17 and 10:17 UTC; its first step lets through only the one that is
+   4 AM in Chicago, so a clock change day still has one run). It deploys the newest
+   commit on main whose checks passed (several waiting commits go as one deploy), after
+   waiting up to 20 minutes for zero drafts, then anyway if **five or fewer** are under
+   way. With more (or a count it can't read) it fails, opening the `deploy-alert`
+   issue, and tries again the next night. Nothing to deploy: it does nothing. To deploy
+   at once, mid-draft on purpose: **Actions**, **deploy**, **Run workflow**, tick
+   **Deploy now even if a draft is under way**. (Deploy runs share one queue with one
+   running and one pending run, and a newer run replaces the pending one. A push run
+   holds the queue for at most 15 minutes plus its checks, but a night run queued behind it
+   can still be replaced by a push that lands in that gap; then that night's deploy
+   is lost and the next night's run goes. The same happens when GitHub skips the cron
+   or starts it late, past 05:00 Central.) Open panels show "Updating, back in a few seconds" while the server
+   restarts, and boards come back by themselves;
 3. it uploads that commit's code (no models) with the Railway CLI, the same way the
    script on your PC does, and waits for Railway's build and health check;
 4. it reads `/healthz` until the new commit answers, with `"models":"present"` (the
@@ -440,6 +474,80 @@ gone. Then check out the last good commit and run `deploy\railway-deploy.ps1` fr
 PC without `-Models` (the models already on the volume stay). If the server stays down
 on draft night, this PC can serve the draft instead: [DRAFT_DAY.md](DRAFT_DAY.md).
 
+### Copies of the disk, and putting one back
+
+Accounts, notes, saved offers, shared drafts and alert settings exist once, on the volume.
+Railway can copy the volume on a schedule
+([its manual](https://docs.railway.com/volumes/backups), read 24 December 2026): daily
+copies are kept 6 days, weekly ones 27, monthly ones 89. They are off until someone turns
+them on, only the changed part is charged, a copy can be put back only inside the same
+project, and wiping the volume deletes its copies. So they cover a damaged file or a bad
+release, not a deleted volume: for that there is [the section above](#server-back-with-an-empty-disk).
+
+**Turning them on** (once a plan is chosen;
+[#1351](https://github.com/CalebM1243/OnTheClock/issues/1351)): the service's volume,
+**Backups**, turn on **Daily** and **Weekly**. Leave **Monthly** off: a deleted account
+would stay in a monthly copy for 89 days. Not done yet, so today there are no copies.
+
+**A copy taken while the server writes is good.** The stores write through SQLite's
+write-ahead log, and a copy holds each file with its log as they stood at one moment.
+`backend/tests/unit/test_copy_while_writing.py` freezes a server that is making and
+deleting accounts at arbitrary moments, copies the accounts file, and opens every copy
+whole.
+
+**A copy brings deleted accounts back.** Everyone who deleted their account after the
+copy was taken is in it again, with everything kept for them. They were promised a
+deletion, so it is repeated right after the restore, from a list of the deleted accounts'
+numbers that is saved **before** it. The numbers say nothing about anyone.
+
+Putting a copy back, in this order. Steps 3 to 5 follow Railway's manual and have not
+been tried on the live service; try them once on a second service with made-up accounts
+first ([#1351](https://github.com/CalebM1243/OnTheClock/issues/1351), item 3).
+
+1. Merge nothing until step 7 (a merge deploys), and if
+   [sign-up is open](#opening-sign-up-to-anyone), close it: `ONTHECLOCK_SIGNUP=invite`.
+2. **While the server still answers**, save the list (PowerShell, in `backend`):
+
+   ```powershell
+   $env:ONTHECLOCK_ADMIN_TOKEN = Read-Host 'admin token'
+   .\.venv\Scripts\ontheclock.exe admin deletions save --out deleted-accounts.json --server https://<your domain>
+   ```
+
+   It never overwrites a file: the list from before the restore is the only right one.
+   If the server can't answer because its accounts file is the damaged one, there is no
+   list, and the accounts deleted since the copy can't be deleted again by a command.
+   Then take the newest copy, so that as few as possible come back.
+3. Railway gives the restored volume **a new name with a date**, and
+   `.railway/railway.ts` owns the volume by its name: with the old name gone, a plan
+   would delete or detach. So first give up the file's ownership (this changes nothing
+   on Railway): `railway config partials release OnTheClock --resource volume.ontheclock-volume`.
+4. In Railway: the volume, **Backups**, the copy, **Restore**. The service restarts on
+   the restored volume.
+5. Name the restored volume `ontheclock-volume` again (the volume's settings), or put its
+   new name in `VOLUME_NAME` in `.railway/railway.ts`. Then `railway config plan`: **stop
+   if it would delete or detach anything, or shows `→ null` on the attachment.** Only a
+   clean plan is applied (`deploy\railway-deploy.ps1 -ApplyConfig`).
+6. `/healthz` must say `"data": "ok"`. Then repeat the deletions. The first run only
+   says which deleted accounts are back; `--yes` deletes them, with everything kept for
+   them, and can't be undone:
+
+   ```powershell
+   .\.venv\Scripts\ontheclock.exe admin deletions repeat deleted-accounts.json --server https://<your domain>
+   .\.venv\Scripts\ontheclock.exe admin deletions repeat deleted-accounts.json --yes --server https://<your domain>
+   ```
+
+   `--yes` deletes exactly the accounts the first run showed: if they changed in
+   between, it is refused and you look again. The server also refuses a list saved from
+   another accounts file or dated in the future, never touches an account made after
+   the list was saved, and deletes nobody when more than a tenth of all accounts came
+   back at once (then check the list, and delete them by name if it is right). From the first run on, new accounts are
+   numbered above every number given out before the restore, so nobody new gets the
+   number (and the saved ESPN numbers on the PC) of someone who signed up after the copy.
+   If it says some accounts were kept, run it again.
+7. Open sign-up again if you closed it. Whoever signed up after the copy was taken has
+   no account any more and signs up again; notes, offers and alert settings changed since
+   the copy are as they were then.
+
 ## Railway settings
 
 The service's settings live in `.railway/railway.ts` (Railway's
@@ -509,6 +617,53 @@ a minute, 3 live drafts followed at once, 6 open live connections, and its own s
 the simulation and advice queues. The whole server follows at most 15 drafts at once
 (Sleeper's rate limit is per server).
 
+## Week recaps written by a model (off)
+
+Costs money. To turn it on: first run `ontheclock story try` (docs/STORY.md "Before turning
+it on"), then set `ONTHECLOCK_STORY_AI=true`, `ONTHECLOCK_STORY_DIR` to a folder on the
+volume and `ANTHROPIC_API_KEY`, and restart. Only you see it then; the `recap_ai` feature
+("Feature switches" below) opens it to chosen accounts or everyone. Unset `ONTHECLOCK_STORY_AI` to turn it off.
+
+## Feature switches (turn a feature on for you, chosen accounts or everyone)
+
+A finished feature that is not public yet is a *listed feature* (`backend/src/ontheclock/
+features.py`, `FEATURES`): a name, a one-line description, the **widest** it may ever be
+opened to (`owner`, `chosen` or `all`) and a default (normally `off`).
+
+* **Turn one on.** Set `ONTHECLOCK_FEATURES` to `name=level` pairs, for example
+  `ONTHECLOCK_FEATURES=stand_in=off`, and restart. Levels: `off`, `owner`
+  (you: the shared token, or an account signed in with an admin email), `chosen` (you and the
+  accounts you tick) and `all`. A feature not named keeps its default. A wrong name or level,
+  or a level wider than the feature's `widest`, stops the server from starting and says why.
+* **Shared week recaps** (`recap_link`, default `off`): a recap as a link anyone can read,
+  so it puts team names on the open web. `recap_link=owner` to try it yourself signed in,
+  `recap_link=all` to open it to people without an account, `recap_link=off` to close every
+  link at once.
+* **The try-draft** (`try_draft`, default `off`) needs both `ONTHECLOCK_TRY_DRAFT_PACK=true`
+  (makes the saved answers in quiet time; `/healthz` shows `tryDraftPack`) and the switch:
+  `try_draft=owner` to see it yourself signed in, `try_draft=all` to open it to people without
+  an account, `try_draft=off` to close it at once (a board already in a browser can stay a day).
+* **Grading a pasted draft** (`grade_draft`, default `off`): `grade_draft=owner` to try it
+  signed in, `grade_draft=all` to open it to people without an account.
+* **Chosen accounts.** With a feature at `chosen`, open `/admin`: each account has a button
+  per such feature (`name: off` / `name: on`). The tick applies from that account's very next
+  request; no sign-out, no restart. Deleting an account (by you or by the person) removes its
+  ticks, and a new account never inherits any.
+* **Ticks stay stored** while a feature is `off` or `owner`; `/admin` doesn't show them then,
+  and they count again when it goes back to `chosen`.
+* **Kill switch.** Set the feature to `off` and restart. `off` beats ticks and the owner.
+* **Delete the flag** when the feature is public for good: remove its `FEATURES` entry and
+  the `feature_on` calls, then drop it from the variable (a name that is no longer listed
+  stops the server from starting, which is how a stale setting is noticed).
+
+Listed now: `stand_in` (default `owner`) and `expert_mix` (default `owner`, and the server never mixes the ranks in for another account; it
+only matters when `ONTHECLOCK_ADVICE_CONSENSUS` is not `off`, and `expert_mix=off` stops the
+mix for everyone, the owner too).
+
+The server's check protects a feature (`feature_on(request, name)` in routes,
+`feature_on_for(features, account_id, name)` in background work). `GET /auth/me` lists the
+features that are on for the caller (`features`) only so a page can show or hide things.
+
 ## Sign in with Google (replaces handing out keys)
 
 Once this is set up, nobody types a server address or a key: the extension already knows
@@ -557,7 +712,7 @@ set:
 | `ONTHECLOCK_SIGNUP` | `open` (or `invite` to close it again) |
 | `ONTHECLOCK_MAX_ACCOUNTS` | accounts in all after which new people are told it is full (default 200, at most 5000) |
 | `ONTHECLOCK_NEW_ACCOUNTS_PER_DAY` | new accounts per UTC day (default 50) |
-| `ONTHECLOCK_ESPN_LEAGUES_IN_MEMORY` / `ONTHECLOCK_ESPN_LEAGUES_MEMORY_MB` | how many ESPN leagues, and how much memory in all (defaults 150 and 120 MB), stay in memory; the league unused for longest leaves it and comes back from `espn_leagues.sqlite3` on the next page or alert ([CAPACITY.md](CAPACITY.md#espn-leagues-in-memory-issue-1122-2026-12-24)). Needs the data key; without it nothing leaves |
+| `ONTHECLOCK_ESPN_LEAGUES_IN_MEMORY` / `ONTHECLOCK_ESPN_LEAGUES_MEMORY_MB` | how many ESPN leagues, and how much memory in all (defaults 150 and 60 MB), stay in memory; the league unused for longest leaves it and comes back from `espn_leagues.sqlite3` on the next page or alert ([CAPACITY.md](CAPACITY.md#espn-leagues-in-memory-issue-1122-2026-12-24)). Needs the data key; without it nothing leaves |
 | `ONTHECLOCK_LEAGUE_COPIES_TOTAL_MB` / `ONTHECLOCK_ESPN_UPLOADS_TOTAL_MB` / `ONTHECLOCK_ESPN_NUMBERS_TOTAL_MB` | the totals of the three saved-ESPN stores (defaults 50, 40, 20; the league pages are 20 on a volume of 1 GB or less; sizes in [CAPACITY.md](CAPACITY.md#saved-espn-data-accounts-against-disk-and-memory-issue-1109-2026-12-24)). While sign-up is open the dated numbers are kept for the operator's account only |
 | `ONTHECLOCK_IMPORTS_ACCOUNT_MB` / `ONTHECLOCK_IMPORTS_TOTAL_MB` / `ONTHECLOCK_IMPORTS_MIN_FREE_MB` | size limits for the shared past drafts: one account (default 10, or 3 on a volume of 1 GB or less), all accounts (100, or 20), and the free disk below which nothing new is saved (100). Not set, the server picks from its volume's size when it starts. A draft is at most 32 teams, 60 rounds and 2,000 picks |
 
@@ -587,6 +742,56 @@ unsealed. Do this only after the security recheck in [SECURITY.md](SECURITY.md).
   made to escape it.
 * A person who deletes their own account comes off the invite list; while sign-up is open
   they may come straight back with a new account.
+
+### Being found on Google and Bing
+
+Search engines list nothing from this server until you say so: every answer carries
+`X-Robots-Tag: noindex`. `robots.txt` still lets them read the pages, on purpose: a page
+they may not read is a page whose "noindex" they never see, and its bare address can end up
+listed when someone links to it.
+
+When the site has its own address and is open to the public, set in Railway **Variables**:
+
+| Name | Value |
+| --- | --- |
+| `ONTHECLOCK_PUBLIC_URL` | `https://<your domain>` (needed: this is the one address that gets listed) |
+| `ONTHECLOCK_STATS_PUBLIC` | `true`, so the Stats and Strategies pages show without signing in |
+| `ONTHECLOCK_SEARCH_LISTING` | `true` (remove it, or `false`, to hide everything again) |
+
+The server **refuses to start** with the last one while the address is missing or still a
+`railway.app` one.
+
+* **What is listed**: the pages in `PAGES` (`backend/src/ontheclock/api/search.py`), each only
+  while a stranger can read it. Pages with a draft or league in their address, everything
+  behind a sign-in, `/admin` and the API stay out, and so does every page under another
+  host name of the server. A new page is unlisted until it is added there, with its
+  description in `clients/scripts/search-head-plugin.mjs`.
+* **Drawn pages**: the strategies page's words and numbers are built into its HTML
+  (`clients/scripts/drawn-page-plugin.mjs`), so it reads without scripts. While
+  `ONTHECLOCK_STATS_PUBLIC` is off the server takes them out again (`api/drawn.py`).
+  The handcuffs page (`/app/handcuffs/`) is drawn too; the server adds its 32 rows, which
+  it reads from nflverse's depth charts once a day and keeps in `ONTHECLOCK_KEPT_DIR`.
+* **To check**: `https://<your domain>/sitemap.xml` shows the list (404 while off).
+* **Taking it back** is slow: after switching off, pages leave the results as search
+  engines come back, which takes days to weeks. Search Console's "Removals" hides them in
+  about a day.
+* The full web address of each page and of its share picture is filled in from
+  `ONTHECLOCK_PUBLIC_URL` at start, listed or not, so link previews work before that.
+
+### Expert ranks on a server others use
+
+`ONTHECLOCK_ADVICE_CONSENSUS` decides who is advised on the expert-rank mix
+([PROJECTIONS.md](PROJECTIONS.md#the-expert-ranks-for-the-owners-drafts-only)):
+
+| Value | Who gets the mix |
+| --- | --- |
+| `off` (default) | nobody |
+| `owner` | only you: the shared token, or an account signed in with one of your `ONTHECLOCK_ADMIN_EMAILS`; every other account gets Sleeper's numbers and no `expertRanks` |
+| `all` | the same as `owner` for the mix (the ranks are never given to another account); `true` means this. With `ONTHECLOCK_SIGNUP=open` the server **refuses to start** |
+
+For your own draft on the server the public uses, set `ONTHECLOCK_ADVICE_CONSENSUS=owner`
+and deploy (in July, before the rehearsal), then sign in with your admin email. To check:
+the advice you get has `projections.expertRanks`; a second account's does not.
 
 ### 12. Use it
 
@@ -621,6 +826,73 @@ server's own pages; the extension gets a one-use code at its own
 session. The database keeps only hashes of sessions, like keys. Details:
 `backend/src/ontheclock/signin.py` and `api/auth.py`.
 
+### Unused accounts
+
+`ONTHECLOCK_FORGET_AFTER_DAYS` is **off** (not set, or 0). Leave it off until sign-up has
+been open a while and you decide to switch it on. 400 is suggested; less than 300 is
+refused. Look at `/admin` first: it says how many accounts would go in the next 30 days.
+
+On, the server checks once a day at about 3 AM Central and removes, as "Delete your
+account" does, at most 20 accounts the open sign-up made that nothing has used for that
+long (a visit, a signed-in page or extension, or a delivered phone alert). Never removed:
+your accounts, invited people, accounts you made by hand, turned off or ticked a feature
+for, and accounts made before this was deployed. An account is checked on 30 separate
+days before it goes (its phone alerts get one notice), and that count starts again if the
+checks were interrupted. After a clock that went back, or more than 30 days without a
+check (a wrong clock, an old copy of the accounts file put back, or the switch off),
+everyone's unused time starts again from that day. If more than a tenth of all accounts are due
+at once, or your email or the data key is missing, nothing is removed and `/healthz` says
+`unusedAccounts: stopped`. The privacy notice and terms say so only while it is on. Before
+restoring the whole volume from any backup, switch it off and leave it off for more than 30
+days: the note that shows an older accounts file goes back with the volume.
+
+## Reading problem reports
+
+People write "Report a problem" at `/app/problem/` (linked from every page's footer). Reports go to `problems.sqlite3` beside the
+accounts file and nowhere else (the repository is public, so never to GitHub).
+
+* **Read them:** sign in with an admin email (`ONTHECLOCK_ADMIN_EMAILS`), then open
+  `/admin`: its first line says "Problem reports: N open" and links to `/admin/problems`.
+  Open reports come first, newest first, 50 a page. "Handled", "Open again" and "Delete"
+  are buttons on each report.
+* **Needs** the accounts file (`ONTHECLOCK_ACCOUNTS_DB`) and the data key
+  (`ONTHECLOCK_DATA_KEY`): the text is sealed with it. Without either, the page says
+  "Reports are switched off on this server" and the route answers 503. Reports stored
+  before the key went missing can still be deleted, and go with their account.
+* **Kept** 180 days; a report marked handled goes 30 days after that; 1,000 at most (a
+  full store drops handled ones first and never an open one, and tells the sender "We
+  have more reports than we can take right now"). Of the 1,000, at most 500 may be from
+  people who are signed out. Pruned at start and once a day.
+* **Limits:** 5 a day per account; signed out, 3 an hour per address (counted in memory
+  only) and 30 a day in all.
+* Someone's email shows next to a report only when they ticked "You may email me about
+  this"; it is looked up from the account, never stored with the report.
+
+## Usage counts
+
+The server notes which parts of the app each account used on which day, for totals only
+(`usage.sqlite3` beside the accounts file; docs/DATA_MAP.md says what is kept and for how
+long). Days are Central time. Your own account and the shared token are not counted, nor
+are the extension's uploads. `ONTHECLOCK_USAGE_COUNTS=off` stops noting without a
+deploy; what is already kept is still deleted on time and with its account.
+
+**Read them:** sign in with an admin email, open `/admin` and follow "Usage" (or go to
+`/admin/usage`). `?days=7`, `30`, `90` or `365` picks how far back.
+
+* **New** counts accounts made by signing in; **active** is people who used any part.
+  "Before" is the same length of time just before, and shows once counting has run that long.
+* **Newcomers still here:** of the accounts made 8 to 35 days ago, how many used the app
+  in the last 7 days.
+* **What people used:** different people per part over the last 30 days, then how many
+  people used it on an average day of the chosen time (and the time before it).
+* Totals only: the page names nobody.
+
+**Where new people came from:** share a link with a tag on the end of the site's address,
+such as `/?from=reddit`. A tag is up to 24 letters, digits and `-`. A new account that
+signs in from that link counts under the tag on the usage page. Someone who goes to
+another page before signing in counts as `direct`, as does a bad tag. At most 20 different
+tags are counted a day; more go to `other`.
+
 ## If something goes wrong
 
 * **502 from the domain while the deploy is healthy**: the domain's target port is
@@ -649,15 +921,17 @@ session. The database keeps only hashes of sessions, like keys. Details:
 * **Healthcheck fails / "OOM"**: open the deploy's logs in Railway. Out of memory on
   Free means switching to Hobby or lowering `ONTHECLOCK_PREDICTION_RUNS`.
 * **Alert "Data damaged"** (`data: damaged` on `/healthz`): one of the files beside the
-  accounts file (`notes.sqlite3`, `imports.sqlite3`, `trade_offers.sqlite3` or `accounts.sqlite3`) was not a
+  accounts file (`notes.sqlite3`, `followed.sqlite3`, `champions.sqlite3`, `advice_record.sqlite3`, `chance_lines.sqlite3`, `imports.sqlite3`, `trade_offers.sqlite3`, `phone_alerts.sqlite3` or `accounts.sqlite3`) was not a
   database, or its integrity check failed (`PRAGMA quick_check` also reports a NOT NULL or
   CHECK violation, so a healthy file with one odd row is moved aside too: look in the
   `.damaged-` file first). The server moved it aside as `<name>.damaged-<UTC time>` (at most two are
   kept per file, with their `-wal` and `-shm`) and started with a new empty one. Nothing
-  to do for notes, imports or saved trade offers unless someone wants them back (copy the aside file out with
+  to do for notes, followed players, imports or saved trade offers unless someone wants them back (copy the aside file out with
   `railway ssh`, open it with `sqlite3` and read what is left). Alert stays for 7 days. A
   locked file or a full disk moves nothing aside: notes then run in memory and imports and
-  saved trade offers are off; free the disk or restart. A newer schema ("was written by a newer OnTheClock") or a
+  saved trade offers are off; free the disk or restart. After a damaged phone alerts file,
+  people turn alerts on again on each phone; while that file is locked or the disk is full,
+  alerts are off and `data` says `damaged` until a restart finds it readable. A newer schema ("was written by a newer OnTheClock") or a
   full disk still stops the start, as before.
 * **Alert "No accounts"** (`accounts: none`): the accounts file has no account, so every
   key answers 401. After a damaged file this is expected: make an account again
@@ -666,7 +940,9 @@ session. The database keeps only hashes of sessions, like keys. Details:
   phone alerts and their settings, ESPN copies), so nobody sees another's data.
 * **Changing `SCHEMA_VERSION`** in `accounts.py` or `imports.py`: a rolled-back server
   refuses a newer file. Release a version that can run on the new schema first, then the
-  one that writes it (`test_damaged_files.py` pins both numbers).
+  one that writes it (`test_damaged_files.py` pins both numbers). The drafts stored
+  inside `imports.sqlite3` follow no such rule: an older server skips one it can't read
+  (it stays in the file, and is read again on the newer version).
 * **"The API is closed"** (503): `ONTHECLOCK_ACCOUNTS_DB` is not set.
 * **"Sign-in is not set up"**: one of `ONTHECLOCK_GOOGLE_CLIENT_ID`,
   `ONTHECLOCK_GOOGLE_CLIENT_SECRET` or `ONTHECLOCK_ACCOUNTS_DB` is missing (the server's
@@ -687,7 +963,11 @@ session. The database keeps only hashes of sessions, like keys. Details:
   open and prints only how many. Accounts keep working by access key; a person who
   signed in with Google gets a new account at their next sign-in, once you add their
   email to the invite list again (the whole list has to be entered again). Imported
-  league drafts sealed with the lost key can't be read either; see SECURITY.md.
+  league drafts sealed with the lost key can't be read either; see SECURITY.md. It also
+  forgets the phones and leagues that phone alerts kept under the old key, and prints how
+  many phones: restart the service, and people turn alerts on again on each phone. Until
+  then alerts are off and `/healthz` says `data: damaged`; nothing kept for alerts is
+  deleted, so setting the old key back brings every phone back.
 * **The promote task does nothing**: read `data\promote\task.log` and the files in
   `data\promote\done\`. "no models routes": the service has no `ONTHECLOCK_MODELS_TOKEN`
   (run Register again) or `ONTHECLOCK_MODELS_DIR` is set on it. A lost or leaked models

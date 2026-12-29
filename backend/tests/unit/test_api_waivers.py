@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections import OrderedDict
 from datetime import UTC, datetime
 from typing import Any
 
@@ -15,9 +16,11 @@ from ontheclock.adapters.sleeper.client import (
     DEFAULT_WEEKLY_PROJECTIONS_URL,
 )
 from ontheclock.config import Settings
+from ontheclock.domain.enums import Position
 from ontheclock.main import create_app
 from ontheclock.waivers import live as live_module
-from ontheclock.waivers.live import MAX_SEATS
+from ontheclock.waivers import service as waivers_service
+from ontheclock.waivers.live import MAX_SEATS, LivePlayer
 from ontheclock.waivers.matchup import SOURCE_URL
 from ontheclock.waivers.service import WaiverService
 from tests.conftest import FakeSleeperAPI
@@ -392,11 +395,11 @@ def test_the_service_timings_and_budget_floor_are_the_documented_ones() -> None:
     assert service.TRENDING_RETRY_SECONDS == 300.0
     assert service.MAX_WEEK == 18
     waiver = {"waiver_type": 2.0}
-    assert service._budget_left(waiver, {}) == 0  # no budget set reads as nothing
-    assert service._budget_left({**waiver, "waiver_budget": 100.0}, {}) == 100
+    assert service.budget_left_of(waiver, {}) == 0  # no budget set reads as nothing
+    assert service.budget_left_of({**waiver, "waiver_budget": 100.0}, {}) == 100
     over = {"waiver_budget_used": 150}
-    assert service._budget_left({**waiver, "waiver_budget": 100.0}, over) == 0
-    assert service._budget_left({"waiver_type": 0.0, "waiver_budget": 100.0}, {}) is None
+    assert service.budget_left_of({**waiver, "waiver_budget": 100.0}, over) == 0
+    assert service.budget_left_of({"waiver_type": 0.0, "waiver_budget": 100.0}, {}) is None
 
 
 def test_week_one_is_advised_and_only_this_and_next_week_are_read(league: FakeSleeperAPI) -> None:
@@ -504,3 +507,73 @@ def test_a_page_request_never_takes_the_servers_own_turn(
         assert api.get(ROUTE, params={"user": "me_user"}).status_code == 200
     assert seen, "no call went through the queue"
     assert all(name is not None for name in seen), seen
+
+
+def test_a_best_ball_league_says_so_and_any_other_leaves_it_out(league: FakeSleeperAPI) -> None:
+    with _api() as api:
+        assert "bestBall" not in api.get(ROUTE, params={"user": "me_user"}).json()
+    _league_with(league, settings={"best_ball": 1})
+    with _api() as api:
+        body = api.get(ROUTE, params={"user": "me_user"}).json()
+    assert body["bestBall"] is True
+    assert all(alert["bestBall"] is True for alert in body["alerts"])
+
+
+def test_best_ball_is_read_once_a_league_and_a_slow_read_holds_nothing(
+    league: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked: list[str] = []
+
+    class Client:
+        slow = False
+
+        async def get_raw(self, path: str) -> object:
+            asked.append(path)
+            if self.slow:
+                await asyncio.sleep(60)
+            return {"settings": {"best_ball": 1}}
+
+    client = Client()
+    monkeypatch.setattr(waivers_service, "BEST_BALL_READ_SECONDS", 0.01)
+    service = object.__new__(waivers_service.WaiverService)
+    service._client = client  # type: ignore[assignment]
+    service._best_ball_kept = OrderedDict()
+
+    async def ask() -> None:
+        client.slow = True
+        assert await service.is_best_ball("1") is False  # not kept: asked again
+        client.slow = False
+        assert await service.is_best_ball("1") is True
+        assert await service.is_best_ball("1") is True
+
+    asyncio.run(ask())
+    assert asked == ["/league/1", "/league/1"]
+
+
+def test_the_printed_number_changes_nothing_else_in_the_answer(
+    league: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Issue #1470: ``shown`` sits beside the numbers; moves, gains and bids are unchanged."""
+    with _api() as api:
+        plain = api.get(ROUTE, params={"user": "me_user"}).json()
+
+        async def other(*args: object, **kwargs: object) -> dict[str, LivePlayer]:
+            ids = {p["playerId"] for p in plain["roster"]}
+            ids |= {m["add"]["playerId"] for m in plain["moves"]}
+            return {i: LivePlayer(i, i, Position.RB, "ATL", None, 99.0, 99.0) for i in ids}
+
+        monkeypatch.setattr(WaiverService, "shown_numbers", other)
+        printed = api.get(ROUTE, params={"user": "me_user"}).json()
+    assert plain["moves"]
+    found: list[dict[str, Any]] = []
+
+    def strip(value: Any) -> Any:
+        if isinstance(value, dict):
+            if "shown" in value:
+                found.append(value["shown"])
+            return {k: strip(v) for k, v in value.items() if k != "shown"}
+        return [strip(v) for v in value] if isinstance(value, list) else value
+
+    assert strip(printed) == plain
+    assert found
+    assert all(shown["projected"] == 99.0 for shown in found)

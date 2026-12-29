@@ -19,6 +19,8 @@ three things, each shown for what it is:
   (ADP), which knows nothing of our projections. In a snake draft, picks gained or
   lost against ADP; in an auction, dollars paid against the price the list implies.
   Where the market and the projections disagree about a team, the report shows both.
+  The same comparison lists the whole league's five biggest steals and reaches
+  (see :func:`_swings`), by the gap as a share of the usual place or price.
 
 Everything here works on numbers the caller brings (the engine, the projections, the
 ADP places): nothing is fetched or stored.
@@ -28,15 +30,22 @@ from __future__ import annotations
 
 import math
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import replace
 from typing import Literal
 
 import numpy as np
+from numpy.typing import NDArray
 from pydantic import Field
 
 from ontheclock.backtest.season import SeasonFormat
-from ontheclock.domain.enums import DraftType, Position, RosterSlot
+from ontheclock.domain.enums import (
+    DraftType,
+    DynastyDraftKind,
+    LeagueKind,
+    Position,
+    RosterSlot,
+)
 from ontheclock.domain.models import DomainModel, DraftContext, RosterRequirements
 from ontheclock.engine import DraftEngine
 from ontheclock.engine.state import RosterEntry, TeamState
@@ -44,6 +53,7 @@ from ontheclock.recommend.auction import money_shares, price_decay
 from ontheclock.recommend.live import AdviceUnavailableError
 from ontheclock.recommend.taken import found_by_name, gone_keys
 from ontheclock.recommend.team import Asset
+from ontheclock.report.left import OMITTED, Depth, LeftPlayer, depth_of, left_over
 from ontheclock.report.simulate import (
     SEASON_WEEKS,
     SimPlayer,
@@ -59,6 +69,7 @@ from ontheclock.valuation.value import Adjusted, Baseline, adjust
 __all__ = [
     "GRADES",
     "DraftReport",
+    "LeaguePick",
     "MarketPick",
     "MarketView",
     "ReportUnavailableError",
@@ -99,6 +110,12 @@ CLIP_ROUNDS = 2
 against ADP, so that one kicker taken a hundred picks early doesn't decide a team's
 market score."""
 
+SWINGS = 5
+"""Steals and reaches listed for the whole league, at most this many of each."""
+
+SWING_DOLLARS = 5.0
+"""Auction: a price this far from the expected one, or it isn't listed."""
+
 RANGE = (10.0, 90.0)
 """The percentiles of the ranges shown: 80% of simulated seasons land inside."""
 
@@ -137,6 +154,13 @@ class MarketPick(DomainModel):
     positive is value, negative a reach."""
 
 
+class LeaguePick(MarketPick):
+    """One of the league's steals or reaches. ``gain`` here is the whole gap, not clipped."""
+
+    manager_id: str
+    """The team that took him."""
+
+
 class MarketView(DomainModel):
     unit: Literal["picks", "dollars"]
     """``picks`` (snake) or ``dollars`` (auction)."""
@@ -164,10 +188,11 @@ class TeamReport(DomainModel):
     playoffs: float | None
     title: float | None
     """``None`` for a league too small for the common playoffs, when its own settings
-    aren't known."""
+    aren't known, and in a guillotine league, which has none."""
     finish_best: int = Field(ge=1)
     finish_worst: int = Field(ge=1)
-    """The 80% range of the team's regular-season place (1 = first seed)."""
+    """The 80% range of the team's regular-season place (1 = first seed); in a guillotine
+    league, which has no games to win, of its place by points."""
     lineup: tuple[SlotStrength, ...]
     strengths: tuple[str, ...]
     weak_spots: tuple[str, ...]
@@ -175,6 +200,10 @@ class TeamReport(DomainModel):
     """``None`` without an ADP list for the league's format."""
     without_projection: tuple[str, ...] = ()
     """Players on the roster with no projection (counted as waiver pickups)."""
+    depth: tuple[Depth, ...] = Field(
+        default=(), exclude_if=lambda v: not v, json_schema_extra=dict(OMITTED)
+    )
+    """The roster's season points by position, sent beside :attr:`DraftReport.left`."""
 
 
 class DraftReport(DomainModel):
@@ -196,8 +225,22 @@ class DraftReport(DomainModel):
     """Each team also plays the league median every regular week."""
     divisions: int = Field(default=0, ge=0)
     """Divisions whose winners take the top playoff seeds (0: no divisions)."""
+    guillotine: bool = False
+    """The lowest score is out each week: no games between two teams, no playoffs."""
     teams: tuple[TeamReport, ...]
     """Best first (the power ranking)."""
+    left: tuple[LeftPlayer, ...] = Field(
+        default=(), exclude_if=lambda v: not v, json_schema_extra=dict(OMITTED)
+    )
+    """The best players nobody took, best first (:mod:`.left`)."""
+    steals: tuple[LeaguePick, ...] = Field(
+        default=(), exclude_if=lambda v: not v, json_schema_extra=dict(OMITTED)
+    )
+    """The league's biggest steals against the usual place or price (see :func:`_swings`)."""
+    reaches: tuple[LeaguePick, ...] = Field(
+        default=(), exclude_if=lambda v: not v, json_schema_extra=dict(OMITTED)
+    )
+    """The league's earliest (or dearest) reaches, likewise."""
 
 
 def grade_for(win_rate: float) -> str:
@@ -295,9 +338,10 @@ def _market(
     teams: Sequence[TeamState],
     names: Mapping[str, str],
     adp: Mapping[str, float],
-) -> list[MarketView | None]:
+) -> tuple[list[MarketView | None], list[list[MarketPick]]]:
+    """Each team's market view, and the picks it was made from."""
     if not adp:
-        return [None] * len(teams)
+        return [None] * len(teams), [[] for _ in teams]
     size = context.settings.teams
     picks: list[list[MarketPick]] = []
     unit: Literal["picks", "dollars"]
@@ -377,7 +421,40 @@ def _market(
                 biggest_reach=worst if worst is not None and worst.gain < 0 else None,
             )
         )
-    return out
+    return out, picks
+
+
+def _swings(
+    context: DraftContext,
+    teams: Sequence[TeamState],
+    picks: Sequence[Sequence[MarketPick]],
+) -> tuple[tuple[LeaguePick, ...], tuple[LeaguePick, ...]]:
+    """The league's steals and reaches, at most :data:`SWINGS` of each.
+
+    Ranked by the gap as a share of the usual place (or price), since twenty places late in
+    a draft are nothing; a gap under half a round (:data:`SWING_DOLLARS` in an auction) isn't
+    listed. Kickers and defenses are left out, and a rookie draft has no usual places of its
+    own. It orders a list: no grade uses it.
+    """
+    if context.dynasty_kind is DynastyDraftKind.ROOKIE:
+        return (), ()
+    auction = context.settings.draft_type is DraftType.AUCTION
+    floor = SWING_DOLLARS if auction else context.settings.teams / 2
+    found: list[tuple[float, LeaguePick]] = []
+    for team, mine in zip(teams, picks, strict=True):
+        for pick in mine:
+            if pick.position in (Position.K, Position.DEF):
+                continue
+            usual = (pick.expected_price or 0.0) if auction else pick.adp
+            gain = pick.gain if auction else round((pick.pick_no or 0) - pick.adp, 1)
+            if abs(gain) < floor:
+                continue
+            listed = {**pick.model_dump(), "gain": gain, "manager_id": team.manager_id}
+            found.append((gain / max(usual, 1.0), LeaguePick.model_validate(listed)))
+    found.sort(key=lambda one: (-abs(one[0]), one[1].pick_no or 0, one[1].player_name))
+    steals = tuple(p for share, p in found if share > 0)[:SWINGS]
+    reaches = tuple(p for share, p in found if share < 0)[:SWINGS]
+    return steals, reaches
 
 
 def _divisions(context: DraftContext, teams: Sequence[TeamState]) -> tuple[int | None, ...]:
@@ -438,6 +515,11 @@ def _lineups(
     return out
 
 
+def _places_by_points(points: NDArray[np.float64]) -> NDArray[np.int64]:
+    """Each team's place (0 = the most) in every simulated season, by points alone."""
+    return np.argsort(np.argsort(-points, axis=1, kind="stable"), axis=1, kind="stable")
+
+
 def report_draft(
     engine: DraftEngine,
     baselines: Sequence[Baseline],
@@ -446,13 +528,15 @@ def report_draft(
     adp: Mapping[str, float] | None = None,
     combining: CombineSettings | None = None,
     sim: SimSettings | None = None,
+    check: Callable[[], None] | None = None,
 ) -> DraftReport:
     """The report for the draft the engine holds (see the module description).
 
     ``adp``: each player's place on the platform's list for the league's format, by
     player key (no market view without it). The season is the league's own when the
     context has its :attr:`~DraftContext.season_settings`. Raises :class:`ReportUnavailableError`
-    for a draft that isn't over or has fewer than two teams with players.
+    for a draft that isn't over or has fewer than two teams with players. ``check``:
+    see :func:`~ontheclock.report.simulate.play_seasons`.
     """
     if not engine.is_complete():
         raise ReportUnavailableError("the draft is not over yet")
@@ -495,13 +579,19 @@ def report_draft(
         wire,
         settings,
         fmt=season,
+        check=check,
     )
     names = {key: one.baseline.name for key, one in everyone.items() if one.baseline.name}
-    markets = _market(context, [state for state, _slot in board], names, adp or {})
+    left = left_over(context, everyone, taken)
+    states = [state for state, _slot in board]
+    markets, picked = _market(context, states, names, adp or {})
+    steals, reaches = _swings(context, states, picked)
     lineups = _lineups(sims, context.roster, wire)
     win = played.win_rate.mean(axis=0)
     low, high = np.percentile(played.points, RANGE, axis=0)
-    best, worst = np.percentile(played.seed, RANGE, axis=0)
+    guillotine = context.league_kind is LeagueKind.GUILLOTINE
+    places = _places_by_points(played.points) if guillotine else played.seed
+    best, worst = np.percentile(places, RANGE, axis=0)
     rows = []
     for t, (state, slot) in enumerate(board):
         lineup, strengths, weak = lineups[t]
@@ -525,14 +615,18 @@ def report_draft(
                 weak_spots=tuple(weak),
                 market=markets[t],
                 without_projection=tuple(unknown[t]),
+                depth=depth_of([(p.position, p.points) for _n, p in sims[t]]) if left else (),
             )
         )
     ranked = sorted(
         range(len(rows)),
         key=lambda t: (-rows[t].win_rate, -(rows[t].title or 0.0), rows[t].slot or 0),
     )
+    # Ranked with the title chance as the tiebreak, as every league is; then not shown.
+    hidden = {"playoffs": None, "title": None} if guillotine else {}
     teams = tuple(
-        rows[t].model_copy(update={"power_rank": place}) for place, t in enumerate(ranked, start=1)
+        rows[t].model_copy(update={"power_rank": place, **hidden})
+        for place, t in enumerate(ranked, start=1)
     )
     fmt = played.fmt
     return DraftReport(
@@ -541,11 +635,15 @@ def report_draft(
         draft_type=context.settings.draft_type,
         seasons=settings.seasons,
         regular_weeks=fmt.regular_weeks if fmt is not None else SEASON_WEEKS,
-        playoff_teams=fmt.playoff_teams if fmt is not None else None,
+        playoff_teams=fmt.playoff_teams if fmt is not None and not guillotine else None,
         league_settings=own is not None,
         round_weeks=fmt.round_weeks if fmt is not None else (),
         reseed=fmt is not None and fmt.reseed,
         median_game=fmt is not None and fmt.median_game,
         divisions=len({d for d in fmt.divisions if d is not None}) if fmt is not None else 0,
+        guillotine=guillotine,
         teams=teams,
+        left=left,
+        steals=steals,
+        reaches=reaches,
     )

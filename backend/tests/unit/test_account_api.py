@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import sqlite3
 from collections import OrderedDict
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -14,7 +16,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from ontheclock.account_data import AccountDataHolders, caller_key
-from ontheclock.accounts import AccountNotFoundError, AccountStore
+from ontheclock.accounts import AccountNotFoundError, AccountStore, DeletedAccount
 from ontheclock.config import Settings
 from ontheclock.main import create_app
 from ontheclock.signin import SESSION_COOKIE
@@ -85,24 +87,43 @@ def test_the_server_registers_every_per_account_store(app: FastAPI) -> None:
     holders = app.state.account_data
     assert isinstance(holders, AccountDataHolders)
     assert holders.names == (
+        "advice-record",
+        "autopick-marks",
         "board-notes",
+        "career",
+        "chance-lines",
+        "claude-connector",
+        "draft-reading",
         "draft-rewinds",
+        "espn-champions",
         "espn-league-copies",
         "espn-lineups",
         "espn-live-drafts",
         "espn-playoff-odds",
         "espn-power-rankings",
         "espn-rivalries",
+        "espn-score-changes",
         "espn-scouting",
         "espn-season-numbers",
         "espn-trades",
         "espn-transactions",
         "espn-waivers",
+        "followed-players",
+        "game-picks",
         "league-imports",
         "phone-alerts",
+        "pickup-record",
         "practice-drafts",
         "practice-espn-leagues",
+        "prizes",
+        "problem-reports",
+        "saved-league",
+        "shared-recaps",
         "trade-offers",
+        "usage-days",
+        "week-recaps",
+        "yahoo-live-drafts",
+        "yahoo-sign-in",
     )
 
 
@@ -121,30 +142,65 @@ def test_an_account_sees_what_is_kept_about_it(
     assert body["email"] is None
     assert body["sessions"] == []
     assert body["kept"] == [
+        {"what": "Lineup advice kept for your teams", "count": 0},
+        {
+            "what": "Which teams you marked as on autopick in drafts (gone when we restart)",
+            "count": 0,
+        },
         {"what": "Your notes and tags on players (prep board)", "count": 0},
-        {"what": "Past drafts you rewound against the advice (server memory only)", "count": 0},
+        {"what": "Your career: your past Sleeper leagues and how you did in them", "count": 0},
+        {"what": "Your chance to win over your game days", "count": 0},
+        {
+            "what": "Apps connected to your account (Claude), and your saved Sleeper username",
+            "count": 0,
+        },
+        {"what": "When your browser last read a draft room, and how many picks", "count": 0},
+        {"what": "Past drafts you rewound against the advice", "count": 0},
+        {"what": "Who won your ESPN leagues' titles", "count": 0},
         {"what": "Your last ESPN league page reads, encrypted (kept up to two weeks)", "count": 0},
-        {"what": "ESPN leagues read for lineup advice (server memory only)", "count": 0},
-        {"what": "ESPN drafts being followed live (server memory only)", "count": 0},
-        {"what": "ESPN league playoff odds by week (server memory only)", "count": 0},
+        {"what": "ESPN leagues read for lineup advice", "count": 0},
+        {"what": "ESPN drafts being followed live", "count": 0},
+        {"what": "ESPN league playoff odds by week", "count": 0},
         {
-            "what": "ESPN league weekly team points for the power rankings (server memory only)",
+            "what": "ESPN league weekly team points for the power rankings",
             "count": 0,
         },
-        {"what": "ESPN league head-to-head records (server memory only)", "count": 0},
-        {"what": "ESPN leagues' scouting reports (server memory only)", "count": 0},
+        {"what": "ESPN league head-to-head records", "count": 0},
+        {"what": "ESPN matchup scores and what ESPN changed in them", "count": 0},
+        {"what": "ESPN leagues' scouting reports", "count": 0},
         {"what": "Weekly copies of ESPN's player projections from your league reads", "count": 0},
-        {"what": "ESPN leagues read for the trade analyzer (server memory only)", "count": 0},
+        {"what": "ESPN leagues read for the trade analyzer", "count": 0},
         {
-            "what": "ESPN league trades and pickups graded (server memory only)",
+            "what": "ESPN league trades and pickups graded",
             "count": 0,
         },
-        {"what": "ESPN leagues read for waiver advice (server memory only)", "count": 2},
+        {"what": "ESPN leagues read for waiver advice", "count": 2},
+        {"what": "Players you follow in your leagues", "count": 0},
+        {"what": "Your picks of NFL winners, by week", "count": 0},
         {"what": "Past league drafts your extension sent, without names or ids", "count": 0},
-        {"what": "Phone alerts: your phones and the leagues you turned on, encrypted", "count": 0},
-        {"what": "Practice drafts being held (server memory only)", "count": 0},
-        {"what": "ESPN leagues sent for practice drafts (server memory only)", "count": 0},
+        {
+            "what": "Phone alerts: your phones, your leagues and the last two weeks of "
+            "messages, encrypted",
+            "count": 0,
+        },
+        {"what": "Pickups advised for your teams", "count": 0},
+        {"what": "Practice drafts being held", "count": 0},
+        {"what": "ESPN leagues sent for practice drafts", "count": 0},
+        {"what": "Your leagues' prizes and who has paid", "count": 0},
+        {"what": "Problem reports you sent", "count": 0},
+        {"what": "The league you follow, so your other devices know it", "count": 0},
+        {"what": "Week recaps you made a link to", "count": 0},
         {"what": "Trade ideas you marked as offered or not interested", "count": 0},
+        {
+            "what": "Days you used the app in the last 35 days, and which parts",
+            "count": 0,
+        },
+        {"what": "Written week recaps of ESPN leagues", "count": 0},
+        {"what": "Yahoo drafts being followed live (gone when we restart)", "count": 0},
+        {
+            "what": "Your connection to Yahoo, encrypted (it can only read your fantasy leagues)",
+            "count": 0,
+        },
     ]
     assert answer.headers["Cache-Control"] == "no-store"
 
@@ -191,9 +247,7 @@ def test_deleting_removes_the_account_and_what_is_kept_for_it_only(
     assert answer.json() == {
         "sessionsEnded": 0,
         "inviteRemoved": False,
-        "removed": [
-            {"what": "ESPN leagues read for waiver advice (server memory only)", "count": 1}
-        ],
+        "removed": [{"what": "ESPN leagues read for waiver advice", "count": 1}],
     }
     assert api.get(ACCOUNT, headers=_bearer(keys["jake"])).status_code == 401
     assert _espn(app).leagues(caller_key(jake)) == []
@@ -218,6 +272,42 @@ def test_a_body_is_required(api: TestClient, keys: dict[str, str]) -> None:
     assert api.request("DELETE", ACCOUNT, headers=_bearer(keys["jake"])).status_code == 422
     too_long = _delete(api, "x" * 65, _bearer(keys["jake"]))
     assert too_long.status_code == 422
+
+
+def _full_disk(app: FastAPI, monkeypatch: pytest.MonkeyPatch, *, times: int) -> None:
+    store: AccountStore = app.state.accounts
+    delete, left = store.delete_own, [times]
+
+    def full(account_id: int) -> DeletedAccount:
+        if left[0]:
+            left[0] -= 1
+            raise sqlite3.OperationalError("database or disk is full")
+        return delete(account_id)
+
+    monkeypatch.setattr(store, "delete_own", full)
+
+
+def test_an_account_can_be_deleted_on_a_full_disk(
+    app: FastAPI, api: TestClient, keys: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    room = [True]
+    imports = SimpleNamespace(release_reserve=room.pop, delete_account=lambda _: 0)
+    monkeypatch.setattr(app.state, "imports", imports)
+    _full_disk(app, monkeypatch, times=1)
+    assert _delete(api, "jake", _bearer(keys["jake"])).status_code == 200
+    assert room == []
+
+
+def test_with_no_room_left_at_all_the_account_is_kept_to_try_again(
+    app: FastAPI, api: TestClient, keys: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    imports = SimpleNamespace(release_reserve=lambda: False, delete_account=lambda _: 0)
+    monkeypatch.setattr(app.state, "imports", imports)
+    _full_disk(app, monkeypatch, times=1)
+    kept = _delete(api, "jake", _bearer(keys["jake"]))
+    assert kept.status_code == 503
+    assert kept.headers["Retry-After"] == "60"
+    assert _delete(api, "jake", _bearer(keys["jake"])).status_code == 200
 
 
 def test_if_any_data_cant_be_deleted_the_account_is_kept_to_try_again(
@@ -351,11 +441,11 @@ def test_deleting_ends_the_accounts_live_espn_drafts_only(
     feeds = FakeFeeds([jake, jake, sam])
     app.state.espn_feeds = feeds
     kept = api.get(ACCOUNT, headers=_bearer(keys["jake"])).json()["kept"]
-    assert {"what": "ESPN drafts being followed live (server memory only)", "count": 2} in kept
+    assert {"what": "ESPN drafts being followed live", "count": 2} in kept
     answer = _delete(api, "jake", _bearer(keys["jake"]))
     assert answer.status_code == 200
     assert {
-        "what": "ESPN drafts being followed live (server memory only)",
+        "what": "ESPN drafts being followed live",
         "count": 2,
     } in answer.json()["removed"]
     assert feeds.clients == [sam]
@@ -379,7 +469,7 @@ def test_what_is_stored_between_the_first_drop_and_the_delete_is_dropped_too(
     assert answer.status_code == 200
     assert _espn(app).leagues(caller_key(jake)) == []
     assert {
-        "what": "ESPN leagues read for waiver advice (server memory only)",
+        "what": "ESPN leagues read for waiver advice",
         "count": 1,
     } in answer.json()["removed"]
 

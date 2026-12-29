@@ -33,13 +33,18 @@ the salt in use is refused instead of being read as "nobody is excluded".
 
 from __future__ import annotations
 
+import logging
 import os
 import re
-from collections.abc import Iterable
+import time
+from collections.abc import Callable, Iterable
 from pathlib import Path
 
 from ontheclock.prediction.corpus import UserHasher
 
+log = logging.getLogger(__name__)
+
+CHECK_SECONDS = 60.0
 SALT_ENV = "ONTHECLOCK_PROFILE_SALT"
 DEFAULT_DIR = Path.home() / ".ontheclock"
 DEFAULT_EXCLUSIONS_FILE = DEFAULT_DIR / "profile_exclusions"
@@ -48,6 +53,38 @@ DEFAULT_SALT_FILE = DEFAULT_DIR / "profile_salt"
 _HASH = re.compile(r"[0-9a-f]{16}")
 _SALT_CHECK = re.compile(r"#\s*salt-check:\s*(\S*)")
 _SALT_CHECK_PHRASE = "ontheclock profile exclusion list"
+
+
+class OptedOut:
+    """Whether an account asked not to be profiled, for the reader of a platform whose
+    account ids are gone by the time a profile is made (Yahoo). The list is read again
+    after :data:`CHECK_SECONDS`. While it can't be read everyone counts as having asked."""
+
+    def __init__(
+        self,
+        exclusions_file: Path | None,
+        salt_file: Path | None,
+        monotonic: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self._files = (exclusions_file, salt_file)
+        self._monotonic = monotonic
+        self._list: ExclusionList | None = None
+        self._read_at = float("-inf")
+
+    def __call__(self, account: str) -> bool:
+        if self._monotonic() - self._read_at >= CHECK_SECONDS:
+            self._read_at = self._monotonic()
+            path, salt_file = self._files
+            try:
+                # Without a file set no profile is made on this server at all.
+                self._list = None if path is None else ExclusionList.load(path, salt_file=salt_file)
+            except (OSError, ValueError) as exc:
+                log.warning("the exclusion list can't be read (%s)", type(exc).__name__)
+                self._list = None
+        try:
+            return self._list is None or self._list.excludes(account)
+        except (OSError, ValueError):
+            return True
 
 
 class ExclusionList:

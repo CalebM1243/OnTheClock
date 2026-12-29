@@ -370,7 +370,7 @@ def test_every_page_agrees_also_after_a_restart(number: float, counted: float) -
             apply()
             restored = get_espn_store_of(app).get(caller, "11111111")
             assert restored is not None
-            assert restored.statuses is None
+            assert restored.inputs.statuses is None
         lineup = api.get(f"{ROUTE}/lineup").json()
         [league] = [
             get_trade_store_of(app).get(k, "11111111") for k in get_trade_store_of(app)._by_caller

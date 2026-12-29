@@ -205,7 +205,8 @@ def test_the_last_regular_week_comes_from_sleepers_playoff_start() -> None:
     assert last_regular_week({"playoff_week_start": 15.0}) == 14
     assert last_regular_week({"playoff_week_start": 18.0}) == 17
     assert last_regular_week({}) is None
-    for junk in (0.0, 1.0, 20.0, 14.5, -3.0):
+    assert last_regular_week({"playoff_week_start": 0.0}) == 18  # no playoffs (#1286)
+    for junk in (1.0, 20.0, 14.5, -3.0):
         assert last_regular_week({"playoff_week_start": junk}) is None
 
 

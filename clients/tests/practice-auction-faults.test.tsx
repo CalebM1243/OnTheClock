@@ -42,9 +42,12 @@ function auction(extra: Partial<PracticeState> = {}): PracticeState {
         round: 1,
         team: "You",
         isYou: true,
+        kept: false,
         name: "Bijan Robinson",
         position: "RB",
         price: 40,
+        playerId: null,
+        nflTeam: null,
       },
     ],
     leaguemates: [],
@@ -112,7 +115,7 @@ describe("a practice auction the server has lost", () => {
     fireEvent.input(await screen.findByLabelText("The most you'll pay"), {
       target: { value: "30" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Bid" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Bid/ }));
     await screen.findByText("This practice draft has ended");
     expect(screen.queryByRole("form", { name: "Up for bids" })).toBeNull();
     expect(screen.queryByText(/Sleeper: check/)).toBeNull();
@@ -147,7 +150,7 @@ describe("a practice auction the server has lost", () => {
     fireEvent.input(await screen.findByLabelText("The most you'll pay"), {
       target: { value: "30" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Bid" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Bid/ }));
     await screen.findByText("not up for bids");
     expect(screen.queryByText("This practice draft has ended")).toBeNull();
   });
@@ -157,10 +160,10 @@ describe("New draft in the middle of an auction", () => {
   it("asks first, and Stay keeps the auction", async () => {
     const { seen } = page(normal(auction()));
     fireEvent.click(await screen.findByRole("button", { name: "New draft" }));
-    const ask = await screen.findByRole("group", { name: "Leave this auction" });
+    const ask = await screen.findByRole("group", { name: /^Leave this auction\?/ });
     expect(ask.textContent).toMatch(/Your 1 player and \$160 left are lost/);
     fireEvent.click(screen.getByRole("button", { name: "Stay" }));
-    expect(screen.queryByRole("group", { name: "Leave this auction" })).toBeNull();
+    expect(screen.queryByRole("group", { name: /^Leave this auction\?/ })).toBeNull();
     screen.getByText(/Up for bids:/);
     expect(seen.some((s) => s.method === "DELETE")).toBe(false);
   });
@@ -176,13 +179,20 @@ describe("New draft in the middle of an auction", () => {
     const two = auction().mine[0]!;
     page(normal(auction({ mine: [two, { ...two, pickNo: 2, name: "Other Player" }] })));
     fireEvent.click(await screen.findByRole("button", { name: "New draft" }));
-    const ask = await screen.findByRole("group", { name: "Leave this auction" });
+    const ask = await screen.findByRole("group", { name: /^Leave this auction\?/ });
     expect(ask.textContent).toMatch(/Your 2 players and \$160 left are lost/);
   });
 
-  it("goes straight away once the auction is complete", async () => {
+  it("shows no menu while the auction runs: a stray tap would leave it", async () => {
+    page(normal(auction()));
+    await screen.findByRole("button", { name: "New draft" });
+    expect(screen.queryByRole("navigation", { name: "Handcuff pages" })).toBeNull();
+  });
+
+  it("gives way to the site's menu once the auction is complete", async () => {
     page(normal(auction({ complete: true })));
-    fireEvent.click(await screen.findByRole("button", { name: "New draft" }));
+    fireEvent.click(await screen.findByRole("link", { name: "Practice" }));
+    expect(screen.queryByRole("button", { name: "New draft" })).toBeNull();
     await screen.findByRole("button", { name: "Start the practice draft" });
   });
 
@@ -194,10 +204,10 @@ describe("New draft in the middle of an auction", () => {
     });
     page(normal(snake));
     fireEvent.click(await screen.findByRole("button", { name: "New draft" }));
-    const ask = await screen.findByRole("group", { name: "Leave this draft" });
+    const ask = await screen.findByRole("group", { name: /^Leave this draft\?/ });
     expect(ask.textContent).toMatch(/Your 1 player is lost/);
     fireEvent.click(screen.getByRole("button", { name: "Stay" }));
-    expect(screen.queryByRole("group", { name: "Leave this draft" })).toBeNull();
+    expect(screen.queryByRole("group", { name: /^Leave this draft\?/ })).toBeNull();
     cleanup();
     page(normal({ ...snake, mine: [] }));
     fireEvent.click(await screen.findByRole("button", { name: "New draft" }));
@@ -214,7 +224,9 @@ describe("New draft in the middle of an auction", () => {
 describe("a finished draft the server has let go", () => {
   async function stillShown(state: PracticeState): Promise<void> {
     const { options } = page(normal(state));
-    await screen.findByText("Bijan Robinson");
+    // The team on the board, not the same names under "Try it differently".
+    const onBoard = { ignore: ".otp-differently *, script, style" };
+    await screen.findByText("Bijan Robinson", onBoard);
     await waitFor(() => expect(options()).not.toBeNull());
     options()?.onStatus({
       phase: "waiting",
@@ -230,7 +242,7 @@ describe("a finished draft the server has let go", () => {
     expect(screen.queryByText("This practice draft has ended")).toBeNull();
     expect(screen.queryByText(/Sleeper: check/)).toBeNull();
     expect(screen.queryByText("Not found")).toBeNull();
-    screen.getByText("Bijan Robinson");
+    screen.getByText("Bijan Robinson", onBoard);
   }
 
   it("keeps a finished auction's team", async () => {
@@ -252,7 +264,7 @@ describe("a bid typed as 0", () => {
     fireEvent.input(await screen.findByLabelText("The most you'll pay"), {
       target: { value: "0" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Bid" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Bid/ }));
     await screen.findByText(/at most \$146, or pass/);
     expect(seen.some((s) => s.url.endsWith("/bid"))).toBe(false);
   });

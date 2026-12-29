@@ -1,10 +1,13 @@
-/** The person's own tagged players, grouped by tag, newest note first in each group. */
+/** The person's own tagged players: "My list" in their order, then Avoid and the untagged. */
 import type { JSX } from "preact";
+import { useContext } from "preact/hooks";
 
-import type { BoardOut, BoardPlayer } from "../core/api.gen";
+import type { BoardOut, BoardPlayer, NoteOut } from "../core/api.gen";
 import { NotesFile } from "./NotesFile";
-import { TAG_LABEL, TAGS, type Tag } from "./model";
-import { HurtTargetsNotice, PlayerRow, type NoteActions } from "./views";
+import { TAG_LABEL, type Tag } from "./model";
+import { LIST_TAGS } from "../core/my-list";
+import { MyListGroup } from "./MyListGroup";
+import { HurtTargetsNotice, PlayerRow, RookiesContext, type NoteActions } from "./views";
 
 export function NotesView(props: {
   readonly board: BoardOut;
@@ -12,7 +15,9 @@ export function NotesView(props: {
   readonly notes: NoteActions;
 }): JSX.Element {
   const { board, players, notes } = props;
-  const noted = [...notes.byId.values()];
+  const rookies = useContext(RookiesContext);
+  // A star taken off stays in place until that is saved, so a failure is seen on it.
+  const noted = [...(notes.saved ?? notes.byId).values()];
   if (noted.length === 0 && notes.readFailed)
     return (
       <section class="ots-card otb-section" data-plain="true" aria-labelledby="otb-mine-title">
@@ -29,16 +34,16 @@ export function NotesView(props: {
       <section class="ots-card otb-section" data-plain="true" aria-labelledby="otb-mine-title">
         <h2 id="otb-mine-title">My notes</h2>
         <p>
-          Nothing tagged yet. Press <strong>Note</strong> on any player to tag them Target, Avoid,
-          My sleeper or Watch, with a line of your own. The draft panel shows your tags next to its
-          picks.
+          Nothing tagged yet. Press the star beside a player to put them on My list. To tag them
+          Avoid, My bargain or Watch, or add a line of your own, tap the player and choose Write a
+          note. The draft panel shows your tags next to its picks.
         </p>
         <p>Have a notes file from before? Load it here.</p>
         <NotesFile board={board} notes={notes} />
       </section>
     );
   const groups: { tag: Tag | null; label: string }[] = [
-    ...TAGS.map((tag) => ({ tag, label: TAG_LABEL[tag] })),
+    { tag: "avoid", label: TAG_LABEL.avoid },
     { tag: null, label: "Notes without a tag" },
   ];
   const offBoard = noted.filter((n) => !players.has(n.playerId)).length;
@@ -47,6 +52,7 @@ export function NotesView(props: {
       <h2 id="otb-mine-title">My notes</h2>
       <NotesFile board={board} notes={notes} />
       <HurtTargetsNotice board={board} notes={notes} />
+      <Mine board={board} notes={notes} noted={noted} players={players} />
       {groups.map(({ tag, label }) => {
         const rows = noted
           .filter((n) => n.tag === tag)
@@ -69,10 +75,30 @@ export function NotesView(props: {
       })}
       {offBoard > 0 && (
         <p class="otb-empty">
-          {offBoard} noted player{offBoard === 1 ? " is" : "s are"} not on this board (too deep for
-          this format). Their notes are kept.
+          {offBoard} noted player{offBoard === 1 ? " is" : "s are"} not on this board (
+          {rookies ? "not a rookie" : "too deep for this format"}). Their notes are kept.
         </p>
       )}
     </section>
+  );
+}
+
+/** "My list": everyone with one of the list's tags, in the person's order. */
+function Mine(props: {
+  readonly board: BoardOut;
+  readonly notes: NoteActions;
+  readonly noted: readonly NoteOut[];
+  readonly players: ReadonlyMap<string, BoardPlayer>;
+}): JSX.Element | null {
+  const listed = props.noted.filter((n) => n.tag !== null && LIST_TAGS.includes(n.tag));
+  const rows = listed.flatMap((n) => props.players.get(n.playerId) ?? []);
+  if (rows.length === 0) return null;
+  return (
+    <MyListGroup
+      board={props.board}
+      notes={props.notes}
+      rows={rows}
+      listed={listed.map((n) => n.playerId)}
+    />
   );
 }

@@ -1,0 +1,145 @@
+name: monthly build
+
+# Can the app still be built? (#1667) Everything else is built only when somebody merges,
+# and from about February to July nobody may, while GitHub's machines, the base images and
+# the package sites change under it. So once a month everything a change needs to go out is
+# made from nothing: no cache, base images asked for anew. It deploys nothing. A failure
+# opens one issue for the owner (docs/MONITORING.md); the live server is not affected.
+# Started by the health check's chain when GitHub's cron skips it (deploy/health_chain.py).
+
+on:
+  schedule:
+    - cron: "41 11 3 * *" # the 3rd, 5:41 AM Central (6:41 in summer time)
+  workflow_dispatch:
+  pull_request:
+    paths: [".github/workflows/monthly-build.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  # Its own group for each branch, so nothing else cancels the month's run.
+  group: monthly-build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  image:
+    # The "docker" job of backend.yml, without its cache.
+    name: "monthly: the server's image, from nothing"
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: backend/Dockerfile
+          pull: true
+          no-cache: true
+          push: false
+          load: true
+          tags: ontheclock:monthly
+      - name: Smoke test (as Railway runs it)
+        timeout-minutes: 5
+        run: deploy/smoke-test.sh ontheclock:monthly
+
+  server:
+    # One runner for longer, not backend.yml's four parts: nobody waits for this one.
+    name: "monthly: the server's tests"
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        with:
+          enable-cache: false
+      - name: Install
+        timeout-minutes: 8
+        run: uv sync --locked
+      - name: Test
+        timeout-minutes: 35
+        env:
+          OPENBLAS_NUM_THREADS: "1"
+          OMP_NUM_THREADS: "1"
+        run: uv run pytest -n auto --dist loadfile -m "not replay and not chaos" --durations=15
+
+  pages:
+    name: "monthly: the pages' tests and the extension's zip"
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: clients
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Install
+        timeout-minutes: 5
+        run: npm ci --no-audit --no-fund
+      - name: Test
+        timeout-minutes: 8
+        run: npm test
+      - name: Build
+        timeout-minutes: 3
+        run: npm run build
+      - name: No page has grown past its limit
+        # A newer Node.js can pack a few bytes differently, and that stops a merge too.
+        timeout-minutes: 1
+        run: npm run check:weight
+      - name: The extension's zip
+        timeout-minutes: 2
+        run: |
+          npm run package:extension
+          unzip -tq "dist/ontheclock-extension-$(node -p 'require("./package.json").version').zip"
+
+  deploy-tools:
+    name: "monthly: the tools a deploy uses"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Install them as deploy.yml does, in its version
+        # Signs in nowhere: whether Railway still accepts this version shows at a deploy.
+        timeout-minutes: 5
+        run: |
+          cli=$(grep -oE '@railway/cli@[0-9]+\.[0-9]+\.[0-9]+' .github/workflows/deploy.yml)
+          npm install -g --no-audit --no-fund "$cli"
+          railway --version
+          npm ci --prefix .railway --no-audit --no-fund
+
+  report:
+    # One plain issue while this check fails, closed when it passes (#1665).
+    name: "monitor: tell the owner"
+    needs: [image, server, pages, deploy-tools]
+    if: ${{ always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      actions: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: deploy
+      - name: Open or close the check's issue
+        # A cancelled or skipped run says nothing either way.
+        if: ${{ contains(needs.*.result, 'failure') || !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}
+        timeout-minutes: 3
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RESULT: ${{ contains(needs.*.result, 'failure') && 'failed' || 'ok' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python3 deploy/server_alert.py job monthly-build "$RESULT" "$RUN_URL"

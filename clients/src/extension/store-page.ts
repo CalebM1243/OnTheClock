@@ -12,9 +12,6 @@ export function forStoreVersion(page: Document): void {
   };
   say("advanced-title", STORE_FOLD_TITLE);
   say("fold-name", STORE_FOLD_TITLE);
-  say(
-    "advanced-intro",
-    "For an access key you were given instead of an invite. It stays on this computer.",
-  );
+  say("advanced-intro", "For an access key you were given. It stays on this computer.");
   say("token-note", "An access key (otc_…). Leave empty to sign in with Google instead.");
 }

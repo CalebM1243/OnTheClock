@@ -74,7 +74,8 @@ describe("a different key typed on an open page", () => {
   it("Cheat sheet starts clean", async () => {
     const store = saved();
     render(<CheatSheetApp serverUrl={SERVER} storage={store} fetch={denied} />);
-    fireEvent.click(screen.getByText("A Sleeper draft"));
+    // The read league's sheet is asked for first; refused, the form comes.
+    fireEvent.click(await screen.findByText("A Sleeper draft"));
     fireEvent.input(screen.getByLabelText("Sleeper draft link or ID"), {
       target: { value: "1180000000000000001" },
     });
@@ -109,7 +110,7 @@ describe("a different key typed on an open page", () => {
       <LeagueApp serverUrl={SERVER} storage={store} fetch={denied} now={() => 1798113600000} />,
     );
     await typeKey();
-    await screen.findByRole("heading", { name: "Choose your league" });
+    await screen.findByRole("heading", { name: "Find your team" });
     expect(loadChoice(store)).toBeNull();
     expect(loadSetup(store).slot).toBe(0);
   });

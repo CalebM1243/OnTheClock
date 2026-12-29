@@ -1,22 +1,25 @@
 /** Saying what is new when an open Lineup page's answer is replaced (issue #1015). */
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/preact";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { LineupOut, LineupPlayerOut, LineupSwapOut, WaiverAdvice } from "../src/core/api.gen";
 import { LeagueApp } from "../src/league/LeagueApp";
-import { clockText } from "../src/league/keep-current";
+import { clockText, sinceText } from "../src/core/clock";
 import { Lineup } from "../src/league/Lineup";
 import { savePlatform, type LeagueFetch } from "../src/league/load";
 import { startOn } from "./more-tabs";
 import {
   WhatChanged,
   lineupItemHolds,
-  sinceText,
   waiverItemHolds,
   whatChanged,
   whatChangedWaivers,
   type Item,
 } from "../src/league/what-changed";
+import { loadTabs } from "../src/league/later-tabs";
+
+// Time stands still in these tests: the tabs are here from the start.
+beforeAll(loadTabs);
 
 const START = Date.parse("2026-12-27T15:50:00Z");
 const MIN = 60_000;
@@ -55,6 +58,7 @@ const hole = (name: string | null, reason = "Out") => ({
 const BASE: LineupOut = {
   week: 16,
   team: "Little Lambs",
+  autoSubs: [],
   opponent: "Rams",
   noOdds: null,
   notes: [],
@@ -79,10 +83,15 @@ const BASE: LineupOut = {
 const texts = (items: readonly Item[]): string[] => items.map((item) => item.text);
 
 describe("whatChanged", () => {
-  it("names a starter newly ruled out, and the Fix first card is where Show me goes", () => {
+  it("names a starter newly ruled out, and the Do now card is where Show me goes", () => {
     const found = whatChanged(BASE, { ...BASE, holes: [hole("Bijan Robinson")] });
     expect(found).toEqual([
-      { key: "hole:Bijan Robinson", text: "Bijan Robinson is Out", target: "otl-lineup-holes" },
+      {
+        key: "hole:Bijan Robinson",
+        text: "Bijan Robinson is Out",
+        target: "otl-lineup-holes",
+        who: [expect.objectContaining({ playerId: "Bijan Robinson" })],
+      },
     ]);
   });
 
@@ -176,7 +185,7 @@ describe("what the line keeps and how it is read", () => {
       container: host,
     });
     fireEvent.click(screen.getByRole("button", { name: "Show me" }));
-    expect(document.activeElement?.id).toBe("otl-lineup-changes"); // its own, not Fix first
+    expect(document.activeElement?.id).toBe("otl-lineup-changes"); // its own, not Do now
     document.getElementById("otl-lineup-changes")?.remove();
     fireEvent.click(screen.getByRole("button", { name: "Show me" }));
     expect(document.activeElement?.id).toBe("otl-lineup-holes"); // the first fallback
@@ -338,8 +347,12 @@ describe("the line on an open Lineup page", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Show me" }));
     expect(document.activeElement?.id).toBe("otl-lineup-holes");
-    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    const dismiss = screen.getByRole("button", { name: "Dismiss" });
+    dismiss.focus();
+    fireEvent.click(dismiss);
     expect(document.querySelector(".otl-whatsnew")?.textContent).toBe("");
+    // The button went with the line: the keyboard is on a heading, not at the top of the page.
+    expect(document.activeElement?.tagName).toMatch(/^H[12]$/);
   });
 
   it("says the time of the answer it is new against, not the time now", async () => {
@@ -446,7 +459,7 @@ describe("the line on an open Lineup page", () => {
     expect(line()).toMatch(/^New since .*?: Bijan Robinson is Out, start A, sit B/);
   });
 
-  it("Show me goes to the change's own heading while Fix first is on the page", async () => {
+  it("Show me goes to the change's own heading while Do now is on the page", async () => {
     body = { ...BASE, holes: [hole("Bijan Robinson")] }; // already out when the page opened
     render(<Lineup {...props()} leagueId="1180208371531350016" />);
     await time(0);
@@ -477,7 +490,7 @@ describe("the line on an open Lineup page", () => {
     await time(0);
     body = { ...BASE, holes: [hole("Bijan Robinson")], changes: [swap("A", "B")] };
     await time(5 * MIN + 100);
-    body = { ...BASE, changes: [swap("A", "B")] }; // Fix first is gone; Changes to make stays
+    body = { ...BASE, changes: [swap("A", "B")] }; // Do now is gone; Changes to make stays
     await time(5 * MIN + 100);
     fireEvent.click(screen.getByRole("button", { name: "Show me" }));
     expect(document.activeElement?.id).toBe("otl-lineup-changes");

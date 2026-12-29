@@ -408,12 +408,13 @@ def test_conflicts_repeats_and_missing_players(setup: Setup) -> None:
         event(JORDAN, "suspension", games=6),
         event(JORDAN, "suspension", games=6, confidence="medium")
         | {"evidence": [{"seq": 1, "url": URL, "quote": "about Jordan Example"}]},
+        event(PAT, "injury", detail="out_for_season"),
         event(PAT, "retirement"),
     )
     assert setup.run(path) == 0
     assert setup.status(SAM) == ["conflicting reports"] * 2
     assert sorted(setup.status(JORDAN)) == ["applied", "repeat of another report"]
-    assert setup.status(PAT) == ["player not in the newest copy"]
+    assert sorted(setup.status(PAT)) == ["player not in the newest copy", "unpriced"]
 
 
 def test_a_gap_before_the_event_is_reported_not_guessed(setup: Setup) -> None:
@@ -649,3 +650,82 @@ def test_a_bad_ranks_file_is_refused(players: list[dict[str, Any]]) -> None:
     body = {"scrapeDate": "2027-08-27", "source": "x", "sha256": "y", "players": players}
     with pytest.raises(RanksError):
         parse_ranks(json.dumps(body), CUTOFF)
+
+
+# ------------------------------------------------------------ --check, before the reading
+
+
+def check(setup: Setup, *folders: str) -> int:
+    args = ["news", "arms", "--check", "--season", "2027", "--cutoff", CUTOFF.isoformat()]
+    for folder in folders or ("captures",):
+        args += [f"--{folder}", str(setup.root / folder)]
+    return main(args)
+
+
+def files_in(root: Path) -> dict[str, bytes]:
+    return {str(p): p.read_bytes() for p in sorted(root.rglob("*")) if p.is_file()}
+
+
+def test_check_names_the_copy_it_would_use_and_writes_nothing(
+    setup: Setup, capsys: pytest.CaptureFixture[str]
+) -> None:
+    capture(setup.captures, BEFORE, payload())
+    capture(setup.captures, NEWEST, payload())
+    capture(setup.captures, CUTOFF + timedelta(minutes=1), payload({JORDAN: 1.0}))
+    before = files_in(setup.root)
+    assert check(setup) == 0
+    out = capsys.readouterr().out
+    assert f"would use: captures {NEWEST.isoformat()} (0.5 days before the cutoff)" in out
+    assert "WARNING" not in out
+    assert files_in(setup.root) == before
+    assert not setup.out.exists()
+    assert not setup.evidence.exists()
+
+
+def test_check_warns_of_an_old_copy(setup: Setup, capsys: pytest.CaptureFixture[str]) -> None:
+    capture(setup.captures, CUTOFF - timedelta(days=9), payload())
+    assert check(setup) == 0
+    assert "WARNING: the newest copy is more than 8 days old" in capsys.readouterr().out
+
+
+def test_check_with_only_later_copies_names_the_oldest_and_keeps_the_cutoff(
+    setup: Setup, capsys: pytest.CaptureFixture[str]
+) -> None:
+    capture(setup.captures, AFTER, payload())
+    capture(setup.captures, AFTER + timedelta(days=1), payload({JORDAN: 1.0}))
+    assert check(setup) == 1
+    err = capsys.readouterr().err
+    assert "no copy of season 2027 at or before the cutoff" in err
+    assert f"the oldest copy found is captures {AFTER.isoformat()}" in err
+    assert "never move the cutoff of a real seal" in err
+    assert "look for an earlier copy in the other folder (--captures, --snapshots)" in err
+
+
+def test_check_with_no_copy_at_all(setup: Setup, capsys: pytest.CaptureFixture[str]) -> None:
+    CaptureStore(setup.captures, min_free_bytes=0).manifest.parent.mkdir(parents=True)
+    CaptureStore(setup.captures, min_free_bytes=0).manifest.touch()
+    assert check(setup) == 1
+    err = capsys.readouterr().err
+    assert "no copy was found at all" in err
+    assert "never move the cutoff" in err
+
+
+def test_check_of_two_folders_of_which_one_is_empty(
+    setup: Setup, capsys: pytest.CaptureFixture[str]
+) -> None:
+    setup.snapshots.mkdir()
+    SnapshotStore(setup.snapshots).manifest.touch()
+    capture(setup.captures, NEWEST, payload())
+    assert check(setup, "snapshots", "captures") == 0
+    assert f"would use: captures {NEWEST.isoformat()}" in capsys.readouterr().out
+    # a folder that was never filled is said, as ``arms`` itself would refuse it
+    SnapshotStore(setup.snapshots).manifest.unlink()
+    assert check(setup, "snapshots", "captures") == 1
+    assert "has no manifest.jsonl" in capsys.readouterr().err
+
+
+def test_arms_still_needs_events_and_out(setup: Setup, capsys: pytest.CaptureFixture[str]) -> None:
+    usual(setup)
+    args = ["news", "arms", "--season", "2027", "--cutoff", CUTOFF.isoformat()]
+    assert main([*args, "--captures", str(setup.captures)]) == 1
+    assert "--events and --out are needed" in capsys.readouterr().err

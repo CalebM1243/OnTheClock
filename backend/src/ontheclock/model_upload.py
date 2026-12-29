@@ -171,6 +171,8 @@ class ModelSwapper:
             elif self._spare.is_dir() and not self._prev.exists():
                 self._spare.rename(self._prev)  # a rollback stopped before its first swap
                 log.warning("models: put back %s after an interrupted rollback", self._prev)
+            else:
+                return  # nothing was cut short: keep what the start already read
             self.store.reset()
         except OSError as exc:
             log.warning("models: could not repair an interrupted swap (%s)", exc)

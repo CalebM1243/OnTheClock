@@ -10,18 +10,21 @@ from __future__ import annotations
 
 import statistics
 from collections import defaultdict
-from collections.abc import Iterable, Mapping, Set
+from collections.abc import Iterable, Mapping, Sequence, Set
+from dataclasses import replace
 
 from ontheclock.domain.enums import Position
 from ontheclock.inseason.seasons import (
     MAX_WEEK,
+    LeagueKindCode,
     LeagueSeason,
     Transaction,
     TransactionStatus,
     TransactionType,
 )
+from ontheclock.story.facts import Knockout
 from ontheclock.transactions.grade import Move, MoveKind, SeasonData, Side
-from ontheclock.transactions.whatif import Schedule, schedule_of_weeks
+from ontheclock.transactions.whatif import Game, Schedule, schedule_of_weeks
 from ontheclock.waivers.replay import EMPTY_SLOT, lineup_seats
 
 MIN_BENCH_SAMPLES = 4
@@ -99,6 +102,35 @@ def _move(t: Transaction) -> Move | None:
     return Move(kind, t.week, sides, t.traded_draft_picks)
 
 
+def sleeper_knockout(season: LeagueSeason) -> Knockout:
+    """The week recap's view of the league's format (Sleeper always says its type)."""
+    return Knockout(
+        season.kind is LeagueKindCode.GUILLOTINE,
+        {r.roster_id: r.eliminated_week for r in season.rosters if r.eliminated_week},
+        frozenset(r.roster_id for r in season.rosters),
+    )
+
+
+def sleeper_pairings(season: LeagueSeason) -> dict[int, list[tuple[int, int]]]:
+    """Each read week's pairings (teams sharing a matchup id)."""
+    return {w.week: _pairs((t.matchup_id, t.roster_id) for t in w.teams) for w in season.weeks}
+
+
+def pairings_as_read(rows: Iterable[object]) -> list[tuple[int, int]]:
+    """The pairings in a week's ``matchups`` as Sleeper sends them, for a week that is
+    still to come."""
+    found = [(r.get("matchup_id"), r.get("roster_id")) for r in rows if isinstance(r, Mapping)]
+    return _pairs((m, t) for m, t in found if isinstance(m, int) and isinstance(t, int))
+
+
+def _pairs(sides: Iterable[tuple[int | None, int]]) -> list[tuple[int, int]]:
+    by_id: dict[int, list[int]] = defaultdict(list)
+    for matchup, team in sides:
+        if matchup is not None:
+            by_id[matchup].append(team)
+    return [(ids[0], ids[1]) for ids in map(sorted, by_id.values()) if len(ids) == 2]
+
+
 def sleeper_schedule(season: LeagueSeason) -> Schedule:
     """The games of a Sleeper season (teams sharing a matchup id), split into regular
     season and playoffs by the league's ``playoff_week_start``. 0 is a league without
@@ -111,13 +143,38 @@ def sleeper_schedule(season: LeagueSeason) -> Schedule:
     regular = int(start) - 1 if start is not None and start > 1 else None
     if start == 0:
         regular = MAX_WEEK
-    return schedule_of_weeks(
-        {
-            w.week: [(t.roster_id, t.matchup_id, t.points) for t in w.teams]
-            for w in season.weeks
-            if w.week >= first
-        },
+    weeks = {
+        w.week: [(t.roster_id, t.matchup_id, t.points) for t in w.teams]
+        for w in season.weeks
+        if w.week >= first
+    }
+    schedule = schedule_of_weeks(
+        weeks,
         regular_weeks=regular,
         playoff_teams=int(teams) if teams is not None and teams > 0 else None,
         median_game=median,
     )
+    return _with_empty_games(schedule, weeks)
+
+
+def _with_empty_games(
+    schedule: Schedule, weeks: Mapping[int, Sequence[tuple[int, int | None, float | None]]]
+) -> Schedule:
+    """``schedule`` with the games that ended 0-0 because nobody was on either team: Sleeper's
+    standings count them as ties, and a 0 against the weekly median like any other score.
+    :func:`schedule_of_weeks` takes both for a week still to play; the weeks here are over,
+    unless nobody in the league has scored."""
+    games = list(schedule.games)
+    medians = dict(schedule.median_scores)
+    league = {team for rows in weeks.values() for team, _, _ in rows}
+    for week, rows in weeks.items():
+        scores = {team: points for team, _, points in rows if points is not None}
+        if not any(scores.values()):
+            continue
+        for a, b in _pairs((matchup, team) for team, matchup, _ in rows):
+            if scores.get(a) == 0 and scores.get(b) == 0:
+                games.append(Game(week, a, b, 0.0, 0.0))
+        if schedule.median_game and scores.keys() == league:
+            medians[week] = scores
+    games.sort(key=lambda g: g.week)
+    return replace(schedule, games=tuple(games), median_scores=medians)

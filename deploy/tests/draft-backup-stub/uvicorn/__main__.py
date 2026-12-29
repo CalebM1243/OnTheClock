@@ -72,7 +72,8 @@ def main() -> None:
     env = {k: v for k, v in os.environ.items() if k.startswith("ONTHECLOCK_")}
     (OUT / "env.json").write_text(json.dumps(env), encoding="utf-8")
     with (OUT / "pids.txt").open("a", encoding="utf-8") as pids:
-        pids.write(f"{os.getpid()}\n")
+        # The time too: Windows soon gives a finished process's number to another one.
+        pids.write(f"{os.getpid()} {int(time.time() * 1000)}\n")
     threading.Thread(target=watch, daemon=True).start()
     if MODE == "silent":
         time.sleep(120)

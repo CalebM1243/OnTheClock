@@ -17,7 +17,7 @@ from datetime import datetime
 from itertools import combinations
 from typing import TYPE_CHECKING
 
-from ontheclock.domain.enums import Position
+from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.waivers.espn import (
     NFL_WEEKS,
     EspnWaiverSnapshot,
@@ -28,6 +28,7 @@ from ontheclock.waivers.espn import (
 from ontheclock.waivers.knowledge import Outlook
 from ontheclock.waivers.live import (
     AfterKickoff,
+    IrReturn,
     LiveKnowledge,
     LiveMove,
     LiveOutlook,
@@ -45,6 +46,9 @@ MOST_TEAMS = 6
 EARLY_WEEKS = 4
 """Weeks a free player's lift is counted over while more than :data:`MOST_TEAMS` are in."""
 MOST_CLAIMS = 3
+MOST_LOOKED_AT = 20
+"""How many free players are looked at for them, best first: each look works out the lineups
+of every week left again."""
 BID_SHARE = 0.25
 WORTH_A_SHARE = 2.0
 """Points a week a player must add to be bid a share of the money rather than $1."""
@@ -87,9 +91,14 @@ def _likely_to_sit(players: Mapping[str, LivePlayer], settled: frozenset[str]) -
     )
 
 
-def _lineup_total(view: SeatView, roster: Sequence[str], week: int) -> float:
+def lineup_total(view: SeatView, roster: Sequence[str], week: int) -> float:
+    """The best lineup's points. This week a locked starter's slot is taken, and his own
+    points are left out: no claim changes them."""
+    seats = view.seats
+    if week == view.week and view.locked:
+        seats, roster = view.open_seats(), [p for p in roster if p not in view.locked]
     worth = {p: view.knowledge.outlook(p, week, view.week) for p in roster}
-    return sum(worth[p] for p in best_lineup(view.seats, roster, view.positions, worth))
+    return sum(worth[p] for p in best_lineup(seats, roster, view.positions, worth))
 
 
 def rest_of_season(view: SeatView, player: str) -> float:
@@ -107,7 +116,7 @@ def drop_for(view: SeatView, roster: Sequence[str]) -> str | None:
 
     def cost(player: str) -> tuple[float, float, str]:
         others = [p for p in roster if p != player]
-        return (-sum(_lineup_total(view, others, w) for w in weeks), total[player], player)
+        return (-sum(lineup_total(view, others, w) for w in weeks), total[player], player)
 
     return min(lowest, key=cost)
 
@@ -120,7 +129,8 @@ def _seats_filled(view: SeatView, roster: Set[str]) -> int:
 
 def _covering(view: SeatView, sure: Sequence[str], add: str, earlier: Sequence[Claim]) -> list[str]:
     """Who of ``sure`` can go for ``add``: however the ``earlier`` claims end, the roster
-    still fills as many seats as today's. A player with no known position never goes."""
+    still fills as many seats as today's. A player with no known position never goes, nor
+    one of ``view.frozen``."""
     today = _seats_filled(view, view.roster)
     ends = [
         (view.roster - {c.drop for c in won}) | {c.add for c in won}
@@ -131,6 +141,7 @@ def _covering(view: SeatView, sure: Sequence[str], add: str, earlier: Sequence[C
         p
         for p in sure
         if p in view.positions
+        and p not in view.frozen
         and all(_seats_filled(view, (r - {p}) | {add}) >= today for r in ends)
     ]
 
@@ -148,7 +159,7 @@ def safe_drop(
 
     def cost(player: str) -> tuple[float, float, str]:
         others = [p for p in sure if p != player] + [add]
-        return (-sum(_lineup_total(view, others, w) for w in weeks), total[player], player)
+        return (-sum(lineup_total(view, others, w) for w in weeks), total[player], player)
 
     return min(lowest, key=cost, default=None)
 
@@ -164,13 +175,26 @@ def best_adds(view: SeatView, count: int) -> list[tuple[float, str]]:
             seen[position] = seen.get(position, 0) + 1
             pool.append(player)
     roster = sorted(view.roster)
-    base = sum(_lineup_total(view, roster, w) for w in view.remaining)
+    base = sum(lineup_total(view, roster, w) for w in view.remaining)
     out = []
     for player in pool:
-        lift = sum(_lineup_total(view, [*roster, player], w) for w in view.remaining) - base
+        lift = sum(lineup_total(view, [*roster, player], w) for w in view.remaining) - base
         if lift > 0:
             out.append((lift / len(view.remaining), player))
     return sorted(out, key=lambda x: (-x[0], x[1]))[:count]
+
+
+def _worth_its_drop(view: SeatView, roster: Sequence[str], add: str, drop: str | None) -> bool:
+    """Whether the lineups over the weeks left gain by the claim, its drop counted, both if
+    the claims above it win (``roster``) and if they lose. Only once games have started:
+    then the players free to go may all be good ones."""
+    if drop is None or not view.frozen:
+        return True
+
+    def total(held: Set[str]) -> float:
+        return sum(lineup_total(view, sorted(held), w) for w in view.remaining)
+
+    return all(total((held - {drop}) | {add}) > total(held) for held in (set(roster), view.roster))
 
 
 def horizon(view: SeatView, teams_left: int | None) -> SeatView:
@@ -190,7 +214,9 @@ def simple_claims(view: SeatView, teams_left: int | None = None) -> list[Claim]:
     out: list[Claim] = []
     roster = list(view.roster)
     sure = list(view.roster)
-    for _ in range(MOST_CLAIMS):
+    for _ in range(MOST_LOOKED_AT):
+        if len(out) == MOST_CLAIMS:
+            break
         found = best_adds(replace(view, roster=frozenset(roster)), 1)
         if not found or money <= 0:
             break
@@ -198,12 +224,14 @@ def simple_claims(view: SeatView, teams_left: int | None = None) -> list[Claim]:
         drop = safe_drop(view, sure, add, out) if len(roster) >= view.roster_cap else None
         if drop is None and len(roster) >= view.roster_cap:
             break
+        view = replace(view, free=view.free - {add})
+        if not _worth_its_drop(view, roster, add, drop):
+            continue
         bid = max(1, round(money * BID_SHARE)) if lift >= WORTH_A_SHARE else 1
         out.append(Claim(add, drop, bid, lift))
         money -= bid
         sure = [p for p in sure if p != drop]
         roster = [p for p in roster if p != drop] + [add]
-        view = replace(view, free=view.free - {add})
     return out
 
 
@@ -217,6 +245,9 @@ def guillotine_bids(
     read_at: datetime | None = None,
     sleeper: Mapping[int, float] | None = None,
     settled: frozenset[str] = frozenset(),
+    returns: Sequence[IrReturn] = (),
+    frozen: frozenset[str] = frozenset(),
+    locked: Mapping[str, RosterSlot] | None = None,
 ) -> tuple[LiveMove, ...] | None:
     """This run's claims for the person's team in an ESPN Knockout league.
 
@@ -227,7 +258,57 @@ def guillotine_bids(
     ``statuses``: injury news newer than the ESPN read; ``byes``, ``games``, ``read_at``:
     as for :func:`~ontheclock.waivers.espn.espn_players`. ``settled``: the NFL clubs whose
     playoff seed is settled before week 18 (:mod:`ontheclock.waivers.resting`).
+    ``returns``: who has to come out of IR first, and who goes for each of them;
+    ``frozen``: players who may not be dropped now. ``locked``: the starters whose game has
+    started, by the slot each holds this week.
     """
+    setup = guillotine_setup(
+        snapshot,
+        state,
+        started,
+        statuses,
+        byes,
+        games,
+        read_at,
+        sleeper,
+        settled,
+        returns,
+        frozen,
+        locked,
+    )
+    if setup is None:
+        return None
+    players, view = setup
+    weeks = len(view.remaining)
+    return tuple(
+        LiveMove(
+            add=players[c.add],
+            drop=players.get(c.drop) if c.drop else None,
+            gain=c.gain * weeks,
+            bid=c.bid,
+            weeks_left=weeks,
+            from_next_week=c.add in started,
+        )
+        for c in simple_claims(view)
+    )
+
+
+def guillotine_setup(
+    snapshot: EspnWaiverSnapshot,
+    state: EliminationState,
+    started: frozenset[str] = frozenset(),
+    statuses: Mapping[int, SleeperStatus] | None = None,
+    byes: Mapping[str, int] | None = None,
+    games: WeekLines | None = None,
+    read_at: datetime | None = None,
+    sleeper: Mapping[int, float] | None = None,
+    settled: frozenset[str] = frozenset(),
+    returns: Sequence[IrReturn] = (),
+    frozen: frozenset[str] = frozenset(),
+    locked: Mapping[str, RosterSlot] | None = None,
+) -> tuple[dict[str, LivePlayer], SeatView] | None:
+    """The players and the view over the weeks the rule counts, which :func:`guillotine_bids`
+    claims on (the same arguments); ``None`` when the rule has nothing to say."""
     mine = next((t for t in state.alive if t.team_id == snapshot.team_id), None)
     if (
         mine is None
@@ -245,27 +326,22 @@ def guillotine_bids(
         live = AfterKickoff(live, state.week, started)
     sitting = _likely_to_sit(players, settled)
     knowledge: Outlook = Resting(live, sitting) if sitting else live
+    roster = {str(p) for p in mine.players if p not in set(mine.reserve)}
+    for back in returns:
+        roster.add(back.player.player_id)
+        roster -= {p.player_id for p in (back.drop, back.to_ir) if p is not None}
     view = SeatView(
         week=state.week,
         remaining=tuple(range(state.week, state.final_week + 1)),
-        roster=frozenset(str(p) for p in mine.players if p not in set(mine.reserve)),
+        roster=frozenset(roster),
         free=frozenset(positions) - held,
         budget=mine.budget_left,
         roster_cap=sum(1 for n in names if n not in NOT_ROSTER),
         seats=lineup_seats(names),
         positions=positions,
         knowledge=knowledge,
+        frozen=frozen,
+        locked=locked or {},
     )
     view = horizon(view, len(state.alive))
-    weeks = len(view.remaining)
-    return tuple(
-        LiveMove(
-            add=players[c.add],
-            drop=players.get(c.drop) if c.drop else None,
-            gain=c.gain * weeks,
-            bid=c.bid,
-            weeks_left=weeks,
-            from_next_week=c.add in started,
-        )
-        for c in simple_claims(view)
-    )
+    return players, view

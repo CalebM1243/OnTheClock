@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { DynastyTradeOut, DynastyTradeValues } from "../src/core/api.gen";
@@ -16,9 +16,21 @@ import {
 } from "../src/dynasty/load";
 import { detail, headline, matching, pickLabel, pickValue } from "../src/dynasty/TradeBuilder";
 import { filterPlayers } from "../src/dynasty/ValueTables";
+import { LEAGUE_KEY, LEAGUE_WAIT_MS } from "../src/dynasty/league-format";
+import { rememberSleeper } from "../src/site/league-link";
+import {
+  DEFAULT_SETUP,
+  SETUP_KEY,
+  saveSetup,
+  withSlots,
+  type Lineup,
+} from "../src/site/league-setup";
 import { NEEDS_HTTPS } from "../src/stats/load";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  history.replaceState(null, "", location.pathname);
+});
 
 const TOKEN = "dynasty-token-0123456789";
 const POSITIONS = ["QB", "RB", "WR", "TE"];
@@ -149,7 +161,7 @@ describe("loading the chart and checking a trade", () => {
     [422, "couldn't read"],
     [429, "Wait a minute"],
     [503, "can't be read right now"],
-    [500, "answered 500"],
+    [500, "(500)"],
   ])("explains a %i", async (status, words) => {
     const loaded = await loadValues(
       () => Promise.resolve(answer(status, { detail: "x" })),
@@ -234,28 +246,50 @@ describe("the page's pieces", () => {
       "1 player(s) aren't on the dynasty list",
     );
   });
+
+  it("says superflex managers pay less for later years' picks, and only then", () => {
+    const today = "Picks are valued without a discount for being a year or two away.";
+    const later =
+      "Later years' picks aren't marked down here. Superflex managers usually pay about a " +
+      "sixth less for them.";
+    const superflex: DynastyTradeOut = { ...TRADE, format: "sf" };
+    expect(detail(superflex, true)).toContain(later);
+    expect(detail(superflex, true)).not.toContain(today);
+    for (const other of [detail(superflex, false), detail(TRADE, true), detail(TRADE, false)]) {
+      expect(other).toContain(today);
+      expect(other).not.toContain("Superflex managers");
+    }
+  });
 });
 
-describe("DynastyApp", () => {
-  function app(open = true, fetch = server(open).fetch, storage: TextStore = new Store()) {
-    return render(
-      <DynastyApp serverUrl="https://x.test" storage={storage} fetch={fetch} thisYear={2027} />,
-    );
-  }
+function app(open = true, fetch = server(open).fetch, storage: TextStore = new Store()) {
+  return render(
+    <DynastyApp serverUrl="https://x.test" storage={storage} fetch={fetch} thisYear={2027} />,
+  );
+}
 
+const search = (side: string) =>
+  within(screen.getByRole("region", { name: side })).getByPlaceholderText("Name");
+const add = (kind: "player" | "pick", side: string): void => {
+  fireEvent.click(screen.getByRole("button", { name: `Add a ${kind}: ${side}` }));
+};
+
+describe("DynastyApp", () => {
   it("shows the chart, builds a trade and checks it", async () => {
     const { calls, fetch } = server(true);
     app(true, fetch);
-    await screen.findByText("Player values");
+    await screen.findByRole("table", { name: "Player values" });
     expect(screen.getAllByText("Bijan Robinson").length).toBeGreaterThan(0);
 
-    const [give, get] = screen.getAllByPlaceholderText("Name");
-    fireEvent.input(give!, { target: { value: "bijan" } });
+    fireEvent.click(screen.getByRole("button", { name: "Check a trade" }));
+    add("player", "You give");
+    fireEvent.input(search("You give"), { target: { value: "bijan" } });
     fireEvent.click(await screen.findByRole("button", { name: /Bijan Robinson/ }));
-    fireEvent.input(get!, { target: { value: "chase" } });
+    add("player", "You get");
+    fireEvent.input(search("You get"), { target: { value: "chase" } });
     fireEvent.click(await screen.findByRole("button", { name: /Ja'Marr Chase/ }));
-    const addPick = screen.getAllByRole("button", { name: "Add pick" });
-    fireEvent.click(addPick[1]!);
+    add("pick", "You get");
+    fireEvent.click(screen.getByRole("button", { name: "Add pick" }));
     expect(screen.getByText("2027 round 1 pick")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Check the trade" }));
@@ -273,15 +307,94 @@ describe("DynastyApp", () => {
     expect(screen.queryByText(/You give more/)).toBeNull(); // a changed trade drops the old verdict
   });
 
+  it("drops the answer about a trade that was changed while it was being checked", async () => {
+    const at = server(true);
+    let reply = (): void => undefined;
+    const fetch: DynastyFetch = async (url, init) => {
+      if (url.includes(CHECK_PATH)) await new Promise<void>((done) => (reply = done));
+      return at.fetch(url, init);
+    };
+    app(true, fetch);
+    await screen.findByRole("table", { name: "Player values" });
+    fireEvent.click(screen.getByRole("button", { name: "Check a trade" }));
+    for (const name of ["Bijan Robinson", "Josh Allen"]) {
+      if (name === "Bijan Robinson") add("player", "You give");
+      fireEvent.input(search("You give"), { target: { value: name } });
+      fireEvent.click(await screen.findByRole("button", { name: new RegExp(`^${name}`) }));
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Check the trade" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Remove Bijan Robinson" }));
+    reply();
+    const again = await screen.findByRole("button", { name: "Check the trade" });
+    expect(screen.queryByText(/You give more/)).toBeNull();
+    fireEvent.click(again);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Checking…" })).toBeTruthy());
+    reply();
+    await screen.findByText(/You give more/);
+  });
+
   it("reloads for superflex", async () => {
     const { calls, fetch } = server(true);
     app(true, fetch);
-    await screen.findByText("Player values");
+    await screen.findByRole("table", { name: "Player values" });
     fireEvent.click(screen.getByRole("button", { name: "Superflex" }));
     await waitFor(() => expect(calls.some((c) => c.url.endsWith("format=sf"))).toBe(true));
     expect(screen.getByRole("button", { name: "Superflex" }).getAttribute("aria-pressed")).toBe(
       "true",
     );
+  });
+
+  it.each([
+    ["2028", true],
+    ["2027", false],
+  ])("knows whether a superflex trade's %s pick is a later year's", async (season, later) => {
+    const { calls, fetch } = server(true, { ...TRADE, format: "sf" });
+    app(true, fetch);
+    await screen.findByRole("table", { name: "Player values" });
+    fireEvent.click(screen.getByRole("button", { name: "Superflex" }));
+    // The new format's values start the trade over, so wait until they are in.
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith("format=sf"))).toBe(true));
+    await act(() => new Promise((done) => setTimeout(done, 0)));
+    fireEvent.click(screen.getByRole("button", { name: "Check a trade" }));
+    add("pick", "You get");
+    fireEvent.change(screen.getByLabelText("Season"), { target: { value: season } });
+    fireEvent.click(screen.getByRole("button", { name: "Add pick" }));
+    fireEvent.click(screen.getByRole("button", { name: "Check the trade" }));
+    await screen.findByText(/You give more/);
+    expect(screen.queryByText(/usually pay about a sixth less/) !== null).toBe(later);
+  });
+
+  it("opens the values first and keeps the view in the address", async () => {
+    app();
+    await screen.findByRole("table", { name: "Player values" });
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Dynasty values");
+    expect(screen.getByText("Points above a starter, next 3 seasons.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Picks" }));
+    expect(location.hash).toBe("#picks");
+    fireEvent.click(screen.getByRole("button", { name: "Check a trade" }));
+    expect(location.hash).toBe("#trade");
+    fireEvent.click(screen.getByRole("button", { name: "Player values" }));
+    expect(location.hash).toBe("");
+  });
+
+  it("shows 50 players, then more", async () => {
+    app();
+    const table = await screen.findByRole("table", { name: "Player values" });
+    expect(table.querySelectorAll("tbody tr")).toHaveLength(50);
+    fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+    const rows = table.querySelectorAll("tbody tr");
+    expect(rows).toHaveLength(60);
+    expect(document.activeElement).toBe(rows[50]);
+  });
+
+  it("says a trade was cleared when the format changes under it", async () => {
+    app();
+    await screen.findByRole("table", { name: "Player values" });
+    fireEvent.click(screen.getByRole("button", { name: "Check a trade" }));
+    add("pick", "You give");
+    fireEvent.click(screen.getByRole("button", { name: "Add pick" }));
+    fireEvent.click(screen.getByRole("button", { name: "Superflex" }));
+    expect(await screen.findByText(/Your trade was cleared/)).toBeTruthy();
   });
 
   it("asks for the key, keeps it, and loads with it", async () => {
@@ -291,7 +404,7 @@ describe("DynastyApp", () => {
     const input = await screen.findByLabelText("Access key");
     fireEvent.input(input, { target: { value: TOKEN } });
     fireEvent.click(screen.getByRole("button", { name: "Use this key" }));
-    await screen.findByText("Player values");
+    await screen.findByRole("table", { name: "Player values" });
     expect([...storage.data.values()].join("")).toContain(TOKEN);
   });
 
@@ -304,6 +417,147 @@ describe("DynastyApp", () => {
     await screen.findByText(/can't be read right now/);
     fail = false;
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    await screen.findByText("Player values");
+    await screen.findByRole("table", { name: "Player values" });
+  });
+});
+
+describe("the league's own quarterback setting", () => {
+  const LEAGUE = { leagueId: "119000000000000001", username: "gravyboat", name: "Lakeside League" };
+  const pressed = (name: string) =>
+    screen.getByRole("button", { name }).getAttribute("aria-pressed");
+  const table = () => screen.findByRole("table", { name: "Player values" });
+
+  function saved(lineup: Lineup): Store {
+    const storage = new Store();
+    saveSetup(storage, {
+      ...DEFAULT_SETUP,
+      source: { kind: "sleeper", id: LEAGUE.leagueId, name: LEAGUE.name },
+      slots: withSlots(DEFAULT_SETUP.slots, { lineup }),
+    });
+    return storage;
+  }
+
+  /** `server` that also answers the read of a named Sleeper league with `lineup`. */
+  function withLeague(lineup: Lineup | "never" | "fails", open = true) {
+    const { calls, fetch: rest } = server(open);
+    const fetch: DynastyFetch = (url, init) => {
+      if (!url.includes("/keepers/sleeper/")) return rest(url, init);
+      calls.push({ url, method: init.method, auth: init.headers.Authorization, body: null });
+      if (!open && init.headers.Authorization !== `Bearer ${TOKEN}`)
+        return Promise.resolve(answer(401));
+      if (lineup === "never") return new Promise(() => undefined);
+      if (lineup === "fails") return Promise.resolve(answer(503));
+      const league = { lineup, flex: 1, bench: 6, kicker: false, slots: {}, passTd: 4 };
+      return Promise.resolve(answer(200, { league, players: [] }));
+    };
+    const values = () => calls.filter((c) => c.url.includes(VALUES_PATH)).map((c) => c.url);
+    return { calls, fetch, values };
+  }
+
+  it.each(["sf", "2qb"] as const)("opens on superflex for a saved %s league", async (lineup) => {
+    const { calls, fetch } = server(true);
+    app(true, fetch, saved(lineup));
+    await table();
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.url).toMatch(/format=sf$/);
+    expect(pressed("Superflex")).toBe("true");
+    expect(screen.getByText(/Superflex values, for Lakeside League\.$/)).toBeTruthy();
+  });
+
+  it("opens as before for a saved 1 QB league", async () => {
+    const { calls, fetch } = server(true);
+    app(true, fetch, saved("1qb"));
+    await table();
+    expect(calls.map((c) => c.url.split("=")[1])).toEqual(["1qb"]);
+    expect(screen.getByText("Points above a starter, next 3 seasons.")).toBeTruthy();
+  });
+
+  it("reads the record the prep pages save, and a damaged one is no league", async () => {
+    expect(LEAGUE_KEY).toBe(SETUP_KEY);
+    const storage = new Store();
+    storage.setItem(LEAGUE_KEY, '{"slots":');
+    const { calls, fetch } = server(true);
+    app(true, fetch, storage);
+    await table();
+    expect(calls.map((c) => c.url.split("=")[1])).toEqual(["1qb"]);
+  });
+
+  it("opens as before when storage can't be read", async () => {
+    const { calls, fetch } = server(true);
+    const blocked: TextStore = {
+      getItem: () => {
+        throw new Error("blocked");
+      },
+      setItem: () => {
+        throw new Error("blocked");
+      },
+    };
+    app(true, fetch, blocked);
+    await table();
+    expect(calls.map((c) => c.url.split("=")[1])).toEqual(["1qb"]);
+  });
+
+  it("keeps a choice made here, stops naming the league, and clears a trade", async () => {
+    const { calls, fetch } = server(true);
+    app(true, fetch, saved("sf"));
+    await table();
+    fireEvent.click(screen.getByRole("button", { name: "Check a trade" }));
+    add("pick", "You give");
+    fireEvent.click(screen.getByRole("button", { name: "Add pick" }));
+    fireEvent.click(screen.getByRole("button", { name: "1 QB" }));
+    expect(await screen.findByText(/Your trade was cleared/)).toBeTruthy();
+    await waitFor(() => expect(calls.at(-1)?.url).toMatch(/format=1qb$/));
+    expect(pressed("1 QB")).toBe("true");
+    expect(screen.queryByText(/Lakeside League/)).toBeNull();
+  });
+
+  it("reads a league only named on the League page before asking for values", async () => {
+    const storage = new Store();
+    rememberSleeper(storage, LEAGUE);
+    const before = new Map(storage.data);
+    const { fetch, values } = withLeague("sf");
+    app(true, fetch, storage);
+    await table();
+    expect(values()).toHaveLength(1);
+    expect(values()[0]).toMatch(/format=sf$/);
+    expect(screen.getByText(/for Lakeside League\.$/)).toBeTruthy();
+    expect(storage.data).toEqual(before);
+  });
+
+  it("never takes the last league's lineup for the one named now", async () => {
+    const storage = saved("sf");
+    rememberSleeper(storage, { ...LEAGUE, leagueId: "119000000000000002", name: "Other" });
+    const { fetch, values } = withLeague("fails");
+    app(true, fetch, storage);
+    await table();
+    expect(values()).toHaveLength(1);
+    expect(values()[0]).toMatch(/format=1qb$/);
+  });
+
+  it("reads the league once signed in", async () => {
+    const storage = new Store();
+    rememberSleeper(storage, LEAGUE);
+    const { fetch, values } = withLeague("sf", false);
+    app(false, fetch, storage);
+    fireEvent.input(await screen.findByLabelText("Access key"), { target: { value: TOKEN } });
+    fireEvent.click(screen.getByRole("button", { name: "Use this key" }));
+    await table();
+    expect(values().at(-1)).toMatch(/format=sf$/);
+  });
+
+  it("stops waiting for a slow league", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const storage = new Store();
+      rememberSleeper(storage, LEAGUE);
+      const { fetch, values } = withLeague("never");
+      app(true, fetch, storage);
+      expect(values()).toEqual([]);
+      await vi.advanceTimersByTimeAsync(LEAGUE_WAIT_MS);
+      await table();
+      expect(values()[0]).toMatch(/format=1qb$/);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

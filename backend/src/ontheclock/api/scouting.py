@@ -11,11 +11,14 @@
 
 from __future__ import annotations
 
+import json
+import random
+import re
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Request
-from pydantic import Field
+from pydantic import Field, ValidationError, model_validator
 
 from ontheclock.account_data import forget_if_deleted
 from ontheclock.adapters.errors import (
@@ -27,14 +30,24 @@ from ontheclock.adapters.espn.history import MAX_PAST_SEASONS, EspnPastSeason, p
 from ontheclock.adapters.espn.schemas import OwnerKey
 from ontheclock.api.espn import _body, _parse
 from ontheclock.api.imports import keep_history
-from ontheclock.api.security import limit_client, require_token
+from ontheclock.api.security import client_address, limit_client, require_token
 from ontheclock.api.waivers import _caller_account, _caller_key, league_place
-from ontheclock.domain.models import ExtensionModel
+from ontheclock.domain.enums import DraftStatus
+from ontheclock.domain.models import DraftContext, ExtensionModel
 from ontheclock.keep_seconds import UNDRAFTED_SECONDS, WEEK_SECONDS, keep_for
 from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, read_ran_out, restored
-from ontheclock.scouting.report import Leaguemate, ScoutingReport
-from ontheclock.scouting.service import ScoutingService
+from ontheclock.practice.drafts import PracticeDrafts
+from ontheclock.practice.espn import KeptLeague, espn_practice_context
+from ontheclock.practice.league import ORDER_NOT_SET, LeagueNotUsableError, LeftOut
+from ontheclock.scouting.report import Leaguemate, ScoutingReport, with_early
+from ontheclock.scouting.service import (
+    EARLY_ROUNDS,
+    ESPN_EARLY,
+    ESPN_KEEPERS,
+    ScoutingService,
+)
 from ontheclock.scouting.store import ReportStore
+from ontheclock.scouting.styles import TeamStyles
 from ontheclock.sessions.espn_players import SleeperPlayerList
 
 router = APIRouter(
@@ -89,12 +102,37 @@ class EspnScoutingSnapshot(ExtensionModel):
     seasons: list[EspnPastSeason] = Field(default_factory=list, max_length=MAX_PAST_SEASONS)
     drafted: bool | None = None
     """ESPN's ``draftDetail.drafted`` of the league page; ``None`` from older extensions."""
+    unread: list[str] = Field(default_factory=list)
+    """A line for each past season that couldn't be read; never taken from the request."""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _leave_out_unread_seasons(cls, data: Any) -> Any:
+        """One past season that can't be read loses that season, not all of them."""
+        if not isinstance(data, dict):
+            return data
+        seasons = data.get("seasons")
+        if not isinstance(seasons, list) or len(seasons) > MAX_PAST_SEASONS:
+            return {**data, "unread": []}
+        kept: list[EspnPastSeason] = []
+        unread: list[str] = []
+        for season in seasons:
+            try:
+                kept.append(EspnPastSeason.model_validate(season))
+            except ValidationError:
+                year = season.get("season") if isinstance(season, dict) else None
+                named = isinstance(year, str) and re.fullmatch(r"\d{4}", year)
+                unread.append(f"{year if named else 'A past season'}: couldn't be read")
+        return {**data, "seasons": kept, "unread": unread}
 
 
 RAN_OUT = (
     "The last ESPN read of this league's past drafts has expired: "
     "open the league on ESPN with the extension."
 )
+
+
+FIRSTS_GONE = "Open your league's page on ESPN with the extension to see whom each team took first."
 
 
 def get_report_store_of(app: FastAPI) -> ReportStore:
@@ -109,7 +147,12 @@ def get_report_store(request: Request) -> ReportStore:
     return get_report_store_of(request.app)
 
 
-@router.post("/espn/leagues/{league_id}/scouting", response_model=ScoutingReport)
+@router.post(
+    "/espn/leagues/{league_id}/scouting",
+    response_model=ScoutingReport,
+    # After a restart the saved report is back first, so an older season is seen as older.
+    dependencies=[restored(Kind.SCOUTING)],
+)
 async def espn_scouting_from_snapshot(
     request: Request,
     league_id: EspnLeagueId,
@@ -117,6 +160,10 @@ async def espn_scouting_from_snapshot(
     store: Annotated[ReportStore, Depends(get_report_store)],
 ) -> ScoutingReport:
     snapshot = _parse(EspnScoutingSnapshot, await _body(request, MAX_SCOUTING_BYTES))
+    newer = store.get(_caller_key(request), league_id)
+    if newer is not None and newer.season is not None and newer.season > snapshot.season:
+        # Last season's page changes nothing (#1267).
+        return newer
     players: SleeperPlayerList | None = getattr(request.app.state, "sleeper_players", None)
     index = None if players is None else await players.index()
     drafts, notes = past_drafts(
@@ -130,13 +177,18 @@ async def espn_scouting_from_snapshot(
         Leaguemate(str(team.id), team.owner_key, team.name, None)
         for team in sorted(snapshot.teams, key=lambda t: t.id)
     ]
-    report = await service.espn(mates, drafts, notes)
+    report = await service.espn(mates, drafts, (*notes, *snapshot.unread))
+    # The draft to come: this season's until it is held.
+    coming = snapshot.season if snapshot.drafted is False else snapshot.season + 1
+    styles = await service.espn_styles(mates, drafts, str(coming))
     read_at = datetime.now(UTC)
-    report = report.model_copy(update={"read_at": read_at})
+    report = report.model_copy(update={"read_at": read_at, "season": snapshot.season})
     await keep_history(request, "espn", league_id, drafts)
-    store.put(_caller_key(request), league_id, report, keep=keep_for(snapshot.drafted))
+    store.put(
+        _caller_key(request), league_id, report, keep=keep_for(snapshot.drafted), styles=styles
+    )
     # The report, not the upload: that holds past drafts, saved only with consent.
-    kept = report.model_dump_json(by_alias=True).encode()
+    kept = _saved_copy(report, styles)
     kind = Kind.SCOUTING_PRE if snapshot.drafted is False else Kind.SCOUTING
     await keep_copy(request, league_id, kind, kept, read_at)
     await forget_if_deleted(request.app, _caller_account(request))
@@ -146,11 +198,12 @@ async def espn_scouting_from_snapshot(
 @router.get(
     "/espn/leagues/{league_id}/scouting",
     response_model=ScoutingReport,
-    dependencies=[restored(Kind.SCOUTING)],
+    dependencies=[restored(Kind.SCOUTING, Kind.PRACTICE)],
 )
 async def espn_scouting_kept(
     request: Request,
     league_id: EspnLeagueId,
+    service: Annotated[ScoutingService, Depends(get_scouting)],
     store: Annotated[ReportStore, Depends(get_report_store)],
 ) -> ScoutingReport:
     report = store.get(_caller_key(request), league_id)
@@ -162,10 +215,104 @@ async def espn_scouting_kept(
             detail="No ESPN read of this league's past drafts yet: "
             "open the league on ESPN with the extension.",
         )
-    return report
+    return await _with_likely_picks(request, league_id, report, service, store)
+
+
+async def _with_likely_picks(
+    request: Request,
+    league_id: str,
+    report: ScoutingReport,
+    service: ScoutingService,
+    store: ReportStore,
+) -> ScoutingReport:
+    """The kept report with the coming draft's likely picks, worked out from the copy of
+    the league sent for practice. Made when the report is read, so the extension's upload
+    waits for nothing, and remembered until that copy or the report changes."""
+    drafts: PracticeDrafts | None = getattr(request.app.state, "practice_drafts", None)
+    if drafts is None:
+        return report
+    kept = drafts.espn_leagues.get(client_address(request), league_id)
+    if kept is None or (report.season is not None and kept.season != report.season):
+        return report
+    caller = _caller_key(request)
+    # One for each sending of either: a new order or new habits are worked out afresh.
+    made_from = (kept.at, report.read_at)
+    known = store.likely(caller, league_id, made_from)
+    if known is not None:
+        return known
+    out = await _likely(kept, report, service, store.styles(caller, league_id))
+    store.keep_likely(caller, league_id, made_from, out)
+    return out
+
+
+async def _likely(
+    kept: KeptLeague,
+    report: ScoutingReport,
+    service: ScoutingService,
+    styles: TeamStyles | None,
+) -> ScoutingReport:
+    notes = tuple(n for n in report.notes if n != ESPN_EARLY)
+    left_out = LeftOut()
+    order_set = True
+
+    def read(*, need_order: bool) -> DraftContext:
+        return espn_practice_context(
+            kept,
+            draft_id="scouting",
+            season=str(kept.season),
+            rng=random.Random(0),  # noqa: S311 - not security
+            need_order=need_order,
+            left_out=left_out,
+        )
+
+    try:
+        try:
+            context = read(need_order=True)
+        except LeagueNotUsableError as exc:
+            if str(exc) != ORDER_NOT_SET:
+                raise
+            order_set = False
+            context = read(need_order=False)
+    except LeagueNotUsableError as exc:
+        return report.model_copy(update={"notes": (*notes, str(exc))})
+    detail = kept.league.draft_detail
+    if detail.drafted or detail.in_progress:
+        status = DraftStatus.COMPLETE if detail.drafted else DraftStatus.DRAFTING
+    else:
+        status = DraftStatus.PRE_DRAFT
+    if left_out.keepers and status is DraftStatus.PRE_DRAFT:
+        return report.model_copy(update={"notes": (*notes, ESPN_KEEPERS)})
+    context = context.model_copy(update={"status": status})
+    early, note = await service.espn_early(context, styles, order_set)
+    notes = (*notes, note) if note else notes
+    report = report.model_copy(update={"notes": notes})
+    if not early:
+        return report
+    seats = {team: slot for slot, team in context.slot_to_manager_id.items()}
+    rounds = EARLY_ROUNDS if order_set else 1
+    return with_early(report, seats if order_set else None, early, rounds)
+
+
+def _saved_copy(report: ScoutingReport, styles: TeamStyles | None) -> bytes:
+    """The report as saved for after a restart, with the teams' starting styles."""
+    # Never the players anyone took: only the privacy page's team names and habits.
+    out = report.model_dump(
+        mode="json",
+        by_alias=True,
+        exclude={"leaguemates": {"__all__": {"past_firsts"}}},
+    )
+    if styles is not None:
+        out["styles"] = styles.saved()
+    return json.dumps(out, separators=(",", ":")).encode()
 
 
 async def restore_scouting(app: FastAPI, caller: str, copy: Copy, age: float) -> Apply:
-    report = ScoutingReport.model_validate_json(copy.payload)
+    saved = json.loads(copy.payload)
+    styles = TeamStyles.read(saved.pop("styles", None)) if isinstance(saved, dict) else None
+    report = ScoutingReport.model_validate(saved)
+    if any(mate.seasons for mate in report.leaguemates) and FIRSTS_GONE not in report.notes:
+        report = report.model_copy(update={"notes": (*report.notes, FIRSTS_GONE)})
     keep = UNDRAFTED_SECONDS if copy.kind is Kind.SCOUTING_PRE else WEEK_SECONDS
-    return lambda: get_report_store_of(app).put(caller, copy.league_id, report, age=age, keep=keep)
+    return lambda: get_report_store_of(app).put(
+        caller, copy.league_id, report, age=age, keep=keep, styles=styles
+    )

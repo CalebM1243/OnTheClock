@@ -17,7 +17,7 @@ import math
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Any
 
 from pydantic import Field, model_validator
 
@@ -26,6 +26,7 @@ from ontheclock.domain.enums import Position
 from ontheclock.domain.enums import RosterSlot as Slot
 from ontheclock.domain.models import ExtensionModel
 from ontheclock.waivers.addable import add_now_first, espn_addable
+from ontheclock.waivers.last_week import with_last_week
 from ontheclock.waivers.live import (
     HELPER,
     INACTIVES_OUT,
@@ -147,6 +148,14 @@ class EspnSnapshotScoringItem(ExtensionModel):
         dict[Annotated[str, Field(pattern=r"^\d{1,3}$")], ScoringPoints], Field(max_length=40)
     ] = Field(default_factory=dict)
     """Points by lineup slot id where they differ."""
+
+
+class EspnKeptRules(ExtensionModel):
+    """A league's scoring rules and the season they are of, kept after the rest of a read
+    has gone, so the pages that look back can still score it (issue #2496)."""
+
+    season: Annotated[int, Field(ge=2000, le=2100)]
+    scoring_items: Annotated[list[EspnSnapshotScoringItem], Field(max_length=MAX_SCORING_ITEMS)]
 
 
 class EspnSnapshotPlayer(ExtensionModel):
@@ -471,6 +480,16 @@ def _strict(
     )
 
 
+def locked_players(
+    snapshot: EspnWaiverSnapshot, games: WeekLines | None, now: datetime
+) -> frozenset[str]:
+    """Who may not be dropped or moved now: ESPN locks a roster spot, bench included,
+    once the player's game starts."""
+    teams = {str(p.id): defense_team(p.id) or nfl_team(p.pro_team_id) for p in snapshot.players}
+    locked = {str(p.id) for p in snapshot.players if p.roster_locked}
+    return started_players(games, teams, now) | locked
+
+
 def espn_advice(
     snapshot: EspnWaiverSnapshot,
     read_at: datetime,
@@ -481,7 +500,27 @@ def espn_advice(
     byes: Mapping[str, int] | None = None,
     sleeper: Mapping[int, float] | None = None,
 ) -> LiveAdvice:
-    """This period's lineup and moves for the person's team. ``read_at``: when the
+    """This period's lineup and moves for the person's team: :func:`espn_inputs`, advised."""
+    inputs = espn_inputs(snapshot, read_at, games, now, news, corrected, byes, sleeper)
+    advice = with_last_week(
+        advise(**inputs), {"week": snapshot.period, "season_end": inputs["season_end"]}
+    )
+    mine = next(t for t in snapshot.teams if t.id == snapshot.team_id)
+    return replace(advice, claim_place=None if snapshot.faab_budget else mine.waiver_rank)
+
+
+def espn_inputs(
+    snapshot: EspnWaiverSnapshot,
+    read_at: datetime,
+    games: WeekLines | None = None,
+    now: datetime | None = None,
+    news: Mapping[int, SleeperStatus] | None = None,
+    corrected: Mapping[str, float] | None = None,
+    byes: Mapping[str, int] | None = None,
+    sleeper: Mapping[int, float] | None = None,
+) -> dict[str, Any]:
+    """The arguments of :func:`~ontheclock.waivers.live.advise` for the person's team this
+    period. ``read_at``: when the
     extension read ESPN (the age of everything shown). ``news``: statuses newer than
     that read, by ESPN id (:mod:`ontheclock.waivers.espn_news`). ``games``, ``byes``:
     from the schedule, when it could be read. ``corrected``: points per game in later
@@ -499,10 +538,7 @@ def espn_advice(
     active = [str(p) for p in mine.players if str(p) not in reserve]
     regular, _, playoffs = season_shape(snapshot)
     started, locked = kickoffs(snapshot, games, now or read_at)
-    # ESPN locks a roster spot, bench included, once the player's game starts.
-    teams = {str(p.id): defense_team(p.id) or nfl_team(p.pro_team_id) for p in snapshot.players}
-    frozen = started_players(games, teams, now or read_at)
-    frozen |= {str(p.id) for p in snapshot.players if p.roster_locked}
+    frozen = locked_players(snapshot, games, now or read_at)
     helper = None
     if corrected is not None:
         corrected = {
@@ -529,7 +565,7 @@ def espn_advice(
             if LINEUP_SLOTS.get(s.slot_id) not in (None, Slot.BENCH)
         )
     )
-    return advise(
+    return dict(
         set_lineup=set_lineup,
         addable=espn_addable(free, read_at, now or read_at, games),
         add_now_first=add_now_first(now or read_at, games),

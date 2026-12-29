@@ -25,6 +25,7 @@ const player = (n: number, tier: number, value = 200 - n): BoardPlayer => ({
   label: null,
   adpChange: null,
   injury: null,
+  bye: null,
 });
 const tier = (number: number, size: number): Tier => ({
   number,
@@ -47,6 +48,7 @@ const board = (players: readonly BoardPlayer[]): BoardOut => ({
   passTd: 4,
   superflex: false,
   listField: "adp_ppr",
+  adpSeason: null,
   researchUsed: false,
   adpDays: 7,
   historyDays: 8,
@@ -66,13 +68,20 @@ describe("the value chart", () => {
     head.id = tierHeadId(2);
     head.tabIndex = -1;
     head.scrollIntoView = vi.fn();
-    document.body.append(head);
+    const tiers = document.createElement("div");
+    const section = document.createElement("section");
+    section.className = "otb-tier";
+    section.append(head);
+    tiers.append(section);
+    document.body.append(tiers);
     render(<TierStrip tiers={[tier(1, 1), tier(2, 3)]} />);
     expect(screen.getByRole("button", { name: "Tier 1, 1 player" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Tier 2, 3 players" }));
     expect(document.activeElement).toBe(head);
     expect(head.scrollIntoView).toHaveBeenCalled();
-    head.remove();
+    // Every tier is drawn first, or Safari lands short of the one asked for.
+    expect(tiers.hasAttribute("data-jumped")).toBe(true);
+    tiers.remove();
   });
 
   it("is not drawn for one tier, or while searching", () => {
@@ -83,6 +92,16 @@ describe("the value chart", () => {
     expect(screen.getByRole("group", { name: "Go to a tier" })).toBeTruthy();
     fireEvent.input(screen.getByRole("searchbox"), { target: { value: "player" } });
     expect(screen.queryByRole("group", { name: "Go to a tier" })).toBeNull();
+  });
+});
+
+describe("a tier's heading", () => {
+  it("is read with a pause between its name, its size and the gap", () => {
+    const { container } = render(
+      <TiersView board={board([player(1, 1), player(2, 1), player(50, 2)])} notes={notes} />,
+    );
+    const head = container.querySelector(`#${tierHeadId(1)}`);
+    expect(head?.textContent).toMatch(/^Tier 1, 2 players, /);
   });
 });
 
@@ -118,7 +137,7 @@ describe("words on a team's color", () => {
     "ARI ATL BAL BUF CAR CHI CIN CLE DAL DEN DET GB HOU IND JAX KC LAC LAR LV MIA MIN NE NO NYG NYJ PHI PIT SEA SF TB TEN WAS";
   it.each([
     ["dark", "#261b17", "#f8f1e6", "#e4d8c8"],
-    ["light", "#ffffff", "#1c1713", "#3a322b"],
+    ["light", "#fffdf9", "#2a1911", "#443228"],
   ])("read at 4.5:1 for every team (%s)", (_, surface, text, text2) => {
     for (const team of TEAMS.split(" ")) {
       const on = (share: number): number[] =>

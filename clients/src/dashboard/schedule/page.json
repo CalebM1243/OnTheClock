@@ -1,0 +1,25 @@
+{
+  "label": "NFL schedule",
+  "report": "NFL schedule",
+  "related": ["/app/offenses/", "/app/standings/", "/app/streamers/"],
+  "menu": {
+    "section": null,
+    "order": 126
+  },
+  "footer": null,
+  "search": {
+    "order": 126,
+    "icon": "clock",
+    "words": "nfl schedule bye byes strength playoff weeks opponents grid"
+  },
+  "checks": {
+    "phone": false,
+    "a11y": false
+  },
+  "everything": {
+    "group": "NFL",
+    "line": "Who plays who, and who is off?"
+  },
+  "sharePicture": "share-schedule.png",
+  "description": "The NFL schedule: every club's opponents, byes and weeks 15 to 17."
+}

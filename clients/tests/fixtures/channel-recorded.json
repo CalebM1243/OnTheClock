@@ -3,6 +3,9 @@
   "beatSeconds": 5.0,
   "feed": "following",
   "feedError": null,
+  "pauseEndMinute": null,
+  "pauseStartMinute": null,
+  "sentAt": "2026-12-26T03:27:46.726+00:00",
   "snapshot": {
    "anomalies": [],
    "context": {
@@ -195,6 +198,7 @@
    "followingPickNo": 3,
    "history": null,
    "managerId": "m2",
+   "marksWaiting": false,
    "modelName": "two",
    "nextPickNo": 2,
    "oddsCorrected": false,
@@ -1314,6 +1318,7 @@
     "WR": 295.0
    },
    "rosterWithoutProjection": [],
+   "waitingPickNo": 6,
    "waiver": {
     "QB": 200.0,
     "RB": 300.0,
@@ -1328,7 +1333,7 @@
    "asOf": "2027-01-15T08:00:00Z",
    "daysOld": null,
    "players": 40,
-   "readAt": "2026-12-23T15:06:16.636649Z",
+   "readAt": "2026-12-26T03:27:46.731803Z",
    "rulesNotApplied": {},
    "season": "2027",
    "source": "madeup",
@@ -1353,6 +1358,9 @@
   "beatSeconds": 5.0,
   "feed": "following",
   "feedError": null,
+  "pauseEndMinute": null,
+  "pauseStartMinute": null,
+  "sentAt": "2026-12-26T03:27:46.752+00:00",
   "snapshot": {
    "anomalies": [],
    "context": {
@@ -1534,6 +1542,7 @@
    "followingPickNo": 3,
    "history": null,
    "managerId": "m2",
+   "marksWaiting": false,
    "modelName": "two",
    "nextPickNo": 2,
    "oddsCorrected": false,
@@ -2624,6 +2633,7 @@
     "WR": 295.0
    },
    "rosterWithoutProjection": [],
+   "waitingPickNo": 6,
    "waiver": {
     "QB": 215.0,
     "RB": 300.0,
@@ -2638,7 +2648,7 @@
    "asOf": "2027-01-15T08:00:00Z",
    "daysOld": null,
    "players": 40,
-   "readAt": "2026-12-23T15:06:16.636649Z",
+   "readAt": "2026-12-26T03:27:46.731803Z",
    "rulesNotApplied": {},
    "season": "2027",
    "source": "madeup",
@@ -2663,6 +2673,9 @@
   "beatSeconds": 5.0,
   "feed": "following",
   "feedError": null,
+  "pauseEndMinute": null,
+  "pauseStartMinute": null,
+  "sentAt": "2026-12-26T03:27:46.766+00:00",
   "snapshot": {
    "anomalies": [],
    "context": {
@@ -2889,6 +2902,7 @@
    "followingPickNo": 6,
    "history": null,
    "managerId": "m2",
+   "marksWaiting": false,
    "modelName": "two",
    "nextPickNo": 3,
    "oddsCorrected": false,
@@ -3981,6 +3995,7 @@
    "rosterWithoutProjection": [
     "Player p2"
    ],
+   "waitingPickNo": 6,
    "waiver": {
     "QB": 230.0,
     "RB": 300.0,
@@ -3995,7 +4010,7 @@
    "asOf": "2027-01-15T08:00:00Z",
    "daysOld": null,
    "players": 40,
-   "readAt": "2026-12-23T15:06:16.636649Z",
+   "readAt": "2026-12-26T03:27:46.731803Z",
    "rulesNotApplied": {},
    "season": "2027",
    "source": "madeup",
@@ -4027,14 +4042,14 @@
    "playerKey": "sleeper:4034"
   },
   "nominatingSlot": null,
-  "sentAt": "2026-12-23T15:06:16.684820Z",
+  "sentAt": "2026-12-26T03:27:46.775709Z",
   "type": "block"
  },
  {
   "at": "2027-08-28T18:00:41.507000Z",
   "block": null,
   "nominatingSlot": null,
-  "sentAt": "2026-12-23T15:06:16.685032Z",
+  "sentAt": "2026-12-26T03:27:46.775870Z",
   "type": "block"
  },
  {
@@ -4042,7 +4057,7 @@
    "asOf": "2027-01-15T08:00:00Z",
    "daysOld": null,
    "players": 40,
-   "readAt": "2026-12-23T15:06:16.690745Z",
+   "readAt": "2026-12-26T03:27:46.782360Z",
    "rulesNotApplied": {},
    "season": "2027",
    "source": "madeup",
@@ -4055,6 +4070,7 @@
    "draftId": "d1",
    "draftType": "snake",
    "engineVersion": 7,
+   "guillotine": false,
    "leagueSettings": false,
    "medianGame": false,
    "playoffTeams": null,

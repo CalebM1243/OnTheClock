@@ -173,8 +173,10 @@ class AvailabilityReport(DomainModel):
     """The likeliest picks for the team on the clock right now (empty if that is this
     manager, or the draft is over)."""
     upcoming_picks: tuple[UpcomingPickOutlook, ...] = ()
-    """Every other team's pick before this manager's next turn, in order (empty when it
-    is this manager's turn, or they have no picks left)."""
+    """Every other team's pick before this manager's next turn, in order. On this
+    manager's own turn: the picks between it and the one after, counted as if the
+    manager takes nobody (after two turns in a row, the picks that follow both).
+    Empty when there is none to count."""
     unknown_players_drafted: int = 0
     """Picks so far of players the ADP table doesn't know (they still fill rosters)."""
     players_from_list: int = 0
@@ -192,6 +194,10 @@ class AvailabilityReport(DomainModel):
     share of simulated drafts."""
     history: HistoryReport | None = None
     """Which past drafts set the managers' starting styles, if any were looked up."""
+    marks_waiting: bool = False
+    """True when the account's autopick marks have no simulation of their own yet (the
+    server runs only a few different sets per draft at once): these are the shared
+    odds, without them, until a place is free. Never set by the predictor itself."""
 
 
 # ------------------------------------------------------------------------- loading
@@ -832,6 +838,9 @@ class LivePredictor:
         following_pick_no = my_picks[1] if len(my_picks) > 1 else None
         after_pick_no = my_picks[2] if len(my_picks) > 2 else None
         ahead = [*first, *second, *third]
+        # On the clock the first window is empty, and so is the second between two turns
+        # in a row: the picks to name are the first that any other team makes.
+        counted = first or (second or third if on_the_clock else [])
 
         correction = model.availability_calibration if isinstance(model, LogitMixture) else None
         picked: Array | None = None
@@ -849,7 +858,7 @@ class LivePredictor:
                 log_posteriors=posteriors,
                 offsets=live.offsets,
                 checkpoints=[len(first), len(first) + len(second)],
-                count_picks=len(first),
+                count_picks=len(counted),
                 stop=stop,
             )
             picked = result.picked
@@ -899,7 +908,7 @@ class LivePredictor:
             current_pick_likely=self._likely(
                 model, engine, universe, state, teams, me, posteriors, live.offsets
             ),
-            upcoming_picks=_upcoming(teams, universe, first, picked),
+            upcoming_picks=_upcoming(teams, universe, counted, picked),
             unknown_players_drafted=live.unknown_players_drafted,
             players_from_list=sum(pid not in self._known for pid in universe.player_ids),
             position_limits=spec.position_limits,
@@ -959,13 +968,20 @@ class LivePredictor:
         *,
         priors: Mapping[str, Array] | None = None,
         rng: np.random.Generator | None = None,
+        room_list: Mapping[str, float] | None = None,
     ) -> tuple[UpcomingPickOutlook, ...]:
         """Every pick still to come in the first ``rounds`` rounds, with the players
         each took most often in the simulation: the scouting report's "who they'll take
         in rounds 1-2" before the draft (:mod:`ontheclock.scouting`). ``priors`` as in
-        :meth:`predict`."""
+        :meth:`predict`.
+
+        ``room_list`` is used only when the ADP table is an earlier season's than the
+        draft's, to bring it up to date as :meth:`predict` does: with the season's own
+        table the report is made from that alone."""
         context = engine.context
-        live = self.rebuild(engine, priors)
+        if not _is_stand_in(self.adp, context.season):
+            room_list = None
+        live = self.rebuild(engine, priors, room_list)
         last = min(rounds * context.settings.teams, context.settings.total_picks)
         made = {pick.pick_no for pick in engine.picks}
         ahead = [
@@ -1126,16 +1142,16 @@ def _corrected(
 def _upcoming(
     teams: Mapping[str, int],
     universe: Universe,
-    first: Sequence[tuple[int, int]],
+    counted: Sequence[tuple[int, int]],
     picked: Array | None,
 ) -> tuple[UpcomingPickOutlook, ...]:
-    """The other teams' picks before the manager's next turn with the players each
-    took most often in the simulation (``picked``: one row per pick in ``first``)."""
-    if picked is None or not first:
+    """The other teams' next picks with the players each took most often in the
+    simulation (``picked``: one row per pick in ``counted``, the first it made)."""
+    if picked is None or not counted:
         return ()
     manager_of = {team: manager_id for manager_id, team in teams.items()}
     out = []
-    for row, (team, pick_no) in zip(picked, first, strict=True):
+    for row, (team, pick_no) in zip(picked, counted, strict=True):
         slot = team + 1
         top = [int(j) for j in np.argsort(-row, kind="stable")[:UPCOMING_LIKELY] if row[j] > 0]
         out.append(

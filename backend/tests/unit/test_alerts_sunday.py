@@ -119,7 +119,7 @@ def test_one_alert_at_eleven_central(store: PushStore) -> None:
     [sent] = world.sent
     assert sent["title"] == "Waivers before kickoff"
     assert sent["body"].startswith(LINE)
-    assert sent["body"].endswith("over the next weeks).")
+    assert sent["body"].endswith("over the next 4 weeks).")
     assert sent["url"] == "/app/league/#waivers/sleeper/1/someone"
     assert world.ttls == [65 * 60]
     assert world.waivers_asked == ["1"]  # once a week
@@ -224,7 +224,7 @@ def test_apart_from_the_lineup_alert_and_its_limit(store: PushStore) -> None:
     world.reads["1"] = Read(week(a_out(), ["A"]))
     world.run_to(EARLY)
     assert [s["title"] for s in world.sent] == [
-        "Kickoff at 1:00 PM ET @65",
+        "Fix your lineup by 1:00 PM ET @65",
         "Waivers before kickoff",
     ]
 
@@ -470,7 +470,7 @@ def test_a_lineup_alert_for_the_same_kickoff_stops_no_waiver_alert(store: PushSt
     world.reads["1"] = Read(week(a_out(), ["A"]))
     world.run_to(EARLY)
     assert "Waivers before kickoff" in [s["title"] for s in world.sent]
-    assert world.sent[0]["title"].startswith("Kickoff at")
+    assert world.sent[0]["title"].startswith("Fix your lineup by")
 
 
 def test_more_than_fits_points_to_the_tab(store: PushStore) -> None:
@@ -507,9 +507,14 @@ class _Advice:
         self.owners: list[bool] = []
         self._read_at = now - projections_age
 
-    async def advice(self, league_id: str, username: str, **asked: Any) -> LiveAdvice:
+    def injuries_known(self, season: str, week: int) -> bool:
+        return True
+
+    async def advice_and_roster_size(
+        self, league_id: str, username: str, **asked: Any
+    ) -> tuple[LiveAdvice, None]:
         self.owners.append(asked["owner"])
-        return advise(
+        live = advise(
             week=4,
             roster_positions=["RB"],
             roster=[],
@@ -518,6 +523,7 @@ class _Advice:
             budget_left=None,
             projections_at=self._read_at,
         )
+        return live, None
 
 
 @pytest.mark.parametrize(("minutes", "stale"), [(9, False), (11, True)])

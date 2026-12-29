@@ -58,6 +58,7 @@ beforeEach(() => {
     runtime: {
       getManifest: () => ({ version: "1" }),
       sendMessage: () => Promise.resolve({ agreed: agreement }),
+      getURL: (path: string) => `chrome-extension://abc/${path}`,
       connect: () => {
         throw new Error("no worker");
       },

@@ -1,21 +1,22 @@
 /** The dynasty trade page: glue between the browser and `DynastyApp`. */
-import { render } from "preact";
-
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { STATS_CSS } from "../stats/styles";
 import { SITE_NAV_CSS } from "../ui/SiteNav";
 import { DynastyApp } from "./DynastyApp";
 import { DYNASTY_CSS } from "./styles";
+import { TAP_CSS } from "../player/Tap";
+import { mountPage } from "../site/Guard";
+import { browserStore } from "../site/browser-store";
 
 const host = document.getElementById("app");
 if (host !== null) {
   const style = document.createElement("style");
-  style.textContent = DASHBOARD_CSS + STATS_CSS + SITE_NAV_CSS + DYNASTY_CSS;
+  style.textContent = DASHBOARD_CSS + STATS_CSS + SITE_NAV_CSS + DYNASTY_CSS + TAP_CSS;
   document.head.append(style);
-  render(
+  mountPage(
     <DynastyApp
       serverUrl={location.origin}
-      storage={localStorage}
+      storage={browserStore()}
       fetch={(url, init) => fetch(url, init)}
       thisYear={nextRookieDraft(new Date())}
     />,

@@ -4,15 +4,16 @@
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
         <meta name="theme-color" content="#1a1210" media="(prefers-color-scheme: dark)" />
-        <meta name="theme-color" content="#f4f1ea" media="(prefers-color-scheme: light)" />
+        <meta name="theme-color" content="#f5efe3" media="(prefers-color-scheme: light)" />
         <meta name="referrer" content="no-referrer" />
-        <title>Handcuff privacy policy</title>
+        <title>Privacy policy · Handcuff</title>
         <style>
             :root {
                 color-scheme: dark;
                 --ot-bg: #1a1210;
                 --ot-text: #f8f1e6;
                 --ot-raised: #33251f;
+                --ot-btn: var(--ot-raised);
                 --ot-line: #443229;
                 --ot-line-strong: #5e473a;
                 --ot-link: #9cc4ff;
@@ -21,63 +22,93 @@
                 --ot-accent-mark: #ffb224;
                 --ot-mark-starter: #ffb224;
                 --ot-mark-backup: #f6f1e6;
+                /* The text size asked for, as on the other pages (site/tokens.ts). */
+                --ot-u: clamp(1px, calc(1rem / 16), 2px);
+            }
+            @supports (font: -apple-system-body) and (-webkit-touch-callout: default) {
+                :root {
+                    font: -apple-system-body;
+                    --ot-u: clamp(1px, calc(1rem / 17), 2px);
+                }
             }
             @media (prefers-color-scheme: light) {
                 :root:not([data-theme="dark"]) {
                     color-scheme: light;
-                    --ot-bg: #f4f1ea;
-                    --ot-text: #1c1713;
-                    --ot-raised: #efe9dd;
-                    --ot-line: #dcd4c6;
-                    --ot-line-strong: #b9ad9b;
+                    --ot-bg: #f5efe3;
+                    --ot-text: #2a1911;
+                    --ot-raised: #eedfc7;
+                    --ot-surface: #fffdf9;
+                    --ot-btn: var(--ot-surface);
+                    --ot-line: #e8dac5;
+                    --ot-line-strong: #c9b291;
                     --ot-link: #1a55a8;
-                    --ot-muted: #5f5449;
-                    --ot-text-2: #3a322b;
-                    --ot-accent-mark: #a86500;
+                    --ot-muted: #66513f;
+                    --ot-text-2: #443228;
+                    --ot-accent-mark: #ba6c00;
                     --ot-mark-starter: #d98a00;
-                    --ot-mark-backup: #1c1713;
+                    --ot-mark-backup: #2a1911;
                 }
             }
             :root[data-theme="light"] {
                 color-scheme: light;
-                --ot-bg: #f4f1ea;
-                --ot-text: #1c1713;
-                --ot-raised: #efe9dd;
-                --ot-line: #dcd4c6;
-                --ot-line-strong: #b9ad9b;
+                --ot-bg: #f5efe3;
+                --ot-text: #2a1911;
+                --ot-raised: #eedfc7;
+                --ot-surface: #fffdf9;
+                --ot-btn: var(--ot-surface);
+                --ot-line: #e8dac5;
+                --ot-line-strong: #c9b291;
                 --ot-link: #1a55a8;
-                --ot-muted: #5f5449;
-                --ot-text-2: #3a322b;
-                --ot-accent-mark: #a86500;
+                --ot-muted: #66513f;
+                --ot-text-2: #443228;
+                --ot-accent-mark: #ba6c00;
                 --ot-mark-starter: #d98a00;
-                --ot-mark-backup: #1c1713;
+                --ot-mark-backup: #2a1911;
             }
             body {
                 margin: 0;
                 background: var(--ot-bg);
                 color: var(--ot-text);
                 font:
-                    16px/1.6 system-ui,
+                    calc(15 * var(--ot-u)) / 1.6 system-ui,
                     -apple-system,
                     "Segoe UI",
                     Roboto,
                     sans-serif;
             }
             main {
-                max-width: 44rem;
+                /* A web address at double text size is wider than a phone (#1018). */
+                overflow-wrap: break-word;
+                max-width: 1080px;
+                box-sizing: border-box;
                 margin: 0 auto;
-                padding: 2rem 1.25rem 4rem;
+                padding: 16px max(20px, env(safe-area-inset-right))
+                    max(4rem, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+            }
+            /* The text keeps a reading width, starting at the page's left edge (#1384). */
+            main > * {
+                max-width: 680px;
+            }
+            h1,
+            h2 {
+                font-family:
+                    "Barlow Condensed", "Barlow Condensed Fallback", "Arial Narrow", sans-serif;
+            }
+            h1,
+            h2 {
+                text-wrap: balance;
             }
             h1 {
-                font-size: 1.6rem;
-                line-height: 1.25;
+                font-size: calc(32 * var(--ot-u, 1px));
+                line-height: 1.1;
+                margin: 0 0 8px;
             }
             h2 {
-                font-size: 1.15rem;
+                font-size: calc(20 * var(--ot-u, 1px));
                 margin-top: 2rem;
                 color: var(--ot-text);
             }
-            a {
+            main a {
                 color: var(--ot-link);
                 /* A finger-sized target without moving the text: inline padding. */
                 padding: 12px 0;
@@ -88,244 +119,101 @@
             .updated {
                 color: var(--ot-muted);
             }
-
-            .site-bar,
-            .site-foot {
-                max-width: 1080px;
-                margin: 0 auto;
-                box-sizing: border-box;
-                font-size: 14px;
-            }
-            .site-bar {
-                padding: 0 20px;
-                margin-top: 36px;
-            }
-            .site-line {
-                display: flex;
-                flex-wrap: wrap;
-                align-items: center;
-                justify-content: space-between;
-                gap: 8px 16px;
-                padding-bottom: 12px;
-                border-bottom: 1px solid var(--ot-line);
-            }
-            .site-bar .site-name {
-                display: inline-flex;
-                align-items: center;
-                gap: 10px;
-                padding: 0;
-                min-height: 40px;
-                font-size: 20px;
-                font-weight: 700;
-                letter-spacing: -0.01em;
-                color: var(--ot-text);
-                text-decoration: none;
-            }
-            .site-name svg {
-                color: var(--ot-accent-mark);
-            }
-            .site-name b {
-                font-weight: inherit;
-            }
-            .site-name span {
-                color: var(--ot-muted);
-                font-weight: 500;
-            }
-            .site-name span::before {
-                content: "/";
-                margin-right: 10px;
-                color: var(--ot-line-strong);
-            }
-            .site-row {
-                display: flex;
-                gap: 2px;
-            }
-            .site-bar nav a {
-                display: inline-flex;
-                align-items: center;
-                min-height: 40px;
-                padding: 0 10px;
-                border-radius: 8px;
-                color: var(--ot-text-2);
-                font-weight: 500;
-                text-decoration: none;
-            }
-            .site-bar nav a:hover {
-                color: var(--ot-text);
-                background: var(--ot-raised);
-            }
-            .site-bar nav a[aria-current="page"] {
-                color: var(--ot-text);
-                background: var(--ot-raised);
-                font-weight: 650;
-                box-shadow: inset 0 -2px 0 var(--ot-accent-mark);
-            }
-            .site-foot {
-                padding: 12px 20px 32px;
-                display: flex;
-                flex-wrap: wrap;
-                justify-content: center;
-                gap: 2px 4px;
-                border-top: 1px solid var(--ot-line);
-            }
-            .site-foot a {
-                display: inline-flex;
-                align-items: center;
-                min-height: 44px;
-                padding: 0 12px;
-                color: var(--ot-muted);
-                text-decoration: none;
-            }
-            .site-foot a:hover {
-                color: var(--ot-text);
-            }
-            .site-fold {
+            .toc {
                 display: none;
             }
-            @media (max-width: 559px) {
-                .site-bar {
-                    padding: 0 12px;
-                    margin-top: 12px;
+            /* A computer: the frame is the app's (site/wide.ts), with the headings at the side. */
+            @media (min-width: 1200px) {
+                main {
+                    max-width: clamp(1180px, 92vw, 1480px);
                 }
-            }
-            @media (max-width: 374px) {
-                .site-name b,
-                .site-name span::before {
-                    display: none;
-                }
-            }
-            @media (max-width: 720px) {
-                .site-line {
-                    padding-bottom: 8px;
-                }
-                .site-row {
-                    display: none;
-                }
-                .site-fold {
-                    display: block;
-                }
-                .site-fold[open] {
-                    flex: 1 1 100%;
-                }
-                .site-fold summary {
-                    display: flex;
-                    width: fit-content;
-                    margin-left: auto;
-                    align-items: center;
-                    min-height: 44px;
+                main {
                     box-sizing: border-box;
-                    padding: 0 14px;
-                    border: 1px solid var(--ot-line-strong);
-                    border-radius: 10px;
+                    padding: 16px 20px 4rem 326px;
+                }
+                main > :not(.toc) {
+                    max-width: 36rem;
+                }
+                .toc {
+                    display: block;
+                    position: sticky;
+                    top: 16px;
+                    float: left;
+                    width: 250px;
+                    margin-left: -306px;
+                }
+                .toc ul {
+                    list-style: none;
+                    margin: 0;
+                    padding: 0;
+                }
+                .toc li {
+                    margin: 0;
+                }
+                .toc a {
+                    display: block;
+                    padding: 8px 12px;
+                    border-radius: 8px;
+                    color: var(--ot-text-2);
+                    font-size: calc(14 * var(--ot-u, 1px));
+                    line-height: 1.4;
+                    text-decoration: none;
+                }
+                .toc a:hover {
                     background: var(--ot-raised);
-                    font-weight: 600;
-                    cursor: pointer;
-                }
-                .site-fold nav {
-                    display: flex;
-                    flex-direction: column;
-                }
-                .site-fold nav a {
-                    min-height: 44px;
+                    color: var(--ot-text);
                 }
             }
             @media print {
-                .site-bar,
-                .site-foot {
+                .toc {
                     display: none;
+                }
+            }
+            /* A phone: the same side margin as every other page (#1384). */
+            @media (max-width: 720px) {
+                main {
+                    /* The title where every page has it. */
+                    padding-top: 12px;
+                }
+                main {
+                    padding-left: max(12px, env(safe-area-inset-left));
+                    padding-right: max(12px, env(safe-area-inset-right));
                 }
             }
         </style>
     </head>
     <body>
-        <header class="site-bar">
-            <div class="site-line">
-                <a class="site-name" href="/app/"
-                    ><svg
-                        width="24"
-                        height="24"
-                        viewBox="12 12 72 72"
-                        fill="none"
-                        aria-hidden="true"
-                        focusable="false"
-                    >
-                        <mask
-                            id="otp-a"
-                            maskUnits="userSpaceOnUse"
-                            x="0"
-                            y="0"
-                            width="96"
-                            height="96"
-                        >
-                            <rect width="96" height="96" fill="white" />
-                            <path d="M24 48Q48 21 72 48Q48 75 24 48Z" fill="black" />
-                        </mask>
-                        <g mask="url(#otp-a)">
-                            <rect
-                                x="17"
-                                y="16"
-                                width="17"
-                                height="64"
-                                rx="8.5"
-                                fill="var(--ot-mark-starter, #ffb224)"
-                            />
-                            <rect
-                                x="62"
-                                y="16"
-                                width="17"
-                                height="64"
-                                rx="8.5"
-                                fill="var(--ot-mark-backup, #f6f1e6)"
-                            />
-                        </g>
-                        <mask
-                            id="otp-b"
-                            maskUnits="userSpaceOnUse"
-                            x="0"
-                            y="0"
-                            width="96"
-                            height="96"
-                        >
-                            <path d="M29.5 48Q48 26 66.5 48Q48 70 29.5 48Z" fill="white" />
-                            <path
-                                d="M41 48H55M44 44v8M52 44v8"
-                                stroke="black"
-                                stroke-width="2.6"
-                                stroke-linecap="round"
-                            />
-                        </mask>
-                        <rect
-                            x="24"
-                            y="30"
-                            width="48"
-                            height="36"
-                            fill="var(--ot-mark-starter, #ffb224)"
-                            mask="url(#otp-b)"
-                        /></svg
-                    ><b>Handcuff</b> <span>privacy</span></a
-                >
-                <nav class="site-row" aria-label="Handcuff pages">
-                    <a href="/app/league/">League</a>
-                    <a href="/app/">Draft</a>
-                    <a href="/app/board/">Prep</a>
-                    <a href="/app/stats/">Results</a>
-                    <a href="/app/guide/">Guide</a>
-                </nav>
-                <details class="site-fold">
-                    <summary>Menu</summary>
-                    <nav aria-label="Handcuff pages">
-                        <a href="/app/league/">League</a>
-                        <a href="/app/">Draft</a>
-                        <a href="/app/board/">Prep</a>
-                        <a href="/app/stats/">Results</a>
-                        <a href="/app/guide/">Guide</a>
-                    </nav>
-                </details>
-            </div>
-        </header>
+        <!--chrome:head-->
         <main>
-            <h1>Privacy policy: what Handcuff keeps about you, and how to have it removed</h1>
-            <p class="updated">Last updated December 24, 2026.</p>
+            <nav class="toc" aria-label="On this page">
+                <ul>
+                    <li>
+                        <a href="#what-the-browser-extension-reads-and-when"
+                            >What the browser extension reads, and when</a
+                        >
+                    </li>
+                    <li>
+                        <a href="#if-you-draft-in-a-league-with-someone-who-uses-it"
+                            >If you draft in a league with someone who uses it</a
+                        >
+                    </li>
+                    <li><a href="#if-you-use-it">If you use it</a></li>
+                    <li><a href="#why-it-keeps-what-it-keeps">Why it keeps what it keeps</a></li>
+                    <li>
+                        <a href="#where-it-is-kept-and-who-else-sees-it"
+                            >Where it is kept, and who else sees it</a
+                        >
+                    </li>
+                    <li><a href="#what-it-never-does">What it never does</a></li>
+                    <li><a href="#delete-your-own-data">Delete your own data</a></li>
+                    <li><a href="#contact">How to opt out or have your data removed</a></li>
+                    <li><a href="#children">Children</a></li>
+                    <li><a href="#changes-to-this-policy">Changes to this policy</a></li>
+                </ul>
+            </nav>
+            <h1>Privacy policy</h1>
+            <p class="updated">What Handcuff keeps about you, and how to have it removed.</p>
+            <p class="updated">Last updated December 28, 2026.</p>
             <p>
                 Handcuff is a draft helper for fantasy football on Sleeper and ESPN. It guesses
                 which players the other managers in a draft will take, from how people draft. This
@@ -340,7 +228,9 @@
                 <a href="/app/account/">account page</a>.
             </p>
 
-            <h2>What the browser extension reads, and when</h2>
+            <h2 id="what-the-browser-extension-reads-and-when">
+                What the browser extension reads, and when
+            </h2>
             <ul>
                 <li>
                     Before any of it, the extension's settings page lists what it reads and sends
@@ -367,8 +257,11 @@
                     needs (below, under "If you use it").
                 </li>
                 <li>
-                    It keeps its own settings, your sign-in, your agreement and its panel's layout
-                    in the browser's extension storage. They stay on your computer.
+                    It keeps its own settings, your sign-in, your agreement, its panel's layout and
+                    the team you chose for a draft (its place in the draft order and whose team it
+                    is, as that manager's Sleeper or ESPN number) in the browser's extension
+                    storage. Chrome may copy the panel's choices to your other browsers if you have
+                    its sync turned on.
                 </li>
                 <li>
                     It never reads your browsing history, other tabs, passwords, payment details,
@@ -376,7 +269,9 @@
                 </li>
             </ul>
 
-            <h2>If you draft in a league with someone who uses it</h2>
+            <h2 id="if-you-draft-in-a-league-with-someone-who-uses-it">
+                If you draft in a league with someone who uses it
+            </h2>
             <ul>
                 <li>
                     During a live draft, it reads the draft board, as anyone in the room can see it.
@@ -400,16 +295,16 @@
                     During the season, its waiver page reads your league's rosters to see which
                     players are taken: on Sleeper when the person using it asks, and on ESPN each
                     time they open the league's pages (at most every 30 minutes). From ESPN it sends
-                    every team's player ids and the teams' display names, but never a manager's name
-                    or account. The advice worked out from it is kept in the server's memory for up
-                    to a week; for a league that ESPN says has not drafted yet, up to 45 days, so a
-                    holiday away from your computer in August doesn't make it look unread (once a
-                    draft is seen, the week applies again). The same goes for the league's scouting
-                    report. From the same ESPN read, the lineup tab also keeps each team's starters
-                    and your opponent for the week (up to seven days, deleted with the account).
-                    After a read runs out, the server remembers only that it ran out (a keyed hash
-                    of the league id and the day), for up to a year, so the pages can say "expired"
-                    and not "never read"; this goes with the account too.
+                    the league's name, every team's player ids and the teams' display names, but
+                    never a manager's name or account. The advice worked out from it is kept in the
+                    server's memory for up to a week; for a league that ESPN says has not drafted
+                    yet, up to 100 days, so a summer away from your computer doesn't make it look
+                    unread (once a draft is seen, the week applies again). The same goes for the
+                    league's scouting report. From the same ESPN read, the lineup tab also keeps
+                    each team's starters and who plays whom this week (up to seven days, deleted
+                    with the account). After a read runs out, the server remembers only that it ran
+                    out (a keyed hash of the league id and the day), for up to a year, so the pages
+                    can say "expired" and not "never read"; this goes with the account too.
                 </li>
                 <li>
                     The trades and pickups report card also reads the league's season so far from
@@ -419,11 +314,17 @@
                     server works out graded cards (the moves, the graded picks, their points and the
                     team names), which it keeps in its memory for up to seven days (up to 180 days
                     once the league's last week has been played, so the look-back tabs keep working
-                    after the season) and deletes with your account. It also keeps what was sent, as
-                    described under "If you use it". From the same ESPN read, the power rankings
-                    keep each team's points per week and the playoff odds tab keeps each team's odds
-                    after each week, the same way (up to seven days, or up to 180 days once the
-                    league's last week has been played; deleted with the account).
+                    after the season) and deletes with your account. The ESPN season read also has
+                    the league's name and the number of your own team (never a manager's name or
+                    account), so a finished league keeps both as long as its cards, up to 180 days.
+                    It also keeps what was sent, as described under "If you use it". From the same
+                    ESPN read, the power rankings keep each team's points per week and the playoff
+                    odds tab keeps each team's odds after each week, the same way (up to seven days,
+                    or up to 180 days once the league's last week has been played; deleted with the
+                    account). From the same ESPN read it also keeps ESPN's score of each matchup,
+                    each team's starters and their points, and the team names, so it can say when
+                    ESPN corrects a finished week's score (up to 180 days, deleted with the
+                    account).
                 </li>
                 <li>
                     In an ESPN draft room it sends the league's draft settings, its teams' names and
@@ -433,9 +334,59 @@
                     account that started it.
                 </li>
                 <li>
+                    When you mark a team in a draft as on autopick or as there, the server keeps
+                    which teams you marked, by team number and draft, in its memory until it
+                    restarts (for at most eight drafts). It changes only your own odds and advice,
+                    nobody else's, and deleting your account removes it.
+                </li>
+                <li>
+                    In a Yahoo draft room it sends the league's draft settings, its teams' names and
+                    Yahoo's player list (never a manager's name or Yahoo account), then the room's
+                    picks as they happen. The server keeps them in memory only while the draft is
+                    followed (at most 12 hours, or half an hour after the draft tab closes), for the
+                    account that started it.
+                </li>
+                <li>
+                    If you connect your Yahoo account on the account page, you sign in on Yahoo's
+                    own site and allow this app to read your fantasy leagues, nothing more. The
+                    server keeps the key Yahoo gives it, encrypted, and never Yahoo's password. Your
+                    leagues' settings, teams, players and scores are read from Yahoo when you open
+                    them and held in the server's memory for up to half an hour, never on its disk
+                    and never with managers' names or emails. The Scouting page also reads the
+                    drafts of that league's earlier seasons that you were in, to say how each team
+                    drafts; only you see that. If you mark a trade idea there, the server's disk
+                    keeps the mark without any team's or player's name. Disconnecting on the account
+                    page, or deleting the account, deletes all of it; you can also take the
+                    permission back in your Yahoo account's settings.
+                </li>
+                <li>
                     A practice draft started from an ESPN league page sends the league's settings
                     and its teams' names, which the server keeps for up to 14 days so the practice
                     draft can use them, for the person's account only, and deletes with the account.
+                </li>
+                <li>
+                    If the server's owner connects Claude to it, the server keeps a list of the apps
+                    connected to the account (the app's name, when it connected and when it was last
+                    used) and a hash of each sign-in token, never the token itself, and a Sleeper
+                    username if the owner typed one on the connect page, encrypted. The account page
+                    lists the connected apps and can disconnect each; deleting the account deletes
+                    all of it.
+                </li>
+                <li>
+                    "See your own league first" on the front page works without an account. Your
+                    browser asks Sleeper's public service itself for the leagues under the username
+                    you type, and their standings and scores. Nothing of that is sent to our server.
+                    Your browser keeps the username, so the League page can fill it in once you sign
+                    in, until you sign out. "Share with your league" makes a link that holds that
+                    username and the league's number in the part of the address after the #, which
+                    browsers never send to a server. Whoever opens it sees the same public numbers,
+                    read from Sleeper by their own browser.
+                </li>
+                <li>
+                    If you paste a Sleeper league link without a username, the server reads that
+                    league's teams from Sleeper and shows you each team's name and its manager's
+                    display name, so you can pick yours. Those names aren't saved to your account.
+                    Your browser keeps the name of the team you picked until you sign out.
                 </li>
                 <li>
                     The trade analyzer uses the same read of your league, plus each team's record
@@ -450,27 +401,109 @@
                     pair of teams' head-to-head record and each team's drafting habits, with the
                     team names, are kept in the server's memory for up to seven days (up to 180 days
                     once the league's last week has been played), for the account of the person
-                    using it, and deleted with that account. The earlier drafts themselves are not
-                    kept for this.
+                    using it, and deleted with that account (with the scores of the games they come
+                    from, by team number). The report card also keeps the facts of each finished
+                    week (each team's score, record, starters and bench players with their points,
+                    and the awards) for the same time. The earlier drafts themselves are not kept
+                    for this.
                 </li>
             </ul>
 
-            <h2>If you use it</h2>
+            <h2 id="if-you-use-it">If you use it</h2>
             <ul>
                 <li>
                     Your account holds a name (the operator's choice, or with Google sign-in the
                     part of your email address before the @, which is not encrypted) and a
-                    fingerprint of your access key (never the key itself), plus when it was made and
-                    last used. If you sign in with Google, it also holds your Google email address
-                    and Google account id.
+                    fingerprint of your access key (never the key itself), plus when it was made,
+                    last used and last reached by a phone alert. If you sign in with Google, it also
+                    holds your Google email address and Google account id.
+                </li>
+                <li hidden data-forget-unused></li>
+                <li>
+                    On the account page you can download one file with what is kept for your
+                    account, including messages and notes as you or your league wrote them. It never
+                    holds a key, a session or a phone's push address. For the copies of ESPN league
+                    pages it says which league and when it was read, not the pages themselves.
+                </li>
+                <li>Pictures you share are made on your device.</li>
+                <li>
+                    When you are signed in, the server keeps the league you follow on the League
+                    page (ESPN or Sleeper, its number and, for Sleeper, your username), so your
+                    other devices open on it. It keeps your Sleeper username when you switch to
+                    another site, so Your career still reads it. It goes when you delete your
+                    account.
+                </li>
+                <li>
+                    Your career page keeps your past Sleeper leagues, how your team did in them and
+                    who you drafted, read from Sleeper. It goes when you delete your account.
+                </li>
+                <li>
+                    So that you know before draft night that the connection works, the server notes
+                    when the extension last read a draft room with at least one pick (ESPN or
+                    Sleeper) and how many picks it read, with no league, draft or name. It is
+                    deleted after 400 days and with your account.
                 </li>
                 <li>
                     Signing in creates a session that expires on its own. The server keeps only a
                     fingerprint of the session, never the session cookie itself.
                 </li>
                 <li>
-                    Your email address is on the operator's invite list, which decides who may sign
-                    in. Removing you takes your email off that list too.
+                    So the League page's More list can say how you stand, your browser keeps the few
+                    lines it shows there (such as your place in the power rankings), for a few
+                    leagues. Signing out or deleting your account removes them.
+                </li>
+                <li>
+                    While you follow a draft or practice one, your browser notes the pick we showed
+                    at each of your turns beside the one you made, so the draft report can set them
+                    side by side. It is kept for your last few drafts, is never sent to us, and
+                    signing out removes it.
+                </li>
+                <li>
+                    Site search keeps on your device the last players and pages you opened, so it
+                    can show them first. They are never sent to us. "Clear opened lately" there,
+                    signing out or deleting your account removes them.
+                </li>
+                <li>
+                    To see how much the app is used, the server notes which parts of it your account
+                    used on which day (for example "Lineup, on Sunday"). It never notes which league
+                    or player you looked at, or at what time. These notes are deleted after 35 days
+                    and with your account. After that only totals without names stay, such as "40
+                    people used Lineup". No outside analytics service is used. If you came through a
+                    link with a tag in it, such as <code>?from=reddit</code>, the server adds one to
+                    that link's count when you sign up. It doesn't keep the tag with your account.
+                </li>
+                <li>
+                    When you share, copy or save a picture, the server adds one to that day's count
+                    for that kind of picture. It doesn't note who did it or what was on it.
+                </li>
+                <li>
+                    If a page or the draft panel stops working, your browser or the extension tells
+                    the server which page it was, the kind of error, where in Handcuff's own code it
+                    happened, and whether it was on a phone or a computer (the extension adds its
+                    version). Never the error's message, the page's address, a league, a player, a
+                    name or anything you typed. The server keeps only a count for each day, for 90
+                    days.
+                </li>
+                <li>
+                    While the League page shows an iPhone or iPad the steps to add it to the Home
+                    Screen, your browser keeps one cookie for up to a day with the league you chose
+                    (and your Sleeper username), so the app can open on it. It never holds a key or
+                    your sign-in. If you press the x on the row that offers to add Handcuff to your
+                    Home Screen, your browser remembers that.
+                </li>
+                <li>
+                    If you try a short practice draft without an account, the server keeps nothing
+                    about you for that. It adds one to that day's totals of drafts opened, started
+                    and finished, and of sign-ups that came from it.
+                </li>
+                <li>
+                    Your email address is on the operator's list of who may sign in. Removing you
+                    takes your email off that list too.
+                </li>
+                <li>
+                    So the League page can show something at once, or when a new read can't be had,
+                    your browser keeps the last answers it showed (your lineup and pickups, for a
+                    few leagues). Signing out or deleting your account removes them.
                 </li>
                 <li>
                     The hosting company (Railway) records every request to the server: your IP
@@ -483,14 +516,14 @@
                 </li>
                 <li>
                     When you open an ESPN fantasy football league page (not a draft), the extension
-                    reads the league's lineup settings, every team's players, the best free agents
-                    and ESPN's projections, and sends them for waiver advice. Your ESPN account id
-                    is used in your browser to find your team and is never sent. The advice, and
-                    what was sent to work it out (so that newer injury news from Sleeper can be
-                    applied), are kept in the server's memory, for your account only, for up to a
-                    week (at most 10 leagues). The copy installed by hand does this from the start;
-                    the Chrome Web Store version only after you turn it on in the extension's
-                    settings and allow it when Chrome asks.
+                    reads the league's lineup settings, how many players each team keeps, every
+                    team's players, the best free agents and ESPN's projections, and sends them for
+                    waiver advice. Your ESPN account id is used in your browser to find your team
+                    and is never sent. The advice, and what was sent to work it out (so that newer
+                    injury news from Sleeper can be applied), are kept in the server's memory, for
+                    your account only, for up to a week (at most 10 leagues). The copy installed by
+                    hand does this from the start; the Chrome Web Store version only after you turn
+                    it on in the extension's settings and allow it when Chrome asks.
                 </li>
                 <li>
                     A league you opened this season can also be read again in the background while
@@ -507,14 +540,15 @@
                 <li>
                     So that a server restart does not empty your League page, the server also keeps
                     what the extension last sent from each ESPN league page on its disk, encrypted:
-                    rosters, records, team names, weekly points, the season's moves and draft picks
-                    and the league's settings, and the scouting report worked out from earlier
-                    drafts (not the drafts themselves). It is kept for your account only, as long as
-                    the pages above keep it (seven days, or 14 for a practice league; up to 180 days
-                    for the look-back tabs once the league's last week has been played), and deleted
-                    with your account. It is only there to show you those pages again: it is
-                    separate from "Share past drafts" and is never used to improve the predictions.
-                    A server without an encryption key writes none of it.
+                    the league's name, the number of your own team, rosters, records, team names,
+                    weekly points, the season's moves and draft picks and the league's settings, and
+                    the scouting report worked out from earlier drafts (not the drafts themselves).
+                    It is kept for your account only, as long as the pages above keep it (seven
+                    days, or 14 for a practice league; up to 180 days for the look-back tabs once
+                    the league's last week has been played), and deleted with your account. It is
+                    only there to show you those pages again: it is separate from "Share past
+                    drafts" and is never used to improve the predictions. A server without an
+                    encryption key writes none of it.
                 </li>
                 <li>
                     To find out later how good ESPN's season projections are, the server also keeps
@@ -539,6 +573,54 @@
                     disk, encrypted, until you clear them or delete your account.
                 </li>
                 <li>
+                    Who won an ESPN league's title, with the season, the team's name then and
+                    whether it was yours, is kept on the server's disk, encrypted, once ESPN has
+                    decided the final, until you delete your account. It stays after the league
+                    reads it came from have run out.
+                </li>
+                <li>
+                    A week recap you make a link to is kept on the server's disk as it was sent: the
+                    week's results, team names, player names and, if you tick it, the league's name.
+                    Anyone with the link can read it, so it is not encrypted. It goes when you take
+                    it back, after 60 days, or when you delete your account.
+                </li>
+                <li>
+                    On the Pick the winners page, the winners you pick are kept on the server's
+                    disk, encrypted, week by week, until you delete your account.
+                </li>
+                <li>
+                    Players you follow in a league are kept on the server's disk, encrypted, with
+                    their names, positions and teams and whether a phone message has said they are
+                    free, until you unfollow them, they join your own team, or you delete your
+                    account.
+                </li>
+                <li>
+                    When the lineup advice or a phone alert tells you to swap players on your own
+                    team, the server keeps that advice on its disk, encrypted: who in and who out,
+                    the points it expected, your lineup as last seen and what those players scored,
+                    so you can later see how the advice did. It is kept until the end of the next
+                    season, or until you delete your account. It is never added up with other
+                    people's.
+                </li>
+                <li>
+                    While your games are on, the server keeps your chance to win as it went during
+                    your games, with both teams' and their players' points, encrypted on its disk,
+                    so it can be drawn as a line. A league's last three weeks and the season's best
+                    comeback are kept, until you delete your account.
+                </li>
+                <li>
+                    When the waiver advice names pickups for your own team, the server keeps the
+                    first three on its disk, encrypted: who in and who out, the gain it expected,
+                    the bid, your players as last seen and, for Sleeper, your username, so you can
+                    later see how the pickups did. It is kept until the end of the next season, or
+                    until you delete your account. It is never added up with other people's.
+                </li>
+                <li>
+                    The prizes of a league and who has paid, as you typed them on the Prizes page,
+                    are kept on the server's disk, encrypted, until you change them or delete your
+                    account. Only you see them, and the app holds and moves no money.
+                </li>
+                <li>
                     Trade ideas you mark as offered, accepted, turned down or not interesting on the
                     trade page are kept on the server's disk, encrypted: the players on both sides,
                     the other team's name, the week, the numbers the page showed and the date. The
@@ -558,13 +640,29 @@
                     you turn alerts off, the address stops working or you delete your account. For
                     each league you ask to be alerted about, it keeps the league's id, your Sleeper
                     username, your time zone, the NFL teams on your roster, the league's name (on
-                    ESPN, your team's name, as last read) and what it has already told you (kept two
-                    weeks), encrypted, until you switch the league off or delete your account.
-                    Before kickoffs the server reads a Sleeper league on its own; for an ESPN league
-                    it uses the copy the extension last sent (a visit, or its background reading),
-                    since it can't read ESPN. An alert is encrypted so only your phone can read it,
-                    and is delivered by your browser maker's push service (Apple, Google, Mozilla or
-                    Microsoft).
+                    ESPN, your team's name where the league's isn't known), as last read, and what
+                    it has already told you (kept two weeks), encrypted, until you switch the league
+                    off or delete your account. Before kickoffs the server reads a Sleeper league on
+                    its own; for an ESPN league it uses the copy the extension last sent (a visit,
+                    or its background reading), since it can't read ESPN. An alert is encrypted so
+                    only your phone can read it, and is delivered by your browser maker's push
+                    service (Apple, Google, Mozilla or Microsoft). If you ask to be reminded before
+                    your drafts, it also keeps each upcoming draft's time, your draft spot and which
+                    reminders it has sent, encrypted, until you switch reminders off, the draft is
+                    over or you delete your account. With waiver messages on, it also keeps which
+                    trade deadline it last told you about. If you turn on the week recap alert, it
+                    keeps that choice and the number of the last week it told you about, with the
+                    league. If the alert for a player's status is on, it keeps the status each of
+                    your players had last time and what it told you, until you switch it off or
+                    delete your account. For the final score it keeps which weeks it told, the
+                    message until it goes out and the first week's scores of a two-week matchup.
+                    With the touchdown alerts on, it keeps each followed player's touchdowns as last
+                    told and when it last sent you one, until you switch them off or delete your
+                    account. It also keeps which kinds of alert you chose and any league you left
+                    out. So you can read them again on the Account page, it keeps the alerts it sent
+                    you (their words, which can name your league, players and teams) for two weeks,
+                    at most 40, encrypted. You can delete them there at any time, and deleting your
+                    account deletes them. The words of an alert about a Yahoo league are not kept.
                 </li>
                 <li>
                     Deleting your account deletes the league drafts it shared. A league's past
@@ -572,9 +670,19 @@
                     Deleted accounts and drafts are overwritten in the server's files, not just
                     marked as deleted.
                 </li>
+                <li>
+                    If you press "Report a problem", the server keeps what you write and the short
+                    list shown above the Send button: the page, the app's version, your browser and
+                    the size of its window. If you are signed in it also notes which account sent
+                    it. Only the person who runs the app reads it. If you are signed in, the report
+                    page shows you your own reports and whether each is done. A report is deleted 30
+                    days after it is done, after 180 days at the latest, and with your account.
+                    Without an account there is nothing to link it to you, so please don't put names
+                    in it.
+                </li>
             </ul>
 
-            <h2>Why it keeps what it keeps</h2>
+            <h2 id="why-it-keeps-what-it-keeps">Why it keeps what it keeps</h2>
             <ul>
                 <li>
                     Your account and sessions: to let you in, and to keep each person's drafts,
@@ -587,8 +695,8 @@
                 <li>
                     Nothing is used for advertising, credit or lending decisions, or anything other
                     than the draft and waiver help described here. The operator sees account names
-                    and emails to manage invites; otherwise no person reads your data, unless you
-                    ask for help or the law requires it.
+                    and emails to manage who may sign in; otherwise no person reads your data,
+                    unless you ask for help or the law requires it.
                 </li>
                 <li>
                     Where it comes from Google sign-in, its use follows the
@@ -600,7 +708,9 @@
                 </li>
             </ul>
 
-            <h2>Where it is kept, and who else sees it</h2>
+            <h2 id="where-it-is-kept-and-who-else-sees-it">
+                Where it is kept, and who else sees it
+            </h2>
             <ul>
                 <li>
                     On Handcuff's server, at a hosting company (Railway) that runs it, over
@@ -608,14 +718,32 @@
                     encrypted on its disk.
                 </li>
                 <li>
+                    Some of what it keeps, such as the ESPN leagues your extension sends, lives only
+                    in the server's memory and is gone when the server restarts. The account page
+                    lists it all the same.
+                </li>
+                <li>
                     Sign in with Google goes through Google. Google tells the server your email
                     address and account id, and nothing else.
                 </li>
                 <li>
-                    Player pictures and team logos on the site's pages are loaded by your browser
-                    straight from ESPN's and Sleeper's image servers (a.espncdn.com,
+                    While you follow a Sleeper draft on the Draft page, your browser reads the draft
+                    and its picks straight from Sleeper's public API (api.sleeper.app) and passes
+                    them to the server, so the server doesn't have to. Sleeper sees your IP address
+                    and which draft is read; no cookie and no page address are sent with it.
+                </li>
+                <li>
+                    Player pictures and team logos, on every page that lists players, are loaded by
+                    your browser straight from ESPN's and Sleeper's image servers (a.espncdn.com,
                     sleepercdn.com). Those servers see your IP address and which players' pictures
                     are shown; no page address is sent with them.
+                </li>
+                <li>
+                    Fantasy team pictures, the ones managers chose, are loaded the same way on the
+                    League pages, from Sleeper's image server (sleepercdn.com) and ESPN's
+                    (g.espncdn.com and a.espncdn.com). A picture from any other address is never
+                    loaded. For ESPN leagues your extension sends each team's picture address with
+                    the league, only when it is one of ESPN's.
                 </li>
                 <li>
                     If the operator turns on news checks during drafts, the server asks Anthropic's
@@ -625,11 +753,19 @@
                     much each account's checks cost today, under a keyed code.
                 </li>
                 <li>
+                    If the operator turns on AI-written week recaps and you pick Friendly or Roast
+                    on the Week recap page, the server sends Anthropic's API that week's scores,
+                    records and positions, with a code in place of every team and player name. The
+                    text is kept on the server with the codes, not the names, for up to 200 days.
+                    Deleting your account deletes the ones from your ESPN leagues. A Sleeper
+                    league's recap is shared by everyone who opens that league.
+                </li>
+                <li>
                     No one else: nothing is sold, rented, or given to advertisers or data brokers.
                 </li>
             </ul>
 
-            <h2>What it never does</h2>
+            <h2 id="what-it-never-does">What it never does</h2>
             <ul>
                 <li>
                     It never sees or keeps your ESPN or Sleeper password, or your sign-in cookies.
@@ -638,17 +774,17 @@
                 <li>It can't change anything in your league: it only reads.</li>
             </ul>
 
-            <h2>Delete your own data</h2>
+            <h2 id="delete-your-own-data">Delete your own data</h2>
             <p>
                 If you use Handcuff, open the <a href="/app/account/">account page</a> and sign in.
                 It lists what is kept for your account and has a button that deletes all of it at
                 once: your account, every signed-in browser and extension, what the server keeps for
-                you, and your email's place on the invite list. It can't be undone. Then remove the
-                extension from Chrome (chrome://extensions, Remove), which deletes what it kept on
-                your computer.
+                you, and your email's place on the list of who may sign in. It can't be undone. Then
+                remove the extension from Chrome (chrome://extensions, Remove), which deletes what
+                it kept on your computer.
             </p>
 
-            <h2>How to opt out or have your data removed</h2>
+            <h2 id="contact">How to opt out or have your data removed</h2>
             <p>
                 <!-- REMOVAL CONTACT (placeholder): once the operator has an address for
                      removal requests, add "or email ADDRESS" after "gave them access" below,
@@ -668,10 +804,10 @@
                 </li>
             </ul>
 
-            <h2>Children</h2>
+            <h2 id="children">Children</h2>
             <p>Handcuff is not meant for anyone under 13 and doesn't knowingly keep their data.</p>
 
-            <h2>Changes to this policy</h2>
+            <h2 id="changes-to-this-policy">Changes to this policy</h2>
             <p>
                 When this page changes, its date at the top changes too. A change that keeps more
                 about you, or uses it for something new, will be told to the people who use Handcuff
@@ -679,11 +815,7 @@
                 <a href="/app/terms/">terms of use</a>.
             </p>
         </main>
-        <footer class="site-foot" aria-label="More Handcuff pages">
-            <a href="/app/dynasty/">Dynasty trades</a>
-            <a href="/app/account/">Account</a>
-            <a href="/app/privacy/" aria-current="page">Privacy</a>
-            <a href="/app/terms/">Terms</a>
-        </footer>
+        <!--chrome:foot-->
+        <script type="module" src="../../site/chrome-main.tsx"></script>
     </body>
 </html>

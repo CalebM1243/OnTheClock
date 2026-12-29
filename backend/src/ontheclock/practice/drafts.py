@@ -35,35 +35,47 @@ import secrets
 import time
 import unicodedata
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 
 import numpy as np
 
 from ontheclock.adapters.errors import NotFoundError
+from ontheclock.adapters.espn.players import SleeperIndex
 from ontheclock.adapters.sleeper.client import SleeperClient, redacting_logs
 from ontheclock.domain.enums import DraftStatus, DraftType, Platform
 from ontheclock.domain.events import PickMade, PicksInvalidated
 from ontheclock.domain.models import DraftContext, DraftPick, Manager, PlayerRef
 from ontheclock.engine import DraftEngine, UpcomingPick
 from ontheclock.practice.auction import AuctionRoom, AuctionView
-from ontheclock.practice.espn import EspnPracticeLeagues, espn_practice_context
+from ontheclock.practice.espn import EspnPracticeLeagues, KeptLeague, espn_practice_context
+from ontheclock.practice.kept import (
+    KeeperEntryError,
+    TypedKeeper,
+    kept_picks,
+    with_kept,
+    with_typed,
+)
 from ontheclock.practice.league import (
     MAX_HAND_PICKS,
     YOU,
     LeagueNotUsableError,
+    LeftOut,
     PracticeSettings,
     context_for,
     manager_id,
     read_sleeper_league,
+    swap_spot,
 )
 from ontheclock.practice.market import DEFAULT_SHIFT, shifted_universe
 from ontheclock.practice.source import PracticeSource
-from ontheclock.prediction.live import LivePredictor, LiveState
+from ontheclock.prediction.dataset import IDP_SLOTS
+from ontheclock.prediction.live import LivePredictor, LiveState, PredictionUnavailableError
 from ontheclock.prediction.priors import Starts
 from ontheclock.prediction.simulate import simulate_availability
 from ontheclock.prediction.state import BatchState
 from ontheclock.prediction.universe import POSITION_GROUPS, Universe, universe_size_for
+from ontheclock.scouting.styles import TeamStyles
 from ontheclock.sessions.predictions import PredictionService
 
 log = logging.getLogger(__name__)
@@ -73,8 +85,26 @@ PRACTICE_ID_PATTERN = r"^practice-[0-9a-f]{32}$"
 AVAILABLE_MAX = 300
 
 
+BUDGET_TOO_SMALL = (
+    "This league's budget is less than $1 for each roster spot, so its auction can't be practiced."
+)
+NO_STYLES = "We found no past drafts to learn from, so the other teams pick like average managers."
+ESPN_NO_STYLES = (
+    "The computer teams pick like average managers. Open your league on ESPN with the "
+    "extension on, and they will pick like themselves."
+)
+TOO_MANY_PICKS = (
+    "There aren't enough players for a draft this long. Use fewer teams or bench spots."
+)
+
+
 class PracticeError(Exception):
-    """A request the practice draft can't take; the message says why."""
+    """A request the practice draft can't take; the message says why, and ``code`` names
+    the reasons a page acts on."""
+
+    def __init__(self, message: str, code: str | None = None) -> None:
+        super().__init__(message)
+        self.code = code
 
 
 class NotYourTurnError(PracticeError):
@@ -104,6 +134,7 @@ class NothingToUndoError(PracticeError):
 
 # A real draft takes back a few dozen picks; the board's log keeps every one.
 MAX_UNDOS = 2000
+MAX_OWN_UNDOS = 20
 
 
 class StaleBoardError(PracticeError):
@@ -203,6 +234,11 @@ class HeldDraft:
         return self.engine.context
 
     @property
+    def for_everyone(self) -> int:
+        """How many players the computer seats can draft too (never the extra ones)."""
+        return len(self._pool) - len(self._extra)
+
+    @property
     def complete(self) -> bool:
         return self.engine.is_complete()
 
@@ -237,16 +273,12 @@ class HeldDraft:
         self._pool = pool
 
     def _positioned(self, players: Sequence[PlayerRef]) -> list[PlayerRef]:
-        """``players``, those the pick models' table has no position for (a two-way player
-        Sleeper lists as a defensive back, who is a receiver in fantasy) given the one the
-        projections read for them, when the projections name the same player."""
-        known = {p.platform_id: p.position for p in self._extra_given if p.position is not None}
-        return [
-            p.model_copy(update={"position": known[p.platform_id]})
-            if p.position is None and p.platform_id in known
-            else p
-            for p in players
-        ]
+        """``players`` as the advice has them, where the projections name the same player:
+        its spelling ("James Cook III"), and a position where the pick models' table has
+        none (a two-way player Sleeper lists as a defensive back, who is a receiver in
+        fantasy)."""
+        advised = {p.platform_id: p for p in self._extra_given}
+        return [_as_advised(p, advised.get(p.platform_id)) for p in players]
 
     def _place(self, clock: UpcomingPick, player: PlayerRef) -> DraftPick:
         """Put ``player`` on the board at the pick on the clock (the caller holds the
@@ -294,11 +326,15 @@ class HeldDraft:
             auction=self._auction_view(),
             by_hand=self.by_hand,
             entered=self._entered(),
-            can_undo=self.by_hand and bool(self.engine.picks) and not self.engine.is_complete(),
+            can_undo=not self.engine.is_complete() and self._can_undo(),
         )
 
     def _your_turn(self, clock: UpcomingPick | None) -> bool:
         return clock is not None and clock.manager_id == self.me.platform_id
+
+    def _can_undo(self) -> bool:
+        """There is a pick to take back (in a draft that isn't over)."""
+        return False
 
     def _auction_view(self) -> AuctionView | None:
         return None
@@ -345,7 +381,7 @@ class HeldDraft:
 
     async def undo(self, *, expected: int | None = None) -> PracticeView:
         del expected
-        raise PracticeError("only a draft whose picks you enter by hand can take a pick back")
+        raise PracticeError("a sale in an auction can't be taken back")
 
     async def nominate(self, player_id: str, most: int) -> PracticeView:
         del player_id, most
@@ -354,6 +390,18 @@ class HeldDraft:
     async def bid(self, most: int) -> PracticeView:
         del most
         raise PracticeError("bids are made only in an auction")
+
+
+@dataclass(frozen=True)
+class Rehearsals:
+    """One room's practice drafts, as many as asked for."""
+
+    context: DraftContext
+    predictor: LivePredictor
+    room_list: Mapping[str, float] | None
+    new: Callable[[np.random.Generator], PracticeDraft]
+    left_out: tuple[str, ...] = ()
+    """What the league has that these drafts don't, in the sentences to show."""
 
 
 class PracticeDraft(HeldDraft):
@@ -381,8 +429,12 @@ class PracticeDraft(HeldDraft):
             notes=notes, limits=limits, monotonic=monotonic, extra=extra,
         )  # fmt: skip
         self._predictor = predictor
+        self._room_list = room_list
         self._rng = rng
-        live = predictor.rebuild(self.engine, priors, room_list)
+        # The universe and the room's taste are worked out on an empty board; the kept
+        # players go on after, so a league without any starts exactly as it always did.
+        bare = DraftEngine(context.model_copy(update={"keepers": ()}))
+        live = predictor.rebuild(bare, priors, room_list)
         public = live.universe
         self._set_pool(
             [_player_of(public, j) for j in range(public.size)],
@@ -391,6 +443,46 @@ class PracticeDraft(HeldDraft):
             ),
         )
         self._live: LiveState = _with_room_taste(live, limits.room_shift, rng)
+        if context.keepers:
+            self._keep()
+        self._turns: list[tuple[int, LiveState]] = []
+        """The person's picks so far: the pick number, and the pick model's state just
+        before it (a pick makes a new state, so keeping the old one costs little). Kept
+        after the last pick too, to go back to one (:meth:`again`)."""
+        self._undone = 0
+
+    def _keep(self) -> None:
+        """Put the league's kept players on the board and their teams."""
+        players = tuple(p for p, _ in self._pool)
+        self.engine = DraftEngine(self.context, player_pool=players)
+        self.source.players = players
+        self._put_kept()
+        self._live = with_kept(self._live, self.engine)
+
+    def _put_kept(self, after: int = 0) -> None:
+        """The picks that kept players cost, past pick ``after``, made now: they are on
+        the board from the start, as in a real keeper draft."""
+        context = self.context
+        by_id = {p.platform_id: p for p, _ in self._pool}
+        for pick_no, keeper in kept_picks(context):
+            player = by_id.get(keeper.player_platform_id)
+            if pick_no <= after or player is None:
+                continue
+            at = context.position_of(pick_no)
+            pick = DraftPick(
+                platform=Platform.SLEEPER,
+                draft_id=self.draft_id,
+                pick_no=pick_no,
+                round=at.round,
+                round_pick=at.round_pick,
+                draft_slot=at.slot,
+                manager=context.manager(keeper.manager_id),
+                player=player,
+                is_keeper=True,
+                observed_at=datetime.now(UTC),
+            )
+            self.engine.apply(PickMade(pick=pick))
+            self.source.add(pick)
 
     # ------------------------------------------------------------------ drafting
 
@@ -409,22 +501,111 @@ class PracticeDraft(HeldDraft):
             clock = self.engine.on_the_clock()
             if clock is None or clock.manager_id != self.me.platform_id:
                 raise NotYourTurnError("it is not your turn")
-            live = self._live
-            j = live.universe.index.get(player_id, -1)
-            extra = self._extra.get(player_id)
-            if (
-                j < 0
-                and extra is not None
-                and extra.player_key not in self.engine.taken_player_keys()
-            ):
-                pick = self._apply(clock, extra)
-            elif j < 0 or not bool(live.state.available[0, j]):
-                raise PlayerUnavailableError("that player is not available")
-            else:
-                pick = self._apply(clock, self._player(j))
+            pick = self._apply(clock, self._find(player_id))
             self.source.add(pick, last=self.engine.is_complete())
             await self._run_cpu()
             return self._view()
+
+    async def replay(self, player_ids: Sequence[str]) -> None:
+        """Put these players on the board, one pick each, from where it stands: the
+        picks of a try-a-draft pack, every seat's. Raises
+        :class:`PlayerUnavailableError` if one can't be taken."""
+        async with self._lock:
+            for pick in await asyncio.to_thread(self._replayed, player_ids):
+                self.source.add(pick)
+
+    def _replayed(self, player_ids: Sequence[str]) -> list[DraftPick]:
+        made: list[DraftPick] = []
+        for player_id in player_ids:
+            clock = self.engine.on_the_clock()
+            if clock is None:
+                raise PlayerUnavailableError("the board is full")
+            made.append(self._apply(clock, self._find(player_id)))
+        return made
+
+    async def undo(self, *, expected: int | None = None) -> PracticeView:
+        """Take the person's own last pick back, with every pick the computer seats made
+        after it: it is their turn again, and the room keeps its taste. The seats draw
+        afresh, so they may pick differently this time."""
+        async with self._lock:
+            self.last_used = self._monotonic()
+            picks = len(self.engine.picks)
+            if expected is not None and expected != picks:
+                raise StaleBoardError(
+                    f"the board has moved on: {picks} picks are on it, not {expected}"
+                )
+            if self.engine.is_complete():
+                raise NothingToUndoError("the draft is over; start a new one to change a pick")
+            if not self._turns:
+                raise NothingToUndoError("You have no pick to take back yet.")
+            if self._undone >= MAX_OWN_UNDOS:
+                raise NothingToUndoError(
+                    f"You can take back {MAX_OWN_UNDOS} picks in one practice draft."
+                )
+            self._undone += 1
+            from_pick, self._live = self._turns.pop()
+            self.engine.apply(PicksInvalidated(from_pick_no=from_pick))
+            self.source.invalidate(from_pick)
+            self._put_kept(after=from_pick)  # a later keeper's pick is still theirs
+            return self._view()
+
+    async def again(
+        self,
+        pick_no: int,
+        *,
+        draft_id: str,
+        owner: object | None,
+        client: str,
+        rng: np.random.Generator,
+    ) -> PracticeDraft:
+        """A new draft that stands where this finished one stood just before the person's
+        pick ``pick_no``: the same picks before it, the same room taste, and the person on
+        the clock. This one stays as it is. The computer seats draw afresh from there."""
+        async with self._lock:
+            if not self.engine.is_complete():
+                raise PracticeError("finish this draft before going back to a pick in it")
+            turn = next((i for i, (at, _) in enumerate(self._turns) if at == pick_no), None)
+            if turn is None:
+                raise PracticeError("that was not one of your picks")
+            self.last_used = self._monotonic()
+            twin = PracticeDraft(
+                draft_id=draft_id,
+                context=self.context.model_copy(update={"draft_id": draft_id}),
+                me=self.me,
+                owner=owner,
+                client=client,
+                predictor=self._predictor,
+                priors={},  # the kept state below carries what the seats started from
+                room_list=self._room_list,
+                notes=self.notes,
+                rng=rng,
+                limits=self._limits,
+                monotonic=self._monotonic,
+                extra=self._extra_given,
+            )
+            for made in self.engine.picks:
+                if made.pick_no >= pick_no or made.is_keeper:  # the twin has its keepers
+                    continue
+                pick = made.model_copy(update={"draft_id": draft_id})
+                twin.engine.apply(PickMade(pick=pick))
+                twin.source.add(pick)
+            twin._turns = self._turns[:turn]
+            twin._live = self._turns[turn][1]
+            return twin
+
+    def _can_undo(self) -> bool:
+        return bool(self._turns) and self._undone < MAX_OWN_UNDOS
+
+    def _find(self, player_id: str) -> PlayerRef:
+        """The player ``player_id`` can still be taken as."""
+        live = self._live
+        j = live.universe.index.get(player_id, -1)
+        extra = self._extra.get(player_id)
+        if j < 0 and extra is not None and extra.player_key not in self.engine.taken_player_keys():
+            return extra
+        if j < 0 or not bool(live.state.available[0, j]):
+            raise PlayerUnavailableError("That player was just taken.")
+        return self._player(j)
 
     def _player(self, j: int) -> PlayerRef:
         return self._positioned([_player_of(self._live.universe, j)])[0]
@@ -432,9 +613,31 @@ class PracticeDraft(HeldDraft):
     def _apply(self, clock: UpcomingPick, player: PlayerRef) -> DraftPick:
         """Put ``player`` on the board at the pick on the clock (on the loop thread or
         a worker: the caller holds the lock) and tell the draft's source."""
+        if clock.manager_id == self.me.platform_id:
+            self._turns.append((clock.pick_no, self._live))
         pick = self._place(clock, player)
         self._live = self._predictor.advance(self._live, [pick])
         return pick
+
+    def rehearse(
+        self,
+        rounds: int,
+        choose: Callable[[DraftEngine], str],
+        stopped: Callable[[], bool],
+    ) -> list[DraftPick] | None:
+        """Play the first ``rounds`` rounds on the caller's thread, the person's seat
+        taking whom ``choose`` names (:mod:`ontheclock.practice.many`): the person's picks,
+        or ``None`` if ``stopped`` said so. Nothing goes to the draft's source."""
+        teams = self.context.settings.teams
+        mine: list[DraftPick] = []
+        while (clock := self.engine.on_the_clock()) is not None and clock.pick_no <= rounds * teams:
+            if stopped():
+                return None
+            if clock.manager_id == self.me.platform_id:
+                mine.append(self._apply(clock, self._find(choose(self.engine))))
+            else:
+                self._apply(clock, self._player(self._draw(clock)))
+        return mine
 
     async def _run_cpu(self) -> None:
         """The computer seats pick until it is the person's turn or the board is full.
@@ -536,6 +739,9 @@ class HandDraft(HeldDraft):
         )
         self._by_id = {p.platform_id: p for p, _ in self._pool}
         self._undone = 0
+
+    def _can_undo(self) -> bool:
+        return bool(self.engine.picks)
 
     def _entered(self) -> tuple[str, ...]:
         return tuple(
@@ -704,10 +910,26 @@ class PracticeAuction(HeldDraft):
                 self.source.block(event)
 
 
+def _take_spot(context: DraftContext, me: str, slot: int | None) -> tuple[DraftContext, str | None]:
+    """The person's asked first-round spot in a league's snake draft (``None``: the
+    league's own). An auction has no spots."""
+    if slot is None or context.settings.draft_type is DraftType.AUCTION:
+        return context, None
+    try:
+        return swap_spot(context, me, slot)
+    except LeagueNotUsableError as exc:
+        raise PracticeError(str(exc), exc.code) from exc
+
+
+def _from_past(seasons: int) -> str:
+    said = "1 season" if seasons == 1 else f"{seasons} seasons"
+    return f"The other teams start from their own past drafts ({said})."
+
+
 def _order(by_hand: bool) -> dict[str, bool]:
-    """A draft entered by hand needs the league's real order (the keyword is left off
-    otherwise)."""
-    return {"need_order": True} if by_hand else {}
+    """What a league is read for: a draft entered by hand needs the league's real order; a
+    practice draft keeps its kept players and traded picks."""
+    return {"need_order": True} if by_hand else {"carry": True}
 
 
 def _unlisted(pick_no: int) -> PlayerRef:
@@ -746,6 +968,18 @@ def name_matches(needle: str, name: str) -> bool:
     return wanted != "" and wanted in search_form(name)
 
 
+def _as_advised(player: PlayerRef, advised: PlayerRef | None) -> PlayerRef:
+    """``player`` with the advice's name for him, and its position where he has none."""
+    if advised is None:
+        return player
+    changes: dict[str, object] = {}
+    if advised.name and advised.name != advised.platform_id:
+        changes["name"] = advised.name
+    if player.position is None and advised.position is not None:
+        changes["position"] = advised.position
+    return player.model_copy(update=changes) if changes else player
+
+
 def _player_of(universe: Universe, j: int) -> PlayerRef:
     group = int(universe.group[j])
     player_id = universe.player_ids[j]
@@ -777,6 +1011,11 @@ class RecentPick:
     position: str | None
     price: int | None = None
     """Auction only: what the team paid."""
+    player_id: str | None = None
+    """The platform's player id, for his picture."""
+    kept: bool = False
+    """A kept player on the pick he cost: nobody chose him in this draft."""
+    nfl_team: str | None = None
 
 
 @dataclass(frozen=True)
@@ -788,8 +1027,13 @@ class Leaguemate:
     spots_left: int | None = None
 
 
+def shown_name(manager: Manager) -> str:
+    """The team's name as the advice and the report beside the page say it, or "You"."""
+    return YOU if manager.display_name == YOU else manager.name
+
+
 def team_names(context: DraftContext) -> dict[str, str]:
-    return {m.platform_id: m.display_name or m.platform_id for m in context.managers}
+    return {m.platform_id: shown_name(m) for m in context.managers}
 
 
 def _recent_pick(pick: DraftPick, me: Manager, names: Mapping[str, str]) -> RecentPick:
@@ -802,6 +1046,9 @@ def _recent_pick(pick: DraftPick, me: Manager, names: Mapping[str, str]) -> Rece
         name=pick.player.name,
         position=pick.player.position.value if pick.player.position else None,
         price=pick.auction_amount,
+        player_id=pick.player.platform_id,
+        nfl_team=pick.player.nfl_team,
+        kept=pick.is_keeper,
     )
 
 
@@ -810,7 +1057,8 @@ def board_lists(
 ) -> tuple[tuple[RecentPick, ...], tuple[RecentPick, ...]]:
     """The last 12 picks (or sales) and the person's own."""
     picks = engine.picks
-    recent = tuple(_recent_pick(p, me, names) for p in picks[-12:])
+    # A kept player was there before the draft: never one of the latest picks.
+    recent = tuple(_recent_pick(p, me, names) for p in [p for p in picks if not p.is_keeper][-12:])
     mine = tuple(
         _recent_pick(p, me, names) for p in picks if p.manager.platform_id == me.platform_id
     )
@@ -826,7 +1074,7 @@ def leaguemates(engine: DraftEngine) -> tuple[Leaguemate, ...]:
         out.append(
             Leaguemate(
                 slot=m.draft_slot or 0,
-                name=m.display_name or f"Team {m.draft_slot}",
+                name=shown_name(m),
                 budget_left=None if team is None else team.budget_left,
                 spots_left=None if team is None else team.roster_spots_left,
             )
@@ -857,6 +1105,25 @@ class PracticeView:
     can_undo: bool = False
 
 
+@dataclass(frozen=True)
+class SetupKept:
+    """A league's kept players, as the setup needs them."""
+
+    players: list[tuple[str, PlayerRef, int | None]] = field(default_factory=list)
+    """``(team id, player, round)``, round by round."""
+    rounds: int = 0
+    """How many rounds the draft has: a typed kept player's can be any of them."""
+    keeper_league: bool = False
+
+
+@dataclass(frozen=True)
+class LeagueLineup:
+    teams: list[tuple[str, str]]
+    defenders: int
+    """Starting spots that take individual defenders (0 in a league that starts none)."""
+    kept: SetupKept
+
+
 class PracticeDrafts:
     """Every practice draft of this process."""
 
@@ -871,9 +1138,12 @@ class PracticeDrafts:
         on_end: Callable[[HeldDraft], None] | None = None,
         seed: int | None = None,
         extra_players: Callable[[str], Awaitable[Sequence[PlayerRef]]] | None = None,
+        espn_players: Callable[[], SleeperIndex | None] = lambda: None,
     ) -> None:
         """``extra_players``: given a season, every player the advice projects (best
-        first), so the person can draft whoever the panel names."""
+        first), so the person can draft whoever the panel names. ``espn_players``:
+        Sleeper's player list as held now, to know ESPN's kept players by."""
+        self._espn_players = espn_players
         self._extra_players = extra_players
         self._predictions = predictions
         self._sleeper = sleeper
@@ -882,6 +1152,7 @@ class PracticeDrafts:
         self._monotonic = monotonic
         self._on_end = on_end
         self._seed = seed
+        self._replaying = asyncio.Lock()
         self._drafts: dict[str, HeldDraft] = {}
         self.espn_leagues = EspnPracticeLeagues(monotonic)
         """The ESPN leagues people's extensions sent (memory only)."""
@@ -948,7 +1219,12 @@ class PracticeDrafts:
     # ------------------------------------------------------------------- create
 
     async def create(
-        self, settings: PracticeSettings, *, owner: object | None, client: str
+        self,
+        settings: PracticeSettings,
+        *,
+        owner: object | None,
+        client: str,
+        styles: TeamStyles | None = None,
     ) -> HeldDraft:
         """A new practice draft, with the computer seats run up to the person's first
         turn. Raises :class:`PracticeError` (the person's settings can't be used),
@@ -957,28 +1233,42 @@ class PracticeDrafts:
         self._prune()
         by_hand = settings.mode == "byHand"
         self._check_room(client, by_hand=by_hand)
+        in_league = settings.sleeper_league is not None or settings.espn_league is not None
+        if by_hand and in_league and settings.slot is not None:
+            raise PracticeError("when you enter every pick, the league's own draft order is used")
         if (
             by_hand
             and settings.slot is None
             and settings.sleeper_league is None
             and (settings.espn_league is None)
         ):
-            raise PracticeError("say which place in the first round is yours")
+            raise PracticeError("Choose your draft spot first.")
         rng = random.Random(self._seed)  # noqa: S311 - not security
+        left_out = LeftOut()
         draft_id = PRACTICE_PREFIX + secrets.token_hex(16)
         season = self._season()
         if settings.sleeper_league is not None:
             context, me = await self._league_context(
-                settings, draft_id, season, rng, **_order(by_hand)
+                settings, draft_id, season, rng, left_out, **_order(by_hand)
             )
         elif settings.espn_league is not None:
             context, me = self._espn_context(
-                settings.espn_league, client, draft_id, season, rng, **_order(by_hand)
+                settings.espn_league,
+                client,
+                draft_id,
+                season,
+                rng,
+                left_out,
+                slot=settings.slot,
+                without_kept=settings.without_kept,
+                **_order(by_hand),
             )
         else:
             slot = settings.slot or rng.randint(1, settings.teams)
             context = context_for(settings, draft_id=draft_id, season=season, slot=slot)
             me = context.manager(manager_id(slot))
+        if settings.kept and in_league and not by_hand:
+            context = await self._with_typed(context, settings.kept, left_out)
         np_rng = np.random.default_rng(None if self._seed is None else self._seed + 1)
         # The draft holds a league's names in memory only; nothing is stored.
         draft: HeldDraft
@@ -995,29 +1285,33 @@ class PracticeDrafts:
                 # All or nothing, and before anything else of this client's is ended.
                 await hand.enter(settings.picks)
         elif context.settings.draft_type is DraftType.AUCTION:
-            draft = await self._auction(context, me, owner, client, np_rng)
+            budget = context.settings.auction_budget
+            if budget is not None and budget < context.roster.size:
+                raise PracticeError(BUDGET_TOO_SMALL)
+            draft = await self._auction(
+                context, me, owner, client, np_rng, left_out.notes(auction=True)
+            )
         else:
-            draft = await self._snake(context, me, owner, client, np_rng)
-        self._replace_oldest(client, by_hand=by_hand)
-        self._drafts[draft_id] = draft
-        try:
-            await draft.start()
-        except BaseException:
-            self.end(draft_id)
-            raise
+            draft = await self._snake(
+                context, me, owner, client, np_rng, left_out.notes(auction=False),
+                espn=settings.espn_league is not None, styles=styles,
+            )  # fmt: skip
+        if not by_hand and draft.for_everyone < context.settings.total_picks:
+            raise PracticeError(TOO_MANY_PICKS)
+        await self._hold(draft, client, by_hand=by_hand)
         log.info(
             "practice draft %s started: %d teams, %d rounds",
             draft_id, context.settings.teams, context.settings.rounds,
         )  # fmt: skip
         return draft
 
-    def _check_room(self, client: str, *, by_hand: bool) -> None:
+    def _check_room(self, client: str, *, by_hand: bool, keep: str | None = None) -> None:
         """A client at its own limit gives up its oldest draft for the new one (never a
         by-hand draft for a practice draft), so a full registry still has room for it."""
-        replaces = len(self._victims(client, by_hand=by_hand))
+        replaces = len(self._victims(client, by_hand=by_hand, keep=keep))
         if len(self._drafts) - replaces >= self.limits.max_drafts:
             raise TooManyPracticeDraftsError(
-                "the server is holding as many practice drafts as it allows; try again later"
+                "Practice is full right now. Try again in a few minutes."
             )
 
     async def from_board(
@@ -1071,15 +1365,71 @@ class PracticeDrafts:
         # The players of the list by key; anyone else is "someone not on this list".
         known = {p.player_key: p.platform_id for p, _ in draft._pool}
         await draft.enter([known.get(p.player.player_key, UNLISTED) for p in ordered])
-        self._replace_oldest(client, by_hand=True)
+        await self._hold(draft, client, by_hand=True)
+        log.info("practice draft %s carried over %d picks", draft_id, len(ordered))
+        return draft
+
+    async def from_picks(
+        self,
+        settings: PracticeSettings,
+        picks: Sequence[str],
+        *,
+        seed: int,
+        owner: object | None,
+        client: str,
+    ) -> PracticeDraft:
+        """A practice draft that goes on from ``picks``, made in order from an empty board
+        with the computer seats' room seeded by ``seed`` (a try-a-draft pack's picks).
+        A pick that can't be made raises :class:`PlayerUnavailableError` before anything
+        of this client's is ended."""
+        self._prune()
+        self._check_room(client, by_hand=False)
+        draft_id = PRACTICE_PREFIX + secrets.token_hex(16)
+        slot = settings.slot or 1
+        context = context_for(settings, draft_id=draft_id, season=self._season(), slot=slot)
+        me = context.manager(manager_id(slot))
+        rng = np.random.default_rng(seed)
+        draft = await self._snake(context, me, owner, client, rng)
+        async with self._replaying:  # one at a time: each is a quarter second of work
+            await draft.replay(picks)
+        await self._hold(draft, client, by_hand=False)
+        log.info("practice draft %s went on from %d picks", draft_id, len(picks))
+        return draft
+
+    async def again(
+        self, draft: HeldDraft, pick_no: int, *, owner: object | None, client: str
+    ) -> PracticeDraft:
+        """A new draft from just before one of the person's picks in a finished draft
+        against computer teams (see :meth:`PracticeDraft.again`). The draft it came from
+        is never the one that makes room for it."""
+        self._prune()
+        if not isinstance(draft, PracticeDraft):
+            raise PracticeError("only a snake draft against computer teams can be gone back to")
+        self._check_room(client, by_hand=False, keep=draft.draft_id)
+        twin = await draft.again(
+            pick_no,
+            draft_id=PRACTICE_PREFIX + secrets.token_hex(16),
+            owner=owner,
+            client=client,
+            rng=np.random.default_rng(None if self._seed is None else self._seed + 1),
+        )
+        await self._hold(twin, client, by_hand=False, keep=draft.draft_id)
+        log.info("practice draft %s went back to pick %d", twin.draft_id, pick_no)
+        return twin
+
+    async def _hold(
+        self, draft: HeldDraft, client: str, *, by_hand: bool, keep: str | None = None
+    ) -> None:
+        """Keep a new draft (the client's oldest makes room, but never ``keep``) and run it
+        to the person's turn."""
+        draft_id = draft.context.draft_id
+        self._replace_oldest(client, by_hand=by_hand, keep=keep)
         self._drafts[draft_id] = draft
         try:
             await draft.start()
         except BaseException:
             self.end(draft_id)
             raise
-        log.info("practice draft %s carried over %d picks", draft_id, len(ordered))
-        return draft
 
     async def _snake(
         self,
@@ -1088,37 +1438,114 @@ class PracticeDrafts:
         owner: object | None,
         client: str,
         rng: np.random.Generator,
+        left_out: Sequence[str] = (),
+        *,
+        espn: bool = False,
+        styles: TeamStyles | None = None,
     ) -> PracticeDraft:
-        notes: list[str] = []
+        seats = await self._seats(context, me, owner, client, left_out, espn=espn, styles=styles)
+        return seats.new(rng)
+
+    async def _seats(
+        self,
+        context: DraftContext,
+        me: Manager,
+        owner: object | None,
+        client: str,
+        left_out: Sequence[str] = (),
+        *,
+        espn: bool = False,
+        styles: TeamStyles | None = None,
+    ) -> Rehearsals:
+        """Everything a practice snake draft of ``context`` is made from, read once."""
+        notes: list[str] = list(left_out)
+        if context.keepers:
+            count = len(context.keepers)
+            notes.append(
+                "1 kept player is already on his team."
+                if count == 1
+                else f"{count} kept players are already on their teams."
+            )
         predictor = self._predictions.predictor(context)
         room_list = await self._predictions.room_places(context)
         priors: Mapping[str, np.ndarray] = {}
         if context.league_id is not None:
             priors, note = await self._predictions.starting_styles(context)
-            notes.append(note)
+            if not priors:
+                log.info("practice draft %s: %s", context.draft_id, note)
+            notes.append(note if priors else NO_STYLES)
+        elif espn:
+            kept = None if styles is None else styles.starts(predictor.model)
+            if kept and styles is not None:
+                priors = kept
+                notes.append(_from_past(styles.seasons))
+            else:
+                notes.append(ESPN_NO_STYLES)
         else:
-            notes.append("Every computer seat starts from the average drafter.")
+            notes.append("The computer teams pick like average managers.")
         # The person's own seat is not a computer seat. A ``Starts`` stays one, so that
         # the room plays from the beliefs the live report would show.
         if isinstance(priors, Starts):
             priors = priors.without(me.platform_id)
         else:
             priors = {k: v for k, v in priors.items() if k != me.platform_id}
-        return PracticeDraft(
-            draft_id=context.draft_id,
-            context=context,
-            me=me,
-            owner=owner,
-            client=client,
-            predictor=predictor,
-            priors=priors,
-            room_list=room_list,
-            notes=notes,
-            rng=rng,
-            limits=self.limits,
-            monotonic=self._monotonic,
-            extra=await self._extras(context.season),
-        )
+        extra = await self._extras(context.season)
+
+        def new(rng: np.random.Generator) -> PracticeDraft:
+            return PracticeDraft(
+                draft_id=context.draft_id,
+                context=context,
+                me=me,
+                owner=owner,
+                client=client,
+                predictor=predictor,
+                priors=priors,
+                room_list=room_list,
+                notes=notes,
+                rng=rng,
+                limits=self.limits,
+                monotonic=self._monotonic,
+                extra=extra,
+            )
+
+        return Rehearsals(context, predictor, room_list, new, left_out=tuple(left_out))
+
+    async def rehearsals(
+        self, settings: PracticeSettings, client: str, draft_id: str, seed: int
+    ) -> Rehearsals:
+        """A practice snake draft's room, to play over and over without holding a draft
+        (:mod:`ontheclock.practice.many`). ``seed`` draws what a new draft would draw.
+        Raises :class:`PracticeError` for an auction, a dynasty draft, a draft entered by
+        hand or a league with no order and no spot named."""
+        if settings.mode == "byHand":
+            raise PracticeError("Only a practice draft can be played out.")
+        rng = random.Random(seed)  # noqa: S311 - not security
+        left_out = LeftOut()
+        season = self._season()
+        order = _order(settings.slot is None)
+        if settings.sleeper_league is not None:
+            context, me = await self._league_context(
+                settings, draft_id, season, rng, left_out, **order
+            )
+        elif settings.espn_league is not None:
+            context, me = self._espn_context(
+                settings.espn_league,
+                client,
+                draft_id,
+                season,
+                rng,
+                left_out,
+                slot=settings.slot,
+                **order,
+            )
+        elif settings.slot is None:
+            raise PracticeError("Choose your draft spot first.")
+        else:
+            context = context_for(settings, draft_id=draft_id, season=season, slot=settings.slot)
+            me = context.manager(manager_id(settings.slot))
+        if context.settings.draft_type is DraftType.AUCTION or context.dynasty_kind is not None:
+            raise PracticeError("Only a redraft snake draft can be played out.")
+        return await self._seats(context, me, None, client, left_out.notes(auction=False))
 
     async def _extras(self, season: str) -> Sequence[PlayerRef]:
         """Every projected player the advice can name (none if they can't be read now:
@@ -1138,6 +1565,7 @@ class PracticeDrafts:
         owner: object | None,
         client: str,
         rng: np.random.Generator,
+        left_out: Sequence[str] = (),
     ) -> PracticeAuction:
         """The players and their draft positions come from the pick models' ADP table
         for the same league as a snake draft (the pick model itself is not used: it
@@ -1162,33 +1590,39 @@ class PracticeDrafts:
             client=client,
             public=public,
             room=room,
-            notes=("The computer teams bid from their own values; their bids are never shown.",),
+            notes=(
+                "The computer teams bid from their own values; their bids are never shown.",
+                *left_out,
+            ),
             rng=rng,
             limits=self.limits,
             monotonic=self._monotonic,
             extra=await self._extras(context.season),
         )
 
-    def _victims(self, client: str, *, by_hand: bool) -> list[HeldDraft]:
+    def _victims(self, client: str, *, by_hand: bool, keep: str | None = None) -> list[HeldDraft]:
         """The client's drafts that end to make room for a new one: the oldest practice
-        drafts first; a by-hand draft only for another by-hand draft."""
+        drafts first; a by-hand draft only for another by-hand draft. ``keep``: a draft
+        that stays (the one a new draft is being made from)."""
         mine = sorted((d for d in self._drafts.values() if d.client == client), key=_created)
         excess = len(mine) - self.limits.per_client + 1
         if excess <= 0:
             return []
-        order = [d for d in mine if not d.by_hand]
+        order = [d for d in mine if not d.by_hand and d.draft_id != keep]
         order += [d for d in mine if d.by_hand and d.complete]  # finished: nothing to lose
         if by_hand:
             order += [d for d in mine if d.by_hand and not d.complete]
         if len(order) < excess:
             raise HandDraftsOpenError(
-                "a draft you are entering by hand is still open: finish it or end it "
-                "before starting a practice draft"
+                "You're still entering another draft by hand. Finish it or end it, "
+                "then start a practice draft."
             )
         return order[:excess]
 
-    def _replace_oldest(self, client: str, *, by_hand: bool = False) -> None:
-        for victim in self._victims(client, by_hand=by_hand):
+    def _replace_oldest(
+        self, client: str, *, by_hand: bool = False, keep: str | None = None
+    ) -> None:
+        for victim in self._victims(client, by_hand=by_hand, keep=keep):
             self.end(victim.draft_id)
 
     async def _by_hand(
@@ -1215,7 +1649,7 @@ class PracticeDrafts:
                 *(
                     (
                         "This board was carried over from the draft being followed. The picks "
-                        "you enter here are not kept in this browser: if the server restarts, "
+                        "you enter here aren't kept in this browser: if we restart, "
                         "press Go on by hand again from the live draft.",
                     )
                     if carried
@@ -1241,11 +1675,13 @@ class PracticeDrafts:
         draft_id: str,
         season: str,
         rng: random.Random,
+        left_out: LeftOut,
         *,
         need_order: bool = False,
+        carry: bool = False,
     ) -> tuple[DraftContext, Manager]:
         if self._sleeper is None or settings.sleeper_league is None:
-            raise PracticeError("Sleeper leagues can't be read on this server")
+            raise PracticeError("Sleeper leagues can't be read here")
         if settings.team is None:
             raise PracticeError("say which team is yours")
         with redacting_logs():
@@ -1257,21 +1693,24 @@ class PracticeDrafts:
                     season=season,
                     rng=rng,
                     need_order=need_order,
+                    left_out=left_out,
+                    carry=carry,
                 )
             except LeagueNotUsableError as exc:
-                raise PracticeError(str(exc)) from exc
-        by_id = {m.platform_id: m for m in context.managers}
-        me = by_id.get(settings.team)
-        if me is None:
-            raise PracticeError("that team is not in this league")
-        names = {
-            m.platform_id: (YOU if m is me else m.display_name or f"Team {m.draft_slot}")
-            for m in context.managers
-        }
+                raise PracticeError(str(exc), exc.code) from exc
+        if all(m.platform_id != settings.team for m in context.managers):
+            raise PracticeError("That team isn't in this league. Choose your team again.")
+        if settings.without_kept and context.keepers:
+            context = context.model_copy(update={"keepers": ()})
+            left_out.keepers = True
+        context, other = _take_spot(context, settings.team, settings.slot)
+        me = context.manager(settings.team)
+        names = {m.platform_id: (YOU if m is me else m.name) for m in context.managers}
         managers = tuple(
             m.model_copy(update={"display_name": names[m.platform_id]}) for m in context.managers
         )
         context = context.model_copy(update={"managers": managers})
+        left_out.swapped_with = names[other] if other is not None else None
         return context, context.manager(me.platform_id)
 
     def _espn_context(
@@ -1281,36 +1720,132 @@ class PracticeDrafts:
         draft_id: str,
         season: str,
         rng: random.Random,
+        left_out: LeftOut,
         *,
+        slot: int | None = None,
         need_order: bool = False,
+        carry: bool = False,
+        without_kept: bool = False,
     ) -> tuple[DraftContext, Manager]:
         kept = self.espn_leagues.get(client, league_id)
         if kept is None:
-            raise PracticeError("open this league on ESPN with the extension on, then try again")
+            raise PracticeError(
+                "Open this league on ESPN with the Handcuff extension on, then try again."
+            )
         try:
             context = espn_practice_context(
-                kept, draft_id=draft_id, season=season, rng=rng, need_order=need_order
+                kept,
+                draft_id=draft_id,
+                season=season,
+                rng=rng,
+                need_order=need_order,
+                left_out=left_out,
+                carry=carry,
+                players=self._espn_players(),
             )
         except LeagueNotUsableError as exc:
-            raise PracticeError(str(exc)) from exc
+            raise PracticeError(str(exc), exc.code) from exc
+        if without_kept and context.keepers:
+            context = context.model_copy(update={"keepers": ()})
+            left_out.keepers = True
+        context, other = _take_spot(context, str(kept.team_id), slot)
+        if other is not None:
+            left_out.swapped_with = context.manager(other).name
         return context, context.manager(str(kept.team_id))
 
     async def peek_league(self, league_id: str) -> list[tuple[str, str]]:
         """The league's teams as ``(team id, name)``, for choosing which is yours."""
+        return (await self.peek_league_lineup(league_id)).teams
+
+    async def peek_league_lineup(self, league_id: str) -> LeagueLineup:
+        """The league as the setup asks about it, before a draft of it is started."""
         if self._sleeper is None:
-            raise PracticeError("Sleeper leagues can't be read on this server")
+            raise PracticeError("Sleeper leagues can't be read here")
+        left_out = LeftOut()
         with redacting_logs():
             try:
                 context = await read_sleeper_league(
                     self._sleeper, league_id, draft_id="peek", season=self._season(),
-                    rng=random.Random(0),  # noqa: S311 - not security
+                    rng=random.Random(0), left_out=left_out, carry=True,  # noqa: S311
                 )  # fmt: skip
             except LeagueNotUsableError as exc:
-                raise PracticeError(str(exc)) from exc
-        return [
-            (m.platform_id, m.display_name or m.team_name or f"Team {m.platform_id}")
-            for m in sorted(context.managers, key=lambda m: m.platform_id)
+                raise PracticeError(str(exc), exc.code) from exc
+        teams = [
+            # By username first: the page finds the person's own team by theirs.
+            (m.platform_id, m.display_name or m.name)
+            # "Team 2" before "Team 10".
+            for m in sorted(context.managers, key=lambda m: (len(m.platform_id), m.platform_id))
         ]
+        defenders = sum(context.roster.slots.get(slot, 0) for slot in IDP_SLOTS)
+        return LeagueLineup(teams, defenders, await self._setup_kept(context, left_out))
+
+    async def espn_kept(self, kept: KeptLeague) -> SetupKept:
+        """The kept players a practice draft of this ESPN league would have, as in
+        :meth:`peek_league_lineup`."""
+        left_out = LeftOut()
+        try:
+            context = espn_practice_context(
+                kept, draft_id="peek", season=self._season(),
+                rng=random.Random(0),  # noqa: S311 - not security
+                carry=True, players=self._espn_players(), left_out=left_out,
+            )  # fmt: skip
+        except LeagueNotUsableError:
+            return SetupKept()  # Start says why there is no draft
+        return await self._setup_kept(context, left_out)
+
+    async def _setup_kept(self, context: DraftContext, left_out: LeftOut) -> SetupKept:
+        """What the setup says of kept players. A keeper auction has none to show or type."""
+        if context.settings.draft_type is not DraftType.SNAKE:
+            return SetupKept()
+        return SetupKept(
+            players=await self._kept_players(context),
+            rounds=context.settings.rounds,
+            keeper_league=left_out.keeper_league,
+        )
+
+    async def _with_typed(
+        self, context: DraftContext, typed: Sequence[TypedKeeper], left_out: LeftOut
+    ) -> DraftContext:
+        """``context`` with the kept players the person typed. An auction takes money for a
+        kept player, which isn't done here: its draft says so instead."""
+        if context.settings.draft_type is not DraftType.SNAKE:
+            left_out.keepers = True
+            return context
+        public = await self._public(context)
+        if public is None:
+            return context  # the draft itself says why there is none
+        try:
+            return with_typed(
+                context,
+                typed,
+                lambda i: public.names[public.index[i]] or i if i in public.index else None,
+            )
+        except KeeperEntryError as exc:
+            raise PracticeError(str(exc)) from exc
+
+    async def _public(self, context: DraftContext) -> Universe | None:
+        """The players a practice draft of ``context`` would know."""
+        try:
+            predictor = self._predictions.predictor(context)
+        except PredictionUnavailableError:
+            return None
+        # As the draft itself reads them: the room's list can name players the table lacks.
+        room_list = await self._predictions.room_places(context)
+        table = predictor.table_for(room_list, context.season)
+        return Universe.from_adp(table, size=len(table.entries))
+
+    async def _kept_players(self, context: DraftContext) -> list[tuple[str, PlayerRef, int | None]]:
+        """The context's kept players that a practice draft knows, the earliest round
+        first and those that cost no pick last."""
+        public = await self._public(context) if context.keepers else None
+        if public is None:
+            return []  # none, or Start says why there is no draft
+        found = [
+            (k.manager_id, _player_of(public, public.index[k.player_platform_id]), k.round)
+            for k in context.keepers
+            if k.player_platform_id in public.index
+        ]
+        return sorted(found, key=lambda kept: (kept[2] is None, kept[2] or 0, kept[1].name))
 
 
 __all__ = [
@@ -1319,6 +1854,7 @@ __all__ = [
     "DraftFullError",
     "HandDraft",
     "HeldDraft",
+    "LeagueLineup",
     "NotYourTurnError",
     "NothingToUndoError",
     "PlayerUnavailableError",
@@ -1328,5 +1864,6 @@ __all__ = [
     "PracticeError",
     "PracticeLimits",
     "PracticeView",
+    "SetupKept",
     "TooManyPracticeDraftsError",
 ]

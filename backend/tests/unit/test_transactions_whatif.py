@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.transactions.grade import Move, MoveKind, SeasonData, Side
 from ontheclock.transactions.whatif import (
@@ -282,7 +284,7 @@ def test_a_trade_lists_at_most_twelve_names_a_side() -> None:
 def test_a_trade_for_picks_is_judged_like_the_trade_grade_does() -> None:
     """Team 1 gives its third back for a pick (no player comes back). The what-if
     doesn't cut the roster, so its effect is the same as the grade's."""
-    from ontheclock.transactions.grade import grade_move
+    from ontheclock.transactions.grade import grade_live
 
     base = {"star": 20.0, "mid": 9.0, "back": 9.0, "other": 8.0}
     pts = {1: dict(base), 2: dict(base), 3: {**base, "mid": 0.0}}
@@ -299,7 +301,7 @@ def test_a_trade_for_picks_is_judged_like_the_trade_grade_does() -> None:
             Side(2, frozenset({"back"}), frozenset()),
         ),
     )
-    grade = grade_move(d, move).sides[0]
+    grade = grade_live(d, move).sides[0]
     result = whatif_of(d, [move], schedule(Game(2, 1, 2, 1.0, 2.0), Game(3, 1, 2, 1.0, 2.0)), {})
     assert result is not None
     undone = sum(c.effects[1] for c in result.cells if c.team == 1)  # the effect of undoing it
@@ -310,7 +312,7 @@ def test_a_many_for_one_trade_with_a_bye_week_is_cut_like_the_grade() -> None:
     """Team 1 turns three bench players into a star; its old starter is on bye in week
     2. Undoing the trade cuts the roster to the real size, as the trade grade does. A
     second trade only gives a player for a pick: undone alone, nothing is cut."""
-    from ontheclock.transactions.grade import grade_move
+    from ontheclock.transactions.grade import grade_live
 
     base = {"star": 20.0, "other": 8.0, "bad1": 6.0, "bad2": 5.0, "bad3": 5.0, "mid": 7.0}
     pts = {1: dict(base), 2: {**base, "other": 0.0}}
@@ -342,4 +344,51 @@ def test_a_many_for_one_trade_with_a_bye_week_is_cut_like_the_grade() -> None:
     # picks undone alone: no cut, star 20 + mid 7 = 27: +3.
     # both: cut to 2 (other, mid) -> mid 7 + 4 = 11: -13.
     assert cell.effects == (0.0, -14.0, 3.0, -13.0)
-    assert cell.effects[1] == -grade_move(d, many).sides[0].gain
+    assert cell.effects[1] == -grade_live(d, many).sides[0].gain
+
+
+def _swap(week: int, a: int, a_gets: str, b: int, b_gets: str) -> Move:
+    got, gave = frozenset({a_gets}), frozenset({b_gets})
+    return Move(MoveKind.TRADE, week, (Side(a, got, gave), Side(b, gave, got)))
+
+
+@pytest.mark.parametrize("newest_first", [False, True])
+def test_a_player_traded_on_is_not_given_back_when_both_trades_are_undone(
+    newest_first: bool,
+) -> None:
+    # Team 1 traded bad1 for star, then star for mid. Without either trade it still has
+    # bad1 (5) + other (10) = 15, not the star it never would have had.
+    pts = {"bad1": 5.0, "other": 10.0, "star": 25.0, "mid": 20.0}
+    d = data(
+        {
+            1: {1: {"bad1", "other"}, 2: {"star"}, 3: {"mid"}},
+            2: {1: {"star", "other"}, 2: {"bad1"}, 3: {"mid"}},
+            3: {1: {"mid", "other"}, 2: {"bad1"}, 3: {"star"}},
+        },
+        {w: dict(pts) for w in (1, 2, 3)},
+    )
+    trades = [_swap(1, 1, "star", 2, "bad1"), _swap(2, 1, "mid", 3, "star")]
+    if newest_first:
+        trades.reverse()
+    result = whatif_of(d, trades, schedule(Game(3, 1, 2, 30.0, 5.0)), {})
+    assert result is not None
+    cell = next(c for c in result.cells if c.team == 1)
+    assert cell.trades == (0, 1)
+    assert cell.effects[0b11] == 15.0 - 30.0
+
+
+def test_a_player_traded_away_and_back_is_left_as_the_roster_has_him() -> None:
+    pts = {"bad1": 5.0, "other": 10.0, "star": 25.0}
+    d = data(
+        {
+            1: {1: {"star", "other"}, 2: {"bad1"}},
+            2: {1: {"bad1", "other"}, 2: {"star"}},
+            3: {1: {"star", "other"}, 2: {"bad1"}},
+        },
+        {w: dict(pts) for w in (1, 2, 3)},
+    )
+    trades = [_swap(2, 1, "bad1", 2, "star"), _swap(3, 1, "star", 2, "bad1")]
+    result = whatif_of(d, trades, schedule(Game(3, 1, 2, 35.0, 5.0)), {})
+    assert result is not None
+    cell = next(c for c in result.cells if c.team == 1)
+    assert cell.effects[0b11] == 0.0

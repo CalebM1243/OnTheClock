@@ -178,9 +178,15 @@ far the computer's clock runs ahead (the smallest of the last five, which counts
 least), and a fast or slow PC clock neither hides the card early nor skews the count.
 The phone does the same with the server's `sentAt` in place of `last_action_at`.
 
+**Waiting for the start.** A draft that has not started is read once a minute. From 5
+minutes before its start time until 60 minutes after it, the draft alone is read every 5
+seconds, so the start is noticed at once; the traded picks and league stay at once a minute.
+A draft with no start time, or one days past it, stays at once a minute.
+
 All told, at most about 54 calls a minute per draft against Sleeper's limit of 1,000 a
 minute per IP, which with the default budget (600 a minute, 70% of it for live drafts)
-means 7 drafts followed at once *that the server reads itself*. A draft the extension feeds (it reads
+means 7 drafts followed at once *that the server reads itself*. A draft the extension or the draft
+page feeds (it reads
 Sleeper in the person's browser and posts the picks, `POST /sleeper/drafts/<id>/feed`) costs the
 server about 1.4 calls a minute and doesn't count toward the 7 (unless a second person watches
 the same draft: fed data is shown only to the one who fed it); see docs/CAPACITY.md. The extension
@@ -702,11 +708,17 @@ belief on "never there"; `present` rules autopick out and keeps what the picks s
 his style; `auto` takes the word back. It is applied on top of the belief each time a
 report is worked out (`LogitMixture.hold`), so the belief the picks built keeps running
 underneath and comes back the moment the word is withdrawn. It works with today's
-one-style models too. The prediction service keeps the words by draft: a Sleeper draft
-by its id, an ESPN draft by league and season, because an ESPN draft is followed under a
-feed id that is made anew each time the room is opened (so a page reload keeps the
-words, and two people following the same league's draft share them; an ESPN mock with no
-league id keeps them by feed and loses them on a reload). They are in memory only: a
+one-style models too. The prediction service keeps the words by account and draft: a Sleeper
+draft by its id, an ESPN draft by league and season, because an ESPN draft is followed
+under a feed id that is made anew each time the room is opened (so a page reload keeps
+the words; an ESPN mock with no league id keeps them by feed and loses them on a
+reload). **They are the account's own** (issue #1110): they change only that account's
+odds and advice. Reports are kept per team and per set of words, so accounts that said
+nothing, or the same, share one simulation; at most four different non-empty sets are
+simulated per draft at once, and a fifth sees the shared odds with
+`marks_waiting: true` until a place frees. The operator's shared token and a server
+without accounts have no account and share one set, as before. The `autopick-marks`
+holder drops an account's words with the account. They are in memory only: a
 server restart forgets them. A new word stops a simulation that is under way and tells
 everyone watching. The report for the board is then worked out again, and the advice
 with it: a report is "current" only if it was worked out at this version of the board
@@ -2115,7 +2127,8 @@ bid, and up to five players to nominate.
   for the league's format, the same list a Sleeper room shows and the pick predictions
   read for a team on autopick (`LIST_FIELDS`, read by `sessions/advice.auction_list`).
   A player's share of the spare money (budgets left, less $1
-  for every open spot) falls off as `exp(-adp / (decay x teams x roster spots))`, over
+  for every open spot, of the teams with a spot open: a full team's leftover can buy
+  nothing) falls off as `exp(-adp / (decay x teams x roster spots))`, over
   the players still unsold, with a decay of 0.215, or 0.24 where two quarterbacks can
   start (`price_decay`). The price to beat is what the other teams would pay: their
   spare money per open spot, spread that way, and never more than the most any of them
@@ -2202,6 +2215,9 @@ bid, and up to five players to nominate.
   player who fills one is worth anything, and each at least $1 (the slot has to be
   bought). Without it the simulated auctions ended teams with no kicker: the bench
   players bought with the last spots each looked worth a dollar.
+* *Position limits*: where a Sleeper room holds teams to them and the team is at one,
+  players of that position are worth nothing to it and are not put up (`room_left`, as
+  in snake drafts).
 * *The most to bid* is the worth, no more than the team can bid. In an auction the
   winner pays about the second-highest bid, so bidding up to the worth costs nothing
   when nobody values the player as much.
@@ -2426,9 +2442,14 @@ boards with the tested code's answers). Change them only with a new test. The ad
 points, position limits and replacement and waiver levels are the advice's.
 
 **Serving.** Today's advice goes out as before. When it is for the pick on the clock, a
-plan for that exact board is started on the planner's one thread (at a lower priority;
-one plan per draft and team, one running and one waiting at most, and none while the
-container uses more than 85% of its memory). Once it is in, the draft's watchers are
+plan for that exact board is started on the planner's one thread (one plan per draft and
+team, one running and four waiting at most, and none while the container uses more than
+85% of its memory). While a plan runs or waits, pick odds and advice for teams more than
+one pick from their turn wait for it (`sessions/urgency.py`), so it gets the processor. A
+busy server also takes turns between accounts: among requests equally near, the account
+with the fewest running goes first; each account has one plan running or waiting (its next
+draft is told to ask again when that ends); and one who has waited 6 s or more gets every
+fifth place, or, while a plan is wanted, a free one at most every 5 s. Once it is in, the draft's watchers are
 woken and the advice they ask for is today's with the options in the planner's order: its
 options first, by its score, then the rest in today's order, `score` and `behindBest`
 agreeing with that order and `orderedBy` saying `planner`. Nothing else changes, and
@@ -2497,6 +2518,11 @@ the league, not against our own advice, and the tab says so.
   (`backtest/season.py` `division_winners_first`), with the league's own season or
   the common one; `DraftReport.divisions` says how many. Division record is not a
   tiebreak here. A league without divisions plays exactly as before.
+* **Guillotine leagues** (`DraftReport.guillotine`, from the draft's `league_kind`): the
+  lowest score is out each week, so there are no weekly games, playoffs or titles. Those
+  odds are left out, a team's range of places goes by points alone, and the tab and its
+  copied text say how much of the league it beats in a week. Grades, points and the
+  ranking are worked out as in any league; how long a team survives is not estimated.
 * **Grades** (`report/build.py`, `GRADES`) are bands of expected weekly win rate
   (0.575 and up is A+, under 0.425 is F), so a league full of good drafts can all get
   Bs and a lopsided one gets the full range. Strengths and weak spots are lineup
@@ -2619,13 +2645,26 @@ How the extension is built, and why:
   addresses with no user name in them; the person sees the host name, and the link
   opens in a new tab with no referrer and no `opener`.
 
-**The contract.** `clients/api/openapi.json` is the backend's OpenAPI document and
-`src/core/api.gen.ts` the types generated from it; both are committed. The types say
+**The contract.** `clients/api/` holds the backend's OpenAPI document, a file per area
+(a route's first tag) and `shared.json` for the shapes two areas use. It is committed;
+the types made from it (`api.gen.ts`) are not, so two pull requests with new answers in
+different areas don't collide (#2172). npm makes them after an install and before a
+build or a check, with Node alone, as the image's first stage has no Python. The types say
 that every property of a response is present, which is what the server does (it writes
 every field, defaults included) and which a test holds recorded channel messages to.
-CI regenerates both files from the backend in the same commit and fails when they
-differ, and runs the clients' contract tests on a fresh recording of the channel. A
+CI writes the folder again from the backend in the same commit and fails when it
+differs, and runs the clients' contract tests on a fresh recording of the channel. A
 response shape can therefore not change without the clients' type-check seeing it.
+
+**Renaming a field.** A page that was open before an update keeps its old scripts, and an
+installed extension can be weeks old, so CI also compares the document with main's
+(`clients/scripts/api-kept.mjs`) and fails when an answer drops or changes something, or a
+request asks for more. Rename in two steps: send both names and have the pages read the
+new one, then drop the old one in a later pull request with a file
+`clients/api/dropped/<name>.json` (`name` as the check prints it, `reason`, and
+`safeFrom`, the first day the drop is safe). The file is removed 30 days after that day;
+the check says when. A new word in a fixed list only warns, and the admin addresses, which
+only the owner's own pages read, are left out.
 
 ### Beyond the draft room (Built): the other pages and the League page
 
@@ -2636,13 +2675,18 @@ tokens, page header and menu, buttons, tabs, chart colours): see
 
 | Page | What it does | Code | Doc |
 |---|---|---|---|
+| League rules (under More) | The league's lineup, scoring, pickups, trades and season in plain words; nothing is guessed, a rule with no words is listed under Other | `league_rules.py`, `league_facts.py`, `api/league_rules.py` | |
 | `/app/practice/` | A whole draft (snake or auction, Sleeper or ESPN settings) against computer leaguemates | `practice/`, `api/practice.py` | [PRACTICE.md](PRACTICE.md) |
+| `/app/start/` | Who to start of two to four players, with no league | `api/start.py` | [LINEUP.md](LINEUP.md) |
+| `/app/touchdowns/` | Touchdown luck: who scored more or fewer touchdowns than expected | `waivers/own_week/touchdowns.py`, `api/touchdowns.py` | [PROJECTIONS.md](PROJECTIONS.md) |
+| `/app/moves/` | Who went where, with the share of work left behind | `club_changes.py`, `api/club_changes.py` | [PREP_BOARD.md](PREP_BOARD.md) |
 | `/app/keepers/` | Which keepers to keep, from surplus value over the round they cost | `recommend/keepers*.py`, `api/keepers.py` | [KEEPERS.md](KEEPERS.md) |
 | `/app/board/` | The pre-draft prep board: value tiers, ADP sleepers and movers, notes shown as panel badges | `board/`, `api/board.py` | [PREP_BOARD.md](PREP_BOARD.md) |
 | `/app/scouting/` | The pre-draft scouting report: which leaguemate habits repeat | `scouting/`, `api/scouting.py` | [SCOUTING.md](SCOUTING.md) |
 | `/app/rewind/` | A past draft replayed against the advice, scored on the real season | `rewind/`, `api/rewind.py` | [REWIND.md](REWIND.md) |
 | `/app/dynasty/` | The dynasty trade value chart and trade checker | `dynasty/`, `api/dynasty.py` | [DYNASTY_TRADES.md](DYNASTY_TRADES.md) |
 | `/app/cheatsheet/` | A printable backup cheat sheet for any league | `api/sheet.py` | |
+| `/app/milestones/` | Who is close to a round number or their best season, birthdays, former clubs. Public; past seasons ship in `lineups/career.json`, written after each season by `lineups/career_build.py` | `lineups/milestones.py`, `api/milestones.py` | |
 | `/app/strategies/`, `/app/stats/` | Draft strategies tested on real drafts; the measured numbers as charts | `showcase/` | [STRATEGIES.md](STRATEGIES.md), [SCOREBOARD.md](SCOREBOARD.md) |
 | `/app/account/`, `/app/privacy/`, `/app/terms/`, `/app/guide/` | Delete-my-data, the policy pages, the user guide | `api/account.py`, `account_data.py` | [SECURITY.md](SECURITY.md), [STORE_LISTING.md](STORE_LISTING.md) |
 | `/app/league/` | The League page, for a Sleeper league or an ESPN league the extension read | `clients/src/league/` (one file per tab, listed in `tabs.ts`) | below |
@@ -2657,7 +2701,7 @@ The League page's tabs, in button order, and the code behind each:
 | What if (standings with and without each trade) | `transactions/whatif.py` | [TRANSACTIONS.md](TRANSACTIONS.md) |
 | Lineup regret (points left on the bench) | `transactions/regret.py` | |
 | Luck (schedule luck) | `luck/` | [LUCK.md](LUCK.md) |
-| Season recap (awards, worked out in the page from the other tabs' data) | `clients/src/league/recap.ts` | |
+| Season recap (awards, worked out in the page from the other tabs' data) | `clients/src/league/recap-text.ts` | |
 | Managers (profiles) | `transactions/profiles.py` | |
 | Playoff odds (week by week) | `playoffodds/`, `api/playoff_odds.py` | [PLAYOFF_ODDS.md](PLAYOFF_ODDS.md) |
 | Draft vs reality (each draft graded on the real season) | `transactions/draft.py`, `api/draft_report.py` | |
@@ -2825,7 +2869,11 @@ Step by step: `docs/DEPLOY.md`. The decisions:
   `X-Frame-Options: DENY` and a same-origin opener/resource policy; API responses
   `Cache-Control: no-store` and a CSP that allows nothing; the dashboard the CSP its
   build was made for (own scripts and connections, inline styles, `data:` images, no
-  framing, no `<base>`), `no-cache` on the page and a year on hashed assets.
+  framing, no `<base>`), a year on hashed assets and `no-cache` on everything else but
+  the five pages of the bottom bar: a browser may keep one of those for five minutes
+  (`PAGE_CACHE`), so a tap on the bar draws the page it fetched ahead without asking first.
+  A browser that takes brotli gets each script as the build packed it (`api/packed.py`,
+  `NAME.js.br` beside the script); any other gets the script as built.
 * CI builds the image and runs `deploy/smoke-test.sh` against it, the way Railway runs
   it, on every change to `backend/`, `clients/` or `deploy/`.
 

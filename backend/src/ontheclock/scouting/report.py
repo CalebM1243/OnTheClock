@@ -23,20 +23,22 @@ the league's averages either. The in-draft habit lines of the panel
 from __future__ import annotations
 
 import json
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from functools import cache
 from importlib import resources
 from typing import Literal
 
+from ontheclock.domain.enums import DraftType
 from ontheclock.domain.models import DomainModel
 from ontheclock.prediction.corpus import CorpusDraft
 from ontheclock.prediction.dataset import AdpBook
 from ontheclock.prediction.live import LikelyPick, UpcomingPickOutlook
+from ontheclock.scouting.firsts import FirstPick, first_picks
 from ontheclock.scouting.measures import MEASURES, Measure
 from ontheclock.scouting.repeatability import passes
-from ontheclock.sessions.habits import ManagerDraft, manager_drafts
+from ontheclock.sessions.habits import ManagerDraft, counts, manager_drafts
 
 MAX_SEASONS = 3
 """Past seasons read for a report (the newest)."""
@@ -79,6 +81,16 @@ class LeaguemateReport(DomainModel):
     no_pattern: tuple[str, ...] = ()
     """Measures not shown, because they don't repeat year to year."""
     early_picks: tuple[EarlyPick, ...] = ()
+    past_firsts: tuple[FirstPick, ...] = ()
+    """Whom they took first in each past season, newest first (never saved without
+    consent: see :mod:`ontheclock.scouting.store`)."""
+
+
+class UnusedDraft(DomainModel):
+    """A past season whose draft was read but says nothing about habits."""
+
+    season: str
+    why: Literal["auction", "incomplete"]
 
 
 class ScoutingReport(DomainModel):
@@ -90,11 +102,19 @@ class ScoutingReport(DomainModel):
     leaguemates: tuple[LeaguemateReport, ...]
     early_rounds: int = 0
     """Rounds of predicted picks (0: none, see ``notes``)."""
+    open_picks: tuple[EarlyPick, ...] = ()
+    """Round 1 while the draft order isn't set: who tends to go at each pick, for no team.
+    Empty once it is set (the teams' own ``early_picks`` say it then)."""
     notes: tuple[str, ...] = ()
+    unused: tuple[UnusedDraft, ...] = ()
+    """Seasons read and left out, newest first (see :func:`~ontheclock.sessions.habits.counts`)."""
     method: str = ""
     read_at: datetime | None = None
     """When the extension sent the league (ESPN only: Sleeper reports are made on
     request)."""
+    season: int | None = None
+    """The season of the league page it was sent from (ESPN only; ``None``: an older
+    read)."""
 
 
 @dataclass(frozen=True)
@@ -202,6 +222,20 @@ def _sides(
     return out
 
 
+def _unused(drafts: Sequence[CorpusDraft]) -> tuple[UnusedDraft, ...]:
+    """Each season none of whose drafts counts, with why its newest one doesn't."""
+    used = {d.season for d in drafts if counts(d)}
+    out: dict[str, UnusedDraft] = {}
+    for draft in sorted(drafts, key=lambda d: (d.season, d.start_week or ""), reverse=True):
+        if draft.season in used or draft.season in out:
+            continue
+        why: Literal["auction", "incomplete"] = (
+            "auction" if draft.draft_type is DraftType.AUCTION else "incomplete"
+        )
+        out[draft.season] = UnusedDraft(season=draft.season, why=why)
+    return tuple(out.values())[:MAX_SEASONS]
+
+
 def _habit(
     measure: Measure, account: str, drafts: Sequence[dict[str, ManagerDraft]], r: float
 ) -> ShownHabit | None:
@@ -253,12 +287,14 @@ def build_report(
     excluded: Collection[str] = (),
     early: Sequence[UpcomingPickOutlook] = (),
     early_rounds: int = 0,
+    open_picks: Sequence[UpcomingPickOutlook] = (),
     notes: Sequence[str] = (),
 ) -> ScoutingReport:
     """The report for the teams of a coming draft. ``drafts`` are the league's past
     drafts with managers under the same keys as ``Leaguemate.account``; ``excluded``
     are accounts that asked not to be profiled (never shown, never counted)."""
     past = _sides(drafts, book, excluded)
+    firsts = first_picks(drafts, excluded)
     teams = len(leaguemates)
     early_by = _early(early, teams) if teams else {}
     out = []
@@ -288,7 +324,7 @@ def build_report(
         out.append(
             LeaguemateReport(
                 manager_id=mate.manager_id,
-                team_name=(mate.team_name or "").strip() or f"Team {mate.slot or '?'}",
+                team_name=(mate.team_name or "").strip() or f"Team {mate.slot or mate.manager_id}",
                 team_slot=mate.slot,
                 seasons=seasons,
                 confidence=confidence,
@@ -296,6 +332,7 @@ def build_report(
                 habits=tuple(habits),
                 no_pattern=tuple(hidden),
                 early_picks=tuple(early_by.get(mate.manager_id, ())),
+                past_firsts=firsts.get(mate.account or "", ()),
             )
         )
     out.sort(key=lambda m: (m.team_slot is None, m.team_slot or 0, m.team_name))
@@ -306,9 +343,38 @@ def build_report(
         teams=teams,
         leaguemates=tuple(out),
         early_rounds=early_rounds if early else 0,
+        open_picks=tuple(
+            EarlyPick(pick_no=p.pick_no, round=1, likely=p.likely) for p in open_picks
+        ),
         notes=tuple(notes),
+        unused=_unused(drafts),
         method=METHOD,
     )
+
+
+def with_early(
+    report: ScoutingReport,
+    seats: Mapping[str, int] | None,
+    early: Sequence[UpcomingPickOutlook],
+    rounds: int,
+) -> ScoutingReport:
+    """``report`` with the coming draft's predicted picks. ``seats``: each team's first-round
+    spot (``None``: the order isn't set, and ``early`` is round 1 by pick, for no team)."""
+    if seats is None:
+        open_picks = tuple(EarlyPick(pick_no=p.pick_no, round=1, likely=p.likely) for p in early)
+        return report.model_copy(update={"open_picks": open_picks, "early_rounds": rounds})
+    by_team = _early(early, report.teams)
+    mates = [
+        mate.model_copy(
+            update={
+                "team_slot": seats.get(mate.manager_id),
+                "early_picks": tuple(by_team.get(mate.manager_id, ())),
+            }
+        )
+        for mate in report.leaguemates
+    ]
+    mates.sort(key=lambda m: (m.team_slot is None, m.team_slot or 0, m.team_name))
+    return report.model_copy(update={"leaguemates": tuple(mates), "early_rounds": rounds})
 
 
 METHOD = (

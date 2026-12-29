@@ -10,6 +10,9 @@
  * Everything it depends on is passed in, so the tests run it without a browser
  * extension around it.
  */
+import type { LookPast } from "../core/find-past";
+import { LookPastContext } from "../ui/FurtherDown";
+import { Finds } from "./finds";
 import { tagsById, type PlayerTag } from "../core/tags";
 import { render } from "preact";
 
@@ -19,19 +22,24 @@ import type { ChannelStatus } from "../core/channel";
 import type { ChannelMessage } from "../core/messages";
 import { buildDiagnostics, type WorkerFacts } from "../core/diagnostics";
 import type { PresenceResult } from "../core/presence";
+import { setOutbox, watchStrays } from "../core/reports";
 import { draftIdFromUrl } from "../core/sleeper";
 import { DraftStore } from "../core/state";
 import { LivePanel } from "../ui/LivePanel";
+import { PanelGuard } from "../ui/PanelGuard";
 import { PANEL_CSS } from "../ui/styles";
-import { DOCK_STYLE_ID, dockWidth, dockedHostCss, pageCss, type DockSpec } from "./dock";
+import { DOCK_STYLE_ID, dockPlace, dockedHostCss, pageCss, type DockSpec } from "./dock";
+import { ROOM_CSS } from "./room.styles";
 import type { ToPage, ToWorker } from "./protocol";
 import {
+  forgetSlot,
   loadPanelMemory,
   rememberCollapsed,
   rememberSlot,
   type KeyValueStore,
   type PanelThemeChoice,
 } from "./settings";
+import { checkSeat } from "../core/seat-follow";
 
 /** The part of a `chrome.runtime.Port` that is used. */
 export interface WorkerPort {
@@ -42,6 +50,8 @@ export interface WorkerPort {
 }
 
 export { draftIdFromUrl };
+
+const SLEEPER_ID = /^\d{1,25}$/;
 
 export interface OverlayDeps {
   readonly document: Document;
@@ -61,6 +71,10 @@ export interface OverlayDeps {
    * tabs, the newest leads): follow its feed from now on, without waiting for the
    * worker's own word, so the panel never shows a stopped draft in between. */
   readonly moved?: (feedId: string, slot: number | null) => void;
+  /** Which draft room the page is in (ESPN: league, season and team from the
+   * address). A feed that changes within one room is the same draft renewed: the
+   * panel stays as it is. */
+  readonly room?: () => string | null;
   /** Something to tell the person about where the board comes from (ESPN: a list
    * still being read). Looked at with the address, once a second. */
   readonly notice?: () => string | null;
@@ -79,6 +93,11 @@ export interface OverlayDeps {
   /** Make room on the page for the open panel instead of floating over it (ESPN:
    * its offer controls and pick list sit under the panel otherwise). */
   readonly dock?: DockSpec;
+  /** For telling the server the panel broke (#1345): where the extension's own scripts
+   * are, and which site's draft page this is. Left out: nothing is told. */
+  readonly reports?: { readonly base: string; readonly site: "espn" | "sleeper" };
+  /** The panel is about to be drawn (the page's own scripts fetch its heading font). */
+  readonly onMount?: () => void;
   /** The extension's version, for the diagnostics text. */
   readonly build?: string;
   /** Puts text on the clipboard; true when it worked. Default: the page's clipboard. */
@@ -88,21 +107,30 @@ export interface OverlayDeps {
 export const HOST_ID = "ontheclock-overlay";
 const URL_CHECK_MS = 1_000;
 const PING_MS = 20_000;
+/** How long a renewed feed may say nothing before the panel says it is reconnecting. */
+export const RENEW_WAIT_MS = 10_000;
 const RECONNECT_START_MS = 1_000;
 const RECONNECT_MAX_MS = 30_000;
 /** Tries to reach the worker in a row before the panel says it is offline. */
 export const MAX_PORT_FAILURES = 10;
 
 const HOST_CSS_OPEN =
-  "all: initial; color-scheme: light dark; position: fixed; top: 12px; right: 12px; bottom: 12px; width: 400px; max-width: calc(100vw - 24px); z-index: 2147483000; border-radius: 16px; overflow: hidden; border: 1px solid light-dark(#dcd4c6, #443229); box-shadow: 0 24px 60px rgba(0,0,0,0.55); display: block;";
+  "all: initial; color-scheme: light dark; position: fixed; top: 12px; right: 12px; bottom: 12px; width: 400px; max-width: calc(100vw - 24px); z-index: 2147483000; border-radius: 16px; overflow: hidden; border: 1px solid light-dark(#e8dac5, #443229); box-shadow: 0 24px 60px rgba(0,0,0,0.55); display: block;";
 const HOST_CSS_FOLDED =
   "all: initial; color-scheme: light dark; position: fixed; right: 16px; bottom: 16px; z-index: 2147483000; display: block;";
 
 export class Overlay {
   private readonly store = new DraftStore();
+  private readonly finds = new Finds();
+  private looker: { readonly key: string; readonly look: LookPast } | null = null;
   private draftId: string | null = null;
   private notice: string | null = null;
   private slot: number | null = null;
+  /** The manager in `slot` on the board (null: not seen yet). The team is theirs, so
+   * when the draft order changes the panel follows them to their new column. */
+  private managerId: string | null = null;
+  /** Said once when the order changed under the person's team. */
+  private seatNotice: string | null = null;
   /** The person picked another team (now or before): the board no longer moves it. */
   private chosen = false;
   /** A choice made while the person's own column wasn't known: the first board that
@@ -111,6 +139,9 @@ export class Overlay {
   /** The column of the person's own team on the latest board that placed it. */
   private ownColumn: number | null = null;
   private collapsed = false;
+  private hidden = false;
+  private stopFaults: (() => void) | null = null;
+  private untold: ToWorker | null = null;
   private theme: PanelThemeChoice = "device";
   private host: HTMLElement | null = null;
   private root: ShadowRoot | null = null;
@@ -118,6 +149,9 @@ export class Overlay {
   private urlTimer: unknown = null;
   private pingTimer: unknown = null;
   private reconnectTimer: unknown = null;
+  private renewTimer: unknown = null;
+  /** The room the panel was built in (`deps.room`). */
+  private room: string | null = null;
   private portFailures = 0;
   /** Counts mounts, so a slow storage read for an earlier page is dropped. */
   private generation = 0;
@@ -136,6 +170,7 @@ export class Overlay {
    * changes without the page loading again, so it is looked at once a second. */
   start(): void {
     if (this.urlTimer !== null || this.dead) return;
+    this.listenForFaults();
     this.urlTimer = this.deps.setInterval(() => this.sync(), URL_CHECK_MS);
     // A dropped network comes back: connect now instead of after the back-off. Here,
     // so every draft page (Sleeper and ESPN alike) has it.
@@ -147,11 +182,34 @@ export class Overlay {
   /** Remove everything and stop for good. */
   stop(): void {
     this.dead = true;
+    this.stopFaults?.();
+    if (this.deps.reports !== undefined) setOutbox(null);
     if (this.urlTimer !== null) this.deps.clearInterval(this.urlTimer);
     this.urlTimer = null;
     this.deps.document.defaultView?.removeEventListener("online", this.onOnline);
     this.deps.document.defaultView?.removeEventListener("offline", this.onOffline);
     this.unmount();
+  }
+
+  /** Faults of the panel go to the worker, which holds the server's address and key. */
+  private listenForFaults(): void {
+    const reports = this.deps.reports;
+    const view = this.deps.document.defaultView;
+    if (reports === undefined) return;
+    setOutbox({
+      base: reports.base,
+      page: () => `panel-${reports.site}`,
+      pageError: (report) => this.tell({ kind: "pageError", report }),
+      shared: (card, how) => this.tell({ kind: "shared", card, how }),
+    });
+    if (view !== null) this.stopFaults = watchStrays(view);
+  }
+
+  /** Over the open port, never one opened for this. A panel that breaks as it is first
+   * drawn has no port yet: its report waits for it. */
+  private tell(message: ToWorker): void {
+    if (this.port !== null) this.say(message);
+    else this.untold = message;
   }
 
   get mounted(): boolean {
@@ -229,8 +287,48 @@ export class Overlay {
       if (this.deps.dock !== undefined) this.layout();
       return;
     }
+    this.switchTo(draftId);
+  }
+
+  /** Another draft id: the same room's feed renewed keeps the panel, anything else
+   * takes it down and builds again. */
+  private switchTo(draftId: string | null): void {
+    const room = this.deps.room?.() ?? null;
+    if (this.draftId !== null && draftId !== null && room !== null && room === this.room) {
+      this.renew(draftId);
+      return;
+    }
     this.unmount();
+    this.room = room;
     if (draftId !== null) void this.mount(draftId);
+  }
+
+  /** The same draft under a new feed id (the server or the worker restarted): ask for
+   * the new one and keep the panel, with its board, until that answers. */
+  private renew(draftId: string): void {
+    this.draftId = draftId;
+    // Still being built: it asks for the new id when it is.
+    if (this.host === null) return;
+    if (this.chosen && this.slot !== null) {
+      void rememberSlot(this.deps.storage, draftId, this.slot, this.managerId).catch(
+        () => undefined,
+      );
+    }
+    this.stopRenewWait();
+    this.renewTimer = this.deps.setTimeout(() => {
+      this.renewTimer = null;
+      this.status({ phase: "waiting", attempt: 1, retryInMs: 0, why: "" });
+    }, RENEW_WAIT_MS);
+    if (this.port !== null) this.say({ kind: "watch", draftId, slot: this.slot });
+    else if (this.reconnectTimer === null) {
+      this.portFailures = 0;
+      this.openPort();
+    }
+  }
+
+  private stopRenewWait(): void {
+    if (this.renewTimer !== null) this.deps.clearTimeout(this.renewTimer);
+    this.renewTimer = null;
   }
 
   private async mount(draftId: string): Promise<void> {
@@ -240,9 +338,11 @@ export class Overlay {
     let slot: number | null;
     let collapsed = false;
     let chosen = false;
+    let managerId: string | null = null;
     try {
       const memory = await loadPanelMemory(this.deps.storage);
       chosen = memory.slots[draftId] !== undefined;
+      managerId = memory.managers[draftId] ?? null;
       slot = memory.slots[draftId] ?? this.deps.defaultSlot?.(draftId) ?? null;
       collapsed = memory.collapsed;
       this.theme = memory.theme;
@@ -252,10 +352,13 @@ export class Overlay {
     }
     if (this.dead || this.generation !== generation) return;
     this.slot = slot;
+    this.managerId = managerId;
+    this.seatNotice = null;
     this.chosen = chosen;
     this.unsettled = chosen;
     this.ownColumn = null;
     this.collapsed = collapsed;
+    this.deps.onMount?.();
     const host = this.deps.document.createElement("div");
     host.id = HOST_ID;
     this.host = host;
@@ -288,6 +391,7 @@ export class Overlay {
   private unmount(): void {
     this.generation += 1;
     this.draftId = null;
+    this.stopRenewWait();
     this.closePort();
     if (this.reconnectTimer !== null) this.deps.clearTimeout(this.reconnectTimer);
     this.reconnectTimer = null;
@@ -295,6 +399,7 @@ export class Overlay {
     if (this.root !== null) render(null, this.root);
     this.host?.remove();
     this.host = null;
+    this.hidden = false;
     this.root = null;
     this.deps.document.defaultView?.removeEventListener("resize", this.onResize);
     this.undock();
@@ -306,41 +411,58 @@ export class Overlay {
     this.layout();
     render(
       <>
-        <style>{PANEL_CSS}</style>
-        <LivePanel
-          store={this.store}
-          slot={this.slot}
-          notice={this.notice}
-          collapsed={this.collapsed}
-          theme={this.theme === "device" ? undefined : this.theme}
-          onChooseSlot={(slot) => this.chooseSlot(slot)}
-          onSayPresence={(slot, presence) => this.sayPresence(slot, presence)}
-          onRetry={() => this.retry()}
-          onCopyDiagnostics={() => this.copyDiagnostics()}
-          onCollapse={(collapsed) => this.setCollapsed(collapsed)}
-          onOpenSettings={() => this.say({ kind: "openSettings" })}
-          onGoByHand={(offer) => this.say({ kind: "openPractice", ...offer })}
-          tags={this.tags}
-          {...(this.deps.now ? { now: this.deps.now } : {})}
-        />
+        <style>{PANEL_CSS + ROOM_CSS}</style>
+        {/* A fault in the panel stays in the panel: the draft room's page goes on. */}
+        <PanelGuard
+          words="The Handcuff panel stopped working"
+          retry="Restart the panel"
+          frame={{ theme: this.theme === "device" ? undefined : this.theme }}
+          onHide={() => this.hide()}
+        >
+          <LookPastContext.Provider value={this.lookPast()}>
+            <LivePanel
+              store={this.store}
+              slot={this.slot}
+              notice={this.seatNotice ?? this.notice}
+              collapsed={this.collapsed}
+              theme={this.theme === "device" ? undefined : this.theme}
+              onChooseSlot={(slot) => this.chooseSlot(slot)}
+              onSayPresence={(slot, presence) => this.sayPresence(slot, presence)}
+              onRetry={() => this.retry()}
+              onCopyDiagnostics={() => this.copyDiagnostics()}
+              onCollapse={(collapsed) => this.setCollapsed(collapsed)}
+              onOpenSettings={() => this.say({ kind: "openSettings" })}
+              onGoByHand={(offer) => this.say({ kind: "openPractice", ...offer })}
+              tags={this.tags}
+              {...(this.deps.now ? { now: this.deps.now } : {})}
+            />
+          </LookPastContext.Provider>
+        </PanelGuard>
       </>,
       this.root,
     );
   }
 
+  /** A broken panel put out of the way: the page gets its room back. */
+  private hide(): void {
+    this.undock();
+    if (this.host !== null) this.host.style.display = "none";
+    this.hidden = true;
+  }
+
   /** Place the panel: folded in the corner, docked beside the page, or floating. */
   private layout(): void {
-    if (this.host === null) return;
-    const width =
+    if (this.host === null || this.hidden) return;
+    const place =
       this.deps.dock === undefined || this.collapsed
         ? null
-        : dockWidth(this.deps.document.defaultView?.innerWidth ?? Number.NaN, this.deps.dock);
-    if (width === null) {
+        : dockPlace(this.deps.document.defaultView?.innerWidth ?? Number.NaN, this.deps.dock);
+    if (place === null) {
       this.undock();
       this.host.style.cssText = this.collapsed ? HOST_CSS_FOLDED : HOST_CSS_OPEN;
       return;
     }
-    this.host.style.cssText = dockedHostCss(width);
+    this.host.style.cssText = dockedHostCss(place);
     const doc = this.deps.document;
     let style = doc.getElementById(DOCK_STYLE_ID);
     if (style === null) {
@@ -348,7 +470,7 @@ export class Overlay {
       style.id = DOCK_STYLE_ID;
       (doc.head ?? doc.documentElement).append(style);
     }
-    const css = pageCss(width);
+    const css = pageCss(place);
     if (style.textContent !== css) style.textContent = css;
   }
 
@@ -364,6 +486,8 @@ export class Overlay {
     this.unsettled = this.ownColumn === null;
     if (slot === this.slot) return;
     void rememberSlot(this.deps.storage, this.draftId, slot).catch(() => undefined);
+    this.managerId = null;
+    this.seatNotice = null;
     this.follow(this.draftId, slot);
   }
 
@@ -378,15 +502,56 @@ export class Overlay {
     this.ownColumn = slot;
     if (this.unsettled) this.chosen = slot !== this.slot;
     this.unsettled = false;
-    if (!this.chosen && slot !== this.slot) this.follow(this.draftId, slot);
+    if (!this.chosen && slot !== this.slot) {
+      this.managerId = null;
+      this.follow(this.draftId, slot);
+    }
+  }
+
+  /** The team held is a manager, not a column: when the board moves them, so does the
+   * panel (and the saved choice), with one word about it. */
+  private followSeat(message: ChannelMessage): void {
+    const draftId = this.draftId;
+    if (draftId === null || this.slot === null || message.type !== "live") return;
+    // The person's own ESPN team is followed by `followOwnTeam`; this is for a team
+    // chosen (or remembered) in the panel.
+    if (!this.chosen) return;
+    const check = checkSeat(message.snapshot.context, this.managerId, this.slot);
+    if (check.kind === "same") return;
+    if (check.kind === "learn") {
+      this.managerId = check.managerId;
+      void rememberSlot(this.deps.storage, draftId, this.slot, check.managerId).catch(
+        () => undefined,
+      );
+      return;
+    }
+    this.seatNotice = check.notice;
+    this.store.dispatch({ kind: "otherTeam" });
+    if (check.kind === "gone") {
+      this.slot = null;
+      this.managerId = null;
+      this.chosen = false;
+      void forgetSlot(this.deps.storage, draftId).catch(() => undefined);
+    } else {
+      this.slot = check.slot;
+      void rememberSlot(this.deps.storage, draftId, check.slot, this.managerId).catch(
+        () => undefined,
+      );
+    }
+    this.draw();
+    this.say({ kind: "watch", draftId, slot: this.slot });
   }
 
   private follow(draftId: string, slot: number): void {
     this.slot = slot;
+    // Asked before the reset below forgets how the connection stands.
+    const gone = this.port === null && this.over();
     // The predictions and advice held are another team's; the block is the draft's.
     this.store.dispatch({ kind: "otherTeam" });
     this.draw();
-    this.say({ kind: "watch", draftId, slot });
+    // A finished draft's port is not kept open: opening one asks for this team.
+    if (gone) this.openPort();
+    else this.say({ kind: "watch", draftId, slot });
   }
 
   /** The person's word on who makes a team's picks: the worker sends it on. */
@@ -399,6 +564,24 @@ export class Overlay {
     }
     this.store.dispatch({ kind: "saying", slot });
     this.say({ kind: "presence", slot, presence });
+  }
+
+  /** Only a Sleeper draft's sheet can be looked up (its id is all digits). The same
+   * function for as long as the team is, so a redraw doesn't ask again. */
+  private lookPast(): LookPast | undefined {
+    const { draftId, slot } = this;
+    if (draftId === null || slot === null || !SLEEPER_ID.test(draftId)) return undefined;
+    const key = `${draftId}|${slot}`;
+    if (this.looker?.key !== key) {
+      const look: LookPast = (name) =>
+        this.finds.ask((ask) => {
+          if (this.port === null) return false;
+          this.say({ kind: "find", ask, slot, name });
+          return true;
+        });
+      this.looker = { key, look };
+    }
+    return this.looker.look;
   }
 
   private setCollapsed(collapsed: boolean): void {
@@ -469,8 +652,10 @@ export class Overlay {
       const message = raw as ToPage | null;
       if (typeof message !== "object" || message === null) return;
       this.portFailures = 0;
-      if (message.kind === "status") this.status(message.status);
-      else if (message.kind === "message") {
+      if (message.kind === "status") {
+        this.status(message.status);
+        this.keepAwake();
+      } else if (message.kind === "message") {
         const heard = message.message;
         if (heard.type === "moved" && this.deps.moved !== undefined) {
           // The channel closes right after: leave it for the new feed before the close
@@ -479,14 +664,17 @@ export class Overlay {
           this.sync();
           return;
         }
+        this.stopRenewWait();
         this.store.dispatch({
           kind: "message",
           message: message.message,
           heardAt: (this.deps.now ?? Date.now)(),
         });
         this.followOwnTeam(message.message);
+        this.followSeat(message.message);
       } else if (message.kind === "presence") this.presenceAnswered(message.result);
       else if (message.kind === "facts") this.facts = message.facts;
+      else if (message.kind === "found") this.finds.answer(message.ask, message.rows);
       else if (message.kind === "tags") {
         this.tags = tagsById(message.tags);
         this.draw();
@@ -495,8 +683,32 @@ export class Overlay {
     port.onDisconnect(() => {
       if (this.port === port) this.portLost();
     });
-    this.pingTimer = this.deps.setInterval(() => this.say({ kind: "ping" }), PING_MS);
+    this.startPing();
     this.say({ kind: "watch", draftId: this.draftId, slot: this.slot });
+    const untold = this.untold;
+    this.untold = null;
+    if (untold !== null) this.say(untold);
+  }
+
+  /** Whether the draft shown is over: nothing more comes from the server. */
+  private over(): boolean {
+    const connection = this.store.state.connection;
+    return connection?.phase === "stopped" && connection.reason === "finished";
+  }
+
+  /** A ping keeps the worker from being stopped; a finished draft needs no worker. */
+  private keepAwake(): void {
+    if (this.over()) this.stopPing();
+    else this.startPing();
+  }
+
+  private startPing(): void {
+    this.pingTimer ??= this.deps.setInterval(() => this.say({ kind: "ping" }), PING_MS);
+  }
+
+  private stopPing(): void {
+    if (this.pingTimer !== null) this.deps.clearInterval(this.pingTimer);
+    this.pingTimer = null;
   }
 
   private presenceAnswered(result: PresenceResult): void {
@@ -508,8 +720,7 @@ export class Overlay {
   }
 
   private closePort(): void {
-    if (this.pingTimer !== null) this.deps.clearInterval(this.pingTimer);
-    this.pingTimer = null;
+    this.stopPing();
     const port = this.port;
     this.port = null;
     try {
@@ -528,6 +739,8 @@ export class Overlay {
       this.store.dispatch({ kind: "sayFailed", detail: "The connection dropped; try again." });
     }
     if (this.draftId === null || this.dead || this.reconnectTimer !== null) return;
+    // The worker was stopped with the draft over: the board stays as it is.
+    if (this.over()) return;
     this.portFailures += 1;
     if (this.portFailures > MAX_PORT_FAILURES) {
       this.status({ phase: "stopped", reason: "gaveUp", detail: "" });

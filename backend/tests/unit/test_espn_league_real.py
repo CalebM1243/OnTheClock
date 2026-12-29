@@ -27,7 +27,10 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
+from ontheclock.adapters.espn.players import SleeperIndex
 from ontheclock.config import Settings
+from ontheclock.luck.health import Files, HealthStore
+from ontheclock.luck.injuries import Health
 from ontheclock.main import create_app
 from ontheclock.trades import lineup
 from ontheclock.trades.analysis import analyze_trade
@@ -324,16 +327,32 @@ def test_every_espn_league_page_route_works_on_the_real_league(api: TestClient) 
     routes = _league_get_routes(api)
     assert LEAGUE_ROUTES + "transactions" in routes
     assert LEAGUE_ROUTES + "waivers" in routes
-    _post_both(api)
+    waivers, _ = _post_both(api)
+    example = {**EXAMPLE_PARAMS, "player_id": waivers["roster"][0]["playerId"]}
+    # A question about named players is asked about players of the real league.
+    add = (waivers["moves"] or [{"add": waivers["roster"][0]}])[0]["add"]["playerId"]
+    asked = {
+        "swap": {"add": add},
+        "drops": {"add": add},
+        "player": {"name": waivers["roster"][0]["playerId"]},
+        "owners": {"ids": "KC"},
+        "games": {"with": "2"},
+    }
+    assert LEAGUE_ROUTES + "swap" in routes
+    assert LEAGUE_ROUTES + "drops" in routes
+    # Injury luck reads nflverse's files: a season with nobody hurt stands in for them.
+    healthy = Health({}, frozenset(), frozenset(range(1, 19)))
+    app: Any = api.app
+    app.state.injury_health = HealthStore(lambda _season: Files(healthy, healthy))
     broken = {}
     for route in routes:
         params = re.findall(r"{(\w+)(?::[^}]*)?}", route)
-        unknown = [p for p in params if p not in EXAMPLE_PARAMS]
+        unknown = [p for p in params if p not in example]
         if unknown:
             broken[route] = f"add a real value for {unknown} to EXAMPLE_PARAMS"
             continue
-        url = re.sub(r"{(\w+)(?::[^}]*)?}", lambda m: EXAMPLE_PARAMS[m.group(1)], route)
-        response = api.get(url)
+        url = re.sub(r"{(\w+)(?::[^}]*)?}", lambda m: example[m.group(1)], route)
+        response = api.get(url, params=asked.get(route.rsplit("/", 1)[-1]))
         if response.status_code != 200 or not _finite(response.json()):
             broken[route] = f"{response.status_code} {response.text[:300]}"
     assert broken == {}, f"League page routes broken on the real ESPN league: {broken}"
@@ -636,3 +655,134 @@ def test_the_real_leagues_shared_draft_is_saved(tmp_path: Path) -> None:
         answer = client.post(path, json=sent, headers=caller)
     assert answer.status_code == 200, answer.text
     assert answer.json() == {"shared": True, "seasons": [str(sent["season"])], "notes": []}
+
+
+def test_the_real_league_gets_the_facts_of_a_finished_week(api: TestClient) -> None:
+    """The week recap's facts (docs/STORY.md) on the real capture: scores and records are
+    ESPN's own, the week still to come is not told, and every team is named."""
+    _post_both(api)
+    history = _snapshot("history")
+    games = [g for g in history["games"] if not (g["homeScore"] == g["awayScore"] == 0)]
+    newest = max(w["week"] for w in history["weeks"])
+    unfinished = api.get(f"/api/v1/espn/leagues/{LEAGUE}/story", params={"week": newest + 1})
+    assert unfinished.status_code == 409, unfinished.text
+    for week in (newest - 1, newest):
+        response = api.get(f"/api/v1/espn/leagues/{LEAGUE}/story", params={"week": week})
+        assert response.status_code == 200, response.text
+        story = response.json()
+        assert _finite(story)
+        assert story["week"] == week
+        assert story["finishedWeeks"][-1] == newest
+        mine = {
+            (g["homeScore"], g["awayScore"], g["home"], g["away"])
+            for g in games
+            if g["week"] == week
+        }
+        got = {
+            (
+                *sorted((s["points"] for s in (g["first"], g["second"])), reverse=True),
+                min(g["first"]["team"], g["second"]["team"]),
+                max(g["first"]["team"], g["second"]["team"]),
+            )
+            for g in story["games"]
+        }
+        assert len(story["games"]) == len(mine) == TEAMS // 2
+        assert {(max(a, b), min(a, b)) for a, b, _, _ in mine} == {(a, b) for a, b, _, _ in got}
+        # The record after the week is ESPN's own count of the games played so far.
+        wins: dict[int, int] = {t: 0 for t in range(1, TEAMS + 1)}
+        for g in games:
+            if g["week"] <= week and g["week"] <= history["regularWeeks"]:
+                if g["homeScore"] > g["awayScore"]:
+                    wins[g["home"]] += 1
+                elif g["awayScore"] > g["homeScore"]:
+                    wins[g["away"]] += 1
+        for line in story["table"]:
+            assert line["name"] == f"Team {line['team']}"
+            assert line["record"]["wins"] == wins[line["team"]]
+        for game in story["games"]:
+            for side in (game["first"], game["second"]):
+                assert side["name"] == f"Team {side['team']}"
+                assert len(side["starters"]) > 0
+                assert len(side["bench"]) > 0
+                assert not any(p["name"].lstrip("-").isdigit() for p in side["starters"])
+        assert {a["kind"] for a in story["awards"]} >= {"high_score", "low_score", "top_starter"}
+        assert story["games"][0]["series"] is not None  # the rivalries upload came too
+    assert api.get(f"/api/v1/espn/leagues/{LEAGUE}/story").json()["week"] == newest
+
+
+# ------------------------------------------------- NFL teams on the past weeks (#1930)
+
+PAST_WEEK_ROUTES = ("transactions", "draft-report", "story")
+
+
+def _recorded_index() -> SleeperIndex:
+    """Sleeper's players as recorded for this league (no ESPN numbers: matched by name)."""
+    names = json.loads((DIR.parent / "sleeper-names.json").read_text(encoding="utf-8"))
+    return SleeperIndex.from_payload(
+        {
+            pid: {"player_id": pid, "full_name": name, "position": position, "team": team}
+            for pid, (name, position, team) in names.items()
+        }
+    )
+
+
+def _past_weeks(monkeypatch: pytest.MonkeyPatch, index: SleeperIndex | None) -> dict[str, Any]:
+    async def held(_: Any) -> SleeperIndex | None:
+        return index
+
+    monkeypatch.setattr("ontheclock.api.transactions._player_index", held)
+    app = create_app(Settings(environment="test", api_requests_per_minute=100_000))
+    with TestClient(app) as client:
+        _post_both(client)
+        answers: dict[str, Any] = {}
+        for route in PAST_WEEK_ROUTES:
+            response = client.get(f"/api/v1/espn/leagues/{LEAGUE}/{route}")
+            assert response.status_code == 200, (route, response.text)
+            answers[route] = response.json()
+    return answers
+
+
+def _players(value: Any) -> list[dict[str, Any]]:
+    """Every player listed anywhere in an answer."""
+    if isinstance(value, list):
+        return [p for v in value for p in _players(v)]
+    if not isinstance(value, dict):
+        return []
+    own = [value] if "playerId" in value and "name" in value else []
+    return own + [p for v in value.values() for p in _players(v)]
+
+
+def _without_teams(value: Any) -> Any:
+    if isinstance(value, list):
+        return [_without_teams(v) for v in value]
+    if not isinstance(value, dict):
+        return value
+    teams = ("team", "club", "nflTeam")
+    return {
+        k: _without_teams(v)
+        for k, v in value.items()
+        # A side's "team" is the fantasy team's number: only NFL letters are dropped.
+        if not (k in teams and (v is None or isinstance(v, str))) and k != "readAt"
+    }
+
+
+def test_the_players_of_past_weeks_have_their_nfl_team(monkeypatch: pytest.MonkeyPatch) -> None:
+    before = _past_weeks(monkeypatch, None)
+    after = _past_weeks(monkeypatch, _recorded_index())
+    listed = _players(after["transactions"])
+    have = {p["playerId"]: p.get("team") for p in listed}
+    defenses = [team for pid, team in have.items() if pid.startswith("-")]
+    assert defenses
+    assert all(defenses)
+    # Of those still on a roster at the end. Players cut since are listed too, and many of
+    # them are on no NFL team today.
+    history = _snapshot("history")
+    last = max(history["weeks"], key=lambda w: w["week"])
+    rostered = {str(p) for team in last["teams"] for p in team["players"]} & set(have)
+    share = sum(1 for pid in rostered if have[pid]) / len(rostered)
+    assert len(rostered) > 100
+    assert share >= 0.95, share
+    assert all(p.get("team") is None for p in _players(before["transactions"]))
+    assert any(p.get("club") for p in _players(after["draft-report"]))
+    assert any(p.get("nflTeam") for p in _players(after["story"]))
+    assert _without_teams(after) == _without_teams(before)

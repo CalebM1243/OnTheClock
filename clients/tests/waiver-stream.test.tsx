@@ -39,6 +39,7 @@ const SWAP: WaiverStream = {
 function view(extra: Partial<WaiverAdvice>): void {
   const advice: WaiverAdvice = {
     week: 16,
+    season: 2026,
     played: [],
     lookAgain: null,
     guillotine: null,
@@ -58,6 +59,7 @@ function view(extra: Partial<WaiverAdvice>): void {
     smallMoves: false,
     wednesdayForecast: false,
     lockHold: "",
+    keepsPlayers: false,
     streams: [],
     linesAt: "2026-12-22T16:00:00Z",
     injuriesAt: null,
@@ -67,38 +69,59 @@ function view(extra: Partial<WaiverAdvice>): void {
   render(<AdviceView advice={advice} now={NOW} onRefresh={() => undefined} />);
 }
 
-const title = /Defense to stream in week 16/;
+const title = /A defense for week 16/;
 
 describe("the defense stream block", () => {
+  it("says when the numbers come without injury news", () => {
+    view({ notes: ["Injury news isn't available right now. Check your players before kickoff."] });
+    expect(screen.getByText(/^Injury news isn't available/)).toBeTruthy();
+  });
+
   it("says whose seed is settled, when the server does", () => {
     view({ resting: ["The Bills' seed is settled: their starters may sit."] });
     expect(screen.getByText(/The Bills' seed is settled/)).toBeTruthy();
   });
 
-  it("shows both numbers, the drop, the bid, the source and when it was read", () => {
+  it("shows the difference, the drop and the bid, with both totals in the notes", () => {
     view({ streams: [SWAP] });
     const card = screen.getByRole("heading", { name: title }).parentElement;
     const text = card?.textContent ?? "";
-    expect(text).toContain("Add Houston (DEF, KC)");
-    expect(text).toContain("11.5 pts");
-    expect(text).toContain("Against Chicago (DEF, KC): 6.2");
-    expect(text).toContain("drop Chicago (DEF, KC)");
-    expect(text).toContain("bid $0");
-    expect(text).toContain("default scoring");
-    expect(text).toContain("nflverse (CC BY 4.0), read 2 h ago");
+    expect(text).toMatch(/Add Houston\s+DEF\s+KC/);
+    expect(text).toContain("+5.3 pts");
+    expect(text).toMatch(/Drop Chicago\s+DEF\s+KC/);
+    expect(text).not.toContain("11.5");
+    expect(text).not.toContain("6.2");
+    expect(text).toContain("Bid $0");
+    const fold = document.querySelector(".ots-about")?.textContent;
+    expect(fold).toContain("default scoring");
+    expect(fold).toContain("nflverse (CC BY 4.0), read 2 h ago");
+    expect(fold).toContain("By the line: Houston 11.5 pts, Chicago 6.2 pts.");
   });
 
   it("names an empty spot and leaves out the bid without FAAB", () => {
     view({ streams: [{ ...SWAP, current: null, currentPoints: 0, drop: null, bid: null }] });
     const text = document.body.textContent ?? "";
-    expect(text).toContain("Against your DEF spot is empty");
-    expect(text).not.toContain("bid $");
+    expect(text).toContain("Your DEF spot is empty");
+    expect(text).not.toMatch(/bid \$/i);
     expect(text).not.toContain("drop someone");
+  });
+
+  it("gives the defense in the spot in the notes when someone else is dropped", () => {
+    const other = { ...SWAP.add, playerId: "other", name: "Spare Back", position: "RB" };
+    view({ streams: [{ ...SWAP, drop: other }] });
+    const text = document.body.textContent ?? "";
+    expect(text).toContain("Drop Spare Back");
+    expect(text).toContain("Chicago 6.2 pts");
   });
 
   it("says someone must be dropped when the roster is full", () => {
     view({ streams: [{ ...SWAP, current: null, drop: null, needsDrop: true }] });
     expect(document.body.textContent).toContain("drop someone to make room");
+  });
+
+  it("gives the whole total as the gain of an empty spot", () => {
+    view({ streams: [{ ...SWAP, current: null, currentPoints: 0, drop: null }] });
+    expect(document.body.textContent).toContain("+11.5 pts");
   });
 
   it("says when nothing is a point better", () => {

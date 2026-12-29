@@ -3,15 +3,16 @@
 
 from __future__ import annotations
 
-import asyncio
 import time
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
-from ontheclock.adapters.errors import PlatformUnavailableError
 from ontheclock.adapters.sleeper import SleeperClient
-from ontheclock.rivalry.compute import Rivalries, rivalries
-from ontheclock.rivalry.sleeper import read_games
+from ontheclock.adapters.sleeper.weeks import NO_MATCHUPS
+from ontheclock.rivalry.compute import Game, Rivalries, rivalries
+from ontheclock.rivalry.history import Champion
+from ontheclock.rivalry.sleeper import PastTeams, read_games, read_season_names
+from ontheclock.shared_read import SharedReads
 
 KEEP_SECONDS = 600.0
 MAX_KEPT = 50
@@ -33,6 +34,17 @@ class LeagueRivalries:
     """Team number -> the name its manager gave it; teams without one show as "Team N"."""
     latest_season: int = 0
     """The newest season with a game played (ESPN only; 0: not known)."""
+    games: tuple[Game, ...] = ()
+    """The regular-season games added up (scores by team number only), for the week recap's
+    head-to-head lines."""
+    champions: tuple[Champion, ...] = ()
+    """Sleeper's finished seasons, newest first (ESPN's page doesn't say who won)."""
+    season_names: Mapping[int, Mapping[int, str]] = field(default_factory=dict)
+    """Each past season's team names, by this season's team number (Sleeper only). Empty
+    until :meth:`RivalryService.with_season_names` reads them."""
+    past: tuple[PastTeams, ...] = ()
+    other_rules: tuple[int, ...] = ()
+    """Past seasons with other scoring or starting spots (Sleeper only)."""
 
 
 @dataclass(frozen=True)
@@ -48,39 +60,29 @@ class RivalryService:
         self._client = client
         self._monotonic = monotonic
         self._kept: dict[str, _Kept] = {}
-        self._reading: dict[str, asyncio.Future[LeagueRivalries]] = {}
+        self._reading = SharedReads[LeagueRivalries]()
 
     async def report(self, league_id: str) -> LeagueRivalries:
         kept = self._kept.get(league_id)
         if kept is not None and self._monotonic() - kept.at < KEEP_SECONDS:
             return kept.value
-        running = self._reading.get(league_id)
-        if running is not None:  # someone is reading this league: share the answer
-            return await asyncio.shield(running)
-        future: asyncio.Future[LeagueRivalries] = asyncio.get_running_loop().create_future()
-        self._reading[league_id] = future
-        try:
-            value = await self._read(league_id)
-        except Exception as exc:
-            future.set_exception(exc)
-            future.exception()  # seen: nobody else may be waiting
-            raise
-        except BaseException:
-            # The reader was cancelled (its browser went away): the callers sharing its
-            # read get an error of their own rather than a cancellation, and none hangs.
-            future.set_exception(PlatformUnavailableError("the read was interrupted; try again"))
-            future.exception()  # seen: nobody else may be waiting
-            raise
-        finally:
-            del self._reading[league_id]
-        future.set_result(value)
+        return await self._reading.get(league_id, lambda: self._read_and_keep(league_id))
+
+    async def _read_and_keep(self, league_id: str) -> LeagueRivalries:
+        value = await self._read(league_id)
         if len(self._kept) >= MAX_KEPT:
             self._kept.pop(next(iter(self._kept)))
         self._kept[league_id] = _Kept(value, self._monotonic())
         return value
 
+    async def with_season_names(self, value: LeagueRivalries) -> LeagueRivalries:
+        """``value`` with what each team was called in each season."""
+        return replace(value, season_names=await read_season_names(self._client, value.past))
+
     async def _read(self, league_id: str) -> LeagueRivalries:
         found = await read_games(self._client, league_id, monotonic=self._monotonic)
+        if found.unpaired:
+            raise RivalriesNotReadyError(f"{NO_MATCHUPS}, so there are no rivalries.")
         if not found.games:
             raise RivalriesNotReadyError("no game of this league has been played yet")
         return LeagueRivalries(
@@ -89,4 +91,8 @@ class RivalryService:
             found.seasons_read,
             found.left_out,
             team_names=found.team_names,
+            games=found.games,
+            champions=found.champions,
+            past=found.past,
+            other_rules=found.other_rules,
         )

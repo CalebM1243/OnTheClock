@@ -109,7 +109,7 @@ describe.each(Object.entries(LOADERS))("%s", (_name, load) => {
       if (scenario.ours) {
         expect(said).not.toContain("switched off");
       } else {
-        expect(said).toContain("Handcuff's server is switched off or restarting");
+        expect(said).toContain("We're switched off or restarting");
         expect(said).toContain("Your league is fine");
         for (const wrong of WRONG) expect(said).not.toMatch(wrong);
       }
@@ -122,7 +122,7 @@ describe("our own words stay", () => {
     const said = words(await loadAdvice(answering(404, OURS_404), BASE, KEY, "123456", "alice"));
     expect(said).toContain("wasn't found");
     expect(words(await loadEspnAdvice(answering(404, OURS_404), BASE, KEY, "123456"))).toContain(
-      "No ESPN read of this league yet",
+      "We haven't read this league yet",
     );
     expect(words(await loadUserLeagues(answering(404, OURS_404), BASE, KEY, "alice"))).toContain(
       "No Sleeper user by that name",

@@ -6,7 +6,10 @@ Sleeper has no public push feed for drafts, so this polls:
   diffing by ``pick_no`` to find new picks and commissioner undos;
 * ``GET /draft/<id>`` (+ traded picks) every ``draft_seconds`` (30 s) while drafting, and
   every ``idle_seconds`` (15 s) before the draft starts or while paused, to catch status
-  changes, the draft order being set, and pick trades;
+  changes, the draft order being set, and pick trades. Around the start time the draft
+  gives (from ``NEAR_BEFORE`` it until ``NEAR_AFTER`` it) a waiting draft alone is read
+  every ``NEAR_START_SECONDS``, and the rest when it changed or is ``pre_draft_seconds``
+  old;
 * the league, its users and rosters once, and again when the draft starts, when its
   order or settings change, and every few minutes before the start;
 * while paused, the picks too, every ``idle_seconds``: a draft can be opened during a
@@ -72,11 +75,12 @@ import zlib
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import suppress
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Protocol
 
 from ontheclock.adapters.epoch import from_epoch_ms
 from ontheclock.adapters.errors import (
+    AdapterError,
     NotFoundError,
     PlatformUnavailableError,
     UnexpectedPayloadError,
@@ -121,6 +125,15 @@ if TYPE_CHECKING:
         @property
         def position(self) -> Position | None: ...
 
+
+NEAR_BEFORE = timedelta(minutes=5)
+NEAR_AFTER = timedelta(minutes=60)
+NEAR_START_SECONDS = 5.0
+"""Around a draft's start time it is looked at often. Many leagues start late, and some
+keep a start time of days ago while they wait for the commissioner: past
+``NEAR_AFTER`` those are read at the waiting pace again. In between, the draft is read
+every ``NEAR_START_SECONDS`` (``near_start_seconds``), so a start is noticed within
+that long."""
 
 type Listing = Callable[[], Mapping[str, _HasPosition] | None]
 """Sleeper's player list by player id, or ``None`` while it isn't held."""
@@ -235,7 +248,11 @@ class SleeperDraftSource:
         monotonic: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         players: Listing | None = None,
+        near_start_seconds: float = NEAR_START_SECONDS,
     ) -> None:
+        if near_start_seconds <= 0:
+            raise ValueError("near_start_seconds must be > 0")
+        self._near_start_seconds = near_start_seconds
         self._client = client
         self._draft_id = draft_id
         self._config = config or PollingConfig()
@@ -253,9 +270,14 @@ class SleeperDraftSource:
         self._next_draft_check = 0.0
         self._pending: list[DraftEvent] = []
         self._synced = asyncio.Event()
+        # True once the final picks were read from Sleeper: no feed counts any more.
+        self._finished = False
+        # True once this stream has read the picks in full.
         self._polled = False
-        """True once this stream has read the picks in full."""
         self._slowdown = 1.0
+        self._start_slowdown = 1.0
+        self._all_read_at = -math.inf
+        """When the draft was last read with its traded picks and league."""
         # Hints that a pick was just made (see look_now).
         self._wake = asyncio.Event()
         self._tokens = float(NUDGE_BURST)
@@ -322,6 +344,12 @@ class SleeperDraftSource:
         return self._synced.is_set()
 
     @property
+    def order_set(self) -> bool:
+        """Whether the last read draft has its order. Before it is set Sleeper still puts
+        every roster in a column (the first in column 1), which is nobody's pick yet."""
+        return self._known is not None and bool(self._known[0].draft_order)
+
+    @property
     def polling(self) -> bool:
         """True unless a feed from the extension is in use: only then does this draft
         cost the server regular platform calls."""
@@ -340,7 +368,7 @@ class SleeperDraftSource:
         if viewer in self._viewers or self._shared:
             return
         self._viewers.add(viewer)
-        if self._shared:
+        if self._shared and not self._finished:
             self._reread = True
             self._synced.clear()
             self._wake.set()
@@ -499,12 +527,17 @@ class SleeperDraftSource:
         cls, client: SleeperClient, league_id: str, *, config: PollingConfig | None = None
     ) -> SleeperDraftSource:
         """The source for a league's current draft: one that is under way if there is
-        one, else one still to come, else the most recent finished one. The order
-        Sleeper lists them in is not relied on."""
+        one, else the one the league names as its own (a draft set up and never used can
+        be left beside it), else one still to come, else the most recent finished one.
+        The order Sleeper lists them in is not relied on."""
         drafts = await client.get_league_drafts(league_id)
         if not drafts:
             raise NotFoundError(f"league {league_id} has no drafts")
-        return cls(client, max(drafts, key=_currency).draft_id, config=config)
+        current = max(drafts, key=_currency)
+        if len(drafts) > 1 and _STATUS_RANK.get(current.status, 0) < _STATUS_RANK["drafting"]:
+            named = await _named_draft(client, league_id)
+            current = next((d for d in drafts if d.draft_id == named), current)
+        return cls(client, current.draft_id, config=config)
 
     # ------------------------------------------------------------ one-shot reads
 
@@ -647,8 +680,8 @@ class SleeperDraftSource:
         unreachable, or an answer we can't read) are retried with backoff and reported
         as :class:`SourceDegraded` / :class:`SourceRecovered`, until
         ``give_up_after_failures`` in a row, which raises
-        :class:`PlatformUnavailableError`. Running past ``max_watch_seconds`` raises
-        :class:`WatchTimeoutError`.
+        :class:`PlatformUnavailableError`. ``max_watch_seconds`` without news of the
+        draft raises :class:`WatchTimeoutError`.
 
         A single pick that doesn't fit the board (the commissioner added a round and we
         haven't re-read the draft yet) never ends the stream: it is held back, the draft
@@ -657,16 +690,15 @@ class SleeperDraftSource:
         a client can warn that the board is incomplete; :class:`SourceRecovered` follows
         once no pick is missing (and the platform is reachable).
         """
-        deadline = self._monotonic() + self._config.max_watch_seconds
+        self._news_came()
         context = await self.load_context()
         self._context = context
         self._seen.clear()
         self._unmapped.clear()
         self._stuck.clear()
-        self._empty_polls = 0
-        self._polled = False
+        self._empty_polls, self._polled = 0, False
         self._synced.clear()
-        self._block, self._picks_mark, self._picks_tries = None, None, 0
+        self._finished, self._block, self._picks_mark, self._picks_tries = False, None, None, 0
         self._block_said = (None, None)
         self._checked_moment = 0
         self._doubted, self._claim = False, None
@@ -677,11 +709,8 @@ class SleeperDraftSource:
 
         failures = 0
         while True:
-            if self._monotonic() >= deadline:
-                raise WatchTimeoutError(
-                    f"stopped watching draft {self._draft_id} after "
-                    f"{self._config.max_watch_seconds:.0f}s without it completing"
-                )
+            if self._monotonic() >= self._deadline:
+                raise WatchTimeoutError("nothing has happened in it for a long time")
             had_stuck_picks = bool(self._stuck)
             self._last_tick_at = self._monotonic()
             self._wake.clear()  # a hint from now on is about a pick this read may miss
@@ -714,10 +743,18 @@ class SleeperDraftSource:
             if done or not self._reread:
                 self._synced.set()
             if done:
+                self._finished = True
                 return
             if any(isinstance(e, PickMade | PicksInvalidated) for e in events):
-                self._follow_ups.clear()  # the pick a hint was about is in
+                self._news_came()
             await self._wait_for_next_read()
+
+    def _news_came(self) -> None:
+        """The draft was opened, or a pick was made or taken back: the pick a hint was
+        about is in, and ``max_watch_seconds`` runs from here (a slow draft goes on for
+        weeks)."""
+        self._follow_ups.clear()
+        self._deadline = self._monotonic() + self._config.max_watch_seconds
 
     async def _wait_for_next_read(self) -> None:
         wait = self._next_wait()
@@ -831,16 +868,42 @@ class SleeperDraftSource:
         for)."""
         self._slowdown = max(1.0, factor)
 
+    def slow_start_by(self, factor: float) -> None:
+        """Look ``factor`` times less often for the start (more drafts are about to start
+        than the call budget can watch that closely); never slower than the waiting pace."""
+        self._start_slowdown = max(1.0, factor)
+
+    @property
+    def near_start(self) -> bool:
+        """True while the draft is waiting and its start time is close."""
+        return self._context is not None and self._until_near_start() == 0.0
+
+    def _until_near_start(self) -> float | None:
+        """Seconds until the draft is looked at often (0: it is now); ``None`` if never."""
+        context = self._live_context
+        start = context.start_time
+        if context.status is not DraftStatus.PRE_DRAFT or start is None:
+            return None
+        now = self._clock()
+        if now > start + NEAR_AFTER:
+            return None
+        return max(0.0, (start - NEAR_BEFORE - now).total_seconds())
+
     def _interval(self) -> float:
         if self._live_context.status is DraftStatus.DRAFTING:
             return self._config.picks_seconds * self._slowdown
+        until = self._until_near_start()
+        if until == 0.0:
+            slowed = self._near_start_seconds * max(self._slowdown, self._start_slowdown)
+            return min(slowed, self._config.pre_draft_seconds)
         # Waiting for the draft to start: a fed draft is looked at half as often.
         base = (
             self._config.pre_draft_seconds
             if self._live_context.status is DraftStatus.PRE_DRAFT
             else self._config.idle_seconds
         )
-        return base * (2 if self._fed_in_use() else 1)
+        wait = base * (2 if self._fed_in_use() else 1)
+        return wait if until is None else min(wait, max(until, 1.0))  # not past the opening
 
     def _backoff(self, failures: int) -> float:
         base = self._interval()
@@ -855,6 +918,8 @@ class SleeperDraftSource:
 
         In an auction the draft is read every time, for who is up for bids, and the
         picks only when :meth:`_picks_due` says so."""
+        if await self._still_waiting():
+            return False
         status = self._live_context.status
         reread = self._reread  # set during this tick, it stays set for the next one
         doubted = self._doubted
@@ -896,6 +961,17 @@ class SleeperDraftSource:
             self._reread = False
         # An empty answer not yet believed is not the final board: look again.
         return status is DraftStatus.COMPLETE and self._empty_polls in (0, EMPTY_POLLS_TO_BELIEVE)
+
+    async def _still_waiting(self) -> bool:
+        """Near the start the draft alone is read: True when it says what it said before,
+        so there is nothing else to do this time. The traded picks and the league are
+        still read every ``pre_draft_seconds``."""
+        if self._reread or self._doubted or not self.near_start or self._known is None:
+            return False
+        if self._monotonic() - self._all_read_at >= self._config.pre_draft_seconds:
+            return False
+        draft, known = await self._read_draft(), self._known[0]
+        return _shape(draft) == _shape(known) and draft.start_time == known.start_time
 
     def _note_block(self, draft: SleeperDraft) -> None:
         news = map_block(draft)
@@ -966,7 +1042,9 @@ class SleeperDraftSource:
         """Read the draft (and its traded picks) again; returns the draft read."""
         old = self._live_context
         draft = await self._read_draft()
+        self._all_read_at = -math.inf  # until it works, no short looks near the start
         new = await self._context_for(draft)
+        self._all_read_at = self._monotonic()
         self._next_draft_check = self._monotonic() + self._draft_interval()
         self._context = new
         if new.model_copy(update={"status": old.status}) != old:
@@ -1160,6 +1238,15 @@ def _made(pick: SleeperPick) -> _Made:
     pressed the button, which may arrive late."""
     team = pick.roster_id if pick.roster_id is not None else pick.draft_slot
     return pick.player_id, team, pick.metadata.amount
+
+
+async def _named_draft(client: SleeperClient, league_id: str) -> str | None:
+    """The league's own ``draft_id``; ``None`` when it names none or can't be read."""
+    try:
+        return (await client.get_league(league_id)).draft_id
+    except AdapterError as exc:
+        log.info("league %s: its own draft is not known (%s)", league_id, exc)
+        return None
 
 
 def _currency(draft: SleeperDraft) -> tuple[int, str, int]:

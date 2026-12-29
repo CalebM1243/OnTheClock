@@ -152,11 +152,21 @@ async function main() {
             if (ws.url().includes(`/sleeper/drafts/${SLEEPER}/`)) behindChannel(ws);
         });
         const page = await context.newPage();
+        // The 20 seconds behind are passed on the page's own clock, not waited out.
+        await page.clock.install();
         const errors = [];
         page.on("pageerror", (error) => errors.push(`page error: ${error.message}`));
         await page.goto(`${base}/`);
-        await page.getByLabel("Draft link or number").fill(SLEEPER);
+        // A stranger opens on the front page: give it the key, which opens the draft page.
+        // The front page opens the key box by itself once the server says it has no Google sign-in.
+        await page.getByRole("heading", { level: 1 }).waitFor();
+        await page.waitForLoadState("networkidle");
+        if (!(await page.getByLabel("Access key").isVisible())) {
+            await page.getByText("I have an access key").tap();
+        }
         await page.getByLabel("Access key").fill(TOKEN);
+        await page.getByRole("button", { name: "Use this key" }).tap();
+        await page.getByLabel("Draft link or number").fill(SLEEPER);
         await page.getByRole("button", { name: "Follow the draft" }).tap();
         await page.getByText("Which team is yours?").waitFor();
         await page
@@ -165,9 +175,9 @@ async function main() {
             .tap();
         await page.getByText(/may be a few picks behind/).waitFor();
         const offer = page.getByRole("button", { name: "Go on by hand" });
-        await page.waitForTimeout(10_000);
+        await page.clock.runFor(10_000);
         check((await offer.count()) === 0, "no button yet, 10 seconds into being behind");
-        await page.waitForTimeout(12_000);
+        await page.clock.runFor(12_000);
         await offer.waitFor();
         check(true, "after 20 seconds behind the phone page offers Go on by hand");
         const [carried] = await Promise.all([context.waitForEvent("page"), offer.tap()]);

@@ -106,7 +106,8 @@ class SeatView:
     any game, so it has none)."""
 
     played: tuple[str, ...] = ()
-    """Free agents whose game has started, still worth a look for the weeks after."""
+    """Free players with nothing more this week (played, or off) who may still be worth a
+    claim."""
 
     frozen: frozenset[str] = frozenset()
     """Players whose roster spot is locked for now (ESPN, once their game starts): never
@@ -313,6 +314,19 @@ def best_lineup(
     ordered = sorted(roster)
     players = [(positions.get(p), worth.get(p, 0.0)) for p in ordered]
     return [ordered[i] for i, _ in _assign(seats, players)]
+
+
+def seated_lineup(
+    seats: Sequence[RosterSlot],
+    roster: Sequence[str],
+    positions: Mapping[str, Position],
+    worth: Mapping[str, float],
+) -> list[tuple[str, RosterSlot]]:
+    """The starters of :func:`best_lineup`, each with the slot he fills. Nobody worth 0 or
+    less starts, so a seat no one is named for has nobody who can fill it."""
+    ordered = sorted(roster)
+    players = [(positions.get(p), worth.get(p, 0.0)) for p in ordered]
+    return [(ordered[i], slot) for i, slot in _assign(seats, players)]
 
 
 def expected_lineup(

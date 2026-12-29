@@ -11,7 +11,6 @@ season points per player, in this league's scoring, keyed by our player key such
 
 from __future__ import annotations
 
-from collections import Counter
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import replace
 from urllib.parse import urlsplit
@@ -24,6 +23,7 @@ from ontheclock.engine import DraftEngine
 from ontheclock.engine.state import TeamState
 from ontheclock.prediction.live import AvailabilityReport, PlayerOdds
 from ontheclock.recommend.auction import AuctionAdvice, AuctionUnavailableError, advise_auction
+from ontheclock.recommend.limits import room_left
 from ontheclock.recommend.picks import (
     LATER_WEIGHT,
     MAX_FINDING_LINKS,
@@ -65,6 +65,10 @@ class DraftAdvice(DomainModel):
     pick_no: int | None
     """The pick the advice is for: the team's next one. ``None`` if it has none left."""
     following_pick_no: int | None
+    waiting_pick_no: int | None = None
+    """The pick that the options' ``stays`` is about: ``following_pick_no``, except at the
+    first of two back-to-back picks, where it is the pick after the pair. ``None``
+    without odds."""
     odds_engine_version: int | None
     """The state of the draft the pick predictions were made for (``None``: none were
     given). When it is behind ``engine_version`` the chances are a pick or two old."""
@@ -212,42 +216,6 @@ def open_levels(
     )
 
 
-def room_left(
-    teams: Iterable[TeamState],
-    me: TeamState,
-    limits: Mapping[Position, int],
-    report: AvailabilityReport | None,
-) -> dict[Position, int]:
-    """Per limited position, how many more of it this team may draft.
-
-    The limits are the ones the prediction held every team to, when there is a
-    prediction, so that the advice and the odds it uses describe the same draft. Either
-    way a limit that any team has gone past is dropped for everyone, as the prediction
-    does: the draft room is evidently not holding teams to it. Kept players do not
-    count towards a limit (see ``BatchState.open_to``)."""
-    if report is not None:
-        limits = report.position_limits
-    if not limits:
-        return {}
-    most: Counter[Position] = Counter()
-    mine: Counter[Position] = Counter()
-    for team in teams:
-        drafted = Counter(
-            entry.player.position
-            for entry in team.entries
-            if entry.player.position is not None and not entry.is_keeper
-        )
-        if team.manager_id == me.manager_id:
-            mine = drafted
-        for position, count in drafted.items():
-            most[position] = max(most[position], count)
-    return {
-        position: limit - mine[position]
-        for position, limit in limits.items()
-        if most[position] <= limit
-    }
-
-
 def _auction_advice(
     engine: DraftEngine,
     manager_id: str,
@@ -381,6 +349,8 @@ def advise_draft(
         and report.after_pick_no is not None
         and report.picks_before_following == report.picks_before_next
     )
+    following = my_picks[1] if len(my_picks) > 1 else None
+    waiting = None if report is None else report.after_pick_no if paired else following
     if report is not None and len(my_picks) > 1:
         levels = _within_reach(levels, available.values(), odds, paired)
     model = TeamModel(context.roster, levels, team)
@@ -430,7 +400,8 @@ def advise_draft(
         manager_id=manager_id,
         on_the_clock=on_the_clock,
         pick_no=my_picks[0] if my_picks else None,
-        following_pick_no=my_picks[1] if len(my_picks) > 1 else None,
+        following_pick_no=following,
+        waiting_pick_no=waiting,
         odds_engine_version=None if report is None else report.engine_version,
         replacement=dict(levels.points),
         waiver=dict(levels.waiver),

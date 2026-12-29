@@ -77,6 +77,7 @@ happens on a worker thread, on a copy of the draft's engine:
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import multiprocessing
 import os
@@ -89,7 +90,7 @@ from collections import Counter, OrderedDict
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from concurrent.futures import Future, ProcessPoolExecutor, ThreadPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import NamedTuple, Protocol
@@ -108,6 +109,7 @@ from ontheclock.adapters.sleeper.projections import (
     season_baselines,
     standard_points,
 )
+from ontheclock.adapters.yahoo.players import is_unnamed as is_unnamed_yahoo
 from ontheclock.domain.enums import DraftType, DynastyDraftKind, Platform, PlayerPool, Position
 from ontheclock.domain.models import DomainModel, DraftContext, PlayerRef, ScoringSettings
 from ontheclock.dynasty import live as dynasty_live
@@ -131,8 +133,14 @@ from ontheclock.sessions.kept import KeptCopies
 from ontheclock.sessions.news import NewsChecks
 from ontheclock.sessions.places import AdvicePlaces
 from ontheclock.sessions.planning import Planning, PlanRequest
-from ontheclock.sessions.predictions import PlanningBasis, PredictionService
+from ontheclock.sessions.predictions import (
+    PlanningBasis,
+    PredictionService,
+    PredictionSupersededError,
+    Words,
+)
 from ontheclock.sessions.tasks import looked_at, stop_tasks
+from ontheclock.sessions.urgency import UrgentGate, make_room, picks_away
 
 log = logging.getLogger(__name__)
 
@@ -584,7 +592,11 @@ class _Job:
     report: AvailabilityReport | None
     stamp: tuple[int, int, int]
     client: str | None
-    task: asyncio.Task[ServedAdvice]
+    urgency: Callable[[], int]
+    """Picks until its team's turn, as the board stands when asked."""
+    task: asyncio.Task[ServedAdvice] = field(init=False)
+    has_worker: bool = False
+    put_off: bool = False
 
 
 @dataclass(eq=False)
@@ -835,8 +847,12 @@ def check_advisable(context: DraftContext) -> None:
         # An ESPN league's scoring is translated into Sleeper's stat keys by the
         # adapter; without any, the projections would be scored as standard.
         raise AdviceUnavailableError("this ESPN league's scoring could not be read")
-    if context.platform not in (Platform.SLEEPER, Platform.ESPN):
-        raise AdviceUnavailableError("there are projections for Sleeper and ESPN drafts only")
+    if context.platform is Platform.YAHOO and not context.scoring.raw:
+        raise AdviceUnavailableError("this Yahoo league's scoring could not be read")
+    if context.platform not in (Platform.SLEEPER, Platform.ESPN, Platform.YAHOO):
+        raise AdviceUnavailableError(
+            "there are projections for Sleeper, ESPN and Yahoo drafts only"
+        )
 
 
 UNIDENTIFIED = (
@@ -845,10 +861,20 @@ UNIDENTIFIED = (
 )
 
 
+UNIDENTIFIED_YAHOO = (
+    "Yahoo's player list didn't load, so it isn't known who has been drafted. No "
+    "suggestions until it does: reload the draft room, and pick from Yahoo's own list."
+)
+
+
 def _check_identified(engine: DraftEngine) -> None:
     """No suggestions while more than one drafted player in ten is only a number (see
     :func:`~ontheclock.adapters.espn.players.is_unnamed`): most would be gone already."""
     picks = engine.picks
+    if engine.context.platform is Platform.YAHOO:
+        if sum(is_unnamed_yahoo(pick.player) for pick in picks) * 10 > len(picks):
+            raise AdviceUnavailableError(UNIDENTIFIED_YAHOO)
+        return
     if sum(is_unnamed(pick.player) for pick in picks) * 10 > len(picks):
         raise AdviceUnavailableError(UNIDENTIFIED)
 
@@ -891,7 +917,9 @@ class AdviceService:
         ``timed``: told how many seconds people waited for advice on a new board
         (:meth:`waited`; the server's monitor, ``ontheclock.monitor``).
         ``experts``: FantasyPros' expert ranks, mixed into the projections a draft is
-        advised on (:meth:`inputs`), never into the store's.
+        advised on (:meth:`inputs`), never into the store's, and only for a caller that says
+        it is the operator (everyone else gets the store's numbers and no
+        ``expert_ranks``, whatever ``ONTHECLOCK_ADVICE_CONSENSUS`` says).
         ``news``: the live news checks between picks (:mod:`.news`), which the live
         channel starts from the advice it sends and closed with this service. They
         never hold the advice up.
@@ -921,11 +949,17 @@ class AdviceService:
             else ThreadPoolExecutor(max_workers=self.limits.workers, thread_name_prefix="advice")
         )
         self._processes = _ProcessWorkers(self.limits.workers) if in_processes else None
-        self._kept: OrderedDict[tuple[str, str], _Kept] = OrderedDict()
-        self._running: dict[tuple[str, str], _Job] = {}
+        self._kept: OrderedDict[tuple[str, str, Words], _Kept] = OrderedDict()
+        planning = self.planning
+        self._gate = UrgentGate(self.limits.workers, held=lambda: planning.busy)
+        # A final answer is wanted: odds and advice for teams far from their turn wait.
+        predictions.hold_while(lambda: planning.busy)
+        planning.on_end(self._gate.wake)
+        planning.on_end(predictions.wake)
+        self._running: dict[tuple[str, str, Words], _Job] = {}
         self._jobs: set[_Job] = set()
         self._by_client: Counter[str] = Counter()
-        self._refreshing: dict[tuple[str, str], asyncio.Task[AvailabilityReport]] = {}
+        self._refreshing: dict[tuple[str, str, Words], asyncio.Task[AvailabilityReport]] = {}
         self._closed = False
         self._timed = timed
         self.calculations = 0
@@ -948,9 +982,15 @@ class AdviceService:
         return self._today()
 
     async def advice(
-        self, session: DraftSession, manager_id: str, *, client: str | None = None
+        self,
+        session: DraftSession,
+        manager_id: str,
+        *,
+        client: str | None = None,
+        owner: bool = False,
     ) -> ServedAdvice:
         """Advice for ``manager_id`` in the session's draft as it stands now.
+        ``owner``: the caller is the server's operator (only then are the expert ranks mixed in).
 
         Raises :class:`AdviceUnavailableError` (no advice for this draft, with the
         reason; :class:`AdviceNotSetUpError` when it is the server that has none),
@@ -961,18 +1001,19 @@ class AdviceService:
         self._check(context)
         if manager_id not in context.slot_to_manager_id.values():
             raise KeyError(f"no manager {manager_id!r} in draft {session.draft_id}")
-        _store, payload, researched = await self.inputs(session, live=True)
+        _store, payload, researched = await self.inputs(session, live=True, owner=owner)
         births = self._birth_dates() if context.dynasty_kind is not None else None
         places = self._espn_places(context)
-        report = self._predictions.recent(session, manager_id)
+        words = self._predictions.words(session, client)
+        report = self._predictions.recent(session, manager_id, client)
         no_odds_because: str | None = None
         if report is None:
             report, no_odds_because = await self._odds(session, manager_id, client)
-        elif not self._predictions.is_current(session, report):
+        elif not self._predictions.is_current(session, report, client):
             # From an older board, or from before the past drafts were read or the
-            # user said who is picking for a team: good to advise on now, and the
+            # account said who is picking for a team: good to advise on now, and the
             # report that replaces it is started.
-            self._refresh(session, manager_id, client)
+            self._refresh(session, manager_id, client, words)
         if self._closed:
             raise AdviceBusyError("the server is shutting down")
         # The board as it is now, after the waits above.
@@ -986,11 +1027,25 @@ class AdviceService:
             researched.stamp if researched is not None else 0,
             self._births_read if births else 0,
         )
-        key = (session.draft_id, manager_id)
+        key = (session.draft_id, manager_id, words)
         kept = self._kept.get(key)
+        if kept is None:
+            # Advice the account's earlier marks (or none) got on this very report is
+            # as good for it: odds that stand in until its own are worked out are not
+            # advised on a second time.
+            kept = next(
+                (
+                    other
+                    for other_key, other in self._kept.items()
+                    if other_key[:2] == key[:2] and other.report is report and report is not None
+                ),
+                None,
+            )
 
         def planned(served: ServedAdvice) -> ServedAdvice:
-            return self._planned(session, manager_id, served, payload, researched, report, stamp)
+            return self._planned(
+                session, manager_id, served, payload, researched, report, stamp, client, words
+            )
 
         if (
             kept is not None
@@ -998,7 +1053,8 @@ class AdviceService:
             and (kept.version, kept.stamp) == (version, stamp)
             and kept.report is report
         ):
-            self._kept.move_to_end(key)
+            if key in self._kept:
+                self._kept.move_to_end(key)
             return planned(kept.served)
         job = self._running.get(key)
         # A job that has just finished stays listed, and its result is not kept yet,
@@ -1018,6 +1074,7 @@ class AdviceService:
                 report,
                 no_odds_because,
                 client,
+                words,
                 births,
                 places,
             )
@@ -1031,7 +1088,11 @@ class AdviceService:
         except asyncio.CancelledError:
             current = asyncio.current_task()
             if job.task.cancelled() and not (current is not None and current.cancelling()):
-                raise AdviceBusyError("the server is shutting down") from None
+                raise AdviceBusyError(
+                    "the server is shutting down"
+                    if self._closed
+                    else "the server is busy with other advice; try again in a moment"
+                ) from None
             raise
         return planned(served)
 
@@ -1044,6 +1105,8 @@ class AdviceService:
         researched: Researched | None,
         report: AvailabilityReport | None,
         stamp: tuple[int, int, int],
+        client: str | None,
+        words: Words,
     ) -> ServedAdvice:
         """``served`` in the whole-draft planner's order, once that is in (see
         :mod:`.planning`): never waited for."""
@@ -1068,9 +1131,11 @@ class AdviceService:
             manager_id,
             served,
             stamp=stamp,
-            basis=lambda: self._predictions.planning_basis(session),
+            basis=lambda: self._predictions.planning_basis(session, client),
+            words=words,
             request=request,
             report=report,
+            client=client,
         )
 
     def _espn_places(self, context: DraftContext) -> Mapping[str, float] | None:
@@ -1103,6 +1168,19 @@ class AdviceService:
                 f"there is advice for drafts of the {seasons[0]} and {seasons[1]} seasons only"
             )
 
+    def playing_season(self) -> str:
+        """The season being played (or, from March, about to be): the one whose drafts
+        have numbers of their own."""
+        return seasons_with_projections(self._today())[0]
+
+    async def grading_inputs(self, context: DraftContext) -> Inputs:
+        """What a finished draft nobody follows is graded from (#2108): the same as
+        :meth:`inputs`, without the operator's own expert ranks. The caller has checked
+        that the draft is of :meth:`playing_season`."""
+        self._check_ready()
+        check_advisable(context)
+        return await self._inputs_of(context.season)
+
     def upcoming_season(self) -> str:
         """The season whose drafts are being held now (:func:`draft_season`): what a
         draft with no draft of its own is advised for."""
@@ -1116,14 +1194,27 @@ class AdviceService:
         self._check_season(season)
         return await self._inputs_of(season)
 
-    async def inputs(self, session: DraftSession, *, live: bool = False) -> Inputs:
+    async def own_rows(self, season: str) -> Payload:
+        """``season``'s own payload, with no stand-in: before anyone projects a season it
+        already lists where players go, which the early picks show (#2260)."""
+        self._check_ready()
+        self._check_season(season)
+        assert self._projections is not None  # noqa: S101 - _check_ready
+        return await self._projections.payload(season)
+
+    async def inputs(
+        self, session: DraftSession, *, live: bool = False, owner: bool = False
+    ) -> Inputs:
         """What advice on the session's draft is worked out from: the projections (and
         the store that scores them in a league's scoring) and the research on top, after
-        the same checks as :meth:`advice`. The draft report uses the same numbers."""
+        the same checks as :meth:`advice`. The draft report uses the same numbers.
+        ``owner``: whether the caller is the operator; only then are the expert ranks
+        mixed in. The mixed rows carry a stamp of their own, so
+        what is kept or shared by stamp never serves one kind to the other."""
         context = session.engine.context
         self._check(context)
         inputs = await self._inputs_of(context.season, live=live)
-        if self.experts is None:
+        if self.experts is None or not owner:
             return inputs
         payload = inputs.payload
         mixed = await self.experts.mixed(
@@ -1183,11 +1274,13 @@ class AdviceService:
             )
         return Inputs(store, payload, researched)
 
-    def _refresh(self, session: DraftSession, manager_id: str, client: str | None) -> None:
+    def _refresh(
+        self, session: DraftSession, manager_id: str, client: str | None, words: Words
+    ) -> None:
         """Start the report for the board as it is now, without waiting for it (one at a
         time per draft and team; the prediction service shares the simulation with
         anyone else asking for it)."""
-        key = (session.draft_id, manager_id)
+        key = (session.draft_id, manager_id, words)
         running = self._refreshing.get(key)
         if running is not None and not running.done():
             return
@@ -1225,10 +1318,16 @@ class AdviceService:
         report: AvailabilityReport | None,
         no_odds_because: str | None,
         client: str | None,
+        words: Words,
         births: Mapping[str, date] | None = None,
         places: Mapping[str, float] | None = None,
     ) -> _Job:
-        if len(self._jobs) >= self.limits.capacity:
+
+        def urgency() -> int:
+            return picks_away(session.engine, manager_id)
+
+        place = make_room(self._jobs, self.limits.capacity, urgency, client)
+        if place is None:
             raise AdviceBusyError("the server is busy with other advice; try again in a moment")
         if client is not None and self._by_client[client] >= self.limits.per_client:
             raise AdviceBusyError(
@@ -1236,53 +1335,65 @@ class AdviceService:
             )
         store = self._projections
         assert store is not None  # noqa: S101 - advice() checked
-        # The copy is the worker's alone; the feed keeps updating the original.
-        engine = session.engine.copy()
-        key = (session.draft_id, manager_id)
-        pool: ProcessPoolExecutor | None = None
-        if self._processes is not None:
-            work, pool = self._processes.submit(
-                payload,
-                engine,
-                manager_id,
-                researched,
-                report,
-                no_odds_because,
-                self._settings,
-                births,
-                places,
-            )
-        else:
+        place()
+        key = (session.draft_id, manager_id, words)
+
+        def submit() -> tuple[Future[ServedAdvice], ProcessPoolExecutor | None]:
+            # The copy is the worker's alone; the feed keeps updating the original.
+            engine = session.engine.copy()
+            rest = (researched, report, no_odds_because, self._settings, births, places)
+            if self._processes is not None:
+                return self._processes.submit(payload, engine, manager_id, *rest)
             assert self._pool is not None  # noqa: S101 - one or the other
-            work = self._pool.submit(
-                self._work,
-                store,
-                engine,
-                manager_id,
-                payload,
-                researched,
-                report,
-                no_odds_because,
-                self._settings,
-                births,
-                places,
-            )
-        self.calculations += 1
-        task = asyncio.create_task(self._result_of(work, pool), name=f"advice-{session.draft_id}")
+            args = (store, engine, manager_id, payload, *rest)
+            return self._pool.submit(self._work, *args), None
+
         stamp = (
             payload.stamp,
             researched.stamp if researched is not None else 0,
             self._births_read if births else 0,
         )
-        job = _Job(engine.version, report, stamp, client, task)
+        job = _Job(session.engine.version, report, stamp, client, urgency)
+        job.task = asyncio.create_task(
+            self._in_turn(session, job, submit), name=f"advice-{session.draft_id}"
+        )
         self._running[key] = job
         self._jobs.add(job)
         if client is not None:
             self._by_client[client] += 1
-        task.add_done_callback(lambda _done: self._finished(session, key, job))
+        job.task.add_done_callback(lambda _done: self._finished(session, key, job))
         return job
 
-    def _finished(self, session: DraftSession, key: tuple[str, str], job: _Job) -> None:
+    async def _in_turn(
+        self,
+        session: DraftSession,
+        job: _Job,
+        submit: Callable[[], tuple[Future[ServedAdvice], ProcessPoolExecutor | None]],
+    ) -> ServedAdvice:
+        """Wait for a worker (the team that picks soonest goes first), then work it out."""
+        await self._gate.acquire(job.urgency, job.client)
+        loop = asyncio.get_running_loop()
+
+        def release(_done: object) -> None:
+            # When the worker has really finished, also if nobody wants the result.
+            with contextlib.suppress(RuntimeError):  # no loop after shutdown
+                loop.call_soon_threadsafe(self._gate.release, job.client)
+
+        try:
+            if session.engine.version != job.version:
+                # Nobody is shown advice on a board that has moved on: leave the worker to
+                # the one for the board as it is now.
+                raise PredictionSupersededError("the board has moved on; ask again")
+            work, pool = submit()
+        except BaseException:
+            self._gate.release(job.client)
+            raise
+        job.has_worker = True
+        self.calculations += 1
+        work.add_done_callback(release)
+        return await self._result_of(work, pool)
+
+    def _finished(self, session: DraftSession, key: tuple[str, str, Words], job: _Job) -> None:
         if self._running.get(key) is job:
             del self._running[key]
         self._jobs.discard(job)
@@ -1294,7 +1405,7 @@ class AdviceService:
             return
         error = job.task.exception()  # looked at, so a result nobody waited for is quiet
         if error is not None:
-            if not isinstance(error, (AdviceUnavailableError, KeyError)):
+            if not isinstance(error, (AdviceUnavailableError, PredictionSupersededError, KeyError)):
                 log.error("advice for draft %s failed (%s)", key[0], type(error).__name__)
             return
         kept = self._kept.get(key)

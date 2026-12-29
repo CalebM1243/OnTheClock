@@ -21,11 +21,12 @@ from ontheclock.alerts_push.loop import AlertLoop, Read, due_kickoffs
 from ontheclock.alerts_push.store import League, PushStore
 from ontheclock.alerts_push.webpush import Delivery, Subscription
 from ontheclock.domain.enums import Position, RosterSlot
-from ontheclock.lineups.league import EMPTY, LineupTeam, LineupWeek
+from ontheclock.lineups.league import EMPTY, LineupTeam, LineupWeek, Playoffs
 from ontheclock.sealing import DataKey
 from ontheclock.waivers.live import LivePlayer
 from ontheclock.waivers.matchup import Slate, next_slate
 from ontheclock.waivers.replay import lineup_seats
+from tests.unit.push_forms import both_forms
 from tests.unit.test_alerts_webpush import AUTH, UA_PUBLIC
 
 EASTERN = ZoneInfo("America/New_York")
@@ -105,12 +106,12 @@ class World:
 
     def recorded(self, message: dict[str, Any]) -> dict[str, Any]:
         """A kickoff message as the tests read it: the real title is a time, so the minutes
-        left to the next kickoff when it went out are kept after it, "Kickoff at 1:00 PM ET
-        @80". The real title says no minutes (a message held for a phone with no signal
+        left to the next kickoff when it went out are kept after it, "Fix your lineup by
+        1:00 PM ET @80". The real title says no minutes (a message held for a phone with no signal
         arrives late), but when the loop sends is part of what these tests pin."""
         title = message.get("title", "")
-        if title.startswith(("Kickoff at", "Reminder, kickoff at")):
-            clock = title.split(" at ", 1)[1]
+        if title.startswith(("Fix your lineup by", "Check your lineup by", "Reminder: lineup by")):
+            clock = title.split(" by ", 1)[1]
             named = [
                 k
                 for k in (self.schedule.kickoffs.values() if self.schedule else [])
@@ -131,6 +132,7 @@ class World:
             async def send(self, device: Subscription, payload: bytes, *, ttl: int) -> Delivery:
                 outcome = world.outcomes.get(device.endpoint, world.outcome)
                 if outcome is Delivery.SENT:
+                    both_forms(payload)
                     world.raw.append(payload)
                     world.sent.append(world.recorded(json.loads(payload)))
                     world.ttls.append(ttl)
@@ -229,8 +231,8 @@ def test_a_full_game_day_sends_exactly_these_messages(store: PushStore) -> None:
     news("19:00", K="Questionable")  # not out: no alert
     world.run_to(at("2027-10-03", "23:00"))
     assert [(s["title"], s["body"]) for s in world.sent] == [
-        ("Kickoff at 1:00 PM ET @80", "Player A is out. Start Player B (+8.0)."),
-        ("Kickoff at 4:25 PM ET @80", "Player C is out. Start Player D (+7.0)."),
+        ("Fix your lineup by 1:00 PM ET @80", "Player A is out. Start Player B (+8.0)."),
+        ("Fix your lineup by 4:25 PM ET @80", "Player C is out. Start Player D (+7.0)."),
     ]
 
 
@@ -244,7 +246,8 @@ def test_nothing_to_do_sends_nothing(store: PushStore) -> None:
 
 
 @pytest.mark.parametrize(
-    ("ruled_out", "title"), [(85, "Kickoff at 1:00 PM ET @80"), (20, "Kickoff at 1:00 PM ET @20")]
+    ("ruled_out", "title"),
+    [(85, "Fix your lineup by 1:00 PM ET @80"), (20, "Fix your lineup by 1:00 PM ET @20")],
 )
 def test_a_starter_ruled_out_is_alerted_once(store: PushStore, ruled_out: int, title: str) -> None:
     world = World(store, both_sunday(), SUNDAY - timedelta(minutes=90))
@@ -277,7 +280,7 @@ def test_a_swap_needs_a_point_and_waits_for_the_inactives(
     assert len(world.sent) == sent
     if sent:
         assert world.bodies == ["Start Player B over Player A (+1.0)."]
-        assert world.sent[0]["title"] == "Kickoff at 1:00 PM ET @45"
+        assert world.sent[0]["title"] == "Fix your lineup by 1:00 PM ET @45"
 
 
 def test_a_swap_for_a_later_kickoff_waits_for_it(store: PushStore) -> None:
@@ -341,7 +344,9 @@ def test_an_empty_seat_nobody_can_fill_now_is_not_an_alert(store: PushStore) -> 
     assert world.sent == []
 
 
-def test_a_second_alert_only_for_a_new_starter_and_never_a_third(store: PushStore) -> None:
+def test_a_new_starter_ruled_out_gets_a_second_alert_and_a_late_one_a_third(
+    store: PushStore,
+) -> None:
     world = World(store, both_sunday(), SUNDAY - timedelta(minutes=80))
     squad = [
         player("A", "BUF", 12.0, "Out"),
@@ -358,11 +363,17 @@ def test_a_second_alert_only_for_a_new_starter_and_never_a_third(store: PushStor
         squad[i] = replace(squad[i], injury="Out")
         world.reads["1"] = Read(week(list(squad), ["A", "C", "E"]))
         world.run_to(world.now)
-    assert len(world.sent) == 2
+    assert len(world.sent) == 3
     assert "Player C is out" in world.bodies[1]
     assert "Player A" not in world.bodies[1]
-    world.run_to(SUNDAY)
-    assert len(world.sent) == 2
+    assert "Player E is out" in world.bodies[2]
+    assert "Player C" not in world.bodies[2]
+    squad[0] = replace(squad[0], injury=None)
+    squad.append(player("G", "BUF", 9.0, "Out"))
+    squad.append(player("H", "MIA", 4.0))
+    world.reads["1"] = Read(week(list(squad), ["A", "C", "E", "G"]))
+    world.run_to(world.now + timedelta(minutes=10))
+    assert len(world.sent) == 3  # never a fourth
 
 
 def test_a_restart_in_the_window_sends_nothing_again(store: PushStore) -> None:
@@ -391,6 +402,7 @@ def test_a_phone_that_is_gone_is_forgotten(store: PushStore) -> None:
     world.run_to(SUNDAY)
     assert store.devices(1) == []
     assert world.asked == 1  # nobody left to tell
+    assert store.dropped_at(1) is not None  # so the person can be told
 
 
 def test_two_leagues_share_one_notification(store: PushStore) -> None:
@@ -419,7 +431,7 @@ def test_every_day_and_time_of_a_week(store: PushStore, kickoff: datetime) -> No
     world = World(store, slate(BUF=kickoff, MIA=kickoff), kickoff - timedelta(minutes=120))
     world.watch("1", Read(week(a_out(), ["A"])))
     world.run_to(kickoff)
-    assert [s["title"] for s in world.sent] == [f"Kickoff at {eastern_clock(kickoff)} @80"]
+    assert [s["title"] for s in world.sent] == [f"Fix your lineup by {eastern_clock(kickoff)} @80"]
 
 
 def test_a_player_already_playing_is_left_alone(store: PushStore) -> None:
@@ -438,6 +450,32 @@ def test_a_team_knocked_out_gets_nothing(store: PushStore) -> None:
     assert world.sent == []
 
 
+@pytest.mark.parametrize("restarted", [False, True])
+def test_a_knocked_out_team_isnt_sent_to_look_at_a_lineup_when_sleeper_fails(
+    store: PushStore, restarted: bool
+) -> None:
+    day = slate(BUF=SUNDAY, SF=LATE)
+    world = World(store, day, SUNDAY - timedelta(minutes=80))
+    # A guillotine league takes the knocked-out team's players away.
+    world.watch("1", Read(week([], ["A"], out=True)))
+    world.run_to(SUNDAY)
+    if restarted:
+        world = World(store, day, SUNDAY + timedelta(minutes=5))
+    world.reads["1"] = Read(failed=True)
+    world.run_to(LATE)
+    assert world.sent == []
+
+
+def test_a_bye_week_isnt_worth_a_look_when_sleeper_fails(store: PushStore) -> None:
+    world = World(store, slate(BUF=SUNDAY, SF=LATE), SUNDAY - timedelta(minutes=80))
+    team = week([player("A", "SF", 12.0, "Out")], ["A"])
+    world.watch("1", Read(replace(team, playoffs=Playoffs("quarterfinals", "bye", False))))
+    world.run_to(SUNDAY)
+    world.reads["1"] = Read(failed=True)
+    world.run_to(LATE)
+    assert world.sent == []
+
+
 def test_sleeper_down_for_the_whole_window_says_so_once(store: PushStore) -> None:
     world = World(store, both_sunday(), SUNDAY - timedelta(minutes=80))
     world.watch("1", Read(failed=True))
@@ -445,7 +483,7 @@ def test_sleeper_down_for_the_whole_window_says_so_once(store: PushStore) -> Non
     assert world.sent == []
     world.run_to(SUNDAY)
     assert world.bodies == ["Couldn't check your Sleeper lineup. Look before kickoff."]
-    assert world.sent[0]["title"] == "Kickoff at 1:00 PM ET @20"
+    assert world.sent[0]["title"] == "Check your lineup by 1:00 PM ET @20"
 
 
 def test_sleeper_down_for_one_check_says_nothing(store: PushStore) -> None:
@@ -607,9 +645,9 @@ def test_one_leagues_first_and_second_alert_and_reminder_have_different_tags(
     world.reads["1"] = Read(week(hurt, ["A", "C"]))
     world.run_to(SUNDAY)
     assert [s["title"] for s in world.sent] == [
-        "Kickoff at 1:00 PM ET @80",
-        "Kickoff at 1:00 PM ET @55",
-        "Reminder, kickoff at 1:00 PM ET @25",
+        "Fix your lineup by 1:00 PM ET @80",
+        "Fix your lineup by 1:00 PM ET @55",
+        "Reminder: lineup by 1:00 PM ET @25",
     ]
     assert len(set(tags(world))) == 3
 
@@ -645,6 +683,34 @@ def _run_with_fake_waits(
         asyncio.run(go())
     world.ticks = len(calls)  # type: ignore[attr-defined]
     return sleeps
+
+
+async def test_a_cancellation_meant_for_someone_else_does_not_end_the_checks(
+    store: PushStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A check that waits on work another caller gave up gets that caller's cancellation;
+    the server's own stop still ends the loop."""
+    world, ticks, again = World(store, both_sunday(), SUNDAY), 0, asyncio.Event()
+
+    async def tick() -> None:
+        nonlocal ticks
+        ticks += 1
+        if ticks == 1:
+            given_up = asyncio.get_running_loop().create_future()
+            given_up.cancel()
+            await given_up
+        again.set()
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(alert_loop, "FIRST_DELAY_SECONDS", 0.0)
+    monkeypatch.setattr(alert_loop, "INTERVAL_SECONDS", 0.0)
+    monkeypatch.setattr(world.loop, "tick", tick)
+    running = asyncio.create_task(world.loop.run())
+    await asyncio.wait_for(again.wait(), 10)
+    running.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await running
+    assert ticks == 2
 
 
 def test_run_keeps_checking_and_survives_a_failed_check(
@@ -709,3 +775,73 @@ def test_teams_saved_from_another_week_say_nothing_about_this_weeks_kickoffs(
     store.watch(1, League("sleeper", "1", "someone", teams=("NYJ",), week=3))
     world.run_to(SUNDAY)
     assert world.bodies == ["Couldn't check your Sleeper lineup. Look before kickoff."]
+
+
+@pytest.mark.parametrize(("outcome", "noted"), [(Delivery.SENT, [1]), (Delivery.FAILED, [])])
+def test_an_alert_that_reaches_a_phone_counts_as_use(
+    store: PushStore, outcome: Delivery, noted: list[int]
+) -> None:
+    """For the removal of unused accounts (ontheclock.unused_accounts)."""
+    world = World(store, both_sunday(), SUNDAY - timedelta(minutes=40))
+    world.watch("1", Read(week(a_out(), ["A"])))
+    world.outcome = outcome
+    told: list[int] = []
+    world.loop.delivered = told.append
+    world.run_to(SUNDAY - timedelta(minutes=35))
+    assert sorted(set(told)) == noted
+
+
+HANGING = 12
+"""Accounts in the two tests below: every one hangs but the last. A check begins four
+(``AT_ONCE``), so the last is begun by the third check however slow the machine is. These
+tests used to count on real time (40 accounts, reads of 0.05 s, a run of 0.2 s): on a busy
+runner fewer reads fitted in a run and the last account was never reached."""
+
+
+@pytest.mark.usefixtures("hand_clock")
+def test_leagues_that_hang_do_not_keep_the_others_from_their_alert(
+    store: PushStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The run's length only sets how long each check waits for the reads that hang.
+    monkeypatch.setattr(alert_loop, "READ_RUN_SECONDS", 0.3)
+    world = World(store, both_sunday(), SUNDAY - timedelta(minutes=40))
+    begun: list[int] = []
+
+    async def read(account: int, league: League, _: Slate) -> Read:
+        begun.append(account)
+        if account == HANGING:
+            return Read(week(a_out(), ["A"]))
+        await asyncio.Event().wait()  # never answers: only the run's end stops it
+        raise AssertionError
+
+    world.loop.readers["sleeper"] = read
+    for n in range(1, HANGING + 1):
+        store.add(n, device(f"p{n}"))
+        store.watch(n, League("sleeper", f"{n}00", "u"))
+    world.run_to(SUNDAY - timedelta(minutes=30))
+    # Four a check, on from where the last stopped; the one that answers frees a place.
+    assert begun[:HANGING] == list(range(1, HANGING + 1))
+    assert [body for body in world.bodies if "Player A is out" in body]
+
+
+@pytest.mark.usefixtures("hand_clock")
+def test_waiver_reads_that_hang_do_not_keep_the_others_from_their_alert(
+    store: PushStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The second half of a check, sending and the waiver reads, takes turns too."""
+    world = World(store, both_sunday(), SUNDAY - timedelta(minutes=40))
+    reached: list[int] = []
+
+    async def waivers(account: int, slate: Slate) -> None:
+        reached.append(account)
+        if account < HANGING:
+            await asyncio.Event().wait()  # never answers: only the run's end stops it
+
+    for n in range(1, HANGING + 1):
+        store.add(n, device(f"p{n}"))
+        store.watch(n, League("sleeper", f"{n}00", "u"))
+    monkeypatch.setattr(world.loop, "_waivers", waivers)
+    waited = asyncio.timeout
+    monkeypatch.setattr(asyncio, "timeout", lambda s: waited(0.3 if s and s > 60 else s))
+    world.run_to(SUNDAY - timedelta(minutes=30))
+    assert HANGING in reached

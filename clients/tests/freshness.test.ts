@@ -242,7 +242,7 @@ describe("out of date", () => {
     expect(lines).toHaveLength(1);
     expect(lines[0]?.kind).toBe("out-of-date");
     expect(lines[0]?.text).toMatch(
-      /^This copy is older than the server's \(since \w{3}\)\. Your PC should have updated it: run the home setup command, then press Reload on chrome:\/\/extensions\.$/,
+      /^This copy is older than the newest one \(since \w{3}\)\. Your PC should have updated it: run the home setup command, then press Reload on chrome:\/\/extensions\.$/,
     );
     expect(t.badges.at(-1)).toBe("!");
     expect(OUT_OF_DATE_AFTER_MS).toBe(24 * HOUR);

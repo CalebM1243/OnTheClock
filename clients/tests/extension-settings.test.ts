@@ -3,8 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import { createHash, randomBytes } from "node:crypto";
 
 import {
-  privacyHref,
   save,
+  serverPageHref,
   signIn,
   signOut,
   testConnection,
@@ -22,6 +22,7 @@ import {
   loadServerSettings,
   rememberCollapsed,
   rememberSlot,
+  forgetSlot,
   saveServerSettings,
   serverFor,
   SIGN_IN_FIRST,
@@ -64,6 +65,7 @@ describe("checkServerUrl", () => {
 });
 
 describe("the privacy link", () => {
+  const privacyHref = (url: string): string => serverPageHref(url, "/app/privacy/");
   it("points at the notice of the server in use, or Handcuff's own", () => {
     expect(privacyHref(DEFAULT_SERVER_URL)).toBe(`${DEFAULT_SERVER_URL}/app/privacy/`);
     expect(privacyHref("https://mine.example/base/")).toBe(
@@ -114,10 +116,35 @@ describe("what is remembered", () => {
     expect((await loadServerSettings(storage)).serverUrl).toBe(DEFAULT_SERVER_URL);
   });
 
+  it("remembers the manager beside the column, and drops it with the team", async () => {
+    const storage = new FakeStorage();
+    await rememberSlot(storage, "12", 3, "mgr-a");
+    await rememberSlot(storage, "13", 4);
+    expect(await loadPanelMemory(storage)).toEqual({
+      slots: { "12": 3, "13": 4 },
+      managers: { "12": "mgr-a" },
+      collapsed: false,
+      theme: "device",
+    });
+    await rememberSlot(storage, "12", 5); // chosen by hand: the old manager goes
+    expect((await loadPanelMemory(storage)).managers).toEqual({});
+    await rememberSlot(storage, "12", 5, "mgr-b");
+    await forgetSlot(storage, "12");
+    expect(await loadPanelMemory(storage)).toEqual({
+      slots: { "13": 4 },
+      managers: {},
+      collapsed: false,
+      theme: "device",
+    });
+    storage.data.managers = { "13": 7, "99": "orphan", x: "y" };
+    expect((await loadPanelMemory(storage)).managers).toEqual({});
+  });
+
   it("remembers a team per draft, the newest fifty, and ignores what is not a team", async () => {
     const storage = new FakeStorage();
     expect(await loadPanelMemory(storage)).toEqual({
       slots: {},
+      managers: {},
       collapsed: false,
       theme: "device",
     });
@@ -144,6 +171,7 @@ describe("what is remembered", () => {
     };
     expect(await loadPanelMemory(storage)).toEqual({
       slots: { "12": 3, [`espn-${"0a".repeat(16)}`]: 4 },
+      managers: {},
       collapsed: false,
       theme: "device",
     });
@@ -298,7 +326,7 @@ describe("the settings page", () => {
       ),
     ).toEqual({
       kind: "bad",
-      text: "Handcuff's server is switched off or restarting. Your league is fine. Try again in a few minutes.",
+      text: "We're switched off or restarting. Your league is fine. Try again in a few minutes.",
     });
     expect(
       (

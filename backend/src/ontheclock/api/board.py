@@ -5,31 +5,50 @@
   moved. The format comes as plain choices: no league id or name is ever sent.
 * ``GET/PUT/DELETE /api/v1/board/notes``: the caller's own tags and notes on players,
   kept per account (the live panel shows them as badges).
+* ``GET/PUT /api/v1/board/notes/order``: the order the caller put their list in. It is
+  only ever a view: no value, tier or advice reads it.
 """
 
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, datetime
+from collections import Counter
+from datetime import UTC, date, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Query, Request
 from pydantic import Field
 
 from ontheclock.account_data import forget_if_deleted
+from ontheclock.adapters.sleeper.projections import LIST_FIELDS
+from ontheclock.api.lineup import OMITTED
 from ontheclock.api.security import limit_client, require_token
-from ontheclock.api.waivers import _caller_account, _caller_key
+from ontheclock.api.waivers import Lines, _caller_account, _caller_key
 from ontheclock.board.adp_history import AdpHistory
 from ontheclock.board.build import make_board
-from ontheclock.board.notes import MAX_NOTE, TAGS, NoteLimitError, NoteStore
+from ontheclock.board.notes import (
+    MAX_NOTE,
+    MAX_NOTES_PER_ACCOUNT,
+    TAGS,
+    NoteLimitError,
+    NoteStore,
+)
+from ontheclock.domain.enums import RosterSlot
 from ontheclock.domain.models import DomainModel
+from ontheclock.domain.nfl import team_code
+from ontheclock.dynasty.live import rookie_keys
+from ontheclock.prediction.corpus import scoring_bucket
 from ontheclock.recommend.live import AdviceUnavailableError
+from ontheclock.sanity.leagues import MAX_BENCH
 from ontheclock.sessions.advice import (
     AdviceBusyError,
     AdviceNotSetUpError,
     AdviceService,
     ProjectionsUnavailableError,
+    current_date,
 )
+from ontheclock.sessions.room_list import listed_payload
+from ontheclock.sessions.sheet import check_slots
 
 router = APIRouter(
     prefix="/api/v1/board",
@@ -37,7 +56,8 @@ router = APIRouter(
     dependencies=[Depends(require_token), Depends(limit_client)],
 )
 
-PlayerId = Annotated[str, Path(pattern=r"^sleeper:[A-Za-z0-9_]{1,40}$")]
+PLAYER_ID_PATTERN = r"^sleeper:[A-Za-z0-9_]{1,40}$"
+PlayerId = Annotated[str, Path(pattern=PLAYER_ID_PATTERN)]
 PPR = {"ppr": 1.0, "half": 0.5, "std": 0.0}
 Tag = Literal["target", "avoid", "sleeper", "watch"]
 assert set(TAGS) == {"target", "avoid", "sleeper", "watch"}  # noqa: S101
@@ -60,6 +80,9 @@ class BoardPlayer(DomainModel):
     adp_gap: float | None
     """ADP minus value rank: positive, the room takes him later than the model would."""
     label: Literal["sleeper", "overvalued"] | None
+    bye: int | None = None
+    """His club's bye week in the list's season; ``None``: no club, no schedule yet, or
+    another season's projections stand in."""
     injury: str | None = None
     """His injury status (``IR``, ``Out``, ``PUP``, ``Questionable`` ...); ``None``:
     healthy. With ``IR``, ``Out`` or ``PUP`` on the draft's own season's projections his
@@ -68,6 +91,8 @@ class BoardPlayer(DomainModel):
     adp_change: float | None = None
     """Places gained on the list over ``adp_days`` days (negative: fell); ``None``: no
     history for him yet."""
+    rookie: bool = Field(default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED)
+    """One of the season's rookies, as ``pool=rookies`` picks them."""
 
 
 class BoardOut(DomainModel):
@@ -82,6 +107,9 @@ class BoardOut(DomainModel):
     pass_td: int
     superflex: bool
     list_field: str
+    adp_season: str | None = None
+    """The season of the list the average picks are from: newer than ``season`` while last
+    season's points stand in, and then no player is labelled a bargain or overpriced."""
     research_used: bool
     adp_days: int | None
     """The span of the movers' comparison in days; ``None`` while there is no history."""
@@ -89,6 +117,18 @@ class BoardOut(DomainModel):
     """Days of ADP history the server holds for the season."""
     replacement: dict[str, float]
     players: list[BoardPlayer]
+
+
+class DayPlace(DomainModel):
+    day: date
+    place: float
+
+
+class AveragePicks(DomainModel):
+    since: date | None
+    """The first day any places are kept for; ``None`` while there is no history."""
+    days: list[DayPlace]
+    """His average pick on the days he was listed, oldest first."""
 
 
 class NoteOut(DomainModel):
@@ -101,6 +141,12 @@ class NoteOut(DomainModel):
 class NoteIn(DomainModel):
     tag: Tag | None = None
     note: str = Field(default="", max_length=MAX_NOTE)
+
+
+class ListOrder(DomainModel):
+    players: list[Annotated[str, Field(pattern=PLAYER_ID_PATTERN)]] = Field(
+        max_length=MAX_NOTES_PER_ACCOUNT
+    )
 
 
 def get_history(request: Request) -> AdpHistory:
@@ -123,22 +169,46 @@ def get_notes(request: Request) -> NoteStore:
     return get_notes_of(request.app)
 
 
+def _spots(text: str) -> list[RosterSlot]:
+    """``slots`` as a list of spots, under the cheat sheet's limits (422 otherwise)."""
+    try:
+        spots = [RosterSlot(name) for name in text.split(",")]
+        counts = Counter(spots)
+        check_slots(counts)
+        if counts[RosterSlot.BENCH] > MAX_BENCH:
+            raise ValueError(f"at most {MAX_BENCH} bench spots")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=f"slots: {exc}") from exc
+    return spots
+
+
 @router.get(
     "", response_model=BoardOut, responses={409: {"description": "No board for this season."}}
 )
 async def board(
     request: Request,
     history: Annotated[AdpHistory, Depends(get_history)],
+    lines: Lines,
     scoring: Annotated[Literal["ppr", "half", "std"], Query()] = "ppr",
     pass_td: Annotated[int, Query(ge=4, le=6, description="4 or 6 points.")] = 4,
     superflex: bool = False,
     teams: Annotated[int, Query(ge=4, le=20)] = 12,
     season: Annotated[str | None, Query(pattern=r"^20\d\d$")] = None,
+    te_premium: Annotated[float, Query(ge=0, le=2)] = 0.0,
+    pool: Annotated[
+        Literal["all", "rookies"],
+        Query(description="rookies: only that season's rookies, placed among themselves."),
+    ] = "all",
+    slots: Annotated[
+        str | None,
+        Query(max_length=400, description="The lineup and bench, spot by spot: QB,RB,RB,BN"),
+    ] = None,
 ) -> BoardOut:
     """Tiers from the same value model as the live advice (research findings applied
     when the server has checked ones), before any pick is made."""
     if pass_td not in (4, 6):
         raise HTTPException(status_code=422, detail="pass_td must be 4 or 6")
+    own = None if slots is None else _spots(slots)
     advice: AdviceService = request.app.state.advice
     wanted = season or advice.upcoming_season()
     try:
@@ -154,10 +224,15 @@ async def board(
     except AdviceBusyError as exc:
         raise HTTPException(status_code=503, detail=str(exc), headers={"Retry-After": "2"}) from exc
     today = datetime.now(UTC).date()
+    field = LIST_FIELDS[scoring_bucket(PPR[scoring], superflex)]
+    # The list practice drafts and pick odds read too, so one player has one average pick.
+    listed = await listed_payload(inputs.store, wanted, field, current_date())
+    byes = await lines.byes(int(wanted)) or {}
 
     def work() -> BoardOut:
-        if not inputs.payload.saved_copy:  # saved before a restart: not today's list
-            history.record(inputs.payload.season, inputs.payload.rows, today)
+        for payload in {p.season: p for p in (inputs.payload, listed) if p is not None}.values():
+            if not payload.saved_copy:  # saved before a restart: not today's list
+                history.record(payload.season, payload.rows, today)
         made = make_board(
             inputs,
             season=wanted,
@@ -167,10 +242,20 @@ async def board(
             teams=teams,
             history=history,
             today=today,
+            # Hundredths, so that hardly different premiums share one kept list.
+            te_premium=round(te_premium, 2),
+            slots=own,
+            listed=listed,
         )
         span = next(iter(made.moves.values())).days if made.moves else None
-        players = []
+        # Another season's rows name last season's clubs: no byes beside them.
+        off = {} if made.stands_in_for is not None else byes
+        new = rookie_keys(inputs.payload.rows, int(wanted))
+        only = new if pool == "rookies" else None
+        players: list[BoardPlayer] = []
         for row in made.rows:
+            if only is not None and row.player_id not in only:
+                continue
             move = made.moves.get(row.player_id)
             players.append(
                 BoardPlayer(
@@ -178,16 +263,21 @@ async def board(
                     name=row.name,
                     position=row.position,
                     team=row.team,
+                    bye=off.get(team_code(row.team) or ""),
                     points=round(row.points, 1),
                     value=round(row.value, 1),
-                    value_rank=row.value_rank,
+                    value_rank=row.value_rank if only is None else len(players) + 1,
                     overall_tier=row.overall_tier,
                     position_tier=row.position_tier,
-                    adp=row.adp,
-                    adp_gap=None if row.adp_gap is None else round(row.adp_gap, 1),
-                    label=row.label,
+                    # The list's places are a full draft's: no use to a rookie draft.
+                    adp=row.adp if only is None else None,
+                    adp_gap=None
+                    if row.adp_gap is None or only is not None
+                    else round(row.adp_gap, 1),
+                    label=row.label if only is None else None,
                     injury=row.injury,
                     adp_change=None if move is None else round(move.change, 1),
+                    rookie=row.player_id in new,
                 )
             )
         return BoardOut(
@@ -200,6 +290,7 @@ async def board(
             pass_td=pass_td,
             superflex=superflex,
             list_field=made.list_field,
+            adp_season=made.list_season,
             research_used=made.research_used,
             adp_days=span,
             history_days=made.history_days,
@@ -208,6 +299,22 @@ async def board(
         )
 
     return await asyncio.to_thread(work)
+
+
+@router.get("/players/{player_id}/average-picks", response_model=AveragePicks)
+async def average_picks(
+    player_id: PlayerId,
+    history: Annotated[AdpHistory, Depends(get_history)],
+    list_field: Annotated[
+        Literal["adp_ppr", "adp_half_ppr", "adp_std", "adp_2qb"], Query(alias="list")
+    ],
+) -> AveragePicks:
+    """One player's average pick day by day, from the copies already kept."""
+    since, places = history.series(list_field, player_id)
+    return AveragePicks(
+        since=None if since is None else date.fromisoformat(since),
+        days=[DayPlace(day=date.fromisoformat(day), place=place) for day, place in places],
+    )
 
 
 def _out(note) -> NoteOut:  # type: ignore[no-untyped-def]
@@ -223,6 +330,27 @@ async def list_notes(
     """The caller's own notes, newest first."""
     notes = await asyncio.to_thread(store.all, _caller_key(request))
     return [_out(n) for n in notes]
+
+
+# Before the routes with a player's id in their path.
+@router.get("/notes/order", response_model=ListOrder)
+async def get_order(request: Request, store: Annotated[NoteStore, Depends(get_notes)]) -> ListOrder:
+    """The order of the caller's list; empty when none was set."""
+    return ListOrder(players=await asyncio.to_thread(store.order, _caller_key(request)))
+
+
+@router.put("/notes/order", response_model=ListOrder)
+async def put_order(
+    request: Request, body: ListOrder, store: Annotated[NoteStore, Depends(get_notes)]
+) -> ListOrder:
+    """Replace the order of the caller's list."""
+    try:
+        players = await asyncio.to_thread(store.set_order, _caller_key(request), body.players)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    # A request let in just before the account was deleted must not leave an order.
+    await forget_if_deleted(request.app, _caller_account(request))
+    return ListOrder(players=players)
 
 
 @router.put("/notes/{player_id}", response_model=NoteOut | None)

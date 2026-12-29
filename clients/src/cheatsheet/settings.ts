@@ -43,6 +43,9 @@ export const ESPN_DEFAULTS: SheetSettings = {
   auction: false,
   slot: 1,
   slots: ESPN_SLOTS,
+  budget: 200,
+  passTd: 4,
+  pool: "all",
 };
 
 const LIMITS = {
@@ -81,6 +84,27 @@ export function startersIn(slots: Slots): number {
   return Object.entries(slots).reduce((sum, [slot, n]) => sum + (slot === "BN" ? 0 : (n ?? 0)), 0);
 }
 
+/** Whether the starting spots are the usual ones the server builds from the quarterback
+ * lineup, flex spots and kicker (2 RB, 2 WR, 1 TE, a defense). The bench is not looked at:
+ * a page only sends a whole lineup when the starters differ, so most people keep asking the
+ * same question. */
+export function usualStarters(
+  slots: Slots,
+  rest: { readonly lineup: "1qb" | "sf" | "2qb"; readonly flex: number; readonly kicker: boolean },
+): boolean {
+  const usual: Slots = {
+    QB: rest.lineup === "2qb" ? 2 : 1,
+    RB: 2,
+    WR: 2,
+    TE: 1,
+    FLEX: rest.flex,
+    SUPER_FLEX: rest.lineup === "sf" ? 1 : 0,
+    K: rest.kicker ? 1 : 0,
+    DEF: 1,
+  };
+  return SHEET_SLOTS.every(([s]) => s === "BN" || (slots[s] ?? 0) === (usual[s] ?? 0));
+}
+
 /** Settings as the server takes them: every field in range, the slot one of the teams. */
 export function cleanSettings(raw: unknown): SheetSettings {
   const value = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
@@ -99,5 +123,8 @@ export function cleanSettings(raw: unknown): SheetSettings {
     auction: typeof value.auction === "boolean" ? value.auction : d.auction,
     slot: Math.min(whole(value.slot, LIMITS.slot, d.slot), teams),
     slots: cleanSlots(value.slots),
+    budget: whole(value.budget, [1, 1000], d.budget),
+    passTd: value.passTd === 6 ? 6 : 4,
+    pool: oneOf(value.pool, ["all", "rookies"], d.pool),
   };
 }

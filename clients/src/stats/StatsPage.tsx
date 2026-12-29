@@ -5,6 +5,7 @@
  * page never holds a number of its own.
  */
 import type { ComponentChildren, JSX } from "preact";
+import { useEffect, useRef } from "preact/hooks";
 
 import type {
   Auction,
@@ -16,42 +17,29 @@ import type {
   Seasons,
   Speed,
 } from "../core/api.gen";
-import { IntervalChart, Legend, PairedBars, Sized, type IntervalRow } from "./charts";
-
-export const REPO_URL = "https://github.com/CalebM1243/OnTheClock/blob/main/";
-
-export const signed = (value: number): string =>
-  `${value > 0 ? "+" : value < 0 ? "−" : ""}${Math.abs(Math.round(value))}`;
-/** A whole count with thousands separators, the same everywhere on the page. */
-export const count = (n: number): string => n.toLocaleString("en-US");
-export const pct = (share: number, digits = 0): string => `${(share * 100).toFixed(digits)}%`;
-export const seconds = (value: number): string => `${value.toFixed(value < 10 ? 1 : 0)} s`;
-/** A difference of two shares in percentage points, e.g. "+11.5 pts". */
-export const points = (share: number): string =>
-  `${share > 0 ? "+" : share < 0 ? "−" : ""}${Math.abs(share * 100).toFixed(1)} pts`;
+import { IntervalChart, Legend, OTHER, PairedBars, Sized, type IntervalRow } from "./charts";
+import { headToHead, pooledEdge, seasonList } from "./pooled";
+import { count, longDate, pct, points, REPO_URL, seconds, signed } from "./words";
 
 function SourceLink(props: { readonly path: string }): JSX.Element {
   return (
     <a class="ots-source" href={REPO_URL + props.path} rel="noreferrer noopener" target="_blank">
-      Source: {props.path}
+      The test behind these numbers
     </a>
   );
 }
 
-/** A section's name in small capitals, the one-line finding it shows, then what the
- * numbers are. The long explanation folds away (see `Fold`). */
+/** The one-line finding a section shows, then what the numbers are. The long explanation folds away (see `Fold`). */
 function Head(props: {
   readonly id: string;
-  readonly kicker: string;
   readonly headline: string;
   readonly sub: string;
 }): JSX.Element {
   return (
     <header class="ots-head">
-      <h3 id={props.id} class="ots-head-kicker">
-        {props.kicker}
+      <h3 id={props.id} class="ots-headline">
+        {props.headline}
       </h3>
-      <p class="ots-headline">{props.headline}</p>
       <p class="ots-head-sub">{props.sub}</p>
     </header>
   );
@@ -66,7 +54,7 @@ function Fold(props: {
 }): JSX.Element {
   return (
     <details class="ots-fold">
-      <summary>How this is figured</summary>
+      <summary>How this works</summary>
       <p class="ots-meaning">{props.meaning}</p>
       {props.notes !== undefined && (
         <ul class="ots-notes">
@@ -81,60 +69,147 @@ function Fold(props: {
   );
 }
 
+/** A hundred seats, the ones the advice did better in filled: the share as a picture. The
+ * words beside it say the number. */
+function SeatGrid(props: { readonly share: number }): JSX.Element {
+  const better = Math.round(props.share * 100);
+  return (
+    <span class="ots-seats" aria-hidden="true">
+      {Array.from({ length: 100 }, (_, i) => (
+        <i key={i} class={i < better ? "ots-seat-on" : undefined} />
+      ))}
+    </span>
+  );
+}
+
+/** The likely range as a line with a dot at the estimate, on a scale that starts at the
+ * real manager (zero). The words above it say the numbers. */
+function RangeBar(props: {
+  readonly low: number;
+  readonly value: number;
+  readonly high: number;
+}): JSX.Element {
+  const from = Math.min(0, props.low);
+  const span = Math.max(1, Math.max(0, props.high) * 1.05 - from);
+  const at = (n: number): string => `${(((n - from) / span) * 100).toFixed(1)}%`;
+  return (
+    <span
+      class="ots-range"
+      aria-hidden="true"
+      style={{ "--a": at(props.low), "--b": at(props.high), "--p": at(props.value) }}
+    />
+  );
+}
+
+/** The result and its likely range as two lines of the same size (docs/CLAIMS.md), with
+ * the range drawn under them. */
+function HeroFigures(props: {
+  readonly pooled: NonNullable<ReturnType<typeof pooledEdge>>;
+}): JSX.Element {
+  const { pooled } = props;
+  return (
+    <h2 id="ots-hero-title">
+      <span class="ots-figure">
+        <span class="ots-big">{signed(pooled.value)}</span>{" "}
+        <span class="ots-big-unit">points per 17 weeks on average</span>
+      </span>{" "}
+      <span class="ots-figure">
+        <span class="ots-big">
+          {signed(pooled.low)} to {signed(pooled.high)}
+        </span>{" "}
+        <span class="ots-big-unit">likely range</span>
+      </span>
+      <RangeBar low={pooled.low} value={pooled.value} high={pooled.high} />
+    </h2>
+  );
+}
+
 function Hero(props: {
   readonly edge: Edge;
   readonly seasons: Seasons | null;
 }): JSX.Element | null {
-  const [main, ...others] = props.edge.rows;
-  if (main === undefined) return null;
-  const titles = props.seasons?.rows.find((row) => row.season === main.season);
+  const pooled = pooledEdge(props.edge);
+  if (pooled === null) return null;
+  const many = pooled.seasons.length > 1;
+  const head = headToHead(props.seasons);
   return (
     <section class="ots-hero" aria-labelledby="ots-hero-title">
-      <p class="ots-kicker">Draft advice vs the real managers, {main.season} season</p>
-      <h2 id="ots-hero-title">
-        <span class="ots-big">{signed(main.withOdds.value)}</span>
-        <span class="ots-big-unit">points a season</span>
-      </h2>
-      <p class="ots-sub ots-who">
-        The real manager is whoever drafted that seat, of any skill. We have not shown that the
-        draft advice beats the most active managers.
-      </p>
-      <p class="ots-sub">
-        95% interval {signed(main.withOdds.low)} to {signed(main.withOdds.high)} ·{" "}
-        {count(main.drafts)} real Sleeper drafts, {count(main.seats)} seats
-      </p>
-      <p class="ots-sub">
-        In any season, with its own breakouts and busts: {signed(main.withOddsAnySeason.low)} to{" "}
-        {signed(main.withOddsAnySeason.high)}
-      </p>
+      <div class="ots-hero-main">
+        <div>
+          <p class="ots-sub">
+            Draft advice vs the real managers, {seasonList(pooled.seasons)}
+            {many ? " together" : ""}
+          </p>
+          <HeroFigures pooled={pooled} />
+          <p class="ots-sub">
+            {many ? "All the seasons we measured, together, each scaled to 17 weeks. " : ""}
+            {count(pooled.drafts)} real Sleeper drafts, {count(pooled.seats)} teams. The range is
+            for the average: one season alone could end below zero, because every draft of a season
+            shares the same player results.
+          </p>
+        </div>
+        <div class="ots-share">
+          <SeatGrid share={pooled.betterSeat} />
+          <Tile value={pct(pooled.betterSeat)} label="of teams did better with the advice" />
+        </div>
+      </div>
       <div class="ots-tiles">
-        <Tile value={pct(main.betterSeat)} label="of seats did better with the advice" />
         <Tile
-          value={`${pct(main.firstPlaceAdvice, 1)} vs ${pct(main.firstPlaceManager, 1)}`}
+          value={`${pct(pooled.firstPlaceAdvice, 1)} vs ${pct(pooled.firstPlaceManager, 1)}`}
           label="finished first: advice vs the real manager"
+          pair={[pooled.firstPlaceAdvice, pooled.firstPlaceManager]}
         />
-        {titles !== undefined && (
+        {head !== null && (
           <Tile
-            value={`${pct(titles.title.advice, 1)} vs ${pct(titles.title.manager, 1)}`}
-            label="won the league title: advice vs the real manager"
+            value={`${pct(head.titleLift)} more`}
+            label={`championships in replays: ${pct(head.titles.advice, 1)} vs ${pct(head.titles.manager, 1)} for the real manager`}
+            pair={[head.titles.advice, head.titles.manager]}
           />
         )}
-        {others.map((row) => (
+        {head !== null && (
           <Tile
-            key={row.season}
+            value={`${pct(head.playoffs.advice)} vs ${pct(head.playoffs.manager)}`}
+            label="made the playoffs: advice vs the real manager"
+            pair={[head.playoffs.advice, head.playoffs.manager]}
+          />
+        )}
+      </div>
+      <div class="ots-tiles">
+        {props.edge.rows.map((row) => (
+          <Tile
+            key={`${row.season} ${row.scope}`}
             value={signed(row.withOdds.value)}
-            label={`in ${row.season}, out of sample (${row.weeks} weeks so far)`}
+            label={`in ${row.season} alone (${row.weeks} weeks)`}
           />
         ))}
       </div>
+      <p class="ots-sub">
+        <a class="ots-source" href="#how-we-tested">
+          How we tested
+        </a>
+        : the complete small print for every number here.
+      </p>
     </section>
   );
 }
 
-function Tile(props: { readonly value: string; readonly label: string }): JSX.Element {
+/** One number with its words; `pair` draws the advice's share over the real manager's. */
+function Tile(props: {
+  readonly value: string;
+  readonly label: string;
+  readonly pair?: readonly [number, number];
+}): JSX.Element {
+  const most = Math.max(...(props.pair ?? [1]), 0.001);
   return (
     <div class="ots-tile">
       <strong>{props.value}</strong>
+      {props.pair !== undefined && (
+        <span class="ots-pair" aria-hidden="true">
+          {props.pair.map((share, i) => (
+            <i key={i} style={{ width: `${(share / most) * 100}%` }} />
+          ))}
+        </span>
+      )}
       <span>{props.label}</span>
     </div>
   );
@@ -157,19 +232,12 @@ function edgeRows(edge: Edge): IntervalRow[] {
   ]);
 }
 
-function edgeHeadline(edge: Edge): string {
-  const row = edge.rows[0];
-  if (row === undefined) return "";
-  return `Advice finished ${signed(row.withOdds.value)} points ahead of the real manager in ${row.season}`;
-}
-
 function EdgeSection({ edge }: { readonly edge: Edge }): JSX.Element {
   return (
     <section class="ots-card" aria-labelledby="ots-edge">
       <Head
         id="ots-edge"
-        kicker="Points per season over the real manager"
-        headline={edgeHeadline(edge)}
+        headline="By season, with and without pick odds"
         sub="Dot is the estimate, line is the 95% interval for these drafts. Hover or touch a row for its numbers."
       />
       <Legend names={["With pick odds", "Without odds"]} />
@@ -198,15 +266,44 @@ function EdgeSection({ edge }: { readonly edge: Edge }): JSX.Element {
             max={0.2}
             step={0.05}
             format={(value) => pct(value, 1)}
-            title="Share of seats finishing first"
+            title="Share of teams finishing first"
           />
         )}
       </Sized>
-      <Legend names={["Advice", "Real manager"]} />
+      <Legend names={["Advice", "Real manager"]} second={OTHER} />
       <Fold meaning={edge.meaning} notes={edge.notes} path={edge.source}>
+        <AnySeason edge={edge} />
         <EdgeTable edge={edge} />
       </Fold>
     </section>
+  );
+}
+
+/** A table with a name, in a box the keyboard can reach and scroll sideways. */
+function TableBox(props: {
+  readonly name: string;
+  readonly children: ComponentChildren;
+}): JSX.Element {
+  return (
+    <div class="ots-box" role="region" tabIndex={0} aria-label={props.name}>
+      <table>
+        <caption class="ot-sr">{props.name}</caption>
+        {props.children}
+      </table>
+    </div>
+  );
+}
+
+/** How many drafts the key number rests on, and how far another season could fall. */
+function AnySeason({ edge }: { readonly edge: Edge }): JSX.Element | null {
+  const main = edge.rows[0];
+  if (main === undefined) return null;
+  return (
+    <p class="ots-meaning">
+      {main.season}: {count(main.drafts)} real Sleeper drafts, {count(main.seats)} teams. In any
+      season, with its own breakouts and busts: {signed(main.withOddsAnySeason.low)} to{" "}
+      {signed(main.withOddsAnySeason.high)}.
+    </p>
   );
 }
 
@@ -214,15 +311,15 @@ function EdgeTable({ edge }: { readonly edge: Edge }): JSX.Element {
   return (
     <details>
       <summary>Table</summary>
-      <table>
+      <TableBox name="Points over the real manager, by season">
         <thead>
           <tr>
             <th>Season</th>
             <th>Drafts</th>
-            <th>Seats</th>
+            <th>Teams</th>
             <th>With odds</th>
             <th>Without odds</th>
-            <th>Better seat</th>
+            <th>Did better</th>
             <th>First place</th>
           </tr>
         </thead>
@@ -249,7 +346,7 @@ function EdgeTable({ edge }: { readonly edge: Edge }): JSX.Element {
             </tr>
           ))}
         </tbody>
-      </table>
+      </TableBox>
     </details>
   );
 }
@@ -258,7 +355,7 @@ function rateCell(rate: SeasonRate): string {
   return `${pct(rate.advice, 1)} vs ${pct(rate.manager, 1)} (${points(rate.advice - rate.manager)}, interval ${points(rate.low)} to ${points(rate.high)})`;
 }
 
-/** A season row's scope as a short chart label: "test part" or "12-team". */
+/** A season row's scope as a short chart label: "all leagues" or "12-team". */
 function scopeLabel(scope: string): string {
   const first = scope.split(",")[0] ?? scope;
   return first.replace(/-team leagues$/, "-team");
@@ -274,11 +371,11 @@ function SeasonsTable({ seasons }: { readonly seasons: Seasons }): JSX.Element {
   return (
     <details>
       <summary>Table</summary>
-      <table>
+      <TableBox name="Whole seasons played out">
         <thead>
           <tr>
             <th>Season</th>
-            <th>Seats</th>
+            <th>Teams</th>
             <th>Weekly win rate</th>
             <th>Made the playoffs</th>
             <th>Won the title</th>
@@ -301,7 +398,7 @@ function SeasonsTable({ seasons }: { readonly seasons: Seasons }): JSX.Element {
             </tr>
           ))}
         </tbody>
-      </table>
+      </TableBox>
     </details>
   );
 }
@@ -311,9 +408,8 @@ function SeasonsSection({ seasons }: { readonly seasons: Seasons }): JSX.Element
     <section class="ots-card" aria-labelledby="ots-seasons">
       <Head
         id="ots-seasons"
-        kicker="Head to head: weekly wins, playoffs and titles"
         headline={seasonsHeadline(seasons)}
-        sub="Share of league seasons, advice against the manager who really drafted that seat."
+        sub="Share of league seasons, advice against the manager who really drafted that team."
       />
       <h4>Made the playoffs</h4>
       <Sized>
@@ -351,7 +447,7 @@ function SeasonsSection({ seasons }: { readonly seasons: Seasons }): JSX.Element
           />
         )}
       </Sized>
-      <Legend names={["Advice", "Real manager"]} />
+      <Legend names={["Advice", "Real manager"]} second={OTHER} />
       <Fold meaning={seasons.meaning} notes={seasons.notes} path={seasons.source}>
         <SeasonsTable seasons={seasons} />
       </Fold>
@@ -361,18 +457,18 @@ function SeasonsSection({ seasons }: { readonly seasons: Seasons }): JSX.Element
 
 /** How far over the price the real buyer would have gone: measured per band, or a flat share. */
 export const rival = (headroom: number | null): string =>
-  headroom === null ? "measured per price band" : `${pct(headroom)} over the price`;
+  headroom === null ? "measured by price" : `${pct(headroom)} over the price`;
 
 /** Chart label: the measured rows are the headline, the flat shares are sensitivity. */
 const rivalLabel = (headroom: number | null): string =>
-  headroom === null ? "rival as measured" : `rival +${pct(headroom)}`;
+  headroom === null ? "others pay as measured" : `others pay ${pct(headroom)} more`;
 
 function auctionRows(auction: Auction): IntervalRow[] {
   return auction.rows.map((row) => ({
     label: `${row.season}, ${rivalLabel(row.headroom)}`,
     series: row.headroom === null ? ("ours" as const) : ("other" as const),
     ...row.points,
-    tip: `${row.season} (${row.scope}), rival limit ${rival(row.headroom)}: ${signed(row.points.value)} [${signed(row.points.low)}, ${signed(row.points.high)}]`,
+    tip: `${row.season} (${row.scope}), margin ${rival(row.headroom)}: ${signed(row.points.value)} [${signed(row.points.low)}, ${signed(row.points.high)}]`,
   }));
 }
 
@@ -388,15 +484,10 @@ function AuctionSection({ auction }: { readonly auction: Auction }): JSX.Element
     <section class="ots-card" aria-labelledby="ots-auction">
       <Head
         id="ots-auction"
-        kicker="Auction drafts: points per season over the real manager"
         headline={auctionHeadline(auction)}
-        sub="Amber rows use the rival limit measured per price band; blue rows test flat limits."
+        sub="Amber: what other teams would have paid, measured by price. Hollow dots: the same margin for every player."
       />
-      {flat && (
-        <Legend
-          names={["Rival limit measured per price band", "Flat rival limits (sensitivity)"]}
-        />
-      )}
+      {flat && <Legend names={["Margin measured by price", "Same margin for every player"]} />}
       <Sized>
         {(g) => (
           <IntervalChart
@@ -412,15 +503,15 @@ function AuctionSection({ auction }: { readonly auction: Auction }): JSX.Element
       <Fold meaning={auction.meaning} notes={auction.notes} path={auction.source}>
         <details>
           <summary>Table</summary>
-          <table>
+          <TableBox name="Auction advice, by season">
             <thead>
               <tr>
                 <th>Season</th>
                 <th>Auctions</th>
-                <th>Seats</th>
+                <th>Teams</th>
                 <th>Rival would pay</th>
                 <th>Points over the manager</th>
-                <th>Better seat</th>
+                <th>Did better</th>
                 <th>Made the playoffs</th>
                 <th>Won the title</th>
               </tr>
@@ -443,7 +534,7 @@ function AuctionSection({ auction }: { readonly auction: Auction }): JSX.Element
                 </tr>
               ))}
             </tbody>
-          </table>
+          </TableBox>
         </details>
       </Fold>
     </section>
@@ -458,16 +549,16 @@ function PredictionTable(props: {
   return (
     <details>
       <summary>Table</summary>
-      <table>
+      <TableBox name="How well the next pick was guessed">
         <thead>
           <tr>
             <th>Tested on</th>
             <th>Picks</th>
             <th>Model</th>
             <th>How surprised the model was by the real pick (lower is better)</th>
-            <th>Top 1</th>
-            <th>Top 5</th>
-            <th>Brier</th>
+            <th>First guess right</th>
+            <th>Among its first five</th>
+            <th>How far off "still there" was (lower is better)</th>
           </tr>
         </thead>
         <tbody>
@@ -488,7 +579,7 @@ function PredictionTable(props: {
             )),
           )}
         </tbody>
-      </table>
+      </TableBox>
     </details>
   );
 }
@@ -508,11 +599,10 @@ function PredictionSection({ prediction }: { readonly prediction: Prediction }):
     <section class="ots-card" aria-labelledby="ots-pred">
       <Head
         id="ots-pred"
-        kicker="Who the other managers take"
         headline={predictionHeadline(prediction)}
         sub="Every real pick of a season the model never saw, replayed."
       />
-      <Legend names={names} />
+      <Legend names={names} second={OTHER} />
       <h4>Real pick among the model's first five guesses (higher is better)</h4>
       <Sized>
         {(g) => (
@@ -559,14 +649,13 @@ function PredictionSection({ prediction }: { readonly prediction: Prediction }):
 function SpeedSection({ speed }: { readonly speed: Speed }): JSX.Element {
   const names: [string, string] = ["First advice", "Advice on the board's own odds"];
   return (
-    <section class="ots-card" aria-labelledby="ots-speed">
+    <section aria-labelledby="ots-speed">
       <Head
         id="ots-speed"
-        kicker="How fast advice arrives"
-        headline={`The slowest turn took ${seconds(Math.max(...speed.rows.map((row) => row.slowest))).replace(" ", "\u00a0")}, inside the ${speed.budgetFirstSeconds} s budget`}
+        headline={`The slowest turn took ${seconds(Math.max(...speed.rows.map((row) => row.slowest))).replace(" ", "\u00a0")}, inside the ${speed.budgetFirstSeconds} s we allow`}
         sub="Slowest turn of each timed replay of a real draft."
       />
-      <Legend names={names} />
+      <Legend names={names} second={OTHER} />
       <Sized>
         {(g) => (
           <PairedBars
@@ -582,51 +671,157 @@ function SpeedSection({ speed }: { readonly speed: Speed }): JSX.Element {
             format={seconds}
             marker={{
               value: speed.budgetFirstSeconds,
-              label: `budget ${speed.budgetFirstSeconds} s`,
+              label: `limit ${speed.budgetFirstSeconds} s`,
             }}
             title="Slowest turn per replay, seconds"
           />
         )}
       </Sized>
       <Fold
-        meaning={`${speed.meaning} Budgets: ${speed.budgetFirstSeconds} s to the first advice, ${speed.budgetOwnOddsSeconds} s to advice on the board's own odds. Measured ${speed.measured}.`}
+        meaning={`${speed.meaning} Limits: ${speed.budgetFirstSeconds} s to the first advice, ${speed.budgetOwnOddsSeconds} s to advice on the board's own odds. Measured ${speed.measured}.`}
         path={speed.source}
       />
     </section>
   );
 }
 
+function HighlightCard({ item }: { readonly item: Highlight }): JSX.Element {
+  return (
+    <article class="ots-card ots-highlight">
+      <strong class="ots-hl-value">{item.value.replace(" → ", " to ")}</strong>
+      <h3 class="ots-hl-title">{item.title}</h3>
+      <Fold meaning={item.detail} path={item.source} />
+    </article>
+  );
+}
+
+/** The measurement about speed; it goes with the speed chart, not with the draft's. */
+const SPEED_HIGHLIGHT = "sleeper-lag";
+
 function Highlights({ items }: { readonly items: readonly Highlight[] }): JSX.Element | null {
   if (items.length === 0) return null;
   return (
     <section class="ots-highlights" aria-label="More measurements">
       {items.map((item) => (
-        <article key={item.id} class="ots-card ots-highlight">
-          <strong class="ots-hl-value">{item.value}</strong>
-          <h3 class="ots-hl-title">{item.title}</h3>
-          <p class="ots-meaning">{item.detail}</p>
-          <SourceLink path={item.source} />
-        </article>
+        <HighlightCard key={item.id} item={item} />
       ))}
     </section>
   );
 }
 
+/** The season holding more than half of the summed title leads, worked out from the rows. */
+function titleLeader(rows: readonly Seasons["rows"][number][]): string | null {
+  const leads = rows.map((row) => ({
+    season: row.season,
+    lead: Math.max(0, row.title.advice - row.title.manager),
+  }));
+  const total = leads.reduce((sum, row) => sum + row.lead, 0);
+  const top = [...leads].sort((a, b) => b.lead - a.lead)[0];
+  return top !== undefined && leads.length > 1 && top.lead > total / 2 ? top.season : null;
+}
+
+/** The complete small print for every claim made elsewhere in short form (ads, the front
+ * page, the store): who the comparison was with, what was and was not included, and the
+ * numbers we keep out of headlines. Linked as "How we tested" (docs/CLAIMS.md). */
+function HowWeTested(props: { readonly board: Scoreboard }): JSX.Element {
+  const { seasons } = props.board;
+  const head = headToHead(seasons);
+  const rows = seasons?.rows.filter((row) => row.scope.startsWith("all leagues")) ?? [];
+  const target = useRef<HTMLElement>(null);
+  // The section is drawn only after the numbers arrive, so the browser cannot jump to
+  // `#how-we-tested` itself: scroll to it, and move focus, once it exists.
+  useEffect(() => {
+    if (globalThis.location?.hash === "#how-we-tested") {
+      target.current?.scrollIntoView();
+      target.current?.focus({ preventScroll: true });
+    }
+  }, []);
+  return (
+    <section
+      class="ots-card"
+      id="how-we-tested"
+      aria-labelledby="ots-how"
+      tabIndex={-1}
+      ref={target}
+    >
+      <Head
+        id="ots-how"
+        headline="How we tested: what each claim rests on, and what it doesn't show"
+        sub="Short claims elsewhere (the store, the front page) point here for the full detail."
+      />
+      <ul class="ots-notes">
+        <li>
+          Draft claims come from replays of real Sleeper drafts: one team in each draft is drafted
+          by our advice instead of the real manager, scored on real results. Same draft spot, no
+          trades or waiver claims for either side. The replays are not results users got.
+        </li>
+        {rows.map((row) => (
+          <li key={`${row.season} ${row.scope}`}>
+            {row.season}: {count(row.drafts)} drafts, made the playoffs {pct(row.playoffs.advice)}{" "}
+            vs {pct(row.playoffs.manager)}, won the title {pct(row.title.advice, 1)} vs{" "}
+            {pct(row.title.manager, 1)}. Scored on {row.regularWeeks + row.playoffWeeks} weeks, with
+            weeks {row.regularWeeks + 1} to {row.regularWeeks + row.playoffWeeks} as the playoffs.
+          </li>
+        ))}
+        {head !== null && (
+          <li>
+            Championships,{" "}
+            {rows.length > 1
+              ? `${seasonList(rows.map((r) => r.season))} together`
+              : "all measured seasons"}
+            : {pct(head.titles.advice, 1)} vs {pct(head.titles.manager, 1)}, {pct(head.titleLift)}{" "}
+            more than the real managers, over {count(head.drafts)} drafts.
+            {titleLeader(rows) !== null && ` ${titleLeader(rows)} did most of it.`} Titles swing
+            with one hot player, so no single season is a headline. This was measured on the version
+            of {longDate(props.board.updated)}.
+          </li>
+        )}
+        <li>
+          Lineups: on past Sleeper leagues, checking before every kickoff gained about 0.7 points a
+          week over managers who check often; about 0.5 with ESPN's lineup spots. It needs you to
+          act on the messages.
+        </li>
+        <li>
+          Waivers and trades are suggestions. They are not shown to beat active managers. Nothing
+          here is a promise or a guarantee.
+        </li>
+      </ul>
+      <SourceLink path="docs/CLAIMS.md" />
+    </section>
+  );
+}
+
+/** Speed and caching: worth having, but not what a reader comes for, so closed and last. */
+function SpeedFold({ board }: { readonly board: Scoreboard }): JSX.Element {
+  return (
+    <details class="ots-card ots-speed-fold">
+      <summary>How fast the advice arrives</summary>
+      <SpeedSection speed={board.speed} />
+      {board.highlights
+        .filter((item) => item.id === SPEED_HIGHLIGHT)
+        .map((item) => (
+          <HighlightCard key={item.id} item={item} />
+        ))}
+    </details>
+  );
+}
+
 export function StatsPage({ board }: { readonly board: Scoreboard }): JSX.Element {
   return (
-    <div class="ots-page">
+    <div class="ots-page" data-commit={board.commit}>
       <Hero edge={board.edge} seasons={board.seasons} />
-      <EdgeSection edge={board.edge} />
-      {board.seasons !== null && <SeasonsSection seasons={board.seasons} />}
-      {board.auction !== null && <AuctionSection auction={board.auction} />}
       <div class="ots-two">
-        <PredictionSection prediction={board.prediction} />
-        <SpeedSection speed={board.speed} />
+        <EdgeSection edge={board.edge} />
+        {board.seasons !== null && <SeasonsSection seasons={board.seasons} />}
       </div>
-      <Highlights items={board.highlights} />
+      {board.auction !== null && <AuctionSection auction={board.auction} />}
+      <PredictionSection prediction={board.prediction} />
+      <Highlights items={board.highlights.filter((item) => item.id !== SPEED_HIGHLIGHT)} />
+      <HowWeTested board={board} />
+      <SpeedFold board={board} />
       <footer class="ots-footer">
-        Updated {board.updated} from the scoreboard at commit {board.commit.slice(0, 7)}. Every
-        number is a measurement of past drafts and seasons, not a promise; intervals are 95%.
+        Updated {longDate(board.updated)}. Every number measures past drafts and seasons. It is not
+        a promise.
       </footer>
     </div>
   );

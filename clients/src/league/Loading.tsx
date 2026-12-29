@@ -4,10 +4,14 @@
  * after a few seconds the line says so, instead of looking stuck. After 15 seconds, a
  * page that can ask again offers "Try again" (issue #1007): on a weak signal the first
  * request may never come back, and the page gives up on its own only at 30 seconds.
- * Announced politely to screen readers.
+ * The sentence sits among grey shapes of what is coming (after 200 ms, so a quick answer never
+ * flashes them); only the sentence is announced, politely.
  */
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
+
+import { AgainButton } from "../site/AgainButton";
+import { Skeleton } from "../site/Skeleton";
 
 export const SLOW_AFTER_MS = 3000;
 export const SLOW_TEXT = "The first look can take about 15 seconds.";
@@ -19,6 +23,11 @@ export function Loading(props: {
   readonly children: string;
   /** Drops the waiting request and sends a new one; without it there is no button. */
   readonly onAgain?: (() => void) | undefined;
+  /** The shapes drawn around the sentence: what is coming (default: a card and rows).
+   * "none": the page draws its own. */
+  readonly shape?: "card" | "rows" | "both" | "none" | undefined;
+  /** The page's sentence already says how long: no second time is added. */
+  readonly timed?: boolean | undefined;
 }): JSX.Element {
   const { onAgain } = props;
   const [slow, setSlow] = useState(false);
@@ -40,19 +49,26 @@ export function Loading(props: {
     setRound((n) => n + 1);
     onAgain?.();
   };
-  return (
-    <p class="ots-status" role="status">
+  const sentence = (
+    <p class="ots-status" role="status" data-loading tabIndex={-1}>
       {props.children}
       {stuck && canAsk ? (
         <>
           <span class="otl-slow"> {STUCK_TEXT}</span>{" "}
-          <button type="button" class="ot-btn" onClick={again}>
-            Try again
-          </button>
+          <AgainButton what={props.children} onClick={again} />
         </>
       ) : (
-        slow && <span class="otl-slow"> {SLOW_TEXT}</span>
+        slow && !props.timed && <span class="otl-slow"> {SLOW_TEXT}</span>
       )}
     </p>
+  );
+  return (
+    <div class="ots-loading">
+      {props.shape === "none" ? (
+        sentence
+      ) : (
+        <Skeleton shape={props.shape ?? "both"}>{sentence}</Skeleton>
+      )}
+    </div>
   );
 }

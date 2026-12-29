@@ -7,16 +7,19 @@ import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { BoardOut } from "../core/api.gen";
+import { canShareFile, downloadFile, shareFile } from "../share/hand-over";
 import {
   MAX_FILE_BYTES,
   notesFileName,
   notesFileText,
+  orderToLoad,
   parseNotesFile,
   planLoad,
   planText,
   TOO_BIG,
   type Plan,
 } from "./notes-file";
+import { PasteButton, PastedLine } from "./paste-host";
 import type { NoteActions } from "./views";
 
 /** Hand the file to the browser: the share sheet where there is one (an iPhone's Files),
@@ -24,27 +27,14 @@ import type { NoteActions } from "./views";
  * a share the page can't know where the person put the file. */
 async function offerFile(name: string, text: string): Promise<"shared" | "closed" | "downloaded"> {
   const file = new File([text], name, { type: "application/json" });
-  const nav = navigator as Navigator & {
-    canShare?: (data: { files: File[] }) => boolean;
-    share?: (data: { files: File[]; title: string }) => Promise<void>;
-  };
-  if (nav.share !== undefined && nav.canShare?.({ files: [file] })) {
+  if (canShareFile(file)) {
     try {
-      await nav.share({ files: [file], title: name });
-      return "shared";
-    } catch (error) {
-      if ((error as { name?: string }).name === "AbortError") return "closed"; // they closed it
-      // anything else: fall through to a plain download
+      return await shareFile(file, name);
+    } catch {
+      // anything else than a closed sheet: fall through to a plain download
     }
   }
-  const url = URL.createObjectURL(file);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  downloadFile(file);
   return "downloaded";
 }
 
@@ -55,14 +45,27 @@ const SAVED_TEXT = {
 };
 
 const UNREAD =
-  "Your saved notes could not be read just now, so nothing was done. Try again in a moment.";
+  "Your saved notes couldn't be read just now, so nothing was done. Try again in a moment.";
 
 type State =
   | { readonly kind: "idle" }
   | { readonly kind: "message"; readonly text: string }
-  | { readonly kind: "confirm"; readonly plan: Plan; readonly text: string }
+  | {
+      readonly kind: "confirm";
+      readonly plan: Plan;
+      readonly order: readonly string[] | null;
+      readonly text: string;
+    }
   | { readonly kind: "working" }
   | { readonly kind: "waiting" };
+
+/** What the person is asked to confirm; empty when the file would change nothing. */
+function askText(plan: Plan, order: readonly string[] | null): string {
+  const notes = planText(plan);
+  if (order === null || plan.tooMany) return notes;
+  if (notes === "") return "Loading will set the order of My list.";
+  return `${notes} It will also set the order of My list.`;
+}
 
 function useFileActions(board: BoardOut, notes: NoteActions) {
   const [state, setState] = useState<State>({ kind: "idle" });
@@ -79,7 +82,8 @@ function useFileActions(board: BoardOut, notes: NoteActions) {
       return;
     }
     const at = new Date();
-    const text = notesFileText(all.values(), (id) => names.get(id), at);
+    const order = notes.listOrder?.players ?? [];
+    const text = notesFileText(all.values(), (id) => names.get(id), at, order);
     const how = await offerFile(notesFileName(at), text);
     setState({ kind: "message", text: SAVED_TEXT[how] });
   };
@@ -91,7 +95,7 @@ function useFileActions(board: BoardOut, notes: NoteActions) {
       setState({ kind: "message", text: parsed.message });
       return;
     }
-    if (parsed.notes.length === 0) {
+    if (parsed.notes.length === 0 && parsed.order === undefined) {
       setState({ kind: "message", text: "This file has no notes in it." });
       return;
     }
@@ -101,20 +105,24 @@ function useFileActions(board: BoardOut, notes: NoteActions) {
       return;
     }
     const plan = planLoad(all, parsed.notes);
-    const text = planText(plan);
+    const now = notes.listOrder?.players;
+    const order = now ? orderToLoad(now, parsed.order ?? []) : null;
+    const text = askText(plan, order);
     if (text === "")
       return void setState({
         kind: "message",
         text: "Everything in this file is already in your notes.",
       });
     if (plan.tooMany) return void setState({ kind: "message", text });
-    setState({ kind: "confirm", plan, text });
+    setState({ kind: "confirm", plan, order, text });
   };
 
-  const apply = async (plan: Plan): Promise<void> => {
+  const apply = async (plan: Plan, order: readonly string[] | null): Promise<void> => {
     setState({ kind: "working" });
     const list = [...plan.add, ...plan.change];
     const result = await notes.restore(list, () => setState({ kind: "waiting" }));
+    // After the notes: a tag changed by the file can take a player's old place away.
+    if (result.failed === null && order !== null) notes.listOrder?.set(order);
     const text =
       result.failed === null
         ? `Loaded ${list.length} ${list.length === 1 ? "note" : "notes"}.`
@@ -139,9 +147,9 @@ export function NotesFile(props: {
       loadButton.current?.focus();
     }
   });
-  const finish = (plan: Plan): void => {
+  const finish = (plan: Plan, order: readonly string[] | null): void => {
     refocus.current = true;
-    void apply(plan);
+    void apply(plan, order);
   };
 
   return (
@@ -161,6 +169,7 @@ export function NotesFile(props: {
         >
           Load notes from a file
         </button>
+        <PasteButton />
         <input
           ref={input}
           type="file"
@@ -176,6 +185,7 @@ export function NotesFile(props: {
           }}
         />
       </div>
+      <PastedLine notes={props.notes} />
       <Status
         state={state}
         onLoad={finish}
@@ -190,7 +200,7 @@ export function NotesFile(props: {
 
 function Status(props: {
   readonly state: State;
-  readonly onLoad: (plan: Plan) => void;
+  readonly onLoad: (plan: Plan, order: readonly string[] | null) => void;
   readonly onCancel: () => void;
 }): JSX.Element | null {
   const { state } = props;
@@ -212,7 +222,7 @@ function Status(props: {
       >
         <p>{state.text}</p>
         <div class="otb-editor-buttons">
-          <button type="button" onClick={() => props.onLoad(state.plan)}>
+          <button type="button" onClick={() => props.onLoad(state.plan, state.order)}>
             Load them
           </button>
           <button type="button" class="otb-quiet" onClick={props.onCancel}>
@@ -224,7 +234,7 @@ function Status(props: {
   return (
     <p role="status" class="otb-empty">
       {state.kind === "working" && "Loading your notes…"}
-      {state.kind === "waiting" && "The server asked for a short wait. Going on in a minute…"}
+      {state.kind === "waiting" && "We're busy right now. Going on in a minute…"}
       {state.kind === "message" && state.text}
     </p>
   );

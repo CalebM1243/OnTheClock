@@ -44,7 +44,7 @@ import time
 from array import array
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from functools import cached_property
+from functools import cached_property, partial
 from typing import NamedTuple
 
 from ontheclock.adapters.errors import UnexpectedPayloadError
@@ -55,6 +55,7 @@ from ontheclock.domain.nfl import normalize_team
 from ontheclock.waivers.form import THIS_WEEK_SHARE, chance_to_play
 from ontheclock.waivers.knowledge import Estimate, Knowledge, News
 from ontheclock.waivers.live import LivePlayer
+from ontheclock.waivers.shown import shown_stats
 from ontheclock.waivers.stats import SeasonStats
 
 MAX_WEEK = 18
@@ -256,8 +257,10 @@ def form_stats_of(
     season: Sequence[SleeperStatRow],
     scoring: ScoringSettings,
 ) -> SeasonStats:
-    """:func:`form_stats` from weeks as :meth:`WeeklyStatsStore.held` gives them."""
-    return form_stats(week, _unpack_weeks(held), season, scoring)
+    """:func:`form_stats` from weeks as :meth:`WeeklyStatsStore.held` gives them, with
+    the points a page shows for them."""
+    weekly = _unpack_weeks(held)
+    return shown_stats(form_stats(week, weekly, season, scoring), weekly, scoring)
 
 
 def _unpack_weeks(held: Sequence[Sequence[_Row]]) -> list[list[SleeperStatRow]]:
@@ -388,9 +391,33 @@ class WeeklyStatsStore:
         """Seconds since the copy held of ``week`` was read."""
         return self._monotonic() - self._weeks[week].at
 
+    def unpacking(self, week: int) -> Callable[[], list[list[SleeperStatRow]]]:
+        """:meth:`rows` as held now, unpacked when called: safe on a thread."""
+        return partial(_unpack_weeks, self.held(week))
+
     def rows(self, week: int) -> list[list[SleeperStatRow]]:
         """The rows held for weeks 1 to ``week - 1`` (:meth:`read` them first)."""
         return _unpack_weeks(self.held(week))
+
+    def stats_of(self, season: str, week: int, player_id: str) -> dict[int, dict[str, float]]:
+        """One player's own stats in weeks 1 to ``week - 1`` of ``season``, by week, for
+        the weeks he has a row (his first, as he was scored). Nothing when another season
+        is held or a week is not: the player view only adds these to what it shows."""
+        if season != self._season or any(w not in self._weeks for w in range(1, week)):
+            return {}
+        found: dict[int, dict[str, float]] = {}
+        for number in range(1, week):
+            row = next((r for r in self._weeks[number].rows if r.player_id == player_id), None)
+            if row is not None:
+                found[number] = dict(zip(row.keys, row.values, strict=True))
+        return found
+
+    def held_of(self, season: str, week: int) -> tuple[tuple[_Row, ...], ...]:
+        """:meth:`held` for ``season``; nothing when another season is held or a week
+        is not."""
+        if season != self._season or any(w not in self._weeks for w in range(1, week)):
+            return ()
+        return self.held(week)
 
     def held(self, week: int) -> tuple[tuple[_Row, ...], ...]:
         """Weeks 1 to ``week - 1`` as kept. A kept week never changes, so this may be
