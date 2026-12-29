@@ -19,9 +19,11 @@ import logging
 import time
 from collections import OrderedDict
 from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from typing import NamedTuple
 
 from ontheclock.adapters.errors import AdapterError, NotFoundError
+from ontheclock.adapters.espn.schemas import EspnTeam
 from ontheclock.adapters.sleeper.client import SleeperClient, redacting_logs
 from ontheclock.adapters.sleeper.history import load_league_history
 from ontheclock.adapters.sleeper.schemas import SleeperRoster, SleeperUser
@@ -29,6 +31,7 @@ from ontheclock.adapters.sleeper.source import SleeperDraftSource
 from ontheclock.domain.enums import DraftStatus, DraftType
 from ontheclock.domain.models import DraftContext
 from ontheclock.engine.state import DraftEngine
+from ontheclock.practice.last_season import LastSeason, seat_key
 from ontheclock.prediction.corpus import CorpusDraft
 from ontheclock.prediction.dataset import AdpBook, DatasetConfig
 from ontheclock.prediction.live import (
@@ -40,7 +43,7 @@ from ontheclock.prediction.models import PickModel
 from ontheclock.prediction.priors import PastDraft, starting_points
 from ontheclock.privacy import ExclusionList
 from ontheclock.scouting.report import Leaguemate, ScoutingReport, build_report
-from ontheclock.scouting.styles import TeamStyles, team_styles
+from ontheclock.scouting.styles import TeamStyles, model_mark, team_styles
 from ontheclock.sessions.history import HistorySettings
 from ontheclock.sessions.predictions import RoomListSource
 from ontheclock.shared_read import SharedReads
@@ -81,6 +84,11 @@ PredictorFor = Callable[[DraftContext], LivePredictor]
 class Models:
     loaded: Loaded
     predictor_for: PredictorFor
+
+
+class LastRead(NamedTuple):
+    report: ScoutingReport
+    styles: TeamStyles | None
 
 
 def leaguemates(context: DraftContext, *, order_set: bool = True) -> list[Leaguemate]:
@@ -263,6 +271,15 @@ class ScoutingService:
         excluded = await self._excluded(self._history, mates, drafts)
         if excluded is None:
             return build_report("espn", (), (), None, notes=(UNREADABLE,))
+        return await self._espn_report(mates, drafts, notes, excluded)
+
+    async def _espn_report(
+        self,
+        mates: Sequence[Leaguemate],
+        drafts: Sequence[CorpusDraft],
+        notes: Sequence[str],
+        excluded: frozenset[str],
+    ) -> ScoutingReport:
         notes = [*notes, ESPN_EARLY]
         book = await self._book(notes)
         return await asyncio.to_thread(
@@ -280,7 +297,16 @@ class ScoutingService:
         if self._history is None or self._models is None:
             return None
         excluded = await self._excluded(self._history, mates, drafts)
-        if excluded is None:
+        return None if excluded is None else await self._styles(mates, drafts, excluded, season)
+
+    async def _styles(
+        self,
+        mates: Sequence[Leaguemate],
+        drafts: Sequence[CorpusDraft],
+        excluded: frozenset[str],
+        season: str,
+    ) -> TeamStyles | None:
+        if self._models is None:
             return None
         models = self._models
 
@@ -292,6 +318,63 @@ class ScoutingService:
             return await asyncio.to_thread(work)
         except (PredictionUnavailableError, ValueError) as exc:
             log.warning("scouting: no starting styles (%s)", type(exc).__name__)
+            return None
+
+    async def last_season(
+        self,
+        last: LastSeason,
+        teams: Sequence[EspnTeam],
+        draft: CorpusDraft | None,
+        notes: Sequence[str],
+    ) -> LastRead:
+        """The report and the starting styles from last season's draft alone, for ``teams``:
+        the league's now, when a newer read has them, else last season's. A team counts as
+        the same manager's, unless both seasons' owners are known and differ."""
+        if self._history is None:
+            return LastRead(build_report("espn", (), (), None, notes=(OFF,)), None)
+        people = await asyncio.to_thread(self._people, self._history)
+        if people is None:
+            return LastRead(build_report("espn", (), (), None, notes=(UNREADABLE,)), None)
+        old = {t.id for t in last.league.teams}
+        mates, excluded = [], set[str]()
+        for team in sorted(teams, key=lambda t: t.id):
+            key: str | None = seat_key(team.id) if team.id in old else None
+            was, now = last.owners.get(team.id), people.mark(team.owner_key)
+            if was is not None and now is not None and was != now:
+                key = None  # someone else has the team now
+            if key and (people.excludes_mark(was) or people.excludes(team.owner_key)):
+                excluded.add(key)
+            mates.append(Leaguemate(str(team.id), key, team.display_name, None))
+        drafts = () if draft is None else (draft,)
+        gone = frozenset(excluded | {seat_key(i) for i in old - {t.id for t in teams}})
+        report = await self._espn_report(mates, drafts, notes, gone)
+        styles = await self._styles(mates, drafts, gone, str(last.season + 1))
+        return LastRead(report, None if styles is None else replace(styles, last_year=True))
+
+    @staticmethod
+    def _people(settings: HistorySettings) -> ExclusionList | None:
+        try:
+            return ExclusionList.load(settings.exclusions_file, salt_file=settings.salt_file)
+        except (OSError, ValueError) as exc:
+            log.warning("scouting: exclusion list unreadable (%s)", type(exc).__name__)
+            return None
+
+    async def owner_mark(self) -> Callable[[str | None], str | None]:
+        """What to keep of an owner in a last season's copy; nothing while past drafts are
+        off or the list can't be read."""
+        if self._history is None:
+            return lambda _: None
+        people = await asyncio.to_thread(self._people, self._history)
+        return (lambda _: None) if people is None else people.mark
+
+    async def model_mark(self) -> str | None:
+        """The mark of the pick model in use; ``None`` without one."""
+        if self._models is None:
+            return None
+        models = self._models
+        try:
+            return await asyncio.to_thread(lambda: model_mark(models.loaded()[0]))
+        except (PredictionUnavailableError, ValueError):
             return None
 
     async def espn_early(

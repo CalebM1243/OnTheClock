@@ -619,7 +619,8 @@ export function freePlayers(position = null) {
         },
         meets: { opponent: "DAL", home: i % 2 === 0 },
         thisWeek: tenth(7 + i),
-        ahead: tenth(3 * (7 + i)),
+        // Another order than this week's: whoever is best now isn't best over three weeks.
+        ahead: tenth(3 * (7 + i) - (i % 3) * 14),
         addable: i === 0 ? "claim" : "now",
         gain: null,
         drop: null,

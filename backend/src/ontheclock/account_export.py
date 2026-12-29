@@ -41,6 +41,7 @@ from ontheclock.board.mates import Mate
 from ontheclock.board.mates import read as read_mates
 from ontheclock.board.notes import Look
 from ontheclock.draft_readings import DraftReadings
+from ontheclock.league_copies import Kind
 from ontheclock.saved_league import SavedLeagues
 from ontheclock.story.shared import SharedStore
 from ontheclock.usage.features import Feature, name_of
@@ -387,6 +388,22 @@ def _league_copies(app: FastAPI, account_id: int, names: Names) -> Any:
     ]
 
 
+def _last_seasons(app: FastAPI, account_id: int, names: Names) -> Any:
+    restorer = getattr(app.state, "league_restorer", None)
+    if restorer is None:
+        return []
+    rows = restorer.store.rows(account_id)
+    if rows is None:
+        raise RuntimeError("the saved league reads can't be listed")
+    copies = restorer.store.load(account_id, {row for row in rows if row[1] is Kind.LAST_SEASON})
+    # The codes of the teams' owners are no one's to read, the account's own included.
+    return [
+        {"leagueId": copy.league_id}
+        | {k: v for k, v in json.loads(copy.payload).items() if k != "owners"}
+        for copy in copies
+    ]
+
+
 def _imports(app: FastAPI, account_id: int, names: Names) -> Any:
     store = getattr(app.state, "imports", None)
     return [
@@ -421,6 +438,7 @@ EXPORTS: Mapping[str, Export] = {
     "usage-days": _usage,
     "espn-waivers": _espn_leagues,
     "espn-league-copies": _league_copies,
+    "espn-last-season": _last_seasons,
     "league-imports": _imports,
 }
 
