@@ -215,7 +215,7 @@ export const PANEL_CSS = `
 .otc-lead .otc-best-value span { color: var(--soft); white-space: nowrap; }
 /* A lead or a toss-up is words: they get the width, and the role stands at the end of
  * the last line, so the card is no taller than it has to be. */
-.otc-lead .otc-lead-band:is([data-band="lead"], [data-band="toss"]) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: 8px; row-gap: 0; line-height: 1.25; }
+.otc-lead .otc-lead-band:is([data-band="lead"], [data-band="toss"]) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; column-gap: 8px; row-gap: 0; line-height: 1.25; }
 .otc-lead .otc-lead-band:is([data-band="lead"], [data-band="toss"]) .otc-best-value { display: contents; }
 .otc-lead .otc-lead-band:is([data-band="lead"], [data-band="toss"]) .otc-best-value b { grid-column: 1; grid-row: 1 / span 2; }
 .otc-lead .otc-lead-band:is([data-band="lead"], [data-band="toss"]) .otc-best-value span { grid-column: 2 / -1; white-space: normal; overflow-wrap: anywhere; }
@@ -228,6 +228,19 @@ export const PANEL_CSS = `
 /* Where he starts, as a tag: a fact about him, set apart from the number beside it. */
 .otc-lead .otc-card-role { font-weight: 600; color: var(--text); white-space: nowrap; padding: 0 9px; border-radius: 999px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 22%, transparent); }
 .otc-lead .otc-card-role:empty { display: none; }
+.otc-level { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 6px; padding-top: 6px; border-top: 1px solid color-mix(in srgb, var(--text) 14%, transparent); min-width: 0; }
+.otc-level-head { display: flex; align-items: baseline; gap: 8px; }
+.otc-level-head b { font-size: calc(20 * var(--otc-u)); line-height: 1.2; }
+.otc-level-head .otc-card-role { margin-left: auto; }
+.otc-level-more { color: var(--muted); font-size: calc(13 * var(--otc-u)); font-weight: 600; }
+.otc-level-tiles { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.otc-level-tile { flex: 1 1 104px; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 6px 8px; border-radius: 8px; background: var(--chip); font-size: calc(12 * var(--otc-u)); line-height: 1.3; overflow-wrap: anywhere; }
+.otc-level-tile[data-on] { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--text) 55%, transparent); }
+.otc-level-name { font-size: calc(14 * var(--otc-u)); }
+.otc-level-meta { color: var(--soft); }
+.otc-level-odds b { font-size: calc(14 * var(--otc-u)); }
+.otc-level-odds[data-level="low"] b { color: var(--low); } .otc-level-odds[data-level="mid"] b { color: var(--mid); } .otc-level-odds[data-level="high"] b { color: var(--good); }
+.otc-level[data-wait] .otc-level-head > :not(.otc-card-role), .otc-level[data-wait] .otc-level-tiles { visibility: hidden; }
 .otc-card-lead .otc-reasons { gap: 4px; }
 /* An answer still being worked out: the same card, the name a size smaller and quiet, what
    isn't settled yet held in its place unseen, and a thin line moving along the top. */
@@ -237,7 +250,7 @@ export const PANEL_CSS = `
 @keyframes otc-working { to { transform: translateX(calc(233.33% - 28px)); } }
 .otc-lead .otc-best-name { transform-origin: left center; }
 .otc-card-lead[data-working="true"] .otc-best-name { transform: scale(0.84); color: var(--soft); }
-.otc-card-lead[data-working="true"] :is(.otc-lead-band, .otc-tossup, .otc-reasons-row, .otc-why) { visibility: hidden; }
+.otc-card-lead[data-working="true"] :is(.otc-lead-band, .otc-level, .otc-tossup, .otc-reasons-row, .otc-why) { visibility: hidden; }
 .otc-card-lead .otc-best-main { position: relative; }
 .otc-card-lead .otc-sofar { position: absolute; right: 0; top: 0; }
 .otc-reasons-row { display: flex; align-items: flex-end; gap: 8px; }
