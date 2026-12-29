@@ -324,9 +324,9 @@ describe("the card", () => {
     expect(first).not.toContain("dropping");
     expect(view.queryByRole("button", { name: "Drop someone else for Kenny Gainwell" })).toBeNull();
     expect(third).not.toContain("for you");
-    // A man who doesn't help has no button.
+    // Every row opens, whether he helps or not.
     const opens = () => view.getAllByRole("button", { name: /points this week/ });
-    expect(opens()).toHaveLength(2);
+    expect(opens()).toHaveLength(3);
     const [one, two] = opens() as [HTMLElement, HTMLElement];
     expect(one.textContent?.startsWith("9.4 +4.2 for you")).toBe(true);
     expect(one.getAttribute("aria-expanded")).toBe("false");
