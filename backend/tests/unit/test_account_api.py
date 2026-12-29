@@ -150,7 +150,8 @@ def test_an_account_sees_what_is_kept_about_it(
             "count": 0,
         },
         {
-            "what": "Your notes on players and leaguemates, tags, draft plans and preparation",
+            "what": "Your notes on players and leaguemates, tags, draft plans, goals and "
+            "preparation",
             "count": 0,
         },
         {"what": "Your career: your past Sleeper leagues and how you did in them", "count": 0},
