@@ -215,12 +215,12 @@ export const PANEL_CSS = `
 .otc-lead .otc-best-value span { color: var(--soft); white-space: nowrap; }
 /* A lead or a toss-up is words: they get the width, and the role stands at the end of
  * the last line, so the card is no taller than it has to be. */
-.otc-lead .otc-lead-band:is([data-band="lead"], [data-band="toss"]) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; column-gap: 8px; row-gap: 0; line-height: 1.25; }
+.otc-lead .otc-lead-band:is([data-band="lead"], [data-band="toss"]) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: 8px; row-gap: 0; line-height: 1.25; }
 .otc-lead .otc-lead-band:is([data-band="lead"], [data-band="toss"]) .otc-best-value { display: contents; }
 .otc-lead .otc-lead-band:is([data-band="lead"], [data-band="toss"]) .otc-best-value b { grid-column: 1; grid-row: 1 / span 2; }
 .otc-lead .otc-lead-band:is([data-band="lead"], [data-band="toss"]) .otc-best-value span { grid-column: 2 / -1; white-space: normal; overflow-wrap: anywhere; }
-.otc-lead .otc-best-value small { grid-column: 2; color: var(--muted); font-size: calc(12 * var(--otc-u)); }
-.otc-lead .otc-lead-band:is([data-band="lead"], [data-band="toss"]) .otc-card-role { grid-column: 3; grid-row: 2; justify-self: end; }
+.otc-lead .otc-best-value small { grid-column: 2; align-self: baseline; color: var(--muted); font-size: calc(12 * var(--otc-u)); }
+.otc-lead .otc-lead-band:is([data-band="lead"], [data-band="toss"]) .otc-card-role { grid-column: 3; grid-row: 2; align-self: baseline; justify-self: end; }
 .otc-lead .otc-lead-band[data-band="toss"] .otc-best-value b { color: var(--text); }
 /* As tall as a lead, so the card doesn't grow when the whole-draft answer lands. */
 .otc-lead .otc-lead-band[data-band="role"] { justify-content: flex-end; }
@@ -228,16 +228,17 @@ export const PANEL_CSS = `
 /* Where he starts, as a tag: a fact about him, set apart from the number beside it. */
 .otc-lead .otc-card-role { font-weight: 600; color: var(--text); white-space: nowrap; padding: 0 9px; border-radius: 999px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 22%, transparent); }
 .otc-lead .otc-card-role:empty { display: none; }
-.otc-level { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 6px; padding-top: 6px; border-top: 1px solid color-mix(in srgb, var(--text) 14%, transparent); min-width: 0; }
+.otc-level { grid-column: 1 / -1; width: 100%; display: flex; flex-direction: column; gap: 6px; padding-top: 6px; border-top: 1px solid color-mix(in srgb, var(--text) 14%, transparent); min-width: 0; }
 .otc-level-head { display: flex; align-items: baseline; gap: 8px; }
 .otc-level-head b { font-size: calc(20 * var(--otc-u)); line-height: 1.2; }
 .otc-level-head .otc-card-role { margin-left: auto; }
 .otc-level-more { color: var(--muted); font-size: calc(13 * var(--otc-u)); font-weight: 600; }
 .otc-level-tiles { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.otc-level-tile { flex: 1 1 104px; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 6px 8px; border-radius: 8px; background: var(--chip); font-size: calc(12 * var(--otc-u)); line-height: 1.3; overflow-wrap: anywhere; }
+.otc-level-tile { flex: 1 1 104px; min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: start; align-items: center; column-gap: 6px; row-gap: 1px; padding: 6px 8px; border-radius: 8px; background: var(--chip); font-size: calc(12 * var(--otc-u)); line-height: 1.3; overflow-wrap: anywhere; }
 .otc-level-tile[data-on] { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--text) 55%, transparent); }
-.otc-level-name { font-size: calc(14 * var(--otc-u)); }
-.otc-level-meta { color: var(--soft); }
+.otc-level-name { grid-column: 1 / -1; font-size: calc(14 * var(--otc-u)); }
+.otc-level-meta { grid-column: 1 / -1; color: var(--soft); }
+.otc-level-odds { grid-column: 2; grid-row: 1; display: flex; flex-direction: column; line-height: 1.15; color: var(--soft); }
 .otc-level-odds b { font-size: calc(14 * var(--otc-u)); }
 .otc-level-odds[data-level="low"] b { color: var(--low); } .otc-level-odds[data-level="mid"] b { color: var(--mid); } .otc-level-odds[data-level="high"] b { color: var(--good); }
 .otc-level[data-wait] .otc-level-head > :not(.otc-card-role), .otc-level[data-wait] .otc-level-tiles { visibility: hidden; }
