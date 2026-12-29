@@ -9,15 +9,16 @@ import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/rem
 import type { LeagueFetch } from "../league/load";
 import { Loading } from "../league/Loading";
 import { keyOf, type Yours } from "../milestones/yours-key";
-import { PlayerOpener } from "../player/Tap";
+import { PlayerOpener, TapName } from "../player/Tap";
 import { PageHeader } from "../site/PageHeader";
+import { focusHeading } from "../site/AgainButton";
 import { Problem } from "../site/Problem";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
 import { PicturesFrom } from "../ui/pics";
 import { SiteFooter } from "../ui/SiteNav";
 import { Chosen } from "./Chosen";
 import { loadSplits, loadTop, type Read, type SplitsPlace } from "./load";
-import { Bars, Who } from "./Rows";
+import { Bars, tapOf, Who } from "./Rows";
 import { useHold } from "../ui/hold";
 
 export const HEADING = "With and without";
@@ -194,7 +195,9 @@ function List(props: {
         {found.map((row) => (
           <li key={row.player.playerId} class="otsp">
             <Who player={row.player} platform="sleeper" />
-            <p class="otww-mate">With and without {row.teammate.player.name}</p>
+            <p class="otww-mate">
+              With and without <TapName player={tapOf(row.teammate.player, "sleeper")} />
+            </p>
             <Bars split={row.teammate} />
             <button
               type="button"
@@ -206,6 +209,8 @@ function List(props: {
                   mate: row.teammate.player.playerId,
                 });
                 window.scrollTo?.({ top: 0 });
+                // His games open at the top, far from this button: the keyboard goes there too.
+                focusHeading();
               }}
             >
               Every game

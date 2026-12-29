@@ -10,6 +10,7 @@ import { WHAT } from "../site/league-what-rows";
 import { Loading } from "./Loading";
 import type { AllLeaguesProps } from "./AllLeagues";
 import { ClosedTab } from "./ClosedTab";
+import { EspnPageGate } from "./DraftGate";
 import { LEAGUES_LABEL } from "./league-count";
 import type { ChooserProps } from "./LeagueChooser";
 import type { LeagueSheetProps } from "./LeagueSheet";
@@ -55,9 +56,16 @@ export function MorePage(props: TabProps & { readonly page: MoreId }): JSX.Eleme
   if (it.here === null) return it.wait;
   // A finished season closes a page as it closes Lineup, with the way to Off-season.
   const closed = (): JSX.Element => <ClosedTab {...shared} tab={page} message={SEASON_OVER} />;
+  const { panel } = it.here;
+  const shown =
+    shared.platform === "espn" ? (
+      <EspnPageGate {...shared}>{() => panel(shared)}</EspnPageGate>
+    ) : (
+      panel(shared)
+    );
   return (
     <MoreHome.Provider value={shared}>
-      <OffSeasonContext.Provider value={closed}>{it.here.panel(shared)}</OffSeasonContext.Provider>
+      <OffSeasonContext.Provider value={closed}>{shown}</OffSeasonContext.Provider>
     </MoreHome.Provider>
   );
 }

@@ -23,7 +23,15 @@ from pydantic import BaseModel
 from ontheclock.config import MAX_ACCOUNTS_LIMIT
 from ontheclock.keep_seconds import SEASON_OVER_SECONDS
 from ontheclock.league_memory import LeagueMemory
-from ontheclock.transactions.espn import EspnHistorySnapshot, league_name, sent_team, team_names
+from ontheclock.transactions.espn import (
+    MAX_ROSTER,
+    MAX_TEAMS,
+    MAX_WEEKS,
+    EspnHistorySnapshot,
+    league_name,
+    sent_team,
+    team_names,
+)
 
 CENTRAL = ZoneInfo("America/Chicago")
 SETTLED_HOUR = 6
@@ -31,6 +39,9 @@ SETTLED_HOUR = 6
 SMALLEST = 0.1
 SMALLEST_PLAYER = 0.05
 MOST_CHANGES = 200
+MOST_MATCHUPS = MAX_WEEKS * MAX_TEAMS // 2
+"""Server limits: matchups kept for a season, and players named in one change."""
+MOST_PLAYERS = 2 * MAX_ROSTER
 MAX_LEAGUES_PER_CALLER = 10
 MAX_CALLERS = MAX_ACCOUNTS_LIMIT
 
@@ -200,7 +211,7 @@ def _compared(old: Matchup, new: Matchup, seen_at: datetime) -> Change | None:
         last_nfl_week=old.last_nfl_week,
         home=sides[0],
         away=sides[1] if len(sides) > 1 else None,
-        players=[one for before, after in pairs for one in _players(before, after)],
+        players=[one for before, after in pairs for one in _players(before, after)][:MOST_PLAYERS],
         seen_at=seen_at,
     )
 
@@ -235,7 +246,9 @@ def _since(first: Change, latest: Change) -> Change | None:
         update={
             "home": sides[0],
             "away": sides[1] if len(sides) > 1 else None,
-            "players": [p for p in players.values() if abs(p.after - p.before) >= SMALLEST_PLAYER],
+            "players": [p for p in players.values() if abs(p.after - p.before) >= SMALLEST_PLAYER][
+                :MOST_PLAYERS
+            ],
         }
     )
 
@@ -244,7 +257,8 @@ def next_read(old: Read | None, new: Read) -> Read | None:
     """What to keep once ``new`` has come in after ``old``; ``None``: ``new`` is older
     than what is kept, so nothing changes."""
     if old is None or old.season < new.season:
-        return new
+        newest = sorted(new.matchups, key=lambda m: m.week, reverse=True)[:MOST_MATCHUPS]
+        return new.model_copy(update={"matchups": newest})
     if old.season > new.season:
         return None
     later = {_key(m.week, m.home.team, m.away.team if m.away else None): m for m in new.matchups}
@@ -261,8 +275,10 @@ def next_read(old: Read | None, new: Read) -> Read | None:
             found.append(change)
     # A week this read lacks stays as it was last seen.
     held.update(later)
+    # Past the limit the newest read's go first, then the latest weeks.
+    keys = sorted(held, key=lambda k: (k in later, k[0]), reverse=True)[:MOST_MATCHUPS]
     return new.model_copy(
-        update={"matchups": list(held.values()), "changes": _merged(old.changes, found)}
+        update={"matchups": [held[k] for k in keys], "changes": _merged(old.changes, found)}
     )
 
 

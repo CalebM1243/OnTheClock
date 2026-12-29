@@ -20,6 +20,7 @@ from ontheclock.domain.events import PickMade
 from ontheclock.domain.models import DraftContext, Keeper, RosterRequirements
 from ontheclock.engine import DraftEngine
 from ontheclock.prediction.live import AvailabilityReport, PlayerOdds
+from ontheclock.recommend.limits import has_a_use
 from ontheclock.recommend.live import (
     LIVE_ADVICE,
     LIVE_TEAM,
@@ -704,3 +705,28 @@ def test_a_capped_level_stays_between_nothing_and_the_uncapped_one(chance: float
     for position, level in result.replacement.items():
         assert 0.0 <= level <= plain.replacement[position]
         assert result.waiver[position] <= level
+
+
+def test_a_kicker_is_an_option_only_where_a_league_starts_one() -> None:
+    kickers = [
+        Baseline(player_id=f"sleeper:k{n}", name=f"K{n}", position=Position.K, points=150.0 - n)
+        for n in range(3)
+    ]
+
+    def listed(lineup: list[RosterSlot], players: list[Baseline]) -> list[tuple[str, float]]:
+        engine = drafted(make_context(teams=2, rounds=5, lineup=lineup), "r1", "q1", "w1")
+        advice = advise_draft(engine, "m1", players, team=PLAIN, settings=BY_SCORE).advice
+        return [(option.player_id, option.team_value) for option in advice.options]
+
+    with_spot = [*LINEUP, RosterSlot.K]
+    assert "sleeper:k0" in dict(listed(with_spot, BASELINES + kickers))
+    # Without the spot, the others keep the order and numbers they have with no kickers at all.
+    no_spot = [*LINEUP, RosterSlot.BENCH]
+    assert listed(no_spot, BASELINES + kickers) == listed(no_spot, BASELINES)
+
+
+def test_whom_a_league_has_a_use_for() -> None:
+    slots = {RosterSlot.FLEX: 1, RosterSlot.DEF: 1, RosterSlot.K: 0, RosterSlot.BENCH: 5}
+    assert not has_a_use(Position.K, slots)
+    assert all(has_a_use(position, slots) for position in (QB, RB, Position.DEF, None))
+    assert has_a_use(Position.K, {RosterSlot.BENCH: 5})  # starting spots unknown

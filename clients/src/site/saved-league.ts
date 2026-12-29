@@ -7,6 +7,7 @@
 import { clearJobs } from "./app-badge-clear";
 import { dropKeptSheet } from "./drop-sheet";
 import { LATELY_PAGES_KEY } from "./lately-pages";
+import { ACCOUNT_MARK_KEY } from "./signed-in-note";
 import type { TextStore } from "../dashboard/remembered";
 import { dropCarry, type CookieJar } from "./carry-cookie";
 
@@ -14,13 +15,16 @@ import { dropCarry, type CookieJar } from "./carry-cookie";
 /** The League page's own league, noted in a tab's storage for a reload (league/page-league.ts). */
 export const TAB_LEAGUE_KEY = "ontheclock.league.tab.v1";
 
+/** Where this tab keeps the choices made on a page's lists (keep-choice.ts). */
+export const CHOICES_KEY = "ontheclock.choices.v1";
+
 export const SAVED_LEAGUE_KEYS: readonly string[] = [
   "ontheclock.setup.v1",
   // A preparation for each league (site/setups.ts).
   "ontheclock.setups.v1",
   // Players opened lately, shown in site search (site/lately.ts).
   "ontheclock.search.lately.v1",
-  // And the list of names it searches (site/jump-players.ts).
+  // And the list of names it searches (site/load-names.ts).
   "ontheclock.search.names.v1",
   // A draft hosted here (#2236): the names typed for its teams.
   "ontheclock.host.v1",
@@ -28,6 +32,8 @@ export const SAVED_LEAGUE_KEYS: readonly string[] = [
   "ontheclock.espn.seen.v1",
   "ontheclock.cheatsheet.v1",
   "ontheclock.moneyplan.v1",
+  // What was ticked off the list for a draft you can't make (away/model.ts).
+  "ontheclock.away.v1",
   "ontheclock.cheatsheet.mylist.v1",
   "ontheclock.keepers.format.v1",
   "ontheclock.keepers.sleeperUser.v1",
@@ -53,6 +59,8 @@ export const SAVED_LEAGUE_KEYS: readonly string[] = [
   "ontheclock.league.kind.v1",
   "ontheclock.keepers.anyway.v1",
   "ontheclock.league.drafted.v1",
+  // The newest day "This week in your league" has shown (league/LeagueNews.tsx).
+  "ontheclock.leaguenews.seen.v1",
   "ontheclock.league.over.v1",
   "ontheclock.league.sleeper.teams.v1",
   "ontheclock.league.odds-team.v1",
@@ -75,7 +83,10 @@ export const SAVED_LEAGUE_KEYS: readonly string[] = [
   "ontheclock.practice.v1",
   "ontheclock.practice.hand.v1",
   "ontheclock.practice.kept.v1",
+  // Whose kept answers the No signal screen may show (signed-in-note.ts).
+  ACCOUNT_MARK_KEY,
   TAB_LEAGUE_KEY,
+  CHOICES_KEY,
 ];
 
 /** The Sleeper name a stranger's leagues were found under on the front page (front/Peek.tsx).
@@ -119,6 +130,11 @@ export function clearSavedLeague(
 ): void {
   if (jar !== null) dropCarry(jar);
   dropTabLeague();
+  try {
+    sessionStorage.removeItem(CHOICES_KEY);
+  } catch {
+    // Blocked, or no browser: nothing was kept.
+  }
   void dropKeptSheet(); // the cheat sheet kept for no signal is that person's too
   clearJobs(store); // and the number on the app's icon
   try {

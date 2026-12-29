@@ -18,5 +18,6 @@
   "on": "all",
   "what": "the luck page",
   "before": "This page will show which teams the schedule has helped and hurt.",
-  "early": ["{league}/transactions{user}"]
+  "early": ["{league}/transactions{user}"],
+  "related": ["injury-luck", "week-by-week", "records"]
 }

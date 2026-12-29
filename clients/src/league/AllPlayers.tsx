@@ -15,6 +15,7 @@ import { useAddedRows } from "../ui/added-rows";
 import { PlayerMeta } from "../ui/PlayerMeta";
 import { teamLetters } from "../site/TeamDisc";
 import type { Asking } from "./find-player";
+import { DefensesFor, meetsOf } from "./Meets";
 import { chosenLeague } from "./load";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { PicturesFrom } from "./pics";
@@ -142,6 +143,7 @@ function Who(props: {
           <strong>{row.name}</strong>
           <PlayerMeta
             player={row}
+            meets={meetsOf(row)}
             short
             notes={[<Holder key="holder" row={row} />, ...(props.games ? [played] : [])]}
           />
@@ -401,7 +403,7 @@ const UNREAD = "Scores can't be read right now, so the list goes by this week's 
 /** What stays on top: only that the scores couldn't be read. */
 function warning(answer: PlayerListOut, sort: ListSort): string | null {
   if (answer.scored) return null;
-  return sort === "ahead" ? UNREAD : "This season's scores can't be read right now.";
+  return sort === "ahead" ? UNREAD : "This season's scores can't be shown here now.";
 }
 
 /** What the figures are, and what couldn't be listed: at the foot. */
@@ -614,7 +616,9 @@ function useOrder(asking: Asking) {
   return { choices, read, state, change, sortBy };
 }
 
-function List(props: Asking): JSX.Element {
+function List(
+  props: Asking & { readonly onOpenTab?: ((id: string) => void) | undefined },
+): JSX.Element {
   const { choices, read, state, change, sortBy } = useOrder(props);
   if (beforeWeekOne(state.pages)) {
     return (
@@ -639,7 +643,13 @@ function List(props: Asking): JSX.Element {
         onChange={change}
         over={state.pages.answers[0]?.over !== undefined}
       />
-      <Results state={state} choices={read} onSort={sortBy} />
+      <DefensesFor
+        league={props}
+        week={state.pages.answers[0]?.week ?? 0}
+        onOpenTab={props.onOpenTab}
+      >
+        <Results state={state} choices={read} onSort={sortBy} />
+      </DefensesFor>
       <p class="otl-note">
         <a
           href="/app/steady/"
@@ -677,6 +687,7 @@ function PlayersPage(props: TabProps): JSX.Element {
         platform={platform}
         leagueId={chosen}
         username={username}
+        onOpenTab={props.onOpenTab}
       />
     </PicturesFrom>
   );

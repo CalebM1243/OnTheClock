@@ -735,6 +735,15 @@ describe("who tends to trade", () => {
     expect(screen.queryByText(/who to ask/)).toBeNull();
   });
 
+  it.each([
+    ["the deadline has passed", { deadlineWeek: 8 }],
+    ["trades are switched off", { tradesOff: true }],
+  ])("shows no label once %s, and the check stays (#3006)", async (_, extra) => {
+    show({ ...LABELLED, ...extra }, IDEAS);
+    await screen.findAllByRole("combobox");
+    expect(screen.queryByText(/Less likely to trade|More likely to trade/)).toBeNull();
+  });
+
   it("says how fast offers are accepted, under the ideas", async () => {
     show(TRADE_LEAGUE, IDEAS);
     await findView();
@@ -875,6 +884,7 @@ describe("who starts more or less", () => {
     expect(screen.getByText(/Byes are in the numbers \(from the season's schedule\)/)).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/Byes after next week/);
     cleanup();
+    sessionStorage.clear();
     await shown({ ...ANALYSIS, byesKnown: false });
     expect(
       screen.getByText(/Byes are missing from the numbers: the season's schedule couldn't be read/),
@@ -1413,6 +1423,7 @@ describe("checking an offer you received (#946)", () => {
     expect(find.getAttribute("aria-pressed")).toBe("true");
     expect(screen.queryByRole("button", { name: "Analyze trade" })).toBeNull();
     cleanup();
+    sessionStorage.clear();
     open({ ...IDEAS, hidden: true, ideas: [] });
     await sidesReady();
     await findView();

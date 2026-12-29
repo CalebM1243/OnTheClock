@@ -4,6 +4,7 @@
  * sum anyone can check: the expected points of every starter in the game, yours and
  * theirs, once for each league he starts in. No browser globals here.
  */
+import { owned } from "../league/swap-words";
 import type { LineupOut, LineupPlayerOut, MatchupOut, NflGameOut } from "../core/api.gen";
 import { leagueKey, type MyLeague } from "../league/all-leagues";
 import { byMan, type Held, type Seen } from "../league/all-players";
@@ -59,7 +60,7 @@ function fault(player: LineupPlayerOut, games: readonly NflGameOut[], now: numbe
   if (kicked(game, now)) return null;
   if (player.team !== null && game === undefined) return `${player.name} is on a bye`;
   if (game?.state === "postponed" || game?.state === "canceled") {
-    return `${player.name}'s game is ${game.state}`;
+    return `${owned(player.name)} game is ${game.state}`;
   }
   return ruledOut(player.injury) ? `${player.name} is ruled out` : null;
 }
@@ -85,7 +86,8 @@ export type Side = "for" | "against" | "both";
 export interface Man {
   readonly key: string;
   readonly player: LineupPlayerOut;
-  readonly platform: MyLeague["platform"];
+  /** The league his id is from, where his view asks about him. */
+  readonly league: MyLeague;
   readonly side: Side;
   readonly mine: readonly MyLeague[];
   readonly theirs: readonly MyLeague[];
@@ -130,7 +132,7 @@ function manOf(key: string, seen: readonly Sighting[]): Man | null {
   return {
     key,
     player: first.player.full,
-    platform: first.league.platform,
+    league: first.league,
     side,
     mine,
     theirs,

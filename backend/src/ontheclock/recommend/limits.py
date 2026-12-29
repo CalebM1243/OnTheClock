@@ -1,11 +1,11 @@
-"""The position limits a draft room holds a team to, for snake and auction advice."""
+"""Which positions a team may draft, or has any use for, for snake and auction advice."""
 
 from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Iterable, Mapping
 
-from ontheclock.domain.enums import Position
+from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.engine.state import TeamState
 from ontheclock.prediction.live import AvailabilityReport
 
@@ -44,3 +44,13 @@ def room_left(
         for position, limit in limits.items()
         if most[position] <= limit
     }
+
+
+def has_a_use(position: Position | None, slots: Mapping[RosterSlot, int]) -> bool:
+    """False for a kicker or defense in a league with no starting spot for one: he can
+    never play, so he is never one of the options. A league whose starting spots are
+    unknown rules nobody out."""
+    if position is not Position.K and position is not Position.DEF:
+        return True
+    spots = [slot for slot, count in slots.items() if slot.is_starter and count > 0]
+    return not spots or any(position in slot.eligible for slot in spots)

@@ -25,6 +25,7 @@ export function MilestonesApp(props: {
   const [missing, setMissing] = useState(false);
   /** `undefined` while the league is read. */
   const [yours, setYours] = useState<Yours | null | undefined>(undefined);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -45,7 +46,7 @@ export function MilestonesApp(props: {
       live = false;
       clearTimeout(timer);
     };
-  }, [fetch, serverUrl, storage]);
+  }, [fetch, serverUrl, storage, attempt]);
   useEffect(() => {
     let live = true;
     void loadYours(storage, fetch, serverUrl)
@@ -59,6 +60,17 @@ export function MilestonesApp(props: {
       live = false;
     };
   }, [fetch, serverUrl, storage]);
+  const again = (): void => {
+    setMissing(false);
+    setAttempt((n) => n + 1);
+  };
   const hold = useHold(found !== null, yours !== undefined);
-  return <MilestonesPage found={hold ? null : found} missing={missing} yours={yours ?? null} />;
+  return (
+    <MilestonesPage
+      found={hold ? null : found}
+      missing={missing}
+      yours={yours ?? null}
+      onRetry={again}
+    />
+  );
 }

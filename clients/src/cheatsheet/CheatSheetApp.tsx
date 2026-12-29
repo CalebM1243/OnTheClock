@@ -6,7 +6,7 @@
  */
 import { Problem } from "../site/Problem";
 import { Fragment, type JSX } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import type { DraftSnapshot, Sheet as SheetBody, SheetSettings } from "../core/api.gen";
 import { bareId } from "../core/player-id";
@@ -48,7 +48,9 @@ import { KeepSheet } from "./KeepSheet";
 import { SaveSheet } from "./SaveSheet";
 import { MyListBlock, MyListSwitch, useMyList, type MyListState } from "./MyListBlock";
 import { PlayerOpener } from "../player/Tap";
+import { draftKey } from "../board/plan/model";
 import { PlanBlock, SheetPlan } from "./PlanBlock";
+import { MatesPage, MatesSwitch, SheetMates } from "./MatesPage";
 import { SheetName } from "./SheetName";
 import { sheetFileName, sheetFileText } from "./sheet-file";
 import type { BoardPlayer } from "../core/api.gen";
@@ -97,8 +99,8 @@ interface Made {
   readonly defenders?: number;
   /** The settings it was made from, as one string. */
   readonly asked?: string;
-  /** What an auction's money plan is kept under: this league, or this draft. */
-  readonly planKey?: string;
+  /** Whose money plan an auction's sheet from a draft link shows (PlanBlock.tsx). */
+  readonly plan?: { readonly league: string; readonly kept: string };
 }
 
 type Step =
@@ -169,6 +171,54 @@ function Header(): JSX.Element {
   );
 }
 
+const planOf = (step: Step): Made["plan"] => (step.kind === "sheet" ? step.made.plan : undefined);
+
+/** The steps that read the server, and "Try again" for the last one asked. */
+function useSteps(at: {
+  readonly server: () => Server;
+  readonly storage: CheatSheetProps["storage"];
+  readonly text: string;
+  readonly setup: LeagueSetup;
+  readonly setStep: (step: Step) => void;
+}) {
+  const { server, storage, text, setup, setStep } = at;
+  const last = useRef<() => void>(() => undefined);
+  const keepAsked = (ask: () => void): void => {
+    last.current = ask;
+  };
+  const again = (): void => last.current();
+  const findTeams = async (): Promise<void> => {
+    keepAsked(() => void findTeams());
+    const draftId = draftIdFromInput(text);
+    if (draftId === null) return void setStep(NOT_A_LINK);
+    setStep({ kind: "working", what: "Reading the draft" });
+    const board = await loadBoard(server(), draftId);
+    setStep(board.kind === "ok" ? { kind: "teams", draftId, snapshot: board.value } : board);
+  };
+  const make = async (draftId: string, snapshot: DraftSnapshot, slot: number): Promise<void> => {
+    keepAsked(() => void make(draftId, snapshot, slot));
+    const remembered = loadRemembered(storage);
+    saveRemembered(storage, {
+      ...remembered,
+      draftId,
+      slots: { ...remembered.slots, [draftId]: slot },
+    });
+    setStep({ kind: "working", what: "Working out your sheet (this can take a few seconds)" });
+    setStep(await build(server(), draftId, slot, setup.source));
+  };
+  const fromSettings = async (settings: SheetSettings, told = setup): Promise<void> => {
+    keepAsked(() => void fromSettings(settings, told));
+    setStep({ kind: "working", what: "Working out your sheet (this can take a few seconds)" });
+    const answer = await loadSheetFromSettings(server(), settings);
+    if (answer.kind !== "ok") {
+      setStep(answer);
+      return;
+    }
+    setStep({ kind: "sheet", made: madeFrom(answer.value, settings, told, storage) });
+  };
+  return { findTeams, make, fromSettings, again };
+}
+
 export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
   const { storage } = props;
   const [token, setToken] = useState(() => loadRemembered(storage).token);
@@ -193,61 +243,48 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
     setToken(key);
     setStep({ kind: "idle" });
   };
-  const findTeams = async (): Promise<void> => {
-    const draftId = draftIdFromInput(text);
-    if (draftId === null) return void setStep(NOT_A_LINK);
-    setStep({ kind: "working", what: "Reading the draft" });
-    const board = await loadBoard(server(), draftId);
-    setStep(board.kind === "ok" ? { kind: "teams", draftId, snapshot: board.value } : board);
-  };
-  const make = async (draftId: string, _snapshot: DraftSnapshot, slot: number): Promise<void> => {
-    const remembered = loadRemembered(storage);
-    saveRemembered(storage, {
-      ...remembered,
-      draftId,
-      slots: { ...remembered.slots, [draftId]: slot },
-    });
-    setStep({ kind: "working", what: "Working out your sheet (this can take a few seconds)" });
-    setStep(await build(server(), draftId, slot));
-  };
-  const fromSettings = async (settings: SheetSettings, told = setup): Promise<void> => {
-    setStep({ kind: "working", what: "Working out your sheet (this can take a few seconds)" });
-    const answer = await loadSheetFromSettings(server(), settings);
-    if (answer.kind !== "ok") {
-      setStep(answer);
-      return;
-    }
-    setStep({ kind: "sheet", made: madeFrom(answer.value, settings, told, storage) });
-  };
+  const { findTeams, make, fromSettings, again } = useSteps({
+    server,
+    storage,
+    text,
+    setup,
+    setStep,
+  });
   const byItself = useSheetByItself(setup, mode, step, (settings) => fromSettings(settings));
   const View = byItself.shown ? ByItself : StepView;
   return (
     <div class="ots-frame cs-frame">
       <Header />
-      <SheetPlan at={props} token={token} setup={setup}>
-        <View
-          step={step}
-          text={text}
-          onText={setText}
-          onFind={findTeams}
-          onMake={make}
-          onKey={keep}
-          storage={storage}
-          mode={mode}
-          onMode={(next) => {
-            byItself.stop();
-            setMode(next);
-            setStep({ kind: "idle" });
-          }}
-          onSettings={fromSettings}
-          onSpot={spotChoice(setup, changeSetup, fromSettings)}
-          setup={setup}
-          onSetup={changeSetup}
-          bar={{ serverUrl: props.serverUrl, token, fetch: props.fetch }}
-          tags={tags}
-          dynasty={dynasty}
-          loadNames={(season) => loadListNames(server(), season)}
-        />
+      <SheetPlan at={props} token={token} setup={setup} draft={planOf(step)}>
+        <SheetMates
+          server={{ fetch: props.fetch, serverUrl: props.serverUrl, token }}
+          source={setup.source}
+        >
+          <View
+            step={step}
+            text={text}
+            onText={setText}
+            onFind={findTeams}
+            onAgain={again}
+            onMake={make}
+            onKey={keep}
+            storage={storage}
+            mode={mode}
+            onMode={(next) => {
+              byItself.stop();
+              setMode(next);
+              setStep({ kind: "idle" });
+            }}
+            onSettings={fromSettings}
+            onSpot={spotChoice(setup, changeSetup, fromSettings)}
+            setup={setup}
+            onSetup={changeSetup}
+            bar={{ serverUrl: props.serverUrl, token, fetch: props.fetch }}
+            tags={tags}
+            dynasty={dynasty}
+            loadNames={(season) => loadListNames(server(), season)}
+          />
+        </SheetMates>
       </SheetPlan>
       <SiteFooter />
     </div>
@@ -291,6 +328,12 @@ function useSheetByItself(
   // The page opens on its first sheet: nothing was pressed, so the focus stays.
   const opening = useRef(on);
   useHeadingOnNew(opening.current ? undefined : step.kind === "sheet");
+  // A sheet is far longer than the form it takes the place of, and the browser keeps what
+  // was below the form in view: the end of the sheet. It is read from its top.
+  const made = step.kind === "sheet";
+  useLayoutEffect(() => {
+    if (made && !opening.current) window.scrollTo(0, 0);
+  }, [made]);
   useEffect(() => {
     if (step.kind !== "idle" && step.kind !== "working") opening.current = false;
   }, [step.kind]);
@@ -356,7 +399,6 @@ function madeFrom(
     asked: JSON.stringify(settings),
     spotNotKnown,
     league: namedLeague(setup.source, storage),
-    planKey: key ?? "typed",
   };
   if (key === null) return base;
   const facts = loadReady(storage).facts[key];
@@ -364,10 +406,18 @@ function madeFrom(
   return { ...base, for: { key, printed: printedFor(settings, spot, facts, 0) } };
 }
 
-async function build(server: Server, draftId: string, slot: number): Promise<Step> {
+async function build(
+  server: Server,
+  draftId: string,
+  slot: number,
+  source: LeagueSetup["source"],
+): Promise<Step> {
   const answer = await loadSleeperSheet(server, draftId, slot);
   if (answer.kind !== "ok") return answer;
-  return { kind: "sheet", made: { sheet: answer.value, slot, planKey: `draft:${draftId}` } };
+  const sheet = answer.value;
+  if (sheet.advice.advice.auction === null) return { kind: "sheet", made: { sheet, slot } };
+  const plan = { league: draftKey(sheet.snapshot.context, source), kept: `draft:${draftId}` };
+  return { kind: "sheet", made: { sheet, slot, plan } };
 }
 
 type Mode = "settings" | "sleeper";
@@ -376,6 +426,7 @@ interface StepProps {
   readonly step: Step;
   readonly text: string;
   readonly onText: (text: string) => void;
+  readonly onAgain: () => void;
   readonly onFind: () => Promise<void>;
   readonly onMake: (draftId: string, snapshot: DraftSnapshot, slot: number) => Promise<void>;
   readonly onKey: (key: string) => void;
@@ -458,8 +509,8 @@ function StepView(props: StepProps): JSX.Element {
   );
 }
 
-/** What the sheet is made from. With a league chosen it takes one tap: the settings, and
- * the choice of a Sleeper draft, are folded away. */
+/** What the sheet is made from. It takes one tap: the settings are folded away, and with a
+ * league chosen the choice of a Sleeper draft is too. */
 function SheetSource(props: StepProps): JSX.Element {
   const { setup, mode } = props;
   const chosen = setup.source.kind !== "typed" && setup.settingsRead;
@@ -481,6 +532,8 @@ function SheetSource(props: StepProps): JSX.Element {
           setup={setup}
           onSetup={props.onSetup}
           onMake={props.onSettings}
+          typed={!chosen}
+          unread={!chosen && setup.source.kind !== "typed"}
           {...(chosen && modes !== null ? { folded: modes } : {})}
         />
       </>
@@ -544,7 +597,7 @@ function Progress(props: StepProps): JSX.Element | null {
   const { step } = props;
   if (step.kind === "working") return <p role="status">{step.what}…</p>;
   if (step.kind === "problem") {
-    return <Problem what="the cheat sheet" message={step.message} />;
+    return <Problem what="the cheat sheet" message={step.message} onRetry={props.onAgain} />;
   }
   if (step.kind === "needs-key") {
     return (
@@ -944,6 +997,7 @@ function SheetHead(props: {
           </button>
         )}
         <MyListSwitch mine={props.mine} />
+        <MatesSwitch league={context.leagueId} />
         <a class="ot-btn cs-noprint" data-wrap="true" href="/app/this-or-that/">
           Build your list: this or that
         </a>
@@ -1115,11 +1169,7 @@ function sheetParts(made: Made, tags: ReadonlyMap<string, PlayerTag>) {
 
 /** What an auction's money plan is made from; null for any other draft. The players already
  * the person's (keepers, and any bought) keep their price and their spot. */
-function planInput(
-  made: Made,
-  rows: readonly Row[],
-  storage: TextStore | undefined,
-): PlanInput | null {
+function planInput(made: Made, rows: readonly Row[]): PlanInput | null {
   const { snapshot, advice: served } = made.sheet;
   const auction = served.advice.auction;
   if (auction === null || made.rookie !== undefined) return null;
@@ -1139,8 +1189,6 @@ function planInput(
     money: auction.budgetLeft,
     bought,
     defenders: made.defenders ?? 0,
-    planKey: made.planKey ?? "typed",
-    storage,
   };
 }
 
@@ -1241,7 +1289,7 @@ export function Sheet(props: {
   const auction = served.advice.auction;
   const rookie = props.made.rookie;
   const parts = sheetParts(props.made, tags);
-  const plan = useMoneyPlan(planInput(props.made, parts.rows, props.storage));
+  const plan = useMoneyPlan(planInput(props.made, parts.rows));
   const { rows, groups, windows, placed, printed, out } = parts;
   const mine = useMyList(tags, rows, snapshot.context.season, props.loadNames, props.storage);
   const file = (): string => fileText(props.made, rows, tags, mine);
@@ -1264,7 +1312,7 @@ export function Sheet(props: {
         />
         <Jumps groups={groups} picks={windows.length > 0} money={plan !== null} />
         <MarksNote printed={printed} out={out} tags={tags} taken={takenIds(snapshot)} />
-        <PlanBlock players={rows} season={snapshot.context.season} loadNames={props.loadNames} />
+        <PlanBlock players={rows} at={snapshot.context} loadNames={props.loadNames} />
         <MyListBlock mine={mine} auction={auction !== null} />
         {rookie !== undefined && rows.length === 0 && <p class="cs-foot">{NO_ROOKIES}</p>}
         <div class="cs-grid">
@@ -1300,6 +1348,7 @@ export function Sheet(props: {
             "; prices run from what others will likely pay to the most worth bidding"}
           .
         </p>
+        <MatesPage league={snapshot.context.leagueId} />
       </article>
     </PlayerOpener>
   );

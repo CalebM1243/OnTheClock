@@ -15,6 +15,7 @@ import { askAgainIn } from "../league/nfl-words";
 import { Loading } from "../league/Loading";
 import type { LeagueFetch } from "../league/load";
 import { yahooAsk } from "../league/yahoo-ask";
+import { PlayerOpener } from "../player/Tap";
 import { useKnownProbe } from "../site/account-probe";
 import { AgainButton } from "../site/AgainButton";
 import { PageHeader } from "../site/PageHeader";
@@ -93,14 +94,16 @@ export function SundayPlanApp(props: SundayPlanProps): JSX.Element {
           onRetry={games.refresh}
         />
       ) : (
-        <Plan
-          source={source}
-          games={answer.games}
-          leagues={playing(mine.leagues)}
-          unlisted={mine.failed.length > 0}
-          now={props.now}
-          lineup={links.lineup}
-        />
+        <PlayerOpener platform="sleeper" {...{ serverUrl, storage, fetch, token }}>
+          <Plan
+            source={source}
+            games={answer.games}
+            leagues={playing(mine.leagues)}
+            unlisted={mine.failed.length > 0}
+            now={props.now}
+            lineup={links.lineup}
+          />
+        </PlayerOpener>
       )}
       <SiteFooter />
     </div>
@@ -136,8 +139,7 @@ function useRank(rows: readonly GameRow[], done: boolean) {
 
 function Plan(props: PlanProps): JSX.Element {
   const { games, leagues, now } = props;
-  const live = games.games.some((game) => game.state === "on");
-  const { reads, again } = useWeeks(props.source, leagues, games.week, live);
+  const { reads, again } = useWeeks(props.source, leagues, games.week, games.games, now);
   const weeks = leagues.flatMap((league) => {
     const read = reads[leagueKey(league)];
     return read?.kind === "in" ? [read.week] : [];

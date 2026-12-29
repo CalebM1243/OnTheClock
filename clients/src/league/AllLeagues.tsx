@@ -253,7 +253,7 @@ function useWeeks(props: AllLeaguesProps, leagues: readonly MyLeague[]): Reading
 /** Its answer is still to come. */
 const isWaiting = (week: LeagueWeek | null): boolean => week === null || week.kind === "busy";
 
-const NO_WEEK = "Week 1 isn't open on ESPN yet.";
+const NO_WEEK = "Waiting for week 1 on ESPN.";
 
 /** What a league with no week to read yet says in its place; `null` for one with a week. */
 function waitingWords(league: MyLeague, now: number): string | null {

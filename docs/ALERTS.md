@@ -634,6 +634,14 @@ worker shows `offline.html`, which reloads by itself when the phone is back onli
 server answers again (asked every 15 seconds). Pages are always asked of the network first
 and are never cached, so a deploy still reaches phones at once. Only `offline.html` and `offline.js` are kept (and the record below).
 
+**The lineup on that screen** (issue #2981). `offline.js` reads this device's `localStorage` and
+nothing else: the League pages' kept answers (`ontheclock.league.last.v1`) and whose they are
+(the access key's mark, else `ontheclock.account.mark.v1` while the sign-in note says signed in).
+It lists, for at most three leagues, the starters as set (and the bench where the answer holds
+one), with the week and the time they were read. No suggestion, points or chance is shown, and
+nothing older than seven days or from an earlier week of games. A league with no set lineup (best
+ball, knocked out, starters not known) gets no card. Signing out removes all of it.
+
 One more page can be kept, only when the person asks: **Keep on this phone** on the cheat
 sheet writes it to its own cache (`otc-sheet-v1`, `site/kept-sheet-store.ts`) at
 `/app/kept-sheet.html`, registering the worker if need be and asking nothing about alerts.
@@ -745,7 +753,9 @@ phone in a pocket during a live draft.
 
 - **One message a turn**, two picks before yours: "Two picks away in Alpha." With a clock of
   30 seconds or less a pick it goes three picks ahead. Two picks in a row (a snake's turn)
-  get one message. Slow drafts (over ten minutes a pick) and paused drafts get none.
+  get one message. A paused draft gets none.
+- **A slow Sleeper draft** (over ten minutes a pick) gets its message when your turn comes; see
+  below.
 - **The names** are the first two of the plan the live page would show ("First on your list:
   A, then B."). The advice for the board is asked for once a turn, only for an account with
   the switch on; advice already worked out is reused. After 10 seconds, or when there is
@@ -761,6 +771,29 @@ phone in a pocket during a live draft.
 
 The code is `backend/src/ontheclock/alerts_push/pick_near.py` (with `pick_rooms.py`), looked
 at every three seconds.
+
+### When you're up in a slow draft (issue #1355)
+
+The same switch. A draft with over ten minutes a pick runs for days, so nobody keeps the page
+open for it.
+
+- **One message a turn**, when the pick is yours: "You're on the clock in Alpha. First on your
+  list: A, then B." Two picks in a row get one message, and an undone pick no second one.
+- **Not at night**: nothing between 10 PM and 8 AM, your time. A turn that came at night is told
+  at 8 if it is still yours; if you or the clock made the pick meanwhile, nothing is sent. A
+  short clock that runs out in the night is therefore not warned of.
+- **The names** are the advice for that board before the whole-draft check, which a message
+  never starts: the page may put another player first once it has checked.
+- The board is read again right before sending, so a pick made meanwhile stops the message.
+- **Which drafts**: Sleeper's, at most three an account, until nobody has picked for 14 days.
+  ESPN's and Yahoo's rooms are only read while open on a computer, so slow drafts there get none.
+- **What it costs**: the draft is not followed and takes no place. It is looked up every two
+  minutes (one read, as every draft of an account with the switch on), and the board is read
+  when somebody has picked and every 15 minutes (three reads, six when the league isn't kept).
+  Fifty slow drafts are at most about 45 Sleeper reads a minute (worked out, not measured), and
+  none in the night but the lookup.
+
+The code is `backend/src/ontheclock/alerts_push/slow_draft.py`.
 
 ## Week recap (issue #1107)
 

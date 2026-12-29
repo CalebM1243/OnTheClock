@@ -9,7 +9,7 @@ import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/rem
 import type { LeagueFetch } from "../league/load";
 import { PlayerOpener } from "../player/Tap";
 import { PageHeader } from "../site/PageHeader";
-import { ProblemRow } from "../site/Problem";
+import { OUR_SIDE, Problem } from "../site/Problem";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
 import { SiteFooter } from "../ui/SiteNav";
 import { Games } from "./Games";
@@ -74,9 +74,10 @@ export function PreseasonApp(props: PreseasonProps): JSX.Element {
         </PlayerOpener>
       )}
       {loaded !== null && loaded.kind !== "ok" && (
-        <ProblemRow
-          part="Preseason"
-          message={"message" in loaded ? loaded.message : undefined}
+        <Problem
+          page
+          what="the preseason"
+          message={"message" in loaded ? loaded.message : OUR_SIDE}
           onRetry={() => setAttempt((n) => n + 1)}
         />
       )}

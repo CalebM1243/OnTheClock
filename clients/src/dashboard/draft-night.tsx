@@ -8,6 +8,7 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { SleeperUserLeague } from "../core/api.gen";
+import { rememberOver } from "../league/over-leagues";
 import { wasRead, type SleeperLeagueRead } from "../league/draft-state";
 import {
   canTryAgain,
@@ -26,6 +27,7 @@ import { isRememberedDrafted, rememberDrafted } from "../league/drafted-leagues"
 import { openingThursday, isBetweenSeasons } from "../league/kickoff";
 import { GetReadyLineLater, readyLineSoon } from "../site/GetReadyLine";
 import { useLeftToDo } from "../site/LeftToDoLater";
+import { READY_HREF } from "../site/links-to";
 import { Skeleton } from "../site/Skeleton";
 import { Problem } from "../site/Problem";
 import { NO_CONNECTION, OUR_SIDE } from "../site/problem-words";
@@ -289,6 +291,11 @@ function useRememberDrafted(props: DraftNightProps, finished: Finished | null | 
     if (finished.draftId !== undefined) onFinished?.(finished.draftId);
     const { key } = finished;
     if (key.startsWith("sleeper:")) rememberDrafted(storage, key.slice("sleeper:".length));
+    // The draft prep pages then point to the recap, without the League page (issue #3006).
+    if (finished.done === "over") {
+      const [platform, id = ""] = key.split(":");
+      rememberOver({ storage, platform: platform === "espn" ? "espn" : "sleeper" }, id);
+    }
     void import("../site/ready").then((ready) => {
       const was = ready.loadReady(storage).facts[key];
       ready.rememberFacts(storage, key, {
@@ -472,18 +479,18 @@ function openBoard(props: DraftNightProps, league: NextLeague): void {
   if (league.platform === "espn") {
     // The chosen league is the Board's already.
     if (league.chosen) {
-      location.assign("/app/board/");
+      location.assign(READY_HREF);
       return;
     }
     void import("../site/league-link").then((link) => {
       link.rememberEspn(storage, league.leagueId);
       link.rememberPlatform(storage, "espn");
-      location.assign("/app/board/");
+      location.assign(READY_HREF);
     });
     return;
   }
   if (leagueUser === null) {
-    location.assign("/app/board/");
+    location.assign(READY_HREF);
     return;
   }
   void import("../site/league-link").then((link) => {
@@ -493,7 +500,7 @@ function openBoard(props: DraftNightProps, league: NextLeague): void {
       name: league.name,
     });
     link.rememberPlatform(storage, "sleeper");
-    location.assign("/app/board/");
+    location.assign(READY_HREF);
   });
 }
 

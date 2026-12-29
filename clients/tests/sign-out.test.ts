@@ -1,4 +1,5 @@
 /** Sign-out: this phone's alerts first (at most 2 s), then the session, then the device. */
+import { TRADE_KEY } from "../src/league/trade-key";
 import { EXTENSION_NOTE } from "../src/site/signed-in-note";
 import { LATELY_PAGES_KEY } from "../src/site/lately-pages";
 import { PROGRESS_KEY } from "../src/this-or-that/key";
@@ -195,6 +196,8 @@ const HARMLESS: readonly string[] = [
   // Fingerprints of the name sets drawn and how often (the draft order draw): no names.
   "ontheclock.draft-order.counts.v1",
   "ontheclock.board.kind.v1",
+  // List or side by side on the Board: a view choice (#2954).
+  "ontheclock.board.side.v1",
   // The number on the app's icon: sign-out empties its jobs; the switch is this device's.
   "ontheclock.badge.v1",
   // Whether this device's TV screens sound a pick: about the device (#2717).
@@ -229,6 +232,8 @@ describe("every ontheclock.* browser key", () => {
       LATELY_PAGES_KEY,
       REMEMBERED_KEY,
       SIGNED_IN_NOTE,
+      // The tab's own store, emptied of it by signing out (trade-kept.test.tsx).
+      TRADE_KEY,
       PROGRESS_KEY,
       EXTENSION_NOTE,
       ...HARMLESS,

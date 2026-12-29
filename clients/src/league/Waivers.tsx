@@ -16,7 +16,7 @@ import { GoLink, type Go } from "./GoLink";
 import { HandPart, useHandOff, type Hand } from "./hand-off";
 import type { Pickup } from "./hand-steps";
 import {
-  allMarkedText,
+  AllMarked,
   DoneButton,
   DoneLines,
   isMarked,
@@ -275,7 +275,11 @@ export function EspnPanel(props: PanelProps): JSX.Element {
     setAttempt((n) => n + 1);
   };
   if (leagues === null)
-    return <Loading onAgain={retryList}>Looking for your ESPN leagues…</Loading>;
+    return (
+      <Loading shape="tab" onAgain={retryList}>
+        Looking for your ESPN leagues…
+      </Loading>
+    );
   if (leagues.kind !== "ok") {
     return <Body loaded={leagues} now={now()} onKey={props.onKey} onRetry={retryList} />;
   }
@@ -409,7 +413,12 @@ function Body(props: {
   readonly visit?: string | undefined;
 }): JSX.Element {
   const { loaded } = props;
-  if (loaded === null) return <Loading onAgain={props.onAgain}>Reading your league…</Loading>;
+  if (loaded === null)
+    return (
+      <Loading shape="tab" onAgain={props.onAgain}>
+        Reading your league…
+      </Loading>
+    );
   if (loaded.kind === "ok")
     return marked(
       props.marks,
@@ -590,9 +599,9 @@ function MovesSection(props: {
           </ol>
         </>
       )}
-      {marks !== null && all && <p class="otl-week-nothing">{allMarkedText(marked.length)}</p>}
+      {marks !== null && all && <AllMarked count={marked.length} />}
       <DoneLines jobs={marked} />
-      <GoLink go={props.go} onSet={props.onSet} />
+      <GoLink go={props.go} onSet={props.onSet} plain={all} />
       {advice.lookAgain && <p class="otl-window">{lookAgainText(advice.lookAgain)}</p>}
       {props.children}
     </section>
@@ -982,10 +991,10 @@ function doable(advice: WaiverAdvice): boolean {
 
 /** The pickups still to make, one of each: a defense stream stands aside where a move above
  * already adds a defense. */
-function toMake(advice: WaiverAdvice, moves: readonly WaiverMove[]): readonly Pickup[] {
+function toMake(moves: readonly WaiverMove[], streams: readonly WaiverStream[]): readonly Pickup[] {
   const open = (p: Pickup): boolean => p.addable !== "no";
   const defense = moves.some((m) => m.add.position === "DEF" && open(m));
-  return [...moves.filter(open), ...(defense ? [] : streamed(advice).filter(open))];
+  return [...moves.filter(open), ...(defense ? [] : streams.filter(open))];
 }
 
 /** The hand-off for the pickups: what opens it, and the sheet while it is open. */
@@ -994,7 +1003,8 @@ function usePickupSheet(
   go: Go | undefined,
 ): { readonly onSet: (() => void) | undefined; readonly sheet: JSX.Element | null } {
   const over = useContext(HandContext);
-  const moves = toMake(advice, useWaiverMarks(advice).moves);
+  const left = useWaiverMarks(advice);
+  const moves = toMake(left.moves, left.streams);
   if (over === null || go === undefined) return { onSet: undefined, sheet: null };
   const { hand, check, now } = over;
   const sheet = hand.open ? (
@@ -1024,6 +1034,8 @@ function MovesColumn(props: {
   const go = doable(advice) ? props.go : undefined;
   const last = props.beside || streamed(advice).length === 0;
   const { onSet, sheet } = usePickupSheet(advice, props.go);
+  // With every move marked done the way to the league is no longer the next step.
+  const { all } = useWaiverMarks(advice);
   return (
     <>
       <MovesSection
@@ -1036,7 +1048,7 @@ function MovesColumn(props: {
         {props.about}
       </MovesSection>
       {props.children}
-      {!last && <GoLink go={go} onSet={onSet} />}
+      {!last && <GoLink go={go} onSet={onSet} plain={all} />}
       {sheet}
     </>
   );
@@ -1130,23 +1142,28 @@ function useWaiverMarks(advice: WaiverAdvice) {
     marks !== null && isMarked(marks, job);
   const back = advice.irReturns ?? [];
   const streams = streamed(advice);
-  const added = (p: WaiverMove | WaiverStream): string =>
-    `${p.addable === "claim" ? "Claim" : "Add"} ${p.add.name}`;
+  const added = (mark: string, p: WaiverMove | WaiverStream): MarkedJob => ({
+    mark,
+    what: `${p.addable === "claim" ? "Claim" : "Add"} ${p.add.name}`,
+    player: p.add,
+  });
   const marked: MarkedJob[] = [
     ...back.flatMap((b) => {
       const mark = `ir-${b.player.playerId}`;
-      return isDone({ mark }) ? [{ mark, what: `Move ${b.player.name} out of IR` }] : [];
+      const what = `Move ${b.player.name} out of IR`;
+      return isDone({ mark }) ? [{ mark, what, player: b.player }] : [];
     }),
     ...advice.moves
       .filter((move) => isDone(moveJob(move)))
-      .map((move) => ({ mark: pickupMark(move), what: added(move) })),
+      .map((move) => added(pickupMark(move), move)),
     ...streams
       .filter((stream) => isDone(streamJob(stream)))
-      .map((stream) => ({ mark: streamMark(stream), what: added(stream) })),
+      .map((stream) => added(streamMark(stream), stream)),
   ];
   const moves = advice.moves.filter((move) => !isDone(moveJob(move)));
   const listed = back.length + advice.moves.length + streams.length;
-  return { moves, marked, all: marked.length > 0 && marked.length === listed };
+  const left = streams.filter((stream) => !isDone(streamJob(stream)));
+  return { moves, streams: left, marked, all: marked.length > 0 && marked.length === listed };
 }
 
 /** "Instead of the Steelers claim above, ..." where a move above already adds another

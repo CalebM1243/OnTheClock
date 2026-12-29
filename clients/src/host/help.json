@@ -1,8 +1,8 @@
 {
   "name": "Host a draft",
   "href": "/app/host/",
-  "answers": "Run your league's draft on a shared screen.",
-  "read": "Type each pick in; the board fills by team and round.",
+  "answers": "Run your league's draft or auction on a shared screen.",
+  "read": "Type each pick or sale in; the screen fills by team. In an auction, a team's max is its money less the smallest bid for each other open spot.",
   "source": "The picks you enter, kept in this browser.",
   "limits": "It doesn't send picks to Sleeper or ESPN."
 }

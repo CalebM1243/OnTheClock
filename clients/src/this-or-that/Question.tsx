@@ -1,5 +1,5 @@
 /** The two cards and the buttons under them. */
-import { Fragment, type JSX } from "preact";
+import { Fragment, type JSX, type RefObject } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 
 import type { BoardPlayer } from "../core/api.gen";
@@ -19,6 +19,7 @@ interface Props {
   readonly onAnswer: (answer: Answer) => void;
   readonly onUndo: () => void;
   readonly onDone: () => void;
+  readonly title: RefObject<HTMLHeadingElement | null>;
 }
 
 const about = (p: BoardPlayer): string =>
@@ -72,7 +73,9 @@ export function Question(props: Props): JSX.Element {
   const both = [pair.upper, pair.lower].map((id) => players.get(id) as BoardPlayer);
   return (
     <section class="ott-ask" aria-labelledby="ott-ask">
-      <h2 id="ott-ask">Which would you rather have?</h2>
+      <h2 id="ott-ask" ref={props.title}>
+        Which would you rather have?
+      </h2>
       <Bar reached={props.reached} total={props.total} />
       <div class="ott-cards ot-taps-each">
         {both.map((player, at) => (
