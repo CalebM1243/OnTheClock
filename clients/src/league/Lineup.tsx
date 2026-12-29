@@ -21,7 +21,7 @@ import {
   type MarkedJob,
 } from "./marked";
 import { changeMark, holeMark } from "./this-week";
-import type { ComponentChildren, ComponentProps, JSX } from "preact";
+import type { ComponentChildren, ComponentProps, JSX, RefObject } from "preact";
 import { createContext } from "preact";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { OnlyPages } from "./limit";
@@ -69,7 +69,7 @@ import { COUNTS_ITSELF } from "./best-ball";
 import { NO_ONE_THERE, coverMoves, coverTexts, pickupListed } from "./cover";
 import type { Asking } from "./find-player";
 import { hasStillFree } from "./still-free";
-import { FixRow } from "./fix-row";
+import { FixRow, holeRowId } from "./fix-row";
 import { LineupGains } from "./gain";
 import { counted, livePaceMs, liveWords } from "./live-pace";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
@@ -111,6 +111,8 @@ import { Stale } from "./Stale";
 import { NeedsKey } from "./NeedsKey";
 
 export interface LineupProps {
+  /** "Weeks ahead", placed by the view on a laptop. */
+  readonly ahead?: JSX.Element | undefined;
   /** Show the small "Phone alerts" link in the heading (the card is below). */
   readonly alertsLink?: boolean;
   /** Called once the lineup has arrived or failed (the page below it waits for that). */
@@ -409,6 +411,7 @@ export function Lineup(props: LineupProps): JSX.Element {
             {...(props.alertsLink === true ? { aside: <AlertsLink /> } : {})}
             notice={<Freshness read={read} what="a newer lineup" keptText={keptLineupLine} />}
             compare={compareFold(props, loaded.lineup)}
+            ahead={props.ahead}
             news={<WhatChanged news={news.news} now={now()} onDismiss={news.dismiss} />}
           />
         </WithBoth>
@@ -497,7 +500,12 @@ function HoleItem(props: {
   const open = pickupOpener(props.first, cover, pickups);
   const none = `${NO_ONE_THERE}${cover === "" ? "" : ` ${cover}`}${looked}`;
   return (
-    <li class="otl-swap otl-hole" data-row>
+    <li
+      class="otl-swap otl-hole"
+      data-row
+      id={hole.player === null ? undefined : holeRowId(hole.player.playerId)}
+      tabIndex={-1}
+    >
       <FixRow
         hole={hole}
         goal={props.goal}
@@ -1146,6 +1154,8 @@ export function LineupView(props: {
   readonly aside?: JSX.Element | null;
   /** "Compare two of your players", under the best lineup or among the other options. */
   readonly compare?: JSX.Element;
+  /** "Weeks ahead", in the right column of a laptop. */
+  readonly ahead?: JSX.Element | undefined;
 }): JSX.Element {
   const { lineup, compare, kept = false } = props;
   const go = whereToSet(props.platform, props.leagueId);
@@ -1166,7 +1176,14 @@ export function LineupView(props: {
   return (
     <AfterDrop over={lineup.overRoster} go={go} more={false}>
       <LineupGains lineup={lineup} current={!kept}>
-        <div class="otl-lineup" data-wide={!out} data-old={kept || undefined}>
+        <div
+          class="otl-lineup"
+          data-wide={!out}
+          // With something to do and other choices too, the right column of a laptop
+          // would run far past the lineup: the choices go under it.
+          data-busy={(todo.length > 0 && hasChoices(lineup)) || undefined}
+          data-old={kept || undefined}
+        >
           {props.notice}
           <Matchup
             lineup={lineup}
@@ -1175,24 +1192,16 @@ export function LineupView(props: {
             platform={props.platform}
             kept={kept}
           />
-          {/* No seats: a knocked-out team, with nothing to set. The matchup says why. */}
           {!out && (
-            <div ref={left} class="otl-lineup-left">
-              {onBye(lineup) && todo.length > 0 && <h2 class="otl-anyway">{BYE_HEADING}</h2>}
-              <ToDo lineup={lineup} kept={kept} {...goUnder(lineup.overRoster, go)} />
-            </div>
-          )}
-          {!out && (
-            <div class="otl-lineup-right">
-              <BestLineup lineup={lineup}>
-                {short && hasChoices(lineup) ? null : compare}
-              </BestLineup>
-            </div>
-          )}
-          {!out && (
-            <div class="otl-lineup-low">
-              <Lower lineup={lineup} short={short} compare={compare} site={props.platform} />
-            </div>
+            <Columns
+              lineup={lineup}
+              slide={left}
+              todo={todo.length}
+              kept={kept}
+              go={go}
+              compare={compare}
+              site={props.platform}
+            />
           )}
           <Notes
             lineup={lineup}
@@ -1208,6 +1217,7 @@ export function LineupView(props: {
             />
           </div>
           {props.news}
+          {!short && props.ahead && <div class="otl-lineup-ahead">{props.ahead}</div>}
         </div>
       </LineupGains>
     </AfterDrop>
@@ -1268,8 +1278,10 @@ function BestLineup(props: {
         {props.lineup.bestBall === true ? "What counts this week" : "Best lineup"}
       </h2>
       <BestLineupTable lineup={props.lineup} />
-      <ShareLineup lineup={props.lineup} />
-      {props.children}
+      <div class="otl-best-foot">
+        <ShareLineup lineup={props.lineup} />
+        {props.children}
+      </div>
     </section>
   );
 }
@@ -1316,6 +1328,48 @@ function CloseCalls(props: {
   );
 }
 
+/** What to do, the best lineup and what else there is to choose, then who could go out. A
+ * knocked-out team has no seats and nothing to set: the matchup says why. */
+function Columns(props: {
+  readonly lineup: LineupOut;
+  readonly slide: RefObject<HTMLDivElement | null>;
+  /** How many spots and changes wait. */
+  readonly todo: number;
+  readonly kept: boolean;
+  readonly go: ReturnType<typeof whereToSet>;
+  readonly compare: JSX.Element | undefined;
+  readonly site: string | undefined;
+}): JSX.Element {
+  const { lineup, compare } = props;
+  const short = useShort();
+  return (
+    <>
+      <div ref={props.slide} class="otl-lineup-left">
+        {onBye(lineup) && props.todo > 0 && <h2 class="otl-anyway">{BYE_HEADING}</h2>}
+        <ToDo lineup={lineup} kept={props.kept} {...goUnder(lineup.overRoster, props.go)} />
+      </div>
+      <div class="otl-lineup-right">
+        <BestLineup lineup={lineup}>{short && hasChoices(lineup) ? null : compare}</BestLineup>
+      </div>
+      <div class="otl-lineup-low">
+        <Lower lineup={lineup} short={short} compare={compare} site={props.site} />
+      </div>
+      <Survivors lineup={lineup} />
+    </>
+  );
+}
+
+/** Who could go out: across the top on a laptop, after the other choices on a phone. */
+function Survivors({ lineup }: { readonly lineup: LineupOut }): JSX.Element | null {
+  const { survive } = lineup;
+  if (!survive || survive.teamsLeft <= 1) return null;
+  return (
+    <div class="otl-lineup-risk">
+      <AtRisk survive={survive} />
+    </div>
+  );
+}
+
 /** Below the best lineup: the near misses, the riskier pick, and who could go out. In one
  * column the first two are lines of one card, with any two players side by side after them. */
 function Lower(props: {
@@ -1325,7 +1379,6 @@ function Lower(props: {
   readonly site: string | undefined;
 }): JSX.Element {
   const { lineup, short } = props;
-  const { survive } = lineup;
   const choices = (
     <>
       <CloseCalls lineup={lineup} short={short} site={props.site} />
@@ -1343,7 +1396,6 @@ function Lower(props: {
       ) : (
         choices
       )}
-      {survive && survive.teamsLeft > 1 && <AtRisk survive={survive} />}
     </>
   );
 }
@@ -1356,6 +1408,7 @@ function LineupPanel(props: TabProps): JSX.Element {
   // the page, and jump down (#1204). A knocked-out team is offered no alerts about a lineup
   // it no longer has, and a lineup that didn't load is one failure, not two (#1551).
   const [alertsFit, setAlertsFit] = useState(false);
+  const short = useShort();
   if (typeof leagueId !== "string") {
     return (
       <NoLeague
@@ -1370,10 +1423,31 @@ function LineupPanel(props: TabProps): JSX.Element {
   // A best ball league with no pickups and no trades is never sent anything.
   const push = knownPlay(props) === "settled" ? undefined : props.push;
   const username = chosenLeague(storage, platform)?.username ?? null;
+  const weeks = weeksLink(whole && platform !== "yahoo", props.onOpenTab);
+  // Under the lineup on a phone; in the right column beside it on a laptop.
+  const under = (
+    <>
+      {alertsFit && weeks}
+      {push && alertsFit && (
+        <div class="otl-under" hidden={both?.shown === true}>
+          <PhoneAlerts
+            serverUrl={serverUrl}
+            fetch={fetch}
+            token={token}
+            browser={push}
+            platform={platform}
+            leagueId={leagueId}
+            username={username}
+          />
+        </div>
+      )}
+    </>
+  );
   return (
     <ChanceContext.Provider value={{ storage, platform, leagueId, username }}>
       <div class="otl-lineup">
         <Lineup
+          ahead={under}
           serverUrl={serverUrl}
           fetch={fetch}
           token={token}
@@ -1386,32 +1460,21 @@ function LineupPanel(props: TabProps): JSX.Element {
           onSettled={(gone, failed) => setAlertsFit(!gone && !failed)}
           {...(push ? { alertsLink: true } : {})}
         />
-        {whole && alertsFit && platform !== "yahoo" && props.onOpenTab && (
-          <p class="otl-weeks-ahead">
-            <button
-              type="button"
-              class="otl-weeks-link"
-              onClick={() => props.onOpenTab?.("weeks-ahead")}
-            >
-              Weeks ahead
-            </button>
-          </p>
-        )}
-        {push && alertsFit && (
-          <div class="otl-under" hidden={both?.shown === true}>
-            <PhoneAlerts
-              serverUrl={serverUrl}
-              fetch={fetch}
-              token={token}
-              browser={push}
-              platform={platform}
-              leagueId={leagueId}
-              username={username}
-            />
-          </div>
-        )}
+        {short && under}
       </div>
     </ChanceContext.Provider>
+  );
+}
+
+/** "Weeks ahead", where the whole page is here to open it. */
+function weeksLink(fits: boolean, open: TabProps["onOpenTab"]): JSX.Element | undefined {
+  if (!fits || open === undefined) return undefined;
+  return (
+    <p class="otl-weeks-ahead">
+      <button type="button" class="otl-weeks-link" onClick={() => open("weeks-ahead")}>
+        Weeks ahead
+      </button>
+    </p>
   );
 }
 
