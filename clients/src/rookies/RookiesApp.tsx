@@ -129,6 +129,9 @@ function Listed(props: { readonly list: RookiesOut; readonly notes: NotesState }
         {list.lastSeason ? "Last season's rookies" : `${list.season} rookies`}
       </h2>
       {list.lastSeason && <p class="otr-note">The new list isn't in yet.</p>}
+      {list.adpSeason && (
+        <p class="otr-note">Average picks are from early {list.adpSeason} drafts.</p>
+      )}
       <Seg
         label="Position"
         chosen={position}

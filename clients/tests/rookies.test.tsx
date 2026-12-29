@@ -48,6 +48,7 @@ const LIST: RookiesOut = {
   lastSeason: false,
   teams: 12,
   ppr: 1,
+  adpSeason: null,
   adpDays: 7,
   depthDate: "2027-08-19",
   players: [
@@ -160,5 +161,18 @@ describe("RookiesApp", () => {
     cleanup();
     show(server(LIST, 503).fetch);
     expect(await screen.findByRole("button", { name: /try again/i })).toBeTruthy();
+  });
+});
+
+describe("the average picks' own year", () => {
+  it("is said when it isn't the numbers' year", async () => {
+    show(server({ ...LIST, adpSeason: "2027" }).fetch);
+    expect(await screen.findByText("Average picks are from early 2027 drafts.")).toBeTruthy();
+  });
+
+  it("is left unsaid otherwise", async () => {
+    show(server().fetch);
+    await screen.findByRole("heading", { name: "2027 rookies" });
+    expect(screen.queryByText(/Average picks are from/)).toBeNull();
   });
 });
