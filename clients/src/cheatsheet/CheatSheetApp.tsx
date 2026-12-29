@@ -170,6 +170,8 @@ function Header(): JSX.Element {
   );
 }
 
+const planOf = (step: Step): Made["plan"] => (step.kind === "sheet" ? step.made.plan : undefined);
+
 export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
   const { storage } = props;
   const [token, setToken] = useState(() => loadRemembered(storage).token);
@@ -225,12 +227,7 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
   return (
     <div class="ots-frame cs-frame">
       <Header />
-      <SheetPlan
-        at={props}
-        token={token}
-        setup={setup}
-        draft={step.kind === "sheet" ? step.made.plan : undefined}
-      >
+      <SheetPlan at={props} token={token} setup={setup} draft={planOf(step)}>
         <View
           step={step}
           text={text}
@@ -1271,12 +1268,7 @@ export function Sheet(props: {
         />
         <Jumps groups={groups} picks={windows.length > 0} money={plan !== null} />
         <MarksNote printed={printed} out={out} tags={tags} taken={takenIds(snapshot)} />
-        <PlanBlock
-          players={rows}
-          season={snapshot.context.season}
-          loadNames={props.loadNames}
-          auction={auction !== null}
-        />
+        <PlanBlock players={rows} at={snapshot.context} loadNames={props.loadNames} />
         <MyListBlock mine={mine} auction={auction !== null} />
         {rookie !== undefined && rows.length === 0 && <p class="cs-foot">{NO_ROOKIES}</p>}
         <div class="cs-grid">

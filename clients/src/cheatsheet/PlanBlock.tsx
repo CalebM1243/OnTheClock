@@ -3,7 +3,7 @@
 import { createContext, type ComponentChildren, type JSX } from "preact";
 import { useContext } from "preact/hooks";
 
-import type { PlanPlayer, PlanRound } from "../core/api.gen";
+import type { DraftContext, PlanPlayer, PlanRound } from "../core/api.gen";
 import type { PlanServer } from "../board/plan/load";
 import { leagueKey, planRows, type PlanRow } from "../board/plan/model";
 import { useOwnPicks } from "../board/plan/use-own-picks";
@@ -57,17 +57,18 @@ const pickWords = (picks: readonly number[] | null): string => {
 export function PlanBlock(props: {
   /** The sheet's own players, for byes. */
   readonly players: readonly Row[];
-  readonly season: string;
+  readonly at: Pick<DraftContext, "season" | "settings">;
   readonly loadNames: LoadNames | undefined;
-  /** An auction has no rounds: its plan is "Your money". */
-  readonly auction?: boolean;
 }): JSX.Element | null {
   const plan = useContext(PlanContext);
-  const rounds = props.auction ? [] : plan.rounds.filter((r) => (r.players ?? []).length > 0);
+  const { season, settings } = props.at;
+  // An auction has no rounds: its plan is "Your money".
+  const auction = settings.draftType === "auction";
+  const rounds = auction ? [] : plan.rounds.filter((r) => (r.players ?? []).length > 0);
   const byes = new Map(props.players.map((r) => [bareId(r.id), r.bye]));
   const planned = rounds.flatMap((r) => r.players ?? []);
   const missing = planned.some((p) => !byes.has(bareId(p.playerId)));
-  for (const p of useBoardNames(missing, props.season, props.loadNames)) {
+  for (const p of useBoardNames(missing, season, props.loadNames)) {
     if (!byes.has(bareId(p.playerId))) byes.set(bareId(p.playerId), p.bye ?? undefined);
   }
   if (rounds.length === 0) return null;

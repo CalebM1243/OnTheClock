@@ -41,6 +41,17 @@ const heldOf = ({ rounds, spot, spots, money }: PlanOut): Held => ({
   ...(money === undefined ? {} : { money }),
 });
 
+/** Counts the changes made from outside this page: after each the plan is read again. */
+function useChanges(): number {
+  const [reads, setReads] = useState(0);
+  useEffect(() => {
+    const again = (): void => setReads((n) => n + 1);
+    window.addEventListener(PLAN_CHANGED, again);
+    return () => window.removeEventListener(PLAN_CHANGED, again);
+  }, []);
+  return reads;
+}
+
 export function usePlan(server: PlanServer, league: string): Plan {
   const [held, setHeld] = useState<Held | null>(null);
   // Two, so reading the plan again never wipes what a save had to say.
@@ -55,13 +66,8 @@ export function usePlan(server: PlanServer, league: string): Plan {
   // Kept aside: a page may hand a new function each draw, and the plan is read once.
   const fetch = useRef(server.fetch);
 
-  const [reads, setReads] = useState(0);
+  const reads = useChanges();
   const shown = useRef("");
-  useEffect(() => {
-    const again = (): void => setReads((n) => n + 1);
-    window.addEventListener(PLAN_CHANGED, again);
-    return () => window.removeEventListener(PLAN_CHANGED, again);
-  }, []);
 
   useEffect(() => {
     let open = true;
