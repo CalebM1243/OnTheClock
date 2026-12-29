@@ -257,9 +257,7 @@ function BoardLinks(): JSX.Element {
       <a href="/app/draft-order/">Draw the draft order</a>
       {/* Next season's picks are of interest once this one is over: January to June. */}
       {new Date().getMonth() < 6 && <a href="/app/next-season/">Next season's first picks</a>}
-      <a class="ots-asked" href={HOST_DRAFT}>
-        Run the draft here
-      </a>
+      <a href={HOST_DRAFT}>Run the draft here</a>
     </nav>
   );
 }
