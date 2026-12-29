@@ -1,13 +1,19 @@
 /**
  * A small checker of a JSON value against the backend's OpenAPI schemas
- * (api/openapi.json), for the contract tests. Strict on purpose: every property of a
+ * (api/), for the contract tests. Strict on purpose: every property of a
  * schema must be present and nothing else may be, because the generated types say
  * exactly that about what the server sends.
  */
-import openapi from "../api/openapi.json";
 
 type Schema = Record<string, unknown>;
-const schemas = (openapi as { components: { schemas: Record<string, Schema> } }).components.schemas;
+const files = import.meta.glob<{ schemas: Record<string, Schema> }>("../api/*.json", {
+  eager: true,
+  import: "default",
+});
+const schemas: Record<string, Schema> = Object.assign(
+  {},
+  ...Object.values(files).map((file) => file.schemas),
+);
 
 export function problemsWith(value: unknown, schemaName: string): string[] {
   const problems: string[] = [];
@@ -107,9 +113,12 @@ export function channelProblems(message: Record<string, unknown>): string[] {
   switch (type) {
     case "live": {
       // The channel's own fields on top of the /live body (not in the OpenAPI document).
-      const { takesHints, beatSeconds, sentAt, ...draft } = body;
+      const { takesHints, takesVisibility, beatSeconds, sentAt, ...draft } = body;
       return [
         ...(takesHints === true ? [] : ["takesHints: should be true"]),
+        ...([undefined, true].includes(takesVisibility as boolean)
+          ? []
+          : ["takesVisibility: should be true"]),
         ...(sentAt === undefined ||
         (typeof sentAt === "string" && Number.isFinite(Date.parse(sentAt)))
           ? []

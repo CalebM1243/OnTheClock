@@ -25,7 +25,8 @@ export function MovesPanel(
       | "draft"
       | "regret"
       | "luck"
-      | "standings";
+      | "standings"
+      | "weekly";
   },
 ): JSX.Element {
   const { serverUrl, fetch, token, platform } = props;
@@ -66,4 +67,9 @@ export const recapTab: LeagueTab = {
 export const managersTab: LeagueTab = {
   ...MORE.managers,
   panel: (props) => <MovesPanel {...props} as="managers" />,
+};
+
+export const weeklyTab: LeagueTab = {
+  ...MORE.weekly,
+  panel: (props) => <MovesPanel {...props} as="weekly" />,
 };

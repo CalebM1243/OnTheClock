@@ -5,6 +5,8 @@
   League page can show it (``GET`` the same path).
 * ``GET /api/v1/{sleeper|espn}/leagues/{league_id}/history``: champions, all-time records
   and the best and worst season, from the same games.
+* ``GET /api/v1/{sleeper|espn}/leagues/{league_id}/rivalries/{team}/games?with={rival}``:
+  every meeting of two teams, from the same games.
 * ``GET /api/v1/sleeper/leagues/{league_id}/rivalries``: regular-season records of every
   pair of teams over this season and the seasons before it, plus the closest games and
   biggest blowouts. Teams are this season's team numbers; the only names are the ones
@@ -19,7 +21,7 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Request
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Query, Request
 from pydantic import Field
 
 from ontheclock.account_data import forget_if_deleted
@@ -207,6 +209,40 @@ class HistoryOut(DomainModel):
         )
 
 
+class MeetingOut(DomainModel):
+    season: int
+    week: int
+    points: float
+    """The team asked about."""
+    rival_points: float
+
+
+class RivalGamesOut(DomainModel):
+    games: list[MeetingOut]
+    """Every meeting read, newest first (regular season only)."""
+    seasons: int
+    """How many seasons were read."""
+
+    @classmethod
+    def of(cls, value: LeagueRivalries, team: int, rival: int) -> RivalGamesOut:
+        found = [
+            MeetingOut(
+                season=g.season,
+                week=g.week,
+                points=g.points_a if g.team_a == team else g.points_b,
+                rival_points=g.points_b if g.team_a == team else g.points_a,
+            )
+            for g in value.games
+            if {g.team_a, g.team_b} == {team, rival} and team != rival
+        ]
+        found.sort(key=lambda m: (-m.season, -m.week))
+        return cls(games=found, seasons=value.seasons_read)
+
+
+TeamNumber = Annotated[int, Path(ge=0, le=1000)]
+RivalNumber = Annotated[int, Query(alias="with", ge=0, le=1000)]
+
+
 def get_service(request: Request) -> RivalryService:
     service: RivalryService | None = getattr(request.app.state, "rivalries", None)
     if service is None:
@@ -231,6 +267,21 @@ async def sleeper_rivalries(
     out = RivalriesOut.of(value)
     mine = await sleeper_mine(request, league_id, user)
     return out.model_copy(update={"my_team": mine if mine in out.teams else None})
+
+
+@router.get(
+    "/sleeper/leagues/{league_id}/rivalries/{team}/games",
+    response_model=RivalGamesOut,
+    dependencies=[Depends(league_place)],
+)
+@counts_as(Feature.RIVALRIES)
+async def sleeper_rival_games(
+    league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
+    service: Annotated[RivalryService, Depends(get_service)],
+    team: TeamNumber,
+    rival: RivalNumber,
+) -> RivalGamesOut:
+    return RivalGamesOut.of(await sleeper_read(service, league_id), team, rival)
 
 
 @router.get(
@@ -358,6 +409,22 @@ def espn_rivalries_kept(
 ) -> RivalriesOut:
     kept = espn_kept(request, league_id, store)
     return RivalriesOut.of(named(request, league_id, kept.value), kept.read_at)
+
+
+@router.get(
+    "/espn/leagues/{league_id}/rivalries/{team}/games",
+    response_model=RivalGamesOut,
+    dependencies=[restored(Kind.RIVALRIES, Kind.HISTORY, Kind.WAIVERS)],
+)
+@counts_as(Feature.RIVALRIES)
+def espn_rival_games(
+    request: Request,
+    league_id: EspnLeagueId,
+    store: Annotated[RivalryStore, Depends(get_rivalry_store)],
+    team: TeamNumber,
+    rival: RivalNumber,
+) -> RivalGamesOut:
+    return RivalGamesOut.of(espn_kept(request, league_id, store).value, team, rival)
 
 
 @router.get(

@@ -21,6 +21,11 @@ const watchdog = setTimeout(() => {
     process.exit(2);
 }, 420_000);
 
+/** Every other screen: the whole list in one file ran past its seven minutes on a loaded
+ * runner (12-28). focus-sweep-2.e2e.mjs takes the screens in between, as a file of its own
+ * in a job of its own; a control on the page's frame is then pressed once in each. */
+const HALF = Number(process.env.OTC_SWEEP_HALF ?? 0);
+
 const CONTROLS = "button, summary, [role=button], [role=tab], input[type=checkbox]";
 /** At most this many controls that look alike are pressed on one screen. */
 const ALIKE = 2;
@@ -135,7 +140,7 @@ async function main() {
         const lost = [];
         const jobs = [];
         let pressed = 0;
-        for (const screen of SCREENS) {
+        for (const screen of SCREENS.filter((_, at) => at % 2 === HALF)) {
             const first = await open(browser, bases, screen);
             const controls = pick(await listed(first), framed);
             await first.close();

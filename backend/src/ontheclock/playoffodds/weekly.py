@@ -99,6 +99,9 @@ class TeamOdds:
     """Share of simulated seasons in which the team made the playoffs."""
     title: float
     """Share in which it won the title."""
+    places: tuple[float, ...] = ()
+    """Share in which it ended the regular season 1st, 2nd and so on, by the playoff
+    seeding (a division's winner first)."""
 
 
 def _model(points: NDArray[np.float64]) -> tuple[NDArray[np.float64], float]:
@@ -173,9 +176,13 @@ def odds_after(
         if (games.opponent[w] == -2).any():
             for s in range(sims):
                 opponent[s, w] = round_robin(teams, 1, rng)[0]
-    made, won = play_out(scored, opponent, fmt)
+    made, won, placed = play_out(scored, opponent, fmt)
     return [
-        TeamOdds(round(float(made[t]) / sims, 4), round(float(won[t]) / sims, 4))
+        TeamOdds(
+            round(float(made[t]) / sims, 4),
+            round(float(won[t]) / sims, 4),
+            tuple(round(float(count) / sims, 3) for count in placed[t]),
+        )
         for t in range(teams)
     ]
 
@@ -226,9 +233,9 @@ def chances_ahead(games: SeasonGames, week: int) -> list[GameChance]:
 
 def play_out(
     scored: NDArray[np.float64], opponent: NDArray[np.int64], fmt: SeasonFormat
-) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
     """Play out simulated seasons: per team, in how many of them it made the playoffs
-    and won the title.
+    and won the title, and (teams by places) in how many it was seeded at each place.
 
     ``scored``: points by sim, team and week (``fmt.weeks`` weeks, the regular season
     then the playoffs). ``opponent``: by sim, regular week and team, the opponent's
@@ -240,6 +247,7 @@ def play_out(
     wins = _wins(scored[:, :, :regular], opponent, fmt.median_game)
     made = np.zeros(teams)
     won = np.zeros(teams)
+    placed = np.zeros((teams, teams))
     points_in = scored[:, :, :regular].sum(axis=2)
     key = wins * 1e5 + points_in - np.arange(teams)[None, :] * 1e-6
     order = np.argsort(-key, axis=1)
@@ -249,7 +257,8 @@ def play_out(
             seeded = division_winners_first(seeded, fmt.divisions)
         made[seeded[: fmt.playoff_teams]] += 1
         won[champion(scored[s], seeded, fmt)] += 1
-    return made, won
+        placed[seeded, np.arange(teams)] += 1
+    return made, won, placed
 
 
 def odds_by_week(

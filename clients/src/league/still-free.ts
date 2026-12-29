@@ -30,6 +30,8 @@ export function slotPosition(slot: string): FreePosition | null | undefined {
 export interface StillFreeLine {
   readonly text: string;
   readonly link: string;
+  /** The free player the text names, or `null` when there is none. */
+  readonly best: FreePlayerOut | null;
 }
 
 /** Whether a league has the line at all: not where the team sets no lineup or adds are
@@ -61,8 +63,8 @@ export function stillFreeLine(answer: FreePlayersAnswer, slot: string): StillFre
     )
     .sort((a, b) => b.thisWeek - a.thisWeek)[0];
   return best === undefined
-    ? { text: `No free ${one} still plays this week.`, link }
-    : { text: `Free and still to play: ${named(best)}.`, link };
+    ? { text: `No free ${one} still plays this week.`, link, best: null }
+    : { text: `Free and still to play: ${named(best)}.`, link: `More free ${many}`, best };
 }
 
 function named(row: FreePlayerOut): string {

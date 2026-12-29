@@ -15,6 +15,8 @@
 * ``POST /api/v1/alerts/off``: every alert off, by forgetting all the account's phones.
 * ``POST /api/v1/alerts/drafts``: "Remind me before my drafts", on or off
   (:mod:`ontheclock.alerts_push.draft_day`).
+* ``POST /api/v1/alerts/near``: "When my pick is near", on or off
+  (:mod:`ontheclock.alerts_push.pick_near`).
 * ``GET /api/v1/alerts/messages``: the messages of the last two weeks, newest first;
   ``DELETE`` empties the list.
 * ``POST /api/v1/alerts/all``: "Alert me for all my leagues", on or off, with the waiver
@@ -129,6 +131,8 @@ class AlertsOut(DomainModel):
     """Leagues found but not watched, because :data:`MAX_LEAGUES` are."""
     draft_reminders: bool = False
     """"Remind me before my drafts"."""
+    near_pick: bool = Field(default=False, exclude_if=_off, json_schema_extra=_OMITTED)
+    """"When my pick is near"."""
     all_kickoff: bool = True
     """With :attr:`all_waivers` and :attr:`all_recap`: what a league added later starts
     with."""
@@ -139,6 +143,11 @@ class AlertsOut(DomainModel):
     """The touchdown alerts also say the opponent's."""
     score_tens: bool = Field(default=False, exclude_if=_off, json_schema_extra=_OMITTED)
     """And each ten points a starter of mine passes."""
+    dropped_at: int | None = Field(
+        default=None, exclude_if=lambda at: at is None, json_schema_extra=_OMITTED
+    )
+    """When a push service dropped one of the phones (epoch seconds), until one is added
+    again."""
 
 
 class KindIn(DomainModel):
@@ -170,6 +179,16 @@ class DraftsIn(DomainModel):
 
 class DraftsOut(DomainModel):
     draft_reminders: bool
+
+
+class NearIn(DomainModel):
+    on: bool
+    username: Annotated[str, Field(pattern=r"^[A-Za-z0-9_]{0,40}$")] = ""
+    time_zone: Annotated[str, Field(pattern=r"^[A-Za-z0-9_+/-]{0,64}$")] = ""
+
+
+class NearOut(DomainModel):
+    near_pick: bool
 
 
 class AllIn(DomainModel):
@@ -381,6 +400,7 @@ async def alerts_status(request: Request) -> AlertsOut:
         # Opening the card looks again, so a league added today shows at once.
         await _look(request, alerts, alerts.finder, account.id)
         setting = await asyncio.to_thread(alerts.store.setting, account.id)
+    dropped = await asyncio.to_thread(alerts.store.dropped_at, account.id)
     return AlertsOut(
         available=True,
         reason=None,
@@ -391,12 +411,14 @@ async def alerts_status(request: Request) -> AlertsOut:
         all_waivers=setting.waivers,
         left_out=_left_out(setting),
         draft_reminders=setting.drafts,
+        near_pick=setting.near,
         all_kickoff=setting.kickoff,
         all_recap=setting.recap,
         all_status=setting.status,
         all_scores=setting.scores,
         score_theirs=setting.score_theirs,
         score_tens=setting.score_tens,
+        dropped_at=None if dropped is None else int(dropped),
     )
 
 
@@ -435,6 +457,27 @@ async def remind_drafts(request: Request, body: DraftsIn) -> DraftsOut:
     else:
         await asyncio.to_thread(alerts.store.drop_drafts, account.id)
     return DraftsOut(draft_reminders=setting.drafts)
+
+
+@router.post("/near", response_model=NearOut)
+@not_counted(ACCOUNT)
+async def alert_near_pick(request: Request, body: NearIn) -> NearOut:
+    alerts, account = _ready(request)
+
+    def change(now: Setting) -> Setting:
+        return replace(
+            now,
+            near=body.on,
+            username=body.username or now.username,
+            zone=body.time_zone or now.zone,
+        )
+
+    setting = await asyncio.to_thread(
+        partial(alerts.store.update_setting, account.id, change, create=True)
+    )
+    if await forget_if_deleted(request.app, account):
+        raise HTTPException(status_code=401, detail="That account was deleted.")
+    return NearOut(near_pick=setting.near)
 
 
 @router.post("/all", response_model=AllOut)
@@ -654,7 +697,7 @@ async def send_test(request: Request, device: DeviceName) -> SentOut:
     ).encode()
     outcome = await alerts.sender.send(subscription, payload, ttl=TEST_TTL)
     if outcome is Delivery.GONE:
-        await asyncio.to_thread(alerts.store.remove, account.id, device.endpoint)
+        await asyncio.to_thread(alerts.store.drop_gone, account.id, device.endpoint)
         raise HTTPException(
             status_code=404, detail="This phone stopped accepting alerts. Turn them on again."
         )

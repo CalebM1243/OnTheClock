@@ -50,6 +50,8 @@ const TABS = [
     ["regret", "Lineup regret", "Points left on the bench"],
     ["luck", "Luck", null],
     ["standings", "Standings", null],
+    ["week-by-week", "Week by week", "Every score"],
+    ["all-rosters", "All rosters", "Every team's players"],
     ["weeks-ahead", "Weeks ahead", null],
     ["recap", "Season recap", null],
     ["all-league", "All-league team", "First team"],
@@ -62,6 +64,7 @@ const TABS = [
     ["waiver-results", "Waiver results", "Week 7"],
     ["built", "How teams were built", "Every team"],
     ["awards", "Awards", "This season"],
+    ["prizes", "Prizes", "Who has won what"],
     ["league-rules", "League rules", null],
     ["power", "Power rankings", null],
     ["nfl-games", "NFL games", "On now"],
@@ -622,7 +625,7 @@ async function searchTheLeague(page) {
  * a tap: opened, it has to fit as well. */
 async function openRow(page, id) {
     if (id === "weeks-ahead") {
-        await page.locator(".otl-wk-list summary").first().click();
+        await page.locator(".otl-wk-press").first().click();
         await page.locator(".otl-wk-seats li").first().waitFor();
     }
     if (id === "power") {
@@ -662,6 +665,11 @@ async function landsOnHeading(page, id) {
         });
 }
 
+/** The League page counts the person's leagues a few seconds after it opens (useSeveral), so
+ * on a slow run these reads land during whatever is being checked. Path and query. */
+const LEAGUE_COUNT =
+    /^\/api\/v1\/(sleeper\/users\/[^/]+\/leagues\?last=true|espn\/leagues|practice\/espn-leagues)$/;
+
 function screens() {
     const list = [];
     // Two teams side by side has no row under More: it is opened by its address.
@@ -686,6 +694,11 @@ function screens() {
                 act: async (page) => {
                     await openTab(page, label);
                     await landsOnHeading(page, id);
+                    if (id === "rivalries") {
+                        // One rival opened: the screen then holds their games too.
+                        await page.locator(".otv-open").first().click();
+                        await page.getByRole("list", { name: "Every game" }).waitFor();
+                    }
                     if (id === "trade") {
                         // One tap from the top to the analyzer, then one player from each
                         // side, then the analysis.
@@ -759,11 +772,14 @@ function screens() {
                 await openTab(page, "Week recap");
                 await page.getByRole("heading", { name: "Awards" }).waitFor();
                 const asked = [];
-                // Not the recap's own late read of score corrections, which may land here.
+                // Not the recap's own late read of score corrections, or the page's count of
+                // leagues: both may land here.
                 page.on("request", (r) => {
-                    const url = r.url();
-                    if (url.includes("/api/v1/") && !url.includes("/api/v1/corrections/"))
-                        asked.push(url);
+                    const url = new URL(r.url());
+                    const { pathname } = url;
+                    if (!pathname.startsWith("/api/v1/")) return;
+                    if (pathname.startsWith("/api/v1/corrections/")) return;
+                    if (!LEAGUE_COUNT.test(pathname + url.search)) asked.push(r.url());
                 });
                 const shut = page.locator('.otw-open[aria-expanded="false"]');
                 while ((await shut.count()) > 0) await shut.first().click();
@@ -1531,8 +1547,40 @@ async function weekPlaying(browser, base) {
     return found;
 }
 
+/** Every other screen: the audits are nearly all of this file's time (313 of 341 s here), so
+ * league-pages-2.e2e.mjs takes the screens in between, as a file of its own in another job. The
+ * checks after the audits are all here. A new screen lands in one half or the other by itself. */
+const HALF = Number(process.env.OTC_LEAGUE_HALF ?? 0);
+
 /** How many screens are audited at once. */
 const LANES = 3;
+
+/** The checks that are not a screen's audit, each made once. */
+async function singleChecks(browser, base) {
+    check(
+        await practiceSideways(browser, base),
+        "on a phone held sideways the practice panel's advice still scrolls",
+    );
+    await wakeReadsAgain(browser, base);
+    await focusKept(browser, base);
+    const standings = await weekPlaying(browser, base);
+    check(
+        standings.length === 0,
+        `Standings shows a week being played in both views${standings.length ? `:\n  ${standings.join("\n  ")}` : ""}`,
+    );
+    await newLineShown(browser, base, PHONE);
+    await newLineShown(browser, base, SMALL_PHONE);
+    const cut = await wholeNames(browser, base);
+    check(
+        cut.length === 0,
+        `the score card says team names whole, with both scores on one line${cut.length ? `: ${cut.join("; ")}` : ""}`,
+    );
+    const notInView = await firstJobInView(browser, base);
+    check(
+        notInView.length === 0,
+        `the first job on This week is in view and the five buttons fit${notInView.length ? `: ${notInView.join("; ")}` : ""}`,
+    );
+}
 
 async function main() {
     check(existsSync(join(root, "dist/dashboard/index.html")), "the dashboard has been built");
@@ -1589,36 +1637,14 @@ async function main() {
             return lines.map((line) => `${screen.name} ${device}: ${line}`);
         };
         const audits = [];
-        for (const screen of screens())
+        for (const screen of screens().filter((_, at) => at % 2 === HALF))
             for (const [device, settings] of DEVICES)
                 audits.push(lane(() => audit(screen, device, settings)));
         for (const lines of await Promise.all(audits)) {
             problems.push(...lines);
             count += 1;
         }
-        check(
-            await practiceSideways(browser, base),
-            "on a phone held sideways the practice panel's advice still scrolls",
-        );
-        await wakeReadsAgain(browser, base);
-        await focusKept(browser, base);
-        const standings = await weekPlaying(browser, base);
-        check(
-            standings.length === 0,
-            `Standings shows a week being played in both views${standings.length ? `:\n  ${standings.join("\n  ")}` : ""}`,
-        );
-        await newLineShown(browser, base, PHONE);
-        await newLineShown(browser, base, SMALL_PHONE);
-        const cut = await wholeNames(browser, base);
-        check(
-            cut.length === 0,
-            `the score card says team names whole, with both scores on one line${cut.length ? `: ${cut.join("; ")}` : ""}`,
-        );
-        const notInView = await firstJobInView(browser, base);
-        check(
-            notInView.length === 0,
-            `the first job on This week is in view and the five buttons fit${notInView.length ? `: ${notInView.join("; ")}` : ""}`,
-        );
+        if (HALF === 0) await singleChecks(browser, base);
         check(
             problems.length === 0,
             `${count} screens with data pass WCAG 2.1 AA, the target sizes, the screen's width and the chart labels${problems.length ? `:\n  ${problems.join("\n  ")}` : ""}`,

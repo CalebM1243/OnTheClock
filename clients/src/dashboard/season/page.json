@@ -1,6 +1,7 @@
 {
   "label": "Season cards",
   "report": "Season cards",
+  "related": ["/app/career/", "/app/season-values/", "/app/hindsight/"],
   "menu": null,
   "footer": null,
   "search": {

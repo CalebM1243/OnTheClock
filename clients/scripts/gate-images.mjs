@@ -13,9 +13,10 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 
 import { PHONE, serve } from "../tests/e2e/audit.mjs";
+import { lineupAdvice } from "../tests/e2e/league-fixture.mjs";
 import { remember } from "../tests/e2e/league-answers.mjs";
 import { answers, TOKEN } from "../tests/e2e/screens.mjs";
-import { EXTRA, invented, NAMES, scoringBoard } from "./gate-data.mjs";
+import { adviceRecord, championOdds, EXTRA, invented, NAMES, scoringBoard } from "./gate-data.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const out = join(root, "src/dashboard/public/gate");
@@ -32,7 +33,23 @@ const ROOM = { inCard: 16, card: 8 };
 
 /** Each picture: the page's folder and the first thing in the picture. */
 const PAGES = {
-    league: { path: "league/", at: ".otl-match" },
+    league: {
+        path: "league/",
+        at: ".otl-match",
+        before: (page) =>
+            page.route(
+                (url) => url.pathname.endsWith("/lineup"),
+                (route) =>
+                    route.fulfill({
+                        contentType: "application/json",
+                        body: invented(JSON.stringify(ordinaryWeek())),
+                    }),
+            ),
+    },
+    "season-values": { path: "season-values/", at: "main ol" },
+    "near-the-goal": { path: "near-the-goal/", at: ".otng-card" },
+    "nfl-playoffs": { path: "nfl-playoffs/", at: ".nb-col h2" },
+    "playoff-pool": { path: "playoff-pool/", at: "section[aria-labelledby=pp-best]" },
     moves: { path: "moves/", at: "h2" },
     touchdowns: { path: "touchdowns/", at: "h2:has-text('Scored more')" },
     start: {
@@ -84,9 +101,52 @@ const PAGES = {
     trending: { path: "trending/", at: "main section" },
     standings: { path: "standings/", at: "table" },
     roles: { path: "roles/", at: "main section" },
+    season: {
+        path: "season/",
+        at: ".otss-title",
+        before: (page) =>
+            page.route("**/playoff-odds**", (route) =>
+                route.fulfill({
+                    contentType: "application/json",
+                    body: JSON.stringify(championOdds()),
+                }),
+            ),
+    },
+    record: {
+        path: "record/",
+        at: "h2:has-text('Week 4')",
+        before: (page) =>
+            page.route("**/advice-record", (route) =>
+                route.fulfill({
+                    contentType: "application/json",
+                    body: JSON.stringify(adviceRecord()),
+                }),
+            ),
+    },
     injuries: { path: "injuries/", at: ".oti-games" },
+    sunday: { path: "sunday-plan/", at: ".osp-game" },
     seasons: { path: "seasons/", at: "main ol, main ul" },
 };
+
+/** The browser tests' week is a playoff game with old projections and a lineup both sides
+ * should fix, to hold the longest words. The picture shows a plain week instead. */
+function ordinaryWeek() {
+    const advice = lineupAdvice();
+    delete advice.playoffs;
+    return {
+        ...advice,
+        oddsSet: 0.48,
+        oddsBest: 0.55,
+        oddsIfTheyFix: null,
+        pointsSet: 108.4,
+        pointsBest: 112.4,
+        opponentPoints: 109.6,
+        holes: [],
+        autoSubs: [],
+        upside: null,
+        projectionsAt: new Date().toISOString(),
+    };
+}
 
 /** The test report names real players at each pick: each gets an invented name. */
 const stars = (body) => {

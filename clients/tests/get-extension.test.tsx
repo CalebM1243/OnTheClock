@@ -93,6 +93,24 @@ describe("the extension page", () => {
     expect(shared[0]?.url).toBe("https://x.test/app/extension/");
   });
 
+  it("keeps the download and the steps closed on a phone, and open on a computer", async () => {
+    const page = (phone: boolean) =>
+      render(<GetExtensionApp origin="https://x.test" phone={phone} fetch={fetchInfo} />);
+    const { container } = page(true);
+    await screen.findByText(/SHA-256/);
+    const closed = container.querySelector("details");
+    expect(closed?.open).toBe(false);
+    expect(closed?.querySelector("summary")?.textContent).toBe("Install it on this device anyway");
+    expect(closed?.querySelector("a[download]")).not.toBeNull();
+    expect(closed?.querySelector(".ote-steps")).not.toBeNull();
+    expect(container.querySelectorAll("a[download]")).toHaveLength(1);
+    cleanup();
+    const computer = page(false);
+    expect(computer.container.querySelector("details")).toBeNull();
+    const link = computer.container.querySelector("a[download]");
+    expect(link?.getAttribute("data-kind")).toBe("primary");
+  });
+
   it("falls back to copying the link, then to showing it", async () => {
     const copied: string[] = [];
     const url = "https://x.test/app/extension/";
@@ -134,7 +152,8 @@ describe("every 'no ESPN league' text links to the page", () => {
   const FILES = [
     "src/league/LeagueChooser.tsx",
     "src/league/Moves.tsx", // Lineup, Trades, Power rankings, Rivalries and the rest
-    "src/league/Waivers.tsx",
+    "src/league/NoEspnLeague.tsx", // Waivers, Sunday on the TV, Defenses and kickers
+    "src/league/Note.tsx", // Best of the week, Schedule
     "src/dashboard/espn-drafts.tsx", // the Draft page's ESPN line
     "src/practice/Setup.tsx",
     "src/scouting/ScoutingApp.tsx",

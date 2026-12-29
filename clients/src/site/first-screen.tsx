@@ -23,6 +23,8 @@ import { LEAGUE_CSS } from "../league/styles";
 import { PRACTICE_CSS } from "../practice/styles";
 import { PROBLEM_CSS } from "../problem/styles";
 import { RECAP_CSS } from "../recap/styles";
+import { TOUCHDOWNS_CSS } from "../touchdowns/styles";
+import { TouchdownsIntro } from "../touchdowns/Intro";
 import { SiteBar, type SitePage } from "../ui/SiteNav";
 import { SITE_CSS } from "./base";
 import { Icon } from "./Icon";
@@ -52,15 +54,17 @@ function Shapes({ shape = "both" }: { readonly shape?: Shape | undefined }): JSX
 type Shape = "card" | "rows" | "both";
 
 /** The place of "Your league" (site/LeagueBar.tsx). */
-function LeagueLine(): JSX.Element {
+function LeagueLine({ chip = false }: { readonly chip?: boolean }): JSX.Element {
   return (
-    <section class="ots-league otc-first-line" aria-hidden="true">
+    <section class={`ots-league ${chip ? "ots-leaguechip " : ""}otc-first-line`} aria-hidden="true">
       <div class="ots-league-line">
         <span class="ots-skel-bar" />
       </div>
     </section>
   );
 }
+
+const STREAMERS_LINE = "Four weeks at once, so you can pick up one that is good now and next week.";
 
 /** A page's own views, as it opens: the first one chosen. */
 function ViewRow(props: {
@@ -295,6 +299,12 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
   "/draft-class/index.html": titled(null, "Draft class", "Combine numbers and draft places.", {
     shape: "rows",
   }),
+  "/this-or-that/index.html": titled(
+    null,
+    "This or that",
+    "Tap the player you'd rather have. Your list makes itself.",
+    { shape: "card" },
+  ),
   "/cheatsheet/index.html": titled("cheatsheet", "Cheat sheet", undefined),
   "/season-values/index.html": titled(
     "season-values",
@@ -302,20 +312,18 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     "Who gave more or less than his usual pick.",
     { shape: "rows" },
   ),
-  "/season/index.html": titled(null, "Your season", undefined, { shape: "card" }),
+  "/season/index.html": gated("season", titled(null, "Your season", undefined, { shape: "card" })),
   "/milestones/index.html": titled(
     null,
     "Milestones",
     "Who is close to a round number, or to passing their own best season.",
     { shape: "rows" },
   ),
-  "/record/index.html": titled(
-    null,
-    "Lineup record",
-    "Every swap we advised, and how it came out.",
-    {
+  "/record/index.html": gated(
+    "record",
+    titled(null, "Lineup record", "Every swap we advised, and how it came out.", {
       shape: "rows",
-    },
+    }),
   ),
   "/practice/index.html": {
     ...titled("practice", "Practice", "Draft against teams that pick the way real people do.", {
@@ -327,9 +335,39 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     "moves",
     plain(null, "Who went where", "Since we started looking.", "rows"),
   ),
-  "/touchdowns/index.html": gated(
-    "touchdowns",
-    plain(null, "Touchdown luck", "Scored against chances.", "rows"),
+  "/touchdowns/index.html": gated("touchdowns", {
+    ...plain(
+      null,
+      "Touchdown luck",
+      "Scored against chances.",
+      "rows",
+      <div inert>
+        <TouchdownsIntro group="all" weeks="season" />
+      </div>,
+      true,
+    ),
+    css: SITE_CSS + TOUCHDOWNS_CSS,
+  }),
+  "/streamers/index.html": {
+    ...titled(null, "Defenses and kickers", STREAMERS_LINE, {
+      back: true,
+      body: (
+        <div class="ots-page">
+          <ViewRow class="ot-seg" labels={["Defenses", "Kickers"]} />
+          <Shapes shape="card" />
+        </div>
+      ),
+    }),
+    css: SITE_CSS + LEAGUE_CSS,
+  },
+  "/hindsight/index.html": gated(
+    "rewind",
+    titled(
+      "rewind",
+      "Your best possible draft",
+      "The team you could have had from your picks, if you had known.",
+      { shape: "card", back: true },
+    ),
   ),
   "/start/index.html": gated("start", plain(null, "Who to start", "No league needed.", "card")),
   "/keepers/index.html": plain(
@@ -392,7 +430,9 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       "leaders",
       "Best of the week",
       "The best team anyone could have started, and the leaders.",
-      "rows",
+      "card",
+      <LeagueLine chip />,
+      true,
     ),
   ),
   "/corrections/index.html": gated(
@@ -402,6 +442,8 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       "Score corrections",
       "What the NFL changed after a week was over.",
       "card",
+      undefined,
+      true,
     ),
   ),
   "/career/index.html": gated(
@@ -414,8 +456,9 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       "schedule",
       "Schedule",
       "Every club's opponents, byes and weeks 15 to 17.",
-      "rows",
-      <LeagueLine />,
+      "card",
+      <LeagueLine chip />,
+      true,
     ),
   ),
   "/teams/index.html": gated(
@@ -425,7 +468,7 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       "Depth charts",
       "Every NFL team: who is hurt, who is next up and who it plays.",
       "rows",
-      undefined,
+      <LeagueLine chip />,
       true,
     ),
   ),
@@ -436,13 +479,13 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       "Your scoring",
       "Who is worth more or less in your league than usual.",
       "card",
-      <LeagueLine />,
+      <LeagueLine chip />,
       true,
     ),
   ),
   "/standings/index.html": gated(
     "standings",
-    plain("standings", "Standings", "The NFL's eight divisions.", "rows"),
+    plain("standings", "Standings", "The NFL's eight divisions.", "card", undefined, true),
   ),
   "/stats/index.html": titled(
     "stats",
@@ -452,6 +495,10 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
   ),
   // Not the strategies, handcuffs, guillotine and team names pages: the build draws those whole
   // (scripts/drawn-page-plugin.mjs).
+  "/sunday-plan/index.html": gated(
+    "sunday",
+    plain("league", "Your Sunday", "Which game to turn on, over all your leagues.", "rows"),
+  ),
   "/rewind/index.html": gated(
     "rewind",
     plain(
@@ -487,6 +534,8 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       "Game weather",
       "Rain, temperature and the points each club is expected to score.",
       "rows",
+      undefined,
+      true,
     ),
   ),
   "/injuries/index.html": gated(
@@ -515,7 +564,7 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
   "/roles/index.html": gated(
     "roles",
     titled(null, "Playing time", "Who played more, or less, in his last two games than before.", {
-      shape: "card",
+      shape: "both",
       back: true,
     }),
   ),

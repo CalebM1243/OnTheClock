@@ -17,6 +17,7 @@ import { browserFeed } from "./page-feed";
 import { DRAFT_NIGHT_CSS } from "./draft-night";
 import { loadLive } from "./live-later";
 import { noteSignedIn } from "./front/stranger";
+import { noteExtension } from "../site/signed-in-note";
 import { PLAYER_PIC_CSS } from "../ui/player-pic.styles";
 import { DASHBOARD_CSS } from "./styles";
 import { mountPage } from "../site/Guard";
@@ -30,6 +31,7 @@ async function loadAccount(): Promise<Account> {
   if (!answer.ok) throw new Error(`/auth/me answered ${answer.status}`);
   const body = (await answer.json()) as Record<string, unknown>;
   noteSignedIn(browserStore(), body.signedIn === true);
+  noteExtension(browserStore(), body.extension === true);
   return {
     google: body.google === true,
     signedIn: body.signedIn === true,

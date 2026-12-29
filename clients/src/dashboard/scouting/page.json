@@ -1,6 +1,7 @@
 {
   "label": "Scouting",
   "report": "Scouting",
+  "related": ["/app/draft-class/", "/app/strategies/", "/app/board/"],
   "menu": {
     "section": "Prep",
     "order": 60

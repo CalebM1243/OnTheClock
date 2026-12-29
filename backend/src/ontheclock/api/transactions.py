@@ -1032,7 +1032,9 @@ def _keep_history_reads(
     )  # fmt: skip
     get_trade_store_of(app).keep_events(caller, league_id, graded.season, graded.events, age=age)
     if graded.champion is not None:
-        get_champion_store_of(app).put(caller, league_id, graded.champion)
+        mine = None if graded.team is None else graded.champion.team == graded.team
+        champion = dataclasses.replace(graded.champion, mine=mine)
+        get_champion_store_of(app).put(caller, league_id, champion)
 
 
 async def restore_history(app: FastAPI, caller: str, copy: Copy, age: float) -> Apply:

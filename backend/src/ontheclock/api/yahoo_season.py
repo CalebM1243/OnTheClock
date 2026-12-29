@@ -750,6 +750,22 @@ async def yahoo_rivalries(
         return own.named(known)
 
 
+@router.get(
+    "/leagues/{league_id}/rivalries/{team}/games",
+    response_model=rivalries.RivalGamesOut,
+    dependencies=[place],
+)
+@counts_as(Feature.RIVALRIES)
+async def yahoo_rival_games(
+    league_id: LeagueId,
+    own: Season,
+    team: rivalries.TeamNumber,
+    rival: rivalries.RivalNumber,
+) -> rivalries.RivalGamesOut:
+    with yahoo_words():
+        return await rivalries.sleeper_rival_games(league_id, own.rivalries, team, rival)
+
+
 @router.get("/leagues/{league_id}/story", response_model=story.WeekStory, dependencies=[place])
 @counts_as(Feature.WEEK_RECAP)
 async def yahoo_story(

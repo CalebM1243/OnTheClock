@@ -10,9 +10,11 @@ import type { GradeOut, GradeTeam } from "../core/api.gen";
 import type { OwnGrade } from "../core/grade-card";
 import { Icon } from "../site/Icon";
 import { PageHeader } from "../site/PageHeader";
+import { Problem } from "../site/Problem";
+import { Skeleton } from "../site/Skeleton";
 import { SiteFooter } from "../ui/SiteNav";
 import { asked } from "./link";
-import { gradeDraft, openSeason, type GradeFetch } from "./load";
+import { gradeDraft, openSeason, type GradeFetch, type Season } from "./load";
 
 export const NOT_A_LINK = "That isn't a Sleeper draft or league link.";
 export const ESPN_DRAFTS = "ESPN drafts need our extension.";
@@ -146,20 +148,10 @@ function Results({ grade }: { readonly grade: GradeOut }): JSX.Element {
   );
 }
 
-export function GradeApp(props: { readonly get: GradeFetch }): JSX.Element {
-  const [season, setSeason] = useState<string | null>(null);
+/** The paste box and what it got back. */
+function Ask(props: { readonly get: GradeFetch; readonly season: string }): JSX.Element {
   const [pasted, setPasted] = useState("");
   const [phase, setPhase] = useState<Phase>({ kind: "waiting" });
-  useEffect(() => {
-    let live = true;
-    void openSeason(props.get).then((found) => {
-      if (live) setSeason(found);
-    });
-    return () => {
-      live = false;
-    };
-  }, [props.get]);
-
   const busy = phase.kind === "grading";
   const submit = (event: Event): void => {
     event.preventDefault();
@@ -180,8 +172,7 @@ export function GradeApp(props: { readonly get: GradeFetch }): JSX.Element {
   };
 
   return (
-    <div class="ots-frame">
-      <PageHeader page={null} title="Grade your draft" />
+    <>
       <section class="ots-card otgr-ask" aria-label="Your draft">
         <form class="otgr-form" onSubmit={submit}>
           <label for="otgr-link">Paste your Sleeper draft or league link</label>
@@ -200,7 +191,7 @@ export function GradeApp(props: { readonly get: GradeFetch }): JSX.Element {
             {busy ? "Grading…" : "Grade it"}
           </button>
         </form>
-        {season !== null && <p class="ots-meaning">For finished {season} drafts.</p>}
+        <p class="ots-meaning">For finished {props.season} drafts.</p>
         <p class="otgr-said" role="status">
           {busy ? "Reading the draft and grading it. This takes a few seconds." : ""}
         </p>
@@ -216,6 +207,50 @@ export function GradeApp(props: { readonly get: GradeFetch }): JSX.Element {
         )}
       </section>
       {phase.kind === "graded" && <Results grade={phase.grade} />}
+    </>
+  );
+}
+
+function Closed(): JSX.Element {
+  return (
+    <section class="ots-card">
+      <p>Draft grades aren't open yet.</p>
+      <p>
+        <a class="ot-btn" data-kind="primary" href="/app/practice/">
+          Try a practice draft
+        </a>
+      </p>
+    </section>
+  );
+}
+
+export function GradeApp(props: { readonly get: GradeFetch }): JSX.Element {
+  const [found, setFound] = useState<Season | null>(null);
+  const [tries, setTries] = useState(0);
+  useEffect(() => {
+    let live = true;
+    void openSeason(props.get).then((season) => {
+      if (live) setFound(season);
+    });
+    return () => {
+      live = false;
+    };
+  }, [props.get, tries]);
+
+  return (
+    <div class="ots-frame">
+      <PageHeader page={null} title="Grade your draft" />
+      {found === null && <Skeleton shape="card" />}
+      {found?.kind === "closed" && <Closed />}
+      {found?.kind === "failed" && (
+        <Problem
+          page
+          what="this page"
+          message={found.message}
+          onRetry={() => setTries((n) => n + 1)}
+        />
+      )}
+      {found?.kind === "open" && <Ask get={props.get} season={found.season} />}
       <SiteFooter current="/app/grade/" />
     </div>
   );

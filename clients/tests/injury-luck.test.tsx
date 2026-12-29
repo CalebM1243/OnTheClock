@@ -74,6 +74,18 @@ describe("the page", () => {
     screen.getByText("No team has lost points to injuries yet.");
   });
 
+  it("draws no team rows while every team is on zero", () => {
+    const zeros = [team(1, 0, 1), team(3, 0, 1)];
+    render(<InjuryView luck={{ ...luck, teams: zeros, worst: null }} />);
+    expect(screen.queryByText("Every team")).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByText(/found in the files/)).toBeNull();
+    cleanup();
+    render(<InjuryView luck={{ ...luck, teams: zeros, worst: null, weeks: [] }} />);
+    screen.getByText("This fills in as the season goes on.");
+    expect(screen.queryByText(/Counted over/)).toBeNull();
+  });
+
   it("says when the files can't be read", async () => {
     const fetch = vi.fn().mockResolvedValue(new Response('{"detail":"down"}', { status: 503 }));
     render(

@@ -4,7 +4,7 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { YahooLeagueListed } from "../core/api.gen";
-import { leagueIdFrom } from "../keepers/load";
+import { leagueIdFrom } from "../keepers/ask";
 import { loadYahooLeagues } from "../league/load";
 import { useAccountProbe } from "./account-probe";
 import { loadKnownRead, type EspnKnown } from "./espn-known";

@@ -60,6 +60,8 @@ ${DRAFT_BOARD_CSS}.otp-grade { flex: none; min-width: 44px; height: 40px; paddin
 .otp-past-team { list-style: none; margin: 0; padding: 0 var(--ot-space-4) 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
 .otp-past-team li { display: flex; align-items: center; gap: 8px; min-height: 40px; font-size: var(--ot-text-sm); }
 .otp-past-name { min-width: 0; overflow-wrap: anywhere; }
+.otp-differently li .op-lead, .otp-kept li .op-lead { margin-right: var(--ot-space-2); }
+.otp-kept li > b { display: flex; align-items: center; }
 .otp-habits { border-radius: var(--ot-radius-lg); background: var(--ot-surface); }
 .otp-past .otp-habits > summary { font-weight: 700; }
 .otp-habits-body { display: flex; flex-direction: column; gap: 8px; padding: 0 var(--ot-space-4) var(--ot-space-4); }

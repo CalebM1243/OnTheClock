@@ -3,23 +3,25 @@
  * Read-only: it never proposes or sends a trade.
  */
 import type { JSX } from "preact";
+import { PlayerOpener } from "../player/Tap";
 import { useState } from "preact/hooks";
 
 import type { ChartPlayer, TradeChartOut } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
-import type { KeepersFetch } from "../keepers/load";
+import type { KeepersFetch } from "../keepers/ask";
 import { loadChoice } from "../league/choice";
 import { KeyForm, SignInRanOut } from "../site/KeyForm";
 import { LeagueBar } from "../site/LeagueBar";
 import { loadSetup, type LeagueSetup } from "../site/league-setup";
 import { PageHeader } from "../site/PageHeader";
+import { Problem } from "../site/Problem";
 import { Loading } from "../league/Loading";
 import { SiteFooter } from "../ui/SiteNav";
 import { Listing } from "./Listing";
 import { weeksWords } from "./load";
 import type { Side } from "./Rows";
 import { Sides } from "./Sides";
-import { useChart } from "./use";
+import { useChart, useMarked } from "./use";
 
 const LINE = "One number for every player: add up both sides of a trade.";
 const MOST = 5;
@@ -62,11 +64,12 @@ function Chart(
     readonly token: string;
   },
 ): JSX.Element {
-  const { chart } = props;
-  const sides = useSides(chart.players);
+  const players = useMarked(props, props.token, props.setup, props.chart.players);
+  const chart = { ...props.chart, players: [...players] };
+  const sides = useSides(players);
   return (
     <>
-      <Sides {...props} sides={sides} />
+      <Sides {...props} chart={chart} sides={sides} />
       {chart.late && <p class="otl-note">Most leagues don't trade any more.</p>}
       <p class="otl-note">
         Values are for {weeksWords(chart.weeksCounted)}, in your scoring. 100 is the best player and
@@ -74,7 +77,7 @@ function Chart(
         {chart.players.every((p) => p.change === null) &&
           " Changes since last week show once there is a week to compare with."}
       </p>
-      <Listing players={chart.players} rows={sides} />
+      <Listing players={players} rows={sides} />
       <p class="otl-note ottb-more">
         For draft picks and future years, use <a href="/app/dynasty/">Dynasty trades</a>.
       </p>
@@ -87,7 +90,8 @@ export function TradeChartApp(props: TradeChartProps): JSX.Element {
   const [token, setToken] = useState(() => loadRemembered(storage).token);
   const [setup, setSetup] = useState(() => loadSetup(storage));
   const [choice] = useState(() => loadChoice(storage));
-  const loaded = useChart(props, token, setup, choice);
+  const [attempt, setAttempt] = useState(0);
+  const loaded = useChart(props, token, setup, choice, attempt);
   const useKey = (key: string): void => {
     saveRemembered(storage, { ...loadRemembered(storage), token: key });
     setSetup(loadSetup(storage));
@@ -95,29 +99,39 @@ export function TradeChartApp(props: TradeChartProps): JSX.Element {
   };
   return (
     <div class="ots-frame">
-      <PageHeader page={null} heading="Trade chart" help="tradechart" line={LINE} />
-      <SignInRanOut />
-      <div class="ots-page">
-        <LeagueBar
-          setup={setup}
-          onChange={setSetup}
-          storage={storage}
-          serverUrl={props.serverUrl}
-          token={token}
-          fetch={props.fetch}
-        />
-        {loaded === null && <Loading shape="rows">Working out the values…</Loading>}
-        {loaded?.kind === "needs-key" && <KeyForm wrongKey={loaded.wrongKey} onKey={useKey} />}
-        {loaded?.kind === "problem" && (
-          <p class="otd-problem" role="alert">
-            {loaded.message}
-          </p>
-        )}
-        {loaded?.kind === "ok" && (
-          <Chart {...props} chart={loaded.value} setup={setup} token={token} />
-        )}
-      </div>
-      <SiteFooter from="trade-chart" />
+      <PlayerOpener platform="sleeper">
+        <PageHeader page={null} heading="Trade chart" help="tradechart" line={LINE} />
+        <SignInRanOut />
+        <div class="ots-page">
+          <LeagueBar
+            setup={setup}
+            onChange={setSetup}
+            storage={storage}
+            serverUrl={props.serverUrl}
+            token={token}
+            fetch={props.fetch}
+          />
+          {loaded === null && <Loading shape="rows">Working out the values…</Loading>}
+          {loaded?.kind === "needs-key" && <KeyForm wrongKey={loaded.wrongKey} onKey={useKey} />}
+          {loaded?.kind === "closed" && (
+            <p class="ots-card" role="alert">
+              {loaded.message}
+            </p>
+          )}
+          {loaded?.kind === "problem" && (
+            <Problem
+              page
+              what="the trade chart"
+              message={loaded.message}
+              onRetry={() => setAttempt((n) => n + 1)}
+            />
+          )}
+          {loaded?.kind === "ok" && (
+            <Chart {...props} chart={loaded.value} setup={setup} token={token} />
+          )}
+        </div>
+        <SiteFooter from="trade-chart" />
+      </PlayerOpener>
     </div>
   );
 }
