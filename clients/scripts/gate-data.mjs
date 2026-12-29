@@ -410,7 +410,22 @@ const DRAFT_ROUNDS = {
     })),
 };
 
+const OLD = [1, 2, 6, 12, 22, 33, 41, 38, 35, 30, 24, 17, 10, 6, 3];
+const AGES = {
+    season: 2027,
+    first: 1999,
+    last: 2025,
+    withoutBirthDate: 0,
+    positions: ["QB", "RB", "WR", "TE"].map((position) => ({
+        position,
+        bars: OLD.map((n, i) => ({ age: 20 + i, top12: n, top24: n * 2, again: n, of: n * 2 })),
+        oldest: [],
+        youngest: [],
+    })),
+};
+
 export const EXTRA = [
+    ["**/api/v1/ages?**", AGES],
     ["**/api/v1/near-goal?**", { season: 2027, through: 11, rows: some(8, nearGoal) }],
     ["**/api/v1/nfl/playoffs", PLAYOFFS],
     ["**/api/v1/nfl/playoffs/mine**", { failed: false, players: [] }],

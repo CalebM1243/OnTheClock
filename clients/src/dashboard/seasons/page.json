@@ -1,7 +1,7 @@
 {
   "label": "Best seasons",
   "report": "Best seasons",
-  "related": ["/app/leaders/", "/app/milestones/", "/app/career/"],
+  "related": ["/app/leaders/", "/app/ages/", "/app/career/"],
   "menu": null,
   "footer": null,
   "search": {

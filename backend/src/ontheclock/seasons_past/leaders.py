@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from datetime import date
 from functools import cache
 from pathlib import Path
 from typing import Literal
@@ -25,6 +26,11 @@ Position = Literal["QB", "RB", "WR", "TE", "K"]
 Per = Literal["total", "game"]
 
 
+def age_on(born: date, season: int) -> int:
+    """His age on 1 September of ``season``."""
+    return season - born.year - ((born.month, born.day) > (9, 1))
+
+
 @dataclass(frozen=True, slots=True)
 class Season:
     player_id: str
@@ -34,6 +40,12 @@ class Season:
     year: int
     games: int
     stats: Mapping[str, float]
+    born: date | None = None
+
+    @property
+    def age(self) -> int | None:
+        """On 1 September of that season."""
+        return None if self.born is None else age_on(self.born, self.year)
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,13 +61,14 @@ def _seasons_of(path: Path) -> list[Season]:
     held = json.loads(path.read_text(encoding="utf-8"))
     keys, year = held["keys"], held["year"]
     found = []
-    for player_id, name, position, team, games, values in held["players"]:
+    for player_id, name, position, team, games, values, born in held["players"]:
         stats = {key: value for key, value in zip(keys, values, strict=False) if value}
         stats["gp"] = games
         stats["pts_std"] = standard_points(stats)
         if position != "QB" and "rec" in stats:
             stats[f"bonus_rec_{position.lower()}"] = stats["rec"]
-        found.append(Season(player_id, name, position, team, year, games, stats))
+        day = None if born is None else date.fromisoformat(born)
+        found.append(Season(player_id, name, position, team, year, games, stats, day))
     return found
 
 

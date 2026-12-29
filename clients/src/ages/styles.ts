@@ -1,0 +1,27 @@
+/** The "How old the best are" page (AgesApp.tsx). */
+export const AGES_CSS = `
+.otag-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-3); }
+.otag-controls .ot-seg button { min-height: 44px; min-width: 80px; }
+.otag-scoring { display: flex; align-items: center; gap: var(--ot-space-3); }
+.otag-note { color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.otag-note a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; }
+.otag-four { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: var(--ot-space-4); }
+.otag-chart { min-width: 0; }
+.otag-chart h3 { margin: 0 0 var(--ot-space-2); }
+.otag-chart h4 { margin: var(--ot-space-3) 0 0; font-size: var(--ot-text-sm); color: var(--ot-muted); }
+.otag-chart ul { list-style: none; margin: 0; padding: 0; }
+.otag-chart > ul > li.ot-taps { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-2); }
+.otag-bar { display: flex; align-items: center; gap: var(--ot-space-2); min-height: 28px; }
+button.otag-bar { flex: 1; min-width: 0; min-height: 44px; padding: 0; border: 0; background: none; color: var(--ot-text); font: inherit; cursor: pointer; }
+button.otag-bar:disabled { cursor: default; }
+.otag-age { flex: 0 0 2ch; text-align: right; font-variant-numeric: tabular-nums; color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.otag-track { flex: 1; min-width: 0; height: 14px; }
+.otag-track span { display: block; height: 100%; min-width: 0; border-radius: var(--ot-radius-sm); background: var(--ot-accent-mark); }
+.otag-count { flex: 0 0 6ch; text-align: left; font-variant-numeric: tabular-nums; font-size: var(--ot-text-sm); }
+.otag-faces { display: flex; flex-wrap: wrap; justify-content: flex-end; max-width: 45%; }
+.otag-faces:empty { display: none; }
+.otag-behind { flex-basis: 100%; }
+.otag-names li { display: flex; align-items: center; gap: var(--ot-space-3); padding: var(--ot-space-1) 0; }
+.otag-who { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.otag-who a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; color: var(--ot-text); font-weight: 700; }
+`;

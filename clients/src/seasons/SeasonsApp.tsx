@@ -358,7 +358,9 @@ function Row(props: {
 }): JSX.Element {
   const { row, choices, onPlayer } = props;
   const game = choices.per === "game";
-  const where = [choices.view === "season" ? null : row.year, row.team, `${row.games} games`];
+  const age = choices.view === "player" && row.age !== null ? `age ${row.age}` : null;
+  const year = choices.view === "season" ? null : row.year;
+  const where = [year, age, row.team, `${row.games} games`];
   return (
     <li>
       <span class="otse-rank">{row.rank ?? "–"}</span>

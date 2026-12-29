@@ -28,6 +28,7 @@ const ROW: SeasonRow = {
   points: 481.1,
   perGame: 30.1,
   line: "348 car, 1815 yds, 28 TD",
+  age: 22,
 };
 
 const answer = (rows: readonly SeasonRow[]): SeasonLeaders => ({

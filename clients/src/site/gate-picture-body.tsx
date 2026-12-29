@@ -87,6 +87,7 @@ export const PICTURES: Readonly<Partial<Record<GatedPage, readonly [string, stri
     "Where each position falls off",
     "Your own picks marked",
   ],
+  ages: ["How old the best have been", "Your own players by age", "Who was there again"],
   roles: ["Who is playing more", "Who is playing less", "Who is free in your league"],
 };
 
