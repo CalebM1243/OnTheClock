@@ -1,6 +1,11 @@
 {
-  "board": 1390,
-  "leaders": 1160,
-  "league+later": 520,
-  "sample": 2260
+  ". +boot-app": 530,
+  "board": 1420,
+  "career+later": 750,
+  "hindsight+later": 700,
+  "leaders": 1390,
+  "moves+later": 180,
+  "rewind": 90,
+  "rookies+later": 1990,
+  "seasons": 80
 }
