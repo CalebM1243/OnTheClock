@@ -597,7 +597,7 @@ function NoLeagueYet(props: {
   readonly waiting: boolean;
   readonly chooser: ChooserProps;
 }): JSX.Element {
-  if (props.waiting) return <Loading>Looking for your league…</Loading>;
+  if (props.waiting) return <Loading shape="tab">Looking for your league…</Loading>;
   return <StartPage {...props.chooser} />;
 }
 
