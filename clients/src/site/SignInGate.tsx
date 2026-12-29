@@ -155,7 +155,11 @@ const WORDS = {
     "Every swap we advised, and how it came out.",
   ],
   season: ["Your season", "Sign in to see your season", "Your season as a few cards to send."],
-  yearbook: ["Yearbook", "Sign in to see your yearbook", "Your season in one book, to print or keep."],
+  yearbook: [
+    "Yearbook",
+    "Sign in to see your yearbook",
+    "Your season in one book, to print or keep.",
+  ],
   account: [
     "Account",
     "Sign in to see your account",
