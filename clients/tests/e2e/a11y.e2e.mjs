@@ -1723,6 +1723,25 @@ async function main(colorScheme) {
             const url = `http://127.0.0.1:${dashboard.address().port}/`;
             screen(`dashboard / in March ${name}`, url, device, null, march, act);
         }
+        // A club's off-season, and every club's free work (#2716).
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+            ["360px", SMALL_PHONE],
+        ])
+            for (const [at, heading] of [
+                ["#team/KC", "This off-season"],
+                ["#free", "Free work"],
+            ]) {
+                const url = `http://127.0.0.1:${dashboard.address().port}/teams/${at}`;
+                const open = async (page) => {
+                    await answers(page);
+                    await noPictures(page);
+                    await savedKey(page);
+                };
+                const drawn = (page) => page.getByRole("heading", { name: heading }).waitFor();
+                screen(`dashboard /teams/${at} ${name}`, url, device, null, open, drawn);
+            }
         for (const path of checkedPages("a11y"))
             for (const [name, device] of [
                 ["desktop", DESKTOP],
