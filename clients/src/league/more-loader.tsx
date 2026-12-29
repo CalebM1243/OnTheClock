@@ -1,6 +1,6 @@
 /**
  * The parts of the League page that load on their own (site/later.tsx): each page under More
- * (more-pages.ts), the page of all leagues and the list "Switch league" opens.
+ * (more-pages.ts), the page of all leagues, the start page and the list "Switch league" opens.
  */
 import type { JSX } from "preact";
 
@@ -12,6 +12,7 @@ import type { AllLeaguesProps } from "./AllLeagues";
 import { ClosedTab } from "./ClosedTab";
 import { EspnPageGate } from "./DraftGate";
 import { LEAGUES_LABEL } from "./league-count";
+import type { ChooserProps } from "./LeagueChooser";
 import type { LeagueSheetProps } from "./LeagueSheet";
 import { MoreHome } from "./more-home";
 import { OffSeasonContext, SEASON_OVER } from "./off-season";
@@ -91,6 +92,20 @@ export function AllLeaguesPage(props: AllLeaguesProps): JSX.Element {
       {it.wait}
     </div>
   );
+}
+
+const start = part(
+  "start",
+  () => import("./StartPage"),
+  () => "",
+  <Loading shape="none">Opening the start page…</Loading>,
+);
+export const loadStartPage = start.load;
+
+/** The page before a league is chosen: someone with a league here never fetches it. */
+export function StartPageLater(props: ChooserProps): JSX.Element {
+  const it = start.useIt("the start page");
+  return it.here === null ? it.wait : <it.here.StartPage {...props} />;
 }
 
 const sheet = part(

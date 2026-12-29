@@ -44,7 +44,7 @@ const MORE_SHARED = ["more-pages"];
 const PARTS = {
     "/league/index.html": {
         page: "league",
-        parts: ["Lineup", "Waivers", "TradeAnalyzer", "AllLeagues"],
+        parts: ["ThisWeek", "StartPage", "Lineup", "Waivers", "TradeAnalyzer", "AllLeagues"],
     },
     "/index.html": { page: "boot-app", parts: ["live-part"] },
 };

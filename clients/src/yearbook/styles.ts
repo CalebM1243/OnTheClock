@@ -6,7 +6,8 @@ import { WIDE_FROM } from "../site/wide";
 export const YEARBOOK_CSS = `
 .oty { display: grid; gap: var(--ot-space-5); min-width: 0; }
 .oty-list ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--ot-space-1) var(--ot-space-4); }
-.oty-list a { display: inline-flex; align-items: center; min-height: var(--ot-control); }
+.oty-list span { color: var(--ot-muted); }
+.oty-list :is(a, span) { display: inline-flex; align-items: center; min-height: var(--ot-control); }
 .oty-book { display: grid; gap: var(--ot-space-5); min-width: 0; }
 .oty-part { min-width: 0; scroll-margin-top: var(--ot-space-5); }
 .oty-do { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-3); }
