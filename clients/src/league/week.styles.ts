@@ -116,6 +116,13 @@ export const WEEK_CSS = `${GOAL_CSS}${MARKED_CSS}
   /* How old the answer is stands in the fold ("About these numbers"); here it is only read out. */
   .otl-weeknotice:not(:has(> div)) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
+/* "Read the preview" and "See both lineups" end the card on one line; large text keeps two. */
+@media (max-width: 899px) {
+  .ots-frame .otl-weekpage > .otl-match > .otl-preview-link + .otl-seeboth { margin-top: min(calc(-1 * var(--ot-space-2)), var(--ot-large) - 40px); }
+}
+@media (max-width: 520px) {
+  .ots-frame .otl-weekpage > .otl-match > .otl-preview-link + .otl-seeboth { margin-top: min(calc(-1 * var(--ot-space-2)), var(--ot-large) - 32px); }
+}
 @media (max-width: 379px) { .otl-match .otl-vs { display: none; } }
 /* On the smallest phones, and with a wide system font, two jobs still show whole. */
 @media (max-width: 520px) { .ots-card.otl-match .otl-note { margin: 0; } .ots-frame .otl-weekmain .otl-job { padding: var(--ot-space-1) 0; } }
@@ -362,6 +369,11 @@ ${CALM_CSS}
      below it. Their width is left out of the column's, so a long one doesn't squeeze the bar. */
   .ots-card.otl-match > .otl-note:not(.otl-left) { grid-column: 1; width: 0; min-width: 100%; margin: 0; align-self: end; }
   .ots-frame .otl-match > .otl-preview-link { grid-column: 1; justify-self: start; margin: 0 0 -8px; }
+  /* The two links share the card's last row: the second takes the first free place beside the
+     first, and the first starts below what stands under the bar (who is left, the day's line). */
+  .ots-frame .otl-match > .otl-preview-link + .otl-seeboth { grid-area: auto / 2; align-self: center; margin: 0 0 -8px; }
+  .ots-frame .otl-match:has(> :is(.otl-left, .otl-trail)):not(:has(> :is(.otl-near, .otl-note:not(.otl-left)))) > .otl-preview-link { grid-row: 5; }
+  .ots-frame .otl-match:has(> .otl-left):has(> .otl-trail) > .otl-preview-link.otl-preview-link { grid-row: 6; }
 }
 /* A move in one column: his face, then who, when, and who makes way under one another. */
 .otl-brief { display: grid; flex: 1 1 0; grid-template-columns: auto minmax(0, 1fr); align-items: start; min-width: 0; line-height: 1.3; }
