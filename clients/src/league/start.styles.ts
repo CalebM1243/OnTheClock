@@ -75,6 +75,7 @@ export const START_CSS = `${TEAM_DISC_CSS}${CALENDAR_CSS}
 .otl-spot-pick strong { color: var(--ot-accent-text); font-family: var(--ot-font-head); font-size: var(--ot-text-display); line-height: 1; }
 .otl-draft-lead .otl-draft-links { display: flex; flex-wrap: wrap; gap: var(--ot-space-3); }
 .otl-draft-lead .otl-draft-links .ot-btn { flex: 1 1 200px; min-width: 0; white-space: normal; min-height: 48px; font-size: var(--ot-text-base); }
+@media (min-width: 700px) and (max-width: 899px) { .otl-draft-lead .otl-draft-links .ot-btn { max-width: 440px; } }
 .otl-draft-lead .otl-draft-links + p { margin: var(--ot-space-3) 0 0; }
 .otl-around li { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-3); min-height: 60px; }
 @media (max-width: 899px) { .otl-around li:nth-child(n + 5) { display: none; } }
