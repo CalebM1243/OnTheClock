@@ -600,6 +600,10 @@ const strategiesOpen = {
 const SHEET = JSON.parse(readFileSync(join(root, "tests/fixtures/sheet-12x16.json"), "utf8"));
 const sheetShown = {
     prepare: async (page) => {
+        // A starred player, so the sheet's head holds "Print my list" to be read too.
+        await page.route("**/api/v1/board/notes", (route) =>
+            route.fulfill(json([{ playerId: SHEET.board[0].playerId, tag: "target", note: "" }])),
+        );
         await page.route("**/api/v1/sheet", (route) =>
             route.fulfill(
                 json({
@@ -636,6 +640,7 @@ const sheetShown = {
     act: async (page) => {
         await page.getByRole("button", { name: "Make my sheet" }).click();
         await page.getByText("Choose your spot").waitFor();
+        await page.getByRole("checkbox", { name: "Print my list" }).waitFor();
         // The row under the pointer is read too: it must keep the paper's color.
         await page.locator(".cs-windows tbody tr").first().hover();
     },
@@ -1703,6 +1708,20 @@ async function main(colorScheme) {
                 answered,
                 drawn,
             );
+        }
+        // The Draft page in March, with the road to the draft on it (#2706).
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+        ]) {
+            const march = async (page) => {
+                await page.clock.setFixedTime(new Date("2027-03-15T17:00:00Z"));
+                await savedKey(page);
+            };
+            const act = (page) =>
+                page.getByRole("heading", { name: "Road to the draft" }).waitFor();
+            const url = `http://127.0.0.1:${dashboard.address().port}/`;
+            screen(`dashboard / in March ${name}`, url, device, null, march, act);
         }
         for (const path of checkedPages("a11y"))
             for (const [name, device] of [

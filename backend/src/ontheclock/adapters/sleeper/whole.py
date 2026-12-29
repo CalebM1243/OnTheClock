@@ -193,10 +193,16 @@ class SeasonSleeperClient(SleeperClient):
         max_bytes: int | None = None,
         off_loop: bool = False,
         fresh: bool = False,
+        fields: frozenset[str] | None = None,
     ) -> Any:
         try:
             answer = await super()._get_json(
-                path, base_url=base_url, max_bytes=max_bytes, off_loop=off_loop, fresh=fresh
+                path,
+                base_url=base_url,
+                max_bytes=max_bytes,
+                off_loop=off_loop,
+                fresh=fresh,
+                fields=fields,
             )
         except NotFoundError as exc:
             if EVERYBODYS.fullmatch(path):

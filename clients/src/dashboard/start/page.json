@@ -1,6 +1,7 @@
 {
   "label": "Who should I start?",
   "report": "Who should I start",
+  "related": ["/app/rankings/", "/app/steady/", "/app/outlook/"],
   "menu": null,
   "footer": null,
   "search": {

@@ -6,6 +6,7 @@ import type { ComponentChildren, JSX } from "preact";
 import { useEffect } from "preact/hooks";
 
 import { accountWords } from "../dashboard/front/account-words";
+import { sampleAddress } from "../sample/pages";
 import { SiteFooter } from "../ui/SiteNav";
 import { askAccountAgain, signInEnded, useProbeState, type Signup } from "./account-probe";
 import { GatePicture } from "./GatePicture";
@@ -148,6 +149,7 @@ const WORDS = {
     "Sign in to see your lineup record",
     "Every swap we advised, and how it came out.",
   ],
+  season: ["Your season", "Sign in to see your season", "Your season as a few cards to send."],
   account: [
     "Account",
     "Sign in to see your account",
@@ -158,10 +160,18 @@ const WORDS = {
 export type GatedPage = keyof typeof WORDS;
 
 /** The page the header marks as open. Some are in no part of the menu: "Who should I start?",
- * and the weather, injury, best seasons, touchdown, club change, picks and lineup record
- * pages, so none for them. */
+ * and the weather, injury, best seasons, touchdown, club change, picks, lineup record and
+ * season cards pages, so none for them. */
 type Unlisted =
-  "start" | "outlook" | "injuries" | "seasons" | "touchdowns" | "moves" | "picks" | "record";
+  | "start"
+  | "outlook"
+  | "injuries"
+  | "seasons"
+  | "touchdowns"
+  | "moves"
+  | "picks"
+  | "record"
+  | "season";
 const UNLISTED: ReadonlySet<GatedPage> = new Set<Unlisted>([
   "start",
   "outlook",
@@ -171,6 +181,7 @@ const UNLISTED: ReadonlySet<GatedPage> = new Set<Unlisted>([
   "moves",
   "picks",
   "record",
+  "season",
 ]);
 export const headerOf = (page: GatedPage): Exclude<GatedPage, Unlisted | "sunday"> | null => {
   if (page === "sunday") return "league";
@@ -202,6 +213,17 @@ function Offer(props: {
       {props.sentence !== "" && <p>{props.sentence}</p>}
       {gate !== null && <p>{gate}</p>}
     </>
+  );
+}
+
+/** A look at the sample league before signing in, on the tab that was asked for: the one
+ * in the address, or the one the person will be brought back to. */
+function SampleFirst(): JSX.Element {
+  const asked = window.location.hash.replace(/^#/, "").split("/")[0] || returnTab(window);
+  return (
+    <a class="ots-gate-sample" href={sampleAddress(asked)}>
+      See a sample league first
+    </a>
   );
 }
 
@@ -256,6 +278,8 @@ export function SignInPage(props: {
             <Offer sentence={sentence} signup={probe?.signup} />
           )}
           <KeyForm bare wrongKey={props.wrongKey} onKey={props.onKey} />
+          {/* Not for someone whose sign-in just ran out: they know the app. */}
+          {props.page === "league" && !ended && <SampleFirst />}
           <GatePicture page={props.page} ended={ended} />
         </section>
       )}

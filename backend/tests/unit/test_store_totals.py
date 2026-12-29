@@ -360,14 +360,17 @@ def test_the_file_being_replaced_is_not_one_that_can_give_way(tmp_path: Path) ->
 def test_a_league_sent_again_a_little_larger_keeps_its_old_copy_when_it_does_not_fit(
     copies: LeagueCopies,
 ) -> None:
+    old = bytes(range(256)) * 4
     for account in range(1, 6):
-        copies.save(
-            account, "only", Kind.WAIVERS, bytes(range(256)) * 4, _now(minutes=10 - account)
-        )
+        copies.save(account, "only", Kind.WAIVERS, old, _now(minutes=10 - account))
     copies._max_total = copies.used_bytes()
-    copies.save(3, "only", Kind.WAIVERS, bytes(range(256)) * 4 + b"more", _now())
+    # Larger by more than the read's time can shrink it: the time is compressed with the
+    # read, so its digits move the size by up to a dozen bytes, and four more bytes once
+    # came out no larger on the file.
+    more = random.Random(1).randbytes(64)  # noqa: S311  (does not compress)
+    assert not copies.save(3, "only", Kind.WAIVERS, old + more, _now())
     assert copies.count(3) == 1
-    assert [c.payload for c in copies.load(3, copies.rows(3) or set())] == [bytes(range(256)) * 4]
+    assert [c.payload for c in copies.load(3, copies.rows(3) or set())] == [old]
 
 
 def test_a_save_into_a_full_file_takes_one_pass_however_many_accounts(

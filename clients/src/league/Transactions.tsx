@@ -44,6 +44,7 @@ import { RecapPanel } from "./RecapPanel";
 import { RegretPanel } from "./Regret";
 import { WhatIf } from "./WhatIf";
 import { WhatIfPage } from "./WhatIfPage";
+import { WeekByWeek } from "./WeekByWeek";
 import { loadTransactions, type LeagueFetch, type LoadedCard, type Platform } from "./load";
 import { Loading } from "./Loading";
 import { NeedsKey } from "./NeedsKey";
@@ -65,7 +66,15 @@ export interface TransactionsProps {
   readonly page?: Pick<TabProps, "storage" | "now" | "onOpenTab"> | undefined;
   /** Which view of the graded card: the moves (default), manager profiles or the recap. */
   readonly as?:
-    "moves" | "managers" | "recap" | "stars" | "whatif" | "regret" | "luck" | "standings";
+    | "moves"
+    | "managers"
+    | "recap"
+    | "stars"
+    | "whatif"
+    | "regret"
+    | "luck"
+    | "standings"
+    | "weekly";
 }
 
 /** The report card says it beside lineup regret, which best ball has none of. */
@@ -150,14 +159,15 @@ function lately(props: TransactionsProps, card: TransactionCard): JSX.Element | 
   );
 }
 
-const isRace = (as: TransactionsProps["as"]): as is "luck" | "standings" | "regret" =>
-  as !== undefined && ["luck", "standings", "regret"].includes(as);
+const isRace = (as: TransactionsProps["as"]): as is "luck" | "standings" | "regret" | "weekly" =>
+  as !== undefined && ["luck", "standings", "regret", "weekly"].includes(as);
 
-/** The pages that list every team from the card: Luck, Standings and Lineup regret. */
+/** The pages that list every team from the card: Luck, Standings, Lineup regret and Week
+ * by week. */
 function Race(props: {
   readonly card: TransactionCard;
   readonly platform: Platform;
-  readonly as: "luck" | "standings" | "regret";
+  readonly as: "luck" | "standings" | "regret" | "weekly";
   readonly asking?: RosterAsking | undefined;
   readonly page: TransactionsProps["page"];
   readonly chat: ChatFacts;
@@ -170,6 +180,11 @@ function Race(props: {
     return (
       <LuckPanel luck={card.luck} label={label} platform={platform} mine={card.mine} chat={chat} />
     );
+  if (props.as === "weekly") {
+    const open = props.page?.onOpenTab;
+    const shared = { luck: card.luck, regret: card.regret, label, platform, mine: card.mine };
+    return <WeekByWeek {...shared} onOpenTab={open} />;
+  }
   const standings = {
     luck: card.luck,
     label,

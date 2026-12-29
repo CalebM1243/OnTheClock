@@ -76,7 +76,7 @@ export const BOARD_CSS = `
 .otb-chartrow { display: flex; flex-direction: column; }
 .otb-strip { display: flex; gap: 4px; margin: var(--ot-space-2) 0; }
 /* A phone: the order's button stands beside the chart, so the list starts no lower for it. */
-@media (min-width: 375px) and (max-width: 700px) { .otb-chartrow { flex-direction: row; align-items: center; gap: var(--ot-space-2); } .otb-chartrow .otb-strip { flex: 1 1 0; min-width: 0; } .otb-chartrow .ot-chips.otb-order { flex: 0 0 auto; margin: 0; } .otb-chartrow .otb-order .otb-chip { width: 58px; min-height: 48px; padding: 0 2px; white-space: normal; line-height: 1.15; font-size: var(--ot-text-xs); } }
+@media (min-width: 375px) { .otb-chartrow { flex-direction: row; align-items: center; gap: var(--ot-space-2); } .otb-chartrow .otb-strip { flex: 1 1 0; min-width: 0; } .otb-chartrow .ot-chips.otb-order { flex: 0 0 auto; margin: 0; } .otb-chartrow .otb-order .otb-chip { width: 58px; min-height: 48px; padding: 0 2px; white-space: normal; line-height: 1.15; font-size: var(--ot-text-xs); } }
 @media (max-width: 700px) { .otb-chartrow + .otb-tier { margin-top: 0; } }
 .otb-strip-tier { display: flex; flex-direction: column; flex: 1 1 24px; min-width: 24px; padding: 0; border: 0; background: none; cursor: pointer; border-radius: var(--ot-radius-sm); }
 .otb-strip-tier.otb-tier-1 { --tier: var(--ot-accent-mark); } .otb-strip-tier { margin: 0; }
@@ -88,7 +88,7 @@ export const BOARD_CSS = `
 @media (min-width: 760px) { .otb-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 /* Two to a row on an upright tablet: a narrower figure, so the name keeps the room. */
 @media (min-width: 760px) and (max-width: 899.98px) { .otb-row { grid-template-columns: 24px auto minmax(0, 1fr) 58px 44px; gap: 0 8px; padding-right: 0; } }
-@media (min-width: 900px) { .otb-rows, .otb-loading .ots-skel { gap: 10px; } .otb-strip-bars { height: 110px; } }
+@media (min-width: 900px) { .otb-rows, .otb-loading .ots-skel { gap: 10px; } .otb-strip-bars { height: 56px; } }
 @media (min-width: 1600px) { .otb-rows { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 /* Bargains and Movers stand in two halves on a wide screen: each half is one column of rows, or a name gets no room. */
 .ots-two .otb-rows { grid-template-columns: minmax(0, 1fr); }
@@ -137,11 +137,16 @@ export const BOARD_CSS = `
 .otb-file-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .otb-file-confirm { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); }
 .otb-empty { color: var(--ot-muted); font-size: var(--ot-text-base); }
-.otb-group { margin-top: 14px; }
+.otb-group { margin-top: 14px; max-width: 52em; }
+.otb-group h3 { align-items: center; font: 700 var(--ot-text-xl)/1.1 var(--ot-font-head); }
+.otb-group h3::before { content: ""; width: 4px; align-self: stretch; border-radius: 2px; background: var(--ot-accent-mark); }
+.otb-nothing { max-width: 34em; padding: var(--ot-space-4); margin-bottom: var(--ot-space-3); border: 1px dashed var(--ot-line-strong); border-radius: var(--ot-radius-md); text-align: center; }
+.otb-nothing p { margin: var(--ot-space-2) 0 0; }
+.otb-nothing-star svg { width: 32px; height: 32px; fill: var(--ot-accent-mark); }
 /* One to a row: an order reads top to bottom. */
 .otb-mylist .otb-rows { grid-template-columns: minmax(0, 1fr); }
 .otb-moves { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 8px; }
-.otb-move { min-height: 44px; min-width: 44px; padding: 0 14px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line); background: transparent; color: var(--ot-text-2); font: inherit; font-size: var(--ot-text-sm); cursor: pointer; }
+.otb-move { min-height: 44px; min-width: 44px; padding: 0 14px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line); background: transparent; color: var(--ot-text-2); font: inherit; font-size: var(--ot-text-lg); cursor: pointer; }
 .otb-move[aria-disabled="true"] { color: var(--ot-muted); opacity: .5; cursor: default; }
 .otb-move:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
 .otb-handle { position: relative; z-index: 2; display: grid; place-items: center; width: 44px; height: 44px; margin-right: auto; color: var(--ot-muted); font-size: var(--ot-text-xl); cursor: grab; touch-action: none; user-select: none; }

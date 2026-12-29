@@ -1,5 +1,7 @@
 /** Sign-out: this phone's alerts first (at most 2 s), then the session, then the device. */
+import { EXTENSION_NOTE } from "../src/site/signed-in-note";
 import { LATELY_PAGES_KEY } from "../src/site/lately-pages";
+import { PROGRESS_KEY } from "../src/this-or-that/key";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 
@@ -152,6 +154,8 @@ describe("signing out", () => {
 const HARMLESS: readonly string[] = [
   // Addresses of pages opened lately on this device, for Everything's row.
   "ontheclock.opened.v1",
+  // Addresses of pages pinned on this device (#2536): no league or name in them.
+  "ontheclock.pinned.v1",
   // Sleeper's public list of players, for hosting a draft (#2236).
   "ontheclock.host.players.v1",
   // How many broken-page reports were sent today (#1345): a date and a number.
@@ -193,6 +197,8 @@ const HARMLESS: readonly string[] = [
   "ontheclock.board.kind.v1",
   // The number on the app's icon: sign-out empties its jobs; the switch is this device's.
   "ontheclock.badge.v1",
+  // Whether this device's TV screens sound a pick: about the device (#2717).
+  "ontheclock.tvsound.v1",
 ];
 
 describe("every ontheclock.* browser key", () => {
@@ -221,6 +227,8 @@ describe("every ontheclock.* browser key", () => {
       LATELY_PAGES_KEY,
       REMEMBERED_KEY,
       SIGNED_IN_NOTE,
+      PROGRESS_KEY,
+      EXTENSION_NOTE,
       ...HARMLESS,
     ]);
     expect([...found].filter((key) => !cleared.has(key)).sort()).toEqual([]);

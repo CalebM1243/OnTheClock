@@ -16,6 +16,7 @@ import {
   allBody,
   ARRIVED,
   blockedText,
+  droppedWords,
   FAILED,
   loadAlerts,
   LOST,
@@ -43,6 +44,7 @@ export const SCORES_LABEL = "Touchdowns";
 export const THEIRS_LABEL = "Also my opponent's";
 export const TENS_LABEL = "Every 10 points a starter of mine passes";
 export const DRAFTS_LABEL = "Before my drafts";
+export const NEAR_LABEL = "When my pick is near";
 export const ALL_LABEL = "All my leagues";
 export const ALL_NOTE =
   "A league you join later is added by itself. Turning this on also turns on draft " +
@@ -73,6 +75,7 @@ const NOTES = {
   scores:
     "A message when your starter scores, while games are on. ESPN leagues go by the starters of your last visit to ESPN. Not for Yahoo leagues yet",
   drafts: "The evening before and an hour before",
+  near: "Two picks before yours, unless the draft is on your screen. For Sleeper drafts, and ESPN drafts open on a computer",
 } as const;
 const LABELS = {
   kickoff: KICKOFF_LABEL,
@@ -102,6 +105,8 @@ interface View {
   readonly status: AlertsOut;
   /** This phone's subscription, when the server keeps it. */
   readonly device: Device | null;
+  /** This phone holds a subscription the server says it doesn't keep. */
+  readonly renew?: boolean;
   /** This phone has a subscription but the server wouldn't say whether it keeps it. */
   readonly unsure: boolean;
 }
@@ -124,7 +129,7 @@ async function read(props: AlertSettingsProps): Promise<View | null> {
   // Turned off elsewhere, or another account's by now: say "on" only if the server keeps it.
   const kept = await phoneKept(fetch, serverUrl, token, device);
   if (typeof kept !== "boolean") return { ...none, unsure: true };
-  return kept ? { ...none, device } : none;
+  return kept ? { ...none, device } : { ...none, renew: true };
 }
 
 /** What the card shows and what its controls do. */
@@ -269,7 +274,7 @@ function phoneActions(page: AlertSettingsProps, settings: Settings, view: View) 
     change(
       async () => {
         // First: a browser only asks for permission while the tap is being handled.
-        const made = await browser.subscribe(publicKey);
+        const made = await browser.subscribe(publicKey, view.renew);
         if (made === null) return browser.blocked() ? blockedText() : FAILED;
         const problem = await send("devices", made);
         if (problem !== null) return problem;
@@ -385,6 +390,7 @@ function ThisPhone(props: {
   const { turnOn, turnOff, everywhere } = phoneActions(page, settings, view);
   return (
     <>
+      {status.droppedAt !== undefined && <p role="status">{droppedWords(status.droppedAt)}</p>}
       <PhoneState page={page} settings={settings} view={view} turnOn={turnOn} />
       <p class="ota-alert-actions">
         {device !== null && (
@@ -446,7 +452,11 @@ function ScoreChoices(props: {
 }
 
 /** One switch for each kind, for every league that isn't left out. */
-function Kinds(props: { readonly settings: Settings; readonly status: AlertsOut }): JSX.Element {
+function Kinds(props: {
+  readonly storage: TextStore;
+  readonly settings: Settings;
+  readonly status: AlertsOut;
+}): JSX.Element {
   const { status, settings } = props;
   const { change, send } = settings;
   const included = (status.leagues ?? []).filter((l) => !l.muted);
@@ -496,6 +506,22 @@ function Kinds(props: { readonly settings: Settings; readonly status: AlertsOut 
           </Fragment>
         );
       })}
+      <DraftSwitches storage={props.storage} settings={settings} status={status} />
+    </>
+  );
+}
+
+/** The two switches about a draft: the reminders before it, and the word that the person's
+ * pick is near. */
+function DraftSwitches(props: {
+  readonly storage: TextStore;
+  readonly settings: Settings;
+  readonly status: AlertsOut;
+}): JSX.Element {
+  const { status, settings } = props;
+  const { change, send } = settings;
+  return (
+    <>
       <Box
         id="drafts"
         settings={settings}
@@ -511,6 +537,24 @@ function Kinds(props: { readonly settings: Settings; readonly status: AlertsOut 
                 timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
               }),
             { box: { key: "drafts", on: next } },
+          )
+        }
+      />
+      <Box
+        id="near"
+        settings={settings}
+        label={NEAR_LABEL}
+        note={NOTES.near}
+        checked={status.nearPick ?? false}
+        onChange={(next) =>
+          change(
+            () =>
+              send("near", {
+                on: next,
+                username: sleeperName(props.storage),
+                timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+              }),
+            { box: { key: "near", on: next } },
           )
         }
       />
@@ -639,7 +683,7 @@ export function AlertSettings(props: AlertSettingsProps): JSX.Element {
           {(view.device !== null || view.status.devices > 0) && (
             <>
               <h3>What to send</h3>
-              <Kinds settings={settings} status={view.status} />
+              <Kinds storage={props.storage} settings={settings} status={view.status} />
               <Leagues page={props} settings={settings} status={view.status} />
             </>
           )}

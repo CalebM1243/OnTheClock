@@ -155,7 +155,9 @@ class Room:
         still_valid: Callable[[Caller], bool] | None = None,
         **hub_limits: float,
     ) -> None:
-        self.world = World(**hub_limits)
+        # A first read is given long enough to be answered: the World's own 50 ms ran out
+        # on a busy machine before a test had sent its answer (4503 for 4404, 12-28).
+        self.world = World(**{"ready_timeout_seconds": 10.0, **hub_limits})
         self.world.auto_catch_up = 0
         self.workshop = Workshop()
         self.workshop.model = best_or_worst()
@@ -547,10 +549,19 @@ async def test_a_draft_that_does_not_exist_or_cannot_be_read_says_so(room: Room)
     await opened(room, "503")
     room.world.source("503").send(PlatformUnavailableError("Sleeper is not answering"))
     assert await room.over(down) == (UNAVAILABLE, "Sleeper is not answering")
-    slow = room.connect(draft_id="slow")  # never finishes its first read
-    code, reason = await room.over(slow)
-    assert (code, "still being read" in reason) == (UNAVAILABLE, True)
     await room.quiet()
+
+
+async def test_a_draft_whose_first_read_never_finishes_says_so() -> None:
+    room = Room(ready_timeout_seconds=0.05)
+    room.world.auto_catch_up = None
+    try:
+        slow = room.connect(draft_id="slow")
+        code, reason = await room.over(slow)
+        assert (code, "still being read" in reason) == (UNAVAILABLE, True)
+        await room.quiet()
+    finally:
+        await room.close()
 
 
 async def test_a_team_that_is_not_on_the_board_is_refused(room: Room) -> None:
@@ -857,6 +868,49 @@ async def test_after_the_hello_a_client_may_only_send_pick_hints(
     socket.say(said)
     assert await room.over(socket) == (SPOKE, "this channel only takes pick hints")
     assert room.world.source("d1").hints == 0
+    await room.quiet()
+
+
+async def test_a_hidden_page_is_not_on_the_screen(room: Room) -> None:
+    here = room.channels.on_screen
+    socket = room.connect()
+    await socket.until(lambda: socket.of("availability"))
+    assert here("c1", "d1")
+    assert not here("c2", "d1")
+    assert not here("c1", "d2")
+    socket.say('{"kind": "hidden"}')
+    await socket.until(lambda: not here("c1", "d1"), "the page stayed on the screen")
+    other = room.connect()  # a second page of the same person
+    await other.until(lambda: other.of("availability"))
+    assert here("c1", "d1")
+    other.leave()
+    await socket.until(lambda: not here("c1", "d1"))
+    socket.say('{"kind":"shown"}')
+    await socket.until(lambda: here("c1", "d1"))
+    assert socket.closed is None
+    assert room.world.source("d1").hints == 0
+    socket.leave()
+    await room.quiet()
+    assert not here("c1", "d1")
+
+
+@pytest.mark.parametrize(
+    ("origin", "counts"),
+    [
+        ("https://handcuff.example", True),
+        ("chrome-extension://abc", False),
+        ("moz-extension://abc", False),
+    ],
+)
+async def test_the_extensions_panel_is_not_a_page_on_the_screen(
+    room: Room, origin: str, counts: bool
+) -> None:
+    socket = FakeSocket({"slot": 1})
+    socket.headers = {"origin": origin}  # type: ignore[attr-defined]
+    room.running.append(asyncio.create_task(room.channels.serve(socket, "d1", "c1")))
+    await socket.until(lambda: socket.of("availability"))
+    assert room.channels.on_screen("c1", "d1") is counts
+    socket.leave()
     await room.quiet()
 
 

@@ -92,7 +92,7 @@ describe("the cheat sheet", () => {
   it("lists each round's choices in order, and nothing without a plan", async () => {
     const draw = (rounds: PlanRound[]) =>
       render(
-        <SheetPlan server={server(rounds).server} setup={setup}>
+        <SheetPlan at={server(rounds).server} token="k" setup={setup}>
           <PlanBlock />
         </SheetPlan>,
       );

@@ -74,6 +74,7 @@ CREATE TABLE IF NOT EXISTS drafts (
     data BLOB NOT NULL,
     PRIMARY KEY (account, draft)
 );
+CREATE TABLE IF NOT EXISTS dropped_phones (account INTEGER PRIMARY KEY, at REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS statuses (account INTEGER PRIMARY KEY, data BLOB NOT NULL);
 CREATE TABLE IF NOT EXISTS finals (account INTEGER PRIMARY KEY, data BLOB NOT NULL);
 CREATE TABLE IF NOT EXISTS scores (account INTEGER PRIMARY KEY, data BLOB NOT NULL);
@@ -187,6 +188,10 @@ class Setting:
     """"Remind me before my drafts"."""
     drafts_looked: float = 0.0
     """When the drafts' dates were last looked up."""
+    near: bool = False
+    """"When my pick is near" (:mod:`.pick_near`)."""
+    near_told: tuple[str, ...] = ()
+    """The turns already told of, ``<draft tag>:<pick>``, newest last."""
     kickoff: bool = True
     """With :attr:`waivers` and :attr:`recap`: what a league added later starts with."""
     recap: bool = False
@@ -381,6 +386,7 @@ class PushStore:
                 "statuses",
                 "finals",
                 "scores",
+                "dropped_phones",
             ):
                 db.execute(f"DELETE FROM {table}")  # noqa: S608
             self._new_key(db)
@@ -431,6 +437,7 @@ class PushStore:
                 "devices WHERE account = ? ORDER BY added DESC, rowid DESC LIMIT ?)",
                 (account, account, MAX_DEVICES),
             )
+            db.execute("DELETE FROM dropped_phones WHERE account = ?", (account,))
         self._erase()
 
     def devices(self, account: int) -> list[Subscription]:
@@ -470,10 +477,37 @@ class PushStore:
             self._erase()
         return bool(gone)
 
+    def drop_gone(self, account: int, endpoint: str) -> None:
+        """Forget a phone the push service says is gone, and keep when, so the person
+        can be told. A phone turned off by the person goes through :meth:`remove`."""
+        with self._writing() as db:
+            gone = db.execute(
+                "DELETE FROM devices WHERE account = ? AND device = ?",
+                (account, self._key.tag(endpoint)),
+            ).rowcount
+            if gone:
+                db.execute(
+                    "INSERT OR REPLACE INTO dropped_phones VALUES (?, ?)",
+                    (account, self._clock()),
+                )
+        if gone:
+            self._erase()
+
+    def dropped_at(self, account: int) -> float | None:
+        """When a push service last dropped a phone of the account, since a phone was
+        last added; ``None``: none has."""
+        with self._lock:
+            row = self._db.execute(
+                "SELECT at FROM dropped_phones WHERE account = ?", (account,)
+            ).fetchone()
+        return None if row is None else float(row[0])
+
     def remove_all(self, account: int) -> int:
         """Forget every phone of the account (its leagues and settings stay). How many."""
         with self._writing() as db:
             gone = db.execute("DELETE FROM devices WHERE account = ?", (account,)).rowcount
+            # Turning alerts off everywhere is the person's own word: nothing left to tell.
+            db.execute("DELETE FROM dropped_phones WHERE account = ?", (account,))
         if gone:
             self._erase()
         return gone
@@ -970,6 +1004,8 @@ class PushStore:
                 left_out=tuple((str(a), str(b), str(c)) for a, b, c in told.get("leftOut", [])),
                 drafts=bool(told.get("drafts", False)),
                 drafts_looked=float(told.get("draftsLooked", 0.0)),
+                near=bool(told.get("near", False)),
+                near_told=tuple(str(x) for x in told.get("nearTold", [])),
                 kickoff=bool(told.get("kickoff", True)),
                 recap=bool(told.get("recap", False)),
                 status=bool(told.get("status", False)),
@@ -1001,6 +1037,8 @@ class PushStore:
                 "chosen": setting.chosen,
                 "drafts": setting.drafts,
                 "draftsLooked": setting.drafts_looked,
+                "near": setting.near,
+                "nearTold": list(setting.near_told),
                 "kickoff": setting.kickoff,
                 "recap": setting.recap,
                 "status": setting.status,
@@ -1182,6 +1220,15 @@ class PushStore:
     def _draft_context(account: int, tag: str) -> str:
         return f"phone-alerts-draft\n{account}\n{tag}"
 
+    def near_accounts(self) -> list[int]:
+        """The accounts with "When my pick is near" on and a phone."""
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT account, data FROM account_alerts WHERE account IN "
+                "(SELECT account FROM devices) ORDER BY account"
+            ).fetchall()
+        return [int(a) for a, data in rows if self._opened_setting(int(a), data).near]
+
     def draft_notes(self, account: int) -> list[DraftNote]:
         with self._lock:
             rows = self._db.execute(
@@ -1281,6 +1328,7 @@ class PushStore:
             db.execute("DELETE FROM statuses WHERE account = ?", (account,))
             db.execute("DELETE FROM finals WHERE account = ?", (account,))
             db.execute("DELETE FROM scores WHERE account = ?", (account,))
+            db.execute("DELETE FROM dropped_phones WHERE account = ?", (account,))
             gone += db.execute("DELETE FROM messages WHERE account = ?", (account,)).rowcount
         self._erase()
         return gone

@@ -54,11 +54,12 @@ const odds = (more: Partial<PlayoffOdds>): PlayoffOdds => ({
   teamNames: {},
   ahead: [],
   medianGame: false,
-  teams: [{ team: 3, playoffs: [0.5, 0.72, 0.8], title: [0.1, 0.1, 0.2] }],
+  teams: [{ team: 3, playoffs: [0.5, 0.72, 0.8], title: [0.1, 0.1, 0.2], places: [] }],
   weeks: [1, 2, 3],
   ...more,
 });
-const curve = (...playoffs: number[]) => odds({ teams: [{ team: 3, playoffs, title: playoffs }] });
+const curve = (...playoffs: number[]) =>
+  odds({ teams: [{ team: 3, playoffs, title: playoffs, places: [] }] });
 const inBracket = (state: "in" | "out" | "champion", outRound: string | null = null) =>
   odds({
     bracket: { teams: [{ team: 3, state, outRound, title: 0.42 }] },

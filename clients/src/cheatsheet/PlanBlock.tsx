@@ -11,11 +11,14 @@ import type { LeagueSetup } from "../site/league-setup";
 const PlanContext = createContext<readonly PlanRound[]>([]);
 
 export function SheetPlan(props: {
-  readonly server: PlanServer;
+  /** The sheet's own server. */
+  readonly at: Omit<PlanServer, "token">;
+  readonly token: string;
   readonly setup: LeagueSetup;
   readonly children: ComponentChildren;
 }): JSX.Element {
-  const plan = usePlan(props.server, leagueKey(props.setup.source));
+  const { serverUrl, fetch } = props.at;
+  const plan = usePlan({ serverUrl, fetch, token: props.token }, leagueKey(props.setup.source));
   return <PlanContext.Provider value={plan.rounds ?? []}>{props.children}</PlanContext.Provider>;
 }
 

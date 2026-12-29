@@ -1389,6 +1389,64 @@
     ]
    }
   },
+  "/api/v1/players/{player_id}/injury-history": {
+   "get": {
+    "description": "``platform``: whose number ``player_id`` is.",
+    "operationId": "player_injury_history_api_v1_players__player_id__injury_history_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "player_id",
+      "required": true,
+      "schema": {
+       "pattern": "^-?[A-Za-z0-9]{1,20}$",
+       "title": "Player Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "platform",
+      "required": false,
+      "schema": {
+       "default": "sleeper",
+       "enum": [
+        "sleeper",
+        "espn"
+       ],
+       "title": "Platform",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/InjuryHistory"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Player Injury History",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
   "/api/v1/players/{player_id}/seasons": {
    "get": {
     "description": "In standard scoring with these settings, for a page with no league.",
@@ -4877,6 +4935,74 @@
    "title": "HurtPlayerOut",
    "type": "object"
   },
+  "InjuryHistory": {
+   "additionalProperties": false,
+   "properties": {
+    "newPlayer": {
+     "default": false,
+     "title": "Newplayer",
+     "type": "boolean"
+    },
+    "playerId": {
+     "title": "Playerid",
+     "type": "string"
+    },
+    "seasons": {
+     "items": {
+      "$ref": "#/components/schemas/InjurySeason"
+     },
+     "title": "Seasons",
+     "type": "array"
+    }
+   },
+   "required": [
+    "playerId"
+   ],
+   "title": "InjuryHistory",
+   "type": "object"
+  },
+  "InjurySeason": {
+   "additionalProperties": false,
+   "properties": {
+    "games": {
+     "title": "Games",
+     "type": "integer"
+    },
+    "hurt": {
+     "title": "Hurt",
+     "type": "integer"
+    },
+    "injuries": {
+     "items": {
+      "$ref": "#/components/schemas/MissedStretch"
+     },
+     "title": "Injuries",
+     "type": "array"
+    },
+    "other": {
+     "title": "Other",
+     "type": "integer"
+    },
+    "weeks": {
+     "title": "Weeks",
+     "type": "string"
+    },
+    "year": {
+     "title": "Year",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "year",
+    "weeks",
+    "games",
+    "hurt",
+    "other",
+    "injuries"
+   ],
+   "title": "InjurySeason",
+   "type": "object"
+  },
   "LeaderOut": {
    "additionalProperties": false,
    "properties": {
@@ -4969,6 +5095,30 @@
     "owner"
    ],
    "title": "LeaderOut",
+   "type": "object"
+  },
+  "MissedStretch": {
+   "additionalProperties": false,
+   "properties": {
+    "firstWeek": {
+     "title": "Firstweek",
+     "type": "integer"
+    },
+    "injury": {
+     "title": "Injury",
+     "type": "string"
+    },
+    "lastWeek": {
+     "title": "Lastweek",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "injury",
+    "firstWeek",
+    "lastWeek"
+   ],
+   "title": "MissedStretch",
    "type": "object"
   },
   "MyPlayer": {
@@ -6458,6 +6608,14 @@
   "RoleFact": {
    "additionalProperties": false,
    "properties": {
+    "by": {
+     "enum": [
+      "snaps",
+      "touches"
+     ],
+     "title": "By",
+     "type": "string"
+    },
     "carriesBefore": {
      "anyOf": [
       {
@@ -6541,6 +6699,7 @@
    },
    "required": [
     "way",
+    "by",
     "snapsBefore",
     "snapsNow",
     "targetsBefore",

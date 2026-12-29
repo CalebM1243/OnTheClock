@@ -173,6 +173,37 @@ try {
         await t.context.close();
     }
 
+    // A round finished is summed up after its last card, and a break counts down.
+    for (const [w, h] of [
+        [1280, 720],
+        [1920, 1080],
+    ]) {
+        const at = `TV ${w}px`;
+        const t = await open(1366, 800, "dark", { bypassCSP: true });
+        await t.page.goto(url, { waitUntil: "networkidle" });
+        await start(t.page);
+        const tv = await t.context.newPage();
+        await tv.setViewportSize({ width: w, height: h });
+        await tv.goto(`${url}?tv`, { waitUntil: "networkidle" });
+        for (const name of NAMES.slice(0, 12)) await take(t.page, name);
+        const recap = tv.getByRole("region", { name: "Round 1 is done" });
+        await recap.waitFor({ timeout: 10_000 });
+        const spill = await recap.evaluate((el) => el.scrollHeight - el.clientHeight);
+        check(spill <= 0, `${at}: the whole round summary fits`, spill);
+        await audit(tv, `${at} round summary`, false, w);
+        await shot(tv, `tv-round-${w}`);
+        await t.page.getByRole("button", { name: "Break", exact: true }).click();
+        await t.page.getByRole("button", { name: "10 minutes" }).click();
+        await tv.getByRole("timer", { name: "Break left" }).waitFor();
+        check((await recap.count()) === 0, `${at}: the break takes the screen`);
+        await audit(tv, `${at} break`, false, w);
+        await shot(tv, `tv-break-${w}`);
+        await take(t.page, NAMES[12]);
+        await tv.getByRole("timer", { name: "Break left" }).waitFor({ state: "detached" });
+        check(true, `${at}: a pick ends the break`);
+        await t.context.close();
+    }
+
     // Teams on the host's screen, on a phone and a laptop.
     for (const width of [390, 1366]) {
         const at = `${width}px teams`;

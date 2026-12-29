@@ -253,8 +253,16 @@ function useWeeks(props: AllLeaguesProps, leagues: readonly MyLeague[]): Reading
 /** Its answer is still to come. */
 const isWaiting = (week: LeagueWeek | null): boolean => week === null || week.kind === "busy";
 
+const NO_WEEK = "Week 1 isn't open on ESPN yet.";
+
+/** What a league with no week to read yet says in its place; `null` for one with a week. */
+function waitingWords(league: MyLeague, now: number): string | null {
+  if (league.noWeek) return NO_WEEK;
+  return league.undrafted ? draftText(league, now) : null;
+}
+
 /** A league with a week to read: drafted, and its season not over. */
-const canRead = (league: MyLeague): boolean => !league.undrafted && !league.over;
+const canRead = (league: MyLeague): boolean => !league.undrafted && !league.noWeek && !league.over;
 
 /** The leagues read by themselves. One that turns out finished keeps its place among them. */
 const readFirst = (leagues: readonly MyLeague[]): readonly MyLeague[] =>
@@ -584,6 +592,14 @@ function Corner(props: { readonly week: LeagueWeek | null; readonly now: number 
   ) : null;
 }
 
+/** Every league still to be played waits for its draft: when the soonest one is, if
+ * known. `undefined` once any has drafted, or with no league. */
+export function undraftedAll(leagues: readonly MyLeague[], now: number) {
+  if (leagues.length === 0 || !leagues.every((league) => league.undrafted)) return undefined;
+  const dates = leagues.flatMap((l) => (l.draftAt !== null && l.draftAt > now ? [l.draftAt] : []));
+  return { draftAt: dates.length > 0 ? Math.min(...dates) : null };
+}
+
 function draftText(league: MyLeague, now: number): string {
   if (league.onNow === true) return "Drafting now";
   if (league.draftAt === null || league.draftAt < now) return "Hasn't drafted yet";
@@ -654,8 +670,8 @@ function LeagueCard(props: {
         <Corner week={week} now={now} />
       </div>
       <PicturesFrom platform={league.platform}>
-        {league.undrafted ? (
-          <Quiet>{draftText(league, now)}</Quiet>
+        {waitingWords(league, now) !== null ? (
+          <Quiet>{waitingWords(league, now)}</Quiet>
         ) : week?.kind === "needs-key" ? null : week !== null ? (
           <WeekPart
             week={week}
@@ -828,7 +844,7 @@ function Cards(props: AllLeaguesProps & { readonly mine: MyLeagues }): JSX.Eleme
   const { shown, kept, list } = useOrder(active, best, settled, props.storage, "playing");
   // Shapes stand in the card until its week is in: only then is its old height held.
   const waits = (league: MyLeague): boolean =>
-    reading.weekOf(league) === null && first.includes(league) && !league.undrafted;
+    reading.weekOf(league) === null && first.includes(league) && canRead(league);
   const card = (league: MyLeague, onTap: () => void): JSX.Element => (
     <LeagueCard
       onTap={onTap}
@@ -847,6 +863,7 @@ function Cards(props: AllLeaguesProps & { readonly mine: MyLeagues }): JSX.Eleme
         {...props}
         leagues={playing}
         ended={mine.leagues.length > 0 && mine.leagues.every(over)}
+        undrafted={undraftedAll(active, props.now())}
         weekOf={read.weekOf}
         read={read.read}
         onBack={() => props.onPlayers?.(false)}

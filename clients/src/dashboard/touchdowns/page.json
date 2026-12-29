@@ -1,6 +1,7 @@
 {
   "label": "Touchdown luck",
   "report": "Touchdown luck",
+  "related": ["/app/near-the-goal/", "/app/roles/", "/app/trending/"],
   "menu": null,
   "footer": null,
   "search": {

@@ -199,8 +199,11 @@ export function TapName(props: {
   readonly player: TapPlayer;
   /** What the sentence calls him, where that isn't his whole name. */
   readonly children?: ComponentChildren;
+  /** His picture beside it is already the button: the name takes a finger or the mouse, and
+   * is no second stop for a keyboard or a screen reader. */
+  readonly beside?: boolean;
 }): JSX.Element {
-  const { player } = props;
+  const { player, beside = false } = props;
   const words = props.children ?? player.name;
   const open = useContext(OpenPlayer);
   const [busy, setBusy] = useState(false);
@@ -212,11 +215,11 @@ export function TapName(props: {
   };
   return (
     <span
-      role="button"
-      tabIndex={0}
+      {...(beside
+        ? { tabIndex: -1 }
+        : { role: "button", tabIndex: 0, "aria-haspopup": "dialog" as const })}
       class="ot-tapname"
       data-player={player.playerId}
-      aria-haspopup="dialog"
       aria-busy={busy}
       onClick={(e) => press(e.currentTarget)}
       onPointerEnter={(e) => mouse?.over(player, e)}

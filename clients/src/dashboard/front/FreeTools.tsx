@@ -107,7 +107,8 @@ export const FREE_TOOLS_CSS = `
 .otf-tools h2 { margin: 8px 0 12px; font: 700 var(--ot-text-title)/1 var(--ot-font-head); }
 .otf .otf-tools ul { padding: 0; list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .otf-tools li { display: flex; }
+.otf-tools li:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .otf-tools a { flex: 1; min-height: 44px; display: flex; flex-direction: column; gap: 6px; padding: 14px; border-radius: var(--ot-radius-lg); background: var(--ot-surface); color: var(--ot-text-2); text-decoration: none; font-size: var(--ot-text-sm); box-sizing: border-box; }
 .otf-tools strong { color: var(--ot-text); font-size: var(--ot-text-base); }
-@media (min-width: 900px) { .otf .otf-tools ul { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; } }
+@media (min-width: 900px) { .otf-tools li:last-child:nth-child(odd) { grid-column: auto; } .otf .otf-tools ul { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; } }
 `;

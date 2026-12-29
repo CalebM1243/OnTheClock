@@ -224,7 +224,7 @@ class RecapAlerts:
             outcome = await self.sender.send(device, payload, ttl=TTL_SECONDS)
             outcomes.append(outcome)
             if outcome is Delivery.GONE:
-                await asyncio.to_thread(self.store.remove, account, device.endpoint)
+                await asyncio.to_thread(self.store.drop_gone, account, device.endpoint)
         await kept_messages.keep(
             self.store,
             account,

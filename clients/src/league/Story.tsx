@@ -269,9 +269,13 @@ function Games(props: {
   return (
     <section class="ots-card" aria-labelledby={id}>
       <h2 id={id}>{title}</h2>
-      <ul class="otl-teams otw-games">
+      <ul class="otl-teams otw-games otl-scoreboxes">
         {texts.map((t) => (
-          <li key={t.game}>
+          <li
+            key={t.game}
+            class="otl-scorebox"
+            data-mine={isMine(story.mine, teamsOf(story.games[t.game]))}
+          >
             <GameBlock story={story} text={t} />
           </li>
         ))}
@@ -279,6 +283,15 @@ function Games(props: {
     </section>
   );
 }
+
+/** For a panel's `data-mine`: there when my team is one of `teams`. */
+function isMine(mine: number | null, teams: readonly number[]): "" | undefined {
+  return mine !== null && teams.includes(mine) ? "" : undefined;
+}
+
+/** A played game's two team numbers. */
+const teamsOf = (game: Game | undefined): number[] =>
+  game === undefined ? [] : [game.first.team, game.second.team];
 
 function RaceTag(props: { readonly game: Game | undefined }): JSX.Element | null {
   const mark = raceMark(props.game);
@@ -560,9 +573,13 @@ function NextWeek({ story }: { readonly story: WeekStory }): JSX.Element | null 
     <section class="ots-card" aria-labelledby="otw-next">
       <h2 id="otw-next">Next week</h2>
       <p>{story.recap.watch}</p>
-      <ul class="otl-teams otw-games otw-ahead">
+      <ul class="otl-teams otw-games otw-ahead otl-scoreboxes">
         {story.nextGames.map((game) => (
-          <li key={game.first}>
+          <li
+            key={game.first}
+            class="otl-scorebox"
+            data-mine={isMine(story.mine, [game.first, game.second])}
+          >
             <span class="otl-game">
               <GameRows
                 opens
