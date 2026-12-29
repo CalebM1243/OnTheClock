@@ -197,7 +197,8 @@ async function quiet(settings) {
         const [moved, both] = [box(".otl-moved"), box(".otl-seeboth")];
         return {
             clear: moved.right <= both.left + 1 || moved.bottom <= both.top + 6,
-            faces: document.querySelectorAll(".otl-face-score").length,
+            // Named rows where the page has two columns (#2952), faces on a phone.
+            faces: document.querySelectorAll(".otl-face-score, .otl-named li .otl-face-pts").length,
             wide: document.documentElement.scrollWidth - globalThis.innerWidth,
         };
     });
