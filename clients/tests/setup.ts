@@ -104,6 +104,10 @@ if (typeof window === "undefined") {
 beforeEach(() => {
   forgetAccountProbe();
   skipAccountWait();
-  // A page keeps its tab in the address (the Board): the next test starts at none.
-  if (typeof window !== "undefined" && location.hash !== "") history.replaceState(null, "", " ");
+  // Lists keep their choices for the tab (keep-choice.ts): the next test starts at none.
+  if (typeof sessionStorage !== "undefined") sessionStorage.clear();
+  // A page keeps its tab and choices in the address: the next test starts at none.
+  if (typeof window !== "undefined" && (location.hash !== "" || location.search !== "")) {
+    history.replaceState(null, "", location.pathname);
+  }
 });
