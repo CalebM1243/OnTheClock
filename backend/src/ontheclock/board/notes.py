@@ -44,6 +44,12 @@ CREATE TABLE IF NOT EXISTS list_order (
     players TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS looks (
+    account TEXT PRIMARY KEY,
+    got_it TEXT,
+    visit TEXT,
+    earlier TEXT
+);
 CREATE TABLE IF NOT EXISTS plans (
     account TEXT NOT NULL,
     league TEXT NOT NULL,
@@ -68,6 +74,18 @@ class Note:
 
 class PlanLimitError(ValueError):
     """The account keeps plans for as many leagues as it may."""
+
+
+@dataclass(frozen=True)
+class Look:
+    """When the person last looked at "Since you last looked" (issue #2708). Days only."""
+
+    got_it: str | None
+    """The day they last pressed Got it."""
+    visit: str | None
+    """The day of their newest visit."""
+    earlier: str | None
+    """The day of their last visit before that one."""
 
 
 @dataclass(frozen=True)
@@ -189,6 +207,7 @@ class NoteStore:
     def _write_order(self, account: str, players: list[str]) -> None:
         if not players:
             self._db.execute("DELETE FROM list_order WHERE account = ?", (account,))
+            self._db.execute("DELETE FROM looks WHERE account = ?", (account,))
             return
         self._db.execute(
             "INSERT INTO list_order (account, players, updated_at) VALUES (?,?,?) "
@@ -205,6 +224,39 @@ class NoteStore:
     def _count(self, account: str) -> int:
         row = self._db.execute("SELECT COUNT(*) FROM notes WHERE account = ?", (account,))
         return int(row.fetchone()[0])
+
+    def look(self, account: str) -> Look:
+        with self._lock:
+            return self._look(account)
+
+    def _look(self, account: str) -> Look:
+        row = self._db.execute(
+            "SELECT got_it, visit, earlier FROM looks WHERE account = ?", (account,)
+        ).fetchone()
+        return Look(None, None, None) if row is None else Look(*row)
+
+    def visit(self, account: str, today: str) -> Look:
+        """Note that the person visited on ``today``; the look as it then stands."""
+        with self._lock:
+            found = self._look(account)
+            if found.visit == today:
+                return found
+            found = Look(found.got_it, today, found.visit)
+            self._write_look(account, found)
+            return found
+
+    def got_it(self, account: str, today: str) -> None:
+        with self._lock:
+            found = self._look(account)
+            self._write_look(account, Look(today, found.visit, found.earlier))
+
+    def _write_look(self, account: str, look: Look) -> None:
+        self._db.execute(
+            "INSERT INTO looks (account, got_it, visit, earlier) VALUES (?,?,?,?) "
+            "ON CONFLICT (account) DO UPDATE SET got_it = excluded.got_it, "
+            "visit = excluded.visit, earlier = excluded.earlier",
+            (account, look.got_it, look.visit, look.earlier),
+        )
 
     def plan(self, account: str, league: str) -> SavedPlan | None:
         """The draft plan for a league, or ``None``."""
