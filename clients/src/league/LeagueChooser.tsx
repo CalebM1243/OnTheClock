@@ -15,6 +15,7 @@ import type { EspnLeagueKept, SleeperUserLeague } from "../core/api.gen";
 import { keepEspnLeagues, keptEspnLeague, keptEspnLeagues } from "../site/espn-names";
 import type { TextStore } from "../dashboard/remembered";
 import { Back } from "./Back";
+import { useTwoColumns } from "./two-columns";
 import { LeagueSheetLater, loadLeagueSheet } from "./more-loader";
 import {
   ESPN_CHOICE_KEY,
@@ -1033,6 +1034,14 @@ function useEspnLeague(props: ChooserProps & { readonly epoch: number }): EspnLe
   return espn;
 }
 
+/** A computer keeps the way to all leagues beside "Switch league", so the page's name stands
+ * at the same height whether there is one or not. Above the bar and beside the button. */
+function useWayToAll(onBack: (() => void) | undefined) {
+  const wide = useTwoColumns();
+  const back = onBack !== undefined && <Back to="All leagues" onBack={onBack} />;
+  return wide ? [false, back] : [back, false];
+}
+
 /** The top of every League page: the page's name, which league is being read, and a way
  * to switch. */
 export function LeagueBar(
@@ -1057,6 +1066,7 @@ export function LeagueBar(
   const { button, headpick } = useOpeners(props.open);
   useWarmList();
   const defenders = useDefenders(props);
+  const [backAbove, backBeside] = useWayToAll(props.onBack);
   const sleeper = platform === "sleeper";
   const [title, where] =
     platform === "espn"
@@ -1066,7 +1076,7 @@ export function LeagueBar(
         : [props.choice?.name ?? "Your league", siteName(platform)];
   return (
     <section class="otl-bar" aria-label="League">
-      {props.onBack !== undefined && <Back to="All leagues" onBack={props.onBack} />}
+      {backAbove}
       {/* On a phone: the league's name in the header, in place of the row below. */}
       <button
         ref={headpick}
@@ -1106,6 +1116,7 @@ export function LeagueBar(
         >
           Switch league
         </button>
+        {backBeside}
       </div>
       {defenders > 0 && (
         <p class="otl-bar-note" role="note">

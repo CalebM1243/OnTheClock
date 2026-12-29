@@ -1,0 +1,21 @@
+{
+  "id": "all-league",
+  "label": "All-league team",
+  "needsOpponents": false,
+  "order": 250,
+  "group": "back",
+  "section": "The season so far",
+  "about": "The best starter at every spot.",
+  "icon": "trophy",
+  "search": {
+    "order": 260,
+    "icon": "trophy",
+    "words": "best players all star first team",
+    "group": "For fun",
+    "line": "Who was best at each spot?"
+  },
+  "linked": true,
+  "on": "all",
+  "what": "the all-league team",
+  "before": "This page will name the best starter at every spot, and who started him."
+}

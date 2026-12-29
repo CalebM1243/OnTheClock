@@ -28,13 +28,9 @@ from pathlib import Path, PurePosixPath
 #: with a count in it (clients/tests/site-pages.test.ts): both sides raise the same number.
 LISTS = (
     "backend/src/ontheclock/main.py",
-    "backend/src/ontheclock/problems/names.py",
     "backend/src/ontheclock/usage/features.py",
-    "clients/src/league/more-pages.ts",
-    "clients/src/league/more-styles.ts",
     "clients/src/site/SignInGate.tsx",
     "clients/src/site/first-screen.tsx",
-    "clients/src/site/problem-from.ts",
     "clients/tests/e2e/screens.mjs",
 )
 #: Written by the server: made again, never merged. ``api.gen.ts`` is made from them and is
