@@ -140,8 +140,14 @@ async function main() {
         page.on("console", (message) => {
             // The tries the stand-in refuses while the phone is offline are meant to fail.
             if (wentOffline && message.text().startsWith("WebSocket connection to ")) return;
-            if (message.type() === "error") problems.push(message.text());
+            // A failed load's words don't say what failed: the address does.
+            if (message.type() === "error") {
+                problems.push(`${message.text()} ${message.location().url}`);
+            }
         });
+        page.on("requestfailed", (request) =>
+            console.log(`request failed: ${request.url()} ${request.failure()?.errorText}`),
+        );
         // The pictures' two servers answer with an empty drawing: nothing leaves the test.
         await page.route(/^https:\/\/(sleepercdn\.com|a\.espncdn\.com)\//, (route) =>
             route.fulfill({
