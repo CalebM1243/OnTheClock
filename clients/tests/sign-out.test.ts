@@ -1,6 +1,7 @@
 /** Sign-out: this phone's alerts first (at most 2 s), then the session, then the device. */
 import { EXTENSION_NOTE } from "../src/site/signed-in-note";
 import { LATELY_PAGES_KEY } from "../src/site/lately-pages";
+import { PROGRESS_KEY } from "../src/this-or-that/key";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 
@@ -196,6 +197,8 @@ const HARMLESS: readonly string[] = [
   "ontheclock.board.kind.v1",
   // The number on the app's icon: sign-out empties its jobs; the switch is this device's.
   "ontheclock.badge.v1",
+  // Whether this device's TV screens sound a pick: about the device (#2717).
+  "ontheclock.tvsound.v1",
 ];
 
 describe("every ontheclock.* browser key", () => {
@@ -224,6 +227,7 @@ describe("every ontheclock.* browser key", () => {
       LATELY_PAGES_KEY,
       REMEMBERED_KEY,
       SIGNED_IN_NOTE,
+      PROGRESS_KEY,
       EXTENSION_NOTE,
       ...HARMLESS,
     ]);

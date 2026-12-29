@@ -253,6 +253,9 @@ function BoardLinks(): JSX.Element {
   return (
     <>
       <ScheduleLink />
+      <a class="ot-btn" data-wrap="true" href="/app/this-or-that/">
+        Build your list: this or that
+      </a>
       <a class="ot-btn" data-wrap="true" href="/app/scoring/">
         What your scoring changes
       </a>

@@ -188,6 +188,10 @@ class Setting:
     """"Remind me before my drafts"."""
     drafts_looked: float = 0.0
     """When the drafts' dates were last looked up."""
+    near: bool = False
+    """"When my pick is near" (:mod:`.pick_near`)."""
+    near_told: tuple[str, ...] = ()
+    """The turns already told of, ``<draft tag>:<pick>``, newest last."""
     kickoff: bool = True
     """With :attr:`waivers` and :attr:`recap`: what a league added later starts with."""
     recap: bool = False
@@ -1000,6 +1004,8 @@ class PushStore:
                 left_out=tuple((str(a), str(b), str(c)) for a, b, c in told.get("leftOut", [])),
                 drafts=bool(told.get("drafts", False)),
                 drafts_looked=float(told.get("draftsLooked", 0.0)),
+                near=bool(told.get("near", False)),
+                near_told=tuple(str(x) for x in told.get("nearTold", [])),
                 kickoff=bool(told.get("kickoff", True)),
                 recap=bool(told.get("recap", False)),
                 status=bool(told.get("status", False)),
@@ -1031,6 +1037,8 @@ class PushStore:
                 "chosen": setting.chosen,
                 "drafts": setting.drafts,
                 "draftsLooked": setting.drafts_looked,
+                "near": setting.near,
+                "nearTold": list(setting.near_told),
                 "kickoff": setting.kickoff,
                 "recap": setting.recap,
                 "status": setting.status,
@@ -1211,6 +1219,15 @@ class PushStore:
     @staticmethod
     def _draft_context(account: int, tag: str) -> str:
         return f"phone-alerts-draft\n{account}\n{tag}"
+
+    def near_accounts(self) -> list[int]:
+        """The accounts with "When my pick is near" on and a phone."""
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT account, data FROM account_alerts WHERE account IN "
+                "(SELECT account FROM devices) ORDER BY account"
+            ).fetchall()
+        return [int(a) for a, data in rows if self._opened_setting(int(a), data).near]
 
     def draft_notes(self, account: int) -> list[DraftNote]:
         with self._lock:

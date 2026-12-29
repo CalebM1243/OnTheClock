@@ -9,9 +9,9 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { FoundPlayer, KeeperOption, KeeperPlanOut } from "../core/api.gen";
 import { sourceName } from "../core/words";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
+import { findPlayers, type Failure, type KeepersFetch } from "./ask";
 import {
   DEFAULT_FORMAT,
-  findPlayers,
   formatFromLink,
   formatFromSetup,
   keepersFromLink,
@@ -25,10 +25,8 @@ import {
   resolveLinked,
   saveExtras,
   type Candidate,
-  type Failure,
   type Format,
   type KeeperExtras,
-  type KeepersFetch,
 } from "./load";
 import { NumberField } from "./fields";
 import { Others } from "./Others";

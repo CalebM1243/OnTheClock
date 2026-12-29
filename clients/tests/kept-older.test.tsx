@@ -7,13 +7,15 @@ import { join } from "node:path";
 import type { JSX } from "preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { saveChoice } from "../src/league/choice";
+import { saveChoice, seenMark } from "../src/league/choice";
 import { answerId } from "../src/league/kept";
 import { keepAnswer, LAST_ANSWER_KEY } from "../src/league/last-answer";
 import { Lineup } from "../src/league/Lineup";
 import type { LeagueFetch } from "../src/league/load";
 import { keepLines, linesNow } from "../src/league/more-facts";
 import { waiversPage } from "../src/league/Waivers";
+import { StandingsApp } from "../src/nflstandings/StandingsApp";
+import { ScheduleApp } from "../src/schedule/ScheduleApp";
 import { forgetAccountProbe } from "../src/site/account-probe";
 import answers from "./fixtures/kept-answers.json";
 
@@ -36,10 +38,13 @@ function memory() {
 
 /** Puts ``body`` where the app keeps a ``what`` answer, as yesterday's page did. */
 function keptBefore(storage: ReturnType<typeof memory>, what: string, body: unknown): void {
-  const id = answerId(
-    { storage, token: KEY, platform: "sleeper", leagueId: LEAGUE, username: "me" },
-    what,
-  );
+  // A page's own answer (site/use-kept.tsx) is no league's.
+  const id = what.startsWith("page-")
+    ? { what, platform: "sleeper", league: "", username: null, who: seenMark(KEY) }
+    : answerId(
+        { storage, token: KEY, platform: "sleeper", leagueId: LEAGUE, username: "me" },
+        what,
+      );
   if (id === null) throw new Error("not kept");
   keepAnswer(storage, id, body, NOW - 60_000);
 }
@@ -52,6 +57,13 @@ const props = (storage: ReturnType<typeof memory>) => ({
   platform: "sleeper" as const,
   storage,
   now: () => Date.now(),
+});
+
+const pageProps = (storage: ReturnType<typeof memory>) => ({
+  serverUrl: "https://a.example",
+  fetch: never,
+  storage,
+  hash: { read: () => "", watch: () => () => undefined },
 });
 
 /** Every kind of answer that is kept, with its page and a made-up answer. ``null``: it is
@@ -67,6 +79,14 @@ const KINDS: Record<
   waivers: {
     page: (storage) => waiversPage({ ...props(storage), onKey: () => undefined }),
     answer: answers.waivers,
+  },
+  "page-standings": {
+    page: (storage) => <StandingsApp {...pageProps(storage)} />,
+    answer: answers.standings,
+  },
+  "page-schedule": {
+    page: (storage) => <ScheduleApp {...pageProps(storage)} />,
+    answer: answers.schedule as unknown as Json,
   },
   more: null,
 };
@@ -121,7 +141,12 @@ async function draw(what: string, body: unknown): Promise<string | null> {
   }
 }
 
-describe.each(["lineup", "waivers"])("a kept %s answer from an older version", (what) => {
+describe.each([
+  ["lineup", "Made up"],
+  ["waivers", "Made up"],
+  ["page-standings", "Chiefs"],
+  ["page-schedule", "Broncos"],
+])("a kept %s answer from an older version", (what, shows) => {
   const whole = KINDS[what]?.answer ?? {};
 
   it("is drawn whole", async () => {
@@ -129,7 +154,7 @@ describe.each(["lineup", "waivers"])("a kept %s answer from an older version", (
     keptBefore(storage, what, whole);
     const view = render(KINDS[what]!.page(storage));
     await act(async () => void (await vi.advanceTimersByTimeAsync(1)));
-    expect(view.container.textContent).toContain("Made up");
+    expect(view.container.textContent).toContain(shows);
   });
 
   it("is drawn, or waited for, with any one field gone", async () => {
@@ -169,6 +194,10 @@ it("leaves out a kept headline that lacks its line or its time", () => {
 /** The kinds a source file keeps: what it names to ``keepId`` where it calls ``keepAnswer``.
  * A file that keeps under a name this can't read is listed by its own name. */
 function keptKinds(file: string, source: string): string[] {
+  // The pages' hook keeps under what each of its pages names.
+  if (file.endsWith("use-kept.tsx")) return [];
+  const pages = [...source.matchAll(/useKept\(\{\s+storage,\s+token,\s+what: "([^"]+)"/g)];
+  if (pages.length > 0) return pages.map(([, what]) => `page-${what}`);
   if (!/(?<!function )\bkeepAnswer\(/.test(source)) return [];
   const constant = (name: string): string | undefined =>
     new RegExp(`const ${name} = "([^"]+)"`).exec(source)?.[1];
