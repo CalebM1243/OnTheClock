@@ -44,6 +44,8 @@ class TeamScore:
     ``None`` for a team in no game, and wherever the week has no win odds."""
     chance: float | None = None
     """Its chance to win its game, with the lineups as they are set."""
+    last: str | None = None
+    """The one starter with some of his game left, where ``left`` is 1."""
 
 
 @dataclass(frozen=True)
@@ -146,10 +148,13 @@ def espn_games(
     return WeekGames(games=tuple(games), idle=rest, read_at=read_at)
 
 
-def _left(team: WeekTeam, week: LineupWeek, lines: WeekLines, at: datetime) -> int | None:
+def _left(
+    team: WeekTeam, week: LineupWeek, lines: WeekLines, at: datetime
+) -> tuple[str, ...] | None:
+    """The starters with some of their game left, by id."""
     if team.starters is None:
         return None
-    count = 0
+    found: list[str] = []
     for player_id in team.starters:
         if player_id == EMPTY:
             continue
@@ -159,8 +164,8 @@ def _left(team: WeekTeam, week: LineupWeek, lines: WeekLines, at: datetime) -> i
         game = None if player.team is None else lines.games.get(player.team)
         plays = player.chance != 0.0 and player.counted > 0.0
         if game is not None and plays and share_left(game.kickoff, at) > 0.0:
-            count += 1
-    return count
+            found.append(player_id)
+    return tuple(found)
 
 
 Curves = list[tuple[Position | None, Spread]]
@@ -227,7 +232,10 @@ def around_league(week: LineupWeek, lines: WeekLines | None, now: datetime) -> A
 
     def score(team: WeekTeam) -> TeamScore:
         points = None if team.points is None else round(team.points, 2)
-        return TeamScore(team.team_id, team.name, points, _left(team, week, lines, at))
+        left = _left(team, week, lines, at)
+        count = None if left is None else len(left)
+        last = left[0] if left is not None and count == 1 else None
+        return TeamScore(team.team_id, team.name, points, count, last=last)
 
     def game(pair: tuple[WeekTeam, WeekTeam]) -> tuple[TeamScore, TeamScore]:
         a, b = score(pair[0]), score(pair[1])
@@ -256,7 +264,10 @@ def around_league(week: LineupWeek, lines: WeekLines | None, now: datetime) -> A
     if before:
         # Nobody has scored, so there is nothing to rank: only games with a forecast.
         told = [
-            (replace(a, points=None, left=None), replace(b, points=None, left=None))
+            (
+                replace(a, points=None, left=None, last=None),
+                replace(b, points=None, left=None, last=None),
+            )
             for a, b in games
             if a.chance is not None
         ]
