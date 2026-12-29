@@ -1,0 +1,14 @@
+{
+  ". +boot-app": 600,
+  "board+later": 400,
+  "career+later": 300,
+  "hindsight+later": 350,
+  "keepers": 100,
+  "moves+later": 500,
+  "nfl-playoffs+later": 200,
+  "rookies+later": 500,
+  "sample+later": 800,
+  "streamers+later": 500,
+  "team-names+later": 350,
+  "touchdowns+later": 350
+}
