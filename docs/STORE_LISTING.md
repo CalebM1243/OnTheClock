@@ -159,7 +159,7 @@ Don't publish that update in the week before a draft.
 | ESPN rosters, free agents and projections                                    | Lineup and Waivers pages, alerts                                                            |
 | ESPN trades, pickups, results and earlier seasons                            | Trade report card, trade analyzer, power rankings, playoff odds, rivalries, scouting report |
 | Email address, when signing in with Google                                   | Your account and who is invited                                                             |
-| A league's past drafts, only after "Share past drafts" and its own agreement | Better pick predictions                                                                     |
+| A league's past drafts, only after "Share past drafts" and its own agreement | Better pick predictions, and showing the drafts back to the person who shared them          |
 
 **Data usage** (tick these, and only these):
 

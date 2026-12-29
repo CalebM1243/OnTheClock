@@ -23,6 +23,8 @@ export type ShareAction = "status" | "share" | "delete";
 export interface ShareSnapshot {
   readonly season: number;
   readonly seasons: readonly Json[];
+  /** Which words of the consent box the person agreed to (espn-share-panel.ts). */
+  readonly wording?: number;
 }
 
 export interface ShareRequest {

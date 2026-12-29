@@ -14,6 +14,9 @@ import { readShare, SHARE_MESSAGE, type ShareAnswer, type ShareRequest } from ".
 export const PANEL_ID = "ontheclock-espn-share";
 
 export const CONSENT_TITLE = "Share this league's past drafts with Handcuff?";
+/** Which words were agreed to, sent with a share: 2 is the first that says the drafts are
+ * shown back, and the server shows only drafts shared under it. */
+export const CONSENT_WORDING = 2;
 export const CONSENT_LINES: readonly string[] = [
   "Sent: each finished draft of this league (this season's and up to three earlier ones): " +
     "every pick, the draft order, the league's settings and scoring, and a scrambled code " +
@@ -23,6 +26,7 @@ export const CONSENT_LINES: readonly string[] = [
   "Handcuff keeps the drafts for your account, encrypted, with the league and " +
     "managers replaced by codes. Whoever runs Handcuff may use them to improve the pick " +
     "predictions.",
+  "Handcuff shows them back to you in your league's pages.",
   "Delete them any time here or on your account page. Drafts already copied into a training " +
     "set are removed if you ask whoever runs Handcuff.",
   "These drafts include your leaguemates' picks, so only share if your league is fine with it.",
@@ -307,7 +311,7 @@ export class SharePanel {
       kind: SHARE_MESSAGE,
       action: "share",
       leagueId: page.leagueId,
-      snapshot: made.snapshot,
+      snapshot: { ...made.snapshot, wording: CONSENT_WORDING },
     });
     if (view !== this.view) return;
     if (!answer.ok) this.box("Not shared", [answer.problem], [this.close()]);
