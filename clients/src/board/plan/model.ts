@@ -147,3 +147,12 @@ export function summary(rows: readonly PlanRow[], rounds: readonly PlanRound[]):
   const count = `${done} of ${rows.length} rounds planned.`;
   return picks.length === 0 ? count : `Pick ${picks.join(", ")}. ${count}`;
 }
+
+/** The key of the plan for a draft: its own league's; one with no league (a practice draft)
+ * goes by the league chosen on this site. */
+export function draftKey(
+  context: { readonly leagueId: string | null; readonly platform: string },
+  source: LeagueSetup["source"],
+): string {
+  return context.leagueId ? `${context.platform}:${context.leagueId}` : leagueKey(source);
+}
