@@ -25,7 +25,7 @@ export const ODDS_CSS = `
 .otl-picks-games, .otl-picks-table { list-style: none; margin: 0; padding: 0; }
 .otl-picks-games { display: flex; flex-direction: column; gap: var(--ot-space-4); margin: var(--ot-space-3) 0; }
 .otl-picks-games [role="group"] { display: flex; flex-wrap: wrap; gap: var(--ot-space-2); }
-.ots-frame .otl-picks-games button { flex: 1 1 0; min-width: 0; display: flex; align-items: center; justify-content: center; gap: var(--ot-space-1); min-height: 48px; padding: var(--ot-space-2); margin: 0; border: 1px solid var(--ot-grid); border-radius: var(--ot-radius-md); background: transparent; color: var(--ot-text); font: inherit; white-space: normal; overflow-wrap: anywhere; cursor: pointer; }
+.ots-frame .otl-picks-games button { flex: 1 1 0; min-width: min(7em, 100%); display: flex; align-items: center; justify-content: center; gap: var(--ot-space-1); min-height: 48px; padding: var(--ot-space-2); margin: 0; border: 1px solid var(--ot-grid); border-radius: var(--ot-radius-md); background: transparent; color: var(--ot-text); font: inherit; white-space: normal; overflow-wrap: anywhere; cursor: pointer; }
 .ots-frame .otl-picks-games button[aria-pressed="true"] { background: var(--ot-raised); border-color: var(--ot-series-1); box-shadow: inset 0 0 0 1px var(--ot-series-1); font-weight: 700; }
 .otl-picks-games svg, .otl-picks-games .ot-disc { flex-shrink: 0; }
 /* The button's inside: the disc beside the name, or over it where the button is narrow
@@ -49,6 +49,9 @@ export const ODDS_CSS = `
   .otl-picks-move[data-way] { grid-column: 3; grid-row: 2; }
   .otl-picks-table li:has(.otl-picks-move[data-way]) .otl-fig-num { grid-column: 4; grid-row: 2; }
 }
+/* Large text: the record beside the name would squeeze it, so it goes under. */
+.otl-picks-table { container-type: inline-size; }
+@container (max-width: 12em) { .otl-picks-table li .otl-team-words { grid-column: 3 / -1; } .otl-picks-table li .otl-fig-num { grid-column: 4; grid-row: 2; } }
 .otl-legend { display: flex; flex-direction: column; }
 .ots-frame .otl-legend button { display: flex; align-items: center; gap: var(--ot-space-3); width: calc(100% + 2 * var(--ot-space-2)); min-height: 48px; padding: var(--ot-space-2); margin: 0 calc(-1 * var(--ot-space-2)); box-sizing: border-box; border: 0; border-radius: var(--ot-radius-md); background: transparent; color: var(--ot-text); font: inherit; text-align: left; white-space: normal; cursor: pointer; }
 .ots-frame .otl-legend button:hover { background: var(--ot-raised); }
