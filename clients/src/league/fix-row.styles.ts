@@ -1,5 +1,6 @@
 /** The row of a spot to fix (fix-row.tsx), on This week and Lineup. */
 export const FIX_CSS = `
+.otl-bare-row { padding-bottom: var(--ot-space-3); margin-bottom: var(--ot-space-3); border-bottom: 1px solid var(--ot-line); }
 .otl-fix { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ot-space-1); width: 100%; min-width: 0; container-type: inline-size; }
 .otl-fix[data-asks] { min-height: 92px; }
 .otl-fix-pair { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: var(--ot-space-2); width: 100%; }
