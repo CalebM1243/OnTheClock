@@ -155,7 +155,7 @@ async function tour(browser, base, device, settings, scheme) {
             saved.method !== "PUT" ||
             saved.playerId !== "sleeper:p005" ||
             saved.tag !== "target" ||
-            saved.note !== ""
+            "note" in saved
         )
             problems.push(`the star saved ${JSON.stringify(saves)}`);
         await look("starred");
