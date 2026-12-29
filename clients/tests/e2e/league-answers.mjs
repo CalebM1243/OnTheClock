@@ -71,6 +71,43 @@ export const userLeagues = (extremes) => [
     },
 ];
 
+function leagueNews(extremes) {
+    const long = extremes ? "W".repeat(40) : null;
+    const row = (playerId, name, over) => ({
+        playerId,
+        name: long ?? name,
+        position: "RB",
+        club: "NYJ",
+        kind: "club",
+        before: "KC",
+        after: "NYJ",
+        day: "2027-03-08",
+        team: long ?? "Waiver Wolves",
+        mine: true,
+        round: 7,
+        draftedBy: null,
+        beside: null,
+        ...over,
+    });
+    return {
+        state: "ok",
+        start: "2027-03-03",
+        end: "2027-03-09",
+        weeks: 40,
+        rows: [
+            row("p1", "Ada Example", {}),
+            row("p2", "Bo Sample", {
+                kind: "rose",
+                before: null,
+                after: null,
+                mine: false,
+                team: long ?? "Couch Coaches",
+                draftedBy: long ?? "Waiver Wolves",
+            }),
+        ],
+    };
+}
+
 /** Answers every API call the pages make, from the fixtures. */
 export async function answerAll(page, extremes, guillotine = false, fine = false, state = null) {
     await page.route("https://sleepercdn.com/**", (route) =>
@@ -129,6 +166,9 @@ export async function answerAll(page, extremes, guillotine = false, fine = false
             const league = guillotineLeague(extremes, guillotine === "out");
             return json(route, { ...waiverAdvice(), guillotine: league });
         }
+        // The off-season card (#3046): unanswered, it shows a "Try again" of its own on the
+        // first tab, which a check of another tab can still see as it opens.
+        if (path === "/api/v1/league-news") return json(route, leagueNews(extremes));
         if (path === "/api/v1/nfl/games") return json(route, nflGames());
         if (path.startsWith("/api/v1/nfl/games/")) return json(route, nflBox());
         if (path.startsWith("/api/v1/sleeper/users/")) return json(route, userLeagues(extremes));
