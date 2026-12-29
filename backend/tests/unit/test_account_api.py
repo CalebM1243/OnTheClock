@@ -150,7 +150,7 @@ def test_an_account_sees_what_is_kept_about_it(
             "count": 0,
         },
         {
-            "what": "Your notes and tags on players, your draft plans and your draft preparation",
+            "what": "Your notes on players and leaguemates, tags, draft plans and preparation",
             "count": 0,
         },
         {"what": "How many picks we called in your drafts", "count": 0},

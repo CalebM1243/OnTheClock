@@ -65,7 +65,12 @@ packages() {
         cat "$mirrors"
         # A time limit that ran out while packages were being unpacked leaves them half
         # done, and apt then refuses to install anything until they are finished.
-        sudo env DEBIAN_FRONTEND=noninteractive timeout -k 10 60 dpkg --configure -a || true
+        # The dpkg that apt had started outlives apt and holds the lock until it is done
+        # with its packages, so this is tried again until it gets the lock.
+        for _ in {1..15}; do
+            sudo env DEBIAN_FRONTEND=noninteractive timeout -k 10 60 dpkg --configure -a && break
+            sleep 2
+        done
         packages_from_one
     fi
 }

@@ -137,6 +137,8 @@ class TradeTeamOut(DomainModel):
     label: str
     mine: bool
     record: str
+    points_for: float = Field(default=0.0, exclude_if=lambda v: not v, json_schema_extra=OMITTED)
+    """Points scored so far: what Standings breaks equal records by."""
     players: list[TradePlayerOut]
     """Best expected points first; injured-reserve players last."""
     reserve: list[str]
@@ -301,6 +303,7 @@ def league_out(league: TradeLeague) -> TradeLeagueOut:
                 label=team.label,
                 mine=team.mine,
                 record=team.record,
+                points_for=team.points_for,
                 players=[_player(points, p) for p in ordered],
                 reserve=sorted(away),
                 tendency=league.tendency.get(team.team_id),
@@ -494,6 +497,7 @@ def finished_out(
                 label=team.label,
                 mine=team.mine,
                 record=team.record,
+                points_for=team.points_for,
                 players=[player(p) for p in ordered],
                 reserve=sorted(set(team.reserve)),
             )

@@ -11,6 +11,7 @@ import type { SeasonValueOut, SeasonValuesOut } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { Loading } from "../league/Loading";
 import { PlayerOpener, Tap, type Facts } from "../player/Tap";
+import { oneOf, record, upTo, useKept, yesNo } from "../site/keep-choice";
 import { loadSetupWithLeague } from "../site/league-link";
 import { PicksCredit } from "../site/PicksCredit";
 import { PageHeader } from "../site/PageHeader";
@@ -41,6 +42,19 @@ export interface SeasonValuesAppProps {
 
 /** Rows drawn before "Show all". */
 export const FIRST = 25;
+const FIRST_SHOWN: Shown = { tab: "steals", position: "all", round: 0 };
+const AT_TAB = oneOf(...TABS.map((t) => t.id));
+const AT_POSITION = oneOf<Position>("all", ...POSITIONS);
+const AT_ROUND = upTo(30);
+
+function keptShown(value: unknown): Shown | undefined {
+  const tab = AT_TAB(record(value)?.tab);
+  const position = AT_POSITION(record(value)?.position);
+  const round = AT_ROUND(record(value)?.round);
+  return tab === undefined || position === undefined || round === undefined
+    ? undefined
+    : { tab, position, round };
+}
 const SIZES = [8, 10, 12, 14] as const;
 const SCORINGS: readonly (readonly [Scoring, string])[] = [
   ["ppr", "PPR"],
@@ -167,8 +181,8 @@ function Choices(props: {
 }
 
 function Season({ values }: { readonly values: SeasonValuesOut }): JSX.Element {
-  const [shown, setShown] = useState<Shown>({ tab: "steals", position: "all", round: 0 });
-  const [all, setAll] = useState(false);
+  const [shown, setShown] = useKept("values.shown", keptShown, FIRST_SHOWN);
+  const [all, setAll] = useKept("values.all", yesNo, false);
   const change = (next: Partial<Shown>): void => {
     setShown({ ...shown, ...next });
     setAll(false);

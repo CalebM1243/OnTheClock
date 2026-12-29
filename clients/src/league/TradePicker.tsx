@@ -40,6 +40,8 @@ export interface TeamCardProps {
   /** Given on the side that can look through the whole league (#1608): chooses a player of
    * another team, and his team with him. */
   readonly onTake?: ((teamId: string, playerId: string) => void) | undefined;
+  /** To "Teams", offered above this side while it is empty. */
+  readonly onAsk?: (() => void) | null | undefined;
   /** Ask for offers for one player; null while ideas aren't shown. */
   readonly onFind: ((player: NamedPlayer) => void) | null;
   readonly named: NamedPlayer | null;
@@ -90,6 +92,7 @@ export function TeamCard(props: TeamCardProps): JSX.Element {
   return (
     <section class="ots-card otl-trade-team" aria-labelledby={id}>
       <TeamHead {...props} id={id} />
+      <AskTeams onAsk={props.onAsk} />
       {wall !== null ? (
         <Roster
           {...props}
@@ -125,6 +128,16 @@ export function TeamCard(props: TeamCardProps): JSX.Element {
         {said}
       </p>
     </section>
+  );
+}
+
+/** To "Teams", for someone who doesn't know whom to ask. */
+function AskTeams(props: { readonly onAsk: (() => void) | null | undefined }): JSX.Element | null {
+  if (props.onAsk === undefined || props.onAsk === null) return null;
+  return (
+    <button type="button" class="otl-loss-find" onClick={props.onAsk}>
+      Not sure whom to ask? See every team's strong and weak spots
+    </button>
   );
 }
 

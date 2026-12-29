@@ -9150,6 +9150,12 @@
      "title": "Players",
      "type": "array"
     },
+    "pointsFor": {
+     "default": 0.0,
+     "title": "Pointsfor",
+     "type": "number",
+     "x-omitted": true
+    },
     "record": {
      "title": "Record",
      "type": "string"

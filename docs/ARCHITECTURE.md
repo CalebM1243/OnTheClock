@@ -936,6 +936,9 @@ the corpus records as `start_week`), so a draft is never scored with what later 
 did, the same as live; a draft held before enough ADP drafts exist is left out and
 counted in the report. The saved `adp.json` holds the whole-season tables a live draft
 uses.
+With `--adp-week-decay` below 1 newer weeks count more, but the older ones together never
+for less than `DatasetConfig.adp_kept_drafts` (100) drafts, so a couple of drafts in
+December can't replace the season's ([ROOM_LIST_ADP.md](ROOM_LIST_ADP.md)).
 
 What counts as a usable draft is one function (`dataset.left_out_reason`), shared by
 ADP, training, testing, the history check and the live history and profile readers:
@@ -2675,7 +2678,7 @@ tokens, page header and menu, buttons, tabs, chart colours): see
 
 | Page | What it does | Code | Doc |
 |---|---|---|---|
-| League rules (under More) | The league's lineup, scoring, pickups, trades and season in plain words; nothing is guessed, a rule with no words is listed under Other | `league_rules.py`, `league_facts.py`, `api/league_rules.py` | |
+| League rules (under More) | The season's dates on top (with one calendar file of the coming ones), then the league's lineup, scoring, pickups, trades and season in plain words; nothing is guessed, a rule with no words is listed under Other | `league_rules.py`, `league_facts.py`, `season_dates.py`, `api/league_rules.py` | |
 | `/app/practice/` | A whole draft (snake or auction, Sleeper or ESPN settings) against computer leaguemates | `practice/`, `api/practice.py` | [PRACTICE.md](PRACTICE.md) |
 | `/app/start/` | Who to start of two to four players, with no league | `api/start.py` | [LINEUP.md](LINEUP.md) |
 | `/app/touchdowns/` | Touchdown luck: who scored more or fewer touchdowns than expected | `waivers/own_week/touchdowns.py`, `api/touchdowns.py` | [PROJECTIONS.md](PROJECTIONS.md) |

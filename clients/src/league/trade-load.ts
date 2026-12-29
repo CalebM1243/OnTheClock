@@ -12,6 +12,8 @@ import type {
   OfferIn,
   OffersOut,
   TradeAnalysisOut,
+  TradeEvenOut,
+  TradeEvenRequest,
   TradeIdeasOut,
   TradeLeagueOut,
   TradeRequest,
@@ -174,6 +176,28 @@ export async function analyzeTrade(
   if (got.status !== 200) return failure(got.status, got.sent, got.json, platform);
   return looksLikeAnalysis(got.json)
     ? { kind: "ok", analysis: got.json }
+    : { kind: "problem", message: UNEXPECTED };
+}
+
+export type LoadedTradeEven = { readonly kind: "ok"; readonly even: TradeEvenOut } | Problem;
+
+/** One player who would bring this trade closer to even (`POST .../trade-even`). */
+export async function loadTradeEven(
+  fetchFn: LeagueFetch,
+  baseUrl: string,
+  token: string,
+  platform: Platform,
+  leagueId: string,
+  asked: TradeEvenRequest,
+  timeoutMs = IDEAS_TIMEOUT_MS,
+): Promise<LoadedTradeEven> {
+  const path = `${base(platform, leagueId)}/trade-even`;
+  const got = await call(fetchFn, baseUrl, token, path, JSON.stringify(asked), timeoutMs);
+  if ("kind" in got) return got;
+  if (got.status !== 200) return failure(got.status, got.sent, got.json, platform);
+  const players = (got.json as { players?: unknown } | null)?.players;
+  return Array.isArray(players)
+    ? { kind: "ok", even: got.json as TradeEvenOut }
     : { kind: "problem", message: UNEXPECTED };
 }
 

@@ -53,6 +53,59 @@
     ]
    }
   },
+  "/api/v1/espn/leagues/{league_id}/trade-even": {
+   "post": {
+    "operationId": "espn_trade_even_api_v1_espn_leagues__league_id__trade_even_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TradeEvenRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TradeEvenOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Trade Even",
+    "tags": [
+     "trades"
+    ]
+   }
+  },
   "/api/v1/espn/leagues/{league_id}/trade-ideas": {
    "post": {
     "operationId": "espn_trade_ideas_api_v1_espn_leagues__league_id__trade_ideas_post",
@@ -208,6 +261,59 @@
      }
     },
     "summary": "Sleeper Trade Analysis",
+    "tags": [
+     "trades"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/trade-even": {
+   "post": {
+    "operationId": "sleeper_trade_even_api_v1_sleeper_leagues__league_id__trade_even_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TradeEvenRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TradeEvenOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Trade Even",
     "tags": [
      "trades"
     ]
@@ -519,5 +625,110 @@
    }
   }
  },
- "schemas": {}
+ "schemas": {
+  "EvenPlayerOut": {
+   "additionalProperties": false,
+   "properties": {
+    "fromTeam": {
+     "title": "Fromteam",
+     "type": "string"
+    },
+    "player": {
+     "$ref": "#/components/schemas/TradePlayerOut"
+    },
+    "sides": {
+     "items": {
+      "$ref": "#/components/schemas/TradeSideOut"
+     },
+     "title": "Sides",
+     "type": "array"
+    }
+   },
+   "required": [
+    "player",
+    "fromTeam",
+    "sides"
+   ],
+   "title": "EvenPlayerOut",
+   "type": "object"
+  },
+  "TradeEvenOut": {
+   "additionalProperties": false,
+   "properties": {
+    "players": {
+     "items": {
+      "$ref": "#/components/schemas/EvenPlayerOut"
+     },
+     "title": "Players",
+     "type": "array"
+    },
+    "weeksCounted": {
+     "title": "Weekscounted",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "weeksCounted",
+    "players"
+   ],
+   "title": "TradeEvenOut",
+   "type": "object"
+  },
+  "TradeEvenRequest": {
+   "additionalProperties": false,
+   "properties": {
+    "aGives": {
+     "items": {
+      "maxLength": 40,
+      "type": "string"
+     },
+     "maxItems": 20,
+     "title": "Agives",
+     "type": "array"
+    },
+    "bGives": {
+     "items": {
+      "maxLength": 40,
+      "type": "string"
+     },
+     "maxItems": 20,
+     "title": "Bgives",
+     "type": "array"
+    },
+    "keep": {
+     "items": {
+      "maxLength": 40,
+      "type": "string"
+     },
+     "maxItems": 5,
+     "title": "Keep",
+     "type": "array"
+    },
+    "team": {
+     "pattern": "^\\d{1,4}$",
+     "title": "Team",
+     "type": "string"
+    },
+    "teamA": {
+     "pattern": "^\\d{1,4}$",
+     "title": "Teama",
+     "type": "string"
+    },
+    "teamB": {
+     "pattern": "^\\d{1,4}$",
+     "title": "Teamb",
+     "type": "string"
+    }
+   },
+   "required": [
+    "teamA",
+    "teamB",
+    "aGives",
+    "bGives",
+    "team"
+   ],
+   "title": "TradeEvenRequest",
+   "type": "object"
+  }
+ }
 }

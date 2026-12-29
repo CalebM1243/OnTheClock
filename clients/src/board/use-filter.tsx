@@ -5,7 +5,16 @@ import { useMemo, useRef, useState } from "preact/hooks";
 
 import type { BoardOut, BoardPlayer, NoteOut } from "../core/api.gen";
 import { EmptyState } from "../site/PageTitle";
-import { clubsOf, countOn, filtered, foundWords, NO_FILTERS, type Filters } from "./filters";
+import { useKept } from "../site/keep-choice";
+import {
+  clubsOf,
+  countOn,
+  filtered,
+  foundWords,
+  keptFilters,
+  NO_FILTERS,
+  type Filters,
+} from "./filters";
 import type { FilterSheetProps } from "./FilterSheet";
 import { visible, type PositionFilter } from "./model";
 
@@ -32,7 +41,7 @@ interface Asked {
 
 export function useFilter(asked: Asked): Filtering {
   const { board, position, query } = asked;
-  const [filters, setFilters] = useState(NO_FILTERS);
+  const [filters, setFilters] = useKept("board.filters", keptFilters, NO_FILTERS);
   // Read at the next change, not as they change: a tag taken off under "My tags" must not
   // take its row from under the finger.
   const notes = useRef(asked.notes);

@@ -15,6 +15,7 @@ import { GOOGLE_CSS } from "../../ui/google-button.styles";
 import { browserStore } from "../../site/browser-store";
 import type { TextStore } from "../remembered";
 import { Clip } from "./Clip";
+import type { Early } from "./early";
 import { FreeTools, FREE_TOOLS, FREE_TOOLS_CSS, FREE_TOOLS_TITLE } from "./FreeTools";
 import { Peek, PEEK_FORM_CSS } from "./Peek";
 import { signInWords } from "./sign-in-words";
@@ -402,6 +403,17 @@ function GradeLink(): JSX.Element {
   );
 }
 
+function Top(): JSX.Element {
+  return (
+    <header class="otf-top">
+      <p class="otf-brand">
+        <Brand at="front" />
+      </p>
+      <SiteNav current="panel" />
+    </header>
+  );
+}
+
 export function FrontPage(props: {
   /** What the server said about sign-in (null: not yet, or it can't say). */
   readonly account: AccountProbe | null;
@@ -415,31 +427,28 @@ export function FrontPage(props: {
   readonly peek?: string | undefined;
   /** With `peek`: the one of their leagues a shared link names. */
   readonly peekLeague?: string | undefined;
+  /** Typed and pressed before this code was here. */
+  readonly early?: Early | undefined;
 }): JSX.Element {
   const { account } = props;
   const googleOffered = account === null || account.google;
   const words = signInWords(account === null ? null : account.signup);
   const tryDraft = account?.tryDraft === true;
+  const offer = { googleOffered, words };
   return (
     <div class="otf">
-      <header class="otf-top">
-        <p class="otf-brand">
-          <Brand at="front" />
-        </p>
-        <SiteNav current="panel" />
-      </header>
+      <Top />
       <div class="otf-intro">
         <h1>{HEADLINE}</h1>
         <p class="otf-lede">{LEDE}</p>
         <p class="otf-works">{WORKS_WITH}</p>
         <Peek
+          {...{ first: props.peek, firstLeague: props.peekLeague, early: props.early }}
           store={props.store ?? browserStore()}
-          first={props.peek}
-          firstLeague={props.peekLeague}
         >
-          <SignIn googleOffered={googleOffered} words={words} />
+          <SignIn {...offer} />
         </Peek>
-        <SignIn googleOffered={googleOffered} words={words} tryDraft={tryDraft} free />
+        <SignIn {...offer} tryDraft={tryDraft} free />
       </div>
       <Clip
         still={props.picture}
@@ -475,7 +484,7 @@ export function FrontPage(props: {
         </p>
       ) : null}
       <div class="otf-again">
-        <SignIn googleOffered={googleOffered} words={words} tryDraft={tryDraft} />
+        <SignIn {...offer} tryDraft={tryDraft} />
         <KeyBox open={!googleOffered} onKey={props.onKey} />
       </div>
       <div class="otf-foot">
@@ -499,6 +508,7 @@ export function Front(props: {
   readonly peek?: string | undefined;
   /** With `peek`: the one of their leagues a shared link names. */
   readonly peekLeague?: string | undefined;
+  readonly early?: Early | undefined;
 }): JSX.Element {
   const [account, setAccount] = useState<AccountProbe | null>(null);
   const ask = props.probe ?? probeAccount;
@@ -522,6 +532,7 @@ export function Front(props: {
       onKey={props.onKey}
       peek={props.peek}
       peekLeague={props.peekLeague}
+      early={props.early}
     />
   );
 }

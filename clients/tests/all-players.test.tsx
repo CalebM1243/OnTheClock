@@ -331,7 +331,7 @@ describe("All players with the scores unread", () => {
     await waitFor(() => expect(query(asked)).toContain("sort=name"));
     fireEvent.click(screen.getByRole("button", { name: "RB" }));
     await waitFor(() => expect(query(asked)).toContain("position=RB&over=4&sort=name"));
-    await screen.findByText("This season's scores can't be read right now.");
+    await screen.findByText("This season's scores can't be shown here now.");
     expect(asked.filter((url) => url.includes("sort=ahead"))).toHaveLength(1);
   });
 

@@ -6,6 +6,7 @@ import type { ComponentChildren, JSX } from "preact";
 import { useState } from "preact/hooks";
 
 import type { DynastyValuedPlayer, DynastyTradeValues } from "../core/api.gen";
+import { shortText, upTo, useKept } from "../site/keep-choice";
 import { useAddedRows } from "../ui/added-rows";
 import { PlayerCell, PlayerPic } from "../ui/PlayerPic";
 import { Tap } from "../player/Tap";
@@ -130,8 +131,8 @@ function PlayerTable(props: {
   readonly choice: ComponentChildren;
 }): JSX.Element {
   const [text, setText] = useState("");
-  const [position, setPosition] = useState<string>("All");
-  const [limit, setLimit] = useState(PAGE);
+  const [position, setPosition] = useKept<string>("dynasty.position", shortText, "All");
+  const [limit, setLimit] = useKept("dynasty.limit", upTo(5_000), PAGE);
   const all = filterPlayers(props.players, text, position, props.players.length);
   const shown = all.slice(0, limit);
   const goToAdded = useAddedRows(shown.length);

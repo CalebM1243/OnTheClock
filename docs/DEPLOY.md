@@ -245,6 +245,14 @@ waits while a draft is under way (the server's `/healthz` `liveDrafts`): the req
 stays and the next run tries again. What happened goes to
 `data\promote\done\<id>.json` and `data\promote\task.log`.
 
+It also refuses a folder whose newest average-pick tables hold fewer players than a draft
+takes (224), or less than three quarters of what the folder sent before it had. Such
+tables make waiting look free, so a kicker can lead early
+([ROOM_LIST_ADP.md](ROOM_LIST_ADP.md)); a training run warns about them in its report. To
+send one all the same, for example to go back to an older folder, add
+`"short_tables": true` to the request. A rollback and the hourly resend are never refused
+for this.
+
 **A server that lost its models.** If the server ever starts on an empty disk, its
 `/healthz` says `models: missing` and predictions get weaker until models are put back.
 After each send that worked the task remembers the folder and its hash
