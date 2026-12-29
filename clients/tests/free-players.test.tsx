@@ -758,7 +758,7 @@ describe("the groups", () => {
     expect(look.getAttribute("aria-expanded")).toBe("true");
     fireEvent.click(look);
     expect(field().hidden).toBe(true);
-    act(() => wishFind("Kenny"));
+    void act(() => wishFind("Kenny"));
     expect(field().hidden).toBe(false);
     takeFindWish();
   });
