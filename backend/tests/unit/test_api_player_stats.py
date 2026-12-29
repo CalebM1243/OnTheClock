@@ -203,9 +203,11 @@ def test_a_player_still_around_goes_by_his_sleeper_number(league: FakeSleeperAPI
         listed = {ids[around]: SleeperPlayer(ids[around], "Still Here", Position.RB, "KC")}
         api.app.state.sleeper_players = SimpleNamespace(positions=lambda: listed)  # type: ignore[attr-defined]
         found = _by_id(_get(api, season=2019, position="RB"))
-    assert ids[around] in found and around not in found
+    assert ids[around] in found
+    assert around not in found
     # One who is not on today's list keeps the files' number.
-    assert gone in found and ids[gone] not in found
+    assert gone in found
+    assert ids[gone] not in found
 
 
 def test_numbers_are_matched_only_one_to_one() -> None:
