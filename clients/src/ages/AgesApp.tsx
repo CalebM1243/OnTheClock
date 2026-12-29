@@ -178,6 +178,8 @@ interface PageProps {
 
 function Result(props: PageProps): JSX.Element {
   const { answer, cut, yours } = props;
+  // A phone shows one position at a time: four charts in a column are pages of scrolling.
+  const [picked, setPicked] = useState<Position>("RB");
   return (
     <>
       <section class="ots-card">
@@ -194,13 +196,30 @@ function Result(props: PageProps): JSX.Element {
         {answer.withoutBirthDate > 0 && (
           <p class="otag-note">{answer.withoutBirthDate} with no birth date are left out.</p>
         )}
+        <div class="ot-seg otag-pick" role="group" aria-label="Position">
+          {answer.positions.map((one) => (
+            <button
+              key={one.position}
+              type="button"
+              aria-pressed={picked === one.position}
+              onClick={() => setPicked(one.position)}
+            >
+              {one.position}
+            </button>
+          ))}
+        </div>
         <div class="otag-four">
           {answer.positions.map((one) => (
-            <Chart key={`${one.position}-${props.scoring}`} one={one} {...props} />
+            <Chart
+              key={`${one.position}-${props.scoring}`}
+              one={one}
+              picked={picked === one.position}
+              {...props}
+            />
           ))}
         </div>
       </section>
-      <Later answer={answer} />
+      <Later answer={answer} picked={picked} />
       <p class="otag-note">
         Numbers from{" "}
         <a href="https://github.com/nflverse/nflverse-data" rel="noreferrer">
@@ -212,7 +231,9 @@ function Result(props: PageProps): JSX.Element {
   );
 }
 
-function Chart(props: PageProps & { readonly one: AgesPosition }): JSX.Element {
+function Chart(
+  props: PageProps & { readonly one: AgesPosition; readonly picked: boolean },
+): JSX.Element {
   const { one, cut, yours } = props;
   const [open, setOpen] = useState<number | null>(null);
   const mine = yours?.players.filter((p) => p.position === one.position) ?? [];
@@ -220,7 +241,7 @@ function Chart(props: PageProps & { readonly one: AgesPosition }): JSX.Element {
   const most = Math.max(1, ...one.bars.map(count));
   const name = MANY[one.position] ?? one.position;
   return (
-    <div class="otag-chart">
+    <div class="otag-chart" data-picked={props.picked}>
       <h3>{name}</h3>
       <ul>
         {rowsOf(one.bars, mine).map((bar) => (
@@ -277,7 +298,7 @@ function Behind(props: PageProps & { readonly age: number; readonly position: Po
   if (rows === null) return <p class="otag-note otag-behind">Reading…</p>;
   if (typeof rows === "string") return <p class="otag-behind">{rows}</p>;
   return (
-    <div class="otag-behind">
+    <div class="otag-behind" role="region" aria-label={`${MANY[position]} at ${age}`} tabIndex={0}>
       <Names rows={rows.filter((r) => r.rank <= cut)} position={position} />
     </div>
   );
@@ -316,14 +337,14 @@ function Extremes(props: {
   );
 }
 
-function Later(props: { readonly answer: Ages }): JSX.Element {
+function Later(props: { readonly answer: Ages; readonly picked: Position }): JSX.Element {
   const { answer } = props;
   return (
     <section class="ots-card">
       <h2>What a season later looked like</h2>
       <div class="otag-four">
         {answer.positions.map((one) => (
-          <div class="otag-chart" key={one.position}>
+          <div class="otag-chart" key={one.position} data-picked={props.picked === one.position}>
             <h3>{MANY[one.position] ?? one.position}</h3>
             <ul>
               {one.bars

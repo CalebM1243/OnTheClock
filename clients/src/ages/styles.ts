@@ -7,6 +7,12 @@ export const AGES_CSS = `
 .otag-note a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; }
 .otag-four { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: var(--ot-space-4); }
 .otag-chart { min-width: 0; }
+.otag-pick { display: none; }
+.otag-pick button { min-height: 44px; min-width: 64px; }
+@media (max-width: 599px) {
+  .otag-pick { display: inline-flex; }
+  .otag-chart[data-picked="false"] { display: none; }
+}
 .otag-chart h3 { margin: 0 0 var(--ot-space-2); }
 .otag-chart h4 { margin: var(--ot-space-3) 0 0; font-size: var(--ot-text-sm); color: var(--ot-muted); }
 .otag-chart ul { list-style: none; margin: 0; padding: 0; }
@@ -21,6 +27,9 @@ button.otag-bar:disabled { cursor: default; }
 .otag-faces { display: flex; flex-wrap: wrap; justify-content: flex-end; max-width: 45%; }
 .otag-faces:empty { display: none; }
 .otag-behind { flex-basis: 100%; }
+/* Dozens of names under one bar would push the rest of the chart out of sight. */
+div.otag-behind { max-height: 360px; overflow-y: auto; border-block: 1px solid var(--ot-line); }
+button.otag-bar[aria-expanded="true"] .otag-age { color: var(--ot-text); font-weight: 700; }
 .otag-names li { display: flex; align-items: center; gap: var(--ot-space-3); padding: var(--ot-space-1) 0; }
 .otag-who { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
 .otag-who a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; color: var(--ot-text); font-weight: 700; }
