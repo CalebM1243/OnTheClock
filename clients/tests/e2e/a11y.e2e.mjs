@@ -33,7 +33,7 @@ import {
     weekPreview,
 } from "./league-fixture.mjs";
 import { answerAll } from "./league-answers.mjs";
-import { answers, noPictures } from "./screens.mjs";
+import { PUZZLE, answers, noPictures } from "./screens.mjs";
 import { SILHOUETTE, TRADES_CARD } from "./trades-fixture.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -706,37 +706,10 @@ const steadyShown = {
 };
 
 /** Who is it? with made-up players, played through: a miss, then the answer. */
-const PUZZLE_PLAYERS = ["Ada Example-Longname", "Bo Sample"].map((name, i) => ({
-    playerId: `00-000000${i}`,
-    name,
-    position: i === 0 ? "RB" : "WR",
-    clubs: ["KC"],
-    years: [2019, 2020],
-    best: 250 - i * 40,
-}));
 const puzzleSolved = {
     prepare: (page) =>
         page.route("**/api/v1/puzzle**", (route) =>
-            route.fulfill({
-                contentType: "application/json",
-                body: JSON.stringify({
-                    day: 400,
-                    today: 400,
-                    date: "2027-02-04",
-                    players: PUZZLE_PLAYERS,
-                    answer: {
-                        ...PUZZLE_PLAYERS[0],
-                        line: "300 carries, 1,500 yards, 14 touchdowns",
-                        bestYear: 2019,
-                        bestClub: "KC",
-                        seasons: [
-                            { year: 2019, points: 250 },
-                            { year: 2020, points: 180 },
-                        ],
-                        top: 2,
-                    },
-                }),
-            }),
+            route.fulfill({ contentType: "application/json", body: JSON.stringify(PUZZLE) }),
         ),
     act: async (page) => {
         for (const name of ["Bo Sample", "Ada Example"]) {

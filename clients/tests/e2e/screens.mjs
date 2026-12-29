@@ -301,6 +301,33 @@ export const SEASON_VALUES = {
     ),
 };
 
+/** Who is it? with made-up players; the first is the day's answer. */
+const PUZZLE_PLAYERS = ["Ada Example-Longname", "Bo Sample"].map((name, i) => ({
+    playerId: `00-000000${i}`,
+    name,
+    position: i === 0 ? "RB" : "WR",
+    clubs: ["KC"],
+    years: [2019, 2020],
+    best: 250 - i * 40,
+}));
+export const PUZZLE = {
+    day: 400,
+    today: 400,
+    date: "2027-02-04",
+    players: PUZZLE_PLAYERS,
+    answer: {
+        ...PUZZLE_PLAYERS[0],
+        line: "300 carries, 1,500 yards, 14 touchdowns",
+        bestYear: 2019,
+        bestClub: "KC",
+        seasons: [
+            { year: 2019, points: 250 },
+            { year: 2020, points: 180 },
+        ],
+        top: 2,
+    },
+};
+
 export async function answers(page) {
     await answerAll(page, false);
     await noPictures(page);
@@ -313,6 +340,7 @@ export async function answers(page) {
     await page.route("**/api/v1/account", (route) => json(route, ACCOUNT));
     await page.route("**/api/v1/dynasty/**", (route) => json(route, DYNASTY));
     await page.route("**/season-leaders?**", (route) => json(route, SEASONS));
+    await page.route("**/api/v1/puzzle**", (route) => json(route, PUZZLE));
     await page.route("**/api/v1/nfl/standings", (route) => json(route, NFL_STANDINGS));
     await page.route("**/api/v1/rewind", (route) => json(route, ["2025"]));
     await page.route("**/api/v1/picks", (route) => json(route, PICKS));
