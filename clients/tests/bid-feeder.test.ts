@@ -88,6 +88,20 @@ describe("an auction's bids, which the page hears as picks (#1615)", () => {
     feeder.stop();
   });
 
+  it("reads again on the offer's second message, 59 ms after the first", async () => {
+    const { feeder, asked, state, pass, running, named } = rig();
+    await running();
+    await pass(1_500);
+    feeder.pickSeen(); // new_draft_offer: Sleeper's draft still names nobody new
+    await pass(50);
+    state.nominated = "200";
+    feeder.draftSeen(); // draft_updated_by_offer: now it does
+    await pass(1_200);
+    expect(named()).toBe("200");
+    expect(asked.length).toBeGreaterThanOrEqual(3);
+    feeder.stop();
+  });
+
   it("reads at most 6 times for 20 bids in 5 seconds, and reads the last one", async () => {
     const { feeder, asked, timers, state, pass, running, named } = rig();
     await running();

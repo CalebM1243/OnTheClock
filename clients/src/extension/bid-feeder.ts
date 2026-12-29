@@ -222,6 +222,12 @@ export class BidFeeder extends SleeperFeeder {
     this.bids.stop();
   }
 
+  /** An offer's second message is not a pick: it is the hint that the bid can be read. */
+  override draftSeen(): void {
+    super.draftSeen();
+    if (!this.ended) this.bids.hear();
+  }
+
   override pickSeen(): void {
     super.pickSeen();
     if (!this.ended) this.bids.hear();
