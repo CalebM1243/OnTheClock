@@ -319,7 +319,12 @@ class LiveFeedSource:
         if silence is not None:
             left = silence - (now - self.last_lines)
             if left <= 0:
-                return lost, math.inf
+                # A pause that also stops the clock lines looks the same from here.
+                return (
+                    "the draft room's tab was closed or lost its connection, or the "
+                    "draft is paused; the board may be behind",
+                    math.inf,
+                )
             until_quiet = min(until_quiet, left)
         if silent >= limit:
             return (
