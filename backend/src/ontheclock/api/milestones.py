@@ -26,6 +26,7 @@ from ontheclock.league_facts import EASTERN
 from ontheclock.lineups import milestones as worked
 from ontheclock.lineups.milestone_reads import PLAYER_FIELDS, Reads
 from ontheclock.lineups.milestone_stats import Game, kept_career, parse_week
+from ontheclock.usage.features import NFL_NUMBERS, not_counted
 
 _LOG = logging.getLogger(__name__)
 
@@ -209,6 +210,7 @@ async def _worked_out(request: Request, reads: Reads) -> Milestones:
 
 
 @router.get("/milestones", response_model=Milestones, dependencies=[Depends(limit_client)])
+@not_counted(NFL_NUMBERS)
 async def milestones(request: Request, response: Response) -> Milestones:
     state = _state_of(request.app)
     async with state.lock:

@@ -36,6 +36,7 @@ from ontheclock.prize_store import PrizeLimitError, PrizeStore
 from ontheclock.story.facts import StoryBook, WeekFacts
 from ontheclock.transactions.service import TransactionService, TransactionsNotReadyError
 from ontheclock.transactions.store import CardStore
+from ontheclock.usage.features import Feature, counts_as
 
 router = APIRouter(
     prefix="/api/v1",
@@ -359,6 +360,7 @@ Cards = Annotated[CardStore, Depends(get_card_store)]
     response_model=PrizesOut,
     dependencies=[Depends(league_place)],
 )
+@counts_as(Feature.REPORT_CARDS)
 async def sleeper_prizes(
     request: Request, league_id: SleeperLeagueId, service: Service, store: Store
 ) -> PrizesOut:
@@ -371,6 +373,7 @@ async def sleeper_prizes(
     response_model=PrizesOut,
     dependencies=[Depends(league_place)],
 )
+@counts_as(Feature.REPORT_CARDS)
 async def sleeper_prizes_save(
     request: Request,
     league_id: SleeperLeagueId,
@@ -388,6 +391,7 @@ async def sleeper_prizes_save(
     response_model=PrizesOut,
     dependencies=[restored(Kind.HISTORY, Kind.WAIVERS)],
 )
+@counts_as(Feature.REPORT_CARDS)
 async def espn_prizes(
     request: Request, league_id: EspnLeagueId, cards: Cards, store: Store
 ) -> PrizesOut:
@@ -400,6 +404,7 @@ async def espn_prizes(
     response_model=PrizesOut,
     dependencies=[restored(Kind.HISTORY, Kind.WAIVERS)],
 )
+@counts_as(Feature.REPORT_CARDS)
 async def espn_prizes_save(
     request: Request, league_id: EspnLeagueId, setup: PrizeSetup, cards: Cards, store: Store
 ) -> PrizesOut:

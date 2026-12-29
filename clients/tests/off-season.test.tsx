@@ -381,7 +381,7 @@ describe("what the closed tabs offer (#2819)", () => {
     await rows(["Rivalries"]);
   });
 
-  it("keeps the one card for Yahoo and for a page under More", async () => {
+  it("keeps the one card for Yahoo and for a page under More", () => {
     closed({ platform: "yahoo", tab: "trade" });
     screen.getByText("Trades open again with week 1.", { exact: false });
     expect(rowNames()).toEqual([]);
@@ -485,7 +485,7 @@ describe("one name for the first tab (#2819)", () => {
     expect(store.getItem("ontheclock.league.over.v1")).toBe("[]");
   });
 
-  it("is kept per season for an ESPN league, which keeps its id", async () => {
+  it("is kept per season for an ESPN league, which keeps its id", () => {
     const store = new Store();
     savePlatform(store, "espn");
     store.setItem(ESPN_CHOICE_KEY, "4455");

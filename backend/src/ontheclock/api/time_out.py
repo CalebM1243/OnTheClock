@@ -22,6 +22,7 @@ from ontheclock.api.waivers import get_waivers
 from ontheclock.domain.models import DomainModel
 from ontheclock.time_out.cases import POSITIONS
 from ontheclock.time_out.parts import LABELS, part_of
+from ontheclock.usage.features import Feature, counts_as
 from ontheclock.waivers.service import WaiverService
 
 _log = logging.getLogger(__name__)
@@ -133,6 +134,7 @@ async def _hurt(request: Request, service: WaiverService) -> list[HurtPlayer]:
 
 
 @router.get("/time-out", response_model=TimeOut)
+@counts_as(Feature.WAIVERS)
 async def time_out(
     request: Request,
     service: Annotated[WaiverService, Depends(get_waivers)],

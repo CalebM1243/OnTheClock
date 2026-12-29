@@ -18,6 +18,7 @@ from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import get_waivers_of
 from ontheclock.domain.models import DomainModel
 from ontheclock.shared_read import SharedReads
+from ontheclock.usage.features import NFL_NUMBERS, not_counted
 from ontheclock.waivers import roles as figures
 
 _LOG = logging.getLogger(__name__)
@@ -177,6 +178,7 @@ async def _all(request: Request) -> NflRolesOut:
 
 
 @router.get("/roles", response_model=NflRolesOut)
+@not_counted(NFL_NUMBERS)
 async def nfl_roles(
     request: Request,
     position: Annotated[Literal["RB", "WR", "TE"] | None, Query()] = None,

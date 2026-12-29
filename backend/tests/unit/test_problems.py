@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import sqlite3
 from collections.abc import Iterator
@@ -21,6 +22,7 @@ from ontheclock.api.auth import form_token
 from ontheclock.api.problems import ADDRESS_MESSAGE, OFF_MESSAGE
 from ontheclock.config import Settings
 from ontheclock.main import create_app
+from ontheclock.pages import load_league_ids
 from ontheclock.problems import store as store_module
 from ontheclock.problems.names import KINDS, LEAGUE_TABS, PAGES, page_label
 from ontheclock.problems.store import (
@@ -823,3 +825,17 @@ def test_deleting_the_account_takes_its_list_with_it(api: TestClient) -> None:
     assert gone.status_code == 200, gone.text
     assert reports(api).mine(account) == []
     assert api.get(MINE, headers=jake).status_code == 401
+
+
+def test_the_league_pages_are_read_from_the_build_or_from_their_files(tmp_path: Path) -> None:
+    source = tmp_path / "pages"
+    source.mkdir()
+    for key, order in (("b", 20), ("a", None), ("c", 10)):
+        (source / f"{key}.json").write_text(json.dumps({"id": f"page-{key}", "order": order}))
+    assert load_league_ids(None, source) == ("page-c", "page-b", "page-a")
+    assert load_league_ids(tmp_path, source) == ("page-c", "page-b", "page-a")
+    (tmp_path / "league-pages.json").write_text(json.dumps(["built"]))
+    assert load_league_ids(tmp_path, source) == ("built",)
+    ours = load_league_ids(None)
+    assert ours
+    assert set(ours) <= set(LEAGUE_TABS)

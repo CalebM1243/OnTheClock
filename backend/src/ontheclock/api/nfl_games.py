@@ -21,6 +21,7 @@ from ontheclock.api.waivers import get_game_lines
 from ontheclock.domain.models import DomainModel
 from ontheclock.features import GAME_CLOCK, feature_on
 from ontheclock.lineups.nfl_games import NflGame
+from ontheclock.usage.features import not_counted
 from ontheclock.waivers.service import opener_near
 
 _LOG = logging.getLogger(__name__)
@@ -101,6 +102,7 @@ async def _scheduled(request: Request, season: int, week: int) -> list[NflGameOu
 
 
 @router.get("/games", response_model=NflGamesOut)
+@not_counted("the NFL's own scores: no league in it, and no feature bit of its own")
 async def nfl_games(
     request: Request, week: Annotated[int | None, Query(ge=1, le=LAST_WEEK)] = None
 ) -> NflGamesOut:

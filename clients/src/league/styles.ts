@@ -123,6 +123,18 @@ export const LEAGUE_CSS = `
 .otl-bar-text p span { display: inline-block; max-width: 100%; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otl-bar-line .ot-btn { flex: none; }
 .ots-cardshare-open { align-self: flex-start; margin-top: var(--ot-space-3); }
+/* "Copy for the chat" and the Share beside it: as they come on a phone, and on a laptop the
+   size of their words at the card's top right. Words shown to copy by hand go under, full width. */
+.otl-tools { display: contents; }
+@media (min-width: 900px) {
+  .ots-frame .ots-card:has(.otl-tools) { position: relative; }
+  .ots-frame .ots-card:has(.otl-tools button) > h2:first-of-type { padding-right: 20rem; }
+  .otl-tools { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--ot-space-2); position: absolute; top: var(--ot-space-3); right: var(--ot-space-4); }
+  .otl-tools > .ots-cardshare-open, .otl-tools > .otl-foot { margin: 0; }
+  .otl-tools .otl-foot > .ot-btn { align-self: flex-end; }
+  .otl-tools:has(textarea) { position: static; }
+  .otl-tools:has(textarea) > .otl-foot { flex: 1 0 100%; }
+}
 .otl-bar-note { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-base); }
 .otl-headpick, .otl-back-title { display: none; }
 @media (max-width: 720px) {
@@ -301,4 +313,5 @@ ${PLAYER_PIC_CSS}
 ${TAP_CSS}.otl-yahoo { margin: var(--ot-space-6) 0 0; color: var(--ot-muted); font-size: var(--ot-text-base); }
 .ot-sitefoot-lead { flex: 0 0 100%; grid-column: 1 / -1; margin: 0; text-align: center; }
 .ot-sitefoot .otl-yahoo-from:is(:hover, :focus-visible) { text-decoration: underline; }
+@media (min-width: 900px) { .otl-chooser > .ot-btn, .otl-chooser .otl-form > .ot-btn, .otl-chooser form > .ot-btn { align-self: flex-start; justify-self: start; } }
 `;

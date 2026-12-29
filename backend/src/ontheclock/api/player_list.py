@@ -52,6 +52,7 @@ from ontheclock.domain.models import DomainModel
 from ontheclock.features import STAND_IN, feature_on
 from ontheclock.league_copies import Kind, restored
 from ontheclock.trades.sleeper import Finished
+from ontheclock.usage.features import Feature, counts_as
 from ontheclock.waivers.addable import Add
 from ontheclock.waivers.espn_form import league_scoring_of
 from ontheclock.waivers.espn_news import sleeper_id
@@ -519,6 +520,7 @@ async def _sleeper_now(
     response_model=PlayerListOut,
     dependencies=[Depends(league_place)],
 )
+@counts_as(Feature.WAIVERS)
 async def sleeper_player_list(
     request: Request,
     league_id: SleeperLeagueId,
@@ -553,6 +555,7 @@ async def sleeper_player_list(
     response_model=PlayerListOut,
     dependencies=[restored(Kind.WAIVERS)],
 )
+@counts_as(Feature.WAIVERS)
 async def espn_player_list(
     request: Request,
     league_id: EspnLeagueId,

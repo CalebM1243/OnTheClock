@@ -33,6 +33,7 @@ from ontheclock.api.waivers import (
 )
 from ontheclock.domain.models import DomainModel
 from ontheclock.league_copies import Kind, restored
+from ontheclock.usage.features import Feature, counts_as
 from ontheclock.waivers.service import WaiverService
 from ontheclock.waivers.swap import Context
 from ontheclock.waivers.swap_sleeper import SwapReads
@@ -111,6 +112,7 @@ async def _in_turn(request: Request, context: Context) -> WeeksAheadAnswer:
     response_model=WeeksAheadAnswer,
     dependencies=[Depends(league_place)],
 )
+@counts_as(Feature.WAIVERS)
 async def sleeper_weeks_ahead(
     request: Request,
     league_id: SleeperLeagueId,
@@ -129,6 +131,7 @@ async def sleeper_weeks_ahead(
     response_model=WeeksAheadAnswer,
     dependencies=[restored(Kind.WAIVERS)],
 )
+@counts_as(Feature.WAIVERS)
 async def espn_weeks_ahead(
     request: Request, league_id: EspnLeagueId, lines: Lines
 ) -> WeeksAheadAnswer:
