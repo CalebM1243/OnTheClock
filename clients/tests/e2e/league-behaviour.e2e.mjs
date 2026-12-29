@@ -448,6 +448,54 @@ async function focusKept(browser, base) {
     }
 }
 
+/** Best waiver and free-agent pickups (#2956): each row is one line, picture, words and
+ * points from left to right, on a phone and a laptop, with one player and with two. */
+async function pickupRows(browser, base) {
+    const card = transactionsCard();
+    const two = card.moves.find((move) => move.kind !== "trade");
+    const side = two.sides[0];
+    side.gets = [...side.gets, "Second Man"];
+    side.getsPlayers = [
+        ...side.getsPlayers,
+        { ...side.getsPlayers[0], playerId: "9999", name: "Second Man" },
+    ];
+    two.swing = 999;
+    const found = [];
+    for (const [device, settings] of [
+        ["phone", PHONE],
+        ["laptop", { ...DESKTOP, viewport: { width: 1440, height: 900 } }],
+    ]) {
+        const page = await browser.newPage(settings);
+        page.setDefaultTimeout(WAIT);
+        try {
+            await answerAll(page, false);
+            await page.route("**/sleeper/leagues/*/transactions*", (route) => json(route, card));
+            await page.goto(`${base}/league/`);
+            await remember(page);
+            await page.reload();
+            await openTab(page, "Trades and pickups");
+            await page.locator("li.otl-pickup").first().waitFor();
+            const wrong = await page.evaluate(() =>
+                [...document.querySelectorAll("li.otl-pickup")].flatMap((row, at) => {
+                    const boxes = [...row.children].map((part) => part.getBoundingClientRect());
+                    const inLine = boxes.every(
+                        (box, i) =>
+                            i === 0 ||
+                            (box.left >= boxes[i - 1].right - 1 &&
+                                box.top < boxes[0].bottom &&
+                                box.bottom > boxes[0].top),
+                    );
+                    return boxes.length === 3 && inLine ? [] : [`pickup ${at} is not one line`];
+                }),
+            );
+            found.push(...wrong.map((line) => `${device}: ${line}`));
+        } finally {
+            await page.close();
+        }
+    }
+    return found;
+}
+
 /** Standings while a week is being played (#1982): a Sleeper league with one week of the
  * regular season left and six games on. Both views pass the screen checks, a row keeps its
  * height in both, and the switch keeps its place. */
@@ -530,6 +578,11 @@ async function singleChecks(browser, base) {
     check(
         standings.length === 0,
         `Standings shows a week being played in both views${standings.length ? `:\n  ${standings.join("\n  ")}` : ""}`,
+    );
+    const pickups = await pickupRows(browser, base);
+    check(
+        pickups.length === 0,
+        `each pickup is one line, with one player and with two${pickups.length ? `: ${pickups.join("; ")}` : ""}`,
     );
     await newLineShown(browser, base, PHONE);
     await newLineShown(browser, base, SMALL_PHONE);
