@@ -617,6 +617,7 @@ export function freePlayers(position = null) {
             averaged: false,
             statusChanged: false,
         },
+        meets: { opponent: "DAL", home: i % 2 === 0 },
         thisWeek: tenth(7 + i),
         ahead: tenth(3 * (7 + i)),
         addable: i === 0 ? "claim" : "now",
@@ -1669,6 +1670,7 @@ export function bothLineups(extremes = false) {
         projected: 9 + i,
         injury: i % 2 === 1 ? "Questionable" : player.injury,
         kickoff: "2026-12-20T18:00:00Z",
+        meets: { opponent: "PHI", home: true },
     });
     const men = best.flatMap(({ player }) => (player === null ? [] : [player]));
     const side = (name, teamId, bench) => ({
@@ -1740,6 +1742,7 @@ export function lineupAdvice(extremes = false, guillotine = false, fine = false)
         team: "KC",
         injury,
         projected,
+        meets: { opponent: "DAL", home: false },
         low: Math.round(projected * 3) / 10,
         high: Math.round(projected * 18) / 10,
     });
@@ -2213,6 +2216,7 @@ export function playerList(page = 1) {
             name: at === 1 ? "Marquez Valdes-Scantling" : `Player Number ${at}`,
             position: ["QB", "RB", "WR", "TE", "K", "DEF"][at % 6],
             team: at === 4 ? null : "KC",
+            ...(at === 4 ? {} : { meets: { opponent: "DAL", home: at % 2 === 0 } }),
             status,
             owner: status === "taken" ? "The Longest Team Name In The League" : null,
             addable: status === "free" ? "claim" : null,

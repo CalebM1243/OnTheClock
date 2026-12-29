@@ -11,6 +11,7 @@ import type { LeagueFetch, Platform } from "./load";
 import type { LiveRead } from "./keep-current";
 import { Loading } from "./Loading";
 import type { VersusProps } from "./Versus";
+import { DefensesFor } from "./Meets";
 
 export interface WithBothProps {
   readonly serverUrl: string;
@@ -96,8 +97,13 @@ export function WithBoth(props: WithBothProps): JSX.Element {
   useEffect(() => {
     if (wanted && nothing) both.gone(); // the opponent is gone since: nothing to show
   }, [wanted, nothing]);
+  const { serverUrl, fetch, token, platform, leagueId, onOpenTab } = props;
   return (
-    <>
+    <DefensesFor
+      league={{ serverUrl, fetch, token, platform, leagueId }}
+      week={lineup?.week ?? 0}
+      onOpenTab={onOpenTab}
+    >
       <div ref={under} class="otl-under" hidden={shown}>
         {children}
       </div>
@@ -110,6 +116,6 @@ export function WithBoth(props: WithBothProps): JSX.Element {
           onBack={both.close}
         />
       )}
-    </>
+    </DefensesFor>
   );
 }
