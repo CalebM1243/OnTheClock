@@ -294,7 +294,7 @@ describe("the player view", () => {
   });
 
   it("is closed by Back off the League page too, which stays on the page", async () => {
-    await open({ tabHistory: undefined });
+    await open();
     window.history.back();
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
