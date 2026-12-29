@@ -52,7 +52,7 @@ try {
 
     await openTab(page, "Weeks ahead");
     await page.locator(".otl-wk-press").first().click();
-    const seats = await page.locator(".otl-wk-seats").first().boundingBox();
+    const seats = await page.locator(".otl-wk-seats li").first().boundingBox();
     check(seats.width <= 640, `a week's players keep their points near (${seats.width} px)`);
 
     await openTab(page, "Season recap");
