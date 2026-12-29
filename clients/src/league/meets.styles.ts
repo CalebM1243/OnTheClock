@@ -20,7 +20,7 @@ export const BOTH_MEETS_CSS = `
 /** On a phone the mark goes only where the row doesn't wrap: a free player who would help
  * has no room for it. */
 export const FREE_MEETS_CSS = `
-@media (max-width: 599px) { .otl-slim:has(.otl-slim-gain) .otm-mark { display: none; } }
+@media (max-width: 599px) { .otl-slim:has(.otl-slim-gain) .otl-slim-row .otm-mark { display: none; } }
 `;
 
 /** The list of all players has a narrow name column on a phone. */
