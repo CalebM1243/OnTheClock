@@ -31,7 +31,7 @@ const WHOS: readonly (readonly [Who, string])[] = [
 
 export type Change = (change: Partial<View>) => void;
 
-function Chips<T extends string>(props: {
+export function Chips<T extends string>(props: {
   readonly label: string;
   readonly options: readonly (readonly [T, string])[];
   readonly value: T;
@@ -172,6 +172,8 @@ export function Narrow(props: {
   readonly view: View;
   /** Whether a league is chosen, so that players can be told apart. */
   readonly league: boolean;
+  /** A chart rings who is typed; it has no "At least". */
+  readonly chart?: boolean;
   readonly onPick: Change;
 }): JSX.Element {
   const { view, onPick } = props;
@@ -181,7 +183,7 @@ export function Narrow(props: {
         <span>Find a player</span>
         <input type="search" value={view.q} onInput={(e) => onPick({ q: e.currentTarget.value })} />
       </label>
-      {view.sort !== "name" && (
+      {view.sort !== "name" && props.chart !== true && (
         <label class="otps-pick otps-least">
           <span>At least, {saidOf(view.sort).toLowerCase()}</span>
           <input
