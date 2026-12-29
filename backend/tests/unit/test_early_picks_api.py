@@ -7,6 +7,7 @@ from typing import Any
 
 import httpx
 import pytest
+import time_machine
 from fastapi.testclient import TestClient
 
 from ontheclock.adapters.sleeper.projections import SleeperStatRow
@@ -17,6 +18,8 @@ from ontheclock.main import create_app
 from ontheclock.sessions import advice as advice_module
 from tests.conftest import FakeSleeperAPI
 
+# A day in the 2026 season: from 12 January the server takes that season as over.
+IN_SEASON = "2026-10-13T17:00:00Z"
 PROJECTIONS = "https://api.sleeper.com/projections/nfl/"
 STATS = "https://api.sleeper.com/stats/nfl/"
 LEAGUE = "800000000000000001"
@@ -104,6 +107,7 @@ def ids(players: list[dict[str, Any]]) -> list[str]:
     return [p["playerId"] for p in players]
 
 
+@time_machine.travel(IN_SEASON)
 def test_next_seasons_list_beside_this_one(fake_sleeper: FakeSleeperAPI) -> None:
     serve(fake_sleeper)
     with api() as client:

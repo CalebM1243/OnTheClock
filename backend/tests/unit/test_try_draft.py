@@ -410,6 +410,7 @@ def test_when_a_new_pack_is_due(pack: Pack, tmp_path: Path) -> None:
 
 def test_a_made_pack_is_kept_and_a_failed_try_keeps_the_last(pack: Pack, tmp_path: Path) -> None:
     clock = Clock(datetime(2027, 5, 1, tzinfo=UTC))
+    pack = pack.model_copy(update={"made": clock.when})  # not the day the tests run
     held = keeper(tmp_path, making(pack), clock)
     asyncio.run(held.make_one())
     assert store_at(tmp_path).current() == pack
