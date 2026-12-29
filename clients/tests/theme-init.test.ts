@@ -80,6 +80,10 @@ describe("theme-init.js", () => {
         expect(attributes({}).has("data-news")).toBe(newsDay(now));
         vi.useRealTimers();
       }
+    // Out of season there is no week to tell of.
+    vi.useFakeTimers({ now: Date.parse("2027-07-20T12:00:00Z") });
+    expect(attributes({}).has("data-news")).toBe(false);
+    vi.useRealTimers();
   });
 
   it("does not take a visitor for a known one because of the pages they opened", () => {
