@@ -55,24 +55,24 @@ const TABLE = {
   fewer: [line("3", "Cy Tight", -2.4)],
 };
 
-const LEAGUE = {
-  week: 13,
-  weeksCounted: 12,
-  maxPlayers: 16,
-  teams: [
-    { teamId: "1", mine: true, label: "Me", players: [{ playerId: "1" }], reserve: [] },
-    { teamId: "2", mine: false, label: "Them", players: [{ playerId: "3" }], reserve: [] },
-  ],
+const OWNERS = {
+  known: true,
+  readAt: null,
+  players: {
+    "1": { status: "yours" },
+    "2": { status: "taken", team: "Them" },
+    "3": { status: "free" },
+  },
 };
 
 function server(table: unknown = TABLE, status = 200) {
   const asked: string[] = [];
   const fetch: KeepersFetch = (url) => {
     asked.push(url.replace(SERVER, ""));
-    const league = url.includes("trade-league");
+    const league = url.includes("/owners");
     return Promise.resolve({
       status: league ? 200 : status,
-      json: () => Promise.resolve(league ? LEAGUE : table),
+      json: () => Promise.resolve(league ? OWNERS : table),
     });
   };
   return { fetch, asked };
@@ -111,16 +111,16 @@ describe("touchdown luck", () => {
       "Yours",
       "Free",
     ]);
-    expect(markOf(null, line("1", "Ann Back", 1))).toBeNull();
+    expect(markOf(null, "1")).toBeNull();
   });
 
-  it("marks an ESPN league's players, and calls no unmatched one free", async () => {
+  it("marks an ESPN league's players from the one answer every page uses (#2262)", async () => {
     const asked: string[] = [];
     const fetch: KeepersFetch = (url) => {
       const path = url.replace(SERVER, "");
       asked.push(path);
-      const body = path.endsWith("/rostered")
-        ? { ready: true, mine: ["3"], taken: ["3"], unmatched: ["Bo Wide"] }
+      const body = path.includes("/owners")
+        ? { known: true, readAt: null, players: { "3": { status: "waivers" } } }
         : path.includes("espn")
           ? [{ leagueId: "77", season: 2026, teamId: 1, readAt: "2026-12-01T00:00:00Z" }]
           : TABLE;
@@ -129,12 +129,14 @@ describe("touchdown luck", () => {
     const kept = store();
     kept.setItem("ontheclock.league.platform.v1", "espn");
     render(<TouchdownsApp serverUrl={SERVER} storage={kept} fetch={fetch} />);
-    await screen.findByText("Yours");
+    await screen.findByText("On waivers");
+    // A player the answer says nothing of is never called free.
     expect([...document.querySelectorAll(".ot-td-mark")].map((m) => m.textContent)).toEqual([
-      "Free",
-      "Yours",
+      "On waivers",
     ]);
-    expect(asked).toContain("/api/v1/espn/leagues/77/rostered");
+    expect(asked.find((p) => p.includes("/owners"))).toMatch(
+      /^\/api\/v1\/espn\/leagues\/77\/owners\?ids=/,
+    );
   });
 
   it("says when nobody has enough chances", async () => {

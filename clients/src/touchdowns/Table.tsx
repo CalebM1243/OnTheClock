@@ -4,7 +4,7 @@ import type { JSX } from "preact";
 import { PlayerCell } from "../ui/PlayerPic";
 import { teamWash } from "../ui/team-colors";
 import type { TouchdownLineOut } from "./load";
-import { markOf, type Rosters } from "./mine";
+import { markOf, type Marks } from "./mine";
 
 export function Table(props: {
   readonly id: string;
@@ -13,7 +13,7 @@ export function Table(props: {
   readonly rows: readonly TouchdownLineOut[];
   /** The biggest difference on either side: the bars' full length. */
   readonly most: number;
-  readonly rosters: Rosters | null;
+  readonly marks: Marks | null;
 }): JSX.Element {
   return (
     <section class="ots-card" aria-labelledby={props.id}>
@@ -35,10 +35,10 @@ function Line(props: {
   readonly row: TouchdownLineOut;
   readonly side: "more" | "fewer";
   readonly most: number;
-  readonly rosters: Rosters | null;
+  readonly marks: Marks | null;
 }): JSX.Element {
   const { row, side } = props;
-  const mark = markOf(props.rosters, row);
+  const mark = markOf(props.marks, row.playerId);
   const by = Math.abs(row.difference).toFixed(1);
   const long = props.most > 0 ? (Math.abs(row.difference) / props.most) * 50 : 0;
   return (

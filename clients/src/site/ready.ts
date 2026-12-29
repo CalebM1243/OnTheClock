@@ -521,7 +521,7 @@ function roomItem(input: ReadyInput, room: Reading | null): Item {
 
 /** My list is one for the account, so it ticks for every league. Worth making, not needed. */
 function listItem(listed: number): Item {
-  const href = listed > 0 ? "/app/board/" : "/app/this-or-that/";
+  const href = listed > 0 ? "/app/board/#my-list" : "/app/this-or-that/";
   return listed > 0
     ? {
         mark: "done",
@@ -543,7 +543,7 @@ const PLANNED = 3;
 
 /** A plan is one a league. Worth making, not needed. */
 function planItem(planned: number): Item {
-  const href = "/app/board/";
+  const href = "/app/board/#my-plan";
   return planned >= PLANNED
     ? {
         mark: "done",
@@ -555,7 +555,7 @@ function planItem(planned: number): Item {
         mark: "todo",
         optional: true,
         task: "Plan your picks",
-        text: "Under My plan on the Board: who to take in each round.",
+        text: "Choose who to take in each round.",
         link: { href, label: "Plan" },
       };
 }

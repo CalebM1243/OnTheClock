@@ -51,20 +51,16 @@ const OUT = {
   ],
 };
 
-const LEAGUE = {
-  week: 1,
-  weeksCounted: 0,
-  teams: [{ teamId: "1", mine: true, label: "Me", players: [{ playerId: "1" }], reserve: [] }],
-};
+const OWNERS = { known: true, readAt: null, players: { "1": { status: "yours" } } };
 
 function open(out: unknown = OUT, status = 200) {
   const asked: string[] = [];
   const fetch: KeepersFetch = (url) => {
     asked.push(url);
-    const league = url.includes("trade-league");
+    const league = url.includes("/owners");
     return Promise.resolve({
       status: league ? 200 : status,
-      json: () => Promise.resolve(league ? LEAGUE : out),
+      json: () => Promise.resolve(league ? OWNERS : out),
     });
   };
   render(<MovesApp serverUrl={SERVER} storage={store()} fetch={fetch} />);

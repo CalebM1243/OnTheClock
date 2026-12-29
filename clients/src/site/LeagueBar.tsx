@@ -669,7 +669,8 @@ export function LeagueBar(props: LeagueBarProps): JSX.Element {
           ) : null
         }
       />
-      <LeagueSwitchLater {...part} />
+      {/* A page beside League keeps one row: the other leagues are behind its chip. */}
+      {props.chip && open !== "form" ? null : <LeagueSwitchLater {...part} />}
       <Said message={said} />
       <Notes note={props.note} defenders={setup.defenders} source={setup.source} />
       {tag ? (

@@ -407,6 +407,7 @@ describe("the parts' numbers", () => {
 /** Every file that still draws a disc that opens nothing, with why. A new page that lists
  * teams draws `TeamTap`; a disc that can't open goes here with its reason. */
 const PLAIN_DISCS: Record<string, string> = {
+  "yearbook/parts.tsx": "a book to print: nothing in it opens a team",
   "league/TeamTap.tsx": "the disc inside the button",
   "league/TeamSheet.tsx": "the head of the view itself",
   "league/LeagueChooser.tsx": "a league, not a team",

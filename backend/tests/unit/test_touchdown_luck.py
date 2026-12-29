@@ -9,18 +9,13 @@ import hashlib
 import io
 import json
 from pathlib import Path
-from types import SimpleNamespace
-from typing import Any, cast
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
-from ontheclock.adapters.espn.players import SleeperIndex, SleeperPlayer
-from ontheclock.api.touchdowns import rostered
 from ontheclock.config import Settings
-from ontheclock.domain.enums import Position
 from ontheclock.main import create_app
-from ontheclock.trades.league import TradeLeague
 from ontheclock.waivers.own_week.touchdowns import Game, Group, read, totals
 
 URL = "/api/v1/touchdown-luck"
@@ -185,32 +180,3 @@ def test_groups_are_the_ones_the_page_offers() -> None:
     games: list[Game] = read(TEN)
     groups: list[Group] = ["wr", "te"]
     assert [totals(games, g, recent=False) for g in groups] == [[], []]
-
-
-def test_who_is_taken_in_an_espn_league_is_said_in_sleeper_ids() -> None:
-    def who(name: str, position: Position, team: str) -> SimpleNamespace:
-        return SimpleNamespace(name=name, position=position, team=team)
-
-    def sleeper(pid: str, name: str, espn_id: int | None) -> SleeperPlayer:
-        return SleeperPlayer(
-            player_id=pid, name=name, position=Position.RB, team="KC", espn_id=espn_id
-        )
-
-    index = SleeperIndex([sleeper("10", "By Number", 1), sleeper("20", "By Name", None)])
-    league = SimpleNamespace(
-        players={
-            "1": who("By Number", Position.RB, "KC"),
-            "2": who("By Name", Position.RB, "KC"),
-            "3": who("Nobody Known", Position.WR, "SF"),
-        },
-        teams=(
-            SimpleNamespace(mine=True, players=("1",), reserve=()),
-            SimpleNamespace(mine=False, players=("3",), reserve=("2",)),
-        ),
-    )
-
-    out = rostered(cast(TradeLeague, league), index)
-
-    assert out.mine == ["10"]
-    assert out.taken == ["10", "20"]
-    assert out.unmatched == ["Nobody Known"]
