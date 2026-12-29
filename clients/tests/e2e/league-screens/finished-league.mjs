@@ -34,6 +34,17 @@ function finishedScreens(extremes) {
     return [
         { ...shared, name: `league-off-season${more}`, act: first, verify: offSeasonRows },
         {
+            // In March the road to the draft stands under how the season ended (#2706).
+            ...shared,
+            name: `league-off-season-march${more}`,
+            act: async (page) => {
+                await page.clock.setFixedTime(new Date("2027-03-15T17:00:00Z"));
+                await first(page);
+                await page.getByRole("heading", { name: "Road to the draft" }).waitFor();
+            },
+            verify: offSeasonRows,
+        },
+        {
             ...shared,
             name: `league-recap-over${more}`,
             act: async (page) => {
