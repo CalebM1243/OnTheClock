@@ -5,11 +5,12 @@
  * opened. Nothing is dropped: the move is made on ESPN or Sleeper.
  */
 import { createContext, type JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useContext, useEffect, useState } from "preact/hooks";
 
 import type { DropChoiceOut, DropChoicesAnswer } from "../core/api.gen";
-import { TapName } from "../player/Tap";
+import { Tap, TapName } from "../player/Tap";
 import { ProblemRow } from "../site/Problem";
+import { dropGain, groupDrops, orderDrops, toneOf } from "./drop-groups";
 import { loadDrops, type DropsRead } from "./drops-load";
 import type { Asking } from "./find-player";
 import { ShowAll } from "./ShowAll";
@@ -21,17 +22,24 @@ export const DropsLeague = createContext<Asking | null>(null);
 
 /** How many choices stand there before "Show all". */
 const FIRST = 5;
-/** A change under this prints as 0.0. */
-const NOTHING = 0.05;
 
-/** "+0.3", "−10.2", "0.0": the pickup's worth with this player dropped. */
-export function dropGain(gain: number): string {
-  if (Math.abs(gain) < NOTHING) return "0.0";
-  return `${gain > 0 ? "+" : "−"}${Math.abs(gain).toFixed(1)}`;
+export { dropGain };
+
+/** What the page knows of the roster beside the drops' own answer. */
+export interface Known {
+  readonly starters: ReadonlySet<string>;
+  readonly byes: ReadonlySet<string>;
 }
+export const DropKnown = createContext<Known>({ starters: new Set(), byes: new Set() });
 
-function toneOf(gain: number): "up" | "down" | "flat" {
-  return Math.abs(gain) < NOTHING ? "flat" : gain > 0 ? "up" : "down";
+/** The statuses of a player who sits a game out, as ESPN and Sleeper name them. */
+const SITS: ReadonlySet<string> = new Set(["Out", "IR", "PUP", "Sus"]);
+
+/** The one word that matters about dropping him, if any. */
+function wordOn(player: DropChoiceOut["player"], known: Known): string | null {
+  if (player.injury !== null && SITS.has(player.injury)) return "Out";
+  if (known.byes.has(player.playerId)) return "On a bye";
+  return known.starters.has(player.playerId) ? "Starts for you" : null;
 }
 
 /** The line over the choices: what the numbers are. */
@@ -43,28 +51,58 @@ export function dropsLead(answer: DropChoicesAnswer): string {
   return `What adding ${answer.add.name} is worth to your team ${when}, by who you drop:`;
 }
 
-function Choice(props: { readonly choice: DropChoiceOut }): JSX.Element {
+function Worth(props: { readonly gain: number }): JSX.Element {
+  return (
+    <span class="otl-drop-gain" data-tone={toneOf(props.gain)}>
+      {dropGain(props.gain)}
+      <span class="otl-drop-unit"> pts</span>
+    </span>
+  );
+}
+
+function Choice(props: {
+  readonly choice: DropChoiceOut;
+  /** His number stands on the row, not over a group he is in. */
+  readonly numbered: boolean;
+}): JSX.Element {
   const { choice } = props;
   const { player, gain } = choice;
+  const word = wordOn(player, useContext(DropKnown));
   const where = [player.position, player.team].filter((part) => part !== null).join(" ");
   return (
     <li class="otl-drop" data-cant={gain === null ? "" : undefined}>
+      <Tap player={player} alone />
       <span class="otl-drop-who">
         <strong>
-          <TapName player={player} />
+          <TapName player={player} beside />
         </strong>
         <span class="otl-team-sub">
-          {where}
+          {where} · {player.perGame.toFixed(1)} a game
+          {word !== null && ` · ${word}`}
           {choice.pages && <span class="otl-drop-ours"> · Our pick</span>}
         </span>
         {choice.reason !== null && <span class="otl-team-sub">{choice.reason}</span>}
       </span>
-      {gain !== null && (
-        <span class="otl-drop-gain" data-tone={toneOf(gain)}>
-          {dropGain(gain)}
-          <span class="otl-drop-unit"> pts</span>
-        </span>
-      )}
+      {props.numbered && gain !== null && <Worth gain={gain} />}
+    </li>
+  );
+}
+
+/** One choice by itself, or the players one number stands for under it. */
+function Group(props: { readonly group: readonly DropChoiceOut[] }): JSX.Element {
+  const { group } = props;
+  const [first] = group as [DropChoiceOut];
+  if (group.length === 1) return <Choice choice={first} numbered />;
+  return (
+    <li class="otl-drop-group">
+      <p class="otl-drop-head">
+        Any of these: <Worth gain={first.gain ?? 0} />
+      </p>
+      <ol class="otl-drops">
+        {group.map((choice) => (
+          <Choice key={choice.player.playerId} choice={choice} numbered={false} />
+        ))}
+      </ol>
     </li>
   );
 }
@@ -75,11 +113,11 @@ function Choices(props: { readonly answer: DropChoicesAnswer }): JSX.Element {
     <>
       <p class="otl-drops-lead">{dropsLead(answer)}</p>
       {answer.choices.length > 0 && (
-        <ShowAll items={answer.choices} what="players" first={FIRST}>
+        <ShowAll items={orderDrops(answer.choices)} what="players" first={FIRST}>
           {(shown) => (
             <ol class="otl-drops">
-              {shown.map((choice) => (
-                <Choice key={choice.player.playerId} choice={choice} />
+              {groupDrops(shown).map((group) => (
+                <Group key={group[0]!.player.playerId} group={group} />
               ))}
             </ol>
           )}

@@ -11,7 +11,8 @@ import type {
   WaiverAdvice,
   WaiverPlayer,
 } from "../src/core/api.gen";
-import { DropChoices, dropGain, dropsLead } from "../src/league/DropChoices";
+import { groupDrops, orderDrops } from "../src/league/drop-groups";
+import { DropChoices, DropKnown, dropGain, dropsLead } from "../src/league/DropChoices";
 import { dropsPath, loadDrops } from "../src/league/drops-load";
 import { forgetFree } from "../src/league/free-load";
 import { FreePlayers } from "../src/league/FreePlayers";
@@ -177,14 +178,16 @@ describe("Drop someone else", () => {
     await settled();
     expect(view.asked).toEqual(["https://s/api/v1/sleeper/leagues/12/drops?user=Me_1&add=77"]);
     expect(view.rows()).toEqual([
-      "DeMario DouglasWR NE · Our pick+0.3 pts",
-      "Joshua PalmerWR NE+0.3 pts",
-      "Tony PollardWR NE−10.2 pts",
+      "DeMario DouglasWR NE · 8.0 a game · Our pick",
+      "Joshua PalmerWR NE · 8.0 a game",
+      "Tony PollardWR NE · 8.0 a game−10.2 pts",
     ]);
+    const head = view.container.querySelector(".otl-drop-head");
+    expect(head?.textContent).toBe("Any of these: +0.3 pts");
     const tones = [...view.container.querySelectorAll(".otl-drop-gain")].map((n) =>
       n.getAttribute("data-tone"),
     );
-    expect(tones).toEqual(["up", "up", "down"]);
+    expect(tones).toEqual(["up", "down"]);
     expect(view.button().getAttribute("aria-expanded")).toBe("true");
     expect(view.button().textContent).toBe("Hide the other drops");
   });
@@ -194,7 +197,10 @@ describe("Drop someone else", () => {
     const view = box([reply(200, answer({ choices: [choice("A", 0), locked] }))]);
     fireEvent.click(view.button());
     await settled();
-    expect(view.rows()).toEqual(["AWR NE0.0 pts", "Jalen HurtsWR NEJalen Hurts is locked."]);
+    expect(view.rows()).toEqual([
+      "AWR NE · 8.0 a game0.0 pts",
+      "Jalen HurtsWR NE · 8.0 a gameJalen Hurts is locked.",
+    ]);
     const last = view.container.querySelectorAll(".otl-drop")[1]!;
     expect(last.hasAttribute("data-cant")).toBe(true);
     expect(last.querySelector(".otl-drop-gain")).toBeNull();
@@ -209,7 +215,7 @@ describe("Drop someone else", () => {
     const view = box([reply(200, answer({ choices: [bare] }))]);
     fireEvent.click(view.button());
     await settled();
-    expect(view.rows()).toEqual(["EaglesDEF+1.0 pts"]);
+    expect(view.rows()).toEqual(["EaglesDEF · 8.0 a game+1.0 pts"]);
   });
 
   it("shows five at first and the rest on request", async () => {
@@ -459,5 +465,54 @@ describe("under the page's first move", () => {
     const given = advice({ moves: [move("Kenny Gainwell", "DeMario Douglas")] });
     const view = await tab(given, false);
     expect(view.buttons()).toHaveLength(0);
+  });
+});
+
+describe("equal drops (#3097)", () => {
+  const at = (name: string, gain: number | null, perGame: number, pages = false) =>
+    choice(name, gain, { pages, player: player(name, { perGame }) });
+  const names = (list: readonly DropChoiceOut[]) => list.map((c) => c.player.name);
+
+  it("groups equal numbers, our pick first and then the fewest points a game", () => {
+    const list = [at("A", 6.5, 9), at("B", 6.5, 12, true), at("C", 6.5, 4), at("D", 2, 7)];
+    const ordered = orderDrops(list);
+    expect(names(ordered)).toEqual(["B", "C", "A", "D"]);
+    expect(groupDrops(ordered).map(names)).toEqual([["B", "C", "A"], ["D"]]);
+  });
+
+  it("keeps different numbers apart and puts who can't go last, alone", () => {
+    const list = [at("A", 3, 1), at("B", 2, 1), at("C", null, 1), at("D", null, 1)];
+    expect(groupDrops(orderDrops(list)).map(names)).toEqual([["A"], ["B"], ["C"], ["D"]]);
+  });
+
+  it("leads with the page's own drop when its number isn't the best", () => {
+    const list = [at("A", 3, 1), at("B", 2, 8, true), at("C", 2, 5)];
+    expect(names(orderDrops(list))).toEqual(["B", "C", "A"]);
+  });
+
+  it("says the one word that matters", async () => {
+    const list = [
+      choice("A", 1, { player: player("A", { injury: "Out" }) }),
+      choice("B", 1),
+      choice("C", 1),
+      choice("D", 1),
+    ];
+    const known = { starters: new Set(["A", "C"]), byes: new Set(["B"]) };
+    const { fetch } = server([reply(200, answer({ choices: list, weeks: 1 }))]);
+    const view = render(
+      <DropKnown.Provider value={known}>
+        <DropChoices {...asking(fetch)} add={{ playerId: "77", name: "Kenny Gainwell" }} />
+      </DropKnown.Provider>,
+    );
+    fireEvent.click(view.getByRole("button", { name: / for Kenny Gainwell$/ }));
+    await settled();
+    expect(view.getByText(/this week, by who you drop/)).toBeTruthy();
+    const rows = [...view.container.querySelectorAll(".otl-drop")].map((li) => li.textContent);
+    expect(rows).toEqual([
+      "AWR NE · 8.0 a game · Out",
+      "BWR NE · 8.0 a game · On a bye",
+      "CWR NE · 8.0 a game · Starts for you",
+      "DWR NE · 8.0 a game",
+    ]);
   });
 });
