@@ -230,4 +230,4 @@ def test_numbers_are_matched_only_one_to_one() -> None:
 def test_the_ids_file_is_one_to_one() -> None:
     ids = leaders.sleeper_ids()
     assert len(set(ids.values())) == len(ids) > 500
-    assert all(value.isdigit() for value in ids.values())
+    assert all(value.isdecimal() for value in ids.values())
