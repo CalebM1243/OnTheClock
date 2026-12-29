@@ -86,9 +86,7 @@ def test_the_espn_route_needs_a_read() -> None:
 
 def test_weeks_before_the_league_began_are_not_missing() -> None:
     lg = league(5, teams=4, weeks=4)
-    late = replace(lg.data, first_week=3)
-    for week in (1, 2):
-        late = replace(late, rosters={w: r for w, r in late.rosters.items() if w != week})
-    shelves = shelves_of(_book(replace(lg, data=late), 4))
-    assert shelves.finished_weeks == (3, 4)
-    assert shelves.missing_weeks == ()
+    late = replace(lg.data, rosters={w: lg.data.rosters[w] for w in (3, 4)})
+    book = replace(_book(replace(lg, data=late), 4), first_week=3)
+    assert shelves_of(book).finished_weeks == (3, 4)
+    assert shelves_of(book).missing_weeks == ()

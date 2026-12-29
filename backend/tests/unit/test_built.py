@@ -141,7 +141,17 @@ def test_the_sleeper_and_espn_routes(league: FakeSleeperAPI) -> None:
 
 def test_a_league_that_began_late_misses_no_week() -> None:
     season = data({}, {}, {1: ("a",)}, {1: ("a",)})
-    late = replace(season, first_week=3, rosters={3: season.rosters[3], 4: season.rosters[4]})
-    card = built(late, [], [pick(1, "a")])
+    late = replace(season, rosters={w: season.rosters[w] for w in (3, 4)})
+    card = built_of(
+        late,
+        [],
+        [pick(1, "a")],
+        last_week=14,
+        dynasty=False,
+        names={},
+        about=lambda _p: ("RB", "KC"),
+        first_week=3,
+    )
+    assert card is not None
     assert card.weeks == (3, 4)
     assert card.missing_weeks == ()

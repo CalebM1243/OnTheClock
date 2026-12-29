@@ -956,6 +956,7 @@ def story_of(
     by_record: bool = True,
     nfl_teams: Mapping[str, str] | None = None,
     official: Mapping[tuple[int, int], float] | None = None,
+    first_week: int = 1,
 ) -> StoryBook:
     """Facts for every played week up to ``finished_through``. Weeks after it (a game
     still being played) are left out of the schedule too, so they cannot leak into a
@@ -985,4 +986,4 @@ def story_of(
         )
         if facts is not None:
             out[w] = _with_teams(facts, nfl_teams) if nfl_teams else facts
-    return StoryBook(season, out, first_week=data.first_week)
+    return StoryBook(season, out, first_week=first_week)
