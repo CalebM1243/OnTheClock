@@ -159,7 +159,7 @@ def ids_of(rows: Iterable[Mapping[str, str]], wanted: Iterable[str]) -> dict[str
     ours: dict[str, set[str]] = {}
     for row in rows:
         gsis, sleeper = row.get("gsis_id") or "", (row.get("sleeper_id") or "").split(".")[0]
-        if gsis and sleeper.isdigit():
+        if gsis and sleeper.isdecimal():
             theirs.setdefault(gsis, set()).add(sleeper)
             ours.setdefault(sleeper, set()).add(gsis)
     found: dict[str, str] = {}
