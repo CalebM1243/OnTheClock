@@ -424,6 +424,14 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     "seasons",
     plain(null, "Best seasons", "The best fantasy seasons of every year since 1999.", "rows"),
   ),
+  "/rounds/index.html": gated(
+    "rounds",
+    plain(null, "What each round gives", "How often a pick paid off, round by round.", "rows"),
+  ),
+  "/ages/index.html": gated(
+    "ages",
+    plain(null, "How old the best are", "The ages of the best players since 1999.", "rows"),
+  ),
   "/leaders/index.html": gated(
     "leaders",
     plain(

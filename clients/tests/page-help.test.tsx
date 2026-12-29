@@ -42,6 +42,8 @@ const PAGES = [
   "near-the-goal",
   "offenses",
   "seasons",
+  "ages",
+  "rounds",
   "this-or-that",
   ...MAIN_TABS.map((tab) => `league/${tab.id}`),
   "league/leagues",

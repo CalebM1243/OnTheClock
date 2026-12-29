@@ -1,8 +1,8 @@
 """Makes the season files: ``python -m ontheclock.seasons_past.build`` (from ``backend/``).
 
 Downloads nflverse's regular-season totals, keeps the best :data:`KEPT` at each position in
-standard, half and full PPR scoring, and writes ``years/{year}.json``. The same input makes
-the same bytes."""
+standard, half and full PPR scoring, and writes ``years/{year}.json``, with each player's
+birth date from nflverse's player file. The same input makes the same bytes."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ import io
 import json
 import math
 from collections.abc import Iterable, Mapping
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -28,6 +29,7 @@ URL = (
     "https://github.com/nflverse/nflverse-data/releases/download/"
     "stats_player/stats_player_reg_{year}.csv"
 )
+PLAYERS_URL = "https://github.com/nflverse/nflverse-data/releases/download/players/players.csv"
 DATA = Path(__file__).parent / "years"
 
 # Sleeper's key for a stat, and the columns of nflverse's file that add up to it.
@@ -96,9 +98,11 @@ def club_then(raw: str, year: int) -> str | None:
     return moved[1] if moved and year < moved[0] else club
 
 
-def best_of(year: int, rows: Iterable[Mapping[str, str]]) -> dict[str, Any]:
+def best_of(
+    year: int, rows: Iterable[Mapping[str, str]], born: Mapping[str, str] | None = None
+) -> dict[str, Any]:
     """The season's file: everyone among the best :data:`KEPT` of a position in any of
-    the three usual scorings, as ``[id, name, position, club, games, stats]``."""
+    the three usual scorings, as ``[id, name, position, club, games, stats, birth date]``."""
     by_position: dict[str, list[tuple[str, list[Any], dict[str, float]]]] = {}
     for row in rows:
         position = row.get("position", "")
@@ -129,7 +133,7 @@ def best_of(year: int, rows: Iterable[Mapping[str, str]]) -> dict[str, Any]:
                 values = [_whole(stats.get(key, 0.0)) for key in KEYS]
                 while values and not values[-1]:
                     values.pop()
-                players.append([*entry, values])
+                players.append([*entry, values, (born or {}).get(player_id) or None])
     return {"year": year, "keys": list(KEYS), "players": players}
 
 
@@ -154,6 +158,24 @@ def read_rows(year: int, source: Path | None) -> list[dict[str, str]]:
     return list(csv.DictReader(io.StringIO(text)))
 
 
+def read_born(source: Path | None) -> dict[str, str]:
+    """Birth dates by nflverse's id; a player with none or an odd one is left out."""
+    if source is None:
+        response = httpx.get(PLAYERS_URL, follow_redirects=True, timeout=120.0)
+        response.raise_for_status()
+        text = response.text
+    else:
+        text = (source / "players.csv").read_text(encoding="utf-8")
+    born = {}
+    for row in csv.DictReader(io.StringIO(text)):
+        try:
+            born[row["gsis_id"]] = date.fromisoformat(row["birth_date"]).isoformat()
+        except (KeyError, ValueError):
+            continue
+    born.pop("", None)
+    return born
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--from", dest="source", type=Path, help="a folder of the downloads")
@@ -161,8 +183,9 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--years", type=int, nargs="*", default=list(range(FIRST, LAST + 1)))
     args = parser.parse_args(argv)
     args.out.mkdir(parents=True, exist_ok=True)
+    born = read_born(args.source)
     for year in args.years:
-        held = best_of(year, read_rows(year, args.source))
+        held = best_of(year, read_rows(year, args.source), born)
         (args.out / f"{year}.json").write_text(text_of(held), encoding="utf-8", newline="\n")
 
 
