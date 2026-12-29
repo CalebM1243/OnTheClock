@@ -17,7 +17,7 @@ import { isOld } from "./age";
 import type { JSX } from "preact";
 import { useEffect, useState, useRef } from "preact/hooks";
 
-import type { TradeIdeaOut, TradeLeagueOut, TradeTeamOut } from "../core/api.gen";
+import type { TradeAnalysisOut, TradeIdeaOut, TradeLeagueOut, TradeTeamOut } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
 import {
   chosenLeague,
@@ -31,9 +31,10 @@ import { espnOldOf } from "./EspnAgain";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { More } from "./More";
 import { Result } from "./TradeAnswer";
+import { TradeEven, type Added } from "./TradeEven";
 import { TradeIdeas } from "./TradeIdeas";
 import { TradeTeams } from "./TradeTeams";
-import type { Asked, Wanted } from "./TradeWants";
+import { keptIn, type Asked, type Wanted } from "./TradeWants";
 import { hasOffers, OffersPanel, useOffers, type OffersState } from "./TradeOffers";
 import { TeamCard, teamName } from "./TradePicker";
 import {
@@ -206,6 +207,7 @@ function useTradePicks(league: TradeLeagueOut, onChange: () => void) {
 
 /** The answer under the two sides, once there is one. */
 function Answer(props: {
+  readonly closer: (analysis: TradeAnalysisOut, you: string | null) => JSX.Element;
   readonly result: LoadedTrade | "busy" | null;
   readonly offers: OffersState;
   readonly a: TradeTeamOut | undefined;
@@ -224,6 +226,7 @@ function Answer(props: {
       you={props.league.teams.find((t) => t.mine)?.teamId ?? null}
       go={props.go}
       onFind={props.onFind}
+      closer={props.closer}
     />
   );
 }
@@ -320,15 +323,19 @@ function useFind(props: TradeAnalyzerProps & { readonly league: TradeLeagueOut }
 function useCheck(props: TradeAnalyzerProps & { readonly league: TradeLeagueOut }) {
   const { league } = props;
   const [result, setResult] = useState<LoadedTrade | "busy" | null>(null);
+  const [asked, setAsked] = useState<TradeAsked | null>(null);
+  const [added, setAdded] = useState<Added | null>(null);
   // Only the newest question's answer is shown: changing a pick drops the one still out.
   const latest = useRef(0);
   const picks = useTradePicks(league, () => {
     latest.current += 1;
     setResult(null);
+    setAdded(null);
   });
   const ready = picks.givesA.size > 0 && picks.givesB.size > 0;
   const check = (trade: TradeAsked): void => {
     setResult("busy");
+    setAsked(trade);
     const { fetch, serverUrl, token, platform, leagueId } = props;
     latest.current += 1;
     const asked = latest.current;
@@ -359,7 +366,18 @@ function useCheck(props: TradeAnalyzerProps & { readonly league: TradeLeagueOut 
   // Once answered there is nothing left to ask, so the bar leaves until a pick changes.
   const answered = result !== null && result !== "busy" && result.kind === "ok";
   const picked = ready && !answered ? pickedLine(league, picks) : null;
-  return { picks, result, analyze, open, picked };
+  /** Puts a player into the checked trade, or takes him out again, and checks it. */
+  const change = (player: Added, add: boolean): void => {
+    if (asked === null) return;
+    const first = player.teamId === asked.teamA;
+    const ids = new Set(first ? asked.aGives : asked.bGives);
+    if (add) ids.add(player.playerId);
+    else ids.delete(player.playerId);
+    (first ? picks.giveA : picks.giveB)(ids);
+    setAdded(add ? player : null);
+    check({ ...asked, [first ? "aGives" : "bGives"]: [...ids] });
+  };
+  return { picks, result, analyze, open, picked, asked, added, change };
 }
 
 /** A check begun from "Teams": that team chosen beside yours, and no players. */
@@ -373,7 +391,8 @@ function TradeBuilder(props: TradeAnalyzerProps & { readonly league: TradeLeague
   const { league } = props;
   const find = useFind(props);
   const { view, canFind, canTeams, offers, mine } = find;
-  const { picks, result, analyze, open, picked } = useCheck(props);
+  const checking = useCheck(props);
+  const { picks, result, analyze, open, picked } = checking;
   const wide = useWide();
   const a = league.teams.find((t) => t.teamId === picks.teamA);
   const b = league.teams.find((t) => t.teamId === picks.teamB);
@@ -425,6 +444,7 @@ function TradeBuilder(props: TradeAnalyzerProps & { readonly league: TradeLeague
           league={league}
           go={{ platform: props.platform, leagueId: props.leagueId }}
           onFind={findFor}
+          closer={closerFor(props, checking)}
         />
       )}
       {view === "check" && (result === null || result === "busy") && <HowValued />}
@@ -519,6 +539,32 @@ function Switch(props: {
         ))}
     </div>
   );
+}
+
+/** "Closer to even" under a lopsided answer; nothing once trades have closed. */
+function closerFor(
+  props: TradeAnalyzerProps & { readonly league: TradeLeagueOut },
+  checking: ReturnType<typeof useCheck>,
+) {
+  return (analysis: TradeAnalysisOut, you: string | null): JSX.Element => {
+    const { asked, added, change } = checking;
+    const closed =
+      props.league.tradesOff === true ||
+      deadlineNotice(props.league, Date.now()) === DEADLINE_PASSED;
+    if (asked === null || closed || props.platform === "yahoo") return <></>;
+    return (
+      <TradeEven
+        from={props}
+        asked={asked}
+        analysis={analysis}
+        you={you}
+        keep={keptIn(props.storage, `${props.platform}:${props.leagueId}`)}
+        added={added}
+        onAdd={(player) => change(player, true)}
+        onUndo={() => added !== null && change(added, false)}
+      />
+    );
+  };
 }
 
 /** No ideas here: the person's open offers still need their answers. */

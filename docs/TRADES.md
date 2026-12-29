@@ -34,6 +34,21 @@ another team's needs (`trades/strengths.py`), so it never ranks partners or says
 what. Offered where the ideas are, and in leagues that keep their players until the deadline;
 not in best ball or guillotine leagues, nor on Yahoo. Code: `clients/src/league/TradeTeams.tsx`.
 
+## Closer to even
+
+Under a checked trade that costs one side more than 2 points a week by the shown number, and
+the other side nothing, `POST .../trade-even` (issue #2951) names at most three players the side
+ahead could add: "Closer to even" (yours) or "Ask for more" (theirs). One is named when you are
+then at 0 or better and the other side's loss is at most 2 points a week, or (when you add the
+player) at most half what it was. Never a player on your "Keep these" list, never one who makes
+the side receiving him drop a starter (in its best lineup half the weeks or more), and nothing
+after the deadline. Smallest cost to you first. A tap puts him in the trade and checks it; the
+row's numbers are the check's. At most 20 of the side's quarterbacks, running backs, receivers
+and tight ends are valued, those whose expected points are nearest the gap: that shortlist is a
+guess, not measured. **Closer is not accepted**: we have no data on refusals, so nothing calls a
+trade fair or says anyone will take it. Code: `trades/even.py`, `api/trade_even.py`,
+`clients/src/league/TradeEven.tsx`.
+
 ## Routes
 
 | Route | What |

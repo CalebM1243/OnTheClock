@@ -108,6 +108,15 @@ export const ANALYZER_CSS = `
 .otl-their-loss:has(.otl-loss-find) { padding-bottom: var(--ot-space-1); }
 .otl-loss-find { display: inline-flex; align-items: center; gap: var(--ot-space-1); min-height: 44px; padding: 0; border: 0; background: transparent; color: var(--ot-link); font: inherit; font-weight: 600; text-align: start; cursor: pointer; }
 .otl-loss-find:hover { text-decoration: underline; text-underline-offset: 3px; }
+.otl-even { display: flex; flex-direction: column; gap: var(--ot-space-2); }
+.otl-even h3 { margin: 0; font-size: var(--ot-text-md); }
+.ots-card .otl-even p { margin: 0; }
+.otl-even-list { list-style: none; margin: 0; padding: 0; }
+.otl-even-list li { display: flex; align-items: center; gap: var(--ot-space-3); }
+.otl-even-list li + li { border-top: 1px solid var(--ot-line); }
+.otl-even-row { display: flex; align-items: center; flex: 1 1 0; min-width: 0; min-height: 56px; padding: var(--ot-space-1) 0; border: 0; background: transparent; color: var(--ot-text); font: inherit; text-align: start; cursor: pointer; }
+.otl-even-row:hover { background: var(--ot-raised); }
+.otl-even-added { display: flex; align-items: center; gap: var(--ot-space-2); }
 .otl-send { display: flex; flex-direction: column; gap: var(--ot-space-2); padding-top: var(--ot-space-3); border-top: 1px solid var(--ot-line); }
 .ots-card .otl-send h3, .ots-card .otl-send p { margin: 0; }
 .otl-send h3 { font-size: var(--ot-text-md); }
