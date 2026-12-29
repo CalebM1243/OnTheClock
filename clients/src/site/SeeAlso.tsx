@@ -1,14 +1,17 @@
 /**
  * "See also", at the foot of a page of its own: the two or three pages that go with it
- * (`related` in its `page.json`). It also notes the page as opened, for Everything's
+ * (`related` in its `page.json`, or a League page's own file). It also notes the page as opened, for Everything's
  * "Opened lately".
  */
 import type { JSX } from "preact";
 import { useEffect } from "preact/hooks";
 
-import { ENTRIES } from "../everything/entries";
 import { noteOpened } from "../everything/opened";
+import { isSeasonOn, timeOf } from "../league/kickoff";
 import { browserStore } from "./browser-store";
+import { addressOf } from "./page-address";
+import { EVERYTHING } from "./page-everything-rows";
+import { LEAGUE_RELATED } from "./league-related-rows";
 import { RELATED } from "./page-related-rows";
 import { SIGNED_IN_NOTE } from "./signed-in-note";
 
@@ -19,23 +22,51 @@ const CSS = `
 @media print { .ot-see { display: none; } }
 `;
 
-/** The pages `address` offers. The front page offers none to someone signed in. */
-function offered(address: string): readonly { href: string; label: string }[] {
+/** What the League page's own tabs offer while games are played: the page that answers the
+ * next question someone has there. The pages under More say it in their own files. */
+const IN_SEASON: Readonly<Record<string, readonly string[]>> = {
+  week: ["/app/sunday-plan/", "/app/today/", "/app/injuries/"],
+  lineup: ["/app/start/", "/app/injuries/", "/app/outlook/"],
+  waivers: ["/app/streamers/", "/app/roles/", "/app/rankings/"],
+  trade: ["/app/rankings/", "/app/schedule/", "/app/roles/"],
+  more: ["/app/career/", "/app/record/", "/app/start/"],
+};
+/** The same tabs once there is no lineup to set. */
+const OUT_OF_SEASON = ["/app/season/", "/app/yearbook/", "/app/career/"];
+const DRAFT_TIME = ["/app/scouting/", "/app/schedule/", "/app/career/"];
+
+function leagueRelated(view: string, now: number): readonly string[] | undefined {
+  const own = LEAGUE_RELATED[view];
+  if (own !== undefined || !Object.hasOwn(IN_SEASON, view)) return own;
+  if (isSeasonOn(now)) return IN_SEASON[view];
+  return timeOf(now) === "august" ? DRAFT_TIME : OUT_OF_SEASON;
+}
+
+/** The pages `address` offers, on the League page those of the `view` that is open. The front
+ * page offers none to someone signed in. */
+function offered(address: string, view?: string): readonly { href: string; label: string }[] {
   if (address === "/app/" && browserStore()?.getItem(SIGNED_IN_NOTE)) return [];
-  const related = RELATED.find(([href]) => href === address)?.[2] ?? [];
+  const usual = RELATED.find(([href]) => href === address)?.[2] ?? [];
+  const related = (view === undefined ? undefined : leagueRelated(view, Date.now())) ?? usual;
   return related.flatMap((href) => {
     const page = RELATED.find(([other]) => other === href);
     return page === undefined ? [] : [{ href, label: page[1] }];
   });
 }
 
-export function SeeAlso({ address }: { readonly address: string }): JSX.Element | null {
-  const here = ENTRIES.find((e) => !e.league && e.href === address);
+export function SeeAlso(props: {
+  readonly address: string;
+  /** The League page's open tab or page. */
+  readonly view?: string;
+}): JSX.Element | null {
+  const { address, view } = props;
+  // Not from `ENTRIES`: that brings all of site search along with every page.
+  const listed = EVERYTHING.some(([folder]) => addressOf(folder) === address);
   useEffect(() => {
     // Not the front page: it is one tap away anyway, and a first visit there keeps nothing.
-    if (here !== undefined && here.href !== "/app/") noteOpened(browserStore(), here.href);
-  }, [here]);
-  const others = offered(address);
+    if (listed && address !== "/app/") noteOpened(browserStore(), address);
+  }, [listed, address]);
+  const others = offered(address, view);
   if (others.length === 0) return null;
   return (
     <nav class="ot-see" aria-label="See also">

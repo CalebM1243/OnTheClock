@@ -18,5 +18,6 @@
   "on": "all",
   "what": "the week recap",
   "before": "This page will tell the story of each week, with a text for your group chat.",
-  "early": ["{league}/story{user}"]
+  "early": ["{league}/story{user}"],
+  "related": ["/app/leaders/", "/app/corrections/", "/app/yearbook/"]
 }

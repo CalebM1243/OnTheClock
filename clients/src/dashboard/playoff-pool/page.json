@@ -17,5 +17,9 @@
     "line": "Who will score most in the playoffs?"
   },
   "description": "Who will score most over the whole NFL playoffs, for your playoff pool.",
-  "early": ["/api/v1/playoff-pool?scoring=ppr"]
+  "early": ["/api/v1/playoff-pool?scoring=ppr"],
+  "more": {
+    "order": 6,
+    "when": ["january"]
+  }
 }

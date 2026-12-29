@@ -2,9 +2,9 @@
 import type { ComponentType, JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
-type See = ComponentType<{ readonly address: string }>;
+type See = ComponentType<{ readonly address: string; readonly view?: string }>;
 
-export function SeeAlsoSlot(): JSX.Element | null {
+export function SeeAlsoSlot({ view }: { readonly view?: string | undefined }): JSX.Element | null {
   const [See, setSee] = useState<See | null>(null);
   useEffect(() => {
     let gone = false;
@@ -19,5 +19,6 @@ export function SeeAlsoSlot(): JSX.Element | null {
     };
   }, []);
   if (See === null || typeof location === "undefined") return null;
-  return <See address={location.pathname.replace(/index\.html$/, "")} />;
+  const address = location.pathname.replace(/index\.html$/, "");
+  return <See address={address} {...(view === undefined ? {} : { view })} />;
 }

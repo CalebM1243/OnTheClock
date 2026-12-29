@@ -18,5 +18,6 @@
   "on": "all",
   "what": "the record book",
   "before": "This page will keep your league's record book.",
-  "early": ["{league}/records{user}"]
+  "early": ["{league}/records{user}"],
+  "related": ["/app/yearbook/", "/app/seasons/"]
 }
