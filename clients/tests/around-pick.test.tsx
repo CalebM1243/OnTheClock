@@ -238,7 +238,9 @@ describe("his view before the draft", () => {
 
   it("puts him in the plan for the round picked", async () => {
     const opened = await view();
-    const round = await within(opened.view).findByRole("combobox", { name: "Round to plan him in" });
+    const round = await within(opened.view).findByRole("combobox", {
+      name: "Round to plan him in",
+    });
     fireEvent.change(round, { target: { value: "2" } });
     fireEvent.click(within(opened.view).getByRole("button", { name: "Add to plan" }));
     await within(opened.view).findByRole("button", { name: "In your plan" });
