@@ -161,8 +161,8 @@ class PickNear:
         setting = await asyncio.to_thread(self.store.setting, account)
         key = caller_key(account)
         out = await self.rooms.espn_rooms(key)
-        now = self.clock()
         espn = len(out)
+        now = self.clock()
         for draft in await self._sleeper(account, setting):
             due = now - STALE_SECONDS <= draft.start <= now + SOON_SECONDS
             if draft.draft_id and draft.slot and due:
