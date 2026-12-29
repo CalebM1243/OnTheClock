@@ -163,6 +163,7 @@ _QUERIES: tuple[tuple[str, tuple[str, ...]], ...] = (
             "SELECT DISTINCT account FROM plans",
             "SELECT DISTINCT account FROM prep_done",
             "SELECT DISTINCT account FROM looks",
+            "SELECT DISTINCT account FROM mates",
         ),
     ),
     ("followed.sqlite3", ("SELECT DISTINCT account FROM followed",)),

@@ -30,6 +30,12 @@ const PASS_YARDS = column("pass_yards", "passYards", "Pass yds", "Passing yards"
 const PASS_TD = column("pass_touchdowns", "passTouchdowns", "Pass TD", "Passing touchdowns");
 const PICKS = column("interceptions", "interceptions", "INT", "Interceptions");
 
+const ALL_USE: ReadonlySet<Choices["sort"]> = new Set(
+  [SNAPS, TOUCHES, TARGETS, CARRIES, NEAR, CATCHES, YARDS, TOUCHDOWNS, PASSES, PASS_YARDS]
+    .concat([PASS_TD, PICKS])
+    .map((one) => one.sort),
+);
+
 /** The first three are what a phone shows. */
 const ANY = [SNAPS, TOUCHES, YARDS, TOUCHDOWNS];
 const RECEIVING = [SNAPS, TARGETS, YARDS, CATCHES, TOUCHDOWNS, NEAR];
@@ -59,18 +65,30 @@ export function onPhone(
   return new Set(shown);
 }
 
-/** The choices made whole: no "Use" for a kicker or defense, and a sort that the view has
- * a column for. */
+const POINTS_SORTS: ReadonlySet<Choices["sort"]> = new Set<Choices["sort"]>([
+  "points",
+  "per_game",
+  "ahead",
+  "owned",
+]);
+
+/** The choices made whole: no "Use" for a kicker or defense, and a sort that the table has
+ * a column for. A wide table (`all`) holds every column, so it keeps any sort but a use one
+ * that its position doesn't have. */
 export function settled(choices: Choices): Choices {
   const show = choices.show === "use" && hasUse(choices.position) ? "use" : "points";
   const { sort, position } = choices;
   if (sort === "name") return { ...choices, show };
-  if (show === "points") {
-    const known = sort === "points" || sort === "per_game" || sort === "ahead";
+  const columns = useColumns(position);
+  const used = hasUse(position) && columns.some((one) => one.sort === sort);
+  if (choices.all === true) {
+    const known = used || !ALL_USE.has(sort);
     return { ...choices, show, sort: known ? sort : "points" };
   }
-  const columns = useColumns(position);
-  if (columns.some((one) => one.sort === sort)) return { ...choices, show };
+  if (show === "points") {
+    return { ...choices, show, sort: POINTS_SORTS.has(sort) ? sort : "points" };
+  }
+  if (used) return { ...choices, show };
   // Snaps first would put blockers on top: the second column is what he was given.
   return { ...choices, show, sort: columns[position === "QB" ? 0 : 1]?.sort ?? "touches" };
 }

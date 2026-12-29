@@ -421,7 +421,9 @@ def test_decayed_tables_weigh_recent_weeks_more_by_calendar_weeks() -> None:
     w30 = _week_drafts("2026-W30", 3)
     w32 = _week_drafts("2026-W32", 3, reverse=True)
     flat = AdpBook.build([*w30, *w32], DatasetConfig(min_adp_drafts=3))
-    decayed = AdpBook.build([*w30, *w32], DatasetConfig(min_adp_drafts=3, adp_week_decay=0.5))
+    decayed = AdpBook.build(
+        [*w30, *w32], DatasetConfig(min_adp_drafts=3, adp_week_decay=0.5, adp_kept_drafts=0)
+    )
     first, last = PLAYERS[0][0], PLAYERS[-1][0]
 
     def adp(book: AdpBook, key: str, pid: str) -> float:
@@ -435,6 +437,36 @@ def test_decayed_tables_weigh_recent_weeks_more_by_calendar_weeks() -> None:
     assert adp(decayed, "2026/ppr", first) == pytest.approx(want, abs=1e-2)
     assert adp(decayed, "2026/ppr", first) > flat_mid
     assert decayed.tables["2026/ppr"].drafts == 6
+
+
+def test_one_late_draft_does_not_replace_the_season() -> None:
+    """Three drafts in August, then one in December, 17 weeks on: at a decay of 0.2 the
+    August ones would count for about a trillionth, and the season's table be that one
+    draft. They keep the weight of ``adp_kept_drafts`` drafts."""
+    august, december = (
+        _week_drafts("2026-W30", 3),
+        _week_drafts("2026-W47", 1, reverse=True),
+    )
+    first = PLAYERS[0][0]
+
+    def adp(kept: int, decay: float = 0.2) -> float:
+        config = DatasetConfig(min_adp_drafts=1, adp_week_decay=decay, adp_kept_drafts=kept)
+        table = AdpBook.build([*august, *december], config).tables["2026/ppr"]
+        return next(e.adp for e in table.entries if e.player_id == first)
+
+    early = AdpBook.build(august, DatasetConfig(min_adp_drafts=1)).tables["2026/ppr"]
+    before = next(e.adp for e in early.entries if e.player_id == first)
+    alone = adp(kept=0)
+    assert alone > before + 5  # that one draft's own order
+    assert adp(kept=2) == pytest.approx((2 * before + alone) / 3, abs=1e-2)
+    # Never more than they were worth: three drafts stay three.
+    assert adp(kept=100) == pytest.approx((3 * before + alone) / 4, abs=1e-2)
+    assert adp(kept=100) == pytest.approx(adp(kept=0, decay=1.0), abs=1e-2)
+
+
+def test_kept_drafts_are_checked() -> None:
+    with pytest.raises(ValueError, match="adp_kept_drafts"):
+        DatasetConfig(adp_kept_drafts=-1)
 
 
 @pytest.mark.parametrize(

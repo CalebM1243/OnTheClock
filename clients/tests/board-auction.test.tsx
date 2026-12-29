@@ -87,11 +87,13 @@ interface Options {
   readonly auction?: boolean;
   readonly budget?: number;
   readonly prices?: "ok" | "fail" | "never";
+  /** A device that has been here before. */
+  readonly store?: Store;
 }
 
 function open(options: Options = {}) {
   const { auction = true, budget = 200, prices = "ok" } = options;
-  const store = new Store();
+  const store = options.store ?? new Store();
   store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: "league-token-0123456789" }));
   saveSetup(store, { ...DEFAULT_SETUP, teams: 10, auction, budget });
   const asked: { url: string; body: unknown }[] = [];
@@ -114,9 +116,14 @@ const tab = (name: string) => screen.queryByRole("button", { name });
 describe("the tier list in an auction", () => {
   it("shows the cheat sheet's two prices, and no picks", async () => {
     const { store, asked } = open();
-    await screen.findByText("$58–$63");
-    screen.getByText("$30");
-    screen.getByText("$1");
+    await screen.findByText("likely price $58, worth up to $63");
+    screen.getByText("$58");
+    screen.getByText("up to $63");
+    // Never less to bid than he costs, and a player with no price goes for $1.
+    screen.getByText("likely price $30");
+    screen.getByText("likely price $1");
+    // Our value moves to the small line.
+    screen.getByText("value 99");
     screen.getByText("Prices for 10 teams with $200 each.");
     expect(document.body.textContent).not.toMatch(/pick 1\.0|than we rank him|Bargain$/);
     // Asked for as the cheat sheet asks.
@@ -149,7 +156,29 @@ describe("the tier list in an auction", () => {
     await screen.findByText("Player 1");
     expect(screen.getAllByText("…")).toHaveLength(3);
     screen.getByText("Prices for 10 teams with $200 each.");
-    expect(tab("Bargains")).toBeNull();
+    // The tab is there from the start, so nothing is pushed aside later.
+    fireEvent.click(screen.getByRole("button", { name: "Bargains" }));
+    screen.getByText("Prices are on their way.");
+  });
+
+  it("shows the last prices at once while new ones are read", async () => {
+    const { store } = open();
+    await screen.findByText("$58");
+    await waitFor(() => expect([...store.data.values()].join()).toContain("auction-prices"));
+    cleanup();
+    open({ prices: "never", store });
+    await screen.findByText("$58");
+    expect(screen.queryByText("…")).toBeNull();
+  });
+
+  it("doesn't use prices kept for another budget", async () => {
+    const { store } = open();
+    await screen.findByText("$58");
+    await waitFor(() => expect([...store.data.values()].join()).toContain("auction-prices"));
+    cleanup();
+    open({ prices: "never", store, budget: 300 });
+    await screen.findByText("Player 1");
+    expect(screen.queryByText("$58")).toBeNull();
   });
 
   it("leaves the bargains tab out when the prices can't be read", async () => {
@@ -162,7 +191,7 @@ describe("the tier list in an auction", () => {
 
   it("compares the two prices for bargains", async () => {
     open();
-    await screen.findByText("$58–$63");
+    await screen.findByText("$58");
     fireEvent.click(screen.getByRole("button", { name: "Bargains" }));
     const bargains = screen.getByRole("region", { name: "Bargains" });
     const over = screen.getByRole("region", { name: "Overpriced" });
@@ -176,7 +205,7 @@ describe("the tier list in an auction", () => {
 
   it("keeps rising and falling", async () => {
     open();
-    await screen.findByText("$58–$63");
+    await screen.findByText("$58");
     expect(screen.getByText(/Up 4 places/)).toBeTruthy();
   });
 });

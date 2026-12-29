@@ -8,7 +8,7 @@ import type { LeagueFetch } from "../src/league/load";
 import { changeWords } from "../src/site/change-words";
 import { loadNews } from "../src/today/load";
 import { NOBODY, standing, type Followed } from "../src/today/mine";
-import { shownLines, TodayApp } from "../src/today/TodayApp";
+import { shownLines, TodayApp, type TodayProps } from "../src/today/TodayApp";
 import { dayTitle, missingWords, nothingSince } from "../src/today/words";
 import { FREE, YOURS, type Owners } from "../src/teams/owners";
 
@@ -117,7 +117,13 @@ function open(news: TodayOut) {
     removeItem: (key: string) => void data.delete(key),
   };
   saveRemembered(storage, { token: "key", draftId: null, slots: {} });
-  render(<TodayApp serverUrl="https://x.test" storage={storage} fetch={answering(news)} />);
+  render(
+    <TodayApp
+      serverUrl="https://x.test"
+      storage={storage}
+      fetch={answering(news) as TodayProps["fetch"]}
+    />,
+  );
 }
 
 describe("the page", () => {

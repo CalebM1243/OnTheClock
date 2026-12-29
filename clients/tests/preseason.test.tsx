@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /** The preseason page (#2710), on made-up players. */
-import { cleanup, fireEvent, render, screen } from "@testing-library/preact";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { PreseasonLineOut } from "../src/core/api.gen";
@@ -118,8 +118,14 @@ describe("the preseason page", () => {
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Preseason 2026");
     fireEvent.click(screen.getByRole("checkbox", { name: "My list first" }));
     expect(screen.queryByRole("region", { name: "Your list" })).toBeNull();
+    expect(screen.getAllByRole("link", { name: /^KC, / })).toHaveLength(2);
     fireEvent.click(screen.getByRole("button", { name: "By club" }));
-    expect(screen.getByText("Chiefs")).toBeTruthy();
+    // The card's heading is the club: its players' rows don't say it again.
+    const club = screen.getByText("Chiefs").closest("details") as HTMLDetailsElement;
+    club.open = true;
+    fireEvent(club, new Event("toggle"));
+    expect(await within(club).findByText("Bo Bell")).toBeTruthy();
+    expect(within(club).queryByRole("link")).toBeNull();
   });
 
   it("says so for a season without games", async () => {

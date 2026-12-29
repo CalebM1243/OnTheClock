@@ -76,7 +76,9 @@ export function winsOf(record: string): number {
 export function columns(league: TradeLeagueOut, choice: Choice, order: Order): Column[] {
   const points = hasPoints(league);
   const by: Record<Order, (a: Column, b: Column) => number> = {
-    table: (a, b) => winsOf(b.team.record) - winsOf(a.team.record),
+    table: (a, b) =>
+      winsOf(b.team.record) - winsOf(a.team.record) ||
+      (b.team.pointsFor ?? 0) - (a.team.pointsFor ?? 0),
     strongest: (a, b) => (points ? b.sum - a.sum : 0),
     name: () => 0,
   };

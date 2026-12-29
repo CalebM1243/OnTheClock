@@ -10,6 +10,7 @@ import type { DraftRounds, RoundCell, RoundPick } from "../core/api.gen";
 import { spotPicks } from "../core/pick-order";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import type { LeagueFetch } from "../league/load";
+import { AuctionLine } from "../site/AuctionLine";
 import { hasSavedLeague, loadSetup } from "../site/league-setup";
 import { PageHeader } from "../site/PageHeader";
 import { Problem } from "../site/Problem";
@@ -81,6 +82,7 @@ export function RoundsApp(props: RoundsAppProps): JSX.Element {
         line="How often a pick paid off, round by round."
       />
       <div class="ots-page">
+        <AuctionLine storage={storage} />
         <Rounds {...props} token={token} onLock={setLocked} />
       </div>
       <SiteFooter from="rounds" />
@@ -205,31 +207,33 @@ function Table(props: {
         The share of players drafted in each round, {first} to {last}, who finished among the best{" "}
         {cut} at their position. Tap a number for the names.
       </p>
-      <table class="otro-table">
-        <thead>
-          <tr>
-            <th scope="col">
-              <span class="ot-sr">Round</span>
-            </th>
-            {POSITIONS.map((p) => (
-              <th key={p} scope="col">
-                {p}
+      <div class="otro-fit">
+        <table class="otro-table">
+          <thead>
+            <tr>
+              <th scope="col">
+                <span class="ot-sr">Round</span>
               </th>
-            ))}
-          </tr>
-        </thead>
-        {answer.rounds.map(({ round }) => (
-          <RoundRows
-            key={round}
-            answer={answer}
-            round={round}
-            cut={cut}
-            mine={mine}
-            open={open?.round === round ? open.position : null}
-            onOpen={(position) => setOpen(position === null ? null : { round, position })}
-          />
-        ))}
-      </table>
+              {POSITIONS.map((p) => (
+                <th key={p} scope="col">
+                  {p}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          {answer.rounds.map(({ round }) => (
+            <RoundRows
+              key={round}
+              answer={answer}
+              round={round}
+              cut={cut}
+              mine={mine}
+              open={open?.round === round ? open.position : null}
+              onOpen={(position) => setOpen(position === null ? null : { round, position })}
+            />
+          ))}
+        </table>
+      </div>
       <p class="otro-note">
         Usual draft spots from{" "}
         <a href="https://fantasyfootballcalculator.com" rel="noreferrer">

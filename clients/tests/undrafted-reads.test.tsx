@@ -1,7 +1,7 @@
 /** A league that hasn't drafted is kept for weeks (issue #997): what the extension says,
  * what the pages say about an old read, and what they say about one that ran out. */
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { draftedOf, waiverSnapshot } from "../src/core/espn-waivers";
 import { readScouting, type ReadJson } from "../src/extension/espn-scouting";
@@ -10,6 +10,9 @@ import { LeagueApp } from "../src/league/LeagueApp";
 import { ESPN_EXPIRED, failure, oldReadText, type LeagueFetch } from "../src/league/load";
 import { loadTradeLeague } from "../src/league/trade-load";
 import { loadScouting } from "../src/scouting/load";
+import { leagueCode } from "./league-code";
+
+beforeAll(leagueCode);
 
 afterEach(cleanup);
 

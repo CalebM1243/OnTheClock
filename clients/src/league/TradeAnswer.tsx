@@ -33,6 +33,8 @@ export function Result(props: {
   readonly go: Go;
   /** Ask for offers for one player; null (or left out) where the league has no ideas. */
   readonly onFind?: ((player: NamedPlayer) => void) | null;
+  /** Shown under the answer in one glance: the players who would bring it closer. */
+  readonly closer?: ((analysis: TradeAnalysisOut, you: string | null) => JSX.Element) | undefined;
 }): JSX.Element {
   const { result } = props;
   // The answer is below the two sides: bring it into view.
@@ -76,6 +78,7 @@ export function Result(props: {
           )}
         </p>
       )}
+      {props.closer?.(analysis, you)}
       <div class="otl-halves">
         {analysis.sides.map((side) => (
           <SideView
@@ -176,7 +179,7 @@ function leftOut(analysis: TradeAnalysisOut) {
   };
 }
 
-function toneFor(value: number): Tone {
+export function toneFor(value: number): Tone {
   return Math.abs(value) < EVEN_POINTS ? "flat" : value > 0 ? "up" : "down";
 }
 
@@ -197,7 +200,7 @@ function timeWords(weeks: number): string {
 
 /** A side's change: points a week large, as on a trade idea, and the whole stretch small
  * under it. */
-function Change(props: { readonly total: number; readonly weeks: number }): JSX.Element {
+export function Change(props: { readonly total: number; readonly weeks: number }): JSX.Element {
   const { total, weeks } = props;
   return (
     <span class="otl-change">

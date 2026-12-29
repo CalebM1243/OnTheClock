@@ -1,5 +1,6 @@
 /** What a card of the NFL games page says, and the order the games stand in. */
 import type { NflGameOut } from "../core/api.gen";
+import { inGame, type Sides } from "./nfl-mine";
 
 /** "Sunday 12:00 PM", in the reader's own time zone. */
 export function kickoffHeading(kickoff: string | null): string {
@@ -10,27 +11,58 @@ export function kickoffHeading(kickoff: string | null): string {
   return `${day} ${time.format(at)}`;
 }
 
+/** "Sun 3:25 PM", in the reader's own time zone. */
+export function kickoffShort(kickoff: string | null): string {
+  const at = kickoff === null ? Number.NaN : Date.parse(kickoff);
+  if (Number.isNaN(at)) return "Time not set";
+  const day = new Intl.DateTimeFormat("en-US", { weekday: "short" }).format(at);
+  const time = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" });
+  return `${day} ${time.format(at)}`;
+}
+
 export interface Group {
-  readonly head: string;
+  readonly head: "On now" | "Later" | "Final";
   readonly games: readonly NflGameOut[];
 }
 
 const when = (game: NflGameOut): number => Date.parse(game.kickoff ?? "") || Infinity;
 
-/** The games that are on first, then every kickoff time in order. */
-export function grouped(games: readonly NflGameOut[]): readonly Group[] {
-  const groups = new Map<string, NflGameOut[]>();
-  const rank = (game: NflGameOut): number => (game.state === "on" ? 0 : 1);
-  for (const game of [...games].sort((a, b) => rank(a) - rank(b) || when(a) - when(b))) {
-    const head = game.state === "on" ? "On now" : kickoffHeading(game.kickoff);
-    groups.set(head, [...(groups.get(head) ?? []), game]);
-  }
-  return [...groups].map(([head, list]) => ({ head, games: list }));
+const HEAD = {
+  on: "On now",
+  before: "Later",
+  postponed: "Later",
+  canceled: "Later",
+  over: "Final",
+} as const;
+
+/** The games that are on, then those to come, then those that are over. Under each head the
+ * games with a starter of either side come first, then by kickoff. */
+export function grouped(games: readonly NflGameOut[], sides: Sides): readonly Group[] {
+  const empty = (game: NflGameOut): number => {
+    const here = inGame(sides, game.away, game.home);
+    return here.mine.length + here.theirs.length === 0 ? 1 : 0;
+  };
+  const sorted = [...games].sort((a, b) => empty(a) - empty(b) || when(a) - when(b));
+  return (["On now", "Later", "Final"] as const)
+    .map((head) => ({ head, games: sorted.filter((game) => HEAD[game.state] === head) }))
+    .filter((group) => group.games.length > 0);
 }
 
 const OFF = { postponed: "Postponed", canceled: "Canceled" } as const;
 
-/** Where the game stands: "Q3 4:12 · FOX", "Final", "CBS". The kickoff is the heading. */
+/** Where the game stands on its card, and the channel while it can still be watched. */
+export function stateParts(game: NflGameOut): {
+  readonly now: string;
+  readonly channel: string | null;
+} {
+  if (game.state === "postponed" || game.state === "canceled")
+    return { now: OFF[game.state], channel: null };
+  if (game.state === "over") return { now: "Final", channel: null };
+  const now = game.state === "on" ? (game.time ?? "On now") : kickoffShort(game.kickoff);
+  return { now, channel: game.channel };
+}
+
+/** Where the game stands in one line: "Q3 4:12 · FOX", "Final", "CBS". The kickoff is the heading. */
 export function stateWords(game: NflGameOut, scores: boolean): string {
   if (game.state === "postponed" || game.state === "canceled") return OFF[game.state];
   if (game.state === "over") return "Final";

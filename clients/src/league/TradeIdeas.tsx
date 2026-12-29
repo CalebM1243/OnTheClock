@@ -35,6 +35,7 @@ import {
   positionsOf,
   useNarrowed,
   useThin,
+  type Asked,
   type Narrowed,
 } from "./TradeWants";
 
@@ -56,6 +57,8 @@ export interface TradeIdeasProps {
   readonly offers: OffersState;
   /** A player the person asked offers for; null: the usual ideas. */
   readonly named: NamedPlayer | null;
+  /** A position asked for on "Teams". */
+  readonly asks?: Asked | undefined;
   /** Back to the usual ideas. */
   readonly onUnname: () => void;
   /** Whether trade ideas are shown at all here (the person can ask for one player then). */
@@ -176,6 +179,7 @@ function useChoices(props: TradeIdeasProps) {
     league: `${platform}:${props.leagueId}`,
     players,
     named: named !== null,
+    asks: props.asks,
   });
   return { players, narrowed, ...positionsOf(league, useThin(props), teamId) };
 }

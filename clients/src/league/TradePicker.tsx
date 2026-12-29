@@ -40,9 +40,22 @@ export interface TeamCardProps {
   /** Given on the side that can look through the whole league (#1608): chooses a player of
    * another team, and his team with him. */
   readonly onTake?: ((teamId: string, playerId: string) => void) | undefined;
+  /** To "Teams", offered above this side while it is empty. */
+  readonly onAsk?: (() => void) | null | undefined;
   /** Ask for offers for one player; null while ideas aren't shown. */
   readonly onFind: ((player: NamedPlayer) => void) | null;
   readonly named: NamedPlayer | null;
+  /** A third team already taken, not offered here. */
+  readonly also?: string | undefined;
+  /** In a three-team trade: where a chosen player goes, and the tap that moves him. */
+  readonly goes?: ((player: TradePlayerOut) => Goes) | undefined;
+}
+
+export interface Goes {
+  readonly to: string;
+  /** The team a tap sends him to instead. */
+  readonly other: string;
+  readonly move: () => void;
 }
 
 export function TeamCard(props: TeamCardProps): JSX.Element {
@@ -90,6 +103,7 @@ export function TeamCard(props: TeamCardProps): JSX.Element {
   return (
     <section class="ots-card otl-trade-team" aria-labelledby={id}>
       <TeamHead {...props} id={id} />
+      <AskTeams onAsk={props.onAsk} />
       {wall !== null ? (
         <Roster
           {...props}
@@ -128,6 +142,16 @@ export function TeamCard(props: TeamCardProps): JSX.Element {
   );
 }
 
+/** To "Teams", for someone who doesn't know whom to ask. */
+function AskTeams(props: { readonly onAsk: (() => void) | null | undefined }): JSX.Element | null {
+  if (props.onAsk === undefined || props.onAsk === null) return null;
+  return (
+    <button type="button" class="otl-loss-find" onClick={props.onAsk}>
+      Not sure whom to ask? See every team's strong and thin spots
+    </button>
+  );
+}
+
 /** Whose side it is: the team's disc, what it does in the trade, and its name as a list to
  * pick another team from. */
 function TeamHead(props: TeamCardProps & { readonly id: string }): JSX.Element {
@@ -152,7 +176,7 @@ function TeamHead(props: TeamCardProps & { readonly id: string }): JSX.Element {
           <span class="otl-sr">{props.title}: team</span>
           <select value={team?.teamId ?? ""} onChange={(e) => props.onTeam(e.currentTarget.value)}>
             {league.teams
-              .filter((t) => t.teamId !== props.exclude)
+              .filter((t) => t.teamId !== props.exclude && t.teamId !== props.also)
               .map((t) => (
                 <option key={t.teamId} value={t.teamId}>
                   {teamName(t)}
@@ -178,7 +202,7 @@ function Chosen(
     readonly onRemove: (id: string) => void;
   },
 ): JSX.Element | null {
-  const { team, onFind } = props;
+  const { team, onFind, goes } = props;
   if (props.players.length === 0) return null;
   return (
     <ul class="otl-chosen">
@@ -207,6 +231,7 @@ function Chosen(
           >
             <Icon name="x" />
           </button>
+          {goes !== undefined && <GoesTo player={p} goes={goes(p)} />}
           {onFind !== null && FINDABLE.has(p.position ?? "") && team !== undefined && (
             <FindButton
               player={p}
@@ -218,6 +243,22 @@ function Chosen(
         </li>
       ))}
     </ul>
+  );
+}
+
+/** "to Team 5", under a chosen player of a three-team trade. */
+function GoesTo(props: { readonly player: TradePlayerOut; readonly goes: Goes }): JSX.Element {
+  const { to, other, move } = props.goes;
+  return (
+    <button
+      type="button"
+      class="otl-find-offers"
+      aria-label={`to ${to}. Send ${props.player.name} to ${other} instead`}
+      onClick={move}
+    >
+      to {to}
+      <Icon name="arrow-left-right" />
+    </button>
   );
 }
 

@@ -50,7 +50,7 @@ function check(ok, what) {
 }
 
 /** A stranger (nothing saved) opens on the front page: this gives it a key, which takes
- * the person to the draft page. */
+ * the person to the League page, and then opens the draft page. */
 async function giveKey(page) {
     // The front page opens the key box by itself once the server says it has no Google sign-in.
     await page.getByRole("heading", { level: 1 }).waitFor();
@@ -59,7 +59,16 @@ async function giveKey(page) {
         await page.getByText("I have an access key").tap();
     }
     await page.getByLabel("Access key").fill(TOKEN);
+    // Where the key leads: a page this check has no answers for.
+    await page.route("**/league/", (route) =>
+        route.fulfill({
+            contentType: "text/html",
+            body: "<meta name=viewport content=width=device-width><title>League</title><style>@view-transition { navigation: auto }</style>",
+        }),
+    );
     await page.getByRole("button", { name: "Use this key" }).tap();
+    await page.waitForURL(/\/league\/$/);
+    await page.goto(new URL("../", page.url()).href);
     await page.getByRole("button", { name: "Follow the draft" }).waitFor();
 }
 
