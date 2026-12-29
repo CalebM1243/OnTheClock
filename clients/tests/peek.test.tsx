@@ -10,6 +10,7 @@ import {
   peekOf,
 } from "../src/dashboard/front/stranger";
 import { keptName, Peek, typedProblem } from "../src/dashboard/front/Peek";
+import { NOTHING_EARLY, takeEarly, type Early } from "../src/dashboard/front/early";
 import { PeekCard } from "../src/dashboard/front/peek-card";
 import * as words from "../src/dashboard/front/peek-words";
 import { clearSavedLeague, FRONT_PEEK_KEY, SAVED_LEAGUE_KEYS } from "../src/site/saved-league";
@@ -472,5 +473,110 @@ describe("the front page", () => {
       expect(screen.getByText(words.PEEK_PROMISE)).toBeTruthy();
       cleanup();
     }
+  });
+});
+
+describe("before the page's code was here", () => {
+  const early = (over: Partial<Early>): Early => ({
+    typed: "",
+    pressed: null,
+    focused: false,
+    ...over,
+  });
+  const boxWith = (
+    made: World,
+    props: Partial<Parameters<typeof Peek>[0]>,
+    store = new Store(),
+  ) => {
+    render(
+      <Peek
+        store={store}
+        load={() => Promise.resolve((card) => <PeekCard {...card} fetch={made.fetch} />)}
+        {...props}
+      />,
+    );
+    return store;
+  };
+  /** The first drawing: the box and its button, then the sample's button, unless `bare`. */
+  const drawn = (bare = false): HTMLElement => {
+    const host = document.createElement("main");
+    render(
+      <div data-boot>
+        {bare ? null : (
+          <>
+            <div class="otf-peek-row">
+              <input id="otf-peek-name" />
+              <button type="button">See</button>
+            </div>
+            <button type="button" class="otf-peek-sample">
+              Sample
+            </button>
+          </>
+        )}
+      </div>,
+      { container: document.body.appendChild(host) },
+    );
+    return host;
+  };
+
+  it("reads what was typed and pressed off the first drawing", () => {
+    const host = drawn();
+    const field = host.querySelector("input")!;
+    expect(takeEarly(host)).toEqual(early({}));
+    field.value = "me_myself";
+    field.focus();
+    expect(takeEarly(host)).toEqual(early({ typed: "me_myself", focused: true }));
+    field.setAttribute("data-pressed", "");
+    expect(takeEarly(host).pressed).toBe("name");
+    field.removeAttribute("data-pressed");
+    host.querySelector("button")!.setAttribute("data-pressed", "");
+    expect(takeEarly(host).pressed).toBe("name");
+    host.querySelector(".otf-peek-sample")!.setAttribute("data-pressed", "");
+    expect(takeEarly(host).pressed).toBe("sample");
+    expect(takeEarly(drawn(true))).toEqual(NOTHING_EARLY);
+    expect(takeEarly(document.createElement("main"))).toEqual(NOTHING_EARLY);
+  });
+
+  it("keeps a half-typed name, with the cursor behind it, and asks nothing", () => {
+    const made = world();
+    const store = new Store();
+    store.setItem(FRONT_PEEK_KEY, "older");
+    boxWith(made, { early: early({ typed: "me_my", focused: true }) }, store);
+    const field = screen.getByLabelText<HTMLInputElement>(words.PEEK_LABEL);
+    expect(field.value).toBe("me_my");
+    expect(document.activeElement).toBe(field);
+    expect(field.selectionStart).toBe(5);
+    expect(made.asked).toEqual([]);
+  });
+
+  it("does what was pressed", async () => {
+    boxWith(world(), { early: early({ typed: "@me_myself", pressed: "name" }) });
+    expect(await screen.findByText("2nd of 4")).toBeTruthy();
+    cleanup();
+    boxWith(world(), { early: early({ pressed: "name" }) });
+    expect(screen.getByRole("alert").textContent).toBe("Enter your Sleeper username.");
+    cleanup();
+    boxWith(world(), { early: early({ pressed: "sample" }) });
+    expect(await screen.findByText(words.PEEK_SAMPLE_NOTE)).toBeTruthy();
+  });
+
+  it("does not keep the name in a leaguemate's shared link, but keeps the visitor's own", async () => {
+    const made = world({
+      "/user/friend": { user_id: ME, display_name: "friend" },
+    });
+    const store = boxWith(made, { first: "friend", firstLeague: LEAGUE });
+    await screen.findByText("2nd of 4");
+    expect(store.data.has(FRONT_PEEK_KEY)).toBe(false);
+    ask("me_myself");
+    await waitFor(() => expect(store.data.get(FRONT_PEEK_KEY)).toBe("me_myself"));
+  });
+
+  it("sends an ESPN person to the page about the extension", () => {
+    boxWith(world(), {});
+    expect(screen.getByRole("link", { name: words.PEEK_ESPN }).getAttribute("href")).toBe(
+      "extension/",
+    );
+    ask("https://fantasy.espn.com/football/league?leagueId=1");
+    expect(screen.getByRole("alert").textContent).toContain(words.PEEK_ESPN);
   });
 });

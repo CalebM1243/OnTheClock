@@ -254,7 +254,9 @@ describe("the parts a page may open on", () => {
   it("stand on the early script's tag", () => {
     const page = '<script type="module" async crossorigin src="../assets/early-1.js"></script>';
     const named = withParts(page, "/league/index.html", { Lineup: ["assets/Lineup-1.js"] });
-    expect(named).toContain(`data-parts='{"Lineup":["../assets/Lineup-1.js"]}'`);
+    expect(named).toContain(
+      `data-from="../assets/" data-names="Lineup-1" data-parts='{"Lineup":[0]}'`,
+    );
     expect(withParts(page, "/board/index.html", {})).toBe(page);
   });
 });

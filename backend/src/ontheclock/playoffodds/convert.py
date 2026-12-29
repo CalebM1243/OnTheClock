@@ -43,6 +43,12 @@ def played_weeks(season: LeagueSeason, first: int, last: int) -> int:
     return done
 
 
+def sleeper_round_weeks(round_type: int, rounds: int) -> tuple[int, ...]:
+    """The weeks each playoff round lasts (``settings.playoff_round_type``); empty: one
+    week each."""
+    return {1: (1,) * (rounds - 1) + (2,), 2: (2,) * rounds}.get(round_type, ())
+
+
 def games_of(
     season: LeagueSeason, divisions: Mapping[int, int] | None = None
 ) -> tuple[SeasonGames, int, list[int]]:
@@ -69,7 +75,7 @@ def games_of(
         raise NotASeasonError("the playoffs need at least two teams")
     round_type = _setting(season, "playoff_round_type") or 0
     rounds = int(np.ceil(np.log2(playoff_teams)))
-    round_weeks = {1: (1,) * (rounds - 1) + (2,), 2: (2,) * rounds}.get(round_type, ())
+    round_weeks = sleeper_round_weeks(round_type, rounds)
     index = {rid: i for i, rid in enumerate(ids)}
     fmt = SeasonFormat(
         regular_weeks=regular,

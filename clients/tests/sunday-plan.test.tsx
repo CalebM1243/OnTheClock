@@ -17,7 +17,7 @@ import {
   type Week,
 } from "../src/sundayplan/model";
 import { SundayPlanApp } from "../src/sundayplan/SundayPlanApp";
-import { playing } from "../src/sundayplan/use-weeks";
+import { moving, playing } from "../src/sundayplan/use-weeks";
 import { Game } from "../src/sundayplan/GameCard";
 import {
   badge,
@@ -74,6 +74,25 @@ const week = (
 ): Week => ({ league: league(id), starts, against, empty: [] });
 
 const NOW = Date.parse("2027-09-12T12:00:00Z");
+
+describe("when lineups are kept current", () => {
+  const at = Date.parse("2027-09-12T17:00:00Z");
+  it.each([
+    ["on", at + 5 * 3_600_000, true],
+    ["before", at - 2 * 3_600_000, true],
+    ["before", at + 10 * 60_000, true], // the feed is a little behind
+    ["before", at - 4 * 3_600_000, false],
+    ["before", at + 4 * 3_600_000, false],
+    ["over", at + 60_000, false],
+    ["postponed", at - 60_000, false],
+  ] as const)("a game that is %s", (state, now, want) => {
+    expect(moving([game("BUF", "KC", { state })], now)).toBe(want);
+  });
+
+  it("a game with no time yet asks for nothing", () => {
+    expect(moving([game("BUF", "KC", { kickoff: null })], at)).toBe(false);
+  });
+});
 
 describe("the games of the week", () => {
   const games = [game("BUF", "KC"), game("NYJ", "MIA"), game("SF", "SEA")];
@@ -224,7 +243,7 @@ describe("the page", () => {
       return json([]);
     });
 
-  const show = (fetch: ReturnType<typeof answers>) => {
+  const show = (fetch: ReturnType<typeof answers>, now: () => number = () => NOW) => {
     const data = new Map([["ontheclock.league.sleeperUser", "me"]]);
     const storage = {
       getItem: (k: string) => data.get(k) ?? null,
@@ -236,7 +255,7 @@ describe("the page", () => {
         serverUrl="https://example.test"
         storage={storage}
         fetch={fetch as unknown as LeagueFetch}
-        now={() => NOW}
+        now={now}
       />,
     );
   };
@@ -267,6 +286,49 @@ describe("the page", () => {
     expect(bar).toBeTruthy();
     // With one league its name is said once on the whole page.
     if (count === 1) expect(document.body.textContent?.split("Made-up 0")).toHaveLength(2);
+  });
+
+  describe("a page left open", () => {
+    const KICKOFF = Date.parse("2027-09-12T17:00:00Z");
+    const lineups = (fetch: ReturnType<typeof answers>): number =>
+      fetch.mock.calls.filter(([url]) => url.includes("/lineup?")).length;
+    const look = (state: "visible" | "hidden"): void => {
+      vi.spyOn(document, "visibilityState", "get").mockReturnValue(state);
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    });
+
+    it.each([
+      ["two hours before a kickoff", 2, true],
+      ["the evening before", 14, false],
+    ])("%s", async (_, hours, again) => {
+      vi.useFakeTimers({ now: KICKOFF - hours * 3_600_000 });
+      const fetch = answers(1);
+      show(fetch, () => Date.now());
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(lineups(fetch)).toBe(1);
+      await vi.advanceTimersByTimeAsync(4 * 60_000);
+      expect(lineups(fetch)).toBe(1);
+      await vi.advanceTimersByTimeAsync(2 * 60_000);
+      expect(lineups(fetch)).toBe(again ? 2 : 1);
+    });
+
+    it("reads nothing while hidden, and at once when looked at again", async () => {
+      vi.useFakeTimers({ now: KICKOFF - 2 * 3_600_000 });
+      const fetch = answers(1);
+      show(fetch, () => Date.now());
+      await vi.advanceTimersByTimeAsync(1_000);
+      look("hidden");
+      await vi.advanceTimersByTimeAsync(20 * 60_000);
+      expect(lineups(fetch)).toBe(1);
+      look("visible");
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(lineups(fetch)).toBe(2);
+    });
   });
 
   it("names a league it couldn't read and counts the rest", async () => {

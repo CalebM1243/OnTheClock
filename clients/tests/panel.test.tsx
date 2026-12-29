@@ -308,7 +308,7 @@ describe("Panel", () => {
     show(auctionState());
     const budget = screen.getByLabelText("Your budget");
     expect(within(budget).getByText("$100")).toBeTruthy();
-    expect(within(budget).getByText("most anyone else can bid")).toBeTruthy();
+    expect(budget.textContent).toMatch(/Anyone else can bid up to \$\d+\./);
     const table = screen.getByRole("table", { name: "Worth to you" });
     expect(within(table).getAllByRole("row")).toHaveLength(4); // a heading and three players
     const first = within(table).getAllByRole("row")[1]!;
@@ -327,7 +327,7 @@ describe("Panel", () => {
       "$30", // worth
     ]);
     fireEvent.click(screen.getByRole("tab", { name: "Opponents" }));
-    expect(screen.getAllByText("$140 left · bids up to $128").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("bids up to $128").length).toBeGreaterThan(0);
   });
 
   it("says what the room usually pays for a player when the server gave a range", () => {
@@ -371,7 +371,7 @@ describe("Panel", () => {
     const card = screen.getByLabelText("On the block");
     expect(card.getAttribute("data-verdict")).toBe("bid");
     expect(within(card).getByText("Player a1")).toBeTruthy();
-    expect(card.textContent).toContain("KC · High bid $10 by ");
+    expect(card.textContent).toContain("KC$10 high bid by ");
     expect(within(card).getByText("Bid up to $60")).toBeTruthy();
     expect(within(card).getByText("Worth $60 to you · likely to go for $48")).toBeTruthy();
     const left = within(card).getByLabelText("About 8 seconds left");

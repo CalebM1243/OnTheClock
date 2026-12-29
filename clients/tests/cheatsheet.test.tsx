@@ -1215,6 +1215,18 @@ describe("with a league chosen", () => {
     expect(sent).toHaveLength(2);
   });
 
+  it("shows a sheet that was asked for from its top, and leaves the page alone on opening", async () => {
+    const scrolled = vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
+    show(chosen());
+    await screen.findByLabelText("Draft cheat sheet");
+    expect(scrolled).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("Change settings"));
+    fireEvent.click(screen.getByText("Make my sheet"));
+    await screen.findByLabelText("Draft cheat sheet");
+    expect(scrolled.mock.calls).toEqual([[0, 0]]);
+    scrolled.mockRestore();
+  });
+
   it.each([
     ["an auction", { auction: true }],
     ["a rookie draft", { rookie: { id: "111", rounds: 4, picks: [3, 15] } }],
@@ -1235,12 +1247,22 @@ describe("with a league chosen", () => {
     expect(screen.getByText("5 bench")).toBeTruthy();
   });
 
-  it("still opens the form when no league is chosen, or its settings were not read", () => {
-    show(chosen({ source: { kind: "typed" } }));
-    expect(screen.queryByText("Change settings")).toBeNull();
-    cleanup();
+  it("folds a typed league's settings too, and says the lineup it will use", () => {
+    show(chosen({ source: { kind: "typed" }, slots: { QB: 1, RB: 2, FLEX: 1, BN: 5 } }));
+    const used = screen.getByText("ESPN: QB, 2 RB, Flex");
+    const make = screen.getByRole("button", { name: "Make my sheet" });
+    const fold = screen.getByText("Change settings").closest("details");
+    expect(fold?.open).toBe(false);
+    // The words, the button, then the fold.
+    expect(used.compareDocumentPosition(make) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      make.compareDocumentPosition(fold as Node) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("still opens the form when a league's settings were not read", () => {
     show(chosen({ settingsRead: false }));
-    expect(screen.queryByText("Change settings")).toBeNull();
+    expect(screen.getByText("Change settings").closest("details")?.open).toBe(true);
   });
 });
 

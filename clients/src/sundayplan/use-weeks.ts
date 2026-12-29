@@ -1,6 +1,7 @@
 /** Your leagues, and their lineups read one after another. */
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 
+import type { NflGameOut } from "../core/api.gen";
 import {
   BUSY_MS,
   KEEP_MS,
@@ -43,19 +44,35 @@ export function useLeagues(source: Source): MyLeagues | null {
   return mine;
 }
 
+/** How often the page checks whether the lineups are due. */
+const LOOK_MS = 30_000;
+
 const later = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
 /** A lineup already on screen is not lost to a read that failed. */
 const kept = (was: Read | undefined, got: Read): Read =>
   got.kind === "lost" && was?.kind === "in" ? was : got;
 
-/** What each league adds, by its key, filling in as the answers come. While `live` (a game
- * is on) they are read again every 5 minutes. `again` reads them once more now. */
+/** How long before a kickoff the lineups are kept current: inactives come 90 minutes before. */
+const BEFORE_MS = 3 * 3_600_000;
+
+/** A game is on or about to start, when a lineup can change at any minute. */
+export const moving = (games: readonly NflGameOut[], now: number): boolean =>
+  games.some((game) => {
+    if (game.state !== "before") return game.state === "on";
+    const wait = Date.parse(game.kickoff ?? "") - now;
+    return wait > -BEFORE_MS && wait <= BEFORE_MS;
+  });
+
+/** What each league adds, by its key, filling in as the answers come. In the hours before a
+ * kickoff and while a game is on they are read again every 5 minutes, and when the page is
+ * looked at again after longer than that. `again` reads them once more now. */
 export function useWeeks(
   source: Source,
   leagues: readonly MyLeague[],
   week: number | null,
-  live: boolean,
+  games: readonly NflGameOut[],
+  now: () => number,
 ) {
   const { fetch, serverUrl, token } = source;
   const [reads, setReads] = useState<Readonly<Record<string, Read>>>({});
@@ -84,10 +101,24 @@ export function useWeeks(
       here = false;
     };
   }, [fetch, serverUrl, token, ids, week, round]);
+  const latest = useRef({ games, now });
+  latest.current = { games, now };
+  const readAt = useRef(now());
   useEffect(() => {
-    if (!live) return undefined;
-    const timer = setInterval(() => setRound((n) => n + 1), KEEP_MS);
-    return () => clearInterval(timer);
-  }, [live]);
+    readAt.current = latest.current.now();
+  }, [ids, week, round]);
+  useEffect(() => {
+    const look = (): void => {
+      const { games: shown, now: clock } = latest.current;
+      if (document.visibilityState !== "visible" || !moving(shown, clock())) return;
+      if (clock() - readAt.current >= KEEP_MS) setRound((n) => n + 1);
+    };
+    const timer = setInterval(look, LOOK_MS);
+    document.addEventListener("visibilitychange", look);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", look);
+    };
+  }, []);
   return { reads, again: () => setRound((n) => n + 1) };
 }

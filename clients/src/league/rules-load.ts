@@ -29,6 +29,7 @@ export function looksLikeRules(body: unknown): body is LeagueRulesAnswer {
   return (
     Array.isArray(value.different) &&
     Array.isArray(value.groups) &&
+    Array.isArray(value.dates) &&
     value.groups.every(
       (group: unknown) =>
         typeof group === "object" &&

@@ -38,6 +38,7 @@ from ontheclock.features import STAT_LINES, feature_on
 from ontheclock.league_copies import Kind, restored
 from ontheclock.usage.features import ON_THE_WAY, not_counted
 from ontheclock.waivers.espn_form import league_scoring_of
+from ontheclock.waivers.live_form import week_to_read
 from ontheclock.waivers.points_from import points_from
 from ontheclock.waivers.service import MAX_WEEK, WaiverService
 from ontheclock.waivers.stats import SeasonStats
@@ -129,13 +130,13 @@ async def sleeper_points_from(
         league = obj(await service.client.get_raw(f"/league/{league_id}"))
         season = str(league.get("season") or "")
         state = obj(await service.client.get_raw_nfl_state())
-        now = state.get("week") if state.get("season_type") == "regular" else MAX_WEEK
+        now = week_to_read(state)
         if not season.isdecimal() or str(state.get("season")) != season:
             return _nothing(week)
-        if state.get("season_type") == "pre" or not isinstance(now, int) or week > now:
+        if now is None or week > now:
             return _nothing(week)
         scoring = sleeper_scoring(league)
-        stats = await service.season_stats(season, min(now, MAX_WEEK), scoring)
+        stats = await service.season_stats(season, now, scoring)
     except (AdapterError, ValueError) as exc:
         _log.warning("a week's points could not be read (%s)", type(exc).__name__)
         return _nothing(week)

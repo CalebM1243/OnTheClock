@@ -18,5 +18,6 @@
   "on": "all",
   "what": "the what if page",
   "before": "This page will show the standings as if the trades never happened.",
+  "early": ["{league}/transactions{user}"],
   "related": ["moves", "standings", "luck"]
 }

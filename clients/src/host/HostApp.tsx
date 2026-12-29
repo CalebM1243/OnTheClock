@@ -10,8 +10,10 @@ import type { LeagueFetch } from "../league/load";
 import { PageHeader } from "../site/PageHeader";
 import { NO_CONNECTION, Problem } from "../site/Problem";
 import { SiteFooter } from "../ui/SiteNav";
+import { LazyAuctionRun, LazyAuctionTv } from "./auction-later";
+import { type Held, isAuction } from "./keep";
 import { keptPlayers, type Listed, loadPlayers, type PlayersFetch } from "./players";
-import { RunView } from "./RunView";
+import { type RunProps, RunView } from "./RunView";
 import { SetupView } from "./SetupView";
 import { TvView } from "./TvView";
 import { useDraft } from "./use-draft";
@@ -46,11 +48,31 @@ function usePlayers(props: HostAppProps, now: () => number) {
 
 const SLEEPER_DOWN = "Sleeper isn't answering right now. Try again in a minute.";
 
+/** The draft as it goes, snake or auction. */
+function Running(props: Omit<RunProps, "draft"> & { readonly draft: Held }): JSX.Element {
+  const { draft, ...rest } = props;
+  if (!isAuction(draft)) return <RunView {...rest} draft={draft} />;
+  return <LazyAuctionRun {...rest} auction={draft} />;
+}
+
+/** The TV's window. */
+function Television(props: {
+  readonly draft: Held | null;
+  readonly now: () => number;
+  readonly storage: TextStore;
+}): JSX.Element {
+  const { draft, now, storage } = props;
+  if (draft !== null && isAuction(draft)) {
+    return <LazyAuctionTv auction={draft} now={now} storage={storage} />;
+  }
+  return <TvView draft={draft} now={now} storage={storage} />;
+}
+
 export function HostApp(props: HostAppProps): JSX.Element {
   const now = props.now ?? Date.now;
   const { draft, saved, set } = useDraft(props.storage, props.tv);
   const { players, again } = usePlayers(props, now);
-  if (props.tv) return <TvView draft={draft} now={now} storage={props.storage} />;
+  if (props.tv) return <Television {...props} draft={draft} now={now} />;
   return (
     <div class="ots-frame oth-frame">
       <PageHeader
@@ -76,7 +98,7 @@ export function HostApp(props: HostAppProps): JSX.Element {
         {draft === null ? (
           <SetupView now={now} onStart={set} storage={props.storage} door={props.door} />
         ) : (
-          <RunView draft={draft} players={players ?? []} now={now} set={set} />
+          <Running draft={draft} players={players ?? []} now={now} set={set} />
         )}
       </div>
       <SiteFooter />

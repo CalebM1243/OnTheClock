@@ -6,7 +6,8 @@ import { WIDE_FROM } from "../site/wide";
 export const YEARBOOK_CSS = `
 .oty { display: grid; gap: var(--ot-space-5); min-width: 0; }
 .oty-list ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--ot-space-1) var(--ot-space-4); }
-.oty-list a { display: inline-flex; align-items: center; min-height: var(--ot-control); }
+.oty-list span { color: var(--ot-muted); }
+.oty-list :is(a, span) { display: inline-flex; align-items: center; min-height: var(--ot-control); }
 .oty-book { display: grid; gap: var(--ot-space-5); min-width: 0; }
 .oty-part { min-width: 0; scroll-margin-top: var(--ot-space-5); }
 .oty-do { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-3); }
@@ -29,6 +30,11 @@ export const YEARBOOK_CSS = `
   .oty-stack tr > :not(:first-child) { flex: 0 1 4rem; min-width: 0; white-space: normal; }
   .oty-line tr > :nth-child(2) { flex: 0 1 8rem; }
   .oty-spark { max-width: 100%; }
+}
+/* Too narrow for the name beside both numbers: they share the line under it, as under their
+   headings, and one is never left alone below. */
+@media screen and (max-width: 22em) {
+  .oty-stack tr > :first-child { flex-basis: 100%; }
 }
 .oty-part .otrb-grid tbody th, .oty-part .otrb-grid thead th:first-child { width: max(24px, 2.5ch); }
 .oty-teams { display: grid; gap: var(--ot-space-5); grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); }

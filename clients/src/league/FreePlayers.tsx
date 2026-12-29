@@ -13,6 +13,7 @@ import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { FreePlayerOut, FreePlayersAnswer } from "../core/api.gen";
+import { withNames } from "../player/Tap";
 import { ProblemRow } from "../site/Problem";
 import { about, asShown, shownPoints } from "./counted";
 import { DropChoices } from "./DropChoices";
@@ -86,6 +87,13 @@ export function freeLead(answer: FreePlayersAnswer): string {
   const over = answer.weeks <= 1 ? "this week" : `over the ${nextWeeks(answer.weeks)}`;
   const done = answer.players.some(gone) ? " Those done for this week are last." : "";
   return `None of these would improve your lineup. In order of expected points ${over}.${done}`;
+}
+
+/** The lead, whose player to drop or move opens his view. */
+function leadOpen(answer: FreePlayersAnswer): ComponentChildren {
+  const lead = freeLead(answer);
+  const goes = answer.players.flatMap((row) => row.drop ?? row.toIr ?? []);
+  return withNames(lead, [goes.find((player) => lead.includes(player.name))]);
 }
 
 function tagsOf(row: FreePlayerOut, suggested: boolean): RowTag[] {
@@ -404,7 +412,7 @@ function List(
       <p class="otl-free-lead">
         {players.length === 0 && answer.players.length > 0
           ? "Nobody listed here still plays this week."
-          : freeLead({ ...answer, players })}
+          : leadOpen({ ...answer, players })}
       </p>
       {players.length > 0 && position === null && <Groups {...props} players={players} />}
       {players.length > 0 && position !== null && (

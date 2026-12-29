@@ -90,6 +90,24 @@ Model + history vs ADP only: -0.0453 [-0.0517, -0.0389]; vs no history: -0.0018
 - Reports are kept in server memory for 30 minutes per league (at most 64): public
   Sleeper data, nothing per account, nothing on disk.
 
+## The person's own notes
+
+A person can write down what they know of each leaguemate (issue #3047): up to 280
+characters and up to three quick marks. They are **said, not measured**: they stand apart from
+the report's habits and change no number.
+
+- Written on this page and in a team's view on the League page. Read here, on the live draft
+  page (the teams before your next turn, the Opponents list and the laptop's column) and, only
+  when switched on for that visit, as the cheat sheet's last page. Never in the extension's
+  panel, the big screen, a kept sheet, a recap or a shared picture.
+- `GET /api/v1/mate-notes/{platform:league}`, `PUT .../teams/{team}` and
+  `PUT .../questions/{id}` (`api/mates.py`, `board/mates.py`), kept sealed in the
+  `board-notes` store, for the account that wrote them only.
+- A Sleeper note belongs to the person: it moves when they change teams, and is carried once to
+  the league renewed from this one. An ESPN note belongs to the team's number. When someone
+  may have changed (a Sleeper person who is gone, an ESPN team with another name in a new
+  season) the page asks once whose the note is now.
+
 ## Which league
 
 The page scouts the league named in "Your league" (the bar at the top, shared by every
