@@ -14,6 +14,7 @@ afterEach(() => {
   cleanup();
   forgetFree();
   forgetLately();
+  vi.useRealTimers();
 });
 
 const row = (name: string, over: Partial<FreePlayerOut> = {}): FreePlayerOut => ({
@@ -66,7 +67,11 @@ const view = (games: number): PlayerView =>
 const reply = (status: number, body: unknown) =>
   Promise.resolve(new Response(JSON.stringify(body), { status }));
 
+/** A Wednesday: the next weeks' points lead. */
+const WEDNESDAY = new Date(2026, 9, 7, 10);
+
 function draw(players: FreePlayerOut[], player: () => Promise<Response>) {
+  vi.useFakeTimers({ now: WEDNESDAY, toFake: ["Date"] });
   const asked: string[] = [];
   const fetch = ((url: string) => {
     asked.push(url);
@@ -102,7 +107,7 @@ function draw(players: FreePlayerOut[], player: () => Promise<Response>) {
 
 const open = async (drawn: ReturnType<typeof draw>, name: string) => {
   const button = await waitFor(() =>
-    drawn.getByRole("button", { name: new RegExp(`this week, ${name}`) }),
+    drawn.getByRole("button", { name: new RegExp(`points over the next 4 weeks, ${name}`) }),
   );
   fireEvent.click(button);
   return button;
