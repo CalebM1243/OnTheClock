@@ -11,7 +11,7 @@ import { Problem } from "../site/Problem";
 import { TeamDisc } from "../site/TeamDisc";
 import { CopyText } from "./CopyText";
 import { Loading } from "./Loading";
-import { MORE } from "./more-meta";
+import { meta } from "./more-meta";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { NeedsKey } from "./NeedsKey";
 import { loadPrizes, savePrizes, type LoadedPrizes } from "./prizes-load";
@@ -181,6 +181,6 @@ function PrizesPanel(props: TabProps): JSX.Element {
 }
 
 export const prizesTab: LeagueTab = {
-  ...MORE.prizes,
+  ...meta("prizes"),
   panel: (props) => <PrizesPanel {...props} />,
 };

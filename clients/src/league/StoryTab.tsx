@@ -3,7 +3,7 @@ import type { JSX } from "preact";
 
 import { usernameFor } from "./load";
 import { NoLeague, useChosenLeague } from "./Moves";
-import { MORE } from "./more-meta";
+import { meta } from "./more-meta";
 import { Story } from "./Story";
 import type { LeagueTab, TabProps } from "./types";
 
@@ -34,6 +34,6 @@ function StoryPanel(props: TabProps): JSX.Element {
 }
 
 export const storyTab: LeagueTab = {
-  ...MORE.story,
+  ...meta("story"),
   panel: (props) => <StoryPanel {...props} />,
 };
