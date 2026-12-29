@@ -109,7 +109,7 @@ players, no league to read past drafts from). The computer teams start from thei
 seasons when the extension has sent the league for Scouting: the report also works out each
 team's starting style (`scouting/styles.py`: numbers per team id, with the pick model's mark),
 kept beside the report and in its saved copy. Without them, or after a new pick model, they
-pick like average managers and the note says to open the league on ESPN. Deleting the account forgets
+pick like average managers and the note says to open the league on ESPN. "Your first rounds" plays against the same styles. Deleting the account forgets
 its leagues. The extension must be rebuilt for the new message.
 
 **One league on every page (#993).** The same read also gives the prep pages their league.

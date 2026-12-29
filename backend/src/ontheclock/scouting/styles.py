@@ -5,6 +5,7 @@ owner keys, no players."""
 from __future__ import annotations
 
 import hashlib
+import json
 from collections.abc import Sequence
 from dataclasses import dataclass, fields
 from typing import Any
@@ -47,6 +48,11 @@ class TeamStyles:
         return Starts(
             {team: np.array(values) for team, values in self.priors.items()}, self.same_league
         )
+
+    @property
+    def mark(self) -> str:
+        """Changes when any of the styles does."""
+        return hashlib.sha256(json.dumps(self.saved(), sort_keys=True).encode()).hexdigest()[:16]
 
     def saved(self) -> dict[str, Any]:
         return {
