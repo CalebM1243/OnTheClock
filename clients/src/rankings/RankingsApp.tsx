@@ -11,6 +11,7 @@ import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/rem
 import { Loading } from "../league/Loading";
 import type { LeagueFetch } from "../league/load";
 import { Tap, PlayerOpener } from "../player/Tap";
+import { Empty } from "../site/Empty";
 import { KeyForm } from "../site/KeyForm";
 import { loadSetup } from "../site/league-setup";
 import { PageHeader } from "../site/PageHeader";
@@ -127,7 +128,7 @@ export function RankingsApp(props: RankingsAppProps): JSX.Element {
         <PicturesFrom platform="sleeper">
           <PageHeader page="rankings" line={said || undefined} />
           <div class="ots-page">
-            <Pickers choice={choice} wide={wide} onPick={pick} />
+            {!isClosed(loaded) && <Pickers choice={choice} wide={wide} onPick={pick} />}
             {whose && (
               <div class="otrk-show">
                 <Choices label="Whose players" options={SHOWS} value={show} onPick={setShow} />
@@ -186,6 +187,10 @@ function useAddress(search: string): void {
     history.replaceState(history.state, "", `${location.pathname}${search}`);
   }, [search]);
 }
+
+/** Out of season there is nothing to choose between. */
+const isClosed = (loaded: Loaded | null): boolean =>
+  loaded?.kind === "ok" && loaded.rankings.closed !== null;
 
 function line(loaded: Loaded | null): string | undefined {
   if (loaded?.kind !== "ok" || loaded.rankings.closed !== null) return undefined;
@@ -264,7 +269,16 @@ function Body(props: {
     return <Problem page what="rankings" message={loaded.message} onRetry={props.onRetry} />;
   }
   const { rankings } = loaded;
-  if (rankings.closed !== null) return <p class="ots-card">{rankings.closed}</p>;
+  if (rankings.closed !== null) {
+    return (
+      <Empty
+        heading="No rankings now"
+        action={{ label: "Draft ranks are on the Board", href: "/app/board/" }}
+      >
+        {rankings.closed}
+      </Empty>
+    );
+  }
   if (rankings.players.length === 0) {
     return <p class="ots-card">Nobody at this position has points expected.</p>;
   }

@@ -1,6 +1,7 @@
 {
   "label": "Near the goal line",
   "report": "Near the goal line",
+  "related": ["/app/touchdowns/", "/app/roles/"],
   "menu": null,
   "footer": null,
   "search": {

@@ -1,6 +1,7 @@
 {
   "label": "NFL standings",
   "report": "NFL standings",
+  "related": ["/app/schedule/", "/app/nfl-playoffs/", "/app/picks/"],
   "menu": {
     "section": null,
     "order": 133
