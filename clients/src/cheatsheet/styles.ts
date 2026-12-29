@@ -146,7 +146,7 @@ export const CHEATSHEET_CSS = `
 .cs-mates h3 { margin: 0 0 4px; border-bottom: 1px solid currentColor; }
 .cs-mates dl { margin: 0; } .cs-mates div { padding: 4px 0; break-inside: avoid; }
 .cs-mates dt { font-weight: 700; } .cs-mates dd { margin: 0; overflow-wrap: anywhere; }
-@media screen { .cs-mine h3 { padding-bottom: 3px; border-bottom-width: 3px; font: 700 calc(20 * var(--ot-u))/1.1 var(--ot-font-head); } .cs-mine li { padding: 4px 0; } }
+@media screen { .cs-mine h3, .cs-mates h3 { padding-bottom: 3px; border-bottom-width: 3px; font: 700 calc(20 * var(--ot-u))/1.1 var(--ot-font-head); } .cs-mine li { padding: 4px 0; } }
 @media screen and (max-width: 720px) {
   .cs-mine h3 { border-bottom-color: var(--ot-text); }
   .cs-mine[data-two] ol { columns: 1; }

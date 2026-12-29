@@ -22,7 +22,7 @@ import { PAGE_PANEL_CSS } from "./sideways.styles";
 import type { BoardFetch } from "../board/load";
 import { BEFORE_YOU_CSS, MatesBeforeYou } from "../mates/BeforeYou";
 import { useSaid } from "../mates/use-said";
-import { MateSaidContext } from "../ui/mate-said";
+import { MateSaidContext, WithAdvice } from "../ui/mate-said";
 
 export { draftRecordOf } from "./draft-record";
 export { noteMyPicks } from "./pick-note-taker";
@@ -117,20 +117,17 @@ export function LiveDraft(props: LiveDraftProps): JSX.Element {
     <>
       <LookUp app={app} token={token} draftId={draftId} slot={panel.slot}>
         <MateSaidContext.Provider value={said}>
-          <LivePanel
-            wholePage
-            ownPage
-            {...panel}
-            {...SITE_PAGES}
-            board={board}
-            saveTag={save}
-            below={(view, state) => (
-              <>
-                <MatesBeforeYou view={view} />
-                {planCard({ ...app, token }, state, view, panel.slot)}
-              </>
-            )}
-          />
+          <WithAdvice.Provider value={MatesBeforeYou}>
+            <LivePanel
+              wholePage
+              ownPage
+              {...panel}
+              {...SITE_PAGES}
+              board={board}
+              saveTag={save}
+              below={(view, state) => planCard({ ...app, token }, state, view, panel.slot)}
+            />
+          </WithAdvice.Provider>
         </MateSaidContext.Provider>
       </LookUp>
       {/* Outside the players' view: nothing on the TV opens one. */}

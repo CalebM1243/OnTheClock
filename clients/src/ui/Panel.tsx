@@ -16,7 +16,7 @@ import { InjuryTag } from "./InjuryTag";
 import type { PicSize } from "./PlayerPic";
 import { Star, StarContext, StarShape, TagBadge, TagsContext } from "./tags";
 import { teamWash } from "./team-colors";
-import { createContext } from "preact";
+import { createContext, Fragment } from "preact";
 import type { ComponentChildren, HTMLAttributes, JSX } from "preact";
 import {
   useContext,
@@ -76,6 +76,7 @@ import type {
   PanelView,
 } from "../core/view";
 import { Empty, Logo, Notes, Waiting } from "./common";
+import { WithAdvice } from "./mate-said";
 import { Pos } from "./words";
 import { useBackCloses } from "./back-closes";
 import { FindToggle, Finder } from "./Finder";
@@ -2333,6 +2334,20 @@ function leadsWithCard(advice: AdviceView): boolean {
   return advice.auction.onBlock !== null || advice.auction.nominateFirst;
 }
 
+/** What {@link WithAdvice} says: over the advice while others pick, and under it on the
+ * person's own turn, when the players lead. */
+function BeforePick(props: {
+  readonly view: PanelView;
+  readonly shown: boolean;
+  readonly children: JSX.Element;
+}): JSX.Element {
+  const Said = useContext(WithAdvice);
+  if (Said === null || !props.shown) return props.children;
+  const said = <Said key="said" view={props.view} />;
+  const list = <Fragment key="list">{props.children}</Fragment>;
+  return <>{props.view.clock?.mode === "mine" ? [list, said] : [said, list]}</>;
+}
+
 /** The part that scrolls: the chosen tab, or the wait for a first board. */
 function Body(props: {
   readonly panel: PanelProps;
@@ -2370,15 +2385,17 @@ function Body(props: {
           {/* A tab that breaks leaves the tabs, the clock and the picks working, and
               another tab starts afresh. */}
           <PanelGuard key={tab} words={`${tabWords(tabs, tab)} stopped working`}>
-            <TabBody
-              view={view}
-              tab={tab}
-              needsTeam={needsTeam}
-              column={props.column}
-              panel={panel}
-              finder={finder}
-              onReport={view.report === null ? null : props.onReport}
-            />
+            <BeforePick view={view} shown={tab === "advice" && !props.column}>
+              <TabBody
+                view={view}
+                tab={tab}
+                needsTeam={needsTeam}
+                column={props.column}
+                panel={panel}
+                finder={finder}
+                onReport={view.report === null ? null : props.onReport}
+              />
+            </BeforePick>
           </PanelGuard>
         </UnderCard.Provider>
       ) : (
