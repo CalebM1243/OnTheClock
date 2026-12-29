@@ -122,6 +122,8 @@ export const LEAGUE_CSS = `
 .otl-bar-text p strong { margin-right: var(--ot-space-1); font-weight: 650; color: var(--ot-text); }
 .otl-bar-text p span { display: inline-block; max-width: 100%; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otl-bar-line .ot-btn { flex: none; }
+.ots-frame .otl-bar-line > .otl-back { align-self: center; margin: 0; }
+.otl-bar-line > .otl-back svg { display: none; }
 .ots-cardshare-open { align-self: flex-start; margin-top: var(--ot-space-3); }
 .otl-bar-note { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-base); }
 .otl-headpick, .otl-back-title { display: none; }
