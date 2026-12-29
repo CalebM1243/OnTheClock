@@ -414,7 +414,8 @@ async function bracketWalk(browser, base, device, settings, name, weeks) {
 /** The pages outside League that answer for the chosen ESPN league (and its finished
  * season): the address, what to press first, and words that are on it once drawn. */
 const OUTSIDE = [
-    ["Touchdown luck", "/touchdowns/", null, /Scored more than his chances/],
+    // His players are marked, from the same answer every page asks (#2262).
+    ["Touchdown luck", "/touchdowns/", null, /^Yours$/],
     // His league's teams are named beside each player.
     ["Playing time", "/roles/", null, /Night Shift/],
     ["Your past draft", "/rewind/", /Sunday Made-Up League/, /a week following the advice/],

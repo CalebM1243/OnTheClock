@@ -1083,7 +1083,6 @@ def nfl_pages(api: TestClient) -> dict[str, Any]:
     for path in (
         "touchdown-luck?position=all&weeks=season",
         "nfl/roles",
-        f"espn/leagues/{LEAGUE}/rostered",
     ):
         response = api.get(f"/api/v1/{path}")
         assert response.status_code == 200, f"{path}: {response.status_code} {response.text}"
@@ -1136,6 +1135,12 @@ def build() -> dict[str, Any]:
                     listed = api.get("/api/v1/espn/leagues").json()
                     practice = api.get("/api/v1/practice/espn-leagues")
                     found_nfl = nfl_pages(api)
+                    table = found_nfl["touchdown-luck?position=all&weeks=season"]
+                    ids = ",".join(row["playerId"] for row in table["more"] + table["fewer"])
+                    # Who has each of them, filed under the path alone: any order of ids.
+                    owners = api.get(f"/api/v1/espn/leagues/{LEAGUE}/owners", params={"ids": ids})
+                    assert owners.status_code == 200, owners.text
+                    found["owners"] = owners.json()
                     beside = {path: ask_beside(api, path) for path in BESIDE}
                     # Last: these add leagues of their own to the server's list.
                     playoffs = brackets(api, season)
