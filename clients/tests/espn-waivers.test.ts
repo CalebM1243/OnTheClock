@@ -706,6 +706,19 @@ describe("the worker's side", () => {
     }
   });
 
+  it("ends a season of two-week matchups with the last matchup's last week", () => {
+    const shape = (regular: number, periods: Record<string, number[]>) =>
+      seasonShape({
+        scheduleSettings: { matchupPeriodCount: regular, matchupPeriods: periods },
+      }).regularWeeks;
+    const two = Object.fromEntries(
+      Array.from({ length: 9 }, (_, m) => [String(m + 1), [2 * m + 1, 2 * m + 2]]),
+    );
+    expect(shape(7, two)).toBe(14);
+    // One-week matchups with two-week playoff rounds stay as they were.
+    expect(shape(2, { "1": [1], "2": [2], "3": [3, 4] })).toBe(2);
+  });
+
   it("reads records and the season's shape, and skips odd values", () => {
     expect(recordOf({})).toEqual({});
     expect(

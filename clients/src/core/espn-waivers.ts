@@ -377,12 +377,24 @@ export function seasonShape(settings: Json): {
   playoffTeams: number | null;
 } {
   const schedule = isRecord(settings.scheduleSettings) ? settings.scheduleSettings : {};
-  const weeks = int(schedule.matchupPeriodCount);
+  const matchups = int(schedule.matchupPeriodCount);
+  // ESPN counts matchups; with two-week ones the season ends with the last one's last week.
+  const weeks =
+    matchups !== null && longMatchup(schedule, matchups)
+      ? lastWeekOf(settings, matchups)
+      : matchups;
   const teams = int(schedule.playoffTeamCount);
   return {
     regularWeeks: weeks !== null && weeks >= 1 && weeks <= 18 ? weeks : null,
     playoffTeams: teams !== null && teams >= 0 && teams <= 16 ? teams : null,
   };
+}
+
+function longMatchup(schedule: Json, regular: number): boolean {
+  const periods = isRecord(schedule.matchupPeriods) ? schedule.matchupPeriods : {};
+  return Object.entries(periods).some(
+    ([matchup, weeks]) => Number(matchup) <= regular && list(weeks).length > 1,
+  );
 }
 
 /** This matchup: the other team in the person's game and the NFL weeks it lasts.
