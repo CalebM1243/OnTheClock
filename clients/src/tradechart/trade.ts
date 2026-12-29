@@ -29,6 +29,38 @@ const bare = ({ playerId, name, position, team }: FoundPlayer): FoundPlayer => (
   team,
 });
 
+/** "id~POS~TEAM~name|…": the address names in full whoever the chart can't name again, so
+ * that a reload or a sent link never drops him from his side. */
+export function whoWords(players: readonly FoundPlayer[]): string | null {
+  const one = (p: FoundPlayer): string =>
+    [p.playerId, p.position ?? "", p.team ?? "", p.name.replace(/[|~]/g, " ")].join("~");
+  return players.map(one).join("|") || null;
+}
+
+export function whoIn(search: string): readonly FoundPlayer[] {
+  const code = (text: string): string | null => (/^[A-Z]{1,4}$/.test(text) ? text : null);
+  const words = new URLSearchParams(search).get("who") ?? "";
+  return words.split("|").flatMap((one) => {
+    const [playerId = "", position = "", team = "", name = ""] = one.split("~");
+    if (!/^[\w-]{1,12}$/.test(playerId) || name.trim() === "") return [];
+    return [{ playerId, name: name.slice(0, 60), position: code(position), team: code(team) }];
+  });
+}
+
+/** The players an address names in full start on their sides; the rest wait for the chart. */
+function opened(
+  carried: Readonly<Record<Side, readonly FoundPlayer[]>>,
+  search: string,
+): { readonly lists: Lists; readonly waiting: Named | null } {
+  const ids = sidesIn(search);
+  const who = whoIn(search);
+  const here = named({ ...carried, team: [] }, ids, who);
+  const known = new Set(who.map((p) => p.playerId));
+  const rest = (side: Side): string[] => ids[side].filter((id) => !known.has(id));
+  const waiting = { give: rest("give"), get: rest("get") };
+  return { lists: here, waiting: waiting.give.length + waiting.get.length > 0 ? waiting : null };
+}
+
 /** One list set anew; its players leave the other two. */
 export function withList(lists: Lists, which: List, players: readonly FoundPlayer[]): Lists {
   const moved = new Set(players.map((p) => p.playerId));
@@ -38,7 +70,7 @@ export function withList(lists: Lists, which: List, players: readonly FoundPlaye
 }
 
 /** The address's players, found in the chart, beside whoever was added meanwhile. */
-function named(lists: Lists, ids: Named, players: readonly ChartPlayer[]): Lists {
+function named(lists: Lists, ids: Named, players: readonly FoundPlayer[]): Lists {
   const there = new Set([...lists.give, ...lists.get, ...lists.team].map((p) => p.playerId));
   const add = (side: Side): Lists => {
     const found = ids[side].flatMap((id) => players.find((p) => p.playerId === id) ?? []);
@@ -60,11 +92,9 @@ export interface Trade extends Lists {
 
 /** `players` is the chart's, `null` while there is none: an address's players wait for it. */
 export function useTrade(players: readonly ChartPlayer[] | null, storage: TextStore): Trade {
-  const [lists, setLists] = useState<Lists>(() => ({ ...takeTrade(storage), team: [] }));
-  const [waiting, setWaiting] = useState<Named | null>(() => {
-    const ids = sidesIn(location.search);
-    return ids.give.length + ids.get.length > 0 ? ids : null;
-  });
+  const [start] = useState(() => opened(takeTrade(storage), location.search));
+  const [lists, setLists] = useState<Lists>(start.lists);
+  const [waiting, setWaiting] = useState<Named | null>(start.waiting);
   const here = players !== null;
   useEffect(() => {
     if (waiting === null || players === null) return;
@@ -74,8 +104,10 @@ export function useTrade(players: readonly ChartPlayer[] | null, storage: TextSt
   useEffect(() => {
     if (waiting !== null) return;
     const ids = (side: Side): string | null => lists[side].map((p) => p.playerId).join(",") || null;
-    inAddress({ give: ids("give"), get: ids("get") });
-  }, [lists, waiting]);
+    const charted = new Set(players?.map((p) => p.playerId));
+    const others = [...lists.give, ...lists.get].filter((p) => !charted.has(p.playerId));
+    inAddress({ give: ids("give"), get: ids("get"), who: whoWords(others) });
+  }, [lists, waiting, here]);
   const sideOf = (id: string): Side | null => {
     const on = (side: Side): boolean => lists[side].some((p) => p.playerId === id);
     return on("give") ? "give" : on("get") ? "get" : null;

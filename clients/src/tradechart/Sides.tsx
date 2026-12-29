@@ -67,7 +67,7 @@ function One(
         empty="Nobody yet."
       />
       {sum !== null && (
-        <p class="ottb-sum">
+        <p class="ottb-sum" aria-live="polite">
           Total <strong>{sum.sum}</strong>
           {missingWords(sum.missing)}
         </p>

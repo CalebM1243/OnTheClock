@@ -101,7 +101,7 @@ export function Picker(props: {
   return (
     <div class="ottc-side">
       <Heading>{props.title}</Heading>
-      <ul class="ottc-picked ot-keeps">
+      <ul class="ottc-picked ot-keeps" aria-live={props.row === undefined ? undefined : "polite"}>
         {props.picked.map((p) => (
           <li key={p.playerId}>
             {props.row?.(p) ?? <PlayerCell source="sleeper" player={p} />}

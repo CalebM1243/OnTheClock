@@ -10,7 +10,7 @@ import { DEFAULT_SETUP, SETUP_KEY } from "../src/site/league-setup";
 import { onward } from "../src/site/opens";
 import { leaveTrade } from "../src/tradecheck/carry";
 import { missingWords, rulesWords, total } from "../src/tradechart/load";
-import { withList } from "../src/tradechart/trade";
+import { whoIn, withList } from "../src/tradechart/trade";
 import { TradeChartApp } from "../src/tradechart/TradeChartApp";
 
 afterEach(() => {
@@ -244,6 +244,28 @@ describe("the joined page", () => {
     expect(within(side("You give")).getByRole("button", { name: "Remove Top Back" })).toBeTruthy();
     await waitFor(() => expect(new URLSearchParams(location.search).get("give")).toBe("1"));
     expect(new URLSearchParams(location.search).get("get")).toBe("2");
+  });
+
+  it("keeps a player who isn't on the chart through a reload or a sent link", async () => {
+    open();
+    await screen.findByText("Top Back");
+    await tap("Give Top Back");
+    await type("Add a player you give", "Long Boot");
+    await waitFor(() => expect(location.search).toContain("who="));
+    const sent = location.search;
+    cleanup();
+    history.replaceState(null, "", `/app/trade-chart/${sent}`);
+    open();
+    await screen.findByRole("button", { name: "Remove Long Boot" });
+    await screen.findByRole("button", { name: "Remove Top Back" });
+    expect(side("You give").textContent).toContain("Total 64, and 1 player not on the chart");
+    expect(location.search).toBe(sent);
+  });
+
+  it("reads no player out of a spoiled address", () => {
+    expect(whoIn("?who=<b>~K~KC~x|9~K~KC~|8~nope~~Ann")).toEqual([
+      { playerId: "8", name: "Ann", position: null, team: null },
+    ]);
   });
 
   it.each([
