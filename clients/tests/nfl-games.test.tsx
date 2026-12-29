@@ -128,7 +128,7 @@ describe("the page", () => {
     const card = document.querySelector<HTMLElement>('[data-nfl="TB"]')!;
     expect(card.textContent).toContain("1 yours, 1 theirs");
     expect(card.textContent).toContain("has the ball");
-    expect(card.textContent).toContain("In the red zone");
+    expect(card.textContent).toContain("Near the goal line");
     expect(card.textContent).toContain("17");
     expect(card.textContent).toContain("On your bench: B. Waits");
     const yours = within(card).getByRole("list", { name: "Yours, starting in this game" });

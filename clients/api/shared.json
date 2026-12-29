@@ -1931,6 +1931,27 @@
    "title": "DraftType",
    "type": "string"
   },
+  "DriveOut": {
+   "additionalProperties": false,
+   "description": "His club has the ball in the game being played.",
+   "properties": {
+    "asOf": {
+     "format": "date-time",
+     "title": "Asof",
+     "type": "string"
+    },
+    "redZone": {
+     "title": "Redzone",
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "redZone",
+    "asOf"
+   ],
+   "title": "DriveOut",
+   "type": "object"
+  },
   "DropRegretOut": {
    "additionalProperties": false,
    "properties": {
@@ -3246,6 +3267,17 @@
    "additionalProperties": false,
    "description": "A player by name, as much as a line of text needs.",
    "properties": {
+    "drive": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/DriveOut"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "x-omitted": true
+    },
     "games": {
      "anyOf": [
       {
@@ -3652,6 +3684,17 @@
       }
      ],
      "title": "Counted"
+    },
+    "drive": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/DriveOut"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "x-omitted": true
     },
     "finished": {
      "default": false,
@@ -8305,6 +8348,17 @@
     "name": {
      "title": "Name",
      "type": "string"
+    },
+    "near": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/LineupNameOut"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "x-omitted": true
     },
     "points": {
      "anyOf": [
