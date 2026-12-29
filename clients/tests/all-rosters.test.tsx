@@ -132,6 +132,13 @@ describe("the All rosters page", () => {
     expect(screen.queryByRole("region", { name: /Gone/ })).toBeNull();
   });
 
+  it("keeps the positions on one line on an upright phone, and only them", () => {
+    draw();
+    const group = (name: string): DOMTokenList => screen.getByRole("group", { name }).classList;
+    expect(group("Position").contains("otl-ros-one")).toBe(true);
+    expect(group("Order of the teams").contains("otl-ros-one")).toBe(false);
+  });
+
   it("shows one position and its sum", () => {
     draw();
     fireEvent.click(screen.getByRole("button", { name: "RB" }));

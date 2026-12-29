@@ -44,8 +44,8 @@ async function signOut(): Promise<void> {
   noteSignedIn(browserStore(), false);
 }
 
-const loadReadings = (token: string) =>
-  readDraftReadings((url, init) => fetch(url, init), location.origin, token);
+const loadReadings = (token: string, league?: string) =>
+  readDraftReadings((url, init) => fetch(url, init), location.origin, token, league);
 
 /** The page's own styles, with a place between them for the panel's, which come with it. */
 function addStyles(): void {

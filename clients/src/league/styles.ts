@@ -9,7 +9,7 @@ import { NEWS_CSS } from "./news.styles";
 import { TEAM_CSS } from "./team.styles";
 
 /** A phone: narrow, or a touch screen on its side. */
-const PHONE = "(max-width: 720px), (max-height: 450px) and (pointer: coarse)";
+export const PHONE = "(max-width: 720px), (max-height: 450px) and (pointer: coarse)";
 
 export const LEAGUE_CSS = `
 #app { height: auto; display: block; }
@@ -122,6 +122,8 @@ export const LEAGUE_CSS = `
 .otl-bar-text p strong { margin-right: var(--ot-space-1); font-weight: 650; color: var(--ot-text); }
 .otl-bar-text p span { display: inline-block; max-width: 100%; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otl-bar-line .ot-btn { flex: none; }
+.ots-frame .otl-bar-line > .otl-back { align-self: center; margin: 0; }
+.otl-bar-line > .otl-back svg { display: none; }
 .ots-cardshare-open { align-self: flex-start; margin-top: var(--ot-space-3); }
 /* "Copy for the chat" and the Share beside it: as they come on a phone, and on a laptop the
    size of their words at the card's top right. Words shown to copy by hand go under, full width. */
@@ -158,6 +160,9 @@ export const LEAGUE_CSS = `
   .otl-back-to { display: none; }
   .ots-frame .otl-back { max-width: 100%; }
   .ots-frame .otl-back:has(.otl-back-title):hover:not(:disabled) { text-decoration: none; }
+  /* "‹ Standings" has just said the page's name: the card's heading starts after it. */
+  .otl-again { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .otl-once::first-letter { text-transform: uppercase; }
   .ots-frame .otl-back .otl-back-title { display: block; min-width: 0; text-align: left; white-space: normal; font: 700 var(--ot-text-title)/1.1 var(--ot-font-head); color: var(--ot-text); overflow-wrap: anywhere; }
 }
 @media (max-width: 520px) { .otl-bar.otl-bar:not(:has(> .otl-back, > .ots-card:not(dialog), .otl-old-read)) { margin-bottom: calc(-1 * var(--ot-space-3) - var(--ot-space-1)); } }
@@ -235,6 +240,8 @@ section.otl-over h2 { margin: 0; color: var(--ot-bad); }
 .otl-menu { display: flex; flex-direction: column; gap: var(--ot-space-4); }
 .otl-menu-all { display: flex; align-items: center; justify-content: center; min-height: 44px; color: var(--ot-text-2); }
 .otl-menu h2 { margin: 0; font-family: var(--ot-font); color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; }
+.otl-menu.otl-closed h2 { color: var(--ot-text); font-size: var(--ot-text-xl); }
+@media (min-width: 700px) { .otl-closed > .ot-btn { align-self: flex-start; } }
 .otl-menu-group { display: flex; flex-direction: column; gap: var(--ot-space-2); }
 .otl-menu ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .ots-frame .otl-menu li > button { display: flex; flex-direction: row; align-items: center; gap: var(--ot-space-3); width: 100%; min-height: var(--ot-control); padding: var(--ot-space-2) 0; box-sizing: border-box; border: 0; border-bottom: 1px solid var(--ot-line); border-radius: 0; white-space: normal; background: transparent; color: var(--ot-text); font: inherit; text-align: left; cursor: pointer; }

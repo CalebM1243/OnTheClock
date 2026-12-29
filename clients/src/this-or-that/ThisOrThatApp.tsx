@@ -19,11 +19,12 @@ import { KeyForm } from "../site/KeyForm";
 import { PageHeader } from "../site/PageHeader";
 import { Problem } from "../site/Problem";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
+import { PicturesFrom } from "../ui/pics";
 import { SiteFooter } from "../ui/SiteNav";
 import { startList } from "./model";
 import { keepProgress, readProgress, type Progress } from "./progress";
 import { Round } from "./Round";
-import { Setup } from "./Setup";
+import { goOnWords, Setup } from "./Setup";
 
 export interface ThisOrThatAppProps {
   readonly serverUrl: string;
@@ -71,12 +72,15 @@ function Play(props: {
     [props.board],
   );
   const [progress, setProgress] = useState(() => kept(storage, players));
+  /** A round left unfinished waits behind "Go on", on the first screen. */
+  const [waiting, setWaiting] = useState(progress !== null);
   const [saved, setSaved] = useState(false);
   const [unread, setUnread] = useState(false);
   const change = (next: Progress | null): void => {
     keepProgress(storage, next);
     setProgress(next);
     setSaved(false);
+    setWaiting(false);
   };
   const order = notes.listOrder?.players ?? null;
   const start = (position: string | null, depth: number): void => {
@@ -90,7 +94,7 @@ function Play(props: {
       change({ position, start: ids, answers: [] });
     });
   };
-  if (progress === null) {
+  if (progress === null || waiting) {
     return (
       <>
         {(unread || (notes.listOrder?.readFailed === true && order === null)) && (
@@ -98,7 +102,13 @@ function Play(props: {
             Your list couldn't be read, so this can't start just now. Reload to try again.
           </p>
         )}
-        <Setup ready={order !== null} onStart={start} />
+        <Setup
+          ready={order !== null}
+          onStart={start}
+          {...(progress === null
+            ? {}
+            : { goOn: { words: goOnWords(progress), onGo: () => setWaiting(false) } })}
+        />
       </>
     );
   }
@@ -141,35 +151,38 @@ export function ThisOrThatApp(props: ThisOrThatAppProps): JSX.Element {
   }
   return (
     <div class="ots-frame">
-      <PlayerOpener
-        platform="sleeper"
-        storage={storage}
-        serverUrl={serverUrl}
-        token={token}
-        fetch={fetch}
-      >
-        <PageHeader
-          page={null}
-          heading="This or that"
-          line="Tap the player you'd rather have. Your list makes itself."
-          help="this-or-that"
-          back
-        />
-        {board === null ? (
-          <Loading>Getting the players…</Loading>
-        ) : board.kind === "ok" ? (
-          <Play app={props} token={token} board={board.value} notes={notes} />
-        ) : board.kind === "needs-key" ? (
-          <KeyForm wrongKey={board.wrongKey} onKey={useKey} />
-        ) : (
-          <Problem
-            what="the players"
-            message={board.message}
-            onRetry={() => setAttempt((n) => n + 1)}
-            page
+      {/* The board's ids are Sleeper's, whatever site the person's league is on. */}
+      <PicturesFrom platform="sleeper">
+        <PlayerOpener
+          platform="sleeper"
+          storage={storage}
+          serverUrl={serverUrl}
+          token={token}
+          fetch={fetch}
+        >
+          <PageHeader
+            page={null}
+            heading="This or that"
+            line="Tap the player you'd rather have. Your list makes itself."
+            help="this-or-that"
+            back
           />
-        )}
-      </PlayerOpener>
+          {board === null ? (
+            <Loading>Getting the players…</Loading>
+          ) : board.kind === "ok" ? (
+            <Play app={props} token={token} board={board.value} notes={notes} />
+          ) : board.kind === "needs-key" ? (
+            <KeyForm wrongKey={board.wrongKey} onKey={useKey} />
+          ) : (
+            <Problem
+              what="the players"
+              message={board.message}
+              onRetry={() => setAttempt((n) => n + 1)}
+              page
+            />
+          )}
+        </PlayerOpener>
+      </PicturesFrom>
       <SiteFooter />
     </div>
   );

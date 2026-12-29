@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { boardFacts } from "../src/board/views";
+import { boardFacts } from "../src/board/facts";
 import type { BoardOut, BoardPlayer, DynastyValuedPlayer } from "../src/core/api.gen";
 import { tappedDynasty } from "../src/dynasty/facts";
 import { PlayerOpener, Tap, type Facts, type TapPlayer } from "../src/player/Tap";

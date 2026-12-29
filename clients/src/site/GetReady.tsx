@@ -64,11 +64,20 @@ function Row(props: { readonly item: Item; readonly onFix: (at: Fix) => void }):
   );
 }
 
-/** The last room read for the league's platform. */
-function roomOf({ setup, readings }: GetReadyProps) {
+/** What the server said: the last room read for the league's platform, and My list. */
+function saidOf({ setup, readings }: GetReadyProps) {
+  if (readings === undefined) return {};
+  const { listed, planned } = readings;
   // We can't read a Yahoo draft room, so none is asked for.
-  if (readings === undefined || setup.source.kind === "yahoo") return {};
-  return { room: readings[setup.source.kind === "sleeper" ? "sleeper" : "espn"] };
+  const room =
+    setup.source.kind === "yahoo"
+      ? undefined
+      : readings[setup.source.kind === "sleeper" ? "sleeper" : "espn"];
+  return {
+    ...(room === undefined ? {} : { room }),
+    ...(listed === undefined ? {} : { listed }),
+    ...(planned === undefined ? {} : { planned }),
+  };
 }
 
 /** The list for the league in `setup`, or null when there is none to show: settings that
@@ -84,7 +93,7 @@ export function readyFor(props: GetReadyProps): Ready | null {
     printed: ready.printed[key],
     practicedAt: ready.practiced[key],
     now: props.now ?? Date.now(),
-    ...roomOf(props),
+    ...saidOf(props),
     ...(props.timeZone === undefined ? {} : { timeZone: props.timeZone }),
   });
   return list.show ? list : null;

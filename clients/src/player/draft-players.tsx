@@ -128,9 +128,13 @@ function Team(props: { readonly children: ComponentChildren }): JSX.Element {
 }
 
 /** A likely pick's name in its chip: who he is is all the panel holds of him. */
-function likelyName(one: LikelyView): JSX.Element {
+function likelyName(one: LikelyView, words?: string): JSX.Element {
   const { playerId, name, position, nflTeam } = one;
-  return <TapName player={{ playerId, name, position, team: nflTeam, facts: { tiles: [] } }} />;
+  return (
+    <TapName player={{ playerId, name, position, team: nflTeam, facts: { tiles: [] } }}>
+      {words}
+    </TapName>
+  );
 }
 
 /** How the byes are asked for. */

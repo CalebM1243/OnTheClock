@@ -10,7 +10,7 @@ export const OFF_SEASON_CSS = `
 .otl-off-finish { font-family: var(--ot-font-head); font-size: min(var(--ot-text-xl), 11vw); line-height: 1.15; }
 .otl-off-champion { display: flex; align-items: center; gap: var(--ot-space-3); border-top: 1px solid var(--ot-line); padding-top: var(--ot-space-3); }
 .otl-off-cols { display: grid; gap: var(--ot-space-3); }
-.ots-frame .otl-off .otl-menu a, .ots-frame .otl-off .otl-menu button { display: flex; align-items: center; gap: var(--ot-space-3); min-height: 60px; padding: var(--ot-space-2) 0; box-sizing: border-box; border-bottom: 1px solid var(--ot-line); color: var(--ot-text); text-decoration: none; }
+.ots-frame .otl-off .otl-menu li > a, .ots-frame .otl-off .otl-menu li > button { display: flex; align-items: center; gap: var(--ot-space-3); min-height: 60px; padding: var(--ot-space-2) 0; box-sizing: border-box; border-bottom: 1px solid var(--ot-line); color: var(--ot-text); text-decoration: none; }
 .ots-frame .otl-off .otl-menu li:last-child > * { border-bottom: 0; }
 .otl-off .otl-menu { gap: var(--ot-space-2); }
 /* Large text on a small phone: the words need the picture's room. */
@@ -26,8 +26,8 @@ export const OFF_SEASON_CSS = `
 @media (min-width: 900px) {
 .otl-off .otl-menu.otl-menu { gap: var(--ot-space-2); padding: var(--ot-space-4); }
 .otl-off .otl-menu ul { display: flex; margin: 0; }
-.ots-frame .otl-off .otl-menu button { height: auto; border-radius: 0; }
-.ots-frame .otl-off .otl-menu button:hover { background: none; }
+.ots-frame .otl-off .otl-menu li > button { height: auto; border-radius: 0; }
+.ots-frame .otl-off .otl-menu li > button:hover { background: none; }
 .otl-off .otl-menu-go { display: inline-flex; }
 }
 .ots-new-season { display: flex; flex-direction: column; gap: var(--ot-space-2); }

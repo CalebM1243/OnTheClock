@@ -78,6 +78,15 @@ League page tab "Draft vs reality" (`GET /api/v1/{sleeper|espn}/leagues/{id}/dra
 
 A league with no trades (issue #1452): What if says there is nothing to undo and leads to the Trades tab, unless the card says `tradesClosed` (trades off, or past the league's deadline); Trades and pickups opens with the pickups.
 
+## Past drafts (issue #2715)
+
+`GET /api/v1/sleeper/leagues/{id}/past-drafts` gives every finished season's draft with what
+each pick went on to do. The drafts are read when asked (`adapters/sleeper/history.py`, five
+seasons at most) and kept in memory for an hour. A past season has no weekly lineups kept, so
+`transactions/past_drafts.py` values a pick as season points over a replacement at his
+position, from the season table of the player view, against the same slot curve as above.
+Managers are named only while they are in the league. ESPN is not built yet.
+
 ## Team names on Sleeper leagues (issue #752)
 
 Sleeper's rosters carry no names, so every League tab used to say "Team 7" on Sleeper. One helper, `adapters/sleeper/team_names.py`, now reads the league's `/users` list and maps each roster to the name its manager gave the **team** (`metadata.team_name`; the owner first, then co-owners). A team without a name has none and the pages say "Team N". These answers never hold the manager's own display name: only the "Which team is yours?" list shows it ([issue #1707](https://github.com/CalebM1243/OnTheClock/issues/1707)). Names are cut at 60 characters and shown as text only.

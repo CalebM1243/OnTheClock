@@ -141,7 +141,8 @@ class NoteOut(DomainModel):
 
 class NoteIn(DomainModel):
     tag: Tag | None = None
-    note: str = Field(default="", max_length=MAX_NOTE)
+    #: Left out, the note already kept stays: the star in a draft changes only the tag.
+    note: str | None = Field(default=None, max_length=MAX_NOTE)
 
 
 class ListOrder(DomainModel):
@@ -367,7 +368,8 @@ async def put_note(
     body: NoteIn,
     store: Annotated[NoteStore, Depends(get_notes)],
 ) -> NoteOut | None:
-    """Save the caller's tag and note on a player; both empty removes it."""
+    """Save the caller's tag and note on a player; both empty removes it. A request
+    without ``note`` leaves the kept note as it is."""
     try:
         saved = await asyncio.to_thread(
             store.put, _caller_key(request), player_id, body.tag, body.note

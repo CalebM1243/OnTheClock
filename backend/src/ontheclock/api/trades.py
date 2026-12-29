@@ -42,6 +42,7 @@ from ontheclock.adapters.errors import (
     UnexpectedPayloadError,
 )
 from ontheclock.adapters.espn.players import SleeperPlayer
+from ontheclock.api.espn_finished import EspnFinished, espn_finished
 from ontheclock.api.listed import listed_players, read_players, with_defenders, with_names
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.turns import places_of
@@ -1161,14 +1162,19 @@ async def _kept(request: Request, league_id: str, *, rosters: bool = False) -> T
 @router.get(
     "/espn/leagues/{league_id}/trade-league",
     response_model=TradeLeagueOut,
-    dependencies=[restored(Kind.WAIVERS, Kind.HISTORY)],
+    dependencies=[restored(Kind.WAIVERS, Kind.HISTORY, Kind.RULES)],
 )
 @counts_as(Feature.TRADES)
 async def espn_trade_league(
-    request: Request, league_id: EspnId, rosters: bool = False
+    request: Request,
+    league_id: EspnId,
+    service: Annotated[TradeService, Depends(get_trades)],
+    rosters: bool = False,
 ) -> TradeLeagueOut:
     """``rosters``: the asker only wants who is on which team, so a finished season's
-    teams are given too."""
+    teams are given too, as they ended."""
+    if rosters and (back := await espn_finished(request, league_id, service.waivers)):
+        return await asyncio.to_thread(_espn_finished_out, back)
     league = await _kept(request, league_id, rosters=rosters)
     out = await asyncio.to_thread(league_out, league)
     read = get_espn_store_of(request.app).get(_caller_key(request), league_id)
@@ -1177,6 +1183,13 @@ async def espn_trade_league(
     if read is not None and read.shape is not None and read.shape.keepers:
         update["keeps_players"] = True
     return out.model_copy(update=update) if update else out
+
+
+def _espn_finished_out(back: EspnFinished) -> TradeLeagueOut:
+    """:func:`finished_out`, with the season's points under ESPN's ids."""
+    totals = {} if back.stats is None else played_totals(back.stats, 1)
+    by_espn = {espn_id: totals[key] for espn_id, key in back.keys.items() if key in totals}
+    return finished_out(back.finished, back.players, by_espn)
 
 
 @router.post(
