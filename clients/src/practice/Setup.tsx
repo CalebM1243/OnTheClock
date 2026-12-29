@@ -40,7 +40,7 @@ import {
 } from "./load";
 import type { KeptPlayer } from "./load";
 import { KeptPlayers, type KeptLeague } from "./Kept";
-import { useTypedKept, withKept } from "./kept-typed";
+import { useFromKeepers, useTypedKept, withKept } from "./kept-typed";
 
 import { gradesBySpot, kindOfSettings, type PastDraft } from "./past-list";
 import { NO_SPOT, useSpot, type SpotOffer, type SpotRoom } from "./Spot";
@@ -895,6 +895,8 @@ function useChoices(props: SetupFormProps) {
   );
   const [without, setWithout] = useState(false);
   const [typed, setTyped] = useTypedKept(typedKey(place, espn));
+  const kept = keptOf(place, sleeper, espn);
+  useFromKeepers(typedKey(place, espn), kept, setTyped);
   const spotMissing = byHand && settings.slot === null;
   // A league that can't be copied has the spots of the draft offered in its place.
   const cant = cantCopyHere(place, props.setup, sleeper, espn);
@@ -914,7 +916,7 @@ function useChoices(props: SetupFormProps) {
       ? withKept(
           bodyFor(place, settings, league, espn.id, byHand, room ? asked : undefined),
           without,
-          keptOf(place, sleeper, espn).kept.length,
+          kept.kept.length,
           typed,
         )
       : offeredDraft(byHand ? settings : { ...settings, slot: asked }, cant.teams, byHand);
