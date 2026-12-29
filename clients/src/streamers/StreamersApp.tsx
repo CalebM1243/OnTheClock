@@ -7,7 +7,8 @@ import { useEffect, useState } from "preact/hooks";
 
 import type { StreamerRow, StreamersAnswer } from "../core/api.gen";
 import { loadRemembered, type TextStore } from "../dashboard/remembered";
-import type { LeagueFetch } from "../league/load";
+import { ESPN_404, type LeagueFetch } from "../league/load";
+import { NoEspnLeague, UNREAD_HEADING } from "../league/NoEspnLeague";
 import { Loading } from "../league/Loading";
 import { Empty } from "../site/Empty";
 import { PageHeader } from "../site/PageHeader";
@@ -77,6 +78,7 @@ export function StreamersApp(props: StreamersAppProps): JSX.Element {
     <div class="ots-frame">
       <PageHeader
         page={null}
+        back
         heading="Defenses and kickers"
         line="Four weeks at once, so you can pick up one that is good now and next week."
       />
@@ -93,7 +95,12 @@ export function StreamersApp(props: StreamersAppProps): JSX.Element {
         {spot === "K" && (
           <p class="ost-note">Our own test found no gain from swapping kickers each week.</p>
         )}
-        <Body loaded={loaded} spot={spot} onRetry={() => setAttempt((n) => n + 1)} />
+        <Body
+          loaded={loaded}
+          spot={spot}
+          who={{ storage: props.storage, token: loadRemembered(props.storage).token }}
+          onRetry={() => setAttempt((n) => n + 1)}
+        />
       </div>
       <SiteFooter />
     </div>
@@ -104,6 +111,8 @@ function Body(props: {
   readonly loaded: Loaded | null;
   readonly spot: Spot;
   readonly onRetry: () => void;
+  /** Whose phone this is, for the card of a league not read yet. */
+  readonly who: { readonly storage: TextStore; readonly token: string };
 }): JSX.Element {
   const { loaded } = props;
   if (loaded === null) return <Loading shape="card">Reading the next four weeks…</Loading>;
@@ -120,6 +129,9 @@ function Body(props: {
         {loaded.message}
       </Empty>
     );
+  }
+  if (loaded.kind === "problem" && loaded.message === ESPN_404) {
+    return <NoEspnLeague {...props.who} heading={UNREAD_HEADING} onRetry={props.onRetry} />;
   }
   if (loaded.kind !== "ok") {
     const message = loaded.kind === "problem" ? loaded.message : "Couldn't read the grid.";

@@ -161,6 +161,22 @@ MAX_IGNORED_HINTS = 300
 """Hints past the pace above that a connection may send before it is disconnected."""
 
 
+def shown_hint(text: object) -> bool | None:
+    """``True`` for "the page is on the screen", ``False`` for "it is hidden", ``None``
+    for anything else."""
+    if not isinstance(text, str) or len(text) > 64:
+        return None
+    try:
+        value = json.loads(text)
+    except ValueError:
+        return None
+    return {"shown": True, "hidden": False}.get(value["kind"]) if _kind_only(value) else None
+
+
+def _kind_only(value: object) -> bool:
+    return isinstance(value, dict) and set(value) == {"kind"} and isinstance(value["kind"], str)
+
+
 def is_pick_seen(text: object) -> bool:
     """True for the pick hint, spaced however JSON allows; nothing else."""
     if not isinstance(text, str) or len(text) > 64:
@@ -190,6 +206,9 @@ class Hello(DomainModel):
 
 class LiveMessage(LiveDraft):
     type: Literal["live"] = "live"
+    takes_visibility: bool = True
+    """This server takes ``{"kind": "hidden"}`` and ``{"kind": "shown"}``: whether the
+    page is on the screen, for the "your pick is near" phone message."""
     takes_hints: bool = True
     """This server takes pick hints (``{"kind": "pickSeen"}``) on the channel. A client
     sends none to a server that doesn't say so: an older one closes on them."""
@@ -432,6 +451,10 @@ class LiveChannels:
         sessions = {connection.session for connection in self._open}
         return sum(1 for session in sessions if session.engine.status in UNDER_WAY)
 
+    def on_screen(self, key: str, draft_id: str) -> bool:
+        """Whether some page of this caller has the draft on a screen right now."""
+        return any(c.shown and c.client == key and c.draft_id == draft_id for c in self._open)
+
     def connections_of(self, client: str) -> int:
         return self._by_client[client]
 
@@ -659,6 +682,11 @@ class LiveChannels:
         return self._closing
 
 
+def _from_extension(socket: Socket) -> bool:
+    headers: Mapping[str, str] = getattr(socket, "headers", {})
+    return headers.get("origin", "").startswith(("chrome-extension://", "moz-extension://"))
+
+
 class _Connection:
     """One client's channel after its hello: what it has been sent, and what next."""
 
@@ -681,6 +709,9 @@ class _Connection:
         self.manager_id = manager_id
         self.top = hello.top
         self.client = caller.key
+        self.shown = not _from_extension(socket)
+        """Until the page says it is hidden. The extension's panel doesn't count: it sits
+        in an ESPN draft room that may be open with nobody at the computer."""
         check = channels.is_owner
         self.owner = check(caller)
         """Whether this caller is the operator: who gets the expert-rank mix."""
@@ -871,8 +902,11 @@ class _Connection:
                 return False
             if message.get("type") != "websocket.receive":
                 return False
-            if not is_pick_seen(message.get("text")):
+            shown = shown_hint(message.get("text"))
+            if shown is None and not is_pick_seen(message.get("text")):
                 return True
+            if shown is not None:  # cheap, and the last word must count
+                self.shown = shown
             tokens = min(float(HINT_BURST), tokens + (now() - at) * HINTS_PER_SECOND)
             at = now()
             if tokens < 1:
@@ -881,7 +915,8 @@ class _Connection:
                     return True
                 continue
             tokens -= 1
-            self.session.look_now()
+            if shown is None:
+                self.session.look_now()
 
     async def _show(self) -> bool:
         """Send what is new and start what is needed. False once the channel is closed."""

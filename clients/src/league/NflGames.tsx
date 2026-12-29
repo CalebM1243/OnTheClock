@@ -119,17 +119,19 @@ function Men(props: {
 }): JSX.Element | null {
   if (props.players.length === 0) return null;
   return (
-    <ul class="otl-nfl-men" aria-label={`${props.whose}, starting in this game`}>
-      <li class="otl-nfl-whose" aria-hidden="true">
+    <div class="otl-nfl-men">
+      <span class="otl-nfl-whose" aria-hidden="true">
         {props.whose}
-      </li>
-      {props.players.map((player) => (
-        <li key={player.playerId} class="ot-taps">
-          <Tap player={player} />
-          <span>{shortName(player.name, player.position)}</span>
-        </li>
-      ))}
-    </ul>
+      </span>
+      <ul aria-label={`${props.whose}, starting in this game`}>
+        {props.players.map((player) => (
+          <li key={player.playerId} class="ot-taps">
+            <Tap player={player} />
+            <span>{shortName(player.name, player.position)}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

@@ -4,7 +4,8 @@
  * advice stays on Waivers. A row opens his player view. The choices hold for the visit.
  */
 import type { JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useContext, useEffect, useState } from "preact/hooks";
+import { OnlyPages } from "./limit";
 
 import type { PlayerListOut, PlayerRowOut } from "../core/api.gen";
 import { Tap } from "../player/Tap";
@@ -310,6 +311,8 @@ function Filters(props: {
   readonly onChange: (next: Choices) => void;
 }): JSX.Element {
   const { choices, onChange } = props;
+  // The sample league (limit.ts) has no record of what players were given to do.
+  const uses = useContext(OnlyPages) === null;
   return (
     <>
       <div class="otl-all-tabs" role="group" aria-label="Position">
@@ -336,7 +339,7 @@ function Filters(props: {
           </button>
         ))}
       </div>
-      {hasUse(choices.position) && (
+      {uses && hasUse(choices.position) && (
         <div class="otl-all-tabs" role="group" aria-label="Show">
           {(["points", "use"] as const).map((show) => (
             <button

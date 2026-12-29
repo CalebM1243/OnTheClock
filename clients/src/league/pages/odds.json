@@ -2,8 +2,9 @@
   "id": "odds",
   "label": "Playoff odds",
   "needsOpponents": true,
-  "order": 70,
+  "order": 80,
   "group": "race",
+  "section": "The league",
   "about": "Playoff and title chances.",
   "icon": "trending-up",
   "search": {

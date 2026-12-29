@@ -5,6 +5,7 @@ export interface PageFacts {
     readonly file: string;
     readonly label: string;
     readonly sharePicture?: string;
+    readonly related?: readonly string[];
     readonly report: string;
     readonly menu: { readonly section: string | null; readonly order: number } | null;
     readonly footer: { readonly order: number } | null;
@@ -22,6 +23,7 @@ export interface PageFacts {
         readonly added?: string;
     } | null;
     readonly description?: string;
+    readonly open?: boolean;
 }
 export const PAGES_ROOT: string;
 export const SECTIONS: readonly string[];
@@ -40,6 +42,7 @@ export function pageListPlugin(): { name: string };
 export function pageRowsPlugin(): { name: string };
 export function rowsModule(name: string, pages?: PageFacts[]): string;
 export const LEAGUE_ROOT: string;
+export const LEAGUE_SECTIONS: string[];
 export function readLeaguePages(
     root?: string,
 ): import("../src/site/league-row-lists.mjs").LeaguePage[];

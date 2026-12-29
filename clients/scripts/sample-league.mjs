@@ -195,6 +195,23 @@ const mine = rosters.get(MINE);
 const hurt = mine[2];
 hurt.injury = "Questionable";
 
+/** One player of yours is out this week and two clubs that play each other are off, so a bye
+ * and an injury both read right. The clubs hold no kicker, defense or starter of yours. */
+const rostered = [...rosters.values()].flat();
+const spareTight = mine
+    .filter((p) => p.position === "TE")
+    .sort((a, b) => projection.get(a.id) - projection.get(b.id))[0];
+const busy = (club) =>
+    rostered.some((p) => p.team === club && ["K", "DEF"].includes(p.position)) ||
+    mine.some((p) => p.team === club && p.perGame >= 9);
+const BYE = CLUBS.filter((c, i) => i % 2 === 0 && !busy(c) && !busy(CLUBS[i + 1]))
+    .slice(0, 1)
+    .flatMap((c) => [c, CLUBS[CLUBS.indexOf(c) + 1]]);
+if (BYE.length === 0) throw new Error("no two clubs can be off; change the seed");
+spareTight.injury = "Out";
+projection.set(spareTight.id, 0);
+for (const p of [...rostered, ...FREE]) if (BYE.includes(p.team)) projection.set(p.id, 0);
+
 /** The starters in slot order, by expected points. */
 function bestOf(roster, points = (p) => projection.get(p.id)) {
     const left = [...roster].sort((a, b) => points(b) - points(a));
@@ -223,6 +240,22 @@ for (let week = 1; week <= DONE; week += 1) {
         scored.set(`${week}:${t.id}`, { starters: inLineup, bench });
     }
 }
+
+const weeksTo = (week) => Array.from({ length: week }, (_, i) => i + 1);
+
+/** Every player's season: the points the recaps count, and this week. */
+const owners = new Map(TEAMS.flatMap((t) => rosters.get(t.id).map((p) => [p.id, t.id])));
+const freeScored = new Map(
+    FREE.map((p) => [p.id, weeksTo(DONE).map(() => round(p.perGame * between(0.3, 1.6)))]),
+);
+const gamesOf = (p) => {
+    const team = owners.get(p.id);
+    if (team === undefined) return freeScored.get(p.id);
+    return weeksTo(DONE).map((w) => {
+        const { starters, bench } = scored.get(`${w}:${team}`);
+        return [...starters, ...bench].find((line) => line.p === p).points;
+    });
+};
 
 // ---- Records ----
 function recordAfter(week, team) {
@@ -257,7 +290,6 @@ function allPlay(team, weeks) {
         }
     return { wins, losses };
 }
-const weeksTo = (week) => Array.from({ length: week }, (_, i) => i + 1);
 
 // ---- Lineup and matchup ----
 const lineupPlayer = (p) => {
@@ -271,7 +303,7 @@ const lineupPlayer = (p) => {
         low: round(projected * 0.45),
         high: round(projected * 1.65),
         injury: p.injury,
-        kickoff: SUNDAY,
+        kickoff: BYE.includes(p.team) ? undefined : SUNDAY,
         counted: null,
     };
 };
@@ -335,14 +367,7 @@ const lineup = {
             });
             return { first: side(t.id), second: side(opponent(WEEK, t.id)) };
         }),
-        ranked: TEAMS.map((t) => ({
-            teamId: String(t.id),
-            name: nameOf(t.id),
-            points: null,
-            projected: round(sum(bestOf(rosters.get(t.id)).map(([, p]) => projection.get(p.id)))),
-            chance: null,
-            left: null,
-        })).sort((a, b) => b.projected - a.projected),
+        ranked: [],
     },
 };
 const sideOut = (id, starters, shown, total) => ({
@@ -366,6 +391,66 @@ const matchup = {
         mine: lineupPlayer(p),
         theirs: lineupPlayer(theirBest[i][1]),
     })),
+};
+
+/** The other five games' lineups, under the id of each game's first team. */
+const matchups = Object.fromEntries(
+    lineup.around.games
+        .filter((g) => ![g.first.teamId, g.second.teamId].includes(String(MINE)))
+        .map((g) => {
+            const [a, b] = [Number(g.first.teamId), Number(g.second.teamId)];
+            const first = bestOf(rosters.get(a));
+            const second = bestOf(rosters.get(b));
+            return [
+                g.first.teamId,
+                {
+                    week: WEEK,
+                    current: true,
+                    mine: sideOut(a, first, "assumed", g.first.projected),
+                    theirs: sideOut(b, second, "assumed", g.second.projected),
+                    seats: first.map(([slot, p], i) => ({
+                        slot,
+                        mine: lineupPlayer(p),
+                        theirs: lineupPlayer(second[i][1]),
+                    })),
+                },
+            ];
+        }),
+);
+
+/** The preview behind the matchup card: the same expected points, position by position. */
+const atPosition = (starters, position) =>
+    round(
+        sum(
+            starters
+                .filter(([, p]) => p.position === position)
+                .map(([, p]) => projection.get(p.id)),
+        ),
+    );
+const positions = ["QB", "RB", "WR", "TE"].map((position) => ({
+    position,
+    mine: atPosition(set, position),
+    theirs: atPosition(theirBest, position),
+}));
+const [edge] = [...positions].sort((x, y) => y.mine - y.theirs - (x.mine - x.theirs));
+const preview = {
+    state: "preview",
+    week: WEEK,
+    headline: `${nameOf(MINE)} and ${nameOf(rival)} meet in week ${WEEK}`,
+    sentences: [
+        `${nameOf(MINE)} is expected to score ${setPoints} and ${nameOf(rival)} ${theirPoints}.`,
+        `Your biggest edge is at ${edge.position}: ${edge.mine} against ${edge.theirs}.`,
+    ],
+    positions,
+    me: nameOf(MINE),
+    them: nameOf(rival),
+    others: [],
+    first: null,
+    last: null,
+    started: false,
+    late: false,
+    swapOpen: true,
+    madeAt: READ_AT,
 };
 
 // ---- Waivers ----
@@ -428,6 +513,44 @@ const waivers = {
     wednesdayForecast: false,
     weeklySource: "sample",
 };
+const places = TEAMS.map((t) => t.id).filter((id) => id !== MINE);
+places.splice(waivers.claimPlace - 1, 0, MINE);
+const waiverMoney = {
+    order: "rolling",
+    budget: null,
+    mine: MINE,
+    readAt: READ_AT,
+    biggest: [],
+    teams: places.map((id, i) => ({ team: id, name: nameOf(id), left: null, place: i + 1 })),
+};
+/** "Other drops" for each of the two claims: the named drop first, then the rest of the bench. */
+const spare = byPoints(mine.filter((p) => !set.some(([, s]) => s === p))).reverse();
+const drops = Object.fromEntries(
+    waivers.moves.map((m) => [
+        m.add.playerId,
+        {
+            add: m.add,
+            week: WEEK,
+            weeks: 8,
+            projectionsAt: READ_AT,
+            reasons: [],
+            choices: spare.map((p, i) => ({
+                player: waiverPlayer(p),
+                gain: round(m.gain - i * 1.4),
+                pages: false,
+                reason: null,
+            })),
+        },
+    ]),
+);
+const corrections = {
+    changed: false,
+    before: score(DONE, MINE),
+    after: score(DONE, MINE),
+    opponentBefore: score(DONE, opponent(DONE, MINE)),
+    opponentAfter: score(DONE, opponent(DONE, MINE)),
+};
+
 const lastMine = score(DONE, MINE);
 const lastTheirs = score(DONE, opponent(DONE, MINE));
 const lastWeek = {
@@ -446,6 +569,7 @@ const free = {
     weeks: 8,
     projectionsAt: READ_AT,
     position: null,
+    inPlay: false,
     positions: ["QB", "RB", "WR", "TE", "K", "DEF"],
     players: byPoints(FREE).map((p) => ({
         player: waiverPlayer(p),
@@ -456,6 +580,8 @@ const free = {
         clearsFloor: null,
         drop: null,
         toIr: null,
+        kickoff: null,
+        state: "unknown",
     })),
 };
 
@@ -706,6 +832,19 @@ const odds = {
     medianGame: false,
 };
 
+const rivalries = {
+    myTeam: MINE,
+    pairs: [],
+    games: 0,
+    seasons: 0,
+    teams: [],
+    teamNames,
+    closest: [],
+    blowouts: [],
+    leftOut: 0,
+    readAt: READ_AT,
+};
+
 // ---- Week recaps ----
 const line = ({ p, points }) => ({
     playerId: p.id,
@@ -892,6 +1031,21 @@ const history = {
     teamNames,
 };
 
+// ---- Player pages ----
+const EVERYONE = [...rostered, ...FREE];
+const people = EVERYONE.map((p) => ({
+    id: p.id,
+    name: p.name,
+    position: p.position,
+    team: p.team,
+    injury: p.injury,
+    perGame: p.perGame,
+    projected: projection.get(p.id),
+    points: gamesOf(p),
+    owner: owners.get(p.id) ?? null,
+    opponent: BYE.includes(p.team) ? null : against.get(p.team),
+}));
+
 // ---- Write ----
 const OUT = resolve(import.meta.dirname, "../src/sample/league");
 mkdirSync(OUT, { recursive: true });
@@ -936,13 +1090,22 @@ write("week.ts", [
 write("lineup.ts", [
     ["lineup", "LineupOut", lineup],
     ["matchup", "MatchupOut", matchup],
+    ["preview", "PreviewOut", preview],
 ]);
+// Asked for by a tap, so the first tab doesn't carry them.
+write("taps.ts", [
+    ["waiverMoney", "WaiverMoney", waiverMoney],
+    ["drops", "DropChoicesAnswer[]", drops],
+    ["corrections", "MatchupChange", corrections],
+]);
+write("scores.ts", [["matchups", "MatchupOut[]", matchups]]);
 write("trade.ts", [
     ["tradeLeague", "TradeLeagueOut", tradeLeague],
     ["tradeOffers", "OffersOut", tradeOffers],
     ["tradeIdeas", "TradeIdeasOut", tradeIdeas],
 ]);
 write("race.ts", [
+    ["rivalries", "RivalriesOut", rivalries],
     ["transactions", "TransactionCard", transactions],
     ["power", "PowerRankings", power],
     ["strengths", "StrengthsOut", strengths],
@@ -953,3 +1116,26 @@ write("recap.ts", [
     ["history", "HistoryOut", history],
 ]);
 console.log(`wrote ${OUT}; ${nameOf(MINE)} plays ${nameOf(rival)} in week ${WEEK}`);
+writeFileSync(
+    resolve(OUT, "players.ts"),
+    `${HEAD}export const teamNames: readonly string[] = ${JSON.stringify(TEAMS.map((t) => t.name))};
+
+export interface SamplePlayer {
+  readonly id: string;
+  readonly name: string;
+  readonly position: "QB" | "RB" | "WR" | "TE" | "K" | "DEF";
+  readonly team: string;
+  readonly injury: string | null;
+  readonly perGame: number;
+  readonly projected: number;
+  /** Points in each finished week. */
+  readonly points: readonly number[];
+  /** The number of the team that has him; null when he is free. */
+  readonly owner: number | null;
+  /** This week's game, "vs KC" or "@ KC"; null on a bye. */
+  readonly opponent: string | null;
+}
+
+export const people: readonly SamplePlayer[] = ${JSON.stringify(people)};
+`,
+);

@@ -3,7 +3,7 @@
 import { Problem } from "../site/Problem";
 import type { JSX } from "preact";
 
-import { GetExtension } from "../ui/GetExtension";
+import { GetExtension, useHasExtension } from "../ui/GetExtension";
 import {
   chosenLeague,
   EXPIRED_VISIT,
@@ -44,6 +44,18 @@ export function useChosenLeague(props: TabProps): ChosenLeague {
   }
 }
 
+function NoEspnYet(): JSX.Element {
+  const has = useHasExtension();
+  return (
+    <>
+      {has
+        ? "No ESPN league yet."
+        : "No ESPN league yet: open your league on ESPN with the extension."}
+      <GetExtension /> Or <a href="/app/sample/">walk through a sample league</a>.
+    </>
+  );
+}
+
 /** What a tab shows while there is no league to read yet. */
 export function NoLeague(props: {
   readonly leagueId: Exclude<ChosenLeague, string>;
@@ -82,8 +94,7 @@ export function NoLeague(props: {
         "Choose your league above."
       ) : (
         <>
-          No ESPN league yet: open your league on ESPN with the extension.
-          <GetExtension />
+          <NoEspnYet />
         </>
       )}
     </p>

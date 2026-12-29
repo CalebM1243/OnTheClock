@@ -4,10 +4,11 @@
   "needsOpponents": false,
   "order": 20,
   "group": "now",
+  "section": "The league",
   "about": "Who got whom, and for how much.",
   "icon": "arrow-left-right",
   "search": {
-    "order": 150,
+    "order": 180,
     "icon": "arrow-left-right",
     "words": "claims bids faab who got",
     "group": "Your league",

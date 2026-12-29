@@ -7,6 +7,7 @@ import { download, drawBoard, teamList, toCsv } from "./exports";
 import {
   clockWords,
   type Draft,
+  endBreak,
   enter,
   onClock,
   ownerOf,
@@ -16,6 +17,7 @@ import {
   queue,
   remove,
   skip,
+  startBreak,
   teamName,
   trade,
   undo,
@@ -23,6 +25,7 @@ import {
 import { OpenFile } from "./OpenFile";
 import type { Listed } from "./players";
 import { Search } from "./Search";
+import { Teams } from "./Teams";
 import { useTime } from "./use-draft";
 
 export interface RunProps {
@@ -116,6 +119,48 @@ function Change(props: RunProps & { readonly pickNo: number; readonly close: () 
   );
 }
 
+const BREAKS = [5, 10, 15];
+
+/** Break for some minutes, or back to the draft. */
+function Break(props: RunProps): JSX.Element {
+  const { draft, set, now } = props;
+  const [choosing, setChoosing] = useState(false);
+  if (draft.recess) {
+    return (
+      <button type="button" class="ot-btn" onClick={() => set(endBreak(draft, now()))}>
+        Resume
+      </button>
+    );
+  }
+  return (
+    <>
+      <button
+        type="button"
+        class="ot-btn"
+        aria-expanded={choosing}
+        disabled={onClock(draft) === null}
+        onClick={() => setChoosing(!choosing)}
+      >
+        Break
+      </button>
+      {choosing &&
+        BREAKS.map((minutes) => (
+          <button
+            key={minutes}
+            type="button"
+            class="ot-btn"
+            onClick={() => {
+              setChoosing(false);
+              set(startBreak(draft, minutes, now()));
+            }}
+          >
+            {minutes} minutes
+          </button>
+        ))}
+    </>
+  );
+}
+
 function Controls(props: RunProps): JSX.Element {
   const { draft, set, now } = props;
   const running = draft.clock.endsAt !== null || draft.clock.left !== null;
@@ -137,11 +182,12 @@ function Controls(props: RunProps): JSX.Element {
       >
         Skip for now
       </button>
-      {running && (
+      {running && !draft.recess && (
         <button type="button" class="ot-btn" onClick={() => set(pause(draft, now()))}>
           {draft.clock.left === null ? "Pause" : "Go on"}
         </button>
       )}
+      <Break {...props} />
       <button
         type="button"
         class="ot-btn"
@@ -161,38 +207,57 @@ function picture(draft: Draft): void {
   });
 }
 
-/** After the draft, or any time: the files, the print and a fresh start. */
+/** After the draft, or any time: the files, the print and a fresh start. Once it is over,
+ * what is taken away comes first. */
 function Take(props: RunProps): JSX.Element {
   const { draft, set } = props;
   const [sure, setSure] = useState(false);
   const file = (name: string, text: string, type: string): void =>
     download(name, new Blob([text], { type }));
+  const button = (label: string, press: () => void): JSX.Element => (
+    <button key={label} type="button" class="ot-btn" onClick={press}>
+      {label}
+    </button>
+  );
+  const save = [
+    button("Save a file", () => file("draft.json", JSON.stringify(draft), "application/json")),
+    <OpenFile key="open" onDraft={set} />,
+  ];
+  const away = [
+    button("Picture of the board", () => picture(draft)),
+    button("Spreadsheet", () => file("draft.csv", toCsv(draft), "text/csv")),
+    button("Print team lists", () => window.print()),
+  ];
   return (
     <div class="oth-row">
-      <button
-        type="button"
-        class="ot-btn"
-        onClick={() => file("draft.json", JSON.stringify(draft), "application/json")}
-      >
-        Save a file
-      </button>
-      <OpenFile onDraft={set} />
-      <button
-        type="button"
-        class="ot-btn"
-        onClick={() => file("draft.csv", toCsv(draft), "text/csv")}
-      >
-        Spreadsheet
-      </button>
-      <button type="button" class="ot-btn" onClick={() => picture(draft)}>
-        Picture of the board
-      </button>
-      <button type="button" class="ot-btn" onClick={() => window.print()}>
-        Print team lists
-      </button>
-      <button type="button" class="ot-btn" onClick={() => (sure ? set(null) : setSure(true))}>
-        {sure ? "Yes, clear this draft" : "Start over"}
-      </button>
+      {onClock(draft) === null ? [...away, ...save] : [...save, ...away]}
+      {button(sure ? "Yes, clear this draft" : "Start over", () =>
+        sure ? set(null) : setSure(true),
+      )}
+    </div>
+  );
+}
+
+/** The board or the teams: the teams once every pick is in, until the other is chosen. */
+function useView(done: boolean) {
+  const [chosen, setChosen] = useState<{ readonly done: boolean; readonly teams: boolean }>();
+  const teams = chosen !== undefined && chosen.done === done ? chosen.teams : done;
+  return { teams, show: (next: boolean) => setChosen({ done, teams: next }) };
+}
+
+function Switch(props: { readonly teams: boolean; readonly show: (teams: boolean) => void }) {
+  return (
+    <div class="ot-seg oth-switch" role="group" aria-label="What to show">
+      {([false, true] as const).map((teams) => (
+        <button
+          key={String(teams)}
+          type="button"
+          aria-pressed={props.teams === teams}
+          onClick={() => props.show(teams)}
+        >
+          {teams ? "Teams" : "Board"}
+        </button>
+      ))}
     </div>
   );
 }
@@ -224,6 +289,7 @@ export function RunView(props: RunProps): JSX.Element {
   const { draft, set, now, players } = props;
   const [changing, setChanging] = useState<number | null>(null);
   const up = onClock(draft);
+  const view = useView(up === null);
   const take = (player: Player): void => {
     if (up !== null) set(enter(draft, up, player, false, now()));
   };
@@ -237,8 +303,10 @@ export function RunView(props: RunProps): JSX.Element {
           <Change key={changing} {...props} pickNo={changing} close={() => setChanging(null)} />
         )}
         <Controls {...props} />
-        <Board draft={draft} onPick={setChanging} />
-        <Take {...props} />
+        {up === null && <Take {...props} />}
+        <Switch teams={view.teams} show={view.show} />
+        {view.teams ? <Teams draft={draft} /> : <Board draft={draft} onPick={setChanging} />}
+        {up !== null && <Take {...props} />}
       </div>
       <Lists draft={draft} />
     </>

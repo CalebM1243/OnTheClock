@@ -1,0 +1,1415 @@
+{
+ "paths": {
+  "/api/v1/sleeper/drafts/{draft_id}/advice": {
+   "get": {
+    "description": "Who the team in ``slot`` should take at its next pick: every player left, by\nwhat he adds to this team now plus what the team can expect from its following\npick if he is taken. It uses projected season points in the league's own scoring\nand, when the draft can be predicted, the chances from ``/availability``. Without\nthem players are ranked by what they add today and ``noOddsBecause`` says why.",
+    "operationId": "draft_advice_api_v1_sleeper_drafts__draft_id__advice_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "draft_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "Draft Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "The team's column on the board.",
+      "in": "query",
+      "name": "slot",
+      "required": true,
+      "schema": {
+       "description": "The team's column on the board.",
+       "maximum": 64,
+       "minimum": 1,
+       "title": "Slot",
+       "type": "integer"
+      }
+     },
+     {
+      "description": "The `advice.engineVersion` the client already has.",
+      "in": "query",
+      "name": "since",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "minimum": 0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "The `advice.engineVersion` the client already has.",
+       "title": "Since"
+      }
+     },
+     {
+      "description": "Options to return, best first.",
+      "in": "query",
+      "name": "top",
+      "required": false,
+      "schema": {
+       "default": 30,
+       "description": "Options to return, best first.",
+       "maximum": 200,
+       "minimum": 1,
+       "title": "Top",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ServedAdvice"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "204": {
+      "description": "The draft has not changed since version `since`."
+     },
+     "409": {
+      "description": "There is no advice for this draft; the detail says why."
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     },
+     "503": {
+      "description": "Advice is not set up on this server, or (with `Retry-After`) it is not ready yet, the queue is full, or the projections can't be read."
+     }
+    },
+    "summary": "Draft Advice",
+    "tags": [
+     "sleeper"
+    ]
+   }
+  },
+  "/api/v1/sleeper/drafts/{draft_id}/availability": {
+   "get": {
+    "description": "For the team in ``slot``: the chance each player on the board is still there at\nits next pick and at the one after, the likeliest pick of the team on the clock, and\nhow each opponent has been drafting. Worked out from the shared feed of the draft\n(see ``/live``), once per pick however many people ask.",
+    "operationId": "draft_availability_api_v1_sleeper_drafts__draft_id__availability_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "draft_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "Draft Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "The team's column on the board.",
+      "in": "query",
+      "name": "slot",
+      "required": true,
+      "schema": {
+       "description": "The team's column on the board.",
+       "maximum": 64,
+       "minimum": 1,
+       "title": "Slot",
+       "type": "integer"
+      }
+     },
+     {
+      "description": "The `engineVersion` of the report the client already has.",
+      "in": "query",
+      "name": "since",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "minimum": 0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "The `engineVersion` of the report the client already has.",
+       "title": "Since"
+      }
+     },
+     {
+      "description": "Players to return, best ADP first.",
+      "in": "query",
+      "name": "top",
+      "required": false,
+      "schema": {
+       "default": 150,
+       "description": "Players to return, best ADP first.",
+       "maximum": 1000,
+       "minimum": 1,
+       "title": "Top",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AvailabilityReport"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "204": {
+      "description": "The draft has not changed since version `since`."
+     },
+     "409": {
+      "description": "This draft can't be predicted; the detail says why."
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     },
+     "503": {
+      "description": "Predictions are not set up on this server, or (with `Retry-After`) the report is not ready yet or the queue is full."
+     }
+    },
+    "summary": "Draft Availability",
+    "tags": [
+     "sleeper"
+    ]
+   }
+  },
+  "/api/v1/sleeper/drafts/{draft_id}/block": {
+   "get": {
+    "description": "In an auction: who is up for bids, the high bid and which team holds it, from the\nfeed everyone watching this draft shares (it reads an auction's draft every couple\nof seconds). Starts the feed like ``/live``. The live channel sends the same body\nas each change comes in (``type: \"block\"``).",
+    "operationId": "auction_block_api_v1_sleeper_drafts__draft_id__block_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "draft_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "Draft Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AuctionBlockNow"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Auction Block",
+    "tags": [
+     "sleeper"
+    ]
+   }
+  },
+  "/api/v1/sleeper/drafts/{draft_id}/context": {
+   "get": {
+    "operationId": "draft_context_api_v1_sleeper_drafts__draft_id__context_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "draft_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "Draft Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DraftContext"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Draft Context",
+    "tags": [
+     "sleeper"
+    ]
+   }
+  },
+  "/api/v1/sleeper/drafts/{draft_id}/feed": {
+   "post": {
+    "description": "The picks of this draft as the extension read them from Sleeper. While they keep\ncoming the server makes (almost) no Sleeper calls of its own for the draft, so this is\nwhat lets many drafts run at once. Starts the draft's feed if there is none; nothing\nin the body is trusted beyond what the server's own reads are.",
+    "operationId": "feed_draft_api_v1_sleeper_drafts__draft_id__feed_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "draft_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "Draft Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "`page`: the draft page read them, not the extension.",
+      "in": "query",
+      "name": "by",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "const": "page",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "`page`: the draft page read them, not the extension.",
+       "title": "By"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FeedTaken"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "413": {
+      "description": "The body is too large."
+     },
+     "422": {
+      "description": "Not what Sleeper's API sends for this draft."
+     },
+     "429": {
+      "description": "The account follows as many drafts as it may."
+     },
+     "503": {
+      "description": "The server is following as many drafts as it allows."
+     }
+    },
+    "summary": "Feed Draft",
+    "tags": [
+     "sleeper"
+    ]
+   }
+  },
+  "/api/v1/sleeper/drafts/{draft_id}/find": {
+   "get": {
+    "description": "In an auction: up to eight players still for sale whose name holds ``name``, from\nthe whole of the team's sheet. ``/advice`` and the live channel send only its first\nplayers. Nothing is worked out that ``/advice`` would not.",
+    "operationId": "auction_sheet_rows_api_v1_sleeper_drafts__draft_id__find_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "draft_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "Draft Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "The team's column on the board.",
+      "in": "query",
+      "name": "slot",
+      "required": true,
+      "schema": {
+       "description": "The team's column on the board.",
+       "maximum": 64,
+       "minimum": 1,
+       "title": "Slot",
+       "type": "integer"
+      }
+     },
+     {
+      "description": "Part of a name.",
+      "in": "query",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "description": "Part of a name.",
+       "maxLength": 60,
+       "minLength": 3,
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AuctionFoundRows"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "409": {
+      "description": "There is no auction advice for this draft."
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     },
+     "503": {
+      "description": "Advice is not set up or not ready yet."
+     }
+    },
+    "summary": "Auction Sheet Rows",
+    "tags": [
+     "sleeper"
+    ]
+   }
+  },
+  "/api/v1/sleeper/drafts/{draft_id}/live": {
+   "get": {
+    "description": "The draft's board, teams and turn order, from the feed everyone watching this\ndraft shares. The first request for a draft starts the feed and waits for its first\nfull read; asking keeps it running, and it is dropped after a few minutes without\nrequests. Pass ``since`` to get an empty 204 while nothing has changed.",
+    "operationId": "live_draft_api_v1_sleeper_drafts__draft_id__live_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "draft_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "Draft Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "The `snapshot.version` the client already has.",
+      "in": "query",
+      "name": "since",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "minimum": 0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "The `snapshot.version` the client already has.",
+       "title": "Since"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LiveDraft"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "204": {
+      "description": "Nothing has changed since version `since`."
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Live Draft",
+    "tags": [
+     "sleeper"
+    ]
+   }
+  },
+  "/api/v1/sleeper/drafts/{draft_id}/picks": {
+   "get": {
+    "operationId": "draft_picks_api_v1_sleeper_drafts__draft_id__picks_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "draft_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "Draft Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/DraftPick"
+         },
+         "title": "Response Draft Picks Api V1 Sleeper Drafts  Draft Id  Picks Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Draft Picks",
+    "tags": [
+     "sleeper"
+    ]
+   }
+  },
+  "/api/v1/sleeper/drafts/{draft_id}/presence": {
+   "put": {
+    "description": "Tell the predictions who is making a team's picks, over what they read from the\npicks themselves: a seat you can see is on autopick, or a manager you know is\nthere. It holds for the caller's own account only, until it is set back to ``auto``:\nnobody else's odds or advice change. The next ``/availability`` and ``/advice`` (and\nthe channel, by itself) reflect it.",
+    "operationId": "draft_presence_api_v1_sleeper_drafts__draft_id__presence_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "draft_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "Draft Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "The column of the team the word is about.",
+      "in": "query",
+      "name": "slot",
+      "required": true,
+      "schema": {
+       "description": "The column of the team the word is about.",
+       "maximum": 64,
+       "minimum": 1,
+       "title": "Slot",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SayPresence"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SaidPresence"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Draft Presence",
+    "tags": [
+     "sleeper"
+    ]
+   }
+  },
+  "/api/v1/sleeper/drafts/{draft_id}/report": {
+   "get": {
+    "description": "Once the draft is over: every team graded and the league power-ranked, from the\nleague's season played out a couple of thousand times (projected points, weekly\nwin rate, playoff and title odds), each team's lineup slot by slot against the\nleague, and the same picks against the platform's ADP.",
+    "operationId": "draft_report_api_v1_sleeper_drafts__draft_id__report_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "draft_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "Draft Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ServedReport"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "409": {
+      "description": "There is no report for this draft (it is not over yet, or there is no advice for it); the detail says why."
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     },
+     "503": {
+      "description": "Reports are not set up on this server, or (with `Retry-After`) the report is still being worked out or the projections can't be read."
+     }
+    },
+    "summary": "Draft Report",
+    "tags": [
+     "sleeper"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/draft": {
+   "get": {
+    "operationId": "league_draft_context_api_v1_sleeper_leagues__league_id__draft_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DraftContext"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "League Draft Context",
+    "tags": [
+     "sleeper"
+    ]
+   }
+  }
+ },
+ "schemas": {
+  "AuctionBlock": {
+   "additionalProperties": false,
+   "description": "The player up for bids in an auction, as the platform last said.",
+   "properties": {
+    "bid": {
+     "maximum": 100000.0,
+     "minimum": 0.0,
+     "title": "Bid",
+     "type": "integer"
+    },
+    "bidderSlot": {
+     "anyOf": [
+      {
+       "maximum": 64.0,
+       "minimum": 1.0,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Bidderslot"
+    },
+    "endsAt": {
+     "anyOf": [
+      {
+       "format": "date-time",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Endsat"
+    },
+    "nominatorSlot": {
+     "anyOf": [
+      {
+       "maximum": 64.0,
+       "minimum": 1.0,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Nominatorslot"
+    },
+    "platformId": {
+     "maxLength": 12,
+     "minLength": 1,
+     "title": "Platformid",
+     "type": "string"
+    },
+    "playerKey": {
+     "title": "Playerkey",
+     "type": "string"
+    }
+   },
+   "required": [
+    "platformId",
+    "playerKey",
+    "bid"
+   ],
+   "title": "AuctionBlock",
+   "type": "object"
+  },
+  "AuctionBlockNow": {
+   "additionalProperties": false,
+   "description": "Who is up for bids in a Sleeper auction, as the draft's feed last read it.",
+   "properties": {
+    "at": {
+     "anyOf": [
+      {
+       "format": "date-time",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "At"
+    },
+    "block": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/AuctionBlock"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "nominatingSlot": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Nominatingslot"
+    },
+    "sentAt": {
+     "format": "date-time",
+     "title": "Sentat",
+     "type": "string"
+    }
+   },
+   "required": [
+    "block",
+    "at",
+    "sentAt"
+   ],
+   "title": "AuctionBlockNow",
+   "type": "object"
+  },
+  "AuctionFoundRows": {
+   "additionalProperties": false,
+   "description": "Players of an auction's sheet found by name, those past its list included.",
+   "properties": {
+    "engineVersion": {
+     "title": "Engineversion",
+     "type": "integer"
+    },
+    "rows": {
+     "items": {
+      "$ref": "#/components/schemas/AuctionOption"
+     },
+     "title": "Rows",
+     "type": "array"
+    }
+   },
+   "required": [
+    "engineVersion",
+    "rows"
+   ],
+   "title": "AuctionFoundRows",
+   "type": "object"
+  },
+  "Depth": {
+   "additionalProperties": false,
+   "description": "One team's season points at one position, best first.",
+   "properties": {
+    "points": {
+     "default": [],
+     "items": {
+      "type": "number"
+     },
+     "title": "Points",
+     "type": "array"
+    },
+    "position": {
+     "$ref": "#/components/schemas/Position"
+    }
+   },
+   "required": [
+    "position"
+   ],
+   "title": "Depth",
+   "type": "object"
+  },
+  "DraftReport": {
+   "additionalProperties": false,
+   "properties": {
+    "divisions": {
+     "default": 0,
+     "minimum": 0.0,
+     "title": "Divisions",
+     "type": "integer"
+    },
+    "draftId": {
+     "title": "Draftid",
+     "type": "string"
+    },
+    "draftType": {
+     "$ref": "#/components/schemas/DraftType"
+    },
+    "engineVersion": {
+     "title": "Engineversion",
+     "type": "integer"
+    },
+    "guillotine": {
+     "default": false,
+     "title": "Guillotine",
+     "type": "boolean"
+    },
+    "leagueSettings": {
+     "default": false,
+     "title": "Leaguesettings",
+     "type": "boolean"
+    },
+    "left": {
+     "default": [],
+     "items": {
+      "$ref": "#/components/schemas/LeftPlayer"
+     },
+     "title": "Left",
+     "type": "array",
+     "x-omitted": true
+    },
+    "medianGame": {
+     "default": false,
+     "title": "Mediangame",
+     "type": "boolean"
+    },
+    "playoffTeams": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Playoffteams"
+    },
+    "reaches": {
+     "default": [],
+     "items": {
+      "$ref": "#/components/schemas/LeaguePick"
+     },
+     "title": "Reaches",
+     "type": "array",
+     "x-omitted": true
+    },
+    "regularWeeks": {
+     "title": "Regularweeks",
+     "type": "integer"
+    },
+    "reseed": {
+     "default": false,
+     "title": "Reseed",
+     "type": "boolean"
+    },
+    "roundWeeks": {
+     "default": [],
+     "items": {
+      "type": "integer"
+     },
+     "title": "Roundweeks",
+     "type": "array"
+    },
+    "seasons": {
+     "title": "Seasons",
+     "type": "integer"
+    },
+    "steals": {
+     "default": [],
+     "items": {
+      "$ref": "#/components/schemas/LeaguePick"
+     },
+     "title": "Steals",
+     "type": "array",
+     "x-omitted": true
+    },
+    "teams": {
+     "items": {
+      "$ref": "#/components/schemas/TeamReport"
+     },
+     "title": "Teams",
+     "type": "array"
+    }
+   },
+   "required": [
+    "draftId",
+    "engineVersion",
+    "draftType",
+    "seasons",
+    "regularWeeks",
+    "playoffTeams",
+    "teams"
+   ],
+   "title": "DraftReport",
+   "type": "object"
+  },
+  "FeedTaken": {
+   "additionalProperties": false,
+   "properties": {
+    "taken": {
+     "title": "Taken",
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "taken"
+   ],
+   "title": "FeedTaken",
+   "type": "object"
+  },
+  "LeaguePick": {
+   "additionalProperties": false,
+   "description": "One of the league's steals or reaches. ``gain`` here is the whole gap, not clipped.",
+   "properties": {
+    "adp": {
+     "title": "Adp",
+     "type": "number"
+    },
+    "expectedPrice": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Expectedprice"
+    },
+    "gain": {
+     "title": "Gain",
+     "type": "number"
+    },
+    "managerId": {
+     "title": "Managerid",
+     "type": "string"
+    },
+    "paid": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Paid"
+    },
+    "pickNo": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Pickno"
+    },
+    "playerName": {
+     "title": "Playername",
+     "type": "string"
+    },
+    "position": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/Position"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "playerName",
+    "position",
+    "adp",
+    "gain",
+    "managerId"
+   ],
+   "title": "LeaguePick",
+   "type": "object"
+  },
+  "LeftPlayer": {
+   "additionalProperties": false,
+   "properties": {
+    "injury": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Injury"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "nflTeam": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Nflteam"
+    },
+    "playerId": {
+     "title": "Playerid",
+     "type": "string"
+    },
+    "points": {
+     "title": "Points",
+     "type": "number"
+    },
+    "position": {
+     "$ref": "#/components/schemas/Position"
+    }
+   },
+   "required": [
+    "playerId",
+    "name",
+    "position",
+    "nflTeam",
+    "points"
+   ],
+   "title": "LeftPlayer",
+   "type": "object"
+  },
+  "MarketPick": {
+   "additionalProperties": false,
+   "properties": {
+    "adp": {
+     "title": "Adp",
+     "type": "number"
+    },
+    "expectedPrice": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Expectedprice"
+    },
+    "gain": {
+     "title": "Gain",
+     "type": "number"
+    },
+    "paid": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Paid"
+    },
+    "pickNo": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Pickno"
+    },
+    "playerName": {
+     "title": "Playername",
+     "type": "string"
+    },
+    "position": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/Position"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "playerName",
+    "position",
+    "adp",
+    "gain"
+   ],
+   "title": "MarketPick",
+   "type": "object"
+  },
+  "MarketView": {
+   "additionalProperties": false,
+   "properties": {
+    "bestValue": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/MarketPick"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "biggestReach": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/MarketPick"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "gain": {
+     "title": "Gain",
+     "type": "number"
+    },
+    "leagueRank": {
+     "minimum": 1.0,
+     "title": "Leaguerank",
+     "type": "integer"
+    },
+    "unit": {
+     "enum": [
+      "picks",
+      "dollars"
+     ],
+     "title": "Unit",
+     "type": "string"
+    }
+   },
+   "required": [
+    "unit",
+    "gain",
+    "leagueRank"
+   ],
+   "title": "MarketView",
+   "type": "object"
+  },
+  "ServedReport": {
+   "additionalProperties": false,
+   "properties": {
+    "projections": {
+     "$ref": "#/components/schemas/ProjectionsUsed"
+    },
+    "report": {
+     "$ref": "#/components/schemas/DraftReport"
+    },
+    "research": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/ResearchUsed"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "report",
+    "projections"
+   ],
+   "title": "ServedReport",
+   "type": "object"
+  },
+  "TeamReport": {
+   "additionalProperties": false,
+   "properties": {
+    "depth": {
+     "default": [],
+     "items": {
+      "$ref": "#/components/schemas/Depth"
+     },
+     "title": "Depth",
+     "type": "array",
+     "x-omitted": true
+    },
+    "finishBest": {
+     "minimum": 1.0,
+     "title": "Finishbest",
+     "type": "integer"
+    },
+    "finishWorst": {
+     "minimum": 1.0,
+     "title": "Finishworst",
+     "type": "integer"
+    },
+    "grade": {
+     "title": "Grade",
+     "type": "string"
+    },
+    "lineup": {
+     "items": {
+      "$ref": "#/components/schemas/SlotStrength"
+     },
+     "title": "Lineup",
+     "type": "array"
+    },
+    "managerId": {
+     "title": "Managerid",
+     "type": "string"
+    },
+    "market": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/MarketView"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "playoffs": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Playoffs"
+    },
+    "points": {
+     "title": "Points",
+     "type": "number"
+    },
+    "pointsHigh": {
+     "title": "Pointshigh",
+     "type": "number"
+    },
+    "pointsLow": {
+     "title": "Pointslow",
+     "type": "number"
+    },
+    "powerRank": {
+     "minimum": 1.0,
+     "title": "Powerrank",
+     "type": "integer"
+    },
+    "slot": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Slot"
+    },
+    "strengths": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Strengths",
+     "type": "array"
+    },
+    "title": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Title"
+    },
+    "weakSpots": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Weakspots",
+     "type": "array"
+    },
+    "winRate": {
+     "title": "Winrate",
+     "type": "number"
+    },
+    "withoutProjection": {
+     "default": [],
+     "items": {
+      "type": "string"
+     },
+     "title": "Withoutprojection",
+     "type": "array"
+    }
+   },
+   "required": [
+    "managerId",
+    "slot",
+    "name",
+    "powerRank",
+    "grade",
+    "points",
+    "pointsLow",
+    "pointsHigh",
+    "winRate",
+    "playoffs",
+    "title",
+    "finishBest",
+    "finishWorst",
+    "lineup",
+    "strengths",
+    "weakSpots",
+    "market"
+   ],
+   "title": "TeamReport",
+   "type": "object"
+  }
+ }
+}

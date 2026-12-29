@@ -4,10 +4,11 @@
   "needsOpponents": false,
   "order": 60,
   "group": "race",
+  "section": "Your team",
   "about": "Byes and open spots in the weeks to come.",
   "icon": "clock",
   "search": {
-    "order": 80,
+    "order": 110,
     "icon": "clock",
     "words": "byes bye week open spots future schedule plan",
     "group": "Your league",

@@ -1,14 +1,19 @@
-/** The "More" page: the League pages that are not about this week, in two groups, each
- * with your own headline where this device has one (more-facts.ts) and else the question
- * it answers. A list in the page, not a pop-up. */
+/** The "More" page: the League pages that are not about this week (issue #2536). What
+ * matters now stands on top as full rows, then the pages you pinned, then the rest as tiles
+ * in groups (more-layout.ts), with a field that filters as you type. Each page stands once,
+ * with your own headline where this device has one (more-facts.ts). A list in the page, not
+ * a pop-up. */
 import type { JSX } from "preact";
-import { useContext, useEffect } from "preact/hooks";
+import { useContext, useEffect, useState } from "preact/hooks";
 
 import { Icon } from "../site/Icon";
+import { usePins, type Pins } from "../site/pinned";
 import { OnlyPages } from "./limit";
 import { loadMorePage } from "./more-loader";
 import { dynastyLeague, knownNoMoves, usePlay } from "./kind";
-import { ONE_SEASON, splitLine, useFirstLines, useLinesNow } from "./more-facts";
+import { ONE_SEASON, splitLine, useFirstLines, useLinesNow, type Lines } from "./more-facts";
+import { nowPages, SECTION_OF, SECTIONS } from "./more-layout";
+import { pressProps, TileGroup, type MoreEntry, type TileActions } from "./MoreTiles";
 import { OFF_SEASON } from "./off-season";
 import { FIRST_TAB, moreRows, type MoreGroup } from "./tabs";
 import type { TabProps } from "./types";
@@ -37,73 +42,248 @@ function onlyPages(groups: readonly MoreGroup[], only: ReadonlySet<string> | nul
     .filter((group) => group.items.length > 0);
 }
 
-export function MoreList(
-  props: Parameters<typeof usePlay>[0] &
-    Pick<TabProps, "now" | "firstTab"> & { readonly onPick: (id: string) => void },
-): JSX.Element {
+type Props = Parameters<typeof usePlay>[0] &
+  Pick<TabProps, "now" | "firstTab"> & { readonly onPick: (id: string) => void };
+
+/** The pages this league has, in the order the tabs name them, each once. */
+function useItems(props: Props, lines: Lines, play: ReturnType<typeof usePlay>) {
+  const only = useContext(OnlyPages);
+  const rows = onlyPages(moreRows(play, dynastyLeague(props), knownNoMoves(props)), only);
+  return rows.flatMap((group) =>
+    shownOn(props.platform, group.items)
+      .filter(({ page }) => page !== "history" || lines.history !== ONE_SEASON)
+      // Nothing is left to come once the season is known to be over (issue #2500).
+      .filter(({ page }) => page !== "weeks" || props.firstTab !== OFF_SEASON),
+  );
+}
+
+/** The address a page is pinned by, the same as Everything's. */
+const hrefOf = (id: string): string => `/app/league/#${id}`;
+
+const FULL = "Six pages at most. Unpin one first.";
+/** The six are shared with Everything, which can pin pages this list does not have. */
+const FULL_ELSEWHERE = "Six pages are pinned, some only on Everything. Unpin one there first.";
+
+function useEditing(pinned: Pins) {
+  const [editing, setEditing] = useState(false);
+  const [full, setFull] = useState(false);
+  return {
+    editing,
+    full,
+    toggle: () => {
+      setFull(false);
+      setEditing((on) => !on);
+    },
+    pin: (id: string) => setFull(!pinned.toggle(hrefOf(id))),
+  };
+}
+
+/** Where each page of this list stands: pinned ones first, then what matters now, then the
+ * groups. No page twice. */
+export function arrange(
+  items: readonly MoreItem[],
+  pinned: readonly string[],
+  now: number,
+): {
+  readonly yours: readonly MoreItem[];
+  readonly top: readonly MoreItem[];
+  readonly groups: readonly { readonly title: string; readonly items: readonly MoreItem[] }[];
+} {
+  const yours = pinned.flatMap((href) => items.filter((item) => hrefOf(item.tab.id) === href));
+  const free = items.filter((item) => !yours.includes(item));
+  const top = nowPages(now)
+    .flatMap((page) => free.filter((item) => item.page === page))
+    .slice(0, 5);
+  const rest = free.filter((item) => !top.includes(item));
+  const groups = SECTIONS.map((title) => ({
+    title,
+    items: rest.filter((item) => SECTION_OF[item.page] === title),
+  }));
+  return { yours, top, groups };
+}
+
+/** The words a page is found by: its name and question, and what else people call it. */
+function useFinder(typed: string): (item: MoreItem) => boolean {
+  const [words, setWords] = useState<ReadonlyMap<string, string>>(new Map());
+  const asking = typed.trim() !== "";
+  useEffect(() => {
+    if (!asking || words.size > 0) return undefined;
+    let live = true;
+    void import("../site/jump-list")
+      .then(({ LEAGUE_PLACES }) => {
+        if (live)
+          setWords(new Map(LEAGUE_PLACES.map((p) => [p.href ?? "", `${p.words} ${p.line}`])));
+      })
+      // Names and questions are still searched; the next search asks again.
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [asking]);
+  const asked = typed.toLowerCase().split(/\s+/).filter(Boolean);
+  return (item) => {
+    const text = `${item.tab.label} ${item.about} ${words.get(hrefOf(item.tab.id)) ?? ""}`;
+    return asked.every((word) => text.toLowerCase().includes(word));
+  };
+}
+
+export function MoreList(props: Props): JSX.Element {
   const lines = useLinesNow(props);
   const play = usePlay(props);
-  const dynasty = dynastyLeague(props);
-  const only = useContext(OnlyPages);
-  const rows = onlyPages(moreRows(play, dynasty, knownNoMoves(props)), only);
-  const fromCard = rows.some((group) =>
-    group.items.some(({ page }) => page === "standings" || page === "luck" || page === "regret"),
+  const items = useItems(props, lines, play);
+  const fromCard = items.some(
+    ({ page }) => page === "standings" || page === "luck" || page === "regret",
   );
   // Off the season, or before the draft, the first tab is called something else.
   const playing = props.firstTab === undefined || props.firstTab === FIRST_TAB.label;
   const read = useFirstLines(props, play !== null && playing && fromCard);
+  const pinned = usePins(props.storage);
+  const edit = useEditing(pinned);
+  const [typed, setTyped] = useState("");
+  const found = useFinder(typed);
   // While the person reads the list: what every page here shares, and the one script behind
   // Standings and seven more of the pages (MovesPanel), so those open at once. The other
   // pages' code waits until theirs is opened.
   useEffect(() => {
     loadMorePage("standings").catch(() => undefined);
   }, []);
-  // Fetched as a finger or the keyboard lands on a row, a moment before the tap ends; a
-  // failure is said when the page is opened.
-  const soon = (page: MoreItem["page"]): void => void loadMorePage(page).catch(() => undefined);
+  const entry = (item: MoreItem): MoreEntry => ({
+    id: item.tab.id,
+    label: item.tab.label,
+    about: item.about,
+    icon: item.icon,
+    line: lines[item.page],
+  });
+  const actions: TileActions = {
+    onPick: props.onPick,
+    // Fetched as a finger or the keyboard lands on a row, a moment before the tap ends; a
+    // failure is said when the page is opened.
+    onSoon: (id) => {
+      const item = items.find(({ tab }) => tab.id === id);
+      if (item !== undefined) void loadMorePage(item.page).catch(() => undefined);
+    },
+    editing: edit.editing,
+    pinned: (id) => pinned.list.includes(hrefOf(id)),
+    onPin: edit.pin,
+  };
+  const { yours, top, groups } = arrange(items, pinned.list, props.now());
+  const move = (id: string, by: -1 | 1): void =>
+    pinned.move(
+      hrefOf(id),
+      by,
+      yours.map((item) => hrefOf(item.tab.id)),
+    );
   return (
     <section class="ots-card otl-menu" aria-labelledby={MORE_TITLE_ID}>
-      {rows.map((group) => (
-        <div key={group.title} class="otl-menu-group">
-          <h2>{group.title}</h2>
-          <ul>
-            {shownOn(props.platform, group.items)
-              .filter(({ page }) => page !== "history" || lines.history !== ONE_SEASON)
-              // Nothing is left to come once the season is known to be over (issue #2500).
-              .filter(({ page }) => page !== "weeks" || props.firstTab !== OFF_SEASON)
-              .map(({ tab, page, about, icon }) => (
-                <li key={tab.id}>
-                  <button
-                    type="button"
-                    aria-label={tab.label}
-                    aria-describedby={`otl-about-${tab.id}`}
-                    onClick={() => props.onPick(tab.id)}
-                    onPointerDown={() => soon(page)}
-                    onFocus={() => soon(page)}
-                  >
-                    <span class="otl-menu-tile">
-                      <Icon name={icon} size={22} />
-                    </span>
-                    <MenuWords
-                      id={`otl-about-${tab.id}`}
-                      label={tab.label}
-                      about={about}
-                      line={lines[page]}
-                      fresh={read}
-                    />
-                    <span class="otl-menu-go">
-                      <Icon name="chevron-right" />
-                    </span>
-                  </button>
-                </li>
-              ))}
-          </ul>
-        </div>
-      ))}
+      <Bar typed={typed} onTyped={setTyped} editing={edit.editing} onEdit={edit.toggle} />
+      {edit.editing && (
+        <p class="otl-menu-note">
+          Tap a page to pin it under Yours, six at most. Pins stay on this device.
+        </p>
+      )}
+      <p class="otl-menu-note" role="status">
+        {edit.full && (yours.length < pinned.list.length ? FULL_ELSEWHERE : FULL)}
+      </p>
+      {typed.trim() !== "" ? (
+        <Found entries={items.filter(found).map(entry)} actions={actions} fresh={read} />
+      ) : (
+        <>
+          <NowRows entries={top.map(entry)} actions={actions} fresh={read} />
+          <TileGroup
+            title="Yours"
+            entries={yours.map(entry)}
+            actions={actions}
+            fresh={read}
+            onMove={move}
+          />
+          {groups.map((group) => (
+            <TileGroup
+              key={group.title}
+              title={group.title}
+              entries={group.items.map(entry)}
+              actions={actions}
+              fresh={read}
+            />
+          ))}
+        </>
+      )}
       <a class="otl-menu-all" href="/app/all/">
         Everything in Handcuff
       </a>
     </section>
+  );
+}
+
+function Bar(props: {
+  readonly typed: string;
+  readonly onTyped: (typed: string) => void;
+  readonly editing: boolean;
+  readonly onEdit: () => void;
+}): JSX.Element {
+  return (
+    <div class="otl-menu-bar">
+      <label>
+        <span class="otl-sr">Find a page</span>
+        <input
+          type="search"
+          placeholder="Find a page"
+          value={props.typed}
+          onInput={(e) => props.onTyped(e.currentTarget.value)}
+        />
+      </label>
+      <button type="button" class="ot-btn" onClick={props.onEdit}>
+        {props.editing ? "Done" : "Edit"}
+      </button>
+    </div>
+  );
+}
+
+function Found(props: {
+  readonly entries: readonly MoreEntry[];
+  readonly actions: TileActions;
+  readonly fresh: boolean;
+}): JSX.Element {
+  if (props.entries.length === 0) {
+    return (
+      <p class="otl-menu-note" role="status">
+        No page fits that. Try a shorter word.
+      </p>
+    );
+  }
+  return <TileGroup title="Found" {...props} />;
+}
+
+function NowRows(props: {
+  readonly entries: readonly MoreEntry[];
+  readonly actions: TileActions;
+  readonly fresh: boolean;
+}): JSX.Element | null {
+  if (props.entries.length === 0) return null;
+  return (
+    <div class="otl-menu-group otl-menu-now">
+      <h2>Now</h2>
+      <ul>
+        {props.entries.map((entry) => (
+          <li key={entry.id}>
+            <button type="button" {...pressProps(entry, props.actions)}>
+              <span class="otl-menu-tile">
+                <Icon name={entry.icon} size={22} />
+              </span>
+              <MenuWords
+                id={`otl-about-${entry.id}`}
+                label={entry.label}
+                about={entry.about}
+                line={entry.line}
+                fresh={props.fresh}
+              />
+              <span class="otl-menu-go">
+                <Icon name="chevron-right" />
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

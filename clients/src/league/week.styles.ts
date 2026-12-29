@@ -1,3 +1,4 @@
+import { FIX_CSS } from "./fix-row.styles";
 import { CALM_CSS } from "./calm";
 import { MARKED_CSS } from "./marked.styles";
 import { WIDE_FROM } from "../site/wide";
@@ -173,7 +174,7 @@ export const WEEK_CSS = `${MARKED_CSS}
 .otl-jobs { list-style: none; margin: 0; padding: 0; }
 .ots-card > .otl-note + .otl-jobs { margin-top: var(--ot-space-3); }
 .otl-jobs li + li { border-top: 1px solid var(--ot-line); }
-.ots-frame .otl-job { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--ot-space-3); width: 100%; min-height: 60px; padding: 10px 0; box-sizing: border-box; border: 0; background: transparent; color: var(--ot-text); font: inherit; text-align: left; white-space: normal; cursor: pointer; }
+${FIX_CSS}.ots-frame .otl-job { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--ot-space-3); width: 100%; min-height: 60px; padding: 10px 0; box-sizing: border-box; border: 0; background: transparent; color: var(--ot-text); font: inherit; text-align: left; white-space: normal; cursor: pointer; }
 .ots-frame .otl-job-go { position: absolute; z-index: 1; inset: 0 -8px; width: auto; min-height: 0; padding: 0; border: 0; border-radius: var(--ot-radius-md); background: none; }
 .otl-jobs > li:first-child .otl-job-go { top: -6px; }
 .ots-frame .otl-job:has(> .otl-job-go:hover) .otl-job-title { text-decoration: underline; text-underline-offset: 3px; }
@@ -397,5 +398,8 @@ ${CALM_CSS}
 .otl-tile-pts { flex: none; font-family: var(--ot-font-head); font-size: var(--ot-text-md); font-weight: 700; font-variant-numeric: tabular-nums; }
 .otl-tile-side[data-behind="true"] :is(.otl-tile-name, .otl-tile-pts) { color: var(--ot-muted); }
 .otl-tile-side[data-won="true"] .otl-tile-name { font-weight: 600; }
+.otl-tile-side[data-odds="true"] { position: relative; padding-bottom: 6px; }
+.otl-tile-side[data-odds="true"]::before { content: ""; position: absolute; left: 28px; right: 0; bottom: 0; height: 3px; border-radius: var(--ot-radius-sm); background: linear-gradient(to right, var(--ot-accent-mark) calc(var(--p) * 100%), var(--ot-line) 0); }
+.otl-tile-side[data-odds="true"][data-behind="true"]::before { background: linear-gradient(to right, var(--ot-muted) calc(var(--p) * 100%), var(--ot-line) 0); }
 .otl-tile-under { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ot-muted); font-size: var(--ot-text-xs); }
 `;

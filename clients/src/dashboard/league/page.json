@@ -1,6 +1,7 @@
 {
   "label": "League",
   "report": "League",
+  "related": ["/app/career/", "/app/record/", "/app/start/"],
   "menu": {
     "section": "League",
     "order": 10

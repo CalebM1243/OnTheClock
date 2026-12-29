@@ -7,6 +7,8 @@ export interface LeaguePage {
     /** Its place in the More list; `null` for a page the list places by itself. */
     readonly order: number | null;
     readonly group: "now" | "race" | "back" | null;
+    /** The group of More it stands in (more-layout.ts). */
+    readonly section: string;
     readonly about: string | null;
     readonly icon: string | null;
     readonly search: {
@@ -33,6 +35,7 @@ export type ListRow = readonly [
     string | null,
     string | null,
     LeaguePage["on"],
+    string,
 ];
 export type LeagueSearchRow = readonly [string, string, string, string, string, string];
 export function metaRows(pages: readonly LeaguePage[]): Record<string, MoreMeta>;

@@ -343,6 +343,7 @@ A page under More on the League page is three new files and no line in a shared 
   - `id` (in its address, never changed), `label`, `needsOpponents`.
   - `group` (`"now"`, `"race"`, `"back"`), `order` (its place in the More list, its alone),
     `about` and `icon`: its row under More.
+  - `section`: the group of More's tiles it stands in (`league/more-layout.ts`).
   - `search`: `order`, `icon`, `words`, and `group` and `line` for Everything.
   - `linked` (an address or site search may open it), `on` (whose list has the row: `"all"`,
     `"not-yahoo"` or `"sleeper"`).

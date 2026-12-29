@@ -4,10 +4,11 @@
   "needsOpponents": true,
   "order": 50,
   "group": "race",
+  "section": "The league",
   "about": "Every team's record and points.",
   "icon": "trophy",
   "search": {
-    "order": 70,
+    "order": 80,
     "icon": "trophy",
     "words": "table record wins losses points for against place scores hold",
     "group": "Your league",

@@ -119,35 +119,21 @@ export const EARLY_PAGES: readonly (readonly [label: string, path: string])[] = 
 /** Pages that must say which league they are about. */
 const NAMED = new Set(["Draft", "League", "This week", "Waivers", "Trades", "Your leagues"]);
 
-/** Filed, not fixed (#2435): after the draft and before ESPN has a week, these pages call
- * the league too old, and Your leagues drops it; a page can end on Your leagues for the same
- * reason, without this league. A line that stops being true fails the run. */
-const TOO_OLD = new Set(["This week", "Waivers", "Trades", "League"]);
-
-function filed(stage: Stage, page: string, text: string): boolean | undefined {
-  if (stage !== "drafted") return undefined;
-  const dropped = text.includes("Your leagues") && !text.includes(NAME);
-  if (TOO_OLD.has(page)) return /too old to use/.test(text) || dropped;
-  return page === "Your leagues" ? !text.includes(NAME) : undefined;
-}
-
 export interface EarlyPage {
   readonly where: string;
-  readonly stage: Stage;
   readonly page: string;
   readonly text: string;
   readonly errorCards: number;
 }
 
 /** What is wrong with a page before week 1, beyond what is wrong on any page. */
-export function earlyFaults({ where, stage, page, text, errorCards }: EarlyPage): string[] {
+export function earlyFaults({ where, page, text, errorCards }: EarlyPage): string[] {
   const out: string[] = [];
   if (errorCards > 0) out.push(`${where}: an error card for a state that is normal`);
   if (/get the extension/i.test(text))
     out.push(`${where}: offers the extension for a league it knows`);
-  const still = filed(stage, page, text);
-  if (still === false) out.push(`${where}: #2435 looks fixed here: remove it from before.ts`);
-  if (still !== true && NAMED.has(page) && !text.includes(NAME))
+  if (/too old to use/.test(text)) out.push(`${where}: calls a league just read too old`);
+  if (NAMED.has(page) && !text.includes(NAME))
     out.push(`${where}: the league's name is not on the page: ${text.slice(0, 200)}`);
   return out;
 }

@@ -2,8 +2,9 @@
   "id": "league-rules",
   "label": "League rules",
   "needsOpponents": false,
-  "order": 110,
+  "order": 140,
   "group": "race",
+  "section": "Rules and settings",
   "about": "Scoring, spots and playoffs.",
   "icon": "book-open",
   "search": {

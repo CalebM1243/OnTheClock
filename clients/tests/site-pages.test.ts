@@ -5,7 +5,7 @@
  * Also: only one component holds the access-key wording.
  */
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
@@ -116,10 +116,45 @@ describe("the access-key form", () => {
   });
 });
 
+/** Pages drawn without the shared header, on purpose: the practice draft to try has its own. */
+const NO_HEADER = ["src/dashboard/try/index.html"];
+
+/** The source file an import or a script's address names, if it is one of ours. */
+const sourceFile = (base: string): string | undefined =>
+  [base, `${base}.ts`, `${base}.tsx`, join(base, "index.ts")].find(
+    (path) => /\.(tsx?|mjs|js)$/.test(path) && existsSync(path),
+  );
+
+/** Whether a page's scripts, or anything they import, draw the shared header. */
+function drawsHeader(html: string): boolean {
+  const todo: string[] = [];
+  const add = (from: string, address: string): void => {
+    const base = address.startsWith("/")
+      ? resolve(`src/dashboard${address}`)
+      : resolve(dirname(from), address);
+    const file = sourceFile(base);
+    if (file !== undefined) todo.push(file);
+  };
+  for (const [, src = ""] of readFileSync(html, "utf8").matchAll(/<script[^>]*\ssrc="([^"]+)"/g)) {
+    add(html, src);
+  }
+  const seen = new Set<string>();
+  for (let file = todo.pop(); file !== undefined; file = todo.pop()) {
+    if (seen.has(file)) continue;
+    seen.add(file);
+    const text = readFileSync(file, "utf8");
+    // The sign-in gate's header is not the page's own.
+    if (!file.endsWith("SignInGate.tsx") && text.includes("<PageHeader")) return true;
+    for (const [, from = ""] of text.matchAll(/(?:from|import)\s*\(?\s*"(\.[^"]+)"/g)) {
+      add(file, from);
+    }
+  }
+  return false;
+}
+
 describe("every page's header", () => {
   it("names a page the menu knows (or none, for the account page)", () => {
     const known = new Set<string>(ALL_PAGES.map((p) => p.page));
-    const seen: string[] = [];
     const walk = (dir: string): void => {
       for (const name of readdirSync(dir)) {
         const path = join(dir, name);
@@ -128,7 +163,6 @@ describe("every page's header", () => {
           const text = readFileSync(path, "utf8");
           for (const m of text.matchAll(/<PageHeader\s+page=\{?(?:"([a-z-]+)"|(null))\}?/g)) {
             const page = m[1] ?? "null";
-            seen.push(`${path}: ${page}`);
             expect(page === "null" || known.has(page), `${path} uses PageHeader page=${page}`).toBe(
               true,
             );
@@ -137,7 +171,13 @@ describe("every page's header", () => {
       }
     };
     walk(resolve("src"));
-    // Every page of the site draws the shared header but the three script-free ones.
-    expect(seen).toHaveLength(58);
+  });
+
+  // Asked page by page, not counted: a total breaks main when two pull requests each add one.
+  it("is drawn by every page of the site but those listed here", () => {
+    const without = Object.values(pageInputs())
+      .filter((html) => !drawsHeader(html))
+      .map((html) => relative(".", html).replace(/\\/g, "/"));
+    expect(without.sort()).toEqual(NO_HEADER);
   });
 });

@@ -877,6 +877,17 @@ function gamesAhead(extremes) {
 }
 
 /** Playoff and title odds after each week, with the biggest swings. */
+/** A team's chance of each place: most around its own, a sure thing for the ends. */
+function finishing(at, extremes) {
+    const weights = Array.from({ length: TEAMS }, (_, place) =>
+        extremes && (at === 0 || at === TEAMS - 1)
+            ? Number(place === at)
+            : Math.exp(-((place - at) ** 2) / 6),
+    );
+    const total = weights.reduce((sum, w) => sum + w, 0);
+    return weights.map((w) => Math.round((w / total) * 1000) / 1000);
+}
+
 export function playoffOdds(extremes = false) {
     const rnd = random(17);
     const weeks = Array.from({ length: WEEKS }, (_, w) => w + 1);
@@ -897,6 +908,7 @@ export function playoffOdds(extremes = false) {
             title: playoffs.map(
                 (p) => Math.round(p * (extremes && i === 0 ? 1 : 0.18) * 1000) / 1000,
             ),
+            places: finishing(i, extremes),
         };
     });
     return {
@@ -1088,6 +1100,19 @@ export function injuryLuck(extremes = false) {
         matched: 190,
         unmatched: 3,
         mine: 2,
+    };
+}
+
+export function rivalGames() {
+    const meeting = (season, week, points, rivalPoints) => ({ season, week, points, rivalPoints });
+    return {
+        games: [
+            meeting(2026, 9, 152.34, 80.1),
+            meeting(2026, 4, 90, 91.02),
+            meeting(2025, 4, 101, 101),
+            meeting(2025, 1, 70.5, 130.26),
+        ],
+        seasons: 2,
     };
 }
 
@@ -1319,6 +1344,44 @@ export function claimsNight(extremes = false) {
                 })),
             },
         ],
+    };
+}
+
+/** Prizes: a saved setup, a few decided and a few open. */
+export function prizes(extremes = false) {
+    const teamNames = rivalries(extremes).teamNames;
+    const teams = Array.from({ length: 12 }, (_, i) => i + 1);
+    const row = (kind, amount, winners, more = {}) => ({ kind, amount, winners, ...more });
+    return {
+        setup: {
+            fee: 50,
+            currency: "$",
+            paid: teams.slice(0, 9),
+            prizes: [
+                { kind: "champion", amount: 300 },
+                { kind: "most_points", amount: 100 },
+                { kind: "weekly", amount: 10 },
+            ],
+            playoffWeeks: false,
+            finish: {},
+        },
+        teams,
+        teamNames,
+        rows: [
+            row("champion", 300, [], { open: true }),
+            row("most_points", 100, [2], { open: true, value: 1010.4, margin: 31 }),
+            ...Array.from({ length: 7 }, (_, w) =>
+                row("weekly", 10, w === 2 ? [1, 4] : [w + 1], { week: w + 1, value: 140 + w }),
+            ),
+        ],
+        totals: [
+            { team: 1, won: 15 },
+            { team: 2, won: 10 },
+        ],
+        offered: 540,
+        paidIn: 450,
+        expectedIn: 600,
+        finishKnown: false,
     };
 }
 

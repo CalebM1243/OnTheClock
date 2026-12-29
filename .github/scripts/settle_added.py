@@ -22,7 +22,7 @@ import sys
 import tempfile
 from collections import Counter
 from collections.abc import Callable
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 #: Files that are lists, where the order of two new entries doesn't matter. Never a file
 #: with a count in it (clients/tests/site-pages.test.ts): both sides raise the same number.
@@ -33,8 +33,9 @@ LISTS = (
     "clients/src/site/first-screen.tsx",
     "clients/tests/e2e/screens.mjs",
 )
-#: Written by the server: made again, never merged.
-MADE = ("clients/api/openapi.json", "clients/src/core/api.gen.ts")
+#: Written by the server: made again, never merged. ``api.gen.ts`` is made from them and is
+#: not committed.
+MADE = ("clients/api/*.json",)
 MARKER = 13
 #: A line that names something: a text in quotes, an import, a router let in.
 ENTRY = re.compile(r"""["'`]|^(import|from) |include_router""")
@@ -172,7 +173,7 @@ def settle(repo: Path, name: str, theirs_first: bool, format_it: Tidy) -> str | 
 
 
 def make_answers(repo: Path) -> None:
-    """``openapi.json`` and ``api.gen.ts`` again, from the merged server."""
+    """``clients/api/`` again from the merged server, and the types from it."""
     _run(
         (
             "uv",
@@ -180,11 +181,15 @@ def make_answers(repo: Path) -> None:
             "--no-sync",
             "python",
             "../clients/scripts/dump_openapi.py",
-            "../clients/api/openapi.json",
+            "../clients/api",
         ),
         repo / "backend",
     )
     _run(("npm", "run", "gen:api"), repo / "clients")
+
+
+def is_made(name: str) -> bool:
+    return any(PurePosixPath(name).match(one) for one in MADE)
 
 
 def main(
@@ -206,7 +211,7 @@ def main(
     settled: list[str] = []
     waiting: list[tuple[str, str]] = []
     for name in files:
-        if name in MADE:
+        if is_made(name):
             continue
         if name not in LISTS:
             waiting.append((name, "not a list file"))
@@ -214,15 +219,15 @@ def main(
             waiting.append((name, reason))
         else:
             settled.append(name)
-    for name in (n for n in files if n in MADE):
+    for name in (n for n in files if is_made(n)):
         if waiting:
             waiting.append((name, "made again when nothing else is left"))
-    if not waiting and any(n in MADE for n in files):
+    if not waiting and any(is_made(n) for n in files):
         try:
             remake(repo)
-            settled += [n for n in files if n in MADE]
+            settled += [n for n in files if is_made(n)]
         except ValueError as error:
-            waiting += [(n, str(error)) for n in files if n in MADE]
+            waiting += [(n, str(error)) for n in files if is_made(n)]
     for name in settled:
         print(f"settled  {name}")
     for name, reason in waiting:

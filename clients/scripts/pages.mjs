@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 
 import {
     everythingRows,
+    relatedRows,
     footerRows,
     menuRows,
     reportRows,
@@ -45,6 +46,9 @@ const OPTIONAL = {
     description: (v) => text(v) && v.length <= 160,
     listed: (v) => order(v) && (v.when === undefined || v.when === "stats_public"),
     preview: flag,
+    related: (v) => Array.isArray(v) && v.every((a) => /^\/app\/([a-z-]+\/)?$/.test(a)),
+    /** Opens without an account; tests/e2e/open-pages.e2e.mjs holds it true. */
+    open: flag,
     sharePicture: (v) => /^share-[a-z-]+\.png$/.test(v),
     checks: (v) => Object.entries(v).every(([k, on]) => ["phone", "a11y"].includes(k) && flag(on)),
 };
@@ -139,6 +143,15 @@ export function pageListPlugin() {
 
 export const LEAGUE_ROOT = resolve(import.meta.dirname, "../src/league/pages");
 
+/** The groups of More's tiles, as src/league/more-layout.ts draws them. */
+export const LEAGUE_SECTIONS = [
+    "Your team",
+    "The league",
+    "The season so far",
+    "Look back",
+    "Rules and settings",
+];
+
 /** What a League page's file may hold under each name; every name is in every file. */
 const nullable = (fits) => (v) => v === null || fits(v);
 const LEAGUE_FIELDS = {
@@ -148,6 +161,7 @@ const LEAGUE_FIELDS = {
     order: nullable(Number.isInteger),
     group: nullable((v) => ["now", "race", "back"].includes(v)),
     about: nullable(text),
+    section: (v) => LEAGUE_SECTIONS.includes(v),
     icon: nullable(text),
     search: nullable(
         (v) => order(v) && [v.icon, v.group, v.line].every(text) && GROUPS.includes(v.group),
@@ -221,6 +235,7 @@ const ROWS = {
     "page-search-rows.ts": { SEARCH: searchRows },
     "page-report-rows.ts": { REPORTS: reportRows },
     "page-everything-rows.ts": { EVERYTHING: everythingRows },
+    "page-related-rows.ts": { RELATED: relatedRows },
 };
 
 /** One of them written out as short lists. */

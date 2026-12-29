@@ -165,6 +165,23 @@ describe("the trade chart page", () => {
     expect(storage.kept.get(CARRY_KEY)).toBe("");
   });
 
+  it("opens a player from his row without putting him in the trade", async () => {
+    open();
+    const give = await screen.findAllByRole("button", { name: /^Give / });
+    const name = give[0]?.getAttribute("aria-label")?.slice("Give ".length) ?? "";
+    const row = give[0]?.closest("li") as HTMLElement;
+    const buttons = within(row).getAllByRole("button");
+    expect(buttons.map((b) => b.getAttribute("aria-label"))).toEqual([
+      `${name}, player details`,
+      `Give ${name}`,
+      `Get ${name}`,
+    ]);
+    expect(row.querySelector('img[src*="sleepercdn.com"]')).toBeTruthy();
+    fireEvent.click(buttons[0] as HTMLElement);
+    expect(await screen.findByRole("dialog", { name })).toBeTruthy();
+    expect(trade().getAllByText("Nobody yet.")).toHaveLength(2);
+  });
+
   it("moves a player across, takes him off and clears", async () => {
     open();
     await tap("Give Top Back");
@@ -198,6 +215,12 @@ describe("the trade chart page", () => {
   it("says late in the season that most leagues don't trade", async () => {
     open({ ...CHART, late: true });
     expect(await screen.findByText("Most leagues don't trade any more.")).toBeTruthy();
+  });
+
+  it("offers to try again when our side fails", async () => {
+    open({}, 503);
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toContain("We couldn't load the trade chart");
   });
 
   it("says when it opens again outside the season", async () => {

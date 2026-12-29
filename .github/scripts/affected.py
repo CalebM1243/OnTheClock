@@ -129,6 +129,9 @@ RULES: dict[str, tuple[str, str | None]] = {
         + "|"
         + re.escape("clients/tests/fixtures/name-search-cases.json")
         + "|"
+        # A server test splits the description with the clients' script.
+        + re.escape("clients/scripts/dump_openapi.py")
+        + "|"
         # The limits of a manager's habit, which the Scouting rows share with the server.
         + re.escape("clients/tests/fixtures/habit-limits.json")
         + "|"

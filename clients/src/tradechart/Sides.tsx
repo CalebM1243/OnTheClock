@@ -3,7 +3,8 @@ import type { JSX } from "preact";
 
 import type { ChartPlayer, TradeChartOut } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
-import type { KeepersFetch } from "../keepers/load";
+import type { KeepersFetch } from "../keepers/ask";
+import { TapName } from "../player/Tap";
 import { ShareButton } from "../share/OpenShare";
 import type { LeagueSetup } from "../site/league-setup";
 import { leaveTrade } from "../tradecheck/carry";
@@ -42,7 +43,7 @@ function One(props: {
         {players.map((p) => (
           <li key={p.playerId}>
             <span>
-              {p.name} <strong>{p.value}</strong>
+              <TapName player={p} /> <strong>{p.value}</strong>
             </span>
             <button
               type="button"

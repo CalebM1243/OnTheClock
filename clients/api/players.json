@@ -1,0 +1,496 @@
+{
+ "paths": {
+  "/api/v1/injuries": {
+   "get": {
+    "description": "The week's injury report by game.",
+    "operationId": "injuries_api_v1_injuries_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Injuries"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Injuries",
+    "tags": [
+     "players"
+    ]
+   }
+  },
+  "/api/v1/nfl/players/names": {
+   "get": {
+    "operationId": "player_names_api_v1_nfl_players_names_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PlayerNamesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "503": {
+      "description": "The player list isn't read yet."
+     }
+    },
+    "summary": "Player Names",
+    "tags": [
+     "players"
+    ]
+   }
+  },
+  "/api/v1/time-out": {
+   "get": {
+    "description": "How many weeks others with this injury missed.",
+    "operationId": "time_out_api_v1_time_out_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "part",
+      "required": false,
+      "schema": {
+       "default": "hamstring",
+       "maxLength": 20,
+       "title": "Part",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "position",
+      "required": false,
+      "schema": {
+       "default": "ALL",
+       "enum": [
+        "ALL",
+        "QB",
+        "RB",
+        "WR",
+        "TE"
+       ],
+       "title": "Position",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TimeOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Time Out",
+    "tags": [
+     "players"
+    ]
+   }
+  }
+ },
+ "schemas": {
+  "Group": {
+   "additionalProperties": false,
+   "properties": {
+    "again": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Again"
+    },
+    "back": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "number"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Back"
+    },
+    "cases": {
+     "title": "Cases",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "cases"
+   ],
+   "title": "Group",
+   "type": "object"
+  },
+  "HurtPlayer": {
+   "additionalProperties": false,
+   "properties": {
+    "injury": {
+     "title": "Injury",
+     "type": "string"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "part": {
+     "title": "Part",
+     "type": "string"
+    },
+    "playerId": {
+     "title": "Playerid",
+     "type": "string"
+    },
+    "position": {
+     "title": "Position",
+     "type": "string"
+    },
+    "team": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Team"
+    }
+   },
+   "required": [
+    "playerId",
+    "name",
+    "position",
+    "team",
+    "injury",
+    "part"
+   ],
+   "title": "HurtPlayer",
+   "type": "object"
+  },
+  "InjuredPlayer": {
+   "additionalProperties": false,
+   "properties": {
+    "injury": {
+     "title": "Injury",
+     "type": "string"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "playerId": {
+     "title": "Playerid",
+     "type": "string"
+    },
+    "position": {
+     "title": "Position",
+     "type": "string"
+    },
+    "practice": {
+     "items": {
+      "enum": [
+       "full",
+       "limited",
+       "none",
+       "resting",
+       "unknown",
+       "later"
+      ],
+      "type": "string"
+     },
+     "title": "Practice",
+     "type": "array"
+    },
+    "sleeperId": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Sleeperid"
+    },
+    "status": {
+     "title": "Status",
+     "type": "string"
+    },
+    "tag": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Tag"
+    },
+    "tagAt": {
+     "anyOf": [
+      {
+       "format": "date-time",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Tagat"
+    },
+    "team": {
+     "title": "Team",
+     "type": "string"
+    }
+   },
+   "required": [
+    "playerId",
+    "name",
+    "team",
+    "position",
+    "injury",
+    "practice",
+    "status",
+    "tag",
+    "tagAt"
+   ],
+   "title": "InjuredPlayer",
+   "type": "object"
+  },
+  "Injuries": {
+   "additionalProperties": false,
+   "properties": {
+    "games": {
+     "items": {
+      "$ref": "#/components/schemas/InjuryGame"
+     },
+     "title": "Games",
+     "type": "array"
+    },
+    "published": {
+     "anyOf": [
+      {
+       "format": "date-time",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Published"
+    },
+    "season": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Season"
+    },
+    "week": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Week"
+    }
+   },
+   "required": [
+    "season",
+    "week",
+    "published",
+    "games"
+   ],
+   "title": "Injuries",
+   "type": "object"
+  },
+  "InjuryGame": {
+   "additionalProperties": false,
+   "properties": {
+    "away": {
+     "title": "Away",
+     "type": "string"
+    },
+    "days": {
+     "items": {
+      "format": "date",
+      "type": "string"
+     },
+     "title": "Days",
+     "type": "array"
+    },
+    "home": {
+     "title": "Home",
+     "type": "string"
+    },
+    "kickoff": {
+     "format": "date-time",
+     "title": "Kickoff",
+     "type": "string"
+    },
+    "players": {
+     "items": {
+      "$ref": "#/components/schemas/InjuredPlayer"
+     },
+     "title": "Players",
+     "type": "array"
+    }
+   },
+   "required": [
+    "away",
+    "home",
+    "kickoff",
+    "days",
+    "players"
+   ],
+   "title": "InjuryGame",
+   "type": "object"
+  },
+  "Part": {
+   "additionalProperties": false,
+   "properties": {
+    "label": {
+     "title": "Label",
+     "type": "string"
+    },
+    "part": {
+     "title": "Part",
+     "type": "string"
+    }
+   },
+   "required": [
+    "part",
+    "label"
+   ],
+   "title": "Part",
+   "type": "object"
+  },
+  "PlayerNamesOut": {
+   "additionalProperties": false,
+   "properties": {
+    "players": {
+     "items": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "type": "array"
+     },
+     "title": "Players",
+     "type": "array"
+    }
+   },
+   "required": [
+    "players"
+   ],
+   "title": "PlayerNamesOut",
+   "type": "object"
+  },
+  "TimeOut": {
+   "additionalProperties": false,
+   "properties": {
+    "everyone": {
+     "$ref": "#/components/schemas/Group"
+    },
+    "first": {
+     "title": "First",
+     "type": "integer"
+    },
+    "hurt": {
+     "items": {
+      "$ref": "#/components/schemas/HurtPlayer"
+     },
+     "title": "Hurt",
+     "type": "array"
+    },
+    "last": {
+     "title": "Last",
+     "type": "integer"
+    },
+    "offReserve": {
+     "$ref": "#/components/schemas/Group"
+    },
+    "onReserve": {
+     "$ref": "#/components/schemas/Group"
+    },
+    "part": {
+     "title": "Part",
+     "type": "string"
+    },
+    "parts": {
+     "items": {
+      "$ref": "#/components/schemas/Part"
+     },
+     "title": "Parts",
+     "type": "array"
+    },
+    "position": {
+     "enum": [
+      "ALL",
+      "QB",
+      "RB",
+      "WR",
+      "TE"
+     ],
+     "title": "Position",
+     "type": "string"
+    }
+   },
+   "required": [
+    "first",
+    "last",
+    "parts",
+    "part",
+    "position",
+    "everyone",
+    "offReserve",
+    "onReserve",
+    "hurt"
+   ],
+   "title": "TimeOut",
+   "type": "object"
+  }
+ }
+}

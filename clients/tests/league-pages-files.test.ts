@@ -5,7 +5,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { LEAGUE_ROOT, leagueScripts, readLeaguePages, rowsModule } from "../scripts/pages.mjs";
+import {
+  LEAGUE_ROOT,
+  LEAGUE_SECTIONS,
+  leagueScripts,
+  readLeaguePages,
+  rowsModule,
+} from "../scripts/pages.mjs";
+import { SECTIONS } from "../src/league/more-layout";
 import { PAGE_CODE } from "../src/league/more-pages";
 import { meta, MORE } from "../src/league/more-meta";
 import { LEAGUE_PAGES } from "../src/site/league-page-files";
@@ -20,6 +27,10 @@ function withChange(file: string, change: (text: string) => string): string {
 
 describe("the League pages' files", () => {
   const pages = readLeaguePages();
+
+  it("may name exactly the groups More draws", () => {
+    expect(LEAGUE_SECTIONS).toEqual([...SECTIONS]);
+  });
 
   it("are what the app reads, each with its code", () => {
     const keys = pages.map((p) => p.key);

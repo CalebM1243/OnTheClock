@@ -4,6 +4,7 @@
   "needsOpponents": false,
   "order": 30,
   "group": "now",
+  "section": "The season so far",
   "about": "Points each defense has given up.",
   "icon": "list-ordered",
   "search": {

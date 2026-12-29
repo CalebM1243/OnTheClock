@@ -12,7 +12,8 @@ import { ordinal } from "../core/format";
 import { tabKey } from "../core/tab-key";
 import { fetchTags, tagOf, tagsById, TAG_WORDS, type PlayerTag } from "../core/tags";
 import { Icon } from "../site/Icon";
-import { PlayerCell } from "../ui/PlayerPic";
+import { Tap, TapName } from "../player/Tap";
+import { PlayerPic } from "../ui/PlayerPic";
 import {
   aroundPick,
   justBefore,
@@ -46,6 +47,30 @@ function useMarks({ fetch, serverUrl, token }: AroundPickProps): Tags {
   return marks;
 }
 
+/** Picture and name, either of which opens him. His id is Sleeper's even in an ESPN
+ * league. `PlayerCell`'s look, with the name as a tap. */
+function Player({ player }: { readonly player: BoardPlayer }): JSX.Element {
+  const tapped = { ...player, injury: null, bySleeperId: true };
+  return (
+    <span class="op-cell">
+      <Tap player={tapped} pic={<PlayerPic source="sleeper" player={player} />} />
+      <span class="op-words">
+        <span class="op-name">
+          <TapName player={tapped} beside />
+        </span>
+        <span class="op-meta">
+          {player.position !== null && (
+            <span class="op-pos" data-pos={player.position}>
+              {player.position}
+            </span>
+          )}
+          {player.team !== null && <span>{player.team}</span>}
+        </span>
+      </span>
+    </span>
+  );
+}
+
 function Rows(props: {
   readonly players: readonly BoardPlayer[];
   readonly usual: boolean;
@@ -56,8 +81,8 @@ function Rows(props: {
       {props.players.map((player) => {
         const tag = tagOf(props.marks, player.playerId)?.tag;
         return (
-          <li key={player.playerId}>
-            <PlayerCell player={player} source="sleeper" />
+          <li key={player.playerId} class="ot-taps">
+            <Player player={player} />
             {tag === undefined || tag === null ? null : (
               <span class="otl-tagged">{TAG_WORDS[tag]}</span>
             )}
@@ -111,6 +136,13 @@ function Rounds(props: {
     const list = event.currentTarget as HTMLElement;
     list.querySelectorAll<HTMLElement>("button")[to]?.focus();
   };
+  const sizes = picks.map((one) => [
+    justBefore(props.board, one.pick).length,
+    aroundPick(props.board, one.pick).length,
+  ]);
+  const short = [0, 1].some(
+    (list) => (sizes[at]?.[list] ?? 0) < Math.max(...sizes.map((size) => size[list] ?? 0)),
+  );
   return (
     <>
       <div class="ot-seg otl-rounds" role="tablist" aria-label="Your picks" onKeyDown={onKeyDown}>
@@ -129,8 +161,9 @@ function Rounds(props: {
           </button>
         ))}
       </div>
-      {/* All in one place, so the card is as tall as the tallest and never jumps. */}
-      <div class="otl-panels">
+      {/* All in one place, so lists of one length never make the page jump; where a longer
+          one would leave room under the open one, the card fits the open one. */}
+      <div class="otl-panels" data-fit={short ? "" : undefined}>
         {picks.map((one, i) => (
           <div
             key={one.pick}

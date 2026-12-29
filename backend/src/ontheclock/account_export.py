@@ -32,6 +32,7 @@ from ontheclock.api import (
     picks,
     pickup_record,
     playoff_odds,
+    prizes,
     trades,
     waivers,
 )
@@ -114,6 +115,10 @@ def _board_notes(app: FastAPI, account_id: int, names: Names) -> Any:
             for n in notes.all(key)
         ],
         "myList": [{"playerId": p, "player": _named(names, p)} for p in notes.order(key)],
+        "draftPlans": [
+            {"league": p.league, "plan": json.loads(p.body), "updatedAt": p.updated_at.isoformat()}
+            for p in notes.plans(key)
+        ],
     }
 
 
@@ -203,6 +208,11 @@ def _chance_lines(app: FastAPI, account_id: int, names: Names) -> Any:
     ]
 
 
+def _prizes(app: FastAPI, account_id: int, names: Names) -> Any:
+    kept = prizes.get_prizes_of(app).everything(caller_key(account_id))
+    return [{"league": number, **json.loads(text)} for number, text in enumerate(kept, start=1)]
+
+
 def _trade_offers(app: FastAPI, account_id: int, names: Names) -> Any:
     def player(offer_names: Mapping[str, tuple[str, str | None]], player_id: str) -> str:
         known = offer_names.get(player_id)
@@ -239,11 +249,13 @@ def _phone_alerts(app: FastAPI, account_id: int, names: Names) -> Any:
     setting = store.setting(account_id)
     return {
         "phones": len(store.devices(account_id)),
+        "aPhoneStoppedAt": store.dropped_at(account_id),
         "allMyLeagues": {
             "on": setting.on,
             "waiverAlerts": setting.waivers,
             "recap": setting.recap,
             "beforeDrafts": setting.drafts,
+            "whenMyPickIsNear": setting.near,
             "sleeperUsername": setting.username,
             "timeZone": setting.zone,
         },
@@ -366,6 +378,7 @@ EXPORTS: Mapping[str, Export] = {
     "advice-record": _advice_record,
     "pickup-record": _pickup_record,
     "chance-lines": _chance_lines,
+    "prizes": _prizes,
     "trade-offers": _trade_offers,
     "phone-alerts": _phone_alerts,
     "problem-reports": _problem_reports,
@@ -414,6 +427,7 @@ TABLES: Mapping[str, str] = {
     "draft_readings": "draft-reading",
     "notes": "board-notes",
     "list_order": "board-notes",
+    "plans": "board-notes",
     "followed": "followed-players",
     "champions": "espn-champions",
     "offers": "trade-offers",
@@ -422,6 +436,7 @@ TABLES: Mapping[str, str] = {
     "account_alerts": "phone-alerts",
     "drafts": "phone-alerts",
     "statuses": "phone-alerts",
+    "dropped_phones": "phone-alerts",
     "finals": "phone-alerts",
     "messages": "phone-alerts",
     "reports": "problem-reports",
@@ -435,6 +450,7 @@ TABLES: Mapping[str, str] = {
     "lines": "chance-lines",
     "recaps": "shared-recaps",
     "picks": "game-picks",
+    "prizes": "prizes",
 }
 """Every table that keeps something about a person, and the holder whose export gives it.
 ``test_account_export.py`` fails on a table that is neither here nor in the next."""
@@ -452,6 +468,7 @@ TABLES_LEFT_OUT: Mapping[str, str] = {
     "open_accounts": "A mark that the account was made while sign-up was open.",
     "account_deliveries": "The last time a phone alert was delivered, to tell unused accounts.",
     "unused_watch": "Marks of the check for unused accounts.",
+    "extension_used": "A mark that the browser extension has signed in, so pages don't offer it.",
     **{
         name: _NO_ONE
         for name in (

@@ -3,6 +3,7 @@
 import { BRACKET_CSS } from "../bracket.styles";
 import { SCRUB_CSS } from "../chart-scrub.styles";
 import { ODDS_CSS } from "../odds.styles";
+import { PLACES_CSS } from "../places.styles";
 
-export const css = `${ODDS_CSS}${SCRUB_CSS}${BRACKET_CSS}`;
+export const css = `${ODDS_CSS}${SCRUB_CSS}${BRACKET_CSS}${PLACES_CSS}`;
 export const load = () => import("../Odds").then((code) => code.oddsTab);

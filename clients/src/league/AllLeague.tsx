@@ -34,7 +34,8 @@ function Row(props: {
   const { player, names, mine } = props;
   const team = teamLabel(names, player.fantasyTeam);
   return (
-    <li data-mine={player.fantasyTeam === mine ? "" : undefined}>
+    // ot-taps: without it each picture's button covers the whole page.
+    <li class="ot-taps" data-mine={player.fantasyTeam === mine ? "" : undefined}>
       <span class="otl-avatar">
         <Tap player={shown(player)} />
       </span>
@@ -161,8 +162,10 @@ export function AllLeague({ card }: { readonly card: TransactionCard }): JSX.Ele
         />
       </div>
       {count !== null && <p>{count}</p>}
-      <Lineup title="First team" players={found.first} names={names} mine={card.mine} />
-      <Lineup title="Second team" players={found.second} names={names} mine={card.mine} second />
+      <div class="ota-pair">
+        <Lineup title="First team" players={found.first} names={names} mine={card.mine} />
+        <Lineup title="Second team" players={found.second} names={names} mine={card.mine} second />
+      </div>
       <Also found={found} names={names} mine={card.mine} />
       <p class="otl-note">
         Regular season only. A player counts for the team that started him, with the points of those

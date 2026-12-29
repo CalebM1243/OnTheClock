@@ -13,6 +13,7 @@ import { useEspnChoice } from "../league/espn-choice";
 import type { LeagueFetch, Platform } from "../league/load";
 import { Loading } from "../league/Loading";
 import { Empty } from "../site/Empty";
+import { PageHeader } from "../site/PageHeader";
 import { Problem } from "../site/Problem";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
 import { SiteFooter } from "../ui/SiteNav";
@@ -83,7 +84,7 @@ function useRecord(
 
 function Week({ week }: { readonly week: AdviceWeekOut }): JSX.Element {
   return (
-    <section class="otrc-week">
+    <section class="ots-card otrc-week">
       <h2>Week {week.week}</h2>
       {week.state === "waiting" && <p class="otrc-note">{WAITING}</p>}
       {week.state === "unread" && <p class="otrc-note">{UNREAD}</p>}
@@ -115,17 +116,19 @@ function Record({ record }: { readonly record: AdviceRecordOut }): JSX.Element {
   return (
     <>
       {(total.advised > 0 || total.outReplaced > 0) && (
-        <div>
+        <div class="ots-card otl-leadcard otrc-lead">
           <p class="otrc-total">{headline(total)}</p>
           <p class="otrc-note">{rest(total)}</p>
           {total.advised > 0 && <p class="otrc-note">{howSure(total)}</p>}
           {total.outReplaced > 0 && <p class="otrc-note">{outLine(total)}</p>}
         </div>
       )}
-      {weeks.map((week) => (
-        <Week key={week.week} week={week} />
-      ))}
-      {missing.length > 0 && <p class="otrc-note">{missingLine(missing)}</p>}
+      <div class="otrc-weeks">
+        {weeks.map((week) => (
+          <Week key={week.week} week={week} />
+        ))}
+        {missing.length > 0 && <p class="otrc-note">{missingLine(missing)}</p>}
+      </div>
     </>
   );
 }
@@ -135,6 +138,40 @@ function Body(props: { readonly loaded: LoadedRecord; readonly onRetry: () => vo
   if (loaded.kind === "ok") return <Record record={loaded.record} />;
   const message = loaded.kind === "needs-key" ? "" : loaded.message;
   return <Problem page what="your record" message={message} onRetry={props.onRetry} />;
+}
+
+/** What stands under the title: the state of the read, then the record and its pickups. */
+function Page(
+  props: RecordAppProps & {
+    readonly token: string;
+    readonly league: League | "none" | null;
+    readonly loaded: LoadedRecord | null;
+    readonly onRetry: () => void;
+  },
+): JSX.Element {
+  const { league, loaded } = props;
+  if (league === "none") {
+    return (
+      <Empty heading="No league yet" action={{ label: "Open your league", href: LEAGUE_HREF }}>
+        Choose your league on the League page first.
+      </Empty>
+    );
+  }
+  if (loaded === null) return <Loading shape="rows">Reading your record…</Loading>;
+  return (
+    <div class="otrc-page">
+      <Body loaded={loaded} onRetry={props.onRetry} />
+      {league !== null && loaded.kind === "ok" && (
+        <Pickups
+          serverUrl={props.serverUrl}
+          fetch={props.fetch}
+          token={props.token}
+          platform={league.platform}
+          leagueId={league.leagueId}
+        />
+      )}
+    </div>
+  );
 }
 
 export function RecordApp(props: RecordAppProps): JSX.Element {
@@ -150,32 +187,25 @@ export function RecordApp(props: RecordAppProps): JSX.Element {
       saveRemembered(storage, { ...loadRemembered(storage), token: key });
       setToken(key);
     };
-    return <SignInPage page="league" wrongKey={needsKey && loaded.wrongKey} onKey={useKey} />;
+    return <SignInPage page="record" wrongKey={needsKey && loaded.wrongKey} onKey={useKey} />;
   }
   return (
     <div class="ots-frame">
-      <header>
-        <h1 data-page-heading>Lineup record</h1>
-        <p class="otrc-note">Every swap we advised, and how it came out.</p>
-      </header>
-      {league === "none" && (
-        <Empty heading="No league yet" action={{ label: "Open your league", href: LEAGUE_HREF }}>
-          Choose your league on the League page first.
-        </Empty>
-      )}
-      {league !== "none" && loaded === null && <Loading shape="rows">Reading your record…</Loading>}
-      {league !== "none" && loaded !== null && (
-        <Body loaded={loaded} onRetry={() => setAttempt((n) => n + 1)} />
-      )}
-      {typeof league === "object" && league !== null && loaded?.kind === "ok" && (
-        <Pickups
-          serverUrl={props.serverUrl}
-          fetch={props.fetch}
+      <PageHeader
+        page={null}
+        title="Lineup record"
+        line="Every swap we advised, and how it came out."
+        help="record"
+      />
+      <div class="ots-page">
+        <Page
+          {...props}
           token={token}
-          platform={league.platform}
-          leagueId={league.leagueId}
+          league={league}
+          loaded={loaded}
+          onRetry={() => setAttempt((n) => n + 1)}
         />
-      )}
+      </div>
       <SiteFooter from="record" />
     </div>
   );

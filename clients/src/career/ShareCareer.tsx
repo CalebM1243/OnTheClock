@@ -4,6 +4,7 @@ import { useMemo, useState } from "preact/hooks";
 
 import type { CareerLeague, CareerTotals, EspnCareerLeague } from "../core/api.gen";
 import { careerCard, careerData } from "../share/career-card";
+import { espnTitles } from "./espn";
 import { ShareSheet } from "../share/ShareSheet";
 
 export function CareerSheet(props: {
@@ -19,7 +20,7 @@ export function CareerSheet(props: {
   );
   return (
     <ShareSheet card={card} onClose={props.onClose}>
-      {props.totals !== null && (
+      {(props.totals !== null || espnTitles(props.espn).length > 0) && (
         <label>
           Show league names
           <input

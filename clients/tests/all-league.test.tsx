@@ -35,6 +35,11 @@ const card = (allLeague: AllLeagueOut | null, mine = 1): TransactionCard =>
   }) as unknown as TransactionCard;
 
 describe("the all-league team", () => {
+  it("holds the two teams in one pair, side by side on a wide screen", () => {
+    const { container } = render(<AllLeague card={card(FOUND)} />);
+    expect(container.querySelectorAll(".ota-pair > section")).toHaveLength(2);
+  });
+
   it("shows both teams, the mentions and how many are yours", () => {
     render(<AllLeague card={card(FOUND)} />);
     expect(screen.getByRole("heading", { name: "So far this season" })).toBeTruthy();
@@ -44,6 +49,13 @@ describe("the all-league team", () => {
     }
     expect(screen.getByText("1 week sat")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Copy as text" })).toBeTruthy();
+  });
+
+  it("keeps each picture's tap to its own row", () => {
+    const { container } = render(<AllLeague card={card(FOUND)} />);
+    const rows = [...container.querySelectorAll("li")];
+    expect(rows.length).toBe(5);
+    for (const row of rows) expect(row.classList.contains("ot-taps")).toBe(true);
   });
 
   it("is too early before week 4, or without a season read", () => {

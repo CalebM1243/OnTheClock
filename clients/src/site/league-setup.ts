@@ -19,6 +19,7 @@ import {
   type Slots,
   usualStarters,
 } from "../cheatsheet/settings";
+import { keepSetups } from "./setups";
 
 export const SETUP_KEY = "ontheclock.setup.v1";
 const KEEPERS_KEY = "ontheclock.keepers.format.v1";
@@ -336,7 +337,9 @@ export function loadSetup(store: TextStore): LeagueSetup {
 
 export function saveSetup(store: TextStore, setup: LeagueSetup): void {
   try {
-    store.setItem(SETUP_KEY, JSON.stringify(cleanSetup(setup)));
+    const next = cleanSetup(setup);
+    keepSetups(store, json(store, SETUP_KEY), next);
+    store.setItem(SETUP_KEY, JSON.stringify(next));
   } catch {
     // Private browsing or a full store: this visit keeps it, the next starts again.
   }

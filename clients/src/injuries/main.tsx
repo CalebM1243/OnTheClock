@@ -1,6 +1,7 @@
 /** The injury report page: glue between the browser and `InjuriesApp`. */
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { LEAGUE_CSS } from "../league/styles";
+import { TAP_CSS } from "../player/Tap";
 import { browserStore } from "../site/browser-store";
 import { mountPage } from "../site/Guard";
 import { InjuriesApp } from "./InjuriesApp";
@@ -10,7 +11,7 @@ import { INJURIES_CSS } from "./styles";
 const host = document.getElementById("app");
 if (host !== null) {
   const style = document.createElement("style");
-  style.textContent = DASHBOARD_CSS + LEAGUE_CSS + INJURIES_CSS + CLUB_LINK_CSS;
+  style.textContent = DASHBOARD_CSS + LEAGUE_CSS + INJURIES_CSS + CLUB_LINK_CSS + TAP_CSS;
   document.head.append(style);
   mountPage(
     <InjuriesApp

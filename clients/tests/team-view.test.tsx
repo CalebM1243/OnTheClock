@@ -410,6 +410,8 @@ const PLAIN_DISCS: Record<string, string> = {
   "league/TeamTap.tsx": "the disc inside the button",
   "league/TeamSheet.tsx": "the head of the view itself",
   "league/LeagueChooser.tsx": "a league, not a team",
+  "league/AllRosters.tsx":
+    "the jump row: a button that scrolls to that column, whose disc opens it",
   "league/Switcher.tsx": "a league, not a team",
   "league/YahooChooser.tsx": "a league, not a team",
   "league/AllLeague.tsx": "All-league team: a row opens its player; the small disc marks his team",
@@ -427,6 +429,7 @@ const PLAIN_DISCS: Record<string, string> = {
   "league/DraftVsReality.tsx": "Draft vs reality: not in the issue's list",
   "league/Recap.tsx": "Season recap: not in the issue's list",
   "league/OffSeason.tsx": "between seasons: no rosters to show",
+  "league/PickWinners.tsx": "picks the winner of a game: the disc is inside that button",
   "league/TradePicker.tsx": "picks a side of a trade",
   "league/ScoreStrip.tsx": "the whole tile is a button",
   "league/ScorePin.tsx": "the whole pinned score is a button",

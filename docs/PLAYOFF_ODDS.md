@@ -20,6 +20,8 @@ Skill over naive rises from 0.08 after week 1 to 0.48 after week 8 and 0.78 afte
 
 **Other code**: `play_out(scored, opponent, fmt)` in `weekly.py` plays out a batch of simulated seasons (sims × teams × weeks of points) by the league's rules. (Odds for a single roster move, issue #316, were tried on it and not shipped: their per-move changes were not stable on held-out leagues.)
 
+**Finishing places** (issue #2306): `places` on each team is the share of the same simulated seasons in which it ended the regular season 1st, 2nd and so on, as of the latest week only. The places are the playoff seeding (a division's winner first), so the first `playoffTeams` of them add up to the playoff chance. No extra random draws: playoff and title odds are unchanged. The page shows them in "Where you may finish" (`league/Places.tsx`), only while the regular season runs; under 1% is written as "under 1%".
+
 **Swing weeks**: the three biggest one-week moves in playoff odds, one per team. They are ringed on the chart and listed under it.
 
 **Platforms**

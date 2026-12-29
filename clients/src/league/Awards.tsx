@@ -19,6 +19,7 @@ import { meta } from "./more-meta";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { NeedsKey } from "./NeedsKey";
 import { Stale } from "./Stale";
+import { twoColumns } from "./split-cards";
 import type { LeagueTab, TabProps } from "./types";
 
 function useAwards(props: TabProps, leagueId: string) {
@@ -45,7 +46,8 @@ function Shelf(props: { readonly shelf: ShelfOut; readonly mine: boolean }): JSX
   const shown = shelf.badges.find((b) => b.kind === open);
   return (
     <section class="ots-card" aria-labelledby={`otla-${shelf.team}`}>
-      <div class="otl-half-team">
+      {/* ot-taps: without it the disc's button covers the whole page. */}
+      <div class="otl-half-team ot-taps">
         <TeamTap team={shelf.team} name={shelf.name} mine={mine} size={mine ? "l" : "m"} />
         <span class="otl-team-words">
           <span class="otl-kicker">{mine ? "Your shelf" : totalSaid(shelf)}</span>
@@ -114,9 +116,15 @@ export function AwardsView({ awards }: { readonly awards: AwardsOut }): JSX.Elem
           <Shelf shelf={mine} mine />
         </div>
       )}
-      {others.map((shelf) => (
-        <Shelf key={shelf.team} shelf={shelf} mine={false} />
-      ))}
+      <div class="otl-twocols">
+        {twoColumns(others, (shelf) => 3 + shelf.badges.length).map((part) => (
+          <div class="otl-col" key={part[0]?.team}>
+            {part.map((shelf) => (
+              <Shelf key={shelf.team} shelf={shelf} mine={false} />
+            ))}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

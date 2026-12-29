@@ -5,6 +5,8 @@
   League page can show it (``GET`` the same path).
 * ``GET /api/v1/{sleeper|espn}/leagues/{league_id}/history``: champions, all-time records
   and the best and worst season, from the same games.
+* ``GET /api/v1/{sleeper|espn}/leagues/{league_id}/rivalries/{team}/games?with={rival}``:
+  every meeting of two teams, from the same games.
 * ``GET /api/v1/sleeper/leagues/{league_id}/rivalries``: regular-season records of every
   pair of teams over this season and the seasons before it, plus the closest games and
   biggest blowouts. Teams are this season's team numbers; the only names are the ones
@@ -19,7 +21,7 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Request
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Query, Request
 from pydantic import Field
 
 from ontheclock.account_data import forget_if_deleted
@@ -28,6 +30,7 @@ from ontheclock.adapters.errors import (
     PlatformUnavailableError,
     UnexpectedPayloadError,
 )
+from ontheclock.adapters.sleeper.weeks import NO_MATCHUPS
 from ontheclock.api.espn import _body, _parse
 from ontheclock.api.league_names import team_names_of_league
 from ontheclock.api.look_back import ANY_SEASON, history_is_current
@@ -206,6 +209,40 @@ class HistoryOut(DomainModel):
         )
 
 
+class MeetingOut(DomainModel):
+    season: int
+    week: int
+    points: float
+    """The team asked about."""
+    rival_points: float
+
+
+class RivalGamesOut(DomainModel):
+    games: list[MeetingOut]
+    """Every meeting read, newest first (regular season only)."""
+    seasons: int
+    """How many seasons were read."""
+
+    @classmethod
+    def of(cls, value: LeagueRivalries, team: int, rival: int) -> RivalGamesOut:
+        found = [
+            MeetingOut(
+                season=g.season,
+                week=g.week,
+                points=g.points_a if g.team_a == team else g.points_b,
+                rival_points=g.points_b if g.team_a == team else g.points_a,
+            )
+            for g in value.games
+            if {g.team_a, g.team_b} == {team, rival} and team != rival
+        ]
+        found.sort(key=lambda m: (-m.season, -m.week))
+        return cls(games=found, seasons=value.seasons_read)
+
+
+TeamNumber = Annotated[int, Path(ge=0, le=1000)]
+RivalNumber = Annotated[int, Query(alias="with", ge=0, le=1000)]
+
+
 def get_service(request: Request) -> RivalryService:
     service: RivalryService | None = getattr(request.app.state, "rivalries", None)
     if service is None:
@@ -232,6 +269,20 @@ async def sleeper_rivalries(
 
 
 @router.get(
+    "/sleeper/leagues/{league_id}/rivalries/{team}/games",
+    response_model=RivalGamesOut,
+    dependencies=[Depends(league_place)],
+)
+async def sleeper_rival_games(
+    league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
+    service: Annotated[RivalryService, Depends(get_service)],
+    team: TeamNumber,
+    rival: RivalNumber,
+) -> RivalGamesOut:
+    return RivalGamesOut.of(await sleeper_read(service, league_id), team, rival)
+
+
+@router.get(
     "/sleeper/leagues/{league_id}/history",
     response_model=HistoryOut,
     dependencies=[Depends(league_place)],
@@ -242,26 +293,33 @@ async def sleeper_history(
     request: Request,
     user: MyUser = None,
 ) -> HistoryOut:
-    value = await sleeper_read(service, league_id)
+    value = await sleeper_read(service, league_id, never="there is no league history")
     return HistoryOut.of(value, await sleeper_mine(request, league_id, user))
 
 
 @contextmanager
-def _sleeper_errors() -> Iterator[None]:
+def _sleeper_errors(never: str | None = None) -> Iterator[None]:
     try:
         yield
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except RivalriesNotReadyError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+        said = str(exc)
+        if never is not None and said.startswith(NO_MATCHUPS):
+            said = f"{NO_MATCHUPS}, so {never}."
+        raise HTTPException(status_code=409, detail=said) from exc
     except UnexpectedPayloadError as exc:
         raise HTTPException(status_code=502, detail="Unexpected data from Sleeper") from exc
     except PlatformUnavailableError as exc:
         raise HTTPException(status_code=503, detail="Sleeper is unavailable") from exc
 
 
-async def sleeper_read(service: RivalryService, league_id: str) -> LeagueRivalries:
-    with _sleeper_errors():
+async def sleeper_read(
+    service: RivalryService, league_id: str, *, never: str | None = None
+) -> LeagueRivalries:
+    """``never``: what a page other than Rivalries says of a league whose teams don't play
+    each other, after "Teams in this league don't play each other, so"."""
+    with _sleeper_errors(never):
         return await service.report(league_id)
 
 
@@ -353,6 +411,21 @@ def espn_rivalries_kept(
 ) -> RivalriesOut:
     kept = espn_kept(request, league_id, store)
     return RivalriesOut.of(named(request, league_id, kept.value), kept.read_at)
+
+
+@router.get(
+    "/espn/leagues/{league_id}/rivalries/{team}/games",
+    response_model=RivalGamesOut,
+    dependencies=[restored(Kind.RIVALRIES, Kind.HISTORY, Kind.WAIVERS)],
+)
+def espn_rival_games(
+    request: Request,
+    league_id: EspnLeagueId,
+    store: Annotated[RivalryStore, Depends(get_rivalry_store)],
+    team: TeamNumber,
+    rival: RivalNumber,
+) -> RivalGamesOut:
+    return RivalGamesOut.of(espn_kept(request, league_id, store).value, team, rival)
 
 
 @router.get(

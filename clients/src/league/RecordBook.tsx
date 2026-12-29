@@ -19,6 +19,7 @@ import { against, KINDS, nameThen, sourceWords, when } from "./record-words";
 import { loadRecords, type LoadedRecords } from "./records-load";
 import { Stale } from "./Stale";
 import { Figure, TeamRow } from "./TeamRow";
+import { twoColumns } from "./split-cards";
 import type { LeagueTab, TabProps } from "./types";
 
 function useRecords(props: TabProps, leagueId: string) {
@@ -83,9 +84,15 @@ export function RecordsView(props: {
         <p>{headline(book)}</p>
         <p class="otl-note">{sourceWords(book, platform === "espn")}</p>
       </section>
-      {records.map((record) => (
-        <Record key={record.key} book={book} record={record} />
-      ))}
+      <div class="otl-twocols">
+        {twoColumns(records, (record) => 7 + record.top.length).map((part) => (
+          <div class="otl-col" key={part[0]?.key}>
+            {part.map((record) => (
+              <Record key={record.key} book={book} record={record} />
+            ))}
+          </div>
+        ))}
+      </div>
       <Bests book={book} />
     </div>
   );
