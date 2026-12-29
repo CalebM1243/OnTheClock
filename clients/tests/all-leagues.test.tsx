@@ -27,6 +27,9 @@ import { forgetWeeks } from "../src/league/AllLeagues";
 import { keptHeight, ORDER_KEY, readOrder } from "../src/league/card-order";
 import { LeagueApp } from "../src/league/LeagueApp";
 import { loadLeagueSheet } from "../src/league/more-loader";
+// This week's side cards are a script of their own, loaded in real time on a wide page: a
+// test on the fake clock would otherwise wait for it to be built (#2952).
+import "../src/league/WeekSide";
 import { forgetLastWeek } from "../src/league/news-day";
 import { RAIN_RETRY_MS } from "../src/league/lineup-words";
 import { ESPN_REOPEN, loadChoice, saveChoice, TOO_MANY } from "../src/league/load";
@@ -621,6 +624,7 @@ describe("the page of all leagues", () => {
   });
 
   it("isn't there for someone in one league", async () => {
+    // This server answers 404 to what only This week's side cards ask for (#2952).
     vi.useFakeTimers();
     const at = server({ [id(80)]: change("Only", SUNDAY) });
     const store = visit(at, false);

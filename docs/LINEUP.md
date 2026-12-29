@@ -70,6 +70,17 @@ beside it: "10.5 (Questionable, 16.7 if he plays)", or "(16.7 if he plays)" when
 already printed beside his name. The Waivers tab prints the same numbers and no longer has its
 own Start/Bench column; it points here.
 
+## Whom each player plays (issue #2947)
+
+Each row of the lineup, Both lineups, the free players and All players names the player's
+opponent that week ("vs" at home or on neutral ground, "at" away), from the schedule the
+pages already read for kickoffs. A bye, or a week whose schedule isn't known, leaves it out.
+From week 4 a mark follows for QB, RB, WR and TE: that defense's place in "What defenses give
+up", shaded for the ten that give up most and the ten that give up fewest, with an arrow so
+color isn't the only sign. It only describes games played: the projection already counts the
+opponent, and no number or order changes. On a phone the mark is left out where it would make
+a row taller.
+
 ## Making the changes on the league's site (#2003)
 
 The page never changes a lineup. In a Sleeper or ESPN league with a player to start, the
