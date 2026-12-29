@@ -1337,7 +1337,9 @@ function LevelTile(props: {
         {surname(row.name, row.position)}
       </b>
       <span class="otc-level-meta num" aria-hidden="true">
-        <Pos position={row.position} /> {[row.nflTeam, bye].filter(Boolean).join(" · ")}
+        {/* The bye goes to the next line whole, in a tile too narrow for it. */}
+        <Pos position={row.position} />{" "}
+        {[row.nflTeam, bye?.replace(" ", "\u00a0")].filter(Boolean).join(" · ")}
       </span>
       {chance === null ? null : (
         <span class="otc-level-odds num" data-level={chanceLevel(chance)} aria-hidden="true">
