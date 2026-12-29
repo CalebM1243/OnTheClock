@@ -3,11 +3,13 @@
  * groups. Each page names its group in its own file.
  */
 import { LIST } from "../site/league-list-rows";
-import { isSeasonOn, openingThursday } from "./kickoff";
+import { BESIDE } from "../site/page-more-rows";
+import { isSeasonOn, openingThursday, timeOf, weekOf } from "./kickoff";
 import type { MoreId } from "./more-meta";
 
 export const SECTIONS = [
   "Your team",
+  "Players and the NFL",
   "The league",
   "The season so far",
   "Look back",
@@ -21,24 +23,51 @@ export const SECTION_OF: Readonly<Record<MoreId, Section>> = Object.fromEntries(
   LIST.map(([page, , , , , section]) => [page, section as Section]),
 );
 
+/** A page beside League as a tile: its address stands for its id. */
+export interface BesidePage {
+  readonly href: string;
+  readonly label: string;
+  readonly about: string;
+  readonly icon: string;
+}
+
+export const BESIDE_SECTION: Section = "Players and the NFL";
+
+/** The pages beside League that fit the time of year (`more` in their own page.json), so
+ * someone in League reaches them from More and not only from Everything. `over`: this
+ * league's season has ended, whatever the date. A pinned one is there all year. */
+export function besidePages(
+  now: number,
+  over = false,
+  pinned: readonly string[] = [],
+): readonly BesidePage[] {
+  const time = timeOf(now);
+  const when = over && time === "season" ? "january" : time;
+  return BESIDE.filter(([href, , , , times]) => times.includes(when) || pinned.includes(href)).map(
+    ([href, label, about, icon]) => ({
+      href,
+      label,
+      about,
+      icon,
+    }),
+  );
+}
+
 /** The week of the NFL season from which fantasy playoffs are on. */
 const PLAYOFF_WEEK = 15;
-const WEEK_MS = 7 * 86_400_000;
 
 /** What stands on top as full rows. In the season, what decides something next; in the
  * playoffs, the race for the title; after the final and until kickoff, the season looked
- * back on. A page a league doesn't have is left out by the list. */
-export function nowPages(now: number): readonly MoreId[] {
+ * back on. A page a league doesn't have is left out by the list. `over`: this league's season
+ * has ended, whatever the date. */
+export function nowPages(now: number, over = false): readonly MoreId[] {
+  if (over && isSeasonOn(now)) return ["recap", "awards", "draft"];
   if (!isSeasonOn(now)) {
     // August and early September: leagues are drafting, and the preview is what is new.
     const date = new Date(now);
     const drafting = date.getUTCMonth() >= 7 && now < openingThursday(date.getUTCFullYear());
     return drafting ? ["season-preview", "draft", "recap"] : ["recap", "awards", "draft"];
   }
-  const opening = openingThursday(new Date(now).getUTCFullYear());
-  // In January the season that is on opened the year before.
-  const start = now >= opening ? opening : openingThursday(new Date(now).getUTCFullYear() - 1);
-  const week = Math.floor((now - start) / WEEK_MS) + 1;
-  if (week >= PLAYOFF_WEEK) return ["odds", "who", "standings", "nfl"];
+  if (weekOf(now) >= PLAYOFF_WEEK) return ["odds", "who", "standings", "nfl"];
   return ["claims", "standings", "who", "odds", "nfl"];
 }

@@ -17,5 +17,6 @@
   "linked": true,
   "on": "all",
   "what": "lineup regret",
-  "before": "This page will show the points each team left on its bench."
+  "before": "This page will show the points each team left on its bench.",
+  "related": ["week-recap", "managers", "lineup"]
 }

@@ -6,6 +6,7 @@ import type { Rankings } from "../core/api.gen";
 import { ask, noAnswerProblem, unanswered } from "../core/ask";
 import { BAD_ANSWER, NEEDS_HTTPS, TOO_MANY, errorText } from "../core/words";
 import type { LeagueFetch } from "../league/load";
+import { readableDetail } from "../site/problem-words";
 
 /** `four`: the best at QB, RB, WR and TE, side by side on a wide screen. */
 export type Position = "QB" | "RB" | "WR" | "TE" | "FLEX" | "K" | "DEF" | "four";
@@ -44,7 +45,7 @@ async function read(
   const body: unknown = await answer.json().catch(() => null);
   if (answer.status !== 200) {
     const detail = (body as { detail?: unknown } | null)?.detail;
-    const message = typeof detail === "string" ? detail : errorText(answer.status);
+    const message = readableDetail(answer.status, detail) ?? errorText(answer.status);
     return { kind: "problem", message };
   }
   return isRankings(body)

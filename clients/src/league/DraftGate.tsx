@@ -5,9 +5,11 @@
  * state can't be read, gets the tab as before.
  */
 import type { JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 
+import { passes } from "../site/ask-again";
 import { Empty } from "../site/Empty";
+import { Instead } from "../site/instead";
 import { espnKindKey, rememberKind } from "../site/league-kind";
 import { DraftSoon } from "./DraftSoon";
 import {
@@ -228,18 +230,46 @@ function underDraftDate(
 }
 
 /** A drafted ESPN league before ESPN opens its first week: the tabs have nothing to read. */
-function NoWeek(props: { readonly leagueId: string | null }): JSX.Element {
+function NoWeek(props: {
+  readonly leagueId: string | null;
+  /** What starts then. */
+  readonly what?: string;
+}): JSX.Element {
   const href =
     (props.leagueId === null ? null : platformLink("espn", props.leagueId)) ??
     "https://fantasy.espn.com/football/";
   return (
     <Empty
-      heading="Week 1 isn't open yet"
+      heading="Waiting for week 1"
       action={{ label: "Open my league on ESPN", href, newTab: true }}
     >
-      Your lineup, waivers and trades start when ESPN opens week 1. Open the league on ESPN then,
-      and it shows up here.
+      {props.what ?? "Your lineup, waivers and trades start"} with week 1. Open the league on ESPN
+      once week 1 is open there, and it shows up here.
     </Empty>
+  );
+}
+
+/** A page under More of an ESPN league. Drafted, with no week open there yet, a page that
+ * finds nothing says so, where it would report a fault that isn't one. */
+export function EspnPageGate(
+  props: TabProps & { readonly children: () => JSX.Element },
+): JSX.Element {
+  const { children, ...shared } = props;
+  const known = useLeagueState(shared);
+  const waits = known?.noWeek === true;
+  const waited = useRef(false);
+  if (waits) waited.current = true;
+  const instead = (message: string): JSX.Element | null => {
+    // A lost request or a fault of ours is still said as one.
+    if (passes(message) || /^Too many tries|\(\d{3}\)$/.test(message)) return null;
+    if (known === null) return <Loading>Reading the league…</Loading>;
+    return waits ? <NoWeek leagueId={known.espnId ?? null} what="This page starts" /> : null;
+  };
+  // Once week 1 is here the page starts again, and reads it.
+  return (
+    <Instead.Provider key={waited.current && !waits ? "open" : "first"} value={instead}>
+      {children()}
+    </Instead.Provider>
   );
 }
 
