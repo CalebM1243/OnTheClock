@@ -48,31 +48,51 @@ export function consentMessage(message: unknown): ConsentRequest | null {
   return v as ConsentRequest;
 }
 
-/** The content script's question to the worker. No answer (the extension was reloaded
- * under the page) counts as no. */
-export async function askAgreed(
+/** Said in ESPN's pages when the worker running is one from before an update: Chrome can
+ * keep it when a hand-installed folder is replaced while Chrome is closed. It knows nothing
+ * of agreeing, and can't open the settings page either. */
+export const UPDATED_TEXT =
+  "Press its round arrow on chrome://extensions to finish updating, then reload this page.";
+
+/** "old": a worker answered nothing at all, so it is from before this page's version. */
+export type Consent = boolean | "old";
+
+/** The content script's question to the worker. A question that fails (the extension was
+ * reloaded under the page) counts as no. */
+export async function askConsent(
   send: (request: ConsentRequest) => Promise<unknown>,
-): Promise<boolean> {
+): Promise<Consent> {
   try {
     const answer = await send({ kind: CONSENT_MESSAGE, action: "ask" });
-    return (answer as { agreed?: unknown } | undefined)?.agreed === true;
+    if (answer === undefined) return "old";
+    return (
+      typeof answer === "object" && answer !== null && "agreed" in answer && answer.agreed === true
+    );
   } catch {
     return false;
   }
 }
 
+/** `askConsent` as a plain yes or no. */
+export async function askAgreed(
+  send: (request: ConsentRequest) => Promise<unknown>,
+): Promise<boolean> {
+  return (await askConsent(send)) === true;
+}
+
 /** Run `start` once the person has agreed, at once if they already have. Until then
  * `waiting` is called after each look, so the page can say what is left to do. */
 export async function whenAgreed(deps: {
-  readonly ask: () => Promise<boolean>;
+  readonly ask: () => Promise<Consent>;
   readonly start: () => void;
-  readonly waiting: () => void;
+  readonly waiting: (old: boolean) => void;
   readonly setTimeout: (callback: () => void, ms: number) => unknown;
 }): Promise<void> {
-  if (await deps.ask()) {
+  const answer = await deps.ask();
+  if (answer === true) {
     deps.start();
     return;
   }
-  deps.waiting();
+  deps.waiting(answer === "old");
   deps.setTimeout(() => void whenAgreed(deps), ASK_AGAIN_MS);
 }

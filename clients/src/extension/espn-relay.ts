@@ -21,6 +21,8 @@
  *   room's lines, and asks the old feed id every `HEARTBEAT_MS` with an empty batch.
  *   Only when that answers 404 (the newer page closed, or went quiet) does it start a
  *   feed of its own, with every line;
+ * - a page whose room's socket is gone (`espnQuiet`) has the server told goodbye and
+ *   beats no more, until the room sends a line again;
  * - an answer that says the draft is `complete` ends the sending: no heartbeats and
  *   no new feed until the room sends a pick or a bid again (a commissioner's undo);
  * - the lines kept per page are capped at `MAX_LINES`.
@@ -62,6 +64,8 @@ export type CaptureToWorker =
       readonly history?: readonly Record<string, unknown>[];
     }
   | { readonly kind: "espnLines"; readonly lines: readonly string[] }
+  /** The draft room's socket closed and no new one opened: the room isn't heard. */
+  | { readonly kind: "espnQuiet" }
   | { readonly kind: "ping" };
 
 export type WorkerToCapture =
@@ -79,6 +83,8 @@ export function readCaptureMessage(value: unknown): CaptureToWorker | null {
   switch (message.kind) {
     case "ping":
       return { kind: "ping" };
+    case "espnQuiet":
+      return { kind: "espnQuiet" };
     case "espnLines":
       return readLines(message);
     case "espnStart":
@@ -143,13 +149,23 @@ export interface EspnRelayDeps {
     init: { method: "POST"; headers: Record<string, string>; body: string; signal: AbortSignal },
   ) => Promise<Reply>;
   readonly timers: Timers;
-  /** A page's draft ended (true), or goes on after all. */
-  readonly over?: (port: CapturePort, over: boolean) => void;
+  /** A page's draft ended (true), or goes on after all. `room` is the draft's. */
+  readonly over?: (port: CapturePort, over: boolean, room: Room | null) => void;
   readonly log?: (text: string) => void;
   readonly requestSeconds?: number;
   readonly maxFailures?: number;
   readonly maxRestarts?: number;
   readonly giveUpSeconds?: number;
+}
+
+/** The room's league when it is the person's to keep: none for a room of ESPN's mock
+ * draft lobby, whose team number is only their seat in it. */
+function ownRoom(start: Capture["start"]): Room | null {
+  if (start === null) return null;
+  const { settings } = start.league as {
+    settings?: { draftSettings?: { leagueSubType?: unknown } };
+  };
+  return settings?.draftSettings?.leagueSubType === "MOCKDRAFT_LOBBY" ? null : start.room;
 }
 
 interface Capture {
@@ -179,6 +195,8 @@ interface Capture {
   restarts: number;
   /** The server said the draft is over: nothing is sent until a pick or a bid. */
   finished: boolean;
+  /** The room isn't heard: once everything is sent, goodbye rather than a heartbeat. */
+  quiet: boolean;
   timer: unknown;
   /** When `timer` is due (`timers.now()`). */
   due: number;
@@ -286,6 +304,7 @@ export class EspnRelay {
       troubleSince: null,
       restarts: 0,
       finished: false,
+      quiet: false,
       timer: null,
       due: 0,
       holdUntil: 0,
@@ -346,6 +365,9 @@ export class EspnRelay {
     switch (message.kind) {
       case "ping":
         return;
+      case "espnQuiet":
+        this.roomLost(port, capture);
+        return;
       case "espnStart":
         if (JSON.stringify(message).length > MAX_START_CHARS) {
           if (capture.start !== null) {
@@ -362,6 +384,9 @@ export class EspnRelay {
         }
         capture.earlier = capture.good ?? capture.start;
         capture.start = message;
+        // A newer page leads: this page's fuller start waits until it has to take over. A
+        // feed of its own now would end the leader's, though this room may have gone quiet.
+        if (capture.following !== null) return;
         capture.feed = null;
         capture.following = null;
         capture.failures = 0;
@@ -371,7 +396,10 @@ export class EspnRelay {
         return;
       case "espnLines":
         for (const line of message.lines) capture.lines.push(line);
-        if (message.lines.length > 0) capture.heard = true;
+        if (message.lines.length > 0) {
+          capture.heard = true;
+          capture.quiet = false;
+        }
         if (capture.lines.length > MAX_LINES) {
           const drop = capture.lines.length - MAX_LINES;
           capture.lines.splice(0, drop);
@@ -626,14 +654,14 @@ export class EspnRelay {
     capture.finished = true;
     capture.sent = capture.lines.length;
     this.clearTimer(capture);
-    this.deps.over?.(port, true);
+    this.deps.over?.(port, true, ownRoom(capture.start));
     this.tell(port, { kind: "espnFinished" });
   }
 
   private wake(port: CapturePort, capture: Capture): void {
     if (!capture.finished) return;
     capture.finished = false;
-    this.deps.over?.(port, false);
+    this.deps.over?.(port, false, ownRoom(capture.start));
   }
 
   /** The server ended this page's feed for a newer page's: follow that one. */
@@ -704,9 +732,25 @@ export class EspnRelay {
    * that came during the request keep to the same pace as any new ones. */
   private scheduleRest(port: CapturePort, capture: Capture): void {
     const left = capture.lines.length - capture.sent;
-    if (left === 0) this.schedule(port, capture, HEARTBEAT_MS);
+    if (left === 0 && capture.quiet) this.leave(capture);
+    else if (left === 0) this.schedule(port, capture, HEARTBEAT_MS);
     else if (left >= BATCH) this.schedule(port, capture, 0);
     else this.linesArrived(port, capture, capture.lines.slice(capture.sent).some(isUrgent));
+  }
+
+  /** The room's socket is gone though the tab is open: send what is left, then say
+   * goodbye so the server marks the board as behind in seconds. */
+  private roomLost(port: CapturePort, capture: Capture): void {
+    // A following page has no feed of its own to say goodbye for.
+    if (capture.finished || capture.quiet || capture.following !== null) return;
+    capture.quiet = true;
+    if (capture.busy || capture.feed === null) return;
+    this.scheduleRest(port, capture);
+  }
+
+  private leave(capture: Capture): void {
+    this.clearTimer(capture);
+    if (capture.feed !== null) void this.sayGoodbye(capture.feed);
   }
 
   /** Send newly arrived lines soon: a pick or a bid at once, the rest after a short

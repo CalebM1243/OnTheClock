@@ -2,7 +2,7 @@
  * waiver helper's league reader (`espn-league.ts`) and the "Share past drafts" button
  * (`espn-share-panel.ts`). */
 import { leaguePageFromUrl } from "../core/espn-waivers";
-import { askAgreed, whenAgreed } from "./consent";
+import { askAgreed, askConsent, whenAgreed } from "./consent";
 import { LeagueReader, READ_TIMEOUT_MS, type SnapshotMessage } from "./espn-league";
 import type { ShareAnswer, ShareRequest } from "./espn-share";
 import {
@@ -99,19 +99,19 @@ if (window.top === window) {
   panel.start();
   // Nothing is read before the person has agreed: the note says what is left to do.
   let told: string | null = null;
-  const report = (kind: "agree" | null): void => {
+  const report = (kind: "agree" | "updated" | null): void => {
     const page = leaguePageFromUrl(location.href);
     if (page === null || (kind !== null && told === page.leagueId)) return;
     told = kind === null ? null : page.leagueId;
     void notes.reported(page.leagueId, page.season, kind);
   };
   void whenAgreed({
-    ask: mayRead,
+    ask: () => askConsent((request) => chrome.runtime.sendMessage(request)),
     start: () => {
       if (told !== null) report(null);
       reader.start();
     },
-    waiting: () => report("agree"),
+    waiting: (old) => report(old ? "updated" : "agree"),
     setTimeout: (callback, ms) => setTimeout(callback, ms),
   });
 }

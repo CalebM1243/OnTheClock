@@ -84,6 +84,8 @@ class Rig {
   settingsFail = false;
   readonly logs: string[] = [];
   readonly over: boolean[] = [];
+  /** The league to keep, as each of those came with it. */
+  readonly rooms: (string | null)[] = [];
   readonly relay: EspnRelay;
 
   constructor(
@@ -119,7 +121,10 @@ class Rig {
         }),
       timers: this.timers,
       log: (text) => this.logs.push(text),
-      over: (_port, over) => this.over.push(over),
+      over: (_port, over, room) => {
+        this.over.push(over);
+        this.rooms.push(room?.leagueId ?? null);
+      },
       ...options,
     });
   }
@@ -130,10 +135,10 @@ class Rig {
     return call;
   }
 
-  async page(): Promise<Port> {
+  async page(start: object = START): Promise<Port> {
     const port = new Port();
     this.relay.connected(port);
-    this.relay.received(port, START);
+    this.relay.received(port, start);
     await settle();
     return port;
   }
@@ -509,6 +514,25 @@ describe("EspnRelay", () => {
       detail: "We're switched off; trying again.",
       fatal: false,
     });
+  });
+
+  it.each([
+    ["a league of the person's", { id: 77 }, "77"],
+    [
+      "a room of ESPN's mock draft lobby",
+      { id: 77, settings: { draftSettings: { leagueSubType: "MOCKDRAFT_LOBBY" } } },
+      null,
+    ],
+  ])("says at the end which league to keep: %s", async (_, league, kept) => {
+    const rig = new Rig();
+    const port = await rig.page({ ...START, league });
+    await rig.startFeed(port);
+    rig.lines(port, ["SELECTED 1 2 3"]);
+    await rig.tick(FLUSH_DELAY_MS);
+    rig.call.answer(200, { complete: true });
+    await settle();
+    expect(rig.over).toEqual([true]);
+    expect(rig.rooms).toEqual([kept]);
   });
 
   it("asks for nothing more once the server says the draft is complete", async () => {
@@ -1003,6 +1027,48 @@ describe("EspnRelay", () => {
     expect(rig.calls).toHaveLength(1);
   });
 
+  it("says goodbye and stops beating while the room isn't heard, until a line", async () => {
+    const rig = new Rig();
+    const port = await rig.page();
+    await rig.startFeed(port);
+    await rig.tick(0);
+    rig.call.answer(200, {});
+    await settle();
+    rig.relay.received(port, { kind: "espnQuiet" });
+    rig.relay.received(port, { kind: "espnQuiet" });
+    await settle();
+    expect(rig.call.url).toBe(`https://otc.example.test/api/v1/espn/feeds/${FEED}/goodbye`);
+    const after = rig.calls.length;
+    await rig.tick(10 * HEARTBEAT_MS);
+    expect(rig.calls).toHaveLength(after);
+    rig.lines(port, ["CLOCK 6 30000 1"]);
+    await rig.tick(FLUSH_DELAY_MS);
+    expect(rig.call.url).toMatch(/\/frames$/);
+    rig.call.answer(200, {});
+    await settle();
+    await rig.tick(HEARTBEAT_MS);
+    expect(rig.calls.length).toBeGreaterThan(after + 1);
+  });
+
+  it("says goodbye after a batch on the way, not before it", async () => {
+    const rig = new Rig();
+    const port = await rig.page();
+    await rig.startFeed(port);
+    await rig.tick(0);
+    rig.call.answer(200, {});
+    await settle();
+    rig.lines(port, ["CLOCK 6 30000 1"]);
+    await rig.tick(1_000);
+    const batch = rig.call;
+    expect(batch.body.lines).toEqual(["CLOCK 6 30000 1"]);
+    rig.relay.received(port, { kind: "espnQuiet" });
+    await settle();
+    expect(rig.call).toBe(batch);
+    batch.answer(200, {});
+    await settle();
+    expect(rig.call.url).toMatch(/\/goodbye$/);
+  });
+
   it("tells the server once, with the write key, when the draft tab's port closes", async () => {
     const rig = new Rig();
     const port = await rig.page();
@@ -1288,6 +1354,28 @@ describe("EspnRelay", () => {
       expect(a.last).toMatchObject({ kind: "espnFeed", feedId: newest });
       expect(b.last).toMatchObject({ kind: "espnFeed", feedId: newest });
       expect(server.lines.get(newest as string)).toEqual(["A1", "A2"]);
+    });
+
+    it("doesn't take the lead back when a following page finishes reading ESPN's lists", async () => {
+      const { rig, server, a, b } = await twoPages();
+      await run(rig, server, 30_000);
+      const newest = [...server.lines.keys()].at(-1) as string;
+      expect(a.last).toMatchObject({ feedId: newest });
+      // ESPN threw the older page out of the room when the newer one joined; only its
+      // reading of the player list went on.
+      const fuller = { ...START, players: [{ id: 1 }, { id: 2 }] };
+      rig.relay.received(a, fuller);
+      rig.lines(b, ["A3"]);
+      await run(rig, server, 60_000);
+      expect(server.started).toBe(2);
+      expect(server.lines.get(newest)).toEqual(["A1", "A2", "A3"]);
+      expect(b.last).toMatchObject({ feedId: newest });
+      // Once the newer page closes, the fuller start is the one it goes on with.
+      rig.relay.disconnected(b);
+      await run(rig, server, HEARTBEAT_MS + GRACE_MS + 2_000);
+      expect(server.started).toBe(3);
+      const feeds = rig.calls.filter((c) => c.url.endsWith("/espn/feeds"));
+      expect(feeds.at(-1)?.body.players).toEqual(fuller.players);
     });
 
     it("says no goodbye for another page's feed when a following page closes", async () => {

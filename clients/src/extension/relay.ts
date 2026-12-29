@@ -13,6 +13,7 @@ import { ChannelClient, type ChannelOptions, type ChannelStatus } from "../core/
 import { originOf } from "../core/diagnostics";
 import type { Hello } from "../core/messages";
 import { sayPresence, type FetchLike, type PresenceResult } from "../core/presence";
+import { BidFeeder } from "./bid-feeder";
 import { SleeperFeeder, type FeedDeps } from "../core/sleeper-feed";
 import { fetchTags, type TagsFetch } from "../core/tags";
 import { readToWorker, type ToPage, type ToWorker } from "./protocol";
@@ -324,7 +325,7 @@ export class DraftRelay {
     const feed = this.feedDeps(settings, baseUrl);
     if (feed === null) return null;
     return () => {
-      const feeder = new SleeperFeeder(feed, draftId, tell);
+      const feeder = new BidFeeder(feed, draftId, tell);
       void feeder.prime();
       feeder.start();
       return feeder;
@@ -348,7 +349,7 @@ export class DraftRelay {
   ): Promise<SleeperFeeder | null> {
     const feed = this.feedDeps(settings, baseUrl);
     if (feed === null || !/^\d{1,25}$/.test(draftId)) return null;
-    const feeder = new SleeperFeeder(feed, draftId, tell);
+    const feeder = new BidFeeder(feed, draftId, tell);
     // Known from its first read on, so changed settings stop it at once.
     served.feeder = feeder;
     let timer: unknown;
