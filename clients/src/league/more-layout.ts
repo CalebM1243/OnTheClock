@@ -67,7 +67,7 @@ export function nowPages(now: number, over = false): readonly MoreId[] {
     // the rules; last season's pages stand in their groups.
     const date = new Date(now);
     const drafting = date.getUTCMonth() >= 7 && now < openingThursday(date.getUTCFullYear());
-    return drafting ? ["season-preview", "managers", "league-rules"] : ["recap", "awards", "draft"];
+    return drafting ? ["season-preview", "managers", "rules"] : ["recap", "awards", "draft"];
   }
   if (weekOf(now) >= PLAYOFF_WEEK) return ["odds", "who", "standings", "nfl"];
   return ["claims", "standings", "who", "odds", "nfl"];

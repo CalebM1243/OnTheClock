@@ -97,7 +97,9 @@ describe("More", () => {
     expect(nowPages(at("2027-01-12"))[0]).toBe("recap"); // after the final
     expect(nowPages(at("2027-07-15"))).toEqual(["recap", "awards", "draft"]);
     // Before a draft there is no season to look back on, from the first of August.
-    expect(nowPages(at("2027-08-03"))).toEqual(["season-preview", "managers", "league-rules"]);
+    expect(nowPages(at("2027-08-03"))).toEqual(["season-preview", "managers", "rules"]);
+    for (const day of ["2026-09-24", "2026-12-24", "2027-01-12", "2027-08-03"])
+      for (const page of nowPages(at(day))) expect(Object.keys(MORE)).toContain(page);
   });
 
   it("looks back once this league's season is over, before the calendar says so", () => {
