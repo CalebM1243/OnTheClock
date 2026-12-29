@@ -22,6 +22,7 @@ from ontheclock.league_copies import Kind, restored
 from ontheclock.lineups.corrections import LAST_WEEK, Corrections, points_change
 from ontheclock.recommend.keeper_league import NotYourLeagueError, roster_of
 from ontheclock.transactions.espn_changes import Change, Read, Side
+from ontheclock.usage.features import ABOUT, not_counted
 
 router = APIRouter(
     prefix="/api/v1/corrections",
@@ -105,6 +106,7 @@ def _player(change: dict[str, Any], scoring: Scoring) -> CorrectedPlayer:
 
 
 @router.get("", response_model=CorrectionsOut)
+@not_counted(ABOUT)
 def corrections(request: Request, week: Week = None, scoring: Scoring = "ppr") -> CorrectionsOut:
     season, weeks, chosen, entry = _kept(request, week)
     changes = [] if entry is None else entry["changes"]
@@ -218,6 +220,7 @@ def _espn_change(change: Change, read: Read, team: int | None) -> EspnChange:
 
 
 @router.get("/espn", response_model=list[EspnLeagueChanges], dependencies=[restored(Kind.SCORES)])
+@not_counted(ABOUT)
 def espn_changes(request: Request) -> list[EspnLeagueChanges]:
     """What ESPN changed in finished weeks of the caller's ESPN leagues (#2270), newest
     week first. A league with nothing to say is left out."""
@@ -242,6 +245,7 @@ def espn_changes(request: Request) -> list[EspnLeagueChanges]:
 
 
 @router.get("/league", response_model=MatchupChange)
+@not_counted(ABOUT)
 async def league_change(
     request: Request,
     client: Client,

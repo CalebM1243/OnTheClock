@@ -49,6 +49,7 @@ from ontheclock.sessions.advice import (
 )
 from ontheclock.sessions.room_list import listed_payload
 from ontheclock.sessions.sheet import check_slots
+from ontheclock.usage.features import Feature, counts_as
 
 router = APIRouter(
     prefix="/api/v1/board",
@@ -185,6 +186,7 @@ def _spots(text: str) -> list[RosterSlot]:
 @router.get(
     "", response_model=BoardOut, responses={409: {"description": "No board for this season."}}
 )
+@counts_as(Feature.PREP_BOARD)
 async def board(
     request: Request,
     history: Annotated[AdpHistory, Depends(get_history)],
@@ -302,6 +304,7 @@ async def board(
 
 
 @router.get("/players/{player_id}/average-picks", response_model=AveragePicks)
+@counts_as(Feature.PREP_BOARD)
 async def average_picks(
     player_id: PlayerId,
     history: Annotated[AdpHistory, Depends(get_history)],
@@ -324,6 +327,7 @@ def _out(note) -> NoteOut:  # type: ignore[no-untyped-def]
 
 
 @router.get("/notes", response_model=list[NoteOut])
+@counts_as(Feature.PREP_BOARD)
 async def list_notes(
     request: Request, store: Annotated[NoteStore, Depends(get_notes)]
 ) -> list[NoteOut]:
@@ -334,12 +338,14 @@ async def list_notes(
 
 # Before the routes with a player's id in their path.
 @router.get("/notes/order", response_model=ListOrder)
+@counts_as(Feature.PREP_BOARD)
 async def get_order(request: Request, store: Annotated[NoteStore, Depends(get_notes)]) -> ListOrder:
     """The order of the caller's list; empty when none was set."""
     return ListOrder(players=await asyncio.to_thread(store.order, _caller_key(request)))
 
 
 @router.put("/notes/order", response_model=ListOrder)
+@counts_as(Feature.PREP_BOARD)
 async def put_order(
     request: Request, body: ListOrder, store: Annotated[NoteStore, Depends(get_notes)]
 ) -> ListOrder:
@@ -354,6 +360,7 @@ async def put_order(
 
 
 @router.put("/notes/{player_id}", response_model=NoteOut | None)
+@counts_as(Feature.PREP_BOARD)
 async def put_note(
     request: Request,
     player_id: PlayerId,
@@ -373,6 +380,7 @@ async def put_note(
 
 
 @router.delete("/notes/{player_id}", status_code=204)
+@counts_as(Feature.PREP_BOARD)
 async def delete_note(
     request: Request, player_id: PlayerId, store: Annotated[NoteStore, Depends(get_notes)]
 ) -> None:

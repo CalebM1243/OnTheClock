@@ -25,6 +25,7 @@ from ontheclock.domain.models import DomainModel
 from ontheclock.features import GAME_CLOCK, feature_on
 from ontheclock.lineups.nfl_games import NflGame
 from ontheclock.picks import Decided, PickLimitError, PickStore, Tally, WeekPicks, tally
+from ontheclock.usage.features import PICKS, not_counted
 from ontheclock.waivers.matchup import ScheduledGame
 from ontheclock.waivers.service import opener_near
 
@@ -272,6 +273,7 @@ def _apply(body: PicksIn, kept: WeekPicks) -> WeekPicks:
 
 
 @router.get("", response_model=PicksOut)
+@not_counted(PICKS)
 async def current_picks(request: Request) -> PicksOut:
     """The week being played: its games, your picks and your record."""
     season, week = await _playing(request)
@@ -279,12 +281,14 @@ async def current_picks(request: Request) -> PicksOut:
 
 
 @router.get("/{season}/{week}", response_model=PicksOut)
+@not_counted(PICKS)
 async def week_picks(request: Request, season: Season, week: Week) -> PicksOut:
     """A week's games, your picks and your record."""
     return await _answer(request, season, week)
 
 
 @router.put("/{season}/{week}", response_model=PicksOut)
+@not_counted(PICKS)
 async def change_picks(request: Request, season: Season, week: Week, body: PicksIn) -> PicksOut:
     """Change picks of games that haven't started. Nothing is changed when any of them
     has."""

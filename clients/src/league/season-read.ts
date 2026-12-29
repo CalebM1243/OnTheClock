@@ -26,7 +26,7 @@ export function readSeason(
   const { serverUrl, fetch, token, platform, storage, now } = props;
   const username = loadChoice(storage)?.username ?? "";
   const key = JSON.stringify([serverUrl, token, platform, leagueId, username]);
-  const mine: Kept = kept.get(fetch) ?? new Map();
+  const mine: Kept = kept.get(fetch) ?? (new Map() as Kept);
   kept.set(fetch, mine);
   const known = mine.get(key);
   if (known !== undefined && now() - known.at < KEPT_MS) return known.read;

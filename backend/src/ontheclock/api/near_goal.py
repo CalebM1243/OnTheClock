@@ -17,6 +17,7 @@ from ontheclock.api.security import limit_client, require_token
 from ontheclock.domain.models import DomainModel
 from ontheclock.lineups import near_goal
 from ontheclock.lineups.play_reader import PlayKeeper
+from ontheclock.usage.features import NFL_PLAYS, not_counted
 
 POSITIONS = ("QB", "RB", "WR", "TE")
 
@@ -105,6 +106,7 @@ def _rows(
 
 
 @router.get("/near-goal", response_model=NearGoalOut)
+@not_counted(NFL_PLAYS)
 async def near_the_goal(
     request: Request,
     position: Annotated[Literal["QB", "RB", "WR", "TE"] | None, Query()] = None,

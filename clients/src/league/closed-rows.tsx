@@ -6,7 +6,7 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import { dynastyLeague, knownNoMoves, usePlay } from "./kind";
-import { MORE, type MoreId } from "./more-meta";
+import { meta, type MoreId } from "./more-meta";
 import { benchLook, movesLook, type Look } from "./OffSeason";
 import { OFF_SEASON_CSS } from "./off-season.styles";
 import { mySeason, type MySeason } from "./off-season-facts";
@@ -56,7 +56,8 @@ function lookOf(item: Item, mine: MySeason | null, versus: boolean): Look {
   if (item.page === "regret" && mine !== null && mine.bench !== null) {
     return benchLook(mine.bench, versus);
   }
-  if (item.page === "moves" && mine?.moves != null) return movesLook(mine.moves);
+  if (item.page === "moves" && mine?.moves !== null && mine?.moves !== undefined)
+    return movesLook(mine.moves);
   const name = item.page === "regret" ? "Left on your bench" : item.tab.label;
   return { id: item.page, icon: item.icon, name, about: item.about };
 }
@@ -79,7 +80,7 @@ export function ClosedRows(props: ClosedRowsProps): JSX.Element {
             icon={look.icon}
             name={look.name}
             about={look.about}
-            onClick={() => onOpenTab?.(MORE[item.page].id)}
+            onClick={() => onOpenTab?.(meta(item.page).id)}
             {...(look.figure === undefined
               ? {}
               : {

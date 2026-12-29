@@ -29,6 +29,7 @@ from ontheclock.domain.enums import Position
 from ontheclock.domain.models import DomainModel
 from ontheclock.league_copies import Kind, restored
 from ontheclock.lineups.record_store import season_of
+from ontheclock.usage.features import Feature, counts_as
 from ontheclock.waivers.record import KeptPickups, Pickup
 from ontheclock.waivers.record_grade import (
     LAST_WEEK,
@@ -242,6 +243,7 @@ def _positions_of(pickup: Pickup) -> dict[str, Position]:
     response_model=PickupRecordOut,
     dependencies=[Depends(league_place)],
 )
+@counts_as(Feature.WAIVERS)
 async def sleeper_pickup_record(
     request: Request,
     league_id: SleeperLeagueId,
@@ -259,6 +261,7 @@ async def sleeper_pickup_record(
     response_model=PickupRecordOut,
     dependencies=[restored(Kind.HISTORY, Kind.WAIVERS)],
 )
+@counts_as(Feature.WAIVERS)
 async def espn_pickup_record(
     request: Request, league_id: EspnLeagueId, lines: Lines
 ) -> PickupRecordOut:

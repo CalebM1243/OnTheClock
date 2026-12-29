@@ -43,6 +43,7 @@ from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.domain.models import DomainModel, ScoringSettings
 from ontheclock.inseason.seasons import finite_numbers
 from ontheclock.league_copies import Kind, restored
+from ontheclock.usage.features import Feature, counts_as
 from ontheclock.waivers.kept_weeks import KeptWeeks
 from ontheclock.waivers.service import WaiverService
 from ontheclock.waivers.streamers import Row, streamers, weeks_shown
@@ -235,6 +236,7 @@ async def _answer(
 
 
 @router.get("/streamers", response_model=StreamersAnswer)
+@counts_as(Feature.WAIVERS)
 async def all_streamers(
     request: Request, lines: Lines, position: AskedSpot = "DEF"
 ) -> StreamersAnswer:
@@ -248,6 +250,7 @@ async def all_streamers(
     response_model=StreamersAnswer,
     dependencies=[Depends(league_place)],
 )
+@counts_as(Feature.WAIVERS)
 async def sleeper_streamers(
     request: Request,
     league_id: SleeperLeagueId,
@@ -275,6 +278,7 @@ async def sleeper_streamers(
     response_model=StreamersAnswer,
     dependencies=[restored(Kind.WAIVERS)],
 )
+@counts_as(Feature.WAIVERS)
 async def espn_streamers(
     request: Request, league_id: EspnLeagueId, lines: Lines, position: AskedSpot = "DEF"
 ) -> StreamersAnswer:
