@@ -67,9 +67,9 @@ export const PAGE_PANEL_CSS = `${PANEL_CSS}
   ${PANEL} .otc-fade[data-open] .otc-finder ~ .otc-nominate { display: none; }
   ${PANEL} ${TWO} .otc-row { min-height: 0; padding-block: 7px; }
   ${PANEL} ${TWO} .otc-row-head { padding-bottom: 4px; white-space: nowrap; }
-  ${PANEL} ${TWO} .otc-table[data-cols="options"] :is(.otc-row, .otc-row-head) { grid-template-columns: calc(4px + 12 * var(--ot-u)) minmax(0, 1fr) calc(24px + 28 * var(--ot-u)) calc(24px + 28 * var(--ot-u)); }
-  ${PANEL} ${TWO} .otc-table[data-cols="options-plain"] :is(.otc-row, .otc-row-head) { grid-template-columns: calc(4px + 12 * var(--ot-u)) minmax(0, 1fr) calc(24px + 28 * var(--ot-u)); }
-  ${PANEL} ${TWO} .otc-plan-row { grid-template-columns: 16px minmax(0, 1fr) 52px; padding-block: 6px; }
+  ${PANEL} ${TWO} .otc-table[data-cols="options"] :is(.otc-row, .otc-row-head) { grid-template-columns: minmax(0, 1fr) calc(24px + 28 * var(--ot-u)) calc(24px + 28 * var(--ot-u)); }
+  ${PANEL} ${TWO} .otc-table[data-cols="options-plain"] :is(.otc-row, .otc-row-head) { grid-template-columns: minmax(0, 1fr) calc(24px + 28 * var(--ot-u)); }
+  ${PANEL} ${TWO} .otc-plan-row { grid-template-columns: minmax(0, 1fr) 52px; padding-block: 6px; }
   ${PANEL} ${TWO} .otc-head-short { display: inline; }
   /* On the shortest screens two rows still show whole in a wider font. */
   @media (max-width: 700px) { ${PANEL} ${TWO} .otc-table[data-cols] :is(.otc-row, .otc-row-head) { column-gap: 6px; } ${PANEL} ${TWO} .otc-row { padding-block: 4px; } ${PANEL} ${TWO} .otc-face { --otc-face: 30px; } }

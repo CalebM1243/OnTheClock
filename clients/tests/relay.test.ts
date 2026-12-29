@@ -744,3 +744,57 @@ describe("DraftRelay and a finished draft", () => {
     expect(over).toEqual([]);
   });
 });
+
+describe("the bye weeks for ESPN's room (#2810)", () => {
+  const LIST = { season: "2027", byes: { BUF: 7 } };
+
+  function byes(status: number) {
+    const asked: string[] = [];
+    const relay = new DraftRelay({
+      loadSettings: () => Promise.resolve({ serverUrl: "https://example.test", token: "tok" }),
+      openSettings: () => undefined,
+      fetchTags: (url) => {
+        asked.push(url);
+        return Promise.resolve(new Response(JSON.stringify(LIST), { status }));
+      },
+    });
+    const page = new Page();
+    relay.connected(page);
+    relay.received(page, { kind: "byes" });
+    return { page, asked };
+  }
+
+  it("reads them once and passes them on", async () => {
+    const { page, asked } = byes(200);
+    await settle();
+    expect(asked).toEqual(["https://example.test/api/v1/nfl/byes"]);
+    expect(page.got).toEqual([{ kind: "byes", list: LIST }]);
+  });
+
+  it("asks again when the settings change, until it has them", async () => {
+    let settings = { serverUrl: "https://example.test", token: "" };
+    const relay = new DraftRelay({
+      loadSettings: () => Promise.resolve(settings),
+      openSettings: () => undefined,
+      fetchTags: () =>
+        Promise.resolve(new Response(JSON.stringify(LIST), { status: settings.token ? 200 : 401 })),
+    });
+    const page = new Page();
+    relay.connected(page);
+    relay.received(page, { kind: "byes" });
+    await settle();
+    expect(page.got).toEqual([]);
+    settings = { ...settings, token: "tok" };
+    relay.settingsChanged();
+    await settle();
+    relay.settingsChanged();
+    await settle();
+    expect(page.got.filter((message) => message.kind === "byes")).toHaveLength(1);
+  });
+
+  it.each([401, 404, 500])("says nothing on a %i", async (status) => {
+    const { page } = byes(status);
+    await settle();
+    expect(page.got).toEqual([]);
+  });
+});

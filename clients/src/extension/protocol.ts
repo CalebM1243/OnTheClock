@@ -6,6 +6,7 @@
  * passes on only what the panel shows. Nothing the content script handles holds the
  * token.
  */
+import type { ByeList } from "../core/byes";
 import {
   SHARE_CARDS,
   SHARE_HOWS,
@@ -30,6 +31,9 @@ export type ToWorker =
    * when the person picks another team. */
   | { readonly kind: "watch"; readonly draftId: string; readonly slot: number | null }
   | { readonly kind: "retry" }
+  /** The panel in ESPN's room asks for the clubs' bye weeks, once (#2810). Answered with a
+   * `byes` message, or not at all. */
+  | { readonly kind: "byes" }
   | { readonly kind: "openSettings" }
   /** Opens the Practice page in a new tab, going on by hand from the draft being
    * followed (its Sleeper draft id or ESPN feed id) for the team in `slot`. */
@@ -72,12 +76,15 @@ export type ToPage =
   | { readonly kind: "facts"; readonly facts: WorkerFacts }
   /** The person's prep-board tags on players, for the panel's badges. */
   | { readonly kind: "tags"; readonly tags: readonly PlayerTag[] }
+  /** Each club's week off, for the season the server's schedule holds. */
+  | { readonly kind: "byes"; readonly list: ByeList }
   /** Whether a `saveTag` reached the server; false also when there was nobody to ask. */
   | { readonly kind: "tagSaved"; readonly ask: number; readonly ok: boolean };
 
 /** The messages that carry nothing but their kind. */
 const BARE = [
   "retry",
+  "byes",
   "openSettings",
   "ping",
   "pickSeen",

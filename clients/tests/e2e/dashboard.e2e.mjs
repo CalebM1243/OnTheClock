@@ -167,6 +167,11 @@ async function main() {
                     : "[]",
             }),
         );
+        // Every club of the recorded draft has a bye, so each row has its longest line.
+        const byes = { BUF: 7, DET: 6, KC: 10, PHI: 9, SF: 14 };
+        await page.route(/\/api\/v1\/nfl\/byes$/, (route) =>
+            route.fulfill({ json: { season: "2027", byes } }),
+        );
         const outside = [];
         page.on("request", (request) => {
             if (!request.url().startsWith(serverUrl)) outside.push(request.url());
@@ -256,6 +261,24 @@ async function main() {
             "the advice fits and the tabs and buttons are thumb-sized",
         );
         check(await uncut(page), "every player's team and role line is shown whole");
+        for (const [width, height] of [
+            [320, 640],
+            [1440, 900],
+            [390, 844],
+        ]) {
+            await page.setViewportSize({ width, height });
+            await page.locator(".otc-player-sub", { hasText: "Bye" }).first().waitFor();
+            const said = await page.evaluate(() => ({
+                lines: [...document.querySelectorAll(".otc-player-sub")].filter((e) =>
+                    e.textContent.includes("Bye"),
+                ).length,
+                ranks: document.querySelectorAll(".otc-rank").length,
+            }));
+            check(
+                said.lines > 0 && said.ranks === 0 && (await fits(page)) && (await uncut(page)),
+                `at ${width} px the byes are shown whole and no rank is drawn (${said.lines})`,
+            );
+        }
         // A live mock (12-16) showed a role line cut off ("NYG · Could start ...") at
         // 390 wide. On a 360-wide phone it wraps instead.
         await page.setViewportSize({ width: 360, height: 780 });

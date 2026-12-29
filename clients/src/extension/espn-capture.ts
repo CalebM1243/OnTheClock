@@ -130,6 +130,7 @@ const MAX_PORT_FAILURES = 10;
 const FLUSH_MS = 250;
 /** A closed draft socket with no new one open for this long: the room isn't heard. */
 export const SOCKET_GRACE_MS = 5_000;
+const NO_PLAYERS: readonly unknown[] = [];
 
 export class EspnCapture {
   readonly room: DraftRoom | null;
@@ -201,6 +202,11 @@ export class EspnCapture {
 
   get heardLines(): number {
     return this.lines.length;
+  }
+
+  /** ESPN's player list as read so far, for the panel's faces. */
+  get playerList(): readonly unknown[] {
+    return this.reads?.players ?? NO_PLAYERS;
   }
 
   /** What the panel should say while the feed runs without ESPN's list or ranking. */

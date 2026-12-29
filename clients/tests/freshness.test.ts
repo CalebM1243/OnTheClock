@@ -166,6 +166,11 @@ describe("the source fingerprint", () => {
         stdio: "ignore",
       });
       expect(readFileSync(join(out, "background.js"), "utf8")).toContain(sourceFingerprint(root));
+      // Pictures in ESPN's room alone (#2810): the Sleeper script holds no picture address.
+      const script = (name: string): string => readFileSync(join(out, name), "utf8");
+      expect(script("content.js")).not.toMatch(/espncdn|sleepercdn/);
+      expect(script("espn.js")).toContain("https://a.espncdn.com");
+      expect(script("espn.js")).not.toContain("sleepercdn");
       execFileSync("node", ["scripts/build-extension.mjs", "--store", "--out", out], {
         cwd: root,
         stdio: "ignore",

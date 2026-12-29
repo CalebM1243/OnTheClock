@@ -76,7 +76,7 @@ for (const [name, entry, format] of [
             __OTC_SOURCE__: JSON.stringify(sourceId),
             __OTC_EXT__: JSON.stringify(extensionId),
             __OTC_WEBSTORE__: JSON.stringify(webstore),
-            // The extension never shows player pictures: their addresses are built out.
+            // The players' picture addresses are built out; ESPN's room adds ESPN's own (#2810).
             __OTC_NO_PICTURES__: "true",
         },
         build: {
