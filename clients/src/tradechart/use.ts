@@ -1,13 +1,13 @@
 /** The page's two asks: the chart, and the trade check's answer for uneven sides. */
 import { useEffect, useState } from "preact/hooks";
 
-import type { ChartPlayer, TradeChartOut, TradeCheckOut } from "../core/api.gen";
-import type { KeepersFetch, Loaded } from "../keepers/load";
+import type { ChartPlayer, TradeCheckOut } from "../core/api.gen";
+import type { KeepersFetch } from "../keepers/load";
 import type { LeagueChoice } from "../league/choice";
 import type { LeagueSetup } from "../site/league-setup";
 import { loadOwners } from "../site/owners";
 import { checkTrade, requestBody } from "../tradecheck/load";
-import { chartPath, loadChart } from "./load";
+import { chartPath, loadChart, type ChartLoaded } from "./load";
 
 interface From {
   readonly serverUrl: string;
@@ -20,11 +20,12 @@ export function useChart(
   token: string,
   setup: LeagueSetup,
   choice: LeagueChoice | null,
-): Loaded<TradeChartOut> | null {
+  attempt: number,
+): ChartLoaded | null {
   const { fetch, serverUrl } = from;
   const path = chartPath(setup, choice);
-  const asked = `${token}|${path}`;
-  const [got, setGot] = useState<{ asked: string; loaded: Loaded<TradeChartOut> }>();
+  const asked = `${attempt}|${token}|${path}`;
+  const [got, setGot] = useState<{ asked: string; loaded: ChartLoaded }>();
   useEffect(() => {
     let live = true;
     void loadChart(fetch, serverUrl, token, path).then((loaded) => {

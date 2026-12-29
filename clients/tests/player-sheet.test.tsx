@@ -816,3 +816,53 @@ describe("links where the view raises a question (#2535)", () => {
     expect(link.getAttribute("href")).toBe("/app/roles/");
   });
 });
+
+describe("what stands out (#2539)", () => {
+  const TD = { kind: "touchdowns", scored: 9, expected: 6.2, thrown: false } as const;
+  const ROLE = {
+    kind: "role", way: "up", by: "snaps", snapsBefore: 55, snapsNow: 78,
+    targetsBefore: 4, targetsNow: 8, carriesBefore: 0, carriesNow: 0,
+  } as const; // prettier-ignore
+  const AHEAD = { kind: "ahead", way: "most", count: 2, of: 3 } as const;
+  const block = (sheet: HTMLElement) =>
+    within(sheet).findByRole("region", { name: "What stands out" });
+  const view = (standsOut: NonNullable<PlayerView["standsOut"]>): PlayerView => ({
+    ...VIEW,
+    standsOut,
+  });
+
+  it("says each fact with a link to its page, and credits the touchdown numbers", async () => {
+    const { sheet } = await open({ fetch: answers(view([TD, ROLE, AHEAD])) });
+    const stands = await block(sheet);
+    const rows = [...stands.querySelectorAll("li")].map((li) => li.textContent);
+    expect(rows).toEqual([
+      "9 touchdowns on chances worth about 6. Touchdown luck",
+      "On the field for 78% of plays in the last two games, 55% before. Playing time",
+      "Two of his next three opponents are among the ten that give up the most to running backs. What defenses give up",
+    ]);
+    const hrefs = [...stands.querySelectorAll("li a")].map((a) => a.getAttribute("href"));
+    expect(hrefs).toEqual(["/app/touchdowns/", "/app/roles/", "/app/league/#allowed"]);
+    expect(stands.textContent).toContain("CC BY-SA 4.0");
+  });
+
+  it("has no credit without the touchdown row, and says touches when they changed", async () => {
+    const role = { ...ROLE, by: "touches" } as const;
+    const { sheet } = await open({ fetch: answers(view([role])) });
+    const stands = await block(sheet);
+    expect(stands.textContent).toContain("8 targets and carries a game in the last two, 4 before.");
+    expect(stands.textContent).not.toContain("CC BY-SA");
+  });
+
+  it("opens the defenses tab from League", async () => {
+    const { sheet, onOpenTab } = await open({ fetch: answers(view([AHEAD])) });
+    const stands = await block(sheet);
+    fireEvent.click(within(stands).getByRole("link", { name: "What defenses give up" }));
+    await waitFor(() => expect(onOpenTab).toHaveBeenCalledWith("allowed"));
+  });
+
+  it("is not there when nothing stands out", async () => {
+    const { sheet } = await open();
+    await waitFor(() => expect(sheet.querySelector(".otv-body[data-came]")).not.toBeNull());
+    expect(within(sheet).queryByText("What stands out")).toBeNull();
+  });
+});

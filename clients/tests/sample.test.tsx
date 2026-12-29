@@ -9,7 +9,8 @@ import { NOT_IN_SAMPLE, sampleFetch } from "../src/sample/answers";
 import { lineup, matchup } from "../src/sample/league/lineup";
 import { stories } from "../src/sample/league/recap";
 import { power, transactions } from "../src/sample/league/race";
-import { SAMPLE_PAGES, sampleStore } from "../src/sample/SampleApp";
+import { SAMPLE_PAGES } from "../src/sample/pages";
+import { sampleStore } from "../src/sample/SampleApp";
 
 const ASK = "/api/v1/sleeper/leagues/100000000000000002";
 

@@ -1,6 +1,7 @@
 {
   "label": "Account",
   "report": "Account",
+  "related": ["/app/guide/", "/app/privacy/", "/app/problem/"],
   "menu": {
     "section": null,
     "order": 130

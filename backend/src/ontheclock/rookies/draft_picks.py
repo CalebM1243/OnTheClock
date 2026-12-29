@@ -30,6 +30,12 @@ _TEAMS = {"GNB": "GB", "KAN": "KC", "LVR": "LV", "NWE": "NE", "NOR": "NO", "SFO"
 """Where the file's club codes differ from ours."""
 
 
+def club_code(raw: str | None) -> str | None:
+    """The file's club letters as ours, or ``None`` for a club that isn't one now."""
+    code = (raw or "").strip().upper()
+    return team_code(_TEAMS.get(code, code))
+
+
 @dataclass(frozen=True)
 class Taken:
     round: int
@@ -73,8 +79,7 @@ def parse(text: str, season: int) -> Draft | None:
         number, pick = row.get("round") or "", row.get("pick") or ""
         if not key or not number.isdecimal() or not pick.isdecimal():
             continue
-        raw = (row.get("team") or "").strip().upper()
-        team = team_code(_TEAMS.get(raw, raw))
+        team = club_code(row.get("team"))
         by_name.setdefault(key, []).append(Taken(int(number), int(pick), team))
         if team is not None:
             lasts.add((key.split()[-1], team))
