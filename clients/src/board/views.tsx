@@ -1,4 +1,5 @@
 /** The board's lists: tiers, bargains and overpriced, who is moving, and one player's row. */
+import { ordinal } from "../core/ordinal";
 import { createContext, type ComponentChildren, type FunctionComponent, type JSX } from "preact";
 import { useCallback, useContext, useMemo, useRef, useState } from "preact/hooks";
 
@@ -841,6 +842,28 @@ function Bye({ week }: { readonly week: number }): JSX.Element {
   );
 }
 
+/** The big number on a row: our rank, or on My list the person's own place for him. */
+function RowNumber(props: {
+  readonly place: number | undefined;
+  readonly ours: number;
+}): JSX.Element {
+  const { place } = props;
+  return (
+    <span class="otb-rank" title={place === undefined ? "Rank by our value" : "Place on my list"}>
+      {place ?? props.ours}
+    </span>
+  );
+}
+
+/** Our rank by value, where the row's big number is something else. */
+function OurRank(props: {
+  readonly place: number | undefined;
+  readonly ours: number;
+}): JSX.Element | null {
+  if (props.place === undefined) return null;
+  return <span class="otb-ours">our {ordinal(props.ours)}</span>;
+}
+
 export function PlayerRow(props: {
   readonly player: BoardPlayer;
   readonly board: BoardOut;
@@ -848,6 +871,8 @@ export function PlayerRow(props: {
   readonly large?: boolean;
   /** Say a plain Target too (My list). */
   readonly sayTag?: boolean;
+  /** His place on My list: the row's number then, and our rank goes in the small line. */
+  readonly place?: number;
   /** Stands under the row. */
   readonly children?: ComponentChildren;
 }): JSX.Element {
@@ -871,9 +896,7 @@ export function PlayerRow(props: {
       data-kept={kept ? "true" : undefined}
       style={{ "--team": kept ? "var(--ot-muted)" : teamWash(player.team) }}
     >
-      <span class="otb-rank" title="Rank by our value">
-        {player.valueRank}
-      </span>
+      <RowNumber place={props.place} ours={player.valueRank} />
       <Tap
         player={{ ...player, facts: boardFacts(player, board, write, auction, picks, compare) }}
         alone={editing}
@@ -898,6 +921,7 @@ export function PlayerRow(props: {
             {player.points.toFixed(0)} pts
           </span>
           <Cost player={player} board={board} kept={kept} />
+          <OurRank place={props.place} ours={player.valueRank} />
         </span>
         <Badges
           player={player}

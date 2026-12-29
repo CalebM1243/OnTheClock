@@ -484,11 +484,12 @@ describe("the dashboard", () => {
     expect(local.clients).toHaveLength(1);
   });
 
-  /** The byes are read as a draft opens: not what these two are about. */
+  /** The byes and the person's draft plan are read as a draft opens: not what these two
+   * are about. */
   const notByes =
     (send: FetchLike): FetchLike =>
     (url, init) =>
-      url.endsWith("/nfl/byes")
+      url.endsWith("/nfl/byes") || url.includes("/api/v1/plans/")
         ? Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) })
         : send(url, init);
 
