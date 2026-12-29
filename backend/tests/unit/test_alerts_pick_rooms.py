@@ -108,3 +108,16 @@ async def test_the_advice_is_asked_for_as_the_live_page_would(
     assert await found.advice(1, room, "m4") == "served"  # type: ignore[comparison-overlap]
     assert asked == [("f1", "m4", {"client": "account:1", "owner": owner, "plan": True})]
     assert await rooms().advice(1, room, "m4") is None
+
+
+async def test_server_limits_on_a_team_number() -> None:
+    context = SimpleNamespace(league_name="Beta", league_id="77")
+    feed = SimpleNamespace(
+        feed_id="f1",
+        owner=Caller("account:1"),
+        team_id=None,
+        source=SimpleNamespace(context=context),
+    )
+    feeds = SimpleNamespace(open_feeds=lambda: [feed])
+    (room,) = await rooms(espn_feeds=feeds, espn_hub=Hub()).espn_rooms("account:1")
+    assert room.manager_id is None
