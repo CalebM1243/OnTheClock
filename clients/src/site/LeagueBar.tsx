@@ -8,11 +8,12 @@
 import { NewSeasonLater } from "./NewSeasonLater";
 import { AgainButton } from "./AgainButton";
 import { passes, useAskAgain } from "./ask-again";
-import type { JSX } from "preact";
+import type { RefObject, JSX } from "preact";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import type { DraftReminderProps } from "./DraftReminder";
 import { DraftReminderLater } from "./DraftReminderLater";
+import { Icon } from "./Icon";
 import { RereadLater } from "./RereadLater";
 import type { TextStore } from "../dashboard/remembered";
 import { readLeague, type KeepersFetch } from "../keepers/load";
@@ -72,6 +73,8 @@ export interface LeagueBarProps {
   /** Told once a league whose settings weren't here has been read, or can't be: a page
    * that draws from them waits for this (#1642). */
   readonly onSettled?: () => void;
+  /** A page beside League: the league as one chip that opens the same settings. */
+  readonly chip?: boolean;
 }
 
 /** A new source, or a draft type picked by hand, is no longer known to be linear. */
@@ -556,6 +559,54 @@ function Notes(props: {
   );
 }
 
+/** The league's name and settings, and what opens the form: a row with its button, or on a
+ * page beside League the whole of it as one chip. */
+function Line(
+  props: LeagueBarProps & {
+    readonly row: RefObject<HTMLButtonElement | null>;
+    readonly open: boolean;
+    readonly onOpen: () => void;
+    readonly tag: JSX.Element | null;
+  },
+): JSX.Element {
+  const { setup, chip, open } = props;
+  const name =
+    setup.source.kind === "typed" ? "Settings" : namedLeague(setup.source, props.storage);
+  const words = open ? "Done" : "Change";
+  const button = (
+    <button
+      ref={props.row}
+      type="button"
+      class={chip ? "ots-chip" : "ot-btn"}
+      aria-expanded={open}
+      onClick={props.onOpen}
+    >
+      {chip ? (
+        <>
+          <strong>{name}</strong>
+          <Settings setup={setup} />
+          <Icon name="chevron-down" />
+          <span class="ot-sr">{words}</span>
+        </>
+      ) : (
+        words
+      )}
+    </button>
+  );
+  return (
+    <div class="ots-league-line">
+      {chip ? null : (
+        <div>
+          <strong>{name}</strong>
+          <Settings setup={setup} />
+        </div>
+      )}
+      {chip ? button : props.tag}
+      {chip ? props.tag : button}
+    </div>
+  );
+}
+
 export function LeagueBar(props: LeagueBarProps): JSX.Element {
   const { setup } = props;
   const [open, setOpen] = useState<Open>(null);
@@ -587,27 +638,23 @@ export function LeagueBar(props: LeagueBarProps): JSX.Element {
   const tag = todo.left > 0 || todo.list !== null;
   const { row, onFocusIn } = useKeptPlace();
   return (
-    <section class="ots-league" aria-label="Your league" ref={section} onFocusIn={onFocusIn}>
-      <div class="ots-league-line">
-        <div>
-          <strong>
-            {setup.source.kind === "typed" ? "Settings" : namedLeague(setup.source, props.storage)}
-          </strong>
-          <Settings setup={setup} />
-        </div>
-        {tag ? (
-          <ReadyTag left={todo.left} open={open === "todo"} onToggle={() => toggle("todo")} />
-        ) : null}
-        <button
-          ref={row}
-          type="button"
-          class="ot-btn"
-          aria-expanded={open === "form"}
-          onClick={() => toggle("form")}
-        >
-          {open === "form" ? "Done" : "Change"}
-        </button>
-      </div>
+    <section
+      class={props.chip ? "ots-league ots-leaguechip" : "ots-league"}
+      aria-label="Your league"
+      ref={section}
+      onFocusIn={onFocusIn}
+    >
+      <Line
+        {...props}
+        row={row}
+        open={open === "form"}
+        onOpen={() => toggle("form")}
+        tag={
+          tag ? (
+            <ReadyTag left={todo.left} open={open === "todo"} onToggle={() => toggle("todo")} />
+          ) : null
+        }
+      />
       <Said message={said} />
       <Notes note={props.note} defenders={setup.defenders} source={setup.source} />
       {tag ? (
