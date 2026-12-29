@@ -652,6 +652,8 @@ describe("proof that a draft room was read (#1358)", () => {
     expect(asked).toEqual([
       "https://otc.example/api/v1/account/draft-reading",
       { Accept: "application/json", Authorization: "Bearer key" },
+      "https://otc.example/api/v1/board/notes",
+      { Accept: "application/json", Authorization: "Bearer key" },
     ]);
     for (const [status, body] of [
       [401, {}],
@@ -661,7 +663,9 @@ describe("proof that a draft room was read (#1358)", () => {
       [200, { espn: { at: "soon", picks: 3 }, sleeper: null }],
       [200, []],
     ] as const) {
-      expect(await readDraftReadings(() => answer(status, body), "", "")).toBeUndefined();
+      const roomsOnly = (url: string) =>
+        url.endsWith("/notes") ? answer(500, {}) : answer(status, body);
+      expect(await readDraftReadings(roomsOnly, "", "")).toBeUndefined();
     }
     const down = () => Promise.reject(new Error("offline"));
     expect(await readDraftReadings(down, "", "")).toBeUndefined();

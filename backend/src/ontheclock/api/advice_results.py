@@ -31,6 +31,7 @@ from ontheclock.domain.models import DomainModel
 from ontheclock.lineups.record import KeptWeek, Man
 from ontheclock.lineups.record_grade import Graded, Totals, Verdict, grade, totals
 from ontheclock.lineups.record_store import season_of
+from ontheclock.usage.features import Feature, counts_as
 from ontheclock.waivers.matchup import GameLines
 from ontheclock.waivers.service import WaiverService
 
@@ -180,6 +181,7 @@ async def _sleeper_week(
     response_model=AdviceRecordOut,
     dependencies=[Depends(league_place)],
 )
+@counts_as(Feature.LINEUP)
 async def sleeper_advice_record(
     request: Request,
     league_id: SleeperLeagueId,
@@ -216,6 +218,7 @@ async def _espn_week(lines: GameLines, season: int, week: int, kept: KeptWeek) -
 
 
 @router.get("/espn/leagues/{league_id}/advice-record", response_model=AdviceRecordOut)
+@counts_as(Feature.LINEUP)
 async def espn_advice_record(
     request: Request, league_id: EspnLeagueId, lines: Lines
 ) -> AdviceRecordOut:

@@ -32,6 +32,7 @@ from ontheclock.api.waivers import (
 from ontheclock.domain.models import DomainModel
 from ontheclock.league_copies import Kind, restored
 from ontheclock.league_rules import Facts, different, rules
+from ontheclock.usage.features import LOOKUP_PAGE, not_counted
 from ontheclock.waivers.service import WaiverService
 
 router = APIRouter(
@@ -79,6 +80,7 @@ def _answer(facts: Facts, *, partial: bool, read_at: datetime | None) -> LeagueR
     response_model=LeagueRulesAnswer,
     dependencies=[Depends(league_place)],
 )
+@not_counted(LOOKUP_PAGE)
 async def sleeper_league_rules(
     league_id: SleeperLeagueId,
     service: Annotated[WaiverService, Depends(get_waivers)],
@@ -102,6 +104,7 @@ async def sleeper_league_rules(
     response_model=LeagueRulesAnswer,
     dependencies=[restored(Kind.WAIVERS), restored(Kind.PRACTICE)],
 )
+@not_counted(LOOKUP_PAGE)
 async def espn_league_rules(request: Request, league_id: EspnLeagueId) -> LeagueRulesAnswer:
     """As :func:`sleeper_league_rules`, from the extension's last read of an ESPN league."""
     kept = await last_read_of(request, league_id)

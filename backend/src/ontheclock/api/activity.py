@@ -32,6 +32,7 @@ from ontheclock.league_copies import Kind, restored
 from ontheclock.transactions.activity import Activity, ActivityKind
 from ontheclock.transactions.service import TransactionsNotReadyError
 from ontheclock.transactions.store import CardStore
+from ontheclock.usage.features import Feature, counts_as
 
 router = APIRouter(
     prefix="/api/v1",
@@ -103,6 +104,7 @@ def _time(at_ms: int) -> datetime | None:
     response_model=LeagueActivity,
     dependencies=[Depends(league_place)],
 )
+@counts_as(Feature.REPORT_CARDS)
 async def league_activity(
     request: Request,
     league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
@@ -125,6 +127,7 @@ async def league_activity(
     response_model=LeagueActivity,
     dependencies=[restored(Kind.HISTORY)],
 )
+@counts_as(Feature.REPORT_CARDS)
 def espn_activity(
     request: Request,
     league_id: EspnLeagueId,

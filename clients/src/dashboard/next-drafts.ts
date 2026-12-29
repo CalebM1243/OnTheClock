@@ -107,3 +107,32 @@ export function draftWhen(draft: NextDraft, now: number, timeZone?: string): str
   });
   return `${date}, ${time}`;
 }
+
+/** Two drafts closer together than this run into each other. */
+export const OVERLAP_MS = 3 * 60 * 60 * 1000;
+
+const atTime = (ms: number, timeZone?: string): string =>
+  new Date(ms).toLocaleTimeString("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+    ...(timeZone === undefined ? {} : { timeZone }),
+  });
+
+/** For each draft that runs into another, by league: the line both cards say. */
+export function overlapLines(
+  drafts: readonly Pick<NextDraft, "leagueId" | "start">[],
+  timeZone?: string,
+): ReadonlyMap<string, string> {
+  const dated = drafts
+    .flatMap((d) => (d.start === null ? [] : [{ id: d.leagueId, start: d.start }]))
+    .sort((a, b) => a.start - b.start);
+  const lines = new Map<string, string>();
+  dated.forEach((later, i) => {
+    const earlier = dated[i - 1];
+    if (earlier === undefined || later.start - earlier.start >= OVERLAP_MS) return;
+    const line = `Your two drafts overlap: ${atTime(earlier.start, timeZone)} and ${atTime(later.start, timeZone)}`;
+    if (!lines.has(earlier.id)) lines.set(earlier.id, line);
+    lines.set(later.id, line);
+  });
+  return lines;
+}

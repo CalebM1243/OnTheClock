@@ -21,6 +21,7 @@ from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import get_game_lines
 from ontheclock.domain.models import DomainModel
 from ontheclock.lineups import nfl_bracket, playoff_pool
+from ontheclock.usage.features import PLAYOFF_POOL, not_counted
 
 _LOG = logging.getLogger(__name__)
 _WEEKS = range(1, 19)
@@ -150,6 +151,7 @@ async def _season(app: FastAPI) -> int:
 
 
 @router.get("/playoff-pool", response_model=PlayoffPoolOut)
+@not_counted(PLAYOFF_POOL)
 async def playoff_pool_route(request: Request, scoring: Scoring = "ppr") -> PlayoffPoolOut:
     app = request.app
     lines = get_game_lines(request)

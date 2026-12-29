@@ -42,6 +42,7 @@ from ontheclock.adapters.errors import (
     UnexpectedPayloadError,
 )
 from ontheclock.adapters.espn.players import SleeperPlayer
+from ontheclock.api.espn_finished import EspnFinished, espn_finished
 from ontheclock.api.listed import listed_players, read_players, with_defenders, with_names
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.turns import places_of
@@ -94,6 +95,7 @@ from ontheclock.trades.offers import (
 from ontheclock.trades.points import PlayerPoints
 from ontheclock.trades.sleeper import TRADES_OFF, Finished, TradeService
 from ontheclock.trades.store import get_trade_store_of
+from ontheclock.usage.features import Feature, counts_as
 from ontheclock.waivers.live import LivePlayer
 from ontheclock.waivers.player_list import NONE_PLAYED, Played, played_totals
 from ontheclock.waivers.rules import IDP_SLOTS
@@ -440,6 +442,7 @@ async def _sleeper_league(
     response_model=TradeLeagueOut,
     dependencies=[Depends(league_place)],
 )
+@counts_as(Feature.TRADES)
 async def sleeper_trade_league(
     request: Request,
     league_id: SleeperId,
@@ -521,6 +524,7 @@ async def open_trade_league(
     response_model=TradeAnalysisOut,
     dependencies=[Depends(league_place)],
 )
+@counts_as(Feature.TRADES)
 async def sleeper_trade_analysis(
     request: Request,
     league_id: SleeperId,
@@ -813,6 +817,7 @@ def _ideas_key(league_id: Hashable, team: str, league: TradeLeague) -> Hashable:
     "/sleeper/leagues/{league_id}/trade-ideas",
     response_model=TradeIdeasOut,
 )
+@counts_as(Feature.TRADES)
 async def sleeper_trade_ideas(
     request: Request,
     league_id: SleeperId,
@@ -980,6 +985,7 @@ def _worked_with(
 
 
 @router.get("/{platform}/leagues/{league_id}/trade-offers", response_model=OffersOut)
+@counts_as(Feature.TRADES)
 async def trade_offers(
     request: Request,
     platform: Platform,
@@ -1006,6 +1012,7 @@ async def _league_of(
 
 
 @router.put("/{platform}/leagues/{league_id}/trade-offers", response_model=OfferIn)
+@counts_as(Feature.TRADES)
 async def mark_trade_offer(
     request: Request,
     platform: Platform,
@@ -1109,6 +1116,7 @@ async def _names_of(
 
 
 @router.delete("/{platform}/leagues/{league_id}/trade-offers/{idea}", status_code=204)
+@counts_as(Feature.TRADES)
 async def undo_trade_offer(
     request: Request,
     platform: Platform,
@@ -1154,13 +1162,19 @@ async def _kept(request: Request, league_id: str, *, rosters: bool = False) -> T
 @router.get(
     "/espn/leagues/{league_id}/trade-league",
     response_model=TradeLeagueOut,
-    dependencies=[restored(Kind.WAIVERS, Kind.HISTORY)],
+    dependencies=[restored(Kind.WAIVERS, Kind.HISTORY, Kind.RULES)],
 )
+@counts_as(Feature.TRADES)
 async def espn_trade_league(
-    request: Request, league_id: EspnId, rosters: bool = False
+    request: Request,
+    league_id: EspnId,
+    service: Annotated[TradeService, Depends(get_trades)],
+    rosters: bool = False,
 ) -> TradeLeagueOut:
     """``rosters``: the asker only wants who is on which team, so a finished season's
-    teams are given too."""
+    teams are given too, as they ended."""
+    if rosters and (back := await espn_finished(request, league_id, service.waivers)):
+        return await asyncio.to_thread(_espn_finished_out, back)
     league = await _kept(request, league_id, rosters=rosters)
     out = await asyncio.to_thread(league_out, league)
     read = get_espn_store_of(request.app).get(_caller_key(request), league_id)
@@ -1171,11 +1185,19 @@ async def espn_trade_league(
     return out.model_copy(update=update) if update else out
 
 
+def _espn_finished_out(back: EspnFinished) -> TradeLeagueOut:
+    """:func:`finished_out`, with the season's points under ESPN's ids."""
+    totals = {} if back.stats is None else played_totals(back.stats, 1)
+    by_espn = {espn_id: totals[key] for espn_id, key in back.keys.items() if key in totals}
+    return finished_out(back.finished, back.players, by_espn)
+
+
 @router.post(
     "/espn/leagues/{league_id}/trade-analysis",
     response_model=TradeAnalysisOut,
     dependencies=[restored(Kind.WAIVERS)],
 )
+@counts_as(Feature.TRADES)
 async def espn_trade_analysis(
     request: Request, league_id: EspnId, body: TradeRequest
 ) -> TradeAnalysisOut:
@@ -1191,6 +1213,7 @@ NO_PLAYER_LIST = "Sleeper's player list couldn't be read. Try later."
     response_model=TradeIdeasOut,
     dependencies=[restored(Kind.WAIVERS, Kind.HISTORY)],
 )
+@counts_as(Feature.TRADES)
 async def espn_trade_ideas(
     request: Request,
     league_id: EspnId,

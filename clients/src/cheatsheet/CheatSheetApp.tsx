@@ -48,6 +48,7 @@ import { KeepSheet } from "./KeepSheet";
 import { SaveSheet } from "./SaveSheet";
 import { MyListBlock, MyListSwitch, useMyList, type MyListState } from "./MyListBlock";
 import { PlayerOpener } from "../player/Tap";
+import { PlanBlock, SheetPlan } from "./PlanBlock";
 import { SheetName } from "./SheetName";
 import { sheetFileName, sheetFileText } from "./sheet-file";
 import type { BoardPlayer } from "../core/api.gen";
@@ -68,6 +69,8 @@ import { leagueKey, loadReady, printedFor, rememberPrinted, type Printed } from 
 import { kindKnown, rememberKind, sourceIsDynasty } from "../site/league-kind";
 import { ThisSeasonOnly } from "../site/ThisSeasonOnly";
 import { SiteFooter } from "../ui/SiteNav";
+
+const NO_MARKS: ReadonlyMap<string, PlayerTag> = new Map();
 
 export interface CheatSheetProps {
   readonly serverUrl: string;
@@ -174,7 +177,7 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
   // With no league saved by a prep page yet, the League page's league stands in, as on the
   // Board, Scouting and Practice: every prep page starts from the same league.
   const [setup, setSetup] = useState<LeagueSetup>(() => loadSetupWithLeague(storage));
-  const tags = useTags(props.loadTags, token);
+  const tags = useTags(props.loadTags, token) ?? NO_MARKS;
   const dynasty = useDynastyLeague(props, token, setup.source);
   const changeSetup = (next: LeagueSetup): void => {
     // Kept as typed (a lineup with no starters says so and can't be sent); what is saved
@@ -220,29 +223,31 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
   return (
     <div class="ots-frame cs-frame">
       <Header />
-      <View
-        step={step}
-        text={text}
-        onText={setText}
-        onFind={findTeams}
-        onMake={make}
-        onKey={keep}
-        storage={storage}
-        mode={mode}
-        onMode={(next) => {
-          byItself.stop();
-          setMode(next);
-          setStep({ kind: "idle" });
-        }}
-        onSettings={fromSettings}
-        onSpot={spotChoice(setup, changeSetup, fromSettings)}
-        setup={setup}
-        onSetup={changeSetup}
-        bar={{ serverUrl: props.serverUrl, token, fetch: props.fetch }}
-        tags={tags}
-        dynasty={dynasty}
-        loadNames={(season) => loadListNames(server(), season)}
-      />
+      <SheetPlan server={{ serverUrl: props.serverUrl, token, fetch: props.fetch }} setup={setup}>
+        <View
+          step={step}
+          text={text}
+          onText={setText}
+          onFind={findTeams}
+          onMake={make}
+          onKey={keep}
+          storage={storage}
+          mode={mode}
+          onMode={(next) => {
+            byItself.stop();
+            setMode(next);
+            setStep({ kind: "idle" });
+          }}
+          onSettings={fromSettings}
+          onSpot={spotChoice(setup, changeSetup, fromSettings)}
+          setup={setup}
+          onSetup={changeSetup}
+          bar={{ serverUrl: props.serverUrl, token, fetch: props.fetch }}
+          tags={tags}
+          dynasty={dynasty}
+          loadNames={(season) => loadListNames(server(), season)}
+        />
+      </SheetPlan>
       <SiteFooter />
     </div>
   );
@@ -1258,6 +1263,7 @@ export function Sheet(props: {
         />
         <Jumps groups={groups} picks={windows.length > 0} money={plan !== null} />
         <MarksNote printed={printed} out={out} tags={tags} taken={takenIds(snapshot)} />
+        <PlanBlock />
         <MyListBlock mine={mine} auction={auction !== null} />
         {rookie !== undefined && rows.length === 0 && <p class="cs-foot">{NO_ROOKIES}</p>}
         <div class="cs-grid">

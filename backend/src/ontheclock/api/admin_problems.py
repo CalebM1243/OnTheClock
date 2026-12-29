@@ -24,6 +24,7 @@ from fastapi import APIRouter, Query, Request, Response
 from fastapi.responses import RedirectResponse
 
 from ontheclock.accounts import AccountStore
+from ontheclock.api import placed_by_hand
 from ontheclock.api.auth import _admin, _admin_form, _message_page, form_token
 from ontheclock.api.pages import page
 from ontheclock.problems.names import page_label
@@ -188,3 +189,6 @@ async def mark_open(request: Request) -> Response:
 @router.post("/admin/problems/delete")
 async def delete_report(request: Request) -> Response:
     return await _act(request, "delete")
+
+
+INCLUDE = placed_by_hand

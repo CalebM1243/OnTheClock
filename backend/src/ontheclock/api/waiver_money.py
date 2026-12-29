@@ -30,6 +30,7 @@ from ontheclock.api.waivers import (
     no_espn_read,
 )
 from ontheclock.league_copies import Kind, restored
+from ontheclock.usage.features import Feature, counts_as
 from ontheclock.waivers import money
 from ontheclock.waivers.service import WaiverService
 
@@ -47,6 +48,7 @@ NO_CLAIMS = "This league has no waiver money and no claim order."
     response_model=money.WaiverMoney,
     dependencies=[Depends(league_place)],
 )
+@counts_as(Feature.WAIVERS)
 async def sleeper_waiver_money(
     request: Request,
     league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
@@ -87,6 +89,7 @@ async def sleeper_waiver_money(
     response_model=money.WaiverMoney,
     dependencies=[restored(Kind.WAIVERS)],
 )
+@counts_as(Feature.WAIVERS)
 async def espn_waiver_money(request: Request, league_id: EspnLeagueId) -> money.WaiverMoney:
     kept = await current_league(request, league_id)
     if kept is None or kept.snapshot is None:

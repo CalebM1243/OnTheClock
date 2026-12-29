@@ -1,0 +1,21 @@
+{
+  "id": "week-recap",
+  "label": "Week recap",
+  "needsOpponents": false,
+  "order": 180,
+  "group": "back",
+  "section": "The season so far",
+  "about": "Every game and award, to share.",
+  "icon": "book-open",
+  "search": {
+    "order": 210,
+    "icon": "book-open",
+    "words": "last week results awards group chat",
+    "group": "This week",
+    "line": "What happened last week?"
+  },
+  "linked": true,
+  "on": "all",
+  "what": "the week recap",
+  "before": "This page will tell the story of each week, with a text for your group chat."
+}

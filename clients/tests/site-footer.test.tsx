@@ -35,12 +35,17 @@ describe("the footer", () => {
     expect(folded()).toBe(false);
   });
 
-  it("keeps Guide and Report a problem in sight for someone signed in", () => {
+  it("keeps Everything and Report a problem in sight for someone signed in (#2820)", () => {
     localStorage.setItem(SIGNED_IN_NOTE, "1");
     render(<SiteFooter />);
     expect(folded()).toBe(true);
     const away = [...document.querySelectorAll("footer a[data-folds]")].map((a) => a.textContent);
-    expect(away).toEqual(SITE_FOOTER.map((f) => f.label).slice(1, -1));
+    expect(away).toContain("Guide");
+    expect(away).toEqual(
+      SITE_FOOTER.map((f) => f.label).filter(
+        (label) => label !== "Everything" && label !== "Report a problem",
+      ),
+    );
   });
 
   it("opens the rest in place, with focus on the first of them, and shuts again", async () => {
@@ -49,7 +54,7 @@ describe("the footer", () => {
     const more = screen.getByRole("button", { name: "More links" });
     expect(more.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(more);
-    await vi.waitFor(() => expect(document.activeElement?.textContent).toBe("Playoffs"));
+    await vi.waitFor(() => expect(document.activeElement?.textContent).toBe("Guide"));
     expect(more.getAttribute("aria-expanded")).toBe("true");
     expect(folded()).toBe(false);
     fireEvent.click(more);

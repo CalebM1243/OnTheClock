@@ -127,4 +127,13 @@ ${DRAFT_BOARD_CSS}.otp-grade { flex: none; min-width: 44px; height: 40px; paddin
   .otp-chart li { flex: 1 1 0; max-width: 60px; }
 }
 @media (forced-colors: active) { .otp-chart-bar { background: CanvasText; } }
+/* A wide screen: the finished board has the whole width, the report under it (#2806). */
+@media (min-width: 1100px) {
+  .otp-draft.otp-draft:has(.otp-done, .otp-finish) { grid-template-columns: minmax(0, 1fr); max-width: 1440px; }
+  .otp-draft.otp-draft:has(.otp-done, .otp-finish) .otp-board { grid-column: 1; grid-row: 1; height: auto; max-height: none; }
+  .otp-draft.otp-draft:has(.otp-done, .otp-finish) .otp-advice { grid-column: 1; grid-row: 2; position: static; height: auto; width: 100%; max-width: 760px; justify-self: center; }
+  .otp-draft.otp-draft:has(.otp-finish) .otp-board { grid-row: 2; }
+  .otp-draft.otp-draft:has(.otp-finish) .otp-advice { grid-row: 3; }
+  .otp-draft.otp-draft:has(.otp-done, .otp-finish) .otp-board-grid { --cell: calc(104 * var(--ot-u, 1px)); }
+}
 `;

@@ -21,6 +21,7 @@ from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import _caller_account, _caller_key
 from ontheclock.board.notes import NoteStore, PlanLimitError, SavedPlan
 from ontheclock.domain.models import DomainModel
+from ontheclock.usage.features import Feature, counts_as
 
 MAX_ROUNDS = 25
 MAX_CHOICES = 4
@@ -77,6 +78,7 @@ def _out(saved: SavedPlan | None, replaced: bool = False) -> PlanOut:
 
 
 @router.get("/plans/{league}", response_model=PlanOut)
+@counts_as(Feature.PREP_BOARD)
 async def get_plan(
     request: Request, league: LeagueKey, store: Annotated[NoteStore, Depends(get_notes)]
 ) -> PlanOut:
@@ -85,6 +87,7 @@ async def get_plan(
 
 
 @router.put("/plans/{league}", response_model=PlanOut)
+@counts_as(Feature.PREP_BOARD)
 async def put_plan(
     request: Request,
     league: LeagueKey,

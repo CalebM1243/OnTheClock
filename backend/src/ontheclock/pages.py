@@ -2,6 +2,9 @@
 
 The build writes what the server needs of them into ``pages.json`` beside the built pages.
 Without a build (tests, a checkout) the source files are read instead.
+
+The League page's pages under More are read the same way: ``league-pages.json`` of the
+build, else ``clients/src/league/pages/*.json``.
 """
 
 from __future__ import annotations
@@ -13,6 +16,8 @@ from pathlib import Path
 from typing import Any, Final
 
 _SOURCE: Final = Path(__file__).resolve().parents[3] / "clients" / "src" / "dashboard"
+
+_LEAGUE_SOURCE: Final = _SOURCE.parent / "league" / "pages"
 
 
 @dataclass(frozen=True)
@@ -58,6 +63,20 @@ def load(built: Path | None, source: Path = _SOURCE) -> tuple[DashboardPage, ...
     return tuple(DashboardPage(**row) for row in rows)
 
 
+def load_league_ids(built: Path | None, source: Path = _LEAGUE_SOURCE) -> tuple[str, ...]:
+    """The ids of the League page's pages under More, in the More list's order."""
+    listing = None if built is None else built / "league-pages.json"
+    if listing is not None and listing.is_file():
+        return tuple(json.loads(listing.read_text(encoding="utf-8")))
+    found = []
+    for file in source.glob("*.json"):
+        page = json.loads(file.read_text(encoding="utf-8"))
+        order = page["order"]
+        found.append((order is None, order or 0, file.stem, page["id"]))
+    return tuple(row[-1] for row in sorted(found))
+
+
 _BUILT: Final = os.environ.get("ONTHECLOCK_DASHBOARD_DIR")
 
 PAGES: Final = load(Path(_BUILT) if _BUILT else None)
+LEAGUE_PAGE_IDS: Final = load_league_ids(Path(_BUILT) if _BUILT else None)

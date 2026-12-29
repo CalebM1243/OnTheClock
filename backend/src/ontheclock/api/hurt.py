@@ -39,6 +39,7 @@ from ontheclock.api.waivers import (
 )
 from ontheclock.domain.models import DomainModel
 from ontheclock.league_copies import Kind, restored
+from ontheclock.usage.features import Feature, counts_as
 from ontheclock.waivers.defenders import Defender
 from ontheclock.waivers.espn import EspnWaiverSnapshot
 from ontheclock.waivers.espn_news import sleeper_id
@@ -236,6 +237,7 @@ async def _sleeper_defenders(service: WaiverService, context: Context) -> Mappin
     response_model=HurtOut,
     dependencies=[Depends(league_place)],
 )
+@counts_as(Feature.WAIVERS)
 async def sleeper_hurt(
     request: Request,
     league_id: SleeperLeagueId,
@@ -310,6 +312,7 @@ async def _espn_body_parts(request: Request, kept: Kept) -> dict[str, str]:
     response_model=HurtOut,
     dependencies=[restored(Kind.WAIVERS)],
 )
+@counts_as(Feature.WAIVERS)
 async def espn_hurt(request: Request, league_id: EspnLeagueId, lines: Lines) -> HurtOut:
     """As :func:`sleeper_hurt`, for a league the extension read on ESPN. Statuses are the
     ones the Lineup tab shows: ESPN's, or Sleeper's where its news is newer."""

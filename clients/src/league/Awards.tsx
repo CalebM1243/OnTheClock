@@ -15,7 +15,7 @@ import { TeamTap } from "./TeamTap";
 import { BeforeWeekOne } from "./BeforeWeekOne";
 import { usernameFor } from "./load";
 import { Loading } from "./Loading";
-import { MORE } from "./more-meta";
+import { meta } from "./more-meta";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { NeedsKey } from "./NeedsKey";
 import { Stale } from "./Stale";
@@ -162,6 +162,6 @@ function AwardsPanel(props: TabProps): JSX.Element {
 }
 
 export const awardsTab: LeagueTab = {
-  ...MORE.awards,
+  ...meta("awards"),
   panel: (props) => <AwardsPanel {...props} />,
 };

@@ -26,7 +26,7 @@ import { More } from "./More";
 import { NeedsKey } from "./NeedsKey";
 import { useMoreLines } from "./more-facts";
 import { powerLine } from "./more-lines";
-import { MORE } from "./more-meta";
+import { meta } from "./more-meta";
 
 export interface PowerRankingsProps {
   readonly serverUrl: string;
@@ -227,8 +227,8 @@ function PowerView(props: {
   const mine = power.teams.find((t) => t.team === power.myTeam);
   return (
     <section class="ots-card otl-page otl-topcard" aria-labelledby="otl-power-title">
-      <h2 id="otl-power-title" data-page-heading>
-        Power rankings after week {power.week}
+      <h2 id="otl-power-title" class="otl-once" data-page-heading>
+        <span class="otl-again">Power rankings </span>after week {power.week}
       </h2>
       {mine !== undefined && <YourPlace team={mine} power={power} />}
       <div>
@@ -391,6 +391,6 @@ function PowerPanel(props: TabProps): JSX.Element {
 }
 
 export const powerTab: LeagueTab = {
-  ...MORE.power,
+  ...meta("power"),
   panel: (props) => <PowerPanel {...props} />,
 };

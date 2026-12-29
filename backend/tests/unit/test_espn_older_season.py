@@ -5,6 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from tests.espn_helpers import espn_league
 from tests.unit.test_history_kept_after_season import _history
 from tests.unit.test_league_copies import (
@@ -44,6 +46,7 @@ def _send_older(api: Any, who: dict[str, str]) -> None:
             assert said.json()["season"] == LAST + 1
 
 
+@pytest.mark.timeout(90)  # two server runs and two sets of pages: 26 s seen on a busy runner
 def test_last_years_page_changes_nothing(
     tmp_path: Path, accounts: dict[str, dict[str, str]]
 ) -> None:
@@ -57,6 +60,7 @@ def test_last_years_page_changes_nothing(
         assert _answers(api, jake) == before
 
 
+@pytest.mark.timeout(90)  # two server runs and two sets of pages: 24 s seen on a busy runner
 def test_first_thing_after_a_restart_it_still_changes_nothing(
     tmp_path: Path, accounts: dict[str, dict[str, str]]
 ) -> None:
