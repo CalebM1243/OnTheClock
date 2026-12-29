@@ -55,6 +55,20 @@ try {
     const seats = await page.locator(".otl-wk-seats").first().boundingBox();
     check(seats.width <= 640, `a week's players keep their points near (${seats.width} px)`);
 
+    await openTab(page, "What if");
+    await page.getByRole("button", { name: "Lineups", exact: true }).click();
+    const [table, weeks] = await Promise.all(
+        [".otw-both", ".otw-weeks"].map((card) => page.locator(card).boundingBox()),
+    );
+    check(weeks.x > table.x + table.width, "what if: the changed weeks stand beside the table");
+    await page.getByRole("button", { name: "Schedules", exact: true }).click();
+    const teamNames = page.locator(".otw-swaps tbody .otl-team-name");
+    await teamNames.first().waitFor();
+    const cut = await teamNames.evaluateAll(
+        (all) => all.filter((name) => name.scrollWidth > name.clientWidth).length,
+    );
+    check(cut === 0, `what if: whole team names on a laptop (${cut} cut)`);
+
     await openTab(page, "Season recap");
     const [copy, share] = await Promise.all(
         ["Copy as text", "Share my season"].map((name) =>
