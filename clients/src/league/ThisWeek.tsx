@@ -57,6 +57,7 @@ import { Sure } from "./Sure";
 import { About } from "../site/About";
 import { Stale } from "./Stale";
 import { Starters } from "./Starters";
+import { WeekSideLater } from "./WeekSideLater";
 import { outOf } from "./guillotine-week";
 import { KnockedOut } from "./KnockedOut";
 import {
@@ -737,7 +738,8 @@ function Side(
   const { w, best, beside, onOpen } = props;
   // Before the first kickoff the faces say nothing the lineup jobs over them don't: in one
   // column they wait for the scores, or for a week with no lineup job.
-  const spare = useShort() && w.jobs.length > 0 && stageOf(best) === "before";
+  const short = useShort();
+  const spare = short && w.jobs.length > 0 && stageOf(best) === "before";
   if (spare) return null;
   return (
     <div class="otl-weekside">
@@ -745,8 +747,14 @@ function Side(
         <PickupsCard ir={w.ir} picked={w.picked} onOpen={onOpen} onAgain={props.onAgain} />
       )}
       {!(beside && props.advice === null) && (
-        <Starters lineup={best} kept={props.kept === true} onOpen={() => onOpen("lineup")} />
+        <Starters
+          lineup={best}
+          kept={props.kept === true}
+          rows={!short}
+          onOpen={() => onOpen("lineup")}
+        />
       )}
+      {!short && props.later}
     </div>
   );
 }
@@ -824,6 +832,8 @@ export function ThisWeekView(props: {
   readonly keep?: JSX.Element | null;
   /** The line about your players' news, at the end. */
   readonly news?: JSX.Element | null;
+  /** With two columns, the cards under the starters (WeekSide.tsx); they say the news. */
+  readonly later?: JSX.Element | null;
   /** "Just now", under the score while games are on. */
   readonly justNow?: JSX.Element | null;
   readonly onOpen: (id: string) => void;
@@ -877,7 +887,7 @@ export function ThisWeekView(props: {
       {best !== null && <Side {...props} w={w} best={best} beside={beside} />}
       <Others lineup={w.mine} now={props.now} short here={short} />
       {best !== null && <Underfoot {...props} w={w} />}
-      {props.news}
+      {(short || (props.later ?? null) === null) && props.news}
       {props.keep}
     </Page>
   );
@@ -975,6 +985,18 @@ function keepCard(
 
 /** The line about your players' news, once both answers are in. An injury that a job
  * above already says is not counted again. */
+function inJobsOf(
+  platform: TabProps["platform"],
+  lineup: LoadedLineup | null,
+  advice: Loaded | null,
+): ReadonlySet<string> {
+  const w = workOut(lineup, advice, platform);
+  const jobs = [...w.ir, ...w.jobs, ...(w.picked?.pickups ?? [])];
+  return new Set(
+    jobs.flatMap((job) => [job.first, job.second]).flatMap((side) => side?.player?.name ?? []),
+  );
+}
+
 function newsLine(
   props: TabProps & { readonly leagueId: string },
   username: string | null,
@@ -982,11 +1004,7 @@ function newsLine(
   advice: Loaded | null,
 ): JSX.Element {
   const { serverUrl, fetch, token, platform, storage, leagueId, now } = props;
-  const w = workOut(lineup, advice, platform);
-  const jobs = [...w.ir, ...w.jobs, ...(w.picked?.pickups ?? [])];
-  const inJobs = new Set(
-    jobs.flatMap((job) => [job.first, job.second]).flatMap((side) => side?.player?.name ?? []),
-  );
+  const inJobs = inJobsOf(platform, lineup, advice);
   return (
     <NewsLineLater
       {...{ serverUrl, fetch, token, platform, leagueId, username, storage, inJobs, now }}
@@ -1041,6 +1059,18 @@ function WeekLoaded(props: TabProps & { readonly leagueId: string }): JSX.Elemen
               leagueId={leagueId}
               keep={keepCard(props, leagueId, [lineup.loaded, advice.loaded])}
               news={newsLine(props, username, lineup.loaded, advice.loaded)}
+              later={
+                platform === "yahoo" || mine === null || advice.loaded === null ? null : (
+                  <WeekSideLater
+                    {...{ serverUrl, fetch, token, platform, storage, leagueId, username }}
+                    now={props.now}
+                    week={mine.week}
+                    survival={Boolean(mine.survive || adviceIn(advice.loaded)?.guillotine)}
+                    inJobs={inJobsOf(platform, lineup.loaded, advice.loaded)}
+                    onOpen={props.onOpenTab ?? (() => undefined)}
+                  />
+                )
+              }
               preview={platform === "yahoo" ? null : <PreviewLink {...props} leagueId={leagueId} />}
               asking={{ fetch, serverUrl, token, platform, leagueId, username }}
               justNow={
