@@ -286,6 +286,10 @@ class Lines:
     def now(self) -> datetime:
         return NOW
 
+    async def season_games(self, season: int) -> list[Any]:
+        """No lines or results here: the season's dates are then said by week."""
+        return []
+
     async def byes(self, season: int) -> dict[str, int]:
         return {PRO_TEAMS[p]: week for week, pros in BYES.items() for p in pros}
 
