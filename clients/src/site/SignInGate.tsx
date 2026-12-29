@@ -149,6 +149,7 @@ const WORDS = {
     "Sign in to see your lineup record",
     "Every swap we advised, and how it came out.",
   ],
+  season: ["Your season", "Sign in to see your season", "Your season as a few cards to send."],
   account: [
     "Account",
     "Sign in to see your account",
@@ -159,10 +160,18 @@ const WORDS = {
 export type GatedPage = keyof typeof WORDS;
 
 /** The page the header marks as open. Some are in no part of the menu: "Who should I start?",
- * and the weather, injury, best seasons, touchdown, club change, picks and lineup record
- * pages, so none for them. */
+ * and the weather, injury, best seasons, touchdown, club change, picks, lineup record and
+ * season cards pages, so none for them. */
 type Unlisted =
-  "start" | "outlook" | "injuries" | "seasons" | "touchdowns" | "moves" | "picks" | "record";
+  | "start"
+  | "outlook"
+  | "injuries"
+  | "seasons"
+  | "touchdowns"
+  | "moves"
+  | "picks"
+  | "record"
+  | "season";
 const UNLISTED: ReadonlySet<GatedPage> = new Set<Unlisted>([
   "start",
   "outlook",
@@ -172,6 +181,7 @@ const UNLISTED: ReadonlySet<GatedPage> = new Set<Unlisted>([
   "moves",
   "picks",
   "record",
+  "season",
 ]);
 export const headerOf = (page: GatedPage): Exclude<GatedPage, Unlisted | "sunday"> | null => {
   if (page === "sunday") return "league";

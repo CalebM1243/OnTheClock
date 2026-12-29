@@ -513,6 +513,20 @@ def test_draft_reminders_are_switched_on_and_off(api: TestClient, keys: dict[str
     assert off.json() == {"draftReminders": False}
 
 
+def test_the_near_pick_message_is_switched_on_and_off(
+    api: TestClient, keys: dict[str, Any]
+) -> None:
+    jake = keys["jake"]
+    assert "nearPick" not in api.get(ALERTS, headers=jake).json()
+    answer = api.post(f"{ALERTS}/near", json={"on": True, "username": "jo"}, headers=jake)
+    assert answer.json() == {"nearPick": True}
+    assert api.get(ALERTS, headers=jake).json()["nearPick"] is True
+    assert "nearPick" not in api.get(ALERTS, headers=keys["sam"]).json()
+    off = api.post(f"{ALERTS}/near", json={"on": False}, headers=jake)
+    assert off.json() == {"nearPick": False}
+    assert api.post(f"{ALERTS}/near", json={"on": True}).status_code == 401
+
+
 @pytest.mark.parametrize(
     ("address", "origin"),
     [("https://handcuff.example", "https://handcuff.example"), (None, None)],

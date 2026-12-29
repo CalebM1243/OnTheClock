@@ -1709,6 +1709,20 @@ async function main(colorScheme) {
                 drawn,
             );
         }
+        // The Draft page in March, with the road to the draft on it (#2706).
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+        ]) {
+            const march = async (page) => {
+                await page.clock.setFixedTime(new Date("2027-03-15T17:00:00Z"));
+                await savedKey(page);
+            };
+            const act = (page) =>
+                page.getByRole("heading", { name: "Road to the draft" }).waitFor();
+            const url = `http://127.0.0.1:${dashboard.address().port}/`;
+            screen(`dashboard / in March ${name}`, url, device, null, march, act);
+        }
         for (const path of checkedPages("a11y"))
             for (const [name, device] of [
                 ["desktop", DESKTOP],

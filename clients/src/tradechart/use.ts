@@ -2,7 +2,7 @@
 import { useEffect, useState } from "preact/hooks";
 
 import type { ChartPlayer, TradeCheckOut } from "../core/api.gen";
-import type { KeepersFetch } from "../keepers/load";
+import type { KeepersFetch } from "../keepers/ask";
 import type { LeagueChoice } from "../league/choice";
 import type { LeagueSetup } from "../site/league-setup";
 import { loadOwners } from "../site/owners";

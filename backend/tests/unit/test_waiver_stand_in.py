@@ -108,7 +108,7 @@ class _Client:
             ]
         )
 
-    async def get_raw_players(self) -> Any:
+    async def get_raw_players(self, fields: frozenset[str] | None = None) -> Any:
         self.player_calls += 1
         if self.players is None:
             raise PlatformUnavailableError("down")

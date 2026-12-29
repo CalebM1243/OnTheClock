@@ -61,6 +61,7 @@ from ontheclock.alerts_push import yahoo as yahoo_alerts
 from ontheclock.alerts_push.all_leagues import AppFinder
 from ontheclock.alerts_push.deadline_day import DeadlineAlerts, SleeperDeadlines, espn_deadlines
 from ontheclock.alerts_push.draft_day import AppDraftFinder, DraftReminders
+from ontheclock.alerts_push.pick_rooms import near_watcher
 from ontheclock.alerts_push.recap_day import RecapAlerts, RecapReader, Weekly, weekly_of
 from ontheclock.alerts_push.score_espn import espn_score_view
 from ontheclock.alerts_push.scores import EspnView
@@ -136,6 +137,7 @@ from ontheclock.api import (
     powerrank,
     practice,
     preview,
+    prizes,
     problems,
     rankings,
     records,
@@ -176,6 +178,7 @@ from ontheclock.api import (
 )
 from ontheclock.api import allowed as allowed_api
 from ontheclock.api import handcuffs as handcuffs_api
+from ontheclock.api import injury_history as injury_history_api
 from ontheclock.api import nfl_team as nfl_team_api
 from ontheclock.api import player_seasons as player_seasons_api
 from ontheclock.api import season_leaders as season_leaders_api
@@ -245,6 +248,7 @@ from ontheclock.practice.drafts import PracticeDrafts, PracticeLimits
 from ontheclock.practice.espn import KeptLeague
 from ontheclock.practice.many import FirstRounds
 from ontheclock.prediction.corpus import CorpusDraft
+from ontheclock.prize_store import PRIZES_FILE, PrizeStore
 from ontheclock.problems.store import PROBLEMS_FILE, AddressLimit, ProblemStore
 from ontheclock.recommend.plan_process import planning_in_a_process
 from ontheclock.rewind.service import RewindService
@@ -265,7 +269,7 @@ from ontheclock.sessions.advice import (
     current_draft_season,
 )
 from ontheclock.sessions.consensus import ConsensusSource, ExpertMix, http_fetch
-from ontheclock.sessions.espn_players import FeedMatcher, SleeperPlayerList
+from ontheclock.sessions.espn_players import LIST_FIELDS, FeedMatcher, SleeperPlayerList
 from ontheclock.sessions.findings import FindingsLimits, FindingsSource
 from ontheclock.sessions.history import (
     EspnHistory,
@@ -737,6 +741,7 @@ def create_app(
         nfl_team_api.router,
         allowed_api.router,
         player_seasons_api.router,
+        injury_history_api.router,
         season_leaders_api.router,
         player_list.router,
         player_names.router,
@@ -760,6 +765,7 @@ def create_app(
         claims_night.router,
         built.router,
         awards.router,
+        prizes.router,
         keepers.router,
         trade_check.router,
         trade_chart.router,
@@ -975,6 +981,28 @@ def _open_notes(app: FastAPI, beside: Path | None, key: DataKey | None) -> NoteS
     return notes or NoteStore(None, key=key)
 
 
+def _open_prizes(app: FastAPI, beside: Path | None, key: DataKey | None) -> PrizeStore:
+    """Each person's prizes and who has paid: a file beside the accounts file, as the
+    followed players are kept (else memory only)."""
+    if beside is None:
+        return PrizeStore(None, key=key)
+    path = beside.with_name(PRIZES_FILE)
+    return opened_or_replaced(
+        lambda: PrizeStore(path, key=key), path, "prizes", app.state.data_health
+    ) or PrizeStore(None, key=key)
+
+
+@contextlib.contextmanager
+def _prizes_held(app: FastAPI, beside: Path | None, key: DataKey | None) -> Iterator[None]:
+    """The prizes' store, open while the server runs."""
+    store = app.state.prizes = _open_prizes(app, beside, key)
+    try:
+        yield
+    finally:
+        app.state.prizes = None
+        store.close()
+
+
 @contextlib.contextmanager
 def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
     """The prep board's per-account notes, the followed players, trade offers and the
@@ -1014,7 +1042,8 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
     chance_store = app.state.chance_lines = _open_chances(app, beside, key)
     pickup_store = app.state.pickup_record = _open_pickups(app, beside, key)
     try:
-        yield
+        with _prizes_held(app, beside, key):
+            yield
     finally:
         app.state.followed = None
         followed_store.close()
@@ -1113,10 +1142,11 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
     # "Alert me for all my leagues": the card and the daily look find leagues with this.
     finder = AppFinder(service, espn_kept)
     delivered = _delivered(app)
+    drafts_found = AppDraftFinder(service, _espn_pages(app), time.time)
     reminders = DraftReminders(
         ready.store,
         ready.sender,
-        AppDraftFinder(service, _espn_pages(app), time.time),
+        drafts_found,
         active=active,
         delivered=delivered,
     )
@@ -1124,7 +1154,7 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
     yahoo = _yahoo_alert_reader(app, service, lines)
     sleeper_waivers = alert_loop.SleeperWaiverReader(service, lines, owner)
     espn_waivers = _espn_waiver_reader(app)
-    return alert_loop.running(
+    loop = alert_loop.running(
         alert_loop.AlertLoop(
             ready.store,
             ready.sender,
@@ -1179,6 +1209,17 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
             ),
         )
     )
+    near = near_watcher(app, ready.store, ready.sender, drafts_found, active, delivered)
+    return _both(near, loop)
+
+
+@contextlib.asynccontextmanager
+async def _both(
+    first: contextlib.AbstractAsyncContextManager[None],
+    second: contextlib.AbstractAsyncContextManager[None],
+) -> AsyncIterator[None]:
+    async with first, second:
+        yield
 
 
 def _recap_readers(app: FastAPI) -> dict[str, RecapReader]:
@@ -2014,6 +2055,27 @@ def _register_pickup_record(app: FastAPI, holders: AccountDataHolders) -> None:
     )
 
 
+def _register_prizes(app: FastAPI, holders: AccountDataHolders) -> None:
+    """The prizes and who has paid that a person typed (prize_store.py)."""
+
+    def prizes_count(account_id: int) -> int:
+        return prizes.get_prizes_of(app).count(caller_key(account_id))
+
+    def prizes_forget(account_id: int) -> int:
+        gone = prizes.get_prizes_of(app).delete_account(caller_key(account_id))
+        settings: Settings = app.state.settings
+        if settings.accounts_db is not None:
+            remove_damaged(settings.accounts_db.parent)  # as for the notes, above
+        return gone
+
+    holders.register(
+        "prizes",
+        "Your leagues' prizes and who has paid",
+        count=prizes_count,
+        forget=prizes_forget,
+    )
+
+
 def _register_players_marked(app: FastAPI, holders: AccountDataHolders) -> None:
     """What a person keeps about players: their notes, and whom they follow."""
     _register_board_notes(app, holders)
@@ -2022,6 +2084,7 @@ def _register_players_marked(app: FastAPI, holders: AccountDataHolders) -> None:
     _register_advice_record(app, holders)
     _register_chance_lines(app, holders)
     _register_pickup_record(app, holders)
+    _register_prizes(app, holders)
 
 
 def _register_trade_offers(app: FastAPI, holders: AccountDataHolders) -> None:
@@ -3178,7 +3241,9 @@ def _advice_service(
     checked findings (when there is one). It holds Sleeper's player list (read at most
     once a day): dynasty advice reads ages from it, and ESPN players are matched on it."""
     players = SleeperPlayerList(
-        client.get_raw_players if settings.espn_player_list else None,
+        functools.partial(client.get_raw_players, LIST_FIELDS)
+        if settings.espn_player_list
+        else None,
         kept=KeptCopies(settings.kept_dir),
     )
     players.load_kept()

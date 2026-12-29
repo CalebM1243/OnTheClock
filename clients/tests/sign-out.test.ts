@@ -197,6 +197,8 @@ const HARMLESS: readonly string[] = [
   "ontheclock.board.kind.v1",
   // The number on the app's icon: sign-out empties its jobs; the switch is this device's.
   "ontheclock.badge.v1",
+  // Whether this device's TV screens sound a pick: about the device (#2717).
+  "ontheclock.tvsound.v1",
 ];
 
 describe("every ontheclock.* browser key", () => {
