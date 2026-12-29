@@ -18,6 +18,7 @@ from pydantic import Field
 
 from ontheclock.adapters.errors import AdapterError
 from ontheclock.adapters.sleeper.seasons import obj
+from ontheclock.api.pass_td import PassTd
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.swap import SleeperLeagueId
 from ontheclock.api.turns import turns_of
@@ -130,7 +131,7 @@ async def season_leaders(
     request: Request,
     asked: Annotated[Question, Depends()],
     scoring: Annotated[Literal["ppr", "half", "std"], Query()] = "half",
-    pass_td: Annotated[Literal[4, 6], Query(alias="passTd")] = 4,
+    pass_td: PassTd = 4,
     te_premium: Annotated[float, Query(alias="tePremium", ge=0.0, le=2.0)] = 0.0,
 ) -> SeasonLeaders:
     settings = ScoringSettings(

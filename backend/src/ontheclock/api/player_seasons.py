@@ -20,6 +20,7 @@ from ontheclock.adapters.errors import AdapterError
 from ontheclock.adapters.sleeper.projections import league_table, played_scorer
 from ontheclock.adapters.sleeper.seasons import obj
 from ontheclock.api.listed import listed_players
+from ontheclock.api.pass_td import PassTd
 from ontheclock.api.player import PlayerId
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.swap import SleeperLeagueId, sleeper_key
@@ -167,7 +168,7 @@ async def player_seasons(
     request: Request,
     player_id: PlayerId,
     scoring: Annotated[Literal["ppr", "half", "std"], Query()] = "half",
-    pass_td: Annotated[Literal[4, 6], Query(alias="passTd")] = 4,
+    pass_td: PassTd = 4,
     te_premium: Annotated[float, Query(alias="tePremium", ge=0.0, le=2.0)] = 0.0,
 ) -> EarlierSeasons:
     """In standard scoring with these settings, for a page with no league."""

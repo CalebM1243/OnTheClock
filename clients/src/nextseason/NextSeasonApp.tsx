@@ -122,6 +122,7 @@ function Chips(props: {
         <button
           key={choice.id}
           type="button"
+          class="otns-chip"
           aria-pressed={props.chosen === choice.id}
           onClick={() => props.onPick(choice.id)}
         >

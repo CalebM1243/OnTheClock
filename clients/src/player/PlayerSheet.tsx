@@ -5,7 +5,7 @@
  * buttons lead to the pages that do. Loaded with `import()` by Tap.tsx, never by a page.
  */
 import type { JSX } from "preact";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import type { PlayerView } from "../core/api.gen";
 import { clock, weekday } from "../core/clock";
@@ -13,6 +13,7 @@ import { injuryView } from "../core/injury";
 import { notReady } from "../league/load";
 import { platformLink, siteName } from "../league/platform-link";
 import { clockLine } from "../league/clock-line";
+import { OnlyPages } from "../league/limit";
 import { ownedNotes, percent } from "../league/owned";
 import { browserTabHistory, type TabHistory } from "../league/tab-history";
 import { Icon } from "../site/Icon";
@@ -186,7 +187,9 @@ function known(player: TapPlayer, view: PlayerView | null): TapPlayer {
 /** His club's letters, leading to its depth chart (issue #2040). */
 function ClubLink(props: { readonly team: string; readonly onClose: () => void }): JSX.Element {
   const { team, onClose } = props;
-  if (!/^[A-Z]{2,3}$/.test(team) || team === "FA") return <span>{team}</span>;
+  // A made-up league (limit.ts) has no page about his club.
+  const whole = useContext(OnlyPages) === null;
+  if (!whole || !/^[A-Z]{2,3}$/.test(team) || team === "FA") return <span>{team}</span>;
   const tap = (event: MouseEvent): void => {
     // Opened from that club's own page: closing is all there is to do.
     const here = `${location.pathname}${location.hash}` === `/app/teams/#team/${team}`;
@@ -509,7 +512,8 @@ function Actions(props: {
       showRow(player.playerId);
     });
   const canTrade = tab !== "trade" && TRADED.has(ahead.player.position ?? "");
-  const site = siteLink(place, loaded);
+  const whole = useContext(OnlyPages) === null;
+  const site = whole ? siteLink(place, loaded) : null;
   const buttons = [
     status === "yours" && tab !== "lineup" && (
       <button key="lineup" type="button" class="ot-btn" onClick={go("lineup")}>
@@ -548,7 +552,9 @@ function Actions(props: {
 function Help(props: { readonly place: SheetProps; readonly loaded: Ready }): JSX.Element | null {
   const { status, ahead } = props.loaded.view;
   // Yahoo has no answer to ask for, nor has any league out of season.
-  const asked = status === "free" && ahead !== null && props.place.platform !== "yahoo";
+  // Nor has the sample league (limit.ts).
+  const whole = useContext(OnlyPages) === null;
+  const asked = whole && status === "free" && ahead !== null && props.place.platform !== "yahoo";
   const [Words, setWords] = useState<(typeof import("./WouldHelp"))["WouldHelp"] | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -695,13 +701,39 @@ function Earlier(props: {
         <Part
           key={player.playerId}
           at={{ fetch, serverUrl, storage, token, platform, leagueId }}
-          playerId={player.playerId}
+          // The answer's own number: the Board's ids carry "sleeper:", which the route refuses.
+          playerId={view.playerId}
           now={view.season}
           team={known(player, view).team ?? null}
           position={view.ahead?.player.position ?? player.position}
         />
       )}
     </details>
+  );
+}
+
+/** The games he has missed hurt, under his earlier seasons; a defense has none. */
+function Hurt(props: { readonly place: SheetProps; readonly loaded: Ready }): JSX.Element | null {
+  const [Part, setPart] = useState<(typeof import("./InjuryHistory"))["InjuryPast"] | null>(null);
+  const { fetch, serverUrl, token, platform, player } = props.place;
+  const position = props.loaded.view.ahead?.player.position ?? player.position;
+  const asked = position !== "DEF" && !DEFENDERS.has(props.loaded.view.unrated?.position ?? "");
+  useEffect(() => {
+    if (!asked) return;
+    // It adds to the view: without it, the rest is all there.
+    import("./InjuryHistory").then(
+      (module) => setPart(() => module.InjuryPast),
+      () => undefined,
+    );
+  }, [asked]);
+  if (Part === null || fetch === undefined || serverUrl === undefined) return null;
+  if (token === undefined || !asked) return null;
+  return (
+    <Part
+      key={player.playerId}
+      at={{ fetch, serverUrl, token, platform, leagueId: props.loaded.leagueId }}
+      playerId={player.playerId}
+    />
   );
 }
 
@@ -783,16 +815,30 @@ function League(props: { readonly place: SheetProps; readonly loaded: Ready }): 
   );
 }
 
+/** His way through this league, and his earlier seasons. */
+function Beyond(props: { readonly place: SheetProps; readonly loaded: Ready }): JSX.Element {
+  return (
+    <>
+      <League {...props} />
+      <Earlier place={props.place} loaded={props.loaded} />
+      <Hurt place={props.place} loaded={props.loaded} />
+    </>
+  );
+}
+
 function Body(props: {
   readonly place: SheetProps;
   readonly loaded: Ready;
   readonly close: (next?: () => void) => void;
 }): JSX.Element {
   const { view } = props.loaded;
+  // The sample league has no answers for what his points are made of, adding him, his way
+  // through the league or earlier seasons: those are left out.
+  const whole = useContext(OnlyPages) === null;
   const weeks = weeksOf(view);
   const empty = view.ahead === null && view.season === null;
   const latest = latestWords(view.latest);
-  const parts = partsFor(props.place, props.loaded.leagueId);
+  const parts = whole ? partsFor(props.place, props.loaded.leagueId) : undefined;
   return (
     <div class="otv-body" data-came>
       {view.closed !== null && <p class="otv-note">{notReady({ detail: view.closed }).message}</p>}
@@ -822,8 +868,7 @@ function Body(props: {
         position={view.ahead?.player.position ?? props.place.player.position}
       />
       <Used usage={view.usage} inSeason={view.ahead !== null} />
-      <League {...props} />
-      <Earlier place={props.place} loaded={props.loaded} />
+      {whole && <Beyond {...props} />}
       {!empty && <p class="otv-source">{sourceWords(view)}</p>}
     </div>
   );
@@ -1066,6 +1111,9 @@ function useShownPlayer(props: SheetProps) {
     const url = addressOf(props, player);
     if (url !== undefined) readdress(url);
   }, [player.playerId]);
+  useEffect(() => {
+    if (props.leaving === true) close(props.onLeft);
+  }, [props.leaving]);
   return { player, stepped, setStepped, box, close };
 }
 
@@ -1075,9 +1123,6 @@ export function PlayerSheet(props: SheetProps): JSX.Element {
   const [loaded, setLoaded] = useState<LoadedPlayer | null>(null);
   const place = placeFor(props, named(player, loaded));
   const { platform, storage } = useOpenedLately(place);
-  useEffect(() => {
-    if (props.leaving === true) close(props.onLeft);
-  }, [props.leaving]);
   const slide = useSlide(box, () => close());
   useSheetFocus(box, props.player.playerId, stepped);
   const step = stepAt(props.list?.players ?? [], player.playerId);
@@ -1086,6 +1131,7 @@ export function PlayerSheet(props: SheetProps): JSX.Element {
   const [comparing, setComparing] = useState(false);
   const ready = loaded?.kind === "ok" ? loaded : null;
   const [unsaved, setUnsaved] = useState<string | null>(null);
+  const whole = useContext(OnlyPages) === null;
   useEffect(() => {
     let live = true;
     setLoaded(null);
@@ -1126,12 +1172,12 @@ export function PlayerSheet(props: SheetProps): JSX.Element {
           view={ready?.view ?? null}
           onClose={() => close()}
           slide={slide}
-          onCompare={canCompare(ready) ? () => setComparing((on) => !on) : undefined}
+          onCompare={whole && canCompare(ready) ? () => setComparing((on) => !on) : undefined}
           comparing={comparing}
           follow={
-            ready && (
+            whole && ready ? (
               <Star key={player.playerId} place={place} loaded={ready} onSaved={setUnsaved} />
-            )
+            ) : null
           }
         />
         {step !== null && <Steps step={step} onStep={stepTo} />}

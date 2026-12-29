@@ -23,6 +23,14 @@ export const BOARD_CSS = `
 .otb-filters[data-stuck] { border-bottom-color: var(--ot-line); }
 .otb-section :is(h3, a, button, input, textarea) { scroll-margin-top: calc(var(--otb-bar-h, 56px) + var(--ot-space-4)); }
 .otb-search input { min-height: 44px; padding: 0 12px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-field); background: transparent; color: var(--ot-text); font: inherit; }
+.otbp-rounds, .otbp-choices, .otbp-found { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--ot-space-2); }
+.otbp-round { display: grid; gap: var(--ot-space-2); padding: var(--ot-space-3) 0; border-top: 1px solid var(--ot-line); min-width: 0; }
+.otbp-round h3 { margin: 0; font-size: var(--ot-text-md); }
+.otbp-choices li { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--ot-space-2); }
+.otbp-choices li > span { flex: 1 1 10em; min-width: 0; overflow-wrap: anywhere; }
+.otbp-add { display: grid; gap: var(--ot-space-1); }
+:is(#app, .ots-frame) :is(.otbp-note, .otbp-add input) { box-sizing: border-box; width: 100%; min-height: var(--ot-control); }
+:is(#app, .ots-frame) .otbp-found button { width: 100%; text-align: left; min-height: var(--ot-control); }
 .otb-count { color: var(--ot-muted); font-size: var(--ot-text-sm); margin: 6px 0 0 !important; }
 .otb-tier { --tier: var(--ot-accent-mark); margin-top: var(--ot-space-6); }
 /* On a phone a tier off the screen is not laid out or painted until it is scrolled near (257 rows froze a phone for over a second after the list showed). Its height is worked out from its rows meanwhile, so the scroll bar and a jump to a tier land where they should. What is drawn of it is cut at its padding, so the padding holds the rows' shadows and the margins take it back. Not on wider screens: they have the speed, and there it would change how letters are smoothed. */
@@ -127,11 +135,16 @@ export const BOARD_CSS = `
 .otb-file-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .otb-file-confirm { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); }
 .otb-empty { color: var(--ot-muted); font-size: var(--ot-text-base); }
-.otb-group { margin-top: 14px; }
+.otb-group { margin-top: 14px; max-width: 52em; }
+.otb-group h3 { align-items: center; font: 700 var(--ot-text-xl)/1.1 var(--ot-font-head); }
+.otb-group h3::before { content: ""; width: 4px; align-self: stretch; border-radius: 2px; background: var(--ot-accent-mark); }
+.otb-nothing { max-width: 34em; padding: var(--ot-space-4); margin-bottom: var(--ot-space-3); border: 1px dashed var(--ot-line-strong); border-radius: var(--ot-radius-md); text-align: center; }
+.otb-nothing p { margin: var(--ot-space-2) 0 0; }
+.otb-nothing-star svg { width: 32px; height: 32px; fill: var(--ot-accent-mark); }
 /* One to a row: an order reads top to bottom. */
 .otb-mylist .otb-rows { grid-template-columns: minmax(0, 1fr); }
 .otb-moves { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 8px; }
-.otb-move { min-height: 44px; min-width: 44px; padding: 0 14px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line); background: transparent; color: var(--ot-text-2); font: inherit; font-size: var(--ot-text-sm); cursor: pointer; }
+.otb-move { min-height: 44px; min-width: 44px; padding: 0 14px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line); background: transparent; color: var(--ot-text-2); font: inherit; font-size: var(--ot-text-lg); cursor: pointer; }
 .otb-move[aria-disabled="true"] { color: var(--ot-muted); opacity: .5; cursor: default; }
 .otb-move:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
 .otb-handle { position: relative; z-index: 2; display: grid; place-items: center; width: 44px; height: 44px; margin-right: auto; color: var(--ot-muted); font-size: var(--ot-text-xl); cursor: grab; touch-action: none; user-select: none; }
@@ -139,6 +152,7 @@ export const BOARD_CSS = `
 .otb-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .otb-chip:focus-visible, .otb-edit:focus-visible, .otb-search input:focus-visible, .otb-editor textarea:focus-visible, .otb-editor button:focus-visible, .otb-tagpick:has(input:focus-visible), .otb-links a:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
 @media (max-width: 520px) { .otb-views { flex-wrap: nowrap; width: 100%; overflow-x: auto; scrollbar-width: none; } .otb-views::-webkit-scrollbar { display: none; } .otb-views button { flex: 1 0 auto; min-width: 0; padding: 0 4px; font-size: var(--ot-text-sm); white-space: nowrap; } .otb-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 0 0 -2px; padding: 2px 0 2px 2px; } .otb-chips::-webkit-scrollbar { display: none; } .ot-chips.otb-chips { gap: 0; } .ot-chips .otb-chip { flex: 1 0 40px; min-width: 0; padding: 0; border-color: transparent; } .otb-search { position: relative; flex: 0 0 44px; min-width: 0; } .otb-search input { box-sizing: border-box; width: 100%; } :placeholder-shown::-webkit-search-cancel-button { display: none; } .otb-search input:not(:focus):placeholder-shown { padding: 0; color: transparent; cursor: pointer; background-position: center; } .otb-search input:not(:focus):placeholder-shown::placeholder { color: transparent; } .otb-search:focus-within, .otb-search[data-query] { position: absolute; inset: 4px 0 2px; z-index: 1; background: var(--ot-bg); align-items: center; } .otb-search:focus-within .otb-close, .otb-search[data-query] .otb-close { display: block; } .otb-search-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } }
+@media (max-width: 400px) { .otb-views button { padding: 0 1px; font-size: var(--ot-text-xs); } }
 /* A phone held sideways: the rows need the room more than the filters do. */
 @media (max-height: 480px) { .otb-filters { position: static; } }
 .otb-filters[data-loose] { position: static; }

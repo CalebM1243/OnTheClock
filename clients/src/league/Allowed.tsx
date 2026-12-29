@@ -71,7 +71,7 @@ function Facing(props: { readonly players: readonly LineupPlayerOut[] }): JSX.El
   return (
     <span class="otl-allowed-mine">
       {props.players.map((player) => (
-        <Tap key={player.playerId} player={player} pic={<Pic player={player} size="s" />} />
+        <Tap key={player.playerId} alone player={player} pic={<Pic player={player} size="s" />} />
       ))}
     </span>
   );

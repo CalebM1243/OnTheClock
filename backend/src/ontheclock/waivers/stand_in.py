@@ -195,6 +195,19 @@ def live_week(
     return out
 
 
+LISTED_FIELDS = frozenset(
+    {
+        "position",
+        "fantasy_positions",
+        "team",
+        "first_name",
+        "last_name",
+        "injury_status",
+    }
+)
+"""What :func:`listed_players` reads of each player."""
+
+
 def listed_players(raw: object) -> dict[str, Listed]:
     """Sleeper's ``/players/nfl`` payload, down to players on a team in a fantasy
     position. Odd entries are skipped."""
@@ -435,7 +448,9 @@ class StandIn:
         if held is not None and self._monotonic() - held[1] < PLAYERS_TTL_SECONDS:
             return held[0]
         try:
-            raw = await asyncio.wait_for(self._client.get_raw_players(), PLAYERS_READ_SECONDS)
+            raw = await asyncio.wait_for(
+                self._client.get_raw_players(LISTED_FIELDS), PLAYERS_READ_SECONDS
+            )
             players = await asyncio.to_thread(listed_players, raw)
         except Exception as error:
             log.warning("weekly stand-in: player list not read: %r", error)

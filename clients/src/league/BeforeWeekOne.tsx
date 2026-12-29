@@ -8,17 +8,18 @@ import { MoreHome } from "./more-home";
 import type { MORE } from "./more-meta";
 
 /** "Who's left" and "NFL games" are not here: they read this week, not the weeks played. Nor are a
- * dynasty roster, the weeks ahead and the league's rules: they hold whatever has been played.
+ * dynasty roster, the weeks ahead, the league's rules and everyone's rosters: they hold whatever has been played.
  * "All players" says it in its own words. */
 type LookBack = Exclude<
   keyof typeof MORE,
-  "nfl" | "hurt" | "who" | "roster" | "players" | "weeks" | "rules"
+  "nfl" | "hurt" | "who" | "roster" | "players" | "weeks" | "rules" | "prizes" | "rosters"
 >;
 
 const WILL_SHOW: Readonly<Record<LookBack, string>> = {
   compare: "This page will put two teams side by side.",
   allowed: "This page will show what each defense has given up to each position.",
   standings: "This page will show every team's record and points.",
+  weekly: "This page will play the season's table back, week by week.",
   odds: "This page will show each team's chances of making the playoffs.",
   power: "This page will rank your league's teams by how they have played.",
   luck: "This page will show which teams the schedule has helped and hurt.",

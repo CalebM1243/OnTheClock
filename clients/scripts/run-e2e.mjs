@@ -25,15 +25,16 @@ export const OWN_PARTS = {
     // browser without a pause, so whatever walks beside it halves both: beside the other half,
     // and then beside a11y, it reached its 7 minutes (12-28). Put no second long walk here.
     keys: ["focus-sweep-2.e2e.mjs"],
-    league: ["league-pages.e2e.mjs"],
+    league: ["league-pages.e2e.mjs", "league-behaviour.e2e.mjs"],
     // Its own job: the server writes its answers first, so it needs Python (uv).
     espn: ["espn-league.e2e.mjs", "espn-pages.e2e.mjs"],
     // The long walks drive the browser without a pause and a runner has four processors: more
     // than two or three in a job slow each other until one reaches the limit it stops itself at
     // (large-text 240 of 240 s, crowding 181 of 180, every-screen 299 of 300 on 12-28). So they
     // are spread: give a new long walk to the part with the fewest.
-    text: ["large-text.e2e.mjs", "keepers-fill.e2e.mjs"],
-    boards: ["crowding.e2e.mjs", "live-board.e2e.mjs", "prep-players.e2e.mjs"],
+    // sample and all-leagues came from "rest" when it took 460 of its 600 s.
+    text: ["large-text.e2e.mjs", "all-leagues.e2e.mjs", "keepers-fill.e2e.mjs"],
+    boards: ["sample.e2e.mjs", "crowding.e2e.mjs", "live-board.e2e.mjs", "prep-players.e2e.mjs"],
     // Slowest first, so the last file started is a short one (23 to 76 s each, 12-26).
     slow: [
         // Walks every screen (screens.mjs); every-screen, its other half, is in "walks".
@@ -41,6 +42,8 @@ export const OWN_PARTS = {
         "boot-guard.e2e.mjs",
         "espn-league-note.e2e.mjs",
         "by-hand-carry.e2e.mjs",
+        // Half of the League pages' screens ("league" has the rest).
+        "league-pages-2.e2e.mjs",
     ],
     // The next slowest, which walk many pages each (13 to 54 s each on CI, 12-27).
     walks: [
@@ -78,14 +81,13 @@ export const WEBKIT_FILES = [
 const SIZE_LIMIT_MS = 4 * 60 * 1000;
 // a11y walks every screen in dark and in light (about 3.5 minutes on four cores). focus-sweep
 // presses every control on every screen, half in each of its two files, in different jobs (the
-// whole took over 7 minutes on a loaded runner); each stops itself at 8.
+// whole took over 7 minutes on a loaded runner); each stops itself at 7.
 const LONGER_LIMITS_MS = {
     "a11y.e2e.mjs": 8 * 60 * 1000,
     "league-pages.e2e.mjs": 8 * 60 * 1000,
-    "focus-sweep.e2e.mjs": 8.5 * 60 * 1000,
-    "focus-sweep-2.e2e.mjs": 8.5 * 60 * 1000,
-    // It stops itself at 6.
-    "large-text.e2e.mjs": 6.5 * 60 * 1000,
+    "focus-sweep.e2e.mjs": 7.5 * 60 * 1000,
+    "focus-sweep-2.e2e.mjs": 7.5 * 60 * 1000,
+    "league-pages-2.e2e.mjs": 8 * 60 * 1000,
     // These two stop themselves at 5 and 4 minutes.
     "every-screen.e2e.mjs": 5.5 * 60 * 1000,
     "player-view.e2e.mjs": 4.5 * 60 * 1000,

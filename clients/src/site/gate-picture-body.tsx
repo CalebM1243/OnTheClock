@@ -81,6 +81,7 @@ export const PICTURES: Readonly<Partial<Record<GatedPage, readonly [string, stri
   standings: ["All eight divisions", "Each club's record", "Who plays next"],
   record: ["Which swaps were advised", "What both players scored", "Whether you made it"],
   seasons: ["The best seasons since 1999", "By position and year", "In your scoring"],
+  season: ["How you finished", "Your best player and best week", "Cards to send to your league"],
   roles: ["Who is playing more", "Who is playing less", "Who is free in your league"],
 };
 

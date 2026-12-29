@@ -390,6 +390,47 @@
     ]
    }
   },
+  "/api/v1/alerts/near": {
+   "post": {
+    "operationId": "alert_near_pick_api_v1_alerts_near_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NearIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/NearOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Alert Near Pick",
+    "tags": [
+     "alerts"
+    ]
+   }
+  },
   "/api/v1/alerts/off": {
    "post": {
     "operationId": "all_off_api_v1_alerts_off_post",
@@ -574,6 +615,12 @@
      },
      "title": "Leftout",
      "type": "array"
+    },
+    "nearPick": {
+     "default": false,
+     "title": "Nearpick",
+     "type": "boolean",
+     "x-omitted": true
     },
     "publicKey": {
      "anyOf": [
@@ -1074,6 +1121,46 @@
     "messages"
    ],
    "title": "MessagesOut",
+   "type": "object"
+  },
+  "NearIn": {
+   "additionalProperties": false,
+   "properties": {
+    "on": {
+     "title": "On",
+     "type": "boolean"
+    },
+    "timeZone": {
+     "default": "",
+     "pattern": "^[A-Za-z0-9_+/-]{0,64}$",
+     "title": "Timezone",
+     "type": "string"
+    },
+    "username": {
+     "default": "",
+     "pattern": "^[A-Za-z0-9_]{0,40}$",
+     "title": "Username",
+     "type": "string"
+    }
+   },
+   "required": [
+    "on"
+   ],
+   "title": "NearIn",
+   "type": "object"
+  },
+  "NearOut": {
+   "additionalProperties": false,
+   "properties": {
+    "nearPick": {
+     "title": "Nearpick",
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "nearPick"
+   ],
+   "title": "NearOut",
    "type": "object"
   },
   "ScoresIn": {

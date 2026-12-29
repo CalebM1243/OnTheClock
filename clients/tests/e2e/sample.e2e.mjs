@@ -30,6 +30,7 @@ const TABS = [
     ["week-recap", "The other games"],
     ["league-history", "Champions"],
     ["lineup/both", "Sunday Scaries"],
+    ["players", "Free players only"],
 ];
 const BAD =
     /Not in the sample|couldn.t|didn.t load|wasn.t found|Try again|Sign in|sign-in has ended/i;
@@ -40,7 +41,7 @@ const base = `http://127.0.0.1:${server.address().port}`;
 const browser = await chromium.launch({
     executablePath: process.env.OTC_CHROMIUM || undefined,
 });
-const stop = setTimeout(() => process.exit(1), 6 * 60 * 1000);
+const stop = setTimeout(() => process.exit(1), 8 * 60 * 1000);
 stop.unref();
 
 async function open(viewport, colorScheme) {
@@ -119,6 +120,37 @@ async function tapEverything(page, seen, name) {
 }
 
 let visits = 0;
+/** A name on each tab opens that player, and back closes him, still on the same tab. */
+async function openNames(page, name) {
+    const opened = [];
+    for (const [tab, words] of TABS) {
+        await show(page, tab, words);
+        const tap = page
+            .locator('#app .ot-tapname:visible, #app [aria-label$=", player details"]:visible')
+            .first();
+        if ((await tap.count()) === 0) continue;
+        const label = (await tap.getAttribute("aria-label")) ?? (await tap.innerText());
+        const who = label.replace(/, player details$/, "");
+        await tap.click();
+        const view = page.locator("dialog.otv");
+        await view
+            .getByText(/Points|a game/)
+            .first()
+            .waitFor({ timeout: WAIT });
+        assert.equal(await view.locator("#otv-name").innerText(), who);
+        opened.push(tab);
+        const text = await view.innerText();
+        assert.ok(!FAILED.test(text), `${name} ${tab} ${who}: ${FAILED.exec(text)?.[0]}`);
+        assert.deepEqual(await linksOut(page), [], `${name} ${tab}`);
+        await page.goBack();
+        await view.waitFor({ state: "detached", timeout: WAIT });
+        // Still on the same tab: its words are there.
+        await page.getByText(words).first().waitFor({ timeout: WAIT });
+    }
+    assert.deepEqual(await page.evaluate(() => globalThis.sampleMissed ?? []), [], name);
+    return opened;
+}
+
 async function show(page, tab, words) {
     // A new address each time, so what a tap opened is gone.
     visits += 1;
@@ -184,7 +216,12 @@ try {
             assert.ok(!FAILED.test(text), `${name} game ${game}: ${FAILED.exec(text)?.[0]}`);
             assert.ok(!/ago|read on ESPN/.test(text), `${name} game ${game}: an old read`);
         }
+        // A visitor who stays: the League page counts a person's leagues a few seconds after it
+        // opens, and the sample has no list of them to ask for.
+        await page.waitForTimeout(6000);
         assert.deepEqual(await page.evaluate(() => globalThis.sampleMissed ?? []), [], name);
+        const opened = await openNames(page, name);
+        console.log(`${name}: a player opened on ${opened.join(", ")}`);
         const kinds = await tapEverything(page, seen, name);
         console.log(`${name}: ${TABS.length} tabs, ${kinds} kinds of tap`);
         await context.close();

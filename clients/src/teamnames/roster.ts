@@ -3,6 +3,7 @@
  * League page (`GET .../trade-league`), and the names of the one marked as theirs.
  */
 import { loadRemembered, type TextStore } from "../dashboard/remembered";
+import { PLAYERS_LATER, saysClosed } from "../league/before-start";
 import { chosenLeague, loadPlatform } from "../league/choice";
 import { chosenEspnLeague } from "../league/espn-choice";
 import type { LeagueFetch, Platform } from "../league/load";
@@ -29,7 +30,8 @@ export function chosenHere(store: TextStore): Chosen | null {
 export type Roster =
   | { readonly kind: "ok"; readonly players: readonly string[] }
   | { readonly kind: "needs-key" }
-  | { readonly kind: "none"; readonly message: string };
+  /** `yet`: the league has no players yet (not drafted, or not begun). */
+  | { readonly kind: "none"; readonly message: string; readonly yet?: true };
 
 export const NO_TEAM = "We couldn't tell which team is yours in this league.";
 export const NO_PLAYERS = "Your team has no players yet.";
@@ -46,10 +48,17 @@ export async function loadRoster(reading: Reading, chosen: Chosen): Promise<Rost
   const { token } = loadRemembered(storage);
   const read = await loadTradeLeague(fetch, serverUrl, token, platform, leagueId, username);
   if (read.kind === "needs-key") return { kind: "needs-key" };
-  if (read.kind !== "ok") return { kind: "none", message: read.message };
+  if (read.kind !== "ok") {
+    if (read.kind !== "problem" || read.waiting !== true) {
+      return { kind: "none", message: read.message };
+    }
+    const message = saysClosed(read.message) ? PLAYERS_LATER : read.message;
+    return { kind: "none", message, yet: true };
+  }
   const mine = read.league.teams.find((team) => team.mine);
   if (mine === undefined) return { kind: "none", message: NO_TEAM };
   // A defense is a club, not a surname.
   const players = mine.players.filter((p) => p.position !== "DEF").map((p) => p.name);
-  return players.length === 0 ? { kind: "none", message: NO_PLAYERS } : { kind: "ok", players };
+  if (players.length === 0) return { kind: "none", message: NO_PLAYERS, yet: true };
+  return { kind: "ok", players };
 }
