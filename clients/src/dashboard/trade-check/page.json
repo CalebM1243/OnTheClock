@@ -1,6 +1,7 @@
 {
   "label": "Trade check",
   "report": "Trade check",
+  "related": ["/app/trade-chart/", "/app/rankings/", "/app/how-long-out/"],
   "menu": null,
   "footer": null,
   "search": {

@@ -20,7 +20,7 @@ import {
 } from "../league/load";
 import { myUsername } from "../league/league-count";
 import { Loading } from "../league/Loading";
-import { PlayerOpener, Tap } from "../player/Tap";
+import { PlayerOpener, Tap, TapName, type TapPlayer } from "../player/Tap";
 import { PageHeader } from "../site/PageHeader";
 import { Problem } from "../site/Problem";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
@@ -107,29 +107,32 @@ function Row(props: {
   readonly player: TrendingPlayer;
   readonly most: number;
   readonly which: Which;
-  /** His id in the league picked; `""`: no view of him there. */
-  readonly openId: string;
+  /** His id in the league picked, else Sleeper's, which the view can find him by. */
+  readonly opens: Pick<TapPlayer, "playerId" | "bySleeperId">;
   readonly free: string | null;
 }): JSX.Element {
   const { player, free } = props;
   const game = [player.team, player.opponent].filter(Boolean).join(" · ");
   const share = Math.round((100 * player.count) / Math.max(1, props.most));
+  const tapped: TapPlayer = {
+    ...props.opens,
+    name: player.name,
+    position: player.position,
+    team: player.team,
+    injury: player.injury,
+  };
   return (
     <li class="ott-row ot-taps">
       <Tap
         // His id at Sleeper, where the picture comes from: the view's may be ESPN's.
         pic={<PlayerPic source="sleeper" player={player} />}
-        player={{
-          playerId: props.openId,
-          name: player.name,
-          position: player.position,
-          team: player.team,
-          injury: player.injury,
-        }}
+        player={tapped}
       />
       <span class="ott-words">
         <span class="ott-name">
-          <strong class="ot-keep">{player.name}</strong>{" "}
+          <strong class="ot-keep">
+            <TapName player={tapped} />
+          </strong>{" "}
           {player.injury !== null && <StatusTag status={player.injury} />}
         </span>
         <span class="ott-facts">
@@ -228,9 +231,11 @@ function Listed(props: {
   const answer = props.free.find(
     (one) => one.platform === picked?.platform && one.leagueId === picked.leagueId,
   );
-  // ESPN numbers its players its own way: one the league doesn't list has no view there.
-  const openId = (id: string): string =>
-    picked?.platform === "espn" ? (answer?.ids[id] ?? "") : picked === undefined ? "" : id;
+  // ESPN numbers its players its own way: one the league doesn't list opens by Sleeper's.
+  const opens = (id: string): Pick<TapPlayer, "playerId" | "bySleeperId"> => {
+    const espns = picked?.platform === "espn" ? answer?.ids[id] : undefined;
+    return espns === undefined ? { playerId: id, bySleeperId: true } : { playerId: espns };
+  };
   if (shown.length === 0) return <p class="ott-none">Nobody at this position right now.</p>;
   return (
     <ol class="ott-list">
@@ -240,7 +245,7 @@ function Listed(props: {
           player={player}
           most={all[0]?.count ?? 1}
           which={which}
-          openId={openId(player.playerId)}
+          opens={opens(player.playerId)}
           free={freeWords(player.playerId, props.free)}
         />
       ))}
@@ -282,7 +287,8 @@ function Trending(props: {
       )}
     </section>
   );
-  if (picked === undefined) return body;
+  // With no league, his season alone.
+  if (picked === undefined) return <PlayerOpener platform="sleeper">{body}</PlayerOpener>;
   return (
     <PlayerOpener
       key={`${picked.platform}:${picked.leagueId}`}

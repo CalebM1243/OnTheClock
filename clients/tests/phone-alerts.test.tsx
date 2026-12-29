@@ -18,6 +18,7 @@ import {
   type AlertsWindow,
   type Device,
   type PushBrowser,
+  droppedWords,
 } from "../src/league/phone-alerts";
 import {
   ALMOST,
@@ -164,6 +165,34 @@ describe("the phone alerts card", () => {
     ]);
     expect(sent[2]?.body).toMatchObject({ on: true, waivers: false });
     expect(sent[0]?.body).toEqual(DEVICE);
+  });
+
+  it("says when a phone was dropped, on the phone that is off and one still on", async () => {
+    const words = droppedWords(1_800_000_000);
+    expect(words).toMatch(/^Alerts to one of your phones stopped on Jan 1\d\. Turn them on/);
+    const off = card(server({ ...ON, droppedAt: 1_800_000_000 }).fetch, browser());
+    await screen.findByText("Turn on alerts");
+    expect(screen.getByText(words)).toBeTruthy();
+    off.unmount();
+    const { fetch } = server({ ...ON, droppedAt: 1_800_000_000, leagues: [LEAGUE] });
+    card(fetch, browser({ current: () => Promise.resolve(DEVICE) }));
+    await screen.findByText("Send a test alert");
+    expect(screen.getByText(words)).toBeTruthy();
+  });
+
+  it("offers to turn on again when the test finds the phone was dropped", async () => {
+    const said = "This phone stopped accepting alerts. Turn them on again.";
+    const answers: Record<string, [number, unknown]> = { "/test": [404, { detail: said }] };
+    const { fetch } = server(ON, answers);
+    const subscribe = vi.fn(() => Promise.resolve(DEVICE));
+    card(fetch, browser({ current: () => Promise.resolve(DEVICE), subscribe }));
+    const test = await screen.findByText("Send a test alert");
+    answers["/devices/check"] = [200, { kept: false }];
+    fireEvent.click(test);
+    const again = await screen.findByText("Turn on alerts");
+    expect(screen.getByText(said)).toBeTruthy();
+    fireEvent.click(again);
+    await waitFor(() => expect(subscribe).toHaveBeenCalledWith(KEY, true));
   });
 
   it("shows the Home Screen steps on an iPhone that hasn't installed the page", async () => {
@@ -458,6 +487,16 @@ describe("the browser", () => {
     expect(await push.current(KEY)).toEqual(DEVICE);
     await push.unsubscribe();
     expect(await push.current(KEY)).toBeNull();
+  });
+
+  it("makes a new address over one the server doesn't keep, and only then", async () => {
+    const fake = fakeWindow("x");
+    const push = pushBrowser(fake.win);
+    fake.hold();
+    expect(await push.subscribe(KEY)).toEqual(DEVICE);
+    expect(fake.unsubscribed).not.toHaveBeenCalled();
+    expect(await push.subscribe(KEY, true)).toEqual(DEVICE);
+    expect(fake.unsubscribed).toHaveBeenCalledTimes(1);
   });
 
   it("subscribes nothing without permission", async () => {
