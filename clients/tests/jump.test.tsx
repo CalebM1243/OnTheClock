@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { parseDeepLink } from "../src/league/deep-link";
 import { MORE } from "../src/league/more-meta";
+import { MORE_GROUPS } from "../src/league/tabs";
 import { ICON_NAMES } from "../src/site/Icon";
 import { Jump, moved, showJump } from "../src/site/Jump";
 import { PLACES, find, listed, playerPlace } from "../src/site/jump-list";
@@ -35,7 +36,12 @@ describe("the places search knows", () => {
 
   it("only names League addresses the League page opens", () => {
     const league = PLACES.filter((place) => place.href?.startsWith("/app/league/#"));
-    expect(league.length).toBe(32);
+    // Every League tab under More is found, so none is added without a way to search for it.
+    // (Not a total: a total breaks main when two pull requests each add one.)
+    const named = new Set(league.map((place) => place.href));
+    for (const { items } of MORE_GROUPS) {
+      for (const { tab } of items) expect(named).toContain(`/app/league/#${tab.id}`);
+    }
     for (const place of league) {
       const hash = place.href?.slice("/app/league/".length) ?? "";
       expect(parseDeepLink(hash)?.tab).toBe(hash.slice(1));
