@@ -108,6 +108,13 @@ describe("the order and the words", () => {
 });
 
 describe("the page", () => {
+  it("puts picking the winners and the standings on one line", () => {
+    render(<NflWeek games={week([game({})])} sides={sidesOf(both, null)} />);
+    const row = document.querySelector(".otl-nfl-go")!;
+    const links = [...row.querySelectorAll("a")].map((link) => link.textContent);
+    expect(links).toEqual(["Pick the winners", "NFL standings"]);
+  });
+
   it("counts yours and theirs on a game, with the score and who has the ball", () => {
     const on = game({
       state: "on",

@@ -10,6 +10,7 @@ import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } fro
 import type { PlayerView } from "../core/api.gen";
 import { clock, weekday } from "../core/clock";
 import { injuryView } from "../core/injury";
+import { bareId } from "../core/player-id";
 import { notReady } from "../league/load";
 import { platformLink, siteName } from "../league/platform-link";
 import { clockLine } from "../league/clock-line";
@@ -679,14 +680,25 @@ function Used(props: {
   );
 }
 
+/** His club and position, as the league's answer has them, else as the row had them. */
+function teamOf(player: TapPlayer, view: Ready["view"] | undefined): string | null {
+  return (view === undefined ? player : known(player, view)).team ?? null;
+}
+
+function positionOf(player: TapPlayer, view: Ready["view"] | undefined) {
+  return view?.ahead?.player.position ?? player.position;
+}
+
 /** His earlier seasons, folded: the script and the numbers come when it is opened. */
 function Earlier(props: {
   readonly place: SheetProps;
-  readonly loaded: Ready;
+  /** His league's answer; none before a draft, when the prep pages' scoring is used. */
+  readonly loaded?: Ready;
 }): JSX.Element | null {
   const [Part, setPart] = useState<(typeof import("./EarlierSeasons"))["Past"] | null>(null);
   const { fetch, serverUrl, storage, token, platform, player } = props.place;
-  const { view, leagueId } = props.loaded;
+  const view = props.loaded?.view;
+  const leagueId = props.loaded?.leagueId ?? "";
   if (fetch === undefined || serverUrl === undefined) return null;
   if (storage === undefined || token === undefined || platform === "yahoo") return null;
   const open = (event: Event): void => {
@@ -704,10 +716,10 @@ function Earlier(props: {
           key={player.playerId}
           at={{ fetch, serverUrl, storage, token, platform, leagueId }}
           // The answer's own number: the Board's ids carry "sleeper:", which the route refuses.
-          playerId={view.playerId}
-          now={view.season}
-          team={known(player, view).team ?? null}
-          position={view.ahead?.player.position ?? player.position}
+          playerId={view?.playerId ?? bareId(player.playerId)}
+          now={view?.season ?? null}
+          team={teamOf(player, view)}
+          position={positionOf(player, view)}
         />
       )}
     </details>
@@ -984,6 +996,12 @@ function Asked(props: {
       <Body place={place} loaded={loaded} close={close} />
     );
   }
+  if (props.place.player.facts?.earlier === true)
+    return (
+      <div class="otv-body">
+        <Earlier place={props.place} />
+      </div>
+    );
   if (props.place.player.facts !== undefined) return null;
   if (loaded === null) return <Waiting />;
   return (
@@ -1140,7 +1158,7 @@ export function PlayerSheet(props: SheetProps): JSX.Element {
     setUnsaved(null);
     setComparing(false);
     if (fetch === undefined || serverUrl === undefined) return;
-    if (storage === undefined || token === undefined) return;
+    if (storage === undefined || token === undefined || player.facts?.earlier === true) return;
     const from = { fetch, serverUrl, storage, token, platform, chosen: place.chosen === true };
     void loadPlayer(from, player.playerId).then((got) => {
       if (live) setLoaded(got);

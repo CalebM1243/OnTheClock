@@ -5,6 +5,8 @@ week's rosters and points (the record of advised pickups reads them)."""
 
 from __future__ import annotations
 
+import pickle
+import zlib
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -37,8 +39,18 @@ class KeptCard:
     """The league's newest moves (:mod:`.activity`)."""
     picks: EspnDraft | None = None
     """The draft itself, for rewinding it (#2263)."""
-    season_data: SeasonData | None = None
-    """Each week's rosters and real points, for the record of advised pickups (#2511)."""
+    packed_data: bytes | None = None
+    """:attr:`season_data`, compressed. Unpacked it is 0.2 to 0.7 MB a league, and only the
+record page reads it."""
+
+    @property
+    def season_data(self) -> SeasonData | None:
+        """Each week's rosters and real points, for the record of advised pickups (#2511)."""
+        if self.packed_data is None:
+            return None
+        # Our own object, packed by CardStore.put; nothing from outside is unpickled.
+        data: SeasonData = pickle.loads(zlib.decompress(self.packed_data))  # noqa: S301
+        return data
 
 
 class CardStore(LeagueMemory[KeptCard]):
@@ -74,7 +86,7 @@ class CardStore(LeagueMemory[KeptCard]):
                 last_week,
                 activity,
                 picks,
-                season_data,
+                None if season_data is None else zlib.compress(pickle.dumps(season_data), 1),
             ),
         )
 

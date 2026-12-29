@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import type { LuckOut, LuckTeamOut, RegretOut } from "../core/api.gen";
 import { ordinal } from "../core/ordinal";
+import { TeamDisc } from "../site/TeamDisc";
 import { TeamTap } from "./TeamTap";
 import { askForWeek } from "./asked-week";
 import { ScrubFrame, ScrubLine, weekX } from "./chart-scrub";
@@ -32,7 +33,7 @@ export function WeekByWeek(props: WeekByWeekProps): JSX.Element {
   const race = made.tables.length > 1;
   const mine = props.mine ?? null;
   return (
-    <div class="otl-page">
+    <div class="otl-page otl-wbw-page">
       {race && <Race made={made} label={props.label} mine={mine} />}
       {race && <Lines made={made} label={props.label} mine={mine} />}
       <Grid {...props} made={made} heading={!race} />
@@ -117,7 +118,7 @@ function Race(props: {
   const week = made.weeks[player.at];
   const said = finding(made, mine, ordinal);
   return (
-    <section class="ots-card otl-wbw" aria-labelledby="otl-wbw-title">
+    <section class="ots-card otl-wbw otl-wbw-half" aria-labelledby="otl-wbw-title">
       <h2 id="otl-wbw-title" data-page-heading>
         The race after week {week}
       </h2>
@@ -302,7 +303,7 @@ function Lines(props: {
   const main = [...mainLines(ranked, mine, picked)];
   const order = [...ranked].sort((a, b) => LAYERS.indexOf(kind(a)) - LAYERS.indexOf(kind(b)));
   return (
-    <section class="ots-card otl-wbw" aria-labelledby="otl-wbwlines-title">
+    <section class="ots-card otl-wbw otl-wbw-half" aria-labelledby="otl-wbwlines-title">
       <h2 id="otl-wbwlines-title">Places, week by week</h2>
       <ScrubFrame
         count={made.weeks.length}
@@ -387,7 +388,12 @@ function Grid(
           <tbody>
             {rows.map((team) => (
               <tr key={team} data-mine={team === props.mine}>
-                <th scope="row">{label(team)}</th>
+                <th scope="row">
+                  <span class="otl-wbw-team">
+                    <TeamDisc team={team} name={label(team)} mine={team === props.mine} size="s" />
+                    <span>{label(team)}</span>
+                  </span>
+                </th>
                 {made.weeks.map((week) => {
                   const cell = made.scores.get(team)?.get(week);
                   return (

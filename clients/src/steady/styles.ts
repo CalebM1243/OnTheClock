@@ -4,6 +4,8 @@ export const STEADY_CSS = `
 @media (max-width: 520px) { div.ostd-positions { display: flex; flex-wrap: wrap; align-self: stretch; } div.ostd-positions button { flex: 1 1 0; min-width: max-content; padding: 0 var(--ot-space-1); } }
 .ostd-who { display: flex; align-items: center; gap: var(--ot-space-3); margin-bottom: var(--ot-space-2); }
 .ostd-name { min-width: 0; }
+.ostd-season { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ot-space-2) var(--ot-space-3); margin: var(--ot-space-2) 0; }
+.ostd-season h2 { margin: 0; font-size: var(--ot-text-lg); }
 .ostd-key a { display: inline-flex; align-items: center; min-height: 44px; }
 .ostd-check input { width: 24px; height: 44px; margin: 0; accent-color: var(--ot-accent-mark); }
 .ostd-choices { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-2) var(--ot-space-6); margin: var(--ot-space-2) 0; }
