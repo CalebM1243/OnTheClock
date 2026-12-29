@@ -169,6 +169,52 @@ function Header(): JSX.Element {
   );
 }
 
+/** The steps that read the server, and "Try again" for the last one asked. */
+function useSteps(at: {
+  readonly server: () => Server;
+  readonly storage: CheatSheetProps["storage"];
+  readonly text: string;
+  readonly setup: LeagueSetup;
+  readonly setStep: (step: Step) => void;
+}) {
+  const { server, storage, text, setup, setStep } = at;
+  const last = useRef<() => void>(() => undefined);
+  const keepAsked = (ask: () => void): void => {
+    last.current = ask;
+  };
+  const again = (): void => last.current();
+  const findTeams = async (): Promise<void> => {
+    keepAsked(() => void findTeams());
+    const draftId = draftIdFromInput(text);
+    if (draftId === null) return void setStep(NOT_A_LINK);
+    setStep({ kind: "working", what: "Reading the draft" });
+    const board = await loadBoard(server(), draftId);
+    setStep(board.kind === "ok" ? { kind: "teams", draftId, snapshot: board.value } : board);
+  };
+  const make = async (draftId: string, snapshot: DraftSnapshot, slot: number): Promise<void> => {
+    keepAsked(() => void make(draftId, snapshot, slot));
+    const remembered = loadRemembered(storage);
+    saveRemembered(storage, {
+      ...remembered,
+      draftId,
+      slots: { ...remembered.slots, [draftId]: slot },
+    });
+    setStep({ kind: "working", what: "Working out your sheet (this can take a few seconds)" });
+    setStep(await build(server(), draftId, slot));
+  };
+  const fromSettings = async (settings: SheetSettings, told = setup): Promise<void> => {
+    keepAsked(() => void fromSettings(settings, told));
+    setStep({ kind: "working", what: "Working out your sheet (this can take a few seconds)" });
+    const answer = await loadSheetFromSettings(server(), settings);
+    if (answer.kind !== "ok") {
+      setStep(answer);
+      return;
+    }
+    setStep({ kind: "sheet", made: madeFrom(answer.value, settings, told, storage) });
+  };
+  return { findTeams, make, fromSettings, again };
+}
+
 export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
   const { storage } = props;
   const [token, setToken] = useState(() => loadRemembered(storage).token);
@@ -193,37 +239,13 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
     setToken(key);
     setStep({ kind: "idle" });
   };
-  // What a failed step's "Try again" does: the last thing asked for.
-  const again = useRef<() => void>(() => undefined);
-  const findTeams = async (): Promise<void> => {
-    again.current = () => void findTeams();
-    const draftId = draftIdFromInput(text);
-    if (draftId === null) return void setStep(NOT_A_LINK);
-    setStep({ kind: "working", what: "Reading the draft" });
-    const board = await loadBoard(server(), draftId);
-    setStep(board.kind === "ok" ? { kind: "teams", draftId, snapshot: board.value } : board);
-  };
-  const make = async (draftId: string, snapshot: DraftSnapshot, slot: number): Promise<void> => {
-    again.current = () => void make(draftId, snapshot, slot);
-    const remembered = loadRemembered(storage);
-    saveRemembered(storage, {
-      ...remembered,
-      draftId,
-      slots: { ...remembered.slots, [draftId]: slot },
-    });
-    setStep({ kind: "working", what: "Working out your sheet (this can take a few seconds)" });
-    setStep(await build(server(), draftId, slot));
-  };
-  const fromSettings = async (settings: SheetSettings, told = setup): Promise<void> => {
-    again.current = () => void fromSettings(settings, told);
-    setStep({ kind: "working", what: "Working out your sheet (this can take a few seconds)" });
-    const answer = await loadSheetFromSettings(server(), settings);
-    if (answer.kind !== "ok") {
-      setStep(answer);
-      return;
-    }
-    setStep({ kind: "sheet", made: madeFrom(answer.value, settings, told, storage) });
-  };
+  const { findTeams, make, fromSettings, again } = useSteps({
+    server,
+    storage,
+    text,
+    setup,
+    setStep,
+  });
   const byItself = useSheetByItself(setup, mode, step, (settings) => fromSettings(settings));
   const View = byItself.shown ? ByItself : StepView;
   return (
@@ -235,7 +257,7 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
           text={text}
           onText={setText}
           onFind={findTeams}
-          onAgain={() => again.current()}
+          onAgain={again}
           onMake={make}
           onKey={keep}
           storage={storage}

@@ -251,7 +251,7 @@ function NoCard(props: {
 }): JSX.Element {
   const { loaded } = props;
   // The page's own name, from its row, so no page speaks in another's words (#2980).
-  const what = WHAT[props.page ?? "moves"]!;
+  const what = String(WHAT[props.page ?? "moves"]);
   if (loaded === null) return <Loading>{`Reading ${what}…`}</Loading>;
   if (loaded.kind === "needs-key") return <NeedsKey wrongKey={loaded.wrongKey} />;
   if (loaded.kind === "stale") {
