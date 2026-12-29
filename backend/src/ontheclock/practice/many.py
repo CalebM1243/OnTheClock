@@ -31,6 +31,7 @@ from ontheclock.practice.drafts import PracticeDraft, PracticeDrafts, PracticeEr
 from ontheclock.practice.league import PracticeSettings
 from ontheclock.prediction.live import PredictionUnavailableError
 from ontheclock.recommend.live import AdviceUnavailableError, advise_draft
+from ontheclock.scouting.styles import TeamStyles
 from ontheclock.sessions.advice import AdviceService, Inputs
 
 log = logging.getLogger(__name__)
@@ -80,6 +81,8 @@ class Job:
     left_out: tuple[str, ...] = ()
     error: str | None = None
     cancelled: bool = False
+    styles: TeamStyles | None = None
+    """Where an ESPN league's teams start from."""
 
 
 class _LiveDraftError(Exception):
@@ -115,12 +118,14 @@ class FirstRounds:
         )
         self._stop = threading.Event()
 
-    def ask(self, settings: PracticeSettings, client: str) -> Job:
-        """The job for these settings today, started if there is none."""
+    def ask(self, settings: PracticeSettings, client: str, styles: TeamStyles | None = None) -> Job:
+        """The job for these settings today, started if there is none. ``styles``: an ESPN
+        league's, as for a practice draft; read again with new ones, it is a new job."""
         today = self._now().date()
         season = self._advice.upcoming_season()
+        mark = "" if styles is None else styles.mark
         key = hashlib.sha256(
-            f"{client}|{season}|{today}|{settings.model_dump_json()}".encode()
+            f"{client}|{season}|{today}|{mark}|{settings.model_dump_json()}".encode()
         ).hexdigest()
         job = self._jobs.get(key)
         if job is not None:
@@ -142,7 +147,9 @@ class FirstRounds:
             hashlib.sha256(f"{season}|{today}|{settings.model_dump_json()}".encode()).digest()[:8],
             "big",
         )
-        job = Job(settings=settings, client=client, seed=seed, total=self._runs, day=today)
+        job = Job(
+            settings=settings, client=client, seed=seed, total=self._runs, day=today, styles=styles
+        )
         self._jobs.pop(key, None)
         self._jobs[key] = job
         self._queue.put_nowait(key)
@@ -192,7 +199,7 @@ class FirstRounds:
     async def _play(self, job: Job) -> None:
         digest = hashlib.sha256(f"first-rounds:{job.seed}".encode()).hexdigest()
         rehearsals = await self._drafts.rehearsals(
-            job.settings, job.client, f"practice-{digest[:32]}", job.seed
+            job.settings, job.client, f"practice-{digest[:32]}", job.seed, styles=job.styles
         )
         job.left_out = rehearsals.left_out
         inputs = await self._advice.season_inputs(rehearsals.context.season)

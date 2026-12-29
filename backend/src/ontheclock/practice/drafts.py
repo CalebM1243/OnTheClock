@@ -1515,7 +1515,13 @@ class PracticeDrafts:
         return Rehearsals(context, predictor, room_list, new, left_out=tuple(left_out))
 
     async def rehearsals(
-        self, settings: PracticeSettings, client: str, draft_id: str, seed: int
+        self,
+        settings: PracticeSettings,
+        client: str,
+        draft_id: str,
+        seed: int,
+        *,
+        styles: TeamStyles | None = None,
     ) -> Rehearsals:
         """A practice snake draft's room, to play over and over without holding a draft
         (:mod:`ontheclock.practice.many`). ``seed`` draws what a new draft would draw.
@@ -1549,7 +1555,15 @@ class PracticeDrafts:
             me = context.manager(manager_id(settings.slot))
         if context.settings.draft_type is DraftType.AUCTION or context.dynasty_kind is not None:
             raise PracticeError("Only a redraft snake draft can be played out.")
-        return await self._seats(context, me, None, client, left_out.notes(auction=False))
+        return await self._seats(
+            context,
+            me,
+            None,
+            client,
+            left_out.notes(auction=False),
+            espn=settings.espn_league is not None,
+            styles=styles,
+        )
 
     async def _extras(self, season: str) -> Sequence[PlayerRef]:
         """Every projected player the advice can name (none if they can't be read now:

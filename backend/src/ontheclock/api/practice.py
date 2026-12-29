@@ -77,6 +77,7 @@ from ontheclock.practice.league import PracticeSettings
 from ontheclock.practice.many import ROUNDS, SOON, FirstRounds, FirstRoundsFullError
 from ontheclock.prediction.corpus import scoring_bucket
 from ontheclock.prediction.live import PredictionUnavailableError
+from ontheclock.scouting.styles import TeamStyles
 from ontheclock.sessions.hub import DraftSession
 from ontheclock.trydraft.keeper import PackKeeper
 from ontheclock.usage.features import ON_THE_WAY, UPLOAD, Feature, counts_as, not_counted
@@ -527,6 +528,14 @@ def _refused(exc: Exception) -> HTTPException:
     return HTTPException(status_code=503, detail=f"Sleeper is unavailable: {exc}")
 
 
+def _espn_styles(request: Request, settings: PracticeSettings) -> TeamStyles | None:
+    """Where an ESPN league's teams start from: only this account's own read of the
+    league's past drafts."""
+    if settings.espn_league is None:
+        return None
+    return get_report_store_of(request.app).styles(_caller_key(request), settings.espn_league)
+
+
 @router.post(
     "",
     response_model=PracticeState,
@@ -538,11 +547,7 @@ async def start_practice(request: Request, drafts: Drafts) -> PracticeState:
     """Start a practice draft; the answer is its state at the person's first turn."""
     settings = _validate(await _body(request, MAX_START_BYTES), PracticeSettings)
     caller = getattr(request.state, "caller", None)
-    styles = None
-    if settings.espn_league is not None:
-        # Only this account's own read of the league's past drafts.
-        store = get_report_store_of(request.app)
-        styles = store.styles(_caller_key(request), settings.espn_league)
+    styles = _espn_styles(request, settings)
     try:
         draft = await drafts.create(
             settings,
@@ -586,7 +591,7 @@ class FirstRoundsOut(DomainModel):
 @router.post(
     "/first-rounds",
     response_model=FirstRoundsOut,
-    dependencies=[restored(Kind.PRACTICE)],
+    dependencies=[restored(Kind.PRACTICE, Kind.SCOUTING)],
 )
 @counts_as(Feature.PRACTICE)
 async def first_rounds(request: Request) -> FirstRoundsOut:
@@ -597,7 +602,7 @@ async def first_rounds(request: Request) -> FirstRoundsOut:
     if jobs is None:
         raise HTTPException(status_code=503, detail="practice drafts are not available here")
     try:
-        job = jobs.ask(settings, client_address(request))
+        job = jobs.ask(settings, client_address(request), _espn_styles(request, settings))
     except FirstRoundsFullError as exc:
         raise HTTPException(status_code=429, detail=str(exc)) from exc
     runs = job.runs if job.state == "done" or len(job.runs) >= SOON else []
