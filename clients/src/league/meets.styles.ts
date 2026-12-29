@@ -1,7 +1,7 @@
 /** The opponent and the mark after it in a player's row (Meets.tsx). */
 export const MEETS_CSS = `
 .otm { display: inline-flex; align-items: center; gap: var(--ot-space-1); white-space: nowrap; }
-.otm-mark { position: relative; z-index: 2; display: inline-flex; align-items: center; min-height: 24px; margin: -5px 0; padding: 0 2px; border: 0; background: none; color: var(--ot-muted); font: inherit; font-weight: 700; }
+.otm-mark { position: relative; z-index: 2; display: inline-flex; align-items: center; min-height: 40px; margin: -13px 0; padding: 0 2px; border: 0; background: none; color: var(--ot-muted); font: inherit; font-weight: 700; }
 button.otm-mark { cursor: pointer; }
 .otm-mark[data-shade="most"] { color: var(--ot-good); }
 .otm-mark[data-shade="fewest"] { color: var(--ot-bad); }
