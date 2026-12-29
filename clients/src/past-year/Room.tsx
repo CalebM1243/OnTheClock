@@ -96,7 +96,7 @@ export function Room(props: RoomProps): JSX.Element {
 }
 
 function Played(props: RoomProps & { readonly board: PastYearBoard }): JSX.Element {
-  const { door, tab, board, choices, going } = props;
+  const { tab, board, choices, going } = props;
   const [picks, setPicks] = useState<readonly number[]>(going?.picks ?? []);
   /** The week on screen; `null`: still drafting. */
   const [week, setWeek] = useState<number | null>(going?.weeks ?? null);
@@ -106,34 +106,41 @@ function Played(props: RoomProps & { readonly board: PastYearBoard }): JSX.Eleme
   );
   const mine = taken.filter((t) => t.seat === board.seat).map((t) => t.at);
   const playing = week !== null && mine.length === board.rounds;
-  const [read, again] = useRead<PastYearSeason>(
-    playing ? () => playSeason(door, board, mine) : null,
-    [playing],
-  );
   useEffect(() => {
     keepGoing(tab, { choices, seed: board.seed, picks: mine, weeks: playing ? week : null });
   }, [picks, week]);
   const title = useRef<HTMLHeadingElement>(null);
+  if (playing) return <Seasons {...props} mine={mine} week={week} onWeek={setWeek} />;
+  return (
+    <Draft
+      board={board}
+      taken={taken}
+      title={title}
+      onPick={(at) => setPicks([...mine, at])}
+      onUndo={() => setPicks(mine.slice(0, -1))}
+      onDone={() => setWeek(0)}
+    />
+  );
+}
+
+/** The season of the finished draft, up to its end. */
+function Seasons(
+  props: RoomProps & {
+    readonly board: PastYearBoard;
+    readonly mine: readonly number[];
+    readonly week: number;
+    readonly onWeek: (week: number) => void;
+  },
+): JSX.Element {
+  const { door, board, mine, week, choices } = props;
+  const [read, again] = useRead<PastYearSeason>(() => playSeason(door, board, mine), [door.token]);
   const season = read?.kind === "ok" ? read.found : null;
-  const ended = season !== null && week !== null && week >= season.weeks.length;
-  const stage = !playing ? "draft" : season === null ? "wait" : ended ? "end" : `week ${week}`;
-  // The button that was pressed is gone with its screen, or stands under other words.
-  useHeadingOnNew(stage, title);
-  if (!playing) {
-    return (
-      <Draft
-        board={board}
-        taken={taken}
-        title={title}
-        onPick={(at) => setPicks([...mine, at])}
-        onUndo={() => setPicks(mine.slice(0, -1))}
-        onDone={() => setWeek(0)}
-      />
-    );
-  }
+  const title = useRef<HTMLHeadingElement>(null);
+  // The button that was pressed is gone with its screen.
+  useHeadingOnNew(season === null ? "wait" : week, title);
   if (read?.kind !== "ok")
     return <Waiting {...props} read={read} year={choices.year} what="the season" onRetry={again} />;
-  if (ended) {
+  if (week >= read.found.weeks.length) {
     return (
       <End
         board={board}
@@ -151,7 +158,7 @@ function Played(props: RoomProps & { readonly board: PastYearBoard }): JSX.Eleme
       at={week}
       title={title}
       onWeek={(next) => {
-        setWeek(next);
+        props.onWeek(next);
         window.scrollTo?.({ top: 0 });
       }}
     />
