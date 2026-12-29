@@ -440,6 +440,7 @@ const PLAIN_DISCS: Record<string, string> = {
   "league/SeasonPreview.tsx": "the whole row is a button that opens the team's preview",
   "league/PlayoffOdds.tsx":
     "picker chips are buttons; your own disc is hidden from a screen reader",
+  "league/WeekByWeek.tsx": "the score grid, whose discs a phone hides; the race opens each team",
   "league/Bracket.tsx": "the bracket's games are hidden from a screen reader",
   "league/KnockedOut.tsx": "a team an older server gives no number for",
   "league/WaiverMoney.tsx": "rows of a sheet over the Waivers tab: no sheet over a sheet",
