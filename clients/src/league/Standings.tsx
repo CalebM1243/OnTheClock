@@ -29,6 +29,7 @@ import { formWords, type SeasonGame, seasonGames } from "./season-games";
 import { Stale } from "./Stale";
 import type { RosterAsking } from "./TeamRoster";
 import { Figure, TeamRow } from "./TeamRow";
+import { useTwoColumns } from "./two-columns";
 
 export { standingsOrder };
 
@@ -212,6 +213,7 @@ function RaceCard(props: {
       {end !== null && end.champion === null && <PlayoffsOn onBracket={panel.onBracket} />}
       {held !== null && week && <Switch view={view} onPick={setView} week={week} />}
       <p class="otl-stand-heads" aria-hidden="true">
+        {games.size > 0 && <span>Last five</span>}
         <span>Points for</span>
         <span>Points against</span>
         <span>Record</span>
@@ -392,6 +394,9 @@ function Move(props: { readonly moved: number }): JSX.Element {
 
 const NO_GAMES: readonly SeasonGame[] = [];
 
+/** From here the results and points have columns of their own (standings.styles.ts). */
+const LAPTOP = "(min-width: 900px)";
+
 /** The last five results as letters, newest last. */
 function Form(props: { readonly games: readonly SeasonGame[] }): JSX.Element | null {
   const last = props.games.slice(-5);
@@ -422,6 +427,7 @@ function Row(props: {
   readonly games: readonly SeasonGame[];
 }): JSX.Element {
   const { team, name } = props;
+  const wide = useTwoColumns(LAPTOP);
   return (
     <li class="ot-taps" data-cut={props.cut}>
       <TeamRow
@@ -432,7 +438,12 @@ function Row(props: {
         place={<Place place={props.place} moved={props.moved} />}
         right={
           <span class="otl-stand-cols">
-            {/* A laptop has room for the points in columns of their own. */}
+            {/* A laptop has room for the results and points in columns of their own. */}
+            {wide && props.games.length > 0 && (
+              <span class="otl-stand-wide">
+                <Form games={props.games} />
+              </span>
+            )}
             <span class="otl-stand-wide">
               {points(team.pointsFor)}
               <span class="otl-sr"> points for, </span>
@@ -453,7 +464,7 @@ function Row(props: {
             <span>{points(team.pointsFor)} for</span>{" "}
             <span>{points(team.pointsAgainst)} against</span>
           </span>
-          <Form games={props.games} />
+          {!wide && <Form games={props.games} />}
         </span>
       </TeamRow>
     </li>

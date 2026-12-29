@@ -24,8 +24,10 @@ export const ODDS_CSS = `
 .otl-picks-weeks { flex-wrap: wrap; }
 .otl-picks-games, .otl-picks-table { list-style: none; margin: 0; padding: 0; }
 .otl-picks-games { display: flex; flex-direction: column; gap: var(--ot-space-4); margin: var(--ot-space-3) 0; }
-.otl-picks-games [role="group"] { display: flex; flex-wrap: wrap; gap: var(--ot-space-2); }
-.ots-frame .otl-picks-games button { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; justify-content: center; gap: var(--ot-space-1); min-height: 48px; padding: var(--ot-space-2); margin: 0; border: 1px solid var(--ot-grid); border-radius: var(--ot-radius-md); background: transparent; color: var(--ot-text); font: inherit; white-space: normal; overflow-wrap: anywhere; cursor: pointer; }
+/* A game's two buttons are always as wide as each other: side by side where each has room for
+   a long name, else one over the other (a phone). */
+.otl-picks-games [role="group"] { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16em), 1fr)); gap: var(--ot-space-2); }
+.ots-frame .otl-picks-games button { min-width: 0; display: flex; align-items: center; justify-content: center; gap: var(--ot-space-1); min-height: 48px; padding: var(--ot-space-2); margin: 0; border: 1px solid var(--ot-grid); border-radius: var(--ot-radius-md); background: transparent; color: var(--ot-text); font: inherit; white-space: normal; overflow-wrap: anywhere; cursor: pointer; }
 .ots-frame .otl-picks-games button[aria-pressed="true"] { background: var(--ot-raised); border-color: var(--ot-series-1); box-shadow: inset 0 0 0 1px var(--ot-series-1); font-weight: 700; }
 .otl-picks-games svg, .otl-picks-games .ot-disc { flex-shrink: 0; }
 /* The disc beside the name. The buttons are as wide as their words, so the two teams of a

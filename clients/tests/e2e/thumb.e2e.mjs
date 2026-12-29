@@ -88,9 +88,22 @@ try {
         `the tab follows the finger (moved ${held.by - rest.by} px for 170)`,
     );
     check(held.wide <= 0, "a tab carried aside doesn't make the page scroll sideways");
-    await lift(page);
+    // Read in the same breath as the finger lifts: the old tab is gone after 240 ms, which a
+    // slow machine can spend on the way to the next question.
+    const going = await page.evaluate(() => {
+        document
+            .querySelector(".ots-frame[data-view]")
+            .dispatchEvent(
+                Object.assign(new Event("touchend", { bubbles: true }), { touches: [] }),
+            );
+        return {
+            leaving: document.querySelectorAll(".otl-leaving").length,
+            moving: document
+                .getAnimations()
+                .filter((one) => one.effect?.getKeyframes().some((k) => "translate" in k)).length,
+        };
+    });
     check((await view(page)) === "lineup", "let go past a quarter of the way, the next tab opens");
-    const going = await moved(page);
     check(going.leaving === 1 && going.moving > 0, "the old tab leaves as the new one comes in");
     await still(page);
     const after = await moved(page);

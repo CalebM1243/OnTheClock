@@ -56,6 +56,7 @@ const ANSWERS = {
     "/built": made.built,
     "/awards": made.awardShelves,
     "/prizes": made.prizes,
+    "/season-preview": made.seasonPreview,
     "/rules": made.leagueRules,
     "/playoff-odds": made.playoffOdds,
     "/trade-league": made.tradeLeague,

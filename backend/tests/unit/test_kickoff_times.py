@@ -343,3 +343,23 @@ async def test_the_capture_command_uses_sleepers_times(
         monkeypatch.setattr(sleeper_cli, "GameLines", made)
         await sleeper_cli._capture(argparse.Namespace(out=tmp_path, any_date=True))
     assert MOVED[("WAS", "JAX")] in seen
+
+
+def test_a_postponed_game_is_marked_and_keeps_its_time() -> None:
+    feed = scores(MOVED)
+    first, second = list(MOVED)[:2]
+    feed[0]["status"] = "postponed"
+    feed[1]["metadata"].update(status="postponed", canceled=True)
+    found = parse_times(feed)
+    assert found == MOVED
+    assert found.postponed == {first}
+    games = matchup.parse_week(retimed(rows(), {(SEASON, WEEK): found}), SEASON, WEEK)
+    assert games[first[0]].postponed
+    assert games[first[1]].postponed
+    assert not games[second[1]].postponed
+
+    later = MOVED[first] + timedelta(days=2)
+    week = matchup.WeekLines(games, later)
+    assert week.started(first[1], later)
+    assert not week.as_played(later).started(first[1], later)
+    assert week.as_played(later).games[second[1]] == games[second[1]]

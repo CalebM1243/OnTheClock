@@ -1,7 +1,7 @@
 {
   "label": "Trending",
   "report": "Trending",
-  "related": ["/app/roles/", "/app/injuries/", "/app/streamers/"],
+  "related": ["/app/today/", "/app/roles/", "/app/injuries/"],
   "menu": {
     "section": null,
     "order": 127

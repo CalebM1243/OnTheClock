@@ -3,7 +3,15 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/pr
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { BoardFetch } from "../src/board/load";
-import { lastsUntil, leagueKey, planRows, rowTitle, spotWords } from "../src/board/plan/model";
+import {
+  lastsUntil,
+  leagueKey,
+  likelyFor,
+  planRows,
+  rowTitle,
+  spotWords,
+  startRound,
+} from "../src/board/plan/model";
 import { PlanView } from "../src/board/plan/PlanView";
 import { REPLACED } from "../src/board/plan/use-plan";
 import type { BoardOut, BoardPlayer, PlanOut } from "../src/core/api.gen";
@@ -73,6 +81,31 @@ describe("the rounds", () => {
   it("offer who usually lasts until a pick", () => {
     expect(lastsUntil(BOARD.players, 20).map((p) => p.name)).toEqual(["Bo Middle", "Cy Late"]);
   });
+
+  it("offer four at most, your list first, none twice and none gone well before", () => {
+    const many = [1, 2, 3, 4, 5, 6, 7].map((n) => player(n, `P${String(n)}`));
+    const likely = likelyFor(many, [many[0]!, many[5]!], 20, new Set([many[2]!.playerId]));
+    expect(likely.map((l) => [l.player.name, l.listed])).toEqual([
+      ["P6", true],
+      ["P2", false],
+      ["P4", false],
+      ["P5", false],
+    ]);
+  });
+
+  it("start at the round nearest his usual pick that has room", () => {
+    const rows = planRows(setup());
+    const full = [1, 2, 3, 4].map((n) => ({
+      playerId: `sleeper:${String(n)}`,
+      name: "x",
+      position: "RB",
+      team: "KC",
+    }));
+    expect(startRound(rows, [], 30, 12)).toBe(3);
+    expect(startRound(rows, [{ round: 3, players: full, note: "" }], 30, 12)).toBe(2);
+    expect(startRound(rows, [{ round: 1, players: full, note: "" }], null, 12)).toBe(2);
+    expect(startRound(planRows(setup({ slot: 0 })), [], 30, 12)).toBe(3);
+  });
 });
 
 function server(saved: Partial<PlanOut> = {}, later: Partial<PlanOut> = {}) {
@@ -104,8 +137,15 @@ function draw(s: ReturnType<typeof server>, more: Partial<LeagueSetup> = {}) {
   );
 }
 
+const search = async (): Promise<HTMLElement> => {
+  const shut = screen.queryByRole("searchbox", { name: /Add a player to Round 1,/ });
+  if (shut !== null) return shut;
+  fireEvent.click(await screen.findByRole("button", { name: /^Search players for Round 1,/ }));
+  return screen.getByRole("searchbox", { name: /Add a player to Round 1,/ });
+};
+
 const add = async (name: string): Promise<void> => {
-  const box = await screen.findByRole("searchbox", { name: /Add a player to Round 1,/ });
+  const box = await search();
   fireEvent.input(box, { target: { value: name.slice(0, 3) } });
   fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${name}`) }));
 };
@@ -118,6 +158,7 @@ describe("the page", () => {
     await add("Cy Late");
     fireEvent.click(screen.getByRole("button", { name: "Move Cy Late up" }));
     fireEvent.click(screen.getByRole("button", { name: "Remove Ann Early" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add a note to Round 1, pick 5" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Note for Round 1, pick 5" }), {
       target: { value: "a back" },
     });
@@ -127,13 +168,49 @@ describe("the page", () => {
     expect(s.sent.at(-1)?.base).not.toBeNull();
   });
 
-  it("offers your list for an empty round, and fills nothing in by itself", async () => {
+  it("offers who is likely there, your list first, and fills nothing in by itself", async () => {
     const s = server();
     draw(s);
-    await screen.findByRole("searchbox", { name: /Round 1,/ });
-    expect(screen.getAllByText("Who from your list usually lasts until here")[0]).toBeTruthy();
+    const chips = await screen.findByRole("list", { name: "Likely there in Round 1, pick 5" });
+    const names = [...chips.querySelectorAll("button")].map((b) => b.getAttribute("aria-label"));
+    expect(names).toEqual([
+      "Add Bo Middle, RB, KC to Round 1, pick 5, on My list",
+      "Add Ann Early, RB, KC to Round 1, pick 5",
+      "Add Cy Late, RB, KC to Round 1, pick 5",
+    ]);
+    expect(screen.getByText(/^Pick 5, 20, 29, .*\. 0 of \d+ rounds planned\.$/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Remove/ })).toBeNull();
     expect(s.sent).toEqual([]);
+  });
+
+  it("adds a likely player in one press, offers him nowhere else, and keeps the focus", async () => {
+    const s = server();
+    draw(s);
+    fireEvent.click(await screen.findByRole("button", { name: /^Add Bo Middle.*to Round 1,/ }));
+    await waitFor(() => expect(s.sent).toHaveLength(1));
+    expect(screen.queryByRole("button", { name: /^Add Bo Middle/ })).toBeNull();
+    const round = screen.getByRole("listitem", { name: "Round 1, pick 5" });
+    await waitFor(() => expect(round.contains(document.activeElement)).toBe(true));
+    fireEvent.click(screen.getByRole("button", { name: "Remove Bo Middle" }));
+    await waitFor(() => expect(round.contains(document.activeElement)).toBe(true));
+  });
+
+  it("walks the search results with the arrow keys", async () => {
+    draw(server());
+    const box = await search();
+    fireEvent.input(box, { target: { value: "a" + "n" } });
+    box.focus();
+    fireEvent.keyDown(box, { key: "ArrowDown" });
+    expect(document.activeElement?.textContent).toContain("Ann Early");
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(document.activeElement).toBe(box);
+  });
+
+  it("offers no one without a spot", async () => {
+    draw(server(), { slot: 0 });
+    await screen.findByRole("button", { name: "Search players for Round 1" });
+    expect(screen.queryByRole("list", { name: /^Likely there/ })).toBeNull();
+    expect(screen.getByText("Set your draft spot above to see your pick numbers.")).toBeTruthy();
   });
 
   it("says when a save went over another one", async () => {
@@ -158,7 +235,7 @@ describe("the page", () => {
       Promise.resolve({ status: 500, json: () => Promise.resolve({}) });
     draw({ sent: [], server: { fetch, serverUrl: "https://x.test", token: "k" } });
     await waitFor(() => expect(screen.queryByText("Reading your plan…")).toBeNull());
-    expect(screen.queryByRole("searchbox")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Search players/ })).toBeNull();
   });
 
   it("points an auction to the price list", () => {

@@ -75,6 +75,7 @@ export const START_CSS = `${TEAM_DISC_CSS}${CALENDAR_CSS}
 .otl-spot-pick strong { color: var(--ot-accent-text); font-family: var(--ot-font-head); font-size: var(--ot-text-display); line-height: 1; }
 .otl-draft-lead .otl-draft-links { display: flex; flex-wrap: wrap; gap: var(--ot-space-3); }
 .otl-draft-lead .otl-draft-links .ot-btn { flex: 1 1 200px; min-width: 0; white-space: normal; min-height: 48px; font-size: var(--ot-text-base); }
+@media (min-width: 700px) and (max-width: 899px) { .otl-draft-lead .otl-draft-links .ot-btn { max-width: 440px; } }
 .otl-draft-lead .otl-draft-links + p { margin: var(--ot-space-3) 0 0; }
 .otl-around li { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-3); min-height: 60px; }
 @media (max-width: 899px) { .otl-around li:nth-child(n + 5) { display: none; } }
@@ -94,6 +95,7 @@ export const START_CSS = `${TEAM_DISC_CSS}${CALENDAR_CSS}
 .otl-usual { flex: none; color: var(--ot-muted); font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 600; font-variant-numeric: tabular-nums; }
 .otl-around-all { display: flex; align-items: center; justify-content: space-between; min-height: var(--ot-control); margin: var(--ot-space-1) 0 calc(-1 * var(--ot-space-2)); font-size: var(--ot-text-sm); font-weight: 600; text-decoration: none; }
 .otl-around .ots-skel i { height: 52px; background: var(--ot-waiting); }
+.otl-first { display: flex; flex-direction: column; gap: var(--ot-space-3); }
 .otl-first h2 { margin: 0; }
 .otl-first p { margin: 0; }
 .otl-first > .ot-btn { align-self: flex-start; }

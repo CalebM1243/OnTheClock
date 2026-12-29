@@ -56,6 +56,7 @@ def live_week(week: LineupWeek, games: WeekLines | None, now: datetime) -> Lineu
         return week
     if games is None:
         return replace(week, live=Live(started=week.locked, note=NO_SCHEDULE))
+    games = games.as_played(now)
     started = week.locked | {p for p, x in week.players.items() if games.started(x.team, now)}
     defenders = {p: week.defenders[p] for p in _rostered(week) & week.defenders.keys()}
     defenders = {p: d for p, d in defenders.items() if p not in week.players}

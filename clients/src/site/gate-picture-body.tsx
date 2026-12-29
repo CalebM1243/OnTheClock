@@ -25,7 +25,9 @@ export const PICTURES: Readonly<Partial<Record<GatedPage, readonly [string, stri
   ],
   "nfl-playoffs": ["Every round of the bracket", "The scores", "The best players of each game"],
   "playoff-pool": ["Who should score most", "Each club's chances", "Who is already taken"],
+  today: ["Who is newly hurt", "Who changed clubs", "Your players first"],
   moves: ["Who changed clubs", "What each did last season", "Who is free in your league"],
+  depth: ["Who moved up", "Who moved down", "Only the players on your list"],
   touchdowns: [
     "Who scored more than his chances were worth",
     "Who scored fewer",
@@ -48,6 +50,11 @@ export const PICTURES: Readonly<Partial<Record<GatedPage, readonly [string, stri
     "Which teams throw, and which run",
     "How fast each offense plays",
     "Who the ball goes to",
+  ],
+  "with-without": [
+    "Points with a teammate, and without him",
+    "How many games each is from",
+    "Every game, side by side",
   ],
   schedule: ["Every club's opponents", "Who has a bye, and when", "The weeks of your playoffs"],
   teams: ["Who is next in line", "Who is hurt", "Who each team plays"],
@@ -82,6 +89,12 @@ export const PICTURES: Readonly<Partial<Record<GatedPage, readonly [string, stri
   record: ["Which swaps were advised", "What both players scored", "Whether you made it"],
   seasons: ["The best seasons since 1999", "By position and year", "In your scoring"],
   season: ["How you finished", "Your best player and best week", "Cards to send to your league"],
+  rounds: [
+    "How often each round paid off",
+    "Where each position falls off",
+    "Your own picks marked",
+  ],
+  ages: ["How old the best have been", "Your own players by age", "Who was there again"],
   roles: ["Who is playing more", "Who is playing less", "Who is free in your league"],
 };
 

@@ -62,6 +62,10 @@ on the page is the live one, fed by the same `PracticeSource`.
   `null` leaves a listed player in the draft), up to 6 a team. A wrong entry (unknown player,
   twice, no such team or round, no pick left in the round) starts nothing and says which. The
   typed list stays in this browser for that league and is cleared on sign-out.
+- **Your own, from the Keepers page** (`site/keepers-mine.ts`). A snake comparison there saves
+  the advised players and their rounds for the league, in this browser. The setup of a keeper
+  league fills them in as your own, once for each new advice, so one removed stays out. It
+  fills nothing where the league already lists your kept players.
 - **What a league practice leaves out**: ESPN keepers its board doesn't list, and in an auction or after the league's
   draft was held, any keepers; the draft's notes say so. A league auction with less than $1 a
   roster spot is refused when practice starts (422).
@@ -308,7 +312,8 @@ draft as they do in practice, and your seat takes the first advice each time, wi
 whole-draft planner. It answers only your picks in each run. Nothing is kept as a draft.
 
 - The first ask starts the work and answers `working` with how many runs are done. Ask
-  again later, with growing pauses. The runs are sent once all are played.
+  again later, with growing pauses. Once 5 runs are in, each answer carries all of them so
+  far, and the card shows them, says how many are in, and sharpens as more finish.
 - A live draft goes first. One run plays at a time for the whole server, on one thread at
   the lowest priority with a pause after each draft, and none while a live draft is
   followed. A run that was interrupted is played again, the same.
