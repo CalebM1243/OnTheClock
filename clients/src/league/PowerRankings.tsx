@@ -227,8 +227,8 @@ function PowerView(props: {
   const mine = power.teams.find((t) => t.team === power.myTeam);
   return (
     <section class="ots-card otl-page otl-topcard" aria-labelledby="otl-power-title">
-      <h2 id="otl-power-title" data-page-heading>
-        Power rankings after week {power.week}
+      <h2 id="otl-power-title" class="otl-once" data-page-heading>
+        <span class="otl-again">Power rankings </span>after week {power.week}
       </h2>
       {mine !== undefined && <YourPlace team={mine} power={power} />}
       <div>

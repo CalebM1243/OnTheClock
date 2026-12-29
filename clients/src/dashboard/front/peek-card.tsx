@@ -516,7 +516,7 @@ export const PEEK_CSS = `
 .otp-record strong { color: var(--ot-text-2); }
 .otp-champion { align-self: flex-start; padding: 4px 12px; border-radius: var(--ot-radius-pill); background: var(--ot-accent); color: var(--ot-accent-ink); font-weight: 700; font-size: var(--ot-text-sm); }
 .otp-disc { flex: none; width: 40px; height: 40px; border-radius: 50%; overflow: hidden; display: flex; align-items: center; justify-content: center; background: var(--ot-raised); color: var(--ot-text-2); font-weight: 700; }
-.otp-disc img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.otp-disc img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 50%; outline: 1px solid var(--ot-picture-edge); outline-offset: -1px; }
 .otp-now { background: var(--ot-inset); border-radius: var(--ot-radius-md); padding: 12px; display: flex; flex-direction: column; gap: 10px; }
 .otp-score { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .otp-score p { display: grid; grid-template-columns: 28px minmax(0, 1fr); align-items: center; column-gap: 8px; }

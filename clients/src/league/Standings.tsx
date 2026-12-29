@@ -204,7 +204,7 @@ function RaceCard(props: {
   const games = seasonGames(panel.regret);
   return (
     <section class="ots-card" aria-labelledby="otl-stand-title">
-      <h2 id="otl-stand-title" data-page-heading>
+      <h2 id="otl-stand-title" class="otl-once" data-page-heading>
         {shown !== null
           ? `Week ${shown.week}, if scores hold`
           : headingWords(luck.weeks.length, end !== null)}
@@ -247,9 +247,15 @@ function StandingsCopy(props: {
   );
 }
 
-const headingWords = (weeks: number, playoffs: boolean): string => {
+const headingWords = (weeks: number, playoffs: boolean): JSX.Element | string => {
   const words = `${weeks} ${weeks === 1 ? "week" : "weeks"}`;
-  return playoffs ? `Regular season, ${words}` : `Standings after ${words}`;
+  if (playoffs) return `Regular season, ${words}`;
+  // An upright phone says "Standings" just above (league/styles.ts).
+  return (
+    <>
+      <span class="otl-again">Standings </span>after {words}
+    </>
+  );
 };
 
 /** Every team's row, in the order given. */
