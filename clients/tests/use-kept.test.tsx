@@ -1,7 +1,8 @@
 import { cleanup, render, screen } from "@testing-library/preact";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { keepAnswer, LAST_ANSWER_KEY, MOST_KEPT } from "../src/league/last-answer";
+import { forgetAccountProbe } from "../src/site/account-probe";
 import { KeptLine, useKept, useLast } from "../src/site/use-kept";
 
 function memory() {
@@ -77,9 +78,11 @@ type Loaded = { readonly kind: "ok" | "problem" | "needs-key"; readonly words: s
 function Last(props: {
   readonly storage: ReturnType<typeof memory>;
   readonly of?: string;
+  readonly token?: string;
   readonly read: () => Promise<Loaded>;
 }) {
-  const { loaded, kept } = useLast({ ...props, token: "a", what: "last", again: [props.read] });
+  const asked = { token: "a", ...props, what: "last", again: [props.read] };
+  const { loaded, kept } = useLast(asked);
   return (
     <>
       <KeptLine shown={kept} what="the test" onRetry={() => undefined} />
@@ -136,5 +139,49 @@ describe("a page that keeps its loader's answer (useLast)", () => {
     expect(held.length).toBeLessThan(MOST_KEPT + 100);
     expect(held).toContain('"w39"');
     expect(held).not.toContain('"w0"');
+  });
+});
+
+describe("signed in with Google, so with no key on this device", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    forgetAccountProbe();
+  });
+
+  /** A new page load of `email`'s session: the server has not said yet whose it is. */
+  function signedInAs(email: string): void {
+    forgetAccountProbe();
+    const me = { signedIn: true, google: true, email };
+    vi.stubGlobal("fetch", () => Promise.resolve(new Response(JSON.stringify(me))));
+  }
+
+  it("keeps the answer once the server says whose it is, for that person only", async () => {
+    const storage = memory();
+    signedInAs("one@example.com");
+    render(<Last storage={storage} token="" read={says("ok", "mine")} />);
+    await vi.waitFor(() => expect(storage.getItem(LAST_ANSWER_KEY)).toContain("mine"));
+    cleanup();
+    signedInAs("one@example.com");
+    render(<Last storage={storage} token="" read={silent} />);
+    await screen.findByText("ok mine");
+    cleanup();
+    signedInAs("one@example.com");
+    render(<Last storage={storage} token="" read={says("problem", "no")} />);
+    await screen.findByRole("alert");
+    cleanup();
+    signedInAs("two@example.com");
+    render(<Last storage={storage} token="" read={says("problem", "no")} />);
+    await screen.findByText("problem no");
+  });
+
+  it("does the same for the pages that check each field (useKept)", async () => {
+    const storage = memory();
+    signedInAs("one@example.com");
+    render(<Page storage={storage} token="" read={answers(7)} />);
+    await vi.waitFor(() => expect(storage.getItem(LAST_ANSWER_KEY)).toContain("page-test"));
+    cleanup();
+    signedInAs("one@example.com");
+    render(<Page storage={storage} token="" read={fails} />);
+    expect((await screen.findByRole("alert")).textContent).toContain("couldn't read the test");
   });
 });

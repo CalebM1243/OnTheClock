@@ -10,8 +10,9 @@ import type { TextStore } from "../dashboard/remembered";
 export const LAST_ANSWER_KEY = "ontheclock.league.last.v1";
 /** Answers kept of each kind ("lineup", "waivers"), newest first. */
 export const KEPT_PER_KIND = 3;
-/** The longest entry kept, in characters. */
-export const LARGEST_ENTRY = 100_000;
+/** The longest entry kept, in characters: a whole season's plays near the goal line run past
+ * 100,000. */
+export const LARGEST_ENTRY = 400_000;
 /** All of them together: a browser gives a site about 5 million, shared with the rest. */
 export const MOST_KEPT = 1_500_000;
 

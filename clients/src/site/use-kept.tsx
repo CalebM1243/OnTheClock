@@ -9,7 +9,7 @@ import { has } from "../core/has";
 import { loadRemembered, type TextStore } from "../dashboard/remembered";
 import { seenMark } from "../league/choice";
 import { keepAnswer, lastAnswer, type AnswerId } from "../league/last-answer";
-import { accountMark } from "./account-probe";
+import { accountMark, probeAccount } from "./account-probe";
 import { AgainButton } from "./AgainButton";
 
 /** Older than this, an answer isn't shown: a season's tables change each game day. */
@@ -46,26 +46,55 @@ function idOf(token: string, what: string): AnswerId | null {
   return { what: `page-${what}`, platform: "sleeper", league: "", username: null, who };
 }
 
+/** Settles once the server has said whose Google session this is; `null` when that is already
+ * known. Until then nothing can be looked up or kept: with a Google sign-in there is no key
+ * here to know the owner by. */
+function ownerAsked(token: string): Promise<unknown> | null {
+  return token !== "" || accountMark() !== null ? null : probeAccount();
+}
+
 export function useKept<T>(asking: Asking<T>): Shown<T> {
   const { storage, token, what, check, read, again } = asking;
   const [shown, setShown] = useState<Shown<T>>(null);
   useEffect(() => {
     let live = true;
-    const id = idOf(token, what);
-    const kept = id === null ? null : lastAnswer(storage, id, KEPT_FOR_MS, Date.now(), check);
-    const before: Shown<T> =
-      kept === null ? null : { kind: "ok", value: kept.body, since: kept.savedAt };
-    setShown(before === null ? null : { ...before, state: "checking" });
-    void read().then((got) => {
+    let arrived = false;
+    let before: Shown<T> = null;
+    const wait = ownerAsked(token);
+    const open = (): void => {
+      const id = idOf(token, what);
+      const kept = id === null ? null : lastAnswer(storage, id, KEPT_FOR_MS, Date.now(), check);
+      before = kept === null ? null : { kind: "ok", value: kept.body, since: kept.savedAt };
+      setShown(before === null ? null : { ...before, state: "checking" });
+    };
+    if (wait === null) open();
+    else {
+      setShown(null);
+      void wait.then(() => {
+        if (live && !arrived) open();
+      });
+    }
+    void read().then(async (got) => {
+      arrived = true;
       if (!live) return;
-      // Signed out in another tab meanwhile: nothing of theirs goes back on the device.
-      const stillTheirs = token === "" || loadRemembered(storage).token === token;
-      if (got.kind === "ok" && id !== null && stillTheirs)
-        keepAnswer(storage, id, got.value, Date.now());
-      if (got.kind === "problem" && before !== null) setShown({ ...before, state: "lost" });
-      else if (got.kind === "ok" && before !== null)
+      if (got.kind === "problem") {
+        if (wait !== null) {
+          await wait;
+          if (!live) return;
+          if (before === null) open();
+        }
+        setShown(before === null ? got : { ...before, state: "lost" });
+        return;
+      }
+      if (got.kind === "ok" && before !== null)
         setShown({ ...got, since: Date.now(), state: "current" });
       else setShown(got);
+      if (got.kind !== "ok") return;
+      if (wait !== null) await wait;
+      const id = idOf(token, what);
+      // Signed out in another tab meanwhile: nothing of theirs goes back on the device.
+      const stillTheirs = token === "" || loadRemembered(storage).token === token;
+      if (id !== null && stillTheirs) keepAnswer(storage, id, got.value, Date.now());
     });
     return () => {
       live = false;
@@ -114,24 +143,54 @@ export function useLast<L extends { readonly kind: string }>(
   useEffect(() => {
     if (waiting) return undefined;
     let live = true;
-    const who = idOf(token, what);
-    const id = who === null ? null : { ...who, league: of };
+    let arrived = false;
+    let before: { loaded: L; since: number } | null = null;
+    const wait = ownerAsked(token);
+    const idNow = (): AnswerId | null => {
+      const who = idOf(token, what);
+      return who === null ? null : { ...who, league: of };
+    };
     const check = (value: unknown): value is Stamped<L> =>
       has(value, ["build", "got"]) && (value as Stamped<L>).build === buildMark();
-    const found = id === null ? null : lastAnswer(storage, id, keptFor, Date.now(), check);
-    const before = found === null ? null : { loaded: found.body.got, since: found.savedAt };
     const show = (loaded: L | null, kept: Kept): void => setShown({ key, loaded, kept });
-    if (before === null) show(null, {});
-    else show(before.loaded, { since: before.since, state: "checking" });
-    void asking.read().then((got) => {
+    const open = (): void => {
+      const id = idNow();
+      const found = id === null ? null : lastAnswer(storage, id, keptFor, Date.now(), check);
+      before = found === null ? null : { loaded: found.body.got, since: found.savedAt };
+      if (before === null) show(null, {});
+      else show(before.loaded, { since: before.since, state: "checking" });
+    };
+    if (wait === null) open();
+    else {
+      show(null, {});
+      void wait.then(() => {
+        if (live && !arrived) open();
+      });
+    }
+    void asking.read().then(async (got) => {
+      arrived = true;
       if (!live) return;
+      if (got.kind !== "ok" && got.kind !== "needs-key") {
+        if (wait !== null) {
+          await wait;
+          if (!live) return;
+          if (before === null) open();
+        }
+        if (before === null) show(got, {});
+        else show(before.loaded, { since: before.since, state: "lost" });
+        return;
+      }
+      show(
+        got,
+        got.kind === "ok" && before !== null ? { since: Date.now(), state: "current" } : {},
+      );
+      if (got.kind !== "ok") return;
+      if (wait !== null) await wait;
+      const id = idNow();
       // Signed out in another tab meanwhile: nothing of theirs goes back on the device.
       const stillTheirs = token === "" || loadRemembered(storage).token === token;
-      if (got.kind === "ok" && id !== null && stillTheirs)
+      if (id !== null && stillTheirs)
         keepAnswer(storage, id, { build: buildMark(), got }, Date.now());
-      if (before === null || got.kind === "needs-key") show(got, {});
-      else if (got.kind === "ok") show(got, { since: Date.now(), state: "current" });
-      else show(before.loaded, { since: before.since, state: "lost" });
     });
     return () => {
       live = false;
