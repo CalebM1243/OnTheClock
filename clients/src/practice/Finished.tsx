@@ -6,6 +6,10 @@ import { useState } from "preact/hooks";
 import type { AuctionOut } from "../core/api.gen";
 import { BoardButton } from "../share/BoardButton";
 import type { BoardData } from "../share/board-data";
+import { bareId } from "../core/player-id";
+import { shortName } from "../core/short-name";
+import { Pic } from "../ui/pics";
+import { Position } from "./Position";
 import {
   startPractice,
   type Client,
@@ -17,7 +21,7 @@ import { NextRow } from "./next";
 import { SinceThen, TryDifferently } from "./TryDifferently";
 import { Agreed, GradeTile, PastChart } from "./Past";
 import { againstPlan, type Against } from "./planned";
-import { compared, gradesBySpot, helpedWords, type PastDraft } from "./past-list";
+import { compared, gradesBySpot, helpedWords, pickedAt, placed, type PastDraft } from "./past-list";
 import { useEndHeading } from "./place";
 import { StartProblem } from "./Setup";
 import { NO_SPOT, SpotChoice } from "./Spot";
@@ -132,7 +136,8 @@ export function Spent(props: {
   );
 }
 
-/** The end card's heading row: the grade, how it compares and what was taken on advice. */
+/** The end card's heading row: the grade and the place, large, how it compares and what was
+ * taken on advice. The grade's tile is there from the start, so nothing moves when it comes. */
 function FinishTop({
   result,
   past,
@@ -142,18 +147,27 @@ function FinishTop({
   readonly past: readonly PastDraft[];
   readonly noReport: boolean;
 }): JSX.Element {
+  // Only a grade the person waited for settles in; an older draft's is simply there.
+  const [waited] = useState(result === null);
   return (
-    <div class="otp-finish-top">
-      {result === null ? null : <GradeTile grade={result.grade} big />}
+    <div class="otp-finish-top" data-came={waited && result !== null}>
+      {result !== null ? (
+        <GradeTile grade={result.grade} big />
+      ) : noReport ? null : (
+        <span class="otp-grade-wait" aria-hidden="true" />
+      )}
       <div>
         <h2 id="otp-finish-title">Draft complete</h2>
-        <p role="status">
-          {result === null
-            ? noReport
-              ? "There is no grade for this draft."
-              : "Your grade is on its way."
-            : compared(result, past)}
-        </p>
+        <div role="status">
+          {result === null ? (
+            <p>{noReport ? "There is no grade for this draft." : "Your grade is on its way."}</p>
+          ) : (
+            <>
+              <strong class="otp-finish-place">{placed(result)}</strong>{" "}
+              <span class="otp-finish-words">{compared(result, past)}</span>
+            </>
+          )}
+        </div>
         {result === null || result.helped === 0 ? null : (
           <p class="otp-note">{helpedWords(result.helped)}</p>
         )}
@@ -161,6 +175,48 @@ function FinishTop({
       {result === null ? null : <Agreed choices={result.choices} />}
       {result === null ? null : <SinceThen result={result} past={past} />}
     </div>
+  );
+}
+
+/** The team just drafted, as a row of faces: as many as the width has room for, the first
+ * picks first (in an auction, the dearest). The whole team is in the list further down. */
+function TeamRow(props: {
+  readonly mine: readonly PracticePick[];
+  readonly teams: number;
+  readonly auction: boolean;
+}): JSX.Element | null {
+  if (props.mine.length === 0) return null;
+  const team = props.auction
+    ? [...props.mine].sort((a, b) => (b.price ?? 0) - (a.price ?? 0))
+    : props.mine;
+  return (
+    <ol
+      class="otp-finish-team"
+      aria-label={props.auction ? "Your team, most paid first" : "Your team, in the order picked"}
+    >
+      {team.map((pick) => (
+        <li key={pick.pickNo}>
+          <Pic
+            size="l"
+            player={{
+              playerId: bareId(pick.playerId ?? ""),
+              name: pick.name,
+              position: pick.position,
+              team: pick.nflTeam,
+            }}
+          />
+          <b>
+            {/* A defense by its nickname: "Jaguars". */}
+            {pick.position === "DEF"
+              ? pick.name.split(" ").at(-1)
+              : shortName(pick.name, pick.position)}
+          </b>
+          <span>
+            <Position position={pick.position} /> {pickedAt(pick, props.teams)}
+          </span>
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -191,14 +247,6 @@ export function Finished(props: {
     <section class="otp-finish" aria-labelledby="otp-finish-title">
       <FinishTop result={result} past={past} noReport={props.noReport} />
       {result === null ? null : <PastChart draft={result} past={past} />}
-      {props.auction === null ? null : (
-        <Spent
-          auction={props.auction}
-          mine={props.mine}
-          against={againstPlan(props.storage, props.settings, props.auction.budget, props.mine)}
-        />
-      )}
-      {props.board ? <BoardButton board={props.board} /> : null}
       {props.settings === null ? null : (
         <Again
           api={props.api}
@@ -207,6 +255,15 @@ export function Finished(props: {
           settings={props.settings}
           grades={grades}
           onStarted={props.onStarted}
+        />
+      )}
+      {props.board ? <BoardButton board={props.board} /> : null}
+      <TeamRow mine={props.mine} teams={props.teams} auction={props.auction !== null} />
+      {props.auction === null ? null : (
+        <Spent
+          auction={props.auction}
+          mine={props.mine}
+          against={againstPlan(props.storage, props.settings, props.auction.budget, props.mine)}
         />
       )}
       {props.auction === null ? (
