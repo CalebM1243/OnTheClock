@@ -52,6 +52,17 @@ async function main() {
                     () => document.documentElement.scrollWidth - globalThis.innerWidth,
                 );
                 check(wide <= 0, `${name} ${colorScheme}: the book fits the screen's width`);
+                // Only a table that says it scrolls may be wider than its card.
+                const cut = await page.evaluate(
+                    () =>
+                        [...document.querySelectorAll(".oty-part table:not(.otrb-grid)")].filter(
+                            (t) =>
+                                !t.closest(".oty-scroll") &&
+                                t.getBoundingClientRect().right >
+                                    t.closest("section").getBoundingClientRect().right,
+                        ).length,
+                );
+                check(cut === 0, `${name} ${colorScheme}: every table stays in its card (${cut})`);
                 if (SHOTS !== null)
                     await page.screenshot({
                         path: join(SHOTS, `yearbook-${name}-${colorScheme}.png`),

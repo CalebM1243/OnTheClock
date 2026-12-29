@@ -470,7 +470,7 @@ class RegretOut(DomainModel):
                     else RegretManOut(**dataclasses.asdict(t.best_man)),
                     weeks=[
                         RegretWeekOut(
-                            week=w.week, actual=round(w.actual, 1), best=round(w.best, 1),
+                            week=w.week, actual=round(w.actual, 2), best=round(w.best, 2),
                             regret=round(w.regret, 1), opponent=w.opponent, lost_win=w.lost_win,
                         )
                         for w in t.weeks

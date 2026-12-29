@@ -249,10 +249,14 @@ export function BookView(props: { league: string; book: Book; done: boolean }): 
   );
 }
 
+/** What a tapped player's card asks the server with, as on the League pages. */
+type Place = Pick<YearbookProps, "serverUrl" | "storage" | "fetch"> & { readonly token: string };
+
 function Body(props: {
   readonly league: League | "none" | null;
   readonly state: State;
   readonly onRetry: () => void;
+  readonly place: Place;
 }): JSX.Element {
   const { league, state } = props;
   if (league === "none") {
@@ -278,7 +282,7 @@ function Body(props: {
     return <Loading shape="card">Reading your season…</Loading>;
   }
   return (
-    <PlayerOpener platform={league.platform}>
+    <PlayerOpener {...props.place} platform={league.platform}>
       <PicturesFrom platform={league.platform}>
         <BookView league={league.name} book={book} done={state.done} />
       </PicturesFrom>
@@ -317,7 +321,12 @@ export function YearbookApp(props: YearbookProps): JSX.Element {
     <div class="ots-frame oty-frame">
       <PageHeader page={null} title="Yearbook" help="yearbook" />
       <div class="ots-page">
-        <Body league={league} state={state} onRetry={() => setAttempt((n) => n + 1)} />
+        <Body
+          league={league}
+          state={state}
+          onRetry={() => setAttempt((n) => n + 1)}
+          place={{ serverUrl, storage, fetch, token }}
+        />
       </div>
       <SiteFooter />
     </div>
