@@ -14,6 +14,15 @@ export const ROUNDS_CSS = `
 .otro-table td { text-align: center; }
 .otro-mine { display: block; color: var(--ot-accent-mark); font-weight: 700; }
 .otro-table tr[data-mine] th { border-left: 3px solid var(--ot-accent-mark); padding-left: var(--ot-space-2); }
+/* Too narrow for the round beside four numbers (very large text): the round takes its own
+   line, and the numbers share the next. */
+.otro-fit { container-type: inline-size; }
+@container (max-width: 14rem) {
+  .otro-table, .otro-table thead, .otro-table tbody { display: block; }
+  .otro-table tr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .otro-table tbody th, .otro-table tr > [colspan] { grid-column: 1 / -1; width: auto; }
+  .otro-table thead th:first-child { display: none; }
+}
 .otro-cell { width: 100%; min-height: 44px; padding: 0 2px; border: 1px solid var(--ot-line); border-radius: var(--ot-radius-sm); background: color-mix(in srgb, var(--ot-accent-mark) calc(var(--share) * 45%), transparent); color: var(--ot-text); font: inherit; font-variant-numeric: tabular-nums; font-weight: 700; cursor: pointer; }
 .otro-cell[data-few] { color: var(--ot-muted); font-weight: 400; font-size: var(--ot-text-sm); }
 .otro-cell[aria-expanded="true"] { border: 2px solid var(--ot-text); }
