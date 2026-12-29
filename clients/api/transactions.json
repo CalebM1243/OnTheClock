@@ -473,6 +473,18 @@
      },
      "title": "Moves",
      "type": "array"
+    },
+    "readAt": {
+     "anyOf": [
+      {
+       "format": "date-time",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Readat"
     }
    },
    "required": [
