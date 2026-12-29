@@ -9,6 +9,7 @@
 import type { ComponentChildren, JSX } from "preact";
 import { useState } from "preact/hooks";
 
+import { bareId } from "../core/player-id";
 import { teamColor } from "./team-colors";
 
 /** Which site the ids are from; "none" asks nobody for anything and shows only letters. */
@@ -119,8 +120,10 @@ export function PlayerPic(props: {
   // The addresses that failed, so a row reused for another player tries his picture.
   const [failed, setFailed] = useState<readonly string[]>([]);
   const fail = (src: string) => () => setFailed((was) => [...was, src]);
-  const color = teamColor(player.team);
-  const logo = source === "none" ? "" : logoUrl(player.team);
+  // A defense's id is its club ("DET"): some lists of picks leave its club out.
+  const club = player.team ?? (player.position === "DEF" ? bareId(player.playerId) : null);
+  const color = teamColor(club);
+  const logo = source === "none" ? "" : logoUrl(club);
   const showLogo = logo !== "" && !failed.includes(logo);
   const defense = player.position === "DEF";
   const head = headOf(player, source, size);

@@ -221,13 +221,66 @@ describe("the end of a draft", () => {
     rerender(finished({ result: now, past: [now, past(8)] }));
     expect(container.querySelector(".otp-grade-big")?.textContent).toBe("Grade B+");
     expect(screen.getByRole("status").textContent).toMatch(
-      /^3rd of 12, with 70% playoff odds, your best/,
+      /^3rd of 12 70% playoff odds, your best/,
     );
     expect(screen.getByText("3 players were picked for you.")).toBeTruthy();
     expect(screen.getByText(/you and the advice agreed on 0 of 1 pick\./)).toBeTruthy();
     expect(screen.getByRole("list", { name: /^Playoff odds/ })).toBeTruthy();
     rerender(finished({ result: past(9) }));
     expect(screen.queryByText(/picked for you/)).toBeNull();
+  });
+
+  it("keeps the grade's place from the start, and settles only a grade that was waited for", () => {
+    const now = past(9);
+    const came = () => screen.getByRole("status").closest<HTMLElement>("[data-came]")?.dataset.came;
+    const { container, rerender, unmount } = render(finished());
+    expect(container.querySelector(".otp-grade-wait")).toBeTruthy();
+    expect(came()).toBe("false");
+    rerender(finished({ result: now }));
+    expect(container.querySelector(".otp-grade-wait")).toBeNull();
+    expect(came()).toBe("true");
+    unmount();
+    const again = render(finished({ result: now }));
+    expect(came()).toBe("false");
+    again.rerender(finished({ noReport: true }));
+    expect(again.container.querySelector(".otp-grade-wait, .otp-grade")).toBeNull();
+  });
+
+  const pick = (pickNo: number, name: string, position: string, price: number | null = null) => ({
+    isYou: true,
+    kept: false,
+    name,
+    nflTeam: "JAX",
+    pickNo,
+    playerId: String(pickNo),
+    position,
+    price,
+    round: Math.ceil(pickNo / 12),
+    team: "You",
+  });
+  const row = (name: string) =>
+    within(screen.getByRole("list", { name }))
+      .getAllByRole("listitem")
+      .map((li) => [li.querySelector("b")?.textContent, li.lastElementChild?.textContent]);
+
+  it("shows the team as a row of faces, in the order picked, a defense by its nickname", () => {
+    const { rerender } = render(finished());
+    expect(screen.queryByRole("list", { name: /^Your team/ })).toBeNull();
+    const mine = [pick(5, "Bijan Robinson", "RB"), pick(20, "Jacksonville Jaguars", "DEF")];
+    rerender(finished({ mine }));
+    expect(row("Your team, in the order picked")).toEqual([
+      ["B. Robinson", "RB 1.05"],
+      ["Jaguars", "DEF 2.08"],
+    ]);
+  });
+
+  it("shows an auction's team with the dearest first", () => {
+    const mine = [pick(1, "Cheap Man", "WR", 3), pick(2, "Dear Man", "RB", 60)];
+    render(finished({ auction: MONEY, mine }));
+    expect(row("Your team, most paid first")).toEqual([
+      ["D. Man", "RB $60"],
+      ["C. Man", "WR $3"],
+    ]);
   });
 
   it("offers every spot of the draft, with the grade from those already tried", () => {

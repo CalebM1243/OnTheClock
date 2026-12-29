@@ -37,14 +37,18 @@ describe("an early pick", () => {
 });
 
 /** The demo's turn with a kicker on top and the second option level with him. */
-function view(over: { planned?: boolean; level?: string } = {}): PanelView {
+function view(
+  over: { planned?: boolean; level?: string; stays?: number; levelStays?: number } = {},
+): PanelView {
   const message = structuredClone(
     demoMessages(demo({ picksMade: 30 })).find((m) => m.type === "advice"),
   ) as any;
   const advice = message.advice.advice;
   const [first, second] = advice.options;
   Object.assign(first, { position: "K", role: "starter", slot: "K", name: "A Kicker" });
+  first.stays = over.stays ?? 0.39;
   Object.assign(second, { position: over.level ?? "WR", behindBest: 0.5, name: "Level Man" });
+  second.stays = over.levelStays ?? 0.64;
   advice.options.slice(2).forEach((option: any) => (option.behindBest = 20));
   advice.orderedBy = (over.planned ?? true) ? "planner" : "advice";
   message.advice.onTheClock = true;
@@ -64,6 +68,30 @@ describe("the card on an early kicker", () => {
     const best = view({ level: "DEF" }).advice.best!;
     expect(best.early).toBe("Why a kicker now");
     expect(best.reasons.join(" ")).not.toContain("as good a pick");
+  });
+
+  it("says he can wait when he is likely to last and another is as good", () => {
+    const best = view({ stays: 0.997, levelStays: 0.64 }).advice.best!;
+    expect(best.early).toBe("The kicker can wait");
+    expect(best.reasons).toHaveLength(2);
+    expect(best.reasons[0]).toMatch(/^>99% likely to last to /);
+    expect(best.reasons[1]).toBe("Level Man is as good a pick, and likelier to be gone.");
+  });
+
+  it("does not call the other likelier to be gone when both last", () => {
+    const best = view({ stays: 0.95, levelStays: 0.92 }).advice.best!;
+    expect(best.early).toBe("The kicker can wait");
+    expect(best.reasons[1]).toBe("Level Man is as good a pick.");
+  });
+
+  it("gives the reasons for now when no runner, receiver or tight end is level", () => {
+    const best = view({ level: "DEF", stays: 0.997 }).advice.best!;
+    expect(best.early).toBe("Why a kicker now");
+  });
+
+  it("changes its heading at 65%, as shown", () => {
+    expect(view({ stays: 0.644 }).advice.best!.early).toBe("Why a kicker now");
+    expect(view({ stays: 0.646 }).advice.best!.early).toBe("The kicker can wait");
   });
 
   it("says nothing on a quick answer", () => {

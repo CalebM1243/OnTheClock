@@ -74,7 +74,10 @@ function useEspnAlreadyRead(props: ChooserProps, ready: boolean): void {
   latest.current = props;
   useEffect(() => {
     const untouched = (): boolean =>
-      !hasPlatform(storage) && (storage.getItem(TYPED_USER_KEY) ?? "") === "";
+      !hasPlatform(storage) &&
+      (storage.getItem(TYPED_USER_KEY) ?? "") === "" &&
+      // The front page has just shown their Sleeper league: that one opens.
+      props.userShown !== true;
     if (!ready || !untouched()) return undefined;
     let live = true;
     void loadListedEspn(fetch, serverUrl, token, { quick: true }).then((result) => {

@@ -20,7 +20,7 @@ from ontheclock.lineups.game_clock import KEEP, Clock, GameClock, parse_clocks
 from ontheclock.waivers.matchup import WeekLines
 from tests.conftest import FakeSleeperAPI
 from tests.unit.test_lineup_api import _api, _matchups, league
-from tests.unit.test_lineup_live import AFTER, THURSDAY, _games, _Lines
+from tests.unit.test_lineup_live import THURSDAY, _games, _Lines
 from tests.unit.test_trades_api import LEAGUE, ROUTE
 
 __all__ = ["league"]  # the Sleeper fixture, used by name
@@ -144,6 +144,10 @@ def test_a_feed_that_fails_is_not_answered_from_an_older_read() -> None:
     asyncio.run(run())
 
 
+IN_Q3 = THURSDAY + timedelta(minutes=130)
+"""When a game that runs on time is where :data:`ON` has it."""
+
+
 def _answer(league: FakeSleeperAPI, clock: GameClock) -> dict[str, Any]:
     teams = {t: THURSDAY for t in ("KC", "BUF", "SF", "DAL", "PHI", "MIA")}
     matchups = _matchups(["q1", "r1", "w1", "0"], ["q2", "r2", "w2", "0"])
@@ -151,7 +155,7 @@ def _answer(league: FakeSleeperAPI, clock: GameClock) -> dict[str, Any]:
     matchups[1]["players_points"] = {"q2": 10.0, "r2": 1.0}
     league.responses[f"/league/{LEAGUE}/matchups/9"] = matchups
     with _api() as api:
-        api.app.state.game_lines = _Lines(_games(**teams), AFTER)  # type: ignore[attr-defined]
+        api.app.state.game_lines = _Lines(_games(**teams), IN_Q3)  # type: ignore[attr-defined]
         api.app.state.game_clock = clock  # type: ignore[attr-defined]
         response = api.get(f"{ROUTE}/lineup", params={"user": "me_user"})
     assert response.status_code == 200, response.text
@@ -187,6 +191,11 @@ def test_the_lineup_shows_the_score_and_no_other_number_changes(league: FakeSlee
     stripped = copy.deepcopy(with_scores)
     for player in _players(stripped):
         player.pop("game", None)
+    # The minutes left are the clock's own, and are said only with it.
+    minutes = [stripped["live"].pop(k) for k in ("minutesLeft", "opponentMinutesLeft")]
+    assert all(minutes)
+    for k in ("minutesLeft", "opponentMinutesLeft"):
+        assert k not in without["live"]
     assert stripped == without
 
 
