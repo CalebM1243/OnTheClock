@@ -117,3 +117,32 @@ describe("a draft on the website", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("the team's second line", () => {
+  const lineup = (nflTeam: string | null, slot: string) =>
+    team({
+      sheet: {
+        summary: "",
+        rows: [{ ...rows[0]!, name: "Amon-Ra St. Brown", slot, nflTeam }],
+        bench: [],
+        benchOpen: 0,
+        byPosition: false,
+      },
+    });
+  const under = (me: MyTeamView, list: ByeList | null) => {
+    sheet(me, list);
+    return document.querySelector(".otc-sheet-club")?.textContent;
+  };
+
+  it("holds the bye, with the position where the slot doesn't say it, and no hanging dot", () => {
+    expect(under(lineup("KC", "WR"), LIST)).toBe("Bye 9bye week 9");
+    cleanup();
+    expect(under(lineup("KC", "FLEX"), LIST)).toBe("WR · Bye 9bye week 9");
+  });
+
+  it("is kept for a player with neither, and not made without a list", () => {
+    expect(under(lineup(null, "WR"), LIST)).toBe("\u00a0");
+    cleanup();
+    expect(under(lineup("KC", "WR"), null)).toBeUndefined();
+  });
+});
