@@ -33,6 +33,7 @@ const OWN_WORDS = {
 const SAYS = {
     account: "your account",
     ages: "how old the best are",
+    away: "your list",
     board: "the Board",
     career: "your career",
     corrections: "the corrections",
