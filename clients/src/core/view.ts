@@ -2163,6 +2163,25 @@ function nominations(
   return { nominate, putUp: wanted.map(row) };
 }
 
+const WAITS_LONGEST: ReadonlySet<string | null> = new Set(["K", "DEF"]);
+
+/** The options left of an answer for an earlier board. When picks come fast, everyone
+ * at its top can be gone while its kickers and defenses, whom nobody takes yet, are
+ * still there. They never lead what is left unless they led the answer itself: "Brandon
+ * Aubrey so far" in round 4 would only say that the others were taken. */
+function stillOpen(
+  options: readonly Option[],
+  fresh: boolean,
+  taken: ReadonlySet<string>,
+): readonly Option[] {
+  const left = withoutTaken(options, fresh, taken);
+  const late = (option: Option | undefined) => WAITS_LONGEST.has(option?.position ?? null);
+  if (fresh || late(options[0]) || !late(left[0])) return left;
+  // Their gaps were measured from the others who are gone, so none is given.
+  const after = left.filter(late).map((option) => ({ ...option, behindBest: null }));
+  return [...left.filter((option) => !late(option)), ...after];
+}
+
 /** Options with "behind the best" measured from the first of them, which is the
  * best that is left once taken players are dropped. */
 function rebased(options: readonly Option[]): readonly Option[] {
@@ -2744,6 +2763,18 @@ function waitingFor(draft: ServedAdvice["advice"], teams: number): Waiting {
   return { label: pickLabel(waiting, teams), pair: true, nextTurn: false };
 }
 
+/** What a kicker, defense or second quarterback suggested early needs said; nothing for
+ * any other best pick. */
+function earlyOn(
+  at: CardMoment,
+  options: readonly Option[],
+  level: readonly string[],
+): { readonly heading: string | null; readonly asGood: string | null; readonly waits: boolean } {
+  if (at.early === null) return { heading: null, asGood: null, waits: false };
+  const other = asGoodAs(options, level, at.open);
+  return earlyWords(at.early, options[0] as Option, other, at.hasOdds);
+}
+
 /** The toss-up badge and the reasons of the best-pick card. On the person's turn with
  * advice for an earlier board only the reason about the slot is given, since "x% to be
  * there" would be about another pick. */
@@ -2772,10 +2803,7 @@ function cardWords(
     const role = rookie ? null : roleReason(first, draft.advice.openSlots, at.teamOpen, true);
     return { tossUp, band, level, reasons: role === null ? [] : [role], early: null };
   }
-  const early =
-    at.early === null
-      ? null
-      : earlyWords(at.early, first, asGoodAs(options, level, at.open), at.hasOdds);
+  const early = earlyOn(at, options, level);
   const reasons = reasonsFor(
     first,
     options[1],
@@ -2796,17 +2824,16 @@ function cardWords(
       teamOpen: at.teamOpen,
       unpredicted: served.noOddsBecause !== null,
       rookie,
-      asGood: early?.asGood ?? null,
+      asGood: early.asGood,
     },
   );
   // Where the band doesn't say what he adds, "Why" does; not for one who can wait.
-  const waits = early?.waits === true;
   return {
     tossUp,
     band,
     level,
-    reasons: waits ? reasons : withAdds(reasons, first, band, served, at.fresh),
-    early: early?.heading ?? null,
+    reasons: early.waits ? reasons : withAdds(reasons, first, band, served, at.fresh),
+    early: early.heading,
   };
 }
 
@@ -3008,7 +3035,7 @@ function snakeAdvice(
   const teams = snapshot.context.settings.teams;
   const draft = served.advice;
   const fresh = draft.engineVersion === snapshot.version;
-  const options = rebased(withoutTaken(draft.advice.options, fresh, takenPlayers(snapshot)));
+  const options = rebased(stillOpen(draft.advice.options, fresh, takenPlayers(snapshot)));
   const onTheClock = draft.onTheClock;
   const mine = draft.pickNo === null ? null : pickLabel(draft.pickNo, teams);
   const waiting = waitingFor(draft, teams);
