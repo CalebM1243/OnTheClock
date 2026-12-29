@@ -4,6 +4,7 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { PickupRecordOut } from "../core/api.gen";
+import { withNames } from "../player/Tap";
 import type { LeagueFetch, Platform } from "../league/load";
 import { loadPickups, type LoadedPickups } from "./load";
 import {
@@ -38,7 +39,7 @@ function List({ record }: { readonly record: PickupRecordOut }): JSX.Element {
       <ul class="otrc-swaps">
         {pickups.map((row) => (
           <li key={`${row.week}-${row.add.playerId}`}>
-            <p class="otrc-line">{pickupLine(row)}</p>
+            <p class="otrc-line">{withNames(pickupLine(row), [row.add, row.drop])}</p>
             <span class="otrc-verdict">{pickupPoints(row)}</span>
             <p class="otrc-made">{pickupWho(row)}</p>
           </li>

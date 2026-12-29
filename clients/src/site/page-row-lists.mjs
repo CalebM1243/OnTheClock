@@ -58,3 +58,17 @@ export const relatedRows = (pages) =>
 
 /** `[folder, name]`: what a problem report calls each page. */
 export const reportRows = (pages) => pages.map((p) => [p.folder, p.report]);
+
+/** `[address, label, question, icon, when]` of the pages with a tile under More of the League
+ * page, in its order. */
+export const moreRows = (pages) =>
+    pages
+        .filter((p) => p.more !== undefined)
+        .sort((a, b) => a.more.order - b.more.order)
+        .map((p) => [
+            addressOfFolder(p.folder),
+            p.label,
+            p.everything?.line ?? "",
+            p.everything?.icon ?? p.search?.icon ?? "circle",
+            p.more.when,
+        ]);

@@ -52,3 +52,7 @@ export const linkRows = (pages) =>
 
 /** Every id, for the names a problem report may give. */
 export const nameRows = (pages) => inOrder(pages).map((p) => p.id);
+
+/** `{ id: addresses }`: what "See also" offers at the foot of each page that says. */
+export const relatedRows = (pages) =>
+    Object.fromEntries(inOrder(pages).flatMap((p) => (p.related ? [[p.id, p.related]] : [])));

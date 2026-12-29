@@ -15,7 +15,7 @@ import logging
 import time
 from collections import OrderedDict
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -26,6 +26,7 @@ from ontheclock.adapters.espn.mapping import defense_team
 from ontheclock.adapters.espn.players import SleeperPlayer
 from ontheclock.api.espn_finished import EspnFinished, espn_finished
 from ontheclock.api.listed import DEFENDER, UNKNOWN_PLAYER, listed_players, read_players
+from ontheclock.api.meets import MeetsOut, meets_field, meets_of
 from ontheclock.api.player import _sleeper_stats
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.swap import (
@@ -135,6 +136,8 @@ class PlayerRowOut(DomainModel):
     use: PlayerUseOut | None = None
     """Only with ``show=use``; ``None`` then too for a kicker, a defense, a position that
     isn't rated and anyone with no game on offense."""
+    meets: MeetsOut | None = meets_field()
+    """Whom he plays this week; a finished season has no week ahead."""
 
 
 class PlayerListOut(DomainModel):
@@ -173,6 +176,8 @@ class League:
     sums: dict[int, dict[str, Use]] = field(default_factory=dict, compare=False)
     """By first week, what :meth:`use` has added up."""
     over: str | None = None
+    meets: Mapping[str, MeetsOut] = field(default_factory=dict)
+    """This week's game by club."""
 
     def use(self, first: int) -> dict[str, Use]:
         found = self.sums.get(first)
@@ -473,7 +478,7 @@ class Question:
 Asked = Annotated[Question, Depends()]
 
 
-def _row(row: Row, show: Show) -> PlayerRowOut:
+def _row(row: Row, show: Show, meets: Mapping[str, MeetsOut]) -> PlayerRowOut:
     use = None
     if show == "use" and row.use is not None:
         use = PlayerUseOut(**asdict(row.use))
@@ -492,6 +497,7 @@ def _row(row: Row, show: Show) -> PlayerRowOut:
         expected=row.player.expected,
         bye=row.player.bye,
         use=use,
+        meets=meets.get(row.player.team or ""),
     )
 
 
@@ -527,7 +533,7 @@ def _answer(league: League, asked: Question) -> PlayerListOut:
         total=len(found),
         more=start + PAGE_SIZE < len(found),
         hidden=league.hidden,
-        players=[_row(row, asked.show) for row in found[start : start + PAGE_SIZE]],
+        players=[_row(row, asked.show, league.meets) for row in found[start : start + PAGE_SIZE]],
         over=league.over,
     )
 
@@ -555,9 +561,13 @@ async def _sleeper_now(
     used: Sequence[Sequence[StatRow]] = ()
     if season is not None and stats is not None:
         used = service.held_rows(str(season), stats.weeks + 1)
-    return await turns_of(request.app).run(
+    league = await turns_of(request.app).run(
         _caller_key(request), _sleeper_league, context, stats, listed, shown, used
     )
+    if context.season is None:
+        return league
+    games = await lines.week(context.season, context.view.week)
+    return replace(league, meets=meets_of(games))
 
 
 @router.get(
@@ -630,6 +640,7 @@ async def espn_player_list(
         caller = _caller_key(request)
         context = await turns.run(caller, kept_context, kept, games, lines.now(), byes, settled)
         league = await turns.run(caller, _espn_league, context, read)
+        league = replace(league, meets=meets_of(games))
         if league.scored:  # a failed read is tried again at the next question
             leagues.put(key, league)
     return await _answered(request, league, asked)

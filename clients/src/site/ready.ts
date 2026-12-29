@@ -533,7 +533,7 @@ function listItem(listed: number): Item {
         mark: "todo",
         optional: true,
         task: "Make your list",
-        text: "Pick between two players at a time, or star them on the Board.",
+        text: "Optional: pick between two players at a time, or star them on the Board.",
         link: { href, label: "Make it" },
       };
 }
@@ -542,20 +542,25 @@ function listItem(listed: number): Item {
 const PLANNED = 3;
 
 /** A plan is one a league. Worth making, not needed. */
-function planItem(planned: number): Item {
+function planItem(planned: number, auction: boolean): Item {
   const href = "/app/board/#my-plan";
   return planned >= PLANNED
     ? {
         mark: "done",
         optional: true,
-        text: `Plan for ${planned} rounds`,
+        text: `Plan for ${planned} ${auction ? "roster spots" : "rounds"}`,
         link: { href, label: "See it" },
       }
     : {
         mark: "todo",
         optional: true,
-        task: "Plan your picks",
-        text: "Choose who to take in each round.",
+        task: auction ? "Plan your money" : "Plan your picks",
+        // Started and still open: say what is missing, or it looks as if the picks were lost.
+        text: auction
+          ? "Choose what to spend on each roster spot, and on whom."
+          : planned === 0
+            ? "Optional: choose who to take in each round."
+            : `Optional: ${planned} ${planned === 1 ? "round" : "rounds"} planned so far. Plan at least ${PLANNED}.`,
         link: { href, label: "Plan" },
       };
 }
@@ -576,8 +581,7 @@ export function readyList(input: ReadyInput): Ready {
     ...(scoring === undefined ? [read] : first ? [scoring, read] : [read, scoring]),
     ...spot,
     ...(input.listed === undefined ? [] : [listItem(input.listed)]),
-    // An auction has no rounds to plan.
-    ...(input.planned === undefined || setup.auction ? [] : [planItem(input.planned)]),
+    ...(input.planned === undefined ? [] : [planItem(input.planned, setup.auction)]),
     ...(input.room === undefined ? [] : [roomItem(input, input.room)]),
     // Never a next step for a league no practice draft can copy (#1566).
     ...(canPractice(input.shape) ? [practiceItem(input)] : []),

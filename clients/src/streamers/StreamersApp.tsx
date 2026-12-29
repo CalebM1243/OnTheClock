@@ -7,7 +7,9 @@ import { useEffect, useState } from "preact/hooks";
 
 import type { StreamerRow, StreamersAnswer } from "../core/api.gen";
 import { loadRemembered, type TextStore } from "../dashboard/remembered";
-import { ESPN_404, type LeagueFetch } from "../league/load";
+import { ESPN_404, type Failure, type LeagueFetch } from "../league/load";
+import { Stale } from "../league/Stale";
+import { chosenEspnLeague } from "../league/espn-choice";
 import { NoEspnLeague, UNREAD_HEADING } from "../league/NoEspnLeague";
 import { Loading } from "../league/Loading";
 import { LeagueLine } from "../site/LeagueLine";
@@ -109,13 +111,31 @@ export function StreamersApp(props: StreamersAppProps): JSX.Element {
   );
 }
 
-function Body(props: {
+interface BodyProps {
   readonly loaded: Loaded | null;
   readonly spot: Spot;
   readonly onRetry: () => void;
   /** Whose phone this is, for the card of a league not read yet. */
   readonly who: { readonly storage: TextStore; readonly token: string };
-}): JSX.Element {
+}
+
+/** The league's read is missing, has run out, or failed. */
+function NoGrid(
+  props: Pick<BodyProps, "who" | "onRetry"> & { readonly loaded: Failure },
+): JSX.Element {
+  const { loaded, who, onRetry } = props;
+  if (loaded.kind === "problem" && loaded.message === ESPN_404) {
+    return <NoEspnLeague {...who} heading={UNREAD_HEADING} onRetry={onRetry} />;
+  }
+  if (loaded.kind === "stale") {
+    const leagueId = chosenEspnLeague(who.storage);
+    return <Stale message={loaded.message} leagueId={leagueId} onAgain={onRetry} />;
+  }
+  const message = loaded.kind === "problem" ? loaded.message : "Couldn't read the grid.";
+  return <Problem page what="the grid" message={message} onRetry={onRetry} />;
+}
+
+function Body(props: BodyProps): JSX.Element {
   const { loaded } = props;
   if (loaded === null) return <Loading shape="card">Reading the next four weeks…</Loading>;
   if (loaded.kind === "needs-key") {
@@ -132,13 +152,7 @@ function Body(props: {
       </Empty>
     );
   }
-  if (loaded.kind === "problem" && loaded.message === ESPN_404) {
-    return <NoEspnLeague {...props.who} heading={UNREAD_HEADING} onRetry={props.onRetry} />;
-  }
-  if (loaded.kind !== "ok") {
-    const message = loaded.kind === "problem" ? loaded.message : "Couldn't read the grid.";
-    return <Problem page what="the grid" message={message} onRetry={props.onRetry} />;
-  }
+  if (loaded.kind !== "ok") return <NoGrid {...props} loaded={loaded} />;
   const { answer } = loaded;
   if (answer.spots.length === 0) {
     return (

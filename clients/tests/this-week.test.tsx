@@ -447,7 +447,7 @@ describe.each([["sleeper"], ["espn"]] as const)("the This week tab on %s", (plat
     app(ok(), platform);
     await screen.findByRole("heading", { name: "Do now, week 16" });
     expect(document.querySelector(".otl-match")?.textContent).toContain("Rams");
-    expect(document.querySelector(".otl-starters .otl-faces")).not.toBeNull();
+    expect(document.querySelector(".otl-starters :is(.otl-faces, .otl-named)")).not.toBeNull();
     expect(document.querySelector(".otl-weekpage table")).toBeNull();
     const match = document.querySelector(".otl-match") as Node;
     expect(match.compareDocumentPosition(document.querySelector(".otl-week") as Node)).toBe(

@@ -22,5 +22,9 @@
   "early": [
     "{league}/trade-league{user}",
     "/api/v1/stats/players?position=all&per=total&scoring=ppr&te_premium=0"
-  ]
+  ],
+  "more": {
+    "order": 150,
+    "when": ["off"]
+  }
 }

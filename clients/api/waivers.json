@@ -5214,6 +5214,17 @@
      ],
      "title": "Kickoff"
     },
+    "meets": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/MeetsOut"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "x-omitted": true
+    },
     "owned": {
      "anyOf": [
       {
@@ -6201,6 +6212,17 @@
       }
      ],
      "title": "Injury"
+    },
+    "meets": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/MeetsOut"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "x-omitted": true
     },
     "name": {
      "title": "Name",

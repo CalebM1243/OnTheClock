@@ -20,7 +20,7 @@ import {
 import { NextRow } from "./next";
 import { SinceThen, TryDifferently } from "./TryDifferently";
 import { Agreed, GradeTile, PastChart } from "./Past";
-import { againstPlan, type Against } from "./planned";
+import { AgainstPlan } from "./Against";
 import { compared, gradesBySpot, helpedWords, pickedAt, placed, type PastDraft } from "./past-list";
 import { useEndHeading } from "./place";
 import { StartProblem } from "./Setup";
@@ -91,7 +91,7 @@ export function Spent(props: {
   readonly auction: AuctionOut;
   readonly mine: readonly PracticePick[];
   /** The money plan beside what was paid; null without a plan. */
-  readonly against?: readonly Against[] | null;
+  readonly against?: JSX.Element | null;
 }): JSX.Element {
   const { budget, budgetLeft } = props.auction;
   const byPosition = new Map<string, number>();
@@ -123,15 +123,7 @@ export function Spent(props: {
           </li>
         ) : null}
       </ul>
-      {props.against ? (
-        <ul class="otp-against" aria-label="Against your plan">
-          {props.against.map((line) => (
-            <li key={line.on}>
-              Planned <b>${line.planned}</b> on {line.on}, spent <b>${line.spent}</b>
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      {props.against}
     </section>
   );
 }
@@ -263,7 +255,17 @@ export function Finished(props: {
         <Spent
           auction={props.auction}
           mine={props.mine}
-          against={againstPlan(props.storage, props.settings, props.auction.budget, props.mine)}
+          against={
+            props.settings && (
+              <AgainstPlan
+                api={props.api}
+                storage={props.storage}
+                settings={props.settings}
+                budget={props.auction.budget}
+                mine={props.mine}
+              />
+            )
+          }
         />
       )}
       {props.auction === null ? (

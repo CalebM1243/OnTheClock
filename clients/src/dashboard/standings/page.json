@@ -17,5 +17,9 @@
     "line": "Who leads each division?"
   },
   "description": "NFL standings by division and conference, right after each game.",
-  "early": ["/api/v1/nfl/standings", "{league}/trade-league{user}"]
+  "early": ["/api/v1/nfl/standings", "{league}/trade-league{user}"],
+  "more": {
+    "order": 100,
+    "when": ["season", "january"]
+  }
 }
