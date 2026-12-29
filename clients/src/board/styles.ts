@@ -238,32 +238,4 @@ ${PLAN_TO_CSS}
 @media (min-width: 1000px) { @container (max-width: 30em) { .otb-row.otb-row { grid-template-columns: minmax(18px, max-content) auto minmax(0, 1fr) 44px 34px; } .otb-row > .otb-val { grid-area: 2 / 3; } .otb-row > .otb-edit { grid-area: 1 / 5; } } }
 @media (forced-colors: active) { .otb-row .otc-star[aria-pressed="true"] { color: Highlight; } }
 @media (forced-colors: active) { .otb-bar { border: 1px solid; } .otb-bar i, .otb-strip-bars i { forced-color-adjust: none; background: CanvasText; } }
-/* Side by side (issue #2954): one short line a player, a column a position. */
-.ots-frame:has(.otb-side) { max-width: 1480px; }
-.otb-side { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--ot-space-3); align-items: start; margin-top: var(--ot-space-3); }
-.otb-side-last { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ot-space-3); align-items: start; }
-@media (min-width: 1300px) { .otb-side:has(> .otb-side-last) { grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 0.8fr); } .otb-side-last { grid-column: auto; grid-template-columns: minmax(0, 1fr); } }
-.ots-frame .otb-side .otb-side-col { padding: 0 var(--ot-space-2) var(--ot-space-2); }
-.otb-side-col h3 { position: sticky; top: var(--otb-bar-h, 56px); z-index: 1; margin: 0; padding: var(--ot-space-2) 0; background: var(--ot-surface); border-bottom: 1px solid var(--ot-line); font-family: var(--ot-font-head); font-size: var(--ot-text-lg); }
-.otb-side-count { color: var(--ot-muted); font-size: var(--ot-text-sm); }
-.otb-side-col ol { list-style: none; margin: 0; padding: 0; }
-.otb-side-tier { margin: var(--ot-space-2) 0 0; border-top: 2px solid var(--ot-line-strong); color: var(--ot-text-2); font-size: var(--ot-text-xs); font-weight: 700; }
-.otb-side-col li:first-child .otb-side-tier { border-top: 0; margin-top: var(--ot-space-1); }
-.otb-side-row { position: relative; display: flex; align-items: center; gap: var(--ot-space-1); min-height: 32px; font-size: var(--ot-text-sm); }
-.otb-side-row .op-pic { --d: 24px; }
-.otb-side-rank { flex: none; min-width: 1.8em; text-align: right; color: var(--ot-muted); font-variant-numeric: tabular-nums; }
-/* A club that doesn't fit beside the name wraps out of sight, whole. */
-.otb-side-who { display: flex; flex: 1 1 0; flex-wrap: wrap; align-items: baseline; column-gap: var(--ot-space-1); min-width: 0; height: 1.5em; overflow: hidden; line-height: 1.5; white-space: nowrap; }
-.otb-side-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-weight: 650; }
-.otb-side-club { flex: none; color: var(--ot-muted); font-size: var(--ot-text-xs); }
-.otb-side-price, .otb-side-value { flex: none; font-variant-numeric: tabular-nums; }
-.otb-side-price { color: var(--ot-text-2); font-size: var(--ot-text-xs); }
-.otb-side-value { font-weight: 700; }
-.otb-side-row[data-kept] :is(.otb-side-name, .otb-side-value) { color: var(--ot-muted); }
-.otb-side-row .otc-star { flex: none; width: 32px; min-width: 32px; min-height: 32px; height: 32px; padding: 0; border: 0; background: none; box-shadow: none; border-radius: var(--ot-radius-md); color: var(--ot-muted); position: relative; z-index: 1; }
-.otb-side-row .otc-star[aria-pressed="true"] { color: var(--ot-accent-text); }
-.otb-side-row .otc-star[data-failed="true"] { color: var(--ot-bad); }
-.otb-side-row .otc-star:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
-.otb-side-col .ot-btn { width: 100%; margin-top: var(--ot-space-2); }
-@media (forced-colors: active) { .otb-side-row .otc-star[aria-pressed="true"] { color: Highlight; } }
 `;

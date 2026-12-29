@@ -4,6 +4,7 @@
 //
 //   npm run build:dashboard && node tests/e2e/board-side.e2e.mjs [folder for pictures]
 //
+/* global window, innerHeight -- the functions given to the browser. */
 // Made-up players; nothing reaches the internet. The whole run is stopped after two minutes.
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";

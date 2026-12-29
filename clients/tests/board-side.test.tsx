@@ -91,7 +91,7 @@ const show = (players = PLAYERS, store = chosen(), tags = {}) =>
   );
 
 const column = (name: RegExp) => screen.findByRole("list", { name });
-const names = (list: HTMLElement) =>
+const names = (list: Element) =>
   [...list.querySelectorAll(".otb-side-name")].map((e) => e.textContent);
 
 describe("side by side", () => {

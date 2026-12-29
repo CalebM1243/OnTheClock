@@ -26,6 +26,7 @@ import {
   SideChoice,
   useKind,
   useSide,
+  type Kind,
 } from "./ChartChoice";
 import { useFilter, type Filtering } from "./use-filter";
 import type { Pick } from "../core/pick-order";
@@ -191,13 +192,7 @@ export function TiersView(
       <Listed
         charted={charted}
         side={side.on}
-        kind={
-          position !== "all" ? (
-            <KindChoice kind={kind} onKind={setKind} />
-          ) : side.offered ? (
-            <SideChoice on={side.on} onSide={side.choose} />
-          ) : null
-        }
+        kind={<HowShown position={position} kind={kind} onKind={setKind} side={side} />}
         order={offered ? order : null}
         onOrder={chooseOrder}
         strip={searching || filter.on || inOrder || side.on ? null : strip}
@@ -223,6 +218,18 @@ export function TiersView(
 
 const NO_PICKS: readonly Pick[] = [];
 
+/** The other way to draw this list, where there is one. */
+function HowShown(props: {
+  readonly position: PositionFilter;
+  readonly kind: Kind;
+  readonly onKind: (kind: Kind) => void;
+  readonly side: ReturnType<typeof useSide>;
+}): JSX.Element | null {
+  const { position, side } = props;
+  if (position !== "all") return <KindChoice kind={props.kind} onKind={props.onKind} />;
+  return side.offered ? <SideChoice on={side.on} onSide={side.choose} /> : null;
+}
+
 /** Everything between the toolbar and the count: the players as a list or, for one position,
  * as a chart, with what stands over either. */
 function Listed(props: {
@@ -230,7 +237,7 @@ function Listed(props: {
   /** The four positions side by side, in place of the list. */
   readonly side: boolean;
   /** "List" or "Chart" for one position; "List" or "Side by side" for all of them. */
-  readonly kind: JSX.Element | null;
+  readonly kind: JSX.Element;
   readonly order: Order | null;
   readonly onOrder: (order: Order) => void;
   readonly strip: JSX.Element | null;
