@@ -166,6 +166,15 @@
   "SeasonValuesOut": {
    "additionalProperties": false,
    "properties": {
+    "picksFrom": {
+     "default": "sleeper",
+     "enum": [
+      "sleeper",
+      "ffc"
+     ],
+     "title": "Picksfrom",
+     "type": "string"
+    },
     "players": {
      "items": {
       "$ref": "#/components/schemas/SeasonValueOut"

@@ -130,6 +130,7 @@ describe("the tier chart's numbers", () => {
 const BOARD: BoardOut = {
   season: "2027",
   standsInFor: null,
+  picksFrom: "sleeper",
   unread: false,
   source: "madeup",
   teams: 12,

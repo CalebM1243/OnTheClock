@@ -158,6 +158,7 @@ describe("the plan", () => {
 const BOARD: BoardOut = {
   season: "2027",
   standsInFor: null,
+  picksFrom: "sleeper",
   unread: false,
   source: "madeup",
   teams: 12,

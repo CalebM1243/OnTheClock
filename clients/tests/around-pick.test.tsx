@@ -171,13 +171,21 @@ describe("the card's height", () => {
 });
 
 describe("his view before the draft", () => {
+  const planned: { rounds: { players: { name: string }[] }[] }[] = [];
   const view = async (
     notes: unknown = [],
     d: DraftDay = day(),
   ): Promise<{ asked: string[]; view: HTMLElement }> => {
     const asked: string[] = [];
+    planned.length = 0;
     const fetch: LeagueFetch = (url, init) => {
       asked.push(`${init?.method ?? "GET"} ${url}`);
+      if (url.includes("/plans/")) {
+        const sent = init?.method === "PUT" ? JSON.parse(String(init.body)) : { rounds: [] };
+        if (init?.method === "PUT") planned.push(sent);
+        const body = { rounds: sent.rounds, updatedAt: "t" };
+        return Promise.resolve({ status: 200, json: () => Promise.resolve(body) });
+      }
       if (init?.method === "PUT")
         return Promise.resolve({
           status: 200,
@@ -228,10 +236,29 @@ describe("his view before the draft", () => {
     expect(opened.asked.filter((a) => a.includes("/leagues/"))).toEqual([]);
   });
 
+  it("puts him in the plan for the round picked", async () => {
+    const opened = await view();
+    const round = await within(opened.view).findByRole("combobox", {
+      name: "Round to plan him in",
+    });
+    fireEvent.change(round, { target: { value: "2" } });
+    fireEvent.click(within(opened.view).getByRole("button", { name: "Add to plan" }));
+    await within(opened.view).findByRole("button", { name: "In your plan" });
+    const names = planned.at(-1)!.rounds.flatMap((r) => r.players.map((p) => p.name));
+    expect(names).toEqual(["Player 4"]);
+  });
+
+  it("offers the plan without a draft spot too", async () => {
+    const opened = await view([], day({ slot: 0 }));
+    expect(await within(opened.view).findByRole("button", { name: "Add to plan" })).toBeTruthy();
+  });
+
   it("shows no average pick in an auction", async () => {
     const opened = await view([], day({ auction: true }));
     expect(within(opened.view).getByText("Value rank")).toBeTruthy();
     expect(within(opened.view).queryByText("Avg pick")).toBeNull();
+    await within(opened.view).findByRole("button", { name: "Player 4 on my list" });
+    expect(within(opened.view).queryByRole("button", { name: "Add to plan" })).toBeNull();
   });
 
   it("stars him, and his row says it at once", async () => {

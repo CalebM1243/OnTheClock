@@ -1,0 +1,294 @@
+{
+ "0": [
+  {
+   "date": "2026-08-06",
+   "week": 0,
+   "season": "2026",
+   "season_type": "pre",
+   "team": "CAR",
+   "opponent": "ARI",
+   "game_id": "202620001",
+   "player_id": "900",
+   "player": {
+    "first_name": "Ada",
+    "last_name": "Birch",
+    "position": "TE",
+    "team": "CAR"
+   },
+   "stats": {
+    "gms_active": 1.0,
+    "gs": 1.0,
+    "off_snp": 4.0,
+    "rec": 3.0,
+    "rec_tgt": 3.0,
+    "rec_yd": 13.0,
+    "tm_off_snp": 70.0
+   }
+  },
+  {
+   "date": "2026-08-06",
+   "week": 0,
+   "season": "2026",
+   "season_type": "pre",
+   "team": "CAR",
+   "opponent": "ARI",
+   "game_id": "202620001",
+   "player_id": "901",
+   "player": {
+    "first_name": "Bo",
+    "last_name": "Kestrel",
+    "position": "WR",
+    "team": "CAR"
+   },
+   "stats": {
+    "gms_active": 1.0,
+    "gs": 1.0,
+    "off_snp": 17.0,
+    "rec": 1.0,
+    "rec_tgt": 2.0,
+    "rec_yd": 5.0,
+    "tm_off_snp": 70.0
+   }
+  },
+  {
+   "date": "2026-08-06",
+   "week": 0,
+   "season": "2026",
+   "season_type": "pre",
+   "team": "ARI",
+   "opponent": "CAR",
+   "game_id": "202620001",
+   "player_id": "902",
+   "player": {
+    "first_name": "Cal",
+    "last_name": "Voss",
+    "position": "WR",
+    "team": "ARI"
+   },
+   "stats": {
+    "gms_active": 1.0,
+    "off_snp": 19.0,
+    "rec": 2.0,
+    "rec_tgt": 2.0,
+    "rec_yd": 34.0,
+    "tm_off_snp": 68.0
+   }
+  },
+  {
+   "date": "2026-08-06",
+   "week": 0,
+   "season": "2026",
+   "season_type": "pre",
+   "team": "CAR",
+   "opponent": "ARI",
+   "game_id": "202620001",
+   "player_id": "903",
+   "player": {
+    "first_name": "Dee",
+    "last_name": "Oakes",
+    "position": "WR",
+    "team": "CAR"
+   },
+   "stats": {
+    "gms_active": 1.0,
+    "off_snp": 23.0,
+    "rec": 2.0,
+    "rec_td": 1.0,
+    "rec_tgt": 3.0,
+    "rec_yd": 30.0,
+    "tm_off_snp": 70.0
+   }
+  },
+  {
+   "date": "2026-08-06",
+   "week": 0,
+   "season": "2026",
+   "season_type": "pre",
+   "team": "CAR",
+   "opponent": "ARI",
+   "game_id": "202620001",
+   "player_id": "904",
+   "player": {
+    "first_name": "Eli",
+    "last_name": "Sable",
+    "position": "WR",
+    "team": null
+   },
+   "stats": {
+    "gms_active": 1.0,
+    "rec": 1.0,
+    "rec_tgt": 2.0,
+    "rec_yd": 13.0
+   }
+  },
+  {
+   "date": "2026-08-06",
+   "week": 0,
+   "season": "2026",
+   "season_type": "pre",
+   "team": "ARI",
+   "opponent": "CAR",
+   "game_id": "202620001",
+   "player_id": "905",
+   "player": {
+    "first_name": "Finn",
+    "last_name": "Harlow",
+    "position": "TE",
+    "team": "ARI"
+   },
+   "stats": {
+    "gms_active": 1.0
+   }
+  }
+ ],
+ "1": [
+  {
+   "date": "2026-08-13",
+   "week": 1,
+   "season": "2026",
+   "season_type": "pre",
+   "team": "ARI",
+   "opponent": "LV",
+   "game_id": "202620125",
+   "player_id": "906",
+   "player": {
+    "first_name": "Gus",
+    "last_name": "Dunmore",
+    "position": "WR",
+    "team": "ARI"
+   },
+   "stats": {
+    "gms_active": 1.0,
+    "gs": 1.0,
+    "off_snp": 7.0,
+    "rec": 2.0,
+    "rec_tgt": 2.0,
+    "rec_yd": 23.0,
+    "tm_off_snp": 69.0
+   }
+  },
+  {
+   "date": "2026-08-13",
+   "week": 1,
+   "season": "2026",
+   "season_type": "pre",
+   "team": "DET",
+   "opponent": "CIN",
+   "game_id": "202620107",
+   "player_id": "907",
+   "player": {
+    "first_name": "Hal",
+    "last_name": "Calloway",
+    "position": "RB",
+    "team": "DET"
+   },
+   "stats": {
+    "gms_active": 1.0,
+    "rec": 3.0,
+    "rush_att": 8.0,
+    "gs": 1.0,
+    "tm_off_snp": 66.0,
+    "off_snp": 29.0,
+    "rush_yd": 55.0,
+    "rec_tgt": 5.0,
+    "rec_yd": 28.0
+   }
+  },
+  {
+   "date": "2026-08-13",
+   "week": 1,
+   "season": "2026",
+   "season_type": "pre",
+   "team": "LV",
+   "opponent": "ARI",
+   "game_id": "202620125",
+   "player_id": "908",
+   "player": {
+    "first_name": "Ike",
+    "last_name": "Eastwick",
+    "position": "RB",
+    "team": "LV"
+   },
+   "stats": {
+    "gms_active": 1.0,
+    "rec": 1.0,
+    "rush_att": 5.0,
+    "tm_off_snp": 58.0,
+    "off_snp": 13.0,
+    "rush_yd": 11.0,
+    "rec_tgt": 1.0,
+    "rec_yd": 14.0
+   }
+  },
+  {
+   "date": "2026-08-13",
+   "week": 1,
+   "season": "2026",
+   "season_type": "pre",
+   "team": "ARI",
+   "opponent": "LV",
+   "game_id": "202620125",
+   "player_id": "909",
+   "player": {
+    "first_name": "Jo",
+    "last_name": "Underhill",
+    "position": "QB",
+    "team": "ARI"
+   },
+   "stats": {
+    "gms_active": 1.0,
+    "off_snp": 28.0,
+    "pass_att": 9.0,
+    "pass_cmp": 7.0,
+    "pass_yd": 75.0,
+    "rush_att": 3.0,
+    "rush_yd": -3.0,
+    "tm_off_snp": 69.0
+   }
+  },
+  {
+   "date": "2026-08-13",
+   "week": 1,
+   "season": "2026",
+   "season_type": "pre",
+   "team": "HOU",
+   "opponent": "LAC",
+   "game_id": "202620113",
+   "player_id": "910",
+   "player": {
+    "first_name": "Kit",
+    "last_name": "Marsh",
+    "position": "WR",
+    "team": null
+   },
+   "stats": {
+    "gms_active": 1.0,
+    "gs": 1.0,
+    "rec": 3.0,
+    "rec_td": 1.0,
+    "rec_tgt": 5.0,
+    "rec_yd": 17.0
+   }
+  },
+  {
+   "date": "2026-08-13",
+   "week": 1,
+   "season": "2026",
+   "season_type": "pre",
+   "team": "ARI",
+   "opponent": "LV",
+   "game_id": "202620125",
+   "player_id": "911",
+   "player": {
+    "first_name": "Lou",
+    "last_name": "Penn",
+    "position": "TE",
+    "team": "ARI"
+   },
+   "stats": {
+    "gms_active": 1.0,
+    "tm_off_snp": 69.0
+   }
+  }
+ ]
+}

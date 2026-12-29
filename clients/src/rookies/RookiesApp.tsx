@@ -15,6 +15,7 @@ import { PlayerOpener } from "../player/Tap";
 import { LeagueBar } from "../site/LeagueBar";
 import { boardFormat, type LeagueSetup } from "../site/league-setup";
 import { loadSetupWithLeague } from "../site/league-link";
+import { PicksCredit } from "../site/PicksCredit";
 import { PageHeader } from "../site/PageHeader";
 import { Problem } from "../site/Problem";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
@@ -146,6 +147,7 @@ function Listed(props: { readonly list: RookiesOut; readonly notes: NotesState }
       {players.length + later.length > 0 && (
         <Players {...shared} players={players} later={later} onOrder={onOrder} label={title} />
       )}
+      <PicksCredit from={list.picksFrom} class="otr-note" />
       <Notes list={list} />
     </section>
   );

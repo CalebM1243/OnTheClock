@@ -80,7 +80,8 @@ def _weeks(fake: FakeSleeperAPI, seen: list[str] | None = None) -> None:
     team is off in week 5 and he sits out week 7; ``theirs`` (BUF) scores 12."""
 
     def answer(request: httpx.Request) -> httpx.Response:
-        if seen is not None:
+        # The preseason's line (#2710) reads its own answers, never into the season's store.
+        if seen is not None and request.url.params.get("season_type") != "pre":
             seen.append(request.url.path)
         week = int(request.url.path.rsplit("/", 1)[1])
         rows = [_stat("theirs", "RB", 12, "BUF")]

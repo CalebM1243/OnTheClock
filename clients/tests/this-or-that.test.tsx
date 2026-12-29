@@ -309,4 +309,16 @@ describe("the page", () => {
     await start();
     expect(document.body.textContent).not.toMatch(/ADP|average pick/i);
   });
+
+  it("shows the Board's tiles under Details, still with no average pick", async () => {
+    open(server().fetch);
+    await start();
+    // The Board's facts come a moment after the players do.
+    await new Promise((done) => setTimeout(done, 100));
+    fireEvent.click(screen.getAllByRole("button", { name: /Runner A, player details/ })[0]!);
+    const view = await screen.findByRole("dialog");
+    expect(view.textContent).toContain("Value rank");
+    expect(view.textContent).not.toMatch(/Avg pick|Usually goes|average pick/i);
+    expect(view.querySelector(".otl-mine, .otbp-to")).toBeNull();
+  });
 });

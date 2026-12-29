@@ -234,6 +234,15 @@
      "title": "Lastseason",
      "type": "boolean"
     },
+    "picksFrom": {
+     "default": "sleeper",
+     "enum": [
+      "sleeper",
+      "ffc"
+     ],
+     "title": "Picksfrom",
+     "type": "string"
+    },
     "players": {
      "items": {
       "$ref": "#/components/schemas/Rookie"

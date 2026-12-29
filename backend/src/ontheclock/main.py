@@ -128,9 +128,11 @@ from ontheclock.api.security import (
     may_read_owned,
 )
 from ontheclock.api.stat_lines import stat_lines_of
+from ontheclock.board import shown_picks
 from ontheclock.board.adp_history import ADP_FILE, AdpHistory
 from ontheclock.board.early_picks import EARLY_FILE, EarlyPicks
 from ontheclock.board.notes import NOTES_FILE, NoteStore
+from ontheclock.board.shown_picks import ShownPicks
 from ontheclock.board.snapshots import AdpSnapshotLoop
 from ontheclock.career.store import CareerStore
 from ontheclock.club_changes import CLUBS_FILE, ClubChanges
@@ -850,6 +852,15 @@ def _prizes_held(app: FastAPI, beside: Path | None, key: DataKey | None) -> Iter
         store.close()
 
 
+def _open_average_picks(app: FastAPI, beside: Path | None) -> None:
+    """Sleeper's average picks day by day, and the other list shown to everyone but the
+    owner (#2918), each with its file in the data folder."""
+    app.state.adp_history = AdpHistory(None if beside is None else beside.with_name(ADP_FILE))
+    app.state.shown_picks = ShownPicks(
+        None if beside is None else beside.with_name(shown_picks.FILE_NAME)
+    )
+
+
 @contextlib.contextmanager
 def _season_previews_held(app: FastAPI, beside: Path | None, key: DataKey | None) -> Iterator[None]:
     """The season previews kept from before week 1, and the worker that makes them."""
@@ -894,7 +905,7 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
             app.state.data_health,
         ) or OfferStore(None)
     app.state.trade_offers = offers
-    app.state.adp_history = AdpHistory(None if beside is None else beside.with_name(ADP_FILE))
+    _open_average_picks(app, beside)
     app.state.early_picks = EarlyPicks(None if beside is None else beside.with_name(EARLY_FILE))
     app.state.value_history = ValueHistory(
         None if beside is None else beside.with_name(VALUES_FILE)
@@ -931,7 +942,7 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
         pickup_store.close()
         app.state.notes = None
         app.state.trade_offers = None
-        app.state.adp_history = None
+        app.state.adp_history = app.state.shown_picks = None
         app.state.early_picks = None
         app.state.value_history = None
         app.state.club_changes = app.state.depth_changes = app.state.injury_changes = None

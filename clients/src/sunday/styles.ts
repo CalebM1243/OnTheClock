@@ -21,6 +21,8 @@ export const SUNDAY_CSS = `
 .osu-you { font-size: var(--ot-text-sm); font-weight: 700; color: var(--ot-accent-text); }
 .osu-name { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; font-size: var(--ot-text-md); font-weight: 600; }
 .osu-left { color: var(--ot-muted); font-size: var(--ot-text-md); }
+.osu-goal { display: inline-block; max-width: 100%; overflow: hidden; vertical-align: bottom; white-space: nowrap; text-overflow: ellipsis; color: var(--ot-accent-text); font-weight: 700; }
+.osu-goal::before { content: "\\25CF  " / ""; }
 .osu-points { margin: 0; font-family: var(--ot-font-head); font-size: var(--ot-text-display); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
 .osu-wide .osu-lead .osu-name { font-size: var(--ot-text-title); }
 .osu-wide .osu-lead .osu-points { font-size: var(--ot-text-big); }

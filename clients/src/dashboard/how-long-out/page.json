@@ -1,7 +1,7 @@
 {
   "label": "How long out",
   "report": "How long out",
-  "related": ["/app/injuries/", "/app/handcuffs/"],
+  "related": ["/app/injuries/", "/app/handcuffs/", "/app/preseason/"],
   "menu": null,
   "footer": null,
   "search": {
