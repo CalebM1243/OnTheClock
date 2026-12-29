@@ -71,7 +71,11 @@ export function draftFrom(value: unknown): Draft | null {
     ([, team]) => Number.isInteger(team) && (team as number) < setup.teams.length,
   ) as [string, number][];
   const clock = bag(found.clock);
+  const recess = bag(found.recess);
   return {
+    ...(typeof recess.until === "number"
+      ? { recess: { until: recess.until, ran: recess.ran === true } }
+      : {}),
     setup,
     picks: Object.fromEntries(picks),
     owners: Object.fromEntries(owners),

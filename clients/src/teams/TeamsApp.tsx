@@ -183,6 +183,7 @@ export function TeamsApp(props: TeamsAppProps): JSX.Element {
           line="Every NFL team: who is hurt, who is next up and who it plays."
         />
         <LeagueBar
+          chip
           setup={setup}
           onChange={setSetup}
           storage={storage}

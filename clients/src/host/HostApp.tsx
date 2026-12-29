@@ -42,7 +42,7 @@ export function HostApp(props: HostAppProps): JSX.Element {
   const now = props.now ?? Date.now;
   const { draft, saved, set } = useDraft(props.storage, props.tv);
   const players = usePlayers(props, now);
-  if (props.tv) return <TvView draft={draft} now={now} />;
+  if (props.tv) return <TvView draft={draft} now={now} storage={props.storage} />;
   return (
     <div class="ots-frame oth-frame">
       <PageHeader
