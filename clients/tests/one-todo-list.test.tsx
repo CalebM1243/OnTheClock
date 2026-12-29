@@ -98,7 +98,7 @@ describe("planning your picks", () => {
       ...input(),
       setup: { ...setup, auction },
       ...(planned === undefined ? {} : { planned }),
-    }).items.find((one) => /^Plan |who to take in each round/.test(one.text));
+    }).items.find((one) => /^Plan |who to take in each round|on each roster spot/.test(one.text));
 
   it("is done from three rounds with a player, and never counted as left", () => {
     expect(item(2)).toMatchObject({ mark: "todo", optional: true, task: "Plan your picks" });
@@ -116,9 +116,13 @@ describe("planning your picks", () => {
     expect(viewAt("#my-list")).toBe("notes");
   });
 
-  it("is left out until the server has said, and for an auction", () => {
+  it("is left out until the server has said", () => {
     expect(item()).toBeUndefined();
-    expect(item(6, true)).toBeUndefined();
+  });
+
+  it("is about money and roster spots for an auction", () => {
+    expect(item(2, true)).toMatchObject({ mark: "todo", optional: true, task: "Plan your money" });
+    expect(item(6, true)).toMatchObject({ mark: "done", text: "Plan for 6 roster spots" });
   });
 
   it("reads the plan of the league asked about, counting rounds with a player", async () => {
@@ -136,7 +140,7 @@ describe("planning your picks", () => {
       "key",
       "espn:111",
     );
-    expect(got).toEqual({ planned: 1 });
+    expect(got).toEqual({ planned: 1, plannedSpots: 0 });
     expect(asked).toContain("/api/v1/plans/espn%3A111");
   });
 });
