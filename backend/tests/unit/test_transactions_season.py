@@ -261,3 +261,16 @@ def test_weeks_before_the_league_began_are_not_the_leagues() -> None:
     assert data.weeks == [8, 9]
     assert data.first_week == 8
     assert season_input(_season(weeks), {"a": RB})[0].weeks == [7, 8, 9]
+
+
+def test_a_starter_who_is_not_on_the_team_is_not_counted_for_it() -> None:
+    """A real week listed one team's starter on another's roster: Sleeper gave the first
+    nothing for him, so the other's points for him are not the first's."""
+    teams = (
+        TeamWeek(roster_id=1, starters=("a", "gone"), players=("a",), points=10.0,
+                 player_points={"a": 10.0}),
+        TeamWeek(roster_id=2, starters=("gone",), players=("gone",), points=8.4,
+                 player_points={"gone": 8.4}),
+    )  # fmt: skip
+    data, _ = season_input(_season([Week(week=1, teams=teams)]), {"a": RB, "gone": RB})
+    assert data.starters[1] == {1: {"a"}, 2: {"gone"}}
