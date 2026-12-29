@@ -103,7 +103,7 @@ export function Standings(props: {
           ))}
         </tbody>
       </table>
-      {odds?.bracket && <Bracket odds={odds} />}
+      {odds?.bracket && <Bracket odds={odds} whole />}
     </>
   );
 }
@@ -123,7 +123,7 @@ export function SeasonLine({ card, made }: { card: TransactionCard; made: Season
         <tr>
           <th scope="col">Team</th>
           <th scope="col">Place by week (up is better)</th>
-          <th scope="col">Ended</th>
+          <th scope="col">Place</th>
         </tr>
       </thead>
       <tbody>
@@ -354,7 +354,7 @@ function TeamPage(props: {
         <Team card={card} team={team} />
       </h3>
       <dl class="oty-facts">
-        <dt>Finished</dt>
+        <dt>Place</dt>
         <dd>
           {ordinal(place)}
           {record && `, ${tally(record)}`}

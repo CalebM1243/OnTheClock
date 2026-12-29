@@ -80,6 +80,7 @@ async function main() {
         });
         check(paper.ground === "rgb(255, 255, 255)", `printed on white (${paper.ground})`);
         check(paper.row === "avoid" && paper.team === "avoid", "no row or team is cut in two");
+        check(paper.cut === 0, `nothing runs off the side of the paper (${paper.cut})`);
         const pdf = await page.pdf({ format: "Letter", printBackground: true });
         const sheets = pagesIn(pdf);
         check(sheets >= 3 && sheets <= parts + 12, `it prints on ${sheets} sheets`);
