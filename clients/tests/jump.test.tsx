@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render } from "@testing-library/preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { parseDeepLink } from "../src/league/deep-link";
-import { MORE } from "../src/league/more-meta";
+import { meta } from "../src/league/more-meta";
 import { MORE_GROUPS } from "../src/league/tabs";
 import { ICON_NAMES } from "../src/site/Icon";
 import { Jump, moved, showJump } from "../src/site/Jump";
@@ -60,8 +60,8 @@ describe("a League address", () => {
   it("may name a page under More that every league has", () => {
     expect(parseDeepLink("#odds")?.tab).toBe("odds");
     expect(parseDeepLink("#week")?.tab).toBe("week");
-    expect(parseDeepLink(`#${MORE.story.id}`)?.tab).toBe("week-recap");
-    expect(parseDeepLink(`#${MORE.draft.id}/sleeper/123456789012345678/casey`)).toEqual({
+    expect(parseDeepLink(`#${meta("story").id}`)?.tab).toBe("week-recap");
+    expect(parseDeepLink(`#${meta("draft").id}/sleeper/123456789012345678/casey`)).toEqual({
       tab: "draft",
       platform: "sleeper",
       leagueId: "123456789012345678",
@@ -70,8 +70,8 @@ describe("a League address", () => {
   });
 
   it("never names a page only some leagues have, or anything unknown", () => {
-    expect(parseDeepLink(`#${MORE.who.id}`)).toBeNull();
-    expect(parseDeepLink(`#${MORE.roster.id}`)).toBeNull();
+    expect(parseDeepLink(`#${meta("who").id}`)).toBeNull();
+    expect(parseDeepLink(`#${meta("roster").id}`)).toBeNull();
     expect(parseDeepLink("#more")).toBeNull();
     expect(parseDeepLink("#constructor")).toBeNull();
     expect(parseDeepLink("")).toBeNull();
@@ -293,5 +293,36 @@ describe("grading a draft in search", () => {
       listed("grade", grades).some((place) => place.href === "/app/grade/");
     expect(has(false)).toBe(false);
     expect(has(true)).toBe(true);
+  });
+});
+
+describe("the link to Everything (#2820)", () => {
+  const link = (): HTMLAnchorElement | null => document.querySelector("a.ot-jump-all");
+  afterEach(() => history.replaceState(null, "", "/"));
+
+  it("stands over the rows until something is typed, and is not one of them", () => {
+    render(<Jump onGone={vi.fn()} />);
+    expect(link()?.getAttribute("href")).toBe("/app/all/");
+    expect(link()?.textContent).toBe("EverythingEvery page in one place");
+    expect(link()?.closest('[role="listbox"]')).toBeNull();
+    const field = document.querySelector("input") as HTMLInputElement;
+    fireEvent.input(field, { target: { value: "li" } });
+    expect(link()).toBeNull();
+    fireEvent.input(field, { target: { value: "" } });
+    expect(link()).not.toBeNull();
+  });
+
+  it("is left out on Everything itself", () => {
+    history.replaceState(null, "", "/app/all/");
+    render(<Jump onGone={vi.fn()} />);
+    expect(link()).toBeNull();
+  });
+
+  it("closes search as it goes", async () => {
+    const gone = vi.fn();
+    render(<Jump onGone={gone} />);
+    link()!.addEventListener("click", (event) => event.preventDefault());
+    fireEvent.click(link()!);
+    await vi.waitFor(() => expect(gone).toHaveBeenCalled());
   });
 });

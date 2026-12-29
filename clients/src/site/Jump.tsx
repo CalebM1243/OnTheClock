@@ -18,6 +18,7 @@ import { forgetPages, pageHere, pagesLately } from "./lately-pages";
 import { pins } from "./pinned";
 import { setChoice } from "./theme";
 import { leave } from "../ui/leave";
+import { PHONE, SITE_ALL } from "../ui/SiteNav";
 import { PLAYER_PIC_CSS } from "../ui/player-pic.styles";
 import { PlayerPic } from "../ui/PlayerPic";
 
@@ -37,6 +38,13 @@ export const JUMP_CSS = `
 .ot-jump-ask input { flex: 1; min-width: 0; height: 56px; border: 0; outline: 0; background: transparent; color: var(--ot-text); font: inherit; font-size: var(--ot-text-lg); }
 .ot-jump-ask input::placeholder { color: var(--ot-muted); }
 .ot-jump-ask kbd, .ot-jump-foot kbd { padding: 2px 6px; border: 1px solid var(--ot-line-strong); border-radius: var(--ot-radius-sm); font: inherit; font-size: var(--ot-text-xs); color: var(--ot-muted); }
+.ot-jump-all { display: none; }
+@media ${PHONE} {
+  .ot-jump-all { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 0 12px; overflow-wrap: anywhere; min-height: 52px; padding: 4px 20px; border-bottom: 1px solid var(--ot-line); color: var(--ot-text); text-decoration: none; }
+  .ot-jump-all b { font-weight: 600; }
+  .ot-jump-all span { flex: 1 1 8em; min-width: 0; font-size: var(--ot-text-sm); color: var(--ot-muted); }
+  .ot-jump-all:focus-visible { outline: 2px solid var(--ot-focus, #9cc4ff); outline-offset: -2px; }
+}
 .ot-jump-list { margin: 0; padding: 8px; list-style: none; overflow-y: auto; overscroll-behavior: contain; }
 .ot-jump-list li { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: var(--ot-radius-md); color: var(--ot-text-2); cursor: pointer; scroll-margin: 8px; }
 .ot-jump-list li[aria-selected="true"] { background: var(--ot-raised); color: var(--ot-text); box-shadow: inset 3px 0 0 var(--ot-accent-mark); }
@@ -140,6 +148,19 @@ function Said(props: { readonly rows: readonly Item[]; readonly typed: string })
     <p class="ot-jump-said" role="status">
       {found ? `${players} ${players === 1 ? "player" : "players"} found` : ""}
     </p>
+  );
+}
+
+/** A phone's way to the list of every page (the menu has it on a laptop), over the rows
+ * while nothing is typed. Not one of them: the arrow keys and Enter pass it by. */
+function AllPages(props: { readonly onTake: () => void }): JSX.Element | null {
+  if (location.pathname === SITE_ALL.href) return null;
+  return (
+    <a class="ot-jump-all" href={SITE_ALL.href} onClick={props.onTake}>
+      <b>{SITE_ALL.label}</b>
+      <span>Every page in one place</span>
+      <Icon name="chevron-right" size={18} />
+    </a>
   );
 }
 
@@ -261,6 +282,7 @@ export function Jump(props: { readonly onGone: () => void }): JSX.Element {
         }}
         onKey={onKey}
       />
+      {typed === "" && <AllPages onTake={close} />}
       <List rows={found} at={at} onMark={setAt} onTake={go} />
       {found.length > 0 && <Said rows={found} typed={typed} />}
       <p class="ot-jump-foot" aria-hidden="true">

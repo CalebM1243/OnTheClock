@@ -9,6 +9,7 @@ export const LOBBY_CSS = `${CALENDAR_CSS}
 .otd-lobby:has(> .ots-skel) > :is(.otd-other, .otd-who-foot, .otd-privacy), .otd-lobby:has(> .ots-skel) ~ :is(.otd-tiles, .ot-sitefoot) { animation: otd-late 1ms 4s both !important; }
 @keyframes otd-late { from { visibility: hidden; } to { visibility: visible; } }
 .otd-lobby p { margin: 0; }
+.otd-lobby p.ot-calendar { margin: var(--ot-space-3) 0 0; }
 .otd-lead { display: flex; flex-direction: column; gap: var(--ot-space-4); }
 .otd-lead h2 { margin: 0; font-size: var(--ot-text-lg); line-height: 1.2; overflow-wrap: anywhere; }
 .otd-lobby .otd-count { margin: var(--ot-space-1) 0 var(--ot-space-2); color: var(--ot-text); font: 700 var(--ot-text-display)/1.1 var(--ot-font-head); font-variant-numeric: tabular-nums; }
@@ -37,6 +38,7 @@ export const LOBBY_CSS = `${CALENDAR_CSS}
 .otd-lobby .otd-espn-now { padding: var(--ot-space-3) var(--ot-space-4); border-radius: var(--ot-radius-md); background: var(--ot-inset); color: var(--ot-text); font-size: var(--ot-text-md); }
 .otd-lobby a.otd-follow-league { display: flex; align-items: center; justify-content: center; height: 50px; border-radius: var(--ot-radius-md); background: var(--ot-accent); color: var(--ot-accent-ink); font-weight: 700; text-decoration: none; }
 .otd-lobby:has(.otd-espn h2) .otd-follow-league { background: var(--ot-btn); box-shadow: var(--ot-btn-shadow); color: var(--ot-text); border: 1px solid var(--ot-line-strong); }
+.otd-lobby .otd-lead-go button.otd-sheet { background: var(--ot-btn); box-shadow: var(--ot-btn-shadow); color: var(--ot-text); border: 1px solid var(--ot-line-strong); }
 .otd-lobby button[type="submit"] { background: var(--ot-btn); box-shadow: var(--ot-btn-shadow); color: var(--ot-text); border: 1px solid var(--ot-line-strong); }
 .otd-left-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--ot-space-3); }
 .ots-card .otd-left-head h2, .otd-others h2 { margin: 0; font-size: var(--ot-text-lg); }

@@ -121,7 +121,9 @@ describe("power rankings", () => {
         leagueId={LEAGUE}
       />,
     );
-    expect(await screen.findByText("Power rankings after week 9")).toBeTruthy();
+    expect(
+      await screen.findByRole("heading", { name: "Power rankings after week 9" }),
+    ).toBeTruthy();
     const rows = screen.getAllByRole("listitem");
     expect(rows.map((r) => r.querySelector(".otl-team-name")?.textContent)).toEqual([
       "Ann's Aces",
@@ -234,7 +236,9 @@ describe("power rankings", () => {
           leagueId="11111111"
         />,
       );
-      await screen.findByText("Power rankings after week 9");
+      await screen.findByRole("heading", { name: "Power rankings after week 9" });
+      // An upright phone hides the page's name, which the way back has just said.
+      expect(document.querySelector(".otl-again")?.textContent).toBe("Power rankings ");
       expect(screen.queryByText(/Includes playoff weeks\./) !== null).toBe(shown);
       cleanup();
     }
@@ -256,7 +260,9 @@ describe("power rankings", () => {
       />,
     );
     fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
-    expect(await screen.findByText("Power rankings after week 9")).toBeTruthy();
+    expect(
+      await screen.findByRole("heading", { name: "Power rankings after week 9" }),
+    ).toBeTruthy();
   });
 
   it("words movement and all-play records", () => {
@@ -284,7 +290,9 @@ describe("power rankings", () => {
       <LeagueApp serverUrl="https://example.test" storage={store} fetch={fetch} now={() => 0} />,
     );
     await openTab("Power rankings");
-    await waitFor(() => expect(screen.getByText("Power rankings after week 9")).toBeTruthy());
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: "Power rankings after week 9" })).toBeTruthy(),
+    );
     expect(urls.some((u) => u.includes(`/sleeper/leagues/${LEAGUE}/power?user=`))).toBe(true);
   });
 });

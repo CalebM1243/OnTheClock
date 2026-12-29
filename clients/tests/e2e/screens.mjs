@@ -449,6 +449,7 @@ export const SCREENS = [
         "start",
         "touchdowns",
         "moves",
+        "depth-watch",
         "cheatsheet",
         "season-values",
         "scouting",

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { PracticeFetch } from "../src/practice/load";
 import { PracticeApp } from "../src/practice/PracticeApp";
+import { saveMine, takeMine } from "../src/site/keepers-mine";
 
 afterEach(() => {
   cleanup();
@@ -189,5 +190,54 @@ describe("kept players of an ESPN league", () => {
     ]);
     fireEvent.click(screen.getByRole("checkbox", { name: "Practice without them" }));
     expect(await startWith(starts)).toMatchObject({ espnLeague: "22", withoutKept: true });
+  });
+});
+
+describe("your own keepers from the Keepers page", () => {
+  const advise = (round = 3) =>
+    saveMine(`sleeper:${ID}`, [{ player: "44", name: "Kit Lane", position: "TE", round }]);
+  const mine = "TEKit LaneYours, round 3, from your Keepers pageRemove";
+
+  it("are filled in, started with, and stay out once removed", async () => {
+    advise();
+    const { starts } = page([], KEEPER);
+    await screen.findByText("Kept players: 1 of your league's is in.");
+    expect(names()).toEqual([mine]);
+    expect(await startWith(starts)).toMatchObject({
+      kept: [{ player: "44", team: "4", round: 3 }],
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Remove Kit Lane" }));
+    cleanup();
+    advise(); // the same advice again changes nothing
+    page([], KEEPER);
+    await screen.findByText("Kept players: none are in yet.");
+  });
+
+  it("follow the Keepers page's newer advice, beside what was typed", async () => {
+    advise();
+    page([], KEEPER);
+    await screen.findByText("Kept players: 1 of your league's is in.");
+    fireEvent.input(screen.getByLabelText("Player's name"), { target: { value: "Jor" } });
+    fireEvent.click(await screen.findByRole("button", { name: /Jordan Lake/ }));
+    cleanup();
+    advise(5);
+    page([], KEEPER);
+    await waitFor(() =>
+      expect(names().join(" ")).toContain("Yours, round 5, from your Keepers page"),
+    );
+    expect(names().join(" ")).toContain("Jordan Lake");
+    expect(names().join(" ")).not.toContain("round 3");
+  });
+
+  it.each([
+    ["the league already lists yours", KEPT, KEEPER],
+    ["the league keeps nobody", [], { keeperLeague: false, rounds: 15 }],
+  ])("are not filled in when %s", async (_, kept, more) => {
+    advise();
+    page(kept, more);
+    await screen.findByRole("button", { name: "Start the practice draft" });
+    await waitFor(() => expect(screen.queryByText("Reading the league…")).toBeNull());
+    expect(screen.queryByText("Kit Lane")).toBeNull();
+    expect(takeMine(`sleeper:${ID}`)).not.toBeNull();
   });
 });

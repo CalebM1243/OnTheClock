@@ -22,7 +22,7 @@ import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright-core";
 
-import { DESKTOP, PHONE, WAIT, check, lanes, pageProblems, serve } from "./audit.mjs";
+import { DESKTOP, PHONE, WAIT, check, drawn, lanes, pageProblems, serve } from "./audit.mjs";
 import { lineupAdvice } from "./league-fixture.mjs";
 import { json, remember } from "./league-answers.mjs";
 import { NEW_SCREENS } from "./new-screens.mjs";
@@ -35,9 +35,9 @@ const watchdog = setTimeout(() => {
     process.exit(2);
 }, 300_000);
 
-/** Waits for the page to have what it asked for, and for fades and slides to end. */
+/** Waits for the page to have drawn, and for fades and slides to end. */
 async function settled(page) {
-    await page.waitForLoadState("networkidle");
+    await drawn(page);
     await page.evaluate(() => {
         for (const fade of document.getAnimations())
             if (fade.effect?.getComputedTiming().endTime < 5_000) fade.finish();

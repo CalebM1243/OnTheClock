@@ -484,10 +484,22 @@ them on, only the changed part is charged, a copy can be put back only inside th
 project, and wiping the volume deletes its copies. So they cover a damaged file or a bad
 release, not a deleted volume: for that there is [the section above](#server-back-with-an-empty-disk).
 
-**Turning them on** (once a plan is chosen;
-[#1351](https://github.com/CalebM1243/OnTheClock/issues/1351)): the service's volume,
-**Backups**, turn on **Daily** and **Weekly**. Leave **Monthly** off: a deleted account
-would stay in a monthly copy for 89 days. Not done yet, so today there are no copies.
+**Turning them on** (the owner;
+[#1351](https://github.com/CalebM1243/OnTheClock/issues/1351)). Not done yet, so today
+there are no copies, and a volume like ours starts with no schedule. Do it once a plan is
+chosen; the manual does not say a paid one is needed (read 29 December 2026).
+
+1. In the project on <https://railway.com/dashboard>, open the service `ontheclock`, then
+   its **Backups** tab.
+2. Edit the backup schedule and turn on **Daily** and **Weekly**. Leave **Monthly** off:
+   a deleted account would stay in a monthly copy for 89 days.
+3. Make one copy by hand on the same tab, so there is one today. (A copy by hand is
+   refused when the volume is more than half full.)
+
+**What it costs:** a copy is charged only for the data no other copy or the volume has, at
+the volume's own rate, $0.15 per GB-month. The volume is 0.5 GB, so even if all of it
+changed between every one of the 10 copies kept (6 daily, 4 weekly) it would be $0.75 a
+month. Expect a few cents. It counts toward the plan's usage.
 
 **A copy taken while the server writes is good.** The stores write through SQLite's
 write-ahead log, and a copy holds each file with its log as they stood at one moment.
@@ -521,8 +533,9 @@ first ([#1351](https://github.com/CalebM1243/OnTheClock/issues/1351), item 3).
    `.railway/railway.ts` owns the volume by its name: with the old name gone, a plan
    would delete or detach. So first give up the file's ownership (this changes nothing
    on Railway): `railway config partials release OnTheClock --resource volume.ontheclock-volume`.
-4. In Railway: the volume, **Backups**, the copy, **Restore**. The service restarts on
-   the restored volume.
+4. In Railway: the service's **Backups** tab, the copy, **Restore**. This only stages the
+   change: look at it under **Details** on the project's canvas, then **Deploy**. The
+   service restarts on the restored volume.
 5. Name the restored volume `ontheclock-volume` again (the volume's settings), or put its
    new name in `VOLUME_NAME` in `.railway/railway.ts`. Then `railway config plan`: **stop
    if it would delete or detach anything, or shows `→ null` on the attachment.** Only a
@@ -547,6 +560,53 @@ first ([#1351](https://github.com/CalebM1243/OnTheClock/issues/1351), item 3).
 7. Open sign-up again if you closed it. Whoever signed up after the copy was taken has
    no account any more and signs up again; notes, offers and alert settings changed since
    the copy are as they were then.
+
+#### Try a restore once
+
+Before sign-up opens ([#1351](https://github.com/CalebM1243/OnTheClock/issues/1351), item
+3), on a second service with a made-up account, so the live one is never touched. A copy
+can only be put back where it was made, so the trial makes its own. It costs cents. Write
+here how long it took. (`backend/tests/unit/test_restored_folder.py` already starts a
+server on a copy of the data folder; this tries Railway's part.) Not tried yet.
+
+1. In the `OnTheClock` project: **Create**, **Empty Service**, name it `restore-trial`.
+   Attach a volume at `/data`. (If Railway refuses a second volume, it needs the Hobby
+   plan.)
+2. Its **Variables**, **Raw Editor**, with a new secret from
+   `ontheclock.exe admin new-secret` as the token:
+
+   ```
+   ONTHECLOCK_ACCOUNTS_DB=/data/accounts.sqlite3
+   ONTHECLOCK_ADMIN_TOKEN=<the new secret>
+   ONTHECLOCK_ADVICE_PROJECTIONS=sleeper
+   RAILWAY_DOCKERFILE_PATH=backend/Dockerfile
+   ```
+
+3. **Settings**, **Source**: connect this repository, branch `main`, and deploy. Do not
+   `railway link` your PC's folder to it: the deploy script would then deploy there.
+4. **Settings**, **Networking**, **Generate Domain**.
+5. In PowerShell, in `backend`, make a made-up account and give it a note:
+
+   ```powershell
+   $env:ONTHECLOCK_ADMIN_TOKEN = Read-Host 'the trial token'
+   $trial = 'https://<the trial domain>'
+   .\.venv\Scripts\ontheclock.exe admin accounts create made-up --server $trial
+   $head = @{ Authorization = "Bearer $(Read-Host 'the key it printed')" }
+   $note = "$trial/api/v1/board/notes/sleeper:101"
+   Invoke-RestMethod -Method Put -Uri $note -Headers $head -ContentType application/json -Body '{"note":"before the copy"}'
+   ```
+
+6. On the trial service's **Backups** tab, make a copy by hand. Then delete the note:
+   `Invoke-RestMethod -Method Delete -Uri $note -Headers $head`.
+7. Note the time. **Restore** the copy, **Details**, **Deploy**. When the service is up:
+
+   ```powershell
+   Invoke-RestMethod "$trial/healthz" | Select-Object status, data, accounts
+   Invoke-RestMethod "$trial/api/v1/board/notes" -Headers $head
+   ```
+
+   It passed if this says `ok`, `ok`, `present` and lists the note "before the copy".
+8. Delete the service `restore-trial` and its volume (and close the PowerShell window).
 
 ## Railway settings
 

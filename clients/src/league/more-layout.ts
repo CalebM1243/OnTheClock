@@ -1,7 +1,8 @@
 /**
  * Where each page stands in More (issue #2536): what stands on top now, by the date, and the
- * group of every page. A new page under More must be given a group here.
+ * groups. Each page names its group in its own file.
  */
+import { LIST } from "../site/league-list-rows";
 import { isSeasonOn, openingThursday } from "./kickoff";
 import type { MoreId } from "./more-meta";
 
@@ -15,39 +16,10 @@ export const SECTIONS = [
 
 export type Section = (typeof SECTIONS)[number];
 
-export const SECTION_OF: Readonly<Record<MoreId, Section>> = {
-  roster: "Your team",
-  regret: "Your team",
-  weeks: "Your team",
-  hurt: "Your team",
-  rivalries: "Your team",
-  players: "Your team",
-  standings: "The league",
-  rosters: "The league",
-  prizes: "The league",
-  odds: "The league",
-  power: "The league",
-  claims: "The league",
-  moves: "The league",
-  managers: "The league",
-  compare: "The league",
-  who: "The league",
-  nfl: "The season so far",
-  allowed: "The season so far",
-  weekly: "The season so far",
-  luck: "The season so far",
-  injuries: "The season so far",
-  story: "The season so far",
-  awards: "The season so far",
-  stars: "The season so far",
-  built: "The season so far",
-  history: "Look back",
-  records: "Look back",
-  recap: "Look back",
-  draft: "Look back",
-  whatif: "Look back",
-  rules: "Rules and settings",
-};
+/** Each page's group, from its own file (pages/<page>.json). */
+export const SECTION_OF: Readonly<Record<MoreId, Section>> = Object.fromEntries(
+  LIST.map(([page, , , , , section]) => [page, section as Section]),
+);
 
 /** The week of the NFL season from which fantasy playoffs are on. */
 const PLAYOFF_WEEK = 15;

@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright-core";
 
-import { DESKTOP, WAIT, check, lanes, serve } from "./audit.mjs";
+import { DESKTOP, WAIT, check, drawn, lanes, serve } from "./audit.mjs";
 import { SCREENS, answers } from "./screens.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -68,7 +68,7 @@ async function open(browser, bases, screen) {
         const address = `${screen.panel ? bases.demo : bases.dashboard}${screen.path}`;
         await page.goto(address, { timeout: LOAD });
         await screen.act?.(page);
-        await page.waitForLoadState("networkidle", { timeout: LOAD });
+        await drawn(page, LOAD);
     } catch (error) {
         throw new Error(`${screen.name} did not open: ${error.message}`, { cause: error });
     }
