@@ -146,9 +146,15 @@ export function useLeavePlayer(): Leave {
   return useContext(LeavePlayer);
 }
 
+/** Whether the player view can ask for him: not without an id (a row from an older server),
+ * nor by ESPN's alone ("espn:123"). */
+function asked(playerId: string): boolean {
+  return playerId !== "" && !playerId.startsWith("espn:");
+}
+
 /** Whether `Tap` draws him as a button here (its label then says his name). */
 export function useOpens(playerId: string): boolean {
-  return useContext(OpenPlayer) !== null && playerId !== "";
+  return useContext(OpenPlayer) !== null && asked(playerId);
 }
 
 /** His picture as a button. Its touch area covers the row that holds it (a parent with
@@ -170,8 +176,7 @@ export function Tap(props: {
   const pic = props.pic ?? (
     <Pic player={player} {...(props.size === undefined ? {} : { size: props.size })} />
   );
-  // A row from an older server can lack his id: nothing to ask for.
-  if (open === null || player.playerId === "") return pic;
+  if (open === null || !asked(player.playerId)) return pic;
   const press = ({ currentTarget }: { readonly currentTarget: HTMLElement }): void => {
     setBusy(true);
     void open(player, currentTarget).then(() => setBusy(false));

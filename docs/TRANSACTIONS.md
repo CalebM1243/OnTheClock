@@ -85,7 +85,13 @@ each pick went on to do. The drafts are read when asked (`adapters/sleeper/histo
 seasons at most) and kept in memory for an hour. A past season has no weekly lineups kept, so
 `transactions/past_drafts.py` values a pick as season points over a replacement at his
 position, from the season table of the player view, against the same slot curve as above.
-Managers are named only while they are in the league. ESPN is not built yet.
+Managers are named only while they are in the league.
+
+`GET /api/v1/espn/leagues/{id}/past-drafts` does the same for the past drafts the person shared
+from the ESPN page, and only for that account. A league is shown only when its drafts were shared
+under the second wording of the consent box (or later), which says they are shown back. The
+columns are named from the extension's last read of the league page, held in memory by keyed
+hash; before that they read "Draft spot N". An ESPN player Sleeper doesn't know is not rated.
 
 ## Team names on Sleeper leagues (issue #752)
 

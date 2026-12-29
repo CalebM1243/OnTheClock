@@ -34,6 +34,7 @@ from ontheclock.api.security import client_address, limit_client, require_token
 from ontheclock.api.waivers import _caller_account, _caller_key, league_place
 from ontheclock.domain.enums import DraftStatus
 from ontheclock.domain.models import DraftContext, ExtensionModel
+from ontheclock.imports import ImportStore
 from ontheclock.keep_seconds import UNDRAFTED_SECONDS, WEEK_SECONDS, keep_for
 from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, read_ran_out, restored
 from ontheclock.practice.drafts import PracticeDrafts
@@ -128,6 +129,18 @@ class EspnScoutingSnapshot(ExtensionModel):
         return {**data, "seasons": kept, "unread": unread}
 
 
+def _managers(request: Request, snapshot: EspnScoutingSnapshot) -> dict[str, tuple[int, str]]:
+    """The teams by their managers' keyed hashes, to name the columns of shared drafts."""
+    imports: ImportStore | None = getattr(request.app.state, "imports", None)
+    if imports is None or not imports.can_hash:
+        return {}
+    return {
+        imports.manager_of("espn", team.owner_key): (team.id, team.name)
+        for team in snapshot.teams
+        if team.owner_key
+    }
+
+
 RAN_OUT = (
     "The last ESPN read of this league's past drafts has expired: "
     "open the league on ESPN with the extension."
@@ -188,7 +201,12 @@ async def espn_scouting_from_snapshot(
     report = report.model_copy(update={"read_at": read_at, "season": snapshot.season})
     await keep_history(request, "espn", league_id, drafts)
     store.put(
-        _caller_key(request), league_id, report, keep=keep_for(snapshot.drafted), styles=styles
+        _caller_key(request),
+        league_id,
+        report,
+        keep=keep_for(snapshot.drafted),
+        styles=styles,
+        managers=_managers(request, snapshot),
     )
     # The report, not the upload: that holds past drafts, saved only with consent.
     kept = _saved_copy(report, styles)

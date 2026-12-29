@@ -885,6 +885,7 @@ def answers(api: TestClient, season: Season) -> dict[str, Any]:
 
 BESIDE = (
     f"/api/v1/espn/leagues/{LEAGUE}/scouting",
+    f"/api/v1/espn/leagues/{LEAGUE}/past-drafts",
     "/api/v1/espn/feeds/mine",
     "/api/v1/board/notes/order",
     "/api/v1/handcuffs",

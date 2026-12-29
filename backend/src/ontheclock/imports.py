@@ -473,7 +473,7 @@ class ImportStore:
             # Someone who asked not to be profiled is kept as an unknown manager.
             if not key or key in excluded:
                 return None
-            return self._hash(f"{platform}:manager:{key}")
+            return self.manager_of(platform, key)
 
         return draft.model_copy(
             update={
@@ -482,6 +482,10 @@ class ImportStore:
                 "team_managers": {s: manager(m) for s, m in draft.team_managers.items()},
             }
         )
+
+    def manager_of(self, platform: str, key: str) -> str:
+        """The keyed hash a manager is stored under, from the extension's owner key."""
+        return self._hash(f"{platform}:manager:{key}")
 
     # ----------------------------------------------------------------- changing
 
@@ -508,7 +512,9 @@ class ImportStore:
 
         ``wording``: which words of the consent box the person just agreed to (only a
         share says). Newer words than the league was held under replace everything held
-        of it, so nothing shared under older words is ever counted under newer ones."""
+        of it, so nothing shared under older words is ever counted under newer ones. An
+        older share after a newer one is kept under the newer mark: it is the same
+        account's own, pressed from an older extension."""
         self._require_readable()
         self.expire()
         league = self.league_of(platform, league_id)
@@ -661,6 +667,26 @@ class ImportStore:
                     league, known.platform, (*known.seasons, season), max(known.added_at, added_at)
                 )
         return list(out.values())
+
+    def drafts(self, account: str, league: str) -> list[CorpusDraft]:
+        """One of ``account``'s leagues as stored, newest first. A season this version
+        can't read is left out."""
+        self._require_readable()
+        self.expire()
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT season, draft FROM imports WHERE account = ? AND league = ? "
+                "ORDER BY season DESC",
+                (account, league),
+            ).fetchall()
+        out: list[CorpusDraft] = []
+        for season, stored in rows:
+            text = self._open(account, league, season, stored)
+            try:
+                out.append(CorpusDraft.model_validate_json(_unpack(text)))
+            except ValueError:
+                log.warning("imports: a stored draft can't be read by this version")
+        return out
 
     def export(self) -> Iterator[CorpusDraft]:
         """Every imported draft once (a league imported by several accounts gives each

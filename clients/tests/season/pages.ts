@@ -78,7 +78,7 @@ export function unlisted(
 }
 
 /** Rows only a Sleeper league has: ESPN sends no other team's claims. */
-export const SLEEPER_ONLY: ReadonlySet<string> = new Set<MoreId>(["claims", "past-drafts"]);
+export const SLEEPER_ONLY: ReadonlySet<string> = new Set<MoreId>(["claims"]);
 
 /** What is wrong with the rows of the More list (`rows`: their names) at `when`. */
 export function rowFaults(rows: readonly string[], when: When, espn = false): string[] {
