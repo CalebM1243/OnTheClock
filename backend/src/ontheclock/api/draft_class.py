@@ -3,8 +3,8 @@
 Public, counted against the per-client limit, answered from what the keeper holds: nothing
 is read for a visitor. The newest class also names who else is at each man's position on the club
 that drafted him, by Sleeper's depth chart as held: today's chart, so no older class has it.
-The names, and Sleeper's id for each of the newest class it holds, go only to a signed-in
-caller, as the chart does on ``/api/v1/nfl/teams``.
+The names and every Sleeper id (his own, his teammates', the men built like him) go only to a
+signed-in caller, as the chart does on ``/api/v1/nfl/teams``.
 """
 
 from __future__ import annotations
@@ -51,6 +51,8 @@ class Alike(DomainModel):
     games: int | None
     starts: int | None
     pro_bowls: int | None
+    sleeper_id: str | None = None
+    """His id in Sleeper's list, when one man there has his name, drafting club and position."""
 
 
 class ClassPlayer(DomainModel):
@@ -69,6 +71,8 @@ class ClassPlayer(DomainModel):
     teammates: tuple[str, ...] = ()
     """Others at his position on the club that drafted him, today, in depth chart order;
     only for the newest class."""
+    teammate_ids: tuple[str, ...] = ()
+    """Sleeper's id for each of ``teammates``, in the same order."""
 
 
 class DraftClass(DomainModel):
@@ -78,8 +82,9 @@ class DraftClass(DomainModel):
     players: tuple[ClassPlayer, ...]
 
 
-def _alike(p: Prospect) -> Alike:
+def _alike(p: Prospect, match: Match | None) -> Alike:
     return Alike(
+        sleeper_id=None if match is None else _listed_id(p, match),
         name=p.name,
         year=p.year,
         round=p.round,
@@ -91,14 +96,14 @@ def _alike(p: Prospect) -> Alike:
     )
 
 
-def teammates(player: Prospect, charts: Charts) -> tuple[str, ...]:
+def teammates(player: Prospect, charts: Charts) -> tuple[nfl_team.Spot, ...]:
     """Who else is at his position on his drafting club."""
     club = club_code(player.club)
     if club is None or player.pick is None:
         return ()
     own = name_key(player.name)
     return tuple(
-        spot.name
+        spot
         for group in charts(club)
         if group.position == player.position
         for spot in group.players
@@ -122,8 +127,13 @@ def shown(
     if classes is None or not classes.years:
         return DraftClass(year=None, years=(), players=())
     chosen = year if year in classes.years else classes.years[0]
+    built_like = match  # an earlier man is found by where he was drafted, in any class
     if chosen != classes.years[0]:  # today's chart and list say nothing about older ones
         charts, match = None, None
+    spots = {
+        row.player: () if charts is None else teammates(row.player, charts)
+        for row in classes.year(chosen)
+    }
     players = tuple(
         ClassPlayer(
             name=row.player.name,
@@ -143,9 +153,10 @@ def shown(
                 for test in TESTS
                 if getattr(row.player, test) is not None
             ),
-            alike=tuple(_alike(p) for p in row.alike),
+            alike=tuple(_alike(p, built_like) for p in row.alike),
             sleeper_id=None if match is None else _listed_id(row.player, match),
-            teammates=() if charts is None else teammates(row.player, charts),
+            teammates=tuple(spot.name for spot in spots[row.player]),
+            teammate_ids=tuple(spot.player_id for spot in spots[row.player]),
         )
         for row in classes.year(chosen)
     )
