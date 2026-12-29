@@ -14,6 +14,7 @@ import type { PlanServer } from "../board/plan/load";
 import { leagueKey as planKey } from "../board/plan/model";
 import { PLAN_CHANGED, usePlan } from "../board/plan/use-plan";
 import { leaguePage, platformLink } from "../league/platform-link";
+import { Empty } from "../site/Empty";
 import { LeagueBar } from "../site/LeagueBar";
 import { Loading } from "../league/Loading";
 import { loadSetupWithLeague } from "../site/league-link";
@@ -173,7 +174,12 @@ export function AwayApp(props: AwayProps): JSX.Element {
   const why = notFor(setup, facts, sourceIsDynasty(storage, setup.source), now);
   return (
     <div class="ots-frame">
-      <PageHeader page={null} heading="Can't make your draft" />
+      <PageHeader
+        page={null}
+        heading="Can't make your draft"
+        help="away"
+        line="Your list to type into ESPN or Sleeper."
+      />
       <LeagueBar
         setup={setup}
         onChange={setSetup}
@@ -183,7 +189,9 @@ export function AwayApp(props: AwayProps): JSX.Element {
         fetch={props.fetch}
       />
       {why !== "" ? (
-        <p class="ots-card">{why}</p>
+        <Empty heading={setup.source.kind === "typed" ? "No league chosen" : "Nothing to set up"}>
+          {why}
+        </Empty>
       ) : (
         <Page
           key={leagueKey(setup.source)}
