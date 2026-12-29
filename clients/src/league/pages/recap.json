@@ -18,5 +18,5 @@
   "on": "all",
   "what": "the season recap",
   "before": "This page will hand out your season's awards.",
-  "related": ["/app/season/", "/app/yearbook/", "/app/career/"]
+  "related": ["awards", "all-league", "/app/yearbook/"]
 }

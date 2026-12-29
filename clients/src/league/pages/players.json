@@ -18,5 +18,5 @@
   "on": "all",
   "what": "the players",
   "before": null,
-  "related": ["/app/player-stats/", "/app/rankings/", "/app/trending/"]
+  "related": ["waivers", "/app/player-stats/", "/app/rankings/"]
 }
