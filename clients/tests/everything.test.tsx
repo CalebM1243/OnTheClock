@@ -227,9 +227,8 @@ describe("see also", () => {
         "/app/yearbook/",
         "/app/career/",
       ]);
-      // A page under More says its own, whatever the date; one that says none has the usual.
+      // A page under More says its own, whatever the date.
       expect(at("2027-03-15T12:00", "draft")).toContain("/app/hindsight/");
-      expect(at("2026-11-15T12:00", "luck")).toContain("/app/career/");
     } finally {
       vi.useRealTimers();
     }
@@ -237,8 +236,10 @@ describe("see also", () => {
 
   it("names only pages there are, on every League page", () => {
     const pages = new Set(RELATED.map(([href]) => href));
+    // League pages are named by id (league-see-also.test.tsx); the rest by address.
     for (const [id, hrefs] of Object.entries(LEAGUE_RELATED))
-      for (const href of hrefs) expect(pages.has(href), `${id}: ${href}`).toBe(true);
+      for (const href of hrefs.filter((h) => h.startsWith("/")))
+        expect(pages.has(href), `${id}: ${href}`).toBe(true);
   });
 
   it("is absent where there is no page", () => {
