@@ -6,7 +6,14 @@ import type { ClassPlayer, DraftClass } from "../src/core/api.gen";
 import { DraftClassApp } from "../src/draftclass/DraftClassApp";
 import { loadClass, type ClassFetch } from "../src/draftclass/load";
 import { arranged } from "../src/draftclass/sorting";
-import { becameWords, beaten, clubName, pickedWords, sizeWords } from "../src/draftclass/words";
+import {
+  becameWords,
+  beaten,
+  clubName,
+  ordinal,
+  pickedWords,
+  sizeWords,
+} from "../src/draftclass/words";
 
 afterEach(cleanup);
 
@@ -22,6 +29,7 @@ const player = (name: string, more: Partial<ClassPlayer> = {}): ClassPlayer => (
   tests: [],
   alike: [],
   teammates: [],
+  teammateIds: [],
   sleeperId: null,
   ...more,
 });
@@ -55,6 +63,7 @@ const CLASS: DraftClass = {
           games: null,
           starts: null,
           proBowls: null,
+          sleeperId: null,
         },
       ],
     }),
@@ -76,6 +85,9 @@ describe("the words", () => {
     expect(clubName("Kansas City Chiefs")).toBe("Kansas City Chiefs");
     expect(beaten(ran(4.4), "WR")).toBe("quicker than 84% of receivers since 2000");
     expect(beaten(ran(4.4, null), "WR")).toBeNull();
+    expect([0, 1, 2, 3, 11, 12, 13, 21, 59, 100].map(ordinal).join(" ")).toBe(
+      "0th 1st 2nd 3rd 11th 12th 13th 21st 59th 100th",
+    );
     expect(becameWords(CLASS.players[1]!.alike[0]!)).toBe("No NFL games on record");
     expect(becameWords({ ...CLASS.players[1]!.alike[0]!, games: 1, starts: 2, proBowls: 1 })).toBe(
       "1 game, 2 seasons as a starter, 1 Pro Bowl",
@@ -102,22 +114,86 @@ describe("the page", () => {
   const show = (fetch: ClassFetch) =>
     render(<DraftClassApp serverUrl="https://example.test" fetch={fetch} />);
 
-  it("shows the quarterbacks, a skipped test in words and the three built alike", async () => {
+  const men = () => screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+  const tab = (name: string) =>
+    fireEvent.click(within(screen.getByRole("group", { name: "Position" })).getByText(name));
+  const orders = () =>
+    [...screen.getByLabelText("Order by").querySelectorAll("option")].map((o) => o.textContent);
+  const MIXED: DraftClass = {
+    ...CLASS,
+    players: [...CLASS.players, player("Run Fast", { position: "RB", pick: 9, tests: [ran(4.4)] })],
+  };
+
+  it("opens on everyone in draft order, under round headings, the undrafted last", async () => {
+    show(answering(MIXED));
+    await screen.findByText("Quick Sam");
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
+      "Round 1",
+      "Round 2",
+      "Not drafted",
+    ]);
+    expect(men()).toEqual(["Quick Sam", "Run Fast", "Slow Joe", "No Run"]);
+    expect(orders()).toEqual(["Draft pick", "Club", "Name", "Weight"]);
+    tab("QB");
+    expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
+    expect(men()).toEqual(["Quick Sam", "Slow Joe", "No Run"]);
+    expect(orders()).toContain("40-yard dash");
+  });
+
+  it("drops a test's order on the way back to everyone", async () => {
+    show(answering(MIXED));
+    await screen.findByText("Quick Sam");
+    tab("QB");
+    fireEvent.change(screen.getByLabelText("Order by"), { target: { value: "forty" } });
+    tab("All");
+    expect(screen.getByLabelText<HTMLSelectElement>("Order by").value).toBe("picked");
+    expect(men()[1]).toBe("Run Fast");
+  });
+
+  it("shows each test as a figure with its place among earlier players", async () => {
     show(answering(CLASS));
     await screen.findByText("Quick Sam");
-    expect(screen.getAllByRole("heading", { level: 3 })).toHaveLength(3);
+    expect(screen.getAllByText("84th")).toHaveLength(1);
+    expect(screen.getByText("4.50")).toBeTruthy();
+    expect(screen.getByText("quicker than 84% of quarterbacks since 2000")).toBeTruthy();
+    expect(screen.getByText(/^Bars: how he compares/)).toBeTruthy();
+  });
+
+  it("shows a skipped test in words and the three built alike", async () => {
+    show(answering(CLASS));
+    await screen.findByText("Quick Sam");
+    expect(men()).toHaveLength(3);
     expect(screen.getByText("No combine tests: didn't run.")).toBeTruthy();
-    fireEvent.click(screen.getByText("Players built like Quick Sam"));
+    fireEvent.click(screen.getByText("Built like"));
     expect(screen.getByText("Old Ben")).toBeTruthy();
-    expect(screen.getByText(/not a forecast/)).toBeTruthy();
-    fireEvent.click(within(screen.getByRole("group", { name: "Position" })).getByText("TE"));
+    expect(screen.queryByText(/forecast/)).toBeNull();
+    expect(screen.getByText(/Tests a player skipped are left out/)).toBeTruthy();
+    tab("TE");
     expect(screen.getByText("No tight ends are in this class yet.")).toBeTruthy();
   });
 
   it("names who else plays the position on the drafting club, when the server says", async () => {
     show(answering(CLASS));
-    await screen.findByText("Also at QB on the Chiefs now: Old Hand, Second");
-    expect(screen.getAllByText(/^Also at /)).toHaveLength(1);
+    await screen.findByText("Also there now: Old Hand, Second");
+    expect(screen.getAllByText(/^Also there now/)).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /Old Hand/ })).toBeNull(); // no ids: plain
+  });
+
+  it("opens teammates and a man built alike by their names, where there is an id", async () => {
+    const [slow, sam, last] = CLASS.players;
+    const ids = {
+      ...CLASS,
+      players: [
+        { ...slow!, teammateIds: ["11", "12"] },
+        { ...sam!, alike: [{ ...sam!.alike[0]!, sleeperId: "13" }] },
+        last!,
+      ],
+    };
+    show(answering(ids));
+    await screen.findByText("Quick Sam");
+    for (const name of ["Old Hand", "Second", "Old Ben"]) {
+      expect(screen.getByRole("button", { name, hidden: true })).toBeTruthy();
+    }
   });
 
   it("sends the remembered key, so the answer can name teammates", async () => {
@@ -156,8 +232,9 @@ describe("the page", () => {
     const before = { ...CLASS, players: CLASS.players.map((p) => ({ ...p, round: null })) };
     show(answering(before));
     await screen.findByText("Quick Sam");
-    const orders = [...screen.getByLabelText("Order by").querySelectorAll("option")];
-    expect(orders.map((o) => o.textContent)).not.toContain("Draft pick");
+    expect(orders()).toEqual(["Name", "Weight"]);
+    expect(men()).toEqual(["No Run", "Quick Sam", "Slow Joe"]);
+    expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
   });
 
   it("says when the read failed, and when nothing is read yet", async () => {

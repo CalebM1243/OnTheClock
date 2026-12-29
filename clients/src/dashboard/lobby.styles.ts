@@ -9,6 +9,7 @@ export const LOBBY_CSS = `${CALENDAR_CSS}
 .otd-lobby:has(> .ots-skel) > :is(.otd-other, .otd-who-foot, .otd-privacy), .otd-lobby:has(> .ots-skel) ~ :is(.otd-tiles, .ot-sitefoot) { animation: otd-late 1ms 4s both !important; }
 @keyframes otd-late { from { visibility: hidden; } to { visibility: visible; } }
 .otd-lobby p { margin: 0; }
+.otd-lobby p.ot-calendar { margin: var(--ot-space-3) 0 0; }
 .otd-lead { display: flex; flex-direction: column; gap: var(--ot-space-4); }
 .otd-lead h2 { margin: 0; font-size: var(--ot-text-lg); line-height: 1.2; overflow-wrap: anywhere; }
 .otd-lobby .otd-count { margin: var(--ot-space-1) 0 var(--ot-space-2); color: var(--ot-text); font: 700 var(--ot-text-display)/1.1 var(--ot-font-head); font-variant-numeric: tabular-nums; }
