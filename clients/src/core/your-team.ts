@@ -77,6 +77,25 @@ export function gradeLine(snapshot: DraftSnapshot, grade: GradeState): string | 
   return `Your grade comes when the last pick is in.${rest}`;
 }
 
+/** The whole line under "That's your team": in an auction, what the money came to and then
+ * when the grade comes. */
+export function teamLine(
+  snapshot: DraftSnapshot,
+  managerId: string,
+  grade: GradeState,
+): string | null {
+  const team = snapshot.teams.find((candidate) => candidate.managerId === managerId);
+  const left = snapshot.context.settings.draftType === "auction" ? team?.budgetLeft : null;
+  const money =
+    left === null || left === undefined
+      ? null
+      : left === 0
+        ? "You spent all your money."
+        : `You finished with $${left} unspent.`;
+  const words = [money, gradeLine(snapshot, grade)].filter((part) => part !== null);
+  return words.length === 0 ? null : words.join(" ");
+}
+
 /** What is said instead of advice to someone with spots open and no pick left. */
 export function shortWords(open: number | null, bestBall: boolean): string {
   if (open === null) return "You have no picks left in this draft.";
