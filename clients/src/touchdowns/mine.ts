@@ -5,7 +5,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { RosteredOut } from "../core/api.gen";
 import { ask, unanswered } from "../core/ask";
 import type { TextStore } from "../dashboard/remembered";
-import { LOAD_TIMEOUT_MS, type KeepersFetch } from "../keepers/load";
+import { LOAD_TIMEOUT_MS, type KeepersFetch } from "../keepers/ask";
 import {
   ESPN_CHOICE_KEY,
   hasPlatform,

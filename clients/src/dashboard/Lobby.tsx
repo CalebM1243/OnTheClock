@@ -12,6 +12,8 @@ import { ordinal } from "../core/ordinal";
 import { Icon } from "../site/Icon";
 import { canPractice } from "../site/can-practice";
 import { practiceHref } from "../site/practice-link";
+import type { DraftNight } from "./draft-night";
+import type { RoadToDraft } from "../site/RoadToDraft";
 import { useCountdown, type Countdown } from "./countdown";
 import type { LeagueDetails, NextLeague } from "./lobby-read";
 import { draftWhen, type NextDraft } from "./next-drafts";
@@ -193,6 +195,11 @@ export function LeadCard(props: {
       <div class="otd-lead-go">
         {league.offline === true ? null : spotLine(details)}
         <MainButton league={league} kind={shown.kind} live={live} onFollow={props.onFollow} />
+        {near(shown.kind) ? null : (
+          <p class="otd-espn-how otd-ownlist">
+            <a href="/app/this-or-that/">Build your list: this or that</a>
+          </p>
+        )}
         {props.after}
       </div>
     </section>
@@ -256,4 +263,31 @@ export function OtherDraftFold(props: {
       {props.children}
     </details>
   );
+}
+
+/** The off-season's road (#2706), under a page with no draft date: its code is fetched only
+ * in the months the road runs. */
+export function RoadLater(props: {
+  /** What the page is about: a dated draft, one just done and a read under way have no road. */
+  readonly night: Pick<DraftNight, "kind" | "stage" | "dated">;
+}): JSX.Element | null {
+  const { kind, stage, dated } = props.night;
+  const [found, setFound] = useState<typeof RoadToDraft | null>(null);
+  const [now] = useState(() => Date.now());
+  const month = new Date(now).getUTCMonth();
+  const inRoad =
+    month >= 1 && month <= 7 && kind !== "reading" && stage !== "after" && dated !== true;
+  useEffect(() => {
+    if (!inRoad) return;
+    let live = true;
+    void import("../site/RoadToDraft").then(
+      (part) => live && setFound(() => part.RoadToDraft),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [inRoad]);
+  const Found = found;
+  return Found === null || !inRoad ? null : <Found now={now} />;
 }

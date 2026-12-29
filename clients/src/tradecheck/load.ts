@@ -6,7 +6,7 @@ import { ask, noAnswerProblem, unanswered } from "../core/ask";
 import type { TradeCheckIn, TradeCheckOut } from "../core/api.gen";
 import { EVEN_POINTS } from "../core/even";
 import { BAD_ANSWER, NEEDS_HTTPS, errorText } from "../core/words";
-import { LOAD_TIMEOUT_MS, type Failure, type KeepersFetch, type Loaded } from "../keepers/load";
+import { LOAD_TIMEOUT_MS, type Failure, type KeepersFetch, type Loaded } from "../keepers/ask";
 import { allFlexOf, benchOf, type LeagueSetup } from "../site/league-setup";
 import { readableDetail } from "../site/problem-words";
 

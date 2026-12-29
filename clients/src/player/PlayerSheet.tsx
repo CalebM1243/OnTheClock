@@ -712,6 +712,31 @@ function Earlier(props: {
   );
 }
 
+/** The games he has missed hurt, under his earlier seasons; a defense has none. */
+function Hurt(props: { readonly place: SheetProps; readonly loaded: Ready }): JSX.Element | null {
+  const [Part, setPart] = useState<(typeof import("./InjuryHistory"))["InjuryPast"] | null>(null);
+  const { fetch, serverUrl, token, platform, player } = props.place;
+  const position = props.loaded.view.ahead?.player.position ?? player.position;
+  const asked = position !== "DEF" && !DEFENDERS.has(props.loaded.view.unrated?.position ?? "");
+  useEffect(() => {
+    if (!asked) return;
+    // It adds to the view: without it, the rest is all there.
+    import("./InjuryHistory").then(
+      (module) => setPart(() => module.InjuryPast),
+      () => undefined,
+    );
+  }, [asked]);
+  if (Part === null || fetch === undefined || serverUrl === undefined) return null;
+  if (token === undefined || !asked) return null;
+  return (
+    <Part
+      key={player.playerId}
+      at={{ fetch, serverUrl, token, platform, leagueId: props.loaded.leagueId }}
+      playerId={player.playerId}
+    />
+  );
+}
+
 /** How often he has had a good week, under his game log: its script comes only when he has
  * played a game. */
 function GoodWeeks(props: {
@@ -796,6 +821,7 @@ function Beyond(props: { readonly place: SheetProps; readonly loaded: Ready }): 
     <>
       <League {...props} />
       <Earlier place={props.place} loaded={props.loaded} />
+      <Hurt place={props.place} loaded={props.loaded} />
     </>
   );
 }

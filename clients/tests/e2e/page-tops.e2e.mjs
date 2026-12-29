@@ -49,6 +49,14 @@ try {
     // Two rows of 44 px buttons and the gap between them.
     const tall = await page.locator(".onl-weeks").evaluate((row) => row.clientHeight);
     check(tall <= 104, `the week's controls are on two lines at most at 320 px (${tall} px)`);
+    // The league is one chip, and it opens the settings.
+    for (const name of ["leaders", "schedule", "teams", "scoring"]) {
+        await page.goto(`${base}/${name}/`);
+        const chip = page.locator(".ots-leaguechip .ots-chip");
+        await chip.click({ timeout: WAIT });
+        await page.locator(".ots-league-form").waitFor({ timeout: WAIT });
+        check((await chip.getAttribute("aria-expanded")) === "true", `${name}: the chip opens`);
+    }
 } finally {
     await browser.close();
     server.close();

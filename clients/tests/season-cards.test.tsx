@@ -428,8 +428,41 @@ describe("the page", () => {
   it("opens on how you finished once there is a champion", async () => {
     open("champion");
     expect(await screen.findByText("Champions")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Close" }).getAttribute("href")).toBe(
+    expect(screen.getByRole("link", { name: "Back to the recap" }).getAttribute("href")).toBe(
       "../league/#recap",
     );
   });
+
+  it.each(["no league", "signed out", "cards"] as const)(
+    "has our name, the menu and one title: %s",
+    async (state) => {
+      if (state === "cards") open("champion");
+      else {
+        const token = state === "signed out" ? "" : "test-token-0123456789";
+        const kept = new Map([["ontheclock.dashboard.v1", JSON.stringify({ token, slots: {} })]]);
+        if (state === "signed out")
+          kept.set(
+            "ontheclock.league.v1",
+            JSON.stringify({ leagueId: "123456789012345678", username: "someone" }),
+          );
+        render(
+          <SeasonApp
+            serverUrl="https://example.test"
+            storage={{ getItem: (k) => kept.get(k) ?? null, setItem: () => undefined }}
+            fetch={() => Promise.resolve({ status: 401, json: () => Promise.resolve({}) })}
+          />,
+        );
+      }
+      const expected = { "no league": "No league yet", "signed out": /Sign in to see/ };
+      if (state === "cards") await screen.findByText("Champions");
+      else expect(await screen.findByText(expected[state])).toBeTruthy();
+      expect([...document.querySelectorAll("h1")].map((h) => h.textContent)).toEqual([
+        "Your season",
+      ]);
+      expect(document.querySelector(".ots-header .ots-logoline")?.textContent).toContain(
+        "Handcuff",
+      );
+      expect(screen.getAllByRole("navigation").length).toBeGreaterThan(0);
+    },
+  );
 });

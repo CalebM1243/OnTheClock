@@ -61,6 +61,20 @@ const parts = () => ({
     differs: true,
 });
 
+/** Games missed hurt in earlier seasons, made up: a knee, a week off and a bench week. */
+const injuries = () => ({
+    playerId: "1",
+    newPlayer: false,
+    seasons: [2025, 2024, 2023].map((year) => ({
+        year,
+        weeks: "PPPPPBPHHHPPPPPDPP",
+        games: 17,
+        hurt: 3,
+        other: 0,
+        injuries: [{ injury: "Knee", firstWeek: 8, lastWeek: 10 }],
+    })),
+});
+
 async function openLeague(browser, base, settings, colorScheme, free = false, at = "/league/") {
     const context = await browser.newContext({ ...settings, colorScheme });
     const page = await context.newPage();
@@ -69,6 +83,7 @@ async function openLeague(browser, base, settings, colorScheme, free = false, at
     await page.route("**/api/v1/**", (route) => {
         const path = new URL(route.request().url()).pathname;
         if (path.endsWith("/points")) return json(route, parts());
+        if (path.endsWith("/injury-history")) return json(route, injuries());
         if (path.endsWith("/players/4")) return json(route, otherPlayer());
         if (path.includes("/players/")) return json(route, free ? freePlayer().view : playerView());
         if (free && path.endsWith("/swap")) return json(route, freePlayer().swap);
@@ -179,6 +194,15 @@ async function tour(browser, base, device, settings, scheme) {
         problems.push(...(await pageProblems(page, "dialog.otv", settings)));
         const over = await sheet.evaluate((box) => box.scrollWidth - box.clientWidth);
         if (over > 1) problems.push(`the usage table is ${over}px wider than the sheet`);
+        // Games missed hurt: one line, then a row a season.
+        await sheet.locator(".otv-missed summary").click();
+        await sheet.locator(".otv-missed > p:last-child").scrollIntoViewIfNeeded();
+        await page.waitForTimeout(200);
+        problems.push(...(await pageProblems(page, "dialog.otv", settings)));
+        const long = await sheet.evaluate((box) => box.scrollWidth - box.clientWidth);
+        if (long > 1) problems.push(`the injuries are ${long}px wider than the sheet`);
+        if (SHOTS !== null)
+            await page.screenshot({ path: join(SHOTS, `hurt-${device}-${scheme}.png`) });
         await page.goBack();
         await sheet.waitFor({ state: "detached" });
         if ((await page.locator(".otl-job").count()) === 0) problems.push("Back left the page");
