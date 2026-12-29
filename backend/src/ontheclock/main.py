@@ -24,6 +24,7 @@ from fastapi import FastAPI, Request
 
 from ontheclock import (
     __version__,
+    depth_changes,
     disk_stores,
     outside,
     outside_ask,
@@ -211,6 +212,7 @@ from ontheclock.damaged import (
     recent_damage,
     remove_damaged,
 )
+from ontheclock.depth_changes import DEPTH_FILE, DepthChanges
 from ontheclock.domain.enums import Platform
 from ontheclock.domain.models import DraftContext
 from ontheclock.draft_readings import DraftReadings, pruning
@@ -962,6 +964,12 @@ def _open_pickups(app: FastAPI, beside: Path | None, key: DataKey | None) -> Pic
     ) or PickupStore(None, key=key)
 
 
+def _open_moves(app: FastAPI, beside: Path | None) -> None:
+    """Who changed clubs and who moved on a depth chart: public, one small file each."""
+    app.state.club_changes = ClubChanges(None if beside is None else beside.with_name(CLUBS_FILE))
+    app.state.depth_changes = DepthChanges(None if beside is None else beside.with_name(DEPTH_FILE))
+
+
 def _open_notes(app: FastAPI, beside: Path | None, key: DataKey | None) -> NoteStore:
     """The prep board's notes, beside the accounts file when there is one. A damaged
     file is moved aside; a locked one or a full disk keeps notes in memory for now
@@ -1004,7 +1012,7 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
     app.state.trade_chart_copies = ChartCopies(
         None if beside is None else beside.with_name(CHART_COPIES_FILE)
     )
-    app.state.club_changes = ClubChanges(None if beside is None else beside.with_name(CLUBS_FILE))
+    _open_moves(app, beside)
     followed_store = app.state.followed = _open_followed(app, beside, key)
     shared_recaps = app.state.shared_recaps = _open_shared_recaps(app, beside)
     picks_store = app.state.picks = _open_picks(app, beside, key)
@@ -1036,6 +1044,7 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
         app.state.early_picks = None
         app.state.value_history = None
         app.state.club_changes = None
+        app.state.depth_changes = None
         notes.close()
         offers.close()
 
@@ -3246,6 +3255,7 @@ def _advice_parts(
                 lambda: getattr(app.state, "adp_history", None),
                 dynasty=functools.partial(_keep_dynasty_values, app, projections),
                 clubs=functools.partial(_keep_club_changes, app, advice.players),
+                depth=functools.partial(_keep_depth_changes, app, advice.players),
                 early=lambda: getattr(app.state, "early_picks", None),
             ).run(),
             name="adp-snapshots",
@@ -3270,6 +3280,20 @@ async def _keep_club_changes(app: FastAPI, players: SleeperPlayerList, today: da
     index = await players.todays()
     if index is not None:
         await asyncio.to_thread(held.look, index.players, today)
+
+
+async def _keep_depth_changes(app: FastAPI, players: SleeperPlayerList, today: date) -> None:
+    """The day's depth chart moves, beside the ADP copy (:mod:`ontheclock.depth_changes`)."""
+    held: DepthChanges | None = getattr(app.state, "depth_changes", None)
+    if held is None or held.looked(today):
+        return
+    index = await players.todays()
+    if index is None:
+        return
+    chart = await asyncio.to_thread(
+        depth_changes.chart_of, index.players, players.depth(), players.conditions()
+    )
+    await asyncio.to_thread(held.look, chart, today)
 
 
 async def _close_advice(app: FastAPI, advice: AdviceService, reports: ReportService) -> None:
