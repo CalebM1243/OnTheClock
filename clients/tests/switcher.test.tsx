@@ -1,6 +1,6 @@
 /** "Switch league" as one list of every league (issue #1472). */
 import type { EspnLeagueKept } from "../src/core/api.gen";
-import { espnLeagueLabel } from "../src/league/LeagueChooser";
+import { espnLeagueLabel } from "../src/league/LeagueBar";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 

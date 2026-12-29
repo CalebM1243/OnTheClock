@@ -738,7 +738,14 @@
           "points",
           "per_game",
           "ahead",
-          "name"
+          "name",
+          "games",
+          "last",
+          "owned",
+          "started",
+          "change",
+          "bye",
+          "opponent"
          ],
          "type": "string"
         },
@@ -784,10 +791,21 @@
        "default": "points",
        "enum": [
         "points",
-        "use"
+        "use",
+        "all"
        ],
        "title": "Show",
        "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "reverse",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Reverse",
+       "type": "boolean"
       }
      }
     ],
@@ -2707,7 +2725,14 @@
           "points",
           "per_game",
           "ahead",
-          "name"
+          "name",
+          "games",
+          "last",
+          "owned",
+          "started",
+          "change",
+          "bye",
+          "opponent"
          ],
          "type": "string"
         },
@@ -2753,10 +2778,21 @@
        "default": "points",
        "enum": [
         "points",
-        "use"
+        "use",
+        "all"
        ],
        "title": "Show",
        "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "reverse",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Reverse",
+       "type": "boolean"
       }
      }
     ],
@@ -6187,6 +6223,18 @@
      ],
      "title": "Bye"
     },
+    "change": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Change",
+     "x-omitted": true
+    },
     "expected": {
      "anyOf": [
       {
@@ -6213,6 +6261,18 @@
      ],
      "title": "Injury"
     },
+    "last": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Last",
+     "x-omitted": true
+    },
     "meets": {
      "anyOf": [
       {
@@ -6227,6 +6287,18 @@
     "name": {
      "title": "Name",
      "type": "string"
+    },
+    "owned": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Owned",
+     "x-omitted": true
     },
     "owner": {
      "anyOf": [
@@ -6275,6 +6347,18 @@
       }
      ],
      "title": "Position"
+    },
+    "started": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Started",
+     "x-omitted": true
     },
     "status": {
      "enum": [

@@ -15,4 +15,13 @@ export const PAST_DRAFTS_CSS = `${RESULT_BOARD_CSS}
 @media (min-width: 700px) { .otpd-first { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); column-gap: var(--ot-space-5); } }
 .otpd-you { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .otpd-you th, .otpd-you td { text-align: left; padding: var(--ot-space-2) var(--ot-space-2) var(--ot-space-2) 0; border-bottom: 1px solid var(--ot-line); }
+/* Too narrow for four columns (very large text): each band says its three numbers by name. */
+.otpd-fit { container-type: inline-size; }
+@container (max-width: 14rem) {
+  .otpd-you, .otpd-you tbody, .otpd-you tr, .otpd-you tbody th, .otpd-you td { display: block; }
+  .otpd-you thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .otpd-you tr { border-bottom: 1px solid var(--ot-line); }
+  .otpd-you th, .otpd-you td { border: 0; padding-block: 2px; }
+  .otpd-you td::before { content: attr(data-said) ": "; color: var(--ot-muted); }
+}
 `;

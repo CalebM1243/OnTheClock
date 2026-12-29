@@ -201,7 +201,18 @@ export function leagueOf(value: unknown): PeekLeague | null {
   };
 }
 
-/** The visitor's leagues of one season, in Sleeper's own order. */
+/** Which league a visitor most likely means: one being played, before one that is over, and
+ * last one never drafted (often a test, or a league that fell through). */
+const LIVELIEST: readonly LeagueStatus[] = [
+  "in_season",
+  "post_season",
+  "drafting",
+  "complete",
+  "pre_draft",
+];
+const place = (league: PeekLeague): number => Math.max(1, LIVELIEST.indexOf(league.status)); // the playoffs count as being played
+
+/** The visitor's leagues of one season, the liveliest first, else in Sleeper's own order. */
 export async function readLeagues(
   fetcher: Fetch,
   userId: string,
@@ -211,6 +222,7 @@ export async function readLeagues(
   return found
     .map(leagueOf)
     .filter((league): league is PeekLeague => league !== null)
+    .sort((a, b) => place(a) - place(b))
     .slice(0, MAX_LEAGUES);
 }
 

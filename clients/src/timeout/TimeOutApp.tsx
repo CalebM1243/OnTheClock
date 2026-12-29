@@ -78,6 +78,7 @@ export function TimeOutApp(props: TimeOutAppProps): JSX.Element {
       <PageHeader
         page={null}
         heading="How long out"
+        help="timeout"
         line="What happened to others with the same injury."
       />
       <div class="ots-page">

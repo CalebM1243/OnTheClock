@@ -763,7 +763,7 @@ describe("Overlay: the player on the block in a Sleeper auction", () => {
     expect(card(r)).toBeNull();
     r.overlay.block("123", up(top.id));
     await waitFor(() => expect(card(r)).toContain(top.name));
-    expect(card(r)).toContain("High bid $2 by");
+    expect(card(r)).toContain("$2 high bid by");
     r.overlay.block("123", { block: null, at: 11 });
     await waitFor(() => expect(card(r)).toBeNull());
   });
@@ -847,7 +847,7 @@ describe("Overlay: the player on the block in a Sleeper auction", () => {
         last_action_at: "50",
       },
     });
-    await waitFor(() => expect(card(r)).toContain("High bid $4 by"));
+    await waitFor(() => expect(card(r)).toContain("$4 high bid by"));
     // An answer for an older moment, after the page's newer word, is left out.
     r.overlay.block("123", { block: null, at: 60 });
     await waitFor(() => expect(card(r)).toBeNull());

@@ -98,6 +98,7 @@ import { nextWeeks } from "./weeks";
 import { autoRefreshMs, LockNote, lookAgainText } from "./waiver-words";
 import { WHY_WAIVERS } from "../site/why-differ";
 import { NoEspnLeague } from "./NoEspnLeague";
+import { SpotLineup, SpotRows } from "./spot-rows";
 
 export interface PanelProps extends Omit<TabProps, "platform" | "token"> {
   readonly token: string;
@@ -377,11 +378,12 @@ function marked(
 ): JSX.Element {
   if (marks === undefined) return page;
   const kept = keptLineup(marks).find(now)?.answer;
-  const one = kept?.kind === "ok" && startsOneDefense(kept.lineup);
+  const lineup = kept?.kind === "ok" ? kept.lineup : null;
+  const one = lineup !== null && startsOneDefense(lineup);
   return (
     <OneDefense.Provider value={one}>
       <MarkedLeague {...marks} advice={advice} now={now}>
-        {page}
+        <SpotLineup.Provider value={lineup}>{page}</SpotLineup.Provider>
       </MarkedLeague>
     </OneDefense.Provider>
   );
@@ -518,6 +520,7 @@ function QuietMoves(props: {
       <h2 id="otl-moves-title" class="ot-sr" tabIndex={-1} data-page-heading>
         {movesTitle(advice)}
       </h2>
+      <SpotRows advice={advice} />
       <div class="otl-calm">
         <CalmMark />
         <p class="otl-calm-words">
@@ -561,6 +564,7 @@ function MovesSection(props: {
       <h2 id="otl-moves-title" tabIndex={-1} data-page-heading>
         {movesTitle(advice)}
       </h2>
+      <SpotRows advice={advice} />
       {[...(advice.notes ?? []), ...(advice.resting ?? [])].map((line) => (
         <p key={line} class="otl-window">
           {line}

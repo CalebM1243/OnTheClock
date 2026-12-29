@@ -76,6 +76,8 @@ class PreviewOut(DomainModel):
     them: str | None
     headline: str
     sentences: list[str]
+    chance: float | None
+    """The share of times ``me`` wins, which the first sentence says; None without odds."""
     positions: list[PreviewPositionOut]
     others: list[str]
     """One sentence for each of the league's other games."""
@@ -191,6 +193,7 @@ def _none(week: LineupWeek, now: datetime) -> PreviewOut:
         them=None,
         headline="No game this week",
         sentences=[],
+        chance=None,
         positions=[],
         others=[],
         first=None,
@@ -231,6 +234,7 @@ async def _made(
 
     out = await _worked_out(request.app, work)
     mine, theirs = _number(week.mine.team_id), _number(week.opponent.team_id)
+    chance = None if out.opponent_points is None else out.odds_set
     told = words.preview(
         words.Matchup(
             season=week.season,
@@ -239,7 +243,7 @@ async def _made(
             them=week.opponent.label,
             mine=_starters(matchup, mine=True),
             theirs=_starters(matchup, mine=False),
-            chance=None if out.opponent_points is None else out.odds_set,
+            chance=chance,
             series=None if mine is None or theirs is None else await series(mine, theirs),
             playoffs=None if mine is None else await playoffs(mine),
         )
@@ -257,6 +261,7 @@ async def _made(
         them=week.opponent.label,
         headline=told.headline,
         sentences=list(told.sentences),
+        chance=chance,
         positions=[PreviewPositionOut(**asdict(p)) for p in told.positions],
         others=others,
         first=ordered[0] if ordered else None,

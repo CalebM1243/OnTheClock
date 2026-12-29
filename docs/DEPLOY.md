@@ -245,6 +245,36 @@ waits while a draft is under way (the server's `/healthz` `liveDrafts`): the req
 stays and the next run tries again. What happened goes to
 `data\promote\done\<id>.json` and `data\promote\task.log`.
 
+It also refuses a folder whose newest average-pick tables hold fewer players than a draft
+takes (224), or less than three quarters of what the folder sent before it had. Such
+tables make waiting look free, so a kicker can lead early
+([ROOM_LIST_ADP.md](ROOM_LIST_ADP.md)); a training run warns about them in its report. To
+send one all the same, for example to go back to an older folder, add
+`"short_tables": true` to the request.
+
+Then it replays 12 made-up drafts here, two in each of six leagues, with the new folder and
+with the live one (found by its hash among the `models-*` folders): same seat, same rooms,
+nobody's real draft. That takes about four minutes on four cores and needs Sleeper's season
+projections. The folder is refused when
+
+* its teams come out at least 10 season points a draft worse, and more than two standard
+  errors, or
+* a kicker or defense leads in the first 10 rounds in at least two more drafts than with
+  the live folder, or
+* the drafts can't be played (no projections, an error, under half done in ten minutes).
+
+A smaller loss goes through with a `WARNING` in the result. With the live folder not on this
+PC, only the kickers and defenses count. The models that went live on 24 December 2026 fail
+this (51 points a draft worse than the ones before). To send a folder without it, add
+`"skip_replay": true` to the request (`--skip-replay` on a push). To run it by hand,
+sending nothing (`--against` names another folder than the live one):
+
+```powershell
+ontheclock admin models replay data\models-<name> --server https://<your server>
+```
+
+A rollback and the hourly resend are never refused for either.
+
 **A server that lost its models.** If the server ever starts on an empty disk, its
 `/healthz` says `models: missing` and predictions get weaker until models are put back.
 After each send that worked the task remembers the folder and its hash

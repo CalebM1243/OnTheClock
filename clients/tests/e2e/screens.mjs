@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { answerAll, json, remember } from "./league-answers.mjs";
+import { answerAll, json, rememberFirst } from "./league-answers.mjs";
 import { HINDSIGHT_PATH, NEWER } from "./newer-answers.mjs";
 import { NEW_SCREENS } from "./new-screens.mjs";
 
@@ -495,8 +495,8 @@ const PRESS = {
 const leagueTab = ([label, heading]) => ({
     name: `League, ${label}`,
     path: "/app/league/",
+    saved: true,
     async act(page) {
-        await remember(page);
         await openTab(page, label);
         if (heading !== null) await page.getByRole("heading", { name: heading }).first().waitFor();
         await PRESS[label]?.(page);
@@ -504,17 +504,23 @@ const leagueTab = ([label, heading]) => ({
 });
 
 /** new-screens.mjs's screens, as this list wants them. */
-const newScreen = ({ name, path, before, act }) => ({
+const newScreen = ({ name, path, saved, before, act }) => ({
     name,
     path: `/app${path}`,
-    async act(page) {
-        await before?.(page);
-        // The answers and the saved league are read as the page opens: open it again.
-        if (path === "/league/") await remember(page);
-        else await page.reload();
-        await act(page);
-    },
+    saved: saved === true || path === "/league/",
+    before,
+    act,
 });
+
+/** Opens a screen of the list: what it needs saved and answered first, then the page, then the
+ * way to the screen. `bases`: the addresses of the panel's demo and of the dashboard. */
+export async function openScreen(page, bases, screen, options) {
+    await answers(page);
+    if (screen.saved) await rememberFirst(page);
+    await screen.before?.(page);
+    await page.goto(`${screen.panel ? bases.demo : bases.dashboard}${screen.path}`, options);
+    await screen.act?.(page);
+}
 
 export const SCREENS = [
     ...NEW_SCREENS.map(newScreen),
@@ -572,9 +578,8 @@ export const SCREENS = [
     {
         name: "sunday plan",
         path: "/app/sunday-plan/",
+        saved: true,
         act: async (page) => {
-            await remember(page);
-            await page.reload();
             await page.getByText(/^Counted \d+ of \d+ leagues\.$/).waitFor();
         },
     },

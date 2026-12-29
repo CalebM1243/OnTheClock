@@ -4,7 +4,9 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { NewsOut, TodayOut } from "../core/api.gen";
+import type { TagsFetch } from "../core/tags";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
+import type { KeepersFetch } from "../keepers/ask";
 import { Loading } from "../league/Loading";
 import { loadChoice, type LeagueFetch } from "../league/load";
 import { PlayerOpener, Tap } from "../player/Tap";
@@ -24,10 +26,26 @@ import { dayTitle, missingWords, nothingSince } from "./words";
 export interface TodayProps {
   readonly serverUrl: string;
   readonly storage: TextStore;
-  readonly fetch: LeagueFetch;
+  readonly fetch: LeagueFetch & KeepersFetch & TagsFetch;
   /** Came from This week to see only your own. */
   readonly onlyMine?: boolean;
+  /** Which of the three views the address asks for; all the news without one. */
+  readonly view?: NewsView;
+  /** For the Depth charts view: the team to start on, and how far back to look. */
+  readonly club?: string;
+  readonly days?: number;
 }
+
+export type NewsView = "all" | "moves" | "depth";
+
+const VIEWS: readonly (readonly [NewsView, string, string])[] = [
+  ["all", "All news", "/app/today/"],
+  ["moves", "Moves", "/app/today/?view=moves"],
+  ["depth", "Depth charts", "/app/today/?view=depth"],
+];
+
+/** A report from a view is named for what is on screen. */
+const FROM = { all: "today", moves: "moves", depth: "depth-watch" } as const;
 
 const KINDS: readonly (readonly [Change["kind"], string])[] = [
   ["injury", "Injuries"],
@@ -37,13 +55,12 @@ const KINDS: readonly (readonly [Change["kind"], string])[] = [
   ["adds", "Adds"],
 ];
 
-function useNews(props: TodayProps, token: string, waiting: boolean) {
+function useNews(props: TodayProps, token: string) {
   const { fetch, serverUrl, storage } = props;
   const [news, setNews] = useState<LoadedNews | null>(null);
   const [followed, setFollowed] = useState<Followed | null>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    if (waiting) return undefined;
     let live = true;
     setNews(null);
     void loadNews(fetch, serverUrl, token).then((got) => {
@@ -59,7 +76,7 @@ function useNews(props: TodayProps, token: string, waiting: boolean) {
     return () => {
       live = false;
     };
-  }, [fetch, serverUrl, storage, token, waiting, attempt]);
+  }, [fetch, serverUrl, storage, token, attempt]);
   return { news, followed, retry: (): void => setAttempt((n) => n + 1) };
 }
 
@@ -193,15 +210,81 @@ function News(props: {
   );
 }
 
+interface ViewProps extends TodayProps {
+  readonly token: string;
+  readonly onNeedsKey: () => void;
+}
+
+/** The first view: the last days of every kind of change. */
+function AllNews(props: ViewProps): JSX.Element {
+  const { onNeedsKey } = props;
+  const { news, followed, retry } = useNews(props, props.token);
+  useEffect(() => {
+    if (news?.kind === "needs-key") onNeedsKey();
+  }, [news]);
+  if (news === null || (news.kind === "ok" && followed === null))
+    return <Loading shape="rows">Reading the news…</Loading>;
+  if (news.kind === "problem")
+    return <Problem page what="the news" message={news.message} onRetry={retry} />;
+  if (news.kind !== "ok") return <></>;
+  return <News news={news.news} followed={followed ?? NOBODY} onlyMine={props.onlyMine === true} />;
+}
+
+const NOT_LOADED = "It didn't load. Check your signal and try again.";
+
+/** The other two views are fetched only when opened. */
+function useViewCode<T>(wanted: boolean, load: () => Promise<T>) {
+  const [code, setCode] = useState<T | "failed" | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!wanted) return undefined;
+    let live = true;
+    setCode(null);
+    load().then(
+      (got) => live && setCode(() => got),
+      () => live && setCode("failed"),
+    );
+    return () => {
+      live = false;
+    };
+  }, [wanted, attempt]);
+  return { code, retry: (): void => setAttempt((n) => n + 1) };
+}
+
+const loadMoves = () => import("../moves/MovesView");
+const loadDepth = () => import("../depthwatch/DepthView");
+
+function OtherView(props: ViewProps & { readonly view: "moves" | "depth" }): JSX.Element {
+  const moves = useViewCode(props.view === "moves", loadMoves);
+  const depth = useViewCode(props.view === "depth", loadDepth);
+  const asked = props.view === "moves" ? moves : depth;
+  if (asked.code === "failed")
+    return <Problem page what="this view" message={NOT_LOADED} onRetry={asked.retry} />;
+  if (props.view === "moves" && moves.code !== null && moves.code !== "failed")
+    return <moves.code.MovesView {...props} />;
+  if (props.view === "depth" && depth.code !== null && depth.code !== "failed")
+    return <depth.code.DepthView {...props} />;
+  return <Loading shape="rows">Reading the list…</Loading>;
+}
+
+/** One row of three choices. Plain links, so reload and Back open the same view. */
+function Views({ view }: { readonly view: NewsView }): JSX.Element {
+  return (
+    <nav class="ot-news-views" aria-label="Views">
+      {VIEWS.map(([id, label, href]) => (
+        <a key={id} href={href} {...(id === view ? { "aria-current": "page" } : {})}>
+          {label}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
 export function TodayApp(props: TodayProps): JSX.Element {
-  const { storage } = props;
+  const { storage, view = "all" } = props;
   const [token, setToken] = useState(() => loadRemembered(storage).token);
   const [locked, setLocked] = useState(false);
   const signedOut = useSignedOut(token, locked);
-  const { news, followed, retry } = useNews(props, token, signedOut);
-  useEffect(() => {
-    if (news?.kind === "needs-key") setLocked(true);
-  }, [news]);
   if (signedOut) {
     const useKey = (key: string): void => {
       saveRemembered(storage, { ...loadRemembered(storage), token: key });
@@ -210,6 +293,7 @@ export function TodayApp(props: TodayProps): JSX.Element {
     };
     return <SignInPage page="today" wrongKey={locked && token !== ""} onKey={useKey} />;
   }
+  const shown = { ...props, token, onNeedsKey: (): void => setLocked(true) };
   return (
     <div class="ots-frame">
       <PlayerOpener
@@ -225,14 +309,19 @@ export function TodayApp(props: TodayProps): JSX.Element {
           heading="Player news"
           line="What changed, your players first."
         />
-        {news === null || (news.kind === "ok" && followed === null) ? (
-          <Loading shape="rows">Reading the news…</Loading>
-        ) : news.kind === "problem" ? (
-          <Problem page what="the news" message={news.message} onRetry={retry} />
-        ) : news.kind === "ok" ? (
-          <News news={news.news} followed={followed ?? NOBODY} onlyMine={props.onlyMine === true} />
-        ) : null}
-        <SiteFooter from="today" />
+        <Views view={view} />
+        {view === "all" ? (
+          <>
+            <AllNews {...shown} />
+            <p class="ot-news-further">
+              <a href="/app/today/?view=moves">Moves further back</a>
+              <a href="/app/today/?view=depth">Depth charts further back</a>
+            </p>
+          </>
+        ) : (
+          <OtherView {...shown} view={view} />
+        )}
+        <SiteFooter from={FROM[view]} />
       </PlayerOpener>
     </div>
   );

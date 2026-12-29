@@ -1,7 +1,7 @@
 /** A new person's first pages: finding the league, how an ESPN league gets here, and the
  * page of a league that hasn't drafted (their draft's date, their pick, who goes around it). */
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { BoardOut, BoardPlayer } from "../src/core/api.gen";
 import type { TextStore } from "../src/dashboard/remembered";
@@ -11,6 +11,9 @@ import { EspnSteps } from "../src/league/EspnSteps";
 import { LeagueApp } from "../src/league/LeagueApp";
 import { loadChoice, saveChoice, type LeagueFetch } from "../src/league/load";
 import { loadSetup, saveSetup } from "../src/site/league-setup";
+import { leagueCode } from "./league-code";
+
+beforeAll(leagueCode);
 
 afterEach(() => {
   cleanup();

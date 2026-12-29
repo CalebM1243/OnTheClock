@@ -2,9 +2,10 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { PreviewOut } from "../src/core/api.gen";
+import type { LineupPlayerOut, MatchupOut, PreviewOut, TeamScoreOut } from "../src/core/api.gen";
 import { parseDeepLink } from "../src/league/deep-link";
 import { copiedText, PreviewBody } from "../src/league/Preview";
+import { threeToWatch } from "../src/league/PreviewMatchup";
 import { loadPreview } from "../src/league/preview-load";
 import { PreviewLink, type PreviewLinkProps } from "../src/league/PreviewLink";
 import { takePreviewWish, wishPreview } from "../src/league/preview-wish";
@@ -18,6 +19,7 @@ const PREVIEW: PreviewOut = {
   them: "Crab Syndicate",
   headline: "Ferret Legion are favored by 6 over Crab Syndicate",
   sentences: ["Ferret Legion have a 66% chance to win.", "You lead the series 3 to 2."],
+  chance: 0.66,
   positions: [{ position: "QB", mine: 21.4, theirs: 17.2 }],
   others: ["Newts meet Otters: Newts 101, Otters 99."],
   first: { away: "KC", home: "BUF", kickoff: "2026-11-06T01:15:00Z" },
@@ -41,12 +43,77 @@ describe("the preview's page", () => {
   it("shows the headline, the facts, the positions and the other games", () => {
     render(<PreviewBody preview={PREVIEW} onOpen={() => undefined} />);
     expect(screen.getByRole("heading", { name: PREVIEW.headline })).toBeTruthy();
-    expect(screen.getByText(PREVIEW.sentences[0]!)).toBeTruthy();
+    expect(screen.getByText(PREVIEW.sentences[1]!)).toBeTruthy();
+    // The bar holds the chance, so its sentence isn't said a second time.
+    expect(screen.queryByText(PREVIEW.sentences[0]!)).toBeNull();
+    expect(screen.getByText("You: 66% to win")).toBeTruthy();
     expect(screen.getByRole("table").textContent).toContain("21.4");
     expect(screen.getByText(PREVIEW.others[0]!)).toBeTruthy();
     expect(document.body.textContent).toContain("KC at BUF");
     expect(document.body.textContent).toContain("DAL at NYG");
     expect(document.body.textContent).not.toContain("after the first kickoff");
+  });
+
+  it("shows the page's own chance for the same week, and no other week's", () => {
+    const page = { week: 9, mineTeam: 1, theirTeam: 2, chance: 0.37, others: [] };
+    render(<PreviewBody preview={PREVIEW} page={page} onOpen={() => undefined} />);
+    expect(screen.getByText("You: 37% to win")).toBeTruthy();
+    expect(document.body.textContent).not.toContain("66%");
+    cleanup();
+    render(<PreviewBody preview={PREVIEW} page={{ ...page, week: 8 }} onOpen={() => undefined} />);
+    expect(screen.getByText("You: 66% to win")).toBeTruthy();
+    expect(copiedText(PREVIEW)).toContain("66% chance");
+  });
+
+  it("keeps a finished week's words, the chance's sentence among them", () => {
+    render(<PreviewBody preview={{ ...PREVIEW, state: "over" }} onOpen={() => undefined} />);
+    expect(screen.getByText(PREVIEW.sentences[0]!)).toBeTruthy();
+    expect(document.body.textContent).not.toContain("66% to win");
+  });
+
+  it("keeps the first three sentences open and the rest under More", () => {
+    const sentences = ["Odds.", "One.", "Two.", "Three.", "Four."];
+    render(<PreviewBody preview={{ ...PREVIEW, sentences }} onOpen={() => undefined} />);
+    const more = document.querySelector("details")!;
+    expect(more.textContent).toBe("MoreFour.");
+    expect(more.open).toBe(false);
+  });
+
+  it("draws the other games as teams when the page lists the same ones", () => {
+    const side = (teamId: string, name: string, odds: number) =>
+      ({ teamId, name, chance: odds, left: 3 }) as TeamScoreOut;
+    const others = [{ first: side("3", "Newts", 0.7), second: side("4", "Otters", 0.3) }];
+    const page = { week: 9, mineTeam: 1, theirTeam: 2, chance: 0.37, others };
+    render(<PreviewBody preview={PREVIEW} page={page} onOpen={() => undefined} />);
+    expect(screen.getByText("70%")).toBeTruthy();
+    expect(screen.queryByText(PREVIEW.others[0]!)).toBeNull();
+  });
+
+  it("names your side You and keeps a very long team name whole", () => {
+    const them = "The Extraordinarily Long Named Crab Syndicate of the Northern Reaches";
+    render(<PreviewBody preview={{ ...PREVIEW, them }} onOpen={() => undefined} />);
+    expect(document.querySelector(".otl-pre-top")!.textContent).toContain("You21.4");
+    expect(document.querySelector(".otl-pre-top")!.textContent).toContain(them);
+  });
+
+  it("picks three to watch from both lineups, and shows none without them", () => {
+    const player = (playerId: string, projected: number) =>
+      ({ playerId, name: playerId, projected }) as LineupPlayerOut;
+    const seat = (slot: string, mine: number, theirs: number) => ({
+      slot,
+      mine: player(`m${slot}`, mine),
+      theirs: player(`t${slot}`, theirs),
+    });
+    const both = {
+      week: 9,
+      seats: [seat("QB", 22, 18), seat("RB", 9, 19), seat("WR", 14, 8), seat("TE", 3, 4)],
+    } as unknown as MatchupOut;
+    expect(threeToWatch(both, "Crabs").map((w) => w.player.name)).toEqual(["mQB", "tRB", "mWR"]);
+    render(<PreviewBody preview={PREVIEW} both={both} onOpen={() => undefined} />);
+    expect(screen.getByRole("heading", { name: "Three to watch" })).toBeTruthy();
+    cleanup();
+    render(<PreviewBody preview={PREVIEW} onOpen={() => undefined} />);
+    expect(screen.queryByRole("heading", { name: "Three to watch" })).toBeNull();
   });
 
   it("leads to the lineup while a change is open, and never copies that", () => {

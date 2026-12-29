@@ -43,14 +43,14 @@ export function besidePages(
 ): readonly BesidePage[] {
   const time = timeOf(now);
   const when = over && time === "season" ? "january" : time;
-  return BESIDE.filter(([href, , , , times]) => times.includes(when) || pinned.includes(href)).map(
-    ([href, label, about, icon]) => ({
-      href,
-      label,
-      about,
-      icon,
-    }),
-  );
+  return BESIDE.filter(
+    ([href, , , , times, inside]) => pinned.includes(href) || (!inside && times.includes(when)),
+  ).map(([href, label, about, icon]) => ({
+    href,
+    label,
+    about,
+    icon,
+  }));
 }
 
 /** The week of the NFL season from which fantasy playoffs are on. */
@@ -63,10 +63,11 @@ const PLAYOFF_WEEK = 15;
 export function nowPages(now: number, over = false): readonly MoreId[] {
   if (over && isSeasonOn(now)) return ["recap", "awards", "draft"];
   if (!isSeasonOn(now)) {
-    // August and early September: leagues are drafting, and the preview is what is new.
+    // August and early September: leagues are drafting. The preview, how the others draft and
+    // the rules; last season's pages stand in their groups.
     const date = new Date(now);
     const drafting = date.getUTCMonth() >= 7 && now < openingThursday(date.getUTCFullYear());
-    return drafting ? ["season-preview", "draft", "recap"] : ["recap", "awards", "draft"];
+    return drafting ? ["season-preview", "managers", "rules"] : ["recap", "awards", "draft"];
   }
   if (weekOf(now) >= PLAYOFF_WEEK) return ["odds", "who", "standings", "nfl"];
   return ["claims", "standings", "who", "odds", "nfl"];

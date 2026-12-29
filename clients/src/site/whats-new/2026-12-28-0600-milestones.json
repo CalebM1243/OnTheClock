@@ -1,5 +1,6 @@
 {
   "title": "See who is near a milestone",
   "text": "A new page lists players close to a round number or their best season, plus this week's birthdays.",
-  "href": "/app/milestones/"
+  "href": "/app/milestones/",
+  "adds": true
 }

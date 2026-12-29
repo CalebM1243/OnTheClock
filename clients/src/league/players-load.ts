@@ -21,7 +21,22 @@ export type UseSort =
   | "pass_yards"
   | "pass_touchdowns"
   | "interceptions";
-export type ListSort = "points" | "per_game" | "ahead" | "name" | UseSort;
+export type ListSort =
+  | "points"
+  | "per_game"
+  | "ahead"
+  | "name"
+  | "games"
+  | "last"
+  | "owned"
+  | "started"
+  | "change"
+  | "bye"
+  | "opponent"
+  | UseSort;
+
+/** The columns that start from the smallest; every other starts from the most. */
+export const LEAST_FIRST: ReadonlySet<ListSort> = new Set<ListSort>(["name", "bye", "opponent"]);
 
 /** What is asked for: the choices on the page. */
 export interface Choices {
@@ -33,6 +48,10 @@ export interface Choices {
   readonly show: "points" | "use";
   /** The person chose the sort by a column's heading: it is kept as it is. */
   readonly picked?: boolean;
+  /** The sorted column's usual direction turned round. */
+  readonly flipped?: boolean;
+  /** A table wide enough for points and use side by side: both are asked for. */
+  readonly all?: boolean;
 }
 
 export type ListRead =
@@ -51,7 +70,8 @@ export function listPath(asking: Asking, choices: Choices, page: number): string
     choices.freeOnly ? "who=free" : "",
     `over=${choices.over}`,
     `sort=${choices.sort}`,
-    choices.show === "use" ? "show=use" : "",
+    choices.all === true ? "show=all" : choices.show === "use" ? "show=use" : "",
+    choices.flipped === true ? "reverse=true" : "",
     `page=${page}`,
   ].filter((part) => part !== "");
   return `/api/v1/${platform}/leagues/${encodeURIComponent(leagueId)}/players?${query.join("&")}`;

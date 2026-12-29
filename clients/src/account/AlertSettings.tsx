@@ -75,7 +75,7 @@ const NOTES = {
   scores:
     "A message when your starter scores, while games are on. ESPN leagues go by the starters of your last visit to ESPN. Not for Yahoo leagues yet",
   drafts: "The evening before and an hour before",
-  near: "Two picks before yours, unless the draft is on your screen. For Sleeper drafts, and ESPN drafts open on a computer",
+  near: "Two picks before yours, unless the draft is on your screen. For Sleeper drafts, and ESPN drafts open on a computer. In a slow Sleeper draft, when your turn comes, but not between 10 PM and 8 AM",
 } as const;
 const LABELS = {
   kickoff: KICKOFF_LABEL,
