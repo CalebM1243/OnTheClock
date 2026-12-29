@@ -318,3 +318,9 @@ whole-draft planner. It answers only your picks in each run. Nothing is kept as 
 - One draft of yours is played out at a time; other settings get a 429 until it is done. So
   does anyone past twelve people waiting.
 - Snake and linear drafts only. Without a league it needs your draft spot.
+
+In the app this is the card "Your first six rounds" on the League page before a draft
+(`clients/src/league/FirstRounds.tsx`), for redraft snake and linear drafts on Sleeper and
+ESPN. It asks only after "Play it out" is pressed, and stops asking after five minutes.
+The page counts the three players most often taken in each round, and pressing one narrows
+the later rounds to the drafts with him.
