@@ -1,12 +1,14 @@
 /**
  * "Best free players" on Waivers: the league's free players to browse, a few of each
- * position or the best of one, each with his points this week and what adding him would do
- * for the person's team (the Waivers page's own gain and drop, from `/free`). It is read
- * with the page, so the page's height is settled once its answers are in, and again for
- * each position asked for. Under a player someone would have to go for, "Drop someone
- * else" prices every other drop.
+ * position or the best of one, each a slim row with his points this week and what adding him
+ * would do for the person's team (the Waivers page's own gain and drop, from `/free`). What
+ * the gains share is said once over the list; the figures of a player who helps open his row,
+ * with the whole sentence and "Drop someone else". It is read with the page, so the page's
+ * height is settled once its answers are in, and again for each position asked for. The
+ * look-up field (FindPlayer) stands under the title.
  */
-import type { JSX } from "preact";
+import { defensesAhead } from "../site/links-to";
+import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { FreePlayerOut, FreePlayersAnswer } from "../core/api.gen";
@@ -15,9 +17,12 @@ import { about, asShown, shownPoints } from "./counted";
 import { DropChoices } from "./DropChoices";
 import type { Asking } from "./find-player";
 import { keptFree, loadFreeKept, type FreePosition, type FreeRead } from "./free-load";
-import { howToAdd } from "./move-row";
-import { Half, PlayerRow, type RowTag } from "./PlayerRow";
+import { MORE } from "./more-meta";
+import { dayAndTime, howToAdd } from "./move-row";
+import { percent } from "./owned";
+import { Half, type RowTag } from "./PlayerRow";
 import { ShowAll } from "./ShowAll";
+import { takeAsked } from "./still-free";
 import { nextWeeks } from "./weeks";
 
 /** The tabs in their order; the server says which have anyone free. */
@@ -45,23 +50,110 @@ export function freeWorth(row: FreePlayerOut, weeks: number): string {
   return `${points} ${when}${room}. Not worth a claim yet`;
 }
 
-/** The line over the list: what its order means, or that nobody listed would help. */
+/** Whether adding him would do the team any good. */
+const helps = (row: FreePlayerOut): boolean => row.gain !== null && row.gain >= HELPS;
+
+/** Who makes way for him, as one key and as words; both empty with a spot open. */
+function makesWay(row: FreePlayerOut): { readonly key: string; readonly words: string } {
+  if (row.drop !== null) {
+    return { key: `drop ${row.drop.playerId}`, words: `, after dropping ${row.drop.name}` };
+  }
+  if (row.toIr !== null) {
+    return { key: `ir ${row.toIr.playerId}`, words: `, after moving ${row.toIr.name} to IR` };
+  }
+  return { key: "", words: "" };
+}
+
+/** What the gains on the rows share, said once over them. */
+function gainsLead(helpful: readonly FreePlayerOut[], weeks: number): string {
+  const when = weeks <= 1 ? "for this week" : `over the ${nextWeeks(weeks)}`;
+  const ways = helpful.map(makesWay);
+  const same = new Set(ways.map((way) => way.key)).size === 1;
+  const room = same ? `${ways[0]?.words ?? ""}.` : ", after your best drop. Tap one to see it.";
+  const none = helpful.every((row) => row.clearsFloor === false);
+  return `Gains are ${when}${room}${none ? " None is worth a claim yet." : ""}`;
+}
+
+/** The line over the list: what the gains are, or that nobody listed would help. */
 export function freeLead(answer: FreePlayersAnswer): string {
   if (answer.players.length === 0) {
     return answer.position === null
       ? "Nobody we have numbers for is free in your league."
       : "Nobody free at this position.";
   }
-  const helps = answer.players.some((row) => row.gain !== null && row.gain >= HELPS);
-  return helps
-    ? "Those who would help your team most come first."
+  const helpful = answer.players.filter(helps);
+  return helpful.length > 0
+    ? gainsLead(helpful, answer.weeks)
     : "None of these would improve your lineup. They are in order of expected points.";
 }
 
 function tagsOf(row: FreePlayerOut, suggested: boolean): RowTag[] {
   if (suggested) return [{ short: "Suggested above" }];
-  const helps = row.gain !== null && row.gain >= HELPS && row.clearsFloor !== false;
-  return helps ? howToAdd(row.addable, row.player.name) : [];
+  return helps(row) && row.clearsFloor !== false ? howToAdd(row.addable, row.player.name) : [];
+}
+
+/** A game this long after its kickoff is over. */
+const GAME_MS = 4 * 60 * 60 * 1000;
+
+/** When he plays this week, in a few words; "" where the schedule isn't known. */
+export function playsWhen(row: FreePlayerOut, now: number): string {
+  if (row.state === "bye") return "Bye";
+  if (row.kickoff === null || row.kickoff === undefined) return "";
+  if (row.state === "ahead") return dayAndTime(row.kickoff);
+  return now - Date.parse(row.kickoff) < GAME_MS ? "Playing now, too late for this week" : "Played";
+}
+
+/** He can score no more points this week. */
+const gone = (row: FreePlayerOut): boolean => row.state === "bye" || row.state === "started";
+
+/** His points this week, and under them what he adds where he helps. */
+function Figures(props: { readonly points: string; readonly gain: number | null }): JSX.Element {
+  return (
+    <span class="otl-slim-figs">
+      <span class="otl-slim-pts">{props.points}</span>{" "}
+      {props.gain !== null && <span class="otl-slim-gain">+{props.gain.toFixed(1)} for you</span>}
+    </span>
+  );
+}
+
+/** How owned he is, last on his second line: the first thing to go where space is short. */
+function Owned(props: { readonly share: number }): JSX.Element {
+  return (
+    <span class="otl-owned">
+      <span>{percent(props.share)} owned</span>
+    </span>
+  );
+}
+
+/** The same with how often he is started, for the opened row. ESPN's leagues are told the
+ * numbers are Sleeper's. */
+function ownedSentence(row: FreePlayerOut, espn: boolean): string {
+  if (row.owned === undefined) return "";
+  const where = espn ? " on Sleeper" : "";
+  const started =
+    row.started === undefined ? "" : `, started in ${percent(row.started).toLowerCase()}`;
+  return `Owned${where} in ${percent(row.owned).toLowerCase()}${started}.`;
+}
+
+/** The opened row: the whole sentence, how he is added, and every other drop. */
+function More(props: {
+  readonly id: string;
+  readonly row: FreePlayerOut;
+  readonly weeks: number;
+  readonly tags: readonly RowTag[];
+  readonly asking: Asking;
+}): JSX.Element {
+  const { row } = props;
+  return (
+    <div id={props.id} class="otl-slim-more">
+      <p>{freeWorth(row, props.weeks)}</p>
+      {row.owned !== undefined && <p>{ownedSentence(row, props.asking.platform === "espn")}</p>}
+      {/* Why he can't simply be added: there is no hover on a phone to read the tag. */}
+      {(row.addable === "no" || row.addable === "unknown") &&
+        props.tags.map((tag) => <p key={tag.short}>{tag.full}</p>)}
+      {row.drop !== null && <DropChoices {...props.asking} add={row.player} />}
+    </div>
+  );
 }
 
 function Row(props: {
@@ -69,21 +161,50 @@ function Row(props: {
   readonly weeks: number;
   readonly suggested: boolean;
   readonly asking: Asking;
+  readonly open: boolean;
+  readonly onToggle: () => void;
 }): JSX.Element {
-  const { row } = props;
+  const { row, open } = props;
   const player = asShown(row.player);
-  // Someone has to go and the pickup helps: the person may rather drop another player.
-  const choose = row.drop !== null && row.gain !== null && row.gain >= HELPS;
+  const points = gone(row) ? "–" : shownPoints(player).toFixed(1);
+  const said = gone(row) ? "no points this week" : "points this week";
+  const note = [playsWhen(row, Date.now()), about(player)].filter(Boolean).join(" · ");
+  const tags = tagsOf(row, props.suggested);
+  const id = `otl-free-${row.player.playerId.replace(/\W+/g, "-")}`;
   return (
-    <li class="otl-advice otl-row">
-      <PlayerRow
-        first={<Half player={row.player} text={row.player.name} note={about(player)} />}
-        tags={tagsOf(row, props.suggested)}
-        by={[props.suggested ? "" : freeWorth(row, props.weeks)]}
-        points={shownPoints(player).toFixed(1)}
-        span="pts this week"
-      />
-      {choose && <DropChoices {...props.asking} add={row.player} />}
+    <li class="otl-advice otl-slim">
+      <div class="otl-slim-row">
+        <Half
+          player={row.player}
+          text={row.player.name}
+          note={note === "" ? null : note}
+          marks={tags}
+          extra={row.owned !== undefined && <Owned share={row.owned} />}
+        />
+        {helps(row) ? (
+          <button
+            type="button"
+            class="otl-slim-open"
+            aria-expanded={open}
+            aria-controls={open ? id : undefined}
+            onClick={props.onToggle}
+          >
+            <Figures points={points} gain={row.gain} />
+            <span class="ot-sr">
+              {" "}
+              {said}, {row.player.name}
+            </span>
+          </button>
+        ) : (
+          <span class="otl-slim-plain">
+            <Figures points={points} gain={null} />
+            <span class="ot-sr"> {said}</span>
+          </span>
+        )}
+      </div>
+      {open && helps(row) && (
+        <More id={id} row={row} weeks={props.weeks} tags={tags} asking={props.asking} />
+      )}
     </li>
   );
 }
@@ -131,65 +252,186 @@ function tabsOf(first: FreeRead | null): readonly FreePosition[] {
   return TABS.filter((tab) => free.has(tab));
 }
 
+/** The list's lead, the switch to those still to play while games are on, and the rows. */
+function List(props: {
+  readonly answer: FreePlayersAnswer;
+  readonly asking: Asking;
+  readonly position: FreePosition | null;
+  readonly still: boolean;
+  readonly onStill: (still: boolean) => void;
+  readonly suggested: ReadonlySet<string> | undefined;
+  readonly opened: string | null;
+  readonly onOpen: (id: string | null) => void;
+}): JSX.Element {
+  const { answer, position, opened } = props;
+  const still = answer.inPlay && props.still;
+  const players = still ? answer.players.filter((row) => row.state === "ahead") : answer.players;
+  return (
+    <>
+      {answer.inPlay && (
+        <label class="otl-free-still">
+          <input
+            type="checkbox"
+            checked={props.still}
+            onChange={(event) => props.onStill(event.currentTarget.checked)}
+          />
+          Still to play this week
+        </label>
+      )}
+      <p class="otl-free-lead">
+        {players.length === 0 && answer.players.length > 0
+          ? "Nobody listed here still plays this week."
+          : freeLead({ ...answer, players })}
+        {players.some(gone) && " A dash: a bye, or his game has started."}
+        {props.asking.platform === "espn" &&
+          answer.players.some((row) => row.owned !== undefined) &&
+          " Owned is on Sleeper."}
+      </p>
+      {players.length > 0 && (
+        // One position is a long list: its first rows, then the rest on request.
+        <ShowAll
+          key={`${position ?? ALL} ${still}`}
+          items={players}
+          what="players"
+          first={position === null ? players.length : FIRST}
+        >
+          {(shown) => (
+            <ol class="otl-jobs">
+              {shown.map((row) => (
+                <Row
+                  key={row.player.playerId}
+                  row={row}
+                  weeks={answer.weeks}
+                  asking={props.asking}
+                  suggested={props.suggested?.has(row.player.playerId) === true}
+                  open={opened === row.player.playerId}
+                  onToggle={() =>
+                    props.onOpen(opened === row.player.playerId ? null : row.player.playerId)
+                  }
+                />
+              ))}
+            </ol>
+          )}
+        </ShowAll>
+      )}
+    </>
+  );
+}
+
+/** The way to every player of the league, sorted and filtered (AllPlayers.tsx). */
+function AllLink(props: { readonly onOpen: (id: string) => void }): JSX.Element {
+  return (
+    <button type="button" class="otl-refresh" onClick={() => props.onOpen(MORE.players.id)}>
+      All players
+    </button>
+  );
+}
+
+function PositionTabs(props: {
+  readonly tabs: readonly (FreePosition | null)[];
+  readonly chosen: FreePosition | null;
+  readonly onChoose: (tab: FreePosition | null) => void;
+}): JSX.Element {
+  return (
+    <div class="otl-free-tabs" role="group" aria-label="Position">
+      {props.tabs.map((tab) => (
+        <button
+          key={tab ?? ALL}
+          type="button"
+          aria-pressed={tab === props.chosen}
+          onClick={() => props.onChoose(tab)}
+        >
+          {tab ?? ALL}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Under a defense's or a kicker's list: the weeks after this one, on that position. */
+function AheadLink({ position }: { readonly position: FreePosition | null }): JSX.Element | null {
+  if (position !== "DEF" && position !== "K") return null;
+  return (
+    <p class="otl-note">
+      <a class="ots-asked" href={defensesAhead(position)}>
+        Which {position === "DEF" ? "defenses" : "kickers"} to use in the weeks ahead
+      </a>
+    </p>
+  );
+}
+
+/** The free players again on Rankings, over every week that is left. */
+function RestLink(props: { readonly position: FreePosition | null }): JSX.Element {
+  const at = props.position === null ? "" : `&position=${props.position}`;
+  return (
+    <p class="otl-note">
+      <a class="ots-asked" href={`/app/rankings/?show=free&span=rest${at}`}>
+        Rest of the season
+      </a>
+    </p>
+  );
+}
+
 /** Give it the league as its `key`: another league starts again. */
 export function FreePlayers(
   props: Asking & {
     /** The players a move or a defense card above already suggests. */
     readonly suggested?: ReadonlySet<string>;
+    /** The look-up field, under the title. */
+    readonly find?: ComponentChildren;
+    /** At the card's foot: the tab's fold, where no moves card holds it. */
+    readonly foot?: ComponentChildren;
+    readonly onOpenTab?: ((id: string) => void) | undefined;
   },
 ): JSX.Element {
-  const [position, setPosition] = useState<FreePosition | null>(null);
+  // Asked for from a spot nobody on the bench fits: that position, still to play.
+  const [asked] = useState(takeAsked);
+  const [position, setPosition] = useState<FreePosition | null>(asked?.position ?? null);
+  const [still, setStill] = useState(asked !== null);
+  const card = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (asked !== null) card.current?.scrollIntoView?.({ block: "start" });
+  }, []);
+  // One row is open at a time.
+  const [opened, setOpened] = useState<string | null>(null);
   const { read, first, again } = useFree(props, position);
   const tabs: readonly (FreePosition | null)[] = [null, ...tabsOf(first)];
   return (
-    <section class="ots-card otl-free" aria-labelledby="otl-free-title">
-      <h2 id="otl-free-title">Best free players</h2>
-      <div class="otl-free-tabs" role="group" aria-label="Position">
-        {tabs.map((tab) => (
-          <button
-            key={tab ?? ALL}
-            type="button"
-            aria-pressed={tab === position}
-            onClick={() => setPosition(tab)}
-          >
-            {tab ?? ALL}
-          </button>
-        ))}
+    <section ref={card} class="ots-card otl-free" aria-labelledby="otl-free-title">
+      <div class="otl-free-head">
+        <h2 id="otl-free-title">Best free players</h2>
+        {props.onOpenTab && <AllLink onOpen={props.onOpenTab} />}
       </div>
+      {props.find}
+      <PositionTabs
+        tabs={tabs}
+        chosen={position}
+        onChoose={(tab) => {
+          setOpened(null);
+          setPosition(tab);
+        }}
+      />
+      <AheadLink position={position} />
       <div aria-live="polite" aria-busy={read === null}>
         {read === null && <p class="otl-free-wait">Reading the free players…</p>}
         {read?.kind === "failed" && (
           <ProblemRow part="The free players" message={read.message} onRetry={again} quiet />
         )}
         {read?.kind === "ok" && (
-          <>
-            <p class="otl-free-lead">{freeLead(read.answer)}</p>
-            {read.answer.players.length > 0 && (
-              // One position is a long list: its first rows, then the rest on request.
-              <ShowAll
-                key={position ?? ALL}
-                items={read.answer.players}
-                what="players"
-                first={position === null ? read.answer.players.length : FIRST}
-              >
-                {(shown) => (
-                  <ol class="otl-jobs">
-                    {shown.map((row) => (
-                      <Row
-                        key={row.player.playerId}
-                        row={row}
-                        weeks={read.answer.weeks}
-                        asking={props}
-                        suggested={props.suggested?.has(row.player.playerId) === true}
-                      />
-                    ))}
-                  </ol>
-                )}
-              </ShowAll>
-            )}
-          </>
+          <List
+            answer={read.answer}
+            asking={props}
+            position={position}
+            still={still}
+            onStill={setStill}
+            suggested={props.suggested}
+            opened={opened}
+            onOpen={setOpened}
+          />
         )}
       </div>
+      {props.platform !== "yahoo" && <RestLink position={position} />}
+      {props.foot}
     </section>
   );
 }

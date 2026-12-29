@@ -5,7 +5,7 @@
  * `import()` by WithBoth.tsx.
  */
 import type { JSX } from "preact";
-import { Tap } from "../player/Tap";
+import { Tap, TapName } from "../player/Tap";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import type { LineupOut, LineupPlayerOut, MatchupOut, MatchupSideOut } from "../core/api.gen";
@@ -15,6 +15,8 @@ import { NO_CONNECTION, Problem } from "../site/Problem";
 import { StatusTag } from "../ui/StatusTag";
 import { Back } from "./Back";
 import { BOTH_LABEL } from "./both";
+import { rivalGame, stepsOf } from "./both-games";
+import { GameSteps, RivalScore } from "./BothGames";
 import { loadBoth, type LoadedBoth } from "./both-load";
 import { BOTH_CSS } from "./both.styles";
 import { shownPoints } from "./counted";
@@ -24,7 +26,7 @@ import { GainsOf, useGain } from "./gain";
 import { BEAT, useMove } from "../ui/motion";
 import { More } from "./More";
 import { NeedsKey } from "./NeedsKey";
-import { Pic } from "./pics";
+import { ScorePin } from "./ScorePin";
 import { SlotName } from "./slot-name";
 import { notRated, onHisBye, rowWhen, seatStage, type SeatStage } from "./seat-game";
 import { useShort } from "./two-columns";
@@ -32,6 +34,9 @@ import type { WithBothProps } from "./WithBoth";
 
 export type VersusProps = Omit<WithBothProps, "children" | "lineup"> & {
   readonly lineup: LineupOut;
+  /** Another team's game; `null`: my own. */
+  readonly team: string | null;
+  readonly onStep: (team: string | null) => void;
   readonly onBack: () => void;
 };
 
@@ -92,6 +97,12 @@ interface Stood {
   readonly whose: "yours" | "theirs";
 }
 
+/** Whose man is named: "yours" or "theirs" in my game, else his team. */
+const owner = (man: Stood, both: MatchupOut, rival: boolean): string => {
+  if (!rival) return man.whose;
+  return man.whose === "yours" ? both.mine.name : both.theirs.name;
+};
+
 /** The starter furthest above what we expected, and the one furthest below, among those
  * at least {@link NAMED_FROM} points off. */
 export function furthest(seats: MatchupOut["seats"]): {
@@ -119,28 +130,43 @@ export function furthest(seats: MatchupOut["seats"]): {
   };
 }
 
-function Named({ lead, man }: { readonly lead: string; readonly man: Stood }): JSX.Element {
+function Named(props: {
+  readonly lead: string;
+  readonly man: Stood;
+  readonly whose: string;
+}): JSX.Element {
+  const { lead, man, whose } = props;
   return (
     <span class="otvs-stood-one">
       {lead}: <span class="otvs-stood-who">{shortName(man.player.name, man.player.position)},</span>{" "}
       <span class="otvs-off" data-up={man.off > 0 ? "true" : "false"}>
         {signed(man.off)}
       </span>{" "}
-      ({man.whose}).
+      ({whose}).
     </span>
   );
 }
 
 /** Who moved this week's score most against what we expected. Nothing of an older read,
  * whose scores may be long out of date. */
-function WhoStood({ both }: { readonly both: MatchupOut }): JSX.Element | null {
+function WhoStood(props: {
+  readonly both: MatchupOut;
+  readonly rival: boolean;
+}): JSX.Element | null {
+  const { both, rival } = props;
   const { above, below } = furthest(both.seats);
   if (!both.current || (above === null && below === null)) return null;
   return (
     <p class="otl-note otvs-stood">
-      {above !== null && <Named lead="Most above what we expected" man={above} />}{" "}
+      {above !== null && (
+        <Named lead="Most above what we expected" man={above} whose={owner(above, both, rival)} />
+      )}{" "}
       {below !== null && (
-        <Named lead={above === null ? "Most below what we expected" : "Most below"} man={below} />
+        <Named
+          lead={above === null ? "Most below what we expected" : "Most below"}
+          man={below}
+          whose={owner(below, both, rival)}
+        />
       )}
     </p>
   );
@@ -209,9 +235,11 @@ function Man(props: {
   if (player.position === null) {
     const points = player.scored?.toFixed(1);
     return (
-      <span class="otvs-man" data-lower={isLower(player, props.other)}>
-        <Pic player={player} />
-        <span class="otvs-name">{player.name}</span>
+      <span class="otvs-man ot-taps" data-lower={isLower(player, props.other)}>
+        <Tap player={player} />
+        <span class="otvs-name">
+          <TapName player={player} beside />
+        </span>
         <span class="otvs-line">
           <span class={points ? "otvs-pts" : "otvs-meta"}>{points ?? "not rated"}</span>
         </span>
@@ -226,10 +254,12 @@ function Man(props: {
     <span class="otvs-man ot-taps" data-lower={isLower(player, props.other)}>
       <Tap player={player} />
       <strong class="otvs-name">
-        <span class="otvs-short" aria-hidden="true">
-          {shortName(player.name, player.position)}
-        </span>
-        <span class="otvs-full">{player.name}</span>{" "}
+        <TapName player={player} beside>
+          <span class="otvs-short" aria-hidden="true">
+            {shortName(player.name, player.position)}
+          </span>
+          <span class="otvs-full">{player.name}</span>
+        </TapName>{" "}
         {stage === "before" && player.injury && <StatusTag status={player.injury} />}
       </strong>
       <span class="otvs-line">
@@ -341,21 +371,29 @@ function Rows(props: {
 
 const kind = (side: MatchupSideOut): string => (side.shown === "set" ? "set" : "best");
 
-/** What to know about whose lineup is shown: never a word on whom to start. */
+/** What to know about whose lineup is shown: never a word on whom to start. A game that
+ * isn't mine is only shown, in its teams' names. */
 function Said(props: {
   readonly both: MatchupOut;
-  readonly lineup: LineupOut;
+  /** My own answer; `null` over another team's game. */
+  readonly lineup: LineupOut | null;
   readonly onLineup: (() => void) | undefined;
 }): JSX.Element {
   const { both, lineup, onLineup } = props;
-  const differs = both.mine.shown === "set" && lineup.changes.length + lineup.holes.length > 0;
+  const differs =
+    lineup !== null && both.mine.shown === "set" && lineup.changes.length + lineup.holes.length > 0;
   const unknown = [both.mine, both.theirs].filter((side) => side.shown === "assumed");
+  const note = (side: MatchupSideOut): string => {
+    if (lineup === null)
+      return `${side.name}'s set lineup isn't known here, so this is their best one.`;
+    const whose = side === both.mine ? ["Your", "your"] : ["Their", "their"];
+    return `${whose[0]} set lineup isn't known here, so this is ${whose[1]} best one.`;
+  };
   return (
     <>
       {unknown.map((side) => (
         <p key={side.teamId} class="otl-note">
-          {side === both.mine ? "Your" : "Their"} set lineup isn't known here, so this is{" "}
-          {side === both.mine ? "your" : "their"} best one.
+          {note(side)}
         </p>
       ))}
       {differs && (
@@ -382,13 +420,33 @@ export function benchRows(both: MatchupOut): readonly Row[] {
   }));
 }
 
+type Heads = readonly [string, string];
+
+/** The columns' names: "Your" and "Their" in my own game. In another, each team's name alone,
+ * which is all a narrow column has room for; a lineup nobody set says it is the best one. */
+export function headsOf(both: MatchupOut, rival: boolean): { starters: Heads; bench: Heads } {
+  if (!rival) {
+    return {
+      starters: [`Your ${kind(both.mine)} lineup`, `Their ${kind(both.theirs)} lineup`],
+      bench: ["Your bench", "Their bench"],
+    };
+  }
+  const named = (side: MatchupSideOut): string =>
+    side.shown === "set" ? side.name : `${side.name} (best)`;
+  return {
+    starters: [named(both.mine), named(both.theirs)],
+    bench: [both.mine.name, both.theirs.name],
+  };
+}
+
 function Lineups(props: {
   readonly both: MatchupOut;
-  readonly lineup: LineupOut;
+  readonly lineup: LineupOut | null;
   readonly onLineup: (() => void) | undefined;
 }): JSX.Element {
   const { both } = props;
-  const heads = [`Your ${kind(both.mine)} lineup`, `Their ${kind(both.theirs)} lineup`] as const;
+  const rival = props.lineup === null;
+  const heads = headsOf(both, rival);
   const bench = benchRows(both);
   // Of an older read nobody knows who has played.
   const short = useShort() && both.current;
@@ -396,13 +454,13 @@ function Lineups(props: {
   return (
     <section class="ots-card otvs-card" aria-label="Both lineups, slot by slot">
       <Said {...props} />
-      <WhoStood both={both} />
-      <Rows caption="Starters" heads={heads} groups={starters} current={both.current} />
+      <WhoStood both={both} rival={rival} />
+      <Rows caption="Starters" heads={heads.starters} groups={starters} current={both.current} />
       {bench.length > 0 && (
         <More label="Both benches">
           <Rows
             caption="Benches"
-            heads={["Your bench", "Their bench"]}
+            heads={heads.bench}
             groups={[{ head: null, rows: bench }]}
             current={both.current}
             bench
@@ -413,18 +471,24 @@ function Lineups(props: {
   );
 }
 
-/** Both lineups, read again each time the tab under them has a newer answer, so the rows and
- * the card over them are of one moment. The last good answer stays until then. */
-function useBoth(props: VersusProps) {
-  const { serverUrl, fetch, token, platform, leagueId, username, lineup } = props;
-  const kept = props.read.kept === true;
-  const [good, setGood] = useState<MatchupOut | null>(null);
+/** The last good answer of each game, and the tab's answer it was read beside: one answer a
+ * game, kept while the page is open. */
+type Kept = Map<string | null, { readonly of: LineupOut; readonly both: MatchupOut }>;
+
+/** Both lineups of the game on screen, read again each time the tab under them has a newer
+ * answer, so the rows and the card over them are of one moment. The last good answer stays
+ * until then. */
+function useBoth(props: BodyProps) {
+  const { serverUrl, fetch, token, platform, leagueId, username, lineup, team, kept } = props;
+  const stale = props.read.kept === true;
+  const [good, setGood] = useState<MatchupOut | null>(kept.get(team)?.both ?? null);
   const [failed, setFailed] = useState<Exclude<LoadedBoth, { readonly kind: "ok" }> | null>(null);
   const [tries, setTries] = useState(0);
   useEffect(() => {
-    if (kept) return undefined;
+    if (stale || kept.get(team)?.of === lineup) return undefined;
     let live = true;
-    void loadBoth(fetch, serverUrl, token, platform, leagueId, username).then((answer) => {
+    void loadBoth(fetch, serverUrl, token, platform, leagueId, username, team).then((answer) => {
+      if (answer.kind === "ok") kept.set(team, { of: lineup, both: answer.both });
       if (!live) return;
       setFailed(answer.kind === "ok" ? null : answer);
       if (answer.kind === "ok") setGood(answer.both);
@@ -432,7 +496,7 @@ function useBoth(props: VersusProps) {
     return () => {
       live = false;
     };
-  }, [serverUrl, fetch, token, platform, leagueId, username, lineup, kept, tries]);
+  }, [serverUrl, fetch, token, platform, leagueId, username, team, lineup, stale, tries]);
   return {
     good,
     failed,
@@ -450,7 +514,9 @@ const bothPlayers = (both: MatchupOut): readonly (LineupPlayerOut | null)[] => [
   ...both.theirs.bench,
 ];
 
-function Body(props: VersusProps): JSX.Element {
+type BodyProps = VersusProps & { readonly kept: Kept };
+
+function Body(props: BodyProps): JSX.Element {
   const { good, failed, again } = useBoth(props);
   const { onOpenTab, lineup, read } = props;
   if (failed?.kind === "needs-key") return <NeedsKey wrongKey={failed.wrongKey} />;
@@ -478,7 +544,7 @@ function Body(props: VersusProps): JSX.Element {
       >
         <Lineups
           both={good}
-          lineup={lineup}
+          lineup={props.team === null ? lineup : null}
           onLineup={onOpenTab && ((): void => onOpenTab("lineup"))}
         />
       </GainsOf>
@@ -486,8 +552,27 @@ function Body(props: VersusProps): JSX.Element {
   );
 }
 
+/** Over the rows: my own matchup card, or the score of the game stepped to. */
+function Over(props: VersusProps): JSX.Element {
+  const { lineup, team } = props;
+  const rival = rivalGame(lineup, team);
+  if (rival !== null) return <RivalScore game={rival.game} around={lineup.around ?? null} />;
+  const changes = lineup.changes.length + lineup.holes.filter((hole) => hole.fix !== null).length;
+  return (
+    <>
+      <MatchupCard
+        lineup={lineup}
+        changes={changes}
+        kept={props.read.kept === true}
+        pickup={props.pickup}
+      />
+      <ScorePin lineup={lineup} />
+    </>
+  );
+}
+
 export function Versus(props: VersusProps): JSX.Element {
-  const { lineup } = props;
+  const kept = useRef<Kept>(new Map());
   const top = useRef<HTMLDivElement>(null);
   // A new page: it starts at its top, with focus on the way back.
   useLayoutEffect(() => {
@@ -499,18 +584,13 @@ export function Versus(props: VersusProps): JSX.Element {
       document.title = was;
     };
   }, []);
-  const changes = lineup.changes.length + lineup.holes.filter((hole) => hole.fix !== null).length;
   return (
     <div ref={top} class="otvs-page" role="group" aria-label={BOTH_LABEL}>
       <style>{BOTH_CSS}</style>
       <Back to={props.tab} title={BOTH_LABEL} onBack={props.onBack} />
-      <MatchupCard
-        lineup={lineup}
-        changes={changes}
-        kept={props.read.kept === true}
-        pickup={props.pickup}
-      />
-      <Body {...props} />
+      <GameSteps steps={stepsOf(props.lineup)} team={props.team} onStep={props.onStep} />
+      <Over {...props} />
+      <Body key={props.team ?? ""} {...props} kept={kept.current} />
     </div>
   );
 }

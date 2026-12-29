@@ -72,6 +72,29 @@ export const DYNASTY_CSS = `
 .otdy-bar i { display: block; height: 100%; background: var(--ot-accent-mark); }
 @media (forced-colors: active) { .otdy-bar, .otdy-bartrack { border: 1px solid CanvasText; } .otdy-bartrack .otdy-bar i, .otdy-bar i, .otdy-barrow .otdy-bartrack i { forced-color-adjust: none; background: CanvasText; } .ots-frame .otdy-tick { fill: CanvasText; } }
 .otdy-short { display: none; }
+.otdy-move { display: inline-block; white-space: nowrap; font-size: var(--ot-text-xs); font-weight: 650; padding: 1px 7px; border-radius: var(--ot-radius-pill); border: 1px solid currentColor; color: var(--ot-text-2); }
+.otdy-rank .otdy-move { display: block; width: max-content; margin-top: 2px; padding: 0 5px; }
+.otdy-rise { color: var(--ot-pos-rb); background: var(--ot-good-bg); }
+.otdy-fall { color: var(--ot-bad); background: var(--ot-bad-bg); }
+.otdy-movers { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ot-space-3); align-items: start; }
+@media (min-width: 900px) { .otdy-movers { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.otdy-moved { list-style: none; margin: 0; padding: 0; }
+.otdy-moved li { border-bottom: 1px solid var(--ot-line); padding: var(--ot-space-2) 0; }
+.otdy-movedrow { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: var(--ot-space-2); }
+.otdy-movedrow .op-cell { min-width: 0; }
+.otdy-movedrow strong { min-width: 3ch; text-align: right; font-variant-numeric: tabular-nums; }
+.otdy-open { min-height: 44px; min-width: 44px; }
+.otdy-movedrow .otdy-move { justify-self: start; }
+/* Four views don't fit one row of a phone: two by two. */
+@media (max-width: 520px) { .ots-frame .ot-seg { display: grid; grid-template-columns: 1fr 1fr; width: 100%; box-sizing: border-box; } }
+/* On a phone the list says "↑ 4" beside the place, so the names keep their room. */
+@media (max-width: 520px) { .otdy-rank .otdy-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
+.otdy-spark { display: block; width: 100%; max-width: 320px; height: 48px; }
+/* A phone: the value and the move stack between the name and the button, so a row stays two lines. */
+@media (max-width: 420px) { .otdy-movedrow { grid-template-columns: minmax(0, 1fr) auto auto; row-gap: 2px; } .otdy-movedrow .op-cell { grid-area: 1 / 1 / span 2; } .otdy-movedrow strong { grid-area: 1 / 2; align-self: end; } .otdy-movedrow .otdy-move { grid-area: 2 / 2; justify-self: end; align-self: start; } .otdy-open { grid-area: 1 / 3 / span 2; } }
+/* The narrowest phones, or larger text (a media query can't see that): the name gets a line of its own. */
+li:has(> .otdy-movedrow) { container-type: inline-size; }
+@container (max-width: 17.5em) { .otdy-movedrow { display: flex; flex-wrap: wrap; } .otdy-movedrow .op-cell { flex: 1 0 100%; } .otdy-movedrow .otdy-move { margin-right: auto; } }
 /* Wide enough for a long bar: it fills the row from beside the name to the number. */
 @media (min-width: 700px) {
   .otdy-valcell { width: 55%; }

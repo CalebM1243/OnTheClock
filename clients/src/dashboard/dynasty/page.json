@@ -1,0 +1,22 @@
+{
+  "label": "Dynasty trades",
+  "report": "Dynasty trades",
+  "related": ["/app/keepers/", "/app/trade-chart/", "/app/trade-check/"],
+  "menu": {
+    "section": null,
+    "order": 120
+  },
+  "footer": {
+    "order": 28
+  },
+  "search": {
+    "order": 120,
+    "icon": "arrow-left-right",
+    "words": "trade chart values"
+  },
+  "everything": {
+    "group": "Players",
+    "line": "What is a player worth in a dynasty trade?"
+  },
+  "description": "Dynasty fantasy football player values, to check a trade before you offer it."
+}

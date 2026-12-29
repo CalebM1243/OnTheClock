@@ -4,6 +4,13 @@ The League page (`/app/league/`, tab "Power rankings") ranks every team in a lea
 after each played week, with the move since last week, a one-line note, and the team's
 rank week by week. Sleeper and ESPN. Read-only, no model calls, no cost.
 
+## Strength by position
+
+Under the table, a card shows one team's points a week at each position and its place in
+the league (`backend/src/ontheclock/trades/strengths.py`, `api/strengths.py`): for each
+week left, the best lineup by that week's expected points, each starter counted under his
+own position (a flex starter too), then the average. It describes and advises nothing.
+
 ## Formula
 
 Code: `backend/src/ontheclock/powerrank/rank.py`.

@@ -23,6 +23,7 @@ from ontheclock.adapters.sleeper.seasons import obj, to_league_season
 from ontheclock.adapters.sleeper.team_names import read_team_names, rosters_by_owner
 from ontheclock.adapters.sleeper.weeks import (
     NO_MATCHUPS,
+    in_week_order,
     read_week,
     with_set_scores,
     without_matchups,
@@ -73,6 +74,9 @@ class TeamCurve:
     team: int
     playoffs: tuple[float, ...]
     title: tuple[float, ...]
+    places: tuple[float, ...] = ()
+    """Share for each regular-season finishing place, first place first, as of the latest
+    week only."""
 
 
 @dataclass(frozen=True)
@@ -95,6 +99,9 @@ class OddsReport:
     ``week`` as a league week and ``team`` and ``opponent`` as team numbers."""
     median_game: bool = False
     """Each week also holds a game against the league's median score."""
+    own_order: bool = False
+    """The league's table is not only wins then points scored (it has divisions)."""
+    best_ball: bool = False
 
 
 def report_of(
@@ -137,6 +144,7 @@ def report_of_games(
             team=rid,
             playoffs=tuple(row[i].playoffs for row in rows),
             title=tuple(row[i].title for row in rows),
+            places=rows[-1][i].places,
         )
         for i, rid in enumerate(ids)
     )
@@ -223,6 +231,26 @@ class OddsService:
         self._kept[league_id] = kept
         return kept
 
+    async def _listed(
+        self,
+        league_id: str,
+        number: int,
+        league: Mapping[str, Any],
+        state: Mapping[str, Any],
+        playoff_start: int,
+    ) -> tuple[int, Any] | None:
+        """A week's matchups with its number; ``None`` for a playoff week the platform
+        doesn't list, which was not played."""
+        try:
+            return number, await read_week(
+                self._client, league_id, "matchups", number,
+                league=league, state=state, monotonic=self._monotonic,
+            )  # fmt: skip
+        except NotFoundError:
+            if number < playoff_start:
+                raise
+            return None
+
     async def _read(self, league_id: str) -> _Kept:
         league = obj(await self._client.get_raw(f"/league/{league_id}"))
         season = str(league.get("season") or "")
@@ -253,16 +281,15 @@ class OddsService:
         if through is not None:
             last_read = min(last_read, max(through + 1, playoff_start))
         weeks: dict[int, tuple[Any, Any]] = {}
-        for number in range(start, last_read):
-            try:
-                matchups = await read_week(
-                    self._client, league_id, "matchups", number,
-                    league=league, state=state, monotonic=self._monotonic,
-                )  # fmt: skip
-            except NotFoundError:
-                if number < playoff_start:
-                    raise
-                continue  # a playoff week the platform doesn't list: not played
+
+        listed_weeks = (
+            self._listed(league_id, number, league, state, playoff_start)
+            for number in range(start, last_read)
+        )
+        for found in await in_week_order(self._client, listed_weeks):
+            if found is None:
+                continue
+            number, matchups = found
             if not isinstance(matchups, list):
                 raise UnexpectedPayloadError("a week is not a list")
             weeks[number] = (with_set_scores(matchups), [])
@@ -287,6 +314,11 @@ class OddsService:
             now=datetime.now(UTC),
         )
         names = await read_team_names(self._client, league_id, rosters)
+        report = replace(
+            report,
+            own_order=bool(divisions),
+            best_ball=obj(league.get("settings")).get("best_ball") == 1,
+        )
         if not report.in_season:
             report = replace(
                 report,

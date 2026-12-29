@@ -52,6 +52,12 @@ export function isDynasty(store: Store, leagueId: string | null | undefined): bo
   return typeof leagueId === "string" && kinds(store)[leagueId] === "dynasty";
 }
 
+/** True for a league known to keep players from year to year: a keeper or dynasty one. */
+export function keepsPlayers(store: Store, leagueId: string): boolean {
+  const kind = kinds(store)[leagueId];
+  return kind === "keeper" || kind === "dynasty";
+}
+
 /** Whether what kind of league this is has been told. */
 export function kindKnown(store: Store, leagueId: string): boolean {
   return kinds(store)[leagueId] !== undefined;

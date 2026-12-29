@@ -4,12 +4,17 @@
  * the market's view of its picks. Everything is text from `core/report-view.ts`.
  */
 import type { ComponentChildren, FunctionComponent, JSX } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useContext, useEffect, useRef, useState } from "preact/hooks";
 
 import type { OwnGrade } from "../core/grade-card";
 import type { ReportPick, ReportSlotRow, ReportTeamRow, ReportView } from "../core/report-view";
 import { Empty, Notes } from "./common";
-import { Pic } from "./pics";
+import { byeOf } from "../core/byes";
+import { LeftOver } from "./LeftOver";
+import { ByesContext, Face, TeamPlayersContext } from "./MyTeam";
+import { PlayerPic } from "./PlayerPic";
+import { StealsReaches } from "./StealsReaches";
+import { YourPicks } from "./YourPicks";
 import { Pos } from "./words";
 
 function Grade({ row, big }: { readonly row: ReportTeamRow; readonly big?: boolean }) {
@@ -92,7 +97,7 @@ function Who({ slot }: { readonly slot: ReportSlotRow }) {
   return (
     <span class="otc-lineup-who">
       {who !== null ? (
-        <Pic player={who} size="s" />
+        <Face player={who} size="s" />
       ) : slot.open ? (
         <span class="otc-sheet-hole" aria-hidden="true" />
       ) : null}
@@ -150,7 +155,7 @@ function LineupTable({
 function MarketRow({ pick }: { readonly pick: ReportPick }) {
   return (
     <li>
-      <Pic player={pick.player} size="s" />
+      <Face player={pick.player} size="s" />
       <span class="otc-lineup-words">
         <span class="otc-lineup-sub">{pick.what}</span>
         <span class="otc-lineup-name">{pick.player.name}</span>
@@ -211,7 +216,7 @@ function SeeTeam({ teamPage }: { readonly teamPage: string | null }) {
   return teamPage === null ? null : (
     <div class="otc-report-share">
       <a class="otc-btn" href={teamPage}>
-        Go to your leagues
+        See your team
       </a>
     </div>
   );
@@ -351,6 +356,19 @@ function CopyButton({ text }: { readonly text: string }) {
   );
 }
 
+function NobodyTook({ report }: { readonly report: ReportView }) {
+  const byes = useContext(ByesContext);
+  const name = useContext(TeamPlayersContext)?.name;
+  return (
+    <LeftOver
+      rows={report.left}
+      face={(player) => <PlayerPic player={player} source="sleeper" size="s" />}
+      {...(name ? { name } : {})}
+      bye={(team) => byeOf(byes, report.season, team)}
+    />
+  );
+}
+
 export function ReportTab(props: {
   readonly report: ReportView;
   /** The league's page, for a draft that belongs to one; left out, no way there. */
@@ -368,6 +386,8 @@ export function ReportTab(props: {
       ) : (
         <OnlySeason season={report.onlySeason} />
       )}
+      <YourPicks reportKey={report.key} />
+      <NobodyTook report={report} />
       <section aria-label="Power ranking">
         <div class="otc-report-head">
           <span class="otc-label">Power ranking</span>
@@ -381,6 +401,7 @@ export function ReportTab(props: {
           ))}
         </ol>
       </section>
+      <StealsReaches report={report} />
       <CopyButton text={report.shareText} />
       <Notes notes={report.notes} />
       {report.mine === null ? <How how={report.how} /> : null}

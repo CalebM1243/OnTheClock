@@ -8,13 +8,15 @@ names: teams are numbers, players are ESPN's public ids and names.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 from pydantic import Field, model_validator
 
-from ontheclock.adapters.espn.mapping import POSITIONS
+from ontheclock.adapters.espn.mapping import POSITIONS, defense_team
+from ontheclock.adapters.espn.players import SleeperIndex
 from ontheclock.domain.enums import Position
 from ontheclock.domain.models import MAX_DIVISION_ID, ExtensionModel
 from ontheclock.trades.tendency import Event
@@ -254,14 +256,59 @@ def kept_for_the_winter(snapshot: EspnHistorySnapshot, read_at: datetime) -> boo
     return season_is_over(snapshot, read_at)
 
 
-def espn_about(snapshot: EspnHistorySnapshot) -> Callable[[str], tuple[str | None, str | None]]:
-    """Each player's position for the card. ESPN's history has no NFL team."""
+def espn_teams(snapshot: EspnHistorySnapshot, index: SleeperIndex | None) -> dict[str, str]:
+    """Each rostered or drafted player's NFL team today, by ESPN id. ESPN's history names
+    none: a defense's comes from its number, anyone else's from Sleeper's player list.
+    No sure match, or no list (``index`` is ``None``): no entry."""
+    if index is None:
+        return {}
+    listed = {p.id: p for p in snapshot.players}
+    teams: dict[str, str] = {}
+    for espn_id in listed.keys() | {p.player for p in snapshot.draft}:
+        team = defense_team(espn_id)
+        if team is None:
+            found = index.by_espn_id(espn_id)
+            # As the waiver pages fall back: a name only one player of his position has.
+            player = listed.get(espn_id)
+            position = None if player is None else POSITIONS.get(player.default_position_id)
+            if found is None and player is not None and position is not None:
+                found = index.by_name(player.full_name, position, None)
+            team = None if found is None else found.team
+        if team is not None:
+            teams[str(espn_id)] = team
+    return teams
+
+
+def espn_sleeper_ids(snapshot: EspnHistorySnapshot, index: SleeperIndex | None) -> dict[str, str]:
+    """Sleeper's number for each player of the history, by ESPN id (a defense's is its
+    club). No sure match, or no list: no entry."""
+    if index is None:
+        return {}
+    found: dict[str, str] = {}
+    for player in snapshot.players:
+        club = defense_team(player.id)
+        if club is not None:
+            found[str(player.id)] = club
+            continue
+        match = index.by_espn_id(player.id)
+        position = POSITIONS.get(player.default_position_id)
+        if match is None and position is not None:
+            match = index.by_name(player.full_name, position, None)
+        if match is not None:
+            found[str(player.id)] = match.player_id
+    return found
+
+
+def espn_about(
+    snapshot: EspnHistorySnapshot, teams: Mapping[str, str]
+) -> Callable[[str], tuple[str | None, str | None]]:
+    """Each player's position and NFL team for the card (``teams``: :func:`espn_teams`)."""
     positions = {
         str(p.id): POSITIONS[p.default_position_id]
         for p in snapshot.players
         if p.default_position_id in POSITIONS
     }
-    return lambda player: (positions.get(player), None)
+    return lambda player: (positions.get(player), teams.get(player))
 
 
 def espn_finished_through(snapshot: EspnHistorySnapshot) -> int:
@@ -393,6 +440,90 @@ def espn_schedule(snapshot: EspnHistorySnapshot) -> Schedule:
         snapshot.median_game,
         _median_scores(snapshot, games) if snapshot.median_game else {},
     )
+
+
+@dataclass(frozen=True)
+class StorySchedule:
+    """The season by NFL week, for the Week recap (ESPN counts by matchup period)."""
+
+    schedule: Schedule
+    long_matchups: Mapping[int, tuple[int, int]]
+    """Each week of a two-week matchup, with both of its weeks."""
+    upcoming: Mapping[int, Sequence[tuple[int, int]]]
+    official: Mapping[tuple[int, int], float]
+    """(week, team) -> ESPN's total of both weeks, for a matchup whose lineups don't add up
+    to it (a correction by hand): that total decides it, and neither week is judged."""
+
+
+TOTAL_TOLERANCE = 0.1
+"""How far two weeks of starters' points may stand from ESPN's total and still be it."""
+
+
+def espn_story_schedule(snapshot: EspnHistorySnapshot, data: SeasonData) -> StorySchedule | None:
+    """The schedule the recap is told from; ``None``: a regular-season matchup lasts more
+    than a week, or a playoff one more than two, which the recap can't tell. ESPN's total
+    of a two-week matchup is split by what each week's starters scored (``data``)."""
+    base = espn_schedule(snapshot)
+    spans = espn_matchup_weeks(snapshot)
+    if not spans:
+        return StorySchedule(base, {}, espn_pairings(snapshot), {})
+    regular = base.regular_weeks
+    if any(len(weeks) > (1 if period <= regular else 2) for period, weeks in spans.items()):
+        return None
+    held = last_week_in(snapshot)
+    games = [g for g in base.games if g.week <= regular]
+    official: dict[tuple[int, int], float] = {}
+    for game in snapshot.games:
+        if game.week > regular:
+            games.extend(_weekly_games(game, spans.get(game.week, (game.week,)), data, official))
+    upcoming = {
+        week: pairs
+        for period, pairs in espn_pairings(snapshot).items()
+        for week in spans.get(period, (period,))
+    }
+    return StorySchedule(
+        replace(
+            base,
+            games=tuple(g for g in games if g.week <= held),
+            median_scores={w: s for w, s in base.median_scores.items() if w <= regular},
+        ),
+        {w: (weeks[0], weeks[1]) for weeks in spans.values() if len(weeks) == 2 for w in weeks},
+        upcoming,
+        official,
+    )
+
+
+def _weekly_games(
+    game: HistoryGame,
+    weeks: Sequence[int],
+    data: SeasonData,
+    official: dict[tuple[int, int], float],
+) -> list[Game]:
+    """One ESPN playoff game as a game for each of its weeks that has both lineups; a
+    matchup of one week keeps ESPN's own totals. Adds to ``official`` where the two weeks
+    don't add up to them."""
+    if len(weeks) == 1:
+        if game.home_score == 0 and game.away_score == 0:
+            return []
+        return [Game(weeks[0], game.home, game.away, game.home_score, game.away_score)]
+    totals = {game.home: game.home_score, game.away: game.away_score}
+    games = []
+    for week in weeks:
+        lineups = data.starters.get(week, {})
+        if not totals.keys() <= lineups.keys():
+            continue
+        points = data.points.get(week, {})
+        home, away = (round(sum(points.get(p, 0.0) for p in lineups[team]), 2) for team in totals)
+        games.append(Game(week, game.home, game.away, home, away))
+    if len(games) == 2 and any(totals.values()):
+        first, second = games
+        summed = {
+            game.home: first.home_score + second.home_score,
+            game.away: first.away_score + second.away_score,
+        }
+        if any(abs(summed[t] - totals[t]) > TOTAL_TOLERANCE + 1e-9 for t in totals):
+            official.update({(w, t): total for w in weeks for t, total in totals.items()})
+    return games
 
 
 def _median_scores(

@@ -180,6 +180,34 @@ for adding players could not be confirmed from a public source, so both links us
 - Sizes, corners and shared pieces: see the visual standard below. `tests/shared-pieces.test.ts`
   fails on a page rule that restyles a shared class, a fixed `font-size` or a fixed `border-radius`.
 
+## Before you ship a screen
+
+These are faults that a look at a page standing still does not find. The browser checks in
+`clients/tests/e2e/` fail on most of them; add the new page to `screens.mjs` so they open it.
+
+- **Keep the keyboard's place.** A button that goes away once it has worked sends focus to what
+  replaced it (`site/AgainButton.tsx` has the pieces). Never leave it on the page's body.
+  (`focus-sweep.e2e.mjs`)
+- **Say when it is ready, once.** A screen reader hears a line that was on the page before the
+  words arrived (`role="status"`), or an alert. A line that appears already filled is often
+  skipped. (`announce.e2e.mjs`)
+- **No text only in a tooltip.** A phone and a keyboard never see it.
+- **3 to 1** against what is behind for field borders, focus rings and any shape that carries
+  meaning; 4.5 to 1 for words.
+- **24 px targets** at least, 40 px high for a thumb in the panel.
+- **The chosen one looks chosen in a contrast theme:** a shadow or a soft fill is dropped there,
+  so give it an outline or `Highlight`. (`every-screen.e2e.mjs`)
+
+## Seeing what a change moved
+
+Run `npm run compare:looks -- origin/main` (in `clients/`) before a pull request that touches a
+shared style, and look at every page you didn't mean to change. It builds `origin/main` and your
+working tree, photographs every page of both with the same made-up answers (phone and laptop,
+light and dark), and writes `index.html` with only the pages that differ, the most changed first
+(`--out <folder>` picks where; `--only Waivers` picks pages; a second ref compares two commits).
+It takes a few minutes and is not a check: a wanted change is a difference too. A page one of the
+versions can't show is listed as "could not open".
+
 ## During the season
 
 From 15 August to the end of the fantasy playoffs (week 17), no page, tab or button moves,
@@ -190,7 +218,7 @@ Allowed in those months: mending a fault (also when the mend has to move a butto
 that is covered on a phone for example), wording inside a page, and new things that move
 nothing. A pull request that has to break the rule says why in its description. Outside
 those months a move is fine, with a line in What's new saying where the thing went
-(`clients/src/site/whats-new-list.ts`).
+(a file in `clients/src/site/whats-new/`).
 
 ## The visual standard
 
@@ -276,3 +304,32 @@ A player's name is never a label: it is larger or heavier than the line under it
 below 12. The live draft panel keeps its own sizes, set for a glance. `tests/text-size.test.ts`
 holds the rule for the shared classes, and `tests/e2e/text-size.e2e.mjs` checks that under 45% of
 the characters on This week, Lineup, Waivers and the trade ideas are 13 px or smaller.
+
+## A new page
+
+A page beside League is a folder of `clients/src/dashboard/` with an `index.html` and a
+`page.json`. That file is all the build, the menu, site search, the server and the phone and
+accessibility checks need (`clients/scripts/pages.mjs` checks it). Ten lines:
+
+```json
+{
+  "label": "Bye weeks",
+  "report": "Bye weeks",
+  "menu": { "section": "Prep", "order": 65 },
+  "footer": null,
+  "search": { "order": 65, "icon": "clock", "words": "off week", "where": "Prep" },
+  "everything": { "group": "NFL", "line": "When is my player off?", "added": "2027-03-01" },
+  "description": "Every NFL team's bye week, for planning your fantasy football roster."
+}
+```
+
+- `label`, `report` (its name in a problem report), `menu`, `footer`, `search` and
+  `everything` are always there; `null` means not there. Each `order` is that page's alone.
+- `description` is what a link preview says, under 160 characters.
+- `sharePicture` (`share-<page>.png`) is the page's own picture under a shared link, drawn by
+  `npm run share:images`. Without one the link shows `share.png`.
+- `listed` (`{ "order": 100 }`) lets search engines list it. Leave it out unless that is meant.
+- `checks` (`{ "phone": false }`) leaves it out of a walk. Leave it out: every page is walked.
+
+- `everything` puts it on Everything (/app/all/): its group, the question it answers, and the
+  day it was added (marked New for two weeks). A League tab says these in `site/jump-list.ts`.

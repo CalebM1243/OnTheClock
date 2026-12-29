@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { DESKTOP, PHONE, WAIT, check, serve } from "./audit.mjs";
-import { launchBrowser } from "./browser.mjs";
+import { engineName, launchBrowser } from "./browser.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 
@@ -136,18 +136,14 @@ async function phone(browser, base) {
             lists.length === 1,
             `phone: the first visit asks for the list once (${lists.length})`,
         );
-        // The second visit: asked for before the page's code, and not again by the page.
+        // The second visit: asked for once.
         lists.length = 0;
-        const early = page.waitForRequest("**/api/v1/board?**");
-        await page.reload({ waitUntil: "commit" });
-        const request = await early;
-        const before = await page.evaluate(
-            () => globalThis.document.querySelector(".otb-row") === null,
-        );
-        check(before, "phone: a second visit asks for the list before the page has drawn it");
+        const again = page.waitForRequest("**/api/v1/board?**");
+        await page.reload();
+        const request = await again;
         check(
             request.headers().authorization === `Bearer ${"k".repeat(24)}`,
-            "phone: the early request carries the key",
+            "phone: the second visit's request carries the key",
         );
         await page.locator(".otb-row").first().waitFor();
         await page.waitForFunction(
@@ -157,6 +153,25 @@ async function phone(browser, base) {
         check(
             lists.length === 1,
             `phone: the second visit asks for the list once (${lists.length})`,
+        );
+
+        // And asked for without the page's own code, by core/early.ts: here that code is
+        // empty, so nothing else can have sent the request. (Holding the code back instead
+        // held the early script too in WebKit; looking for rows after the request lost a
+        // race with an instant answer.)
+        let emptied = 0;
+        await page.route(/\/assets\/board-[\w-]+\.js$/, (route) => {
+            emptied += 1;
+            return route.fulfill({ contentType: "text/javascript", body: "" });
+        });
+        const early = page.waitForRequest("**/api/v1/board?**");
+        await page.reload({ waitUntil: "commit" });
+        await early;
+        check(true, "phone: a later visit asks for the list without the page's own code");
+        await page.waitForLoadState();
+        check(
+            emptied === 1 && (await rowsIn(page)) === 0,
+            `phone: and the page's code was left out (${emptied})`,
         );
     } finally {
         await context.close();
@@ -199,6 +214,9 @@ async function starred(browser, base, width) {
             notes.set(playerId, saved);
             return route.fulfill(json(saved));
         });
+        await page.route("**/api/v1/board/notes/order", (route) =>
+            route.fulfill(json({ players: [] })),
+        );
         await page.reload();
         const star = page.getByRole("button", { name: "Player Number1 on my list", exact: true });
         const box = await star.boundingBox();
@@ -225,6 +243,154 @@ async function starred(browser, base, width) {
         });
         check(fit.cut === 0, `${width}: no name is cut off (${fit.cut})`);
         check(fit.wide <= 0, `${width}: no sideways scroll (${fit.wide} px)`);
+        // Nothing to choose from is out of sight: every view, and on all but the narrowest
+        // phone every position beside the search button. The Filter chip after them scrolls.
+        const hidden = await page.evaluate(() => {
+            const past = (selector) => {
+                const row = globalThis.document.querySelector(selector);
+                return row.scrollWidth - row.clientWidth;
+            };
+            const row = globalThis.document.querySelector(".otb-chips");
+            const last = [...row.querySelectorAll("[data-pos]")].pop();
+            return {
+                views: past(".otb-views"),
+                positions: Math.round(
+                    last.getBoundingClientRect().right - row.getBoundingClientRect().right,
+                ),
+            };
+        });
+        check(hidden.views <= 1, `${width}: every view is in sight (${hidden.views} px past)`);
+        check(
+            width < 360 || hidden.positions <= 1,
+            `${width}: every position is in sight (${hidden.positions} px past)`,
+        );
+    } finally {
+        await context.close();
+    }
+}
+
+/** The toolbar on a small phone, in August (no "for this week" note): the first player
+ * comes soon, the positions work from the middle of the list, and a tier jump lands. */
+async function toolbar(browser, base) {
+    const { context, page } = await open(browser, base, {
+        ...PHONE,
+        viewport: { width: 390, height: 664 },
+    });
+    try {
+        await page.clock.setFixedTime(new Date("2027-08-20T17:00:00Z"));
+        await page.reload();
+        await page.locator(".otb-row").first().waitFor();
+        const top = await page.evaluate(
+            () => globalThis.document.querySelector(".otb-row").getBoundingClientRect().top,
+        );
+        check(top <= 440, `toolbar: the first player starts at ${Math.round(top)} px of 664`);
+        await page.waitForFunction(
+            (all) => globalThis.document.querySelectorAll(".otb-row").length === all,
+            PLAYERS,
+        );
+        await page.evaluate(() => globalThis.scrollTo(0, 4000));
+        await page.locator(".otb-filters[data-stuck]").waitFor();
+        await page.waitForFunction(() =>
+            /^Tier \d+$/.test(globalThis.document.querySelector(".otb-here").textContent),
+        );
+        check(true, "toolbar: stuck, it names the tier in view");
+        await page.getByRole("button", { name: "RB", exact: true }).click();
+        await page.waitForFunction(() => {
+            const bar = globalThis.document.querySelector(".otb-filters");
+            const first = globalThis.document.querySelector(".otb-row .ot-pos");
+            const box = first.getBoundingClientRect();
+            return (
+                first.dataset.pos === "RB" &&
+                bar.getBoundingClientRect().top >= 0 &&
+                box.top > 0 &&
+                box.top < globalThis.innerHeight
+            );
+        });
+        check(true, "toolbar: from the middle, RB shows running backs from the top");
+        // The search opens over the positions, and closes again.
+        const field = page.getByRole("searchbox");
+        await field.click();
+        const open390 = await field.boundingBox();
+        check(open390.width > 250, `toolbar: the search opens wide (${open390.width} px)`);
+        await page.getByRole("button", { name: "Close the search" }).click();
+        check((await field.boundingBox()).width <= 44, "toolbar: and closes to its button");
+        await page.getByRole("button", { name: /^Tier 2,/ }).click();
+        await page.waitForFunction(() => {
+            const head = globalThis.document.getElementById("otb-tier-head-2");
+            const bar = globalThis.document.querySelector(".otb-filters");
+            const at = head.getBoundingClientRect().top;
+            return at >= bar.getBoundingClientRect().bottom - 1 && at < globalThis.innerHeight / 2;
+        });
+        check(true, "toolbar: a tier jump lands with its heading in view");
+    } finally {
+        await context.close();
+    }
+}
+
+/** "In draft order": the person's picks stand between the rows, the choice is kept over a
+ * reload, and it is drawn fast on a slow phone. */
+async function draftOrder(browser, base) {
+    const { context, page } = await open(browser, base, {
+        ...PHONE,
+        viewport: { width: 320, height: 700 },
+    });
+    try {
+        await page.evaluate(() =>
+            globalThis.localStorage.setItem(
+                "ontheclock.setup.v1",
+                JSON.stringify({ source: { kind: "typed" }, teams: 12, slot: 5 }),
+            ),
+        );
+        await page.reload();
+        await page.locator(".otb-row").first().waitFor();
+        // Only Chromium can slow the processor down; WebKit is timed at full speed.
+        const slow = engineName() === "chromium" ? await context.newCDPSession(page) : null;
+        await slow?.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+        // The best of three presses, each from the whole list at rest: a list still coming in
+        // draws a piece of itself inside the press, and one sample on a shared runner can
+        // catch a pause that has nothing to do with the page (633 ms on 12-28). Code that is
+        // slow to draw is slow all three times.
+        const whole = () =>
+            page.waitForFunction(
+                (all) => globalThis.document.querySelectorAll(".otb-row").length === all,
+                PLAYERS,
+            );
+        const press = () =>
+            page.evaluate(
+                () =>
+                    new Promise((done) => {
+                        const button = [...globalThis.document.querySelectorAll("button")].find(
+                            (b) => b.textContent === "In draft order",
+                        );
+                        const from = globalThis.performance.now();
+                        button.click();
+                        globalThis.requestAnimationFrame(() =>
+                            globalThis.setTimeout(() => done(globalThis.performance.now() - from)),
+                        );
+                    }),
+            );
+        const times = [];
+        for (let sample = 0; sample < 3; sample += 1) {
+            if (sample > 0) await press(); // back to the value order
+            await whole();
+            times.push(await press());
+        }
+        const took = Math.min(...times);
+        await slow?.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+        // 200 ms is the aim on a person's phone; a shared test runner gets room.
+        check(
+            took < 600,
+            `draft order: drawn in ${Math.round(took)} ms${slow ? " at 4x slower" : ""}`,
+        );
+        await page.reload();
+        const line = page.getByRole("heading", { name: "Your pick 1.05 5th overall" });
+        await line.waitFor();
+        check(true, "draft order: the choice is kept, with the first pick marked");
+        const wide = await page.evaluate(() => {
+            const root = globalThis.document.documentElement;
+            return root.scrollWidth - root.clientWidth;
+        });
+        check(wide <= 0, `draft order: no sideways scroll at 320 px (${wide} px)`);
     } finally {
         await context.close();
     }
@@ -237,7 +403,9 @@ async function main() {
     try {
         await phone(browser, base);
         await desktop(browser, base);
-        for (const width of [320, 390, 1280]) await starred(browser, base, width);
+        await draftOrder(browser, base);
+        await toolbar(browser, base);
+        for (const width of [320, 360, 390, 1280]) await starred(browser, base, width);
     } finally {
         await browser.close();
         server.close();

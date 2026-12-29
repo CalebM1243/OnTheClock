@@ -3,14 +3,15 @@
  * lineup in hindsight (the same players it held, started to the real league's slots)
  * against the lineup it really started, plus the wins that gap cost.
  */
-import type { JSX } from "preact";
-import { Tap } from "../player/Tap";
+import { Fragment, type ComponentChildren, type JSX } from "preact";
+import { Tap, TapName } from "../player/Tap";
 
 import type { RegretBlunderOut, RegretOut, RegretPlayerOut, RegretTeamOut } from "../core/api.gen";
 import { TeamDisc } from "../site/TeamDisc";
 import { Icon } from "../site/Icon";
 import { More } from "./More";
 import { plural } from "./plural";
+import { YourLead, YourWeeks } from "./RegretYours";
 import { ShowAll } from "./ShowAll";
 import { Figure, TeamRow } from "./TeamRow";
 
@@ -19,6 +20,8 @@ export function RegretPanel(props: {
   readonly regret: RegretOut | null | undefined;
   /** A team's name as the page shows it. */
   readonly label: Label;
+  /** The person's own team, where the league says which it is. */
+  readonly mine?: number | null | undefined;
 }): JSX.Element {
   const { regret } = props;
   if (regret?.bestBall === true) {
@@ -31,7 +34,7 @@ export function RegretPanel(props: {
   if (regret === null || regret === undefined || regret.teams.length === 0) {
     return <p class="ots-status">No lineups to compare yet: no week has been scored.</p>;
   }
-  return <RegretView regret={regret} label={props.label} />;
+  return <RegretView regret={regret} label={props.label} mine={props.mine} />;
 }
 
 type Label = (team: number) => string;
@@ -50,54 +53,101 @@ export function heat(value: number, worst: number): number {
   return worst <= 0 ? 0 : Math.min(1, Math.max(0, value / worst));
 }
 
-function RegretView(props: { readonly regret: RegretOut; readonly label: Label }): JSX.Element {
+function RegretView(props: {
+  readonly regret: RegretOut;
+  readonly label: Label;
+  readonly mine?: number | null | undefined;
+}): JSX.Element {
   const { regret, label } = props;
+  const mine = regret.teams.find((t) => t.team === props.mine);
   return (
     <div class="otl-page" data-cols="">
-      <Worst regret={regret} label={label} />
+      <Worst regret={regret} label={label} mine={mine} />
       <div class="otl-col">
         <Leaderboard regret={regret} label={label} />
       </div>
       <div class="otl-col">
-        <section class="ots-card" aria-labelledby="otb-blunders-title">
-          <h2 id="otb-blunders-title">Costliest weeks</h2>
-          {regret.blunders.length === 0 ? (
-            <p>Every lineup was the best one. Nothing to show.</p>
-          ) : (
-            <ShowAll items={regret.blunders} what="weeks" first={3}>
-              {(shown) => (
-                <ol class="otl-teams">
-                  {shown.map((b, index) => (
-                    <BlunderItem key={index} blunder={b} label={label} />
-                  ))}
-                </ol>
-              )}
-            </ShowAll>
-          )}
-        </section>
+        <Blunders regret={regret} label={label} mine={mine} />
       </div>
       <WeekGrid regret={regret} label={label} />
     </div>
   );
 }
 
-/** The team that left the most, first, with what the league lost by it. */
-function Worst(props: { readonly regret: RegretOut; readonly label: Label }): JSX.Element {
-  const { regret, label } = props;
+function BlunderList(props: {
+  readonly blunders: readonly RegretBlunderOut[];
+  readonly label: Label;
+}): JSX.Element {
+  return (
+    <ShowAll items={props.blunders} what="weeks" first={3}>
+      {(shown) => (
+        <ol class="otl-teams">
+          {shown.map((b, index) => (
+            <BlunderItem key={index} blunder={b} label={props.label} />
+          ))}
+        </ol>
+      )}
+    </ShowAll>
+  );
+}
+
+/** The costliest weeks: yours first where the team is known. */
+function Blunders(props: {
+  readonly regret: RegretOut;
+  readonly label: Label;
+  readonly mine: RegretTeamOut | undefined;
+}): JSX.Element {
+  const { regret, label, mine } = props;
+  const yours = regret.blunders.filter((b) => b.team === mine?.team);
+  const others = regret.blunders.filter((b) => b.team !== mine?.team);
+  return (
+    <section class="ots-card" aria-labelledby="otb-blunders-title">
+      <h2 id="otb-blunders-title">Costliest weeks</h2>
+      {mine !== undefined && (
+        <>
+          <h3 class="otl-group">Yours</h3>
+          {yours.length === 0 ? (
+            <YourWeeks regret={regret} mine={mine} />
+          ) : (
+            <BlunderList blunders={yours} label={label} />
+          )}
+          {others.length > 0 && <h3 class="otl-group">The league's</h3>}
+        </>
+      )}
+      {regret.blunders.length === 0
+        ? mine === undefined && <p>Every lineup was the best one. Nothing to show.</p>
+        : others.length > 0 && <BlunderList blunders={others} label={label} />}
+    </section>
+  );
+}
+
+/** Your own team first where it is known; else the team that left the most. */
+function Worst(props: {
+  readonly regret: RegretOut;
+  readonly label: Label;
+  readonly mine: RegretTeamOut | undefined;
+}): JSX.Element {
+  const { regret, label, mine } = props;
   const worst = regret.teams[0] as RegretTeamOut;
   return (
     <section class="ots-card otl-leadcard otl-wide" aria-labelledby="otb-title">
       <h2 id="otb-title" data-page-heading>
         Points left on the bench
       </h2>
-      <div class="otl-half-team">
-        <TeamDisc team={worst.team} name={label(worst.team)} size="l" />
-        <span class="otl-team-words">
-          <span class="otl-kicker">Left the most</span>
-          <strong class="otl-team-name">{label(worst.team)}</strong>
-        </span>
-        <Figure under={`pts in ${plural(regret.weeks, "week")}`}>{worst.regret.toFixed(1)}</Figure>
-      </div>
+      {mine === undefined ? (
+        <div class="otl-half-team">
+          <TeamDisc team={worst.team} name={label(worst.team)} size="l" />
+          <span class="otl-team-words">
+            <span class="otl-kicker">Left the most</span>
+            <strong class="otl-team-name">{label(worst.team)}</strong>
+          </span>
+          <Figure under={`pts in ${plural(regret.weeks, "week")}`}>
+            {worst.regret.toFixed(1)}
+          </Figure>
+        </div>
+      ) : (
+        <YourLead regret={regret} mine={mine} label={label} />
+      )}
       {regret.opponentsKnown && <p class="otb-lead">{lead(regret)}</p>}
     </section>
   );
@@ -307,8 +357,13 @@ function WeekFaces(props: {
   );
 }
 
-const listed = (players: readonly RegretPlayerOut[]): string =>
-  players.map((p) => `${p.name} ${p.points.toFixed(1)}`).join(", ");
+const listed = (players: readonly RegretPlayerOut[]): ComponentChildren =>
+  players.map((p, i) => (
+    <Fragment key={`${i} ${p.name}`}>
+      {i > 0 && ", "}
+      <TapName player={p} /> {p.points.toFixed(1)}
+    </Fragment>
+  ));
 
 function BlunderItem(props: {
   readonly blunder: RegretBlunderOut;
@@ -342,7 +397,7 @@ function BlunderItem(props: {
       {(sat.length > FACES || played.length > FACES) && (
         <More label="Everyone in this swap">
           <p class="otl-note">Sat: {listed(sat)}.</p>
-          <p class="otl-note">Played: {listed(played) || "nobody"}.</p>
+          <p class="otl-note">Played: {played.length > 0 ? listed(played) : "nobody"}.</p>
         </More>
       )}
     </li>

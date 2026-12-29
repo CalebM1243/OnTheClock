@@ -113,10 +113,10 @@ works for a test, and its rooms open at the same address as a league's draft roo
 ## How it is put together
 
 ```
-api/openapi.json     the backend's description of its JSON (written by scripts/dump_openapi.py)
+api/                 the backend's description of its JSON, a file per area (scripts/dump_openapi.py)
 src/core/            no browser, no framework: everything here is plain functions and classes
   espn.ts            ESPN: which socket lines may leave the page, the room's address, trimming league JSON
-  api.gen.ts         types generated from api/openapi.json (npm run gen:api)
+  api.gen.ts         types made from api/, not committed (npm makes it; npm run gen:api)
   messages.ts        the live channel's messages; every incoming one is checked here
   channel.ts         the websocket client: hello, reconnects with back-off, gives up after a limit
   state.ts           the last board, predictions and advice, folded from messages
@@ -190,7 +190,7 @@ response shape changes in `backend/`:
 
 ```bash
 cd backend
-uv run python ../clients/scripts/dump_openapi.py ../clients/api/openapi.json
+uv run python ../clients/scripts/dump_openapi.py ../clients/api
 uv run python ../clients/scripts/record_channel.py ../clients/tests/fixtures/channel-recorded.json
 uv run python ../clients/scripts/record_lineup.py ../clients/tests/fixtures/lineup-recorded.json
 cd ../clients
@@ -199,7 +199,7 @@ npm run typecheck && npm test
 ```
 
 CI does the same on every pull request that touches `backend/` or `clients/` and fails
-if `api/openapi.json` or `src/core/api.gen.ts` is out of date, so a changed shape shows
+if a file of `api/` is out of date, so a changed shape shows
 up as a type error here instead of as a broken panel during a draft. It also records
 the channel and the Lineup route afresh and runs the contract tests on those recordings.
 
@@ -229,7 +229,7 @@ loaded from, so there is nothing to configure in it and no cross-origin request.
   carries the title, description and share picture; the backend serves `/robots.txt`, which lists
   only the front page, guide, privacy and terms. The share picture's address is relative
   (`/app/share.png`) because no web address is in the repo yet: once there is one, make it absolute.
-- **Opening fast on a phone.** Four parts, each of which the page works without. (1) The build
+- **Opening fast on a phone.** Five parts, each of which the page works without. (1) The build
   draws every page's header, title and grey shapes into its HTML (`src/site/first-screen.tsx`,
   `scripts/first-screen-plugin.mjs`): change a page's title and `tests/e2e/first-screen.e2e.mjs`
   asks for the same change there. (2) `src/site/early-start.ts`, a small script ahead of the
@@ -243,7 +243,9 @@ loaded from, so there is nothing to configure in it and no cross-origin request.
   the pages themselves first and then their code (`next.json`), never on a weak signal or
   during a draft; the server lets a browser keep a bar page for five minutes (`PAGE_CACHE` in
   `backend/src/ontheclock/api/web.py`), so a tap on the bar asks the server for nothing but
-  the league's numbers (`tests/e2e/bar-ahead.e2e.mjs`).
+  the league's numbers (`tests/e2e/bar-ahead.e2e.mjs`). (5) The build leaves a
+  brotli-packed copy beside each script (`scripts/packed-plugin.mjs`) and the server sends
+  that copy to browsers that take it: an eighth less to download on a first open.
 - It opens on a form: the draft's link (or number) and the server's access token.
   `?draft=<number>` in the address skips the form, so a link can be sent to a phone.
 - The token, the last draft and the team chosen per draft are kept in that browser's

@@ -3,6 +3,7 @@
  * a defense for the week. This week, Lineup and Waivers all build their rows here, so the
  * same advice reads the same wherever it stands (issue #1390).
  */
+import { withNames, type Named } from "../player/Tap";
 import type { JSX } from "preact";
 
 import type {
@@ -107,12 +108,16 @@ export interface Move {
   readonly before: string | null;
   /** Small lines below: who else changes spots, what comes first. */
   readonly notes: readonly string[];
+  /** Players the notes name who have no picture in the row. */
+  readonly who?: readonly Named[];
 }
 
 /** A move as a row. `alone`: the row opens a tab, so only the pictures open their players. */
 export function MoveRow(props: { readonly move: Move; readonly alone?: boolean }): JSX.Element {
   const { first, second, points, span, tags, before, notes } = props.move;
   const alone = props.alone === true;
+  // Where the row opens a tab it is pressed as a whole, so its words stay words.
+  const who = alone ? [] : (props.move.who ?? []);
   return (
     <PlayerRow
       first={<Half {...first} alone={alone} />}
@@ -121,7 +126,7 @@ export function MoveRow(props: { readonly move: Move; readonly alone?: boolean }
       span={span}
       tags={tags}
       by={[
-        ...notes,
+        ...notes.map((note) => withNames(note, who)),
         before !== null && (
           <span class="otl-by-when">
             <Icon name="clock" size={14} /> {beforeText(before)}
@@ -312,6 +317,14 @@ function reason(move: WaiverMove, advice: WaiverAdvice): string {
   return out === undefined ? "" : outText(out);
 }
 
+/** Everyone a note may name, but for those whose picture the row already has. */
+function unpictured(advice: WaiverAdvice, pictured: readonly (WaiverPlayer | null)[]) {
+  const shown = new Set(pictured.map((p) => p?.playerId));
+  // An answer kept from an older version can lack a list.
+  const all = [...(advice.roster || []), ...(advice.alerts || []).map((a) => a.player)];
+  return all.filter((p) => !shown.has(p.playerId));
+}
+
 const outText = (player: WaiverPlayer): string =>
   `Your ${player.position ?? "player"} ${player.name} is ${statusWords(player.injury)?.tag === "IR" ? "on IR" : "out"}.`;
 
@@ -352,6 +365,7 @@ export function pickupMove(move: WaiverMove, advice: WaiverAdvice, now: number):
     ],
     before: null,
     notes: [reason(move, advice), order].filter((note) => note !== ""),
+    who: unpictured(advice, [add, drop, toIr]),
   };
 }
 

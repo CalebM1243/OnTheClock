@@ -1,0 +1,392 @@
+/** "Your players" (issue #2036): how the leagues' answers join by player, and the page. */
+import { undraftedAll } from "../src/league/AllLeagues";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import type { LineupOut, LineupPlayerOut, MatchupOut, WaiverAdvice } from "../src/core/api.gen";
+import { BUSY_MS, KEEP_MS, type LeagueWeek, type MyLeague } from "../src/league/all-leagues";
+import {
+  bothWays,
+  cheerFor,
+  fromLineup,
+  fromMatchup,
+  heldText,
+  isOut,
+  joinPlayers,
+  pointsText,
+  type Held,
+  type LeagueRoster,
+} from "../src/league/all-players";
+import { parseDeepLink } from "../src/league/deep-link";
+import { PLAYERS_ID } from "../src/league/league-count";
+import { BEFORE_WEEK_ONE } from "../src/league/load";
+import { TABS } from "../src/league/tabs";
+import { forgetBoth, YourPlayers, type YourPlayersProps } from "../src/league/YourPlayers";
+
+afterEach(() => {
+  cleanup();
+  forgetBoth();
+  vi.useRealTimers();
+});
+
+const league = (leagueId: string, name: string, platform: "sleeper" | "espn" = "sleeper") =>
+  ({
+    platform,
+    leagueId,
+    name,
+    teams: 12,
+    username: platform === "sleeper" ? "me" : null,
+    undrafted: false,
+    draftAt: null,
+    over: false,
+    readAt: null,
+  }) satisfies MyLeague;
+
+const OFFICE = league("1", "Office");
+const FAMILY = league("2", "Family", "espn");
+const SCHOOL = league("3", "School");
+
+const held = (playerId: string, name: string, more: Partial<Held> = {}): Held => ({
+  playerId,
+  name,
+  position: "WR",
+  team: "CIN",
+  injury: null,
+  points: 10,
+  ...more,
+});
+
+const roster = (of: MyLeague, more: Partial<LeagueRoster> = {}): LeagueRoster => ({
+  league: of,
+  starts: [],
+  bench: [],
+  against: [],
+  ...more,
+});
+
+const names = (rows: readonly { player: Held }[]) => rows.map((row) => row.player.name);
+
+describe("the address", () => {
+  it("opens this list, under a name no tab has", () => {
+    expect(parseDeepLink("#your-players")?.tab).toBe(PLAYERS_ID);
+    // A tab of the same id would open this list in its place (the All players list).
+    expect(TABS.map((tab) => tab.id)).not.toContain(PLAYERS_ID);
+  });
+});
+
+describe("joining players", () => {
+  it("counts one man over three leagues on two sites", () => {
+    const rows = joinPlayers([
+      roster(OFFICE, { starts: [held("s1", "D.J. Moore", { points: 12.4 })] }),
+      roster(FAMILY, { starts: [held("e1", "DJ Moore", { points: 15.1 })] }),
+      roster(SCHOOL, { bench: [held("s1", "D.J. Moore", { points: 14 })] }),
+    ]);
+    expect(rows).toHaveLength(1);
+    expect(heldText(rows[0]!)).toBe("Starts in 2, bench in 1");
+    expect(pointsText(rows[0]!)).toBe("12.4 to 15.1 pts");
+  });
+
+  it("joins a suffix and a club written two ways", () => {
+    const rows = joinPlayers([
+      roster(OFFICE, { starts: [held("s1", "Brian Robinson Jr.", { team: "WAS" })] }),
+      roster(FAMILY, { starts: [held("e1", "Brian Robinson", { team: "WSH" })] }),
+    ]);
+    expect(rows).toHaveLength(1);
+  });
+
+  it("keeps apart two of one name, club and position, on every site", () => {
+    const rows = joinPlayers([
+      roster(OFFICE, { starts: [held("s1", "Mike Williams"), held("s2", "Mike Williams")] }),
+      roster(FAMILY, { starts: [held("e1", "Mike Williams")] }),
+      roster(SCHOOL, { starts: [held("s1", "Mike Williams")] }),
+    ]);
+    expect(rows.map((row) => row.starts.length)).toEqual([2, 1, 1]);
+  });
+
+  it("needs the position and the club as well as the name", () => {
+    const rows = joinPlayers([
+      roster(OFFICE, { starts: [held("s1", "Josh Allen", { position: "QB", team: "BUF" })] }),
+      roster(FAMILY, { starts: [held("e1", "Josh Allen", { position: "DL", team: "JAX" })] }),
+    ]);
+    expect(rows).toHaveLength(2);
+  });
+
+  it("joins a defense by its club, whatever the site calls it", () => {
+    const def = { position: "DEF", team: "KC" };
+    const rows = joinPlayers([
+      roster(OFFICE, { starts: [held("KC", "Kansas City Chiefs", def)] }),
+      roster(FAMILY, { starts: [held("-16012", "Chiefs D/ST", def)] }),
+    ]);
+    expect(rows).toHaveLength(1);
+  });
+
+  it("a traded player joins only once both sites show his new club", () => {
+    const at = (team: string) => ({ team });
+    const before = joinPlayers([
+      roster(OFFICE, { starts: [held("s1", "Davante Adams", at("NYJ"))] }),
+      roster(FAMILY, { starts: [held("e1", "Davante Adams", at("LV"))] }),
+    ]);
+    expect(before).toHaveLength(2);
+  });
+
+  it("says who to cheer for and who goes both ways", () => {
+    const rows = joinPlayers([
+      roster(OFFICE, {
+        starts: [held("1", "Ours"), held("2", "Both")],
+        against: [held("9", "Them")],
+      }),
+      roster(SCHOOL, { starts: [held("1", "Ours")], against: [held("2", "Both")] }),
+    ]);
+    expect(names(cheerFor(rows))).toEqual(["Ours"]);
+    expect(names(bothWays(rows))).toEqual(["Both"]);
+    // A man who only plays against you is not one of your players.
+    expect(names(rows)).toEqual(["Ours", "Both"]);
+  });
+
+  it("orders by leagues, then points, and leaves a number out where none is known", () => {
+    const rows = joinPlayers([
+      roster(OFFICE, {
+        starts: [held("1", "Low", { points: 3 }), held("2", "High", { points: 20 })],
+        bench: [held("3", "Unknown", { points: null })],
+      }),
+    ]);
+    expect(names(rows)).toEqual(["High", "Low", "Unknown"]);
+    expect(pointsText(rows[2]!)).toBe("");
+    expect(heldText(rows[2]!)).toBe("Bench in 1");
+  });
+});
+
+const man = (name: string, more: Partial<LineupPlayerOut> = {}): LineupPlayerOut => ({
+  playerId: name,
+  name,
+  position: "RB",
+  team: "KC",
+  injury: null,
+  projected: 10,
+  low: 3,
+  high: 18,
+  counted: null,
+  ...more,
+});
+
+const lineup = (more: Partial<LineupOut> = {}) =>
+  ({
+    week: 16,
+    team: "Us",
+    opponent: "Them",
+    startersKnown: true,
+    setSeats: [{ slot: "RB", player: man("Starter") }],
+    best: [{ slot: "RB", player: man("Best") }],
+    ...more,
+  }) as unknown as LineupOut;
+
+const week = (mine: Partial<LineupOut> = {}, theirs: unknown = null): LeagueWeek =>
+  ({ kind: "ok", missing: null, work: { mine: lineup(mine), theirs } }) as unknown as LeagueWeek;
+
+const both = (mine: string, theirs: string): MatchupOut =>
+  ({
+    week: 16,
+    current: true,
+    seats: [{ slot: "RB", mine: man(mine), theirs: man(theirs) }],
+    mine: { bench: [man("Sitter", { scored: 4.5, finished: true })] },
+    theirs: { bench: [man("Their sitter")] },
+  }) as unknown as MatchupOut;
+
+describe("one league's players", () => {
+  it("takes the other team's starters, not their bench", () => {
+    const got = fromMatchup(OFFICE, both("Mine", "Theirs"));
+    expect(got.against.map((p) => p.name)).toEqual(["Theirs"]);
+    expect(got.bench.map((p) => p.points)).toEqual([4.5]);
+  });
+
+  it("without an opponent: your lineup, and the bench from the waiver answer", () => {
+    const theirs = {
+      roster: [
+        { playerId: "Starter", name: "Starter" },
+        { playerId: "Spare", name: "Spare", shown: { counted: null, projected: 7 } },
+      ],
+    } as unknown as WaiverAdvice;
+    const ok = week({ opponent: null }, theirs) as Extract<LeagueWeek, { kind: "ok" }>;
+    const got = fromLineup(SCHOOL, ok.work)!;
+    expect(got.starts.map((p) => p.name)).toEqual(["Starter"]);
+    expect(got.bench.map((p) => [p.name, p.points])).toEqual([["Spare", 7]]);
+    expect(got.noBench).toBe(false);
+  });
+
+  it("best ball and unset lineups count the best one", () => {
+    const ok = week({ startersKnown: false }) as Extract<LeagueWeek, { kind: "ok" }>;
+    expect(fromLineup(SCHOOL, ok.work)!.starts.map((p) => p.name)).toEqual(["Best"]);
+  });
+
+  it("a knocked-out team is out", () => {
+    const ok = week({ knockedOut: { week: 9 } }) as Extract<LeagueWeek, { kind: "ok" }>;
+    expect(isOut(ok.work)).toBe(true);
+  });
+});
+
+/** The page over these leagues; `answers` says what each league's two lineups come to. */
+function page(
+  weeks: Record<string, LeagueWeek>,
+  answers: (leagueId: string) => [number, unknown],
+  more: Partial<YourPlayersProps> = {},
+) {
+  const asked: string[] = [];
+  const fetch = (url: string) => {
+    const id = /leagues\/(\d+)\/lineup\/matchup/.exec(url)![1]!;
+    asked.push(id);
+    const [status, body] = answers(id);
+    return Promise.resolve({ status, ok: status === 200, json: () => Promise.resolve(body) });
+  };
+  const props: YourPlayersProps = {
+    serverUrl: "https://example.test",
+    token: "league-token-0123456789",
+    fetch: fetch,
+    storage: { getItem: () => null },
+    now: () => 1000,
+    leagues: [OFFICE, FAMILY, SCHOOL],
+    weekOf: (of) => weeks[of.leagueId] ?? null,
+    read: () => undefined,
+    onBack: () => undefined,
+    ...more,
+  };
+  return { asked, props, ...render(<YourPlayers {...props} />) };
+}
+
+const all = { "1": week(), "2": week(), "3": week() };
+const fine = (id: string): [number, unknown] => [200, both("Mine", id === "2" ? "Mine" : "Foe")];
+
+describe("the page", () => {
+  it("asks once per league, lists them, and links each league's lineup", async () => {
+    const first = page(all, fine);
+    expect(await screen.findByText("Counted 3 of 3 leagues")).toBeTruthy();
+    expect(first.asked).toEqual(["1", "2", "3"]);
+    expect(screen.getByRole("heading", { name: "Both ways" })).toBeTruthy();
+    const link = screen.getAllByRole("link", { name: "Office" })[0]!;
+    expect(link.getAttribute("href")).toBe("#lineup/sleeper/1/me");
+    expect(screen.getAllByRole("link", { name: "Family" })[0]!.getAttribute("href")).toBe(
+      "#lineup/espn/2",
+    );
+    // Opened again within 5 minutes: nothing is asked.
+    first.unmount();
+    const again = page(all, fine);
+    await screen.findByText("Counted 3 of 3 leagues");
+    expect(again.asked).toEqual([]);
+    again.unmount();
+    const later = page(all, fine, { now: () => 1000 + KEEP_MS });
+    await screen.findByText("Counted 3 of 3 leagues");
+    expect(later.asked).toEqual(["1", "2", "3"]);
+  });
+
+  it.each([
+    [null, "Your players show here after your draft."],
+    [Date.UTC(2027, 7, 27, 18), /after your draft\. Your next draft is .*27/],
+  ])("before any league drafts, says so and counts nothing (%s)", (draftAt, words) => {
+    page({}, fine, { leagues: [], undrafted: { draftAt } });
+    expect(screen.getByText(words)).toBeTruthy();
+    expect(screen.queryByText(/Counted/)).toBeNull();
+  });
+
+  it("knows when no league has drafted, and the soonest draft", () => {
+    const later = { ...OFFICE, undrafted: true, draftAt: 9000 };
+    const soon = { ...FAMILY, undrafted: true, draftAt: 5000 };
+    const past = { ...SCHOOL, undrafted: true, draftAt: 10 };
+    expect(undraftedAll([later, soon, past], 1000)).toEqual({ draftAt: 5000 });
+    expect(undraftedAll([past], 1000)).toEqual({ draftAt: null });
+    expect(undraftedAll([later, OFFICE], 1000)).toBeUndefined();
+    expect(undraftedAll([], 1000)).toBeUndefined();
+  });
+
+  it("with one league, counts no leagues and has no list to cheer for", async () => {
+    page(all, fine, { leagues: [OFFICE] });
+    expect(await screen.findByText("Starting")).toBeTruthy();
+    expect(screen.getByText("On your bench")).toBeTruthy();
+    expect(screen.queryByText(/Counted|Starts in|Bench in/)).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Cheer for" })).toBeNull();
+  });
+
+  it("says which league is missing and tries it again", async () => {
+    let down = true;
+    const read = vi.fn();
+    const answers = (id: string): [number, unknown] => (id === "2" && down ? [500, {}] : fine(id));
+    page(all, answers, { read });
+    expect(await screen.findByText("Counted 2 of 3 leagues")).toBeTruthy();
+    const said = screen.getByText("Family isn't counted: we couldn't read it.");
+    down = false;
+    fireEvent.click(within(said.parentElement!).getByRole("button"));
+    expect(read).toHaveBeenCalledWith(FAMILY);
+    expect(await screen.findByText("Counted 3 of 3 leagues")).toBeTruthy();
+  });
+
+  it("says so when every league fails", async () => {
+    page(all, () => [500, {}]);
+    expect(await screen.findByText("Counted 0 of 3 leagues")).toBeTruthy();
+    expect(screen.getAllByText(/isn't counted/)).toHaveLength(3);
+  });
+
+  it("waits a minute after too many tries, then asks again", async () => {
+    vi.useFakeTimers();
+    let tries = 0;
+    page(all, (id) => (tries++ === 0 ? [429, {}] : fine(id)));
+    await vi.advanceTimersByTimeAsync(10);
+    expect(screen.getByText("Too many tries. Checking again in a minute.")).toBeTruthy();
+    await vi.advanceTimersByTimeAsync(BUSY_MS + 500);
+    expect(screen.getByText("Counted 3 of 3 leagues")).toBeTruthy();
+  });
+
+  it("leaves out what has no week, and counts ten leagues at most", async () => {
+    const leagues = Array.from({ length: 14 }, (_, i) => league(`${i + 1}`, `L${i + 1}`));
+    const weeks: Record<string, LeagueWeek> = Object.fromEntries(
+      leagues.map((of) => [of.leagueId, week({ opponent: null })]),
+    );
+    weeks["1"] = { kind: "over" };
+    weeks["2"] = { kind: "quiet", message: BEFORE_WEEK_ONE };
+    const got = page(weeks, fine, { leagues });
+    await waitFor(() => expect(screen.getByText("Counted 8 of 14 leagues")).toBeTruthy());
+    // No opponent: nothing more to ask.
+    expect(got.asked).toEqual([]);
+  });
+});
+
+describe("opening a player from the list", () => {
+  /** The page with a fetch that also notes which player was asked for, and from where. */
+  async function listed() {
+    const paths: string[] = [];
+    const fetch = (url: string) => {
+      const path = new URL(url).pathname + new URL(url).search;
+      paths.push(path);
+      const id = /leagues\/(\d+)\/lineup\/matchup/.exec(path)?.[1];
+      const [status, body] = id === undefined ? [404, {}] : fine(id);
+      return Promise.resolve({ status, ok: status === 200, json: () => Promise.resolve(body) });
+    };
+    // The page has another league chosen than any in the list.
+    const storage = {
+      getItem: (key: string) =>
+        key === "ontheclock.league.v1" ? '{"leagueId":"999999","username":"me"}' : null,
+    };
+    const got = page(all, fine, { fetch, storage, leagues: [FAMILY, OFFICE] });
+    await screen.findByText("Counted 2 of 2 leagues");
+    return { ...got, paths };
+  }
+
+  it("asks the league that has him, on its own site, from his picture or a short list", async () => {
+    const { container, paths } = await listed();
+    const heads = [...container.querySelectorAll<HTMLElement>(".olp-line .ot-tap")];
+    expect(heads.length).toBeGreaterThan(0);
+    expect(heads.every((tap) => tap.closest("summary") === null)).toBe(true);
+    for (const tap of [
+      heads[0]!,
+      container.querySelector<HTMLElement>(".olp-short .ot-tapname")!,
+    ]) {
+      fireEvent.click(tap);
+      const id = tap.getAttribute("data-player")!;
+      await waitFor(() => expect(paths.at(-1)).toContain(`/players/${id}`));
+      const site = /^\/api\/v1\/(\w+)\/leagues\/(\d+)\//.exec(paths.at(-1)!)!;
+      expect([
+        ["espn", "2"],
+        ["sleeper", "1"],
+      ]).toContainEqual([site[1], site[2]]);
+      fireEvent.click(await screen.findByRole("button", { name: "Close" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    }
+  });
+});

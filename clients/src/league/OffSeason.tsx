@@ -351,6 +351,18 @@ export function looksBack(mine: MySeason | null, versus: boolean, whoLeft = true
             name: "Rivalries",
             about: "Your record against each leaguemate",
           } as const,
+          {
+            id: "history",
+            icon: "clock",
+            name: "League history",
+            about: "Champions and all-time records",
+          } as const,
+          {
+            id: "records",
+            icon: "award",
+            name: "Record book",
+            about: "The best weeks, wins and games",
+          } as const,
         ]
       : []),
   ];

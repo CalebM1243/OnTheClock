@@ -1,0 +1,25 @@
+{
+  "label": "How it did",
+  "report": "How it did",
+  "related": ["/app/record/", "/app/strategies/"],
+  "menu": {
+    "section": "How it did",
+    "order": 80
+  },
+  "footer": null,
+  "search": {
+    "order": 80,
+    "icon": "trending-up",
+    "words": "results proof accuracy"
+  },
+  "everything": {
+    "group": "After the season",
+    "line": "How good has the advice been?"
+  },
+  "listed": {
+    "order": 70,
+    "when": "stats_public",
+    "reads": ["/api/v1/stats"]
+  },
+  "description": "How Handcuff's fantasy football advice did in replays of real Sleeper drafts, with the range for every number and how we tested it."
+}

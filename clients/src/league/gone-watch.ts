@@ -17,7 +17,7 @@ import {
 
 /** The reads whose 404 means "no such league, or no team of yours in it". */
 const READS =
-  /\/api\/v1\/(sleeper|espn)\/leagues\/(\d+)\/(?:lineup|waivers|playoff-odds|transactions|rivalries|trade-league)(?=\?|$)/;
+  /\/api\/v1\/(sleeper|espn)\/leagues\/(\d+)\/(?:lineup|waivers|playoff-odds|transactions|rivalries|history|records|claims|built|awards|prizes|trade-league)(?=\?|$)/;
 
 export interface Gone {
   readonly platform: Platform;
@@ -48,6 +48,12 @@ function whereFrom(storage: LinkStore, platform: Platform, leagueId: string): Go
   return { platform, leagueId, back, redo: undone?.redo ?? null };
 }
 
+const beneath = new WeakMap<LeagueFetch, LeagueFetch>();
+
+/** The fetch under a watched one, for a read nobody asked to see: its 404 must not put the
+ * notice in the open page's place. */
+export const unwatched = (fetch: LeagueFetch): LeagueFetch => beneath.get(fetch) ?? fetch;
+
 /** `fetch`, telling of each league it reads: that it answered, or that it isn't there. */
 function watching(
   latest: { readonly current: LeagueFetch },
@@ -71,15 +77,17 @@ export function useGoneWatch(fetch: LeagueFetch, storage: LinkStore): GoneWatch 
   const picked = useRef(false);
   const latest = useRef(fetch);
   latest.current = fetch;
-  const [watched] = useState(() =>
-    watching(latest, storage, (platform, leagueId) => {
+  const [watched] = useState(() => {
+    const told = watching(latest, storage, (platform, leagueId) => {
       const now = chosenNow(storage);
       // A late answer for a league no longer chosen says nothing about this page.
       if (picked.current || now?.platform !== platform || now.leagueId !== leagueId) return;
       const found = whereFrom(storage, platform, leagueId);
       if (found !== null) setGone(found);
-    }),
-  );
+    });
+    beneath.set(told, (url, init) => latest.current(url, init));
+    return told;
+  });
   const reset = (byPerson: boolean): void => {
     if (byPerson) forgetLinked(storage); // the person's own at once
     picked.current = byPerson;

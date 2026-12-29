@@ -74,7 +74,15 @@ const LINEUP = {
 
 /** The League page on the Lineup tab, with the browser's own history. */
 async function open(
-  over: { lineup?: object; both?: object; status?: number; at?: string; waivers?: object } = {},
+  over: {
+    lineup?: object;
+    both?: object;
+    /** The answer for each other team asked for. */
+    games?: Record<string, object>;
+    status?: number;
+    at?: string;
+    waivers?: object;
+  } = {},
 ) {
   const store = new Map<string, string>();
   const storage = {
@@ -91,8 +99,10 @@ async function open(
       Promise.resolve({ status, json: () => Promise.resolve(body) });
     if (url.endsWith("/api/v1/espn/leagues"))
       return reply(200, [{ leagueId: "1249989", season: 2026, readAt: "2026-12-27T15:00:00Z" }]);
-    if (url.includes("/lineup/matchup"))
-      return reply(over.status ?? 200, { ...BOTH, ...over.both });
+    if (url.includes("/lineup/matchup")) {
+      const team = /[?&]team=(\d+)/.exec(url)?.[1] ?? "";
+      return reply(over.status ?? 200, { ...BOTH, ...over.both, ...over.games?.[team] });
+    }
     if (url.includes("/lineup")) return reply(200, { ...LINEUP, ...over.lineup });
     if (url.includes("/waivers") && over.waivers) return reply(200, over.waivers);
     return reply(404, {});
@@ -108,7 +118,9 @@ async function open(
       tabHistory={tabHistory}
     />,
   );
-  await screen.findByRole("heading", { name: "Week 16 lineup" });
+  await screen.findByRole("heading", {
+    name: over.at === "week" ? /week 16/i : "Week 16 lineup",
+  });
   return asked;
 }
 
@@ -468,5 +480,130 @@ describe("who is still to play comes first (#1718)", () => {
       ["Still to play", ["RB"]],
       ["Done", ["QB"]],
     ]);
+  });
+});
+
+describe("stepping through every game of the league (#2005)", () => {
+  const side = (teamId: string, name: string, points: number, left: number) => ({
+    teamId,
+    name,
+    points,
+    left,
+    projected: points + 30,
+    chance: 0.5,
+  });
+  const game = (first: ReturnType<typeof side>, second: ReturnType<typeof side>) => ({
+    first,
+    second,
+  });
+  const around = {
+    games: [
+      game(side("1", "Little Lambs", 40, 3), side("2", "Rams", 30, 4)),
+      game(side("3", "Third", 55, 2), side("4", "Fourth", 44, 1)),
+      game(side("5", "Fifth", 12, 6), side("6", "Sixth", 18, 5)),
+    ],
+    ranked: [],
+    idle: [],
+    asOf: "2026-12-27T15:00:00Z",
+    before: false,
+  };
+  const rival = (first: string, second: string) => ({
+    mine: { ...BOTH.mine, name: first, teamId: first, shown: "assumed" },
+    theirs: { ...BOTH.theirs, name: second, teamId: second },
+  });
+  const games = { "3": rival("Third", "Fourth"), "5": rival("Fifth", "Sixth") };
+  const tab = { teamId: "1", around };
+
+  const press = (name: string): void => {
+    fireEvent.click(screen.getByRole("button", { name }));
+  };
+  const heads = (): string[] =>
+    [...(screen.getByRole("table", { name: "Starters" }).querySelectorAll("thead th") ?? [])].map(
+      (head) => head.textContent ?? "",
+    );
+  const shows = async (first: string): Promise<void> => {
+    await waitFor(() => expect(heads()[0]).toContain(first));
+  };
+  const matchups = (asked: readonly string[]): string[] =>
+    asked.filter((url) => url.includes("/matchup")).map((url) => url.split("matchup")[1] ?? "");
+
+  it("steps on, back and home, reading each game once", async () => {
+    const asked = await open({ lineup: tab, games });
+    await see();
+    const at = () => document.querySelector(".otvs-at")?.textContent;
+    expect(at()).toBe("1 of 3");
+    expect(screen.queryByRole("button", { name: "Back to your game" })).toBeNull();
+    press("Previous game"); // already at the first
+    expect(at()).toBe("1 of 3");
+    press("Next game");
+    await shows("Third (best)");
+    expect(at()).toBe("2 of 3");
+    press("Next game");
+    await shows("Fifth (best)");
+    press("Previous game");
+    await shows("Third (best)");
+    press("Back to your game");
+    await shows("Your set lineup");
+    expect(matchups(asked)).toEqual(["", "?team=3", "?team=5"]);
+    // One Back leaves the page, however many games were stepped through.
+    history.back();
+    await waitFor(() => expect(screen.queryByRole("table", { name: "Starters" })).toBeNull());
+  });
+
+  it("speaks of you only in your own game, and advises on no other", async () => {
+    await open({
+      lineup: { ...tab, holes: [{ slot: "WR", player: null, reason: "empty", fix: null }] },
+      games,
+    });
+    await see();
+    expect(document.body.textContent).toContain("Your set lineup isn't your best one.");
+    press("Next game");
+    await shows("Third (best)");
+    const root = document.querySelector(".otvs-page")?.cloneNode(true) as HTMLElement;
+    root.querySelectorAll("style").forEach((style) => style.remove());
+    const page = root.textContent ?? "";
+    expect(heads()).toEqual(["Third (best)", "Slot", "Fourth"]);
+    expect(page.replace("Back to your game", "")).not.toMatch(/\b(you|your|their lineup)\b/i);
+    expect(page).toContain("Third's set lineup isn't known here, so this is their best one.");
+    expect(document.querySelector(".otvs-page .otl-seeboth, .otvs-link")).toBeNull();
+    const score = screen.getByRole("region", { name: "Third and Fourth" });
+    expect(score.textContent).toContain("2 left");
+    expect(score.textContent).toContain("55.0");
+    expect(score.textContent).toContain("when the league was last read on ESPN");
+  });
+
+  it("opens any game from its score, and returns the focus to that score", async () => {
+    await open({ lineup: tab, games, at: "week" });
+    fireEvent.click(await screen.findByRole("button", { name: "See lineups: Fifth and Sixth" }));
+    await shows("Fifth (best)");
+    expect(document.querySelector(".otvs-at")?.textContent).toBe("3 of 3");
+    history.back();
+    await waitFor(() => expect(screen.queryByRole("table", { name: "Starters" })).toBeNull());
+    expect(document.activeElement?.getAttribute("data-both-lineups")).toBe("5");
+  });
+
+  it("opens another game when my team has none this week", async () => {
+    await open({
+      lineup: { ...tab, opponent: null, around: { ...around, games: around.games.slice(1) } },
+      games,
+      at: "week",
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "See lineups: Third and Fourth" }));
+    await shows("Third (best)");
+    expect(document.querySelector(".otvs-at")?.textContent).toBe("1 of 2");
+    expect(screen.queryByRole("button", { name: "Back to your game" })).toBeNull();
+  });
+});
+
+describe("a name in both lineups", () => {
+  it("opens him, short and full name in one tap", async () => {
+    await open();
+    await see();
+    const taps = [...document.querySelectorAll(".otvs-name .ot-tapname")];
+    expect(taps.length).toBeGreaterThan(0);
+    const both = taps.filter((tap) => tap.querySelector(".otvs-short") !== null);
+    expect(both.every((tap) => tap.querySelector(".otvs-full") !== null)).toBe(true);
+    fireEvent.click(taps[0]!);
+    expect(await screen.findByRole("dialog")).toBeTruthy();
   });
 });

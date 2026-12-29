@@ -1,0 +1,26 @@
+{
+  "label": "NFL teams",
+  "report": "Teams",
+  "related": ["/app/handcuffs/", "/app/offenses/", "/app/moves/"],
+  "menu": {
+    "section": null,
+    "order": 122
+  },
+  "footer": {
+    "order": 25
+  },
+  "search": {
+    "order": 122,
+    "icon": "users",
+    "words": "nfl depth chart injury hurt backup next up bye"
+  },
+  "checks": {
+    "phone": false,
+    "a11y": false
+  },
+  "everything": {
+    "group": "NFL",
+    "line": "Who is next up on each team?"
+  },
+  "description": "Every NFL team's depth chart, who is hurt, who is next up and the games ahead."
+}

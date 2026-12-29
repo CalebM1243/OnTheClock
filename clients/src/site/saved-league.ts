@@ -4,6 +4,9 @@
  * server account. Everything of it is cleared in one place, when the person signs out and
  * when a different key replaces the saved one, so the next person starts clean.
  */
+import { clearJobs } from "./app-badge-clear";
+import { dropKeptSheet } from "./drop-sheet";
+import { LATELY_PAGES_KEY } from "./lately-pages";
 import type { TextStore } from "../dashboard/remembered";
 import { dropCarry, type CookieJar } from "./carry-cookie";
 
@@ -13,9 +16,19 @@ export const TAB_LEAGUE_KEY = "ontheclock.league.tab.v1";
 
 export const SAVED_LEAGUE_KEYS: readonly string[] = [
   "ontheclock.setup.v1",
+  // A preparation for each league (site/setups.ts).
+  "ontheclock.setups.v1",
+  // Players opened lately, shown in site search (site/lately.ts).
+  "ontheclock.search.lately.v1",
+  // And the list of names it searches (site/jump-players.ts).
+  "ontheclock.search.names.v1",
+  // A draft hosted here (#2236): the names typed for its teams.
+  "ontheclock.host.v1",
   "ontheclock.read.v1",
   "ontheclock.espn.seen.v1",
   "ontheclock.cheatsheet.v1",
+  "ontheclock.moneyplan.v1",
+  "ontheclock.cheatsheet.mylist.v1",
   "ontheclock.keepers.format.v1",
   "ontheclock.keepers.sleeperUser.v1",
   "ontheclock.board.format.v1",
@@ -26,7 +39,10 @@ export const SAVED_LEAGUE_KEYS: readonly string[] = [
   "ontheclock.league.count.v1",
   "ontheclock.league.drafts.v1",
   "ontheclock.league.guillotine.v1",
+  // A trade on its way from the trade chart to the trade check (tradecheck/carry.ts).
+  "ontheclock.trade.carry.v1",
   "ontheclock.league.nomoves.v1",
+  "ontheclock.league.keep.v1",
   "ontheclock.league.espn.v1",
   "ontheclock.league.yahoo.v1",
   "ontheclock.league.espn.seen.v1",
@@ -38,6 +54,7 @@ export const SAVED_LEAGUE_KEYS: readonly string[] = [
   "ontheclock.league.drafted.v1",
   "ontheclock.league.sleeper.teams.v1",
   "ontheclock.league.odds-team.v1",
+  "ontheclock.league.picks.v1",
   "ontheclock.league.rivalry-team.v1",
   "ontheclock.league.chance.v1",
   "ontheclock.league.done.v1",
@@ -49,8 +66,12 @@ export const SAVED_LEAGUE_KEYS: readonly string[] = [
   "ontheclock.practice.last.v1",
   "ontheclock.practice.past.v1",
   "ontheclock.draft-record.v1",
+  // Survivor picks: whose clubs have been used says who was here.
+  "ontheclock.survivor.v1",
+  "ontheclock.pick-notes.v1",
   "ontheclock.practice.v1",
   "ontheclock.practice.hand.v1",
+  "ontheclock.practice.kept.v1",
   TAB_LEAGUE_KEY,
 ];
 
@@ -58,6 +79,10 @@ export const SAVED_LEAGUE_KEYS: readonly string[] = [
  * Not one of the keys above: it alone doesn't make its browser a known visitor, who would
  * lose the front page. It is forgotten with them. */
 export const FRONT_PEEK_KEY = "ontheclock.front.peek.v1";
+
+/** The draft order draw's teams (order/keep.ts), which may be a league's. Forgotten like
+ * the one above, and for the same reason not one of the keys above. */
+export const DRAFT_ORDER_KEY = "ontheclock.draft-order.v1";
 
 /** Changes each time a person is forgotten here (signing out, another key, a deleted account),
  * so a window that slept through it can tell. It says nothing about anyone. */
@@ -91,13 +116,16 @@ export function clearSavedLeague(
 ): void {
   if (jar !== null) dropCarry(jar);
   dropTabLeague();
+  void dropKeptSheet(); // the cheat sheet kept for no signal is that person's too
+  clearJobs(store); // and the number on the app's icon
   try {
     store.setItem(FORGOTTEN_KEY, String(Number(lastForgotten(store)) + 1));
   } catch {
     // Blocked or full storage: the other windows go by the key and the sign-in note.
   }
   const target = store as Clearable;
-  for (const key of [...SAVED_LEAGUE_KEYS, FRONT_PEEK_KEY]) {
+  const alone = [FRONT_PEEK_KEY, DRAFT_ORDER_KEY, LATELY_PAGES_KEY];
+  for (const key of [...SAVED_LEAGUE_KEYS, ...alone]) {
     try {
       if (target.removeItem === undefined) target.setItem(key, "");
       else target.removeItem(key);

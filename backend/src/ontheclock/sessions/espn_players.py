@@ -22,13 +22,13 @@ import logging
 import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 from ontheclock.adapters.espn.players import SleeperIndex, SleeperPlayer
 from ontheclock.adapters.espn.source import EspnFeeds
 from ontheclock.adapters.live_feed import FeedRegistry
-from ontheclock.sessions.depth_chart import Depth, depth_chart
+from ontheclock.sessions.depth_chart import Condition, Depth, condition_chart, depth_chart
 from ontheclock.sessions.kept import KeptCopies
 from ontheclock.sessions.tasks import looked_at, stop_tasks
 
@@ -57,6 +57,29 @@ class PlayerListLimits:
             raise ValueError("rematch_delays must be waits > 0")
 
 
+LIST_FIELDS = frozenset(
+    {
+        "player_id",
+        "position",
+        "fantasy_positions",
+        "full_name",
+        "first_name",
+        "last_name",
+        "team",
+        "espn_id",
+        "birth_date",
+        "yahoo_id",
+        "depth_chart_position",
+        "depth_chart_order",
+        "status",
+        "injury_status",
+        "injury_body_part",
+    }
+)
+"""What is read of each player: by the index, the depth charts and who is hurt
+(``tests/unit/test_player_fields.py``)."""
+
+
 class SleeperPlayerList:
     def __init__(
         self,
@@ -78,6 +101,11 @@ class SleeperPlayerList:
         self._failed_at: float | None = None
         self._reading: asyncio.Task[SleeperIndex] | None = None
         self._depth: dict[str, Depth] = {}
+        self._conditions: dict[str, Condition] = {}
+        self.seen_at: datetime | None = None
+        """When the list was last read from Sleeper since the last start."""
+        self.depth_date: date | None = None
+        """The day :meth:`depth` was read."""
         self.reads = 0
         """How many times the list was asked for (for tests and logs)."""
 
@@ -121,6 +149,10 @@ class SleeperPlayerList:
         since the last start has come."""
         return self._depth
 
+    def conditions(self) -> Mapping[str, Condition]:
+        """Who is hurt or on a practice squad, as :meth:`depth` was last read."""
+        return self._conditions
+
     @property
     def can_arrive(self) -> bool:
         """Whether a read could still bring a list."""
@@ -130,6 +162,12 @@ class SleeperPlayerList:
     def waiting_to_read(self) -> bool:
         """No list is held and none is being read."""
         return self._index is None and (self._reading is None or self._reading.done())
+
+    async def todays(self) -> SleeperIndex | None:
+        """The list only if it was read within the last day: not a saved copy, and not
+        one held on to because a newer read failed."""
+        await self.index()
+        return self._index if self._fresh() else None
 
     async def index(self, *, again: bool = False) -> SleeperIndex | None:
         """The list as an index, read if it is missing or a day old. ``None`` if it
@@ -167,6 +205,9 @@ class SleeperPlayerList:
             raise
         self._index, self._read_at, self._failed_at = index, self._monotonic(), None
         self._depth = depth_chart(payload)
+        self._conditions = condition_chart(payload)
+        self.seen_at = datetime.now(UTC)
+        self.depth_date = datetime.now(UTC).date()
         self._saved_copy = False
         if len(index):
             self._saving = asyncio.create_task(

@@ -4,12 +4,16 @@
  * do; the other drafts that are coming; and the link box, folded away.
  */
 import type { ComponentChildren, JSX } from "preact";
+import { AddToCalendar } from "../site/AddToCalendar";
+import { pickNumber } from "../site/pick-number";
 import { useEffect, useState } from "preact/hooks";
 
 import { ordinal } from "../core/ordinal";
 import { Icon } from "../site/Icon";
 import { canPractice } from "../site/can-practice";
 import { practiceHref } from "../site/practice-link";
+import type { DraftNight } from "./draft-night";
+import type { RoadToDraft } from "../site/RoadToDraft";
 import { useCountdown, type Countdown } from "./countdown";
 import type { LeagueDetails, NextLeague } from "./lobby-read";
 import { draftWhen, type NextDraft } from "./next-drafts";
@@ -62,12 +66,6 @@ function dateLine(league: NextLeague, start: number | null, kind: Countdown["kin
 const ROUNDS = [1, 2, 3, 4, 5, 6] as const;
 /** More teams than this and the strip no longer fits a small phone: the words say it. */
 const MOST_TEAMS = 14;
-
-/** The pick a team has in a round: back and forth, unless every round runs the same way. */
-export function pickNumber(teams: number, linear: boolean, round: number, column: number): number {
-  const place = linear || round % 2 === 1 ? column : teams + 1 - column;
-  return (round - 1) * teams + place;
-}
 
 /** The league's real board with the person's picks lit: its first round on a phone, six on
  * a computer. Decoration: the words beside it say the spot. */
@@ -124,7 +122,7 @@ function MainButton(props: {
   readonly live: JSX.Element | null;
   readonly onFollow: (draftId: string, leagueId: string) => void;
 }): JSX.Element {
-  const { leagueId, draftId, platform } = props.league;
+  const { leagueId, draftId, platform, offline } = props.league;
   if (props.live !== null) return props.live;
   if (draftId !== null) {
     return (
@@ -137,7 +135,7 @@ function MainButton(props: {
       </button>
     );
   }
-  if (near(props.kind)) return <p class="otd-espn-now">{ESPN_OPENS}</p>;
+  if (near(props.kind) && !offline) return <p class="otd-espn-now">{ESPN_OPENS}</p>;
   // A league no practice draft can copy gets the Board instead, not a dead end (#1566).
   const practice = canPractice({ teams: props.league.teams, ...props.league.shape });
   return (
@@ -149,9 +147,28 @@ function MainButton(props: {
         {practice ? "Practice this draft" : "Look over the players"}
       </a>
       <p class="otd-espn-how">
-        Your ESPN draft appears here when you open the draft room on your computer.
+        {offline
+          ? "Your league drafts offline, so there is no draft room to follow."
+          : "Your ESPN draft appears here when you open the draft room on your computer with the extension on."}
       </p>
     </>
+  );
+}
+
+/** Only while the draft is ahead and has a date. */
+function DraftCalendar(props: {
+  readonly league: NextLeague;
+  readonly start: number | null;
+  readonly kind: Countdown["kind"];
+}): JSX.Element | null {
+  const { league, start, kind } = props;
+  if (start === null || kind === "on" || start <= Date.now()) return null;
+  return (
+    <AddToCalendar
+      name={league.name}
+      league={`${league.platform}-${league.leagueId}`}
+      startMs={start}
+    />
   );
 }
 
@@ -172,11 +189,17 @@ export function LeadCard(props: {
         <h2 id="otd-lead-title">{league.name}</h2>
         <Figure shown={shown} />
         <p class="otd-date">{dateLine(league, details.start, shown.kind)}</p>
+        <DraftCalendar league={league} start={details.start} kind={shown.kind} />
       </div>
       {league.keeps === true ? null : <OrderBoard details={details} />}
       <div class="otd-lead-go">
-        {spotLine(details)}
+        {league.offline === true ? null : spotLine(details)}
         <MainButton league={league} kind={shown.kind} live={live} onFollow={props.onFollow} />
+        {near(shown.kind) ? null : (
+          <p class="otd-espn-how otd-ownlist">
+            <a href="/app/this-or-that/">Build your list: this or that</a>
+          </p>
+        )}
         {props.after}
       </div>
     </section>
@@ -196,10 +219,18 @@ export function OtherDrafts(props: {
       <ul class="otd-rows">
         {props.drafts.map((draft) => (
           <li key={draft.leagueId}>
-            <button type="button" onClick={() => props.onFollow(draft.draftId, draft.leagueId)}>
-              {draft.name}
-              <small>{draftWhen(draft, now)}</small>
-            </button>
+            {draft.platform === "espn" ? (
+              // No number to follow: ESPN's draft shows up once its room is open.
+              <a href={practiceHref("espn", draft.leagueId)}>
+                {draft.name}
+                <small>{draftWhen(draft, now)}</small>
+              </a>
+            ) : (
+              <button type="button" onClick={() => props.onFollow(draft.draftId, draft.leagueId)}>
+                {draft.name}
+                <small>{draftWhen(draft, now)}</small>
+              </button>
+            )}
             <Icon name="chevron-right" />
           </li>
         ))}
@@ -232,4 +263,31 @@ export function OtherDraftFold(props: {
       {props.children}
     </details>
   );
+}
+
+/** The off-season's road (#2706), under a page with no draft date: its code is fetched only
+ * in the months the road runs. */
+export function RoadLater(props: {
+  /** What the page is about: a dated draft, one just done and a read under way have no road. */
+  readonly night: Pick<DraftNight, "kind" | "stage" | "dated">;
+}): JSX.Element | null {
+  const { kind, stage, dated } = props.night;
+  const [found, setFound] = useState<typeof RoadToDraft | null>(null);
+  const [now] = useState(() => Date.now());
+  const month = new Date(now).getUTCMonth();
+  const inRoad =
+    month >= 1 && month <= 7 && kind !== "reading" && stage !== "after" && dated !== true;
+  useEffect(() => {
+    if (!inRoad) return;
+    let live = true;
+    void import("../site/RoadToDraft").then(
+      (part) => live && setFound(() => part.RoadToDraft),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [inRoad]);
+  const Found = found;
+  return Found === null || !inRoad ? null : <Found now={now} />;
 }

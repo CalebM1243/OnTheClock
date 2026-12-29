@@ -147,7 +147,12 @@ function onScreen() {
                 ".otc-card-lead .otc-best-name, .otc-block .otc-best-name, .otc-plan .otc-player-name",
             ),
         ),
-        number: whole(box(".otc-lead-band b, .otc-block-verdict b, .otc-plan .otc-chance b")),
+        // Before the whole-draft answer the band has no number, only the role.
+        number: whole(
+            box(
+                ".otc-lead-band b, .otc-lead-band .otc-card-role, .otc-block-verdict b, .otc-plan .otc-chance b",
+            ),
+        ),
         rows: list.filter((row) => whole(row.getBoundingClientRect())).length,
         beside: list.length > 0 && list[0].getBoundingClientRect().left >= card.right,
         wide: document.documentElement.scrollWidth > innerWidth,
@@ -266,9 +271,10 @@ async function searches(messages, name) {
         };
     });
     if (shots) await page.screenshot({ path: join(shots, `search-${name}.png`) });
+    // The browser scrolls by whole pixels, so the box can sit half a pixel above the top.
     check(
-        seen.box >= 0 && seen.box < 20 && seen.match < KEYBOARD,
-        `${name}, upright: the search is on top, its first match is ${Math.round(seen.match)} px down`,
+        seen.box > -1 && seen.box < 20 && seen.match < KEYBOARD,
+        `${name}, upright: the search is ${Math.round(seen.box)} px from the top, its first match is ${Math.round(seen.match)} px down`,
     );
     check(
         seen.over === 0 && seen.line < KEYBOARD,

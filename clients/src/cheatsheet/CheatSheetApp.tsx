@@ -6,7 +6,7 @@
  */
 import { Problem } from "../site/Problem";
 import { Fragment, type JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { DraftSnapshot, Sheet as SheetBody, SheetSettings } from "../core/api.gen";
 import { bareId } from "../core/player-id";
@@ -18,6 +18,7 @@ import { useTags } from "../dashboard/useTags";
 import {
   loadBoard,
   loadKind,
+  loadListNames,
   loadSheetFromSettings,
   loadSleeperSheet,
   type Failure,
@@ -40,11 +41,22 @@ import {
   type Window,
 } from "./sheet";
 import { SettingsForm } from "./SettingsForm";
+import { MAX_STARTERS, startersIn } from "./settings";
+import { keptHtml } from "./kept-sheet";
+import { MoneyPlan, planWords, useMoneyPlan, type PlanInput } from "./MoneyPlan";
+import { KeepSheet } from "./KeepSheet";
+import { SaveSheet } from "./SaveSheet";
+import { MyListBlock, MyListSwitch, useMyList, type MyListState } from "./MyListBlock";
+import { PlayerOpener } from "../player/Tap";
+import { SheetName } from "./SheetName";
+import { sheetFileName, sheetFileText } from "./sheet-file";
+import type { BoardPlayer } from "../core/api.gen";
 import { roundPick } from "../core/round-pick";
 import { drafted } from "../core/drafted";
 import { NO_ROOKIES } from "../core/no-rookies";
 import { useHeadingOnNew } from "../site/AgainButton";
 import { PageHeader } from "../site/PageHeader";
+import { ScheduleLink } from "../schedule/ScheduleLink";
 import { KeyForm, SignInRanOut } from "../site/KeyForm";
 import { About } from "../site/About";
 import { DraftsOnly } from "../site/DraftsOnly";
@@ -79,6 +91,10 @@ interface Made {
   readonly rookie?: RookieDraft;
   /** The league's starting spots for defenders, which the sheet has no rounds for. */
   readonly defenders?: number;
+  /** The settings it was made from, as one string. */
+  readonly asked?: string;
+  /** What an auction's money plan is kept under: this league, or this draft. */
+  readonly planKey?: string;
 }
 
 type Step =
@@ -135,6 +151,20 @@ function useDynastyLeague(
   return sourceIsDynasty(storage, source);
 }
 
+function Header(): JSX.Element {
+  return (
+    <>
+      <PageHeader
+        page="cheatsheet"
+        heading="Cheat sheet"
+        line="One page to print, in case the screen or the connection fails."
+        class="cs-noprint"
+      />
+      <ScheduleLink class="cs-noprint" />
+    </>
+  );
+}
+
 export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
   const { storage } = props;
   const [token, setToken] = useState(() => loadRemembered(storage).token);
@@ -145,7 +175,6 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
   // Board, Scouting and Practice: every prep page starts from the same league.
   const [setup, setSetup] = useState<LeagueSetup>(() => loadSetupWithLeague(storage));
   const tags = useTags(props.loadTags, token);
-  useHeadingOnNew(step.kind === "sheet");
   const dynasty = useDynastyLeague(props, token, setup.source);
   const changeSetup = (next: LeagueSetup): void => {
     // Kept as typed (a lineup with no starters says so and can't be sent); what is saved
@@ -186,15 +215,12 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
     }
     setStep({ kind: "sheet", made: madeFrom(answer.value, settings, told, storage) });
   };
+  const byItself = useSheetByItself(setup, mode, step, (settings) => fromSettings(settings));
+  const View = byItself.shown ? ByItself : StepView;
   return (
     <div class="ots-frame cs-frame">
-      <PageHeader
-        page="cheatsheet"
-        heading="Cheat sheet"
-        line="One page to print, in case the screen or the connection fails."
-        class="cs-noprint"
-      />
-      <StepView
+      <Header />
+      <View
         step={step}
         text={text}
         onText={setText}
@@ -204,6 +230,7 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
         storage={storage}
         mode={mode}
         onMode={(next) => {
+          byItself.stop();
           setMode(next);
           setStep({ kind: "idle" });
         }}
@@ -214,9 +241,79 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
         bar={{ serverUrl: props.serverUrl, token, fetch: props.fetch }}
         tags={tags}
         dynasty={dynasty}
+        loadNames={(season) => loadListNames(server(), season)}
       />
       <SiteFooter />
     </div>
+  );
+}
+
+/** A league read from its site, with nothing the form would still have to ask: an
+ * auction, a rookie draft, a typed league and a draft spot nobody knows have their own
+ * questions first. */
+function asksNothing(setup: LeagueSetup): boolean {
+  const starters = startersIn(setup.slots);
+  return (
+    setup.source.kind !== "typed" &&
+    setup.settingsRead &&
+    setup.scoringChecked &&
+    !setup.auction &&
+    setup.slot !== 0 &&
+    setup.rookie === undefined &&
+    starters >= 1 &&
+    starters <= MAX_STARTERS
+  );
+}
+
+/** Keeps such a league's sheet made without a press: when the page opens, and again when
+ * the league row reads something new. "Change settings" ends that and the form stays.
+ * Nothing counts as printed. */
+function useSheetByItself(
+  setup: LeagueSetup,
+  mode: Mode,
+  step: Step,
+  make: (settings: SheetSettings) => Promise<void>,
+) {
+  const [wanted, setWanted] = useState(true);
+  const on = wanted && mode === "settings" && asksNothing(setup);
+  const settings = on ? sheetSettings(setup) : null;
+  const key = settings === null ? null : JSON.stringify(settings);
+  const stale = step.kind === "idle" || (step.kind === "sheet" && step.made.asked !== key);
+  useEffect(() => {
+    if (settings !== null && stale) void make(settings);
+  }, [key, stale]);
+  // The page opens on its first sheet: nothing was pressed, so the focus stays.
+  const opening = useRef(on);
+  useHeadingOnNew(opening.current ? undefined : step.kind === "sheet");
+  useEffect(() => {
+    if (step.kind !== "idle" && step.kind !== "working") opening.current = false;
+  }, [step.kind]);
+  return {
+    shown: on && (step.kind === "idle" || step.kind === "working" || step.kind === "sheet"),
+    stop: () => setWanted(false),
+  };
+}
+
+/** The sheet that made itself, under the league's row: the row reads the league again and
+ * says what changed there, so it stays where it is while the sheet is worked out. */
+function ByItself(props: StepProps): JSX.Element {
+  return (
+    <>
+      <div class="cs-noprint">
+        <LeagueBar
+          setup={props.setup}
+          onChange={props.onSetup}
+          storage={props.storage}
+          {...props.bar}
+        />
+        <DraftsOnly setup={props.setup} storage={props.storage} />
+      </div>
+      {props.step.kind === "sheet" ? (
+        <StepView {...props} />
+      ) : (
+        <p role="status">Working out your sheet (this can take a few seconds)…</p>
+      )}
+    </>
   );
 }
 
@@ -250,8 +347,10 @@ function madeFrom(
     ...(rookie === undefined && setup.defenders > 0 ? { defenders: setup.defenders } : {}),
     sheet,
     slot: settings.slot,
+    asked: JSON.stringify(settings),
     spotNotKnown,
     league: namedLeague(setup.source, storage),
+    planKey: key ?? "typed",
   };
   if (key === null) return base;
   const facts = loadReady(storage).facts[key];
@@ -261,7 +360,8 @@ function madeFrom(
 
 async function build(server: Server, draftId: string, slot: number): Promise<Step> {
   const answer = await loadSleeperSheet(server, draftId, slot);
-  return answer.kind === "ok" ? { kind: "sheet", made: { sheet: answer.value, slot } } : answer;
+  if (answer.kind !== "ok") return answer;
+  return { kind: "sheet", made: { sheet: answer.value, slot, planKey: `draft:${draftId}` } };
 }
 
 type Mode = "settings" | "sleeper";
@@ -284,6 +384,7 @@ interface StepProps {
   readonly tags: ReadonlyMap<string, PlayerTag>;
   /** "Your league" is a dynasty one. */
   readonly dynasty: boolean;
+  readonly loadNames: NonNullable<Parameters<typeof Sheet>[0]["loadNames"]>;
 }
 
 function ModeSwitch(props: { readonly mode: Mode; readonly onMode: (mode: Mode) => void }) {
@@ -314,6 +415,8 @@ function StepView(props: StepProps): JSX.Element {
       <Sheet
         made={step.made}
         tags={props.tags}
+        storage={storage}
+        loadNames={props.loadNames}
         dynasty={
           // A Sleeper draft says itself what league it is in.
           props.mode === "settings"
@@ -541,7 +644,7 @@ function PlayerName(props: {
   return (
     <span class="cs-player">
       <Mark kind={markOf(props.tags, row)} />
-      {row.name}
+      <SheetName {...row} />
       {row.team !== null && <small> {row.team}</small>}
       {props.position === true && <small> {row.position}</small>}
       {row.injury !== undefined && row.injury !== null && (
@@ -605,7 +708,7 @@ function Names(props: {
         <Fragment key={r.id}>
           {i > 0 && ", "}
           <Mark kind={markOf(props.tags, r)} />
-          {r.name}
+          <SheetName {...r} />
         </Fragment>
       ))}
     </>
@@ -793,6 +896,9 @@ function SheetHead(props: {
   readonly onBack?: (() => void) | undefined;
   readonly onPrint?: (() => void) | undefined;
   readonly onSpot?: ((slot: number) => void) | undefined;
+  readonly mine: MyListState;
+  readonly keep: (at: Date) => string;
+  readonly file: () => string;
 }): JSX.Element {
   const { snapshot, advice: served } = props.made.sheet;
   const context = snapshot.context;
@@ -802,31 +908,41 @@ function SheetHead(props: {
       {props.made.spotNotKnown === true && (
         <SpotLine slot={props.made.slot} teams={context.settings.teams} onSpot={props.onSpot} />
       )}
-      <SheetFacts made={props.made} />
-      <YourPicks rookie={props.made.rookie} teams={context.settings.teams} />
-      {props.dynasty && (
-        <ThisSeasonOnly
-          class="cs-readat"
-          linkClass="cs-noprint"
-          season={served.projections.season}
-        />
-      )}
-      <p class="cs-readat">{readAtLine(served.projections.readAt)}</p>
-      {props.onBack !== undefined && (
-        <button type="button" class="cs-noprint cs-back" onClick={props.onBack}>
-          Change settings
+      <div class="cs-facts">
+        <SheetFacts made={props.made} />
+        <YourPicks rookie={props.made.rookie} teams={context.settings.teams} />
+        {props.dynasty && (
+          <ThisSeasonOnly
+            class="cs-readat"
+            linkClass="cs-noprint"
+            season={served.projections.season}
+          />
+        )}
+        <p class="cs-readat">{readAtLine(served.projections.readAt)}</p>
+      </div>
+      <div class="cs-actions">
+        <button
+          type="button"
+          class="cs-noprint"
+          onClick={() => {
+            props.onPrint?.();
+            window.print();
+          }}
+        >
+          Print or save as PDF
         </button>
-      )}
-      <button
-        type="button"
-        class="cs-noprint"
-        onClick={() => {
-          props.onPrint?.();
-          window.print();
-        }}
-      >
-        Print or save as PDF
-      </button>
+        <SaveSheet text={props.file} />
+        {props.onBack !== undefined && (
+          <button type="button" class="cs-noprint cs-back" onClick={props.onBack}>
+            Change settings
+          </button>
+        )}
+        <MyListSwitch mine={props.mine} />
+        <a class="ot-btn cs-noprint" data-wrap="true" href="/app/this-or-that/">
+          Build your list: this or that
+        </a>
+        <KeepSheet page={props.keep} />
+      </div>
     </header>
   );
 }
@@ -906,6 +1022,7 @@ function SpotLine(props: {
 function Jumps(props: {
   readonly groups: readonly PositionTiers[];
   readonly picks: boolean;
+  readonly money: boolean;
 }): JSX.Element {
   return (
     <nav class="cs-jump cs-noprint" aria-label="Jump to">
@@ -915,6 +1032,7 @@ function Jumps(props: {
         </a>
       ))}
       {props.picks && <a href="#cs-picks">Picks</a>}
+      {props.money && <a href="#cs-money">Money</a>}
     </nav>
   );
 }
@@ -941,7 +1059,12 @@ function MarksNote(props: {
       {out.length > 0 && (
         <p class="cs-hurt">
           Your targets who are out:{" "}
-          {out.map((r) => `${r.name} (${(r.injury ?? "").trim()})`).join(", ")}
+          {out.map((r, i) => (
+            <Fragment key={r.id}>
+              {i > 0 && ", "}
+              <SheetName {...r} /> ({(r.injury ?? "").trim()})
+            </Fragment>
+          ))}
         </p>
       )}
       {missing > 0 && (
@@ -956,6 +1079,142 @@ function MarksNote(props: {
   );
 }
 
+/** What is on the sheet, worked out from what the server sent: the screen, the paper and
+ * the page kept on the phone all show this. */
+function sheetParts(made: Made, tags: ReadonlyMap<string, PlayerTag>) {
+  const { snapshot, advice: served, availability: report, board } = made.sheet;
+  const context = snapshot.context;
+  const rows = rowsOf(served, board);
+  const rookie = made.rookie;
+  const standsIn = served.projections.standsInFor !== null;
+  const groups = tiersByPosition(rows, context, standsIn).filter(
+    (g) => rookie === undefined || g.tiers.length + g.out.length > 0,
+  );
+  // Who should still be there is worked out from full drafts: not for a rookie draft.
+  const windows =
+    rookie === undefined
+      ? windowsOf(picksToCome(snapshot, made.slot), rows, report, context.settings.teams)
+      : [];
+  const placed = placedRows(made, rows);
+  // Only what is printed counts for the marks, the key and "isn't on this sheet".
+  const printed = [
+    ...groups.flatMap((g) => [...g.tiers.flatMap((t) => t.rows), ...g.out]),
+    ...windows.flatMap((w) => [...w.targets, ...w.ifFalls]),
+    ...placed,
+  ];
+  // Injury statuses of a season that is over are not shown as out (as in the tiers).
+  const out = standsIn ? [] : targetsOut(rows, tags);
+  return { rows, groups, windows, placed, printed, out };
+}
+
+/** What an auction's money plan is made from; null for any other draft. The players already
+ * the person's (keepers, and any bought) keep their price and their spot. */
+function planInput(
+  made: Made,
+  rows: readonly Row[],
+  storage: TextStore | undefined,
+): PlanInput | null {
+  const { snapshot, advice: served } = made.sheet;
+  const auction = served.advice.auction;
+  if (auction === null || made.rookie !== undefined) return null;
+  const mine = snapshot.context.slotToManagerId[String(made.slot)];
+  const bought = (snapshot.picks ?? [])
+    .filter((pick) => mine !== undefined && pick.manager.platformId === mine)
+    .map((pick) => ({
+      id: pick.player.platformId,
+      team: pick.player.nflTeam,
+      name: pick.player.name,
+      position: pick.player.position,
+      paid: pick.auctionAmount ?? 0,
+    }));
+  return {
+    context: snapshot.context,
+    rows,
+    money: auction.budgetLeft,
+    bought,
+    defenders: made.defenders ?? 0,
+    planKey: made.planKey ?? "typed",
+    storage,
+  };
+}
+
+/** The sheet on the screen as the page to keep on the phone. */
+function keptPage(
+  made: Made,
+  parts: ReturnType<typeof sheetParts>,
+  tags: ReadonlyMap<string, PlayerTag>,
+  dynasty: boolean,
+  at: Date,
+  file: string,
+  money: readonly string[],
+  list: MyListState,
+): string {
+  const { snapshot, advice: served, availability: report } = made.sheet;
+  const { teams, rounds, draftType } = snapshot.context.settings;
+  const auction = served.advice.auction;
+  const { rookie, defenders = 0 } = made;
+  const spend = auction === null ? "" : moneyWords(auction, defenders);
+  const mine = (rookie?.picks ?? []).map((n) => roundPick(n, teams));
+  const facts = [
+    `${teams} teams, ${(rookie?.rounds ?? rounds) + defenders} rounds, ${
+      rookie === undefined ? draftType : "rookies only"
+    }${spend}`,
+    ...(made.spotNotKnown === true ? [`Shown for draft spot ${made.slot}.`] : []),
+    ...(mine.length > 0 ? [`Your picks: ${mine.join(", ")}`] : []),
+    ...(dynasty ? [`A dynasty league: these tiers rate one season only.`] : []),
+    readAtLine(served.projections.readAt),
+  ];
+  const hurt = parts.out.map((r) => `${r.name} (${(r.injury ?? "").trim()})`);
+  return keptHtml({
+    title: sheetTitle(made),
+    facts,
+    made: at.toLocaleString("en-US", {
+      weekday: "long",
+      month: "long",
+      day: "numeric",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    }),
+    auction: auction !== null,
+    file: { name: sheetFileName(at), text: file },
+    groups: parts.groups,
+    windows: parts.windows,
+    placed: parts.placed,
+    money,
+    ...(list.on ? { mine: list.list } : {}),
+    notes: [
+      ...(hurt.length > 0 ? [`Your targets who are out: ${hurt.join(", ")}`] : []),
+      ...(parts.windows.length > 0 && report === null
+        ? [`No pick predictions${noOddsText(made)}, so every pick here is a rougher guess.`]
+        : []),
+      ...projectionNotes(served),
+    ],
+    markOf: (row) => {
+      const mark = markOf(tags, row);
+      return mark === "target" || mark === "avoid" ? mark : undefined;
+    },
+  });
+}
+
+/** The sheet as a spreadsheet: its rows, then listed players it doesn't hold. */
+function fileText(
+  made: Made,
+  rows: readonly Row[],
+  tags: ReadonlyMap<string, PlayerTag>,
+  mine: MyListState,
+): string {
+  const { snapshot, advice: served } = made.sheet;
+  return sheetFileText({
+    rows: [...rows, ...mine.others],
+    context: snapshot.context,
+    standsIn: served.projections.standsInFor !== null,
+    auction: served.advice.auction !== null,
+    tags,
+    listOrder: mine.list.entries.map((entry) => entry.id),
+  });
+}
+
 export function Sheet(props: {
   readonly made: Made;
   readonly tags?: ReadonlyMap<string, PlayerTag>;
@@ -966,75 +1225,74 @@ export function Sheet(props: {
   readonly onSpot?: (slot: number) => void;
   /** Told when Print is pressed (the Get ready list keeps what the sheet was printed for). */
   readonly onPrint?: () => void;
+  /** Where an auction's money plan is kept; without it, only while the page is open. */
+  readonly storage?: TextStore;
+  /** Reads the board, for listed players the sheet doesn't hold. */
+  readonly loadNames?: (season: string) => Promise<readonly BoardPlayer[] | null>;
 }): JSX.Element {
   const tags = props.tags ?? NO_TAGS;
-  const { slot } = props.made;
-  const { snapshot, advice: served, availability: report, board } = props.made.sheet;
-  const context = snapshot.context;
-  const rows = rowsOf(served, board);
+  const { snapshot, advice: served, availability: report } = props.made.sheet;
   const auction = served.advice.auction;
   const rookie = props.made.rookie;
-  const groups = tiersByPosition(rows, context, served.projections.standsInFor !== null).filter(
-    (g) => rookie === undefined || g.tiers.length + g.out.length > 0,
-  );
-  // Who should still be there is worked out from full drafts: not for a rookie draft.
-  const windows =
-    rookie === undefined
-      ? windowsOf(picksToCome(snapshot, slot), rows, report, context.settings.teams)
-      : [];
-  const placed = placedRows(props.made, rows);
-  const standsIn = served.projections.standsInFor !== null;
-  // Only what is printed counts for the marks, the key and "isn't on this sheet".
-  const printed = [
-    ...groups.flatMap((g) => [...g.tiers.flatMap((t) => t.rows), ...g.out]),
-    ...windows.flatMap((w) => [...w.targets, ...w.ifFalls]),
-    ...placed,
-  ];
-  // Injury statuses of a season that is over are not shown as out (as in the tiers).
-  const out = standsIn ? [] : targetsOut(rows, tags);
+  const parts = sheetParts(props.made, tags);
+  const plan = useMoneyPlan(planInput(props.made, parts.rows, props.storage));
+  const { rows, groups, windows, placed, printed, out } = parts;
+  const mine = useMyList(tags, rows, snapshot.context.season, props.loadNames, props.storage);
+  const file = (): string => fileText(props.made, rows, tags, mine);
+  const keep = (at: Date): string => {
+    const money = plan === null ? [] : planWords(plan);
+    return keptPage(props.made, parts, tags, props.dynasty === true, at, file(), money, mine);
+  };
   return (
-    <article class="cs-sheet" aria-label="Draft cheat sheet">
-      <SheetHead
-        made={props.made}
-        dynasty={props.dynasty === true}
-        onBack={props.onBack}
-        onPrint={props.onPrint}
-        onSpot={props.onSpot}
-      />
-      <MarksNote printed={printed} out={out} tags={tags} taken={takenIds(snapshot)} />
-      <Jumps groups={groups} picks={windows.length > 0} />
-      {rookie !== undefined && rows.length === 0 && <p class="cs-foot">{NO_ROOKIES}</p>}
-      <div class="cs-grid">
-        {placed.length > 0 && <ByPlace rows={placed} auction={auction !== null} tags={tags} />}
-        {groups.map((g) => (
-          <PositionCard key={g.position} group={g} auction={auction !== null} tags={tags} />
+    <PlayerOpener platform="sleeper">
+      <article class="cs-sheet" aria-label="Draft cheat sheet">
+        <SheetHead
+          made={props.made}
+          dynasty={props.dynasty === true}
+          onBack={props.onBack}
+          onPrint={props.onPrint}
+          onSpot={props.onSpot}
+          mine={mine}
+          keep={keep}
+          file={file}
+        />
+        <Jumps groups={groups} picks={windows.length > 0} money={plan !== null} />
+        <MarksNote printed={printed} out={out} tags={tags} taken={takenIds(snapshot)} />
+        <MyListBlock mine={mine} auction={auction !== null} />
+        {rookie !== undefined && rows.length === 0 && <p class="cs-foot">{NO_ROOKIES}</p>}
+        <div class="cs-grid">
+          {placed.length > 0 && <ByPlace rows={placed} auction={auction !== null} tags={tags} />}
+          {groups.map((g) => (
+            <PositionCard key={g.position} group={g} auction={auction !== null} tags={tags} />
+          ))}
+        </div>
+        {plan !== null && <MoneyPlan plan={plan} readAt={served.projections.readAt} />}
+        <WindowsTable windows={windows} tags={tags} />
+        <DotKey windows={windows} predicted={report !== null} />
+        {windows.length > 0 && report === null && (
+          <p class="cs-foot">
+            No pick predictions{noOddsText(props.made)}, so every pick here is a rougher guess.
+          </p>
+        )}
+        {windows.length === 0 && auction === null && rookie === undefined && (
+          <p class="cs-foot">
+            We can't say who lasts: there are no predictions or average picks for this draft
+            {noOddsText(props.made)}.
+          </p>
+        )}
+        {projectionNotes(served).map((note) => (
+          <p key={note} class="cs-foot">
+            {note}
+          </p>
         ))}
-      </div>
-      <WindowsTable windows={windows} tags={tags} />
-      <DotKey windows={windows} predicted={report !== null} />
-      {windows.length > 0 && report === null && (
         <p class="cs-foot">
-          No pick predictions{noOddsText(props.made)}, so every pick here is a rougher guess.
+          Players in a tier are about equal: take the last one of a tier before you move to another
+          position. Printed from Handcuff
+          {auction !== null &&
+            "; prices run from what others will likely pay to the most worth bidding"}
+          .
         </p>
-      )}
-      {windows.length === 0 && auction === null && rookie === undefined && (
-        <p class="cs-foot">
-          We can't say who lasts: there are no predictions or average picks for this draft
-          {noOddsText(props.made)}.
-        </p>
-      )}
-      {projectionNotes(served).map((note) => (
-        <p key={note} class="cs-foot">
-          {note}
-        </p>
-      ))}
-      <p class="cs-foot">
-        Players in a tier are about equal: take the last one of a tier before you move to another
-        position. Printed from Handcuff
-        {auction !== null &&
-          "; prices run from what others will likely pay to the most worth bidding"}
-        .
-      </p>
-    </article>
+      </article>
+    </PlayerOpener>
   );
 }

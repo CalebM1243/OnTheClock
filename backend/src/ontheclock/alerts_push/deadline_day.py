@@ -22,6 +22,7 @@ from typing import Protocol
 from ontheclock.adapters.fair import alert_turn, for_alerts
 from ontheclock.adapters.sleeper.client import SleeperClient
 from ontheclock.adapters.sleeper.seasons import to_int
+from ontheclock.alerts_push import kept_messages
 from ontheclock.alerts_push.all_leagues import NOT_PLAYING
 from ontheclock.alerts_push.espn import KeptReader
 from ontheclock.alerts_push.loop import PLATFORMS, NotYetError, clock_text, in_zone, open_link
@@ -314,6 +315,8 @@ class DeadlineAlerts:
             "body": "\n".join(lines),
             "url": open_link([x for x, _ in due], "trade"),
             "tag": f"deadline-{int(now.timestamp())}",
+            # On the screen until the last deadline it names has passed.
+            "until": int(due[-1][1].closes.timestamp()),
         }
         payload = json.dumps(message, ensure_ascii=False).encode()
         ttl = int((first - now).total_seconds())
@@ -322,7 +325,18 @@ class DeadlineAlerts:
             outcome = await self.sender.send(device, payload, ttl=ttl)
             outcomes.append(outcome)
             if outcome is Delivery.GONE:
-                await asyncio.to_thread(self.store.remove, account, device.endpoint)
+                await asyncio.to_thread(self.store.drop_gone, account, device.endpoint)
+        await kept_messages.keep(
+            self.store,
+            account,
+            message,
+            sent=Delivery.SENT in outcomes,
+            about=[
+                f"deadline:{self.store.tag_of(x.platform, x.league_id)}:{found.mark}"
+                for x, found in due
+            ],
+            yahoo=any(x.platform == "yahoo" for x, _ in due),
+        )
         if Delivery.SENT in outcomes and self.delivered is not None:
             await asyncio.to_thread(self.delivered, account)
         if outcomes and Delivery.SENT not in outcomes and Delivery.FAILED in outcomes:

@@ -1,10 +1,13 @@
-/** The person's own tagged players, grouped by tag, newest note first in each group. */
+/** The person's own tagged players: "My list" in their order, then Avoid and the untagged. */
 import type { JSX } from "preact";
 import { useContext } from "preact/hooks";
 
-import type { BoardOut, BoardPlayer } from "../core/api.gen";
+import type { BoardOut, BoardPlayer, NoteOut } from "../core/api.gen";
+import { StarShape } from "../ui/tags";
 import { NotesFile } from "./NotesFile";
-import { TAG_LABEL, TAGS, type Tag } from "./model";
+import { TAG_LABEL, type Tag } from "./model";
+import { LIST_TAGS } from "../core/my-list";
+import { MyListGroup } from "./MyListGroup";
 import { HurtTargetsNotice, PlayerRow, RookiesContext, type NoteActions } from "./views";
 
 export function NotesView(props: {
@@ -31,25 +34,21 @@ export function NotesView(props: {
     return (
       <section class="ots-card otb-section" data-plain="true" aria-labelledby="otb-mine-title">
         <h2 id="otb-mine-title">My notes</h2>
-        <p>
-          Nothing tagged yet. Press the star beside a player to put them on My list. To tag them
-          Avoid, My bargain or Watch, or add a line of your own, tap the player and choose Write a
-          note. The draft panel shows your tags next to its picks.
-        </p>
+        <Nothing />
         <p>Have a notes file from before? Load it here.</p>
         <NotesFile board={board} notes={notes} />
       </section>
     );
   const groups: { tag: Tag | null; label: string }[] = [
-    ...TAGS.map((tag) => ({ tag, label: TAG_LABEL[tag] })),
+    { tag: "avoid", label: TAG_LABEL.avoid },
     { tag: null, label: "Notes without a tag" },
   ];
   const offBoard = noted.filter((n) => !players.has(n.playerId)).length;
   return (
     <section class="ots-card otb-section" data-plain="true" aria-labelledby="otb-mine-title">
       <h2 id="otb-mine-title">My notes</h2>
-      <NotesFile board={board} notes={notes} />
       <HurtTargetsNotice board={board} notes={notes} />
+      <Mine board={board} notes={notes} noted={noted} players={players} />
       {groups.map(({ tag, label }) => {
         const rows = noted
           .filter((n) => n.tag === tag)
@@ -76,6 +75,46 @@ export function NotesView(props: {
           {rookies ? "not a rookie" : "too deep for this format"}). Their notes are kept.
         </p>
       )}
+      {/* After the list: it is what people come for, and these are used now and then. */}
+      <NotesFile board={board} notes={notes} />
     </section>
+  );
+}
+
+/** What stands where the list will be: the one thing to press, then what else there is. */
+function Nothing(): JSX.Element {
+  return (
+    <div class="otb-nothing">
+      <span class="otb-nothing-star" aria-hidden="true">
+        <StarShape />
+      </span>
+      <p>
+        <strong>Nothing tagged yet.</strong> Press the star beside a player to put them on My list.
+      </p>
+      <p class="otb-empty">
+        To tag them Avoid, My bargain or Watch, or add a line of your own, tap the player and choose
+        Write a note. The draft panel shows your tags next to its picks.
+      </p>
+    </div>
+  );
+}
+
+/** "My list": everyone with one of the list's tags, in the person's order. */
+function Mine(props: {
+  readonly board: BoardOut;
+  readonly notes: NoteActions;
+  readonly noted: readonly NoteOut[];
+  readonly players: ReadonlyMap<string, BoardPlayer>;
+}): JSX.Element | null {
+  const listed = props.noted.filter((n) => n.tag !== null && LIST_TAGS.includes(n.tag));
+  const rows = listed.flatMap((n) => props.players.get(n.playerId) ?? []);
+  if (rows.length === 0) return null;
+  return (
+    <MyListGroup
+      board={props.board}
+      notes={props.notes}
+      rows={rows}
+      listed={listed.map((n) => n.playerId)}
+    />
   );
 }

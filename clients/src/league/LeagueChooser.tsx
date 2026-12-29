@@ -21,8 +21,6 @@ import {
   LOAD_TIMEOUT_MS,
   leagueIdFromInput,
   loadChoice,
-  loadEspnLeagues,
-  loadEspnNames,
   loadSleeperKind,
   loadUserLeagues,
   oldReadText,
@@ -30,12 +28,14 @@ import {
   validUsername,
   type LeagueChoice,
   type LeagueFetch,
+  type ListedEspnLeague,
   type LoadedLeagues,
   type LoadedUserLeagues,
   type Platform,
   rememberEspnLeagues,
   yahooForKey,
 } from "./load";
+import { loadListedEspn, loadEspnNames } from "./espn-listed";
 import { IDP_NOTICE } from "../core/idp";
 import { Icon } from "../site/Icon";
 import { KeyForm } from "../site/KeyForm";
@@ -53,7 +53,7 @@ import {
   type Problem,
 } from "./pasted";
 import type { TabHistory } from "./tab-history";
-import { GetExtension } from "../ui/GetExtension";
+import { GetExtension, useHasExtension } from "../ui/GetExtension";
 import { useAccountProbe } from "../site/account-probe";
 import { siteName } from "./choice";
 import { YahooChooser } from "./YahooChooser";
@@ -767,10 +767,21 @@ const LookingFor = (props: { readonly site: string }): JSX.Element => (
   </p>
 );
 
+/** "Draft August 30, 7:00 PM" for a league that hasn't drafted. A day past, on a draft
+ * that has not begun, is no longer a date. */
+function draftLine(league: ListedEspnLeague, now: (() => number) | undefined): string {
+  const at = league.draftAt ?? null;
+  if (at === null || at < (now ?? Date.now)() - 86_400_000) return "No draft date yet";
+  const when = new Date(at);
+  const day = when.toLocaleDateString("en-US", { month: "long", day: "numeric" });
+  const time = when.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  return `Draft ${day}, ${time}`;
+}
+
 /** The ESPN leagues the extension sent, each a tap. */
 function EspnList(
   props: ChooserProps & {
-    readonly leagues: readonly EspnLeagueKept[];
+    readonly leagues: readonly ListedEspnLeague[];
     readonly names: ReturnType<typeof useEspnNames>;
   },
 ): JSX.Element {
@@ -796,6 +807,9 @@ function EspnList(
               {league.teams === null ? null : (
                 <span class="otl-league-meta">{league.teams} teams</span>
               )}
+              {league.drafted === false && (
+                <span class="otl-league-meta">{draftLine(league, props.now)}</span>
+              )}
             </span>
             <Icon name="chevron-right" />
           </button>
@@ -819,7 +833,7 @@ function EspnChooser(props: ChooserProps): JSX.Element {
     let live = true;
     // Looking again leaves the start page's steps where they are.
     setLeagues((was) => (start && was?.kind === "ok" ? was : null));
-    void loadEspnLeagues(fetch, serverUrl, token).then((result) => {
+    void loadListedEspn(fetch, serverUrl, token).then((result) => {
       if (!live) return;
       rememberEspnLeagues(storage, result, token);
       if (result.kind === "ok" && opensAllEspn(props, result.leagues)) return;
@@ -871,6 +885,19 @@ function EspnChooser(props: ChooserProps): JSX.Element {
   );
 }
 
+function NoEspnRead({ returning }: { readonly returning: boolean }): JSX.Element {
+  const has = useHasExtension();
+  const what = returning ? "What we read from ESPN has expired" : "No ESPN league yet";
+  return (
+    <>
+      {has
+        ? `${what}.`
+        : `${what}: open your league on ESPN in a browser where the Handcuff extension is signed in.`}
+      <GetExtension /> Or <a href="/app/sample/">walk through a sample league</a>.
+    </>
+  );
+}
+
 /** No ESPN league of this season has been sent here yet. */
 function NoEspnLeagues(
   props: ChooserProps & { readonly returning: boolean; readonly onLook: () => void },
@@ -888,9 +915,7 @@ function NoEspnLeagues(
   return (
     <>
       <p class="ots-status">
-        {returning ? "What we read from ESPN has expired" : "No ESPN league yet"}: open your league
-        on ESPN in a browser where the Handcuff extension is signed in.
-        <GetExtension />
+        <NoEspnRead returning={returning} />
       </p>
       <NotRenewed leagueId={lastLeague} now={now} />
       <button type="button" class="ot-btn" onClick={props.onLook}>
@@ -995,7 +1020,8 @@ function useEspnLeague(props: ChooserProps & { readonly epoch: number }): EspnLe
     let live = true;
     // Another league was chosen: the one before is not named while this one is read.
     setEspn((was) => (was?.leagueId === storage.getItem(ESPN_CHOICE_KEY) ? was : null));
-    void loadEspnLeagues(fetch, serverUrl, token).then((result) => {
+    const chosen = storage.getItem(ESPN_CHOICE_KEY);
+    void loadListedEspn(fetch, serverUrl, token, { shown: chosen, quick: true }).then((result) => {
       if (!live || result.kind !== "ok") return;
       const kept = storage.getItem(ESPN_CHOICE_KEY);
       setEspn(result.leagues.find((l) => l.leagueId === kept) ?? result.leagues[0] ?? null);

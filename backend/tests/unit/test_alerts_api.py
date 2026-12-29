@@ -16,7 +16,14 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from ontheclock.accounts import AccountStore
-from ontheclock.alerts_push.store import MAX_DEVICES, PUSH_FILE, opened_push_store
+from ontheclock.alerts_push.store import (
+    MAX_DEVICES,
+    PUSH_FILE,
+    Kind,
+    Message,
+    Setting,
+    opened_push_store,
+)
 from ontheclock.alerts_push.webpush import Sender, Subscription
 from ontheclock.config import Settings
 from ontheclock.damaged import DataHealth
@@ -174,7 +181,27 @@ def test_a_dropped_subscription_is_forgotten(
     service.status = status
     named = {"endpoint": _endpoint("phone-token")}
     assert api.post(f"{ALERTS}/test", json=named, headers=keys["jake"]).status_code == 404
-    assert api.get(ALERTS, headers=keys["jake"]).json()["devices"] == 0
+    told = api.get(ALERTS, headers=keys["jake"]).json()
+    assert told["devices"] == 0
+    assert told["droppedAt"] > 0
+    assert "droppedAt" not in api.get(ALERTS, headers=keys["sam"]).json()
+    api.post(f"{ALERTS}/devices", json=_device("new-phone"), headers=keys["jake"])
+    assert "droppedAt" not in api.get(ALERTS, headers=keys["jake"]).json()
+
+
+def test_a_phone_turned_off_by_the_person_is_not_called_dropped(
+    api: TestClient, keys: dict[str, dict[str, str]], service: Service
+) -> None:
+    api.post(f"{ALERTS}/devices", json=_device("one"), headers=keys["jake"])
+    api.post(f"{ALERTS}/devices", json=_device("two"), headers=keys["jake"])
+    api.post(f"{ALERTS}/devices/remove", json={"endpoint": _endpoint("one")}, headers=keys["jake"])
+    assert "droppedAt" not in api.get(ALERTS, headers=keys["jake"]).json()
+    service.status = 410
+    api.post(f"{ALERTS}/test", json={"endpoint": _endpoint("two")}, headers=keys["jake"])
+    assert api.get(ALERTS, headers=keys["jake"]).json()["droppedAt"] > 0
+    # "Turn off on all devices" is the person's own word: the note goes with it.
+    api.post(f"{ALERTS}/off", json={}, headers=keys["jake"])
+    assert "droppedAt" not in api.get(ALERTS, headers=keys["jake"]).json()
 
 
 def test_a_push_service_that_is_down_keeps_the_phone(
@@ -376,6 +403,24 @@ def test_phones_are_still_deleted_once_the_data_key_is_gone(tmp_path: Path) -> N
         assert store.delete_account(1) == 1
 
 
+def test_a_dropped_phones_note_goes_with_the_account_and_stays_through_the_switches(
+    tmp_path: Path,
+) -> None:
+    with opened_push_store(tmp_path / PUSH_FILE, DataKey(DATA_KEY)) as store:
+        assert store is not None
+        for account in (1, 2):
+            store.add(account, Subscription.checked(_endpoint(f"a{account}"), UA_PUBLIC, AUTH))
+            store.drop_gone(account, _endpoint(f"a{account}"))
+        kinds: tuple[Kind, ...] = ("kickoff", "waivers", "recap", "status", "scores")
+        for kind in kinds:
+            for on in (True, False):
+                store.set_kind(1, kind, on)
+        assert store.dropped_at(1) is not None
+        store.delete_account(1)
+        assert store.dropped_at(1) is None
+        assert store.dropped_at(2) is not None
+
+
 def test_a_file_that_is_no_database_is_moved_aside(tmp_path: Path) -> None:
     path = tmp_path / PUSH_FILE
     path.write_bytes(b"not a database at all, " * 100)
@@ -410,6 +455,7 @@ def test_a_league_is_switched_on_and_off(
             "waivers": False,
             "found": False,
             "recap": False,
+            "status": True,  # a new account
             "kickoff": True,
             "muted": False,
             "name": "",
@@ -465,3 +511,70 @@ def test_draft_reminders_are_switched_on_and_off(api: TestClient, keys: dict[str
     assert api.post(f"{ALERTS}/all", json={"on": True}, headers=jake).json()["draftReminders"]
     off = api.post(f"{ALERTS}/drafts", json={"on": False}, headers=jake)
     assert off.json() == {"draftReminders": False}
+
+
+def test_the_near_pick_message_is_switched_on_and_off(
+    api: TestClient, keys: dict[str, Any]
+) -> None:
+    jake = keys["jake"]
+    assert "nearPick" not in api.get(ALERTS, headers=jake).json()
+    answer = api.post(f"{ALERTS}/near", json={"on": True, "username": "jo"}, headers=jake)
+    assert answer.json() == {"nearPick": True}
+    assert api.get(ALERTS, headers=jake).json()["nearPick"] is True
+    assert "nearPick" not in api.get(ALERTS, headers=keys["sam"]).json()
+    off = api.post(f"{ALERTS}/near", json={"on": False}, headers=jake)
+    assert off.json() == {"nearPick": False}
+    assert api.post(f"{ALERTS}/near", json={"on": True}).status_code == 401
+
+
+@pytest.mark.parametrize(
+    ("address", "origin"),
+    [("https://handcuff.example", "https://handcuff.example"), (None, None)],
+)
+def test_the_sender_is_given_this_servers_own_address(
+    accounts_path: Path,
+    keys: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    address: str | None,
+    origin: str | None,
+) -> None:
+    monkeypatch.delenv("RAILWAY_PUBLIC_DOMAIN", raising=False)
+    more = {} if address is None else {"public_url": address}
+    with TestClient(_app(accounts_path, **more)) as client:
+        assert client.app.state.alerts.sender._origin == origin  # type: ignore[attr-defined]
+
+
+def test_the_messages_can_be_read_and_emptied_by_their_owner_only(
+    api: TestClient, app: FastAPI, keys: dict[str, dict[str, str]]
+) -> None:
+    mine, theirs = list(keys.values())[:2]
+    path = "/api/v1/alerts/messages"
+    assert api.get(path, headers=mine).json() == {"messages": []}
+    account = api.get("/api/v1/account", headers=mine)
+    assert account.status_code == 200
+    store = app.state.alerts.store
+    for number in (1, 2):
+        store.save_setting(number, Setting(chosen=True))
+        store.keep_message(
+            number,
+            Message(f"waivers-{number}", "Title", f"Body {number}", "/app/x", 50, sent=False),
+        )
+    [told] = api.get(path, headers=mine).json()["messages"]
+    assert {**told, "at": 0} == {
+        "at": 0,
+        "kind": "waivers",
+        "title": "Title",
+        "body": told["body"],
+        "url": "/app/x",
+        "until": 50,
+        "sent": False,
+    }
+    [other] = api.get(path, headers=theirs).json()["messages"]
+    assert other["body"] != told["body"]
+    assert api.delete(path, headers=mine).json() == {"messages": []}
+    assert api.get(path, headers=mine).json() == {"messages": []}
+    assert len(api.get(path, headers=theirs).json()["messages"]) == 1
+
+
+def test_the_messages_need_an_account(api: TestClient) -> None:
+    assert api.get("/api/v1/alerts/messages").status_code == 401

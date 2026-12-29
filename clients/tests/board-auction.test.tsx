@@ -40,6 +40,7 @@ const player = (n: number, extra: Partial<BoardPlayer> = {}): BoardPlayer => ({
   label: "sleeper",
   adpChange: n === 1 ? 4 : null,
   injury: null,
+  bye: null,
   ...extra,
 });
 
@@ -53,6 +54,7 @@ const BOARD: BoardOut = {
   passTd: 4,
   superflex: false,
   listField: "adp_ppr",
+  adpSeason: null,
   researchUsed: false,
   adpDays: 7,
   historyDays: 8,
@@ -114,7 +116,7 @@ describe("the tier list in an auction", () => {
     await screen.findByText("$58–$63");
     screen.getByText("$30");
     screen.getByText("$1");
-    screen.getByText(/· prices for 10 teams with \$200 each$/);
+    screen.getByText("Prices for 10 teams with $200 each.");
     expect(document.body.textContent).not.toMatch(/pick 1\.0|than we rank him|Bargain$/);
     // Asked for as the cheat sheet asks.
     const setup = JSON.parse(store.getItem("ontheclock.setup.v1") ?? "null") as never;
@@ -138,29 +140,29 @@ describe("the tier list in an auction", () => {
 
   it("says the budget the prices were made for", async () => {
     open({ budget: 300 });
-    await screen.findByText(/· prices for 10 teams with \$300 each$/);
+    await screen.findByText("Prices for 10 teams with $300 each.");
   });
 
   it("shows the list while the prices are on their way", async () => {
     open({ prices: "never" });
     await screen.findByText("Player 1");
     expect(screen.getAllByText("…")).toHaveLength(3);
-    screen.getByText(/· prices for 10 teams with \$200 each$/);
-    expect(tab("Bargains & overpriced")).toBeNull();
+    screen.getByText("Prices for 10 teams with $200 each.");
+    expect(tab("Bargains")).toBeNull();
   });
 
   it("leaves the bargains tab out when the prices can't be read", async () => {
     open({ prices: "fail" });
-    await screen.findByText(/· prices can't be read right now$/);
+    await screen.findByText("Prices can't be read right now.");
     screen.getByText("Player 1");
-    expect(tab("Bargains & overpriced")).toBeNull();
+    expect(tab("Bargains")).toBeNull();
     expect(document.body.textContent).not.toMatch(/pick 1\.0/);
   });
 
   it("compares the two prices for bargains", async () => {
     open();
     await screen.findByText("$58–$63");
-    fireEvent.click(screen.getByRole("button", { name: "Bargains & overpriced" }));
+    fireEvent.click(screen.getByRole("button", { name: "Bargains" }));
     const bargains = screen.getByRole("region", { name: "Bargains" });
     const over = screen.getByRole("region", { name: "Overpriced" });
     await waitFor(() => expect(bargains.textContent).toContain("Player 1"));
@@ -184,7 +186,7 @@ describe("a snake league's tier list", () => {
     await screen.findByText("Player 1");
     expect(document.body.textContent).toContain("pick 1.01");
     expect(screen.queryByText(/^Prices/)).toBeNull();
-    expect(tab("Bargains & overpriced")).not.toBeNull();
+    expect(tab("Bargains")).not.toBeNull();
     expect(asked).toEqual([]);
   });
 });

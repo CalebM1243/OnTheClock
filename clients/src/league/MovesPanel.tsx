@@ -7,10 +7,7 @@ import { usernameFor, type Platform } from "./load";
 import { MORE } from "./more-meta";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { PicturesFrom } from "./pics";
-import { PROFILES_CSS } from "./profiles.styles";
-import { RECAP_CSS } from "./recap.styles";
 import { Transactions } from "./Transactions";
-import { TRADES_CSS } from "./trades.styles";
 import type { LeagueTab } from "./types";
 import type { PanelProps } from "./Waivers";
 
@@ -20,7 +17,16 @@ export function MovesPanel(
   props: PanelProps & {
     readonly platform: Platform;
     readonly as:
-      "moves" | "managers" | "recap" | "whatif" | "draft" | "regret" | "luck" | "standings";
+      | "moves"
+      | "managers"
+      | "recap"
+      | "stars"
+      | "whatif"
+      | "draft"
+      | "regret"
+      | "luck"
+      | "standings"
+      | "weekly";
   },
 ): JSX.Element {
   const { serverUrl, fetch, token, platform } = props;
@@ -42,7 +48,7 @@ export function MovesPanel(
       {props.as === "draft" ? (
         <DraftVsReality {...shared} />
       ) : (
-        <Transactions {...shared} as={props.as} />
+        <Transactions {...shared} page={props} as={props.as} />
       )}
     </PicturesFrom>
   );
@@ -51,17 +57,19 @@ export function MovesPanel(
 export const movesTab: LeagueTab = {
   ...MORE.moves,
   panel: (props) => <MovesPanel {...props} as="moves" />,
-  css: TRADES_CSS,
 };
 
 export const recapTab: LeagueTab = {
   ...MORE.recap,
   panel: (props) => <MovesPanel {...props} as="recap" />,
-  css: RECAP_CSS,
 };
 
 export const managersTab: LeagueTab = {
   ...MORE.managers,
   panel: (props) => <MovesPanel {...props} as="managers" />,
-  css: PROFILES_CSS,
+};
+
+export const weeklyTab: LeagueTab = {
+  ...MORE.weekly,
+  panel: (props) => <MovesPanel {...props} as="weekly" />,
 };

@@ -79,7 +79,10 @@ RULES: dict[str, tuple[str, str | None]] = {
         # The search description test reads the listing, the calculator's test the cases.
         + re.escape("backend/src/ontheclock/api/search.py")
         + "|"
-        + re.escape("backend/tests/fixtures/guillotine_cases.json"),
+        + re.escape("backend/tests/fixtures/guillotine_cases.json")
+        + "|"
+        # The steady page's test holds its words to the server's examples.
+        + re.escape("backend/tests/fixtures/steady-examples.json"),
     ),
     # The same files, for the job that runs both in a real browser.
     "browser": (
@@ -102,6 +105,16 @@ RULES: dict[str, tuple[str, str | None]] = {
         + r"|backend/src/ontheclock/api/(lineup|waivers|playoffs|alerts)\.py"
         + r"|\.github/workflows/clients\.yml|\.github/scripts/affected\.py",
     ),
+    # The ESPN League pages in a browser, against answers the server writes on the spot
+    # (backend/tests/espn_e2e_league.py): the pages and the server alike. Like "season",
+    # a file it doesn't know does not run it.
+    "espn-pages": (
+        r".*",
+        _under("clients", "backend/src", "backend/tests/fixtures")
+        + r"|backend/tests/[^/]+\.py|backend/(pyproject\.toml|uv\.lock)"
+        + r"|\.github/workflows/clients\.yml"
+        + r"|\.github/scripts/(affected\.py|install-browser\.sh)",
+    ),
     # pytest without chaos and replay. It reads the extension's manifest (the sign-in
     # id), the privacy page (it must name all that is kept per account), the deploy
     # scripts (line endings), the table of name-search cases the panel's finder
@@ -116,6 +129,15 @@ RULES: dict[str, tuple[str, str | None]] = {
         + "|"
         + re.escape("clients/tests/fixtures/name-search-cases.json")
         + "|"
+        # A server test splits the description with the clients' script.
+        + re.escape("clients/scripts/dump_openapi.py")
+        + "|"
+        # The limits of a manager's habit, which the Scouting rows share with the server.
+        + re.escape("clients/tests/fixtures/habit-limits.json")
+        + "|"
+        # The bracket page's test draws what the server test says it answers.
+        + re.escape("clients/tests/fixtures/nfl-playoffs.json")
+        + "|"
         + re.escape("clients/src/site/theme-init.js")
         + "|"
         # A listed page must be a page of the build: its folder's index.html.
@@ -124,7 +146,10 @@ RULES: dict[str, tuple[str, str | None]] = {
         + re.escape("clients/src/site/tokens.ts")
         + "|"
         # The broken-page test holds the server's error types to the clients'.
-        + re.escape("clients/src/core/reports.ts"),
+        + re.escape("clients/src/core/reports.ts")
+        + "|"
+        # The live Sunday load test reads at the page's own pace.
+        + r"clients/src/league/(live-pace\.ts|keep-current\.tsx)",
     ),
     # The real drafts in backend/tests, through the Python server and nothing else.
     "replay": (
@@ -153,7 +178,9 @@ RULES: dict[str, tuple[str, str | None]] = {
 
 
 # The jobs a draft leaves to the ready run: 15 of a full run's 25 runner-minutes.
-NOT_ON_DRAFTS = frozenset({"browser", "season", "replay", "sanity", "chaos", "docker"})
+NOT_ON_DRAFTS = frozenset(
+    {"browser", "espn-pages", "season", "replay", "sanity", "chaos", "docker"}
+)
 
 
 def is_draft() -> bool:

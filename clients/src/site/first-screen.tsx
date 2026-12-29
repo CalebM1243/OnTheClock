@@ -22,12 +22,15 @@ import { MAIN_TAB_LABELS } from "../league/tab-labels";
 import { LEAGUE_CSS } from "../league/styles";
 import { PRACTICE_CSS } from "../practice/styles";
 import { PROBLEM_CSS } from "../problem/styles";
+import { RECAP_CSS } from "../recap/styles";
+import { TOUCHDOWNS_CSS } from "../touchdowns/styles";
+import { TouchdownsIntro } from "../touchdowns/Intro";
 import { SiteBar, type SitePage } from "../ui/SiteNav";
 import { SITE_CSS } from "./base";
 import { Icon } from "./Icon";
 import { PageHeader, saidAbove } from "./PageHeader";
 import { PageTitle } from "./PageTitle";
-import { gateTitle, type GatedPage } from "./SignInGate";
+import { gateTitle, headerOf, type GatedPage } from "./SignInGate";
 import { Skeleton } from "./Skeleton";
 
 export interface FirstScreen {
@@ -51,15 +54,17 @@ function Shapes({ shape = "both" }: { readonly shape?: Shape | undefined }): JSX
 type Shape = "card" | "rows" | "both";
 
 /** The place of "Your league" (site/LeagueBar.tsx). */
-function LeagueLine(): JSX.Element {
+function LeagueLine({ chip = false }: { readonly chip?: boolean }): JSX.Element {
   return (
-    <section class="ots-league otc-first-line" aria-hidden="true">
+    <section class={`ots-league ${chip ? "ots-leaguechip " : ""}otc-first-line`} aria-hidden="true">
       <div class="ots-league-line">
         <span class="ots-skel-bar" />
       </div>
     </section>
   );
 }
+
+const STREAMERS_LINE = "Four weeks at once, so you can pick up one that is good now and next week.";
 
 /** A page's own views, as it opens: the first one chosen. */
 function ViewRow(props: {
@@ -140,12 +145,18 @@ function plain(
   line?: string,
   shape: Shape = "both",
   above?: JSX.Element,
+  back = false,
 ): FirstScreen {
   return {
     view: (
       <Frame page={page}>
-        <PageHeader page={page} heading={null} />
-        {title !== null && (
+        <PageHeader
+          page={page}
+          heading={back ? title : null}
+          back={back}
+          {...(line === undefined ? {} : { line })}
+        />
+        {!back && title !== null && (
           <PageTitle line={line} said={saidAbove(page, title)}>
             {title}
           </PageTitle>
@@ -167,6 +178,7 @@ function titled(
     readonly hide?: readonly SitePage[];
     readonly shape?: Shape;
     readonly above?: JSX.Element;
+    readonly back?: boolean;
     /** In place of the shapes. */
     readonly body?: JSX.Element;
   } = {},
@@ -177,6 +189,7 @@ function titled(
         <PageHeader
           page={page}
           heading={title}
+          back={more.back === true}
           hide={more.hide ?? []}
           {...(line === undefined ? {} : { line })}
         />
@@ -211,9 +224,11 @@ function gated(page: GatedPage, screen: FirstScreen): FirstScreen {
     view: (
       <>
         <div class="otc-first-new">
-          <Frame page={page}>
-            <PageHeader page={page} heading={null} />
-            <PageTitle said={saidAbove(page, gateTitle(page))}>{gateTitle(page)}</PageTitle>
+          <Frame page={headerOf(page)}>
+            <PageHeader page={headerOf(page)} heading={null} />
+            <PageTitle said={saidAbove(headerOf(page), gateTitle(page))}>
+              {gateTitle(page)}
+            </PageTitle>
             <Skeleton shape="card" />
           </Frame>
         </div>
@@ -265,21 +280,130 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     }),
     css: SITE_CSS + BOARD_CSS,
   }),
+  "/rookies/index.html": gated(
+    "rookies",
+    plain(
+      "rookies",
+      "Rookies",
+      "Where this year's rookies stand, and where they go.",
+      "rows",
+      <LeagueLine />,
+    ),
+  ),
   "/new/index.html": titled(null, "What's new", "What changed that you might notice.", {
     shape: "rows",
   }),
+  "/all/index.html": titled(null, "Everything", "Every page, by what you want to know.", {
+    shape: "rows",
+  }),
+  "/draft-class/index.html": titled(null, "Draft class", "Combine numbers and draft places.", {
+    shape: "rows",
+  }),
+  "/this-or-that/index.html": titled(
+    null,
+    "This or that",
+    "Tap the player you'd rather have. Your list makes itself.",
+    { shape: "card" },
+  ),
   "/cheatsheet/index.html": titled("cheatsheet", "Cheat sheet", undefined),
+  "/season-values/index.html": titled(
+    "season-values",
+    "Steals and busts",
+    "Who gave more or less than his usual pick.",
+    { shape: "rows" },
+  ),
+  "/season/index.html": gated("season", titled(null, "Your season", undefined, { shape: "card" })),
+  "/milestones/index.html": titled(
+    null,
+    "Milestones",
+    "Who is close to a round number, or to passing their own best season.",
+    { shape: "rows" },
+  ),
+  "/record/index.html": gated(
+    "record",
+    titled(null, "Lineup record", "Every swap we advised, and how it came out.", {
+      shape: "rows",
+    }),
+  ),
   "/practice/index.html": {
     ...titled("practice", "Practice", "Draft against teams that pick the way real people do.", {
       body: <PracticeForm />,
     }),
     css: DASHBOARD_CSS + PRACTICE_CSS,
   },
+  "/moves/index.html": gated(
+    "moves",
+    plain(null, "Who went where", "Since we started looking.", "rows"),
+  ),
+  "/touchdowns/index.html": gated("touchdowns", {
+    ...plain(
+      null,
+      "Touchdown luck",
+      "Scored against chances.",
+      "rows",
+      <div inert>
+        <TouchdownsIntro group="all" weeks="season" />
+      </div>,
+      true,
+    ),
+    css: SITE_CSS + TOUCHDOWNS_CSS,
+  }),
+  "/streamers/index.html": {
+    ...titled(null, "Defenses and kickers", STREAMERS_LINE, {
+      back: true,
+      body: (
+        <div class="ots-page">
+          <ViewRow class="ot-seg" labels={["Defenses", "Kickers"]} />
+          <Shapes shape="card" />
+        </div>
+      ),
+    }),
+    css: SITE_CSS + LEAGUE_CSS,
+  },
+  "/hindsight/index.html": gated(
+    "rewind",
+    titled(
+      "rewind",
+      "Your best possible draft",
+      "The team you could have had from your picks, if you had known.",
+      { shape: "card", back: true },
+    ),
+  ),
+  "/start/index.html": gated("start", plain(null, "Who to start", "No league needed.", "card")),
   "/keepers/index.html": plain(
     "keepers",
     "Keepers",
     "For leagues where you keep players from last season.",
     "both",
+    <LeagueLine />,
+  ),
+  "/picks/index.html": gated(
+    "picks",
+    plain(
+      null,
+      "Pick the winners",
+      "Pick every NFL game. A pick can change until kickoff.",
+      "rows",
+    ),
+  ),
+  "/trade-check/index.html": plain(
+    null,
+    "Trade check",
+    "No league needed: name the players and see who gets more.",
+    "card",
+    <LeagueLine />,
+  ),
+  "/steady/index.html": plain(
+    null,
+    "Steady or up and down",
+    "How often each player has given a good week so far.",
+    "rows",
+  ),
+  "/trade-chart/index.html": plain(
+    null,
+    "Trade chart",
+    "One number for every player: add up both sides of a trade.",
+    "card",
     <LeagueLine />,
   ),
   "/scouting/index.html": gated(
@@ -292,14 +416,89 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       <LeagueLine />,
     ),
   ),
+  "/survivor/index.html": gated(
+    "survivor",
+    plain("survivor", "Survivor pool", "Use each club once: where the good weeks are.", "rows"),
+  ),
+  "/seasons/index.html": gated(
+    "seasons",
+    plain(null, "Best seasons", "The best fantasy seasons of every year since 1999.", "rows"),
+  ),
+  "/leaders/index.html": gated(
+    "leaders",
+    plain(
+      "leaders",
+      "Best of the week",
+      "The best team anyone could have started, and the leaders.",
+      "card",
+      <LeagueLine chip />,
+      true,
+    ),
+  ),
+  "/corrections/index.html": gated(
+    "corrections",
+    plain(
+      "corrections",
+      "Score corrections",
+      "What the NFL changed after a week was over.",
+      "card",
+      undefined,
+      true,
+    ),
+  ),
+  "/career/index.html": gated(
+    "career",
+    plain("career", "Your career", "Your leagues, season by season.", "card"),
+  ),
+  "/schedule/index.html": gated(
+    "schedule",
+    plain(
+      "schedule",
+      "Schedule",
+      "Every club's opponents, byes and weeks 15 to 17.",
+      "card",
+      <LeagueLine chip />,
+      true,
+    ),
+  ),
+  "/teams/index.html": gated(
+    "teams",
+    plain(
+      "teams",
+      "Depth charts",
+      "Every NFL team: who is hurt, who is next up and who it plays.",
+      "rows",
+      <LeagueLine chip />,
+      true,
+    ),
+  ),
+  "/scoring/index.html": gated(
+    "scoring",
+    plain(
+      "scoring",
+      "Your scoring",
+      "Who is worth more or less in your league than usual.",
+      "card",
+      <LeagueLine chip />,
+      true,
+    ),
+  ),
+  "/standings/index.html": gated(
+    "standings",
+    plain("standings", "Standings", "The NFL's eight divisions.", "card", undefined, true),
+  ),
   "/stats/index.html": titled(
     "stats",
     "How it did",
     "What the advice would have done in past drafts, and how that was measured.",
     { hide: ["rewind"] },
   ),
-  // Not the strategies, handcuffs and guillotine pages: the build draws those whole
+  // Not the strategies, handcuffs, guillotine and team names pages: the build draws those whole
   // (scripts/drawn-page-plugin.mjs).
+  "/sunday-plan/index.html": gated(
+    "sunday",
+    plain("league", "Your Sunday", "Which game to turn on, over all your leagues.", "rows"),
+  ),
   "/rewind/index.html": gated(
     "rewind",
     plain(
@@ -308,6 +507,40 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       "Replay one of your drafts with Handcuff picking for you.",
       "card",
     ),
+  ),
+  "/nfl-playoffs/index.html": gated(
+    "nfl-playoffs",
+    plain("nfl-playoffs", "Playoffs", "Every round, its scores and its best players.", "rows"),
+  ),
+  "/playoff-pool/index.html": gated(
+    "playoff-pool",
+    plain(
+      "playoff-pool",
+      "Playoff pool",
+      "Who will score most over the whole NFL playoffs.",
+      "rows",
+    ),
+  ),
+  "/draft-order/index.html": plain(
+    "draft-order",
+    "Draft order",
+    "Draw your league's order in front of everyone.",
+    "card",
+  ),
+  "/outlook/index.html": gated(
+    "outlook",
+    plain(
+      null,
+      "Game weather",
+      "Rain, temperature and the points each club is expected to score.",
+      "rows",
+      undefined,
+      true,
+    ),
+  ),
+  "/injuries/index.html": gated(
+    "injuries",
+    plain(null, "Practice report", "Who practiced on which day, and who plays.", "rows"),
   ),
   "/dynasty/index.html": gated(
     "dynasty",
@@ -319,6 +552,43 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       <ViewRow class="ot-seg" labels={DYNASTY_VIEWS.map(([, label]) => label)} />,
     ),
   ),
+  "/next-season/index.html": gated(
+    "next-season",
+    plain(
+      "next-season",
+      "Draft picks",
+      "From early drafts on Sleeper. It will move a lot.",
+      "rows",
+    ),
+  ),
+  "/roles/index.html": gated(
+    "roles",
+    titled(null, "Playing time", "Who played more, or less, in his last two games than before.", {
+      shape: "both",
+      back: true,
+    }),
+  ),
+  "/near-the-goal/index.html": gated(
+    "near-the-goal",
+    titled(
+      null,
+      "Chances near the goal line",
+      "Carries and targets inside the 20, the 10 and the 5.",
+      { shape: "card" },
+    ),
+  ),
+  "/offenses/index.html": gated(
+    "offenses",
+    titled(null, "How offenses play", "Fast or slow, pass or run, and who gets the ball.", {
+      shape: "card",
+    }),
+  ),
+  "/rankings/index.html": gated("rankings", plain(null, "Rankings", undefined, "rows")),
+  "/how-long-out/index.html": gated("timeout", plain(null, "How long out", undefined, "rows")),
+  "/trending/index.html": gated(
+    "trending",
+    plain("trending", "Trending", "Whom everybody is adding and dropping today.", "card"),
+  ),
   "/account/index.html": gated("account", {
     ...titled("account", "Account", undefined, { shape: "card" }),
     css: SITE_CSS + ACCOUNT_CSS,
@@ -328,4 +598,9 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     css: SITE_CSS + PROBLEM_CSS,
   },
   "/extension/index.html": plain(null, null, undefined, "card"),
+  "/sample/index.html": plain(null, null, undefined, "card"),
+  "/recap/index.html": {
+    ...plain(null, "Week recap", undefined, "card"),
+    css: SITE_CSS + RECAP_CSS,
+  },
 };

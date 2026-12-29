@@ -8,7 +8,7 @@
  */
 import { plural } from "./plural";
 import type { TransactionCard } from "../core/api.gen";
-import { hasExtras } from "./insights";
+import { aboutEven, hasExtras } from "./insights";
 import type { Finish } from "./finish";
 
 /** Points a team's bench scored above what its starters did, summed over the season. */
@@ -51,15 +51,25 @@ export interface DraftPickResult {
 }
 
 export interface RecapInput {
+  /** The NFL season graded, when the server said. */
+  readonly season?: number;
   readonly transactions?: TransactionCard;
   readonly bench?: readonly BenchRegret[];
   readonly luck?: readonly Luck[];
   readonly draft?: readonly DraftPickResult[];
   /** How the league ended, once it has. */
   readonly finish?: Finish | null;
+  /** The season is over, and how yours ended: set where the finish alone can't say
+   * (guillotine leagues and leagues without playoffs have none). */
+  readonly ended?: SeasonEnd | null;
   readonly records?: readonly SeasonRecord[];
   /** Display name for a team number in the transactions card. */
   readonly teamName?: (team: number) => string;
+}
+
+/** How your finished season ended, in words; `null` when the league can't say. */
+export interface SeasonEnd {
+  readonly words: string | null;
 }
 
 export type AwardTone = "gold" | "red" | "green" | "blue" | "violet";
@@ -92,13 +102,17 @@ type Namer = (team: number) => string;
 type Maybe = Award | undefined;
 
 function tradeAwards(card: TransactionCard, name: Namer): Maybe[] {
-  const sides: { week: number; side: Side }[] = [];
+  const sides: { week: number; side: Side; even: boolean }[] = [];
   for (const move of card.moves) {
     if (move.kind !== "trade" || move.winner === null || hasExtras(move)) continue;
-    for (const side of move.sides) sides.push({ week: move.week, side });
+    const even = aboutEven(move);
+    for (const side of move.sides) sides.push({ week: move.week, side, even });
   }
   const best = maxBy(sides, (e) => e.side.gain);
-  const worst = maxBy(sides, (e) => -e.side.gain);
+  const worst = maxBy(
+    sides.filter((e) => !e.even),
+    (e) => -e.side.gain,
+  );
   return [bestTrade(best?.week, best?.side, name), worstTrade(worst?.week, worst?.side, name)];
 }
 

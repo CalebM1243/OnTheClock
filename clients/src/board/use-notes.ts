@@ -8,7 +8,8 @@ import { noteId, starred, withTag } from "../core/my-list";
 import type { OnStar } from "../ui/tags";
 import { TOO_MANY, loadNotes, saveNote, type BoardFetch, type Result } from "./load";
 import type { Tag } from "./model";
-import type { NoteActions } from "./views";
+import { useListOrder } from "./use-list-order";
+import type { NoteActions, Pasted } from "./views";
 
 /** How long a load waits after a 429 before it goes on. */
 const RATE_WAIT_MS = 65_000;
@@ -194,6 +195,7 @@ export function useNotes(source: NotesSource, token: string, attempt: number): N
   const { store, readFailed, readAll } = server;
   const inTurn = useTurns();
   const [problem, setProblem] = useState("");
+  const [pasted, setPasted] = useState<Pasted | null>(null);
   const { pressed, star } = useStarPresses(server, inTurn);
 
   const save: NoteActions["save"] = (playerId, tag, note) =>
@@ -221,7 +223,9 @@ export function useNotes(source: NotesSource, token: string, attempt: number): N
     }),
     [],
   );
-  return { byId, saved: store.saved, ...stable, readFailed, readAll, restore, problem };
+  const listOrder = useListOrder(source, token, attempt, store.saved);
+  const read = { byId, saved: store.saved, ...stable, listOrder, readFailed, readAll };
+  return { ...read, restore, problem, pasted, setPasted };
 }
 
 /** The saved notes with the stars still on their way over them. */

@@ -74,12 +74,12 @@ function Starter(props: { readonly starter: NowFact["starters"][number] }): JSX.
           )
         ) : (
           <img
-            src={src}
             alt=""
             loading="lazy"
             decoding="async"
             referrerPolicy="no-referrer"
             onError={() => setFailed(true)}
+            src={src}
           />
         )}
       </span>
@@ -452,6 +452,15 @@ function Head(props: {
   );
 }
 
+/** The sample card goes on to the whole app on a made-up league (#2533). */
+function Walk(): JSX.Element {
+  return (
+    <a class="otf-secondary" href="sample/">
+      {words.WALK_SAMPLE}
+    </a>
+  );
+}
+
 export function PeekCard(props: PeekCardProps): JSX.Element {
   const fetcher: Fetch = props.fetch ?? ((url, init) => fetch(url, init));
   const view = usePeek(props.username, fetcher, props.onFound, props.league);
@@ -470,6 +479,7 @@ export function PeekCard(props: PeekCardProps): JSX.Element {
       {known !== null && picked !== undefined && (
         <Head view={view} known={known} picked={picked} sample={props.username === null} />
       )}
+      {props.username === null && shown && <Walk />}
       <Body view={view} />
       {props.username !== null && picked !== undefined && shown && (
         <Share username={props.username} league={picked} />

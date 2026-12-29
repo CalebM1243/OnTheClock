@@ -281,6 +281,8 @@ describe("in the free players card", () => {
     drop: player("DeMario Douglas"),
     toIr: null,
     clearsFloor: true,
+    kickoff: null,
+    state: "unknown",
     ...over,
   });
 
@@ -293,10 +295,14 @@ describe("in the free players card", () => {
       players: [...rows],
       positions: ["RB"],
       projectionsAt: null,
+      inPlay: false,
     };
     const { asked, fetch } = server([reply(200, list), reply(200, answer())]);
     const view = render(<FreePlayers {...asking(fetch)} />);
     await settled();
+    // His figures open the row, where he helps at all.
+    const open = view.queryByRole("button", { name: /points this week/ });
+    if (open !== null) fireEvent.click(open);
     return { ...view, asked };
   }
 
@@ -379,6 +385,7 @@ describe("under the page's first move", () => {
     players: [],
     positions: [],
     projectionsAt: null,
+    inPlay: false,
   };
 
   /** The Waivers tab with the real free players card, or with none (Yahoo). */

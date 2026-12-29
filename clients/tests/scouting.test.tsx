@@ -200,7 +200,13 @@ describe("ScoutingApp", () => {
     // the settings were not read from that league.
     expect(loadSetup(storage).source).toEqual({ kind: "typed" });
     expect(screen.getByText(/settings: check these/)).toBeTruthy();
-    expect(within(card).getByText("2 seasons: medium confidence")).toBeTruthy();
+    // How sure is said once, at the top; the rows say how each one drafts.
+    screen.getByText("From 2 past drafts, so these are likely, not sure.");
+    expect(within(card).queryByText(/confidence/, { selector: ".osc-under" })).toBeNull();
+    expect(card.querySelector("summary .osc-under")?.textContent).toBe(
+      "Reaches ahead of the usual pick",
+    );
+    expect(card.querySelector(".ots-team")?.getAttribute("data-letters")).toBe("GG");
     expect(within(card).getByText(/Takes a kicker earlier than the league/)).toBeTruthy();
     expect(within(card).getByText(/No pattern/)).toBeTruthy();
     expect(within(card).getByRole("heading", { name: "Likely picks" })).toBeTruthy();
@@ -212,7 +218,7 @@ describe("ScoutingApp", () => {
     expect(within(card).getByRole("list", { name: "At 1.01" }).textContent).toContain("46%");
     // A manager with no history says so, and shows no habits.
     const newcomer = screen.getByRole("article", { name: "Sunday Funday" });
-    expect(within(newcomer).getByText("No past drafts in this league")).toBeTruthy();
+    expect(within(newcomer).getByText("No past drafts here")).toBeTruthy();
     expect(within(newcomer).queryByRole("list", { name: /habits/ })).toBeNull();
     expect(screen.getAllByRole("article")).toHaveLength(12);
   });
@@ -284,6 +290,50 @@ describe("ScoutingApp", () => {
   });
 });
 
+describe("the closed rows", () => {
+  const mates = (seasons: readonly number[]): ScoutingReport => ({
+    ...REPORT,
+    leaguemates: seasons.map((count, i) => ({
+      ...REPORT.leaguemates[0]!,
+      managerId: `m${i}`,
+      teamName: `Team ${i + 1}`,
+      teamSlot: i + 1,
+      seasons: count,
+      confidence: count === 1 ? "low" : "medium",
+      confidenceText: count === 1 ? "1 season: low confidence" : "2 seasons: medium confidence",
+      habits: [],
+    })),
+  });
+
+  it("says how sure only on the rows with fewer drafts than most", () => {
+    render(<Report report={mates([2, 2, 1, 0])} />);
+    screen.getByText("From 2 past drafts, so these are likely, not sure.");
+    expect(screen.getAllByText("1 season: low confidence")).toHaveLength(1);
+    expect(screen.queryByText("2 seasons: medium confidence")).toBeNull();
+    expect(screen.getAllByText("Drafts like the rest")).toHaveLength(3);
+    expect(screen.getAllByText("No past drafts here")).toHaveLength(1);
+  });
+
+  it("says one past draft is a hint, once", () => {
+    render(<Report report={mates([1, 1, 1])} />);
+    screen.getByText("From 1 past draft, so take these as hints.");
+    expect(screen.queryByText("1 season: low confidence")).toBeNull();
+  });
+
+  it("stands in two columns in draft order, your own open and ringed", () => {
+    render(<Report report={mates([1, 1, 1, 1, 1])} mySlot={4} />);
+    const names = (label: string) =>
+      within(screen.getByRole("list", { name: label }))
+        .getAllByRole("article")
+        .map((row) => row.querySelector("h2")?.textContent);
+    expect(names("Leaguemates")).toEqual(["Team 1", "Team 2", "Team 3"]);
+    expect(names("More leaguemates")).toEqual(["Team 4 (you)", "Team 5"]);
+    const mine = screen.getByRole("article", { name: "Team 4 (you)" });
+    expect(mine.querySelector("details")?.open).toBe(true);
+    expect(mine.querySelector(".ots-team")?.hasAttribute("data-mine")).toBe(true);
+  });
+});
+
 describe("ESPN leagues", () => {
   const ESPN = "123456";
   const KEPT = [
@@ -338,9 +388,9 @@ describe("ESPN leagues", () => {
     const storage = chosen({ kind: "espn", id: ESPN });
     const missing = server(() => ({ status: 404, body: {} }), KEPT.slice(0, 1));
     render(<ScoutingApp serverUrl={SERVER} storage={storage} fetch={missing as LeagueFetch} />);
-    expect((await screen.findByRole("alert")).textContent).toMatch(
-      /We haven't read this league's past drafts yet/,
-    );
+    expect(await screen.findByRole("heading", { name: "No scouting report yet" })).toBeTruthy();
+    expect(screen.getByText(/We haven't read this league's past drafts yet/)).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("loads an ESPN report from its own path", async () => {
@@ -373,6 +423,7 @@ describe("ESPN leagues", () => {
       seasons: 0,
       habits: [],
       noPattern: [],
+      pastFirsts: [],
       earlyPicks: [],
     })),
     ...more,
@@ -440,6 +491,7 @@ describe("ESPN leagues", () => {
       confidenceText: "No past drafts in this league",
       habits: [],
       noPattern: [],
+      pastFirsts: [],
       earlyPicks: [i + 1, 2 * teams - i].map((pickNo, k) => ({
         ...REPORT.leaguemates[i % 12]!.earlyPicks[k]!,
         pickNo,
@@ -461,7 +513,9 @@ describe("ESPN leagues", () => {
     const rows = screen.getAllByRole("article");
     expect(rows).toHaveLength(teams);
     expect(rows.every((row) => row.querySelector("details")?.open === false)).toBe(true);
-    const closed = rows[0]?.querySelector("summary")?.textContent;
+    // What shows while shut: the summary, and the likeliest pick beside it.
+    const shut = rows[0]?.querySelectorAll("summary.osc-row, .osc-top") ?? [];
+    const closed = [...shut].map((part) => part.textContent).join(" ");
     expect(closed).toContain("Team 1");
     expect(closed).toContain("Bijan Robinson");
     expect(closed).toContain("46%");
@@ -500,7 +554,7 @@ describe("ESPN leagues", () => {
     open("sleeper", { ...report, leaguemates: [{ ...first!, earlyPicks: [] }, ...rest] });
     const row = await screen.findByRole("article", { name: "Team 1" });
     expect(row.querySelector("details")).toBeNull();
-    expect(within(row).getByText("No past drafts in this league")).toBeTruthy();
+    expect(within(row).getByText("No past drafts here")).toBeTruthy();
   });
 
   it("lists Team 2 before Team 10", async () => {
@@ -513,11 +567,9 @@ describe("ESPN leagues", () => {
       ),
     });
     await screen.findAllByRole("article");
-    const grid = screen.getByRole("list", { name: "Leaguemates" });
+    // Down the first column, then down the second.
     expect(
-      within(grid)
-        .getAllByRole("heading")
-        .map((h) => h.textContent),
+      screen.getAllByRole("article").map((row) => row.querySelector("h2")?.textContent),
     ).toEqual(names);
   });
 });

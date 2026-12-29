@@ -132,6 +132,9 @@ class _Stamping:
         if box is not None:
             box[0] = self._clock()
 
+    def waiting(self) -> int:
+        return getattr(self._inner, "waiting", lambda: 0)()
+
 
 class SharedSleeperClient(SeasonSleeperClient):
     """A :class:`SeasonSleeperClient` that shares the answers in :data:`RULES`.
@@ -179,12 +182,20 @@ class SharedSleeperClient(SeasonSleeperClient):
         max_bytes: int | None = None,
         off_loop: bool = False,
         fresh: bool = False,
+        fields: frozenset[str] | None = None,
     ) -> Any:
         rule = None if base_url is not None else rule_for(path)
+        # A Refresh of a league must get past Sleeper's own copy too, kept for minutes.
+        past_cdn = fresh or (_FRESH.get() and path.startswith("/league/"))
 
         async def call() -> Any:
             return await super(SharedSleeperClient, self)._get_json(
-                path, base_url=base_url, max_bytes=max_bytes, off_loop=off_loop, fresh=fresh
+                path,
+                base_url=base_url,
+                max_bytes=max_bytes,
+                off_loop=off_loop,
+                fresh=past_cdn,
+                fields=fields,
             )
 
         if rule is None:

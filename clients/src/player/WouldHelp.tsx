@@ -12,6 +12,7 @@ import { howToAdd, pickupMove, signed, streamMove } from "../league/move-row";
 import { type RowTag, Tag, toneClass } from "../league/PlayerRow";
 import { nextWeeks } from "../league/weeks";
 import type { LoadedPlayer, PlayerPlace } from "./load";
+import { withNames, type Named } from "./Tap";
 import { loadSwap, shownAdvice } from "./load-swap";
 
 export interface HelpWords {
@@ -20,6 +21,8 @@ export interface HelpWords {
   readonly points: string | null;
   readonly span: string | null;
   readonly under: string | null;
+  /** Who `under` names, to open from there. */
+  readonly who?: readonly (Named | null | undefined)[];
   /** How he can be had, for a player worth having. */
   readonly tag?: RowTag | undefined;
 }
@@ -60,10 +63,13 @@ export function helpWords(answer: SwapAnswer, scores = true): HelpWords | null {
   if (gain === null || gain <= 0) return noHelp(answer, scores);
   const worth = { points: signed(gain), span: nextWeeks(answer.weeks) };
   const [tag] = howToAdd(answer.addable, answer.add.name);
-  if (clearsFloor === true) return { line: "Worth adding", ...worth, under: room(answer), tag };
+  const who = [answer.toIr, answer.drop];
+  if (clearsFloor === true)
+    return { line: "Worth adding", ...worth, under: room(answer), who, tag };
   // A guillotine league's own rule has no least gain to be under.
-  if (clearsFloor === null) return { line: "He would help", ...worth, under: room(answer), tag };
-  return { line: "A small help", ...worth, under: small(answer) };
+  if (clearsFloor === null)
+    return { line: "He would help", ...worth, under: room(answer), who, tag };
+  return { line: "A small help", ...worth, under: small(answer), who };
 }
 
 /** A player the Waivers page lists, in his row's own words: its gain counts the moves listed
@@ -78,7 +84,8 @@ export function rowWords(advice: WaiverAdvice, playerId: string): HelpWords | nu
   const full = pickup === undefined && stream?.needsDrop === true;
   const under = second?.text ?? (full ? "Drop someone to make room" : "Into an open spot");
   const [tag] = howToAdd(it.addable, it.add.name, it.claimRuns);
-  return { line: "Worth adding", points, span, under, tag };
+  const who = pickup === undefined ? [] : [pickup.drop, pickup.toIr];
+  return { line: "Worth adding", points, span, under, who, tag };
 }
 
 /** In a best ball league the site picks the lineup, and the Waivers page has no such rows. */
@@ -135,7 +142,8 @@ export function WouldHelp(props: {
       </p>
       {words.under !== null && (
         <p class="otv-help-under">
-          <span>{words.under}</span> {tag !== undefined && <Tag {...tag} />}
+          <span>{withNames(words.under, words.who ?? [])}</span>{" "}
+          {tag !== undefined && <Tag {...tag} />}
         </p>
       )}
     </section>

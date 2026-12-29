@@ -445,7 +445,7 @@ async function main() {
         );
         await slow.close();
 
-        // The three pictures of the app's own pages: the dark ones in a dark look, the light
+        // The six pictures of the app's own pages: the dark ones in a dark look, the light
         // ones in a light one, never both, and they load lazily.
         for (const scheme of ["dark", "light"]) {
             const look = await browser.newContext({
@@ -465,8 +465,8 @@ async function main() {
                         .map((img) => img.className),
                 );
             check(
-                shown.length === 3 && shown.every((name) => name === `otf-shot-${scheme}`),
-                `${scheme} look: the three pictures of the app are the ${scheme} ones`,
+                shown.length === 6 && shown.every((name) => name === `otf-shot-${scheme}`),
+                `${scheme} look: the six pictures of the app are the ${scheme} ones`,
             );
             await look.close();
         }
@@ -481,6 +481,15 @@ async function main() {
             );
             await run.page.getByRole("heading", { level: 1 }).waitFor();
             await run.page.waitForLoadState("networkidle");
+            const cards = await run.page
+                .locator(".otf-show")
+                .evaluateAll((all) =>
+                    all.map((card) => Math.round(card.getBoundingClientRect().y)),
+                );
+            check(
+                cards.length === 6 && [0, 2, 4].every((n) => cards[n] === cards[n + 1]),
+                `at ${width} px the six feature cards stand two to a row (${cards.join(" ")})`,
+            );
             const picture2 = await run.page.locator(".otf-picture").boundingBox();
             const band = await run.page.locator(".otf-result").boundingBox();
             check(
@@ -547,6 +556,21 @@ async function main() {
             "a server without Google sign-in shows the key box open and no Google button",
         );
         await phone4.close();
+
+        // Every free page on the front page opens signed out, with no sign-in screen.
+        const stranger = await browser.newContext({ viewport: { width: 390, height: 844 } });
+        stranger.setDefaultTimeout(WAIT);
+        for (const tool of ["host", "draft-order", "team-names", "guillotine", "handcuffs"]) {
+            run = await open(invited, stranger, `/${tool}/index.html`);
+            await run.page.getByRole("heading", { level: 1 }).first().waitFor();
+            await run.page.waitForLoadState("networkidle");
+            check(
+                (await run.page.getByRole("heading", { name: /Sign in to/ }).count()) === 0,
+                `${tool}: opens signed out without the sign-in screen`,
+            );
+            await run.page.close();
+        }
+        await stranger.close();
 
         // A laptop: the sentence, the picture and the sign-in button are all in the window.
         run = await open(invited, laptop);

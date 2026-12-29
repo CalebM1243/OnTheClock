@@ -4,14 +4,13 @@
  * draft slot returned across the league, and a hindsight grade per team.
  */
 import { Problem } from "../site/Problem";
-import { Tap } from "../player/Tap";
+import { Tap, TapName, withNames } from "../player/Tap";
 import { BeforeWeekOne } from "./BeforeWeekOne";
 import { Stale } from "./Stale";
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { SeasonDraftCurvePoint, SeasonDraftPick, SeasonDraftReport } from "../core/api.gen";
-import { Pic } from "../ui/pics";
 import { TeamDisc } from "../site/TeamDisc";
 import { ordinal } from "../core/ordinal";
 import { shortName } from "../core/short-name";
@@ -19,6 +18,7 @@ import { ChartBox } from "./chartkit";
 import { More } from "./More";
 import { ShowAll } from "./ShowAll";
 import { Figure, TeamRow, toneOf } from "./TeamRow";
+import { ResultBoard } from "./ResultBoard";
 import { markMine, teamLabel, type TeamNames } from "./names";
 import { loadDraftReport, type LoadedDraft } from "./draft-load";
 import type { DraftPickResult } from "./recap-text";
@@ -156,6 +156,16 @@ function pickBrief(pick: SeasonDraftPick, auction: boolean): string {
   return pickShort({ ...pick, name: shortName(pick.name, pick.position) }, auction);
 }
 
+/** The pick as a sentence names him: by his short name where the row uses that. */
+function namedPick(pick: SeasonDraftPick, short: boolean) {
+  return {
+    playerId: pick.playerId ?? "",
+    name: short ? shortName(pick.name, pick.position) : pick.name,
+    position: pick.position,
+    team: pick.club ?? null,
+  };
+}
+
 /** The picks behind a team's grade: a line each, or both on one where there is one column. */
 function BestAndWorst(props: {
   readonly team: SeasonDraftReport["teamDrafts"][number];
@@ -171,7 +181,10 @@ function BestAndWorst(props: {
     .filter((line) => line !== false)
     .map(({ word, pick }) => (
       <span key={word} class={short ? undefined : "otl-team-sub"}>
-        {word}: <span class="otv-pick">{said(pick, props.auction)}</span>
+        {word}:{" "}
+        <span class="otv-pick">
+          {withNames(said(pick, props.auction), [namedPick(pick, short)])}
+        </span>
       </span>
     ));
   if (!short) return <>{lines}</>;
@@ -273,13 +286,15 @@ function OwnPick(props: {
     playerId: pick.playerId ?? "",
     name: pick.name,
     position: pick.position,
-    team: null,
+    team: pick.club ?? null,
   };
   return (
-    <li>
-      <Pic player={player} />
+    <li class="ot-taps">
+      <Tap player={player} />
       <span class="otl-team-words">
-        <strong class="otl-team-name">{pick.name}</strong>{" "}
+        <strong class="otl-team-name">
+          <TapName player={player} beside />
+        </strong>{" "}
         <span class="otl-team-sub">
           <span class="otl-whole">{pickWhere(pick, auction).replace(/^p/, "P")}</span> · {word}
         </span>
@@ -302,6 +317,7 @@ export function ReportView(props: { readonly report: SeasonDraftReport; readonly
   return (
     <div class="otl-page" data-cols="">
       {mine !== undefined && <YourDraft team={mine} report={report} />}
+      {report.picks.length > 0 && <ResultBoard report={report} names={names} />}
       <div class="otl-col">
         <section
           class={mine === undefined ? "ots-card otl-topcard" : "ots-card"}
@@ -395,7 +411,9 @@ function PickRow(props: {
       )}
       <Tap player={player} />
       <span class="otl-team-words">
-        <strong class="otl-team-name">{pick.name}</strong>{" "}
+        <strong class="otl-team-name">
+          <TapName player={player} beside />
+        </strong>{" "}
         <span class="otl-team-sub otv-by">
           <span class="otl-whole">{pickWhere(pick, props.auction).replace(/^p/, "P")}</span> ·{" "}
           <TeamDisc team={pick.team} name={team.replace(/ \(you\)$/, "")} size="s" />

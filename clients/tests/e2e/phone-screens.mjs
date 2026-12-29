@@ -1,35 +1,37 @@
 // The screens the phone checks walk: every page of the site and of the League page, and the
 // live draft's panel, with made-up answers. Used by crowding.e2e.mjs and large-text.e2e.mjs.
 // Nothing reaches the internet: every request the pages make is answered here.
+import { checkedPages } from "../../scripts/pages.mjs";
+import { EARLY_PICKS } from "./early-fixture.mjs";
 import * as made from "./league-fixture.mjs";
+import { NEW_SCREENS } from "./new-screens.mjs";
+import { SHARED } from "./screens.mjs";
 
 export const PHONES = {
     "320 px": { viewport: { width: 320, height: 568 }, hasTouch: true, isMobile: true },
     "390 px": { viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true },
 };
-const PAGES = [
-    "/",
-    "/board/",
-    "/practice/",
-    "/keepers/",
-    "/scouting/",
-    "/cheatsheet/",
-    "/stats/",
-    "/strategies/",
-    "/rewind/",
-    "/dynasty/",
-    "/account/",
-    "/guide/",
-    "/privacy/",
-    "/terms/",
-    "/new/",
-];
+const PAGES = checkedPages("phone");
 const TABS = ["This week", "Lineup", "Waivers", "Trades", "More"];
 const MORE = [
+    "NFL games",
+    "Waiver results",
+    "How teams were built",
+    "What defenses give up",
+    "Who is hurt",
+    "Standings",
+    "Week by week",
+    "All rosters",
+    "Weeks ahead",
     "Playoff odds",
     "Power rankings",
     "Luck",
+    "Prizes",
+    "League rules",
     "Rivalries",
+    "League history",
+    "Record book",
+    "Awards",
     "Trades and pickups",
     "What if",
     "Lineup regret",
@@ -45,12 +47,24 @@ const ANSWERS = {
     "/lineup/matchup": made.bothLineups,
     "/waivers": made.waiverAdvice,
     "/power": made.powerRankings,
+    "/strengths": made.strengths,
+    "/weeks-ahead": made.weeksAhead,
     "/rivalries": made.rivalries,
+    "/history": made.history,
+    "/records": made.records,
+    "/claims": made.claimsNight,
+    "/built": made.built,
+    "/awards": made.awardShelves,
+    "/prizes": made.prizes,
+    "/rules": made.leagueRules,
     "/playoff-odds": made.playoffOdds,
     "/trade-league": made.tradeLeague,
     "/trade-ideas": made.tradeIdeas,
     "/draft-report": made.draftReport,
     "/transactions": made.transactionsCard,
+    "/activity": made.leagueActivity,
+    "/nfl/games": made.nflGames,
+    "/early-picks": () => EARLY_PICKS,
 };
 
 const json = (route, body, status = 200) =>
@@ -256,7 +270,10 @@ const GAME_DAYS = [
         ),
     ],
 ];
-const NO_WEEK = answered({ "/transactions": [409, { detail: "no week has been played yet" }] });
+const NO_WEEK = answered({
+    "/transactions": [409, { detail: "no week has been played yet" }],
+    "/activity": [409, { detail: "no week has been played yet" }],
+});
 
 const address = (server) => `http://127.0.0.1:${server.address().port}`;
 
@@ -276,7 +293,7 @@ async function compareTwo(page) {
     await press(["Lineup"])(page);
     const fold = page.locator("details.otl-any");
     await fold.locator("summary").click();
-    const faces = fold.locator(".otl-any-faces button");
+    const faces = fold.locator(".otl-any-faces button[aria-pressed]");
     await faces.nth(0).click();
     await faces.nth(1).click();
     await fold.locator("table").waitFor();
@@ -295,7 +312,30 @@ export const screensOf = (site, demo, only) =>
             url: `${address(site)}/league/`,
             act: press(["Lineup", "See both lineups"]),
         },
+        {
+            name: "Just now",
+            url: `${address(site)}/league/`,
+            before: answered({
+                "/lineup": [200, made.justNow().lineup],
+                "/lineup/matchup": [200, made.justNow().both],
+            }),
+            act: press(["This week", "Show all"]),
+        },
+        {
+            name: "Both lineups of another game",
+            url: `${address(site)}/league/`,
+            before: answered({
+                "/lineup": [200, { ...made.lineupAdvice(), ...made.otherGames() }],
+            }),
+            act: press(["Lineup", "See both lineups", "Next game"]),
+        },
+        {
+            name: "shared recap",
+            url: `${address(site)}/recap/?id=demo`,
+            before: answered({ "/recaps/demo": [200, SHARED] }),
+        },
         { name: "Compare two", url: `${address(site)}/league/`, act: compareTwo },
+        { name: "Two teams", url: `${address(site)}/league/#two-teams` },
         ...MORE.map((name) => ({
             name,
             url: `${address(site)}/league/`,
@@ -348,6 +388,15 @@ export const screensOf = (site, demo, only) =>
             before: NO_WEEK,
             act: press(["More", "Managers"]),
         },
+        ...NEW_SCREENS.map(({ name, path, before, act }) => ({
+            name: `new: ${name}`,
+            url: `${address(site)}${path}`,
+            before,
+            act: async (page) => {
+                await act(page);
+                await settled(page);
+            },
+        })),
         ...DRAFT.map((state) => ({
             name: `draft: ${state}`,
             url: `${address(demo)}/index.html?state=${state}&frozen=1`,

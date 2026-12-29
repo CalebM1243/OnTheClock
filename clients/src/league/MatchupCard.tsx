@@ -5,6 +5,7 @@
  * opponent, no odds (`noOdds`), a guillotine league or a knocked-out team each leave out
  * what they lack, and never print "null" or an empty bar.
  */
+import { TapName } from "../player/Tap";
 import { teamFill, teamLetters } from "../site/TeamDisc";
 import type { ComponentChildren, JSX } from "preact";
 import { useContext } from "preact/hooks";
@@ -12,6 +13,7 @@ import { useContext } from "preact/hooks";
 import type { LineupLiveOut, LineupNameOut, LineupOut } from "../core/api.gen";
 import { Icon } from "../site/Icon";
 import { RISE, SETTLE, useMove } from "../ui/motion";
+import { TeamTap } from "./TeamTap";
 import { BothContext, hasBoth } from "./both";
 import { ownName } from "./names";
 import { playoffWords, roundResult } from "./playoff-week";
@@ -275,14 +277,17 @@ function Side(props: {
   const shown = props.you === true ? ownName(name) : name;
   // A score that changes while the page is open rises into its place, never one just read.
   const score = useMove<HTMLSpanElement>(points, RISE);
+  const crest = (
+    <span
+      class="otl-crest"
+      data-letters={teamLetters(name)}
+      style={props.team ? { background: teamFill(Number(props.team)), color: "#fff" } : undefined}
+      aria-hidden="true"
+    />
+  );
   return (
     <div class="otl-mside" data-you={props.you === true}>
-      <span
-        class="otl-crest"
-        data-letters={teamLetters(name)}
-        style={props.team ? { background: teamFill(Number(props.team)), color: "#fff" } : undefined}
-        aria-hidden="true"
-      />
+      {props.team ? <TeamTap team={Number(props.team)} name={name} disc={crest} alone /> : crest}
       <span class="otl-mside-name">{shown}</span>
       {points !== null && (
         <span ref={score} class="otl-mside-pts">
@@ -352,9 +357,16 @@ function Move({ moved, held }: { readonly moved: Moved; readonly held: boolean }
   return (
     <>
       {who !== null && (
-        <span class="otl-scorer" data-held={held} aria-hidden="true">
-          <span class="otl-scorer-name">{who.name}</span>
-          <span data-up={up}>{`+${who.by.toFixed(1)}`}</span>
+        <span class="otl-scorer" data-held={held} aria-hidden={who.player === undefined}>
+          <span class="otl-scorer-name">
+            {who.player === undefined ? (
+              who.name
+            ) : (
+              <TapName player={{ ...who.player, name: who.name }} />
+            )}
+          </span>
+          {/* The sentence the screen reader hears has the figure already. */}
+          <span data-up={up} aria-hidden="true">{`+${who.by.toFixed(1)}`}</span>
         </span>
       )}
       <span class="otl-moved" data-up={up} data-held={held} aria-hidden="true">
@@ -578,7 +590,7 @@ function SeeBoth(props: { readonly lineup: LineupOut }): JSX.Element | null {
   const both = useContext(BothContext);
   if (both === null || both.shown || !hasBoth(props.lineup)) return null;
   return (
-    <button type="button" class="otl-seeboth" data-both-lineups onClick={both.open}>
+    <button type="button" class="otl-seeboth" data-both-lineups="" onClick={() => both.open()}>
       See both lineups
       <Icon name="chevron-right" />
     </button>

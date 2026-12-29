@@ -3,7 +3,7 @@
  * are. Drawn into the built HTML (`draw.tsx`); the server puts the 32 rows in as it serves
  * it. Every number here has a row in `docs/CLAIMS.md`.
  */
-import type { JSX } from "preact";
+import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { Handcuffs, HandcuffTeam } from "../core/api.gen";
@@ -11,6 +11,7 @@ import { nameMatches, searchForm } from "../core/finder";
 import { NextStep } from "../site/NextStep";
 import { PageHeader } from "../site/PageHeader";
 import { REPO_URL } from "../stats/words";
+import { PlayerOpener, TapName } from "../player/Tap";
 import { PlayerPic } from "../ui/PlayerPic";
 import { SiteFooter } from "../ui/SiteNav";
 
@@ -22,7 +23,24 @@ export const NO_MATCH = "No starter or backup by that name.";
 /** How long the box must hold still before the number of matches is said. */
 export const SAY_COUNT_MS = 700;
 
-export function TeamRow({ team }: { readonly team: HandcuffTeam }): JSX.Element {
+/** A back's name, a way into his picture and team where the list has his id. */
+function Back(props: {
+  readonly name: string;
+  readonly id: string | null | undefined;
+  readonly role: string;
+  readonly team: string;
+}): JSX.Element {
+  const { name, id, role, team } = props;
+  const facts = { tiles: [{ name: "Role", value: role }] };
+  return <TapName player={{ playerId: id ?? "", name, position: "RB", team, facts }} />;
+}
+
+export function TeamRow(props: {
+  readonly team: HandcuffTeam;
+  /** Who has the backup in the person's league; left out, nothing is said. */
+  readonly who?: string | undefined;
+}): JSX.Element {
+  const { team, who } = props;
   const code = team.logo.toUpperCase();
   return (
     // The letters are for a logo that fails before the script can swap in the disc.
@@ -34,8 +52,13 @@ export function TeamRow({ team }: { readonly team: HandcuffTeam }): JSX.Element 
       />
       <span class="oth-who">
         <span class="oth-team">{team.name}</span>
-        <b>{team.starter}</b>
-        <span class="oth-backup">Backup: {team.backup}</span>
+        <b>
+          <Back name={team.starter} id={team.starterId} role="Starter" team={code} />
+        </b>
+        <span class="oth-backup">
+          Backup: <Back name={team.backup} id={team.backupId} role="Backup" team={code} />
+          {who === undefined ? null : <span class="oth-who-has"> · {who}</span>}
+        </span>
       </span>
     </li>
   );
@@ -122,7 +145,11 @@ export function teamsFound(teams: readonly HandcuffTeam[], query: string): reado
 /** The search box under the title, with what it finds right below it (design review of
  * #1459). The box appears once the script runs: without scripts it could do nothing, and
  * the full list is at the end of the page. Its room is kept, so nothing moves. */
-function Find({ teams }: { readonly teams: readonly HandcuffTeam[] }): JSX.Element {
+function Find(props: {
+  readonly teams: readonly HandcuffTeam[];
+  readonly words: Words;
+}): JSX.Element {
+  const { teams, words } = props;
   const [ready, setReady] = useState(false);
   const [query, setQuery] = useState<string | null>(null);
   const [said, setSaid] = useState("");
@@ -160,7 +187,7 @@ function Find({ teams }: { readonly teams: readonly HandcuffTeam[] }): JSX.Eleme
       {hits.length > 0 ? (
         <ul class="ots-card oth-list oth-hits">
           {hits.map((team) => (
-            <TeamRow key={team.team} team={team} />
+            <TeamRow key={team.team} team={team} who={words.get(team.team)} />
           ))}
         </ul>
       ) : null}
@@ -169,7 +196,8 @@ function Find({ teams }: { readonly teams: readonly HandcuffTeam[] }): JSX.Eleme
   );
 }
 
-function EveryTeam({ list }: { readonly list: Handcuffs | null }): JSX.Element {
+function EveryTeam(props: { readonly list: Handcuffs | null; readonly words: Words }): JSX.Element {
+  const { list, words } = props;
   const teams = list?.teams ?? [];
   return (
     <section class="ots-card oth-card" aria-labelledby="oth-every">
@@ -179,65 +207,80 @@ function EveryTeam({ list }: { readonly list: Handcuffs | null }): JSX.Element {
         {teams.length === 0 ? (
           <li class="oth-none">{NO_LIST}</li>
         ) : (
-          teams.map((team) => <TeamRow key={team.team} team={team} />)
+          teams.map((team) => <TeamRow key={team.team} team={team} who={words.get(team.team)} />)
         )}
       </ul>
     </section>
   );
 }
 
+/** Who has each club's backup, by the club's code. */
+type Words = ReadonlyMap<string, string>;
+const NO_WORDS: Words = new Map();
+
 export function HandcuffsPage(props: {
   readonly list: Handcuffs | null;
+  /** The signed-in person's own backs, above everything else. */
+  readonly yours?: ComponentChildren;
+  readonly words?: Words;
   /** The list was asked for and did not come. */
   readonly missing?: boolean;
+  /** False once it is known nobody's own backs are coming: no room is kept for them. */
+  readonly room?: boolean;
 }): JSX.Element {
-  const { list } = props;
+  const { list, words = NO_WORDS } = props;
   // No teams to search, and none on their way: the search box's room would stay an empty
   // gap under the title. While the list is still being read the room is kept.
   const nothingToFind = props.missing === true || list?.teams.length === 0;
   return (
-    <div class="ots-frame">
-      <PageHeader
-        page={null}
-        heading={HEADING}
-        line="A handcuff is the backup behind your starting running back. Tested on real drafts and real results."
-      />
-      <div class="ots-page">
-        {nothingToFind ? null : <Find teams={list?.teams ?? []} />}
-        <Answer />
-        <HowOften />
-        <PickedUpLate />
-        <EveryTeam list={list} />
-        <details class="ots-card oth-fold">
-          <summary>How this works</summary>
-          <p>
-            The draft test forced the advice to take the backup of its best running back in the last
-            six rounds, in real Sleeper drafts scored on real results.
-          </p>
-          <p>
-            "How often it matters" counts all 32 starters, not only drafted ones, in regular fantasy
-            weeks. The starter is the one on the Week 1 depth chart. "Missed" means no touches that
-            week. Only the named backup is counted, not whoever else stepped in.
-          </p>
-          <p>
-            "Picking him up late" adds the backup to teams in real past leagues and works out their
-            title chance with and without him. It is a second look at results, not a promise.
-          </p>
-          <p>
-            Depth charts come from{" "}
-            <a href="https://github.com/nflverse/nflverse-data" rel="noreferrer">
-              nflverse
-            </a>{" "}
-            (CC BY 4.0) and are read once a day.
-          </p>
-          <p>
-            <a href={`${REPO_URL}docs/STRATEGIES.md`} rel="noreferrer">
-              How we tested
-            </a>
-          </p>
-        </details>
+    <PlayerOpener platform="sleeper">
+      <div class="ots-frame">
+        <PageHeader
+          page={null}
+          heading={HEADING}
+          help="handcuffs"
+          line="A handcuff is the backup behind your starting running back. Tested on real drafts and real results."
+        />
+        <div class="ots-page">
+          {nothingToFind ? null : <Find teams={list?.teams ?? []} words={words} />}
+          {props.yours ??
+            (props.room === false ? null : <div class="oth-yours-room" aria-hidden="true" />)}
+          <Answer />
+          <HowOften />
+          <PickedUpLate />
+          <EveryTeam list={list} words={words} />
+          <details class="ots-card oth-fold">
+            <summary>How this works</summary>
+            <p>
+              The draft test forced the advice to take the backup of its best running back in the
+              last six rounds, in real Sleeper drafts scored on real results.
+            </p>
+            <p>
+              "How often it matters" counts all 32 starters, not only drafted ones, in regular
+              fantasy weeks. The starter is the one on the Week 1 depth chart. "Missed" means no
+              touches that week. Only the named backup is counted, not whoever else stepped in.
+            </p>
+            <p>
+              "Picking him up late" adds the backup to teams in real past leagues and works out
+              their title chance with and without him. It is a second look at results, not a
+              promise.
+            </p>
+            <p>
+              Depth charts come from{" "}
+              <a href="https://github.com/nflverse/nflverse-data" rel="noreferrer">
+                nflverse
+              </a>{" "}
+              (CC BY 4.0) and are read once a day.
+            </p>
+            <p>
+              <a href={`${REPO_URL}docs/STRATEGIES.md`} rel="noreferrer">
+                How we tested
+              </a>
+            </p>
+          </details>
+        </div>
+        <SiteFooter from="handcuffs" />
       </div>
-      <SiteFooter from="handcuffs" />
-    </div>
+    </PlayerOpener>
   );
 }

@@ -14,7 +14,11 @@ export interface News {
 }
 
 /** The days of the list's `big` changes (tests/whats-new.test.tsx compares the two). */
-export const BIG_NEWS: readonly News[] = [{ date: "2026-12-24", big: true }];
+export const BIG_NEWS: readonly News[] = [
+  { date: "2026-12-27", big: true },
+  { date: "2026-12-26", big: true },
+  { date: "2026-12-24", big: true },
+];
 
 export const DOT_DAYS = 14;
 /** The day anyone could sign up (YYYY-MM-DD), once it is known. Changes from before it mean

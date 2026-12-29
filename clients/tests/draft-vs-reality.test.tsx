@@ -1,3 +1,4 @@
+import { PlayerOpener } from "../src/player/Tap";
 import { openTab } from "./more-tabs";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
@@ -209,6 +210,25 @@ describe("draft vs reality page", () => {
     expect(picks[1]).toMatch(/Star Back.*your worst/);
     expect(screen.getByRole("heading", { name: "Every team" })).toBeTruthy();
     expect(container.querySelectorAll("[data-page-heading]")).toHaveLength(1);
+  });
+
+  it("draws each of your own picks with his club's logo (issue #1930)", () => {
+    const draft = REPORT.teamDrafts[1]!;
+    const best = pick({ pickNo: 3, playerId: "101", club: "KC" });
+    const worst = pick({ pickNo: 4, playerId: "102" });
+    render(
+      <PicturesFrom platform="espn">
+        <ReportView
+          report={{ ...REPORT, myTeam: 2, teamDrafts: [{ ...draft, best, worst }] }}
+          names={undefined}
+        />
+      </PicturesFrom>,
+    );
+    const rows = [...document.querySelectorAll(".otv-yours li")];
+    const logos = rows.map((li) =>
+      [...li.querySelectorAll("img")].some((img) => img.src.includes("teamlogos/nfl/500/kc")),
+    );
+    expect(logos).toEqual([true, false]);
   });
 
   it("says one pick once, and leads with the list when your team is unknown or ungraded", () => {
@@ -479,5 +499,24 @@ describe("players we don't rate", () => {
   it("opens an answer saved before they were marked", () => {
     const { container } = render(<ReportView report={REPORT} names={{}} />);
     expect(container.textContent).not.toContain("ot rated");
+  });
+});
+
+describe("a name on the report", () => {
+  it("opens him, and is plain text without an id", () => {
+    const report = {
+      ...REPORT,
+      steals: [pick({ playerId: "101", name: "Has Id" })],
+      busts: [pick({ pickNo: 2, name: "No Id" })],
+    };
+    const { container } = render(
+      <PlayerOpener platform="sleeper">
+        <ReportView report={report} names={undefined} />
+      </PlayerOpener>,
+    );
+    const names = [...container.querySelectorAll(".otl-team-name .ot-tapname")];
+    expect(names.map((name) => name.textContent)).toContain("Has Id");
+    expect(names.map((name) => name.textContent)).not.toContain("No Id");
+    expect(container.textContent).toContain("No Id");
   });
 });

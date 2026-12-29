@@ -49,7 +49,11 @@ ${FRAME_CSS}.ots-pages { display: flex; flex-wrap: wrap; gap: 2px; margin: calc(
 .ots-pages a[aria-current="page"] { color: var(--ot-text); border-bottom-color: var(--ot-accent-mark); }
 /* Windows contrast themes drop fills and colors: the current page keeps the only bar. */
 @media (forced-colors: active) { .ots-pages a { border-bottom-color: Canvas; text-decoration: none; } .ots-pages a[aria-current="page"] { border-bottom: 4px solid Highlight; } }
-@media (max-width: 480px) { .ots-pages { gap: 0; } .ots-pages a { padding: 0 6px; font-size: var(--ot-text-sm); } }
+.ots-backed { position: relative; }
+.ots-back { position: absolute; top: -4px; left: -12px; margin: 0; }
+.ots-back a { display: flex; align-items: center; justify-content: center; width: var(--ot-control); height: var(--ot-control); color: var(--ot-link); }
+.ots-backed .ots-title h1 { padding-left: 28px; }
+@media (max-width: 480px) { .ots-pages { gap: 0; } .ots-pages a { padding: 0 6px; font-size: var(--ot-text-sm); } .ots-pages:has(a:nth-child(6)) { justify-content: space-between; } .ots-pages:has(a:nth-child(6)) a { padding: 0 3px; } }
 .ots-header > a { font-size: var(--ot-text-sm); display: inline-flex; align-items: center; min-height: var(--ot-control); }
 .ots-page { display: flex; flex-direction: column; gap: var(--ot-space-4); }
 
@@ -241,6 +245,11 @@ const LEAGUE_BAR = `
 .ots-league-line strong { max-width: 100%; font-size: var(--ot-text-base); line-height: 1.35; font-weight: 700; color: var(--ot-text); overflow-wrap: anywhere; }
 .ots-league-set { min-width: 0; font-size: var(--ot-text-sm); line-height: 1.35; color: var(--ot-text-2); overflow-wrap: anywhere; }
 .ots-league-short { display: none; }
+.ots-leaguechip.ots-league { border: 0; background: none; box-shadow: none; padding: 0; }
+.ots-league-line .ots-chip { display: inline-flex; align-items: center; gap: var(--ot-space-2); flex: 0 1 auto; min-width: 0; max-width: 100%; min-height: var(--ot-control); padding: 0 var(--ot-space-3); border: 1px solid var(--ot-line-strong); border-radius: var(--ot-radius-pill); background: var(--ot-surface); color: var(--ot-text); font: inherit; text-align: left; cursor: pointer; }
+.ots-chip strong { min-width: 0; font-size: var(--ot-text-base); }
+.ots-chip .ots-league-set { flex: 0 1 auto; }
+.ots-chip svg { flex: none; }
 .ots-league-line button { flex: none; }
 .ots-todo { min-height: var(--ot-control); padding: 0; border: 0; background: none; color: var(--ot-text); font: 600 var(--ot-text-sm)/1 var(--ot-font); cursor: pointer; }
 .ots-todo span { display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 10px; border-radius: var(--ot-radius-sm); background: var(--ot-raised); white-space: nowrap; }
@@ -253,6 +262,9 @@ const LEAGUE_BAR = `
 .ots-league-note { margin: 0; font-size: var(--ot-text-base); color: var(--ot-muted); }
 .ots-drafts-only { margin: 0 var(--ot-space-3); font-size: var(--ot-text-base); color: var(--ot-muted); }
 .ots-drafts-only strong { color: var(--ot-text); }
+/* A link offered where its question comes up (#2535): text, with a finger's room. */
+.ots-asked { display: inline-block; padding: 5px 0; margin: -5px 0; }
+@media (pointer: coarse) { .ots-asked { padding: 13px 0; margin: -8px 0; } }
 .ots-drafts-only a { display: inline-block; padding: 5px 0; margin: -5px 0; color: var(--ot-link); text-decoration: underline; }
 @media (pointer: coarse) { .ots-drafts-only a { padding: 13px 0; margin: -8px 0; } }
 /* On a phone the links stay in one line of their own. */

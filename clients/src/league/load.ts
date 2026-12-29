@@ -252,8 +252,19 @@ function looksLikeUserLeague(value: unknown): value is SleeperUserLeague {
   );
 }
 
+/** A league of the list; `draftAt` (ms) is known only where the two lists were joined. */
+export type ListedEspnLeague = EspnLeagueKept & {
+  readonly draftAt?: number | null;
+  /** Drafted, and ESPN had no week to read at the last visit (#2435). */
+  readonly noWeek?: true;
+  /** The person's first-round spot; `null`: ESPN has no whole order. */
+  readonly draftSlot?: number | null;
+  /** "snake", "auction" or "offline", as the practice copy says. */
+  readonly draftType?: string;
+};
+
 export type LoadedLeagues =
-  { readonly kind: "ok"; readonly leagues: readonly EspnLeagueKept[] } | Failure;
+  { readonly kind: "ok"; readonly leagues: readonly ListedEspnLeague[] } | Failure;
 
 function isNeedsKey(value: unknown): boolean {
   return (value as { kind?: unknown }).kind === "needs-key";
@@ -384,31 +395,6 @@ function readEspnLeagues(
     },
     timeoutMs,
   );
-}
-
-/** The names of the person's ESPN leagues, by league id. The waivers read keeps no name; the
- * copy kept for practice drafts does. Empty when it can't be read. Never throws. */
-export async function loadEspnNames(
-  fetchFn: LeagueFetch,
-  baseUrl: string,
-  token: string,
-): Promise<ReadonlyMap<string, string>> {
-  const leagues = await request<unknown>(
-    fetchFn,
-    baseUrl,
-    token,
-    "/api/v1/practice/espn-leagues",
-    async (answer) => (answer.status === 200 ? answer.json() : []),
-    LOAD_TIMEOUT_MS,
-  );
-  const names = new Map<string, string>();
-  for (const league of Array.isArray(leagues) ? leagues : []) {
-    const { leagueId, name } = (league ?? {}) as { leagueId?: unknown; name?: unknown };
-    if (typeof leagueId !== "string" || typeof name !== "string") continue;
-    // A league without a name comes as "ESPN league 12345": no better than our own words.
-    if (name.trim() !== "" && name !== `ESPN league ${leagueId}`) names.set(leagueId, name.trim());
-  }
-  return names;
 }
 
 /** What a Sleeper league says of itself: how it is played, and whether it keeps

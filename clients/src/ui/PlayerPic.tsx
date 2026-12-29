@@ -66,12 +66,12 @@ function Picture(props: {
   return (
     <img
       class={props.class}
-      src={props.src}
       alt=""
       loading="lazy"
       decoding="async"
       referrerPolicy="no-referrer"
       onError={props.onFail}
+      src={props.src}
     />
   );
 }

@@ -62,6 +62,9 @@ const ROOMS = [
     { name: "ESPN 1366x650", width: 1366, height: 650, panel: dockPlace(1366, ESPN_DOCK).width },
     { name: "Sleeper 1366x650", width: 1366, height: 650, panel: PANEL_WIDTH },
 ];
+/** A phone held upright, its browser's bars showing: the panel is the page (less the 4 px
+ * `look` leaves round it). */
+const PHONE_WIDTHS = [390, 320, 280];
 const failed = [];
 
 function check(ok, what) {
@@ -112,9 +115,17 @@ function measure() {
             .map((tab) => tab.textContent),
         sideways: content.scrollWidth - content.clientWidth,
         name: whole(panel.querySelector(".otc-best-name")),
-        number: whole(panel.querySelector(".otc-lead-band b")),
+        // Before the whole-draft answer the band has no number, only the role.
+        number: whole(panel.querySelector(".otc-lead-band b, .otc-lead-band .otc-card-role")),
         others: [...panel.querySelectorAll(".otc-table .otc-row")].filter(whole).length,
         plan: [...panel.querySelectorAll(".otc-plan-row")].filter(whole).length,
+        rows: [...panel.querySelectorAll(".otc-opp")].map((row) =>
+            Math.round(row.getBoundingClientRect().height),
+        ),
+        bare: [...panel.querySelectorAll(".otc-opp")]
+            .filter((row) => row.querySelector(".otc-chip") === null)
+            .map((row) => Math.round(row.getBoundingClientRect().height)),
+        teams: [...panel.querySelectorAll(".otc-opp")].filter(whole).length,
         head: Math.round(panel.querySelector(".otc-head").getBoundingClientRect().height),
         clock: Math.round(panel.querySelector(".otc-clock").getBoundingClientRect().height),
         out: out.map((element) => element.className || element.tagName).slice(0, 4),
@@ -127,7 +138,7 @@ async function look(browser, room, state, scheme, more = "") {
     try {
         const { port } = server.address();
         await page.goto(`http://127.0.0.1:${port}/index.html?state=${state}&frozen=1${more}`);
-        await page.locator(".otc-card, .otc-report-mine").first().waitFor();
+        await page.locator(".otc-card, .otc-report-mine, .otc-opps").first().waitFor();
         const place = `#overlay { position: fixed; inset: 4px 4px 4px auto; width: ${room.panel}px !important; }`;
         // After the panel's own sheet, which the demo page draws with the panel.
         await page.evaluate((css) => {
@@ -174,7 +185,23 @@ try {
             check(seen.cut.length === 0, `${what}: every tab's name fits ${seen.cut}`);
             check(seen.broken.length === 0, `${what}: no name breaks inside a word ${seen.broken}`);
         }
+        // Opponents: a short row a team, nothing cut. On the clock, a team that picks before
+        // the next turn also has a line of likely players a pick (#2463), twice here.
+        const seen = await look(browser, room, "mine", "light", "&tab=opponents");
+        const what = `${room.name} (${room.panel} px), opponents`;
+        const tallest = Math.max(0, ...seen.rows);
+        const bare = Math.max(0, ...seen.bare);
+        check(seen.rows.length > 0 && tallest <= 150, `${what}: a row is ${tallest} px at most`);
+        check(bare <= 72, `${what}: a row with no likely picks is ${bare} px at most`);
+        check(seen.out.length === 0, `${what}: nothing runs out of the panel ${seen.out}`);
+        check(seen.sideways <= 0, `${what}: it doesn't scroll sideways (${seen.sideways} px)`);
         check(new Set(clocks).size === 1, `${room.name}: the clock is as tall whoever is up`);
+    }
+    for (const width of PHONE_WIDTHS) {
+        const phone = { name: `phone ${width}x664`, width, height: 664, panel: width - 8 };
+        const seen = await look(browser, phone, "mine", "light", "&tab=opponents");
+        check(seen.teams >= 2, `${phone.name}, on the clock: ${seen.teams} teams show whole`);
+        check(seen.out.length === 0, `${phone.name}: nothing runs out of the panel ${seen.out}`);
     }
 } finally {
     clearTimeout(watchdog);

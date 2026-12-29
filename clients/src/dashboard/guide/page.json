@@ -1,0 +1,23 @@
+{
+  "label": "Guide",
+  "report": "Guide",
+  "related": ["/app/all/", "/app/new/", "/app/problem/"],
+  "menu": {
+    "section": "Guide",
+    "order": 110
+  },
+  "footer": {
+    "order": 10
+  },
+  "search": {
+    "order": 110,
+    "icon": "book-open",
+    "words": "help how to"
+  },
+  "everything": null,
+  "listed": {
+    "order": 20
+  },
+  "description": "How to use Handcuff in a Sleeper or ESPN league: set it up, read the live draft advice, then your lineup, waivers and trades all season.",
+  "open": true
+}

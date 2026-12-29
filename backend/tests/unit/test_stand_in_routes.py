@@ -36,7 +36,7 @@ class Recorder:
     def __init__(self) -> None:
         self.owner: list[bool] = []
 
-    async def week(self, league_id: str, user: str, *, owner: bool) -> Any:
+    async def week(self, league_id: str, user: str, *, owner: bool, **_: Any) -> Any:
         self.owner.append(owner)
         raise NotFoundError("recorded")
 

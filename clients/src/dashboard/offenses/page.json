@@ -1,0 +1,22 @@
+{
+  "label": "How offenses play",
+  "report": "How offenses play",
+  "related": ["/app/teams/", "/app/schedule/", "/app/streamers/"],
+  "menu": null,
+  "footer": null,
+  "search": {
+    "order": 159,
+    "icon": "trending-up",
+    "words": "pace pass run share points sacks teams"
+  },
+  "preview": false,
+  "checks": {
+    "phone": false,
+    "a11y": false
+  },
+  "everything": {
+    "group": "NFL",
+    "line": "How does each offense play?"
+  },
+  "description": "How each NFL offense plays: plays a game, pace, pass share, points, and how the ball is split."
+}

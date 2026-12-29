@@ -3,7 +3,9 @@
 Which of a team's keeper candidates to keep, before a keeper league's draft. Page:
 `/app/keepers/` (linked from the draft panel before a keeper league's draft starts).
 API: `POST /api/v1/keepers`, `GET /api/v1/keepers/players?q=`,
-`GET /api/v1/keepers/sleeper/{league_id}?user=&roundsEarlier=`. Code:
+`GET /api/v1/keepers/sleeper/{league_id}?user=&roundsEarlier=`,
+`GET /api/v1/keepers/sleeper/{league_id}/everyone`,
+`GET /api/v1/keepers/espn/{league_id}/everyone`. Code:
 `backend/src/ontheclock/recommend/keepers.py` (the calculator),
 `recommend/keeper_odds.py` + `recommend/keepers_cli.py` (fitting and checking its
 numbers), `recommend/keeper_league.py` (reading a Sleeper league),
@@ -135,7 +137,8 @@ through "Your league"), never deleted.
 `GET /api/v1/keepers/sleeper/{league_id}?user=&roundsEarlier=` (the page's "Read my
 keepers from Sleeper", which also puts the league into "Your league"): the league's format (teams, lineup, scoring, bench, flex,
 tight end premium, kicker, the coming draft's type, reversal round, your slot, budget,
-`max_keepers`) and your roster. Sleeper has no keeper prices of its own, so each
+`max_keepers`) and your roster. While no new draft is set up, the type and budget are
+the last finished draft's, so an auction league stays an auction. Sleeper has no keeper prices of its own, so each
 player's cost follows the most common rule: the round he was drafted in last season
 (the newest finished draft of the league, or of the league it was renewed from, up to
 two seasons back) less `roundsEarlier`, never before round 1; in an auction, last
@@ -160,6 +163,39 @@ draft the panel's link to the page carries the person's kept picks (`k=cost|name
 plus `|id` for Sleeper), and the page looks each name up and fills its cost in. ESPN
 keepers cost the round they sit in on the board.
 
+## What the others will probably keep
+
+`GET /api/v1/keepers/sleeper/{league_id}/everyone?user=&roundsEarlier=&maxKeepers=`
+(`recommend/keepers_everyone.py`, #2147), asked for with a tap on the page under your own
+result. Every team's roster gets the costs your own gets, and the calculator above finds
+its best set. It is a guess: people keep their favorites.
+
+* **Candidates** are those the page offers for your team: a projection and a cost, the
+  most projected 16. A player nobody drafted last season has no cost and is not guessed.
+* **Picks.** Each team's own draft spot, and traded picks: a round a team traded away is
+  one it can't keep at; with two picks in a round the later one is spent.
+* **Named keepers** (the roster's `keepers`, or keeper picks already on the draft board)
+  are in every set and shown first. One without a cost or a projection still takes one of
+  the places. Once the draft has started, only the named ones are shown.
+* **"Likely" or "maybe"** by what the team's best set loses without him: 15 points or more
+  (5 dollars in an auction) is likely. These two numbers are chosen, not fitted.
+* **Rules.** One rule for every team: the person's "rounds earlier" and, where the league
+  doesn't say or the person set another, the most keepers. Yearly raises and limits on how
+  long a player may be kept are not counted: Sleeper doesn't say them.
+* **Back in the draft:** the 20 players on no team's list who go earliest on the ADP list of
+  the league's format.
+* Each team's result is kept in memory for an hour, one worker a league at a time, and it
+  stops between teams when the page is left. Dynasty leagues are not covered.
+
+**ESPN** (#2279): `GET /api/v1/keepers/espn/{league_id}/everyone?roundsEarlier=&maxKeepers=`
+(`recommend/keepers_espn.py`) runs the same calculation on the rosters of the extension's
+last read, with costs from the last finished draft, whose year the page shows. The most
+keepers is ESPN's number where the extension sent it, else the page's. A player picked up
+after that draft has no cost and is not guessed; one with no match in the player list is left
+out and counted. Before the league drafts, a team holding no more players than it may keep
+has named them. Without a past draft or the league's scoring the page says so. Nothing is kept
+on the server but the hour's answers.
+
 ## Limits and choices
 
 * Each pick spent is valued alone: keeping a second QB does not make the other picks
@@ -172,4 +208,4 @@ keepers cost the round they sit in on the board.
 
 Tests: `backend/tests/unit/test_recommend_keepers.py` (made-up league),
 `test_keeper_odds.py` (fitting, the check and the command), `test_keeper_league.py`,
-`backend/tests/unit/test_api_keepers.py`, `clients/tests/keepers.test.tsx`.
+`backend/tests/unit/test_api_keepers.py`, `test_keepers_espn.py`, `clients/tests/keepers.test.tsx`.

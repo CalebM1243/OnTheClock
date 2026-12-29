@@ -47,10 +47,10 @@ const ODDS: Odds = {
   teamNames: {},
   readAt: "2026-12-16T03:00:00Z",
   teams: [
-    { team: 1, playoffs: [0.5, 0.7, 0.9], title: [0.25, 0.3, 0.45] },
-    { team: 2, playoffs: [0.5, 0.2, 0.15], title: [0.25, 0.1, 0.05] },
-    { team: 3, playoffs: [0.5, 0.6, 0.55], title: [0.25, 0.3, 0.3] },
-    { team: 4, playoffs: [0.5, 0.5, 0.4], title: [0.25, 0.3, 0.2] },
+    { team: 1, playoffs: [0.5, 0.7, 0.9], title: [0.25, 0.3, 0.45], places: [] },
+    { team: 2, playoffs: [0.5, 0.2, 0.15], title: [0.25, 0.1, 0.05], places: [] },
+    { team: 3, playoffs: [0.5, 0.6, 0.55], title: [0.25, 0.3, 0.3], places: [] },
+    { team: 4, playoffs: [0.5, 0.5, 0.4], title: [0.25, 0.3, 0.2], places: [] },
   ],
   swings: [{ team: 2, week: 2, change: -0.3 }],
   bracket: null,
@@ -575,6 +575,8 @@ const BRACKET: BracketOut = {
   twoWeek: false,
   note: null,
   caveats: [],
+  reseed: false,
+  rounds: [],
   teams: [
     bt(2, { title: 0.31, opponent: 3, winThis: 0.57, projected: 128 }),
     bt(3, { title: 0.22, opponent: 2, winThis: 0.43, projected: 121 }),
@@ -593,6 +595,22 @@ describe("your chance once the playoffs have started", () => {
       "From points so far. You're projected 128 to 121 this week, a 57% chance.",
     );
     expect(own?.spoken).toContain("Your chance to win the title, from the semifinals: 31%.");
+  });
+
+  it.each([
+    [0.87, "an 87%"],
+    [0.08, "an 8%"],
+    [0.11, "an 11%"],
+    [0.18, "an 18%"],
+    [0.8, "an 80%"],
+    [0.12, "a 12%"],
+    [0.57, "a 57%"],
+    [0.008, "a <1%"],
+  ])("says %f as %s", (winThis, words) => {
+    const teams = [bt(2, { title: 0.31, opponent: 3, winThis, projected: 128 })];
+    const other = bt(3, { opponent: 2, projected: 121 });
+    const odds = { ...PLAYOFFS, bracket: { ...BRACKET, teams: [...teams, other] } };
+    expect(ownChance(odds, "title", null)?.detail).toContain(`, ${words} chance.`);
   });
 
   it("does not change with the chart's switch, and says the lineup basis plainly", () => {

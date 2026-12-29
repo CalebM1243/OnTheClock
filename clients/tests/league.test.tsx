@@ -146,8 +146,9 @@ function answer(status: number, body: unknown = {}) {
   return { status, json: () => Promise.resolve(body) };
 }
 
-/** The address the "Best free players" card reads, and a league with nobody free. */
-const FREE_READ = /\/free(\?|$)/;
+/** The addresses the "Best free players" and "Players you follow" cards read, and an answer
+ * with nobody in it. */
+const FREE_READ = /\/(free|followed)(\?|$)/;
 const NOBODY_FREE = {
   week: 6,
   weeks: 4,
@@ -413,7 +414,13 @@ describe("LeagueApp", () => {
     ).toBeTruthy();
     expect(screen.queryByText("None of these would improve your lineup.")).toBeNull();
     const before = calls.length;
-    expect(screen.getByText(/^Sleeper's projection for .+: 3 h old\.$/)).toBeTruthy();
+    // His name is a button, so the line is read whole from its paragraph.
+    expect(
+      screen.getByText(
+        (_, at) =>
+          at?.tagName === "P" && /^Sleeper's projection for .+: 3 h old\.$/.test(at.textContent),
+      ),
+    ).toBeTruthy();
     expect(screen.queryByText(/injury news is checked/)).toBeNull(); // no news window
     expect(calls.at(-1)?.url).not.toContain("refresh");
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));

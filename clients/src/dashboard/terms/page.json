@@ -1,0 +1,16 @@
+{
+  "label": "Terms",
+  "report": "Terms",
+  "related": ["/app/privacy/", "/app/guide/"],
+  "menu": null,
+  "footer": {
+    "order": 40
+  },
+  "search": null,
+  "everything": null,
+  "listed": {
+    "order": 40
+  },
+  "description": "The terms of use of Handcuff, a free fantasy football helper.",
+  "open": true
+}

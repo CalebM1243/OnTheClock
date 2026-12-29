@@ -1,6 +1,7 @@
 // The end of a practice draft and the way to the next one, in a real Chromium (#1369): the
 // draft board, "Finish for me" and Stop, the card at the end (also after a reload), "Draft
-// again" from another spot, drafting with the advice hidden, and the past drafts.
+// again" from another spot, drafting with the advice hidden, "Try it differently" from a pick
+// (#2109), and the past drafts.
 //
 //   npm run build:dashboard && node tests/e2e/practice-again.e2e.mjs [screenshot-dir]
 //
@@ -50,6 +51,7 @@ function practiceServer(standIn, recorded) {
     const picks = [];
     const starts = [];
     const pushes = [];
+    const agains = [];
     const start = (slot) => {
         const n = drafts.size + 1;
         const draftId = `practice-${String(n).repeat(32)}`;
@@ -102,6 +104,10 @@ function practiceServer(standIn, recorded) {
             starts.push(body);
             return json(route, start(body.slot ?? null), 201);
         }
+        if (action === "again") {
+            agains.push({ from: draftId, ...body });
+            return json(route, start(null), 201);
+        }
         if (action === "players") {
             const { players } = practicePlayers();
             const [first, ...rest] = players;
@@ -117,7 +123,7 @@ function practiceServer(standIn, recorded) {
             ? json(route, { detail: "gone" }, 404)
             : json(route, draft.state);
     };
-    return { answer, picks, starts, stop: () => pushes.forEach(clearTimeout) };
+    return { answer, picks, starts, agains, stop: () => pushes.forEach(clearTimeout) };
 }
 
 async function clean(page, what) {
@@ -188,11 +194,30 @@ async function againOnYourOwn(page, practice, name) {
     const focus = await page.evaluate(() => document.activeElement?.id);
     check(focus === "otp-turn", `${name}: focus is on whose turn it is`);
     if (shots) await page.screenshot({ path: join(shots, `${name}-hidden.png`) });
-    await page.locator(".otp-players button").first().click();
+    await page.locator(".otp-players button:not(.ot-tap)").first().click();
     await page.getByText("On your own, you and the advice agreed on 1 of 1 pick.").waitFor();
     const said = await page.locator(".otp-finish").innerText();
     check(said.includes("your best in 2 drafts"), `${name}: the card compares the two drafts`);
     if (shots) await page.screenshot({ path: join(shots, `${name}-end.png`) });
+}
+
+async function differently(page, practice, name) {
+    const { width, height } = page.viewportSize();
+    await page.getByText("Try it differently").click();
+    await clean(page, `${name}, the picks to try again`);
+    await page.setViewportSize({ width: 320, height: 640 });
+    check(!(await sideways(page)), `${name}: the picks don't scroll sideways at 320 px`);
+    await page.setViewportSize({ width, height });
+    await page.getByRole("button", { name: /^Round 1 / }).click();
+    await page.locator(".otp-finish").waitFor({ state: "detached" });
+    check(practice.agains.at(-1).pickNo === 3, `${name}: a tap goes back to that pick`);
+    await page.locator(".otp-players button:not(.ot-tap)").first().click();
+    await page.locator(".otp-since").waitFor();
+    const since = await page.locator(".otp-since").innerText();
+    check(since.includes("From round 1:"), `${name}: the end sets it beside the draft it left`);
+    check(since.includes("The other teams pick again too."), `${name}: and says why they differ`);
+    await clean(page, `${name}, the comparison`);
+    if (shots) await page.screenshot({ path: join(shots, `${name}-since.png`) });
 }
 
 async function pastDrafts(page, name) {
@@ -206,7 +231,9 @@ async function pastDrafts(page, name) {
     await page.locator('.ots-pages [aria-current="page"]').click();
     const rows = page.locator(".otp-past-list > li");
     await rows.first().waitFor();
-    check((await rows.count()) === 2, `${name}: both drafts are in the list`);
+    check((await rows.count()) === 3, `${name}: all three drafts are in the list`);
+    const newest = await rows.first().locator("summary").innerText();
+    check(newest.includes("from round 1"), `${name}: the one that went back says from where`);
     await rows.first().locator("summary").focus();
     await page.keyboard.press("Enter");
     await rows.first().getByText("Chosen Player").waitFor();
@@ -218,7 +245,7 @@ async function pastDrafts(page, name) {
     await page.keyboard.press("Enter");
     await button(page, "Yes, clear them").waitFor();
     await page.keyboard.press("Enter");
-    check((await rows.count()) === 2, `${name}: Clear the list asks first, a second Enter too`);
+    check((await rows.count()) === 3, `${name}: Clear the list asks first, a second Enter too`);
     await button(page, "Yes, clear them").focus();
     await page.keyboard.press("Enter");
     await rows.first().waitFor({ state: "detached" });
@@ -245,6 +272,7 @@ async function play(browser, [width, height]) {
         await page.locator(".otp-advised button").waitFor();
         await boardAndFinish(page, practice, name);
         await againOnYourOwn(page, practice, name);
+        await differently(page, practice, name);
         await pastDrafts(page, name);
         check(errors.length === 0, `${name}: no page errors ${errors.join("; ")}`);
     } finally {

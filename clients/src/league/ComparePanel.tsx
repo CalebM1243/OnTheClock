@@ -1,7 +1,10 @@
 /** "Compare the two", a fold under a change or a close call: both players side by side
  * (compare.ts). */
+import { compareMore } from "../site/links-to";
 import type { JSX } from "preact";
 import { useState } from "preact/hooks";
+
+import { TapName } from "../player/Tap";
 
 import type { LineupSwapOut } from "../core/api.gen";
 import { compare, type CompareOptions, type CompareRow, type Comparison } from "./compare";
@@ -44,7 +47,7 @@ export function CompareTable(props: { readonly of: Comparison }): JSX.Element {
             <td />
             {players.map((p) => (
               <th key={p.playerId} scope="col">
-                {p.name}
+                <TapName player={p} />
               </th>
             ))}
           </tr>
@@ -63,6 +66,8 @@ export function CompareTable(props: { readonly of: Comparison }): JSX.Element {
 export function ComparePanel(props: {
   readonly swap: LineupSwapOut;
   readonly options: CompareOptions;
+  /** The site the lineup is on: more players can be set side by side by Sleeper's ids. */
+  readonly site?: string | undefined;
   readonly children: JSX.Element;
 }): JSX.Element {
   // The table is built only while the fold is open, so a closed one holds no second copy.
@@ -77,6 +82,13 @@ export function ComparePanel(props: {
           <span>Compare the two</span>
         </summary>
         {open && <CompareTable of={{ players, rows, verdict }} />}
+        {open && props.site === "sleeper" && (
+          <p>
+            <a class="ots-asked" href={compareMore(players.map((p) => p.playerId))}>
+              Compare up to four
+            </a>
+          </p>
+        )}
       </details>
     </div>
   );

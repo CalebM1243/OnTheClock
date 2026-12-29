@@ -54,11 +54,12 @@ const odds = (more: Partial<PlayoffOdds>): PlayoffOdds => ({
   teamNames: {},
   ahead: [],
   medianGame: false,
-  teams: [{ team: 3, playoffs: [0.5, 0.72, 0.8], title: [0.1, 0.1, 0.2] }],
+  teams: [{ team: 3, playoffs: [0.5, 0.72, 0.8], title: [0.1, 0.1, 0.2], places: [] }],
   weeks: [1, 2, 3],
   ...more,
 });
-const curve = (...playoffs: number[]) => odds({ teams: [{ team: 3, playoffs, title: playoffs }] });
+const curve = (...playoffs: number[]) =>
+  odds({ teams: [{ team: 3, playoffs, title: playoffs, places: [] }] });
 const inBracket = (state: "in" | "out" | "champion", outRound: string | null = null) =>
   odds({
     bracket: { teams: [{ team: 3, state, outRound, title: 0.42 }] },
@@ -267,30 +268,115 @@ describe("the More list", () => {
     const store = sleeper();
     app(store);
     // The rows about games come once the league is known not to be a guillotine one.
-    await waitFor(() => expect(about("odds")).toBe("Who makes the playoffs, who wins the title."));
+    await waitFor(() => expect(about("odds")).toBe("Playoff and title chances."));
     void openTab("Playoff odds");
     await waitFor(() => expect(store.getItem(LAST_ANSWER_KEY)).toContain("80%"));
     void openTab("More");
     await waitFor(() => expect(about("odds")).toBe("80% to make it, up from 72%"));
-    expect(about("luck")).toBe("Who got wins they didn't earn, and who got robbed.");
+    expect(about("luck")).toBe("Wins that luck gave or took.");
     const row = screen.getByRole("button", { name: "Playoff odds" });
     expect(row.getAttribute("aria-describedby")).toBe("otl-about-odds");
     expect(row.querySelector(".otl-menu-figure")?.textContent).toBe("80%");
   });
 
-  it("asks the server for nothing more than before", async () => {
-    const count = async (store: Store): Promise<number> => {
-      asked = [];
-      app(store);
-      await new Promise((done) => setTimeout(done, 20));
-      cleanup();
-      return asked.length;
+  const card = {
+    mine: 3,
+    moves: [],
+    teams: [],
+    weeksGraded: 3,
+    luck: { teams: [{ team: 3, luck: 1, wins: 3, losses: 0, ties: 0, pointsFor: 300 }] },
+    regret: { teams: [{ team: 3, regret: 12 }] },
+  };
+  const found = { status: 200, json: () => Promise.resolve(card) };
+  const missing = { status: 404, json: () => Promise.resolve({}) };
+  const cardReads = () => asked.filter((url) => url.includes("/transactions")).length;
+  const later = () => new Promise((done) => setTimeout(done, 100));
+  /** The list with a season card that answers `answer`; `more` sets it apart. */
+  function list(
+    store: Store,
+    answer: () => Promise<{ status: number; json: () => Promise<unknown> }> = () =>
+      Promise.resolve(found),
+    now = NOW,
+  ) {
+    const serve: LeagueFetch = (url) => {
+      asked.push(url);
+      return url.includes("/transactions") ? answer() : Promise.resolve(missing);
     };
-    const empty = await count(sleeper());
+    return render(
+      <LeagueApp
+        serverUrl="https://x.test"
+        storage={store}
+        fetch={serve}
+        now={() => now}
+        tabHistory={startOn("more")}
+      />,
+    );
+  }
+
+  it("reads the season card once when nothing is kept, and keeps its three headlines", async () => {
     const store = sleeper();
-    keepLines(whose({ storage: store }), { odds: "80% to make it" }, NOW);
-    expect(await count(store)).toBe(empty);
+    list(store);
+    await waitFor(() => expect(about("standings")).toBe("You're 1st, 3-0"));
+    expect(about("luck")).toBe("1.0 win better than your scores");
+    expect(about("regret")).toBe("12.0 pts left on the bench");
+    expect(document.querySelectorAll(".otl-menu-new").length).toBe(3);
     expect(asked.some((url) => url.includes("playoff-odds"))).toBe(false);
+    expect(cardReads()).toBe(1);
+    cleanup();
+    list(store);
+    await waitFor(() => expect(about("standings")).toBe("You're 1st, 3-0"));
+    await later();
+    expect(cardReads()).toBe(1);
+    expect(document.querySelector(".otl-menu-new")).toBeNull();
+  });
+
+  it("reads nothing when one of the three is kept", async () => {
+    const store = sleeper();
+    keepLines(whose({ storage: store }), { luck: "Lucky" }, NOW);
+    list(store);
+    await later();
+    expect(cardReads()).toBe(0);
+  });
+
+  it("says nothing when the read fails, and doesn't try again on this visit", async () => {
+    const store = sleeper();
+    list(store, () => Promise.resolve(missing));
+    await waitFor(() => expect(cardReads()).toBe(1));
+    await later();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(about("luck")).toBe("Wins that luck gave or took.");
+    cleanup();
+    list(store);
+    await later();
+    expect(cardReads()).toBe(1);
+  });
+
+  it("drops an answer for a league that is no longer chosen", async () => {
+    const store = sleeper();
+    let answer: (value: typeof found) => void = () => undefined;
+    list(store, () => new Promise((done) => (answer = done)));
+    await waitFor(() => expect(cardReads()).toBe(1));
+    saveChoice(store, { leagueId: "1180208371531350017", username: "me", name: "M" });
+    answer(found);
+    await later();
+    expect(store.getItem(LAST_ANSWER_KEY) ?? "").not.toContain("1st, 3-0");
+  });
+
+  it.each([
+    ["before week 1", () => sleeper(), Date.parse("2027-09-01T12:00:00Z")],
+    ["between seasons", () => sleeper(), Date.parse("2027-04-01T12:00:00Z")],
+    ["with no league chosen", () => new Store(), NOW],
+  ])("reads nothing %s", async (_, store, now) => {
+    list(store(), undefined, now);
+    await later();
+    expect(cardReads()).toBe(0);
+  });
+
+  it("reads nothing while the browser saves data", async () => {
+    vi.stubGlobal("navigator", { userAgent: "test", connection: { saveData: true } });
+    list(sleeper());
+    await later();
+    expect(cardReads()).toBe(0);
   });
 
   it("knows the ESPN league that is shown when none was picked", () => {

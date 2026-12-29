@@ -616,3 +616,25 @@ def test_two_late_outs_share_the_third_message_and_a_late_bye_stays_quiet() -> N
     squad = [replace(player("A", "BUF", 0.0), bye_week=4), player("B", "MIA", 8.4)]
     found = week(squad, ["A"])
     assert alert_for(found, advise(found), both_sunday().kickoffs, SUNDAY, 40.0, told) is None
+
+
+def test_a_reminder_replaces_the_message_it_repeats(store: PushStore) -> None:  # noqa: F811
+    world = world_with(store, a_out(), ["A"])
+    world.run_to(SUNDAY)
+    first, reminder = world.sent
+    assert first["thread"] == reminder["thread"]
+    assert first["thread"].startswith(f"kickoff-{int(SUNDAY.timestamp())}-")
+    assert first["tag"] != reminder["tag"]
+    assert "replaces" not in first
+    assert reminder["replaces"] is True
+    assert first["until"] == reminder["until"] == int(SUNDAY.timestamp())
+
+
+def test_other_leagues_never_share_a_thread(store: PushStore) -> None:  # noqa: F811
+    one = World(store, both_sunday(), minutes(80))
+    one.watch("1", Read(week(a_out(), ["A"])))
+    one.run_to(minutes(75))
+    one.watch("2", Read(week(a_out(), ["A"])))
+    one.run_to(minutes(65))
+    alone, other = one.sent[0]["thread"], one.sent[1]["thread"]
+    assert alone != other

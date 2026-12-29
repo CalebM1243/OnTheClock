@@ -5,7 +5,11 @@
 import { Problem } from "../site/Problem";
 import { BeforeWeekOne } from "./BeforeWeekOne";
 import { NO_MATCHUPS_START } from "./season-over";
-import { StandingsPanel } from "./Standings";
+import { chatLeague } from "./ChatCopy";
+import type { ChatFacts } from "./chat-text";
+import { LiveStandingsPanel, StandingsPanel } from "./Standings";
+import { Lately } from "./Lately";
+import type { TabProps } from "./types";
 import type { RosterAsking } from "./TeamRoster";
 import { Stale } from "./Stale";
 import type { JSX } from "preact";
@@ -16,10 +20,13 @@ import { useEffect, useState } from "preact/hooks";
 
 import type { CardMoveOut, TransactionCard } from "../core/api.gen";
 import { TeamDisc } from "../site/TeamDisc";
+import { TeamTap } from "./TeamTap";
 import { Faces, Face } from "./faces";
+import { withNames } from "../player/Tap";
 import { Charts } from "./Charts";
 import {
   extrasWords,
+  aboutEven,
   halfRated,
   hasExtras,
   leaderboard,
@@ -31,10 +38,13 @@ import { markMine, teamLabel, type TeamNames as Names } from "./names";
 import { Figure, toneOf, type Tone } from "./TeamRow";
 import { ShowAll } from "./ShowAll";
 import { Profiles } from "./Profiles";
+import { AllLeague } from "./AllLeague";
 import { LuckPanel } from "./Luck";
 import { RecapPanel } from "./RecapPanel";
 import { RegretPanel } from "./Regret";
 import { WhatIf } from "./WhatIf";
+import { WhatIfPage } from "./WhatIfPage";
+import { WeekByWeek } from "./WeekByWeek";
 import { loadTransactions, type LeagueFetch, type LoadedCard, type Platform } from "./load";
 import { Loading } from "./Loading";
 import { NeedsKey } from "./NeedsKey";
@@ -52,8 +62,19 @@ export interface TransactionsProps {
   readonly onKey: (key: string) => void;
   /** Sleeper: whose team it is, for the recap and the More list. */
   readonly username?: string | undefined;
+  /** What Standings needs to add this week's scores; without it, it shows the card alone. */
+  readonly page?: Pick<TabProps, "storage" | "now" | "onOpenTab"> | undefined;
   /** Which view of the graded card: the moves (default), manager profiles or the recap. */
-  readonly as?: "moves" | "managers" | "recap" | "whatif" | "regret" | "luck" | "standings";
+  readonly as?:
+    | "moves"
+    | "managers"
+    | "recap"
+    | "stars"
+    | "whatif"
+    | "regret"
+    | "luck"
+    | "standings"
+    | "weekly";
 }
 
 /** The report card says it beside lineup regret, which best ball has none of. */
@@ -77,8 +98,10 @@ export function Transactions(props: TransactionsProps): JSX.Element {
   if (loaded?.kind !== "ok") {
     return <NoCard loaded={loaded} page={props.as} onRetry={() => setAttempt((n) => n + 1)} />;
   }
-  // The recap is text for a group chat, where "(you)" would be wrong.
-  const card = props.as === "recap" ? loaded.card : marked(loaded.card);
+  // The recap is text for a group chat, where "(you)" would be wrong. The all-league team
+  // marks the names itself, and copies them unmarked.
+  const unmarked = props.as === "recap" || props.as === "stars";
+  const card = unmarked ? loaded.card : marked(loaded.card);
   if (props.as === "managers") {
     const names = card.teamNames;
     return (
@@ -87,46 +110,98 @@ export function Transactions(props: TransactionsProps): JSX.Element {
         label={(t) => teamLabel(names, t)}
         bestBall={isBestBall(card)}
         records={card.luck?.teams}
+        regret={card.regret?.teams}
       />
     );
   }
   if (isRace(props.as)) {
     const asking = { fetch, serverUrl, token, platform, leagueId, username };
-    return <Race card={card} platform={platform} as={props.as} asking={asking} />;
+    const chat = {
+      league: chatLeague(props.page?.storage, platform, leagueId),
+      // From the card as it came: the marked one says "(you)".
+      label: (t: number) => teamLabel(loaded.card.teamNames, t),
+    };
+    const race = { card, platform, asking, chat };
+    return <Race {...race} as={props.as} page={props.page} />;
   }
-  if (props.as === "whatif") {
-    const whatif = card.whatif ?? null;
-    if (whatif === null) return <NoWhatIf card={card} platform={platform} />;
-    return <WhatIf whatif={whatif} names={card.teamNames} mine={card.mine} />;
-  }
+  if (props.as === "whatif") return whatIf(card, platform);
   if (props.as === "recap") return <RecapPanel {...props} card={card} />;
-  return <CardView card={card} />;
+  return <LastViews {...props} card={card} />;
 }
 
-const isRace = (as: TransactionsProps["as"]): as is "luck" | "standings" | "regret" =>
-  as !== undefined && ["luck", "standings", "regret"].includes(as);
+/** The all-league team, or the moves themselves. */
+function LastViews(props: TransactionsProps & { readonly card: TransactionCard }): JSX.Element {
+  const { card } = props;
+  if (props.as === "stars") return <AllLeague card={card} />;
+  return <CardView card={card} lately={lately(props, card)} />;
+}
 
-/** The pages that list every team from the card: Luck, Standings and Lineup regret. */
+/** The what-if page: what the trades changed. */
+function whatIf(card: TransactionCard, platform: Platform): JSX.Element {
+  const whatif = card.whatif ?? null;
+  const trades =
+    whatif === null ? (
+      <NoWhatIf card={card} platform={platform} />
+    ) : (
+      <WhatIf whatif={whatif} names={card.teamNames} mine={card.mine} moves={card.moves} />
+    );
+  return <WhatIfPage card={card} trades={trades} />;
+}
+
+/** The newest moves, where the page has somewhere to remember what was seen. */
+function lately(props: TransactionsProps, card: TransactionCard): JSX.Element | null {
+  const { serverUrl, fetch, token, platform, leagueId, page } = props;
+  if (page === undefined) return null;
+  const from = { serverUrl, fetch, token, platform, leagueId };
+  const key = `${platform}.${leagueId}`;
+  return (
+    <Lately key={key} {...from} names={card.teamNames} storage={page.storage} now={page.now} />
+  );
+}
+
+const isRace = (as: TransactionsProps["as"]): as is "luck" | "standings" | "regret" | "weekly" =>
+  as !== undefined && ["luck", "standings", "regret", "weekly"].includes(as);
+
+/** The pages that list every team from the card: Luck, Standings, Lineup regret and Week
+ * by week. */
 function Race(props: {
   readonly card: TransactionCard;
   readonly platform: Platform;
-  readonly as: "luck" | "standings" | "regret";
+  readonly as: "luck" | "standings" | "regret" | "weekly";
   readonly asking?: RosterAsking | undefined;
+  readonly page: TransactionsProps["page"];
+  readonly chat: ChatFacts;
 }): JSX.Element {
-  const { card, platform } = props;
+  const { card, platform, chat } = props;
   const label = (team: number): string => teamLabel(card.teamNames, team);
-  if (props.as === "regret") return <RegretPanel regret={card.regret} label={label} />;
+  if (props.as === "regret")
+    return <RegretPanel regret={card.regret} label={label} mine={card.mine} />;
   if (props.as === "luck")
-    return <LuckPanel luck={card.luck} label={label} platform={platform} mine={card.mine} />;
+    return (
+      <LuckPanel luck={card.luck} label={label} platform={platform} mine={card.mine} chat={chat} />
+    );
+  if (props.as === "weekly") {
+    const open = props.page?.onOpenTab;
+    const shared = { luck: card.luck, regret: card.regret, label, platform, mine: card.mine };
+    return <WeekByWeek {...shared} onOpenTab={open} />;
+  }
+  const standings = {
+    luck: card.luck,
+    label,
+    platform,
+    mine: card.mine,
+    playoffTeams: card.whatif?.playoffTeams,
+    regret: card.regret,
+    chat,
+  };
+  const { asking, page } = props;
+  if (asking === undefined || page === undefined) return <StandingsPanel {...standings} />;
   return (
-    <StandingsPanel
-      luck={card.luck}
-      label={label}
-      platform={platform}
-      mine={card.mine}
-      playoffTeams={card.whatif?.playoffTeams}
-      asking={props.asking}
-      regret={card.regret}
+    <LiveStandingsPanel
+      {...standings}
+      asking={asking}
+      page={page}
+      regularWeeks={card.whatif?.regularWeeks}
     />
   );
 }
@@ -207,7 +282,10 @@ export function points(value: number): string {
   return value > 0 ? `+${rounded}` : rounded;
 }
 
-function CardView(props: { readonly card: TransactionCard }): JSX.Element {
+function CardView(props: {
+  readonly card: TransactionCard;
+  readonly lately: JSX.Element | null;
+}): JSX.Element {
   const { card } = props;
   const names = card.teamNames;
   const trades = card.moves.filter((m) => m.kind === "trade");
@@ -219,14 +297,18 @@ function CardView(props: { readonly card: TransactionCard }): JSX.Element {
   const ungraded = card.ungradedTrades ?? 0;
   if (trades.length + pickups.length + ungraded === 0) {
     return (
-      <Empty heading="Nothing to grade yet">
-        This page grades your league's trades and pickups. It opens with the first one.
-      </Empty>
+      <div class="otl-page">
+        {props.lately}
+        <Empty heading="Nothing to grade yet">
+          This page grades your league's trades and pickups. It opens with the first one.
+        </Empty>
+      </div>
     );
   }
   const noTrades = trades.length + ungraded === 0;
   return (
     <div class="otl-page">
+      {props.lately}
       <Highlights card={card} />
       {!noTrades && <TradesSection card={card} trades={trades} />}
       <Pickups moves={best} names={names} />
@@ -342,13 +424,18 @@ function Pickups(props: {
               {shown.map((move, index) => {
                 const side = move.sides[0] as CardMoveOut["sides"][number];
                 return (
-                  <li key={index} class="otl-pickup">
+                  <li key={index} class="otl-pickup ot-taps">
                     <Faces names={side.gets} players={side.getsPlayers} />
                     <div class="otl-team-words">
                       <strong class="otl-team-name">{side.gets.join(", ")}</strong>
                       <span class="otl-team-sub">
                         {teamLabel(names, side.team)} · week {move.week}
-                        {side.gives.length > 0 ? ` · dropped ${side.gives.join(", ")}` : ""}
+                        {side.gives.length > 0 && (
+                          <>
+                            {" · dropped "}
+                            {withNames(side.gives.join(", "), side.givesPlayers ?? [])}
+                          </>
+                        )}
                       </span>
                     </div>
                     <Gain points={move.swing} />
@@ -414,7 +501,9 @@ function Highlights(props: { readonly card: TransactionCard }): JSX.Element | nu
   // On a phone the biggest gap is the very next thing: the first trade of the list.
   const wide = useTwoColumns();
   const { bestTrader, worstTrader, bestPickup, biggestTrade } = leaderboard(card);
-  if ([bestTrader, worstTrader, bestPickup, biggestTrade].every((one) => one === null)) return null;
+  // A heading with no tile under it is no card: a phone shows no tile for the biggest gap.
+  const gap = wide ? biggestTrade : null;
+  if ([bestTrader, worstTrader, bestPickup, gap].every((one) => one === null)) return null;
   return (
     <section class="ots-card otl-leadcard" aria-labelledby="otl-lead-title">
       <h2 id="otl-lead-title" data-page-heading>
@@ -430,7 +519,7 @@ function Highlights(props: { readonly card: TransactionCard }): JSX.Element | nu
               key={kicker}
               kicker={kicker}
               title={teamLabel(names, at.team)}
-              picture={<TeamDisc team={at.team} name={teamLabel(names, at.team)} />}
+              picture={<TeamTap team={at.team} name={teamLabel(names, at.team)} />}
               under="pts from trades"
               value={points(at.points)}
               tone={toneOf(at.points)}
@@ -438,7 +527,7 @@ function Highlights(props: { readonly card: TransactionCard }): JSX.Element | nu
           ),
         )}
         {bestPickup !== null && <PickupTile pick={bestPickup} names={names} />}
-        {biggestTrade !== null && wide && <GapTile move={biggestTrade} names={names} />}
+        {gap !== null && <GapTile move={gap} names={names} />}
       </ul>
     </section>
   );
@@ -454,7 +543,7 @@ function Tile(props: {
   readonly tone: Tone;
 }): JSX.Element {
   return (
-    <li>
+    <li class="ot-taps">
       {props.picture}
       <span class="otl-team-words">
         <span class="otl-kicker">{props.kicker}</span>
@@ -485,13 +574,13 @@ function PickupTile(props: { readonly pick: Highlight; readonly names: Names }):
 
 function GapTile(props: { readonly move: CardMoveOut; readonly names: Names }): JSX.Element {
   const { move, names } = props;
-  // Never a trade with picks or money: `leaderboard` leaves those out.
+  // Never a trade with picks or money, or an even one: `leaderboard` leaves those out.
   const winner = move.winner;
   return (
     <Tile
       kicker="Biggest trade gap"
       title={winner === null ? "Even trade" : `${teamLabel(names, winner)} won`}
-      picture={winner === null ? null : <TeamDisc team={winner} name={teamLabel(names, winner)} />}
+      picture={winner === null ? null : <TeamTap team={winner} name={teamLabel(names, winner)} />}
       sub={`Week ${move.week}`}
       value={points(Math.abs(move.swing))}
       under="pts gap"
@@ -508,6 +597,8 @@ function SideColumn(props: {
   readonly instead: string;
   /** The trade has no grade, so no points either. */
   readonly ungraded: boolean;
+  /** About even: its points take no color. */
+  readonly flat: boolean;
 }): JSX.Element {
   const { side, names, instead } = props;
   return (
@@ -518,7 +609,7 @@ function SideColumn(props: {
         <ul class="otl-players">
           {side.gets.map((name, i) => (
             <li key={`${name}-${i}`} class="ot-taps">
-              <Face name={name} player={side.getsPlayers?.[i]} opens />
+              <Face name={name} player={side.getsPlayers?.[i]} />
               <span>{name}</span>
             </li>
           ))}
@@ -526,7 +617,9 @@ function SideColumn(props: {
       )}
       <p class="otl-side-foot">
         <span class="otl-team-sub">to {teamLabel(names, side.team)}</span>{" "}
-        {!props.ungraded && <Figure tone={toneOf(side.gain)}>{points(side.gain)} pts</Figure>}
+        {!props.ungraded && (
+          <Figure tone={props.flat ? "flat" : toneOf(side.gain)}>{points(side.gain)} pts</Figure>
+        )}
       </p>
     </div>
   );
@@ -545,11 +638,16 @@ function capital(words: string): string {
 function TradeItem(props: { readonly move: CardMoveOut; readonly names: Names }): JSX.Element {
   const { move, names } = props;
   const extras = extrasWords(move);
+  const even = aboutEven(move);
   const winner = hasExtras(move) ? null : move.winner;
   const ungraded = move.unrated === true;
   const half = halfRated(move);
   const gap = Math.abs(move.swing).toFixed(1);
-  const title = winner === null ? "Even trade" : `${teamLabel(names, winner)} won by ${gap} pts`;
+  const title = even
+    ? `About even so far (${gap} points)`
+    : winner === null
+      ? "Even trade"
+      : `${teamLabel(names, winner)} won by ${gap} pts`;
   return (
     <li class="otl-trade">
       <div class="otl-trade-head">
@@ -568,6 +666,7 @@ function TradeItem(props: { readonly move: CardMoveOut; readonly names: Names })
             instead={nothingBut(move)}
             // A side that got a player we don't rate has no figure: it would count him as 0.
             ungraded={ungraded || side.gets.some((name) => move.leftOut?.includes(name))}
+            flat={even}
           />
         ))}
       </div>

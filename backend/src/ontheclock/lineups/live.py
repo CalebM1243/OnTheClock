@@ -9,17 +9,17 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy.signal import fftconvolve
+from scipy.fft import irfft, next_fast_len, rfft
 from scipy.special import gammainc, ndtr
 
 from ontheclock.domain.enums import Position
 from ontheclock.lineups.league import LineupTeam, LineupWeek, Live
-from ontheclock.lineups.odds import MIN_SHAPE, SYMMETRIC, Spread
+from ontheclock.lineups.odds import MIN_SHAPE, SYMMETRIC, Spread, total, win_chance
 from ontheclock.waivers.defenders import SITS_OUT, Defender
 from ontheclock.waivers.live import LivePlayer
 from ontheclock.waivers.matchup import WeekLines
@@ -213,11 +213,49 @@ class Remaining:
             if against:  # their points count against the margin
                 low, chances = -(low + len(chances) - 1), chances[::-1]
             first += low
-            margin_curve = fftconvolve(margin_curve, chances)
-        edges = (first + np.arange(len(margin_curve)) + 0.5) * STEP
-        below = np.interp(-ahead, edges, np.cumsum(margin_curve), left=0.0, right=1.0)
+            margin_curve = _convolve(margin_curve, chances)
+        # From the lower edge of the first step, where nothing is below, so that a level
+        # game reads the same from both sides.
+        edges = (first + np.arange(len(margin_curve) + 1) - 0.5) * STEP
+        steps = np.concatenate(([0.0], np.cumsum(margin_curve)))
+        below = np.interp(-ahead, edges, steps, left=0.0, right=1.0)
         return float(min(1.0, max(0.0, 1.0 - below)))
+
+
+def _convolve(a: NDArray[np.float64], b: NDArray[np.float64]) -> NDArray[np.float64]:
+    """``scipy.signal.fftconvolve`` of two rows of numbers, to the last bit. Importing
+    ``scipy.signal`` (and ``scipy.stats`` with it) costs some 27 MB of memory."""
+    if len(a) == 1 or len(b) == 1:
+        return a * b
+    n = len(a) + len(b) - 1
+    size = next_fast_len(n, True)
+    return np.asarray(irfft(rfft(a, size) * rfft(b, size), size)[:n], dtype=np.float64)
 
 
 def _varies(left: Spread) -> bool:
     return left.mean > 0.0 and left.variance > 0.0
+
+
+@dataclass(frozen=True)
+class Side:
+    """One lineup of a game at this moment."""
+
+    points: float
+    """What it has scored."""
+    left: tuple[tuple[Position | None, Spread], ...]
+    """What each player has still to score."""
+    scores: bool = False
+    """Games have started and their scores are counted."""
+
+    def total(self) -> Spread:
+        rest = total(spread for _, spread in self.left)
+        return Spread(self.points + rest.mean, rest.variance)
+
+
+def side_chance(mine: Side, theirs: Side) -> float:
+    """The chance ``mine`` outscores ``theirs``, as the Lineup tab works it out: a bell
+    curve, or each player's own curve when few are left."""
+    left = sum(spread.mean > 0.0 for _, spread in (*mine.left, *theirs.left))
+    if not (mine.scores or theirs.scores) or left >= FEW_LEFT:
+        return win_chance(mine.total(), theirs.total())
+    return Remaining().chance(mine.left, theirs.left, mine.points - theirs.points)

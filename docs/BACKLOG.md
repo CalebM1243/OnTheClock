@@ -59,16 +59,38 @@ Saved searches (bookmark them):
 2. **Work**: one draft PR per item (or several stacked PRs for an L or XL). Put
    `Closes #N` in the PR body so the merge closes the item. The usual PR rules apply
    (draft first, the reviewer thread reviews, review findings are fixed in the same PR,
-   the reviewer merges). A change people will notice adds its line to
-   `clients/src/site/whats-new-list.ts` in the same PR. Does a page, tab or button move,
+   the reviewer merges). If main has moved since its checks ran, the reviewer first runs
+   `python3 .github/scripts/check_merged.py <number>`: it merges the two on its own computer
+   and runs the types, the build and the page weight in a few minutes. A change people will notice adds its own file to
+   `clients/src/site/whats-new/` in the same PR (the top of `whats-new-list.ts` says how). Does a page, tab or button move,
    change its name or go away? Not between 15 August and the end of week 17
    ([DESIGN-SYSTEM.md](DESIGN-SYSTEM.md#during-the-season)); otherwise that line says
    where it went.
+   A reviewer joining many branches into one first asks which fit:
+   `python3 .github/scripts/merge_together.py` tries every open PR against main and against
+   each other in about a minute, and `--with <number>` says what one clashes with and where.
+   **Joining several:** when a merge stops, `python3 .github/scripts/settle_added.py`
+   settles the files where both sides only added lines to a list, and says which wait for you.
 3. **Not worth it**: if the measurement says no gain, close the item with a comment
    giving the numbers (and remove any experiment flag, per the scope rule). A result
    that says "don't do this" is a finished item.
 4. **Stuck**: if it turns out to wait on something, set `status: blocked` and say on
    what in a comment; give up the claim if another thread could carry on.
+
+## A branch from before the API description was split (#2172)
+
+The one-file description and the generated types are no longer on main. If merging main
+conflicts in them (under `clients/`), resolve any other conflicts first (the server has
+to start), then, with the merge stopped there:
+
+```bash
+cd clients
+git rm -q -f --ignore-unmatch api/openapi.json src/core/api.gen.ts
+(cd ../backend && uv run python ../clients/scripts/dump_openapi.py ../clients/api)
+git add api && npm run gen:api
+```
+
+Then commit the merge.
 
 ## New findings become items
 

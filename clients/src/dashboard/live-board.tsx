@@ -9,6 +9,8 @@ import { useEffect, useState } from "preact/hooks";
 import type { DraftPick, DraftSnapshot } from "../core/api.gen";
 import { sincePicks, sinceWords, type Since, type UsualPicks } from "../core/since";
 import { teamChoices } from "../core/view";
+import { BoardButton } from "../share/BoardButton";
+import { boardOf } from "../share/board-data";
 import type { BoardView, PanelBoard } from "../ui/Panel";
 import { SINCE_CSS, SinceList } from "./SinceList";
 
@@ -107,6 +109,24 @@ function ViewSwitch(props: {
   );
 }
 
+/** The grid, with the button for its picture over it once the draft is over. */
+function Whole(props: {
+  readonly snapshot: DraftSnapshot;
+  readonly slot: number | null;
+}): JSX.Element {
+  const { snapshot, slot } = props;
+  const { teams, rounds, draftType } = snapshot.context.settings;
+  const grid = <LazyGrid snapshot={snapshot} slot={slot} />;
+  if (snapshot.status !== "complete") return grid;
+  const auction = draftType === "auction";
+  return (
+    <>
+      <BoardButton board={boardOf(snapshot.picks, { teams, rounds, auction, slot })} />
+      {grid}
+    </>
+  );
+}
+
 /** The Board tab: the grid, and once the room has picked while the person waited, a choice
  * between the grid and the list of those picks. */
 function BoardBody(props: {
@@ -115,18 +135,47 @@ function BoardBody(props: {
   readonly since: Since | null;
   readonly view: BoardView;
   readonly onView: (view: BoardView) => void;
+  readonly onBig?: (() => void) | undefined;
 }): JSX.Element {
   const { since } = props;
-  const grid = <LazyGrid snapshot={props.snapshot} slot={props.slot} />;
-  if (since === null || since.picks.length === 0) return grid;
+  const grid = <Whole snapshot={props.snapshot} slot={props.slot} />;
+  const big = props.onBig === undefined ? null : <BigButton onClick={props.onBig} />;
+  if (since === null || since.picks.length === 0) {
+    return (
+      <>
+        {big}
+        {grid}
+      </>
+    );
+  }
   return (
     <>
       <style>{SINCE_CSS}</style>
-      <ViewSwitch since={since} view={props.view} onView={props.onView} />
+      {/* One row on a laptop: the choice of view, and the TV board at its end. */}
+      <div class="otd-board-bar">
+        <ViewSwitch since={since} view={props.view} onView={props.onView} />
+        {big}
+      </div>
       {props.view === "since" ? <SinceList since={since} /> : grid}
     </>
   );
 }
+
+/** The way to the TV board (BigScreen.tsx), on a screen wide enough to be joined to one. */
+function BigButton(props: { readonly onClick: () => void }): JSX.Element {
+  return (
+    <>
+      <style>{BIG_BUTTON_CSS}</style>
+      <button type="button" class="otd-big-open" onClick={props.onClick}>
+        Big screen
+      </button>
+    </>
+  );
+}
+
+const BIG_BUTTON_CSS = `.otd-big-open { display: none; }
+@media (min-width: 1024px) { .otc .otd-board-bar { display: flex; align-items: center; justify-content: space-between; } .otc .otd-board-bar .otd-board-switch { flex: 0 1 420px; } .otc .otd-board-bar .otd-big-open { align-self: center; } }
+@media (min-width: 1024px) { .otc .otd-big-open { display: inline-flex; flex: none; align-self: flex-end; align-items: center; min-height: 36px; margin: 0 12px; padding: 0 14px; border: 1px solid var(--strong-line); border-radius: var(--ot-radius-md); background: var(--raised); font-weight: 600; } }`;
 
 const NO_USUAL: UsualPicks = new Map();
 
@@ -136,14 +185,13 @@ export function liveBoard(
   snapshot: DraftSnapshot,
   slot: number | null,
   usual: UsualPicks = NO_USUAL,
+  onBig?: () => void,
 ): PanelBoard {
   const mine = teamChoices(snapshot).some((team) => team.slot === slot) ? slot : null;
   const since = sincePicks(snapshot, mine, usual);
   return {
     taken: justTaken(snapshot),
     since: sinceWords(since),
-    body: (view, onView) => (
-      <BoardBody snapshot={snapshot} slot={mine} since={since} view={view} onView={onView} />
-    ),
+    body: (view, onView) => <BoardBody {...{ snapshot, since, view, onView, onBig }} slot={mine} />,
   };
 }

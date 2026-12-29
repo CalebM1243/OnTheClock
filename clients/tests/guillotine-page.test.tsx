@@ -1,8 +1,7 @@
-/** The guillotine calculator (#1379) as the build draws it, and as it answers typing. */
+/** The guillotine calculator (#1379) as it answers typing; as built: drawn-pages.test.tsx. */
 import { cleanup, fireEvent, render, screen } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { drawing, withDrawing } from "../scripts/drawn-page-plugin.mjs";
 import {
   GuillotinePage,
   nearestCell,
@@ -14,30 +13,9 @@ import { percent, survival } from "../src/guillotine/survive";
 
 afterEach(cleanup);
 
-const SHELL =
-  '<html lang="en"><head><title>x</title></head><body><main id="app"></main></body></html>';
-
 const type = (label: string, value: string): void => {
   fireEvent.input(screen.getByLabelText(label), { target: { value } });
 };
-
-describe("the built page", () => {
-  it("has the answer, the headings and both tables without any script", async () => {
-    const html = withDrawing(SHELL, await drawing("/guillotine/index.html"));
-    const page = new DOMParser().parseFromString(html, "text/html");
-    expect(page.querySelector("h1")?.textContent).toBe("Guillotine survival calculator");
-    expect(page.querySelector(".otgl-big")?.textContent).toBe("88% to survive");
-    expect([...page.querySelectorAll("h2")].map((h) => h.textContent)).toEqual([
-      "Chance to survive",
-      "Were the chances right?",
-      "How guillotine leagues work",
-    ]);
-    const [everyone, checked] = page.querySelectorAll(".otgl-table tbody");
-    expect(everyone?.querySelectorAll("tr")).toHaveLength(5);
-    expect(checked?.querySelectorAll("tr")).toHaveLength(5);
-    expect(checked?.textContent).toContain("14.8%");
-  });
-});
 
 const said = (): string | null | undefined => document.querySelector(".otgl-big")?.textContent;
 

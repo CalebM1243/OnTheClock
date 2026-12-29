@@ -5,16 +5,13 @@ import type { JSX } from "preact";
 import { useLayoutEffect, useRef } from "preact/hooks";
 
 import type { DraftPick } from "../core/api.gen";
+import { shortName } from "../core/format";
+import { TapName, type TapPlayer } from "../player/Tap";
 import { SETTLE, useMove } from "./motion";
 import { headUrl, logoUrl } from "./PlayerPic";
 import { teamColor } from "./team-colors";
 
-/** "J. Gibbs", "A. St. Brown"; a defense (or a single word) keeps its whole name. */
-export function shortName(name: string, position: string | null): string {
-  const [first, ...rest] = name.split(" ");
-  if (position === "DEF" || first === undefined || rest.length === 0) return name;
-  return `${first.charAt(0)}. ${rest.join(" ")}`;
-}
+export { shortName };
 
 /** The picks as rows of cells, one cell a team (`undefined`: not made). */
 export function boardRows(
@@ -53,15 +50,30 @@ function Face({ pick }: { readonly pick: DraftPick }): JSX.Element | null {
     <img
       key={src}
       class="otp-face"
-      src={src}
       alt=""
       loading="lazy"
       decoding="async"
       referrerPolicy="no-referrer"
       style={{ background: defense ? "#f8f1e6" : teamColor(nflTeam).fill }}
       onError={(event) => (event.currentTarget.hidden = true)}
+      src={src}
     />
   );
+}
+
+/** What the board holds of a drafted player, for his view. */
+function tapped({ player, round, roundPick, auctionAmount }: DraftPick): TapPlayer {
+  const tile =
+    auctionAmount === null
+      ? { name: "Pick", value: `${round}.${String(roundPick).padStart(2, "0")}` }
+      : { name: "Paid", value: `$${auctionAmount}` };
+  return {
+    playerId: player.playerKey,
+    name: player.name,
+    position: player.position,
+    team: player.nflTeam,
+    facts: { tiles: [tile] },
+  };
 }
 
 function Cell(props: {
@@ -95,7 +107,9 @@ function Cell(props: {
         ) : null
       ) : (
         <>
-          <span class="otp-cell-name">{shortName(pick.player.name, position)}</span>
+          <span class="otp-cell-name">
+            <TapName player={tapped(pick)}>{shortName(pick.player.name, position)}</TapName>
+          </span>
           {to === undefined ? null : <span class="otp-cell-to">to {to}</span>}
           <span class="otp-cell-line">
             <b>{position ?? "?"}</b>
