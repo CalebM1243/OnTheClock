@@ -1,6 +1,7 @@
 {
   "label": "Trade chart",
   "report": "Trade chart",
+  "related": ["/app/trade-check/", "/app/rankings/", "/app/season-values/"],
   "menu": null,
   "footer": null,
   "search": {

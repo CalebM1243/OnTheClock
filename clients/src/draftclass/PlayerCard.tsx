@@ -3,7 +3,19 @@
 import type { JSX } from "preact";
 
 import type { ClassPlayer } from "../core/api.gen";
-import { becameWords, beaten, initials, pickedWords, sizeWords, testWords, TESTS } from "./words";
+import { Tap } from "../player/Tap";
+import { PlayerPic } from "../ui/PlayerPic";
+import {
+  becameWords,
+  beaten,
+  clubCode,
+  initials,
+  pickedWords,
+  sizeWords,
+  teammateWords,
+  testWords,
+  TESTS,
+} from "./words";
 
 function Tests({ player }: { readonly player: ClassPlayer }): JSX.Element {
   if (player.tests.length === 0) return <p class="odc-none">No combine tests: didn&apos;t run.</p>;
@@ -29,17 +41,37 @@ function Tests({ player }: { readonly player: ClassPlayer }): JSX.Element {
   );
 }
 
+/** His face, which opens his player view, where Sleeper's list holds him; else initials. */
+function Face({ player }: { readonly player: ClassPlayer }): JSX.Element {
+  // An older kept answer can lack the id.
+  if (!player.sleeperId) {
+    return (
+      <span class="odc-disc" aria-hidden="true">
+        {initials(player.name)}
+      </span>
+    );
+  }
+  const man = {
+    playerId: player.sleeperId,
+    name: player.name,
+    position: player.position,
+    team: clubCode(player.club),
+  };
+  return (
+    <Tap player={{ ...man, bySleeperId: true }} pic={<PlayerPic player={man} source="sleeper" />} />
+  );
+}
+
 export function PlayerCard({ player }: { readonly player: ClassPlayer }): JSX.Element {
   return (
     <li class="ots-card odc-card">
       <div class="odc-who">
-        <span class="odc-disc" aria-hidden="true">
-          {initials(player.name)}
-        </span>
+        <Face player={player} />
         <div>
           <h3>{player.name}</h3>
           <p>{[player.college, sizeWords(player)].filter(Boolean).join(" · ")}</p>
           <p class="odc-picked">{pickedWords(player)}</p>
+          {(player.teammates ?? []).length > 0 && <p>{teammateWords(player)}</p>}
         </div>
       </div>
       <Tests player={player} />

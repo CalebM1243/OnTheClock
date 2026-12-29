@@ -402,6 +402,7 @@ def test_a_phone_that_is_gone_is_forgotten(store: PushStore) -> None:
     world.run_to(SUNDAY)
     assert store.devices(1) == []
     assert world.asked == 1  # nobody left to tell
+    assert store.dropped_at(1) is not None  # so the person can be told
 
 
 def test_two_leagues_share_one_notification(store: PushStore) -> None:

@@ -16,7 +16,14 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from ontheclock.accounts import AccountStore
-from ontheclock.alerts_push.store import MAX_DEVICES, PUSH_FILE, Message, Setting, opened_push_store
+from ontheclock.alerts_push.store import (
+    MAX_DEVICES,
+    PUSH_FILE,
+    Kind,
+    Message,
+    Setting,
+    opened_push_store,
+)
 from ontheclock.alerts_push.webpush import Sender, Subscription
 from ontheclock.config import Settings
 from ontheclock.damaged import DataHealth
@@ -174,7 +181,27 @@ def test_a_dropped_subscription_is_forgotten(
     service.status = status
     named = {"endpoint": _endpoint("phone-token")}
     assert api.post(f"{ALERTS}/test", json=named, headers=keys["jake"]).status_code == 404
-    assert api.get(ALERTS, headers=keys["jake"]).json()["devices"] == 0
+    told = api.get(ALERTS, headers=keys["jake"]).json()
+    assert told["devices"] == 0
+    assert told["droppedAt"] > 0
+    assert "droppedAt" not in api.get(ALERTS, headers=keys["sam"]).json()
+    api.post(f"{ALERTS}/devices", json=_device("new-phone"), headers=keys["jake"])
+    assert "droppedAt" not in api.get(ALERTS, headers=keys["jake"]).json()
+
+
+def test_a_phone_turned_off_by_the_person_is_not_called_dropped(
+    api: TestClient, keys: dict[str, dict[str, str]], service: Service
+) -> None:
+    api.post(f"{ALERTS}/devices", json=_device("one"), headers=keys["jake"])
+    api.post(f"{ALERTS}/devices", json=_device("two"), headers=keys["jake"])
+    api.post(f"{ALERTS}/devices/remove", json={"endpoint": _endpoint("one")}, headers=keys["jake"])
+    assert "droppedAt" not in api.get(ALERTS, headers=keys["jake"]).json()
+    service.status = 410
+    api.post(f"{ALERTS}/test", json={"endpoint": _endpoint("two")}, headers=keys["jake"])
+    assert api.get(ALERTS, headers=keys["jake"]).json()["droppedAt"] > 0
+    # "Turn off on all devices" is the person's own word: the note goes with it.
+    api.post(f"{ALERTS}/off", json={}, headers=keys["jake"])
+    assert "droppedAt" not in api.get(ALERTS, headers=keys["jake"]).json()
 
 
 def test_a_push_service_that_is_down_keeps_the_phone(
@@ -374,6 +401,24 @@ def test_phones_are_still_deleted_once_the_data_key_is_gone(tmp_path: Path) -> N
             store.signing_key()
         assert store.count(1) == 1
         assert store.delete_account(1) == 1
+
+
+def test_a_dropped_phones_note_goes_with_the_account_and_stays_through_the_switches(
+    tmp_path: Path,
+) -> None:
+    with opened_push_store(tmp_path / PUSH_FILE, DataKey(DATA_KEY)) as store:
+        assert store is not None
+        for account in (1, 2):
+            store.add(account, Subscription.checked(_endpoint(f"a{account}"), UA_PUBLIC, AUTH))
+            store.drop_gone(account, _endpoint(f"a{account}"))
+        kinds: tuple[Kind, ...] = ("kickoff", "waivers", "recap", "status", "scores")
+        for kind in kinds:
+            for on in (True, False):
+                store.set_kind(1, kind, on)
+        assert store.dropped_at(1) is not None
+        store.delete_account(1)
+        assert store.dropped_at(1) is None
+        assert store.dropped_at(2) is not None
 
 
 def test_a_file_that_is_no_database_is_moved_aside(tmp_path: Path) -> None:

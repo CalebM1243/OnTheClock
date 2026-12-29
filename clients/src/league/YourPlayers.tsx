@@ -154,7 +154,8 @@ function tapped(row: PlayerRow): TapPlayer {
 
 /** A row: he opens from its head, and under it the leagues he is in, each a way to that
  * league's lineup. */
-function Row({ row }: { readonly row: PlayerRow }): JSX.Element {
+function Row(props: { readonly row: PlayerRow; readonly oneLeague: boolean }): JSX.Element {
+  const { row, oneLeague } = props;
   const { player } = row;
   const points = pointsText(row);
   return (
@@ -172,7 +173,7 @@ function Row({ row }: { readonly row: PlayerRow }): JSX.Element {
       <details>
         <summary>
           <span class="olp-held">
-            {heldText(row)}
+            {heldText(row, oneLeague)}
             {row.against.length > 0 && <b> · Against you in {row.against.length}</b>}
           </span>
         </summary>
@@ -240,14 +241,21 @@ function Gaps(props: {
   );
 }
 
-function List({ rosters }: { readonly rosters: readonly LeagueRoster[] }): JSX.Element {
+function List(props: {
+  readonly rosters: readonly LeagueRoster[];
+  /** You have only the one league, so no card counts leagues. */
+  readonly oneLeague: boolean;
+}): JSX.Element {
+  const { rosters, oneLeague } = props;
   const rows = joinPlayers(rosters);
   const half = Math.ceil(rows.length / 2);
   const halves = [rows.slice(0, half), rows.slice(half)].filter((part) => part.length > 0);
   return (
     <>
       <div class="olp-shorts">
-        <Short title="Cheer for" rows={cheerFor(rows)} words={heldText} />
+        {!oneLeague && (
+          <Short title="Cheer for" rows={cheerFor(rows)} words={(row) => heldText(row)} />
+        )}
         <Short
           title="Both ways"
           rows={bothWays(rows)}
@@ -258,7 +266,7 @@ function List({ rosters }: { readonly rosters: readonly LeagueRoster[] }): JSX.E
         {halves.map((part) => (
           <ul class="olp-half" key={part[0]?.key}>
             {part.map((row) => (
-              <Row key={row.key} row={row} />
+              <Row key={row.key} row={row} oneLeague={oneLeague} />
             ))}
           </ul>
         ))}
@@ -290,7 +298,7 @@ export function YourPlayers(props: YourPlayersProps): JSX.Element {
     props.read(league);
     redraw();
   };
-  const counted = `Counted ${rosters.length} of ${props.leagues.length} leagues`;
+  const oneLeague = props.leagues.length === 1;
   if (props.ended === true && props.leagues.length === 0) return <Ended onBack={props.onBack} />;
   return (
     <PlayerOpener
@@ -310,15 +318,17 @@ export function YourPlayers(props: YourPlayersProps): JSX.Element {
           <Loading shape="rows">{`Reading ${leagues.length - left + 1} of ${leagues.length} leagues…`}</Loading>
         ) : (
           <>
-            <p class="ola-sum" role="status">
-              {counted}
-            </p>
+            {!oneLeague && (
+              <p class="ola-sum" role="status">
+                Counted {rosters.length} of {props.leagues.length} leagues
+              </p>
+            )}
             <Gaps
               lost={leagues.filter((_, i) => states[i]?.kind === "lost")}
               noBench={rosters.filter((roster) => roster.noBench).map((roster) => roster.league)}
               onAgain={again}
             />
-            <List rosters={rosters} />
+            <List rosters={rosters} oneLeague={oneLeague} />
           </>
         )}
       </div>

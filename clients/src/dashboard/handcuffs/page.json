@@ -1,6 +1,7 @@
 {
   "label": "Handcuffs",
   "report": "Handcuffs",
+  "related": ["/app/injuries/", "/app/roles/", "/app/teams/"],
   "menu": null,
   "footer": null,
   "search": {
@@ -23,5 +24,6 @@
     "a11y": false
   },
   "sharePicture": "share-handcuffs.png",
-  "description": "Should you handcuff your running back? Tested on real drafts, with every NFL team's starter and backup, refreshed daily."
+  "description": "Should you handcuff your running back? Tested on real drafts, with every NFL team's starter and backup, refreshed daily.",
+  "open": true
 }

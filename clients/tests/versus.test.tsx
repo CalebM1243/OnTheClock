@@ -594,3 +594,16 @@ describe("stepping through every game of the league (#2005)", () => {
     expect(screen.queryByRole("button", { name: "Back to your game" })).toBeNull();
   });
 });
+
+describe("a name in both lineups", () => {
+  it("opens him, short and full name in one tap", async () => {
+    await open();
+    await see();
+    const taps = [...document.querySelectorAll(".otvs-name .ot-tapname")];
+    expect(taps.length).toBeGreaterThan(0);
+    const both = taps.filter((tap) => tap.querySelector(".otvs-short") !== null);
+    expect(both.every((tap) => tap.querySelector(".otvs-full") !== null)).toBe(true);
+    fireEvent.click(taps[0]!);
+    expect(await screen.findByRole("dialog")).toBeTruthy();
+  });
+});

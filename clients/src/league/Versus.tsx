@@ -5,7 +5,7 @@
  * `import()` by WithBoth.tsx.
  */
 import type { JSX } from "preact";
-import { Tap } from "../player/Tap";
+import { Tap, TapName } from "../player/Tap";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import type { LineupOut, LineupPlayerOut, MatchupOut, MatchupSideOut } from "../core/api.gen";
@@ -237,7 +237,9 @@ function Man(props: {
     return (
       <span class="otvs-man ot-taps" data-lower={isLower(player, props.other)}>
         <Tap player={player} />
-        <span class="otvs-name">{player.name}</span>
+        <span class="otvs-name">
+          <TapName player={player} beside />
+        </span>
         <span class="otvs-line">
           <span class={points ? "otvs-pts" : "otvs-meta"}>{points ?? "not rated"}</span>
         </span>
@@ -252,10 +254,12 @@ function Man(props: {
     <span class="otvs-man ot-taps" data-lower={isLower(player, props.other)}>
       <Tap player={player} />
       <strong class="otvs-name">
-        <span class="otvs-short" aria-hidden="true">
-          {shortName(player.name, player.position)}
-        </span>
-        <span class="otvs-full">{player.name}</span>{" "}
+        <TapName player={player} beside>
+          <span class="otvs-short" aria-hidden="true">
+            {shortName(player.name, player.position)}
+          </span>
+          <span class="otvs-full">{player.name}</span>
+        </TapName>{" "}
         {stage === "before" && player.injury && <StatusTag status={player.injury} />}
       </strong>
       <span class="otvs-line">

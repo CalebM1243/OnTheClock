@@ -1,6 +1,7 @@
 {
   "label": "Draft order",
   "report": "Draft order",
+  "related": ["/app/host/", "/app/cheatsheet/", "/app/team-names/"],
   "menu": {
     "section": null,
     "order": 121
@@ -23,5 +24,6 @@
     "line": "Who picks first?"
   },
   "sharePicture": "share-draft-order.png",
-  "description": "Draw your fantasy football draft order in front of the league, with equal or weighted odds. Free, no account."
+  "description": "Draw your fantasy football draft order in front of the league, with equal or weighted odds. Free, no account.",
+  "open": true
 }

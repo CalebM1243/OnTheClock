@@ -15,6 +15,7 @@ import { loadNames, rowsFor, type Row as Item } from "./jump-players";
 import { forgetOpened, openedLately } from "./lately";
 import { newPages } from "./new-pages";
 import { forgetPages, pageHere, pagesLately } from "./lately-pages";
+import { pins } from "./pinned";
 import { setChoice } from "./theme";
 import { leave } from "../ui/leave";
 import { PLAYER_PIC_CSS } from "../ui/player-pic.styles";
@@ -111,6 +112,7 @@ function Row(props: {
 function usePlayers() {
   const [lately, setLately] = useState(() => openedLately(browserStore()));
   const [pages, setPages] = useState(() => pagesLately());
+  const [pinned] = useState(() => pins(browserStore()));
   const [find, setFind] = useState<ReturnType<typeof nameFinder> | null>(null);
   useEffect(() => {
     let live = true;
@@ -127,7 +129,7 @@ function usePlayers() {
     setLately([]);
     setPages([]);
   };
-  return { lately, pages, here: pageHere(), find, clear };
+  return { lately, pages, pinned, here: pageHere(), find, clear };
 }
 
 /** Said to a screen reader when the number found changes, not at each letter. */

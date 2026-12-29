@@ -1,6 +1,7 @@
 {
   "label": "Survivor pool",
   "report": "Survivor pool",
+  "related": ["/app/picks/", "/app/outlook/"],
   "menu": {
     "section": null,
     "order": 146

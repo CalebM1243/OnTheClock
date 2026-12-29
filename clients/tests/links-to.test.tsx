@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { RAIN_NOTE, RainNote } from "../src/league/counted";
 import { askedDraft } from "../src/hindsight/HindsightApp";
+import { readPages } from "../scripts/pages.mjs";
 import * as links from "../src/site/links-to";
 
 afterEach(cleanup);
@@ -35,19 +36,6 @@ describe("the addresses", () => {
     );
   });
 });
-
-/** Pages nothing else links to, each with why. */
-const NOT_YET: Readonly<Record<string, string>> = {
-  corrections: "found by search; PR 2291's list of every page will link it",
-  season: "found by search; PR 2291's list of every page will link it",
-  touchdowns: "found by search; PR 2291's list of every page will link it",
-  guillotine: "found by search and the guide",
-  offenses: "linked from the list of every page (/app/everything/) and search",
-  survivor: "linked from the list of every page (/app/everything/) and search",
-  "trade-chart": "linked from the list of every page (/app/everything/) and search",
-  milestones: "linked from the list of every page (/app/everything/) and search",
-  "near-the-goal": "linked from the list of every page (/app/everything/) and search",
-};
 
 const source = resolve("src");
 
@@ -76,8 +64,14 @@ describe("every page has a link from another page", () => {
   const all = files(source)
     .filter((path) => !path.includes(join("dashboard", "guide")))
     .map((path) => ({ path, text: readFileSync(path, "utf8") }));
+  // A page's `related` is what its "See also" offers (#2643).
+  const offered = new Set(
+    readPages()
+      .filter((p) => p.address !== "/app/")
+      .flatMap((p) => p.related ?? []),
+  );
 
-  it.each(unlisted().filter((page) => NOT_YET[page] === undefined))("%s", (page) => {
+  it.each(unlisted())("%s", (page) => {
     const own = [join(source, page), join(source, "dashboard", page)];
     const from = all.filter(
       (file) =>
@@ -85,6 +79,7 @@ describe("every page has a link from another page", () => {
         // By its whole address, or from a sibling page as "../try/" or "try/".
         new RegExp(`(/app/|["'](\\.\\./)?)${page}/`).test(file.text),
     );
-    expect(from.length, `nothing links to /app/${page}/`).toBeGreaterThan(0);
+    const linked = from.length > 0 || offered.has(`/app/${page}/`);
+    expect(linked, `nothing links to /app/${page}/`).toBe(true);
   });
 });
