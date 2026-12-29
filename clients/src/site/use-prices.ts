@@ -28,7 +28,12 @@ export interface ReadPrices {
 }
 
 type Answer =
-  | { readonly kind: "ok"; readonly rows: readonly [string, Price][]; readonly budget: number }
+  | {
+      readonly kind: "ok";
+      readonly rows: readonly [string, Price][];
+      readonly budget: number;
+      readonly priced: Prices["priced"];
+    }
   | { readonly kind: "problem" };
 
 async function read(server: PriceServer, asked: string): Promise<Answer> {
@@ -38,7 +43,8 @@ async function read(server: PriceServer, asked: string): Promise<Answer> {
     const settings = JSON.parse(asked) as SheetSettings;
     const found = await loadPrices(server.fetch, server.serverUrl, server.token, settings);
     if (found === null) return { kind: "problem" };
-    return { kind: "ok", rows: [...found.by], budget: found.budget };
+    const { budget, priced } = found;
+    return { kind: "ok", rows: [...found.by], budget, priced };
   } catch {
     return { kind: "problem" };
   }
@@ -66,7 +72,8 @@ export function usePrices(
   return useMemo(() => {
     if (asked === null) return null;
     if (loaded?.kind !== "ok") return { prices: null, failed: loaded !== null };
-    const prices = { by: new Map(loaded.rows), budget: loaded.budget };
+    const { budget, priced } = loaded;
+    const prices = { by: new Map(loaded.rows), budget, priced };
     return { prices, failed: kept.state === "lost" };
   }, [asked, loaded, kept.state]);
 }
