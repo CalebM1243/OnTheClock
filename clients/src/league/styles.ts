@@ -223,6 +223,8 @@ section.otl-over h2 { margin: 0; color: var(--ot-bad); }
 .otl-menu { display: flex; flex-direction: column; gap: var(--ot-space-4); }
 .otl-menu-all { display: flex; align-items: center; justify-content: center; min-height: 44px; color: var(--ot-text-2); }
 .otl-menu h2 { margin: 0; font-family: var(--ot-font); color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; }
+.otl-menu.otl-closed h2 { color: var(--ot-text); font-size: var(--ot-text-xl); }
+@media (min-width: 700px) { .otl-closed > .ot-btn { align-self: flex-start; } }
 .otl-menu-group { display: flex; flex-direction: column; gap: var(--ot-space-2); }
 .otl-menu ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .ots-frame .otl-menu li > button { display: flex; flex-direction: row; align-items: center; gap: var(--ot-space-3); width: 100%; min-height: var(--ot-control); padding: var(--ot-space-2) 0; box-sizing: border-box; border: 0; border-bottom: 1px solid var(--ot-line); border-radius: 0; white-space: normal; background: transparent; color: var(--ot-text); font: inherit; text-align: left; cursor: pointer; }

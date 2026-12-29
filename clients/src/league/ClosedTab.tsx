@@ -48,7 +48,7 @@ function Lead(props: Props & { readonly tab: ClosedTabId }): JSX.Element {
   const it = rows.useIt("your season");
   return (
     <div class="otl-page otl-off">
-      <section class="ots-card otl-menu" aria-labelledby="otl-draft-title">
+      <section class="ots-card otl-menu otl-closed" aria-labelledby="otl-draft-title">
         <h2 id="otl-draft-title" data-page-heading>
           {SEASON_OVER}
         </h2>
