@@ -12,6 +12,14 @@ export const EARLY_HEADINGS: Readonly<Record<EarlyPick, string>> = {
   QB2: "Why a second quarterback now",
 };
 
+/** Over the reasons instead when he is likely to last and a running back, receiver or tight
+ * end is level with him: reasons for taking him now would argue against themselves. */
+export const WAIT_HEADINGS: Readonly<Record<EarlyPick, string>> = {
+  K: "The kicker can wait",
+  DEF: "The defense can wait",
+  QB2: "A second quarterback can wait",
+};
+
 /** What `earlyPick` reads of the best option. */
 interface Picked {
   readonly position: string | null;

@@ -399,7 +399,7 @@ def services_for(app: FastAPI, me: Person, lines: GameLines) -> Services:
             lineups=lineups,
             trades=TradeService(own, lines),
             power=PowerService(me.points),
-            odds=OddsService(me.points, lines=playoff_odds._lines_of(lineups, lines)),
+            odds=OddsService(me.points, lines=playoff_odds._lines_of(lineups, lines, app)),
             transactions=TransactionService(me.client, name_of=me.client.name_of),
             rivalries=RivalryService(me.points),
         )

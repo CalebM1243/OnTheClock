@@ -238,7 +238,7 @@ describe("the sentence comparing drafts", () => {
   it("finds the best of the others wherever it stands, and leaves out those without odds", () => {
     const best = past(2, { playoffs: 0.8, slot: 11 });
     const rest = [past(3, { playoffs: 0.6 }), past(4, { playoffs: null })];
-    const words = "3rd of 12, with 50% playoff odds. Your best of 3 is 80%, from spot 11.";
+    const words = "50% playoff odds. Your best of 3 is 80%, from spot 11.";
     expect(compared(now, [now, best, ...rest])).toBe(words);
     expect(compared(now, [now, ...rest, best])).toBe(words);
   });

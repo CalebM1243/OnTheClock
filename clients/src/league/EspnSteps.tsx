@@ -1,17 +1,19 @@
 /**
  * How an ESPN league gets here, for someone who has none yet. ESPN shares a private league
  * with nobody but the person's own browser, so the extension reads it, once, on a computer.
- * On a computer: the three steps, in order, and the page looks again by itself each time
- * the person comes back to it. On a phone, the one step is sending the link to a computer.
+ * On a computer: the three steps, in order. On a phone, the one step is sending the link to a
+ * computer. Meanwhile the page looks by itself, so the league opens once it has been read.
  */
 import type { JSX } from "preact";
 import { useState } from "preact/hooks";
 
 import { EXTENSION_PAGE, shareLink } from "../getext/load";
 import { NeedsChrome } from "../getext/NeedsChrome";
+import { askAccountAgain } from "../site/account-probe";
+import { useHasExtension } from "../ui/GetExtension";
 import { isBetweenSeasons } from "./kickoff";
 import { platformLink } from "./platform-link";
-import { inOtherBrowser, onPhone, sharing, useLookOnReturn } from "./to-computer";
+import { inOtherBrowser, onPhone, sharing, useKeepLooking, useLookOnReturn } from "./to-computer";
 
 /** February to September. */
 const renewalMonth = (day: Date): boolean => day.getMonth() >= 1 && day.getMonth() <= 8;
@@ -54,12 +56,23 @@ export function NotRenewed(props: {
   );
 }
 
-/** The one step left for someone whose league came from the extension before. */
-function OpenStep(): JSX.Element {
+/** The one step left for someone whose extension is set up. */
+function OpenStep(props: { readonly phone: boolean; readonly only?: boolean }): JSX.Element {
   return (
     <li>
       <strong>Open your league on ESPN</strong>
       <span>Your team or the league home. A few seconds later it is here too.</span>
+      {props.phone ? null : (
+        <a
+          class="ot-btn"
+          data-kind={props.only === true ? "primary" : undefined}
+          href="https://fantasy.espn.com/football/"
+          target="_blank"
+          rel="noopener"
+        >
+          Go to ESPN
+        </a>
+      )}
     </li>
   );
 }
@@ -90,7 +103,7 @@ function Steps(props: {
         <strong>Sign in to it</strong>
         <span>With the same Google account as here.</span>
       </li>
-      <OpenStep />
+      <OpenStep phone={props.phone} />
     </ol>
   );
 }
@@ -102,7 +115,7 @@ function Returning(props: { readonly phone: boolean; readonly other: boolean }):
   return (
     <>
       <ol class="otl-set-steps">
-        <OpenStep />
+        <OpenStep phone={props.phone} only={!props.other} />
       </ol>
       <button type="button" class="ot-btn" data-kind="quiet" onClick={() => setAll(true)}>
         Set up another computer
@@ -156,7 +169,8 @@ function SendToComputer(props: { readonly returning: boolean }): JSX.Element {
 }
 
 export function EspnSteps(props: {
-  readonly onLook: () => void;
+  /** `byItself`: nobody pressed anything, so a failure is not worth a word. */
+  readonly onLook: (byItself?: boolean) => void;
   /** This browser has had an ESPN league before: the extension is set up. */
   readonly returning?: boolean;
   /** Tests say which; the browser's own answer by default. */
@@ -167,10 +181,17 @@ export function EspnSteps(props: {
   readonly lastLeague?: string | null;
   readonly now?: number | undefined;
 }): JSX.Element {
-  const returning = props.returning === true;
+  const has = useHasExtension();
+  const returning = props.returning === true || has;
   const phone = props.phone ?? onPhone();
   const other = !phone && (props.chrome ?? inOtherBrowser());
-  useLookOnReturn(props.onLook);
+  const look = (): void => {
+    // The steps before the last are done once the extension has signed in: the server knows.
+    if (!has) void askAccountAgain();
+    props.onLook(true);
+  };
+  useLookOnReturn(look);
+  useKeepLooking(look);
   const now = props.now ?? Date.now();
   return (
     <div class="otl-espn">
@@ -191,8 +212,8 @@ export function EspnSteps(props: {
       )}
       <NotRenewed leagueId={props.lastLeague ?? null} now={now} />
       <p class="otl-espn-look">
-        <span>{phone ? "Done on the computer?" : "This page looks again when you come back."}</span>
-        <button type="button" class="ot-btn" onClick={props.onLook}>
+        <span>Your league opens here by itself.</span>
+        <button type="button" class="ot-btn" onClick={() => props.onLook()}>
           Look again
         </button>
       </p>
