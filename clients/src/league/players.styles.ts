@@ -1,8 +1,9 @@
+import { ALL_MEETS_CSS, MEETS_CSS } from "./meets.styles";
 import { PHONE } from "./styles";
 
 /** "All players" (AllPlayers.tsx): the filters and a table that fits a phone with name,
  * points and per game; the rest from 600 px. */
-export const PLAYERS_CSS = `
+export const PLAYERS_CSS = `${MEETS_CSS}${ALL_MEETS_CSS}
 .otl-all-card { display: flex; flex-direction: column; gap: var(--ot-space-3); container-type: inline-size; --all-bar: 0px; --all-top: 0px; }
 /* The choices and the column heads stay on top while the list scrolls. --all-bar is the
  * choices' height, set by AllPlayers.tsx. */

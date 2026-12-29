@@ -13,6 +13,7 @@ import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { FreePlayerOut, FreePlayersAnswer } from "../core/api.gen";
+import { withNames } from "../player/Tap";
 import { ProblemRow } from "../site/Problem";
 import { about, asShown, shownPoints } from "./counted";
 import { DropChoices } from "./DropChoices";
@@ -21,6 +22,7 @@ import { findWished, onFindWish } from "./find-wish";
 import { freeGroups, gone, goneLast, helps } from "./free-groups";
 import { keptFree, loadFreeKept, type FreePosition, type FreeRead } from "./free-load";
 import { meta } from "./more-meta";
+import { DefensesFor, meetsOf } from "./Meets";
 import { dayAndTime, howToAdd } from "./move-row";
 import { percent } from "./owned";
 import { Half, type RowTag } from "./PlayerRow";
@@ -84,6 +86,13 @@ export function freeLead(answer: FreePlayersAnswer): string {
   const over = answer.weeks <= 1 ? "this week" : `over the ${nextWeeks(answer.weeks)}`;
   const done = answer.players.some(gone) ? " Those done for this week are last." : "";
   return `None of these would improve your lineup. In order of expected points ${over}.${done}`;
+}
+
+/** The lead, whose player to drop or move opens his view. */
+function leadOpen(answer: FreePlayersAnswer): ComponentChildren {
+  const lead = freeLead(answer);
+  const goes = answer.players.flatMap((row) => row.drop ?? row.toIr ?? []);
+  return withNames(lead, [goes.find((player) => lead.includes(player.name))]);
 }
 
 function tagsOf(row: FreePlayerOut, suggested: boolean): RowTag[] {
@@ -190,6 +199,7 @@ function Row(props: {
           note={note === "" ? null : note}
           marks={tags}
           extra={row.owned !== undefined && <Owned share={row.owned} />}
+          meets={meetsOf({ ...row.player, meets: row.meets })}
         />
         {helps(row) ? (
           <button
@@ -351,7 +361,7 @@ function List(
       <p class="otl-free-lead">
         {players.length === 0 && answer.players.length > 0
           ? "Nobody listed here still plays this week."
-          : freeLead({ ...answer, players })}
+          : leadOpen({ ...answer, players })}
       </p>
       {players.length > 0 && position === null && <Groups {...props} players={players} />}
       {players.length > 0 && position !== null && (
@@ -546,22 +556,24 @@ export function FreePlayers(
           <ProblemRow part="The free players" message={read.message} onRetry={again} quiet />
         )}
         {read?.kind === "ok" && (
-          <List
-            answer={read.answer}
-            asking={props}
-            position={position}
-            still={still}
-            onAll={(tab) => {
-              choose(tab);
-              // The button is gone with the groups: its tab takes the focus, in view.
-              const tabButtons =
-                card.current?.querySelectorAll<HTMLElement>(".otl-free-tabs button");
-              tabButtons?.[tabs.indexOf(tab)]?.focus();
-            }}
-            suggested={props.suggested}
-            opened={opened}
-            onOpen={setOpened}
-          />
+          <DefensesFor league={props} week={read.answer.week} onOpenTab={props.onOpenTab}>
+            <List
+              answer={read.answer}
+              asking={props}
+              position={position}
+              still={still}
+              onAll={(tab) => {
+                choose(tab);
+                // The button is gone with the groups: its tab takes the focus, in view.
+                const tabButtons =
+                  card.current?.querySelectorAll<HTMLElement>(".otl-free-tabs button");
+                tabButtons?.[tabs.indexOf(tab)]?.focus();
+              }}
+              suggested={props.suggested}
+              opened={opened}
+              onOpen={setOpened}
+            />
+          </DefensesFor>
         )}
       </div>
       {props.platform !== "yahoo" && <RestLink position={position} />}

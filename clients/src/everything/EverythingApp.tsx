@@ -175,7 +175,7 @@ function Groups({ linked, ...shared }: Shared & { readonly linked: boolean }): J
   return (
     <>
       {/* `now` is the time the page opened, so no group moves under a finger. */}
-      {groupsFor(shared.now, GROUPS, "Getting ready to draft")
+      {groupsFor(shared.now, GROUPS, "Getting ready to draft", "After the season")
         .map((group) => ({ group, entries: ENTRIES.filter((e) => e.group === group) }))
         .filter(({ entries }) => entries.length > 0)
         .map(({ group, entries }, at) => (

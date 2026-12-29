@@ -1609,7 +1609,7 @@ function noAdvice(
 
 /** Why a tab has nothing for the person's team yet: the server said why, the draft
  * is over, or it is still coming. */
-export const BEFORE_THE_DRAFT = "Your advice appears here when the draft starts.";
+export const BEFORE_THE_DRAFT = "Your plan appears here once it is ready.";
 
 function notHere(
   why: string | null,
@@ -1618,7 +1618,8 @@ function notHere(
 ): { readonly status: "none" | "pending"; readonly reason: string } {
   if (why !== null) return { status: "none", reason: why };
   if (snapshot.status === "complete") return { status: "none", reason: "The draft is over." };
-  // A start can be days off: nothing is being worked out that a spinner could wait for.
+  // Once a team is picked, the plan for its first pick comes in a few seconds, before the
+  // draft starts. Where none can come yet, the start can be days off: so no spinner.
   if (snapshot.status === "pre_draft") return { status: "none", reason: BEFORE_THE_DRAFT };
   return { status: "pending", reason: coming };
 }
@@ -2548,8 +2549,7 @@ function adviceViewFor(
   }
   const sheet = served.advice.auction ?? null;
   // An auction's advice is the sheet (the server sends none for picks): none now is a fault.
-  const isAuction = snapshot.context.settings.draftType === "auction";
-  if (sheet === null && (isAuction || auctionUnreadable(served))) {
+  if (sheet === null && (isAuctionBoard(snapshot) || auctionUnreadable(served))) {
     return noAdvice("none", AUCTION_UNREADABLE);
   }
   if (sheet !== null)
@@ -3422,6 +3422,21 @@ function boardless(connection: ConnectionView, slot: number | null): PanelView {
   };
 }
 
+const isAuctionBoard = (snapshot: DraftSnapshot): boolean =>
+  snapshot.context.settings.draftType === "auction";
+
+/** In an auction the warnings say "bid", since nobody there makes a pick in turn. */
+function bidWords(connection: ConnectionView, snapshot: DraftSnapshot | null): ConnectionView {
+  if (snapshot === null || !isAuctionBoard(snapshot)) return connection;
+  const bid = (text: string) => text.replace("before you pick", "before you bid");
+  const { detail, alert } = connection;
+  return {
+    ...connection,
+    detail: detail === null ? null : bid(detail),
+    ...(alert === undefined ? {} : { alert: bid(alert) }),
+  };
+}
+
 /** What the person should know about the board itself: that it may be behind.
  * (An auction's lack of pick odds needs no notice: it has no "who lasts" tab, and the
  * notice cost a phone a third of its screen on every tab.) */
@@ -3432,10 +3447,11 @@ function boardNotices(live: LiveMessage): string[] {
     const why = live.feedError ? `: ${live.feedError}` : "";
     notices.push(`We lost track of this draft${why}. This is the last board we saw.`);
   } else if (snapshot.stale) {
+    const auction = isAuctionBoard(snapshot);
     notices.push(
       snapshot.context.platform === "espn"
-        ? "Handcuff isn't hearing everything from ESPN's draft room, so this board may be behind. Check ESPN's own board before you pick."
-        : "Sleeper can't be reached right now. This board may be a few picks behind.",
+        ? `Handcuff isn't hearing everything from ESPN's draft room, so this board may be behind. Check ESPN's own board before you ${auction ? "bid" : "pick"}.`
+        : `Sleeper can't be reached right now. This board may be a few ${auction ? "sales" : "picks"} behind.`,
     );
   }
   if (mostlyUnmatched(snapshot)) {
@@ -3591,7 +3607,8 @@ export function buildView(
     statusAt: state.statusAt,
     troubleSince: state.troubleSince,
   });
-  const connection = notLiveWhenBehind(refind !== null ? refindView(refind) : base, state.live);
+  const told = bidWords(base, snapshot);
+  const connection = notLiveWhenBehind(refind !== null ? refindView(refind) : told, state.live);
   if (snapshot === null || state.live === null) return boardless(connection, slot);
   const managerId = slot === null ? null : (snapshot.context.slotToManagerId[String(slot)] ?? null);
   const nflTeams = knownNflTeams(snapshot, state.advice);

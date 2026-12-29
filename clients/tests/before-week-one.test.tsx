@@ -103,7 +103,7 @@ describe("each page before week 1", () => {
   it.each(PAGES)("%s says when it starts and nothing is wrong", async (_n, said, page, word) => {
     const open = vi.fn();
     render(<Home open={open}>{page(server(409, { detail: said }))}</Home>);
-    expect(await screen.findByRole("heading", { name: "Starts with week 1" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Opens after week 1" })).toBeTruthy();
     expect(document.querySelector(".ots-empty p")?.textContent).toContain(word);
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByText("Try again")).toBeNull();
@@ -115,7 +115,7 @@ describe("each page before week 1", () => {
     render(<Home>{page(server(503))}</Home>);
     await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
     expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
-    expect(screen.queryByText("Starts with week 1")).toBeNull();
+    expect(screen.queryByText("Opens after week 1")).toBeNull();
   });
 });
 
@@ -129,14 +129,14 @@ describe("the way back", () => {
 
   it("is left out where there is nowhere to go", async () => {
     render(power());
-    expect(await screen.findByText("Starts with week 1")).toBeTruthy();
+    expect(await screen.findByText("Opens after week 1")).toBeTruthy();
     expect(screen.queryByRole("button")).toBeNull();
   });
 
   it("names a later first week where the league has one", async () => {
     const later = server(409, { detail: "This page starts once week 3 has been played." });
     render(<PowerRankings {...base(later)} platform="espn" />);
-    expect(await screen.findByText("Starts with week 3")).toBeTruthy();
+    expect(await screen.findByText("Opens after week 3")).toBeTruthy();
   });
 });
 

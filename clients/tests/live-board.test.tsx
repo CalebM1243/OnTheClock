@@ -303,3 +303,25 @@ describe("the board on the live draft page", () => {
     expect(taken()).toBeNull();
   });
 });
+
+describe("what stands under the advice", () => {
+  it("is in the panel on the advice tab, and on no other", () => {
+    const state = demoState();
+    const store = { state, subscribe: () => () => undefined } as unknown as DraftStore;
+    const under = () => <p>My own plan</p>;
+    render(
+      <LivePanel
+        store={store}
+        slot={1}
+        onChooseSlot={() => undefined}
+        onRetry={() => undefined}
+        now={() => NOW}
+        board={liveBoard}
+        underAdvice={under}
+      />,
+    );
+    expect(screen.getByText("My own plan").closest(".otc-main")).not.toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "Board" }));
+    expect(screen.queryByText("My own plan")).toBeNull();
+  });
+});

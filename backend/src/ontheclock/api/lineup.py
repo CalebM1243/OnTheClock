@@ -35,6 +35,7 @@ from ontheclock.api.advice_record import keep_after
 from ontheclock.api.chance_line import chance_after
 from ontheclock.api.espn_count import counted, espn_lined, espn_scorer
 from ontheclock.api.listed import DEFENDER, listed_players, with_names
+from ontheclock.api.meets import MeetsOut, meets_field, meets_of, with_meets
 from ontheclock.api.moments import MomentOut, moments_of
 from ontheclock.api.need import espn_games, needed, sleeper_games
 from ontheclock.api.over_roster import OverRosterOut, over_roster_out
@@ -191,6 +192,8 @@ class LineupPlayerOut(DomainModel):
         default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
     )
     """Set while his club has the ball."""
+    meets: MeetsOut | None = meets_field()
+    """Whom he plays in the week shown."""
 
 
 class LineupMoveOut(DomainModel):
@@ -214,6 +217,13 @@ class LineupHoleOut(DomainModel):
     player: LineupPlayerOut | None
     reason: str
     fix: LineupSwapOut | None
+    on_bye: bool = Field(default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED)
+    """His club is known to be on its bye this week, so a locked drop doesn't hold him."""
+
+
+def _on_bye(week: LineupWeek, player_id: str | None) -> bool:
+    known = week.players.get(player_id or "") or week.defenders.get(player_id or "")
+    return known is not None and known.bye_week == week.week
 
 
 class LineupUpsideOut(DomainModel):
@@ -726,12 +736,19 @@ def lineup_out(
                 slot=h.slot,
                 player=player(h.player),
                 reason=h.reason,
+                on_bye=_on_bye(week, h.player),
                 fix=None if h.fix is None else swap(h.fix),
             )
             for h in advice.holes
         ]
         + [
-            LineupHoleOut(slot=slot, player=player(player_id), reason=reason, fix=None)
+            LineupHoleOut(
+                slot=slot,
+                player=player(player_id),
+                reason=reason,
+                on_bye=_on_bye(week, player_id),
+                fix=None,
+            )
             for slot, player_id, reason in out_defenders(week)
         ],
         changes=[swap(s) for s in advice.changes],
@@ -1064,6 +1081,7 @@ async def _answer(
     )
     out = out.model_copy(update={"around": around_out(now.week, now.games, now.at, out, drives)})
     out = with_names(out, listed)
+    out = with_meets(out, meets_of(now.games))
     return await _rested(out, now.week, now.lines)
 
 
@@ -1097,7 +1115,7 @@ async def _matchup(
     out = await _worked_out(request.app, partial(matchup_out, now.week, now.ahead, drives=drives))
     if out is None:
         raise HTTPException(status_code=409, detail=NO_MATCHUP)
-    return with_names(out, listed)
+    return with_meets(with_names(out, listed), meets_of(now.games))
 
 
 async def _with_moments(

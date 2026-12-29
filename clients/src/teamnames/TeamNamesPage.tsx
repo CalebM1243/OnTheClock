@@ -4,6 +4,7 @@
  * the page reads without scripts.
  */
 import type { JSX } from "preact";
+import { Problem } from "../site/Problem";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { TextStore } from "../dashboard/remembered";
@@ -122,6 +123,7 @@ function Mine(props: {
   const [chosen] = useState(() => chosenHere(storage));
   const [roster, setRoster] = useState<Roster | null>(null);
   const [from, setFrom] = useState(0);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (chosen === null) return;
     let live = true;
@@ -133,7 +135,7 @@ function Mine(props: {
     return () => {
       live = false;
     };
-  }, [chosen]);
+  }, [chosen, attempt]);
   if (chosen === null) {
     return (
       <p>
@@ -159,6 +161,13 @@ function Mine(props: {
         to use your own players.
       </p>
     );
+  }
+  if (roster.kind === "none" && roster.failed === true) {
+    const again = (): void => {
+      setRoster(null);
+      setAttempt((n) => n + 1);
+    };
+    return <Problem what="your players" message={roster.message} onRetry={again} />;
   }
   if (roster.kind === "none") return <p role="status">{roster.message}</p>;
   const names = namesFor(roster.players);

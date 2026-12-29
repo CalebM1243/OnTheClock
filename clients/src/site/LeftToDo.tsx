@@ -13,13 +13,13 @@ import { readyFor } from "./GetReady";
 import { Icon, type IconName } from "./Icon";
 import { cleanSetup, loadSetup, type LeagueSetup } from "./league-setup";
 import { LEFT_CSS } from "./left-to-do.styles";
+import { READY_HREF } from "./links-to";
 import { isOpen, leagueKey, loadReady, type Item } from "./ready";
 import { keptSetups } from "./setups";
 
 /** For a page that loads this part by itself and has no other use for the reading. */
 export { readDraftReadings } from "./draft-reading";
 
-const BOARD = "/app/board/";
 const MOST = 3;
 const MARKS = { done: "check", todo: "circle", warn: "triangle-alert" } as const;
 
@@ -66,7 +66,10 @@ function taskOf(item: Item): string {
 
 /** The Board's own words, where they say more than the row does. */
 const saysMore = (item: Item): boolean =>
-  item.mark === "warn" || item.link?.href.startsWith("/app/guide/") === true || !item.link;
+  item.mark === "warn" ||
+  item.optional === true ||
+  item.link?.href.startsWith("/app/guide/") === true ||
+  !item.link;
 
 function Row(props: { readonly item: Item }): JSX.Element {
   const { item } = props;
@@ -88,7 +91,7 @@ function Row(props: { readonly item: Item }): JSX.Element {
       <span class="otd-mark">
         <Icon name={MARKS[mark]} size={18} />
       </span>
-      <a href={link?.href ?? BOARD}>
+      <a href={link?.href ?? READY_HREF}>
         {taskOf(item)}
         {saysMore(item) ? <small>{text}</small> : null}
       </a>
@@ -166,11 +169,12 @@ export function leftFor(
  * whatever the page needs saying once), and what is done. */
 function shown(items: readonly Item[]) {
   const count = items.filter(isOpen).length;
-  // What is worth making (it has a `task`) is shown without counting, and takes no other
-  // row's place.
-  const open = items.filter((item) => isOpen(item) || item.task !== undefined);
-  let counted = 0;
-  const first = open.filter((item) => item.task !== undefined || ++counted <= MOST);
+  // What is worth making (it has a `task`) comes after what is counted, and says it is
+  // optional: mixed in, "3 things left" stood over five open circles.
+  const first = [
+    ...items.filter(isOpen).slice(0, MOST),
+    ...items.filter((item) => item.task !== undefined),
+  ];
   const all: readonly Item[] =
     count === 0 ? [{ mark: "done", text: "You're all set for draft night" }, ...first] : first;
   const notes = items.filter((item) => item.mark === "note");
@@ -230,7 +234,7 @@ export function LeftToDo(props: LeftToDoProps): JSX.Element | null {
           {above}
           <li>
             <a
-              href={BOARD}
+              href={READY_HREF}
               onClick={(event) => {
                 event.preventDefault();
                 props.onBoard();
@@ -255,7 +259,7 @@ export function LeftToDo(props: LeftToDoProps): JSX.Element | null {
             ? "Before draft night"
             : `${count} ${count === 1 ? "thing" : "things"} left to do`}
         </h2>
-        <a href={BOARD}>The whole list</a>
+        <a href={READY_HREF}>The whole list</a>
       </div>
       <ul class="otd-rows">
         {above}

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from dataclasses import replace
 
 import pytest
 
@@ -81,3 +82,11 @@ def test_the_espn_route_needs_a_read() -> None:
         assert api.get(url).status_code == 404
         assert api.post("/api/v1/espn/leagues/555/transactions", json=_history()).status_code == 200
         assert api.get(url).json()["finishedWeeks"] == [1, 2]
+
+
+def test_weeks_before_the_league_began_are_not_missing() -> None:
+    lg = league(5, teams=4, weeks=4)
+    late = replace(lg.data, rosters={w: lg.data.rosters[w] for w in (3, 4)})
+    book = replace(_book(replace(lg, data=late), 4), first_week=3)
+    assert shelves_of(book).finished_weeks == (3, 4)
+    assert shelves_of(book).missing_weeks == ()

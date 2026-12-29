@@ -12,5 +12,6 @@
   "on": "all",
   "what": "the two teams",
   "before": "This page will put two teams side by side.",
-  "early": ["{league}/power{user}", "{league}/strengths", "{league}/transactions{user}"]
+  "early": ["{league}/power{user}", "{league}/strengths", "{league}/transactions{user}"],
+  "related": ["rivalries", "power", "standings"]
 }

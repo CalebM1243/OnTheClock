@@ -2250,7 +2250,10 @@ async function main(colorScheme) {
         ]) {
             const url = `http://127.0.0.1:${dashboard.address().port}/with-without/?p=1`;
             const shown = (page) =>
-                page.getByRole("button", { name: "Alex Example", exact: true }).waitFor();
+                page
+                    .getByRole("group", { name: "Teammate" })
+                    .getByRole("button", { name: "Alex Example", exact: true })
+                    .waitFor();
             const at = `dashboard /with-without/ ${name}`;
             screen(at, url, device, null, withSplits, shown);
         }
