@@ -3,7 +3,7 @@
  * then the league's power ranking, each team opening to its lineup slot by slot and
  * the market's view of its picks. Everything is text from `core/report-view.ts`.
  */
-import type { FunctionComponent, JSX } from "preact";
+import { createContext, type FunctionComponent, type JSX } from "preact";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 
 import type { OwnGrade } from "../core/grade-card";
@@ -16,6 +16,10 @@ import { PlayerPic } from "./PlayerPic";
 import { StealsReaches } from "./StealsReaches";
 import { YourPicks } from "./YourPicks";
 import { Pos } from "./words";
+
+/** What a page adds under the person's own team (the website's "Did we call it?"); the
+ * extension adds nothing. */
+export const ReportExtraContext = createContext<JSX.Element | null>(null);
 
 function Grade({ row, big }: { readonly row: ReportTeamRow; readonly big?: boolean }) {
   return (
@@ -406,6 +410,7 @@ export function ReportTab(props: {
         ) : (
           <OnlySeason season={report.onlySeason} />
         )}
+        {useContext(ReportExtraContext)}
         <YourPicks reportKey={report.key} />
         <NobodyTook report={report} />
         <League report={report} />

@@ -13,7 +13,9 @@ import { saveTag } from "../core/save-tag";
 import type { TagsFetch } from "../core/tags";
 import { DraftPlayers } from "../player/draft-players";
 import { LookPastContext } from "../ui/FurtherDown";
+import { CalledLater } from "../report/CalledLater";
 import { LivePanel, type LivePanelProps } from "../ui/LivePanel";
+import { ReportExtraContext } from "../ui/ReportTab";
 import { planCard } from "../board/plan-now-later";
 import type { SaveTag } from "../ui/useStars";
 import { BigScreenLater, useBigScreen } from "./BigScreenLater";
@@ -106,18 +108,21 @@ export function LiveDraft(props: LiveDraftProps): JSX.Element {
     (snapshot, slot, usual) => liveBoard(snapshot, slot, usual, openBig),
     [openBig],
   );
+  const called = <CalledLater from={{ ...app, token }} store={panel.store} />;
   return (
     <>
       <LookUp app={app} token={token} draftId={draftId} slot={panel.slot}>
-        <LivePanel
-          wholePage
-          ownPage
-          {...panel}
-          {...SITE_PAGES}
-          board={board}
-          saveTag={save}
-          below={(view, state) => planCard({ ...app, token }, state, view, panel.slot)}
-        />
+        <ReportExtraContext.Provider value={called}>
+          <LivePanel
+            wholePage
+            ownPage
+            {...panel}
+            {...SITE_PAGES}
+            board={board}
+            saveTag={save}
+            below={(view, state) => planCard({ ...app, token }, state, view, panel.slot)}
+          />
+        </ReportExtraContext.Provider>
       </LookUp>
       {/* Outside the players' view: nothing on the TV opens one. */}
       {big.isOpen ? (
