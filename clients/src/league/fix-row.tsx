@@ -14,6 +14,13 @@ import { useFreeAt } from "./StillFree";
 
 export const DROP_LOCKED = "Your usual drops are locked. Drop someone on a bye.";
 
+/** What a lock on drops means for this spot: the player leaving it may be the one on a bye. */
+export function lockedLine(hole: LineupHoleOut): string {
+  const { player } = hole;
+  if (hole.onBye !== true || player === null || player.locked === true) return DROP_LOCKED;
+  return `${player.name} is on a bye, so he can still be dropped.`;
+}
+
 /** The row in To do of a spot whose player won't score. */
 export const holeRowId = (playerId: string): string => `otl-hole-${playerId}`;
 
@@ -118,7 +125,7 @@ export function FixRow(props: FixRowProps): JSX.Element {
       </div>
       {line !== null && (
         <div class="otl-fix-tail">
-          {best !== null && props.locked === true && <p class="otl-note">{DROP_LOCKED}</p>}
+          {best !== null && props.locked === true && <p class="otl-note">{lockedLine(hole)}</p>}
           {onMore !== undefined && (
             <button type="button" class="otl-fix-more" onClick={more}>
               {line.link}

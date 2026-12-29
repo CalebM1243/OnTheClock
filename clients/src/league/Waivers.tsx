@@ -275,7 +275,11 @@ export function EspnPanel(props: PanelProps): JSX.Element {
     setAttempt((n) => n + 1);
   };
   if (leagues === null)
-    return <Loading onAgain={retryList}>Looking for your ESPN leagues…</Loading>;
+    return (
+      <Loading shape="tab" onAgain={retryList}>
+        Looking for your ESPN leagues…
+      </Loading>
+    );
   if (leagues.kind !== "ok") {
     return <Body loaded={leagues} now={now()} onKey={props.onKey} onRetry={retryList} />;
   }
@@ -409,7 +413,12 @@ function Body(props: {
   readonly visit?: string | undefined;
 }): JSX.Element {
   const { loaded } = props;
-  if (loaded === null) return <Loading onAgain={props.onAgain}>Reading your league…</Loading>;
+  if (loaded === null)
+    return (
+      <Loading shape="tab" onAgain={props.onAgain}>
+        Reading your league…
+      </Loading>
+    );
   if (loaded.kind === "ok")
     return marked(
       props.marks,

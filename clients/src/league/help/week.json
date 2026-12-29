@@ -2,7 +2,7 @@
   "name": "This week",
   "href": "/app/league/#week",
   "answers": "What to do before this week's games.",
-  "read": "Each move says who goes in or out and how many projected points it adds.",
+  "read": "Each move says who goes in or out and how many projected points it adds. On a computer your starters are listed by name, with news of your players, next week's game and your place under them.",
   "source": "Your league's rosters and this week's projections, read when you opened the page.",
   "limits": "Late news can change it, so look again before kickoff."
 }

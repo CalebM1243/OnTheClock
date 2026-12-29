@@ -306,8 +306,9 @@ function PageLinks(props: {
   readonly night: DraftNight;
   readonly practice: string | null;
 }): JSX.Element {
-  // Before a draft and after a season there is no week to speak of (issue #1618).
-  const league = isSeasonOn(Date.now()) ? "Your league this week" : "Your league";
+  // Before a draft and after a season there is no week to speak of (issues #1618, #3006).
+  const week = isSeasonOn(Date.now()) && props.night.stage !== "over";
+  const league = week ? "Your league this week" : "Your league";
   return (
     <>
       <p class="otd-privacy">

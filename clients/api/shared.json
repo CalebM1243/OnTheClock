@@ -3052,6 +3052,12 @@
       }
      ]
     },
+    "onBye": {
+     "default": false,
+     "title": "Onbye",
+     "type": "boolean",
+     "x-omitted": true
+    },
     "player": {
      "anyOf": [
       {
@@ -3762,6 +3768,17 @@
     "low": {
      "title": "Low",
      "type": "number"
+    },
+    "meets": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/MeetsOut"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "x-omitted": true
     },
     "name": {
      "title": "Name",
@@ -4684,6 +4701,25 @@
     "rivalPoints"
    ],
    "title": "MeetingOut",
+   "type": "object"
+  },
+  "MeetsOut": {
+   "additionalProperties": false,
+   "properties": {
+    "home": {
+     "title": "Home",
+     "type": "boolean"
+    },
+    "opponent": {
+     "title": "Opponent",
+     "type": "string"
+    }
+   },
+   "required": [
+    "opponent",
+    "home"
+   ],
+   "title": "MeetsOut",
    "type": "object"
   },
   "MomentOut": {

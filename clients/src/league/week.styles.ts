@@ -260,26 +260,22 @@ ${CALM_CSS}
 .otl-face-pts[data-scored="false"] { color: var(--ot-muted); }
 .otl-face-when { color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otl-face-when[data-live="true"] { color: var(--ot-good); }
-@media (min-width: 900px) {
-  .otl-weekpage[data-wide="true"] > .otl-weekmain { align-self: stretch; }
-  .otl-weekside:has(> .otl-starters:first-child) { height: 100%; }
-  .otl-weekside > .otl-starters { box-sizing: border-box; min-height: min(100%, 360px); }
-  .otl-weekmain > .otl-week { flex: 1 0 auto; }
-  /* With nothing to do the card holds one line and is as tall as that line (#1833): it is not
-     pulled to the height of the starters beside it, and Around the league follows right under. */
-  .otl-weekmain > .otl-week.otl-flat { flex: 0 0 auto; }
-  /* The card is as tall as the jobs beside it, up to a height that keeps the faces, bigger here
-     and in the middle of it, near the top of a long week. */
-  .otl-faces { margin-top: auto; row-gap: var(--ot-space-2); justify-content: center; }
-  .otl-starters .otl-starters-line { margin-bottom: auto; text-align: center; }
-  .otl-faces li { width: 64px; height: 68px; }
-  .otl-faces .op-pic, .otl-faces .otl-nobody { --d: 52px; }
-  .otl-faces .op-logo { right: -5px; bottom: -3px; width: 23px; height: 23px; }
-  .ots-frame .otl-faces .ot-tap { padding: 8px 6px; }
-  .otl-starters[data-scores="true"] .otl-faces { margin-bottom: auto; }
-  .otl-starters[data-scores="true"] .op-pic, .otl-starters[data-scores="true"] .otl-nobody { --d: 52px; }
-  .otl-starters[data-scores="true"] .otl-starters-line { margin-bottom: 0; }
-}
+/* With two columns the starters are named rows (#2952), and each column is as tall as what it
+   holds. */
+.otl-named { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+:is(#app, .ots-frame) .otl-named li { display: flex; align-items: center; gap: var(--ot-space-3); min-height: 42px; margin: 0; padding: 0; border-top: 1px solid var(--ot-line); }
+:is(#app, .ots-frame) .otl-named li:first-child { border-top: 0; }
+.ots-frame .otl-starters .otl-named .op-pic, .ots-frame .otl-starters .otl-named .otl-nobody { --d: 32px; width: var(--d); height: var(--d); }
+.otl-named .op-logo { right: -3px; bottom: -2px; width: 14px; height: 14px; }
+:is(#app, .ots-frame) .otl-named .ot-tap { margin: -4px; padding: 4px; }
+.otl-named li[data-change="true"] .op-pic { border-radius: 50%; outline: 2px solid var(--ot-accent-mark); outline-offset: 2px; }
+.otl-named li[data-change="true"] .otl-nobody { border-color: var(--ot-accent-mark); }
+.otl-named-words { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.otl-named-words strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.otl-named .otl-named-words .ot-tapname { position: relative; z-index: 2; padding: 0; text-decoration: none; }
+@media (hover: hover) { .otl-named .otl-named-words .ot-tapname:hover { text-decoration: underline; } }
+.otl-named-meta { color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.otl-named-meta .otl-face-when { margin-left: var(--ot-space-1); }
 .otl-foot { display: flex; flex-direction: column; gap: var(--ot-space-2); margin-top: var(--ot-space-2); }
 .otl-foot:empty { display: none; }
 .ots-card .otl-foot > p { margin: 0; }
@@ -327,10 +323,6 @@ ${CALM_CSS}
 .otl-keep-steps p { margin: var(--ot-space-2) 0; }
 .otl-keep-steps a { display: inline-flex; align-items: center; min-height: 44px; font-size: var(--ot-text-sm); }
 @media ${WIDE_FROM} {
-  /* The faces in one row where all fit at 58 px each, else in two even ones: the list is
-     then as wide as half of them, at 64. */
-  .otl-starters[data-scores="false"] .otl-faces { align-self: center; width: 100%; max-width: max(var(--half) * 64px, (100% - var(--all) * 58px) * 9999); }
-  .otl-starters[data-scores="false"] .otl-faces li { width: min(64px, max(100% / var(--all), (var(--all) * 58px - 100%) * 9999)); }
   /* Not the phone's card pulled wide (#1833): the two scores stand together at the left, as
      close as on a phone, and the chance is the card's second figure at the right, with its
      bar under it. */

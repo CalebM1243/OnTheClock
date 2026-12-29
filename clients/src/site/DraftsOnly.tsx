@@ -2,12 +2,14 @@
  * Said under "Your league" on the draft prep pages while the season is on (issue #1708): in
  * October their lists of players look like this week's rankings, and aren't. It goes by what
  * this browser already keeps of the league's draft and asks for nothing new.
+ * For a league whose season is over there is no week to see: it points to the recap (#3006).
  */
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { TextStore } from "../dashboard/remembered";
 import { isSeasonOn } from "../league/kickoff";
+import { leagueOver } from "../league/over-leagues";
 import { useComeBack } from "./come-back";
 import { knownUser, USERNAME } from "./LeagueBar";
 import type { LeagueSetup } from "./league-setup";
@@ -31,7 +33,11 @@ export function draftAhead(storage: TextStore, source: Source, now: number): boo
 }
 
 /** The League page at one of its tabs, for the league chosen here (league/deep-link.ts). */
-export function tabAddress(tab: "lineup" | "waivers", storage: TextStore, source: Source): string {
+export function tabAddress(
+  tab: "lineup" | "waivers" | "recap",
+  storage: TextStore,
+  source: Source,
+): string {
   const at = `/app/league/#${tab}`;
   if (source.kind === "espn") return `${at}/espn/${source.id}`;
   if (source.kind !== "sleeper") return at;
@@ -51,6 +57,14 @@ export function DraftsOnly(props: {
   useComeBack();
   const now = Date.now();
   if (!isSeasonOn(now) || draftAhead(storage, source, now)) return null;
+  if (source.kind !== "typed" && leagueOver({ storage, platform: source.kind }, source.id)) {
+    return (
+      <p class="ots-drafts-only">
+        <strong>Your season is over.</strong>{" "}
+        <a href={tabAddress("recap", storage, source)}>See the season recap</a>.
+      </p>
+    );
+  }
   return (
     <p class="ots-drafts-only">
       <strong>These pages are for drafts.</strong> For this week, see{" "}
