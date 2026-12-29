@@ -96,6 +96,7 @@ STORES: tuple[Store, ...] = (
     _db("dynastyValues", "dynasty_values.json", 10, "only copy"),
     _db("clubChanges", "club_changes.json", 10, "only copy"),
     _db("depthChanges", "depth_changes.json", 10, "only copy"),
+    _db("injuryChanges", "injury_changes.json", 10, "only copy"),
     _db("earlyPicks", "early_picks.json", 10, "only copy"),
     Store(
         "secrets",
