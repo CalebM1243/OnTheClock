@@ -18,11 +18,18 @@ export const FITS: readonly Fits[] = [
   { months: SEASON, days: [1], hrefs: [tab("week"), tab("nfl-games"), tab("standings")] },
   { months: [1], hrefs: [tab("recap"), tab("draft"), tab("league-history")] },
   { months: [2, 3, 4], hrefs: ["/app/dynasty/", "/app/keepers/", "/app/rewind/"] },
-  { months: [5, 6], hrefs: ["/app/board/", "/app/strategies/"] },
+  { months: [5, 6], hrefs: ["/app/board/", "/app/this-or-that/", "/app/strategies/"] },
   { months: [7], hrefs: ["/app/board/", "/app/practice/", "/app/scouting/"] },
   {
     months: [8],
-    hrefs: ["/app/", "/app/board/", "/app/practice/", "/app/cheatsheet/", "/app/scoring/"],
+    hrefs: [
+      "/app/",
+      "/app/board/",
+      "/app/this-or-that/",
+      "/app/practice/",
+      "/app/cheatsheet/",
+      "/app/scoring/",
+    ],
   },
 ];
 

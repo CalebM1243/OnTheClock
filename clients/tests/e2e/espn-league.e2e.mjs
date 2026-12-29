@@ -240,11 +240,11 @@ const MORE_ON = {
         const faults = await playerView(page, rows.first().locator(".ot-tap"), width, false);
         await page.getByRole("button", { name: /^Show more/ }).click();
         await rows.nth(50).waitFor();
-        await page.getByRole("button", { name: "Season", exact: true }).click();
+        await page.getByLabel("Period").selectOption("season");
         await page.getByText(/^Points scored in weeks 1 to /).waitFor();
         const card = page.getByRole("region", { name: "All players" });
         await card.getByRole("button", { name: "DEF", exact: true }).click();
-        await card.getByLabel("Free players only").check();
+        await card.getByRole("button", { name: "Free only" }).click();
         await page.waitForLoadState("networkidle");
         const names = await rows.locator("th strong").allInnerTexts();
         if (names.length === 0 || !names.every((name) => name.endsWith("D/ST")))
@@ -281,7 +281,9 @@ const MORE_ON = {
             await free.locator(".ot-tap").first().waitFor();
         }
         // A free defense's view: ESPN numbers it below zero. No games: it is nobody's yet.
-        faults.push(...(await playerView(page, free.locator(".ot-tap").first(), width, false)));
+        // Those done for the week stand last: the server's own first is the first of them.
+        const done = free.locator(".otl-slim[data-gone] .ot-tap").first();
+        faults.push(...(await playerView(page, done, width, false)));
         // A man who would help opens on his figures, with the other drops inside.
         await free.locator(".otl-slim-open").first().click();
         await free.getByRole("button", { name: "Drop someone else" }).first().click();

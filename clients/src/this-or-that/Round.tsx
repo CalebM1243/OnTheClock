@@ -5,6 +5,7 @@ import { useMemo, useState } from "preact/hooks";
 import type { BoardPlayer } from "../core/api.gen";
 import type { NoteActions } from "../board/views";
 import type { PastPlace } from "../player/EarlierSeasons";
+import { Bar } from "./Bar";
 import { Question } from "./Question";
 import { movedWords, Moves } from "./Moves";
 import { Save } from "./Save";
@@ -28,6 +29,7 @@ function Checkpoint(props: {
   readonly players: ReadonlyMap<string, BoardPlayer>;
   readonly before: readonly string[];
   readonly after: readonly string[];
+  readonly reached: number;
   readonly onGo: () => void;
   readonly onDone: () => void;
 }): JSX.Element {
@@ -38,6 +40,7 @@ function Checkpoint(props: {
       <p class="ot-sr" role="status">
         {movedWords(moved.length)}
       </p>
+      <Bar reached={props.reached} total={props.after.length} />
       <Moves order={props.after} moved={moved} players={props.players} />
       <div class="ott-row">
         <button type="button" class="ott-main" onClick={props.onGo}>
@@ -65,7 +68,9 @@ function End(
     <section class="ott-ask" aria-labelledby="ott-end">
       <h2 id="ott-end">Your new order</h2>
       <p>{movedWords(moved.length)}.</p>
-      <Save notes={props.notes} start={progress.start} sorted={list} onSaved={props.onSaved} />
+      <div class="ott-keepsave">
+        <Save notes={props.notes} start={progress.start} sorted={list} onSaved={props.onSaved} />
+      </div>
       <Moves order={list} moved={moved} players={props.players} all />
       <div class="ott-row">
         {props.more && (
@@ -92,7 +97,7 @@ function End(
 export function Round(props: Props): JSX.Element {
   const { progress, players, onProgress } = props;
   const { start, answers } = progress;
-  const { list, next } = useMemo(() => replay(start, answers), [start, answers]);
+  const { list, next, reached } = useMemo(() => replay(start, answers), [start, answers]);
   /** How many answers the last look at the changes took in. */
   const [seen, setSeen] = useState(answers.length);
   const [done, setDone] = useState(false);
@@ -119,6 +124,7 @@ export function Round(props: Props): JSX.Element {
         players={players}
         before={replay(start, answers.slice(0, seen)).list}
         after={list}
+        reached={reached}
         onGo={() => setSeen(answers.length)}
         onDone={() => setDone(true)}
       />
@@ -131,6 +137,8 @@ export function Round(props: Props): JSX.Element {
       players={players}
       points={points}
       answered={answers.length}
+      reached={reached}
+      total={list.length}
       onAnswer={answer}
       onUndo={undo}
       onDone={() => setDone(true)}

@@ -40,11 +40,15 @@ interface Asked {
 
 function server(answer: Record<string, unknown>) {
   const asked: Asked[] = [];
+  let noted = false;
   const fetch: BoardFetch = (url, init) => {
     asked.push({ url, method: init.method ?? "GET" });
-    if (url.endsWith("/got-it"))
+    if (url.endsWith("/got-it")) {
+      noted = true;
       return Promise.resolve({ status: 204, json: () => Promise.resolve(null) });
-    return Promise.resolve({ status: 200, json: () => Promise.resolve(answer) });
+    }
+    const now = noted ? { ...answer, since: "2027-07-20", players: [] } : answer;
+    return Promise.resolve({ status: 200, json: () => Promise.resolve(now) });
   };
   return { fetch, asked };
 }
@@ -97,7 +101,7 @@ describe("the card", () => {
     await screen.findByText("3 changes on your list since July 4.");
     expect(document.querySelectorAll(".ot-since li")).toHaveLength(3);
     fireEvent.click(screen.getByRole("button", { name: "Got it" }));
-    await screen.findByText("Nothing changed on your list since July 4.");
+    await screen.findByText("Nothing changed on your list since July 20.");
     expect(asked.some((a) => a.method === "POST" && a.url.endsWith("/since/got-it"))).toBe(true);
     screen.getByRole("button", { name: "Show the last two weeks" });
   });

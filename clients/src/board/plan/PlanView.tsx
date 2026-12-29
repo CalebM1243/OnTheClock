@@ -93,7 +93,7 @@ export function PlanView(props: PlanViewProps): JSX.Element {
               rounds={rounds}
               board={board}
               list={list}
-              onChange={(next) => plan.change(withRound(rounds, next), setup.slot)}
+              onChange={(next) => void plan.change(withRound(rounds, next), setup.slot)}
             />
           ))}
         </ol>

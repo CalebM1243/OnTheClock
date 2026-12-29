@@ -45,7 +45,10 @@ function useSince(props: SinceLookedProps) {
   };
   const gotIt = async (): Promise<void> => {
     const noted = await sayGotIt(fetch, serverUrl, token);
-    if (noted) setOut((was) => (was === null ? null : { ...was, players: [] }));
+    if (!noted) return;
+    // Ask again, so the card names the day it now counts from.
+    const got = await askSince(fetch, serverUrl, token);
+    setOut((was) => got ?? (was === null ? null : { ...was, players: [] }));
   };
   return { out, twoWeeks, gotIt };
 }

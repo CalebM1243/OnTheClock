@@ -30,7 +30,7 @@ import { namedLeague } from "./named-league";
 import { useDraftReadings } from "./draft-reading";
 import { leftOf, readyFor, ReadyItems, ReadyTag } from "./GetReady";
 import { rememberRead } from "./last-read";
-import { loadReady, rememberFacts, setupItems, type Fix, type Item } from "./ready";
+import { leagueKey, loadReady, rememberFacts, setupItems, type Fix, type Item } from "./ready";
 import {
   syncWithEspn,
   loadKnownEspn,
@@ -484,7 +484,10 @@ function Settings(props: { readonly setup: LeagueSetup }): JSX.Element {
 }
 
 /** What is left to do for the league here, and the button that opens it. */
-function useTodo(props: LeagueBarProps, offer: Offer | null, looked: number) {
+function useTodo(
+  props: LeagueBarProps,
+  { offer, looked, open }: { offer: Offer | null; looked: number; open: boolean },
+) {
   const { setup, storage } = props;
   // A sheet printed or a practice finished on another page shows when the person is back.
   const back = useComeBack();
@@ -492,7 +495,9 @@ function useTodo(props: LeagueBarProps, offer: Offer | null, looked: number) {
   // Asked only for a chosen league: a typed one has no list to put the answer in.
   const { fetch, serverUrl, token } = props;
   const chosen = setup.source.kind !== "typed";
-  const readings = useDraftReadings(fetch, serverUrl, token, chosen);
+  const league = leagueKey(setup.source) ?? undefined;
+  // My list and the plan are asked for once the list is looked at.
+  const readings = useDraftReadings(fetch, serverUrl, token, chosen, { league, whole: open });
   const list = readyFor({ setup, ready, readings });
   // After the draft (or for typed settings) only what the settings themselves lack is left.
   const items: readonly Item[] =
@@ -630,7 +635,7 @@ export function LeagueBar(props: LeagueBarProps): JSX.Element {
     onFacts: () => setLooked((n) => n + 1),
   };
   const offer = useEspnWatch(part);
-  const todo = useTodo(props, offer, looked);
+  const todo = useTodo(props, { offer, looked, open: open === "todo" });
   const form = useLeagueForm(open === "form");
   const toggle = (which: Open): void => setOpen(open === which ? null : which);
   const fix = (at: Fix): void => {
