@@ -1,7 +1,7 @@
 {
   "label": "Sheet",
   "report": "Sheet",
-  "related": ["/app/board/", "/app/rankings/", "/app/host/"],
+  "related": ["/app/board/", "/app/rounds/", "/app/host/"],
   "menu": {
     "section": "Prep",
     "order": 70

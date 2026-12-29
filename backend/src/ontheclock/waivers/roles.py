@@ -92,7 +92,7 @@ def _gather(weeks: Sequence[Sequence[SleeperStatRow]]) -> dict[str, _Player]:
     return found
 
 
-def _left_early(games: Sequence[WeekUsage]) -> tuple[int, ...]:
+def left_early_weeks(games: Sequence[WeekUsage]) -> tuple[int, ...]:
     return tuple(
         game.week
         for before, game in pairwise(games)
@@ -173,7 +173,7 @@ def roles(
         here = [g for g in played if one.teams.get(g.week) == team]
         if here and here[-1].week < len(weeks) - STALE_WEEKS:
             continue
-        left = _left_early(here)
+        left = left_early_weeks(here)
         games = [g for g in here if g.week not in left]
         if len(games) < MIN_GAMES:
             if games and len(played) >= MIN_GAMES and len(games) < len(played) - len(left):

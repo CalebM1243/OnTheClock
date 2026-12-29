@@ -312,7 +312,8 @@ draft as they do in practice, and your seat takes the first advice each time, wi
 whole-draft planner. It answers only your picks in each run. Nothing is kept as a draft.
 
 - The first ask starts the work and answers `working` with how many runs are done. Ask
-  again later, with growing pauses. The runs are sent once all are played.
+  again later, with growing pauses. Once 5 runs are in, each answer carries all of them so
+  far, and the card shows them, says how many are in, and sharpens as more finish.
 - A live draft goes first. One run plays at a time for the whole server, on one thread at
   the lowest priority with a pause after each draft, and none while a live draft is
   followed. A run that was interrupted is played again, the same.

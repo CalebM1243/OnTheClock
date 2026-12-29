@@ -13,10 +13,11 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
-from ontheclock.adapters.sleeper.projections import SleeperStatRow
-from ontheclock.backtest.scoring import week_points
+from ontheclock.adapters.sleeper.projections import SleeperStatRow, league_table
+from ontheclock.backtest.scoring import league_scoring, week_points
 from ontheclock.domain.models import ScoringSettings
 from ontheclock.domain.nfl import NFL_TEAMS, team_code
+from ontheclock.lineups.espn_count import POINTS_BANDS, YARDS_BANDS
 from ontheclock.waivers.matchup import WeekLines
 
 AHEAD = 3
@@ -70,6 +71,43 @@ def _of_position(rows: Sequence[SleeperStatRow], position: str) -> dict[str, lis
     return found
 
 
+def _band(
+    bands: tuple[tuple[int, int | None, int | None], ...],
+    total: float | None,
+    pays: Mapping[int, float],
+) -> float:
+    """What a projected total of points or yards allowed is paid. Projections come as
+    averages (20.4 points) and ESPN pays by steps, so the nearest whole number is read."""
+    if total is None:
+        return 0.0
+    amount = int(total + 0.5)
+    for rule, low, high in bands:
+        if (low is None or amount >= low) and (high is None or amount <= high):
+            return pays.get(rule, 0.0)
+    return 0.0
+
+
+def _week(
+    rows: Sequence[SleeperStatRow], scoring: ScoringSettings, bands: Mapping[int, float] | None
+) -> dict[str, float]:
+    """One week's points by player. ``bands``: what an ESPN league pays for each of its
+    bands of points and yards allowed, by ESPN's rule number. They are cut elsewhere than
+    Sleeper's, so they are paid from the totals and Sleeper's band stats are not."""
+    if bands is None:
+        return week_points(rows, ppr=0.0, scoring=scoring)
+    table = {
+        key: pays
+        for key, pays in league_table(scoring).items()
+        if not key.startswith(("pts_allow_", "yds_allow_"))
+    }
+    points = week_points(rows, ppr=0.0, scoring=league_scoring(0.0, table=table))
+    for row in rows:
+        if row.player_id in points and row.player is not None and row.player.position == "DEF":
+            points[row.player_id] += _band(POINTS_BANDS, row.stats.get("pts_allow"), bands)
+            points[row.player_id] += _band(YARDS_BANDS, row.stats.get("yds_allow"), bands)
+    return points
+
+
 def streamers(
     position: str,
     week: int,
@@ -78,11 +116,13 @@ def streamers(
     projections: Mapping[int, Sequence[SleeperStatRow]],
     scoring: ScoringSettings,
     now: datetime,
+    bands: Mapping[int, float] | None = None,
 ) -> list[Row]:
     """One row per club, the best this week first (a bye or no number last). ``games``:
-    each week's ``(away, home, kickoff)``; ``projections``: each week's rows."""
+    each week's ``(away, home, kickoff)``; ``projections``: each week's rows. ``bands``: an ESPN
+    league's own (:func:`_week`)."""
     weeks = weeks_shown(week)
-    points = {w: week_points(projections.get(w, ()), ppr=0.0, scoring=scoring) for w in weeks}
+    points = {w: _week(projections.get(w, ()), scoring, bands) for w in weeks}
     held = [_of_position(projections.get(w, ()), position) for w in weeks]
     out: list[Row] = []
     for team in sorted(NFL_TEAMS):

@@ -116,12 +116,16 @@ def league_pay(snapshot: EspnWaiverSnapshot) -> Pay | None:
         for key, pays in league_table(scoring).items()
         if not key.startswith((*_BAND_KEYS, UNREAD_PREFIX))
     }
-    bands = {
+    return Pay(table, band_pay(snapshot))
+
+
+def band_pay(snapshot: EspnWaiverSnapshot) -> dict[int, float]:
+    """What each points-allowed and yards-allowed rule pays a defense, by ESPN's stat id."""
+    return {
         item.stat_id: item.points_overrides.get(DEFENSE_SLOT, item.points)
-        for item in snapshot.scoring_items
+        for item in snapshot.scoring_items or ()
         if item.stat_id in _BAND_RULES
     }
-    return Pay(table, bands)
 
 
 def matched_ids(

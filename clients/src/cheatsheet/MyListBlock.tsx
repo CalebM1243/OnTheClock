@@ -1,8 +1,7 @@
 /** "My list" at the top of the cheat sheet, and the switch that leaves it off (#2538). */
 import type { JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useState } from "preact/hooks";
 
-import type { BoardPlayer } from "../core/api.gen";
 import { bareId } from "../core/player-id";
 import type { PlayerTag } from "../core/tags";
 import type { TextStore } from "../dashboard/remembered";
@@ -17,6 +16,7 @@ import {
 } from "./my-list";
 import { priceText, type Row } from "./sheet";
 import { SheetName } from "./SheetName";
+import { useBoardNames, type LoadNames } from "./use-board-names";
 
 const KEY = "ontheclock.cheatsheet.mylist.v1";
 
@@ -34,23 +34,13 @@ export function useMyList(
   tags: ReadonlyMap<string, PlayerTag>,
   rows: readonly Row[],
   season: string,
-  loadNames: ((season: string) => Promise<readonly BoardPlayer[] | null>) | undefined,
+  loadNames: LoadNames | undefined,
   storage: TextStore | undefined,
 ): MyListState {
   const [on, setOn] = useState(() => storage?.getItem(KEY) !== "off");
-  const [board, setBoard] = useState<readonly BoardPlayer[]>([]);
   const onSheet = new Set(rows.map((r) => bareId(r.id)));
   const missing = listedIds(tags).some((id) => !onSheet.has(id));
-  useEffect(() => {
-    if (!missing || loadNames === undefined) return undefined;
-    let live = true;
-    void loadNames(season).then((read) => {
-      if (live && read !== null) setBoard(read);
-    });
-    return () => {
-      live = false;
-    };
-  }, [missing, season]);
+  const board = useBoardNames(missing, season, loadNames);
   const others = missingRows(tags, rows, board);
   const turn = (next: boolean): void => {
     storage?.setItem(KEY, next ? "on" : "off");

@@ -3,7 +3,6 @@
 import type { JSX } from "preact";
 
 import { ordinal } from "../core/ordinal";
-import { RUNS_HIGH } from "../core/runs-high";
 import { LeftOver } from "../ui/LeftOver";
 import { PlayerOpener, Tap, TapName, type TapPlayer } from "../player/Tap";
 import { PlayerCell, PlayerPic, type PicSource } from "../ui/PlayerPic";
@@ -58,12 +57,6 @@ function Folds(props: { readonly record: DraftRecord; readonly source: PicSource
               </li>
             ))}
           </ol>
-        </details>
-      )}
-      {record.grade === "" ? null : (
-        <details>
-          <summary>How the grades work</summary>
-          <p class="otd-record-note">{RUNS_HIGH}</p>
         </details>
       )}
     </div>

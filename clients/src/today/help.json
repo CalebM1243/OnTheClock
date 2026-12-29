@@ -1,0 +1,8 @@
+{
+  "name": "Player news",
+  "href": "/app/today/",
+  "answers": "What happened to players in the last week, your own first.",
+  "read": "Each line is something that changed: an injury word, a club, playing time or adds.",
+  "source": "Sleeper's player list and counts, and this season's games.",
+  "limits": "Lists are read once a day, so a change can be a day behind."
+}

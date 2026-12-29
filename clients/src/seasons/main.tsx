@@ -18,6 +18,7 @@ if (host !== null) {
       serverUrl={location.origin}
       storage={browserStore()}
       fetch={(url, init) => fetch(url, init)}
+      query={location.search}
     />,
     host,
   );

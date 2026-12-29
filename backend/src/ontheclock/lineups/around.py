@@ -225,6 +225,7 @@ def around_league(week: LineupWeek, lines: WeekLines | None, now: datetime) -> A
     found = week.around
     if found is None or lines is None:
         return None
+    lines = lines.as_played(now)
     at = found.read_at or now
     before = not any(game.kickoff <= at for game in lines.games.values())
     if before and any(game.kickoff <= now for game in lines.games.values()):
