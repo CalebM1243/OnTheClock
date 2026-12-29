@@ -689,6 +689,11 @@ function screens() {
                 act: async (page) => {
                     await openTab(page, label);
                     await landsOnHeading(page, id);
+                    if (id === "rivalries") {
+                        // One rival opened: the screen then holds their games too.
+                        await page.locator(".otv-open").first().click();
+                        await page.getByRole("list", { name: "Every game" }).waitFor();
+                    }
                     if (id === "trade") {
                         // One tap from the top to the analyzer, then one player from each
                         // side, then the analysis.

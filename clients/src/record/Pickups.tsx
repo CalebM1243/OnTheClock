@@ -62,7 +62,7 @@ export function Pickups(props: PickupsProps): JSX.Element {
     };
   }, [serverUrl, fetch, token, platform, leagueId]);
   return (
-    <section class="otrc-week">
+    <section class="ots-card otrc-week otrc-pickups">
       <h2>Pickups</h2>
       {loaded === null && <p class="otrc-note">Reading your pickups…</p>}
       {loaded?.kind === "ok" && <List record={loaded.record} />}

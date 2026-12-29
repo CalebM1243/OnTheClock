@@ -20,6 +20,7 @@ import {
     strengths,
     weeksAhead,
     rivalries,
+    rivalGames,
     history,
     injuryLuck,
     records,
@@ -100,6 +101,7 @@ export async function answerAll(page, extremes, guillotine = false, fine = false
             if (path.endsWith("/allowed")) return json(route, allowedByDefense());
             if (path.endsWith("/strengths")) return json(route, strengths());
             if (path.endsWith("/rivalries")) return json(route, rivalries(extremes));
+            if (/\/rivalries\/\d+\/games$/.test(path)) return json(route, rivalGames());
             if (path.endsWith("/injury-luck")) return json(route, injuryLuck(extremes));
             if (path.endsWith("/history")) return json(route, history(extremes));
             if (path.endsWith("/records")) return json(route, records(extremes));

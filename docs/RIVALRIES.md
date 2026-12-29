@@ -16,6 +16,10 @@ the league's five closest games and five biggest blowouts.
   follows the person, not the roster slot. A past team whose manager has left is not
   counted (`leftOut`). Account ids are used only inside the read; the answer has team
   numbers (this season's) and scores, no names or ids.
+* A row opens every meeting of the two teams (issue #2307):
+  `GET /api/v1/{sleeper|espn|yahoo}/leagues/{id}/rivalries/{team}/games?with={rival}`, from
+  the games already read, newest first, with the number of seasons read. The disc still opens
+  the team. Beside the list from a tablet on its side, under the row on a phone.
 * Playoff games are not counted (consolation brackets mix in with the real ones).
 
 ## ESPN

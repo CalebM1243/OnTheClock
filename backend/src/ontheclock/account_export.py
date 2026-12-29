@@ -462,6 +462,7 @@ TABLES_LEFT_OUT: Mapping[str, str] = {
     "open_accounts": "A mark that the account was made while sign-up was open.",
     "account_deliveries": "The last time a phone alert was delivered, to tell unused accounts.",
     "unused_watch": "Marks of the check for unused accounts.",
+    "extension_used": "A mark that the browser extension has signed in, so pages don't offer it.",
     **{
         name: _NO_ONE
         for name in (

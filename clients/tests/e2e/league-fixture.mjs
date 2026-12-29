@@ -1103,6 +1103,19 @@ export function injuryLuck(extremes = false) {
     };
 }
 
+export function rivalGames() {
+    const meeting = (season, week, points, rivalPoints) => ({ season, week, points, rivalPoints });
+    return {
+        games: [
+            meeting(2026, 9, 152.34, 80.1),
+            meeting(2026, 4, 90, 91.02),
+            meeting(2025, 4, 101, 101),
+            meeting(2025, 1, 70.5, 130.26),
+        ],
+        seasons: 2,
+    };
+}
+
 export function rivalries(extremes = false) {
     const teams = Array.from({ length: TEAMS }, (_, i) => i + 1);
     const names = extremes ? [...LONG_NAMES.slice(0, TEAMS - 1), "🏈🏈🏈 Gridiron 🏈🏈🏈"] : NAMES;
