@@ -5,7 +5,7 @@
 //   npm run build:demo && npm run build:dashboard && node tests/e2e/focus-sweep.e2e.mjs
 //
 // The screens are screens.mjs's. Nothing reaches the internet: every call is answered here.
-// Every wait has a limit and the run stops after eight minutes (it took near seven on CI,
+// Every wait has a limit and the run stops after seven minutes (it took over five on CI,
 // 12-28; scripts/run-e2e.mjs gives the file a little longer than that).
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -17,9 +17,9 @@ import { SCREENS, answers } from "./screens.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const watchdog = setTimeout(() => {
-    console.error("e2e: still running after eight minutes, giving up");
+    console.error("e2e: still running after seven minutes, giving up");
     process.exit(2);
-}, 480_000); // the second half took 415 s of 420 on CI (12-28)
+}, 420_000);
 
 /** Every other screen: the whole list in one file ran past its seven minutes on a loaded
  * runner (12-28). focus-sweep-2.e2e.mjs takes the screens in between, as a file of its own
