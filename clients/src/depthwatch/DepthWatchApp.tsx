@@ -12,7 +12,6 @@ import { Problem } from "../site/Problem";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
 import { PlayerCell } from "../ui/PlayerPic";
 import { SiteFooter } from "../ui/SiteNav";
-import { teamWash } from "../ui/team-colors";
 import { DAYS, askDepth, askList, type DepthChangeOut, type DepthChangesOut } from "./load";
 import { dayWords, placeWords, wayOf } from "./words";
 
@@ -206,7 +205,7 @@ const ARROWS = { up: ["↑", "Up"], down: ["↓", "Down"] } as const;
 function Row({ change }: { readonly change: DepthChangeOut }): JSX.Element {
   const way = wayOf(change);
   return (
-    <li style={{ "--team": teamWash(change.club) }}>
+    <li>
       <PlayerCell source="sleeper" player={{ ...change, team: change.club }} />
       <p class="ot-dw-move">
         <span>{placeWords(change)}</span>
