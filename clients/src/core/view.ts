@@ -1244,6 +1244,9 @@ export interface ReasonExtras {
   readonly rest?: readonly Option[];
   /** The badge above says the first two are a toss-up. */
   readonly tossUp?: boolean;
+  /** The card draws the level players side by side, each with his chance, so no sentence
+   * says which of them is likelier to be gone. */
+  readonly tilesShown?: boolean;
   /** The band above says the lead over the next player. */
   readonly leadShown?: boolean;
   /** The card says the role: don't say which slot he starts in as well. */
@@ -1370,7 +1373,7 @@ function staysReason(
 }
 
 /** "Smith-Njigba", "St. Brown", "Harrison Jr."; a defense (or one word) keeps its name. */
-function surname(name: string, position: string | null): string {
+export function surname(name: string, position: string | null): string {
   const space = name.indexOf(" ");
   return position === "DEF" || space < 0 ? name : name.slice(space + 1);
 }
@@ -1413,7 +1416,7 @@ function lastingReasons(
 ): string[] {
   const reasons: string[] = [];
   if (best.stays !== null) reasons.push(staysReason(best.stays, runnerUp, followingLabel, extra));
-  if (extra.tossUp === true) {
+  if (extra.tossUp === true && extra.tilesShown !== true) {
     const options = [best, ...(extra.rest ?? (runnerUp === undefined ? [] : [runnerUp]))];
     const sooner = goneSooner(best, namedInTossUp(options, planned), followingLabel, extra);
     if (sooner !== null) reasons.push(sooner);
@@ -2712,6 +2715,7 @@ function cardWords(
     {
       rest: options.slice(1, 5),
       tossUp: tossUp !== null,
+      tilesShown: band?.kind === "toss",
       leadShown: band?.kind === "lead",
       roleShown: true,
       open: at.open,
