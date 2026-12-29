@@ -149,11 +149,32 @@ export const LEAGUE_PLACES: readonly Place[] = [
     "How does my league score?",
   ),
   more(
+    "prizes",
+    "trophy",
+    "money entry fee paid winners payouts",
+    "Your league",
+    "Who has won what?",
+  ),
+  more(
     "standings",
     "trophy",
     "table record wins losses points for against place scores hold",
     "Your league",
     "Where do we all stand?",
+  ),
+  more(
+    "rosters",
+    "users",
+    "all rosters every team who has whom squads depth",
+    "Your league",
+    "Who is on each team?",
+  ),
+  more(
+    "weekly",
+    "trending-up",
+    "week by week race results history chart",
+    "Your league",
+    "Who led after each week?",
   ),
   more(
     "weeks",

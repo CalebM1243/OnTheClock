@@ -50,6 +50,8 @@ const TABS = [
     ["regret", "Lineup regret", "Points left on the bench"],
     ["luck", "Luck", null],
     ["standings", "Standings", null],
+    ["week-by-week", "Week by week", "Every score"],
+    ["all-rosters", "All rosters", "Every team's players"],
     ["weeks-ahead", "Weeks ahead", null],
     ["recap", "Season recap", null],
     ["all-league", "All-league team", "First team"],
@@ -62,6 +64,7 @@ const TABS = [
     ["waiver-results", "Waiver results", "Week 7"],
     ["built", "How teams were built", "Every team"],
     ["awards", "Awards", "This season"],
+    ["prizes", "Prizes", "Who has won what"],
     ["league-rules", "League rules", null],
     ["power", "Power rankings", null],
     ["nfl-games", "NFL games", "On now"],
@@ -662,6 +665,11 @@ async function landsOnHeading(page, id) {
         });
 }
 
+/** The League page counts the person's leagues a few seconds after it opens (useSeveral), so
+ * on a slow run these reads land during whatever is being checked. Path and query. */
+const LEAGUE_COUNT =
+    /^\/api\/v1\/(sleeper\/users\/[^/]+\/leagues\?last=true|espn\/leagues|practice\/espn-leagues)$/;
+
 function screens() {
     const list = [];
     // Two teams side by side has no row under More: it is opened by its address.
@@ -764,11 +772,14 @@ function screens() {
                 await openTab(page, "Week recap");
                 await page.getByRole("heading", { name: "Awards" }).waitFor();
                 const asked = [];
-                // Not the recap's own late read of score corrections, which may land here.
+                // Not the recap's own late read of score corrections, or the page's count of
+                // leagues: both may land here.
                 page.on("request", (r) => {
-                    const url = r.url();
-                    if (url.includes("/api/v1/") && !url.includes("/api/v1/corrections/"))
-                        asked.push(url);
+                    const url = new URL(r.url());
+                    const { pathname } = url;
+                    if (!pathname.startsWith("/api/v1/")) return;
+                    if (pathname.startsWith("/api/v1/corrections/")) return;
+                    if (!LEAGUE_COUNT.test(pathname + url.search)) asked.push(r.url());
                 });
                 const shut = page.locator('.otw-open[aria-expanded="false"]');
                 while ((await shut.count()) > 0) await shut.first().click();

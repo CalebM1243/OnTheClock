@@ -44,18 +44,21 @@ export const MORE_GROUPS: readonly MoreGroup[] = [
     items: [
       { ...more("standings"), about: "Every team's record and points.", icon: "trophy" },
       { ...more("weeks"), about: "Byes and open spots in the weeks to come.", icon: "clock" },
+      { ...more("rosters"), about: "Every team's players, side by side.", icon: "list-ordered" },
       {
         ...more("odds"),
         about: "Playoff and title chances.",
         icon: "trending-up",
       },
       { ...more("power"), about: "Which teams are strongest right now.", icon: "list-ordered" },
+      { ...more("weekly"), about: "The season's table as a race.", icon: "trending-up" },
       {
         ...more("luck"),
         about: "Wins that luck gave or took.",
         icon: "clover",
       },
       { ...more("injuries"), about: "Points lost to players out hurt.", icon: "triangle-alert" },
+      { ...more("prizes"), about: "Who has paid and who has won what.", icon: "trophy" },
       { ...more("rules"), about: "Scoring, spots and playoffs.", icon: "book-open" },
     ],
   },
