@@ -447,6 +447,7 @@ const PLAIN_DISCS: Record<string, string> = {
   "league/Bracket.tsx": "the bracket's games are hidden from a screen reader",
   "league/KnockedOut.tsx": "a team an older server gives no number for",
   "league/WaiverMoney.tsx": "rows of a sheet over the Waivers tab: no sheet over a sheet",
+  "league/PreviewMatchup.tsx": "the preview sheet: no sheet over a sheet",
   "sunday/Card.tsx": "still to convert: Sunday on the TV",
 };
 

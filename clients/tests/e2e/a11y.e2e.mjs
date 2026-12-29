@@ -1465,7 +1465,7 @@ const previewShown = {
         // The matchup card's other link is pressed anywhere on its card (a ::after), which the
         // size check can't see; the card is behind the preview here.
         await page.locator(".otl-seeboth").evaluate((e) => e.remove());
-        await page.getByRole("table", { name: "Expected points by position" }).waitFor();
+        await page.getByRole("table", { name: "Where it is decided" }).waitFor();
         await page
             .locator("dialog.otl-pre")
             .evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished)));

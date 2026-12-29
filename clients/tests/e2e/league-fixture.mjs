@@ -2347,10 +2347,18 @@ export function weekPreview() {
         sentences: [
             "Ferret Legion have a 66% chance to win.",
             "You have won 3 of your 5 games with them.",
+            "Ferret Legion's quarterback is expected to score 4 more.",
+            "Player One leads Ferret Legion at 21.4 expected points.",
+            "Ferret Legion are at 62% to make the playoffs.",
         ],
+        chance: 0.66,
         positions: [
             { position: "QB", mine: 21.4, theirs: 17.2 },
             { position: "RB", mine: 24.1, theirs: 28.9 },
+            { position: "WR", mine: 31.8, theirs: 27.5 },
+            { position: "TE", mine: 8.2, theirs: 11.4 },
+            { position: "K", mine: 8.5, theirs: 8.1 },
+            { position: "DEF", mine: 7.0, theirs: 6.2 },
         ],
         others: ["Night Newts are favored by 2 over Quiet Otters."],
         first: { away: "KC", home: "BUF", kickoff: "2026-11-06T01:15:00Z" },
