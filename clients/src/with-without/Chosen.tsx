@@ -33,7 +33,9 @@ export function Chart(props: {
       <ul class="otww-key">
         <li data-side="With">{`${name} played`}</li>
         <li data-side="Without">{`${name} didn't`}</li>
-        <li data-side="Neither">Neither</li>
+        {props.splits.games.some((g) => said(g) === "Neither") && (
+          <li data-side="Neither">Neither</li>
+        )}
       </ul>
     </>
   );

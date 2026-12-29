@@ -117,13 +117,8 @@ export function WithWithoutApp(props: WithWithoutAppProps): JSX.Element {
   if (signedOut) return <SignInPage page="with-without" wrongKey={locked} onKey={useKey} />;
   return (
     <div class="ots-frame">
-      <PlayerOpener
-        platform="sleeper"
-        serverUrl={props.serverUrl}
-        storage={storage}
-        token={token}
-        fetch={props.fetch}
-      >
+      {/* No league of the page's own: the view asks the chosen league, or none. */}
+      <PlayerOpener platform="sleeper">
         <PicturesFrom platform="sleeper">
           <PageHeader page={null} title={HEADING} line={LINE} />
           <div class="ots-page otww">

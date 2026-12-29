@@ -23,6 +23,7 @@ export const WITH_WITHOUT_CSS = `
 .otww-card { min-width: 0; display: grid; gap: var(--ot-space-3); }
 .otww-card h2 { margin: 0; }
 .otww-note { margin: 0; color: var(--ot-text-2); }
+.otww-card > .ot-btn { justify-self: start; }
 .otww-find { display: grid; gap: var(--ot-space-1); font-size: var(--ot-text-sm); max-width: 320px; }
 .otww-find input { min-height: 44px; }
 .otww-rows { grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: var(--ot-space-4); }
@@ -31,13 +32,13 @@ export const WITH_WITHOUT_CSS = `
 .otww-mate { margin: 0; color: var(--ot-text-2); font-size: var(--ot-text-sm); }
 .otww-large { font-size: var(--ot-text-lg); }
 .otww-large .otsp-bars { font-size: var(--ot-text-lg); }
-.otww-chart { display: flex; gap: var(--ot-space-1); margin: 0; padding: 0; list-style: none; overflow-x: auto; font-variant-numeric: tabular-nums; }
-.otww-chart li { flex: 1 0 28px; display: grid; justify-items: center; gap: var(--ot-space-1); font-size: var(--ot-text-xs); }
+.otww-chart { display: grid; grid-template-columns: repeat(auto-fill, minmax(32px, 1fr)); gap: var(--ot-space-2) var(--ot-space-1); margin: 0; padding: 0; list-style: none; font-variant-numeric: tabular-nums; }
+.otww-chart li { display: grid; justify-items: center; gap: var(--ot-space-1); font-size: var(--ot-text-xs); }
 .otww-column { display: flex; align-items: flex-end; width: 100%; height: 120px; }
 .otww-column span { width: 100%; box-sizing: border-box; border-radius: var(--ot-radius-sm) var(--ot-radius-sm) 0 0; }
 .otww-week { color: var(--ot-muted); }
-.otww [data-side="With"]::before, .otww-column [data-side="With"] { background: var(--ot-accent); }
-.otww [data-side="Without"]::before, .otww-column [data-side="Without"] { background: var(--ot-text-2); }
+.otww [data-side="With"]::before, .otww-column [data-side="With"] { background: var(--ot-text-2); }
+.otww [data-side="Without"]::before, .otww-column [data-side="Without"] { background: var(--ot-accent); }
 .otww [data-side="Neither"]::before, .otww-column [data-side="Neither"] { background: var(--ot-line); }
 .otww-column [data-side]::before { content: none; }
 .otww-key { display: flex; flex-wrap: wrap; gap: var(--ot-space-3); margin: 0; padding: 0; list-style: none; font-size: var(--ot-text-sm); }
