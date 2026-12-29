@@ -432,6 +432,11 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     "seasons",
     plain(null, "Best seasons", "The best fantasy seasons of every year since 1999.", "rows"),
   ),
+  "/who-is-it/index.html": gated(
+    "who-is-it",
+    // No "?": the small cut of the headline font has no such letter.
+    plain(null, "Who is it", "One great fantasy player a day. Six guesses.", "card"),
+  ),
   "/leaders/index.html": gated(
     "leaders",
     plain(

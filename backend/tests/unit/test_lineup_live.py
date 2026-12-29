@@ -695,3 +695,13 @@ def test_a_level_game_reads_the_same_from_both_sides() -> None:
     theirs = Remaining().chance([], left, 0.0)
     assert mine + theirs == pytest.approx(1.0, abs=1e-9)
     assert 0.5 < mine < 1.0
+
+
+def test_a_postponed_game_is_not_over() -> None:
+    """PIT at TEN, week 4 of 2020: called off, and still on the schedule at its old time."""
+    off = WeekLines({**GAMES.games, "EAR": replace(GAMES.games["EAR"], postponed=True)}, THURSDAY)
+    week = _week([_player("a", "EAR", 10), _player("b", "THU", 10)], ("a",), ("b",), scored={})
+    live = live_week(week, off, AFTER).live
+    assert live is not None
+    assert (live.finished, live.pending) == (frozenset({"b"}), frozenset({"a"}))
+    assert "a" not in live.started

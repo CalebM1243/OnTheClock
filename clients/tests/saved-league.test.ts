@@ -132,6 +132,9 @@ KEPT.push("ontheclock.tvsound.v1");
 /** Starred team names: the person's own list on this device, like a bookmark (#2235). */
 KEPT.push("ontheclock.teamnames.v1");
 
+/** Who is it? results (#2880): a game's guesses and streak, not account data. */
+KEPT.push("ontheclock.whoisit.v1");
+
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
