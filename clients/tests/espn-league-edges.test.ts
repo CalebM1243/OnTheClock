@@ -52,6 +52,7 @@ describe("the league reader's edges", () => {
   it("does not read the past weeks again until the whole keeping time has gone", async () => {
     const urls: string[] = [];
     let now = 0;
+    const sent: unknown[] = [];
     const reader = new LeagueReader({
       href: () => "https://fantasy.espn.com/football/team?leagueId=1111",
       cookies: () => `SWID=${ME}`,
@@ -60,7 +61,11 @@ describe("the league reader's edges", () => {
         const body = url.includes("mRoster&scoringPeriodId") ? WEEK : LEAGUE;
         return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
       },
-      send: (message) => Promise.resolve(message.route === "transactions" ? HISTORY_SENT : "sent"),
+      send: (message) => {
+        if (message.route !== "transactions") return Promise.resolve("sent");
+        sent.push(message);
+        return Promise.resolve(HISTORY_SENT);
+      },
       setTimeout: () => 0,
       clearTimeout: () => undefined,
       setInterval: () => 0,
@@ -75,5 +80,9 @@ describe("the league reader's edges", () => {
     now = HISTORY_REFRESH_MS - REFRESH_MS;
     await reader.check();
     expect(weekReads()).toBe(1);
+    // Sent again hours later, it still says when ESPN was read (#2049).
+    expect(sent).toHaveLength(2);
+    expect(sent[1]).toEqual(sent[0]);
+    expect(JSON.stringify(sent[1])).toContain('"readAt":0');
   });
 });
