@@ -16,6 +16,31 @@ export function inOtherBrowser(): boolean {
   return typeof navigator !== "undefined" && needsChrome(navigator.userAgent, onPhone());
 }
 
+/** While the page is on screen it looks this often by itself, and for this long: the extension
+ * may be at work in another window, or on the computer beside this phone. */
+export const LOOK_BY_ITSELF_MS = 10_000;
+export const LOOK_BY_ITSELF_FOR_MS = 10 * 60_000;
+
+/** Looks by itself while the page is on screen, for ten minutes from each time it is opened. */
+export function useKeepLooking(onLook: () => void): void {
+  const look = useRef(onLook);
+  look.current = onLook;
+  useEffect(() => {
+    let until = Date.now() + LOOK_BY_ITSELF_FOR_MS;
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible" && Date.now() <= until) look.current();
+    }, LOOK_BY_ITSELF_MS);
+    const opened = (): void => {
+      until = Date.now() + LOOK_BY_ITSELF_FOR_MS;
+    };
+    document.addEventListener("visibilitychange", opened);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", opened);
+    };
+  }, []);
+}
+
 /** Asks again when the person comes back to the page. */
 export function useLookOnReturn(onLook: () => void): void {
   const look = useRef(onLook);

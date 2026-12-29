@@ -93,12 +93,12 @@ describe("standingOf", { timeout: 5000 }, () => {
     expect(of(CHART_PLAYERS + 1, many).near).toHaveLength(5);
   });
 
-  it("says where he usually goes, and the nearest pick when the spot is known", () => {
+  it("says the pick nearest his usual one, when the spot is known", () => {
     const players = [rb(1, 90, 1, { adp: 28 }), ...BACKS.slice(1)];
-    expect(of(1, players).pick).toBe("Usually goes at 3.04.");
+    expect(of(1, players).pick).toBe(""); // a tile of the view already says his usual pick
     const picks = spotPicks(12, 15, 7, false);
     expect(of(1, players, { ...DRAFT, picks }).pick).toBe(
-      "Usually goes at 3.04. Your nearest pick is 3.07.",
+      "Your pick nearest his usual one is 3.07.",
     );
     expect(of(1, players, { ...DRAFT, auction: true, picks }).pick).toBe("");
     expect(of(2, players).pick).toBe("");
