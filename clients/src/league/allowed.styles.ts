@@ -23,6 +23,8 @@ export const ALLOWED_CSS = `${CLUB_LOGO_CSS}${CLUB_LINK_CSS}
 .otl-allowed thead th { color: var(--ot-muted); }
 .otl-allowed thead [aria-sort] { color: var(--ot-text); text-decoration: underline; text-underline-offset: 4px; }
 .otl-allowed td small { color: var(--ot-muted); font-size: var(--ot-text-xs); }
+/* On a shade the small words take the full text color: the quiet one is too faint there. */
+.otl-allowed [data-step] small { color: var(--ot-text); }
 .otl-allowed-mine { display: inline-flex; justify-content: flex-end; }
 .otl-allowed-figure { padding: var(--ot-space-1); border-radius: var(--ot-radius-sm); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .otl-allowed-figure small { margin-left: var(--ot-space-1); }
