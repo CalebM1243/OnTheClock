@@ -4,6 +4,7 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { DraftClass } from "../core/api.gen";
+import { PlayerOpener } from "../player/Tap";
 import { PageHeader } from "../site/PageHeader";
 import { Problem } from "../site/Problem";
 import { Skeleton } from "../site/Skeleton";
@@ -17,19 +18,19 @@ import { clubName, PLURALS, TESTS } from "./words";
 export const CLASS_PAGE = "/app/draft-class/";
 const POSITIONS = ["QB", "RB", "WR", "TE"] as const;
 
-function useClass(fetchFn: ClassFetch, serverUrl: string, year: number | null) {
+function useClass(fetchFn: ClassFetch, serverUrl: string, year: number | null, token: string) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [asks, setAsks] = useState(0);
   useEffect(() => {
     let live = true;
     setLoaded(null);
-    void loadClass(fetchFn, serverUrl, year).then((read) => {
+    void loadClass(fetchFn, serverUrl, year, token).then((read) => {
       if (live) setLoaded(read);
     });
     return () => {
       live = false;
     };
-  }, [fetchFn, serverUrl, year, asks]);
+  }, [fetchFn, serverUrl, year, token, asks]);
   return { loaded, retry: () => setAsks((n) => n + 1) };
 }
 
@@ -121,9 +122,11 @@ function Shown({ data, onYear }: { data: DraftClass; onYear: (year: number) => v
 export function DraftClassApp(props: {
   readonly serverUrl: string;
   readonly fetch: ClassFetch;
+  /** The access key this browser remembers, if it uses one. */
+  readonly token?: string;
 }): JSX.Element {
   const [year, setYear] = useState<number | null>(null);
-  const { loaded, retry } = useClass(props.fetch, props.serverUrl, year);
+  const { loaded, retry } = useClass(props.fetch, props.serverUrl, year, props.token ?? "");
   const read = loaded !== null && "data" in loaded ? loaded.data : null;
   return (
     <div class="ots-frame">
@@ -138,7 +141,11 @@ export function DraftClassApp(props: {
         {loaded !== null && "failed" in loaded && (
           <Problem page what="the draft class" message={loaded.failed} onRetry={retry} />
         )}
-        {read !== null && <Shown data={read} onYear={setYear} />}
+        {read !== null && (
+          <PlayerOpener platform="sleeper">
+            <Shown data={read} onYear={setYear} />
+          </PlayerOpener>
+        )}
       </div>
       <SiteFooter current={CLASS_PAGE} />
     </div>

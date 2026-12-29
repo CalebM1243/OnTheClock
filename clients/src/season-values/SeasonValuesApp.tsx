@@ -16,6 +16,7 @@ import { PageHeader } from "../site/PageHeader";
 import { EmptyState } from "../site/PageTitle";
 import { Problem } from "../site/Problem";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
+import { PicturesFrom } from "../ui/pics";
 import { SiteFooter } from "../ui/SiteNav";
 import { loadSeasonValues, type Scoring } from "./load";
 import {
@@ -101,23 +102,25 @@ export function SeasonValuesApp(props: SeasonValuesAppProps): JSX.Element {
   return (
     <div class="ots-frame">
       <PlayerOpener platform="sleeper">
-        <PageHeader
-          page="season-values"
-          heading={`Steals and busts${season}`}
-          line="Who gave more or less than his usual pick."
-        />
-        <Choices settings={settings} onSettings={setSettings} />
-        {values === null && <Loading shape="rows">Adding up the season…</Loading>}
-        {values?.kind === "problem" && (
-          <Problem
-            page
-            what="the season"
-            message={values.message}
-            onRetry={() => setAttempt((n) => n + 1)}
+        <PicturesFrom platform="sleeper">
+          <PageHeader
+            page="season-values"
+            heading={`Steals and busts${season}`}
+            line="Who gave more or less than his usual pick."
           />
-        )}
-        {values?.kind === "ok" && <Season values={values.value} />}
-        <SiteFooter />
+          <Choices settings={settings} onSettings={setSettings} />
+          {values === null && <Loading shape="rows">Adding up the season…</Loading>}
+          {values?.kind === "problem" && (
+            <Problem
+              page
+              what="the season"
+              message={values.message}
+              onRetry={() => setAttempt((n) => n + 1)}
+            />
+          )}
+          {values?.kind === "ok" && <Season values={values.value} />}
+          <SiteFooter />
+        </PicturesFrom>
       </PlayerOpener>
     </div>
   );
