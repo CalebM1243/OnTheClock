@@ -299,7 +299,8 @@ jobs:
         run: npm run build:dashboard
       - name: Play the season
         if: steps.affected.outputs.run == 'true'
-        timeout-minutes: 5
+        # Green runs take about five minutes (29 Dec 2026), and each new page adds to it.
+        timeout-minutes: 7
         run: npm run test:season
       - name: Keep what every moment showed (7 days)
         if: failure() && steps.affected.outputs.run == 'true'
