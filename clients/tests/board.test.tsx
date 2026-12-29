@@ -925,14 +925,15 @@ describe("where a player stands at his position, in his view (#1967)", { timeout
     return await screen.findByRole("dialog", { name });
   }
 
-  it("shows the chart, the sentences, those around him and where he goes", async () => {
+  it("shows the chart, the sentences, those around him and his usual pick once", async () => {
     const sheet = await view("Player 1");
     expect(within(sheet).getByText("Running backs by value")).toBeTruthy();
     expect(sheet.querySelectorAll(".otv-drop")).toHaveLength(5);
     expect(sheet.querySelector(".otv-drop-chart")?.getAttribute("aria-hidden")).toBe("true");
     expect(within(sheet).getByText("Next: Player 2, 10 points of value less.")).toBeTruthy();
     expect(within(sheet).getByText("1 more in his tier after him.")).toBeTruthy();
-    expect(within(sheet).getByText(/^Usually goes at 1\.01\./)).toBeTruthy();
+    expect(within(sheet).getByText("1.01")).toBeTruthy(); // his usual pick, once
+    expect(within(sheet).queryByText(/^Usually goes at/)).toBeNull();
     expect(within(sheet).getByRole("list").querySelectorAll("li")).toHaveLength(3);
   });
 
