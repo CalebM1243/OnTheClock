@@ -23,7 +23,7 @@ const watchdog = setTimeout(() => {
 
 /** Every other screen: the whole list in one file ran past its seven minutes on a loaded
  * runner (12-28). focus-sweep-2.e2e.mjs takes the screens in between, as a file of its own
- * beside this one; a control on the page's frame is then pressed once in each. */
+ * in a job of its own; a control on the page's frame is then pressed once in each. */
 const HALF = Number(process.env.OTC_SWEEP_HALF ?? 0);
 
 const CONTROLS = "button, summary, [role=button], [role=tab], input[type=checkbox]";
