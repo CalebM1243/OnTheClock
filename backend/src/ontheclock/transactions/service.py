@@ -52,6 +52,7 @@ from ontheclock.transactions.season import (
     sleeper_pairings,
     sleeper_schedule,
 )
+from ontheclock.transactions.season_gap import gap_of
 from ontheclock.transactions.whatif import whatif_of
 from ontheclock.waivers.replay import ReplayError
 from ontheclock.waivers.rules import VALUED
@@ -400,6 +401,19 @@ class TransactionService:
             about=about,
             first_week=first_week(league_season),
         )
+        gap = None
+        if not league_season.best_ball:
+            gap = await asyncio.to_thread(
+                gap_of,
+                data,
+                moves_in,
+                [] if league_season.draft is None else picks_of(league_season.draft),
+                last_week=schedule.regular_weeks,
+                dynasty=league_season.kind is LeagueKindCode.DYNASTY,
+                names=names,
+                about=about,
+                first_week=first_week(league_season),
+            )
         card = card_of(
             report,
             names,
@@ -415,6 +429,7 @@ class TransactionService:
             season=int(season),
             built=built,
             all_league=stars,
+            gap=gap,
         )
         return replace(
             card,
