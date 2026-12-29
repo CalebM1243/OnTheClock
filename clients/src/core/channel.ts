@@ -33,9 +33,10 @@
  *   bug) stops it at once.
  *
  * The server never has to be asked for anything: after the hello it only sends, and
- * a reconnecting client is sent the whole board again. The one thing a client may
- * say after the hello is a hint that its draft page has just heard a pick
- * (`pickSeen`), so the server reads the picks sooner.
+ * a reconnecting client is sent the whole board again. What a client may say after
+ * the hello is a hint that its draft page has just heard a pick (`pickSeen`), so the
+ * server reads the picks sooner, and whether its page is on the screen (`hidden`,
+ * `shown`), so a phone message about a near pick goes only when it isn't.
  */
 import { DRAFT_ID, ESPN_FEED_ID, PRACTICE_ID } from "./ids";
 export { DRAFT_ID, ESPN_FEED_ID, PRACTICE_ID };
@@ -43,6 +44,8 @@ import { encodeHello, parseMessage, type ChannelMessage, type Hello } from "./me
 
 /** The pick hint, as the server expects it. */
 export const PICK_SEEN = '{"kind":"pickSeen"}';
+export const PAGE_HIDDEN = '{"kind":"hidden"}';
+export const PAGE_SHOWN = '{"kind":"shown"}';
 /** The least time between two hints: the server takes one a second. */
 export const HINT_MIN_MS = 1_000;
 
@@ -232,6 +235,8 @@ export class ChannelClient {
   private heardAt = 0;
   private current: ChannelStatus = { phase: "idle" };
   private takesHints = false;
+  /** Set while this connection's server is told when the page is hidden or shown. */
+  private forget: (() => void) | null = null;
   private hintedAt: number | null = null;
   private readonly giveUpMs: number;
   /** When the tries that have not held began (null: the last one held). */
@@ -350,6 +355,29 @@ export class ChannelClient {
     return true;
   }
 
+  /** Keep the server told whether the page is on the screen (not where there is no
+   * page, as in the extension's background). */
+  private tellVisibility(socket: SocketLike): void {
+    if (this.forget !== null || typeof document === "undefined") return;
+    const say = (hidden: boolean): void => {
+      if (this.socket !== socket) return;
+      try {
+        socket.send(hidden ? PAGE_HIDDEN : PAGE_SHOWN);
+      } catch {
+        // the close that follows is handled where it lands
+      }
+    };
+    const changed = (): void => say(document.visibilityState === "hidden");
+    document.addEventListener("visibilitychange", changed);
+    this.forget = () => document.removeEventListener("visibilitychange", changed);
+    if (document.visibilityState === "hidden") say(true);
+  }
+
+  private forgetVisibility(): void {
+    this.forget?.();
+    this.forget = null;
+  }
+
   /** Close for good (until `start()`). */
   stop(): void {
     if (this.current.phase === "idle") return;
@@ -368,6 +396,7 @@ export class ChannelClient {
 
   /** Let go of the socket and any timer without reacting to what they do next. */
   private drop(): void {
+    this.forgetVisibility();
     if (this.timer !== null) this.timers.clear(this.timer);
     this.timer = null;
     this.stopListening();
@@ -462,6 +491,7 @@ export class ChannelClient {
       }
       if (result.message.type === "live") {
         this.takesHints = result.message.takesHints === true;
+        if (result.message.takesVisibility === true) this.tellVisibility(socket);
         this.quietMs = quietFor(result.message.beatSeconds);
         this.beatMs = beatFor(result.message.beatSeconds);
       }
@@ -475,6 +505,7 @@ export class ChannelClient {
     socket.onclose = (event) => {
       if (this.socket !== socket) return;
       this.socket = null;
+      this.forgetVisibility();
       if (this.timer !== null) this.timers.clear(this.timer);
       this.timer = null;
       this.stopListening();

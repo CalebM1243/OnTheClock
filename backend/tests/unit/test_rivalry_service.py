@@ -124,4 +124,7 @@ def test_without_matchups_waits_for_a_score() -> None:
     row = {"roster_id": 1, "matchup_id": None, "points": 0}
     assert not without_matchups([[row], None, ["x"]])
     assert without_matchups([[row], [{**row, "points": 90.5}]])
-    assert not without_matchups([[{**row, "points": 90.5}], [{**row, "matchup_id": 1}]])
+    pair = {**row, "matchup_id": 1, "points": 90.5}
+    assert not without_matchups([[{**row, "points": 90.5}], [pair, {**pair, "roster_id": 2}]])
+    # A guillotine league: every team has a matchup number, and no two the same one.
+    assert without_matchups([[pair, {**pair, "roster_id": 2, "matchup_id": 2}]])

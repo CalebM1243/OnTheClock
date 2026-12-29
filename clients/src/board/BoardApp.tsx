@@ -256,6 +256,7 @@ function BoardLinks(): JSX.Element {
   return (
     <nav class="otb-under" aria-label="More draft pages">
       <a href="/app/schedule/">NFL schedule and byes</a>
+      <a href="/app/this-or-that/">Build your list: this or that</a>
       <a href="/app/scoring/">What your scoring changes</a>
       <a href="/app/draft-order/">Draw the draft order</a>
       {/* Next season's picks are of interest once this one is over: January to June. */}

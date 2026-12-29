@@ -1,0 +1,8 @@
+{
+  "name": "Your season",
+  "href": "/app/season/",
+  "answers": "How your season went, as a few cards.",
+  "read": "Press a card or Next to move on. A card can be saved as a picture to send to your league.",
+  "source": "Your league's scores, moves and draft.",
+  "limits": "Opens after your league's last game. A card with nothing to say is left out."
+}
