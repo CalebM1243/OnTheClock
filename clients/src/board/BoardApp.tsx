@@ -20,7 +20,7 @@ import { rookieBoard, listIsNewer } from "./model";
 import { listTag } from "../core/my-list";
 import { useNotes, type NotesState } from "./use-notes";
 import { useView, type View } from "./use-view";
-import { DraftSpotContext, type DraftSpot } from "./DraftOrder";
+import { DraftLengthContext, DraftSpotContext, type DraftSpot } from "./DraftOrder";
 import { spotPicks } from "../core/pick-order";
 import { StarContext } from "../ui/tags";
 import { KindStore } from "./ChartChoice";
@@ -327,7 +327,7 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
             <KeptNotes keeping={keeping} />
             {auction !== null && <PriceLine words={auction.words} />}
             <StarContext.Provider value={notes.star}>
-              <DraftSpotContext.Provider value={spot}>
+              <DraftContext spot={spot} setup={setup}>
                 <AuctionContext.Provider value={auction}>
                   <KeptContext.Provider value={kept}>
                     <RookiesContext.Provider value={rookies}>
@@ -345,7 +345,7 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
                     </RookiesContext.Provider>
                   </KeptContext.Provider>
                 </AuctionContext.Provider>
-              </DraftSpotContext.Provider>
+              </DraftContext>
             </StarContext.Provider>
             <BoardLinks />
             <SiteFooter />
@@ -353,6 +353,23 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
         </PlanAdding>
       </Sources>
     </div>
+  );
+}
+
+const rosterSpots = (slots: LeagueSetup["slots"]): number =>
+  Object.values(slots).reduce((sum, n) => sum + (n ?? 0), 0);
+
+/** The draft the rows are read against: my picks in it, and how many it has. */
+function DraftContext(props: {
+  readonly spot: DraftSpot | null;
+  readonly setup: LeagueSetup;
+  readonly children: ComponentChildren;
+}): JSX.Element {
+  const length = props.setup.teams * rosterSpots(props.setup.slots);
+  return (
+    <DraftSpotContext.Provider value={props.spot}>
+      <DraftLengthContext.Provider value={length}>{props.children}</DraftLengthContext.Provider>
+    </DraftSpotContext.Provider>
   );
 }
 
@@ -365,7 +382,7 @@ function useDraftSpot(
   setSpot: () => void,
 ): DraftSpot | null {
   const { teams, slot, linear, slots, auction } = setup;
-  const rounds = Object.values(slots).reduce((sum, n) => sum + (n ?? 0), 0);
+  const rounds = rosterSpots(slots);
   const picks = useMemo(
     () => spotPicks(teams, rounds, slot, linear === true),
     [teams, rounds, slot, linear],

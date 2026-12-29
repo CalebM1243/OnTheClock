@@ -3,7 +3,7 @@
 // screen at once, on the person's turn and while waiting; the card stays while the options
 // scroll; My team and the button that drafts are in the top row; turning the phone keeps the
 // tab and the place in it. Upright, what a search finds stands above the phone's keyboard.
-// Runs in WebKit too.
+// Upright, four teams' likely picks fit the Opponents tab. Runs in WebKit too.
 //
 //   npm run build:dashboard && node tests/e2e/sideways-draft.e2e.mjs [screenshot-dir]
 //
@@ -241,6 +241,33 @@ async function turns(messages) {
     await page.context().close();
 }
 
+/** Upright at the person's turn, whom at least four teams will likely take is on the screen,
+ * and a team opens, and says who picks for it, by keyboard (#3078). */
+async function opponents(messages) {
+    const page = await live(messages, { width: 390, height: 844 });
+    await page.getByRole("tab", { name: "Opponents" }).click();
+    const whole = await page.locator(".otd-opp").evaluateAll((teams) => {
+        const end = document.querySelector(".otc-foot").getBoundingClientRect().top;
+        const read = (team) =>
+            team.querySelector(".op-pic") !== null && team.getBoundingClientRect().bottom <= end;
+        return teams.filter(read).length;
+    });
+    if (shots) await page.screenshot({ path: join(shots, "opponents.png") });
+    check(whole >= 4, `upright: whom ${whole} teams will likely take is on the screen`);
+    const team = page.locator(".otd-opp-top").first();
+    await team.focus();
+    await page.keyboard.press("Enter");
+    const auto = page.locator(".otd-opp").first().getByRole("radio", { name: "Auto", exact: true });
+    for (let step = 0; step < 12 && !(await focused(auto)); step += 1)
+        await page.keyboard.press("Tab");
+    await page.keyboard.press("ArrowRight");
+    const next = page.locator(".otd-opp").first().getByRole("radio", { name: "On autopick" });
+    check(await focused(next), "upright: Enter opens a team, and the arrows move in its switch");
+    await page.context().close();
+}
+
+const focused = (one) => one.evaluate((node) => node === document.activeElement);
+
 /** Where an iPhone's keyboard begins on this screen, with the row of suggestions above it. */
 const KEYBOARD = 400;
 
@@ -325,6 +352,7 @@ try {
         await page.context().close();
     }
     await turns(drafts["your turn"]);
+    await opponents(drafts["your turn"]);
     await searches(behind(drafts["your turn"]), "snake");
     await searches(behind(drafts.auction), "auction");
     console.log("e2e: passed");
