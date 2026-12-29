@@ -207,7 +207,7 @@ describe("the note on the page", () => {
 
   it.each<[NoteKind, string]>([
     ["signin", "Sign in to Handcuff so it can read this league"],
-    ["ended", "Sign in again and this league is sent"],
+    ["ended", "Sign in again or enter a new key, and this league is sent"],
     ["espn", "Log in to ESPN, then reload this page"],
     ["not-yours", "None of this league's teams is yours, so there is nothing to show"],
     ["unreachable", "Couldn't reach Handcuff. It will try again by itself"],
@@ -225,7 +225,7 @@ describe("the note on the page", () => {
     const panel = pagePanel();
     const { n, asked } = notes(panel);
     await n.reported("1249989", 2026, "ended");
-    press(panel, "Sign in again");
+    press(panel, "Open Handcuff's settings");
     expect(asked.map((request) => request.action)).toEqual(["sign-in"]);
   });
 

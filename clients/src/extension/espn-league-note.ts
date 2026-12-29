@@ -84,9 +84,9 @@ export const NOTE_TEXT: Record<NoteKind, Omit<NoteView, "kind">> = {
     action: { label: "Open Handcuff's settings", run: "settings" },
   },
   ended: {
-    title: "Your sign-in has ended",
-    lines: ["Sign in again and this league is sent."],
-    action: { label: "Sign in again", run: "sign-in" },
+    title: "Handcuff can't read this league any more",
+    lines: ["Sign in again or enter a new key, and this league is sent."],
+    action: { label: "Open Handcuff's settings", run: "sign-in" },
   },
   espn: {
     title: "ESPN didn't let Handcuff in",

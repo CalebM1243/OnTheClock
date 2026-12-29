@@ -73,8 +73,8 @@ export function hintText(hint: PageHint, read?: number | "never", now = Date.now
   switch (hint) {
     case "sign-in":
       return {
-        title: "Your sign-in has ended",
-        lines: ["Sign in again, then go back to ESPN: your league is sent by itself."],
+        title: "Sign in again or enter a new key",
+        lines: ["Do that in step 1 below, then go back to ESPN: your league is sent by itself."],
       };
     case "keep-espn":
       return {

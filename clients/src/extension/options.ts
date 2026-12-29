@@ -199,7 +199,9 @@ async function showHint(): Promise<PageHint | null> {
 /** The note on ESPN's page asked for a sign-in: start the usual one, but only if the
  * server still refuses what is saved. */
 function signInIfAsked(hint: PageHint | null): void {
-  if (hint === "sign-in" && ended) void busy(accountResult, () => signIn(deps), true);
+  // With only an access key there is no sign-in to start: the key box says what to do.
+  if (hint === "sign-in" && ended && !signInButton.hidden)
+    void busy(accountResult, () => signIn(deps), true);
 }
 
 form.addEventListener("submit", (event) => {
@@ -282,7 +284,9 @@ chrome.storage.onChanged.addListener((changes, area) => {
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "session" && PAGE_HINT_KEY in changes && changes[PAGE_HINT_KEY]?.newValue)
     void showHint().then(async (hint) => {
-      if (hint === "sign-in") await checkWhatIsSaved();
+      // As when the page opens: before agreeing, nothing is asked of the server.
+      if (hint !== "sign-in" || !(await showConsent())) return;
+      await checkWhatIsSaved();
       signInIfAsked(hint);
     });
 });
