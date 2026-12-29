@@ -1,6 +1,7 @@
 {
   "label": "NFL schedule",
   "report": "NFL schedule",
+  "related": ["/app/offenses/", "/app/standings/", "/app/streamers/"],
   "menu": {
     "section": null,
     "order": 126

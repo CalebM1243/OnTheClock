@@ -2,6 +2,7 @@
   "id": "panel",
   "label": "Draft panel",
   "report": "Draft panel",
+  "related": ["/app/host/", "/app/draft-order/", "/app/guide/"],
   "menu": {
     "section": "Draft",
     "order": 20
