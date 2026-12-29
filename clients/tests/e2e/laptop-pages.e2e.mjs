@@ -78,6 +78,11 @@ try {
     const off = Math.abs(copy.y + copy.height / 2 - (share.y + share.height / 2));
     check(off <= 1, `the two buttons of the recap are level (${off} px off)`);
 
+    await page.goto(`${base}/seasons/`);
+    await page.locator(".otse-list li").first().waitFor();
+    const controls = await page.locator(".otse-controls").boundingBox();
+    check(controls.height <= 180, `best seasons: the choices are short (${controls.height} px)`);
+
     await page.goto(`${base}/draft-order/`);
     const [teams, how] = await Promise.all(
         ["#oto-teams", "#oto-how"].map((id) => page.locator(id).boundingBox()),
