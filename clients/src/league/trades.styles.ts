@@ -44,6 +44,7 @@ export const TRADES_CSS = `${BARS_CSS}
 .otl-lately-tabs button { flex: 0 0 auto; min-width: 40px; min-height: 44px; padding: 0 var(--ot-space-1); border: 0; border-radius: var(--ot-radius-sm); background: transparent; color: var(--ot-text-2); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; }
 .otl-lately-tabs button:hover:not([aria-pressed="true"]) { color: var(--ot-text); background: var(--ot-raised); }
 .otl-lately-tabs button[aria-pressed="true"] { background: var(--ot-text); color: var(--ot-bg); }
+@media (min-width: 900px) { .otl-lately-tabs { align-self: flex-start; width: fit-content; max-width: 100%; } }
 @media (forced-colors: active) { .otl-lately-tabs button[aria-pressed="true"] { background: Highlight; color: HighlightText; forced-color-adjust: none; } }
 .otl-lately-count { margin-left: 2px; font-variant-numeric: tabular-nums; font-weight: 400; }
 .otl-lately-day { margin: var(--ot-space-4) 0 var(--ot-space-2); font-size: var(--ot-text-sm); color: var(--ot-text-2); }

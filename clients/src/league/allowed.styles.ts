@@ -45,4 +45,6 @@ ${shade(4)}
 .otl-allowed-bar i { display: block; height: 100%; border-radius: var(--ot-radius-sm); background: var(--ot-meter); }
 .otl-allowed-bar em { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--ot-text); }
 @media (forced-colors: active) { .otl-allowed-bar { border: 1px solid CanvasText; } .otl-allowed-bar i, .otl-allowed-bar em { forced-color-adjust: none; background: CanvasText; } }
+/* On a laptop the switch is the size of its words. */
+@media (min-width: 900px) { .otl-allowed .ot-seg { display: inline-flex; align-self: flex-start; } .otl-allowed .ot-seg button { flex: 0 0 auto; min-width: 72px; min-height: 44px; padding: 0 var(--ot-space-4); } }
 `;

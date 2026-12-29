@@ -31,6 +31,7 @@ import {
     tradeLeague,
 } from "./league-fixture.mjs";
 import { LEAGUE, answerAll, json, remember, userLeagues } from "./league-answers.mjs";
+import { wideButtons } from "./wide-buttons.mjs";
 
 // The Lineup card with a spot to fix: its title on a computer, and on a phone.
 const FIX_CARD = /^(Fix first|Do now)$/;
@@ -1576,6 +1577,8 @@ async function main() {
                     ...(await clubDiscs(page)),
                     ...(screen.verify ? await screen.verify(page, settings) : []),
                 );
+                // Last: it widens the window.
+                if (device === "desktop") lines.push(...(await wideButtons(page)));
                 if (SHOTS !== null)
                     await page.screenshot({
                         path: join(SHOTS, `${screen.name}-${device}.png`),
