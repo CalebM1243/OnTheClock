@@ -495,6 +495,14 @@ function useKept(
   }, [picks.teamA, picks.teamB, picks.givesA, picks.givesB, view, checked]);
 }
 
+/** Each of the two buttons goes as it is pressed: the keyboard's place moves to the other. */
+function toOther(press: () => void): void {
+  press();
+  requestAnimationFrame(() =>
+    document.querySelector<HTMLElement>(".otl-start-over button")?.focus(),
+  );
+}
+
 /** A quiet way to empty both sides, and its Undo. */
 function StartOver(props: {
   readonly over: ReturnType<typeof useCheck>["over"];
@@ -508,13 +516,13 @@ function StartOver(props: {
       {over.cleared && (
         <p>
           Trade cleared.{" "}
-          <button type="button" class="otl-loss-find" onClick={over.undo}>
+          <button type="button" class="otl-loss-find" onClick={() => toOther(over.undo)}>
             Undo
           </button>
         </p>
       )}
       {!nothing && (
-        <button type="button" class="otl-loss-find" onClick={over.startOver}>
+        <button type="button" class="otl-loss-find" onClick={() => toOther(over.startOver)}>
           Start over
         </button>
       )}
