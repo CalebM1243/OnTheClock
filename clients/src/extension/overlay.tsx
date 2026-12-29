@@ -13,6 +13,7 @@
 import type { LookPast } from "../core/find-past";
 import { LookPastContext } from "../ui/FurtherDown";
 import { Finds } from "./finds";
+import { Saves } from "./saves";
 import { tagsById, type PlayerTag } from "../core/tags";
 import { render } from "preact";
 
@@ -26,6 +27,7 @@ import { setOutbox, watchStrays } from "../core/reports";
 import { draftIdFromUrl } from "../core/sleeper";
 import { DraftStore } from "../core/state";
 import { LivePanel } from "../ui/LivePanel";
+import type { SaveTag } from "../ui/useStars";
 import { PanelGuard } from "../ui/PanelGuard";
 import { PANEL_CSS } from "../ui/styles";
 import { DOCK_STYLE_ID, dockPlace, dockedHostCss, pageCss, type DockSpec } from "./dock";
@@ -122,6 +124,14 @@ const HOST_CSS_FOLDED =
 export class Overlay {
   private readonly store = new DraftStore();
   private readonly finds = new Finds();
+  private readonly saves = new Saves();
+  /** The same function for the panel's whole life, so its stars keep their state. */
+  private readonly saveTag: SaveTag = (tag) =>
+    this.saves.ask((ask) => {
+      if (this.port === null) return false;
+      this.say({ kind: "saveTag", ask, tag });
+      return this.port !== null; // gone while sending: nobody will answer
+    });
   private looker: { readonly key: string; readonly look: LookPast } | null = null;
   private draftId: string | null = null;
   private notice: string | null = null;
@@ -434,6 +444,7 @@ export class Overlay {
               onOpenSettings={() => this.say({ kind: "openSettings" })}
               onGoByHand={(offer) => this.say({ kind: "openPractice", ...offer })}
               tags={this.tags}
+              saveTag={this.saveTag}
               {...(this.deps.now ? { now: this.deps.now } : {})}
             />
           </LookPastContext.Provider>
@@ -675,6 +686,7 @@ export class Overlay {
       } else if (message.kind === "presence") this.presenceAnswered(message.result);
       else if (message.kind === "facts") this.facts = message.facts;
       else if (message.kind === "found") this.finds.answer(message.ask, message.rows);
+      else if (message.kind === "tagSaved") this.saves.answer(message.ask, message.ok);
       else if (message.kind === "tags") {
         this.tags = tagsById(message.tags);
         this.draw();
@@ -734,6 +746,7 @@ export class Overlay {
    * them). Connect again, a little later each time, and not for ever. */
   private portLost(): void {
     this.closePort();
+    this.saves.lost(); // their answers went with the worker
     if (this.store.state.saying !== null) {
       // The word went with the worker; the answer will not come.
       this.store.dispatch({ kind: "sayFailed", detail: "The connection dropped; try again." });

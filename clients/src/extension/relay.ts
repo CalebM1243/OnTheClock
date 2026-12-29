@@ -14,6 +14,7 @@ import { originOf } from "../core/diagnostics";
 import type { Hello } from "../core/messages";
 import { sayPresence, type FetchLike, type PresenceResult } from "../core/presence";
 import { SleeperFeeder, type FeedDeps } from "../core/sleeper-feed";
+import { saveTag } from "../core/save-tag";
 import { fetchTags, type TagsFetch } from "../core/tags";
 import { readToWorker, type ToPage, type ToWorker } from "./protocol";
 import { serverFor, type ServerSettings } from "./settings";
@@ -125,6 +126,9 @@ export class DraftRelay {
         return;
       case "find":
         void this.find(port, served, message);
+        return;
+      case "saveTag":
+        void this.saveTag(port, served, message);
         return;
       case "openSettings":
         this.deps.openSettings();
@@ -436,6 +440,31 @@ export class DraftRelay {
     if (!checked.ok) return null;
     const { slot, name } = message;
     return findPast(fetchFn, checked.url, settings.token, watching.draftId, slot, name);
+  }
+
+  /** The star in the panel: save the tag with the person's key, and say how it went. The
+   * answer is always sent, so the star never waits for nothing. */
+  private async saveTag(
+    port: PagePort,
+    served: Served,
+    message: Extract<ToWorker, { kind: "saveTag" }>,
+  ): Promise<void> {
+    const ok = await this.tagSaved(message);
+    if (this.pages.get(port) === served) {
+      this.send(port, { kind: "tagSaved", ask: message.ask, ok });
+    }
+  }
+
+  private async tagSaved(message: Extract<ToWorker, { kind: "saveTag" }>): Promise<boolean> {
+    const fetchFn = this.deps.fetchTags;
+    if (fetchFn === undefined) return false;
+    try {
+      const settings = await this.deps.loadSettings();
+      const checked = serverFor(settings);
+      return checked.ok && (await saveTag(fetchFn, checked.url, settings.token, message.tag));
+    } catch {
+      return false;
+    }
   }
 
   private unconfigured(port: PagePort, why: string): void {
