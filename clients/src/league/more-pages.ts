@@ -13,6 +13,7 @@ export const PAGE_CODE: Readonly<Record<MoreId, () => Promise<LeagueTab>>> = {
   rules: () => import("./LeagueRules").then((code) => code.rulesTab),
   rosters: () => import("./AllRosters").then((code) => code.rostersTab),
   standings: () => import("./StandingsTab").then((code) => code.standingsTab),
+  weekly: () => import("./MovesPanel").then((code) => code.weeklyTab),
   weeks: () => import("./WeeksAhead").then((code) => code.weeksTab),
   odds: () => import("./Odds").then((code) => code.oddsTab),
   power: () => import("./PowerRankings").then((code) => code.powerTab),

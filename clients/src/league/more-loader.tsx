@@ -53,6 +53,7 @@ const WHAT: Record<MoreId, string> = {
   roster: "your dynasty roster",
   compare: "the two teams",
   standings: "the standings",
+  weekly: "the week by week race",
   weeks: "the weeks ahead",
   odds: "playoff odds",
   power: "power rankings",

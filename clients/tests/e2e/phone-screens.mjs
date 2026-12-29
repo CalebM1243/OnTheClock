@@ -20,6 +20,7 @@ const MORE = [
     "What defenses give up",
     "Who is hurt",
     "Standings",
+    "Week by week",
     "All rosters",
     "Weeks ahead",
     "Playoff odds",

@@ -9,6 +9,7 @@ export const MORE = {
   rules: { id: "league-rules", label: "League rules" },
   rosters: { id: "all-rosters", label: "All rosters" },
   standings: { id: "standings", label: "Standings", needsOpponents: true },
+  weekly: { id: "week-by-week", label: "Week by week", needsOpponents: true },
   weeks: { id: "weeks-ahead", label: "Weeks ahead" },
   odds: { id: "odds", label: "Playoff odds", needsOpponents: true },
   power: { id: "power", label: "Power rankings", needsOpponents: true },

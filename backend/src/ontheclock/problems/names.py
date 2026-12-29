@@ -21,6 +21,7 @@ LEAGUE_TABS = (
     "waivers",
     "trade",
     "standings",
+    "week-by-week",
     "odds",
     "power",
     "luck",

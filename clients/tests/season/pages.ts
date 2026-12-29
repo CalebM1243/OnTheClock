@@ -26,6 +26,7 @@ export const UNDER_MORE: Readonly<Record<string, Absent>> = {
   who: never("only a guillotine league has it; this one is head-to-head"),
   rules: always,
   rosters: always,
+  weekly: always,
   standings: always,
   weeks: (when) =>
     when === "over" ? "no weeks are left once the season is over (issue #2500)" : undefined,

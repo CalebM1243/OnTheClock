@@ -27,6 +27,7 @@ import { STANDINGS_CSS } from "./standings.styles";
 import { STORY_CSS } from "./story.styles";
 import { TRADES_CSS } from "./trades.styles";
 import { TWO_TEAMS_CSS } from "./two-teams.styles";
+import { WEEK_BY_WEEK_CSS } from "./week-by-week.styles";
 import { WEEKS_AHEAD_CSS } from "./weeks-ahead.styles";
 import { WHATIF_CSS } from "./whatif.styles";
 import { WHO_CSS } from "./who.styles";
@@ -47,6 +48,7 @@ export const MORE_STYLES = {
   rules: LEAGUE_RULES_CSS,
   rosters: ALL_ROSTERS_CSS,
   standings: STANDINGS_CSS,
+  weekly: WEEK_BY_WEEK_CSS,
   weeks: WEEKS_AHEAD_CSS,
   odds: `${ODDS_CSS}${SCRUB_CSS}${BRACKET_CSS}${PLACES_CSS}`,
   power: POWER_CSS,

@@ -70,6 +70,7 @@ describe("the League page's buttons and the More list", () => {
         "league-history",
         "league-rules",
         "standings",
+        "week-by-week",
         "trade",
         "waiver-results",
         "two-teams",

@@ -30,6 +30,7 @@ const MORE_LINKED = [
   "rosters",
   "standings",
   "weeks",
+  "weekly",
   "odds",
   "power",
   "rules",

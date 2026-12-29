@@ -41,6 +41,7 @@ const MORE_PARTS = {
     "whos-left": "WhosLeft",
     "league-rules": "LeagueRules",
     "all-rosters": "AllRosters",
+    "week-by-week": "MovesPanel",
     standings: "StandingsTab",
     "weeks-ahead": "WeeksAhead",
     odds: "Odds",
