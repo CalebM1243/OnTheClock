@@ -204,8 +204,45 @@ const PLAYOFFS = JSON.parse(
     readFileSync(new URL("../fixtures/nfl-playoffs.json", import.meta.url), "utf8"),
 );
 
+/** The ages, rounds and splits pages' own numbers: made up, a few rows each. */
+const AGES = {
+    season: 2027,
+    first: 1999,
+    last: 2025,
+    withoutBirthDate: 0,
+    positions: ["QB", "RB", "WR", "TE"].map((position) => ({
+        position,
+        bars: [{ age: 25, top12: 20, top24: 40, again: 18, of: 39 }],
+        oldest: [],
+        youngest: [],
+    })),
+};
+const DRAFT_ROUNDS = {
+    teams: 12,
+    years: [2015, 2025],
+    rounds: [
+        {
+            round: 1,
+            cells: ["QB", "RB", "WR", "TE"].map((position) => ({
+                position,
+                drafted: 50,
+                top12: 20,
+                top24: 30,
+                top36: 40,
+                best: [],
+                worst: [],
+            })),
+        },
+    ],
+};
+const SPLITS = { closed: "This season's games aren't in yet.", rows: [] };
+
 /** What is not about the league, by path. */
 const GENERAL = {
+    "/api/v1/ages": AGES,
+    "/api/v1/ages/yours": { players: [] },
+    "/api/v1/draft-rounds": DRAFT_ROUNDS,
+    "/api/v1/nfl/splits": SPLITS,
     "/api/v1/account": ACCOUNT,
     "/api/v1/account/draft-reading": {},
     "/api/v1/alerts": { available: false },
