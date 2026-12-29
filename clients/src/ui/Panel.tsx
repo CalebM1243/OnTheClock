@@ -100,6 +100,10 @@ export interface PanelBoard {
   /** "8 since your pick", beside the latest picks; "" when the room has made none while
    * the person waited (or the page can't tell). Left out: a page without that list. */
   readonly since?: string;
+  /** The same latest picks drawn, in place of the words, which stay for a screen reader. */
+  readonly strip?: JSX.Element | null;
+  /** Seconds a team has for a pick, for the bar that empties along the clock's foot. */
+  readonly pickSeconds?: number | null;
   readonly body: (view: BoardView, onView: (view: BoardView) => void) => JSX.Element;
 }
 
@@ -393,6 +397,12 @@ function longLine(sub: string): "true" | undefined {
   return sub.startsWith(NIGHT_WORDS) || saysWait(sub) ? "true" : undefined;
 }
 
+/** The share of the pick's time that is left, for the bar along the clock's foot. */
+function timeLeft(left: number | null, of: number | null): { "--left": number } | undefined {
+  if (left === null || of === null) return undefined;
+  return { "--left": Math.min(1, left / of) };
+}
+
 function Clock(props: {
   readonly clock: ClockView;
   readonly behind: boolean;
@@ -400,6 +410,7 @@ function Clock(props: {
   /** Stands over the headline and last sale, which keep their room under it. */
   readonly now?: JSX.Element | null;
   readonly other?: OtherDraftLine | undefined;
+  readonly pickSeconds: number | null;
 }) {
   const { clock } = props;
   const low = clock.secondsLeft !== null && clock.secondsLeft <= 15;
@@ -415,6 +426,7 @@ function Clock(props: {
       data-won={clock.won === true ? "true" : undefined}
       data-long={longLine(clock.sub)}
       aria-label="Draft clock"
+      style={timeLeft(clock.secondsLeft, props.pickSeconds)}
     >
       <ClockText clock={clock} now={props.now ?? null} />
       {clock.startSeconds === undefined ? null : (
@@ -2159,6 +2171,7 @@ function PanelClock(props: { readonly panel: PanelProps; readonly now: JSX.Eleme
       extra={clockExtra}
       now={props.now}
       other={other}
+      pickSeconds={props.panel.board?.pickSeconds ?? null}
     />
   );
 }
@@ -2286,6 +2299,7 @@ function Taken(props: {
       type="button"
       class="otc-taken"
       data-empty={taken === "" ? "true" : "false"}
+      data-strip={props.board?.strip ? "" : undefined}
       disabled={taken === ""}
       title={taken || undefined}
       onClick={() => {
@@ -2293,7 +2307,9 @@ function Taken(props: {
         props.onOpen();
       }}
     >
-      <span class="otc-taken-names">{taken}</span>
+      {/* The strip shows who is up before the first pick too: the button must have words. */}
+      <span class="otc-taken-names">{taken || (props.board?.strip ? "No picks yet" : "")}</span>
+      {props.board?.strip}
       {since === "" ? null : <span class="otc-taken-since">{since}</span>}
     </button>
   );

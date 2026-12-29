@@ -6,6 +6,7 @@ import type { DraftPick, DraftSnapshot } from "../core/api.gen";
 import { teamChoices } from "../core/view";
 import { DraftGrid, type BoardTeam } from "../ui/DraftBoard";
 import { DRAFT_BOARD_CSS } from "../ui/draft-board.styles";
+import { columnOf } from "./pick-order";
 
 /** The board fills the tab and scrolls inside it. A computer shows the whole draft: the
  * lists beside it step aside while the board is open. On a phone on its side the page scrolls,
@@ -27,17 +28,6 @@ const LIVE_CSS = `${DRAFT_BOARD_CSS}
 @media (forced-colors: active) { .otp-live .otp-board-grid td[data-next], .otp-live .otp-board-grid td[data-now] { outline: 1px solid Highlight; } }
 .otp-grid-box .otp-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 `;
-
-/** The column of a pick in a draft with a pick order (a snake turns round each round,
- * from the reversal round on the other way). */
-export function columnOf(pickNo: number, settings: DraftSnapshot["context"]["settings"]): number {
-  const { teams, draftType, reversalRound } = settings;
-  const round = Math.ceil(pickNo / teams);
-  const inRound = pickNo - (round - 1) * teams;
-  let backwards = draftType === "snake" && round % 2 === 0;
-  if (draftType === "snake" && reversalRound > 0 && round >= reversalRound) backwards = !backwards;
-  return backwards ? teams + 1 - inRound : inRound;
-}
 
 /** The person's next pick on the board: null in an auction, or with none left. */
 function nextCell(
