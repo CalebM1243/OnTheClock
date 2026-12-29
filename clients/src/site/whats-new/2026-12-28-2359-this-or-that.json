@@ -1,5 +1,6 @@
 {
   "title": "This or that",
   "text": "Tap the player you'd rather have, two at a time, and your own list makes itself.",
-  "href": "/app/this-or-that/"
+  "href": "/app/this-or-that/",
+  "adds": true
 }

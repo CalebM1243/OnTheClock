@@ -84,6 +84,7 @@ from ontheclock.prediction.switching import (
     flags_of,
     forward,
 )
+from ontheclock.prediction.tablecheck import short_tables
 from ontheclock.prediction.training import (
     Examples,
     Prepared,
@@ -215,6 +216,8 @@ class PipelineResult:
         room = self.info.get("room_share")
         if isinstance(room, Mapping):
             table += _room_lines(room)
+        for line in self.info.get("short_adp_tables") or ():
+            table += f"\nWARNING, average-pick table too short: {line}"
         sealed = self.info.get("sealed_drafts_left_out")
         if not isinstance(sealed, Mapping):
             return table
@@ -569,12 +572,14 @@ def run_pipeline(source: Source, config: PipelineConfig | None = None) -> Pipeli
         "split_plan": split.to_dict(),
         "max_rounds": ds.max_rounds,
         "adp_week_decay": ds.adp_week_decay,
+        "adp_kept_drafts": ds.adp_kept_drafts,
         "min_teams": ds.min_teams,
         "max_teams": ds.max_teams,
         "model_half_drafts_by_season": dict(sorted(seasons.items())),
         "adp_tables": {
             key: table.drafts for key, table in sorted(book.tables.items()) if "@" not in key
         },
+        "short_adp_tables": short_tables(book),
         "adp_weekly_tables": sum("@" in key for key in book.tables),
         "sealed_drafts_left_out": {"train": sealed["train"], "test": sealed["test"]},
         "train_drafts_available": roles["train"],

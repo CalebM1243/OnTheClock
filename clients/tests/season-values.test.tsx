@@ -107,7 +107,8 @@ describe("the steals and busts page", () => {
     fireEvent.click(screen.getByRole("button", { name: "K" }));
     expect(screen.getByText(/Try another position/)).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Scoring"), { target: { value: "std" } });
-    await screen.findByText("Made Up3");
+    // The list and the position stay as chosen while the new numbers are read.
+    await screen.findByText(/Try another position/);
     expect(asked.at(-1)).toContain("scoring=std&teams=10");
   });
 

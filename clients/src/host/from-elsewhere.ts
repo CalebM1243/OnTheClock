@@ -27,6 +27,8 @@ export interface LeagueRules {
   readonly rounds: number;
   readonly snake: boolean;
   readonly auction: boolean;
+  /** Each team's money, in an auction league. */
+  readonly budget: number;
   /** Spots of the league that this page has no column for, by name. */
   readonly leftOut: readonly string[];
 }
@@ -47,6 +49,7 @@ export function leagueRules(store: TextStore): LeagueRules | null {
     rounds: Math.min(MAX_ROUNDS, Math.max(1, all + setup.defenders)),
     snake: setup.linear !== true,
     auction: setup.auction,
+    budget: setup.budget,
     leftOut: [
       ...others.map(([, label]) => label),
       ...(setup.defenders > 0 ? ["individual defenders"] : []),

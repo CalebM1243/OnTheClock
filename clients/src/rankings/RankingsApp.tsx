@@ -13,6 +13,7 @@ import { Loading } from "../league/Loading";
 import type { LeagueFetch } from "../league/load";
 import { Tap, PlayerOpener } from "../player/Tap";
 import { Empty } from "../site/Empty";
+import { upTo, useKept } from "../site/keep-choice";
 import { KeyForm } from "../site/KeyForm";
 import { loadSetup } from "../site/league-setup";
 import { PageHeader } from "../site/PageHeader";
@@ -33,6 +34,7 @@ import {
 } from "./load";
 import { amongWords, asked, query, shownOf, SHOWS, type Show } from "./show";
 import { loadWhose, loadWhoseLine, type Whose } from "./whose";
+import { teamWash } from "../ui/team-colors";
 import { PlayerMeta } from "../ui/PlayerMeta";
 import { FOUR, useWide } from "./columns";
 import { WHY_RANKINGS } from "../site/why-differ";
@@ -94,6 +96,7 @@ export function RankingsApp(props: RankingsAppProps): JSX.Element {
     ...own(storage),
     ...(first.position === undefined ? {} : { position: first.position }),
     ...(first.span === undefined ? {} : { span: first.span }),
+    ...(first.scoring === undefined ? {} : { scoring: first.scoring }),
   }));
   // The four columns need a wide screen: a narrow one starts where it always has.
   const choice = useMemo<Choice>(
@@ -102,7 +105,7 @@ export function RankingsApp(props: RankingsAppProps): JSX.Element {
   );
   const [attempt, setAttempt] = useState(0);
   const { whose, teams } = useWhose(props, token);
-  useAddress(query(show, choice));
+  useAddress(query(show, choice, { picked, scoring: own(storage).scoring }));
   const { loaded, kept } = useLast({
     storage,
     token,
@@ -240,17 +243,25 @@ function Pickers(props: {
         value={choice.span}
         onPick={(span) => onPick({ span })}
       />
+      <select
+        aria-label="Scoring"
+        value={choice.scoring}
+        onChange={(e) => {
+          const picked = SCORINGS.find(([value]) => value === e.currentTarget.value);
+          if (picked !== undefined) onPick({ scoring: picked[0] });
+        }}
+      >
+        {SCORINGS.map(([value, name]) => (
+          <option key={value} value={value}>
+            {name}
+          </option>
+        ))}
+      </select>
       <Choices
         label="Position"
         options={wide ? [["four", "All"] as const, ...POSITIONS] : POSITIONS}
         value={choice.position}
         onPick={(position) => onPick({ position })}
-      />
-      <Choices
-        label="Scoring"
-        options={SCORINGS}
-        value={choice.scoring}
-        onPick={(scoring) => onPick({ scoring })}
       />
     </div>
   );
@@ -430,7 +441,8 @@ function List(props: {
   readonly whose: Whose | null;
 }): JSX.Element {
   const { players } = props;
-  const [shown, setShown] = useState(PAGE);
+  // Kept, so that a reload has the rows to come back to.
+  const [shown, setShown] = useKept("rankings.shown", upTo(5_000), PAGE);
   const added = useAddedRows(shown);
   return (
     <section class="ots-card otrk" aria-label="Ranked players">
@@ -498,7 +510,12 @@ function Row(props: {
   const { player, mark } = props;
   const game = props.week ? gameWords(player) : "";
   return (
-    <li class="otrk-row ot-taps" data-gap={props.gap} data-state={props.week ? player.state : ""}>
+    <li
+      class="otrk-row ot-taps"
+      data-gap={props.gap}
+      data-state={props.week ? player.state : ""}
+      style={{ "--team": teamWash(player.team) }}
+    >
       <span class="otrk-rank">{player.rank}</span>
       <Tap
         player={{

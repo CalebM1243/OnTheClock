@@ -22,6 +22,10 @@ const TYPES = {
     ".json": "application/json",
 };
 
+/** For a check that looks at a page once it stands still: opening a tab or closing a player's
+ * sheet then takes no 0.3 to 0.6 s of movement each time. player-view, page-fade and thumb
+ * check the movement itself. */
+export const CALM = { reducedMotion: "reduce" };
 export const DESKTOP = { viewport: { width: 1440, height: 900 } };
 export const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
 export const SMALL_PHONE = {

@@ -1,5 +1,6 @@
 {
   "title": "Our drafts",
   "text": "Every past draft of your Sleeper league, colored by how the picks turned out.",
-  "href": "/app/league/#past-drafts"
+  "href": "/app/league/#past-drafts",
+  "adds": true
 }

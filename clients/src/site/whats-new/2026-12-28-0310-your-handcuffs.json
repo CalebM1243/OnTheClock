@@ -1,5 +1,6 @@
 {
   "title": "Your running backs' backups",
   "text": "The Handcuffs page now starts with your own running backs when you are signed in with a league, and says who has each backup.",
-  "href": "/app/handcuffs/"
+  "href": "/app/handcuffs/",
+  "adds": true
 }

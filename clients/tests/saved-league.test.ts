@@ -107,6 +107,8 @@ const KEPT = [
 ];
 /** Addresses of the pages opened lately, for Everything (#2223): no league in them. */
 KEPT.push("ontheclock.opened.v1");
+/** The half-made trade, in the tab's own store: cleared on sign-out, ids only (#2975). */
+KEPT.push("ontheclock.league.trade.v1");
 /** How many broken-page reports left this browser today (#1345): a date and a count. */
 KEPT.push("ontheclock.pageErrors.v1");
 
@@ -118,6 +120,8 @@ KEPT.push("ontheclock.turnsignal.v1");
 KEPT.push("ontheclock.add-to-phone.v1");
 /** Which voice the week recap is read in: about the page, not a league (#1106). */
 KEPT.push("ontheclock.recap-voice");
+/** List or side by side on the Board: a view choice (#2954). */
+KEPT.push("ontheclock.board.side.v1");
 /** Which order the Board page lists players in: a view choice, not a league. */
 KEPT.push("ontheclock.board.order.v1", "ontheclock.board.kind.v1");
 /** How often each set of names was drawn (fingerprints only): signing out doesn't reset it.

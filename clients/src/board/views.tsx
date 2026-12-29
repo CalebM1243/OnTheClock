@@ -3,6 +3,8 @@ import { ordinal } from "../core/ordinal";
 import { createContext, type ComponentChildren, type FunctionComponent, type JSX } from "preact";
 import { useCallback, useContext, useMemo, useRef, useState } from "preact/hooks";
 
+import { oneOf, useKept } from "../site/keep-choice";
+
 import type { BoardOut, BoardPlayer, NoteOut } from "../core/api.gen";
 import { EmptyState } from "../site/PageTitle";
 import { PlayerPic } from "../ui/PlayerPic";
@@ -19,12 +21,20 @@ import { STAR_TAG } from "../core/my-list";
 import { Star, TagsContext } from "../ui/tags";
 import { TierStrip, tierHeadId } from "./TierStrip";
 import { Toolbar } from "./Toolbar";
-import { KindChoice, LazyTierChart, useKind } from "./ChartChoice";
+import {
+  KindChoice,
+  LazySideBySide,
+  LazyTierChart,
+  SideChoice,
+  useKind,
+  useSide,
+  type Kind,
+} from "./ChartChoice";
 import { useFilter, type Filtering } from "./use-filter";
 import type { Pick } from "../core/pick-order";
 import { orderBlocks } from "./draft-order";
 import type { ListOrder } from "./use-list-order";
-import { boardFacts, noteFieldId, priceLine } from "./facts";
+import { boardFacts, noteFieldId, PriceTag } from "./facts";
 import {
   DraftSpotContext,
   OrderChoice,
@@ -127,6 +137,8 @@ export function numbersFrom(board: BoardOut, twoQb: boolean): string {
   return `${season}${why}${twoQb ? " · superflex list" : ""}`;
 }
 
+const AT_POSITION = oneOf<PositionFilter>("all", ...POSITIONS);
+
 export function TiersView(
   props: ListProps & {
     readonly twoQb?: boolean;
@@ -135,7 +147,7 @@ export function TiersView(
 ): JSX.Element {
   const { board, notes, onSeeNotes } = props;
   const rookies = useContext(RookiesContext);
-  const [position, setPosition] = useState<PositionFilter>("all");
+  const [position, setPosition] = useKept<PositionFilter>("board.position", AT_POSITION, "all");
   const [query, setQuery] = useState("");
   const searching = query.trim() !== "";
   const spot = useContext(DraftSpotContext);
@@ -144,6 +156,7 @@ export function TiersView(
   // One position can be drawn; every position at once can't (issue #2115).
   const charted = position !== "all" && kind === "chart";
   const inOrder = !charted && order === "draft";
+  const side = useSide(board, position === "all" && !inOrder);
   const filter = useFilter({
     board,
     notes: notes.byId,
@@ -168,7 +181,7 @@ export function TiersView(
       aria-labelledby="otb-tiers-title"
     >
       <h2 id="otb-tiers-title" class="otb-sr">
-        {tiersTitle(position, rookies, inOrder)}
+        {side.on ? "Tiers by position" : tiersTitle(position, rookies, inOrder)}
       </h2>
       <Toolbar
         positions={rookies ? rookiePositions(board, position) : POSITIONS}
@@ -182,10 +195,11 @@ export function TiersView(
       {inOrder && spot !== null && <OrderWords spot={spot} />}
       <Listed
         charted={charted}
-        kind={position === "all" ? null : <KindChoice kind={kind} onKind={setKind} />}
+        side={side.on}
+        kind={<HowShown position={position} kind={kind} onKind={setKind} side={side} />}
         order={offered ? order : null}
         onOrder={chooseOrder}
-        strip={searching || filter.on || inOrder ? null : strip}
+        strip={searching || filter.on || inOrder || side.on ? null : strip}
         inOrder={inOrder}
         tiers={tiers}
         players={shown}
@@ -208,12 +222,26 @@ export function TiersView(
 
 const NO_PICKS: readonly Pick[] = [];
 
+/** The other way to draw this list, where there is one. */
+function HowShown(props: {
+  readonly position: PositionFilter;
+  readonly kind: Kind;
+  readonly onKind: (kind: Kind) => void;
+  readonly side: ReturnType<typeof useSide>;
+}): JSX.Element | null {
+  const { position, side } = props;
+  if (position !== "all") return <KindChoice kind={props.kind} onKind={props.onKind} />;
+  return side.offered ? <SideChoice on={side.on} onSide={side.choose} /> : null;
+}
+
 /** Everything between the toolbar and the count: the players as a list or, for one position,
  * as a chart, with what stands over either. */
 function Listed(props: {
   readonly charted: boolean;
-  /** "List" or "Chart", where one position is chosen. */
-  readonly kind: JSX.Element | null;
+  /** The four positions side by side, in place of the list. */
+  readonly side: boolean;
+  /** "List" or "Chart" for one position; "List" or "Side by side" for all of them. */
+  readonly kind: JSX.Element;
   readonly order: Order | null;
   readonly onOrder: (order: Order) => void;
   readonly strip: JSX.Element | null;
@@ -240,7 +268,9 @@ function Listed(props: {
       {filter.line}
       {props.players.length === 0 &&
         (filter.nothing ?? <NothingListed board={board} query={query} position={position} />)}
-      {charted ? (
+      {props.side ? (
+        <LazySideBySide board={board} notes={notes} players={props.players} />
+      ) : charted ? (
         <LazyTierChart
           board={board}
           notes={notes}
@@ -578,12 +608,21 @@ export function dropText(
 
 export function GapsView(props: ListProps): JSX.Element {
   const { board, notes } = props;
-  const by = useContext(AuctionContext)?.prices?.by;
+  const auction = useContext(AuctionContext);
+  const by = auction?.prices?.by;
   const keeping = useContext(KeptContext);
   // Nobody can draft a kept player, whatever he would go for.
   const players = board.players.filter((p) => !keeping.has(bareId(p.playerId)));
   const { sleepers, overvalued } =
     by === undefined ? gaps(players) : priceGaps(players, (p) => by.get(bareId(p.playerId)));
+  // Opened before the prices are in: the picks say nothing about an auction.
+  if (auction !== null && by === undefined)
+    return (
+      <section class="ots-card otb-section" data-plain="true" aria-labelledby="otb-sleepers-title">
+        <h2 id="otb-sleepers-title">Bargains</h2>
+        <p role="status">Prices are on their way.</p>
+      </section>
+    );
   // An auction compares prices, so only the list's places can be a year out of step.
   if (by === undefined && listIsNewer(board))
     return (
@@ -810,7 +849,8 @@ export const RookiesContext = createContext(false);
  * grayed (#1539). */
 export const KeptContext = createContext<ReadonlySet<string>>(new Set());
 
-/** What he goes for, on his row: his average pick, or in an auction his prices. */
+/** What he goes for, on his row: his average pick. In an auction the price is the row's
+ * large number, and our value stands here instead. */
 function Cost(props: {
   readonly player: BoardPlayer;
   readonly board: BoardOut;
@@ -819,15 +859,17 @@ function Cost(props: {
 }): JSX.Element | null {
   const auction = useContext(AuctionContext);
   if (props.kept) return <span class="otb-badge otb-kept">Kept</span>;
-  // No usual draft spot (no rookie has one): nothing to say, rather than a dash.
-  if (auction === null && props.player.adp === null) return null;
   if (auction !== null) {
+    // With no price to lead with, the value is still the large number.
+    if (auction.failed && auction.prices === null) return null;
     return (
-      <span class="otb-num otb-price" title="Likely price, and the most worth bidding">
-        {priceLine(auction, props.player)}
+      <span class="otb-num" title="Our value">
+        value {props.player.value.toFixed(0)}
       </span>
     );
   }
+  // No usual draft spot (no rookie has one): nothing to say, rather than a dash.
+  if (props.player.adp === null) return null;
   return (
     <span class="otb-num" title="Average draft position">
       <span class="otb-avg">avg </span>pick {roundPick(props.player.adp, props.board.teams)}
@@ -935,7 +977,7 @@ export function PlayerRow(props: {
         />
         {note !== undefined && note.note !== "" && <span class="otb-note">“{note.note}”</span>}
       </span>
-      <Value player={player} top={top} />
+      <Lead player={player} top={top} kept={kept} />
       <RowStar player={player} note={note} />
       <NoteButton
         player={player}
@@ -981,6 +1023,22 @@ function Badges(props: {
 }
 
 /** His value, as a number and a bar against the top player's. */
+function Lead(props: {
+  readonly player: BoardPlayer;
+  readonly top: number;
+  readonly kept: boolean;
+}): JSX.Element {
+  const { player, top, kept } = props;
+  const auction = useContext(AuctionContext);
+  if (auction === null || kept || (auction.failed && auction.prices === null))
+    return <Value player={player} top={top} />;
+  return (
+    <span class="otb-val">
+      <PriceTag auction={auction} player={player} />
+    </span>
+  );
+}
+
 function Value({ player, top }: { readonly player: BoardPlayer; readonly top: number }) {
   const words = `Value ${player.value.toFixed(1)} (the top player is ${top.toFixed(0)})`;
   return (
@@ -997,7 +1055,7 @@ function Value({ player, top }: { readonly player: BoardPlayer; readonly top: nu
 }
 
 /** The star, told of this player's note alone: a press elsewhere draws nothing here. */
-function RowStar(props: {
+export function RowStar(props: {
   readonly player: BoardPlayer;
   readonly note: NoteOut | undefined;
 }): JSX.Element {
@@ -1014,7 +1072,7 @@ function RowStar(props: {
 }
 
 /** The note's tag, said on the row. A plain Target is what the pressed star already says. */
-function TagChip(props: {
+export function TagChip(props: {
   readonly note: NoteOut | undefined;
   readonly always: boolean;
 }): JSX.Element | null {

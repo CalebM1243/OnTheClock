@@ -18,6 +18,7 @@
   },
   "sharePicture": "share-schedule.png",
   "description": "The NFL schedule: every club's opponents, byes and weeks 15 to 17.",
+  "early": ["/api/v1/nfl/schedule", "{league}/trade-league{user}"],
   "more": {
     "order": 70,
     "when": ["season", "august"]

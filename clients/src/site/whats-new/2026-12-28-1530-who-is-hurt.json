@@ -1,5 +1,6 @@
 {
   "title": "Who is hurt",
   "text": "See every hurt player in your league on one page, your own players first.",
-  "href": "/app/league/#who-is-hurt"
+  "href": "/app/league/#who-is-hurt",
+  "adds": true
 }

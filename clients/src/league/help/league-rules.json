@@ -1,8 +1,8 @@
 {
   "name": "League rules",
   "href": "/app/league/#league-rules",
-  "answers": "Your league's scoring, lineup spots, pickups and playoffs in plain words.",
-  "read": "A line such as half a point per catch means each reception adds 0.5.",
+  "answers": "Your league's dates this season, scoring, lineup spots, pickups and playoffs.",
+  "read": "Times are your own. A week shows the date of its last game. Add to calendar puts the coming dates in yours.",
   "source": "The settings Sleeper or ESPN send.",
   "limits": "ESPN doesn't send every rule. Check the league itself if it matters."
 }

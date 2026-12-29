@@ -150,6 +150,24 @@ async def _schedule(request: Request, season: int, week: int) -> list[ScheduledG
     ]
 
 
+async def _to_show(request: Request) -> tuple[int, int]:
+    """:func:`_playing`, or the nearest week that has games: the last one played while
+    the next round isn't set, the season before until the new schedule is out, and its
+    first week from then on."""
+    season, week = await _playing(request)
+    lines = get_game_lines(request)
+    games = await lines.season_games(season)
+    if any(g.week == week for g in games):
+        return season, week
+    started = [g.week for g in games if g.kickoff <= lines.now()]
+    if started:
+        return season, max(started)
+    if games:
+        return season, min(g.week for g in games)
+    before = await lines.season_games(season - 1)
+    return (season - 1, max(g.week for g in before)) if before else (season, week)
+
+
 async def _live(request: Request, season: int, week: int) -> dict[str, NflGame]:
     """The scores feed's games of a regular week, by game."""
     if week > REGULAR_WEEKS or not feature_on(request, GAME_CLOCK):
@@ -276,7 +294,7 @@ def _apply(body: PicksIn, kept: WeekPicks) -> WeekPicks:
 @not_counted(PICKS)
 async def current_picks(request: Request) -> PicksOut:
     """The week being played: its games, your picks and your record."""
-    season, week = await _playing(request)
+    season, week = await _to_show(request)
     return await _answer(request, season, week)
 
 

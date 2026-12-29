@@ -10,11 +10,13 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { usernameProblem } from "../../core/username";
 import { FRONT_PEEK_KEY } from "../../site/saved-league";
 import type { TextStore } from "../remembered";
+import type { Early } from "./early";
 import type { PeekCardProps } from "./peek-card";
 import {
   ESPN_TYPED,
   LINK_TYPED,
   PEEK_BUTTON,
+  PEEK_ESPN,
   PEEK_FIELD,
   PEEK_LABEL,
   PEEK_PROMISE,
@@ -98,35 +100,17 @@ function useFocusSample(asked: unknown, card: unknown) {
   return { box, toCard };
 }
 
-export function Peek(props: {
-  readonly store: TextStore;
-  /** A name handed over in the address (the League page's "without an account" link): its
-   * league is shown at once. */
-  readonly first?: string | undefined;
-  /** With `first`, from a shared link: which of their leagues to open on. */
-  readonly firstLeague?: string | undefined;
-  /** For tests: where the card comes from. */
-  readonly load?: () => Promise<Card>;
-  /** The page's way in, shown under the card's last words. */
-  readonly children?: ComponentChildren;
-}): JSX.Element {
-  const handed = props.first !== undefined && typedProblem(props.first) === null;
-  const [typed, setTyped] = useState(() =>
-    handed ? (props.first ?? "").trim().replace(/^@/, "") : keptName(props.store),
-  );
+/** The card, fetched the first time something is asked of it, and what it was asked. */
+function useCard(load: () => Promise<Card> = loadCard) {
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   /** undefined: nothing asked; null: the sample; a string: that username. */
   const [asked, setAsked] = useState<string | null | undefined>(undefined);
   const [card, setCard] = useState<{ readonly Card: Card } | null>(null);
-
-  const { box, toCard } = useFocusSample(asked, card);
-
   const show = (who: string | null): void => {
     setProblem(null);
     if (card !== null) return void setAsked(who);
     setBusy(true);
-    const load = props.load ?? loadCard;
     // Once more on a failed download, then say so.
     void load()
       .catch(load)
@@ -139,21 +123,80 @@ export function Peek(props: {
       )
       .finally(() => setBusy(false));
   };
+  return { problem, setProblem, busy, asked, card, show };
+}
 
-  useEffect(() => {
-    if (handed) show(typed);
-  }, []);
+/** The other ways to look: an ESPN league, and the sample while it isn't up. */
+function OtherWays(props: { readonly onSample: (() => void) | null }): JSX.Element {
+  return (
+    <p class="otf-peek-else">
+      <a href="extension/">{PEEK_ESPN}</a>
+      {props.onSample === null ? null : (
+        <button type="button" class="otf-peek-sample" onClick={props.onSample}>
+          {PEEK_SAMPLE}
+        </button>
+      )}
+    </p>
+  );
+}
 
-  const submit = (event: Event): void => {
-    event.preventDefault();
+/** Puts the cursor back behind the last letter of the box. */
+function focusEnd(box: HTMLElement | null): void {
+  const field = box?.querySelector<HTMLInputElement>("#otf-peek-name");
+  field?.focus({ preventScroll: true });
+  field?.setSelectionRange(field.value.length, field.value.length);
+}
+
+export function Peek(props: {
+  readonly store: TextStore;
+  /** A name handed over in the address (the League page's "without an account" link): its
+   * league is shown at once. */
+  readonly first?: string | undefined;
+  /** With `first`, from a shared link: which of their leagues to open on. */
+  readonly firstLeague?: string | undefined;
+  /** What was typed and pressed before this code was here. */
+  readonly early?: Early | undefined;
+  /** For tests: where the card comes from. */
+  readonly load?: () => Promise<Card>;
+  /** The page's way in, shown under the card's last words. */
+  readonly children?: ComponentChildren;
+}): JSX.Element {
+  const handed = props.first !== undefined && typedProblem(props.first) === null;
+  const named = (props.first ?? "").trim().replace(/^@/, "");
+  // A leaguemate's shared link names its sender: not a name for this visitor to sign in with.
+  const theirs = props.firstLeague === undefined ? null : named;
+  const [typed, setTyped] = useState(() =>
+    handed ? named : props.early?.typed || keptName(props.store),
+  );
+  const { problem, setProblem, busy, asked, card, show } = useCard(props.load);
+  const { box, toCard } = useFocusSample(asked, card);
+
+  const showTyped = (): void => {
     const wrong = typedProblem(typed);
     if (wrong !== null) return void setProblem(wrong);
     show(typed.trim().replace(/^@/, ""));
   };
+  const showSample = (): void => {
+    toCard.current = true;
+    show(null);
+  };
+
+  useEffect(() => {
+    if (props.early?.focused) focusEnd(box.current);
+    if (handed) show(typed);
+    else if (props.early?.pressed === "name") showTyped();
+    else if (props.early?.pressed === "sample") showSample();
+  }, []);
 
   return (
     <div class="otf-peek" ref={box}>
-      <form onSubmit={submit} noValidate>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          showTyped();
+        }}
+        noValidate
+      >
         <label for="otf-peek-name">{PEEK_LABEL}</label>
         <Row typed={typed} busy={busy} onTyped={setTyped} />
         {problem === null ? null : (
@@ -169,23 +212,12 @@ export function Peek(props: {
         <card.Card
           username={asked}
           league={props.firstLeague}
-          onFound={(name) => keepName(props.store, name)}
+          onFound={(name) => name !== theirs && keepName(props.store, name)}
         >
           {props.children}
         </card.Card>
       ) : null}
-      {asked === null ? null : (
-        <button
-          type="button"
-          class="otf-peek-sample"
-          onClick={() => {
-            toCard.current = true;
-            show(null);
-          }}
-        >
-          {PEEK_SAMPLE}
-        </button>
-      )}
+      <OtherWays onSample={asked === null ? null : showSample} />
     </div>
   );
 }
@@ -200,6 +232,8 @@ export const PEEK_FORM_CSS = `
 .otf-peek-row input::placeholder { color: var(--ot-faint); }
 .otf-peek-row .otf-primary { flex: none; padding: 6px 18px; }
 .otf-peek-promise { color: var(--ot-muted); font-size: var(--ot-text-sm); }
-.otf-peek-sample { align-self: flex-start; min-height: 44px; padding: 0; border: 0; background: none; color: var(--ot-link); font: inherit; font-size: var(--ot-text-base); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.otf-peek-else { display: flex; flex-wrap: wrap; column-gap: 24px; font-size: var(--ot-text-base); }
+.otf-peek-else a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ot-link); text-underline-offset: 3px; }
+.otf-peek-sample { min-height: 44px; padding: 0; border: 0; background: none; color: var(--ot-link); font: inherit; font-size: var(--ot-text-base); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 @media (max-width: 359px) { .otf-peek-row { flex-direction: column; } }
 `;

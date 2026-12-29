@@ -1,5 +1,5 @@
 /** The preseason's games as lists: the person's own players, then by club or position. */
-import type { JSX } from "preact";
+import type { ComponentChildren, JSX } from "preact";
 import { useState } from "preact/hooks";
 
 import type { PreseasonOut } from "../core/api.gen";
@@ -29,48 +29,52 @@ const FIRST = 24;
 
 type Named = Pick<Row, "playerId" | "name" | "position" | "team">;
 
-function Who(props: { readonly row: Named }): JSX.Element {
+/** A player's face and name; `did` is the line under them. Under a club's own heading the
+ * club isn't said again on each row. */
+function Who(props: {
+  readonly row: Named;
+  readonly inClub?: boolean;
+  readonly did?: ComponentChildren;
+}): JSX.Element {
   const { playerId, name, position, team } = props.row;
   const man = { playerId, name, position, team };
   return (
-    <p class="otpre-who">
+    <li class="otpre-man ot-taps">
       <Tap
         player={{ ...man, bySleeperId: true }}
         pic={<PlayerPic player={man} source="sleeper" />}
       />
       <span class="otpre-name">
-        <b>{props.row.name}</b>
-        <span class="otpre-meta">
-          <PlayerMeta player={{ position: props.row.position }} />
-          <ClubLink code={props.row.team}>
-            <ClubLogo code={props.row.team} />
-          </ClubLink>
-        </span>
+        <b>{name}</b>
+        <PlayerMeta
+          player={{ position }}
+          meets={props.inClub === true ? "" : <ClubLink code={team}>{team}</ClubLink>}
+        />
+        {props.did}
       </span>
-    </p>
-  );
-}
-
-function Man({ row }: { readonly row: Row }): JSX.Element {
-  const started = startedWords(row);
-  return (
-    <li class="otpre-man ot-taps">
-      <Who row={row} />
-      <p class="otpre-did">
-        {started !== "" && <b class="otpre-started">{started}</b>}
-        <span>{snapsWords(row)}</span>
-        {row.targets > 0 && <span>{targetsWords(row.targets)}</span>}
-        {row.carries > 0 && <span>{carriesWords(row.carries)}</span>}
-      </p>
     </li>
   );
 }
 
-function Men({ men }: { readonly men: readonly Row[] }): JSX.Element {
+function Man(props: { readonly row: Row; readonly inClub: boolean }): JSX.Element {
+  const { row } = props;
+  const started = startedWords(row);
+  const did = (
+    <span class="otpre-did">
+      {started !== "" && <b class="otpre-started">{started}</b>}
+      <span>{snapsWords(row)}</span>
+      {row.targets > 0 && <span>{targetsWords(row.targets)}</span>}
+      {row.carries > 0 && <span>{carriesWords(row.carries)}</span>}
+    </span>
+  );
+  return <Who row={row} inClub={props.inClub} did={did} />;
+}
+
+function Men(props: { readonly men: readonly Row[]; readonly inClub?: boolean }): JSX.Element {
   return (
     <ul class="otpre-men">
-      {men.map((row) => (
-        <Man key={row.playerId} row={row} />
+      {props.men.map((row) => (
+        <Man key={row.playerId} row={row} inClub={props.inClub === true} />
       ))}
     </ul>
   );
@@ -82,15 +86,15 @@ function Club(props: { readonly code: string; readonly men: readonly Row[] }): J
   const top = starters(props.men);
   const men = POSITIONS.flatMap((at) => props.men.filter((row) => row.position === at));
   return (
-    <details class="ots-card otpre-club" onToggle={(e) => setOpen(e.currentTarget.open)}>
+    <details class="ots-card otpre-fold otpre-club" onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>
-        <span class="otpre-title">
-          <ClubLogo code={props.code} />
-          {clubOf(props.code)?.name ?? props.code}
+        <ClubLogo code={props.code} />
+        <span class="otpre-head">
+          <span class="otpre-title">{clubOf(props.code)?.name ?? props.code}</span>
+          {top !== "" && <span class="otpre-top">Started: {top}</span>}
         </span>
-        {top !== "" && <span class="otpre-top">Started: {top}</span>}
       </summary>
-      {open && <Men men={men} />}
+      {open && <Men men={men} inClub />}
     </details>
   );
 }
@@ -127,14 +131,23 @@ function SatOut(props: { readonly games: PreseasonOut; readonly pick: Chosen }) 
   const men = satOut(props.games.satOut, props.pick);
   if (men.length === 0) return null;
   return (
-    <details class="ots-card otpre-sat">
-      <summary>Sat out (clubs often rest their starters)</summary>
+    <details class="ots-card otpre-fold otpre-sat">
+      <summary>
+        <span class="otpre-head">
+          <span class="otpre-title">Sat out</span>
+          <span class="otpre-top">Clubs often rest their starters.</span>
+        </span>
+      </summary>
       <ul class="otpre-men">
         {men.map((one) => (
-          <li class="otpre-man ot-taps" key={one.playerId}>
-            <Who row={one} />
-            {props.pick === "all" && one.games > 1 && <p class="otpre-did">{one.games} games</p>}
-          </li>
+          <Who
+            key={one.playerId}
+            row={one}
+            did={
+              props.pick === "all" &&
+              one.games > 1 && <span class="otpre-did">{one.games} games</span>
+            }
+          />
         ))}
       </ul>
     </details>

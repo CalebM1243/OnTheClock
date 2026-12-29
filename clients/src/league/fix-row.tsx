@@ -3,23 +3,15 @@
  * and still plays, never a gain and never "Suggested". */
 import type { JSX } from "preact";
 
-import type { LineupHoleOut } from "../core/api.gen";
-import { Tap } from "../player/Tap";
+import type { LineupHoleOut, WaiverAdvice } from "../core/api.gen";
+import { Tap, TapName } from "../player/Tap";
 import { Icon } from "../site/Icon";
 import { PlayerMeta } from "../ui/PlayerMeta";
 import type { Asking } from "./find-player";
 import { dayAndTime, holeMove, type Goal } from "./move-row";
-import { askFree, slotPosition, stillFreeLine, type StillFreeLine } from "./still-free";
+import { spotMove } from "./spot-move";
+import { askFree, slotPosition, type StillFreeLine } from "./still-free";
 import { useFreeAt } from "./StillFree";
-
-export const DROP_LOCKED = "Your usual drops are locked. Drop someone on a bye.";
-
-/** What a lock on drops means for this spot: the player leaving it may be the one on a bye. */
-export function lockedLine(hole: LineupHoleOut): string {
-  const { player } = hole;
-  if (hole.onBye !== true || player === null || player.locked === true) return DROP_LOCKED;
-  return `${player.name} is on a bye, so he can still be dropped.`;
-}
 
 /** The row in To do of a spot whose player won't score. */
 export const holeRowId = (playerId: string): string => `otl-hole-${playerId}`;
@@ -46,8 +38,8 @@ export interface FixRowProps {
   readonly words: string;
   /** Where the free players' list is asked for; without it the words stand alone. */
   readonly asking?: Asking | undefined;
-  /** The league site keeps the usual drops locked. */
-  readonly locked?: boolean;
+  /** The waiver answer: a player one of its pickups drops is not named again. */
+  readonly advice?: WaiverAdvice | null;
   /** Opens the Waivers tab. */
   readonly onMore?: (() => void) | undefined;
 }
@@ -59,7 +51,7 @@ function Name({ hole, goal }: Pick<FixRowProps, "hole" | "goal">): JSX.Element {
   return (
     <strong>
       <span class="ot-sr">{title.slice(0, title.indexOf(":") + 2)}</span>
-      {hole.player.name}
+      <TapName player={hole.player} beside />
     </strong>
   );
 }
@@ -88,7 +80,9 @@ function Free({ line }: { readonly line: StillFreeLine & { readonly best: object
     <span class="otl-fix-side">
       <Tap player={player} alone />
       <span class="otl-fix-words">
-        <strong>{player.name}</strong>
+        <strong>
+          <TapName player={player} beside />
+        </strong>
         <PlayerMeta player={player} marks={<span class="otl-tag">Free</span>} />
         <span>{notes.filter(Boolean).join(" · ")}</span>
       </span>
@@ -99,7 +93,8 @@ function Free({ line }: { readonly line: StillFreeLine & { readonly best: object
 export function FixRow(props: FixRowProps): JSX.Element {
   const { hole, asking, onMore } = props;
   const answer = useFreeAt(asking, hole.slot);
-  const line = answer === null ? null : stillFreeLine(answer, hole.slot);
+  const move = answer === null ? null : spotMove(hole, answer, props.advice ?? null);
+  const line = move?.line ?? null;
   const best = line?.best ?? null;
   const more = (): void => {
     askFree(slotPosition(hole.slot) ?? null);
@@ -123,7 +118,7 @@ export function FixRow(props: FixRowProps): JSX.Element {
       </div>
       {line !== null && (
         <div class="otl-fix-tail">
-          {best !== null && props.locked === true && <p class="otl-note">{lockedLine(hole)}</p>}
+          {move !== null && move.drop !== null && <p class="otl-note">{move.drop}</p>}
           {onMore !== undefined && (
             <button type="button" class="otl-fix-more" onClick={more}>
               {line.link}

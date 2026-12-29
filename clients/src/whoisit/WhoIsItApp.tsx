@@ -2,12 +2,13 @@
  * Who is it? (issue #2880), at `/app/who-is-it/`: one player a day to guess from his
  * seasons, six tries. The result and the streak stay in this browser.
  */
-import type { JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import type { JSX, RefObject } from "preact";
+import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { Puzzle, PuzzlePlayer } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import type { LeagueFetch } from "../league/load";
+import { focusHeading, useHeadingOnNew } from "../site/AgainButton";
 import { PageHeader } from "../site/PageHeader";
 import { Problem } from "../site/Problem";
 import { Locked, SignInPage, useSignedOut } from "../site/SignInGate";
@@ -79,6 +80,10 @@ function Today(
       live = false;
     };
   }, [fetch, serverUrl, token, day, attempt]);
+  const result = useRef<HTMLHeadingElement>(null);
+  const shownGame = read?.kind !== "ok" ? undefined : gameOf(read.puzzle, games, practice);
+  // The last guess takes the box it was made in away: the keyboard goes on to the result.
+  useHeadingOnNew(shownGame && over(shownGame), result);
   if (read === null) return <Skeleton shape="rows" />;
   if (read.kind === "needs-key") {
     return <Locked wrongKey={read.wrongKey} onLock={props.onLock} />;
@@ -89,7 +94,7 @@ function Today(
   }
   const { puzzle } = read;
   const counts = puzzle.day === puzzle.today;
-  const game = counts ? (games[String(puzzle.day)] ?? { guesses: [], won: false }) : practice;
+  const game = gameOf(puzzle, games, practice);
   const guess = (player: PuzzlePlayer): void => {
     const next: Game = {
       guesses: [...game.guesses, player.playerId],
@@ -107,6 +112,7 @@ function Today(
   const earlier = (next: number | null): void => {
     setPractice({ guesses: [], won: false });
     setDay(next);
+    focusHeading();
   };
   return (
     <>
@@ -119,7 +125,9 @@ function Today(
         </p>
       )}
       <Board puzzle={puzzle} game={game} onGuess={guess} />
-      {over(game) && <End {...props} puzzle={puzzle} game={game} games={counts ? games : null} />}
+      {over(game) && (
+        <End {...props} title={result} puzzle={puzzle} game={game} games={counts ? games : null} />
+      )}
       {puzzle.today > 1 && (over(game) || !counts) && (
         <button type="button" class="ot-btn" onClick={() => earlier(pick(puzzle.today))}>
           {counts ? "Practice on an earlier one" : "Another earlier one"}
@@ -127,6 +135,12 @@ function Today(
       )}
     </>
   );
+}
+
+/** The game on screen: today's as kept, or a practice one. */
+function gameOf(puzzle: Puzzle, games: Games, practice: Game): Game {
+  if (puzzle.day !== puzzle.today) return practice;
+  return games[String(puzzle.day)] ?? { guesses: [], won: false };
 }
 
 function ClueLine({ clue }: { readonly clue: Clue }): JSX.Element {
@@ -215,6 +229,7 @@ function Guess(props: {
   readonly onGuess: (player: PuzzlePlayer) => void;
 }): JSX.Element {
   const [typed, setTyped] = useState("");
+  const input = useRef<HTMLInputElement>(null);
   const found = matching(props.players, typed, props.taken);
   const choose = (player: PuzzlePlayer): void => {
     setTyped("");
@@ -231,6 +246,7 @@ function Guess(props: {
       <label>
         {props.left === 1 ? "Last guess" : `${props.left} guesses left`}
         <input
+          ref={input}
           type="search"
           value={typed}
           placeholder="Type a name"
@@ -246,7 +262,16 @@ function Guess(props: {
       <ul class="otwi-found">
         {found.map((p) => (
           <li key={p.playerId}>
-            <button type="button" class="ot-btn" onClick={() => choose(p)}>
+            <button
+              type="button"
+              class="ot-btn"
+              onClick={(e) => {
+                // From the keyboard the list goes away under the focus. A tap is left
+                // alone: the phone's keyboard would cover the new clue.
+                if (e.detail === 0) input.current?.focus();
+                choose(p);
+              }}
+            >
               <span>{p.name}</span>
               <span class="otwi-note">
                 {p.position} · {span(p.years)}
@@ -265,6 +290,7 @@ function End(
     readonly game: Game;
     /** `null` for a practice game. */
     readonly games: Games | null;
+    readonly title: RefObject<HTMLHeadingElement | null>;
   },
 ): JSX.Element {
   const { puzzle, game, games } = props;
@@ -288,7 +314,7 @@ function End(
   };
   return (
     <section class="ots-card" aria-label="Result">
-      <h2 aria-live="polite">
+      <h2 aria-live="polite" ref={props.title}>
         {game.won ? `Got him in ${game.guesses.length} of ${TRIES}` : "Not this time"}
       </h2>
       <div class="otwi-who">

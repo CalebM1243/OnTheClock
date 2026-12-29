@@ -1,5 +1,6 @@
 {
   "title": "See every team at once",
   "text": "All rosters puts every team's players side by side, under More on League.",
-  "href": "/app/league/#all-rosters"
+  "href": "/app/league/#all-rosters",
+  "adds": true
 }

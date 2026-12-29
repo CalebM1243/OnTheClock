@@ -3,5 +3,6 @@
   "text": "Under More, NFL games shows each game's score and channel, who has the ball, and which of your starters and your opponent's are playing.",
   "href": "/app/league/#nfl-games",
   "big": true,
-  "page": "/app/league/#nfl-games"
+  "page": "/app/league/#nfl-games",
+  "adds": true
 }

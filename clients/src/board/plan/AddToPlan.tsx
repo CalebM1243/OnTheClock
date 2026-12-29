@@ -1,25 +1,35 @@
-/** "Add to plan" in the player view: pick the round, and he goes at the end of its choices. */
+/** "Add to plan" in the player view: pick the round, or in an auction the roster spot, and he
+ * goes at the end of its choices. */
 import type { JSX } from "preact";
 import { useState } from "preact/hooks";
 
 import type { TapPlayer } from "../../player/Tap";
 import type { LeagueSetup } from "../../site/league-setup";
+import { AddToSpotLater } from "./add-spot-later";
 import type { PlanServer } from "./load";
 import { CHOICES, leagueKey, planRows, roundOf, rowTitle, startRound, withRound } from "./model";
 import { PLAN_CHANGED, usePlan } from "./use-plan";
 
-export function AddToPlan(props: {
+export interface AddToPlanProps {
   readonly player: TapPlayer;
   readonly setup: LeagueSetup;
   readonly server: PlanServer;
   /** His usual pick, where the board says it; chooses the round offered first. */
   readonly usual?: ((playerId: string) => number | null) | undefined;
-}): JSX.Element | null {
+}
+
+export function AddToPlan(props: AddToPlanProps): JSX.Element | null {
+  const { player, setup, server } = props;
+  if (!setup.auction) return <AddToRound {...props} />;
+  return <AddToSpotLater player={player} setup={setup} server={server} />;
+}
+
+function AddToRound(props: AddToPlanProps): JSX.Element | null {
   const { player, setup, server } = props;
   const plan = usePlan(server, leagueKey(setup.source));
   const [chosen, setRound] = useState<number>();
   const { rounds } = plan;
-  if (setup.auction || rounds === null || player.playerId === "") return null;
+  if (rounds === null || player.playerId === "") return null;
   const rows = planRows(setup);
   const teams = setup.leagueTeams ?? setup.teams;
   const usual = props.usual?.(player.playerId) ?? null;

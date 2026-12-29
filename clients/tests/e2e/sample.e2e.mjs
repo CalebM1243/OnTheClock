@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright-core";
 
-import { axeProblems } from "./audit.mjs";
+import { CALM, axeProblems } from "./audit.mjs";
 import { standInServer } from "./server.mjs";
 
 const staticDir = fileURLToPath(new URL("../../dist/dashboard", import.meta.url));
@@ -52,6 +52,7 @@ async function open(viewport, colorScheme) {
     const context = await browser.newContext({
         viewport,
         colorScheme,
+        ...CALM,
         serviceWorkers: "block",
         // axe is added to the page as a script of its own.
         bypassCSP: true,
@@ -158,8 +159,81 @@ async function openNames(page, name) {
 async function show(page, tab, words) {
     // A new address each time, so what a tap opened is gone.
     visits += 1;
+    // So is what the tab keeps: a half-made trade comes back on the view it was left on.
+    await page.evaluate(() => globalThis.sessionStorage.clear()).catch(() => {});
     await page.goto(`${base}/sample/index.html?at=${visits}#${tab}`);
     await page.getByText(words).first().waitFor({ timeout: WAIT });
+}
+
+/** The whole sample on one screen size: every tab, game, name and kind of tap. */
+async function walk(name, viewport) {
+    const { context, page, seen } = await open(viewport, "dark");
+    for (const [tab, words] of TABS) {
+        await show(page, tab, words);
+        const text = await page.locator("#app").innerText();
+        assert.ok(!BAD.test(text), `${name} ${tab}: ${BAD.exec(text)?.[0]}`);
+        assert.ok(text.includes("This is a sample league"), `${name} ${tab}: no bar`);
+        const wide = await page.evaluate(
+            () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        );
+        assert.ok(wide <= 0, `${name} ${tab}: ${wide} px wider than the screen`);
+    }
+    await show(page, "week", "Do now");
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    const more = page.locator(".otl-menu");
+    await more.waitFor({ timeout: WAIT });
+    assert.equal(await more.getByText("Rivalries").count(), 0, "a page the sample lacks");
+    const kept = await page.evaluate(() => ({ ...globalThis.localStorage }));
+    for (const [key, value] of Object.entries(SAVED))
+        assert.equal(kept[key], value, `${name}: ${key} changed`);
+    assert.deepEqual(
+        Object.keys(kept)
+            .filter((key) => key.startsWith("ontheclock.league"))
+            .sort(),
+        Object.keys(SAVED).sort(),
+    );
+    assert.deepEqual(seen, { asked: [], errors: [] }, name);
+    // Every game of the week, one after the other, each with its own two teams.
+    await show(page, "lineup", "Changes to make");
+    await page.getByRole("button", { name: "See both lineups" }).click();
+    await page.getByText("1 of 6").waitFor({ timeout: WAIT });
+    for (let game = 2; game <= 6; game += 1) {
+        await page.getByRole("button", { name: "Next game" }).click();
+        await page.getByText(`${game} of 6`).waitFor({ timeout: WAIT });
+        await page.waitForTimeout(350);
+        const text = await page.locator("#app").innerText();
+        assert.ok(!FAILED.test(text), `${name} game ${game}: ${FAILED.exec(text)?.[0]}`);
+        assert.ok(!/ago|read on ESPN/.test(text), `${name} game ${game}: an old read`);
+    }
+    // A visitor who stays: the League page counts a person's leagues a few seconds after it
+    // opens, and the sample has no list of them to ask for.
+    await page.waitForTimeout(6000);
+    assert.deepEqual(await page.evaluate(() => globalThis.sampleMissed ?? []), [], name);
+    // Your Sunday is a page of its own: in from the bar, and back to the league. The bar's
+    // own link: "See also" at the foot has one of the same name, to the real page.
+    await show(page, "week", "Do now");
+    await page.getByRole("note").getByRole("link", { name: "Your Sunday" }).click();
+    await page.getByText("Your starters and your opponent's").waitFor({ timeout: WAIT });
+    assert.equal(await page.locator('#app a[href^="/app/teams/#"]').count(), 0, name);
+    await page.getByRole("link", { name: "Back to the league" }).click();
+    await page.getByText("Do now").first().waitFor({ timeout: WAIT });
+    const opened = await openNames(page, name);
+    console.log(`${name}: a player opened on ${opened.join(", ")}`);
+    const kinds = await tapEverything(page, seen, name);
+    console.log(`${name}: ${TABS.length} tabs, ${kinds} kinds of tap`);
+    await context.close();
+}
+
+/** This week and Lineup pass axe in both looks. */
+async function rules() {
+    for (const look of ["light", "dark"]) {
+        const { context, page } = await open({ width: 390, height: 844 }, look);
+        for (const [tab, words] of TABS.slice(0, 2)) {
+            await show(page, tab, words);
+            assert.deepEqual(await axeProblems(page), [], `${look} ${tab}`);
+        }
+        await context.close();
+    }
 }
 
 try {
@@ -178,74 +252,12 @@ try {
         await page.waitForURL(/\/sample\/$/, { timeout: WAIT });
         await context.close();
     }
-    for (const [name, viewport] of [
-        ["phone", { width: 390, height: 844 }],
-        ["laptop", { width: 1366, height: 768 }],
-    ]) {
-        const { context, page, seen } = await open(viewport, "dark");
-        for (const [tab, words] of TABS) {
-            await show(page, tab, words);
-            const text = await page.locator("#app").innerText();
-            assert.ok(!BAD.test(text), `${name} ${tab}: ${BAD.exec(text)?.[0]}`);
-            assert.ok(text.includes("This is a sample league"), `${name} ${tab}: no bar`);
-            const wide = await page.evaluate(
-                () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-            );
-            assert.ok(wide <= 0, `${name} ${tab}: ${wide} px wider than the screen`);
-        }
-        await show(page, "week", "Do now");
-        await page.getByRole("button", { name: "More", exact: true }).click();
-        const more = page.locator(".otl-menu");
-        await more.waitFor({ timeout: WAIT });
-        assert.equal(await more.getByText("Rivalries").count(), 0, "a page the sample lacks");
-        const kept = await page.evaluate(() => ({ ...globalThis.localStorage }));
-        for (const [key, value] of Object.entries(SAVED))
-            assert.equal(kept[key], value, `${name}: ${key} changed`);
-        assert.deepEqual(
-            Object.keys(kept)
-                .filter((key) => key.startsWith("ontheclock.league"))
-                .sort(),
-            Object.keys(SAVED).sort(),
-        );
-        assert.deepEqual(seen, { asked: [], errors: [] }, name);
-        // Every game of the week, one after the other, each with its own two teams.
-        await show(page, "lineup", "Changes to make");
-        await page.getByRole("button", { name: "See both lineups" }).click();
-        await page.getByText("1 of 6").waitFor({ timeout: WAIT });
-        for (let game = 2; game <= 6; game += 1) {
-            await page.getByRole("button", { name: "Next game" }).click();
-            await page.getByText(`${game} of 6`).waitFor({ timeout: WAIT });
-            await page.waitForTimeout(350);
-            const text = await page.locator("#app").innerText();
-            assert.ok(!FAILED.test(text), `${name} game ${game}: ${FAILED.exec(text)?.[0]}`);
-            assert.ok(!/ago|read on ESPN/.test(text), `${name} game ${game}: an old read`);
-        }
-        // A visitor who stays: the League page counts a person's leagues a few seconds after it
-        // opens, and the sample has no list of them to ask for.
-        await page.waitForTimeout(6000);
-        assert.deepEqual(await page.evaluate(() => globalThis.sampleMissed ?? []), [], name);
-        // Your Sunday is a page of its own: in from the bar, and back to the league. The bar's
-        // own link: "See also" at the foot has one of the same name, to the real page.
-        await show(page, "week", "Do now");
-        await page.getByRole("note").getByRole("link", { name: "Your Sunday" }).click();
-        await page.getByText("Your starters and your opponent's").waitFor({ timeout: WAIT });
-        assert.equal(await page.locator('#app a[href^="/app/teams/#"]').count(), 0, name);
-        await page.getByRole("link", { name: "Back to the league" }).click();
-        await page.getByText("Do now").first().waitFor({ timeout: WAIT });
-        const opened = await openNames(page, name);
-        console.log(`${name}: a player opened on ${opened.join(", ")}`);
-        const kinds = await tapEverything(page, seen, name);
-        console.log(`${name}: ${TABS.length} tabs, ${kinds} kinds of tap`);
-        await context.close();
-    }
-    for (const look of ["light", "dark"]) {
-        const { context, page } = await open({ width: 390, height: 844 }, look);
-        for (const [tab, words] of TABS.slice(0, 2)) {
-            await show(page, tab, words);
-            assert.deepEqual(await axeProblems(page), [], `${look} ${tab}`);
-        }
-        await context.close();
-    }
+    // Side by side: each has a browser context of its own, and most of a walk is waiting.
+    await Promise.all([
+        walk("phone", { width: 390, height: 844 }),
+        walk("laptop", { width: 1366, height: 768 }),
+        rules(),
+    ]);
     console.log("sample league: passed");
 } finally {
     await browser.close();

@@ -9,21 +9,26 @@
 //
 //   npm run build:demo && npm run build:dashboard && node tests/e2e/row-taps.e2e.mjs
 //
+// This file looks on a laptop, row-taps-phone.e2e.mjs on a phone.
+//
 // Nothing reaches the internet. Every wait has a limit and the run stops after five minutes.
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright-core";
 
-import { DESKTOP, PHONE, WAIT, check, drawn, lanes, serve } from "./audit.mjs";
-import { remember } from "./league-answers.mjs";
-import { SCREENS, answers, openTab } from "./screens.mjs";
+import { CALM, DESKTOP, PHONE, WAIT, check, drawn, lanes, serve } from "./audit.mjs";
+import { rememberFirst } from "./league-answers.mjs";
+import { SCREENS, answers, openScreen, openTab } from "./screens.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const watchdog = setTimeout(() => {
     console.error("e2e: still running after five minutes, giving up");
     process.exit(2);
 }, 300_000);
+/** Which screen size this run looks at: row-taps-phone.e2e.mjs has the phone. In one file they
+ * took up to 236 of the 240 s a file may take on CI (12-29). */
+const DEVICE = process.env.OTC_TAPS_ON === "phone" ? PHONE : DESKTOP;
 const OPENERS = ".ot-tap, .ot-tapname";
 
 async function settled(page) {
@@ -86,14 +91,12 @@ async function click(page, found) {
 async function look(browser, bases, screen, device) {
     const where = `${screen.name} (${device === PHONE ? "phone" : "desktop"})`;
     const started = Date.now();
-    const page = await browser.newPage(device);
+    const page = await browser.newPage({ ...device, ...CALM });
     page.setDefaultTimeout(WAIT);
     const found = [];
     let clicked = 0;
     try {
-        await answers(page);
-        await page.goto(`${screen.panel ? bases.demo : bases.dashboard}${screen.path}`);
-        await screen.act?.(page);
+        await openScreen(page, bases, screen);
         await settled(page);
         found.push(...(await page.evaluate(coveringProblems)));
         // An open sheet covers the page: its own buttons were looked at just above.
@@ -112,8 +115,8 @@ async function leaguePages(browser, base) {
     const page = await browser.newPage(DESKTOP);
     page.setDefaultTimeout(WAIT);
     await answers(page);
+    await rememberFirst(page);
     await page.goto(`${base}/app/league/`);
-    await remember(page);
     const bar = page.getByRole("group", { name: "Section" });
     const direct = (await bar.getByRole("button").allTextContents()).map((words) => words.trim());
     await bar.getByRole("button", { name: "More", exact: true }).click();
@@ -125,10 +128,8 @@ async function leaguePages(browser, base) {
     return [...direct.filter((label) => label !== "More"), ...more].map((label) => ({
         name: `League page, ${label}`,
         path: "/app/league/",
-        async act(opened) {
-            await remember(opened);
-            await openTab(opened, label);
-        },
+        saved: true,
+        act: (opened) => openTab(opened, label),
     }));
 }
 
@@ -149,9 +150,7 @@ async function main() {
         ];
         const lane = lanes(4);
         const looked = await Promise.all(
-            screens.flatMap((screen) =>
-                [DESKTOP, PHONE].map((device) => lane(() => look(browser, bases, screen, device))),
-            ),
+            screens.map((screen) => lane(() => look(browser, bases, screen, DEVICE))),
         );
         const problems = looked.flatMap((one) => one.found);
         const clicked = looked.reduce((sum, one) => sum + one.clicked, 0);
@@ -160,7 +159,7 @@ async function main() {
             `${clicked} taps on ${screens.length} screens open their own${problems.length ? `:\n  ${problems.join("\n  ")}` : ""}`,
         );
         // A run whose fixtures show nothing to tap would pass without having looked.
-        check(clicked >= 100, `at least 100 taps were made (${clicked})`);
+        check(clicked >= 50, `at least 50 taps were made (${clicked})`);
     } finally {
         await browser.close();
         demo.close();

@@ -9,6 +9,8 @@ import { chatLeague } from "./ChatCopy";
 import type { ChatFacts } from "./chat-text";
 import { LiveStandingsPanel, StandingsPanel } from "./Standings";
 import { Lately } from "./Lately";
+import { loadActivity, type LoadedActivity } from "./activity-load";
+import { useHold } from "../ui/hold";
 import type { TabProps } from "./types";
 import type { RosterAsking } from "./TeamRoster";
 import { Stale } from "./Stale";
@@ -81,7 +83,34 @@ export interface TransactionsProps {
 /** The report card says it beside lineup regret, which best ball has none of. */
 const isBestBall = (card: TransactionCard): boolean => card.regret?.bestBall === true;
 
-export function Transactions(props: TransactionsProps): JSX.Element {
+/** Whether the page shows the newest moves over the graded ones. */
+const showsLately = (props: TransactionsProps): boolean =>
+  (props.as === undefined || props.as === "moves") &&
+  props.page !== undefined &&
+  props.platform !== "yahoo";
+
+/** The newest moves stand over the graded ones: asked for with them, not after, so that they
+ * don't push them down. */
+function useNewest(props: TransactionsProps): LoadedActivity | undefined {
+  const { serverUrl, fetch, token, platform, leagueId } = props;
+  const wanted = showsLately(props);
+  const [newest, setNewest] = useState<LoadedActivity | undefined>(undefined);
+  useEffect(() => {
+    setNewest(undefined);
+    if (!wanted) return undefined;
+    let live = true;
+    void loadActivity(fetch, serverUrl, token, platform, leagueId).then((loaded) => {
+      if (live) setNewest(loaded);
+    });
+    return () => {
+      live = false;
+    };
+  }, [wanted, fetch, serverUrl, token, platform, leagueId]);
+  return newest;
+}
+
+/** The graded card, and the newest moves where the page shows them: held back together. */
+function useCard(props: TransactionsProps) {
   const { serverUrl, fetch, token, platform, leagueId, username } = props;
   const [loaded, setLoaded] = useState<LoadedCard | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -95,10 +124,17 @@ export function Transactions(props: TransactionsProps): JSX.Element {
       live = false;
     };
   }, [fetch, serverUrl, token, platform, leagueId, username, attempt]);
-  useMoreLines(props.leagueId, loaded?.kind === "ok" ? cardLines(loaded.card) : undefined);
-  if (loaded?.kind !== "ok") {
-    return <NoCard loaded={loaded} page={props.as} onRetry={() => setAttempt((n) => n + 1)} />;
-  }
+  const card = loaded?.kind === "ok" ? loaded.card : undefined;
+  useMoreLines(leagueId, card === undefined ? undefined : cardLines(card));
+  const newest = useNewest(props);
+  const hold = useHold(card !== undefined, newest !== undefined || !showsLately(props));
+  return { loaded: hold ? null : loaded, newest, again: () => setAttempt((n) => n + 1) };
+}
+
+export function Transactions(props: TransactionsProps): JSX.Element {
+  const { serverUrl, fetch, token, platform, leagueId, username } = props;
+  const { loaded, newest, again } = useCard(props);
+  if (loaded?.kind !== "ok") return <NoCard loaded={loaded} page={props.as} onRetry={again} />;
   // The recap is text for a group chat, where "(you)" would be wrong. The all-league team
   // marks the names itself, and copies them unmarked.
   const unmarked = props.as === "recap" || props.as === "stars";
@@ -127,14 +163,19 @@ export function Transactions(props: TransactionsProps): JSX.Element {
   }
   if (props.as === "whatif") return whatIf(card, platform);
   if (props.as === "recap") return <RecapPanel {...props} card={card} />;
-  return <LastViews {...props} card={card} />;
+  return <LastViews {...props} card={card} newest={newest} />;
 }
 
 /** The all-league team, or the moves themselves. */
-function LastViews(props: TransactionsProps & { readonly card: TransactionCard }): JSX.Element {
+function LastViews(
+  props: TransactionsProps & {
+    readonly card: TransactionCard;
+    readonly newest: LoadedActivity | undefined;
+  },
+): JSX.Element {
   const { card } = props;
   if (props.as === "stars") return <AllLeague card={card} />;
-  return <CardView card={card} lately={lately(props, card)} />;
+  return <CardView card={card} lately={lately(props, card, props.newest)} />;
 }
 
 /** The what-if page: what the trades changed. */
@@ -150,13 +191,24 @@ function whatIf(card: TransactionCard, platform: Platform): JSX.Element {
 }
 
 /** The newest moves, where the page has somewhere to remember what was seen. */
-function lately(props: TransactionsProps, card: TransactionCard): JSX.Element | null {
+function lately(
+  props: TransactionsProps,
+  card: TransactionCard,
+  newest?: LoadedActivity,
+): JSX.Element | null {
   const { serverUrl, fetch, token, platform, leagueId, page } = props;
   if (page === undefined) return null;
   const from = { serverUrl, fetch, token, platform, leagueId };
   const key = `${platform}.${leagueId}`;
   return (
-    <Lately key={key} {...from} names={card.teamNames} storage={page.storage} now={page.now} />
+    <Lately
+      key={key}
+      {...from}
+      names={card.teamNames}
+      storage={page.storage}
+      now={page.now}
+      first={newest}
+    />
   );
 }
 

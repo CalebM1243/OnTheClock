@@ -12,11 +12,12 @@ import type { ComponentChildren, ComponentProps, JSX } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 
 import { rememberBoardPath } from "../core/early";
-import type { BoardOut, BoardPlayer, SheetSettings } from "../core/api.gen";
+import type { BoardOut, BoardPlayer } from "../core/api.gen";
 import { sourceName } from "../core/words";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { boardPath, loadBoard, type BoardFetch, type Format, type Result } from "./load";
 import { rookieBoard, listIsNewer } from "./model";
+import { listTag } from "../core/my-list";
 import { useNotes, type NotesState } from "./use-notes";
 import { useView, type View } from "./use-view";
 import { DraftSpotContext, type DraftSpot } from "./DraftOrder";
@@ -39,6 +40,7 @@ import {
   type Auction,
   type NoteActions,
 } from "./views";
+import { usePrices } from "../site/use-prices";
 import { KEEPERS_UNSET } from "../league/keeping";
 import type { Kept } from "./keeping-read";
 import { PicksCredit } from "../site/PicksCredit";
@@ -170,41 +172,25 @@ function useKeeping(props: BoardAppProps, token: string, setup: LeagueSetup): Ke
 /** The cheat sheet's prices for an auction "Your league" (#1541); `null` otherwise. The list
  * is shown meanwhile. */
 function useAuction(props: BoardAppProps, token: string, setup: LeagueSetup): Auction | null {
-  const { serverUrl, fetch } = props;
-  // In an auction every team starts alike: the spot changes nothing.
-  const asked = setup.auction ? JSON.stringify({ ...sheetSettings(setup), slot: 1 }) : null;
-  const [found, setFound] = useState<({ asked: string } & Read) | null>(null);
-  useEffect(() => {
-    if (asked === null) return undefined;
-    let live = true;
-    const answered = (prices: Read["prices"]): void => {
-      if (live) setFound({ asked, prices, failed: prices === null });
-    };
-    // A sheet we can't read counts as no prices too.
-    void import("./prices")
-      .then((code) => code.loadPrices(fetch, serverUrl, token, JSON.parse(asked) as SheetSettings))
-      .then(answered, () => answered(null));
-    return () => {
-      live = false;
-    };
-  }, [fetch, serverUrl, token, asked]);
-  return useMemo(() => {
-    if (asked === null) return null;
-    const read = found?.asked === asked ? found : { prices: null, failed: false };
-    return { ...read, words: priceWords(read, setup) };
-  }, [asked, found, setup]);
+  const { serverUrl, fetch, storage } = props;
+  const read = usePrices({ fetch, serverUrl, token }, storage, setup);
+  return useMemo(
+    () => (read === null ? null : { ...read, words: priceWords(read, setup) }),
+    [read, setup],
+  );
 }
 
 type Read = Pick<Auction, "prices" | "failed">;
 
 /** Whose money the prices are for. Said before they are in, so nothing moves. */
 function priceWords(read: Read, setup: LeagueSetup): string {
-  if (read.failed) return "prices can't be read right now";
+  if (read.failed && read.prices === null) return "prices can't be read right now";
   const settings = sheetSettings(setup);
   const budget = read.prices?.budget ?? settings.budget ?? setup.budget;
   const money = "$";
   const yours = budget === setup.budget ? "" : `; your league has ${money}${setup.budget}`;
-  return `prices for ${settings.teams} teams with ${money}${budget} each${yours}`;
+  const old = read.failed ? "; the newest can't be read right now" : "";
+  return `prices for ${settings.teams} teams with ${money}${budget} each${yours}${old}`;
 }
 
 /** Whose money the prices are for, over every view. */
@@ -269,6 +255,10 @@ function BoardLinks(): JSX.Element {
   );
 }
 
+/** Whether anyone is on the person's list, a star just given included. */
+const hasList = ({ byId }: NotesState): boolean =>
+  [...byId.keys()].some((id) => listTag(byId, id) !== null);
+
 /** The header, and under it what changed on the person's list. */
 function Top(props: ComponentProps<typeof SinceLookedLater>): JSX.Element {
   return (
@@ -294,9 +284,9 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
   const keeping = useKeeping(props, token, setup);
   const kept = useMemo(() => new Set(keeping?.kept), [keeping]);
   const auction = useAuction(props, token, setup);
-  // Bargains compare the two prices: without them there is no such tab.
+  // Bargains compare the two prices: when they can't be read there is no such tab.
   // Nor before a rookie draft: the average picks come from full drafts.
-  const noGaps = rookies || (auction !== null && auction.prices === null);
+  const noGaps = rookies || (auction !== null && auction.failed && auction.prices === null);
   const shown: View = noGaps && view === "gaps" ? "tiers" : view;
 
   const board = useBoard(props, token, format, attempt, waiting);
@@ -320,7 +310,7 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
       <Sources storage={props.storage} server={{ fetch, serverUrl, token }}>
         <PlanAdding setup={setup} server={{ fetch, serverUrl, token }} board={board}>
           <PlayerOpener platform="sleeper">
-            <Top serverUrl={serverUrl} token={token} fetch={fetch} />
+            <Top serverUrl={serverUrl} token={token} fetch={fetch} listed={hasList(notes)} />
             <LeagueBar
               setup={setup}
               onChange={setSetup}

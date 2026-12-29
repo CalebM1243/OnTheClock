@@ -27,7 +27,8 @@ const PAGES = {
     roles: "main section",
     "near-the-goal": ".otng-card",
     touchdowns: "h2:has-text('Scored more')",
-    moves: "h2",
+    // Who went where is a view of Player news (#3008); its old address only sends on.
+    "today/?view=moves": "h2",
     outlook: "main section, main ul",
     injuries: ".oti-games",
     steady: ".ostd-season",
@@ -109,7 +110,8 @@ async function visit(context, name, how, sizes) {
         if (body !== null) sizes.push(body.length);
     });
     const began = Date.now();
-    await page.goto(`${base}/${name}/`, { waitUntil: "commit" });
+    const address = name.includes("?") ? name : `${name}/`;
+    await page.goto(`${base}/${address}`, { waitUntil: "commit" });
     return { page, began };
 }
 

@@ -16,6 +16,7 @@ import type { PlayerTag } from "../core/tags";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { PageHeader } from "../site/PageHeader";
 import { leagueOfPractice, rememberPracticeDone, rememberPracticeStart } from "../site/ready";
+import { sendPrepDone } from "../site/prep-done";
 import { SiteFooter } from "../ui/SiteNav";
 import {
   carryOverAsk,
@@ -292,10 +293,17 @@ function useGone(
 }
 
 /** A finished practice draft counts for the league it was started for (Get ready list). */
-function useReadyList(storage: TextStore, draft: PracticeState | null): void {
+function useReadyList(
+  { storage, fetch, serverUrl }: PracticeAppProps,
+  token: string,
+  draft: PracticeState | null,
+): void {
   const finished = draft?.complete === true ? draft.draftId : null;
   useEffect(() => {
-    if (finished !== null) rememberPracticeDone(storage, finished, Date.now());
+    if (finished === null) return;
+    const practicedAt = Date.now();
+    const league = rememberPracticeDone(storage, finished, practicedAt);
+    if (league !== undefined) sendPrepDone(fetch, serverUrl, token, league, { practicedAt });
   }, [finished]);
 }
 
@@ -334,7 +342,7 @@ export function PracticeApp(props: PracticeAppProps): JSX.Element {
   useHeadingAfter(draft !== null);
   const [gone, endedId] = useGone(props.storage, draft, setLost, setDraft);
   const sender = useSender(api, setDraft, gone);
-  useReadyList(props.storage, draft);
+  useReadyList(props, token, draft);
   useHandCopy(props.storage, draft, setup);
   const show = (next: PracticeState | null, settings?: PracticeSettings) => {
     remember(props.storage, next?.draftId ?? null);

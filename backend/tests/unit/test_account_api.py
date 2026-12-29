@@ -150,7 +150,10 @@ def test_an_account_sees_what_is_kept_about_it(
             "what": "Which teams you marked as on autopick in drafts (gone when we restart)",
             "count": 0,
         },
-        {"what": "Your notes and tags on players, and your draft plans", "count": 0},
+        {
+            "what": "Your notes on players and leaguemates, tags, draft plans and preparation",
+            "count": 0,
+        },
         {"what": "Your career: your past Sleeper leagues and how you did in them", "count": 0},
         {"what": "Your chance to win over your game days", "count": 0},
         {
