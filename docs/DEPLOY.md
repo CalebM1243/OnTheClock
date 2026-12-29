@@ -695,6 +695,11 @@ opened to (`owner`, `chosen` or `all`) and a default (normally `off`).
   (you: the shared token, or an account signed in with an admin email), `chosen` (you and the
   accounts you tick) and `all`. A feature not named keeps its default. A wrong name or level,
   or a level wider than the feature's `widest`, stops the server from starting and says why.
+* **Setting an ESPN lineup** (`espn_lineup_write`, default `off`): "Set my lineup on ESPN" on the
+  Lineup page, through the browser extension. It also needs the note people agree to first,
+  `ONTHECLOCK_ESPN_LINEUP_NOTICE`, which only the owner writes; with none there is no button.
+  Read docs/LINEUP.md, "Setting an ESPN lineup from here", before turning it on. `off` also stops
+  a change that was confirmed but not yet sent.
 * **Shared week recaps** (`recap_link`, default `off`): a recap as a link anyone can read,
   so it puts team names on the open web. `recap_link=owner` to try it yourself signed in,
   `recap_link=all` to open it to people without an account, `recap_link=off` to close every

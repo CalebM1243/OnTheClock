@@ -66,6 +66,7 @@ YAHOO_LEAGUES: Final = "yahoo_leagues"
 RECAP_LINK: Final = "recap_link"
 GRADE_DRAFT: Final = "grade_draft"
 SITE_AVERAGE_PICKS: Final = "site_average_picks"
+ESPN_LINEUP_WRITE: Final = "espn_lineup_write"
 
 FEATURES: Final[dict[str, Feature]] = {
     feature.name: feature
@@ -143,6 +144,15 @@ FEATURES: Final[dict[str, Feature]] = {
             "which may be shown to anyone.",
             widest="all",
             default="owner",
+        ),
+        Feature(
+            ESPN_LINEUP_WRITE,
+            "Set an ESPN lineup from the Lineup page, through the person's own browser, each "
+            "change tapped and confirmed (#2010). ``off`` stops it at once: the extension asks "
+            "for leave right before each change. Opens to the owner first; docs/LINEUP.md lists "
+            "what must be done before anyone else.",
+            widest="all",
+            default="off",
         ),
         Feature(
             GRADE_DRAFT,

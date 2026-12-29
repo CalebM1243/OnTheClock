@@ -3,7 +3,7 @@
  * the changes to make, a riskier or safer player when that really raises the chance,
  * close calls and the best lineup (docs/LINEUP.md). A guillotine league shows the chance to
  * survive the week instead, and every living team's risk. The odds are estimates from
- * projections, and nothing here ever changes a lineup on the platform.
+ * projections. Nothing here changes a lineup on the platform by itself (HandOff.tsx).
  */
 import { AgainButton } from "../site/AgainButton";
 import { Tap, TapName } from "../player/Tap";
@@ -275,7 +275,7 @@ function LineupHand(props: {
   readonly hand: Hand;
   readonly check: () => Promise<unknown>;
 }): JSX.Element | null {
-  const { platform, leagueId, now } = props.of;
+  const { platform, leagueId, now, fetch, serverUrl, token } = props.of;
   const todo = useUnmarked(props.lineup).lineup;
   if (!props.hand.open) return null;
   return (
@@ -285,6 +285,7 @@ function LineupHand(props: {
           go={{ platform, leagueId }}
           lineup={props.lineup}
           todo={todo}
+          server={{ fetch, serverUrl, token }}
           check={props.check}
           onClose={props.hand.close}
           now={now}
@@ -681,8 +682,8 @@ function AboutLineup(props: {
         <p>
           Odds and ranges are estimates from this week's projections and how far real scores have
           landed from them. A range covers 8 weeks in 10. Once a game starts its players are locked
-          and their scores count{liveWords(props.platform, counted(lineup))}. Handcuff never changes
-          your lineup: make changes on your league's site.
+          and their scores count{liveWords(props.platform, counted(lineup))}. Handcuff changes your
+          league only when you tap a button that says so.
         </p>
       )}
     </About>

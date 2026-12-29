@@ -320,6 +320,9 @@ def _league_get_routes(api: TestClient) -> list[str]:
         # Not a League page view: the extension's "is this league shared?", which needs
         # an account and import keys (test_league_imports.py).
         and not p.endswith("/share")
+        # Nor one lineup change, which is there only once it was asked for
+        # (test_lineup_orders.py).
+        and "/lineup/orders/" not in p
     )
 
 

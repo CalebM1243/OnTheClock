@@ -480,7 +480,7 @@ export function FrontPage(props: {
       </div>
       <div class="otf-foot">
         <ul class="otf-facts">
-          <li>It only reads your league. It never picks for you.</li>
+          <li>It never picks for you or changes your league by itself.</li>
           <li>It isn't made by Sleeper, ESPN or the NFL.</li>
         </ul>
       </div>

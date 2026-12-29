@@ -57,6 +57,7 @@ SAID_IN_NOTICE: dict[str, tuple[str, ...]] = {
     "phone-alerts": ("phone alerts", "push address"),
     "practice-drafts": ("A practice draft started from an ESPN league page",),
     "practice-espn-leagues": ("up to 14 days",),
+    "lineup-orders": ("lineup changes you make from the Lineup page", "which players moved"),
     "prizes": ("who has paid, as you typed them on the Prizes page",),
     "season-previews": ("the last season preview made for each league",),
     "problem-reports": (

@@ -16,6 +16,8 @@ export type PageHint =
   | "welcome"
   /** Sent from the league page's offer: the switch that keeps ESPN leagues current. */
   | "keep-espn"
+  /** Sent from our Lineup page: the box that lets it set an ESPN lineup (#2010). */
+  | "set-lineup"
   /** Sent from the league page's note: the sign-in ran out, so the usual one starts. */
   | "sign-in"
   /** A Sleeper draft page or an ESPN draft room: the panel should be on it. */
@@ -35,6 +37,7 @@ export const PAGE_READ_KEY = "pageHintRead";
 const HINTS: readonly PageHint[] = [
   "welcome",
   "keep-espn",
+  "set-lineup",
   "sign-in",
   "draft",
   "sleeper",
@@ -81,6 +84,13 @@ export function hintText(hint: PageHint, read?: number | "never", now = Date.now
         title: "Keep your league up to date",
         lines: [
           "Tick “Keep my ESPN leagues up to date when ESPN isn't open” below, then say yes to Chrome.",
+        ],
+      };
+    case "set-lineup":
+      return {
+        title: "Set your ESPN lineup from Handcuff",
+        lines: [
+          "Tick “Let Handcuff set my ESPN lineup when I tap the button” below, then say yes to Chrome. Then go back to the Lineup page.",
         ],
       };
     case "welcome":

@@ -412,6 +412,10 @@ class Settings(BaseSettings):
     ``chosen`` (the owner and accounts ticked on the admin page) and ``all``, none wider
     than the feature allows. A feature not named keeps its default. A name or level that
     is not allowed stops the server from starting."""
+    espn_lineup_notice: str = Field(default="", max_length=6000)
+    """What a person reads and agrees to before their first ESPN lineup change (#2010), as
+    plain text with a blank line between paragraphs. Without it nobody can agree, so nothing
+    is changed, whatever ``espn_lineup_write`` says. Changing it asks everyone again."""
     extension_ids: str = PINNED_EXTENSION_ID
     """Comma-separated ids of the browser extensions sign-in may hand a session to."""
 

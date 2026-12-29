@@ -42,10 +42,12 @@ import {
   forgetSeen,
   signedInChange,
 } from "./espn-league-note";
-import { LEAGUES_KEY, readLeagues } from "./espn-background-state";
+import { LEAGUES_KEY, readLeagues, type RememberedLeague } from "./espn-background-state";
 import { espnAccess } from "./espn-access";
 import { isOn } from "./keep-running";
 import { leaguePageFromUrl } from "../core/espn-waivers";
+import { LineupRuns } from "./lineup-run";
+import { answerSite, lineupAccess } from "./lineup-site";
 import { hintForPage, PAGE_HINT_KEY, PAGE_READ_KEY, type PageHint } from "./page-hint";
 import { tellServer } from "./tell-server";
 import { PORT_NAME } from "./protocol";
@@ -186,6 +188,20 @@ async function serverNow(): Promise<
   return checked.ok ? { ...checked, token: settings.token } : checked;
 }
 
+/** Read a league the person has opened and send it to the server, with no tab. */
+function readLeagueNow(league: RememberedLeague, withHistory: boolean) {
+  return readInBackground(
+    {
+      server: serverNow,
+      progress: () => background.progress(),
+      espnFetch: (url, init) => fetch(url, init),
+      post: (url, init) => fetch(url, { ...init, credentials: "omit", cache: "no-store" }),
+    },
+    league,
+    withHistory,
+  );
+}
+
 // ESPN leagues opened once stay current by themselves (espn-background.ts). The worker
 // reads them with the person's ESPN login, which Chrome adds to the request because of
 // the host permission; no cookie is ever read here.
@@ -196,17 +212,7 @@ const background: BackgroundLeagues = new BackgroundLeagues({
   mayRead: () => isOn(espnAccess),
   signedIn: async () => (await serverNow()).ok,
   draftOpen: () => Promise.resolve(draftPages.drafting),
-  read: (league, withHistory) =>
-    readInBackground(
-      {
-        server: serverNow,
-        progress: () => background.progress(),
-        espnFetch: (url, init) => fetch(url, init),
-        post: (url, init) => fetch(url, { ...init, credentials: "omit", cache: "no-store" }),
-      },
-      league,
-      withHistory,
-    ),
+  read: (league, withHistory) => readLeagueNow(league, withHistory),
   log: (text) => console.info(`Handcuff: ${text}`),
   alarm: (when) => void chrome.alarms.create(AFTER_DRAFT_ALARM, { when }),
 });
@@ -523,5 +529,34 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
     })
     .catch(() => ({ ok: false as const, problem: "The saved settings could not be read." }))
     .then(reply);
+  return true; // the answer comes later
+});
+
+// Changing an ESPN lineup (issue #2010): only when a page of our own site asks, for a change
+// the person confirmed there and the server gives leave for (lineup-run.ts).
+const maySetLineups = async () => (await background.enabled()) && (await isOn(lineupAccess));
+const lineupRuns = new LineupRuns({
+  server: serverNow,
+  allowed: maySetLineups,
+  leagues: () => background.leagues(),
+  serverFetch: (url, init) => fetch(url, { ...init, credentials: "omit", cache: "no-store" }),
+  espnRead: (url, init) => fetch(url, init),
+  espnWrite: (url, init) => fetch(url, init),
+  progress: () => background.progress(),
+  rest: () => background.rest(),
+  wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  refresh: (league) => readLeagueNow(league, false),
+});
+chrome.runtime.onMessageExternal.addListener((message: unknown, sender, reply) => {
+  void answerSite(message, sender, {
+    serverUrl: async () => (await loadServerSettings(chrome.storage.local)).serverUrl,
+    signedIn: async () => {
+      const server = await serverNow();
+      return server.ok && server.token !== "";
+    },
+    allowed: maySetLineups,
+    openAllow: () => openSettingsWith("set-lineup"),
+    set: (leagueId, order) => lineupRuns.set(leagueId, order),
+  }).then(reply, () => reply(undefined));
   return true; // the answer comes later
 });

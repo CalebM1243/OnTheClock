@@ -573,8 +573,8 @@
                         </ul>
                         <p>
                             These go to our server to work out your advice. We never sell them. We
-                            never see your Sleeper or ESPN password, and never change anything in
-                            your league.
+                            never see your Sleeper or ESPN password, and change your league only
+                            when you tap a button that says so.
                         </p>
                         <div class="row">
                             <button type="button" id="agree-button">Agree and continue</button>
@@ -712,6 +712,21 @@
                                 permission back.
                             </p>
                         </details>
+                    </section>
+                    <section id="lineup-box" aria-labelledby="lineup-title" hidden>
+                        <h2 id="lineup-title">Set your ESPN lineup</h2>
+                        <p>
+                            Handcuff changes your lineup only when you tap a button on its Lineup
+                            page that says so, and you confirm the moves. The change is made here,
+                            with your ESPN login on this computer. It never adds or drops a player.
+                            It needs the box above too, to check the team before and after, so
+                            ticking this one ticks both.
+                        </p>
+                        <label class="check">
+                            <input id="lineup-on" type="checkbox" />
+                            Let Handcuff set my ESPN lineup when I tap the button
+                        </label>
+                        <p id="lineup-result" role="status"></p>
                     </section>
                     <section aria-labelledby="colors-title">
                         <h2 id="colors-title">Colors</h2>

@@ -40,6 +40,7 @@ import {
   storeVersion,
   THEME_STORAGE_KEY,
 } from "./settings";
+import { LINEUP_DENIED_TEXT, lineupAccess } from "./lineup-site";
 import { forStoreVersion } from "./store-page";
 import { reloadOldWorker } from "./worker-check";
 
@@ -207,6 +208,7 @@ async function showHint(): Promise<PageHint | null> {
     }),
   );
   element("hint", HTMLElement).hidden = false;
+  if (hint === "set-lineup") void showLineupBox(true);
   return hint;
 }
 
@@ -380,8 +382,34 @@ element("espn-closed", HTMLInputElement).addEventListener("change", (event) => {
     element("espn-closed-result", HTMLParagraphElement).textContent = outcome.message;
   });
 });
-chrome.permissions.onAdded.addListener(() => void showEspnLeagues());
-chrome.permissions.onRemoved.addListener(() => void showEspnLeagues());
+/** The box that lets our Lineup page set an ESPN lineup (#2010). It is there for someone
+ * sent from that page, and for anyone who has said yes, so it can be taken back. */
+async function showLineupBox(sent = false): Promise<void> {
+  const kept = await chrome.storage.local.get([ENABLED_KEY]);
+  // It needs the reading above: which team is theirs is known from it, and every change is
+  // checked by a read before and after.
+  const on = kept[ENABLED_KEY] !== false && (await isOn(lineupAccess));
+  element("lineup-on", HTMLInputElement).checked = on;
+  if (on || sent) element("lineup-box", HTMLElement).hidden = false;
+}
+element("lineup-on", HTMLInputElement).addEventListener("change", (event) => {
+  const box = event.target as HTMLInputElement;
+  // The request must start in this click, so it is the first thing the handler does.
+  const done = box.checked ? turnOn(lineupAccess, LINEUP_DENIED_TEXT) : turnOff(lineupAccess);
+  void done.then(async (outcome) => {
+    if (box.checked && outcome.on) await chrome.storage.local.set({ [ENABLED_KEY]: true });
+    box.checked = outcome.on;
+    element("lineup-result", HTMLParagraphElement).textContent =
+      outcome.message || (outcome.on ? "Done. Go back to the Lineup page." : "");
+  });
+});
+void showLineupBox();
+function permissionsChanged(): void {
+  void showEspnLeagues();
+  void showLineupBox();
+}
+chrome.permissions.onAdded.addListener(permissionsChanged);
+chrome.permissions.onRemoved.addListener(permissionsChanged);
 element("espn-on", HTMLInputElement).addEventListener("change", (event) => {
   const box = event.target as HTMLInputElement;
   const said = element("espn-on-result", HTMLParagraphElement);
@@ -390,6 +418,7 @@ element("espn-on", HTMLInputElement).addEventListener("change", (event) => {
     void chrome.storage.local.set({ [ENABLED_KEY]: false });
     // Given back where it was asked for; Chrome keeps one the install came with.
     void espnAccess.remove().catch(() => false);
+    void turnOff(lineupAccess); // nothing can be checked without the reading
     return;
   }
   // The request must start in this click, so it is the first thing the handler does.
@@ -400,7 +429,7 @@ element("espn-on", HTMLInputElement).addEventListener("change", (event) => {
   });
 });
 chrome.storage.onChanged.addListener((_changes, area) => {
-  if (area === "local") void showEspnLeagues();
+  if (area === "local") permissionsChanged();
 });
 void showEspnLeagues();
 
