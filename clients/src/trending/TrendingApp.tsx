@@ -4,6 +4,7 @@
  * league picked here.
  */
 import type { JSX } from "preact";
+import { KeptLine, useLast } from "../site/use-kept";
 import { useEffect, useState } from "preact/hooks";
 
 import type { TrendingLeague, TrendingOut, TrendingPlayer } from "../core/api.gen";
@@ -27,7 +28,7 @@ import { SignInPage, useSignedOut } from "../site/SignInGate";
 import { StatusTag } from "../ui/StatusTag";
 import { PlayerPic } from "../ui/PlayerPic";
 import { SiteFooter } from "../ui/SiteNav";
-import { loadFree, loadTrending, MAX_ASKED, type LoadedTrending, type Server } from "./load";
+import { loadFree, loadTrending, MAX_ASKED, type Server } from "./load";
 
 export interface TrendingAppProps {
   readonly serverUrl: string;
@@ -306,18 +307,14 @@ function Trending(props: {
 export function TrendingApp(props: TrendingAppProps): JSX.Element {
   const { fetch, serverUrl, storage } = props;
   const [token, setToken] = useState(() => loadRemembered(storage).token);
-  const [loaded, setLoaded] = useState<LoadedTrending | null>(null);
   const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    let live = true;
-    setLoaded(null);
-    void loadTrending({ fetch, serverUrl, token }).then((got) => {
-      if (live) setLoaded(got);
-    });
-    return () => {
-      live = false;
-    };
-  }, [fetch, serverUrl, token, attempt]);
+  const { loaded, kept } = useLast({
+    storage,
+    token,
+    what: "trending",
+    read: () => loadTrending({ fetch, serverUrl, token }),
+    again: [fetch, serverUrl, attempt],
+  });
   const refused: Failure | null = loaded !== null && loaded.kind !== "ok" ? loaded : null;
   const signedOut = useSignedOut(token, refused?.kind === "needs-key");
   if (signedOut) {
@@ -344,6 +341,11 @@ export function TrendingApp(props: TrendingAppProps): JSX.Element {
           onRetry={() => setAttempt((n) => n + 1)}
         />
       )}
+      <KeptLine
+        shown={kept}
+        what="today's adds and drops"
+        onRetry={() => setAttempt((n) => n + 1)}
+      />
       {loaded?.kind === "ok" && (
         <Trending at={{ fetch, serverUrl, token }} storage={storage} lists={loaded.lists} />
       )}

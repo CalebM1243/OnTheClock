@@ -608,7 +608,10 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       shape: "card",
     }),
   ),
-  "/rankings/index.html": gated("rankings", plain(null, "Rankings", undefined, "rows")),
+  "/rankings/index.html": gated(
+    "rankings",
+    plain(null, "Rankings", "This week. Sleeper's projections with our injury changes.", "rows"),
+  ),
   "/with-without/index.html": gated(
     "with-without",
     titled(null, "With and without", "How a player does when a teammate is out.", {

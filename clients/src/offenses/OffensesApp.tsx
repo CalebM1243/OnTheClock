@@ -1,6 +1,6 @@
 /** The page on how each offense plays (`/app/offenses/`). */
 import type { JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useState } from "preact/hooks";
 
 import type { FiguresOut, OffenseOut, OffensesOut } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
@@ -11,6 +11,7 @@ import { Problem } from "../site/Problem";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
 import { SiteFooter } from "../ui/SiteNav";
 import { Chart } from "./Chart";
+import { KeptLine, useLast } from "../site/use-kept";
 import * as words from "./figures";
 import { loadOffenses, type LoadedOffenses } from "./load";
 
@@ -23,19 +24,15 @@ export interface OffensesAppProps {
 export function OffensesApp(props: OffensesAppProps): JSX.Element {
   const { storage } = props;
   const [token, setToken] = useState(() => loadRemembered(storage).token);
-  const [loaded, setLoaded] = useState<LoadedOffenses | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const { loaded, kept } = useLast({
+    storage,
+    token,
+    what: "offenses",
+    read: () => loadOffenses(props.fetch, props.serverUrl, token),
+    again: [attempt],
+  });
   const signedOut = useSignedOut(token, loaded?.kind === "needs-key");
-  useEffect(() => {
-    let live = true;
-    setLoaded(null);
-    void loadOffenses(props.fetch, props.serverUrl, token).then((result) => {
-      if (live) setLoaded(result);
-    });
-    return () => {
-      live = false;
-    };
-  }, [token, attempt]);
   const useKey = (key: string): void => {
     saveRemembered(storage, { ...loadRemembered(storage), token: key });
     setToken(key);
@@ -48,6 +45,7 @@ export function OffensesApp(props: OffensesAppProps): JSX.Element {
     <div class="ots-frame">
       <PageHeader page={null} title={words.HEADING} line={words.LINE} />
       <div class="ots-page otof">
+        <KeptLine shown={kept} what="the offenses" onRetry={() => setAttempt((n) => n + 1)} />
         <Body loaded={loaded} onRetry={() => setAttempt((n) => n + 1)} />
       </div>
       <SiteFooter current="/app/offenses/" />
