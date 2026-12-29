@@ -534,7 +534,7 @@ TABLES_LEFT_OUT: Mapping[str, str] = {
     "tokens": "Secrets: the prints of the connected apps' keys.",
     "sent": "Marks of which kickoff alerts went out; the messages themselves are given.",
     "scores": "Marks of which touchdown alerts went out; the messages themselves are given.",
-    "monday_lists": "The public list of players the newest Monday mock was made from.",
+    "monday_lists": "The public lists of players the newest two Monday mocks were made from.",
     "gone": "Marks of which league reads ran out, so a page can say so.",
     "agreed": "Which words of the consent box were agreed to for a shared league, given "
     "under 'imports'.",

@@ -1785,7 +1785,7 @@ async function audit(browser, url, device, selector, prepare = null, act = null)
     }
 }
 
-/** How many audits run at once: the file has its CI job, and its four processors, to itself. */
+/** How many audits run at once, on the four processors of its CI job. */
 const LANES = 5;
 
 async function main(colorScheme) {

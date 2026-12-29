@@ -1,5 +1,6 @@
 {
   "title": "How old the best are",
   "text": "See the ages of the best players, with your own players marked.",
-  "href": "/app/ages/"
+  "href": "/app/ages/",
+  "adds": true
 }

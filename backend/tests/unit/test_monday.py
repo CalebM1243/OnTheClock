@@ -313,6 +313,23 @@ def test_another_team_has_this_weeks_draft_played_again(server: Any, people: lis
         assert got["weeks"] == ["2027-03-08"]
 
 
+@pytest.mark.timeout(240)
+def test_another_team_later_on_still_says_what_changed(server: Any, people: list[Headers]) -> None:
+    jake = people[0]
+    with server(MONDAY) as client:
+        on(client, jake)
+        after(client, jake)
+    with server(MONDAY + timedelta(days=7)) as client:
+        assert after(client, jake)["changes"]["since"] == "2027-03-08"
+        on(client, jake, team="5")
+        got = after(client, jake, lambda got: got["draft"]["me"] == "5")
+        assert got["weeks"] == ["2027-03-15", "2027-03-08"]
+        changes = got["changes"]
+        # Last Monday's list is drafted again for the new team: only news counts as a change.
+        assert changes["since"] == "2027-03-08"
+        assert (changes["replayed"], changes["yours"], changes["moved"]) == (True, [], [])
+
+
 @pytest.mark.timeout(120)
 def test_the_real_draft_ends_it_and_the_last_mock_stays(
     server: Any, people: list[Headers], fake_sleeper: FakeSleeperAPI

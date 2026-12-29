@@ -171,7 +171,7 @@ class Worker:
             draft = played.draft
             made_from = listed(played)
             before = await asyncio.to_thread(
-                store.listed, account_id, follow.platform, follow.league
+                store.listed, account_id, follow.platform, follow.league, week
             )
             was = None
             if before is not None:

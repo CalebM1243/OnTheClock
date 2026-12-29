@@ -25,6 +25,6 @@
   "early": ["/api/v1/rookies?scoring=ppr&teams=10"],
   "more": {
     "order": 120,
-    "when": ["off", "august"]
+    "when": ["off"]
   }
 }
