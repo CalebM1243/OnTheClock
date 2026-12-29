@@ -146,7 +146,7 @@ async def test_two_leaguemates_rows_are_enough(store: PushStore) -> None:
     fakes = Fakes(store)
     fakes.rows = {"1": [row(), row("Bo Catcher", team="Gamma")]}
     await fakes.alerts().tick(at("America/Chicago", 3, 9, 9))
-    assert fakes.sent[0]["body"] == "Team Beta, round 7. 1 more in your league this week."
+    assert fakes.sent[0]["body"] == "Team Beta, round 7. 1 more in your league in the last 7 days."
 
 
 async def test_one_message_from_the_league_with_the_most_of_yours(store: PushStore) -> None:

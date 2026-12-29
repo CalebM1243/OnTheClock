@@ -92,7 +92,7 @@ def message_of(league: League, rows: list[LeagueNewsRow], tag: int) -> dict[str,
             whose += f", round {first.round}"
     body = f"{whose}."
     if len(rows) > 1:
-        body += f" {len(rows) - 1} more in your league this week."
+        body += f" {len(rows) - 1} more in your league in the last 7 days."
     return {
         "title": f"{first.name}: {what_happened(first)}",
         "body": body,

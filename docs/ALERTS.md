@@ -776,7 +776,7 @@ A switch on the Account page, **Off-season news in my leagues**, off until you t
 
 - **At most one a week**, on Tuesday from 9 AM the phone's time (none after 9 PM), February
   to September and only until the league is in season.
-- **Only when there's something**: the week's rows (the ones "This week in your league"
+- **Only when there's something**: the week's rows (the ones the Off-season card
   shows) hold at least one of your own players, or two of your leaguemates'.
 - The title is the first row ("Al Runner: now with the Jets"); the line under it says whose
   he is and how many more there are. A tap opens the card. With more than one league, the
