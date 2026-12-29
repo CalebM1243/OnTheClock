@@ -61,6 +61,7 @@ describe("the League page's buttons and the More list", () => {
         "awards",
         "players",
         "power",
+        "prizes",
         "recap",
         "records",
         "regret",

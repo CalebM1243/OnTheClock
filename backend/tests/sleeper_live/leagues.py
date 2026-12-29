@@ -993,7 +993,8 @@ async def check_league(
             context.bad("route-not-exercised", name)
             continue
         params = {"user": context.league.user_id} if takes_user else {}
-        body: dict[str, Any] | None = None
+        # An empty setup is a whole one: saving it is checked as reading is (issue #2207).
+        body: dict[str, Any] | None = {} if (method, name) == ("put", "prizes") else None
         if method == "post":
             if name == "trade-analysis":
                 body = context.analysis = context.trade_request()

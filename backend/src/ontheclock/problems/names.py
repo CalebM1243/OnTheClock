@@ -31,6 +31,7 @@ LEAGUE_TABS = (
     "waiver-results",
     "built",
     "awards",
+    "prizes",
     "moves",
     "whatif",
     "regret",

@@ -34,6 +34,7 @@ export const UNDER_MORE: Readonly<Record<string, Absent>> = {
   injuries: always,
   rivalries: always,
   history: always,
+  prizes: always,
   story: always,
   allowed: always,
   records: always,

@@ -19,6 +19,7 @@ export const MORE = {
   claims: { id: "waiver-results", label: "Waiver results" },
   built: { id: "built", label: "How teams were built" },
   awards: { id: "awards", label: "Awards" },
+  prizes: { id: "prizes", label: "Prizes" },
   story: { id: "week-recap", label: "Week recap" },
   moves: { id: "moves", label: "Trades and pickups" },
   whatif: { id: "whatif", label: "What if", needsOpponents: true },

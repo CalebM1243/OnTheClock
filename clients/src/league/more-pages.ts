@@ -23,6 +23,7 @@ export const PAGE_CODE: Readonly<Record<MoreId, () => Promise<LeagueTab>>> = {
   claims: () => import("./ClaimsNight").then((code) => code.claimsTab),
   built: () => import("./Built").then((code) => code.builtTab),
   awards: () => import("./Awards").then((code) => code.awardsTab),
+  prizes: () => import("./Prizes").then((code) => code.prizesTab),
   story: () => import("./StoryTab").then((code) => code.storyTab),
   moves: () => import("./MovesPanel").then((code) => code.movesTab),
   whatif: () => import("./WhatIfTab").then((code) => code.whatifTab),

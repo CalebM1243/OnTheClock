@@ -31,6 +31,7 @@ import { WHATIF_CSS } from "./whatif.styles";
 import { WHO_CSS } from "./who.styles";
 import { AWARDS_CSS } from "./awards.styles";
 import { BUILT_CSS } from "./built.styles";
+import { PRIZES_CSS } from "./prizes.styles";
 import { CLAIMS_CSS } from "./claims.styles";
 import { RECORDS_CSS } from "./records.styles";
 import type { MoreId } from "./more-meta";
@@ -55,6 +56,7 @@ export const MORE_STYLES = {
   claims: CLAIMS_CSS,
   built: BUILT_CSS,
   awards: AWARDS_CSS,
+  prizes: PRIZES_CSS,
   story: STORY_CSS,
   moves: TRADES_CSS,
   whatif: WHATIF_CSS,

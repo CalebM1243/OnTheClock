@@ -56,6 +56,7 @@ export const MORE_GROUPS: readonly MoreGroup[] = [
         icon: "clover",
       },
       { ...more("injuries"), about: "Points lost to players out hurt.", icon: "triangle-alert" },
+      { ...more("prizes"), about: "Who has paid and who has won what.", icon: "trophy" },
       { ...more("rules"), about: "Scoring, spots and playoffs.", icon: "book-open" },
     ],
   },

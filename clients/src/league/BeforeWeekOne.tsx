@@ -12,7 +12,7 @@ import type { MORE } from "./more-meta";
  * "All players" says it in its own words. */
 type LookBack = Exclude<
   keyof typeof MORE,
-  "nfl" | "hurt" | "who" | "roster" | "players" | "weeks" | "rules"
+  "nfl" | "hurt" | "who" | "roster" | "players" | "weeks" | "rules" | "prizes"
 >;
 
 const WILL_SHOW: Readonly<Record<LookBack, string>> = {

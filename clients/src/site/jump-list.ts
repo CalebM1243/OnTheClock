@@ -149,6 +149,13 @@ export const LEAGUE_PLACES: readonly Place[] = [
     "How does my league score?",
   ),
   more(
+    "prizes",
+    "trophy",
+    "money entry fee paid winners payouts",
+    "Your league",
+    "Who has won what?",
+  ),
+  more(
     "standings",
     "trophy",
     "table record wins losses points for against place scores hold",

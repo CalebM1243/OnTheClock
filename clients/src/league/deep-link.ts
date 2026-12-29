@@ -40,6 +40,7 @@ const MORE_LINKED = [
   "claims",
   "built",
   "awards",
+  "prizes",
   "story",
   "moves",
   "whatif",
