@@ -12,7 +12,10 @@ import { accountMark } from "../site/account-probe";
 import { Icon } from "../site/Icon";
 import { seenMark } from "./choice";
 import type { Platform } from "./load";
-import { goalOf, holeMove, lineupMove } from "./move-row";
+import { CalmMark } from "./calm";
+import { goalOf, holeMove, lineupMove, type Side } from "./move-row";
+import { Tap } from "../player/Tap";
+import type { RowPlayer } from "./PlayerRow";
 import { changeMark, holeMark } from "./this-week";
 import { addMark, dropMark, marksOf, type Shown, type Whose } from "./marked-done";
 
@@ -162,6 +165,12 @@ export function DoneButton(props: {
   );
 }
 
+export const markedJob = (mark: string, side: Side): MarkedJob => ({
+  mark,
+  what: side.text,
+  player: side.player,
+});
+
 /** A lineup answer without the changes marked done, and those, to list apart. A marked
  * hole or change no longer counts; the chance and the points stay as the server sent them. */
 export function useUnmarked(all: LineupOut): {
@@ -182,14 +191,8 @@ export function useUnmarked(all: LineupOut): {
       changes: all.changes.filter((swap) => !changes.includes(swap)),
     },
     marked: [
-      ...holes.map((hole) => ({
-        mark: holeMark(hole) as string,
-        what: holeMove(hole, goal).first.text,
-      })),
-      ...changes.map((swap) => ({
-        mark: changeMark(swap),
-        what: lineupMove(swap, goal).first.text,
-      })),
+      ...holes.map((hole) => markedJob(holeMark(hole) as string, holeMove(hole, goal).first)),
+      ...changes.map((swap) => markedJob(changeMark(swap), lineupMove(swap, goal).first)),
     ],
   };
 }
@@ -197,6 +200,35 @@ export function useUnmarked(all: LineupOut): {
 export interface MarkedJob {
   readonly mark: string;
   readonly what: string;
+  /** Whose picture stands beside it; null for a spot with nobody in it. */
+  readonly player: RowPlayer | null;
+}
+
+/** One marked job: his picture stays, a check says it took, and Undo is the quiet way back.
+ * It arrives softly right after the tap, never on opening the page. */
+function DoneLine(props: { readonly job: MarkedJob; readonly marks: Marks }): JSX.Element {
+  const { job, marks } = props;
+  const [fresh] = useState(() => marks.next.current === `undo ${job.mark}`);
+  return (
+    <li class="ot-taps" data-fresh={fresh}>
+      {job.player !== null && <Tap player={job.player} />}
+      <span class="otl-marked-words">
+        <b>{job.what}</b>{" "}
+        <small>
+          <Icon name="check" size={16} /> Marked done
+        </small>
+      </span>{" "}
+      <button
+        type="button"
+        ref={focusIf(marks, `undo ${job.mark}`)}
+        class="ot-btn otl-undo"
+        aria-label={`Undo: ${job.what}`}
+        onClick={() => marks.undo(job.mark)}
+      >
+        Undo
+      </button>
+    </li>
+  );
 }
 
 /** What was marked, one line each, at the end of its list. */
@@ -206,23 +238,25 @@ export function DoneLines(props: { readonly jobs: readonly MarkedJob[] }): JSX.E
   return (
     <ul class="otl-marked">
       {props.jobs.map((job) => (
-        <li key={job.mark}>
-          <span>{job.what}: you marked this done</span>{" "}
-          <button
-            type="button"
-            ref={focusIf(marks, `undo ${job.mark}`)}
-            class="ot-btn otl-undo"
-            aria-label={`Undo: ${job.what}`}
-            onClick={() => marks.undo(job.mark)}
-          >
-            Undo
-          </button>
-        </li>
+        <DoneLine key={job.mark} job={job} marks={marks} />
       ))}
     </ul>
   );
 }
 
-export const allMarkedText = (n: number): string => `Nothing left to do. ${n} marked done.`;
+const LEFT_NOTHING = "Nothing left to do.";
+export const allMarkedText = (n: number): string => `${LEFT_NOTHING} ${n} marked done.`;
+
+/** Every job of the week is marked: the page says so as large as it said what to do. */
+export function AllMarked(props: { readonly count: number }): JSX.Element {
+  return (
+    <div class="otl-alldone">
+      <CalmMark />
+      <p>
+        <strong>{LEFT_NOTHING}</strong> <span>{props.count} marked done.</span>
+      </p>
+    </div>
+  );
+}
 
 export const MARK_NOTE = "Marking a move as done doesn't stop its reminder.";
