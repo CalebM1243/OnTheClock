@@ -135,6 +135,17 @@ _USERS = TypeAdapter(list[SleeperUser])
 _ROSTERS = TypeAdapter(list[SleeperRoster])
 
 
+def _only(fields: frozenset[str]) -> Callable[[dict[str, Any]], dict[str, Any]]:
+    """A ``json.loads`` hook that drops a player's other fields."""
+
+    def keep(found: dict[str, Any]) -> dict[str, Any]:
+        if "player_id" not in found:
+            return found
+        return {name: value for name, value in found.items() if name in fields}
+
+    return keep
+
+
 class SleeperClient:
     """Typed access to the Sleeper endpoints the draft assistant needs.
 
@@ -445,10 +456,16 @@ class SleeperClient:
             fresh=True,
         )
 
-    async def get_raw_players(self) -> Any:
+    async def get_raw_players(self, fields: frozenset[str] | None = None) -> Any:
         """Sleeper's whole NFL player list, unparsed: a dict of player id -> player,
-        about 5 MB. Sleeper asks that it be read at most once a day."""
-        return await self._get_json("/players/nfl", max_bytes=MAX_PLAYERS_BYTES, off_loop=True)
+        about 15 MB. Sleeper asks that it be read at most once a day.
+
+        ``fields``: keep only these of each player, dropped as the body is parsed. A
+        whole player has some 50, and holding them all for a moment left the server
+        about 30 MB larger for good, the kept values being spread among the others."""
+        return await self._get_json(
+            "/players/nfl", max_bytes=MAX_PLAYERS_BYTES, off_loop=True, fields=fields
+        )
 
     async def get_raw_scores(self, season: int, week: int) -> Any:
         """One regular week's games with their kickoff times, unparsed. Where Sleeper's
@@ -531,8 +548,10 @@ class SleeperClient:
         max_bytes: int | None = None,
         off_loop: bool = False,
         fresh: bool = False,
+        fields: frozenset[str] | None = None,
     ) -> Any:
-        """``max_bytes``: a longer body is refused before it is parsed (it has been
+        """``fields``: of each object with a ``player_id``, parse only these.
+        ``max_bytes``: a longer body is refused before it is parsed (it has been
         received by then; this bounds what parsing it would cost). ``off_loop``: the
         body is megabytes, so it is parsed on a thread. ``fresh``: each attempt asks
         for a URL no cache has seen (:data:`FRESH_PARAM`)."""
@@ -574,11 +593,12 @@ class SleeperClient:
                         raise UnexpectedPayloadError(
                             f"response for {shown} is {len(response.content)} bytes"
                         )
+                    only = {} if fields is None else {"object_hook": _only(fields)}
                     try:
                         if off_loop:
-                            data = await asyncio.to_thread(response.json)
+                            data = await asyncio.to_thread(response.json, **only)
                         else:
-                            data = response.json()
+                            data = response.json(**only)
                     except ValueError as exc:
                         outside.bad(outside.SLEEPER)
                         raise UnexpectedPayloadError(f"non-JSON response for {shown}") from exc

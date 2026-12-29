@@ -26,6 +26,17 @@ WEEK_SECONDS = 6 * 3600.0
 WAIT_SECONDS = 10.0
 AT_ONCE = 4
 POSITIONS = frozenset({"QB", "RB", "WR", "TE", "FB"})
+PLAYER_FIELDS = frozenset(
+    {
+        "position",
+        "team",
+        "full_name",
+        "years_exp",
+        "injury_status",
+        "birth_date",
+    }
+)
+"""What :func:`parse_people` reads of each player."""
 
 WeekFeed = Callable[[int, int], Awaitable[Any]]
 PlayersFeed = Callable[[], Awaitable[Any]]

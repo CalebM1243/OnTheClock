@@ -57,6 +57,29 @@ class PlayerListLimits:
             raise ValueError("rematch_delays must be waits > 0")
 
 
+LIST_FIELDS = frozenset(
+    {
+        "player_id",
+        "position",
+        "fantasy_positions",
+        "full_name",
+        "first_name",
+        "last_name",
+        "team",
+        "espn_id",
+        "birth_date",
+        "yahoo_id",
+        "depth_chart_position",
+        "depth_chart_order",
+        "status",
+        "injury_status",
+        "injury_body_part",
+    }
+)
+"""What is read of each player: by the index, the depth charts and who is hurt
+(``tests/unit/test_player_fields.py``)."""
+
+
 class SleeperPlayerList:
     def __init__(
         self,
