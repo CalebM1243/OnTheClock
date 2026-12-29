@@ -295,3 +295,34 @@ describe("grading a draft in search", () => {
     expect(has(true)).toBe(true);
   });
 });
+
+describe("the link to Everything (#2820)", () => {
+  const link = (): HTMLAnchorElement | null => document.querySelector("a.ot-jump-all");
+  afterEach(() => history.replaceState(null, "", "/"));
+
+  it("stands over the rows until something is typed, and is not one of them", () => {
+    render(<Jump onGone={vi.fn()} />);
+    expect(link()?.getAttribute("href")).toBe("/app/all/");
+    expect(link()?.textContent).toBe("EverythingEvery page in one place");
+    expect(link()?.closest('[role="listbox"]')).toBeNull();
+    const field = document.querySelector("input") as HTMLInputElement;
+    fireEvent.input(field, { target: { value: "li" } });
+    expect(link()).toBeNull();
+    fireEvent.input(field, { target: { value: "" } });
+    expect(link()).not.toBeNull();
+  });
+
+  it("is left out on Everything itself", () => {
+    history.replaceState(null, "", "/app/all/");
+    render(<Jump onGone={vi.fn()} />);
+    expect(link()).toBeNull();
+  });
+
+  it("closes search as it goes", async () => {
+    const gone = vi.fn();
+    render(<Jump onGone={gone} />);
+    link()!.addEventListener("click", (event) => event.preventDefault());
+    fireEvent.click(link()!);
+    await vi.waitFor(() => expect(gone).toHaveBeenCalled());
+  });
+});

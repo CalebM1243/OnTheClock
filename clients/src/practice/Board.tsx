@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 
 import { About } from "../site/About";
 import { PutUpFirst } from "./Auction";
+import { Cells, ColumnHead, useBye, type Columns } from "./Wide";
 import { DraftBoard } from "./DraftBoard";
 import { pickedAt } from "./past-list";
 import { Position } from "./Position";
@@ -127,9 +128,13 @@ export function PlayerList(props: {
   readonly onPick: (player: PracticePlayer) => void;
   /** A snake draft's teams, for the usual pick as round and pick; an auction has none. */
   readonly teams?: number | undefined;
+  /** A wide list's extra columns; left out where a row has no room for buttons of its own. */
+  readonly columns?: Columns | undefined;
 }): JSX.Element {
+  const { columns } = props;
+  const byeFor = useBye(columns);
   if (props.players.length === 0) return <p class="otp-empty">Nobody left that matches.</p>;
-  return (
+  const list = (
     // With no button in it to stop at, the list itself takes the keyboard, so it can be scrolled.
     <ol class="otp-players" aria-label="Players left" tabIndex={props.canPick ? undefined : 0}>
       {props.players.map((player) => (
@@ -147,8 +152,14 @@ export function PlayerList(props: {
               ]
                 .filter(Boolean)
                 .join(" · ")}
+              {byeFor(player.nflTeam) === null ? null : (
+                <span class="otp-bye-line"> · Bye {byeFor(player.nflTeam)}</span>
+              )}
             </small>
           </span>
+          {columns === undefined ? null : (
+            <Cells columns={columns} player={player} bye={byeFor(player.nflTeam)} />
+          )}
           <button
             type="button"
             disabled={!props.canPick}
@@ -160,6 +171,13 @@ export function PlayerList(props: {
         </li>
       ))}
     </ol>
+  );
+  if (columns === undefined) return list;
+  return (
+    <div class="otp-wide">
+      <ColumnHead columns={columns} />
+      {list}
+    </div>
   );
 }
 
@@ -493,6 +511,7 @@ function PlayersLeft(props: {
    * panel's board (`snapshot`) has as taken since is left out here. */
   readonly still: boolean;
   readonly snapshot: DraftSnapshot | null;
+  readonly columns: Columns;
 }): JSX.Element {
   const { draft, list } = props;
   const taken = new Set(
@@ -515,6 +534,7 @@ function PlayersLeft(props: {
           canPick={canPick && !props.busy}
           action={auction === null ? "Draft" : "Put up"}
           teams={auction === null ? draft.teams : undefined}
+          columns={props.columns}
           onPick={list.pick}
         />
       )}
@@ -540,6 +560,16 @@ function SetupNotes(props: {
     </p>
   ));
   return props.atStart === true ? <>{lines}</> : <About label="How this works">{lines}</About>;
+}
+
+function columnsOf(draft: PracticeState, session: Session): Columns {
+  const { snapshot, chances = null } = session.told;
+  const hidden = draft.auction !== null || session.alone.on;
+  return {
+    season: snapshot?.context?.season ?? null,
+    chances: hidden ? null : chances,
+    stale: chances !== null && chances.picksMade !== draft.picksMade,
+  };
 }
 
 export function Board(props: {
@@ -601,6 +631,7 @@ export function Board(props: {
           busy={props.sender.busy || auto.on}
           still={auto.on}
           snapshot={session.told.snapshot}
+          columns={columnsOf(draft, session)}
         />
       )}
       <PicksSoFar draft={draft} latest={!draft.complete} />

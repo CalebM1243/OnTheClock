@@ -12,6 +12,8 @@ export const PLAYER_PIC_CSS = `
 .op-letters { font-size: calc(var(--d) * .36); font-weight: 750; letter-spacing: .01em; line-height: 1; }
 .op-logo { position: absolute; right: -5px; bottom: -3px; width: calc(var(--d) * .36 + 5px); height: calc(var(--d) * .36 + 5px); border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--logo-plate); box-shadow: 0 0 0 1px var(--ot-line-strong, var(--line)); }
 .op-logo-img { width: 82%; height: 82%; object-fit: contain; }
+/* The plate under a logo is cream in both looks, so a white or pale one needs an edge. */
+.op-pic .op-logo-img, .op-pic .op-big-logo { filter: drop-shadow(0 0 1px rgb(42 25 17 / .65)); }
 .op-lead { display: inline-block; margin-right: 10px; vertical-align: middle; line-height: 0; }
 .op-cell { display: inline-flex; align-items: center; gap: 12px; min-width: 0; max-width: 100%; text-align: left; }
 .op-words { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
