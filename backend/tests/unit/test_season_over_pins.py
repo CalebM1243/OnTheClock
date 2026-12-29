@@ -7,6 +7,7 @@ import json
 from datetime import UTC, datetime
 from typing import Any
 
+import time_machine
 from fastapi.testclient import TestClient
 
 from ontheclock.alerts_push.espn import EspnReader, EspnWaiverReader
@@ -19,6 +20,8 @@ from tests.unit.test_espn_injury_news import SNAPSHOT, WEEK
 from tests.unit.test_espn_sleeper_word import ROUTE, _app, _raw
 from tests.unit.test_history_kept_after_season import _history, _over
 
+# A day in the 2026 season: from 12 January the server takes that season as over.
+IN_SEASON = "2026-10-13T17:00:00Z"
 DEC = datetime(2026, 12, 20, tzinfo=UTC)
 
 
@@ -75,6 +78,7 @@ def test_a_finished_league_is_kept_for_months_in_every_store_through_the_routes(
         assert card.keep == SEASON_OVER_SECONDS
 
 
+@time_machine.travel(IN_SEASON)
 def test_a_league_still_playing_is_kept_a_week() -> None:
     raw = _history(5, regularWeeks=14, playoffTeams=6)
     raw["weeks"] = raw["weeks"][:5]

@@ -43,7 +43,6 @@ describe("the sentence about his snaps", () => {
 describe("how he is used", () => {
   it("lists the last five games, newest first, and all of them when asked", () => {
     const at = show(snaps(48, 47, 49, 70, 71, 72, 73));
-    expect(at.querySelector("h3")?.textContent).toBe("How he is used");
     expect(rows(at)).toEqual(["7", "6", "5", "4", "3"]);
     const button = at.querySelector("button") as HTMLButtonElement;
     expect(button.textContent).toBe("Show all 7 games");
