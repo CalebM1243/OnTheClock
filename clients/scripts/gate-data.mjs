@@ -451,6 +451,29 @@ export const EXTRA = [
         },
     ],
     [
+        "**/api/v1/today?**",
+        {
+            today: "2027-08-14",
+            days: 7,
+            missing: [],
+            rows: [0, 1, 2, 3].map((i) => ({
+                playerId: `m${i}`,
+                espnId: null,
+                name: who(i),
+                position: "WR",
+                team: ["KC", "DAL", "BUF", "DET"][i],
+                known: true,
+                day: i < 2 ? "2027-08-14" : "2027-08-13",
+                facts: [
+                    { kind: "injury", before: "Questionable", after: "Out" },
+                    { kind: "club", before: "NYJ", after: "DAL" },
+                    { kind: "snaps", before: "41", after: "78" },
+                    { kind: "adds", before: null, after: "1" },
+                ].slice(i, i + 1),
+            })),
+        },
+    ],
+    [
         "**/api/v1/club-changes",
         {
             since: "2027-03-01",

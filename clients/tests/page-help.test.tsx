@@ -25,6 +25,7 @@ const PAGES = [
   // Pages kept out of the menu's list.
   "outlook",
   "injuries",
+  "today",
   "roles",
   "tradecheck",
   "tradechart",
