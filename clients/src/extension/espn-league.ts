@@ -498,6 +498,7 @@ export class LeagueReader {
     const fresh =
       last !== null && last.key === keyOf(page) && this.deps.now() - last.at < HISTORY_REFRESH_MS;
     if (fresh) return this.sendHistory(page.leagueId, last.snapshot);
+    const readAt = this.deps.now();
     const known = new Map<number, { id: number; fullName: string; defaultPositionId: number }>();
     const weeks: { period: number; teams: ReturnType<typeof teamWeeks> }[] = [];
     const transactions: ReturnType<typeof parseTransactions> = [];
@@ -532,14 +533,33 @@ export class LeagueReader {
       parsePairings(schedule),
       parseBracket(schedule),
       team,
+      await this.readRunning(page, league, period, known),
     );
     if ("problem" in made) return `history: ${made.problem}`;
-    const result = await this.sendHistory(page.leagueId, made.snapshot);
+    const snapshot = { ...made.snapshot, readAt };
+    const result = await this.sendHistory(page.leagueId, snapshot);
     // Kept (and ESPN not asked again for a while) only once the server took it.
     if (result === HISTORY_SENT) {
-      this.history = { key: keyOf(page), at: this.deps.now(), snapshot: made.snapshot };
+      this.history = { key: keyOf(page), at: this.deps.now(), snapshot };
     }
     return result;
+  }
+
+  /** The transactions of the week under way, for "Lately" (one more request), and the
+   * names of the players now on a roster. Nothing once the season is over, or when ESPN
+   * doesn't answer: the history goes without them. */
+  private async readRunning(
+    page: LeaguePage,
+    league: unknown,
+    period: number,
+    known: Parameters<typeof teamWeeks>[3],
+  ): Promise<ReturnType<typeof parseTransactions>> {
+    const last = finalPeriod(league as Json);
+    if (last !== null && period > last) return [];
+    const answer = await this.json(transactionsUrl(page, period), {});
+    if (answer === null) return [];
+    teamWeeks(league, page.season, period, known);
+    return parseTransactions(answer);
   }
 
   /** The league's finished drafts for the scouting report: read from ESPN at most every

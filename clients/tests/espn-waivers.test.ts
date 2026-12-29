@@ -154,6 +154,34 @@ describe("startingLineup", () => {
 });
 
 describe("ESPN league pages", () => {
+  const rules = (rosterSettings: unknown, acquisitionSettings: unknown) => {
+    const league = {
+      ...LEAGUE,
+      settings: { ...LEAGUE.settings, rosterSettings, acquisitionSettings },
+    };
+    const made = waiverSnapshot(league, FREE_AGENTS, 3, 2026);
+    expect(made).toHaveProperty("snapshot");
+    return "snapshot" in made ? [made.snapshot.positionLimits, made.snapshot.minimumBid] : [];
+  };
+
+  it("sends the league's position limits and smallest bid", () => {
+    const limits = { "1": 4, "2": 8, "4": 3, "5": -1, "16": 0 };
+    expect(rules({ positionLimits: limits }, { minimumBid: 1 })).toEqual([
+      { "1": 4, "2": 8, "4": 3 },
+      1,
+    ]);
+    expect(rules({}, { minimumBid: 0 })).toEqual([undefined, 0]);
+  });
+
+  it.each([
+    [undefined, undefined],
+    [{ positionLimits: { "1": -1, "2": "8", "3": 31, x: 2 } }, { minimumBid: -1 }],
+    [{ positionLimits: "none" }, { minimumBid: "1" }],
+    [{ positionLimits: { "1": 1e12 } }, { minimumBid: 1e12 }],
+  ])("leaves out limits it can't read (%j, %j) and still sends the league", (roster, money) => {
+    expect(rules(roster, money)).toEqual([undefined, undefined]);
+  });
+
   it("marks the person's own players whose roster spot ESPN has locked", () => {
     const locked = (id: number) => ({
       lineupSlotId: 20,
