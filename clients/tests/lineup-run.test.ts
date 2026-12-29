@@ -201,6 +201,19 @@ describe("nothing is sent", () => {
     }
   });
 
+  it.each([
+    [403, "off"],
+    [404, "off"],
+    [409, "late"],
+    [429, "no_leave"],
+    [500, "no_leave"],
+  ])("when the server answers %i", async (status, reason) => {
+    const json = () => Promise.resolve({});
+    const over = { serverFetch: () => Promise.resolve({ status, json }) };
+    expect(await set(over)).toEqual({ state: "refused", reason });
+    expect(espn.requests.length).toBe(0);
+  });
+
   it("when the server doesn't know the extension's sign-in", async () => {
     const no = {
       serverFetch: () => Promise.resolve({ status: 401, json: () => Promise.resolve({}) }),

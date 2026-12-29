@@ -54,12 +54,12 @@ function orderOf(body: unknown, leagueId: string, id: string): OrderOut | null {
 
 const refused = (reason: OrderReason): SetReply => ({ state: "refused", reason });
 
-/** What the server's no means: signed out here; used or too old; or off, not agreed to, or
- * another account's, which the page finds out (espn-set.ts). */
+/** What the server's no means: signed out here; used or too old; off, not agreed to, or another
+ * account's, which the page finds out (espn-set.ts); or anything else, such as being busy. */
 function noLeave(status: number): SetReply {
   if (status === 401) return { state: "signed-out" };
-  if (status === 0) return refused("no_leave");
-  return refused(status === 409 ? "late" : "off");
+  if (status === 409) return refused("late");
+  return refused(status === 403 || status === 404 ? "off" : "no_leave");
 }
 
 /** Taken back, or signed out: nothing more is read or sent for this change. */
