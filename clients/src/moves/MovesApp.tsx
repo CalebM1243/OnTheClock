@@ -3,7 +3,7 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
-import type { KeepersFetch, Loaded } from "../keepers/load";
+import type { KeepersFetch, Loaded } from "../keepers/ask";
 import { Loading } from "../league/Loading";
 import { PageHeader } from "../site/PageHeader";
 import { Problem } from "../site/Problem";

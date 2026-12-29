@@ -78,6 +78,7 @@ export function StreamersApp(props: StreamersAppProps): JSX.Element {
     <div class="ots-frame">
       <PageHeader
         page={null}
+        back
         heading="Defenses and kickers"
         line="Four weeks at once, so you can pick up one that is good now and next week."
       />
