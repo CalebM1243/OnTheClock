@@ -21,6 +21,11 @@ export const LEFT_CSS = `
 .otd-rows :is(a, button):focus-visible { outline: none; }
 .otd-rows li[data-mark="note"] { min-height: 0; } .otd-rows li > small { margin: 0; }
 .otd-rows :is(a, button):focus-visible::after { outline: 2px solid var(--ot-focus); outline-offset: 2px; }
-.otd-also { display: flex; flex-direction: column; }
+.otd-done-list { margin-top: var(--ot-space-3); color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.otd-done-list summary { min-height: var(--ot-control); display: flex; align-items: center; cursor: pointer; }
+.otd-done-list ul { list-style: none; margin: 0; padding: 0; }
+.otd-done-list li { padding: 2px 0; }
+.otd-also { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; }
+.otd-rows .otd-also a { flex: none; justify-content: flex-end; }
 :is(.otd-lobby, .otl-predraft):has(li[data-mark="note"]) :is(.otd-spot[data-unset], .otl-unset) { display: none; }
 `;

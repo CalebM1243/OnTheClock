@@ -19,8 +19,8 @@ import { keptSetups } from "./setups";
 /** For a page that loads this part by itself and has no other use for the reading. */
 export { readDraftReadings } from "./draft-reading";
 
-const MOST = 3;
 const BOARD = "/app/board/";
+const MOST = 3;
 const MARKS = { done: "check", todo: "circle", warn: "triangle-alert" } as const;
 
 export interface LeftToDoProps {
@@ -54,6 +54,7 @@ export interface Also {
 /** What to do about an item, for its row: the Board's list says how things stand ("No finished
  * practice draft yet") beside a button; here the row is the button. */
 function taskOf(item: Item): string {
+  if (item.task !== undefined) return item.task;
   if (item.link?.href === "/app/practice/") return "Practice this draft";
   if (item.link?.href === "/app/cheatsheet/") {
     return item.mark === "warn" ? "Print your cheat sheet again" : "Print your cheat sheet";
@@ -96,29 +97,43 @@ function Row(props: { readonly item: Item }): JSX.Element {
   );
 }
 
+/** What is done, out of the way until asked for. */
+function Done({ items }: { readonly items: readonly Item[] }): JSX.Element | null {
+  if (items.length === 0) return null;
+  return (
+    <details class="otd-done-list">
+      <summary>{items.length} done</summary>
+      <ul>
+        {items.map((item) => (
+          <li key={item.text}>
+            <s>{item.text}</s>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
 function AlsoRow(props: { readonly row: Also }): JSX.Element {
   const { row } = props;
-  const words = (
-    <>
-      {row.name}
-      <small id={`otd-also-${row.icon}`}>{row.text}</small>
-    </>
-  );
+  const id = `otd-also-${row.icon}`;
+  // The link is the name alone, so it is called what it shows; its ::after covers the row.
   return (
     <li data-also>
       <span class="otd-mark">
         <Icon name={row.icon} size={18} />
       </span>
-      {row.href === undefined ? (
-        <span class="otd-also">{words}</span>
-      ) : (
-        <>
-          <a href={row.href} aria-label={row.name} aria-describedby={`otd-also-${row.icon}`}>
-            {words}
+      <span class="otd-also">
+        {row.href === undefined ? (
+          row.name
+        ) : (
+          <a href={row.href} aria-describedby={id}>
+            {row.name}
           </a>
-          <Icon name="chevron-right" />
-        </>
-      )}
+        )}
+        <small id={id}>{row.text}</small>
+      </span>
+      {row.href === undefined ? null : <Icon name="chevron-right" />}
     </li>
   );
 }
@@ -141,6 +156,25 @@ export function leftFor(props: Pick<LeftToDoProps, "storage" | "league">): numbe
   if (leagueKey(setup.source) !== props.league) return null;
   const ready = readyFor({ setup, ready: loadReady(props.storage), readings: undefined });
   return ready === null || !ready.checked ? null : ready.items.filter(isOpen).length;
+}
+
+/** The rows to show of a list: how many things are left, the first of what is open (and
+ * whatever the page needs saying once), and what is done. */
+function shown(items: readonly Item[]) {
+  const count = items.filter(isOpen).length;
+  // What is worth making (it has a `task`) is shown without counting, and takes no other
+  // row's place.
+  const open = items.filter((item) => isOpen(item) || item.task !== undefined);
+  let counted = 0;
+  const first = open.filter((item) => item.task !== undefined || ++counted <= MOST);
+  const all: readonly Item[] =
+    count === 0 ? [{ mark: "done", text: "You're all set for draft night" }, ...first] : first;
+  const notes = items.filter((item) => item.mark === "note");
+  return {
+    count,
+    rows: [...all, ...notes],
+    done: items.filter((item) => item.mark === "done"),
+  };
 }
 
 const titleId = ({ of, league }: LeftToDoProps): string =>
@@ -207,11 +241,7 @@ export function LeftToDo(props: LeftToDoProps): JSX.Element | null {
       </section>
     );
   }
-  const open = ready.items.filter(isOpen);
-  const count = open.length;
-  const rows: readonly Item[] =
-    count === 0 ? [{ mark: "done", text: "You're all set for draft night" }] : open.slice(0, MOST);
-  const notes = ready.items.filter((item) => item.mark === "note");
+  const { count, rows, done } = shown(ready.items);
   return (
     <section class="ots-card otd-left" {...named(props)}>
       <style>{LEFT_CSS}</style>
@@ -225,11 +255,12 @@ export function LeftToDo(props: LeftToDoProps): JSX.Element | null {
       </div>
       <ul class="otd-rows">
         {above}
-        {[...rows, ...notes].map((item) => (
+        {rows.map((item) => (
           <Row key={item.text} item={item} />
         ))}
         {under}
       </ul>
+      <Done items={done} />
     </section>
   );
 }

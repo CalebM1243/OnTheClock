@@ -10,6 +10,8 @@ import { ask, unanswered, type AskInit } from "../core/ask";
 import type { HostCheckable } from "../core/host-answer";
 
 export const DRAFT_READING = "/api/v1/account/draft-reading";
+/** The person's notes on players (core/tags.ts has the path; a test keeps the two alike). */
+export const NOTES = "/api/v1/board/notes";
 
 export interface Reading {
   /** When the room was read (epoch ms). */
@@ -17,10 +19,14 @@ export interface Reading {
   readonly picks: number;
 }
 
-/** Per platform: the last reading, or null for never. */
+/** What our server knows of the person's getting ready. A part it couldn't say is left out,
+ * and the list then says nothing of it. */
 export interface Readings {
-  readonly espn: Reading | null;
-  readonly sleeper: Reading | null;
+  /** Per platform: the last reading, or null for never. */
+  readonly espn?: Reading | null;
+  readonly sleeper?: Reading | null;
+  /** How many players are on My list. */
+  readonly listed?: number;
 }
 
 export type ReadingFetch = (url: string, init: AskInit<"GET">) => Promise<HostCheckable>;
@@ -39,7 +45,7 @@ function readingOf(value: unknown): Reading | null | undefined {
     : undefined;
 }
 
-export async function readDraftReadings(
+async function rooms(
   fetchFn: ReadingFetch,
   serverUrl: string,
   token: string,
@@ -52,6 +58,37 @@ export async function readDraftReadings(
     return espn === undefined || sleeper === undefined ? undefined : { espn, sleeper };
   });
   return unanswered(got) ? undefined : got;
+}
+
+/** The size of My list, or nothing where the server couldn't say. The notes are read here
+ * with no more than that needs: every page's header carries this file. */
+async function listed(
+  fetchFn: ReadingFetch,
+  serverUrl: string,
+  token: string,
+): Promise<Pick<Readings, "listed"> | undefined> {
+  const got = await ask(fetchFn, serverUrl, token, NOTES, {}, WAIT_MS, async (answer) => {
+    const notes = answer.status === 200 ? await answer.json() : null;
+    if (!Array.isArray(notes)) return undefined;
+    // Target, My bargain and Watch are the list (core/my-list.ts); Avoid is not on it.
+    const on = notes.filter((one) =>
+      /^(target|sleeper|watch)$/.test(String((one as { tag?: unknown } | null)?.tag)),
+    );
+    return { listed: on.length };
+  });
+  return unanswered(got) ? undefined : got;
+}
+
+export async function readDraftReadings(
+  fetchFn: ReadingFetch,
+  serverUrl: string,
+  token: string,
+): Promise<Readings | undefined> {
+  const [room, list] = await Promise.all([
+    rooms(fetchFn, serverUrl, token),
+    listed(fetchFn, serverUrl, token),
+  ]);
+  return room === undefined && list === undefined ? undefined : { ...room, ...list };
 }
 
 /** The readings once they arrive; asked only when `wanted` (there is a list to put them in). */
