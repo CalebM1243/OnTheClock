@@ -7,13 +7,15 @@ import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/rem
 import { loadChoice, type LeagueFetch } from "../league/load";
 import { Loading } from "../league/Loading";
 import { loadTradeLeague } from "../league/trade-load";
+import { LeagueLine } from "../site/LeagueLine";
 import { loadSetupWithLeague } from "../site/league-link";
 import type { LeagueSetup } from "../site/league-setup";
 import { PageHeader } from "../site/PageHeader";
 import { Problem } from "../site/Problem";
 import { Locked, SignInPage, useSignedOut } from "../site/SignInGate";
 import { SiteFooter } from "../ui/SiteNav";
-import { loadStandings, type LoadedStandings } from "./load";
+import { KeptLine, useKept } from "../site/use-kept";
+import { loadStandings, wholeStandings } from "./load";
 import { myClubs } from "./mine";
 import { StandingsView } from "./StandingsView";
 
@@ -26,19 +28,18 @@ export interface StandingsAppProps {
 const NONE: ReadonlySet<string> = new Set();
 
 function useStandings(props: StandingsAppProps, token: string, attempt: number) {
-  const { fetch, serverUrl } = props;
-  const [loaded, setLoaded] = useState<LoadedStandings | null>(null);
-  useEffect(() => {
-    let live = true;
-    setLoaded(null);
-    void loadStandings(fetch, serverUrl, token).then((got) => {
-      if (live) setLoaded(got);
-    });
-    return () => {
-      live = false;
-    };
-  }, [fetch, serverUrl, token, attempt]);
-  return loaded;
+  const { fetch, serverUrl, storage } = props;
+  return useKept({
+    storage,
+    token,
+    what: "standings",
+    check: wholeStandings,
+    read: async () => {
+      const got = await loadStandings(fetch, serverUrl, token);
+      return got.kind === "ok" ? { kind: "ok" as const, value: got.standings } : got;
+    },
+    again: [fetch, serverUrl, token, attempt],
+  });
 }
 
 /** Your players' clubs; none with no league chosen or while it can't be read. */
@@ -88,7 +89,12 @@ function Season(
       />
     );
   }
-  return <StandingsView standings={loaded.standings} mine={mine} />;
+  return (
+    <>
+      <KeptLine shown={loaded} what="the standings" onRetry={() => setAttempt((n) => n + 1)} />
+      <StandingsView standings={loaded.value} mine={mine} />
+    </>
+  );
 }
 
 export function StandingsApp(props: StandingsAppProps): JSX.Element {
@@ -108,7 +114,8 @@ export function StandingsApp(props: StandingsAppProps): JSX.Element {
   }
   return (
     <div class="ots-frame">
-      <PageHeader page="standings" heading="Standings" line="The NFL's eight divisions." />
+      <PageHeader page="standings" back heading="Standings" line="The NFL's eight divisions." />
+      <LeagueLine storage={props.storage} />
       <Season {...props} token={token} setup={setup} onLock={setLocked} />
       <SiteFooter />
     </div>

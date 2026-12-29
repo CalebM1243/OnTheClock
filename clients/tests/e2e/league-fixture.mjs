@@ -1347,6 +1347,44 @@ export function claimsNight(extremes = false) {
     };
 }
 
+/** Prizes: a saved setup, a few decided and a few open. */
+export function prizes(extremes = false) {
+    const teamNames = rivalries(extremes).teamNames;
+    const teams = Array.from({ length: 12 }, (_, i) => i + 1);
+    const row = (kind, amount, winners, more = {}) => ({ kind, amount, winners, ...more });
+    return {
+        setup: {
+            fee: 50,
+            currency: "$",
+            paid: teams.slice(0, 9),
+            prizes: [
+                { kind: "champion", amount: 300 },
+                { kind: "most_points", amount: 100 },
+                { kind: "weekly", amount: 10 },
+            ],
+            playoffWeeks: false,
+            finish: {},
+        },
+        teams,
+        teamNames,
+        rows: [
+            row("champion", 300, [], { open: true }),
+            row("most_points", 100, [2], { open: true, value: 1010.4, margin: 31 }),
+            ...Array.from({ length: 7 }, (_, w) =>
+                row("weekly", 10, w === 2 ? [1, 4] : [w + 1], { week: w + 1, value: 140 + w }),
+            ),
+        ],
+        totals: [
+            { team: 1, won: 15 },
+            { team: 2, won: 10 },
+        ],
+        offered: 540,
+        paidIn: 450,
+        expectedIn: 600,
+        finishKnown: false,
+    };
+}
+
 /** How teams were built: every team's points by source, your weeks and players. */
 export function built(extremes = false) {
     const names = rivalries(extremes).teamNames;
@@ -2282,4 +2320,95 @@ export function weekPreview() {
         late: false,
         swapOpen: true,
     };
+}
+
+/** Season preview: twelve teams after their draft, yours opened. */
+export function seasonPreview(extremes = false) {
+    const names = rivalries(extremes).teamNames;
+    const spots = ["QB", "RB1", "RB2", "WR1", "WR2", "TE", "FLEX", "K", "DEF"];
+    const players = [
+        "Josh Allen",
+        "Bijan Robinson",
+        "Jahmyr Gibbs",
+        extremes ? "Amon-Ra St. Brown-Featherstonehaugh" : "Ja'Marr Chase",
+        "Puka Nacua",
+        "Trey McBride",
+        "Saquon Barkley",
+        "Brandon Aubrey",
+        "Denver Broncos",
+    ];
+    const clubs = ["BUF", "ATL", "DET", "CIN", "LAR", "ARI", "PHI", "DAL", "DEN"];
+    return {
+        season: "2027",
+        frozen: false,
+        madeAt: "2027-09-01T12:00:00Z",
+        regularWeeks: 14,
+        playoffTeams: 6,
+        leagueSettings: true,
+        myTeam: 1,
+        teams: Array.from({ length: 12 }, (_, i) => ({
+            team: i + 1,
+            name: names[i + 1] ?? `Team ${i + 1}`,
+            playoffs: [0.81, 0.999, 0.74, 0.66, 0.58, 0.55, 0.47, 0.41, 0.33, 0.24, 0.18, 0.004][i],
+            bye: 0.17,
+            title: [0.14, 0.27, 0.11, 0.1, 0.08, 0.08, 0.07, 0.05, 0.04, 0.03, 0.02, 0.01][i],
+            finishBest: 1 + Math.floor(i / 2),
+            finishWorst: Math.min(12, 6 + i),
+            wins: (92 - i * 4) / 10,
+            points: 1800 - i * 30,
+            strongest: "WR1",
+            weakest: "TE",
+            opponent: i % 2 === 0 ? i + 2 : i,
+            winsNow: 0,
+            lossesNow: 0,
+            tiesNow: 0,
+            lineup: spots.map((label, n) => ({
+                label,
+                playerId: `sleeper:${label === "DEF" ? "DEN" : 4000 + n}`,
+                playerName: players[n],
+                position: label.replace(/\d|FLEX/g, "") || "RB",
+                club: clubs[n],
+                points: 300 - n * 20,
+                leagueRank: 1 + ((n + i) % 12),
+            })),
+        })),
+    };
+}
+
+/** Three finished drafts of a 12-team league, one with a team whose manager has left. */
+export function pastDrafts(extremes = false) {
+    const long = extremes ? "W".repeat(40) : "Office Champs";
+    const names = Object.fromEntries(
+        Array.from({ length: 11 }, (_, i) => [String(i + 1), `${long} ${i + 1}`]),
+    );
+    const picks = Array.from({ length: 12 * 6 }, (_, n) => {
+        const round = Math.floor(n / 12) + 1;
+        const place = n % 12;
+        const over = ((n * 37) % 241) - 120;
+        return {
+            pickNo: n + 1,
+            round,
+            team: round % 2 === 1 ? place + 1 : 12 - place,
+            playerId: String(4000 + n),
+            name: extremes ? `Maximiliano Featherstonehaugh-${n}` : `Sam Player ${n + 1}`,
+            position: ["RB", "WR", "QB", "TE"][n % 4],
+            club: "KC",
+            keeper: n === 5,
+            amount: null,
+            points: 150 + over,
+            games: n % 17,
+            rank: n % 17 === 0 ? null : (n % 40) + 1,
+            over,
+            unrated: false,
+        };
+    });
+    const season = (year) => ({
+        season: String(year),
+        kind: "snake",
+        teams: 12,
+        teamNames: names,
+        myTeam: 3,
+        picks,
+    });
+    return { seasons: [2025, 2024, 2023].map(season), notes: [], closed: null };
 }

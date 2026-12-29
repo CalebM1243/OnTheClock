@@ -37,6 +37,8 @@ log = logging.getLogger(__name__)
 
 ROUNDS = 6
 RUNS = 40
+SOON = 5
+"""Runs in hand before an answer shows them, while the rest are played."""
 PAUSE_SECONDS = 0.25
 """Rest after each draft."""
 QUIET_SECONDS = 5.0
@@ -77,10 +79,11 @@ class Job:
     played: datetime | None = None
     left_out: tuple[str, ...] = ()
     error: str | None = None
+    cancelled: bool = False
 
 
 class _LiveDraftError(Exception):
-    """A live draft started: this run is set aside."""
+    """A live draft started, or the person stopped the job: this run is set aside."""
 
 
 class FirstRounds:
@@ -147,6 +150,14 @@ class FirstRounds:
             self._worker = asyncio.create_task(self._work(), name="first-rounds")
         return job
 
+    def cancel(self, client: str) -> None:
+        """Stop what this caller still has being played or waiting, and forget it. The
+        pick being worked out is finished first."""
+        for key, job in list(self._jobs.items()):
+            if job.client == client and job.state == "working":
+                job.cancelled = True
+                del self._jobs[key]
+
     def _forget_old(self, today: date) -> None:
         for key, job in list(self._jobs.items()):
             if job.state != "working" and (job.day != today or len(self._jobs) >= MAX_KEPT):
@@ -163,7 +174,8 @@ class FirstRounds:
     async def _work(self) -> None:
         while True:
             job = self._jobs.get(await self._queue.get())
-            if job is None:
+            # Stopped and asked again, a key can be queued twice: play it once.
+            if job is None or job.state != "working":
                 continue
             try:
                 await self._play(job)
@@ -185,13 +197,19 @@ class FirstRounds:
         job.left_out = rehearsals.left_out
         inputs = await self._advice.season_inputs(rehearsals.context.season)
         loop = asyncio.get_running_loop()
-        while len(job.runs) < job.total:
-            while self._busy():
+        # Whom the person's seat took, by the board it was asked at: runs that reach the
+        # same board get the same advice, so it is worked out once.
+        advised: dict[tuple[str, ...], str] = {}
+        while len(job.runs) < job.total and not job.cancelled:
+            if self._busy():
                 await self._sleep(self._quiet)
+                continue
             rng = np.random.default_rng([job.seed, len(job.runs)])
             draft = rehearsals.new(rng)
             try:
-                took = await loop.run_in_executor(self._pool, self._one, draft, rehearsals, inputs)
+                took = await loop.run_in_executor(
+                    self._pool, self._one, job, draft, rehearsals, inputs, advised
+                )
             except _LiveDraftError:
                 continue
             job.runs.append(took)
@@ -199,7 +217,12 @@ class FirstRounds:
         job.state, job.played = "done", self._now()
 
     def _one(
-        self, draft: PracticeDraft, rehearsals: Rehearsals, inputs: Inputs
+        self,
+        job: Job,
+        draft: PracticeDraft,
+        rehearsals: Rehearsals,
+        inputs: Inputs,
+        advised: dict[tuple[str, ...], str],
     ) -> tuple[Took, ...]:
         """One run, on the worker thread."""
         store, payload, researched = inputs
@@ -209,6 +232,9 @@ class FirstRounds:
         me = draft.me.platform_id
 
         def choose(engine: DraftEngine) -> str:
+            board = tuple(pick.player.platform_id for pick in engine.picks)
+            if (known := advised.get(board)) is not None:
+                return known
             seed = hashlib.sha256(f"{context.draft_id}:{me}:{engine.version}".encode()).digest()
             report = rehearsals.predictor.predict(
                 engine,
@@ -220,10 +246,11 @@ class FirstRounds:
             options = advise_draft(engine, me, baselines, findings, report).advice.options
             if not options:
                 raise PracticeError("There is no advice for this league's draft yet.")
-            return options[0].player_id.split(":", 1)[-1]
+            advised[board] = options[0].player_id.split(":", 1)[-1]
+            return advised[board]
 
         def stopped() -> bool:
-            return self._stop.is_set() or self._busy()
+            return self._stop.is_set() or job.cancelled or self._busy()
 
         mine = draft.rehearse(ROUNDS, choose, stopped)
         if mine is None:
@@ -252,6 +279,7 @@ __all__ = [
     "MAX_WAITING",
     "ROUNDS",
     "RUNS",
+    "SOON",
     "FirstRounds",
     "FirstRoundsFullError",
     "Job",

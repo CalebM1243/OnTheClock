@@ -1,0 +1,8 @@
+{
+  "name": "All rosters",
+  "href": "/app/league/#all-rosters",
+  "answers": "What every team in your league has.",
+  "read": "One column a team, players by position, best first. Pick a position to see its sum.",
+  "source": "Your league's rosters and the points the Trades tab counts.",
+  "limits": "Later weeks only. It compares rosters, not who will win."
+}

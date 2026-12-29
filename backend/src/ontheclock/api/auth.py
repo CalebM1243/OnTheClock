@@ -52,7 +52,7 @@ from ontheclock.accounts import (
     normal_email,
 )
 from ontheclock.alerts_push.store import PushStore
-from ontheclock.api import usage
+from ontheclock.api import placed_by_hand, usage
 from ontheclock.api.pages import PRODUCT_NAME, page
 from ontheclock.api.security import (
     ClientRateLimit,
@@ -865,3 +865,6 @@ async def _toggle(request: Request, *, disabled: bool) -> Response:
     except AccountError as exc:
         return _back(str(exc), fields)
     return _back(f"{account.name} turned {'off' if disabled else 'on'}.", fields)
+
+
+INCLUDE = placed_by_hand

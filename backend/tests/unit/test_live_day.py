@@ -240,6 +240,34 @@ def test_healthz_says_a_day_has_no_room(tmp_path: Path, monkeypatch: pytest.Monk
         assert "liveDayShort" not in api.get("/healthz").json()
 
 
+def test_it_says_how_the_day_is_going(tmp_path: Path) -> None:
+    made = Made(tmp_path, at("09:00", "2027-01-01"))
+    assert made.loop.status() == {
+        "day": "2027-01-03",
+        "did": "not looked yet",
+        "reads": 0,
+        "lastReadAt": "",
+    }
+    made.tick(at("13:00"))
+    made.tick()
+    status = made.loop.status()
+    assert status is not None
+    assert (status["reads"], status["lastReadAt"]) == (2, made.now.isoformat())
+    made.now = at("09:00", "2027-01-11")
+    assert made.loop.status() is None  # no named day is left
+
+
+def test_healthz_names_the_next_day_and_what_the_loop_last_did(tmp_path: Path) -> None:
+    today = datetime.now(EASTERN).date()
+    settings = Settings(environment="test", captures_dir=tmp_path, live_day_dates=today.isoformat())
+    with TestClient(create_app(settings)) as api:
+        said = api.get("/healthz").json()["liveDay"]
+        assert said["day"] == today.isoformat()
+        assert (said["reads"], said["lastReadAt"]) == (0, "")
+    with TestClient(create_app(settings.model_copy(update={"live_day_dates": ""}))) as api:
+        assert "liveDay" not in api.get("/healthz").json()
+
+
 def test_a_kept_day_plays_back_with_a_moved_clock(tmp_path: Path) -> None:
     made = Made(tmp_path, at("13:00"))
     made.tick(at("13:00"))

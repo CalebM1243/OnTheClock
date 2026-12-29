@@ -50,6 +50,10 @@ class Clock:
     time: str | None
     """While it is on: "Q3 4:12", "Half" or "OT 6:20"."""
     as_of: datetime
+    ball: bool = False
+    """The club has the ball, as far as the feed says."""
+    red_zone: bool = False
+    """It has it inside the other side's 20."""
 
 
 def _points(value: object) -> int | None:
@@ -131,8 +135,23 @@ def parse_clocks(raw: object, as_of: datetime) -> dict[str, Clock]:
         if not over and time is None:
             continue
         state: Literal["on", "over"] = "over" if over else "on"
-        clocks[away] = Clock(home, scored[0], scored[1], state, time, as_of)
-        clocks[home] = Clock(away, scored[1], scored[0], state, time, as_of)
+        # Seen in one live game only: any other value is "not known". Nobody has it at the
+        # half or once it is over.
+        playing = not over and time != "Half"
+        ball = team_code(_text(game.get("possession"))) if playing else None
+        near = team_code(_text(game.get("red_zone"))) if playing else None
+        points = (scored[0], scored[1])
+        for club, other, (mine, theirs) in ((away, home, points), (home, away, points[::-1])):
+            clocks[club] = Clock(
+                other,
+                mine,
+                theirs,
+                state,
+                time,
+                as_of,
+                ball=club == ball,
+                red_zone=club == ball and club == near,
+            )
     return clocks
 
 

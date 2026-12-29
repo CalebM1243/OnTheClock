@@ -42,6 +42,7 @@ from ontheclock.sessions.advice import (
     ProjectionsUnavailableError,
     current_draft_season,
 )
+from ontheclock.usage.features import Feature, counts_as
 
 router = APIRouter(
     prefix="/api/v1/dynasty",
@@ -194,6 +195,7 @@ async def _rookies(request: Request) -> set[str]:
 
 
 @router.get("/trade-values", response_model=DynastyTradeValues)
+@counts_as(Feature.DYNASTY)
 async def trade_values(
     request: Request, format: Annotated[TradeFormat, Query()] = TradeFormat.ONE_QB
 ) -> DynastyTradeValues:
@@ -241,6 +243,7 @@ async def trade_values(
 
 
 @router.get("/values/{player_id}/history", response_model=DynastyValueLine)
+@counts_as(Feature.DYNASTY)
 async def value_history_of(
     request: Request,
     player_id: Annotated[str, Path(min_length=1, max_length=40)],
@@ -262,6 +265,7 @@ async def value_history_of(
 
 
 @router.post("/trade-check", response_model=DynastyTradeOut)
+@counts_as(Feature.DYNASTY)
 async def trade_check(request: Request, trade: DynastyTradeIn) -> DynastyTradeOut:
     for side in trade.sides:
         if len(side.players) + len(side.picks) > MAX_SIDE_ITEMS:

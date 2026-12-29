@@ -21,6 +21,9 @@ import { ChanceContext, type Look, looksToday, type Moved, movedSince } from "./
 import { ChanceLine } from "./ChanceLine";
 import { aimWords, isSettled, standingLine, type Site } from "./guillotine-week";
 import { chance } from "./lineup-words";
+import { needOf } from "./need";
+import { NearLine } from "./NearLine";
+import { NeedLine } from "./NeedLine";
 import { dayAndTime } from "./move-row";
 import { useShort } from "./two-columns";
 import { shortName } from "../core/short-name";
@@ -639,6 +642,23 @@ function Head(props: {
   );
 }
 
+/** Who is still to play: what is needed where that can be said, which says it better than
+ * the names alone. */
+function Left(props: { readonly lineup: LineupOut; readonly moved: boolean }): JSX.Element | null {
+  const { lineup, moved } = props;
+  const short = useShort();
+  const need = needOf(lineup, canStillFill);
+  if (need !== null) return <NeedLine need={need} />;
+  const left = leftLine(lineup, moved, short);
+  if (left === "") return null;
+  return (
+    // Names take the card's width, with the link under them.
+    <p class="otl-note otl-left" data-names={/still to play/i.test(left) || undefined}>
+      {left}
+    </p>
+  );
+}
+
 export function MatchupCard(props: {
   readonly lineup: LineupOut;
   readonly changes: number;
@@ -667,7 +687,6 @@ export function MatchupCard(props: {
   const standing = lineup.survive ? standingLine(lineup.survive, props.site) : null;
   const bar = shownBar(lineup, changes);
   const { moved, shown, held, looks } = useMoved(lineup, bar, stage, props.kept === true);
-  const left = leftLine(lineup, moved !== null, useShort());
   return (
     <section
       class="ots-card otl-match"
@@ -687,6 +706,7 @@ export function MatchupCard(props: {
         aside={props.aside}
       />
       <Sides lineup={lineup} stage={stage} />
+      {(stage === "live" || stage === "read") && <NearLine lineup={lineup} />}
       <Verdict
         lineup={lineup}
         changes={changes}
@@ -698,12 +718,7 @@ export function MatchupCard(props: {
       {stage !== "final" && <ChanceBar bar={bar} solo={Boolean(lineup.survive)} moved={shown} />}
       <ChanceLine looks={looks} small={props.small} startSaid={shown !== null} />
       {standing !== null && <p class="otl-standing">{standing}</p>}
-      {left !== "" && (
-        // Names take the card's width, with the link under them.
-        <p class="otl-note otl-left" data-names={/still to play/i.test(left) || undefined}>
-          {left}
-        </p>
-      )}
+      <Left lineup={lineup} moved={moved !== null} />
       {gap !== "" && <p class="otl-note">{gap}</p>}
       {props.scope !== undefined && props.scope !== "" && <p class="otl-note">{props.scope}</p>}
       {props.children}

@@ -8,5 +8,7 @@ export const CORRECTIONS_CSS = `${NARROW_CSS}
 .osc-who { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
 .osc-who small, .osc-stat, .osc-note { color: var(--ot-muted); }
 .osc-mine p { margin: 0 0 var(--ot-space-3); }
-.osc-week { display: flex; gap: var(--ot-space-2); align-items: center; }
+.osc-week { display: flex; gap: var(--ot-space-3); align-items: center; justify-content: space-between; }
+.osc-week strong { font-size: var(--ot-text-md); }
+.osc-week .ot-btn { flex: none; min-width: var(--ot-control); }
 `;

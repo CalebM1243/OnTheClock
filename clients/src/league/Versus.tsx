@@ -23,6 +23,7 @@ import { shownPoints } from "./counted";
 import { Loading } from "./Loading";
 import { MatchupCard } from "./MatchupCard";
 import { GainsOf, useGain } from "./gain";
+import { driveOf, NEAR_WORDS } from "./goal-line";
 import { BEAT, useMove } from "../ui/motion";
 import { More } from "./More";
 import { NeedsKey } from "./NeedsKey";
@@ -216,12 +217,28 @@ export function ManDid({ player }: { readonly player: LineupPlayerOut }): JSX.El
   );
 }
 
+/** The end of his line: near the goal line, his expected score while he plays, or when. */
+function Now(props: {
+  readonly player: LineupPlayerOut;
+  readonly when: string;
+  readonly near: boolean;
+}): JSX.Element | null {
+  const { player, when } = props;
+  if (props.near) return <span class="otvs-near">{NEAR_WORDS}</span>;
+  const stage = seatStage(player);
+  if (expected(player, stage)) return <span>proj {player.projected.toFixed(1)}</span>;
+  if (when === "") return null;
+  return <span class={stage === "before" ? "otvs-more" : undefined}>{when}</span>;
+}
+
 /** One player: his picture at the outer edge, his name, his points and his game. */
 function Man(props: {
   readonly player: LineupPlayerOut | null;
   readonly other: LineupPlayerOut | null;
   readonly slot: string;
   readonly current: boolean;
+  /** On the other side of the table: the ring and the dot are quiet. */
+  readonly theirs: boolean;
 }): JSX.Element {
   const { player, slot } = props;
   if (player === null) {
@@ -248,11 +265,19 @@ function Man(props: {
   }
   const stage = seatStage(player);
   const when = rowWhen(player, props.current);
+  const drive = driveOf(player.drive);
+  const starter = slot !== "BN";
   // A slot that names his position needs no tag for it.
   const position = player.position === slot ? null : player.position;
   return (
-    <span class="otvs-man ot-taps" data-lower={isLower(player, props.other)}>
+    <span
+      class="otvs-man ot-taps"
+      data-lower={isLower(player, props.other)}
+      data-drive={drive}
+      data-theirs={props.theirs || undefined}
+    >
       <Tap player={player} />
+      {drive === "ball" && <span class="ot-sr">has the ball</span>}
       <strong class="otvs-name">
         <TapName player={player} beside>
           <span class="otvs-short" aria-hidden="true">
@@ -266,7 +291,7 @@ function Man(props: {
         {notRated(player) ? (
           <span class="otvs-meta">not rated</span>
         ) : (
-          <Score player={player} starter={slot !== "BN"} />
+          <Score player={player} starter={starter} />
         )}{" "}
         <span class="otvs-meta">
           {position !== null && (
@@ -276,11 +301,7 @@ function Man(props: {
           )}{" "}
           <Guessed player={player} dotOnPhone={stage !== "before"} />
           {player.team && <span class="otvs-more otvs-club">{player.team} </span>}
-          {expected(player, stage) ? (
-            <span>proj {player.projected.toFixed(1)}</span>
-          ) : (
-            when !== "" && <span class={stage === "before" ? "otvs-more" : undefined}>{when}</span>
-          )}
+          <Now player={player} when={when} near={starter && drive === "near"} />
         </span>
       </span>
       <ManDid player={player} />
@@ -329,9 +350,14 @@ function Rows(props: {
   readonly bench?: boolean;
 }): JSX.Element {
   const { groups, heads, current, bench = false } = props;
-  const man = (player: LineupPlayerOut | null, other: LineupPlayerOut | null, slot: string) =>
+  const man = (
+    player: LineupPlayerOut | null,
+    other: LineupPlayerOut | null,
+    slot: string,
+    theirs = false,
+  ) =>
     bench && player === null ? null : (
-      <Man player={player} other={bench ? null : other} slot={slot} current={current} />
+      <Man {...{ player, slot, current, theirs }} other={bench ? null : other} />
     );
   return (
     <table class="otvs-table">
@@ -360,7 +386,7 @@ function Rows(props: {
               <th scope="row" class="otvs-slot">
                 <SlotName slot={slot} />
               </th>
-              <td>{man(theirs, mine, slot)}</td>
+              <td>{man(theirs, mine, slot, true)}</td>
             </tr>
           ))}
         </tbody>

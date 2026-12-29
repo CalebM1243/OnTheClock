@@ -16,7 +16,7 @@ import { highlights, otherText, runDay, teamName, wonText } from "./claims-words
 import { loadClaims, type LoadedClaims } from "./claims-load";
 import { usernameFor } from "./load";
 import { Loading } from "./Loading";
-import { MORE } from "./more-meta";
+import { meta } from "./more-meta";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { NeedsKey } from "./NeedsKey";
 import { Stale } from "./Stale";
@@ -209,6 +209,6 @@ function ClaimsPanel(props: TabProps): JSX.Element {
 }
 
 export const claimsTab: LeagueTab = {
-  ...MORE.claims,
+  ...meta("claims"),
   panel: (props) => <ClaimsPanel {...props} />,
 };

@@ -7,7 +7,6 @@ import { describe, expect, it } from "vitest";
 /** Pages that don't draw `PageHeader` themselves, each with the reason. */
 const WITHOUT: Readonly<Record<string, string>> = {
   sample: "draws the League page, which has the header",
-  season: "a deck of cards with its own top and a way back to the recap",
   try: "for someone without an account: its own top, as the front page has",
 };
 

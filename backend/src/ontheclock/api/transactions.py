@@ -91,6 +91,7 @@ from ontheclock.transactions.report import Card, CardPlayer, card_of, counted_tr
 from ontheclock.transactions.service import TransactionService, TransactionsNotReadyError
 from ontheclock.transactions.store import CardStore
 from ontheclock.transactions.whatif import DEFAULT_REGULAR_WEEKS, WhatIf, whatif_of
+from ontheclock.usage.features import UPLOAD, Feature, counts_as, not_counted
 
 router = APIRouter(
     prefix="/api/v1",
@@ -469,7 +470,7 @@ class RegretOut(DomainModel):
                     else RegretManOut(**dataclasses.asdict(t.best_man)),
                     weeks=[
                         RegretWeekOut(
-                            week=w.week, actual=round(w.actual, 1), best=round(w.best, 1),
+                            week=w.week, actual=round(w.actual, 2), best=round(w.best, 2),
                             regret=round(w.regret, 1), opponent=w.opponent, lost_win=w.lost_win,
                         )
                         for w in t.weeks
@@ -666,6 +667,7 @@ async def sleeper_team(odds: OddsService, card: Card, user: str | None) -> int |
     response_model=TransactionCard,
     dependencies=[Depends(league_place)],
 )
+@counts_as(Feature.REPORT_CARDS)
 async def sleeper_transactions(
     league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
     service: Annotated[TransactionService, Depends(get_service)],
@@ -727,6 +729,7 @@ def _mine(request: Request, league_id: str, card: TransactionCard) -> Transactio
     # compared with it. Before the route takes the grading slot, which the restore uses.
     dependencies=[restored(Kind.HISTORY, Kind.SCORES)],
 )
+@not_counted(UPLOAD)
 async def espn_transactions_from_history(
     request: Request,
     league_id: EspnLeagueId,
@@ -812,8 +815,11 @@ class _Graded:
     over: bool = False
     """Every week but the league's last is in the history: it is kept for months."""
     events: Sequence[Event] = ()
-    activity: tuple[Activity, ...] = ()
     """Trades and moves by team number (who tends to trade)."""
+    activity: tuple[Activity, ...] = ()
+    """The newest moves, for "Lately"."""
+    activity_read_at: datetime | None = None
+    """When the extension read ESPN for them (never later than the upload)."""
     last_week: int = 0
     """The newest week in the history."""
     final_week: int = 0
@@ -842,6 +848,14 @@ async def _player_index(app: FastAPI) -> SleeperIndex | None:
     """Sleeper's players, for ESPN players' NFL teams; ``None``: not to be had now."""
     news = get_espn_news(app)
     return None if news is None else await news.player_index()
+
+
+def _espn_read_at(snapshot: EspnHistorySnapshot, uploaded: datetime) -> datetime | None:
+    """When ESPN was read, as the extension says, but never later than the upload."""
+    if snapshot.read_at is None:
+        return None
+    said = min(snapshot.read_at / 1000, uploaded.timestamp())
+    return datetime.fromtimestamp(said, UTC)
 
 
 def _as_player(
@@ -950,7 +964,8 @@ async def _grade(
         champion=champion,
         picks=draft_of(snapshot),
         events=tendency_events(snapshot),
-        activity=espn_moves(snapshot.moves, _as_player(names, about)),
+        activity=espn_moves([*snapshot.moves, *snapshot.running], _as_player(names, about)),
+        activity_read_at=_espn_read_at(snapshot, read_at),
         last_week=last_week_in(snapshot),
         final_week=league_last_week(snapshot),
         name=league_name(snapshot),
@@ -1005,6 +1020,7 @@ def _keep_history_reads(
         keep=keep,
         last_week=graded.last_week,
         activity=graded.activity,
+        activity_read_at=graded.activity_read_at,
         picks=graded.picks,
         season_data=graded.data,
     )
@@ -1046,6 +1062,7 @@ async def restore_history(app: FastAPI, caller: str, copy: Copy, age: float) -> 
     response_model=TransactionCard,
     dependencies=[restored(Kind.HISTORY, Kind.WAIVERS)],
 )
+@counts_as(Feature.REPORT_CARDS)
 def espn_transactions_kept(
     request: Request,
     league_id: EspnLeagueId,

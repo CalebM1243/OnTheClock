@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 from collections import Counter
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from typing import Annotated, Literal
 
@@ -23,6 +24,7 @@ from ontheclock.account_data import forget_if_deleted
 from ontheclock.adapters.sleeper.projections import LIST_FIELDS
 from ontheclock.api.lineup import OMITTED
 from ontheclock.api.security import limit_client, require_token
+from ontheclock.api.shown_picks import Source, picks_source, rows_to_show
 from ontheclock.api.waivers import Lines, _caller_account, _caller_key
 from ontheclock.board.adp_history import AdpHistory
 from ontheclock.board.build import make_board
@@ -33,6 +35,7 @@ from ontheclock.board.notes import (
     NoteLimitError,
     NoteStore,
 )
+from ontheclock.board.shown_picks import SITE
 from ontheclock.domain.enums import RosterSlot
 from ontheclock.domain.models import DomainModel
 from ontheclock.domain.nfl import team_code
@@ -49,6 +52,7 @@ from ontheclock.sessions.advice import (
 )
 from ontheclock.sessions.room_list import listed_payload
 from ontheclock.sessions.sheet import check_slots
+from ontheclock.usage.features import Feature, counts_as
 
 router = APIRouter(
     prefix="/api/v1/board",
@@ -107,6 +111,8 @@ class BoardOut(DomainModel):
     pass_td: int
     superflex: bool
     list_field: str
+    picks_from: Source = "sleeper"
+    """Whose average picks these are (#2918)."""
     adp_season: str | None = None
     """The season of the list the average picks are from: newer than ``season`` while last
     season's points stand in, and then no player is labelled a bargain or overpriced."""
@@ -140,7 +146,8 @@ class NoteOut(DomainModel):
 
 class NoteIn(DomainModel):
     tag: Tag | None = None
-    note: str = Field(default="", max_length=MAX_NOTE)
+    #: Left out, the note already kept stays: the star in a draft changes only the tag.
+    note: str | None = Field(default=None, max_length=MAX_NOTE)
 
 
 class ListOrder(DomainModel):
@@ -185,6 +192,7 @@ def _spots(text: str) -> list[RosterSlot]:
 @router.get(
     "", response_model=BoardOut, responses={409: {"description": "No board for this season."}}
 )
+@counts_as(Feature.PREP_BOARD)
 async def board(
     request: Request,
     history: Annotated[AdpHistory, Depends(get_history)],
@@ -228,6 +236,12 @@ async def board(
     # The list practice drafts and pick odds read too, so one player has one average pick.
     listed = await listed_payload(inputs.store, wanted, field, current_date())
     byes = await lines.byes(int(wanted)) or {}
+    source = picks_source(request)
+    shown = None
+    if source != SITE:  # Another list to show; values and order are read as for anyone.
+        base = listed or inputs.payload
+        rows = await rows_to_show(request, base.season, base.rows, [field])
+        shown = replace(base, rows=rows)
 
     def work() -> BoardOut:
         for payload in {p.season: p for p in (inputs.payload, listed) if p is not None}.values():
@@ -240,12 +254,13 @@ async def board(
             pass_td=pass_td,
             superflex=superflex,
             teams=teams,
-            history=history,
+            # Days are compared within one list: the kept ones are Sleeper's.
+            history=history if shown is None else AdpHistory(None),
             today=today,
             # Hundredths, so that hardly different premiums share one kept list.
             te_premium=round(te_premium, 2),
             slots=own,
-            listed=listed,
+            listed=shown or listed,
         )
         span = next(iter(made.moves.values())).days if made.moves else None
         # Another season's rows name last season's clubs: no byes beside them.
@@ -290,6 +305,7 @@ async def board(
             pass_td=pass_td,
             superflex=superflex,
             list_field=made.list_field,
+            picks_from=source,
             adp_season=made.list_season,
             research_used=made.research_used,
             adp_days=span,
@@ -302,7 +318,9 @@ async def board(
 
 
 @router.get("/players/{player_id}/average-picks", response_model=AveragePicks)
+@counts_as(Feature.PREP_BOARD)
 async def average_picks(
+    request: Request,
     player_id: PlayerId,
     history: Annotated[AdpHistory, Depends(get_history)],
     list_field: Annotated[
@@ -310,6 +328,8 @@ async def average_picks(
     ],
 ) -> AveragePicks:
     """One player's average pick day by day, from the copies already kept."""
+    if picks_source(request) != SITE:  # the days kept are Sleeper's
+        return AveragePicks(since=None, days=[])
     since, places = history.series(list_field, player_id)
     return AveragePicks(
         since=None if since is None else date.fromisoformat(since),
@@ -324,6 +344,7 @@ def _out(note) -> NoteOut:  # type: ignore[no-untyped-def]
 
 
 @router.get("/notes", response_model=list[NoteOut])
+@counts_as(Feature.PREP_BOARD)
 async def list_notes(
     request: Request, store: Annotated[NoteStore, Depends(get_notes)]
 ) -> list[NoteOut]:
@@ -334,12 +355,14 @@ async def list_notes(
 
 # Before the routes with a player's id in their path.
 @router.get("/notes/order", response_model=ListOrder)
+@counts_as(Feature.PREP_BOARD)
 async def get_order(request: Request, store: Annotated[NoteStore, Depends(get_notes)]) -> ListOrder:
     """The order of the caller's list; empty when none was set."""
     return ListOrder(players=await asyncio.to_thread(store.order, _caller_key(request)))
 
 
 @router.put("/notes/order", response_model=ListOrder)
+@counts_as(Feature.PREP_BOARD)
 async def put_order(
     request: Request, body: ListOrder, store: Annotated[NoteStore, Depends(get_notes)]
 ) -> ListOrder:
@@ -354,13 +377,15 @@ async def put_order(
 
 
 @router.put("/notes/{player_id}", response_model=NoteOut | None)
+@counts_as(Feature.PREP_BOARD)
 async def put_note(
     request: Request,
     player_id: PlayerId,
     body: NoteIn,
     store: Annotated[NoteStore, Depends(get_notes)],
 ) -> NoteOut | None:
-    """Save the caller's tag and note on a player; both empty removes it."""
+    """Save the caller's tag and note on a player; both empty removes it. A request
+    without ``note`` leaves the kept note as it is."""
     try:
         saved = await asyncio.to_thread(
             store.put, _caller_key(request), player_id, body.tag, body.note
@@ -373,6 +398,7 @@ async def put_note(
 
 
 @router.delete("/notes/{player_id}", status_code=204)
+@counts_as(Feature.PREP_BOARD)
 async def delete_note(
     request: Request, player_id: PlayerId, store: Annotated[NoteStore, Depends(get_notes)]
 ) -> None:

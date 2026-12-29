@@ -32,9 +32,12 @@ from ontheclock.api import (
     picks,
     pickup_record,
     playoff_odds,
+    prizes,
+    season_preview,
     trades,
     waivers,
 )
+from ontheclock.board.notes import Look
 from ontheclock.draft_readings import DraftReadings
 from ontheclock.saved_league import SavedLeagues
 from ontheclock.story.shared import SharedStore
@@ -114,7 +117,16 @@ def _board_notes(app: FastAPI, account_id: int, names: Names) -> Any:
             for n in notes.all(key)
         ],
         "myList": [{"playerId": p, "player": _named(names, p)} for p in notes.order(key)],
+        "sinceYouLastLooked": _looked(notes.look(key)),
+        "draftPlans": [
+            {"league": p.league, "plan": json.loads(p.body), "updatedAt": p.updated_at.isoformat()}
+            for p in notes.plans(key)
+        ],
     }
+
+
+def _looked(look: Look) -> dict[str, str | None]:
+    return {"gotIt": look.got_it, "lastVisit": look.visit, "visitBefore": look.earlier}
 
 
 def _shared_recaps(app: FastAPI, account_id: int, names: Names) -> Any:
@@ -203,6 +215,17 @@ def _chance_lines(app: FastAPI, account_id: int, names: Names) -> Any:
     ]
 
 
+def _season_previews(app: FastAPI, account_id: int, names: Names) -> Any:
+    store = season_preview.get_preview_store_of(app)
+    kept = store.everything(caller_key(account_id))
+    return [{"league": number, **json.loads(text)} for number, text in enumerate(kept, start=1)]
+
+
+def _prizes(app: FastAPI, account_id: int, names: Names) -> Any:
+    kept = prizes.get_prizes_of(app).everything(caller_key(account_id))
+    return [{"league": number, **json.loads(text)} for number, text in enumerate(kept, start=1)]
+
+
 def _trade_offers(app: FastAPI, account_id: int, names: Names) -> Any:
     def player(offer_names: Mapping[str, tuple[str, str | None]], player_id: str) -> str:
         known = offer_names.get(player_id)
@@ -245,6 +268,7 @@ def _phone_alerts(app: FastAPI, account_id: int, names: Names) -> Any:
             "waiverAlerts": setting.waivers,
             "recap": setting.recap,
             "beforeDrafts": setting.drafts,
+            "whenMyPickIsNear": setting.near,
             "sleeperUsername": setting.username,
             "timeZone": setting.zone,
         },
@@ -367,6 +391,8 @@ EXPORTS: Mapping[str, Export] = {
     "advice-record": _advice_record,
     "pickup-record": _pickup_record,
     "chance-lines": _chance_lines,
+    "prizes": _prizes,
+    "season-previews": _season_previews,
     "trade-offers": _trade_offers,
     "phone-alerts": _phone_alerts,
     "problem-reports": _problem_reports,
@@ -415,6 +441,8 @@ TABLES: Mapping[str, str] = {
     "draft_readings": "draft-reading",
     "notes": "board-notes",
     "list_order": "board-notes",
+    "plans": "board-notes",
+    "looks": "board-notes",
     "followed": "followed-players",
     "champions": "espn-champions",
     "offers": "trade-offers",
@@ -437,6 +465,8 @@ TABLES: Mapping[str, str] = {
     "lines": "chance-lines",
     "recaps": "shared-recaps",
     "picks": "game-picks",
+    "prizes": "prizes",
+    "previews": "season-previews",
 }
 """Every table that keeps something about a person, and the holder whose export gives it.
 ``test_account_export.py`` fails on a table that is neither here nor in the next."""
@@ -450,6 +480,8 @@ TABLES_LEFT_OUT: Mapping[str, str] = {
     "sent": "Marks of which kickoff alerts went out; the messages themselves are given.",
     "scores": "Marks of which touchdown alerts went out; the messages themselves are given.",
     "gone": "Marks of which league reads ran out, so a page can say so.",
+    "agreed": "Which words of the consent box were agreed to for a shared league, given "
+    "under 'imports'.",
     "account_features": "Which extra features the operator switched on.",
     "open_accounts": "A mark that the account was made while sign-up was open.",
     "account_deliveries": "The last time a phone alert was delivered, to tell unused accounts.",

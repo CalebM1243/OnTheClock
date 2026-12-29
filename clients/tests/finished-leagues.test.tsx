@@ -152,11 +152,11 @@ describe("every league over", () => {
     await waitFor(() => expect(names()).toEqual(["Office", "ESPN league 1754691", "Work"]));
     expect(sum()).toBe("Your seasons are over. See how each one ended.");
     expect(document.querySelector("details.ola-ended")).toBeNull();
-    expect(said("Office")).toBe("OfficeSleeperYou won the title");
+    expect(said("Office")).toBe("OfficeSleeperYou won the titleYearbook");
     expect(said("ESPN league 1754691")).toBe(
-      "ESPN league 1754691ESPNOut in the finalQuinn's Team won",
+      "ESPN league 1754691ESPNOut in the finalQuinn's Team wonYearbook",
     );
-    expect(said("Work")).toBe("WorkSleeperMissed the playoffsQuinn's Team won");
+    expect(said("Work")).toBe("WorkSleeperMissed the playoffsQuinn's Team wonYearbook");
     fireEvent.click(screen.getByRole("button", { name: "Work" }));
     expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ leagueId: id(1) }));
     // The next visit still opens on them.
@@ -168,7 +168,7 @@ describe("every league over", () => {
     open(at);
     await waitFor(() => expect(names()).toEqual(["A", "B"]));
     fireEvent.pointerDown(document.body);
-    await waitFor(() => expect(said("B")).toContain("You won the title"));
+    await waitFor(() => expect(said("B")).toContain("You won the titleYearbook"));
     expect(names()).toEqual(["A", "B"]);
   });
 
@@ -199,7 +199,7 @@ describe("every league over", () => {
 
   it("says who won where your team isn't known", async () => {
     open(server({ [id(1)]: over("Seen", odds("final", { mine: null })) }));
-    await waitFor(() => expect(said("Seen")).toBe("SeenSleeperQuinn's Team won"));
+    await waitFor(() => expect(said("Seen")).toBe("SeenSleeperQuinn's Team wonYearbook"));
   });
 
   it("reads ten at most by itself", async () => {

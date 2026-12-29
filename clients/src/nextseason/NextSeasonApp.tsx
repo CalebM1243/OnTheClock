@@ -11,6 +11,7 @@ import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/rem
 import { Loading } from "../league/Loading";
 import { PlayerOpener, Tap } from "../player/Tap";
 import { KeyForm } from "../site/KeyForm";
+import { PICKS_URL } from "../site/PicksCredit";
 import { PageHeader } from "../site/PageHeader";
 import { Problem } from "../site/Problem";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
@@ -122,6 +123,7 @@ function Chips(props: {
         <button
           key={choice.id}
           type="button"
+          class="otns-chip"
           aria-pressed={props.chosen === choice.id}
           onClick={() => props.onPick(choice.id)}
         >
@@ -172,7 +174,13 @@ function Picks(props: PicksProps): JSX.Element {
         />
       </div>
       {position === "All" && picks.lastRead && <Movers picks={picks} yours={yours} />}
-      <PickList players={shown} picks={picks} yours={yours} />
+      {picks.picksFrom === "ffc" && picks.players.length === 0 ? (
+        <p class="ots-card" role="status">
+          The picks come once {picks.season} drafts start, about June.
+        </p>
+      ) : (
+        <PickList players={shown} picks={picks} yours={yours} />
+      )}
     </div>
   );
 }
@@ -182,7 +190,8 @@ function Notes(props: { readonly picks: EarlyPicksOut }): JSX.Element {
   return (
     <div class="otns-notes">
       <p class="ots-meaning">
-        Average pick in {picks.season} drafts, from {picks.source}.{" "}
+        Average pick in {picks.season} drafts, from{" "}
+        {picks.picksFrom === "ffc" ? <a href={PICKS_URL}>{picks.source}</a> : picks.source}.{" "}
         {picks.since === null
           ? "Changes from week to week show after a week."
           : `Arrows count places since ${day(picks.since)}.`}

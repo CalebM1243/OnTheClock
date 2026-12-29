@@ -104,6 +104,12 @@ describe("the playoff bracket", () => {
     expect(screen.getByRole("button", { name: "Final" }).getAttribute("aria-pressed")).toBe("true");
   });
 
+  it("shows every round with no buttons when asked whole, as in the yearbook", () => {
+    const { container } = render(<Bracket odds={odds(BEFORE)} whole />);
+    expect(screen.queryByRole("group", { name: "Rounds" })).toBeNull();
+    expect(container.querySelectorAll(".otl-br-rounds > [hidden]")).toHaveLength(0);
+  });
+
   it("draws every round side by side on a computer, with no round buttons", () => {
     screenIs(false);
     screenIs(true);

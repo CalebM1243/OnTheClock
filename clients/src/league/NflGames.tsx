@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { LineupPlayerOut, NflGameOut, NflGamesOut } from "../core/api.gen";
 import { shortName } from "../core/short-name";
+import { driveOf } from "./goal-line";
 import { Tap, TapName } from "../player/Tap";
 import { ClubLink } from "../site/ClubLink";
 import { ProblemRow } from "../site/Problem";
@@ -16,7 +17,7 @@ import { loadBoth, type LoadedBoth } from "./both-load";
 import { Freshness, useLiveRead } from "./keep-current";
 import { Loading } from "./Loading";
 import { chosenLeague } from "./load";
-import { MORE } from "./more-meta";
+import { meta } from "./more-meta";
 import { NeedsKey } from "./NeedsKey";
 import { useChosenLeague } from "./Moves";
 import { loadNflGames, type LoadedNfl } from "./nfl-load";
@@ -119,17 +120,24 @@ function Men(props: {
 }): JSX.Element | null {
   if (props.players.length === 0) return null;
   return (
-    <ul class="otl-nfl-men" aria-label={`${props.whose}, starting in this game`}>
-      <li class="otl-nfl-whose" aria-hidden="true">
+    <div class="otl-nfl-men">
+      <span class="otl-nfl-whose" aria-hidden="true">
         {props.whose}
-      </li>
-      {props.players.map((player) => (
-        <li key={player.playerId} class="ot-taps">
-          <Tap player={player} />
-          <span>{shortName(player.name, player.position)}</span>
-        </li>
-      ))}
-    </ul>
+      </span>
+      <ul aria-label={`${props.whose}, starting in this game`}>
+        {props.players.map((player) => (
+          <li
+            key={player.playerId}
+            class="ot-taps"
+            data-drive={driveOf(player.drive)}
+            data-theirs={props.whose === "Theirs" || undefined}
+          >
+            <Tap player={player} />
+            <span>{shortName(player.name, player.position)}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -155,7 +163,7 @@ function Game(props: {
         {game.redZone && (
           <>
             {state !== "" && " · "}
-            <b>In the red zone</b>
+            <b>Near the goal line</b>
           </>
         )}
       </p>
@@ -210,14 +218,14 @@ export function NflWeek(props: {
       <h2 id="otl-nfl-title" data-page-heading>
         Week {games.week}
       </h2>
-      <p class="otl-note">
+      <p class="otl-note otl-nfl-go">
         <a class="ot-btn" href="/app/picks/">
           Pick the winners
         </a>
+        <a class="otl-nfl-standings" href="/app/standings/">
+          NFL standings
+        </a>
       </p>
-      <a class="otl-nfl-standings" href="/app/standings/">
-        NFL standings
-      </a>
       {!games.scores && <p class="otl-note">Scores aren't available right now.</p>}
       {grouped(games.games).map((group) => (
         <div key={group.head}>
@@ -287,7 +295,7 @@ function Panel(props: TabProps): JSX.Element {
 }
 
 export const nflTab: LeagueTab = {
-  ...MORE.nfl,
+  ...meta("nfl"),
   panel: (props) => (
     <PicturesFrom platform={props.platform}>
       <Panel {...props} />

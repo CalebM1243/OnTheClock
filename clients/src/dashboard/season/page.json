@@ -11,10 +11,6 @@
     "words": "cards year wrapped",
     "where": "How it did"
   },
-  "checks": {
-    "phone": false,
-    "a11y": false
-  },
   "everything": {
     "group": "After the season",
     "line": "How did my season go, in cards?",

@@ -71,6 +71,8 @@ STORES: tuple[Store, ...] = (
     _db("adviceRecord", "advice_record.sqlite3", 20),
     _db("chanceLines", "chance_lines.sqlite3", 20),
     _db("pickupRecord", "pickup_record.sqlite3", 20),
+    _db("prizes", "prizes.sqlite3", 5),
+    _db("seasonPreviews", "season_previews.sqlite3", 5),
     _db("tradeOffers", "trade_offers.sqlite3", 5),
     _db("picks", "picks.sqlite3", 10),
     _db("connector", "connector.sqlite3", 5),
@@ -95,6 +97,8 @@ STORES: tuple[Store, ...] = (
     _db("adpHistory", "adp_history.json", 10, "only copy"),
     _db("dynastyValues", "dynasty_values.json", 10, "only copy"),
     _db("clubChanges", "club_changes.json", 10, "only copy"),
+    _db("depthChanges", "depth_changes.json", 10, "only copy"),
+    _db("injuryChanges", "injury_changes.json", 10, "only copy"),
     _db("earlyPicks", "early_picks.json", 10, "only copy"),
     Store(
         "secrets",

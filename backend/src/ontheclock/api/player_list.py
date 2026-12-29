@@ -24,6 +24,7 @@ from pydantic import Field
 from ontheclock.adapters.errors import AdapterError
 from ontheclock.adapters.espn.mapping import defense_team
 from ontheclock.adapters.espn.players import SleeperPlayer
+from ontheclock.api.espn_finished import EspnFinished, espn_finished
 from ontheclock.api.listed import DEFENDER, UNKNOWN_PLAYER, listed_players, read_players
 from ontheclock.api.player import _sleeper_stats
 from ontheclock.api.security import limit_client, require_token
@@ -52,6 +53,7 @@ from ontheclock.domain.models import DomainModel
 from ontheclock.features import STAND_IN, feature_on
 from ontheclock.league_copies import Kind, restored
 from ontheclock.trades.sleeper import Finished
+from ontheclock.usage.features import Feature, counts_as
 from ontheclock.waivers.addable import Add
 from ontheclock.waivers.espn_form import league_scoring_of
 from ontheclock.waivers.espn_news import sleeper_id
@@ -355,6 +357,50 @@ async def _looked_back(
     )
 
 
+def _finished_espn_league(back: EspnFinished, used: Sequence[Sequence[StatRow]] = ()) -> League:
+    """A finished ESPN league: everyone its read names, on the team he ended with."""
+    teams = back.finished.teams
+    mine = {p for team in teams if team.mine for p in team.players}
+    owners = {p: team.label for team in teams if not team.mine for p in team.players}
+    found = []
+    hidden = 0
+    for player_id in {*back.players, *mine, *owners}:
+        entry, key = back.players.get(player_id), back.keys.get(player_id)
+        rostered = player_id in mine or player_id in owners
+        if key is None and back.matched and not rostered:
+            hidden += 1
+            continue
+        status: Status = "free"
+        if player_id in mine:
+            status = "yours"
+        elif player_id in owners:
+            status = "taken"
+        found.append(
+            Listed(
+                player_id=player_id,
+                name=UNKNOWN_PLAYER if entry is None else entry.name,
+                position=None if entry is None or entry.position is None else entry.position.value,
+                team=None if entry is None else entry.team,
+                injury=None,
+                status=status,
+                owner=owners.get(player_id),
+                addable=None,
+                expected=None,
+                bye=None,
+                stats_key=key,
+            )
+        )
+    finished = back.finished
+    return League(finished.final_week, back.stats, tuple(found), hidden, used, over=finished.over)
+
+
+async def _espn_looked_back(request: Request, service: WaiverService, back: EspnFinished) -> League:
+    used: Sequence[Sequence[StatRow]] = ()
+    if back.stats is not None:
+        used = service.held_rows(str(back.season), back.stats.weeks + 1)
+    return await turns_of(request.app).run(_caller_key(request), _finished_espn_league, back, used)
+
+
 @dataclass(frozen=True)
 class _Espn:
     """What an ESPN league's list is made from, read before its turn on a thread."""
@@ -519,6 +565,7 @@ async def _sleeper_now(
     response_model=PlayerListOut,
     dependencies=[Depends(league_place)],
 )
+@counts_as(Feature.WAIVERS)
 async def sleeper_player_list(
     request: Request,
     league_id: SleeperLeagueId,
@@ -551,8 +598,9 @@ async def sleeper_player_list(
 @router.get(
     "/espn/leagues/{league_id}/players",
     response_model=PlayerListOut,
-    dependencies=[restored(Kind.WAIVERS)],
+    dependencies=[restored(Kind.WAIVERS, Kind.HISTORY, Kind.RULES)],
 )
+@counts_as(Feature.WAIVERS)
 async def espn_player_list(
     request: Request,
     league_id: EspnLeagueId,
@@ -561,7 +609,15 @@ async def espn_player_list(
     lines: Lines,
 ) -> PlayerListOut:
     """As :func:`sleeper_player_list`, for a league the extension read on ESPN."""
-    kept, snapshot = await _espn_kept(request, league_id)
+    try:
+        kept, snapshot = await _espn_kept(request, league_id)
+    except HTTPException as refused:
+        if refused.status_code != 409:
+            raise
+        back = await espn_finished(request, league_id, service)
+        if back is None:
+            raise
+        return await _answered(request, await _espn_looked_back(request, service, back), asked)
     key = (_caller_key(request), "espn", league_id, kept.read_at, kept.checked)
     leagues = _leagues(request)
     league = leagues.get(key)

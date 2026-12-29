@@ -1,0 +1,22 @@
+{
+  "account": 100,
+  "board+later": 300,
+  "career+later": 100,
+  "cheatsheet+later": 2500,
+  "dynasty": 100,
+  "handcuffs+later": 700,
+  "hindsight+later": 100,
+  "injuries+later": 700,
+  "keepers+later": 600,
+  "leaders+later": 200,
+  "moves+later": 500,
+  "new": 900,
+  "practice": 100,
+  "practice+later": 2600,
+  "recap+later": 200,
+  "this-or-that": 600,
+  "this-or-that+later": 900,
+  "touchdowns+later": 800,
+  "trending+later": 1200,
+  "try": 100
+}

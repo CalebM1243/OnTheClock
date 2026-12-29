@@ -32,9 +32,15 @@ from ontheclock.api.lineup import (
     game_out,
     shown_clocks,
 )
-from ontheclock.api.listed import listed_depth, listed_players, read_players
+from ontheclock.api.listed import (
+    list_missing,
+    listed_depth,
+    not_read,
+    read_players,
+)
 from ontheclock.api.ownership import owned_now
 from ontheclock.api.practice_line import PracticeLine, has_days, practice_line
+from ontheclock.api.preseason import PreseasonBrief, preseason_brief
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.standsout import StandOut, stands_out
 from ontheclock.api.swap import (
@@ -65,6 +71,7 @@ from ontheclock.inseason.seasons import finite_numbers
 from ontheclock.league_copies import Kind, restored
 from ontheclock.lineups.live import share_left
 from ontheclock.time_out.parts import part_of
+from ontheclock.usage.features import ON_THE_WAY, not_counted
 from ontheclock.waivers.espn_form import league_scoring_of
 from ontheclock.waivers.espn_store import Kept
 from ontheclock.waivers.live import LivePlayer
@@ -257,6 +264,10 @@ class PlayerView(DomainModel):
         default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
     )
     """His days of practice before this week's game; left out when there are none."""
+    preseason: PreseasonBrief | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """His summer's games (#2710), from the first one until week 1."""
 
 
 AVERAGED_SOURCE = "average of Sleeper's and ESPN's projections"
@@ -509,6 +520,11 @@ async def _with_practice(
     return view.model_copy(update={"practice": line})
 
 
+async def _with_preseason(request: Request, view: PlayerView, key: str | None) -> PlayerView:
+    brief = await preseason_brief(request.app, key) if key else None
+    return view if brief is None else view.model_copy(update={"preseason": brief})
+
+
 # -------------------------------------------------------------------------- Sleeper
 
 DEFENDERS = frozenset({Position.DL, Position.LB, Position.DB})
@@ -554,6 +570,7 @@ async def _sleeper_stats(
     response_model=PlayerView,
     dependencies=[Depends(league_place)],
 )
+@not_counted(ON_THE_WAY)
 async def sleeper_player_view(
     request: Request,
     league_id: SleeperLeagueId,
@@ -581,9 +598,17 @@ async def sleeper_player_view(
             return None, None
         return await _sleeper_scored(service, league_id, week, player_id), None
 
-    listed = listed_players(request.app).get(player_id)
+    listed = (await read_players(request.app)).get(player_id)
     defender = listed is not None and listed.position in DEFENDERS
-    view = await _view(player_id, context, closed, past, season, lines, scored, defender=defender)
+    try:
+        view = await _view(
+            player_id, context, closed, past, season, lines, scored, defender=defender
+        )
+    except HTTPException as exc:
+        # Only the list says who a defender nobody has is.
+        if exc.status_code == 404 and list_missing(request.app):
+            raise not_read() from None
+        raise
     if (
         context is not None
         and player_id not in context.players
@@ -599,6 +624,7 @@ async def sleeper_player_view(
     view = await _with_game(request, view, context, season, lines, None)
     view = await _latest(request, service, player_id, view)
     view = await _with_practice(request, view, context, season, lines, player_id)
+    view = await _with_preseason(request, view, player_id)
     facts = await stands_out(request, player_id, lines=lines, season=season, stats=stats)
     view = view.model_copy(update={"stands_out": facts})
     if view.ahead is None or context is None:
@@ -733,6 +759,7 @@ async def _key_of_number(request: Request, player_id: str) -> str | None:
     response_model=PlayerView,
     dependencies=[restored(Kind.WAIVERS, Kind.RULES)],
 )
+@not_counted(ON_THE_WAY)
 async def espn_player_view(
     request: Request,
     league_id: EspnLeagueId,
@@ -744,7 +771,7 @@ async def espn_player_view(
     """As :func:`sleeper_player_view`, for a league the extension read on ESPN.
     ``from=sleeper``: ``player_id`` is Sleeper's id, from a page that has no ESPN one."""
     if ids == "sleeper":
-        player_id = _espn_id(request, player_id)
+        player_id = await _espn_id(request, player_id)
     context, closed = await _or_closed(_espn(request, league_id, lines))
     try:
         kept = await current_league(request, league_id, this_week_only=False)
@@ -774,6 +801,7 @@ async def espn_player_view(
     view = await _espn_latest(request, service, kept, view)
     key = await _espn_key(request, kept, view.player_id)
     view = await _with_practice(request, view, context, season, lines, key)
+    view = await _with_preseason(request, view, key)
     facts = await stands_out(request, matched.key, lines=lines, season=season, stats=matched.stats)
     return view.model_copy(update={"stands_out": facts})
 
@@ -792,9 +820,11 @@ async def _espn_key(request: Request, kept: Kept | None, player_id: str) -> str 
         return None
 
 
-def _espn_id(request: Request, sleeper_id_of: str) -> str:
+async def _espn_id(request: Request, sleeper_id_of: str) -> str:
     """ESPN's id of the player Sleeper knows as ``sleeper_id_of``, by Sleeper's list."""
-    listed = listed_players(request.app).get(sleeper_id_of)
+    listed = (await read_players(request.app)).get(sleeper_id_of)
+    if listed is None and list_missing(request.app):
+        raise not_read()
     if listed is None or listed.espn_id is None:
         raise HTTPException(status_code=404, detail="This league's numbers don't have him.")
     return str(listed.espn_id)

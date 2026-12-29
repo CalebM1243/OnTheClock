@@ -13,7 +13,7 @@ import { BeforeWeekOne } from "./BeforeWeekOne";
 import { usePlay } from "./kind";
 import { loadRivalries, loadTransactions, usernameFor, type Failure } from "./load";
 import { Loading } from "./Loading";
-import { MORE } from "./more-meta";
+import { meta } from "./more-meta";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { teamLabel, type TeamNames } from "./names";
 import { NeedsKey } from "./NeedsKey";
@@ -158,30 +158,32 @@ function Rows(props: {
   readonly names: readonly [string, string];
 }): JSX.Element {
   return (
-    <table class="ot2-table">
-      <caption class="otl-sr">
-        {props.names[0]} and {props.names[1]}, side by side
-      </caption>
-      <thead class="otl-sr">
-        <tr>
-          <th scope="col">{props.names[0]}</th>
-          <th scope="col">Figure</th>
-          <th scope="col">{props.names[1]}</th>
-        </tr>
-      </thead>
-      <tbody>
-        {props.rows.map((row) => (
-          <tr key={row.label}>
-            <Cell side="a" value={row.a} better={row.ahead === "a"} />
-            <th scope="row" class="ot2-label">
-              {row.label}
-              {row.ahead === "even" && <span>even</span>}
-            </th>
-            <Cell side="b" value={row.b} better={row.ahead === "b"} />
+    <div class="ot2-rows">
+      <table class="ot2-table">
+        <caption class="otl-sr">
+          {props.names[0]} and {props.names[1]}, side by side
+        </caption>
+        <thead class="otl-sr">
+          <tr>
+            <th scope="col">{props.names[0]}</th>
+            <th scope="col">Figure</th>
+            <th scope="col">{props.names[1]}</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {props.rows.map((row) => (
+            <tr key={row.label}>
+              <Cell side="a" value={row.a} better={row.ahead === "a"} />
+              <th scope="row" class="ot2-label">
+                {row.label}
+                {row.ahead === "even" && <span>even</span>}
+              </th>
+              <Cell side="b" value={row.b} better={row.ahead === "b"} />
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -312,6 +314,6 @@ function ComparePanel(props: TabProps): JSX.Element {
 }
 
 export const compareTab: LeagueTab = {
-  ...MORE.compare,
+  ...meta("compare"),
   panel: (props) => <ComparePanel {...props} />,
 };

@@ -67,6 +67,12 @@ const luck = (i, touchdowns, expected) => ({
     expectedPoints: 164.1,
 });
 
+/** A made-up man who moved on his club's depth chart. */
+const rose = (i, club, before, after) => {
+    const { playerId, name, position } = moved(i, club, club);
+    return { playerId, name, position, club, wasClub: null, before, after, day: "2027-08-14" };
+};
+
 const moved = (i, before, after) => ({
     playerId: `m${i}`,
     name: who(i),
@@ -379,7 +385,76 @@ const offense = (team, points, passShare, pace) => {
     return { team, season, recent: season, lastSeason: season, sentence: null };
 };
 
+// Round and position: how many of 50 finished among the best 12, 24 and 36.
+const SHARES = {
+    QB: [0, 40, 41, 42, 30, 32, 20, 31, 28],
+    RB: [38, 36, 32, 22, 20, 14, 18, 12, 10],
+    WR: [40, 30, 33, 24, 18, 14, 11, 9, 8],
+    TE: [45, 44, 42, 41, 22, 30, 21, 16, 26],
+};
+const picked = (i) => ({
+    playerId: null,
+    name: NAMES[i],
+    team: "KC",
+    year: 2019 + i,
+    place: i + 1,
+});
+const DRAFT_ROUNDS = {
+    teams: 12,
+    years: [2015, 2025],
+    rounds: SHARES.RB.map((_, r) => ({
+        round: r + 1,
+        cells: Object.entries(SHARES).map(([position, made]) => ({
+            position,
+            drafted: made[r] === 0 ? 0 : 50,
+            top12: Math.round(made[r] / 2),
+            top24: made[r],
+            top36: made[r],
+            best: [picked(0), picked(1), picked(2)],
+            worst: [picked(3), picked(4), picked(5)],
+        })),
+    })),
+};
+
+const OLD = [1, 2, 6, 12, 22, 33, 41, 38, 35, 30, 24, 17, 10, 6, 3];
+const AGES = {
+    season: 2027,
+    first: 1999,
+    last: 2025,
+    withoutBirthDate: 0,
+    positions: ["QB", "RB", "WR", "TE"].map((position) => ({
+        position,
+        bars: OLD.map((n, i) => ({ age: 20 + i, top12: n, top24: n * 2, again: n, of: n * 2 })),
+        oldest: [],
+        youngest: [],
+    })),
+};
+
+const side = (games, points, targets) => ({ games, points, targets, carries: 0 });
+const splitPlayer = (i) => ({
+    playerId: String(i),
+    espnId: null,
+    name: who(i),
+    position: "WR",
+    team: club(i),
+});
+const SPLITS = {
+    closed: null,
+    rows: some(4, (i) => ({
+        player: splitPlayer(i * 2),
+        teammate: {
+            player: splitPlayer(i * 2 + 1),
+            withHim: side(10 - i, 9.4 + i, 5.5),
+            withoutHim: side(3, 21.6 - i, 9),
+            weeksWith: [1, 2, 3],
+            weeksWithout: [4, 5, 6],
+        },
+    })),
+};
+
 export const EXTRA = [
+    ["**/api/v1/ages?**", AGES],
+    ["**/api/v1/nfl/splits?**", SPLITS],
     ["**/api/v1/near-goal?**", { season: 2027, through: 11, rows: some(8, nearGoal) }],
     ["**/api/v1/nfl/playoffs", PLAYOFFS],
     ["**/api/v1/nfl/playoffs/mine**", { failed: false, players: [] }],
@@ -448,6 +523,36 @@ export const EXTRA = [
             asOf: null,
             rainPending: false,
             players: [starter(0, 16.8), starter(1, 12.4), starter(3, 9.1)],
+        },
+    ],
+    [
+        "**/api/v1/today?**",
+        {
+            today: "2027-08-14",
+            days: 7,
+            missing: [],
+            rows: [0, 1, 2, 3].map((i) => ({
+                playerId: `m${i}`,
+                espnId: null,
+                name: who(i),
+                position: "WR",
+                team: ["KC", "DAL", "BUF", "DET"][i],
+                known: true,
+                day: i < 2 ? "2027-08-14" : "2027-08-13",
+                facts: [
+                    { kind: "injury", before: "Questionable", after: "Out" },
+                    { kind: "club", before: "NYJ", after: "DAL" },
+                    { kind: "snaps", before: "41", after: "78" },
+                    { kind: "adds", before: null, after: "1" },
+                ].slice(i, i + 1),
+            })),
+        },
+    ],
+    [
+        "**/api/v1/depth-changes?**",
+        {
+            since: "2027-08-01",
+            changes: [rose(0, "KC", 3, 1), rose(1, "DAL", 1, 2), rose(2, "BUF", 4, 2)],
         },
     ],
     [
@@ -570,6 +675,7 @@ export const EXTRA = [
             },
         },
     ],
+    ["**/api/v1/draft-rounds**", DRAFT_ROUNDS],
     [
         "**/api/v1/trending",
         { hours: 24, week: 9, added: some(8, trend), dropped: some(4, (i) => trend(i + 8)) },
@@ -651,5 +757,18 @@ export function adviceRecord() {
                 ],
             },
         ],
+    };
+}
+
+/** A made-up league whose champion is you, for the season cards' picture. */
+export function championOdds() {
+    return {
+        weeks: [],
+        teams: [],
+        swings: [],
+        playoffTeams: 2,
+        mine: 1,
+        teamNames: {},
+        bracket: { teams: [{ team: 1, state: "champion", outRound: null }] },
     };
 }

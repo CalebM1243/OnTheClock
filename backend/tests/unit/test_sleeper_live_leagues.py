@@ -14,8 +14,10 @@ from typing import Any
 import httpx
 import pytest
 
+from ontheclock.adapters.sleeper.weeks import NO_MATCHUPS
 from ontheclock.config import Settings
 from ontheclock.main import create_app
+from ontheclock.rivalry import service as rivalry_service
 from tests.sleeper_live import fake_leagues, leagues
 from tests.sleeper_live.fake_leagues import LEAGUES, WEEK, user_id
 
@@ -393,6 +395,56 @@ def test_a_league_that_is_picked_and_answers_409_still_fails(
     monkeypatch.setattr(leagues, "finished", lambda *_: False)
     report = _run(_over(LEAGUES[0]))
     assert any("[waivers]" in line and "409" in line for line in report.problems)
+
+
+def _unpaired(rows: Any) -> Any:
+    """As Sleeper answers for a guillotine league: every team alone in its own matchup."""
+    return [{**row, "matchup_id": row["roster_id"]} for row in rows]
+
+
+def test_history_and_records_may_refuse_a_league_whose_teams_never_play_each_other() -> None:
+    def handle(request: httpx.Request) -> httpx.Response:
+        response = fake_leagues.handle(request)
+        if f"/league/{LEAGUES[0]}/matchups/" in request.url.path:
+            return httpx.Response(200, json=_unpaired(response.json()))
+        return response
+
+    report = _run(handle)
+    assert not [p for p in report.problems if "[history]" in p or "[records]" in p]
+    assert "L1 [history] no-matchups: 409" in report.notes
+    assert "L1 [records] no-matchups: 409" in report.notes
+    assert not [n for n in report.notes if n.startswith("L2 [history]")]
+
+
+@pytest.mark.parametrize("median", [0, 1])
+def test_every_league_route_reads_a_league_with_no_games(median: int) -> None:
+    """Points only, and median only: each team alone in a matchup of its own."""
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        response = fake_leagues.handle(request)
+        path = request.url.path
+        if f"/league/{LEAGUES[0]}/matchups/" in path:
+            return httpx.Response(200, json=_unpaired(response.json()))
+        if path.endswith(f"/league/{LEAGUES[0]}"):
+            found = response.json()
+            settings = {**found["settings"], "league_average_match": median}
+            return httpx.Response(200, json={**found, "settings": settings})
+        return response
+
+    report = _run(handle)
+    assert [p for p in report.problems if p.startswith("L1")] == []
+    refused = {n.split()[1] for n in report.notes if n.startswith("L1") and "409" in n}
+    assert {"[rivalries]", "[history]", "[records]", "[playoff-odds]"} <= refused
+
+
+def test_a_refusal_the_weeks_do_not_bear_out_still_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def never(*_: object, **__: object) -> object:
+        raise rivalry_service.RivalriesNotReadyError(f"{NO_MATCHUPS}, so no.")
+
+    monkeypatch.setattr(rivalry_service.RivalryService, "report", never)
+    report = _run()
+    assert "L1 [history] status: 409" in report.problems
+    assert "L1 [records] status: 409" in report.problems
 
 
 def test_a_league_without_playoffs_or_a_guillotine_league_is_still_picked_in_week_17() -> None:

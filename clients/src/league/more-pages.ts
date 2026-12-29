@@ -1,36 +1,31 @@
 /** The code of each page under More: a script of its own, fetched when that page is opened and
  * not before (more-loader.tsx), so the four tabs open without any of them (issue #1072) and
- * one page doesn't cost the other seventeen. A renamed file is renamed in
- * site/early-start.ts too (the build fails until it is). */
+ * one page doesn't cost the others. This module holds only how to fetch each, and every
+ * page's styles: a page may use a class another page's file defines, so those arrive
+ * together, with the first page opened. A page adds itself with pages/<page>.ts. */
 import type { MoreId } from "./more-meta";
 import type { LeagueTab } from "./types";
-export const PAGE_CODE: Readonly<Record<MoreId, () => Promise<LeagueTab>>> = {
-  nfl: () => import("./NflGames").then((code) => code.nflTab),
-  allowed: () => import("./Allowed").then((code) => code.allowedTab),
-  hurt: () => import("./Hurt").then((code) => code.hurtTab),
-  players: () => import("./AllPlayers").then((code) => code.playersTab),
-  who: () => import("./WhosLeft").then((code) => code.whosLeftTab),
-  rules: () => import("./LeagueRules").then((code) => code.rulesTab),
-  standings: () => import("./StandingsTab").then((code) => code.standingsTab),
-  weeks: () => import("./WeeksAhead").then((code) => code.weeksTab),
-  odds: () => import("./Odds").then((code) => code.oddsTab),
-  power: () => import("./PowerRankings").then((code) => code.powerTab),
-  luck: () => import("./LuckTab").then((code) => code.luckTab),
-  injuries: () => import("./InjuryTab").then((code) => code.injuryTab),
-  rivalries: () => import("./RivalriesTab").then((code) => code.rivalriesTab),
-  history: () => import("./LeagueHistory").then((code) => code.historyTab),
-  records: () => import("./RecordBook").then((code) => code.recordsTab),
-  claims: () => import("./ClaimsNight").then((code) => code.claimsTab),
-  built: () => import("./Built").then((code) => code.builtTab),
-  awards: () => import("./Awards").then((code) => code.awardsTab),
-  story: () => import("./StoryTab").then((code) => code.storyTab),
-  moves: () => import("./MovesPanel").then((code) => code.movesTab),
-  whatif: () => import("./WhatIfTab").then((code) => code.whatifTab),
-  regret: () => import("./RegretTab").then((code) => code.regretTab),
-  recap: () => import("./MovesPanel").then((code) => code.recapTab),
-  stars: () => import("./AllLeagueTab").then((code) => code.allLeagueTab),
-  managers: () => import("./MovesPanel").then((code) => code.managersTab),
-  draft: () => import("./draft-tab").then((code) => code.draftTab),
-  compare: () => import("./TwoTeams").then((code) => code.compareTab),
-  roster: () => import("./RosterTab").then((code) => code.rosterTab),
-};
+
+interface PageModule {
+  readonly css: string;
+  readonly load: () => Promise<LeagueTab>;
+}
+
+const FILES: Readonly<Record<string, PageModule>> = import.meta.glob("./pages/*.ts", {
+  eager: true,
+});
+
+const PAGES: readonly (readonly [MoreId, PageModule])[] = Object.entries(FILES).map(
+  ([file, page]) => [file.slice(file.lastIndexOf("/") + 1, -".ts".length), page],
+);
+
+export const PAGE_CODE: Readonly<Record<MoreId, PageModule["load"]>> = Object.fromEntries(
+  PAGES.map(([key, page]) => [key, page.load]),
+);
+
+/** Each page's own, by the page. */
+export const MORE_STYLES: Readonly<Record<MoreId, string>> = Object.fromEntries(
+  PAGES.map(([key, page]) => [key, page.css]),
+);
+
+export const MORE_CSS = Object.values(MORE_STYLES).join("");

@@ -33,15 +33,16 @@ export function MyListGroup(props: Props): JSX.Element {
     const full = inOrder(listed, players ?? [], (id) => id);
     order?.set(moved(full, from.playerId, to.playerId));
   });
+  const top = useOnAddress("#my-list");
   return (
-    <div class="otb-group otb-mylist">
+    <div class="otb-group otb-mylist" ref={top}>
       <h3>
         My list <span class="otb-tier-size">{rows.length}</span>
       </h3>
       <OrderTrouble order={order} />
       <ol class="otb-rows">
         {rows.map((p, at) => (
-          <PlayerRow key={p.playerId} player={p} board={board} notes={notes} sayTag>
+          <PlayerRow key={p.playerId} player={p} board={board} notes={notes} place={at + 1} sayTag>
             {players !== null && rows.length > 1 && (
               <MoveButtons
                 name={p.name}
@@ -59,6 +60,15 @@ export function MyListGroup(props: Props): JSX.Element {
       </p>
     </div>
   );
+}
+
+/** Brought into sight when the page was opened at this address. */
+function useOnAddress(hash: string) {
+  const at = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (location.hash === hash) at.current?.scrollIntoView?.();
+  }, [hash]);
+  return at;
 }
 
 function OrderTrouble({ order }: { readonly order: NoteActions["listOrder"] }): JSX.Element | null {
@@ -124,7 +134,7 @@ function MoveButtons(props: {
           aria-label={`Move ${by < 0 ? "up" : "down"}: ${name}`}
           onClick={(e) => moves.step(id, by, e.currentTarget)}
         >
-          Move {by < 0 ? "up" : "down"}
+          <span aria-hidden="true">{by < 0 ? "↑" : "↓"}</span>
         </button>
       ))}
     </div>

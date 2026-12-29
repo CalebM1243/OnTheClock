@@ -13,6 +13,7 @@ from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import _caller_key
 from ontheclock.domain.enums import Position
 from ontheclock.domain.models import DomainModel
+from ontheclock.usage.features import Feature, counts_as
 
 router = APIRouter(
     prefix="/api/v1/rewind",
@@ -52,6 +53,7 @@ class HindsightOut(DomainModel):
 
 
 @router.get("/sleeper/{draft_id}/hindsight", response_model=HindsightOut)
+@counts_as(Feature.REWIND)
 async def hindsight(
     request: Request,
     service: Service,

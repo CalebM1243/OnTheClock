@@ -33,6 +33,8 @@ import type { ByHandOffer, Refind } from "../core/view";
 import { SiteFooter } from "../ui/SiteNav";
 import { useHeadingOnNew } from "../site/AgainButton";
 import { GoogleOrKey, SignInRanOut } from "../site/KeyForm";
+import type { BoardFetch } from "../board/load";
+import { SinceLookedLater } from "../board/since-later";
 import { PageHeader } from "../site/PageHeader";
 import { practiceHref } from "../site/practice-link";
 import type { Readings } from "../site/draft-reading";
@@ -56,7 +58,7 @@ import { useKeptDraft, useOtherDrafts, type ReadOwn } from "./draft-memory";
 import { useDraftNight, type DraftNight, type LoadLeagues } from "./draft-night";
 import { whoKey } from "./draft-record-store";
 import { EspnStart } from "./EspnStart";
-import { OtherDraftFold } from "./Lobby";
+import { OtherDraftFold, RoadLater } from "./Lobby";
 import type { LoadDay } from "./lobby-read";
 import type { LoadYahoo } from "./yahoo-night";
 import { browserReadFeeds, useRefind, type DraftShape } from "./espn-refind";
@@ -124,7 +126,7 @@ export interface AppProps {
    * (page-feed.ts). Without it the server reads Sleeper itself. */
   readonly sleeperFeed?: PageFeedDeps;
   /** Asks when draft rooms were last read on this account, for the "Get ready" line. */
-  readonly loadReadings?: (token: string) => Promise<Readings | undefined>;
+  readonly loadReadings?: (token: string, league?: string) => Promise<Readings | undefined>;
   /** Lists the saved username's leagues, so the next drafts can be offered. */
   readonly loadLeagues?: LoadLeagues;
   /** Reads the ESPN leagues the server keeps, to know which have drafted. */
@@ -135,6 +137,8 @@ export interface AppProps {
   readonly loadYahoo?: LoadYahoo;
   /** Reads the person's prep-board tags (badges in the panel); without it, none. */
   readonly loadTags?: (token: string) => Promise<readonly PlayerTag[] | null>;
+  /** For "Since you last looked"; none: the card isn't shown. */
+  readonly sinceFetch?: BoardFetch;
 }
 
 /** The league number carried back from sign-in, if it is one (nothing else is kept). */
@@ -440,6 +444,7 @@ interface SetupProps {
   readonly loadLeagues: LoadLeagues | undefined;
   readonly loadEspn: AppProps["loadEspn"];
   readonly loadDay: AppProps["loadDay"];
+  readonly sinceFetch: AppProps["sinceFetch"];
   readonly loadYahoo: AppProps["loadYahoo"];
   readonly onList: (leagues: readonly SleeperUserLeague[]) => void;
   /** A draft followed by name, and the league it is of. */
@@ -493,6 +498,18 @@ function whereYahooIsOn(problem: Problem, storage: TextStore): Problem {
   return offered ? YAHOO_PASTED_CHOOSE : problem;
 }
 
+/** "Since you last looked", for somebody with a way in. */
+function Since(props: {
+  readonly of: SetupProps;
+  readonly known: boolean;
+  readonly signedIn: boolean;
+}): JSX.Element | null {
+  const { sinceFetch, serverUrl, remembered } = props.of;
+  if (!props.known || sinceFetch === undefined) return null;
+  const token = props.signedIn ? "" : remembered.token.trim();
+  return <SinceLookedLater serverUrl={serverUrl} token={token} fetch={sinceFetch} />;
+}
+
 function Setup(props: SetupProps): JSX.Element {
   const [draft, setDraft] = useDraftBox(props.pasted, props.remembered.draftId);
   const [token, setToken] = useState(props.remembered.token);
@@ -544,6 +561,7 @@ function Setup(props: SetupProps): JSX.Element {
           lost={signedIn && props.leagueId === null && !otherChosen(props.storage)}
           auction={auction}
         />
+        <Since of={props} known={known} signedIn={signedIn} />
         <Lead
           night={night}
           setup={props}
@@ -560,6 +578,7 @@ function Setup(props: SetupProps): JSX.Element {
             Follow the draft
           </button>
         </Lead>
+        <RoadLater night={night} />
         <Place at="foot" away={sleeper}>
           {espn}
         </Place>
@@ -705,6 +724,7 @@ function SetupScreen(props: {
       loadLeagues={app.loadLeagues}
       loadEspn={app.loadEspn}
       loadDay={app.loadDay}
+      sinceFetch={app.sinceFetch}
       loadYahoo={app.loadYahoo}
       onList={props.onList}
       onFollowLeague={props.onStart}

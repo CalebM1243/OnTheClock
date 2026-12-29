@@ -15,10 +15,6 @@
   "listed": {
     "order": 65
   },
-  "checks": {
-    "phone": false,
-    "a11y": false
-  },
   "everything": {
     "group": "Getting ready to draft",
     "line": "Who picks first?"

@@ -68,6 +68,7 @@ const PAGES = {
     rankings: { general: "the projections are Sleeper's" },
     sample: { general: "it is a made-up Sleeper league" },
     rewind: { shows: NAMED, general: "Sleeper drafts are found here too" },
+    "depth-watch": { general: "the depth charts are Sleeper's" },
     rookies: { general: "the depth charts are Sleeper's" },
     stats: { general: "the drafts replayed were Sleeper's" },
     streamers: { shows: /Paper Lanterns/, general: "the later weeks' projections are Sleeper's" },
@@ -203,13 +204,52 @@ const PLAYOFFS = JSON.parse(
     readFileSync(new URL("../fixtures/nfl-playoffs.json", import.meta.url), "utf8"),
 );
 
+/** The ages, rounds and splits pages' own numbers: made up, a few rows each. */
+const AGES = {
+    season: 2027,
+    first: 1999,
+    last: 2025,
+    withoutBirthDate: 0,
+    positions: ["QB", "RB", "WR", "TE"].map((position) => ({
+        position,
+        bars: [{ age: 25, top12: 20, top24: 40, again: 18, of: 39 }],
+        oldest: [],
+        youngest: [],
+    })),
+};
+const DRAFT_ROUNDS = {
+    teams: 12,
+    years: [2015, 2025],
+    rounds: [
+        {
+            round: 1,
+            cells: ["QB", "RB", "WR", "TE"].map((position) => ({
+                position,
+                drafted: 50,
+                top12: 20,
+                top24: 30,
+                top36: 40,
+                best: [],
+                worst: [],
+            })),
+        },
+    ],
+};
+const SPLITS = { closed: "This season's games aren't in yet.", rows: [] };
+
 /** What is not about the league, by path. */
 const GENERAL = {
+    "/api/v1/ages": AGES,
+    "/api/v1/ages/yours": { players: [] },
+    "/api/v1/draft-rounds": DRAFT_ROUNDS,
+    "/api/v1/nfl/splits": SPLITS,
     "/api/v1/account": ACCOUNT,
     "/api/v1/account/draft-reading": {},
     "/api/v1/alerts": { available: false },
     "/api/v1/board": BOARD,
     "/api/v1/board/notes": [],
+    "/api/v1/board/since": { since: "2027-07-04", off: false, hasList: false, players: [] },
+    "/api/v1/depth-changes": { since: "2027-07-01", changes: [] },
     "/api/v1/dynasty/trade-values": DYNASTY,
     "/api/v1/rewind": ["2025"],
     "/api/v1/nfl/outlook": OUTLOOK,
@@ -235,6 +275,34 @@ const GENERAL = {
         scored: true,
         pickups: [],
         total: { advised: 0, made: 0, madePoints: 0, scored: 0, allPoints: 0, lost: 0 },
+    },
+    "/api/v1/preseason": {
+        season: 2026,
+        current: false,
+        lines: [
+            {
+                week: 1,
+                day: "2026-08-13",
+                gameId: "made-up-game",
+                playerId: "made-up-1",
+                name: "A Made Up Back",
+                position: "RB",
+                team: "KC",
+                started: true,
+                snaps: 18,
+                teamSnaps: 64,
+                targets: 2,
+                carries: 9,
+                catches: 1,
+                rushYards: 30,
+                receivingYards: 8,
+                passes: 0,
+                completions: 0,
+                passYards: 0,
+                touchdowns: 0,
+            },
+        ],
+        satOut: [],
     },
     "/api/v1/injuries": {
         season: 2026,

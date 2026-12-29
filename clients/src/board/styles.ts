@@ -1,3 +1,5 @@
+import { PLAN_TO_CSS } from "./plan/to.styles";
+
 /** The prep board's styles, over the stats and league pages' frame and cards. Colour
  * is never the only signal: every badge and tier also says what it is in words. */
 export const BOARD_CSS = `
@@ -23,6 +25,28 @@ export const BOARD_CSS = `
 .otb-filters[data-stuck] { border-bottom-color: var(--ot-line); }
 .otb-section :is(h3, a, button, input, textarea) { scroll-margin-top: calc(var(--otb-bar-h, 56px) + var(--ot-space-4)); }
 .otb-search input { min-height: 44px; padding: 0 12px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-field); background: transparent; color: var(--ot-text); font: inherit; }
+.otbp-rounds, .otbp-choices, .otbp-found, .otbp-chips { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--ot-space-2); }
+.otbp-rounds { grid-template-columns: repeat(auto-fill, minmax(min(100%, 22em), 1fr)); gap: var(--ot-space-3); align-items: start; }
+.otbp-round { display: grid; gap: var(--ot-space-2); align-content: start; min-width: 0; padding: var(--ot-space-3); border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); }
+.otbp-round h3 { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--ot-space-2); margin: 0; font-size: var(--ot-text-md); }
+.otbp-pick { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; font-variant-numeric: tabular-nums; }
+.otbp-choice { display: flex; align-items: center; gap: var(--ot-space-2); min-width: 0; }
+.otbp-choice[data-first] strong { font-size: var(--ot-text-md); }
+.otbp-n { min-width: 1em; color: var(--ot-muted); font-weight: 700; font-variant-numeric: tabular-nums; }
+.otbp-who { display: flex; flex: 1 1 0; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+:is(#app, .ots-frame) :is(.otbp-icon, .otbp-chip, .otbp-found button) { border: 1px solid var(--ot-line-strong); border-radius: var(--ot-radius-md); background: transparent; box-shadow: none; color: var(--ot-text); font: inherit; cursor: pointer; }
+:is(#app, .ots-frame) .otbp-icon { display: inline-flex; flex: none; align-items: center; justify-content: center; width: var(--ot-control); min-width: 0; min-height: var(--ot-control); padding: 0; }
+.otbp-up .ots-icon { transform: rotate(90deg); }
+.otbp-add { display: grid; gap: var(--ot-space-2); }
+.otbp-chips { grid-template-columns: repeat(auto-fill, minmax(min(100%, 10em), 1fr)); }
+:is(#app, .ots-frame) .otbp-chip { display: flex; align-items: center; gap: var(--ot-space-2); width: 100%; min-height: var(--ot-control); padding: var(--ot-space-1) var(--ot-space-2); text-align: left; overflow-wrap: anywhere; }
+.otbp-chip > span:not(.op-pic) { flex: 1; min-width: 0; line-height: 1.2; }
+:is(#app, .ots-frame) .otbp-more { justify-self: start; min-height: var(--ot-control); padding: 0; border: 0; background: none; box-shadow: none; color: var(--ot-link); font: inherit; font-weight: 600; cursor: pointer; }
+.otbp-search { display: grid; gap: var(--ot-space-1); }
+:is(#app, .ots-frame) :is(.otbp-note, .otbp-search input) { box-sizing: border-box; width: 100%; min-height: var(--ot-control); }
+:is(#app, .ots-frame) .otbp-found button { display: flex; align-items: center; justify-content: flex-start; gap: var(--ot-space-2); width: 100%; min-height: var(--ot-control); text-align: left; }
+.otbp-found button > span:not(.op-pic) { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+${PLAN_TO_CSS}
 .otb-count { color: var(--ot-muted); font-size: var(--ot-text-sm); margin: 6px 0 0 !important; }
 .otb-tier { --tier: var(--ot-accent-mark); margin-top: var(--ot-space-6); }
 /* On a phone a tier off the screen is not laid out or painted until it is scrolled near (257 rows froze a phone for over a second after the list showed). Its height is worked out from its rows meanwhile, so the scroll bar and a jump to a tier land where they should. What is drawn of it is cut at its padding, so the padding holds the rows' shadows and the margins take it back. Not on wider screens: they have the speed, and there it would change how letters are smoothed. */
@@ -127,11 +151,34 @@ export const BOARD_CSS = `
 .otb-file-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .otb-file-confirm { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); }
 .otb-empty { color: var(--ot-muted); font-size: var(--ot-text-base); }
-.otb-group { margin-top: 14px; }
+.otb-group { margin-top: 14px; max-width: 52em; }
+.otb-group h3 { align-items: center; font: 700 var(--ot-text-xl)/1.1 var(--ot-font-head); }
+.otb-group h3::before { content: ""; width: 4px; align-self: stretch; border-radius: 2px; background: var(--ot-accent-mark); }
+.otb-nothing { max-width: 34em; padding: var(--ot-space-4); margin-bottom: var(--ot-space-3); border: 1px dashed var(--ot-line-strong); border-radius: var(--ot-radius-md); text-align: center; }
+.otb-nothing p { margin: var(--ot-space-2) 0 0; }
+.otb-nothing-star svg { width: 32px; height: 32px; fill: var(--ot-accent-mark); }
 /* One to a row: an order reads top to bottom. */
 .otb-mylist .otb-rows { grid-template-columns: minmax(0, 1fr); }
+.otb-under { display: grid; grid-template-columns: 1fr 1fr; gap: 0 var(--ot-space-3); margin-top: var(--ot-space-5); }
+.otb-under a { display: flex; align-items: center; min-height: 44px; font-size: var(--ot-text-sm); }
+@media (min-width: 900px) { .otb-under { display: flex; flex-wrap: wrap; gap: 0 var(--ot-space-5); } }
+/* A laptop: one line a player, so a list is seen whole. The handle leads, the arrows end. */
+@media (min-width: 1000px) {
+  .otb-group.otb-mylist { max-width: none; }
+  .otb-mylist .otb-row.otb-row { grid-template-columns: 44px 28px auto minmax(0, 1fr) 76px 44px 44px 44px 44px; gap: 0 10px; min-height: 56px; padding: 4px 8px; }
+  .otb-mylist .otb-moves { display: contents; }
+  .otb-mylist .otb-handle { grid-area: 1 / 1; margin: 0; }
+  .otb-mylist .otb-rank { grid-area: 1 / 2; }
+  .otb-mylist .otb-rank + * { grid-area: 1 / 3; }
+  .otb-mylist .otb-main { grid-area: 1 / 4; display: flex; flex-direction: row; flex-wrap: wrap; justify-content: flex-start; align-items: center; gap: 2px var(--ot-space-3); min-width: 0; }
+  .otb-mylist .otb-val { grid-area: 1 / 5; }
+  .otb-mylist .otc-star { grid-area: 1 / 6; }
+  .otb-mylist .otb-edit { grid-area: 1 / 7; }
+  .otb-mylist .otb-move:nth-of-type(1) { grid-area: 1 / 8; padding: 0; }
+  .otb-mylist .otb-move:nth-of-type(2) { grid-area: 1 / 9; padding: 0; }
+}
 .otb-moves { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 8px; }
-.otb-move { min-height: 44px; min-width: 44px; padding: 0 14px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line); background: transparent; color: var(--ot-text-2); font: inherit; font-size: var(--ot-text-sm); cursor: pointer; }
+.otb-move { min-height: 44px; min-width: 44px; padding: 0 14px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line); background: transparent; color: var(--ot-text-2); font: inherit; font-size: var(--ot-text-lg); cursor: pointer; }
 .otb-move[aria-disabled="true"] { color: var(--ot-muted); opacity: .5; cursor: default; }
 .otb-move:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
 .otb-handle { position: relative; z-index: 2; display: grid; place-items: center; width: 44px; height: 44px; margin-right: auto; color: var(--ot-muted); font-size: var(--ot-text-xl); cursor: grab; touch-action: none; user-select: none; }
@@ -139,6 +186,7 @@ export const BOARD_CSS = `
 .otb-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .otb-chip:focus-visible, .otb-edit:focus-visible, .otb-search input:focus-visible, .otb-editor textarea:focus-visible, .otb-editor button:focus-visible, .otb-tagpick:has(input:focus-visible), .otb-links a:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
 @media (max-width: 520px) { .otb-views { flex-wrap: nowrap; width: 100%; overflow-x: auto; scrollbar-width: none; } .otb-views::-webkit-scrollbar { display: none; } .otb-views button { flex: 1 0 auto; min-width: 0; padding: 0 4px; font-size: var(--ot-text-sm); white-space: nowrap; } .otb-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 0 0 -2px; padding: 2px 0 2px 2px; } .otb-chips::-webkit-scrollbar { display: none; } .ot-chips.otb-chips { gap: 0; } .ot-chips .otb-chip { flex: 1 0 40px; min-width: 0; padding: 0; border-color: transparent; } .otb-search { position: relative; flex: 0 0 44px; min-width: 0; } .otb-search input { box-sizing: border-box; width: 100%; } :placeholder-shown::-webkit-search-cancel-button { display: none; } .otb-search input:not(:focus):placeholder-shown { padding: 0; color: transparent; cursor: pointer; background-position: center; } .otb-search input:not(:focus):placeholder-shown::placeholder { color: transparent; } .otb-search:focus-within, .otb-search[data-query] { position: absolute; inset: 4px 0 2px; z-index: 1; background: var(--ot-bg); align-items: center; } .otb-search:focus-within .otb-close, .otb-search[data-query] .otb-close { display: block; } .otb-search-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } }
+@media (max-width: 400px) { .otb-views button { padding: 0 1px; font-size: var(--ot-text-xs); } }
 /* A phone held sideways: the rows need the room more than the filters do. */
 @media (max-height: 480px) { .otb-filters { position: static; } }
 .otb-filters[data-loose] { position: static; }

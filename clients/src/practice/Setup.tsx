@@ -38,9 +38,10 @@ import {
   type PracticeState,
   type Team,
 } from "./load";
+import { teamOf } from "./team-of";
 import type { KeptPlayer } from "./load";
 import { KeptPlayers, type KeptLeague } from "./Kept";
-import { useTypedKept, withKept } from "./kept-typed";
+import { useFromKeepers, useTypedKept, withKept } from "./kept-typed";
 
 import { gradesBySpot, kindOfSettings, type PastDraft } from "./past-list";
 import { NO_SPOT, useSpot, type SpotOffer, type SpotRoom } from "./Spot";
@@ -95,14 +96,6 @@ function Choice<T extends string | number>(props: {
       </select>
     </label>
   );
-}
-
-/** The one team that goes by the person's username, or null (they choose it). */
-function teamOf(teams: readonly Team[], user: string | null): string | null {
-  const name = (user ?? "").trim().toLowerCase();
-  if (name === "") return null;
-  const mine = teams.filter((t) => t.name.trim().toLowerCase() === name);
-  return mine.length === 1 ? (mine[0]?.teamId ?? null) : null;
 }
 
 /** What was read of a Sleeper league. */
@@ -895,6 +888,8 @@ function useChoices(props: SetupFormProps) {
   );
   const [without, setWithout] = useState(false);
   const [typed, setTyped] = useTypedKept(typedKey(place, espn));
+  const kept = keptOf(place, sleeper, espn);
+  useFromKeepers(typedKey(place, espn), kept, setTyped);
   const spotMissing = byHand && settings.slot === null;
   // A league that can't be copied has the spots of the draft offered in its place.
   const cant = cantCopyHere(place, props.setup, sleeper, espn);
@@ -914,7 +909,7 @@ function useChoices(props: SetupFormProps) {
       ? withKept(
           bodyFor(place, settings, league, espn.id, byHand, room ? asked : undefined),
           without,
-          keptOf(place, sleeper, espn).kept.length,
+          kept.kept.length,
           typed,
         )
       : offeredDraft(byHand ? settings : { ...settings, slot: asked }, cant.teams, byHand);

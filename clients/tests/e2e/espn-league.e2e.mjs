@@ -33,6 +33,8 @@ const PAGES = [
     // A week is being played: the page opens on the standings if its scores hold.
     ["Standings", /Week 11, if scores hold/],
     ["Weeks ahead", /usual game/],
+    ["All rosters", /expected points over/],
+    ["Week by week", /Every score/],
     ["Playoff odds", /Playoff/],
     ["Luck", /Luck/],
     ["Power rankings", /Paper Lanterns/],
@@ -59,6 +61,14 @@ async function open(browser, base, settings) {
     page.setDefaultTimeout(WAIT);
     const unanswered = [];
     await page.clock.install({ time: new Date(league.now) });
+    // The walk's mouse rests wherever it last pressed. A name that comes under it shows the
+    // small card (#2227), which asks for a player the walk never opened and the made-up
+    // league may hold no view of: on a slow machine only, so no mouse rests here.
+    await page.addInitScript(() => {
+        const match = globalThis.matchMedia.bind(globalThis);
+        globalThis.matchMedia = (query) =>
+            match(query === "(hover: hover) and (pointer: fine)" ? "not all" : query);
+    });
     await page.route(/sleepercdn\.com|espncdn\.com/, (route) =>
         route.request().url().includes(`/${league.noPicture}.png`)
             ? route.fulfill({ status: 404, body: "" })
@@ -238,11 +248,11 @@ const MORE_ON = {
         const faults = await playerView(page, rows.first().locator(".ot-tap"), width, false);
         await page.getByRole("button", { name: /^Show more/ }).click();
         await rows.nth(50).waitFor();
-        await page.getByRole("button", { name: "Season", exact: true }).click();
+        await page.getByLabel("Period").selectOption("season");
         await page.getByText(/^Points scored in weeks 1 to /).waitFor();
         const card = page.getByRole("region", { name: "All players" });
         await card.getByRole("button", { name: "DEF", exact: true }).click();
-        await card.getByLabel("Free players only").check();
+        await card.getByRole("button", { name: "Free only" }).click();
         await page.waitForLoadState("networkidle");
         const names = await rows.locator("th strong").allInnerTexts();
         if (names.length === 0 || !names.every((name) => name.endsWith("D/ST")))
@@ -279,7 +289,9 @@ const MORE_ON = {
             await free.locator(".ot-tap").first().waitFor();
         }
         // A free defense's view: ESPN numbers it below zero. No games: it is nobody's yet.
-        faults.push(...(await playerView(page, free.locator(".ot-tap").first(), width, false)));
+        // Those done for the week stand last: the server's own first is the first of them.
+        const done = free.locator(".otl-slim[data-gone] .ot-tap").first();
+        faults.push(...(await playerView(page, done, width, false)));
         // A man who would help opens on his figures, with the other drops inside.
         await free.locator(".otl-slim-open").first().click();
         await free.getByRole("button", { name: "Drop someone else" }).first().click();
@@ -410,7 +422,8 @@ async function bracketWalk(browser, base, device, settings, name, weeks) {
 /** The pages outside League that answer for the chosen ESPN league (and its finished
  * season): the address, what to press first, and words that are on it once drawn. */
 const OUTSIDE = [
-    ["Touchdown luck", "/touchdowns/", null, /Scored more than his chances/],
+    // His players are marked, from the same answer every page asks (#2262).
+    ["Touchdown luck", "/touchdowns/", null, /^Yours$/],
     // His league's teams are named beside each player.
     ["Playing time", "/roles/", null, /Night Shift/],
     ["Your past draft", "/rewind/", /Sunday Made-Up League/, /a week following the advice/],

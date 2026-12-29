@@ -407,9 +407,12 @@ describe("the parts' numbers", () => {
 /** Every file that still draws a disc that opens nothing, with why. A new page that lists
  * teams draws `TeamTap`; a disc that can't open goes here with its reason. */
 const PLAIN_DISCS: Record<string, string> = {
+  "yearbook/parts.tsx": "a book to print: nothing in it opens a team",
   "league/TeamTap.tsx": "the disc inside the button",
   "league/TeamSheet.tsx": "the head of the view itself",
   "league/LeagueChooser.tsx": "a league, not a team",
+  "league/AllRosters.tsx":
+    "the jump row: a button that scrolls to that column, whose disc opens it",
   "league/Switcher.tsx": "a league, not a team",
   "league/YahooChooser.tsx": "a league, not a team",
   "league/AllLeague.tsx": "All-league team: a row opens its player; the small disc marks his team",
@@ -427,16 +430,19 @@ const PLAIN_DISCS: Record<string, string> = {
   "league/DraftVsReality.tsx": "Draft vs reality: not in the issue's list",
   "league/Recap.tsx": "Season recap: not in the issue's list",
   "league/OffSeason.tsx": "between seasons: no rosters to show",
+  "league/PickWinners.tsx": "picks the winner of a game: the disc is inside that button",
   "league/TradePicker.tsx": "picks a side of a trade",
   "league/ScoreStrip.tsx": "the whole tile is a button",
-  "league/AroundLeague.tsx": "the whole panel is the button for both lineups",
   "league/ScorePin.tsx": "the whole pinned score is a button",
   "league/LuckLines.tsx": "a picker button that highlights a line",
   "league/Luck.tsx": "the wide table, whose discs a phone hides; the bars above open each team",
   "league/Transactions.tsx":
     "the season table, whose discs a phone hides; the leaderboard opens teams",
+  "league/SeasonPreview.tsx": "the whole row is a button that opens the team's preview",
   "league/PlayoffOdds.tsx":
     "picker chips are buttons; your own disc is hidden from a screen reader",
+  "league/WeekByWeek.tsx": "the score grid, whose discs a phone hides; the race opens each team",
+  "league/PrizesEdit.tsx": "the disc in a tick box's label",
   "league/Bracket.tsx": "the bracket's games are hidden from a screen reader",
   "league/KnockedOut.tsx": "a team an older server gives no number for",
   "league/WaiverMoney.tsx": "rows of a sheet over the Waivers tab: no sheet over a sheet",

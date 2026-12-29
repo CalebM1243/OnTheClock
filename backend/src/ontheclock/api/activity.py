@@ -3,7 +3,8 @@
 * ``GET /api/v1/sleeper/leagues/{league_id}/activity``: a Sleeper league's finished
   weeks as the report card reads them, and the running week.
 * ``GET /api/v1/espn/leagues/{league_id}/activity``: the moves of the kept ESPN
-  history, which have a week each but no time, and reach only the finished weeks.
+  history: a week each, a time where the extension sends one, and the running week's
+  from an extension that reads it.
 """
 
 from __future__ import annotations
@@ -32,6 +33,7 @@ from ontheclock.league_copies import Kind, restored
 from ontheclock.transactions.activity import Activity, ActivityKind
 from ontheclock.transactions.service import TransactionsNotReadyError
 from ontheclock.transactions.store import CardStore
+from ontheclock.usage.features import Feature, counts_as
 
 router = APIRouter(
     prefix="/api/v1",
@@ -70,10 +72,12 @@ class ActivityOut(DomainModel):
 class LeagueActivity(DomainModel):
     moves: list[ActivityOut]
     """Newest first, at most 60."""
+    read_at: datetime | None = None
+    """When the extension read the history these come from (ESPN only)."""
 
     @staticmethod
-    def of(moves: tuple[Activity, ...]) -> LeagueActivity:
-        return LeagueActivity(moves=[_out(m) for m in moves])
+    def of(moves: tuple[Activity, ...], read_at: datetime | None = None) -> LeagueActivity:
+        return LeagueActivity(moves=[_out(m) for m in moves], read_at=read_at)
 
 
 def _out(move: Activity) -> ActivityOut:
@@ -103,6 +107,7 @@ def _time(at_ms: int) -> datetime | None:
     response_model=LeagueActivity,
     dependencies=[Depends(league_place)],
 )
+@counts_as(Feature.REPORT_CARDS)
 async def league_activity(
     request: Request,
     league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
@@ -125,6 +130,7 @@ async def league_activity(
     response_model=LeagueActivity,
     dependencies=[restored(Kind.HISTORY)],
 )
+@counts_as(Feature.REPORT_CARDS)
 def espn_activity(
     request: Request,
     league_id: EspnLeagueId,
@@ -138,4 +144,4 @@ def espn_activity(
             status_code=404,
             detail="No ESPN read of this league's moves yet: open it on ESPN with the extension.",
         )
-    return LeagueActivity.of(kept.activity)
+    return LeagueActivity.of(kept.activity, kept.activity_read_at)

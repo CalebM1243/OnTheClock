@@ -106,8 +106,14 @@ const WORDS = {
     "Sign in to see the practice report",
     "Who practiced on which day.",
   ],
+  preseason: [
+    "Preseason",
+    "Sign in to see the preseason games",
+    "Who played, and who got the ball.",
+  ],
   sunday: ["Your Sunday", "Sign in to see your Sunday", "Which game to turn on."],
   rankings: ["Rankings", "Sign in to see the rankings", "This week and the rest of the season."],
+  "player-stats": ["Player stats", "Sign in to see player stats", "Any season since 1999."],
   timeout: [
     "How long out",
     "Sign in to see how long players miss",
@@ -128,26 +134,59 @@ const WORDS = {
     "Sign in to see the best seasons",
     "Every year since 1999, in your league's scoring.",
   ],
+  rounds: [
+    "What each round gives",
+    "Sign in to see what each round gives",
+    "How often a pick paid off, round by round.",
+  ],
+  ages: ["How old the best are", "Sign in to see how old the best are", "By position, since 1999."],
+  "who-is-it": [
+    // No "?": the small cut of the headline font has no such letter.
+    "Who is it",
+    "Sign in to play today's puzzle",
+    "Name a player from his best fantasy season, in six guesses.",
+  ],
   roles: ["Playing time", "Sign in to see who is playing more", "Snaps, targets and carries."],
   offenses: [
     "How offenses play",
     "Sign in to see how each team plays",
     "Pace, pass share and who gets the ball.",
   ],
+  "with-without": [
+    "With and without",
+    "Sign in to see who does better when a teammate is out",
+    "Both averages, and every game behind them.",
+  ],
   "near-the-goal": [
     "Chances near the goal line",
     "Sign in to see who gets the ball there",
     "Carries and targets inside the 20.",
+  ],
+  depth: [
+    "Depth chart watch",
+    "Sign in to see who moved on the depth charts",
+    "Who went up or down each NFL team's chart, day by day.",
   ],
   trending: [
     "Trending",
     "Sign in to see who is trending",
     "Whom everybody is adding and dropping, and whether he is free in your leagues.",
   ],
+  today: [
+    "Player news",
+    "Sign in to see what changed",
+    "Injuries, moves and playing time, your players first.",
+  ],
   record: [
     "Lineup record",
     "Sign in to see your lineup record",
     "Every swap we advised, and how it came out.",
+  ],
+  season: ["Your season", "Sign in to see your season", "Your season as a few cards to send."],
+  yearbook: [
+    "Yearbook",
+    "Sign in to see your yearbook",
+    "Your season in one book, to print or keep.",
   ],
   account: [
     "Account",
@@ -159,19 +198,44 @@ const WORDS = {
 export type GatedPage = keyof typeof WORDS;
 
 /** The page the header marks as open. Some are in no part of the menu: "Who should I start?",
- * and the weather, injury, best seasons, touchdown, club change, picks and lineup record
- * pages, so none for them. */
+ * and the weather, injury, best seasons, rounds, ages, puzzle, touchdown, club change, picks, lineup record and
+ * season cards pages, so none for them. */
 type Unlisted =
-  "start" | "outlook" | "injuries" | "seasons" | "touchdowns" | "moves" | "picks" | "record";
+  | "start"
+  | "outlook"
+  | "injuries"
+  | "preseason"
+  | "seasons"
+  | "ages"
+  | "rounds"
+  | "who-is-it"
+  | "touchdowns"
+  | "moves"
+  | "today"
+  | "depth"
+  | "picks"
+  | "record"
+  | "season"
+  | "player-stats"
+  | "yearbook";
 const UNLISTED: ReadonlySet<GatedPage> = new Set<Unlisted>([
   "start",
   "outlook",
   "injuries",
+  "preseason",
   "seasons",
+  "rounds",
+  "ages",
+  "who-is-it",
   "touchdowns",
   "moves",
+  "today",
+  "depth",
   "picks",
   "record",
+  "season",
+  "player-stats",
+  "yearbook",
 ]);
 export const headerOf = (page: GatedPage): Exclude<GatedPage, Unlisted | "sunday"> | null => {
   if (page === "sunday") return "league";

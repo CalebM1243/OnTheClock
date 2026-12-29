@@ -12,12 +12,21 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from ontheclock.adapters.errors import AdapterError
 from ontheclock.adapters.sleeper.seasons import obj
-from ontheclock.api.listed import listed_players
-from ontheclock.api.player import PlayerId, PlayerView, _latest, _matchup, _past, _view
+from ontheclock.api.listed import list_missing, not_read, read_players
+from ontheclock.api.player import (
+    PlayerId,
+    PlayerView,
+    _latest,
+    _matchup,
+    _past,
+    _view,
+    _with_preseason,
+)
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.standsout import stands_out
 from ontheclock.api.waivers import Lines, get_waivers
 from ontheclock.backtest.scoring import league_scoring
+from ontheclock.usage.features import ON_THE_WAY, not_counted
 from ontheclock.waivers.matchup import WeekLines
 from ontheclock.waivers.service import MAX_WEEK, WaiverService
 
@@ -53,6 +62,7 @@ async def _calendar(service: WaiverService) -> tuple[int | None, int | None, int
 
 
 @router.get("/players/{player_id}", response_model=PlayerView)
+@not_counted(ON_THE_WAY)
 async def plain_player_view(
     request: Request,
     player_id: PlayerId,
@@ -69,7 +79,7 @@ async def plain_player_view(
             stats = await service.season_stats(str(season), through, table)
         except (AdapterError, ValueError) as exc:
             _log.warning("a player's games could not be read (%s)", type(exc).__name__)
-    listed = listed_players(request.app).get(player_id)
+    listed = (await read_players(request.app)).get(player_id)
     club = None if listed is None else listed.team
     done = (
         {}
@@ -78,6 +88,8 @@ async def plain_player_view(
     )
     past = await asyncio.to_thread(_past, stats, player_id, club, done)
     if listed is None and past.team is None and not past.games:
+        if list_missing(request.app):
+            raise not_read()
         raise HTTPException(status_code=404, detail="No numbers for this player.")
 
     async def scored(_: int) -> tuple[None, None]:
@@ -91,4 +103,5 @@ async def plain_player_view(
             matchup = await _matchup(games, team, lines.now(), scored, week)
             view = view.model_copy(update={"matchup": matchup})
     view = await _latest(request, service, player_id, view)
+    view = await _with_preseason(request, view, player_id)
     return view.model_copy(update={"stands_out": await stands_out(request, player_id)})

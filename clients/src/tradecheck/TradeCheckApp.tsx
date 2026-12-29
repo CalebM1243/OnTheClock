@@ -8,7 +8,7 @@ import { useRef, useState } from "preact/hooks";
 
 import type { FoundPlayer, TradeCheckOut } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
-import type { Failure, KeepersFetch } from "../keepers/load";
+import type { Failure, KeepersFetch } from "../keepers/ask";
 import { KeyForm, SignInRanOut } from "../site/KeyForm";
 import { LeagueBar } from "../site/LeagueBar";
 import { loadSetup, type LeagueSetup } from "../site/league-setup";
@@ -125,7 +125,7 @@ function Trade(
         )}
         {result.state === "ok" && <Answer answer={result.answer} />}
       </section>
-      <p class="otl-note">
+      <p class="otl-note ottc-dynasty">
         For draft picks and future years, use <a href="/app/dynasty/">Dynasty trades</a>.
       </p>
     </>

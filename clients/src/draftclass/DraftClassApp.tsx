@@ -11,12 +11,13 @@ import { Skeleton } from "../site/Skeleton";
 import { SiteFooter } from "../ui/SiteNav";
 import { loadClass, type ClassFetch, type Loaded } from "./load";
 import { PlayerCard } from "./PlayerCard";
-import { arranged, ORDERS, type Order } from "./sorting";
+import { ALL_ORDERS, arranged, byRound, ORDERS, type Order } from "./sorting";
 import { ClubLink } from "../site/ClubLink";
-import { clubName, PLURALS, TESTS } from "./words";
+import { clubName, PLURALS } from "./words";
 
 export const CLASS_PAGE = "/app/draft-class/";
 const POSITIONS = ["QB", "RB", "WR", "TE"] as const;
+const ALL = "All";
 
 function useClass(fetchFn: ClassFetch, serverUrl: string, year: number | null, token: string) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -54,14 +55,32 @@ function Choice<T extends string>(props: {
   );
 }
 
+/** The groups to draw, each with its heading: rounds for the whole class in draft order,
+ * clubs when ordered by club, else one group without a heading. */
+function groups(shown: DraftClass["players"], everyone: boolean, order: Order) {
+  if (everyone && order === "picked") {
+    return byRound(shown).map(([title, list]) => ({ title, club: "", list }));
+  }
+  return arranged(shown, order).map(([club, list]) => ({ title: "", club, list }));
+}
+
 function Players({ data, position, order }: { data: DraftClass; position: string; order: Order }) {
-  const shown = data.players.filter((p) => p.position === position);
+  const everyone = position === ALL;
+  const shown = data.players.filter((p) => everyone || p.position === position);
   if (shown.length === 0)
-    return <p class="ots-card">No {PLURALS[position]} are in this class yet.</p>;
+    return <p class="ots-card">No {PLURALS[position] ?? "players"} are in this class yet.</p>;
   return (
     <>
-      {arranged(shown, order).map(([club, list]) => (
-        <section key={club} class="odc-club" aria-label={club === "" ? "Players" : clubName(club)}>
+      {shown.some((p) => p.tests.length > 0) && (
+        <p class="odc-note">Bars: how he compares with others at his position since 2000.</p>
+      )}
+      {groups(shown, everyone, order).map(({ title, club, list }) => (
+        <section
+          key={title || club}
+          class="odc-club"
+          aria-label={title || (club === "" ? "Players" : clubName(club))}
+        >
+          {title !== "" && <h2>{title}</h2>}
           {club !== "" && (
             <h2>
               <ClubLink code={club}>{clubName(club)}</ClubLink>
@@ -78,44 +97,57 @@ function Players({ data, position, order }: { data: DraftClass; position: string
   );
 }
 
+/** The order in use: the one chosen where it is offered, else the draft's own, or the name
+ * before anyone is drafted. */
+function inUse(chosen: Order, offered: readonly (readonly [Order, string])[]): Order {
+  if (offered.some(([key]) => key === chosen)) return chosen;
+  return offered[0]?.[0] ?? "name";
+}
+
 function Shown({ data, onYear }: { data: DraftClass; onYear: (year: number) => void }) {
-  const [position, setPosition] = useState<string>("QB");
+  const [position, setPosition] = useState<string>(ALL);
   const [order, setOrder] = useState("picked");
   if (data.year === null)
     return <p class="ots-card">The class isn&apos;t read yet. Try again in a few minutes.</p>;
   const drafted = data.players.some((p) => p.round !== null);
-  const orders = ORDERS.filter(([key]) => drafted || (key !== "picked" && key !== "club"));
+  const orders = ORDERS.filter(
+    ([key]) =>
+      (drafted || (key !== "picked" && key !== "club")) &&
+      (position !== ALL || ALL_ORDERS.has(key)),
+  );
+  const used = inUse(order, orders);
   return (
-    <>
-      <div class="odc-tabs" role="group" aria-label="Position">
-        {POSITIONS.map((p) => (
-          <button
-            key={p}
-            type="button"
-            aria-pressed={p === position}
-            onClick={() => setPosition(p)}
-          >
-            {p}
-          </button>
-        ))}
+    <div class="odc-shown">
+      <div class="odc-controls">
+        <div class="odc-tabs" role="group" aria-label="Position">
+          {[ALL, ...POSITIONS].map((p) => (
+            <button
+              key={p}
+              type="button"
+              aria-pressed={p === position}
+              onClick={() => setPosition(p)}
+            >
+              {p}
+            </button>
+          ))}
+        </div>
+        <div class="odc-choices">
+          <Choice
+            label="Year"
+            value={String(data.year)}
+            options={data.years.map((y) => [String(y), String(y)] as const)}
+            onChange={(y) => onYear(Number(y))}
+          />
+          <Choice label="Order by" value={used} options={orders} onChange={setOrder} />
+        </div>
       </div>
-      <div class="odc-choices">
-        <Choice
-          label="Year"
-          value={String(data.year)}
-          options={data.years.map((y) => [String(y), String(y)] as const)}
-          onChange={(y) => onYear(Number(y))}
-        />
-        <Choice label="Order by" value={order} options={orders} onChange={setOrder} />
-      </div>
-      <Players data={data} position={position} order={drafted ? order : "name"} />
+      <Players data={data} position={position} order={used} />
       <p class="odc-credit">
         Data from nflverse (CC BY 4.0). Players built like each are closest in height, weight and
-        40-yard time among those from three or more years before. It is not a forecast, and they are
-        not the best three. Times are combine times; {TESTS.forty?.name.toLowerCase()} and other
-        tests a player skipped are left out, never counted as zero.
+        40-yard time among those from three or more years before. Tests a player skipped are left
+        out.
       </p>
-    </>
+    </div>
   );
 }
 
@@ -129,7 +161,7 @@ export function DraftClassApp(props: {
   const { loaded, retry } = useClass(props.fetch, props.serverUrl, year, props.token ?? "");
   const read = loaded !== null && "data" in loaded ? loaded.data : null;
   return (
-    <div class="ots-frame">
+    <div class="ots-frame odc-page">
       <PageHeader
         page={null}
         help="draftclass"

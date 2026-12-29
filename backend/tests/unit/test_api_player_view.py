@@ -80,7 +80,8 @@ def _weeks(fake: FakeSleeperAPI, seen: list[str] | None = None) -> None:
     team is off in week 5 and he sits out week 7; ``theirs`` (BUF) scores 12."""
 
     def answer(request: httpx.Request) -> httpx.Response:
-        if seen is not None:
+        # The preseason's line (#2710) reads its own answers, never into the season's store.
+        if seen is not None and request.url.params.get("season_type") != "pre":
             seen.append(request.url.path)
         week = int(request.url.path.rsplit("/", 1)[1])
         rows = [_stat("theirs", "RB", 12, "BUF")]
@@ -104,6 +105,14 @@ def _api(lines: Lines | None = None) -> TestClient:
     app = create_app(Settings(environment="test", api_requests_per_minute=100_000))
     app.state.game_lines = lines or Lines(SCHEDULE)
     return TestClient(app)
+
+
+def _hold_a_list(api: TestClient) -> None:
+    """A list that has been read, so that a player not in it is one nobody knows."""
+    other = SleeperPlayer("4901", "Somebody Else", Position.RB, "KC")
+    api.app.state.sleeper_players = SimpleNamespace(  # type: ignore[attr-defined]
+        positions=lambda: {"4901": other}
+    )
 
 
 def _view(api: TestClient, player: str, status: int = 200) -> dict[str, Any]:
@@ -257,6 +266,7 @@ def test_a_player_this_weeks_numbers_leave_out_still_has_his_games(
 
     league.router.get(url__regex=STATS).mock(side_effect=answer)
     with _api() as api:
+        _hold_a_list(api)
         view = _view(api, "quiet")
         assert view["ahead"] is None
         assert view["restPoints"] is None
@@ -730,6 +740,7 @@ def test_without_a_league_he_has_his_season_and_game_and_nothing_of_a_league(
     league: FakeSleeperAPI,
 ) -> None:
     with _api() as api:
+        _hold_a_list(api)
         body = api.get("/api/v1/players/fa", params={"scoring": "ppr"}).json()
         std = api.get("/api/v1/players/fa", params={"scoring": "std"}).json()
         gone = api.get("/api/v1/players/nobody")

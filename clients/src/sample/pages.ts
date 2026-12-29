@@ -8,7 +8,14 @@ export const SAMPLE_PAGES: ReadonlySet<string> = new Set([
   "odds",
   "story",
   "history",
+  "players",
+  "rosters",
+  "weekly",
+  "prizes",
 ]);
+
+/** The address part for "Your Sunday", which is a page of its own over the sample. */
+export const SAMPLE_SUNDAY = "your-sunday";
 
 /** The League tabs a sample address can name: its main tabs and those pages' own names. */
 export const SAMPLE_TABS: ReadonlySet<string> = new Set([
@@ -21,6 +28,10 @@ export const SAMPLE_TABS: ReadonlySet<string> = new Set([
   "odds",
   "week-recap",
   "league-history",
+  "players",
+  "all-rosters",
+  "week-by-week",
+  "prizes",
 ]);
 
 /** The sample league, on `tab` where it has that tab. */

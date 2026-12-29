@@ -10,47 +10,15 @@ refused (or, on the page, becomes ``other``). Each page names itself in its ``pa
 
 from __future__ import annotations
 
+from ontheclock.pages import LEAGUE_PAGE_IDS
 from ontheclock.pages import PAGES as DASHBOARD_PAGES
 
 KINDS = ("wrong", "off", "idea")
 """Something is wrong, something looks off, an idea."""
 
-LEAGUE_TABS = (
-    "week",
-    "lineup",
-    "waivers",
-    "trade",
-    "standings",
-    "odds",
-    "power",
-    "luck",
-    "injury-luck",
-    "rivalries",
-    "league-history",
-    "records",
-    "waiver-results",
-    "built",
-    "awards",
-    "moves",
-    "whatif",
-    "regret",
-    "week-recap",
-    "recap",
-    "all-league",
-    "managers",
-    "draft",
-    "league-rules",
-    "whos-left",
-    "dynasty-roster",
-    "players",
-    "weeks-ahead",
-    "nfl-games",
-    "defenses",
-    "two-teams",
-    "who-is-hurt",
-    "more",
-)
-"""The League page's tab ids (``clients/src/league/tabs.ts``)."""
+LEAGUE_TABS = ("week", "lineup", "waivers", "trade", *LEAGUE_PAGE_IDS, "more")
+"""The League page's tab ids: the four that stay on screen, each page under More (its own
+file in ``clients/src/league/pages``) and the "More" list."""
 
 OTHER_LABELS = {
     "panel-espn": "Draft panel on ESPN",

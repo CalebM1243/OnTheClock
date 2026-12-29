@@ -24,11 +24,12 @@ from ontheclock.damaged import DataHealth
 from ontheclock.main import create_app
 from ontheclock.signin import SignIn
 from ontheclock.usage.features import (
-    COUNTED,
-    NOT_COUNTED,
     NOT_COUNTED_UNDER,
+    PLATFORMS,
     Feature,
+    counts_as,
     features_of,
+    mark_of,
 )
 from tests.conftest import FakeSleeperAPI
 from tests.unit.test_route_auth import every_feature, every_route
@@ -46,34 +47,45 @@ from tests.unit.test_signin import (
 # ------------------------------------------------------------------ the lists
 
 
-def test_every_api_route_is_counted_or_says_why_not(tmp_path: Path) -> None:
+def _api_routes(tmp_path: Path) -> dict[tuple[str, str], APIRoute]:
     app = create_app(every_feature(tmp_path))
     with TestClient(app):
-        routes = {
-            (method, path)
+        return {
+            (method, path): route
             for path, route in every_route(app)
             if isinstance(route, APIRoute) and path.startswith("/api/")
             for method in set(route.methods or ()) - {"HEAD"}
         }
-    listed = set(COUNTED) | set(NOT_COUNTED)
-    unlisted = sorted(
-        (method, path)
-        for method, path in routes - listed
-        if not path.startswith(tuple(NOT_COUNTED_UNDER))
+
+
+def test_every_api_route_is_counted_or_says_why_not(tmp_path: Path) -> None:
+    unmarked = sorted(
+        key
+        for key, route in _api_routes(tmp_path).items()
+        if mark_of(route.endpoint) is None and not key[1].startswith(tuple(NOT_COUNTED_UNDER))
     )
-    assert unlisted == [], "add to COUNTED or NOT_COUNTED in usage/features.py"
-    assert sorted(listed - routes) == [], "listed, but no longer a route"
-    assert not set(COUNTED) & set(NOT_COUNTED)
+    assert unmarked == [], "put @counts_as or @not_counted (usage/features.py) on its function"
 
 
-def test_a_route_counts_its_part_and_its_platform() -> None:
+def test_every_part_has_a_route_that_marks_it(tmp_path: Path) -> None:
+    marked = {mark_of(route.endpoint) for route in _api_routes(tmp_path).values()}
+    unused = set(Feature) - set(PLATFORMS.values()) - {Feature.CLAUDE_CONNECTOR} - marked
+    assert not unused
+
+
+def test_a_route_counts_its_part_and_its_platform(tmp_path: Path) -> None:
+    routes = _api_routes(tmp_path)
+
+    def counted(method: str, path: str, platform: str | None = None) -> Feature:
+        return features_of(routes[method, path].endpoint, path, platform)
+
     lineup = "/api/v1/espn/leagues/{league_id}/lineup"
-    assert features_of("GET", lineup) == Feature.LINEUP | Feature.ESPN
+    assert counted("GET", lineup) == Feature.LINEUP | Feature.ESPN
     offers = "/api/v1/{platform}/leagues/{league_id}/trade-offers"
-    assert features_of("GET", offers, "sleeper") == Feature.TRADES | Feature.SLEEPER
-    assert features_of("GET", offers, "nonsense") == Feature.TRADES
-    assert features_of("GET", "/api/v1/dynasty/trade-values") == Feature.DYNASTY
-    assert features_of("POST", "/api/v1/espn/leagues/{league_id}/waivers") == Feature(0)
+    assert counted("GET", offers, "sleeper") == Feature.TRADES | Feature.SLEEPER
+    assert counted("GET", offers, "nonsense") == Feature.TRADES
+    assert counted("GET", "/api/v1/dynasty/trade-values") == Feature.DYNASTY
+    assert counted("POST", "/api/v1/espn/leagues/{league_id}/waivers") == Feature(0)
 
 
 # ----------------------------------------------------------------- requests
@@ -151,6 +163,7 @@ def test_only_a_2xx_answer_counts(status: int) -> None:
     app.state.settings = type("S", (), {"admin_email_set": frozenset()})()
 
     @app.get("/api/v1/sleeper/leagues/{league_id}/lineup", status_code=status)
+    @counts_as(Feature.LINEUP)
     def lineup(league_id: str) -> None:
         if status >= 400:
             raise HTTPException(status_code=status)

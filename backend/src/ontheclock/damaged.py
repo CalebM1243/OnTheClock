@@ -157,7 +157,12 @@ def _numbers_in(db: sqlite3.Connection, sql: str) -> set[int]:
 _QUERIES: tuple[tuple[str, tuple[str, ...]], ...] = (
     (
         "notes.sqlite3",
-        ("SELECT DISTINCT account FROM notes", "SELECT DISTINCT account FROM list_order"),
+        (
+            "SELECT DISTINCT account FROM notes",
+            "SELECT DISTINCT account FROM list_order",
+            "SELECT DISTINCT account FROM plans",
+            "SELECT DISTINCT account FROM looks",
+        ),
     ),
     ("followed.sqlite3", ("SELECT DISTINCT account FROM followed",)),
     ("shared_recaps.sqlite3", ("SELECT DISTINCT account FROM recaps",)),
@@ -165,7 +170,12 @@ _QUERIES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("advice_record.sqlite3", ("SELECT DISTINCT account FROM weeks",)),
     ("chance_lines.sqlite3", ("SELECT DISTINCT account FROM lines",)),
     ("pickup_record.sqlite3", ("SELECT DISTINCT account FROM weeks",)),
-    ("imports.sqlite3", ("SELECT DISTINCT account FROM imports",)),
+    ("prizes.sqlite3", ("SELECT DISTINCT account FROM prizes",)),
+    ("season_previews.sqlite3", ("SELECT DISTINCT account FROM previews",)),
+    (
+        "imports.sqlite3",
+        ("SELECT DISTINCT account FROM imports", "SELECT DISTINCT account FROM agreed"),
+    ),
     (
         "phone_alerts.sqlite3",
         (

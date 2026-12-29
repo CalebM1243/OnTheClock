@@ -4,8 +4,8 @@
 * ``GET /api/v1/streamers?position=DEF|K``: every club, in standard scoring.
 * ``GET /api/v1/sleeper/leagues/{league_id}/streamers?user=&position=``: the same in the
   league's scoring, with who has each.
-* ``GET /api/v1/espn/leagues/{league_id}/streamers?position=``: who has each in a league
-  the extension read on ESPN (standard scoring: ESPN's table isn't kept).
+* ``GET /api/v1/espn/leagues/{league_id}/streamers?position=``: the same in a league the
+  extension read on ESPN, by its own rules; standard scoring where the read sent none.
 """
 
 from __future__ import annotations
@@ -43,6 +43,9 @@ from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.domain.models import DomainModel, ScoringSettings
 from ontheclock.inseason.seasons import finite_numbers
 from ontheclock.league_copies import Kind, restored
+from ontheclock.lineups.espn_count import band_pay
+from ontheclock.usage.features import Feature, counts_as
+from ontheclock.waivers.espn_form import league_scoring_of
 from ontheclock.waivers.kept_weeks import KeptWeeks
 from ontheclock.waivers.service import WaiverService
 from ontheclock.waivers.streamers import Row, streamers, weeks_shown
@@ -168,8 +171,10 @@ async def _answer(
     scoring: ScoringSettings | None = None,
     context: Context | None = None,
     espn: bool = False,
+    bands: dict[int, float] | None = None,
 ) -> StreamersAnswer:
-    """``scoring``: the league's own, or ``None`` for standard scoring."""
+    """``scoring``: the league's own, or ``None`` for standard scoring. ``bands``: an ESPN
+    league's points- and yards-allowed rules."""
     league = scoring is not None
     spots = _spots(context)
     if week is None or spot not in spots:
@@ -194,6 +199,7 @@ async def _answer(
         {w: rows or () for w, rows in zip(weeks, projections, strict=True)},
         scoring or league_scoring(0.0),
         lines.now(),
+        bands,
     )
     position = Position(spot)
     out: list[StreamerRow] = []
@@ -235,6 +241,7 @@ async def _answer(
 
 
 @router.get("/streamers", response_model=StreamersAnswer)
+@counts_as(Feature.WAIVERS)
 async def all_streamers(
     request: Request, lines: Lines, position: AskedSpot = "DEF"
 ) -> StreamersAnswer:
@@ -248,6 +255,7 @@ async def all_streamers(
     response_model=StreamersAnswer,
     dependencies=[Depends(league_place)],
 )
+@counts_as(Feature.WAIVERS)
 async def sleeper_streamers(
     request: Request,
     league_id: SleeperLeagueId,
@@ -275,13 +283,23 @@ async def sleeper_streamers(
     response_model=StreamersAnswer,
     dependencies=[restored(Kind.WAIVERS)],
 )
+@counts_as(Feature.WAIVERS)
 async def espn_streamers(
     request: Request, league_id: EspnLeagueId, lines: Lines, position: AskedSpot = "DEF"
 ) -> StreamersAnswer:
-    """As :func:`sleeper_streamers`, for a league the extension read on ESPN, in
-    standard scoring."""
+    """As :func:`sleeper_streamers`, for a league the extension read on ESPN, by the rules
+    it sent; standard scoring for a read without them."""
     context = await _espn(request, league_id, lines)
-    kept, _ = await _espn_kept(request, league_id)
+    kept, snapshot = await _espn_kept(request, league_id)
+    scoring = league_scoring_of(snapshot)
     return await _answer(
-        request, lines, position, kept.season, kept.period, context=context, espn=True
+        request,
+        lines,
+        position,
+        kept.season,
+        kept.period,
+        scoring,
+        context,
+        espn=True,
+        bands=None if scoring is None else band_pay(snapshot),
     )

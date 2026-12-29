@@ -2,6 +2,7 @@
 // All players, Your players, the drawn playoff bracket, the dynasty movers, the player view
 // opened from a name, and "Share my season". screens.mjs and phone-screens.mjs both walk
 // these. `before` puts answers in place before the page opens; `act` gets to the screen.
+import { remember } from "./league-answers.mjs";
 import * as made from "./league-fixture.mjs";
 
 const json = (route, body) =>
@@ -44,7 +45,7 @@ export const NEW_SCREENS = [
         async act(page) {
             await tab(page, "Waivers");
             await button(page, "All players").click();
-            await button(page, "Use").click();
+            await page.getByLabel("Show").selectOption("use");
             await page.locator(".otl-all-use tbody tr").first().waitFor(WAIT);
         },
     },
@@ -135,6 +136,39 @@ export const NEW_SCREENS = [
     },
 ];
 
+/** The playoffs once your team has won them: the season's cards open after that. */
+const won = () => {
+    const odds = made.playoffOddsInPlayoffs();
+    const mine = odds.mine ?? 1;
+    const teams = odds.bracket.teams.map((row) =>
+        row.team === mine ? { ...row, state: "champion", outRound: null } : row,
+    );
+    return { ...odds, mine, bracket: { ...odds.bracket, teams } };
+};
+
+NEW_SCREENS.push(
+    {
+        name: "Your season, the cards",
+        path: "/season/",
+        before: answer(/\/playoff-odds/, won),
+        async act(page) {
+            // Both pages are empty without a saved league, and read it as they open.
+            await remember(page);
+            await page.reload();
+            await page.getByRole("button", { name: /next/i }).first().waitFor(WAIT);
+        },
+    },
+    {
+        name: "Sunday on the TV",
+        path: "/sunday/",
+        async act(page) {
+            await remember(page);
+            await page.reload();
+            await page.locator(".osu-card").first().waitFor(WAIT);
+        },
+    },
+);
+
 NEW_SCREENS.push({
     name: "Practice report",
     path: "/injuries/",
@@ -164,5 +198,48 @@ NEW_SCREENS.push({
     })),
     async act(page) {
         await page.locator(".oti-man").first().waitFor(WAIT);
+    },
+});
+
+const evening = (playerId, position, team, started, snaps) => ({
+    week: 1,
+    day: "2026-08-13",
+    gameId: "made-up-game",
+    playerId,
+    name: `A Made Up ${position} With A Long Name ${playerId}`,
+    position,
+    team,
+    started,
+    snaps,
+    teamSnaps: 64,
+    targets: 12,
+    carries: 11,
+    catches: 2,
+    rushYards: 30,
+    receivingYards: 20,
+    passes: 0,
+    completions: 0,
+    passYards: 0,
+    touchdowns: 1,
+});
+
+NEW_SCREENS.push({
+    name: "Preseason",
+    path: "/preseason/",
+    before: answer("**/api/v1/preseason", () => ({
+        season: 2026,
+        current: true,
+        lines: [
+            evening("made-up-1", "QB", "KC", true, 30),
+            evening("made-up-2", "RB", "KC", true, 18),
+            evening("made-up-3", "WR", "DEN", false, null),
+        ],
+        satOut: [{ week: 1, playerId: "made-up-4", name: "Sat Out", position: "TE", team: "KC" }],
+    })),
+    async act(page) {
+        await page.locator(".otpre-man").first().waitFor(WAIT);
+        await button(page, "By club").click();
+        await page.locator(".otpre-club summary").first().click();
+        await page.locator(".otpre-sat summary").click();
     },
 });

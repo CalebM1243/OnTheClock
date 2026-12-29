@@ -641,7 +641,7 @@ function pickedLine(
   return a.mine ? `You give ${gives}, get ${gets}` : `${a.label} gives ${gives}, gets ${gets}`;
 }
 
-const DEADLINE_PASSED = "Your league's trade deadline has passed.";
+export const DEADLINE_PASSED = "Your league's trade deadline has passed.";
 
 const WEEK_MS = 7 * 86_400_000;
 

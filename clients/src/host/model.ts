@@ -33,6 +33,12 @@ export interface Clock {
   readonly left: number | null;
 }
 
+/** A break the host called: when it ends, and whether the pick clock was running. */
+export interface Recess {
+  readonly until: number;
+  readonly ran: boolean;
+}
+
 export interface Draft {
   readonly setup: Setup;
   /** By pick number, the first 1. */
@@ -43,6 +49,7 @@ export interface Draft {
   /** Picks drafted, in the order they were entered, for undo. */
   readonly log: readonly number[];
   readonly clock: Clock;
+  readonly recess?: Recess | null;
 }
 
 export const DEFAULT_LINEUP: Setup["lineup"] = {
@@ -157,6 +164,9 @@ export function enter(
   kept: boolean,
   now: number,
 ): Draft {
+  // A pick entered ends the break.
+  const awake = endBreak(draft, now);
+  if (awake !== draft) return enter(awake, pickNo, player, kept, now);
   const log = draft.log.filter((n) => n !== pickNo);
   return moved(
     draft,
@@ -202,6 +212,21 @@ export function pause(draft: Draft, now: number): Draft {
   if (left !== null) return { ...draft, clock: { endsAt: now + left, left: null } };
   if (endsAt === null) return draft;
   return { ...draft, clock: { endsAt: null, left: Math.max(0, endsAt - now) } };
+}
+
+/** Stops the pick clock for a break of some minutes. */
+export function startBreak(draft: Draft, minutes: number, now: number): Draft {
+  const ran = draft.clock.endsAt !== null;
+  const held = ran ? pause(draft, now) : draft;
+  return { ...held, recess: { until: now + minutes * 60_000, ran } };
+}
+
+/** The same draft where no break is on. */
+export function endBreak(draft: Draft, now: number): Draft {
+  const recess = draft.recess;
+  if (recess === undefined || recess === null) return draft;
+  const awake = { ...draft, recess: null };
+  return recess.ran && draft.clock.left !== null ? pause(awake, now) : awake;
 }
 
 /** "1:30", or null where there is no clock to show. */

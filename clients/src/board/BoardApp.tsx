@@ -18,12 +18,16 @@ import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/rem
 import { boardPath, loadBoard, type BoardFetch, type Format, type Result } from "./load";
 import { rookieBoard, listIsNewer } from "./model";
 import { useNotes, type NotesState } from "./use-notes";
+import { useView, type View } from "./use-view";
 import { DraftSpotContext, type DraftSpot } from "./DraftOrder";
 import { spotPicks } from "../core/pick-order";
 import { StarContext } from "../ui/tags";
 import { KindStore } from "./ChartChoice";
 import { PasteHost } from "./paste-host";
 import { NotesLater } from "./notes-later";
+import { SinceLookedLater } from "./since-later";
+import { PlanLater } from "./plan-later";
+import { PlanAdding } from "./plan-add-later";
 import {
   AuctionContext,
   CompareHost,
@@ -37,8 +41,8 @@ import {
 } from "./views";
 import { KEEPERS_UNSET } from "../league/keeping";
 import type { Kept } from "./keeping-read";
+import { PicksCredit } from "../site/PicksCredit";
 import { PageHeader } from "../site/PageHeader";
-import { ScheduleLink } from "../schedule/ScheduleLink";
 import { Loading } from "../league/Loading";
 import { KeyForm } from "../site/KeyForm";
 import { DraftsOnly } from "../site/DraftsOnly";
@@ -65,7 +69,6 @@ export interface BoardAppProps {
   readonly wait?: (ms: number) => Promise<void>;
 }
 
-type View = "tiers" | "gaps" | "movers" | "notes";
 /** The page's views, in the order of their buttons. One word or two each, so all four are in
 sight on a phone; each view's own headings say the rest. */
 export const VIEWS: readonly { readonly id: View; readonly label: string }[] = [
@@ -73,6 +76,7 @@ export const VIEWS: readonly { readonly id: View; readonly label: string }[] = [
   { id: "gaps", label: "Bargains" },
   { id: "movers", label: "Movers" },
   { id: "notes", label: "My notes" },
+  { id: "plan", label: "My plan" },
 ];
 
 /** The longest the list waits for the league's settings before it stands in. */
@@ -249,24 +253,27 @@ function Sources(props: {
   );
 }
 
+/** The other pages about drafts, as small links in one place. */
 function BoardLinks(): JSX.Element {
   return (
+    <nav class="otb-under" aria-label="More draft pages">
+      <a href="/app/schedule/">NFL schedule and byes</a>
+      <a href="/app/this-or-that/">Build your list: this or that</a>
+      <a href="/app/scoring/">What your scoring changes</a>
+      <a href="/app/draft-order/">Draw the draft order</a>
+      {/* Next season's picks are of interest once this one is over: January to June. */}
+      {new Date().getMonth() < 6 && <a href="/app/next-season/">Next season's first picks</a>}
+      <a href={HOST_DRAFT}>Run the draft here</a>
+    </nav>
+  );
+}
+
+/** The header, and under it what changed on the person's list. */
+function Top(props: ComponentProps<typeof SinceLookedLater>): JSX.Element {
+  return (
     <>
-      <ScheduleLink />
-      <a class="ot-btn" data-wrap="true" href="/app/scoring/">
-        What your scoring changes
-      </a>
-      <a class="ot-btn" data-wrap="true" href="/app/draft-order/">
-        Draw the draft order
-      </a>
-      <a class="ot-btn" data-wrap="true" href="/app/next-season/">
-        Next season's first picks
-      </a>
-      <p>
-        <a class="ots-asked" href={HOST_DRAFT}>
-          Run the draft here
-        </a>
-      </p>
+      <PageHeader page={"board"} />
+      <SinceLookedLater {...props} />
     </>
   );
 }
@@ -280,7 +287,7 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
   const rookies = setup.rookie !== undefined && !every;
   const format = useFormat(setup, rookies);
   const [waiting, settle] = useAwaiting(setup, storage);
-  const [view, setView] = useState<View>("tiers");
+  const [view, setView] = useView();
   const [attempt, setAttempt] = useState(0);
   const notes = useNotes(props, token, attempt);
   const keeping = useKeeping(props, token, setup);
@@ -310,48 +317,49 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
   return (
     <div class="ots-frame">
       <Sources storage={props.storage} server={{ fetch, serverUrl, token }}>
-        <PlayerOpener platform="sleeper">
-          <PageHeader page={"board"} />
-          <LeagueBar
-            setup={setup}
-            onChange={setSetup}
-            onSettled={settle}
-            storage={storage}
-            serverUrl={serverUrl}
-            token={token}
-            fetch={fetch}
-            needSpot={needSpot}
-          />
-          <DraftsOnly setup={setup} storage={storage} />
-          <ViewChoice shown={shown} noGaps={noGaps} onView={setView} />
-          {setup.rookie !== undefined && (
-            <PoolLine rookies={rookies} onChange={() => setEvery((on) => !on)} />
-          )}
-          <KeptNotes keeping={keeping} />
-          {auction !== null && <PriceLine words={auction.words} />}
-          <StarContext.Provider value={notes.star}>
-            <DraftSpotContext.Provider value={spot}>
-              <AuctionContext.Provider value={auction}>
-                <KeptContext.Provider value={kept}>
-                  <RookiesContext.Provider value={rookies}>
-                    <Body
-                      board={listed}
-                      view={shown}
-                      twoQb={lineupOf(setup.slots) === "2qb"}
-                      dynasty={sourceIsDynasty(storage, setup.source)}
-                      notes={notes}
-                      onKey={useKey}
-                      onSeeNotes={() => setView("notes")}
-                      onRetry={() => setAttempt((n) => n + 1)}
-                    />
-                  </RookiesContext.Provider>
-                </KeptContext.Provider>
-              </AuctionContext.Provider>
-            </DraftSpotContext.Provider>
-          </StarContext.Provider>
-          <BoardLinks />
-          <SiteFooter />
-        </PlayerOpener>
+        <PlanAdding setup={setup} server={{ fetch, serverUrl, token }} board={board}>
+          <PlayerOpener platform="sleeper">
+            <Top serverUrl={serverUrl} token={token} fetch={fetch} />
+            <LeagueBar
+              setup={setup}
+              onChange={setSetup}
+              onSettled={settle}
+              storage={storage}
+              serverUrl={serverUrl}
+              token={token}
+              fetch={fetch}
+              needSpot={needSpot}
+            />
+            <DraftsOnly setup={setup} storage={storage} />
+            <ViewChoice shown={shown} noGaps={noGaps} onView={setView} />
+            <PoolLine setup={setup} rookies={rookies} onChange={() => setEvery((on) => !on)} />
+            <KeptNotes keeping={keeping} />
+            {auction !== null && <PriceLine words={auction.words} />}
+            <StarContext.Provider value={notes.star}>
+              <DraftSpotContext.Provider value={spot}>
+                <AuctionContext.Provider value={auction}>
+                  <KeptContext.Provider value={kept}>
+                    <RookiesContext.Provider value={rookies}>
+                      <Body
+                        board={listed}
+                        view={shown}
+                        twoQb={lineupOf(setup.slots) === "2qb"}
+                        dynasty={sourceIsDynasty(storage, setup.source)}
+                        notes={notes}
+                        onKey={useKey}
+                        onSeeNotes={() => setView("notes")}
+                        onRetry={() => setAttempt((n) => n + 1)}
+                        plan={{ setup, server: { fetch, serverUrl, token }, storage }}
+                      />
+                    </RookiesContext.Provider>
+                  </KeptContext.Provider>
+                </AuctionContext.Provider>
+              </DraftSpotContext.Provider>
+            </StarContext.Provider>
+            <BoardLinks />
+            <SiteFooter />
+          </PlayerOpener>
+        </PlanAdding>
       </Sources>
     </div>
   );
@@ -397,9 +405,11 @@ function ViewChoice(props: {
 
 /** The one way from the rookies to everyone, and back. */
 function PoolLine(props: {
+  readonly setup: LeagueSetup;
   readonly rookies: boolean;
   readonly onChange: () => void;
-}): JSX.Element {
+}): JSX.Element | null {
+  if (props.setup.rookie === undefined) return null;
   return (
     <p class="otb-count">
       <button type="button" class="otb-link" onClick={props.onChange}>
@@ -408,6 +418,8 @@ function PoolLine(props: {
     </p>
   );
 }
+
+type PlanNeeds = Pick<ComponentProps<typeof PlanLater>, "setup" | "server" | "storage">;
 
 function Body(props: {
   readonly board: Result<BoardOut> | null;
@@ -420,6 +432,7 @@ function Body(props: {
   readonly onKey: (key: string) => void;
   readonly onSeeNotes: () => void;
   readonly onRetry: () => void;
+  readonly plan: PlanNeeds;
 }): JSX.Element {
   const { board, notes } = props;
   if (board === null) return <Loading shape="rows">Building your board…</Loading>;
@@ -443,9 +456,11 @@ function Body(props: {
             dynasty={props.dynasty}
             notes={notes}
             onSeeNotes={props.onSeeNotes}
+            plan={props.plan}
           />
         </CompareHost>
       </PasteHost>
+      <PicksCredit from={board.value.picksFrom} class="otb-count" />
       <About board={board.value} twoQb={props.twoQb} />
     </>
   );
@@ -458,6 +473,7 @@ function Chosen(props: {
   readonly dynasty: boolean;
   readonly notes: NoteActions;
   readonly onSeeNotes: () => void;
+  readonly plan: PlanNeeds;
 }): JSX.Element {
   const { board, view, notes } = props;
   const byId = useMemo(
@@ -481,6 +497,8 @@ function Chosen(props: {
       return <MoversView board={board} notes={notes} />;
     case "notes":
       return <NotesLater board={board} players={byId} notes={notes} />;
+    case "plan":
+      return <PlanLater board={board} notes={notes} {...props.plan} />;
   }
 }
 
@@ -529,7 +547,8 @@ function About(props: { readonly board: BoardOut; readonly twoQb: boolean }): JS
         {season}
         {board.source ? ` from ${sourceName(board.source)}` : ""}, valued for your format the way
         the live advice does it{board.researchUsed ? ", with our research applied" : ""}. The
-        average pick, also called ADP, is from Sleeper's
+        average pick, also called ADP, is from{" "}
+        {board.picksFrom === "ffc" ? "Fantasy Football Calculator's" : "Sleeper's"}
         {listIsNewer(board) ? ` ${board.adpSeason}` : ""} list for the format.
         {props.twoQb ? " There is no 2-QB list: this is the superflex one." : ""}
       </p>

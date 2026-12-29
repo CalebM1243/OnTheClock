@@ -722,7 +722,10 @@ describe("what a week's points are made of (#2043)", () => {
     await waitFor(() => expect(list.textContent).toContain("Total16.52"));
     expect(list.textContent).toContain("6 catches6.0");
     expect(list.textContent).not.toContain("differently");
-    expect(fetch.mock.calls[1]![0]).toContain("/players/77/weeks/1/points");
+    // His injuries are asked for as the view opens, so the order of the asks isn't fixed.
+    expect(fetch.mock.calls.map((call) => call[0])).toContainEqual(
+      expect.stringContaining("/players/77/weeks/1/points"),
+    );
     fireEvent.click(tap);
     expect(within(sheet).queryByRole("status", { name: "Week 1 points" })).toBeNull();
   });
@@ -893,5 +896,16 @@ describe("earlier seasons of a player a page knows by its own key (#2773)", () =
     fireEvent(box, new Event("toggle"));
     await waitFor(() => expect(asked.some((url) => url.includes("/seasons"))).toBe(true));
     expect(asked.find((url) => url.includes("/seasons"))).toContain("/players/77/seasons");
+  });
+});
+
+describe("the way to the stats table (issue #2879)", () => {
+  it("opens it at his row, among his position", async () => {
+    const { sheet } = await open();
+    const link = await within(sheet).findByRole("link", { name: "See him among all backs" });
+    const address = new URL(link.getAttribute("href") ?? "", "https://x.test");
+    expect(address.pathname).toBe("/app/player-stats/");
+    expect(address.searchParams.get("position")).toBe("RB");
+    expect(address.searchParams.get("player")).toBe(VIEW.playerId);
   });
 });

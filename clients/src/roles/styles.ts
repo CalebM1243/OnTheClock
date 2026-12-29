@@ -2,6 +2,7 @@ import { NARROW_CSS } from "../site/narrow.styles";
 
 export const ROLES_CSS = `${NARROW_CSS}
 .otro { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ot-space-3); }
+.otro-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .otro-note { margin: 0; color: var(--ot-text-2); }
 .otro-card { min-width: 0; }
 .otro-list { list-style: none; margin: 0; padding: 0; }

@@ -7,7 +7,7 @@
  */
 import type { IconName } from "./Icon";
 import { ALSO } from "./search-also";
-import { MORE } from "../league/more-meta";
+import { LEAGUE_SEARCH } from "./league-search-rows";
 import { addressOf } from "./page-address";
 import { WHY_DIFFER } from "./why-differ";
 import { SEARCH } from "./page-search-rows";
@@ -37,14 +37,6 @@ const tab = (
   group: string,
   line: string,
 ): Place => ({ label, where: "League", icon, href: `${LEAGUE}#${id}`, words, group, line });
-const more = (
-  page: keyof typeof MORE,
-  icon: IconName,
-  words: string,
-  group: string,
-  line: string,
-): Place => tab(MORE[page].id, MORE[page].label, icon, words, group, line);
-
 export const LEAGUE_PLACES: readonly Place[] = [
   tab(
     "week",
@@ -112,156 +104,9 @@ export const LEAGUE_PLACES: readonly Place[] = [
     group: "Players",
     line: "Which defense or kicker is next?",
   },
-  more(
-    "nfl",
-    "clock",
-    "scores games channel tv kickoff red zone",
-    "NFL",
-    "Which games are on, and where?",
-  ),
-  more(
-    "allowed",
-    "list-ordered",
-    "matchup points allowed defense against position",
-    "Players",
-    "Which defenses give up the most?",
-  ),
-  more("hurt", "users", "injury injured out questionable ir", "Players", "Who is hurt?"),
-  more(
-    "players",
-    "users",
-    "every position free owned points stats",
-    "Players",
-    "How has every player scored?",
-  ),
-  more(
-    "odds",
-    "trending-up",
-    "playoffs chances title championship bracket",
-    "Your league",
-    "Will my team make the playoffs?",
-  ),
-  more(
-    "rules",
-    "book-open",
-    "scoring settings points ppr deadline spots",
-    "Your league",
-    "How does my league score?",
-  ),
-  more(
-    "standings",
-    "trophy",
-    "table record wins losses points for against place scores hold",
-    "Your league",
-    "Where do we all stand?",
-  ),
-  more(
-    "weeks",
-    "clock",
-    "byes bye week open spots future schedule plan",
-    "Your league",
-    "Which weeks leave me short?",
-  ),
-  more(
-    "power",
-    "list-ordered",
-    "rank strongest teams position strength weak",
-    "Your league",
-    "Which team is strongest?",
-  ),
-  more("luck", "clover", "schedule lucky robbed", "For fun", "Who has had the luck?"),
-  more(
-    "injuries",
-    "triangle-alert",
-    "injury hurt unlucky lost points",
-    "Your league",
-    "Who have injuries hurt most?",
-  ),
-  more(
-    "rivalries",
-    "swords",
-    "head to head record against",
-    "For fun",
-    "How do I do against each team?",
-  ),
-  more(
-    "history",
-    "clock",
-    "champions all time record past seasons",
-    "Your league",
-    "Who has won this league before?",
-  ),
-  more(
-    "records",
-    "award",
-    "highest score biggest win closest game most points",
-    "Your league",
-    "What are our records?",
-  ),
-  more(
-    "claims",
-    "arrow-left-right",
-    "claims bids faab who got",
-    "Your league",
-    "Who won the claims?",
-  ),
-  more(
-    "built",
-    "users",
-    "drafted picked up share of points",
-    "Your league",
-    "How was each team built?",
-  ),
-  more("awards", "trophy", "badges trophies weekly shelf", "Your league", "Who has which awards?"),
-  more(
-    "story",
-    "book-open",
-    "last week results awards group chat",
-    "This week",
-    "What happened last week?",
-  ),
-  more(
-    "moves",
-    "arrow-left-right",
-    "transactions graded report card",
-    "Your league",
-    "Which adds and trades paid off?",
-  ),
-  more("whatif", "undo-2", "without trades", "For fun", "What if we had never traded?"),
-  more(
-    "regret",
-    "armchair",
-    "bench points left",
-    "For fun",
-    "How many points did I leave on the bench?",
-  ),
-  more(
-    "recap",
-    "award",
-    "awards year share season",
-    "After the season",
-    "Who won what this season?",
-  ),
-  more(
-    "stars",
-    "trophy",
-    "best players all star first team",
-    "For fun",
-    "Who was best at each spot?",
-  ),
-  more(
-    "managers",
-    "users",
-    "leaguemates habits",
-    "Getting ready to draft",
-    "How does each manager play?",
-  ),
-  more(
-    "draft",
-    "clipboard-list",
-    "grades picks steals busts",
-    "After the season",
-    "Who drafted well?",
+  // The pages under More, as each describes itself (league/pages/<page>.json).
+  ...LEAGUE_SEARCH.map(([id, label, icon, words, group, line]) =>
+    tab(id, label, icon as IconName, words, group, line),
   ),
 ];
 

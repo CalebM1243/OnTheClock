@@ -24,13 +24,14 @@ export const MORE_ID = "more";
 /** The id of the page title while More is open: the list is named by it. */
 export const MORE_TITLE_ID = "otl-more-title";
 
-/** Yahoo is switched off and has no weeks ahead or rules to read, so no rows. Only Sleeper
- * sends other teams' claims. */
+/** Yahoo is switched off and has nothing for some pages to read, so no rows. Only Sleeper
+ * sends other teams' claims (each page's `on`, pages/<page>.json). */
 const shownOn = (platform: TabProps["platform"], items: readonly MoreItem[]): readonly MoreItem[] =>
   items.filter(
     (item) =>
-      (platform !== "yahoo" || !["weeks", "rules", "built", "hurt"].includes(item.page)) &&
-      (platform === "sleeper" || item.page !== "claims"),
+      item.on === "all" ||
+      (item.on === "not-yahoo" && platform !== "yahoo") ||
+      platform === "sleeper",
   );
 
 /** The rows of a page that has only some of them; a heading left with none goes. */

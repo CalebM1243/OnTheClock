@@ -11,6 +11,8 @@ const race = () => import("./league/race");
 const recap = () => import("./league/recap");
 const scores = () => import("./league/scores");
 const taps = () => import("./league/taps");
+const players = () => import("./player-views");
+const newest = () => import("./league/newest");
 
 const ANSWERS: Readonly<Record<string, Answer>> = {
   format: async () => (await week()).format,
@@ -37,9 +39,15 @@ const ANSWERS: Readonly<Record<string, Answer>> = {
   drops: async (query) =>
     ((await taps()).drops as Readonly<Record<string, unknown>>)[query.get("add") ?? ""],
   rivalries: async () => (await race()).rivalries,
+  players: async (query) => (await players()).playerList(query),
   "trade-league": async () => (await trade()).tradeLeague,
   "trade-offers": async () => (await trade()).tradeOffers,
-  transactions: async () => (await race()).transactions,
+  // With each week's best lineup, which Week by week reads.
+  transactions: async () => ({
+    ...(await race()).transactions,
+    regret: (await newest()).regret,
+  }),
+  prizes: async () => (await newest()).prizes,
   power: async () => (await race()).power,
   strengths: async () => (await race()).strengths,
   "playoff-odds": async () => (await race()).odds,
@@ -65,6 +73,11 @@ const SENT: Readonly<Record<string, Answer>> = {
 /** Asked for outside the league's own address. */
 const ELSEWHERE: Readonly<Record<string, Answer>> = {
   "/api/v1/corrections/league": async () => (await taps()).corrections,
+  // Your Sunday: the week's games, and the lists of leagues it goes over.
+  "/api/v1/nfl/games": async () => (await newest()).nflGames,
+  "/api/v1/sleeper/users/sundayscaries/leagues": async () => [(await newest()).userLeague],
+  "/api/v1/espn/leagues": () => Promise.resolve([]),
+  "/api/v1/practice/espn-leagues": () => Promise.resolve([]),
   // Search has no made-up players to offer, only its pages.
   "/api/v1/nfl/players/names": () => Promise.resolve({ players: [] }),
 };
@@ -78,17 +91,25 @@ function missing(method: string, url: URL): Response {
   return reply(404, { detail: NOT_IN_SAMPLE });
 }
 
+/** What answers an address, or nothing: the league's own, one player's page, or one of the
+ * few outside them. */
+function answerFor(method: string, url: URL): Answer | undefined {
+  const name = /^\/api\/v1\/sleeper\/leagues\/[^/]+\/(.+)$/.exec(url.pathname)?.[1];
+  if (name === undefined) return method === "GET" ? ELSEWHERE[url.pathname] : undefined;
+  if (method === "POST") return SENT[name];
+  if (method !== "GET") return undefined;
+  const id = /^players\/([^/]+)$/.exec(name)?.[1];
+  if (id === undefined) return ANSWERS[name];
+  return async () => (await players()).playerView(id);
+}
+
 export const sampleFetch = async (
   address: string,
   init?: { method?: string },
 ): Promise<Response> => {
   const url = new URL(address, "https://sample.invalid");
-  const name = /^\/api\/v1\/sleeper\/leagues\/[^/]+\/(.+)$/.exec(url.pathname)?.[1];
   const method = init?.method ?? "GET";
-  const from = method === "GET" ? ANSWERS : method === "POST" ? SENT : {};
-  const elsewhere = method === "GET" ? ELSEWHERE[url.pathname] : undefined;
-  const answer = name === undefined ? elsewhere : from[name];
-  const body = await answer?.(url.searchParams);
+  const body = await answerFor(method, url)?.(url.searchParams);
   if (body !== undefined) return reply(200, body);
   // What would change something is refused in the words the pages show (422's `detail`).
   return method === "GET" ? missing(method, url) : reply(422, { detail: NOT_IN_SAMPLE });

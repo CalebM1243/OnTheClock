@@ -18,13 +18,21 @@ afterEach(() => {
 
 const PAGES = [
   ...ALL_PAGES.filter((p) => p.page !== "guide" && p.page !== "league").map((p) =>
-    p.page === "panel" ? "dashboard" : p.page === "draft-order" ? "order" : p.page,
+    p.page === "panel"
+      ? "dashboard"
+      : p.page === "draft-order"
+        ? "order"
+        : p.page === "player-stats"
+          ? "playerstats"
+          : p.page,
   ),
   "guillotine",
   "handcuffs",
   // Pages kept out of the menu's list.
   "outlook",
   "injuries",
+  "preseason",
+  "today",
   "roles",
   "tradecheck",
   "tradechart",
@@ -38,9 +46,16 @@ const PAGES = [
   "milestones",
   "steady",
   "record",
+  "season",
+  "yearbook",
   "near-the-goal",
   "offenses",
+  "with-without",
   "seasons",
+  "ages",
+  "rounds",
+  "this-or-that",
+  "whoisit",
   ...MAIN_TABS.map((tab) => `league/${tab.id}`),
   "league/leagues",
   ...Object.values(MORE).map((page) => `league/${page.id}`),

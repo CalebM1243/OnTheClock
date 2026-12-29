@@ -7,6 +7,7 @@ import { teamWash } from "../ui/team-colors";
 import { type Club } from "./clubs";
 import { ClubLogo } from "./ClubLogo";
 import { DepthRow, type LeagueView } from "./DepthRow";
+import { OffSeason } from "./OffSeason";
 import { YOURS } from "./owners";
 import { GROUP_TITLES, kickoffWords, opponentWords, readWords } from "./words";
 
@@ -102,6 +103,7 @@ export function TeamPage(props: {
           Who has each player can't be read: {props.rostersProblem}
         </p>
       )}
+      {team.offSeason && <OffSeason found={team.offSeason} team={club.code} league={rosters} />}
       {team.positions.map((group) => (
         <section
           key={group.position}
@@ -135,6 +137,13 @@ export function TeamPage(props: {
         </section>
       ))}
       {team.positions.length > 0 && <Defense club={club} team={team} rosters={rosters} />}
+      {team.positions.length > 0 && (
+        <p class="ot-next">
+          <a class="ot-next-how" href={`/app/depth-watch/?club=${club.code}&days=30`}>
+            Moved this month on this chart
+          </a>
+        </p>
+      )}
     </>
   );
 }

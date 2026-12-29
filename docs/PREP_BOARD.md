@@ -123,6 +123,10 @@ No reminders, alerts or emails.
 * **Who changed clubs, kept daily.** The same job looks once a day at which players changed
   clubs (`club_changes.py`, `club_changes.json` beside it, kept all year; #2209), so that a
   page can list the off-season's moves later.
+* **Depth chart moves, kept daily.** The same job also looks once a day at the first four
+  at QB, RB, WR and TE on each club's chart (`depth_changes.py`, `depth_changes.json`
+  beside it; #2707). A move is written once two days' copies agree, dated to the first.
+  Changes of a player's injury word are kept the same way (`injury_changes.py`; #2708).
 * **My notes.** A tag (Target, Avoid, My bargain, Watch) and a line of text per player,
   per account (`notes.sqlite3`, sealed with the data key when set, at most 400 players,
   500 characters). Deleted with the account (`board-notes` holder). The live panel
@@ -143,7 +147,8 @@ No reminders, alerts or emails.
   ("Gone: Team 4, 3.07"). A star beside every player in Who lasts puts him on the list or
   takes him off, by writing the Target tag through the same `PUT /board/notes/{id}`
   (`core/save-tag.ts`, `ui/useStars.ts`): the star turns at once and turns back if the
-  save fails. Taking the star off a player keeps his note text. The panel beside ESPN or
+  save fails. No star shows until the tags have been read. The star sends only the tag, and
+  a save without `note` keeps the stored one, so it never writes over a note. The panel beside ESPN or
   Sleeper (the extension) shows the list and the filter but no stars, because it has no
   way to save. Like the tags, the list is only shown: it changes no advice, value or order.
 
@@ -161,3 +166,12 @@ a league filled in from Sleeper or ESPN only sets the record. A person who has u
 cheat sheet, keepers or board before starts from what they last saved there (those old
 keys are read, never deleted). Seasons follow the advice: the season being played or the next,
 and next season stands in with this season's projections until its own are out.
+
+## Since you last looked (issue #2708)
+
+A card on the Draft page and at the top of the Board: the players on the person's list
+(Target, My bargain, Watch) who have a new club, injury word or depth chart place since
+they last pressed Got it, or else since their last visit before today, at most 45 days
+back. `GET /api/v1/board/since` answers it from the daily keeps; `POST .../since/got-it`
+notes it was read. Only those days are kept (`board-notes`, deleted with the account).
+No average picks or ranks. Off while the NFL regular season runs.

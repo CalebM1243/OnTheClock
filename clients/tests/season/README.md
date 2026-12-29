@@ -4,6 +4,7 @@
 ESPN league, on a phone, in a real browser against the real server with a moved clock. At each
 moment from the first week on it opens the four tabs, every page under More and the pages elsewhere that say what week
 it is, on four phones at once. It takes two to three minutes.
+CI splits it between two jobs (`SEASON_HALF=1` and `2`), each looking at every other page.
 CI runs it when the League pages or the server code behind them change (`season, short`).
 
 Once, from the repository's root:
@@ -35,8 +36,8 @@ them for 7 days when it fails).
 
 ## Add a page
 
-A page added under More is found by itself (`league/more-meta.ts`) and fails the run until it
-has a line in `pages.ts`. A page elsewhere that says what week it is goes in `ELSEWHERE` there.
+A page added under More is found by itself (its file in `league/pages/`) and must have a row
+under More; where it may not, say why in `pages.ts`. A page elsewhere that says what week it is goes in `ELSEWHERE` there.
 
 ## Add a moment
 
@@ -59,7 +60,7 @@ standings, points and champion must read the same.
 Five moments take the ESPN league from June to its first week: renewed with no date, a date, a
 draft order, drafted with no week yet, then week 1. What is sent is made from a made-up ESPN
 answer by the extension's own reader (`before.ts`). No page may show an error card, offer the
-extension, or leave out the league's name. Filed faults are listed in `before.ts`.
+extension, or leave out the league's name.
 
 ## Known faults
 

@@ -13,8 +13,11 @@ import httpx
 import pytest
 
 from ontheclock.adapters.espn.players import SleeperIndex, SleeperPlayer
+from ontheclock.adapters.sleeper.projections import SleeperStatRow
+from ontheclock.api.steady import _nearest, _still_playing
+from ontheclock.backtest.scoring import league_scoring
 from ontheclock.domain.enums import Position
-from ontheclock.waivers import steady
+from ontheclock.waivers import steady, steady_past
 from ontheclock.waivers.stats import SeasonStats
 from tests.conftest import FakeSleeperAPI
 from tests.swap_helpers import ROUTE, install
@@ -222,3 +225,197 @@ def test_an_espn_league_marks_my_players_under_sleepers_ids(league: FakeSleeperA
 def test_an_espn_league_nobody_sent_is_a_404(league: FakeSleeperAPI) -> None:
     with _api() as api:
         assert api.get(f"{ESPN}/steady").status_code == 404
+
+
+# ------------------------------------------------------------- last season (issue #2780)
+
+
+def _held(season: int = 2025) -> steady_past.SteadyPast:
+    """A store holding six weeks of two running backs: "fa" (ours in no league) and "old"."""
+    weeks = [{"theirs": 20.0, "gone": 9.0}] * 6
+    positions = {"theirs": Position.RB, "gone": Position.RB}
+    store = steady_past.SteadyPast(None, lambda: None)
+    lists = {
+        scoring: {p: steady.players(_season(weeks, positions), p) for p in steady.MARKS}
+        for scoring in steady_past.SCORINGS
+    }
+    store._kept = steady_past._Kept(season, 6, lists)
+    return store
+
+
+def _asked(path: str, store: steady_past.SteadyPast, **query: Any) -> dict[str, Any]:
+    with _api(Lines(SCHEDULE)) as api:
+        api.app.state.steady_past = store  # type: ignore[attr-defined]
+        response = api.get(path, params=query)
+    assert response.status_code == 200, response.text
+    body: dict[str, Any] = response.json()
+    return body
+
+
+@pytest.mark.parametrize(
+    "state",
+    [
+        {"season_type": "pre", "week": 1},  # 23 August
+        {"season": "2027", "season_type": "off", "week": 0, "season_has_scores": False},  # June
+        {"season_type": "regular", "week": 1},
+        {"season_type": "regular", "week": 6},
+    ],
+)
+def test_last_season_is_listed_until_this_one_has_a_list(
+    league: FakeSleeperAPI, state: dict[str, Any]
+) -> None:
+    _nfl(league, **state)
+    body = _asked("/api/v1/steady", _held(int(state.get("season", "2026")) - 1))
+    held = int(state.get("season", "2026")) - 1
+    assert (body["season"], body["last"], body["seasons"]) == (held, True, [held])
+    assert body["scored"] is True
+    assert body["weeks"] == 6
+    assert {row["playerId"] for row in body["players"]} >= {"theirs"}
+    assert body["started"] is (state["season_type"] == "regular")
+    assert body["team"] is None
+    assert body["countedIn"] is None
+
+
+def test_from_week_seven_this_season_is_listed_and_last_can_be_asked_for(
+    league: FakeSleeperAPI,
+) -> None:
+    now = _asked("/api/v1/steady", _held())
+    assert (now["season"], now["last"], now["seasons"]) == (2026, False, [2025, 2026])
+    old = _asked("/api/v1/steady", _held(), season=2025)
+    assert (old["season"], old["last"], old["weeks"]) == (2025, True, 6)
+    assert _asked("/api/v1/steady", _held(), season=2000)["season"] == 2026
+
+
+def test_after_the_season_it_is_still_this_season(league: FakeSleeperAPI) -> None:
+    _nfl(league, season_type="post", week=2)  # January
+    body = _asked("/api/v1/steady", _held(2026))
+    assert (body["season"], body["last"], body["seasons"]) == (2026, False, [2026])
+
+
+def test_off_season_a_sleeper_league_gets_last_season_and_no_yours(
+    league: FakeSleeperAPI,
+) -> None:
+    _nfl(league, season_type="pre", week=1)
+    body = _asked(f"{ROUTE}/steady", _held(), **USER)
+    assert (body["season"], body["last"], body["team"]) == (2025, True, None)
+    assert body["players"]
+    assert not any(row["mine"] for row in body["players"])
+    assert body["countedIn"] in (None, "standard", "half", "ppr")
+
+
+def test_off_season_an_espn_league_gets_last_season(league: FakeSleeperAPI) -> None:
+    with _api() as api:
+        api.app.state.advice = SimpleNamespace(players=_Index())  # type: ignore[attr-defined]
+        api.app.state.steady_past = _held()  # type: ignore[attr-defined]
+        body = _espn_body(players=[_espn_player(1, 9)])
+        assert api.post(f"{ESPN}/waivers", json=body).status_code == 200
+        _nfl(league, season_type="pre", week=1)
+        found = api.get(f"{ESPN}/steady")
+    assert found.status_code == 200, found.text
+    assert (found.json()["season"], found.json()["last"]) == (2025, True)
+
+
+def test_a_player_who_left_the_league_is_left_out() -> None:
+    found = steady.players(
+        _season([{"a": 9.0, "b": 9.0}] * 6, {"a": Position.RB, "b": Position.RB}), "RB"
+    )
+    listed = {"a": SimpleNamespace(team="KC"), "b": SimpleNamespace(team=None)}
+    assert [one.player_id for one in _still_playing(found, listed)] == ["a"]
+    assert len(_still_playing(found, {})) == 2
+
+
+@pytest.mark.parametrize(
+    ("rules", "found"),
+    [
+        (league_scoring(0.5), ("half", None)),
+        (league_scoring(0.75), ("half", "half")),
+        (league_scoring(1.0, table={"pass_td": 6.0}), ("ppr", "ppr")),
+        (league_scoring(0.0, 0.5), ("standard", "standard")),
+        (None, ("ppr", None)),
+    ],
+)
+def test_a_league_is_given_the_usual_scoring_nearest_its_own(
+    rules: Any, found: tuple[str, str | None]
+) -> None:
+    assert _nearest(rules) == found
+
+
+class _Weekly:
+    """Sleeper's weeks: ``missing`` ones come back empty."""
+
+    def __init__(self, state: dict[str, Any], missing: tuple[int, ...] = ()) -> None:
+        self.state, self.missing = state, missing
+        self.asked: list[tuple[str, int]] = []
+
+    async def get_raw_nfl_state(self) -> dict[str, Any]:
+        return self.state
+
+    async def get_week_stats(self, season: str, week: int, *, fresh: bool = False) -> list[Any]:
+        self.asked.append((season, week))
+        if week in self.missing:
+            return []
+        return [
+            SleeperStatRow.model_validate(
+                {
+                    "player_id": "a",
+                    "week": week,
+                    "stats": {"pts_std": 10.0, "gms_active": 1, "gp": 1},
+                    "player": {"position": "RB", "team": "KC"},
+                }
+            )
+        ]
+
+
+async def test_last_season_is_counted_once_and_read_back_after_a_restart(tmp_path: Path) -> None:
+    client = _Weekly({"season": "2027", "season_type": "pre", "week": 1})
+    store = steady_past.SteadyPast(tmp_path, lambda: client, between=0)  # type: ignore[arg-type, return-value]
+    assert await store.refresh()
+    assert client.asked == [("2026", week) for week in range(1, 18)]
+    assert await store.refresh()
+    assert len(client.asked) == 17
+    again = steady_past.SteadyPast(tmp_path, lambda: None)
+    again.load()
+    found = again.get("ppr", "RB")
+    assert found is not None
+    assert (found.season, found.weeks) == (2026, 17)
+    assert [(one.player_id, one.counted.median) for one in found.players] == [("a", 10.0)]
+
+
+async def test_a_week_that_cannot_be_read_keeps_what_is_held(tmp_path: Path) -> None:
+    client = _Weekly({"season": "2026", "season_type": "regular", "week": 3})
+    store = steady_past.SteadyPast(tmp_path, lambda: client, between=0)  # type: ignore[arg-type, return-value]
+    assert await store.refresh()
+    client.state = {"season": "2027", "season_type": "pre", "week": 1}
+    client.missing = (9,)
+    assert not await store.refresh()
+    assert [path.name for path in (tmp_path / "steady_past").iterdir()] == ["2025.json"]
+    held = store.get("half", "RB")
+    assert held is not None
+    assert held.season == 2025
+
+
+async def test_a_newer_season_replaces_the_older_file(tmp_path: Path) -> None:
+    client = _Weekly({"season": "2026", "season_type": "regular", "week": 3})
+    store = steady_past.SteadyPast(tmp_path, lambda: client, between=0)  # type: ignore[arg-type, return-value]
+    assert await store.refresh()
+    client.state = {"season": "2026", "season_type": "post", "week": 1}
+    assert await store.refresh()
+    assert [path.name for path in (tmp_path / "steady_past").iterdir()] == ["2026.json"]
+
+
+def test_a_broken_file_is_left_out(tmp_path: Path) -> None:
+    (tmp_path / "steady_past").mkdir()
+    (tmp_path / "steady_past" / "2025.json").write_text("{", encoding="utf-8")
+    store = steady_past.SteadyPast(tmp_path, lambda: None)
+    store.load()
+    assert store.get("ppr", "RB") is None
+
+
+def test_asking_for_last_season_never_reads_the_league_pages_store(
+    league: FakeSleeperAPI,
+) -> None:
+    seen: list[str] = []
+    _weeks(league, seen)
+    assert _asked("/api/v1/steady", _held(), season=2025)["season"] == 2025
+    assert seen
+    assert not [path for path in seen if "/2025/" in path]

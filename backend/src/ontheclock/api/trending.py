@@ -19,6 +19,7 @@ from ontheclock.api.swap import sleeper_key
 from ontheclock.api.waivers import current_league, game_lines_of, get_waivers_of, league_place
 from ontheclock.backtest.scoring import league_scoring
 from ontheclock.domain.models import DomainModel
+from ontheclock.usage.features import TRENDING, not_counted
 from ontheclock.waivers.matchup import Game
 from ontheclock.waivers.player_games import opponent_of
 from ontheclock.waivers.service import WaiverService
@@ -80,7 +81,7 @@ class TrendingLeagues(DomainModel):
     leagues: list[TrendingLeague]
 
 
-def _lists_of(request: Request) -> TrendingLists:
+def lists_of(request: Request) -> TrendingLists:
     state = request.app.state
     lists: TrendingLists | None = getattr(state, "trending_lists", None)
     if lists is None:
@@ -108,8 +109,9 @@ async def _snaps(service: WaiverService, season: int, week: int | None) -> bool:
 
 
 @router.get("", response_model=TrendingOut)
+@not_counted(TRENDING)
 async def trending(request: Request) -> TrendingOut:
-    lists = await _lists_of(request).read(request.app.state.sleeper_client)
+    lists = await lists_of(request).read(request.app.state.sleeper_client)
     if lists is None:
         raise HTTPException(503, "Couldn't read today's adds and drops. Try again.")
     season, week = await current_week(request)
@@ -211,12 +213,13 @@ async def _espn(request: Request, league_id: str, wanted: set[str]) -> TrendingL
 
 
 @router.get("/leagues", response_model=TrendingLeagues, dependencies=[Depends(league_place)])
+@not_counted(TRENDING)
 async def trending_leagues(
     request: Request,
     sleeper: Annotated[list[LeagueId] | None, Query(max_length=MAX_LEAGUES)] = None,
     espn: Annotated[list[LeagueId] | None, Query(max_length=MAX_LEAGUES)] = None,
 ) -> TrendingLeagues:
-    lists = await _lists_of(request).read(request.app.state.sleeper_client)
+    lists = await lists_of(request).read(request.app.state.sleeper_client)
     if lists is None:
         raise HTTPException(503, "Couldn't read today's adds and drops. Try again.")
     wanted = list(dict.fromkeys(pid for pid, _ in (*lists.added, *lists.dropped)))

@@ -2,10 +2,11 @@ import { FIX_CSS } from "./fix-row.styles";
 import { CALM_CSS } from "./calm";
 import { MARKED_CSS } from "./marked.styles";
 import { WIDE_FROM } from "../site/wide";
+import { GOAL_CSS } from "./goal-line.styles";
 
 /** The styles of the This week tab: the matchup card, the job rows, the sureness fold, the
  * loading shapes and, from 900 px wide, the two columns. */
-export const WEEK_CSS = `${MARKED_CSS}
+export const WEEK_CSS = `${GOAL_CSS}${MARKED_CSS}
 .otl-weekpage, .otl-weekmain, .otl-weekside { display: flex; flex-direction: column; gap: var(--ot-space-3); min-width: 0; }
 .otl-weekpage h2, .otl-calm h2 { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; }
 @media (min-width: 900px) {
@@ -171,6 +172,8 @@ export const WEEK_CSS = `${MARKED_CSS}
 .ots-card.otl-match:not([data-won="true"])[data-stage="final"] .otl-odds-line strong { color: var(--ot-text); }
 .ots-card .otl-group { margin: var(--ot-space-2) 0 0; color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 650; }
 .ots-card.otl-match > .otl-left { margin: 0; line-height: 1.3; }
+.otl-need { display: flex; align-items: center; gap: var(--ot-space-2); }
+.ots-card.otl-match > .otl-need .otl-note { margin: 0; line-height: 1.3; }
 .otl-jobs { list-style: none; margin: 0; padding: 0; }
 .ots-card > .otl-note + .otl-jobs { margin-top: var(--ot-space-3); }
 .otl-jobs li + li { border-top: 1px solid var(--ot-line); }
@@ -336,6 +339,8 @@ ${CALM_CSS}
   .otl-match > .otl-msides { grid-area: 2 / 1 / span 2; flex-wrap: nowrap; gap: var(--ot-space-6); }
   .otl-match > .otl-msides > .otl-mside { flex: 0 1 auto; }
   .otl-match > .otl-chance { grid-area: 3 / 2; align-self: start; }
+  /* Under the scores, in their column. */
+  .otl-match > .otl-near { grid-column: 1; width: 0; min-width: 100%; }
   .otl-match > .otl-odds-line { grid-area: 2 / 2; align-self: end; line-height: 1.4; }
   .otl-match > .otl-left { grid-area: 4 / 2; }
   /* The day's line sits under the bar, and what follows the bar moves down a row. */

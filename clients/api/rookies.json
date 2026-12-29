@@ -207,6 +207,17 @@
      ],
      "title": "Adpdays"
     },
+    "adpSeason": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Adpseason"
+    },
     "depthDate": {
      "anyOf": [
       {
@@ -222,6 +233,15 @@
     "lastSeason": {
      "title": "Lastseason",
      "type": "boolean"
+    },
+    "picksFrom": {
+     "default": "sleeper",
+     "enum": [
+      "sleeper",
+      "ffc"
+     ],
+     "title": "Picksfrom",
+     "type": "string"
     },
     "players": {
      "items": {

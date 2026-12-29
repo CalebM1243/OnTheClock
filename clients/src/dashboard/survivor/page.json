@@ -12,10 +12,6 @@
     "icon": "trending-up",
     "words": "survivor pool eliminator knockout pick win chance plan"
   },
-  "checks": {
-    "phone": false,
-    "a11y": false
-  },
   "everything": {
     "group": "For fun",
     "line": "Which club should you take this week?"

@@ -282,6 +282,8 @@ export interface Item {
   readonly fix?: { readonly at: Fix; readonly label: string };
   /** A page to go to for it ("Practice", "Print again"). */
   readonly link?: { readonly href: string; readonly label: string };
+  /** What to do, for a row that is itself the way to do it (LeftToDo.tsx). */
+  readonly task?: string;
   /** Worth doing, but the draft works without it: not counted as left to do. */
   readonly optional?: true;
 }
@@ -310,6 +312,10 @@ export interface ReadyInput {
   /** The last draft room read for the league's platform: null for never, left out when
    * that isn't known. */
   readonly room?: Reading | null;
+  /** How many players are on My list; left out when that isn't known. */
+  readonly listed?: number;
+  /** How many rounds of this league's plan have a player; left out when that isn't known. */
+  readonly planned?: number;
   /** The reader's time zone (undefined: the browser's own). */
   readonly timeZone?: string;
 }
@@ -513,6 +519,47 @@ function roomItem(input: ReadyInput, room: Reading | null): Item {
     : { mark: "todo", optional: true, text: `Optional: ${found}`, link: ROOM_HELP };
 }
 
+/** My list is one for the account, so it ticks for every league. Worth making, not needed. */
+function listItem(listed: number): Item {
+  const href = listed > 0 ? "/app/board/#my-list" : "/app/this-or-that/";
+  return listed > 0
+    ? {
+        mark: "done",
+        optional: true,
+        text: `${listed} ${listed === 1 ? "player" : "players"} on your list`,
+        link: { href, label: "See it" },
+      }
+    : {
+        mark: "todo",
+        optional: true,
+        task: "Make your list",
+        text: "Pick between two players at a time, or star them on the Board.",
+        link: { href, label: "Make it" },
+      };
+}
+
+/** Rounds with a player that make a plan. */
+const PLANNED = 3;
+
+/** A plan is one a league. Worth making, not needed. */
+function planItem(planned: number): Item {
+  const href = "/app/board/#my-plan";
+  return planned >= PLANNED
+    ? {
+        mark: "done",
+        optional: true,
+        text: `Plan for ${planned} rounds`,
+        link: { href, label: "See it" },
+      }
+    : {
+        mark: "todo",
+        optional: true,
+        task: "Plan your picks",
+        text: "Choose who to take in each round.",
+        link: { href, label: "Plan" },
+      };
+}
+
 /** The list for a league that was chosen (not typed). */
 export function readyList(input: ReadyInput): Ready {
   const date = dateLine(input);
@@ -528,6 +575,9 @@ export function readyList(input: ReadyInput): Ready {
   const items = [
     ...(scoring === undefined ? [read] : first ? [scoring, read] : [read, scoring]),
     ...spot,
+    ...(input.listed === undefined ? [] : [listItem(input.listed)]),
+    // An auction has no rounds to plan.
+    ...(input.planned === undefined || setup.auction ? [] : [planItem(input.planned)]),
     ...(input.room === undefined ? [] : [roomItem(input, input.room)]),
     // Never a next step for a league no practice draft can copy (#1566).
     ...(canPractice(input.shape) ? [practiceItem(input)] : []),

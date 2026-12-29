@@ -90,6 +90,8 @@ describe("the site's addresses", () => {
         "season-values",
         // The sample league (#2533): the League page of someone with no league links to it.
         "sample",
+        // Player stats (#2879): Everything, search and the player view.
+        "player-stats",
       ].includes(p.page ?? "");
       const placed = sectionOf(p.page) !== null || inFooter || p === SITE_ACCOUNT || linked;
       expect(placed, p.href).toBe(true);
@@ -116,9 +118,8 @@ describe("the access-key form", () => {
   });
 });
 
-/** Pages drawn without the shared header, on purpose: the season's cards fill the screen (the
- * header shows only when they ask to sign in), and the practice draft to try has its own. */
-const NO_HEADER = ["src/dashboard/season/index.html", "src/dashboard/try/index.html"];
+/** Pages drawn without the shared header, on purpose: the practice draft to try has its own. */
+const NO_HEADER = ["src/dashboard/try/index.html"];
 
 /** The source file an import or a script's address names, if it is one of ours. */
 const sourceFile = (base: string): string | undefined =>

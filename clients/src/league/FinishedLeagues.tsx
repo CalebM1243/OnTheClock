@@ -126,6 +126,12 @@ function FinishedCard(props: {
         <span class="ola-site">{SITES[league.platform]}</span>
       </div>
       {finish ? <End finish={finish} /> : props.waiting && <div class="ola-end" />}
+      {finish && (
+        // Opening the league first makes it the one the book is of.
+        <a class="ot-btn" href="/app/yearbook/" onClick={() => props.onOpen(league)}>
+          Yearbook
+        </a>
+      )}
     </li>
   );
 }

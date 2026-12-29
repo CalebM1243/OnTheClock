@@ -46,7 +46,7 @@ def _share(stats: Mapping[str, float]) -> int | None:
     return round(100 * his / all_of)
 
 
-def _played(stats: Mapping[str, float]) -> bool:
+def played(stats: Mapping[str, float]) -> bool:
     """Whether he got into the game on offense (an active player who never did has a row)."""
     names = ("off_snp", "rec_tgt", "rush_att", "pass_att")
     return any(stats.get(name, 0.0) > 0.0 for name in names)
@@ -73,5 +73,5 @@ def usage_weeks(
     passer = position is Position.QB
     if not passer and position not in _POSITIONS:
         return ()
-    found = (_week(week, stats, passer) for week, stats in sorted(lines.items()) if _played(stats))
+    found = (_week(week, stats, passer) for week, stats in sorted(lines.items()) if played(stats))
     return tuple(one for one in found if one != WeekUsage(one.week))

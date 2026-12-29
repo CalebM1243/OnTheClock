@@ -195,6 +195,23 @@ const mine = rosters.get(MINE);
 const hurt = mine[2];
 hurt.injury = "Questionable";
 
+/** One player of yours is out this week and two clubs that play each other are off, so a bye
+ * and an injury both read right. The clubs hold no kicker, defense or starter of yours. */
+const rostered = [...rosters.values()].flat();
+const spareTight = mine
+    .filter((p) => p.position === "TE")
+    .sort((a, b) => projection.get(a.id) - projection.get(b.id))[0];
+const busy = (club) =>
+    rostered.some((p) => p.team === club && ["K", "DEF"].includes(p.position)) ||
+    mine.some((p) => p.team === club && p.perGame >= 9);
+const BYE = CLUBS.filter((c, i) => i % 2 === 0 && !busy(c) && !busy(CLUBS[i + 1]))
+    .slice(0, 1)
+    .flatMap((c) => [c, CLUBS[CLUBS.indexOf(c) + 1]]);
+if (BYE.length === 0) throw new Error("no two clubs can be off; change the seed");
+spareTight.injury = "Out";
+projection.set(spareTight.id, 0);
+for (const p of [...rostered, ...FREE]) if (BYE.includes(p.team)) projection.set(p.id, 0);
+
 /** The starters in slot order, by expected points. */
 function bestOf(roster, points = (p) => projection.get(p.id)) {
     const left = [...roster].sort((a, b) => points(b) - points(a));
@@ -223,6 +240,22 @@ for (let week = 1; week <= DONE; week += 1) {
         scored.set(`${week}:${t.id}`, { starters: inLineup, bench });
     }
 }
+
+const weeksTo = (week) => Array.from({ length: week }, (_, i) => i + 1);
+
+/** Every player's season: the points the recaps count, and this week. */
+const owners = new Map(TEAMS.flatMap((t) => rosters.get(t.id).map((p) => [p.id, t.id])));
+const freeScored = new Map(
+    FREE.map((p) => [p.id, weeksTo(DONE).map(() => round(p.perGame * between(0.3, 1.6)))]),
+);
+const gamesOf = (p) => {
+    const team = owners.get(p.id);
+    if (team === undefined) return freeScored.get(p.id);
+    return weeksTo(DONE).map((w) => {
+        const { starters, bench } = scored.get(`${w}:${team}`);
+        return [...starters, ...bench].find((line) => line.p === p).points;
+    });
+};
 
 // ---- Records ----
 function recordAfter(week, team) {
@@ -257,7 +290,6 @@ function allPlay(team, weeks) {
         }
     return { wins, losses };
 }
-const weeksTo = (week) => Array.from({ length: week }, (_, i) => i + 1);
 
 // ---- Lineup and matchup ----
 const lineupPlayer = (p) => {
@@ -271,7 +303,7 @@ const lineupPlayer = (p) => {
         low: round(projected * 0.45),
         high: round(projected * 1.65),
         injury: p.injury,
-        kickoff: SUNDAY,
+        kickoff: BYE.includes(p.team) ? undefined : SUNDAY,
         counted: null,
     };
 };
@@ -999,6 +1031,169 @@ const history = {
     teamNames,
 };
 
+// ---- Player pages ----
+const EVERYONE = [...rostered, ...FREE];
+const people = EVERYONE.map((p) => ({
+    id: p.id,
+    name: p.name,
+    position: p.position,
+    team: p.team,
+    injury: p.injury,
+    perGame: p.perGame,
+    projected: projection.get(p.id),
+    points: gamesOf(p),
+    owner: owners.get(p.id) ?? null,
+    opponent: BYE.includes(p.team) ? null : against.get(p.team),
+}));
+
+// ---- Week by week, Prizes and Your Sunday ----
+// Nothing here draws a random number, so the answers above stay as they were.
+const teamIds = TEAMS.map((t) => t.id);
+const regretWeeks = (team) =>
+    weeksTo(DONE).map((week) => {
+        const actual = score(week, team);
+        const against = score(week, opponent(week, team));
+        const best = round(actual + ((team * 7 + week * 3) % 11) * 1.3);
+        return {
+            week,
+            actual,
+            best,
+            lostWin: actual < against && best > against,
+            opponent: opponent(week, team),
+            regret: round(best - actual),
+        };
+    });
+const regret = {
+    weeks: DONE,
+    opponentsKnown: true,
+    blunders: [],
+    teams: teamIds.map((team) => {
+        const weeks = regretWeeks(team);
+        const actual = round(sum(weeks.map((w) => w.actual)));
+        const best = round(sum(weeks.map((w) => w.best)));
+        const winsLost = weeks.filter((w) => w.lostWin).length;
+        return { team, actual, best, regret: round(best - actual), winsLost, weeks };
+    }),
+};
+
+// Prizes, by the server's rules (league_prizes.py): the regular season is still on, so a
+// season's prize names who leads it, and each finished week has its winner.
+const FEE = 50;
+const PRIZES = [
+    { kind: "champion", amount: 270 },
+    { kind: "second", amount: 120 },
+    { kind: "third", amount: 60 },
+    { kind: "most_points", amount: 80 },
+    { kind: "weekly", amount: 5 },
+];
+const leaders = (values) => {
+    const best = Math.max(...values.map(([, v]) => v));
+    return { winners: values.filter(([, v]) => v === best).map(([team]) => team), best };
+};
+const prizeRow = (kind, amount, more = {}) => ({
+    kind,
+    amount,
+    winners: [],
+    week: null,
+    open: false,
+    value: null,
+    margin: null,
+    record: null,
+    provisional: false,
+    ...more,
+});
+const pointsFor = teamIds.map((team) => [team, recordAfter(DONE, team).pointsFor]);
+const most = leaders(pointsFor);
+const nextMost = Math.max(
+    ...pointsFor.filter(([t]) => !most.winners.includes(t)).map(([, v]) => v),
+);
+const prizeRows = [
+    ...PRIZES.slice(0, 3).map((p) => prizeRow(p.kind, p.amount, { open: true })),
+    prizeRow("most_points", 80, {
+        open: true,
+        winners: most.winners,
+        value: most.best,
+        margin: round(most.best - nextMost, 2),
+    }),
+    ...weeksTo(DONE).map((week) => {
+        const won = leaders(teamIds.map((team) => [team, score(week, team)]));
+        return prizeRow("weekly", 5, { week, winners: won.winners, value: won.best });
+    }),
+];
+const wonBy = new Map();
+for (const row of prizeRows)
+    if (!row.open)
+        for (const team of row.winners)
+            wonBy.set(team, (wonBy.get(team) ?? 0) + row.amount / row.winners.length);
+const paid = teamIds.slice(0, 10);
+const prizes = {
+    setup: {
+        fee: FEE,
+        currency: "$",
+        paid,
+        prizes: PRIZES,
+        playoffWeeks: false,
+        finish: { champion: null, second: null, third: null },
+    },
+    teams: teamIds,
+    teamNames,
+    rows: prizeRows,
+    totals: [...wonBy]
+        .sort(([a, x], [b, y]) => y - x || a - b)
+        .map(([team, won]) => ({ team, won: round(won, 2) })),
+    offered: sum(PRIZES.map((p) => p.amount * (p.kind === "weekly" ? REGULAR_WEEKS : 1))),
+    paidIn: FEE * paid.length,
+    expectedIn: FEE * teamIds.length,
+    finishKnown: false,
+};
+
+// This week's NFL games: the pairs the players' "vs" and "@" already name, spread over the
+// week's usual times.
+const KICKOFFS = [
+    ["2026-11-13T01:15:00Z", "Prime Video"],
+    ["2026-11-15T14:30:00Z", "NFL Network"],
+    ...Array(6).fill([SUNDAY, "CBS"]),
+    ...Array(4).fill([SUNDAY, "FOX"]),
+    ["2026-11-15T21:05:00Z", "FOX"],
+    ["2026-11-15T21:25:00Z", "CBS"],
+    ["2026-11-16T01:20:00Z", "NBC"],
+    ["2026-11-17T01:15:00Z", "ESPN"],
+];
+const nflGames = {
+    week: WEEK,
+    scores: false,
+    asOf: null,
+    games: CLUBS.map((home, i) => [home, CLUBS[i + 1]])
+        .filter(([home], i) => i % 2 === 0 && !BYE.includes(home))
+        .map(([home, away], at) => ({
+            home,
+            away,
+            kickoff: KICKOFFS[at][0],
+            channel: KICKOFFS[at][1],
+            state: "before",
+            time: null,
+            ball: null,
+            redZone: false,
+            homeScore: null,
+            awayScore: null,
+            homeRecord: null,
+            awayRecord: null,
+        })),
+};
+const userLeague = {
+    leagueId: "100000000000000002",
+    name: "Sample League",
+    teams: TEAMS.length,
+    season: String(SEASON),
+    status: "in_season",
+    lastSeason: false,
+    previousLeagueId: null,
+    draftId: null,
+    draftStart: null,
+    guillotine: false,
+    formatName: "redraft",
+};
+
 // ---- Write ----
 const OUT = resolve(import.meta.dirname, "../src/sample/league");
 mkdirSync(OUT, { recursive: true });
@@ -1064,8 +1259,37 @@ write("race.ts", [
     ["strengths", "StrengthsOut", strengths],
     ["odds", "PlayoffOdds", odds],
 ]);
+write("newest.ts", [
+    ["regret", "RegretOut", regret],
+    ["prizes", "PrizesOut", prizes],
+    ["nflGames", "NflGamesOut", nflGames],
+    ["userLeague", "SleeperUserLeague", userLeague],
+]);
 write("recap.ts", [
     ["stories", "WeekStory[]", Object.fromEntries(weeksTo(DONE).map((w) => [w, story(w)]))],
     ["history", "HistoryOut", history],
 ]);
 console.log(`wrote ${OUT}; ${nameOf(MINE)} plays ${nameOf(rival)} in week ${WEEK}`);
+writeFileSync(
+    resolve(OUT, "players.ts"),
+    `${HEAD}export const teamNames: readonly string[] = ${JSON.stringify(TEAMS.map((t) => t.name))};
+
+export interface SamplePlayer {
+  readonly id: string;
+  readonly name: string;
+  readonly position: "QB" | "RB" | "WR" | "TE" | "K" | "DEF";
+  readonly team: string;
+  readonly injury: string | null;
+  readonly perGame: number;
+  readonly projected: number;
+  /** Points in each finished week. */
+  readonly points: readonly number[];
+  /** The number of the team that has him; null when he is free. */
+  readonly owner: number | null;
+  /** This week's game, "vs KC" or "@ KC"; null on a bye. */
+  readonly opponent: string | null;
+}
+
+export const people: readonly SamplePlayer[] = ${JSON.stringify(people)};
+`,
+);

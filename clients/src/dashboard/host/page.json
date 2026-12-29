@@ -10,10 +10,6 @@
     "words": "living room tv board offline type picks party",
     "where": "Prep"
   },
-  "checks": {
-    "phone": false,
-    "a11y": false
-  },
   "everything": {
     "group": "Getting ready to draft",
     "line": "Can we draft around the TV?"
