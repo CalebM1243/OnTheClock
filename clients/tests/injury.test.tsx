@@ -155,14 +155,15 @@ describe("the panel", () => {
     const up = { ...auctionState(), block: { block: news, at: 1 } };
     const hurtOne = {
       ...up,
-      advice: { ...up.advice!, injuries: { "sleeper:a1": "Out", a1: "Out" } },
+      advice: { ...up.advice!, injuries: { a1: "Out", a2: "Questionable" } },
     };
     const view = buildView(hurtOne, demo().slot, NOW);
     const screen = render(panel(view));
     const block = screen.getByRole("region", { name: "On the block" });
     expect(within(block).getByRole("button", { name: ", out" })).toBeTruthy();
     const rows = screen.getByRole("table", { name: "Worth to you" });
-    expect(within(rows).getByRole("button", { name: ", out" })).toBeTruthy();
+    // The player on the block is on his card only, so the rows' tag is another player's.
+    expect(within(rows).getByRole("button", { name: ", questionable" })).toBeTruthy();
   });
 });
 

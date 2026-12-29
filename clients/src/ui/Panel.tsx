@@ -722,10 +722,24 @@ function auctionSub(row: AuctionRow): string {
   return [row.nflTeam, verdict, capped, range].filter(Boolean).join(" · ");
 }
 
-/** The "Worth to you" list, or what the finder kept of it. */
-function AuctionFound(props: { readonly sheet: AuctionView; readonly finder: FinderCtx }) {
-  const { sheet, finder } = props;
-  if (!isFinding(finder.state)) return <AuctionRows rows={sheet.rows} />;
+/** The player up for bids has his own card, so the lists under it leave him out: whoever
+ * was up last, until somebody else is. The word that bidding is over can come before the
+ * sheet without him, and he must not come back for that moment. */
+function useLastOnBlock(sheet: AuctionView): (rows: readonly AuctionRow[]) => AuctionRow[] {
+  const last = useRef<string | null>(null);
+  last.current = sheet.onBlock?.playerId ?? last.current;
+  const id = last.current;
+  return (rows) => rows.filter((row) => row.playerId !== id && row.playerId !== `sleeper:${id}`);
+}
+
+/** The "Worth to you" list, or what the finder kept of it (he is found by name). */
+function AuctionFound(props: {
+  readonly sheet: AuctionView;
+  readonly finder: FinderCtx;
+  readonly others: readonly AuctionRow[];
+}) {
+  const { sheet, finder, others } = props;
+  if (!isFinding(finder.state)) return <AuctionRows rows={others} />;
   const found = find(finder.state, sheet.rows, [], finder.board.taken, (row) => row.playerId);
   return <AuctionSearched sheet={sheet} state={finder.state} found={found} />;
 }
@@ -1031,13 +1045,15 @@ function AuctionSheet(props: {
     sheet.onBlock?.playerId ?? null,
     isFinding(finder.state),
   );
+  const others = useLastOnBlock(sheet);
+  const nominate = (
+    <Nominate rows={others(sheet.nominate)} putUp={others(sheet.putUp)} words={sheet.putUpWords} />
+  );
   return (
     <div class="otc-fade" ref={list} data-open={finder.expanded || undefined}>
       {sheet.onBlock === null ? null : <OnBlock block={sheet.onBlock} />}
       {sheet.onBlock === null ? null : updating}
-      {sheet.nominateFirst ? (
-        <Nominate rows={sheet.nominate} putUp={sheet.putUp} words={sheet.putUpWords} />
-      ) : null}
+      {sheet.nominateFirst ? nominate : null}
       {sheet.onBlock === null ? updating : null}
       <section class="otc-card otc-money-card" aria-label="Your budget">
         <div class="otc-budget">
@@ -1055,10 +1071,8 @@ function AuctionSheet(props: {
         {sheet.heat === null ? null : <p class="otc-heat">{sheet.heat}</p>}
       </section>
       <AuctionFinder sheet={sheet} finder={finder} />
-      <AuctionFound sheet={sheet} finder={finder} />
-      {sheet.nominateFirst ? null : (
-        <Nominate rows={sheet.nominate} putUp={sheet.putUp} words={sheet.putUpWords} />
-      )}
+      <AuctionFound sheet={sheet} finder={finder} others={others(sheet.rows)} />
+      {sheet.nominateFirst ? null : nominate}
       <Notes notes={props.notes} />
     </div>
   );
