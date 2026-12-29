@@ -32,6 +32,8 @@ import { NoLeague, useChosenLeague } from "./Moves";
 import { More } from "./More";
 import { Result } from "./TradeAnswer";
 import { TradeIdeas } from "./TradeIdeas";
+import { TradeTeams } from "./TradeTeams";
+import type { Asked, Wanted } from "./TradeWants";
 import { hasOffers, OffersPanel, useOffers, type OffersState } from "./TradeOffers";
 import { TeamCard, teamName } from "./TradePicker";
 import {
@@ -42,7 +44,7 @@ import {
   type LoadedTradeLeague,
 } from "./trade-load";
 import { Loading } from "./Loading";
-import { dynastyLeague } from "./kind";
+import { dynastyLeague, knownPlay } from "./kind";
 import type { LeagueTab, TabProps } from "./types";
 
 export interface TradeAnalyzerProps {
@@ -226,11 +228,28 @@ function Answer(props: {
   );
 }
 
-/** The view shown: where no ideas are possible there is only the check. */
-function useView(canFind: boolean, start: "check" | "find") {
-  const [chosen, setView] = useState<"check" | "find">(start);
-  const view = canFind ? chosen : "check";
-  return [view, setView] as const;
+type View = "check" | "find" | "teams";
+
+/** The view shown: one that isn't offered here gives way to the check. */
+function useView(canFind: boolean, canTeams: boolean, start: View) {
+  const [chosen, setView] = useState<View>(start);
+  const offered = chosen === "check" || (chosen === "find" ? canFind : canTeams);
+  return [offered ? chosen : "check", setView] as const;
+}
+
+/** Whether "Teams" is offered: where the ideas are, and in a league that keeps its players
+ * until the deadline. Never in best ball or guillotine, nor on Yahoo (no strengths). */
+function teamsOffered(
+  props: TradeAnalyzerProps & { readonly league: TradeLeagueOut },
+  canFind: boolean,
+) {
+  const { league, platform } = props;
+  if (platform === "yahoo" || !league.teams.some((t) => t.mine)) return false;
+  const play = props.storage && knownPlay({ storage: props.storage, platform });
+  if (play === "best" || play === "guillotine") return false;
+  if (canFind) return true;
+  const open = league.tradesOff !== true && deadlineNotice(league, Date.now()) !== DEADLINE_PASSED;
+  return league.keepsPlayers && open;
 }
 
 /** Whether this league can have trade ideas, as far as its own answer tells: not where
@@ -250,7 +269,9 @@ function useFind(props: TradeAnalyzerProps & { readonly league: TradeLeagueOut }
   const [canFind, setCanFind] = useState(
     mine !== undefined && ideasOffered(props.league, Date.now()),
   );
-  const [view, setView] = useView(canFind, named === null ? "check" : "find");
+  const canTeams = teamsOffered(props, canFind);
+  const [view, setView] = useView(canFind, canTeams, named === null ? "check" : "find");
+  const [asks, setAsks] = useState<Asked>(null);
   const [opened, setOpened] = useState(view === "find");
   if (view === "find" && !opened) setOpened(true);
   // The ideas bring the person's marked offers with them; until then they are read alone.
@@ -266,6 +287,12 @@ function useFind(props: TradeAnalyzerProps & { readonly league: TradeLeagueOut }
     toIdeas.current = true;
     setView("find");
   };
+  /** The ideas, narrowed to a position asked for on "Teams". */
+  const ideasFor = (wants: Wanted | null): void => {
+    setNamed(null);
+    setAsks({ wants });
+    openIdeas();
+  };
   /** Offers for one player: the ideas view, asked for him. */
   const offersFor = (player: NamedPlayer): void => {
     setNamed(player);
@@ -278,6 +305,9 @@ function useFind(props: TradeAnalyzerProps & { readonly league: TradeLeagueOut }
     offersFor,
     canFind,
     setCanFind,
+    canTeams,
+    asks,
+    ideasFor,
     view,
     setView,
     openIdeas,
@@ -332,10 +362,17 @@ function useCheck(props: TradeAnalyzerProps & { readonly league: TradeLeagueOut 
   return { picks, result, analyze, open, picked };
 }
 
+/** A check begun from "Teams": that team chosen beside yours, and no players. */
+function beginWith(picks: ReturnType<typeof useTradePicks>, mine: string, teamId: string): void {
+  picks.pickA(mine);
+  picks.pickB(teamId);
+  requestAnimationFrame(() => document.getElementById("otl-side-you-get")?.focus());
+}
+
 function TradeBuilder(props: TradeAnalyzerProps & { readonly league: TradeLeagueOut }) {
   const { league } = props;
   const find = useFind(props);
-  const { view, canFind, offers, mine } = find;
+  const { view, canFind, canTeams, offers, mine } = find;
   const { picks, result, analyze, open, picked } = useCheck(props);
   const wide = useWide();
   const a = league.teams.find((t) => t.teamId === picks.teamA);
@@ -344,10 +381,10 @@ function TradeBuilder(props: TradeAnalyzerProps & { readonly league: TradeLeague
   const findFor = canFind ? find.offersFor : null;
   return (
     <>
-      {canFind && <Switch view={view} onPick={find.setView} />}
+      <Switch view={view} find={canFind} teams={canTeams} onPick={find.setView} />
       <Notes league={league} platform={props.platform} dynasty={props.dynasty === true} />
       {find.opened && (
-        <div hidden={view === "check" && canFind}>
+        <div hidden={view !== "find" && canFind}>
           <Suggestions
             {...props}
             onFill={(idea) => {
@@ -356,17 +393,13 @@ function TradeBuilder(props: TradeAnalyzerProps & { readonly league: TradeLeague
             }}
             offers={offers}
             named={find.named}
+            asks={find.asks}
             onUnname={() => find.setNamed(null)}
             onAvailable={find.setCanFind}
           />
         </div>
       )}
-      {!find.opened && !canFind && hasOffers(offers) && (
-        // No ideas here: the person's open offers still need their answers.
-        <div aria-live="polite">
-          <OffersPanel state={offers} />
-        </div>
-      )}
+      <LoneOffers shown={!find.opened && !canFind} offers={offers} />
       <div hidden={view !== "check"}>
         <AnalyzerCards
           league={league}
@@ -376,12 +409,14 @@ function TradeBuilder(props: TradeAnalyzerProps & { readonly league: TradeLeague
           walls={{ first: mine !== undefined, second: mine !== undefined && wide, nothing }}
           onFind={findFor}
           onIdeas={canFind && nothing ? find.openIdeas : null}
+          onTeams={canTeams && picks.givesB.size === 0 ? () => find.setView("teams") : null}
           named={find.named}
           picked={picked}
           busy={result === "busy"}
           onAnalyze={analyze}
         />
       </div>
+      <TeamsView {...props} find={find} picks={picks} />
       {view === "check" && (
         <Answer
           result={result}
@@ -454,29 +489,70 @@ function Notes(props: {
   );
 }
 
-/** The two views: checking a trade, and the ideas. */
+/** The views: checking a trade, the ideas, and every team's spots. */
 function Switch(props: {
-  readonly view: "check" | "find";
-  readonly onPick: (view: "check" | "find") => void;
-}): JSX.Element {
+  readonly view: View;
+  readonly find: boolean;
+  readonly teams: boolean;
+  readonly onPick: (view: View) => void;
+}): JSX.Element | null {
+  // Only the check is offered: nothing to switch.
+  if (!props.find && !props.teams) return null;
+  const views = [
+    ["check", "Check a trade", true],
+    ["find", "Find a trade", props.find],
+    ["teams", "Teams", props.teams],
+  ] as const;
   return (
     <div class="ot-seg" role="group" aria-label="Trades">
-      {(
-        [
-          ["check", "Check a trade"],
-          ["find", "Find a trade"],
-        ] as const
-      ).map(([id, label]) => (
-        <button
-          key={id}
-          type="button"
-          aria-pressed={props.view === id}
-          onClick={() => props.onPick(id)}
-        >
-          {label}
-        </button>
-      ))}
+      {views
+        .filter(([, , offered]) => offered)
+        .map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={props.view === id}
+            onClick={() => props.onPick(id)}
+          >
+            {label}
+          </button>
+        ))}
     </div>
+  );
+}
+
+/** No ideas here: the person's open offers still need their answers. */
+function LoneOffers(props: {
+  readonly shown: boolean;
+  readonly offers: OffersState;
+}): JSX.Element | null {
+  if (!props.shown || !hasOffers(props.offers)) return null;
+  return (
+    <div aria-live="polite">
+      <OffersPanel state={props.offers} />
+    </div>
+  );
+}
+
+/** "Teams", while it is the view shown. */
+function TeamsView(
+  props: TradeAnalyzerProps & {
+    readonly league: TradeLeagueOut;
+    readonly find: ReturnType<typeof useFind>;
+    readonly picks: ReturnType<typeof useTradePicks>;
+  },
+): JSX.Element | null {
+  const { find, picks } = props;
+  if (find.view !== "teams") return null;
+  return (
+    <TradeTeams
+      {...props}
+      onCheck={(teamId) => {
+        find.setView("check");
+        beginWith(picks, find.mine?.teamId ?? "", teamId);
+      }}
+      onFind={find.canFind ? find.ideasFor : null}
+    />
   );
 }
 
@@ -501,6 +577,8 @@ function AnalyzerCards(props: {
   readonly onFind: ((player: NamedPlayer) => void) | null;
   /** The way to the ideas, while nothing is chosen; null where there is none to show. */
   readonly onIdeas: (() => void) | null;
+  /** The way to "Teams", while the second side is empty; null where there is none. */
+  readonly onTeams: (() => void) | null;
   readonly named: NamedPlayer | null;
   /** What is picked, once each side has a player and until it is answered: only then is
    * there "Analyze trade". */
@@ -508,7 +586,7 @@ function AnalyzerCards(props: {
   readonly busy: boolean;
   readonly onAnalyze: () => void;
 }): JSX.Element {
-  const { league, picks, walls, onFind, onIdeas, named, a, b } = props;
+  const { league, picks, walls, onFind, onIdeas, onTeams, named, a, b } = props;
   const mine = a?.mine === true;
   return (
     <div class="otl-analyzer" data-analyzer>
@@ -542,6 +620,7 @@ function AnalyzerCards(props: {
           onTeam={picks.pickB}
           onGives={picks.giveB}
           onTake={picks.take}
+          onAsk={onTeams}
           onFind={onFind}
           named={named}
         />
@@ -552,22 +631,32 @@ function AnalyzerCards(props: {
           <Icon name="chevron-right" />
         </button>
       )}
-      {props.picked !== null && (
-        <div class="otl-analyze-bar otl-picking">
-          <p class="otl-picked">{props.picked}</p>
-          <button
-            type="button"
-            class="ot-btn"
-            data-kind="primary"
-            data-analyze
-            disabled={props.busy}
-            data-busy={props.busy}
-            onClick={props.onAnalyze}
-          >
-            {props.busy ? "Analyzing…" : "Analyze trade"}
-          </button>
-        </div>
-      )}
+      <AnalyzeBar picked={props.picked} busy={props.busy} onAnalyze={props.onAnalyze} />
+    </div>
+  );
+}
+
+/** What is picked and "Analyze trade", once each side has a player. */
+function AnalyzeBar(props: {
+  readonly picked: string | null;
+  readonly busy: boolean;
+  readonly onAnalyze: () => void;
+}): JSX.Element | null {
+  if (props.picked === null) return null;
+  return (
+    <div class="otl-analyze-bar otl-picking">
+      <p class="otl-picked">{props.picked}</p>
+      <button
+        type="button"
+        class="ot-btn"
+        data-kind="primary"
+        data-analyze
+        disabled={props.busy}
+        data-busy={props.busy}
+        onClick={props.onAnalyze}
+      >
+        {props.busy ? "Analyzing…" : "Analyze trade"}
+      </button>
     </div>
   );
 }
@@ -594,6 +683,7 @@ function Suggestions(
     readonly onFill: (idea: TradeIdeaOut) => void;
     readonly offers: OffersState;
     readonly named: NamedPlayer | null;
+    readonly asks: Asked;
     readonly onUnname: () => void;
     readonly onAvailable: (available: boolean) => void;
   },
@@ -614,6 +704,7 @@ function Suggestions(
       onOpen={onFill}
       offers={props.offers}
       named={props.named}
+      asks={props.asks}
       onUnname={props.onUnname}
       onAvailable={props.onAvailable}
     />
