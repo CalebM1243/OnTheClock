@@ -2294,7 +2294,7 @@ async def espn_leagues_kept(
         one = store.get(caller, league_id)
         return None if one is None else listed_as(one)
 
-    on_file = await restore_each(request, Kind.WAIVERS, look, exact=False)
+    on_file = await restore_each(request, Kind.WAIVERS, look, name="leagues", exact=False)
     # Looked at again: a league that another page was opening meanwhile (the League page asks
     # for both at once after a restart) is no longer only on the file, and came after the
     # first look.
@@ -2322,7 +2322,7 @@ async def espn_leagues_kept(
             return None
         return _finished_league(league_id, kept_weeks)
 
-    old = await restore_each(request, Kind.HISTORY_OVER, look_back)
+    old = await restore_each(request, Kind.HISTORY_OVER, look_back, name="look-back")
     finished = {one.league_id: one for one in old} | finished | over()
     listed = {k.league_id for k in found}
     found += [
