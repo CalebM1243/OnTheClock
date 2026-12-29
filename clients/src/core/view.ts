@@ -3425,7 +3425,8 @@ const isAuctionBoard = (snapshot: DraftSnapshot): boolean =>
   snapshot.context.settings.draftType === "auction";
 
 /** In an auction the warnings say "bid", since nobody there makes a pick in turn. */
-function bidWords(connection: ConnectionView): ConnectionView {
+function bidWords(connection: ConnectionView, snapshot: DraftSnapshot | null): ConnectionView {
+  if (snapshot === null || !isAuctionBoard(snapshot)) return connection;
   const bid = (text: string) => text.replace("before you pick", "before you bid");
   const { detail, alert } = connection;
   return {
@@ -3605,7 +3606,7 @@ export function buildView(
     statusAt: state.statusAt,
     troubleSince: state.troubleSince,
   });
-  const told = snapshot !== null && isAuctionBoard(snapshot) ? bidWords(base) : base;
+  const told = bidWords(base, snapshot);
   const connection = notLiveWhenBehind(refind !== null ? refindView(refind) : told, state.live);
   if (snapshot === null || state.live === null) return boardless(connection, slot);
   const managerId = slot === null ? null : (snapshot.context.slotToManagerId[String(slot)] ?? null);
