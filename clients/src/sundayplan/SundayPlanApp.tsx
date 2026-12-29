@@ -78,7 +78,7 @@ export function SundayPlanApp(props: SundayPlanProps): JSX.Element {
   const answer = games.loaded;
   return (
     <div class="ots-frame">
-      <PageHeader page="league" heading="Your Sunday" line={LINE} />
+      <PageHeader page="league" heading="Your Sunday" help="sundayplan" line={LINE} />
       <p class="osp-back">
         <a class="ot-btn" href={links.back.href}>
           {links.back.label}

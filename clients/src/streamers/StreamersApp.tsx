@@ -83,6 +83,7 @@ export function StreamersApp(props: StreamersAppProps): JSX.Element {
         page={null}
         back
         heading="Defenses and kickers"
+        help="streamers"
         line="Four weeks at once, so you can pick up one that is good now and next week."
       />
       <LeagueLine storage={props.storage} />
