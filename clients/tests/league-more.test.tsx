@@ -59,6 +59,7 @@ describe("the League page's buttons and the More list", () => {
         "moves",
         "nfl-games",
         "odds",
+        "past-drafts",
         "awards",
         "players",
         "power",
