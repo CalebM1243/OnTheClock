@@ -169,3 +169,62 @@ describe("the card's height", () => {
     expect(panels().hasAttribute("data-fit")).toBe(false);
   });
 });
+
+describe("his view before the draft", () => {
+  const view = async (notes: unknown = []): Promise<{ asked: string[]; view: HTMLElement }> => {
+    const asked: string[] = [];
+    const fetch: LeagueFetch = (url, init) => {
+      asked.push(`${init?.method ?? "GET"} ${url}`);
+      if (init?.method === "PUT")
+        return Promise.resolve({
+          status: 200,
+          json: () =>
+            Promise.resolve({
+              ...JSON.parse(String(init.body)),
+              playerId: "sleeper:1004",
+              updatedAt: "",
+            }),
+        });
+      return fetching(notes)(url, init);
+    };
+    const token = "k".repeat(24);
+    const storage = new Map<string, string>([
+      ["ontheclock.dashboard.v1", JSON.stringify({ token })],
+    ]);
+    render(
+      <PlayerOpener
+        platform="espn"
+        fetch={fetch}
+        serverUrl="https://x.test"
+        token={token}
+        storage={{ getItem: (k) => storage.get(k) ?? null }}
+      >
+        <AroundPickCard day={day()} fetch={fetch} serverUrl="https://x.test" token={token} />
+      </PlayerOpener>,
+    );
+    await screen.findAllByRole("tab");
+    // The Board's facts come after the list: until then a view would ask the league.
+    await new Promise((done) => setTimeout(done, 50));
+    fireEvent.click(screen.getAllByRole("button", { name: "Player 4, player details" })[0]!);
+    return { asked, view: await screen.findByRole("dialog") };
+  };
+
+  it("shows the Board's tiles and earlier seasons, and asks the league nothing", async () => {
+    const opened = await view();
+    for (const name of ["Value rank", "Projected", "Avg pick"])
+      expect(within(opened.view).getByText(name)).toBeTruthy();
+    expect(within(opened.view).getByText("Earlier seasons")).toBeTruthy();
+    expect(within(opened.view).queryByText("Write a note")).toBeNull();
+    expect(opened.asked.filter((a) => a.includes("/leagues/"))).toEqual([]);
+  });
+
+  it("stars him, and his row says it at once", async () => {
+    const opened = await view();
+    const star = await within(opened.view).findByRole("button", { name: "Player 4 on my list" });
+    expect(screen.queryByText("Target")).toBeNull();
+    fireEvent.click(star);
+    expect((await screen.findAllByText("Target")).length).toBeGreaterThan(0);
+    expect(within(opened.view).getByText("On my list")).toBeTruthy();
+    expect(opened.asked.some((a) => a.startsWith("PUT"))).toBe(true);
+  });
+});
