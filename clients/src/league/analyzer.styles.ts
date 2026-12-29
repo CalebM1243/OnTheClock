@@ -97,6 +97,13 @@ export const ANALYZER_CSS = `
 @media (forced-colors: active) { .otl-tile-pick[data-chosen] { outline: 3px solid Highlight; } }
 .otl-analyze-bar { display: flex; flex-direction: column; align-items: center; gap: var(--ot-space-2); }
 .otl-analyze-bar .ot-btn { width: 100%; min-height: 48px; }
+.otl-answer-box { position: relative; }
+.otl-answer-box[data-stale] > [inert] { opacity: 0.5; }
+.otl-checking { position: absolute; top: var(--ot-space-3); right: var(--ot-space-4); z-index: 1; margin: 0; color: var(--ot-text); font-size: var(--ot-text-sm); font-weight: 600; }
+.otl-answer-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-3); text-align: start; }
+.otl-answer-n { flex: none; font-weight: 700; font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: no-preference) { .otl-answer-box .otl-change { animation: otl-changed 0.9s ease-out; } }
+@keyframes otl-changed { from { background: var(--ot-line); } to { background: transparent; } }
 .otl-picked { margin: 0; max-width: 100%; color: var(--ot-text-2); font-size: var(--ot-text-base); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 /* "Analyze trade" is always in reach, however long the rosters above it. */
 .otl-analyze-bar { position: sticky; bottom: 0; z-index: 3; margin: 0 calc(-1 * var(--ot-space-3)); padding: var(--ot-space-3) var(--ot-space-3) max(var(--ot-space-3), env(safe-area-inset-bottom, 0px)); background: linear-gradient(transparent, var(--ot-bg) 12px); }
