@@ -652,12 +652,12 @@ button.otc-foot:focus-visible { outline: 2px solid var(--link); outline-offset: 
 .otc-lineup td.num span { font-size: calc(13 * var(--otc-u)); color: var(--muted); }
 /* On one line each; with large text on two, which leaves room for his name. */
 .otc-lineup td.num b { display: block; width: max-content; max-width: clamp(4em, calc((1.4px - var(--otc-u)) * 9999), 999px); margin-left: auto; white-space: normal; }
-.otc-lineup td.num :is(span, i) { display: inline-block; max-width: clamp(4em, calc((1.4px - var(--otc-u)) * 9999), 999px); margin-left: 6px; white-space: normal; vertical-align: top; }
+.otc-lineup td.num span { display: block; width: max-content; max-width: clamp(4em, calc((1.4px - var(--otc-u)) * 9999), 999px); margin-left: auto; white-space: normal; }
 .otc-lineup-who { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-width: 0; } .otc-lineup-who .otc-sheet-hole { flex: none; }
 .otc-lineup-words { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1 1 min(100%, calc((var(--otc-u) - 1px) * 600)); }
 .otc-lineup-name { font-size: min(1em, 6.6vw); font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
 .otc-lineup-sub { display: flex; flex-wrap: wrap; gap: 0 8px; font-size: calc(13 * var(--otc-u)); line-height: 1.3; color: var(--muted); }
-.otc-lineup td.num i { font-style: normal; font-weight: 700; font-size: calc(13 * var(--otc-u)); } .otc-lineup td.num [data-tone="strong"] { color: var(--good); } .otc-lineup td.num [data-tone="weak"] { color: var(--low); }
+.otc-lineup td.num i { display: block; font-style: normal; font-weight: 700; font-size: calc(13 * var(--otc-u)); line-height: 1.3; } .otc-lineup td.num [data-tone="strong"] { color: var(--good); } .otc-lineup td.num [data-tone="weak"] { color: var(--low); }
 /* On a wide card a name must not sit far from its number. */
 .otc-lineup, .otc-report-picks { max-width: 640px; }
 .otc-report-picks { list-style: none; margin: 0; padding: 0; }
@@ -694,8 +694,15 @@ button.otc-foot:focus-visible { outline: 2px solid var(--link); outline-offset: 
   .otc-report-cols[data-mine] > * { grid-column: 1 / -1; }
   .otc-report-cols[data-mine] .otc-lineup { max-width: none; }
   .otc-report-cols[data-mine] .otc-lineup td.num { white-space: nowrap; }
-  .otc-report-cols[data-mine] .otc-lineup td.num b { display: inline-block; vertical-align: top; }
-  .otc-report-cols[data-mine] .otc-lineup td.num i { min-width: 3em; margin-left: 12px; }
+  .otc-report-cols[data-mine] .otc-lineup td.num :is(b, span, i) { display: inline-block; width: auto; margin-left: 8px; vertical-align: top; }
+  .otc-report-cols[data-mine] .otc-lineup td.num i { min-width: 3.6em; }
+  /* Tighter, so that the whole starting lineup is on a laptop's first screen. */
+  .otc-report-cols[data-mine] > .otc-report-mine { padding: 12px 16px; gap: 8px; }
+  .otc-report-cols[data-mine] .otc-report-details { gap: 8px; }
+  .otc-report-cols[data-mine] .otc-report-mine .otc-grade[data-size="big"] { min-width: calc(24px + 56 * var(--otc-u)); height: calc(24px + 48 * var(--otc-u)); font-size: calc(56 * var(--otc-u)); }
+  .otc-report-cols[data-mine] .otc-report-mine .otc-odds-grid { padding-top: 8px; }
+  .otc-report-cols[data-mine] .otc-report-mine .otc-odds-grid dd { font-size: calc(32 * var(--otc-u)); }
+  .otc-report-cols[data-mine] .otc-lineup :is(th, td) { padding-block: 3px; }
 }
 
 /* A short window (a laptop with the browser zoomed to 150-200% is 325-430 px high in

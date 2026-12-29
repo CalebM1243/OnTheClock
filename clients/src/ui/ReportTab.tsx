@@ -142,7 +142,10 @@ function LineupTable({
             </td>
             <td class="num">
               <b>{slot.points}</b> <span>{slot.rank}</span>{" "}
-              {slot.tone === null ? null : <i data-tone={slot.tone}>{TONES[slot.tone]}</i>}
+              {/* Drawn when empty too, which keeps the places in one column on a laptop. */}
+              <i data-tone={slot.tone ?? undefined}>
+                {slot.tone === null ? null : TONES[slot.tone]}
+              </i>
             </td>
           </tr>
         ))}
