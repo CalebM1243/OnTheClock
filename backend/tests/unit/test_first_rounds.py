@@ -11,7 +11,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from ontheclock.accounts import AccountStore
+from ontheclock.practice import many
 from ontheclock.practice.many import MAX_WAITING, ROUNDS, SOON, FirstRounds
+from ontheclock.recommend import live
 from tests.conftest import FakeSleeperAPI
 from tests.unit.test_api import serve_projections
 from tests.unit.test_api_practice import LEAGUE, PRACTICE, practice_api, season
@@ -99,6 +101,35 @@ def test_the_runs_in_hand_are_sent_while_the_rest_are_played(
         hold[0] = SOON + 1
         got = finished(api, body)
         assert got["runs"][:SOON] == early["runs"]
+
+
+@pytest.mark.timeout(150)  # eight whole runs of real advice
+def test_advice_reused_for_a_board_already_seen_changes_no_pick(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The first spot: every run asks about the same empty board for its first pick.
+    body = {"teams": 8, "slot": 1}
+    asked: list[int] = []
+    advise = live.advise_draft
+
+    def counted(engine: Any, *args: Any) -> Any:
+        asked.append(len(engine.picks))
+        return advise(engine, *args)
+
+    monkeypatch.setattr(many, "advise_draft", counted)
+    with serving(tmp_path) as api:
+        jobs(api)
+        reused = finished(api, body)["runs"]
+    assert asked.count(0) == 1
+    asked.clear()
+    with serving(tmp_path / "afresh") as api:
+        held = jobs(api)
+        one = held._one
+        monkeypatch.setattr(
+            held, "_one", lambda job, draft, room, inputs, _: one(job, draft, room, inputs, {})
+        )
+        assert finished(api, body)["runs"] == reused
+    assert asked.count(0) == len(reused)
 
 
 def test_a_live_draft_holds_it_back(fake_sleeper: FakeSleeperAPI, tmp_path: Path) -> None:
