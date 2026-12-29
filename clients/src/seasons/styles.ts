@@ -9,6 +9,12 @@ export const SEASONS_CSS = `
 .otse-question { align-self: flex-start; }
 /* Five positions on one row of a phone. */
 .otse-controls .ot-seg button { min-width: 48px; min-height: 44px; }
+/* On a laptop the choices run across the card, so the list starts near the top. */
+@media (min-width: 900px) {
+  .otse-controls { flex-direction: row; flex-wrap: wrap; align-items: center; column-gap: var(--ot-space-4); }
+  .otse-year { flex: 1 1 260px; }
+  .otse-question { align-self: center; }
+}
 .otse-note { color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otse-note a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; }
 .otse-list { list-style: none; margin: 0; padding: 0; }
