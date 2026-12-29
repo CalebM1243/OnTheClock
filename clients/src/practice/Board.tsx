@@ -462,7 +462,15 @@ function Toolbar(props: {
         <button
           type="button"
           class="otp-secondary"
-          onClick={() => (auto.on ? auto.stop(null) : auto.start())}
+          onClick={() => {
+            if (auto.on) {
+              auto.stop(null);
+              return;
+            }
+            // An auction takes minutes and the list is not read meanwhile: show the board filling.
+            if (draft.auction !== null) props.onWhole(true);
+            auto.start();
+          }}
         >
           {auto.on ? "Stop" : "Finish for me"}
         </button>

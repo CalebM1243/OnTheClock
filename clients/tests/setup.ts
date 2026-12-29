@@ -104,4 +104,6 @@ if (typeof window === "undefined") {
 beforeEach(() => {
   forgetAccountProbe();
   skipAccountWait();
+  // A page keeps its tab in the address (the Board): the next test starts at none.
+  if (typeof window !== "undefined" && location.hash !== "") history.replaceState(null, "", " ");
 });

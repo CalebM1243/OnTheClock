@@ -1,7 +1,9 @@
-/** Who moved, with where from and where to. */
+/** The new order as rows: place, picture, name, position, club, and how far he moved. */
 import type { JSX } from "preact";
 
 import type { BoardPlayer } from "../core/api.gen";
+import { Tap } from "../player/Tap";
+import { teamWash } from "../ui/team-colors";
 import type { Change } from "./model";
 
 export const movedWords = (count: number): string =>
@@ -9,11 +11,38 @@ export const movedWords = (count: number): string =>
 
 function Arrow({ change }: { readonly change: Change }): JSX.Element {
   const up = change.to < change.from;
+  const places = Math.abs(change.from - change.to);
   return (
     <span class="ott-move" data-up={up}>
-      <span aria-hidden="true">{up ? "▲" : "▼"}</span>
-      <span class="ot-sr">{up ? "up" : "down"}</span> {change.from} to {change.to}
+      <span aria-hidden="true">{`${up ? "▲" : "▼"}${places}`}</span>
+      <span class="ot-sr">{`${up ? "up" : "down"} ${places} from ${change.from}`}</span>
     </span>
+  );
+}
+
+function Row(props: {
+  readonly player: BoardPlayer;
+  readonly place: number;
+  readonly change: Change | undefined;
+}): JSX.Element {
+  const { player, place, change } = props;
+  return (
+    <li class="ot-taps" value={place} style={{ "--team": teamWash(player.team) }}>
+      <span class="ott-place" aria-hidden="true">
+        {place}
+      </span>
+      <Tap player={player} />
+      <span class="ott-who">
+        <span class="ott-name">{player.name}</span>
+        <span class="ott-meta">
+          <span class="ot-pos" data-pos={player.position ?? ""}>
+            {player.position ?? "?"}
+          </span>
+          {player.team ?? "No team"}
+        </span>
+      </span>
+      {change !== undefined && <Arrow change={change} />}
+    </li>
   );
 }
 
@@ -28,15 +57,14 @@ export function Moves(props: {
   const shown = props.order.filter((id) => props.all === true || by.has(id));
   return (
     <ol class="ott-list">
-      {shown.map((id) => {
-        const change = by.get(id);
-        return (
-          <li key={id} value={props.order.indexOf(id) + 1}>
-            <span class="ott-name">{props.players.get(id)?.name}</span>
-            {change !== undefined && <Arrow change={change} />}
-          </li>
-        );
-      })}
+      {shown.map((id) => (
+        <Row
+          key={id}
+          player={props.players.get(id) as BoardPlayer}
+          place={props.order.indexOf(id) + 1}
+          change={by.get(id)}
+        />
+      ))}
     </ol>
   );
 }

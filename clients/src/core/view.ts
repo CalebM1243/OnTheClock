@@ -7,7 +7,7 @@
  * They pass through here as plain strings and are only ever rendered as text.
  */
 import { IDP_PANEL_NOTE, defenderNeeds, defenderSpotsIn } from "./idp";
-import { allPicksIn, gradeLine, ownDraftEnd, shortWords } from "./your-team";
+import { allPicksIn, ownDraftEnd, shortWords, teamLine } from "./your-team";
 import type {
   AuctionAdvice,
   AuctionOption,
@@ -3530,7 +3530,7 @@ function afterOwnDraft<T extends Answers>(
   shown: T & { readonly clock: ClockView | null },
 ): T & Pick<PanelView, "clock" | "yourTeam"> {
   const end = managerId === null ? null : ownDraftEnd(snapshot, managerId);
-  if (end === null) return { ...shown, yourTeam: null };
+  if (managerId === null || end === null) return { ...shown, yourTeam: null };
   const rookie = rookieDraft(snapshot.context);
   const grade = rookie ? "none" : (report?.status ?? "waiting");
   // The last pick is in and the grade isn't: "Draft in progress" would be wrong.
@@ -3552,7 +3552,7 @@ function afterOwnDraft<T extends Answers>(
     advice: { ...noAdvice("none", words), fresh: true, landed },
     yourTeam:
       end.kind === "full" && landed === null
-        ? { line: rookie ? "That was your last pick." : gradeLine(snapshot, grade) }
+        ? { line: rookie ? "That was your last pick." : teamLine(snapshot, managerId, grade) }
         : null,
   };
 }

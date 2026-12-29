@@ -14,6 +14,7 @@ import type { TagsFetch } from "../core/tags";
 import { DraftPlayers } from "../player/draft-players";
 import { LookPastContext } from "../ui/FurtherDown";
 import { LivePanel, type LivePanelProps } from "../ui/LivePanel";
+import { planCard } from "../board/plan-now-later";
 import type { SaveTag } from "../ui/useStars";
 import { BigScreenLater, useBigScreen } from "./BigScreenLater";
 import { liveBoard } from "./live-board";
@@ -108,7 +109,15 @@ export function LiveDraft(props: LiveDraftProps): JSX.Element {
   return (
     <>
       <LookUp app={app} token={token} draftId={draftId} slot={panel.slot}>
-        <LivePanel wholePage ownPage {...panel} {...SITE_PAGES} board={board} saveTag={save} />
+        <LivePanel
+          wholePage
+          ownPage
+          {...panel}
+          {...SITE_PAGES}
+          board={board}
+          saveTag={save}
+          below={(view, state) => planCard({ ...app, token }, state, view, panel.slot)}
+        />
       </LookUp>
       {/* Outside the players' view: nothing on the TV opens one. */}
       {big.isOpen ? (
