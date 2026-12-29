@@ -1,10 +1,17 @@
 /** The "NFL games" page under More (issue #2035). Made-up teams and players only. */
-import { cleanup, render, screen, waitFor, within } from "@testing-library/preact";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { LineupPlayerOut, MatchupOut, NflGameOut, NflGamesOut } from "../src/core/api.gen";
 import { inGame, NOBODY, sidesOf } from "../src/league/nfl-mine";
-import { askAgainIn, grouped, kickoffHeading, stateWords } from "../src/league/nfl-words";
+import {
+  askAgainIn,
+  grouped,
+  kickoffHeading,
+  kickoffShort,
+  stateParts,
+  stateWords,
+} from "../src/league/nfl-words";
 import { nflTab, NflWeek } from "../src/league/NflGames";
 import { PlayerOpener } from "../src/player/Tap";
 import type { TabProps } from "../src/league/types";
@@ -77,16 +84,42 @@ describe("whose players are in a game", () => {
 });
 
 describe("the order and the words", () => {
-  it("shows games that are on first, then by kickoff", () => {
-    const late = game({ home: "KC", kickoff: "2026-11-09T01:20:00Z" });
-    const on = game({ home: "SF", state: "on", kickoff: "2026-11-09T00:00:00Z" });
-    const early = game();
-    expect(grouped([late, early, on]).map((g) => g.head)).toEqual([
-      "On now",
-      kickoffHeading(early.kickoff),
-      kickoffHeading(late.kickoff),
+  it("shows games that are on, then those to come, then those that are over", () => {
+    const games = [
+      game({ home: "LAR", state: "over" }),
+      game({ home: "KC", kickoff: "2026-11-09T01:20:00Z" }),
+      game({ home: "GB", state: "postponed", kickoff: "2026-11-09T18:00:00Z" }),
+      game({ home: "SF", state: "on", kickoff: "2026-11-09T00:00:00Z" }),
+      game(),
+    ];
+    const groups = grouped(games, NOBODY);
+    expect(groups.map((g) => [g.head, g.games.map((one) => one.home)])).toEqual([
+      ["On now", ["SF"]],
+      ["Later", ["TB", "KC", "GB"]],
+      ["Final", ["LAR"]],
     ]);
     expect(kickoffHeading(null)).toBe("Time not set");
+    expect(kickoffShort(null)).toBe("Time not set");
+  });
+
+  it("puts games with a starter of either side first, then goes by kickoff", () => {
+    const early = game({ away: "NYJ", home: "NE", kickoff: "2026-11-08T14:30:00Z" });
+    const theirs = game({ away: "KC", home: "TB", kickoff: "2026-11-09T01:20:00Z" });
+    const mine = game({ home: "DAL", kickoff: "2026-11-08T21:25:00Z" });
+    const [later] = grouped([early, theirs, mine], sidesOf(both, null));
+    expect(later?.games.map((one) => one.home)).toEqual(["DAL", "TB", "NE"]);
+  });
+
+  it("says on the card where a game stands", () => {
+    const kickoff = kickoffShort("2026-11-08T18:00:00Z");
+    expect(kickoff).toMatch(/^Sun \d+:00 [AP]M$/);
+    expect(stateParts(game())).toEqual({ now: kickoff, channel: "FOX" });
+    const on = game({ state: "on", time: "Q3 4:12" });
+    expect(stateParts(on)).toEqual({ now: "Q3 4:12", channel: "FOX" });
+    expect(stateParts({ ...on, time: null }).now).toBe("On now");
+    expect(stateParts(game({ state: "over" }))).toEqual({ now: "Final", channel: null });
+    expect(stateParts(game({ state: "postponed" })).now).toBe("Postponed");
+    expect(stateParts(game({ state: "canceled" })).now).toBe("Canceled");
   });
 
   it("says where each game stands", () => {
@@ -108,14 +141,14 @@ describe("the order and the words", () => {
 });
 
 describe("the page", () => {
-  it("puts picking the winners and the standings on one line", () => {
+  it("puts the week, picking the winners and the standings on one line", () => {
     render(<NflWeek games={week([game({})])} sides={sidesOf(both, null)} />);
     const row = document.querySelector(".otl-nfl-go")!;
     const links = [...row.querySelectorAll("a")].map((link) => link.textContent);
     expect(links).toEqual(["Pick the winners", "NFL standings"]);
   });
 
-  it("counts yours and theirs on a game, with the score and who has the ball", () => {
+  it("shows yours and theirs on a game, with the score and who has the ball", () => {
     const on = game({
       state: "on",
       time: "Q3 4:12",
@@ -126,13 +159,53 @@ describe("the page", () => {
     });
     render(<NflWeek games={week([on])} sides={sidesOf(both, null)} />);
     const card = document.querySelector<HTMLElement>('[data-nfl="TB"]')!;
-    expect(card.textContent).toContain("1 yours, 1 theirs");
+    expect(within(card).getByRole("list", { name: /^Theirs/ }).textContent).toContain("C. Stone");
     expect(card.textContent).toContain("has the ball");
     expect(card.textContent).toContain("Near the goal line");
     expect(card.textContent).toContain("17");
     expect(card.textContent).toContain("On your bench: B. Waits");
     const yours = within(card).getByRole("list", { name: "Yours, starting in this game" });
     expect(yours.textContent).toContain("A. Field");
+  });
+
+  it("gives what each has scored, and before that what is expected of him", () => {
+    const scored = { ...man("1", "Ann Field", "PHI"), scored: 0 };
+    const waiting = man("2", "Cal Stone", "TB");
+    const unrated = { ...man("6", "Una Rated", "TB"), unrated: true };
+    render(
+      <NflWeek
+        games={week([game()])}
+        sides={{ mine: [scored], theirs: [waiting, unrated], bench: [] }}
+      />,
+    );
+    const said = [...document.querySelectorAll(".otl-nfl-man")].map((one) => one.textContent);
+    expect(said).toEqual(["A. Field 0.0", "C. Stone 9.0 proj", "U. Rated "]);
+  });
+
+  it("names three of six in one game and counts the rest", () => {
+    const six = ["Al", "Bo", "Cy", "Di", "Ed", "Fay"].map((n, i) => man(`${i}`, `${n} Six`, "TB"));
+    render(<NflWeek games={week([game()])} sides={{ ...NOBODY, mine: six }} />);
+    const list = screen.getByRole("list", { name: "Yours, starting in this game" });
+    expect(list.querySelectorAll(".otl-nfl-man")).toHaveLength(3);
+    expect(list.textContent).toContain("+3 more");
+    expect(screen.queryByRole("list", { name: /^Theirs/ })).toBeNull();
+  });
+
+  it("opens the game from the card, but not one that isn't played", () => {
+    const opened: string[] = [];
+    const games = week([
+      game(),
+      game({ away: "NYJ", home: "NE", state: "over", awayScore: 3, homeScore: 9 }),
+      game({ away: "SF", home: "SEA", state: "postponed" }),
+      game({ away: "LV", home: "DEN", state: "canceled" }),
+    ]);
+    render(<NflWeek games={games} sides={NOBODY} onOpen={(home) => opened.push(home)} />);
+    fireEvent.click(screen.getByRole("button", { name: "Who is expected to start in PHI at TB" }));
+    fireEvent.click(screen.getByRole("button", { name: "Players and points in NYJ at NE" }));
+    expect(opened).toEqual(["TB", "NE"]);
+    expect(document.querySelectorAll(".otl-nfl-open")).toHaveLength(2);
+    expect(document.querySelector('[data-nfl="SEA"]')!.textContent).toContain("Postponed");
+    expect(document.querySelector('[data-nfl="DEN"]')!.textContent).toContain("Canceled");
   });
 
   it("opens a benched player from the name, like every player's name", () => {
@@ -211,7 +284,12 @@ function open(platform: "sleeper" | "espn", lost = false): string[] {
 describe("the page over the league's answers", () => {
   it.each(["sleeper", "espn"] as const)("finds my players in a %s league", async (platform) => {
     const asked = open(platform);
-    await waitFor(() => expect(document.body.textContent).toContain("1 yours, 1 theirs"));
+    await waitFor(() =>
+      expect(screen.getByRole("list", { name: /^Yours/ }).textContent).toContain("A. Field"),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("list", { name: /^Theirs/ }).textContent).toContain("C. Stone"),
+    );
     const id = platform === "espn" ? "123456" : "1180000000000000001";
     expect(asked).toContain(`/api/v1/${platform}/leagues/${id}/lineup/matchup`);
   });
