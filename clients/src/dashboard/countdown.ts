@@ -52,8 +52,9 @@ export function countdown(start: number | null, onNow: boolean, now: number): Co
   const left = start - now;
   if (left <= -STARTING) return worded("late", "Not started yet");
   if (left <= 0) return worded("starting", "Starting now", left + STARTING);
-  if (left >= DAY) {
-    const days = nights(now, start);
+  // No night between them although a day is left: the day the clocks fall back has 25 hours.
+  const days = left >= DAY ? nights(now, start) : 0;
+  if (days > 0) {
     const unit = days === 1 ? "day" : "days";
     // Looked at again each minute: that covers midnight, a clock change and a day left.
     return { kind: "days", parts: [{ number: String(days), unit }], words: "", next: MINUTE };
