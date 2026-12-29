@@ -2009,13 +2009,14 @@ const BOARD_TAB = { id: "board", label: "Board" } as const;
 
 const REPORT_TAB = { id: "report", label: "Report" } as const;
 
-/** The tabs a board has: all of them, but no "who lasts" in an auction, and the draft
- * report once the draft is over. */
+/** The tabs a board has: all of them, but no "who lasts" in an auction or once the draft
+ * is over, when the draft report takes its place. */
 function tabsFor(
   view: PanelView,
   hasBoardTab: boolean,
 ): readonly { readonly id: TabId; readonly label: string }[] {
-  const own = view.hasOdds ? TABS : TABS.filter((item) => item.id !== "odds");
+  const lasts = view.hasOdds && view.report === null;
+  const own = lasts ? TABS : TABS.filter((item) => item.id !== "odds");
   const tabs = hasBoardTab ? [...own, BOARD_TAB] : own;
   return view.report === null ? tabs : [...tabs, REPORT_TAB];
 }
@@ -2101,8 +2102,10 @@ function useFinder(
 /** What the panel shows, from the view and the tab the person chose. */
 function panelParts(view: PanelView, chosen: TabId, hasBoardTab: boolean) {
   const tabs = tabsFor(view, hasBoardTab);
-  // A tab the board doesn't have (the remembered "who lasts", in an auction) shows advice.
-  const tab = tabs.some((item) => item.id === chosen) ? chosen : "advice";
+  // A tab the board doesn't have (the remembered "who lasts", in an auction) shows advice;
+  // one left open as the draft ends shows the report.
+  const over = chosen === "odds" && view.hasOdds && view.report !== null;
+  const tab = tabs.some((item) => item.id === chosen) ? chosen : over ? "report" : "advice";
   const needsTeam = view.hasBoard && view.me === null && view.teams.length > 0;
   const hasTabs = view.hasBoard && (!needsTeam || view.report !== null || hasBoardTab);
   const behind = !view.advice.fresh && view.advice.landed === null;
