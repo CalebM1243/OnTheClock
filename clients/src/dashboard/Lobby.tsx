@@ -12,7 +12,7 @@ import { ordinal } from "../core/ordinal";
 import { Icon } from "../site/Icon";
 import { canPractice } from "../site/can-practice";
 import { practiceHref } from "../site/practice-link";
-import { LaterRoad } from "../site/road-later";
+import { LaterRoad, inRoadMonths } from "../site/road-later";
 import type { DraftNight } from "./draft-night";
 import { useCountdown, type Countdown } from "./countdown";
 import type { LeagueDetails, NextLeague } from "./lobby-read";
@@ -277,7 +277,9 @@ export function OtherDraftFold(props: {
 }
 
 /** While August's games are on (#2710). */
-function PreseasonLink(): JSX.Element {
+export function PreseasonNow(): JSX.Element | null {
+  const [now] = useState(() => Date.now());
+  if (new Date(now).getUTCMonth() !== 7) return null;
   return (
     <section class="ots-card otd-summer">
       <a class="otd-preseason" href="/app/preseason/">
@@ -294,10 +296,12 @@ export function RoadLater(props: {
 }): JSX.Element | null {
   const { kind, stage, dated } = props.night;
   const [now] = useState(() => Date.now());
-  return (
-    <>
-      {new Date(now).getUTCMonth() === 7 && <PreseasonLink />}
-      <LaterRoad now={now} wanted={kind !== "reading" && stage !== "after" && dated !== true} />
-    </>
-  );
+  // The road's room is kept from the first draw, so the page's foot never shows and then
+  // moves down.
+  const room = inRoadMonths(now) && stage !== "after" && dated !== true;
+  return room ? (
+    <div class="otd-road-room">
+      <LaterRoad now={now} wanted={kind !== "reading"} />
+    </div>
+  ) : null;
 }

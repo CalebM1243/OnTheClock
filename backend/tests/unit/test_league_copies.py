@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import time_machine
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
@@ -29,6 +30,8 @@ from ontheclock.sealing import DataKey
 from ontheclock.waivers.espn_form import EspnForm
 from tests.espn_helpers import espn_league
 
+# A day in the 2026 season: from 12 January the server takes that season as over.
+IN_SEASON = "2026-10-13T17:00:00Z"
 SNAPSHOTS = Path(__file__).parent.parent / "fixtures" / "espn" / "league" / "snapshots"
 LEAGUE = "11111111"
 ROUTES = f"/api/v1/espn/leagues/{LEAGUE}/"
@@ -265,6 +268,7 @@ def test_a_damaged_file_is_removed_and_the_server_works_from_memory(
     assert len(_no_ids(caplog.records)) == 1
 
 
+@time_machine.travel(IN_SEASON)
 def test_another_key_opens_nothing(
     tmp_path: Path, accounts: dict[str, dict[str, str]], caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -297,6 +301,7 @@ def test_a_full_disk_only_loses_the_copy(
     assert len(_no_ids(caplog.records)) == 2  # the week, and its scoring rules
 
 
+@time_machine.travel(IN_SEASON)
 def test_an_upload_this_code_cant_read_is_dropped(
     tmp_path: Path, accounts: dict[str, dict[str, str]]
 ) -> None:
@@ -316,6 +321,7 @@ def test_an_upload_this_code_cant_read_is_dropped(
     rows.close()
 
 
+@time_machine.travel(IN_SEASON)
 def test_the_league_list_and_the_waiver_page_grade_no_season(
     tmp_path: Path, accounts: dict[str, dict[str, str]], monkeypatch: pytest.MonkeyPatch
 ) -> None:

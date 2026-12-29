@@ -12,6 +12,7 @@ export const PAST_DRAFTS_CSS = `${RESULT_BOARD_CSS}
 .otpd-rounds li[data-step="4"] { background: color-mix(in srgb, var(--ot-gain) 24%, var(--ot-surface)); }
 /* On a colored row the small line takes the text color, to stay readable. */
 .otpd-rounds li[data-step] .otl-team-sub { color: var(--ot-text); }
+@media (min-width: 700px) { .otpd-first { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); column-gap: var(--ot-space-5); } }
 .otpd-you { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .otpd-you th, .otpd-you td { text-align: left; padding: var(--ot-space-2) var(--ot-space-2) var(--ot-space-2) 0; border-bottom: 1px solid var(--ot-line); }
 `;

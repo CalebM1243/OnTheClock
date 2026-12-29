@@ -177,13 +177,14 @@ async function tour(browser, base, device, settings, scheme) {
         if (spread > 1) problems.push(`the points' parts are ${spread}px wider than the sheet`);
         if (SHOTS !== null)
             await page.screenshot({ path: join(SHOTS, `parts-${device}-${scheme}.png`) });
-        // His good weeks, drawn under the log, no wider than the sheet.
+        // How often he had a good week, under the bars.
         await sheet.locator(".otv-steady-words").scrollIntoViewIfNeeded();
         await page.waitForTimeout(200);
         problems.push(...(await pageProblems(page, "dialog.otv", settings)));
         if (SHOTS !== null)
             await page.screenshot({ path: join(SHOTS, `good-${device}-${scheme}.png`) });
         // How he is used, under the log: all his games, no wider than the sheet.
+        await sheet.getByText("How he is used").click();
         const used = sheet.locator(".otv-usage");
         await used.locator("button").evaluate((button) => button.scrollIntoView({ block: "end" }));
         if (SHOTS !== null)

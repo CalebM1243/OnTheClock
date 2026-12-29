@@ -20,6 +20,7 @@ import { AroundLeague } from "./AroundLeague";
 import { BadgeJobs } from "./badge-jobs";
 import { MatchupCard, stageOf, ScoresNote } from "./MatchupCard";
 import { PreviewLink } from "./PreviewLink";
+import { NewsLineLater } from "./NewsLineLater";
 import { Icon } from "../site/Icon";
 import type { LastWeek } from "./last-week";
 import { lastShown, useLastWeek } from "./news-day";
@@ -821,6 +822,8 @@ export function ThisWeekView(props: {
   readonly leagueId?: string;
   /** The row under the starters (KeepOnPhone.tsx). */
   readonly keep?: JSX.Element | null;
+  /** The line about your players' news, at the end. */
+  readonly news?: JSX.Element | null;
   /** "Just now", under the score while games are on. */
   readonly justNow?: JSX.Element | null;
   readonly onOpen: (id: string) => void;
@@ -874,6 +877,7 @@ export function ThisWeekView(props: {
       {best !== null && <Side {...props} w={w} best={best} beside={beside} />}
       <Others lineup={w.mine} now={props.now} short here={short} />
       {best !== null && <Underfoot {...props} w={w} />}
+      {props.news}
       {props.keep}
     </Page>
   );
@@ -969,6 +973,28 @@ function keepCard(
   );
 }
 
+/** The line about your players' news, once both answers are in. An injury that a job
+ * above already says is not counted again. */
+function newsLine(
+  props: TabProps & { readonly leagueId: string },
+  username: string | null,
+  lineup: LoadedLineup | null,
+  advice: Loaded | null,
+): JSX.Element {
+  const { serverUrl, fetch, token, platform, storage, leagueId, now } = props;
+  const w = workOut(lineup, advice, platform);
+  const jobs = [...w.ir, ...w.jobs, ...(w.picked?.pickups ?? [])];
+  const inJobs = new Set(
+    jobs.flatMap((job) => [job.first, job.second]).flatMap((side) => side?.player?.name ?? []),
+  );
+  return (
+    <NewsLineLater
+      {...{ serverUrl, fetch, token, platform, leagueId, username, storage, inJobs, now }}
+      ready={platform !== "yahoo" && lineup?.kind === "ok" && advice !== null}
+    />
+  );
+}
+
 function WeekLoaded(props: TabProps & { readonly leagueId: string }): JSX.Element {
   const { lineup, advice, again } = useAnswers(props, props.leagueId);
   const { serverUrl, fetch, token, platform, storage, leagueId } = props;
@@ -1014,6 +1040,7 @@ function WeekLoaded(props: TabProps & { readonly leagueId: string }): JSX.Elemen
               platform={platform}
               leagueId={leagueId}
               keep={keepCard(props, leagueId, [lineup.loaded, advice.loaded])}
+              news={newsLine(props, username, lineup.loaded, advice.loaded)}
               preview={platform === "yahoo" ? null : <PreviewLink {...props} leagueId={leagueId} />}
               asking={{ fetch, serverUrl, token, platform, leagueId, username }}
               justNow={

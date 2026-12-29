@@ -356,6 +356,35 @@ describe("your turn with advice for an earlier board", () => {
     expect(line.getAttribute("data-quiet")).toBe("true");
   });
 
+  /** The stale board where the first option was the last pick, with these positions for
+   * the first option and the one after him. */
+  function overtaken(first: string, next: string): DraftState {
+    const [live] = demoMessages(demo({ picksMade: 30 })) as any[];
+    const last = live.snapshot.picks.at(-1).player.playerKey;
+    const before = structuredClone(
+      demoMessages(demo({ picksMade: 29 })).find((m) => m.type === "advice"),
+    ) as any;
+    const options = before.advice.advice.options.filter((o: any) => o.playerId !== last);
+    Object.assign(options[0], { position: first, playerId: last, name: "Gone" });
+    Object.assign(options[1], { position: next, name: "Next", behindBest: 1 });
+    Object.assign(options[2], { position: "WR", name: "Receiver", behindBest: 4 });
+    before.advice.advice.options = options;
+    const state = reduce(demoState({ picksMade: 29 }), { kind: "message", message: before });
+    return reduce(state, { kind: "message", message: live });
+  }
+
+  it.each(["K", "DEF"])("never puts a %s first because the players above him went", (late) => {
+    const advice = buildView(overtaken("RB", late), 7, NOW).advice;
+    expect(advice.fresh).toBe(false);
+    expect(advice.best?.name).toBe("Receiver");
+    expect(advice.others.find((row) => row.name === "Next")?.behind).toBeNull();
+  });
+
+  it("keeps the order where a runner is next, or where a defense led the answer", () => {
+    expect(buildView(overtaken("RB", "RB"), 7, NOW).advice.best?.name).toBe("Next");
+    expect(buildView(overtaken("DEF", "K"), 7, NOW).advice.best?.name).toBe("Next");
+  });
+
   it("is 'Plan for ...' for old advice while someone else is picking", () => {
     const [live] = demoMessages(demo({ picksMade: 27 }));
     const state = reduce(demoState({ picksMade: 26 }), { kind: "message", message: live });

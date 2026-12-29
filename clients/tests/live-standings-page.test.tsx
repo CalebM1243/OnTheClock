@@ -73,8 +73,13 @@ const answered = () =>
   );
 
 function show(fetch: LeagueFetch, storage = memory(), luck = LUCK) {
+  // The playoff chances are read too (standings-chances.test.tsx): not counted here.
+  const lineupOnly: LeagueFetch = (url, init) =>
+    url.includes("playoff-odds")
+      ? Promise.resolve({ status: 404, ok: false, json: () => Promise.resolve({}) })
+      : fetch(url, init);
   const asking = {
-    fetch,
+    fetch: lineupOnly,
     serverUrl: "",
     token: "k",
     platform: "espn" as const,

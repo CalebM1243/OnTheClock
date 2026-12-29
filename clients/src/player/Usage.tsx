@@ -10,9 +10,8 @@ import type { PlayerUsage } from "../core/api.gen";
 
 // Here, not with the sheet's styles: the prep pages open the sheet too and never show this.
 const CSS = `
-.otv .otv-usage h3 { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; line-height: 1.3; }
-.otv .otv-changed { margin-top: var(--ot-space-1); font-size: var(--ot-text-base); line-height: 1.45; }
-.otv .otv-share { margin: var(--ot-space-3) 0 0; }
+.otv .otv-changed { font-size: var(--ot-text-base); line-height: 1.45; }
+.otv .otv-share { margin: var(--ot-space-2) 0 0; }
 .otv-share svg { display: block; width: 100%; height: auto; }
 .otv-share line { stroke: var(--ot-axis); }
 .otv-share polyline { fill: none; stroke: var(--ot-text); stroke-width: 1.5; }
@@ -165,12 +164,11 @@ export function Usage(props: {
   const known = shares(usage);
   const sentence = usageSentence(usage);
   return (
-    <section class="otv-usage">
+    <div class="otv-usage">
       <style>{CSS}</style>
-      <h3>How he is used</h3>
       {sentence !== null && <p class="otv-changed">{sentence}</p>}
       {known.length > 1 && <Line known={known} />}
       <Table usage={usage} />
-    </section>
+    </div>
   );
 }

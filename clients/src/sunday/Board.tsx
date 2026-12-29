@@ -131,12 +131,14 @@ export function Board(props: {
   const idle = useIdle(HIDE_MS);
   const shift = SHIFTS[useBeat(SHIFT_MS) % SHIFTS.length] ?? SHIFTS[0];
   useEffect(() => keepScreenOn(), []);
-  const { lead, turns } = turnsOf(cardsOf(around), around.idle.length);
+  // One list for both: your game is told from the others by being the same card.
+  const cards = cardsOf(around);
+  const { lead, turns } = turnsOf(cards, around.idle.length);
   const turn = useBeat(TURN_MS) % turns.length;
   const narrow = width < NARROW;
   // Nothing is marked on a TV: the whole league watches it.
   const mine = narrow ? props.mine : undefined;
-  const games = yoursFirst(cardsOf(around), mine, lead, turns[turn] ?? []);
+  const games = yoursFirst(cards, mine, lead, turns[turn] ?? []);
   const scale = Math.min(width / WIDE, height / TALL);
   const style = narrow
     ? undefined

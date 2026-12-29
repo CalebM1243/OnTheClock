@@ -715,8 +715,10 @@ button.otc-foot:focus-visible { outline: 2px solid var(--link); outline-offset: 
   .otc-report-cols[data-mine] > * { grid-column: 1 / -1; }
   .otc-report-cols[data-mine] .otc-lineup { max-width: none; }
   .otc-report-cols[data-mine] .otc-lineup td.num { white-space: nowrap; }
-  .otc-report-cols[data-mine] .otc-lineup td.num :is(b, span, i) { display: inline-block; width: auto; margin-left: 8px; vertical-align: top; }
-  .otc-report-cols[data-mine] .otc-lineup td.num i { min-width: 3.6em; }
+  .otc-report-cols[data-mine] .otc-lineup td.num :is(b, span, i) { display: inline-block; width: auto; margin-left: 4px; vertical-align: baseline; }
+  /* One width each in every row, so that the places stand in one column inside the card. */
+  .otc-report-cols[data-mine] .otc-lineup td.num span { width: 5.1em; text-align: left; }
+  .otc-report-cols[data-mine] .otc-lineup td.num i { width: 3.4em; }
   /* Tighter, so that the whole starting lineup is on a laptop's first screen. */
   .otc-report-cols[data-mine] > .otc-report-mine { padding: 12px 16px; gap: 8px; }
   .otc-report-cols[data-mine] .otc-report-details { gap: 8px; }
@@ -725,6 +727,9 @@ button.otc-foot:focus-visible { outline: 2px solid var(--link); outline-offset: 
   .otc-report-cols[data-mine] .otc-report-mine .otc-odds-grid dd { font-size: calc(32 * var(--otc-u)); }
   .otc-report-cols[data-mine] .otc-lineup :is(th, td) { padding-block: 3px; }
 }
+/* The same at the usual text size (900px in em): none of the three may break, or the column is
+   made too narrow for them and "Strong" runs past the card's edge. */
+@container (min-width: 56.25em) { .otc-report-cols[data-mine] .otc-lineup td.num :is(b, span) { white-space: nowrap; } }
 
 /* A short window (a laptop with the browser zoomed to 150-200% is 325-430 px high in
    CSS pixels): header, clock, tabs and footer would leave the best pick a strip, or

@@ -6,6 +6,14 @@ import type { PreseasonLineOut, PreseasonSatOut } from "../core/api.gen";
 
 export const POSITIONS = ["QB", "RB", "WR", "TE"] as const;
 
+/** A position's heading, said the way the ages page says it. */
+export const MANY: Readonly<Record<string, string>> = {
+  QB: "Quarterbacks",
+  RB: "Running backs",
+  WR: "Wide receivers",
+  TE: "Tight ends",
+};
+
 /** A week's number, or every game. */
 export type Chosen = number | "all";
 
