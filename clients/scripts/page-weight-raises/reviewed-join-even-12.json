@@ -1,1 +1,7 @@
-{ "player-stats+later": 650, "player-stats": 150, "today": 150, "today+later": 800 }
+{
+  "player-stats+later": 900,
+  "player-stats": 150,
+  "sample+later": 800,
+  "today": 150,
+  "today+later": 1100
+}
