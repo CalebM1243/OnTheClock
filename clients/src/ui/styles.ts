@@ -586,9 +586,20 @@ button.otc-foot:focus-visible { outline: 2px solid var(--link); outline-offset: 
 .otc-turn-pick { flex-shrink: 0; font-size: calc(13 * var(--otc-u)); color: var(--muted); }
 .otc-turn-sub { font-size: calc(13 * var(--otc-u)); color: var(--muted); }
 .otc-turn-sub b { margin-right: 8px; color: var(--accent-text); }
-.otc-turn .otc-chips { flex-direction: column; gap: 2px; padding-top: 2px; }
-.otc-turn .otc-chip { display: flex; justify-content: space-between; gap: 8px; padding: 0; border-radius: 0; background: none; }
 .otc-turns[data-after="true"] .otc-turn-name { color: var(--soft); font-weight: 600; }
+/* The column's likely players (#2805): a picture, a name and a chance in line. */
+.otc-turn { gap: 2px; padding: 8px 0; }
+.otc-turn-sub { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+.otc-turn-sub b { margin-right: 0; }
+.otc-turn-likely { list-style: none; margin: 0; padding: 0; font-size: calc(14 * var(--otc-u)); }
+.otc-turn-likely li { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+.otc-turn-at { flex: none; width: 2.6em; font-size: calc(12 * var(--otc-u)); color: var(--muted); }
+.otc-turn-player { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.otc-turn-likely b { flex: none; min-width: 3em; text-align: right; }
+/* Beside the column the Opponents tab has every team, in two columns. */
+.otc-opps[data-column="true"] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+.otc-opps[data-column="true"] .otc-opp { border-top: 1px solid var(--line-soft); }
+.otc-opps[data-column="true"] .otc-opp:nth-child(-n + 2) { border-top: 0; }
 .otc[data-rails="team"], .otc[data-rails="both"] { display: grid; grid-template-rows: auto auto minmax(0, 1fr); column-gap: 12px; padding: 0 12px 12px; }
 .otc[data-rails="team"] { grid-template-columns: minmax(0, 1fr) 320px; grid-template-areas: "head head" "clock clock" "main team"; }
 .otc[data-rails="both"] { grid-template-columns: 280px minmax(0, 1fr) 320px; grid-template-areas: "head head head" "clock clock clock" "turns main team"; }

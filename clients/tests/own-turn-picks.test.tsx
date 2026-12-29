@@ -35,16 +35,17 @@ describe("on the person's turn", () => {
       (pick) => pick.managerId === opponents.upcoming[0]?.managerId,
     );
     expect(twice).toHaveLength(2);
-    render(<TurnRail opponents={opponents} />);
+    const { container } = render(<TurnRail opponents={opponents} />);
     expect(screen.getByText(AS_IF)).toBeTruthy();
-    expect(screen.getAllByText(`At ${twice[0]?.pick ?? ""}`).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(`At ${twice[1]?.pick ?? ""}`).length).toBeGreaterThan(0);
+    const led = [...container.querySelectorAll(".otc-turn-at")].map((one) => one.textContent);
+    expect(led).toContain(`At ${twice[0]?.pick ?? ""}`);
+    expect(led).toContain(`At ${twice[1]?.pick ?? ""}`);
   });
 
   it("says after your two picks when two come in a row", () => {
     const opponents = seen(11, 12);
     render(<TurnRail opponents={opponents} />);
-    expect(screen.getByText("11 teams pick after your two picks")).toBeTruthy();
+    expect(screen.getByText("11 teams after your two picks")).toBeTruthy();
     cleanup();
     render(<OpponentsTab opponents={opponents} hasMe onSayPresence={undefined} />);
     expect(screen.getByText("11 teams pick after your two picks")).toBeTruthy();
