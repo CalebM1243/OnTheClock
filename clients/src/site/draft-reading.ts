@@ -8,6 +8,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { ask, unanswered, type AskInit } from "../core/ask";
 import type { HostCheckable } from "../core/host-answer";
+import { readPrepDone, type PrepDone } from "./prep-done";
 
 export const DRAFT_READING = "/api/v1/account/draft-reading";
 /** The person's notes on players (core/tags.ts has the path; a test keeps the two alike). */
@@ -32,6 +33,8 @@ export interface Readings {
   readonly planned?: number;
   /** The same for the roster spots of an auction's plan. */
   readonly plannedSpots?: number;
+  /** The league's practice draft and printed sheet as the account has them (#2979). */
+  readonly done?: PrepDone;
 }
 
 export type ReadingFetch = (url: string, init: AskInit<"GET">) => Promise<HostCheckable>;
@@ -110,7 +113,23 @@ async function planned(
   return unanswered(got) ? undefined : got;
 }
 
-/** `league` (`sleeper:123`) is the one whose plan to read; without it no plan is asked for. */
+async function done(
+  fetchFn: ReadingFetch,
+  serverUrl: string,
+  token: string,
+  league: string | undefined,
+): Promise<Pick<Readings, "done"> | undefined> {
+  if (league === undefined) return undefined;
+  const found = await readPrepDone(fetchFn, serverUrl, token, league);
+  return found === undefined ? undefined : { done: found };
+}
+
+/** What of `parts` could be said, as one; undefined when nothing could. */
+const joined = (parts: readonly (Readings | undefined)[]): Readings | undefined =>
+  parts.every((part) => part === undefined) ? undefined : (Object.assign({}, ...parts) as Readings);
+
+/** `league` (`sleeper:123`) is the one whose plan and ticks to read; without it neither is
+ * asked for. */
 export async function readDraftReadings(
   fetchFn: ReadingFetch,
   serverUrl: string,
@@ -121,13 +140,14 @@ export async function readDraftReadings(
     rooms(fetchFn, serverUrl, token),
     listed(fetchFn, serverUrl, token),
     league === undefined ? undefined : planned(fetchFn, serverUrl, token, league),
+    done(fetchFn, serverUrl, token, league),
   ]);
-  return parts.every((part) => part === undefined) ? undefined : Object.assign({}, ...parts);
+  return joined(parts);
 }
 
 /** The readings once they arrive; asked only when `wanted` (there is a list to put them in).
- * With `whole` false only the draft rooms are asked for: a count of what is left needs no
- * more, and every page has that count in its header. */
+ * With `whole` false only what a count of what is left needs is asked for: the draft rooms
+ * and the league's ticks. Every page has that count in its header. */
 export function useDraftReadings(
   fetchFn: ReadingFetch,
   serverUrl: string,
@@ -143,7 +163,10 @@ export function useDraftReadings(
     let live = true;
     const read = whole
       ? readDraftReadings(fetchFn, serverUrl, token, league)
-      : rooms(fetchFn, serverUrl, token);
+      : Promise.all([
+          rooms(fetchFn, serverUrl, token),
+          done(fetchFn, serverUrl, token, league),
+        ]).then(joined);
     void read.then((readings) => {
       if (live) setFound({ league, ...(readings === undefined ? {} : { readings }) });
     });
