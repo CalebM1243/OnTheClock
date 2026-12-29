@@ -197,6 +197,8 @@ def test_a_finished_seasons_picks_come_from_that_years_list(
     fake_sleeper: FakeSleeperAPI,
 ) -> None:
     listed, week = values_test._backs([20.0, 10.0])
+    for row, name in zip(listed, ["Alpha", "Bravo"], strict=True):
+        row["player"]["last_name"] = name
 
     def answer(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json=listed if "/projections/" in request.url.path else week)
@@ -205,7 +207,7 @@ def test_a_finished_seasons_picks_come_from_that_years_list(
         side_effect=answer
     )
     fake_sleeper.responses["/state/nfl"] = {"season": "2026", "season_type": "regular", "week": 6}
-    their = _Their([("Made rb0", "RB", "KC", 3.0)])
+    their = _Their([("Made Alpha", "RB", "KC", 3.0)])
     with _api("off") as api:
         api.app.state.shown_picks = ShownPicks(None, their, lambda: NOW)  # type: ignore[attr-defined]
         body = api.get("/api/v1/season-values", params={"teams": 10}).json()
