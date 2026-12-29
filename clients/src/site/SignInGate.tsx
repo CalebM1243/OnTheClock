@@ -144,6 +144,11 @@ const WORDS = {
     "Sign in to see who is trending",
     "Whom everybody is adding and dropping, and whether he is free in your leagues.",
   ],
+  today: [
+    "Player news",
+    "Sign in to see what changed",
+    "Injuries, moves and playing time, your players first.",
+  ],
   record: [
     "Lineup record",
     "Sign in to see your lineup record",
@@ -169,6 +174,7 @@ type Unlisted =
   | "seasons"
   | "touchdowns"
   | "moves"
+  | "today"
   | "picks"
   | "record"
   | "season";
@@ -179,6 +185,7 @@ const UNLISTED: ReadonlySet<GatedPage> = new Set<Unlisted>([
   "seasons",
   "touchdowns",
   "moves",
+  "today",
   "picks",
   "record",
   "season",

@@ -1217,6 +1217,90 @@ const movesShown = {
         await page.getByRole("heading", { name: "March 14, 2027" }).waitFor();
     },
 };
+// Player news (#2875): a change of each kind, one of them on the ESPN team of a made-up league.
+const news = (id, name, day, fact) => ({
+    day,
+    playerId: id,
+    espnId: Number(id),
+    name,
+    position: "WR",
+    team: "KC",
+    known: true,
+    facts: [fact],
+});
+const newsShown = {
+    prepare: async (page) => {
+        const mine = { playerId: "11", name: "Alexander Longname-Fieldingham", position: "WR" };
+        const routes = {
+            "**/api/v1/today?**": {
+                today: "2027-10-12",
+                days: 7,
+                missing: ["adds"],
+                rows: [
+                    news("12", "Bo Wide", "2027-10-12", {
+                        kind: "injury",
+                        before: "Questionable",
+                        after: "Out",
+                    }),
+                    news("11", mine.name, "2027-10-12", {
+                        kind: "club",
+                        before: "NYJ",
+                        after: "KC",
+                    }),
+                    news("13", "Cal Field", "2027-10-11", {
+                        kind: "snaps",
+                        before: "41",
+                        after: "78",
+                    }),
+                ],
+            },
+            "**/api/v1/practice/espn-leagues": [
+                {
+                    leagueId: "111",
+                    name: "Office League",
+                    season: 2027,
+                    teams: 10,
+                    drafted: true,
+                    readAgeSeconds: 60,
+                },
+            ],
+            "**/api/v1/espn/leagues/111/trade-league**": {
+                week: 6,
+                weeksCounted: 5,
+                weeklySource: "Sleeper",
+                projectionsAt: null,
+                deadlineAt: null,
+                deadlineWeek: null,
+                keepsPlayers: false,
+                maxPlayers: 16,
+                teams: [
+                    {
+                        teamId: "1",
+                        label: "Your team",
+                        mine: true,
+                        record: "3-2",
+                        reserve: [],
+                        tendency: null,
+                        players: [{ ...mine, team: "KC", injury: null, rosPoints: 100 }],
+                    },
+                ],
+            },
+        };
+        for (const [url, json] of Object.entries(routes)) {
+            await page.route(url, (route) => route.fulfill({ json }));
+        }
+    },
+    act: async (page) => {
+        await page.evaluate(() => {
+            globalThis.localStorage.setItem(
+                "ontheclock.dashboard.v1",
+                JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
+            );
+        });
+        await page.reload();
+        await page.getByText("Yours", { exact: true }).waitFor();
+    },
+};
 const luckShown = {
     prepare: (page) =>
         page.route("**/api/v1/touchdown-luck?**", (route) =>
@@ -1769,6 +1853,16 @@ async function main(colorScheme) {
             const url = `http://127.0.0.1:${dashboard.address().port}/moves/`;
             const { prepare, act } = movesShown;
             screen(`dashboard /moves/ answered ${name}`, url, device, null, prepare, act);
+        }
+        // Player news with the days' changes, one of them on your team.
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+            ["360px", SMALL_PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/today/`;
+            const { prepare, act } = newsShown;
+            screen(`dashboard /today/ answered ${name}`, url, device, null, prepare, act);
         }
         // Touchdown luck with both of its lists.
         for (const [name, device] of [
