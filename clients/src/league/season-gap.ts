@@ -153,12 +153,19 @@ export function gapOf(
   };
 }
 
+/** You won the title: "What won it" only where you outscored second place. */
+function wonWords(gap: Gap, by: number, points: string): string {
+  if (gap.total > 0) return `What won it: ${points} ahead of ${gap.rival}`;
+  if (gap.total === 0) return `You won the title while scoring as many points as ${gap.rival}`;
+  const fewer = by === 1 ? "point" : "points";
+  return `You won the title while scoring ${by} fewer ${fewer} than ${gap.rival}`;
+}
+
 /** What the card says first. */
 export function gapHeadline(gap: Gap): string {
   const by = Math.abs(gap.total);
   const points = `${by} ${by === 1 ? "point" : "points"}`;
-  if (gap.won)
-    return `What won it: ${points} ${gap.total < 0 ? "behind" : "ahead of"} ${gap.rival}`;
+  if (gap.won) return wonWords(gap, by, points);
   if (gap.total > 0) return `You scored ${points} more than ${gap.rival}, the champion`;
   if (gap.total === 0) return `You scored as much as ${gap.rival}, the champion`;
   return `${gap.rival}, the champion, scored ${points} more than you`;
