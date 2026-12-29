@@ -622,7 +622,7 @@ async function searchTheLeague(page) {
  * a tap: opened, it has to fit as well. */
 async function openRow(page, id) {
     if (id === "weeks-ahead") {
-        await page.locator(".otl-wk-list summary").first().click();
+        await page.locator(".otl-wk-press").first().click();
         await page.locator(".otl-wk-seats li").first().waitFor();
     }
     if (id === "power") {
@@ -1536,8 +1536,40 @@ async function weekPlaying(browser, base) {
     return found;
 }
 
+/** Every other screen: the audits are nearly all of this file's time (313 of 341 s here), so
+ * league-pages-2.e2e.mjs takes the screens in between, as a file of its own in another job. The
+ * checks after the audits are all here. A new screen lands in one half or the other by itself. */
+const HALF = Number(process.env.OTC_LEAGUE_HALF ?? 0);
+
 /** How many screens are audited at once. */
 const LANES = 3;
+
+/** The checks that are not a screen's audit, each made once. */
+async function singleChecks(browser, base) {
+    check(
+        await practiceSideways(browser, base),
+        "on a phone held sideways the practice panel's advice still scrolls",
+    );
+    await wakeReadsAgain(browser, base);
+    await focusKept(browser, base);
+    const standings = await weekPlaying(browser, base);
+    check(
+        standings.length === 0,
+        `Standings shows a week being played in both views${standings.length ? `:\n  ${standings.join("\n  ")}` : ""}`,
+    );
+    await newLineShown(browser, base, PHONE);
+    await newLineShown(browser, base, SMALL_PHONE);
+    const cut = await wholeNames(browser, base);
+    check(
+        cut.length === 0,
+        `the score card says team names whole, with both scores on one line${cut.length ? `: ${cut.join("; ")}` : ""}`,
+    );
+    const notInView = await firstJobInView(browser, base);
+    check(
+        notInView.length === 0,
+        `the first job on This week is in view and the five buttons fit${notInView.length ? `: ${notInView.join("; ")}` : ""}`,
+    );
+}
 
 async function main() {
     check(existsSync(join(root, "dist/dashboard/index.html")), "the dashboard has been built");
@@ -1594,36 +1626,14 @@ async function main() {
             return lines.map((line) => `${screen.name} ${device}: ${line}`);
         };
         const audits = [];
-        for (const screen of screens())
+        for (const screen of screens().filter((_, at) => at % 2 === HALF))
             for (const [device, settings] of DEVICES)
                 audits.push(lane(() => audit(screen, device, settings)));
         for (const lines of await Promise.all(audits)) {
             problems.push(...lines);
             count += 1;
         }
-        check(
-            await practiceSideways(browser, base),
-            "on a phone held sideways the practice panel's advice still scrolls",
-        );
-        await wakeReadsAgain(browser, base);
-        await focusKept(browser, base);
-        const standings = await weekPlaying(browser, base);
-        check(
-            standings.length === 0,
-            `Standings shows a week being played in both views${standings.length ? `:\n  ${standings.join("\n  ")}` : ""}`,
-        );
-        await newLineShown(browser, base, PHONE);
-        await newLineShown(browser, base, SMALL_PHONE);
-        const cut = await wholeNames(browser, base);
-        check(
-            cut.length === 0,
-            `the score card says team names whole, with both scores on one line${cut.length ? `: ${cut.join("; ")}` : ""}`,
-        );
-        const notInView = await firstJobInView(browser, base);
-        check(
-            notInView.length === 0,
-            `the first job on This week is in view and the five buttons fit${notInView.length ? `: ${notInView.join("; ")}` : ""}`,
-        );
+        if (HALF === 0) await singleChecks(browser, base);
         check(
             problems.length === 0,
             `${count} screens with data pass WCAG 2.1 AA, the target sizes, the screen's width and the chart labels${problems.length ? `:\n  ${problems.join("\n  ")}` : ""}`,

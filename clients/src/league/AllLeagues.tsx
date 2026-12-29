@@ -584,6 +584,14 @@ function Corner(props: { readonly week: LeagueWeek | null; readonly now: number 
   ) : null;
 }
 
+/** Every league still to be played waits for its draft: when the soonest one is, if
+ * known. `undefined` once any has drafted, or with no league. */
+export function undraftedAll(leagues: readonly MyLeague[], now: number) {
+  if (leagues.length === 0 || !leagues.every((league) => league.undrafted)) return undefined;
+  const dates = leagues.flatMap((l) => (l.draftAt !== null && l.draftAt > now ? [l.draftAt] : []));
+  return { draftAt: dates.length > 0 ? Math.min(...dates) : null };
+}
+
 function draftText(league: MyLeague, now: number): string {
   if (league.onNow === true) return "Drafting now";
   if (league.draftAt === null || league.draftAt < now) return "Hasn't drafted yet";
@@ -847,6 +855,7 @@ function Cards(props: AllLeaguesProps & { readonly mine: MyLeagues }): JSX.Eleme
         {...props}
         leagues={playing}
         ended={mine.leagues.length > 0 && mine.leagues.every(over)}
+        undrafted={undraftedAll(active, props.now())}
         weekOf={read.weekOf}
         read={read.read}
         onBack={() => props.onPlayers?.(false)}

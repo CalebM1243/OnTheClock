@@ -912,7 +912,10 @@ describe("the page from league settings", () => {
     vi.stubGlobal("print", vi.fn());
     const printFor = async (store: ReturnType<typeof memory>): Promise<void> => {
       render(<CheatSheetApp serverUrl="https://otc.example" storage={store} fetch={fn} />);
-      fireEvent.click(screen.getByText("Make my sheet"));
+      // A league that was read makes its own sheet; a typed one waits for the press.
+      if (loadSetup(store).source.kind === "typed") {
+        fireEvent.click(screen.getByText("Make my sheet"));
+      }
       await screen.findByLabelText("Draft cheat sheet");
       fireEvent.click(screen.getByText("Print or save as PDF"));
       cleanup();
@@ -1191,16 +1194,40 @@ describe("with a league chosen", () => {
   const show = (store: ReturnType<typeof memory>) =>
     render(<CheatSheetApp serverUrl="https://otc.example" storage={store} fetch={fn} />);
 
-  it("takes one tap: what the row leaves out, the button, and the settings folded", async () => {
-    show(chosen());
+  it("makes itself, counts as not printed, and keeps the form once asked for", async () => {
+    sent.length = 0;
+    const store = chosen();
+    show(store);
+    const sheet = await screen.findByLabelText("Draft cheat sheet");
+    expect(sheet.querySelector("h2")?.textContent).toBe("Sunday Crew, pick 3");
+    expect(sent).toHaveLength(1);
+    expect(loadReady(store).printed).toEqual({});
+    fireEvent.click(screen.getByText("Change settings"));
     expect(screen.getByText("16 rounds, 7 bench")).toBeTruthy();
     const fold = screen.getByText("Change settings").closest("details") as HTMLDetailsElement;
     expect(fold.open).toBe(false);
     expect(fold.textContent).toContain("A Sleeper draft");
     expect(screen.queryByLabelText("Draft spot")).toBeNull();
+    await new Promise((done) => setTimeout(done, 20));
+    expect(sent).toHaveLength(1); // it does not make itself again
     fireEvent.click(screen.getByText("Make my sheet"));
-    const sheet = await screen.findByLabelText("Draft cheat sheet");
-    expect(sheet.querySelector("h2")?.textContent).toBe("Sunday Crew, pick 3");
+    await screen.findByLabelText("Draft cheat sheet");
+    expect(sent).toHaveLength(2);
+  });
+
+  it.each([
+    ["an auction", { auction: true }],
+    ["a rookie draft", { rookie: { id: "111", rounds: 4, picks: [3, 15] } }],
+    ["a typed league", { source: { kind: "typed" } }],
+    ["settings not read", { settingsRead: false }],
+    ["scoring not checked", { scoringChecked: false }],
+    ["a draft spot nobody knows", { slot: 0 }],
+  ])("waits for a press with %s", async (_what, extra) => {
+    sent.length = 0;
+    show(chosen(extra));
+    await new Promise((done) => setTimeout(done, 20));
+    expect(sent).toEqual([]);
+    expect(screen.getByText("Make my sheet")).toBeTruthy();
   });
 
   it("leaves the pick out of an auction's title, and counts no rounds", () => {

@@ -298,3 +298,24 @@ def test_the_answer_waits_for_the_callers_turn(
     with _api() as api:
         assert api.get("/api/v1/players/fa/seasons").status_code == 200
     assert len(callers) == 1
+
+
+@pytest.mark.parametrize("pass_td", [4, 6])
+def test_the_exact_address_the_page_builds_is_answered(pass_td: int) -> None:
+    """``seasonsPath`` in ``player/EarlierSeasons.tsx`` (issue #2773)."""
+    with _api() as api:
+        answer = api.get(f"/api/v1/players/q1/seasons?scoring=ppr&passTd={pass_td}&tePremium=0")
+    assert answer.status_code == 200, answer.text
+    assert answer.json()["seasons"]
+
+
+def test_six_point_passing_touchdowns_change_a_quarterbacks_total() -> None:
+    thrown = _row("q1", 5, pos="QB")
+    thrown["stats"]["pass_td"] = 3.0
+    with _api() as api:
+        api.app.state.past_seasons._held = {2025: _season(2025, thrown)}  # type: ignore[attr-defined]
+        path = "/api/v1/players/q1/seasons?scoring=ppr&tePremium=0&passTd="
+        four, six, five = (api.get(f"{path}{n}") for n in (4, 6, 5))
+    totals = [a.json()["seasons"][0]["points"] for a in (four, six)]
+    assert totals[1] - totals[0] == pytest.approx(6.0)
+    assert five.status_code == 422
