@@ -89,6 +89,12 @@ describe("the four parts", () => {
     const second = team(5, 1250, { drafted: 1250 });
     const won = gapOf({ ...ODDS, mine: 10 }, card([CHAMP, second]), 10);
     expect(won && gapHeadline(won)).toBe("What won it: 230 points ahead of Fifth");
+    const short = gapOf({ ...ODDS, mine: 10 }, card([CHAMP, team(5, 1520, {})]), 10);
+    expect(short && gapHeadline(short)).toBe(
+      "You won the title while scoring 40 fewer points than Fifth",
+    );
+    const level = gapOf({ ...ODDS, mine: 10 }, card([CHAMP, team(5, 1480, {})]), 10);
+    expect(level && gapHeadline(level)).toContain("as many points as Fifth");
     const more = gapOf(ODDS, card([team(3, 1500, { drafted: 1500 }), CHAMP]), 10);
     expect(more && gapHeadline(more)).toContain("You scored 20 points more than Night Shift");
     expect(more && luckLine(more)).toBe("The schedule cost you 2.5 wins.");
