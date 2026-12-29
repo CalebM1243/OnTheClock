@@ -115,6 +115,10 @@ export const LEAGUE_CSS = `
 /* The first grey card is as tall as the matchup card that takes its place. */
 .ots-frame[data-view="week"] .ots-skel-card, :root[data-tab="week"] .otc-first-known .ots-skel-card { min-height: 230px; }
 .ots-frame[data-view="lineup"] .ots-skel-card, :root[data-tab="lineup"] .otc-first-known .ots-skel-card { min-height: 285px; }
+/* On the days last week's result is told (data-news, theme-init.js), its row has its place. */
+.ots-skel-news { display: none; position: absolute; inset: -56px 0 auto; height: 44px; border: 1px solid var(--ot-line); border-radius: var(--ot-radius-lg); background: var(--ot-surface); box-sizing: border-box; }
+:root[data-news] .ots-frame[data-view="week"] .ots-skel-tab, :root[data-news][data-tab="week"] .otc-first-known .ots-skel-tab { position: relative; margin-top: 56px; }
+:root[data-news] .ots-frame[data-view="week"] .ots-skel-news, :root[data-news][data-tab="week"] .otc-first-known .ots-skel-news { display: block; }
 /* From 900 px these tabs come in two columns, and so do their grey shapes: a second card
  * (::before its surface, ::after its pulsing rows) stands where the second column will. */
 @media (min-width: 900px) {

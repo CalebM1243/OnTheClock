@@ -56,6 +56,7 @@ export function Skeleton(props: {
   useLayoutEffect(() => shapesShown(shapes.current), []);
   return (
     <div class={`ots-skel ots-skel-wait${shape === "tab" ? " ots-skel-tab" : ""}`} ref={shapes}>
+      {shape === "tab" && <span class="ots-skel-news" aria-hidden="true" />}
       {shape !== "rows" && (
         <div class="ots-skel-card">
           {props.children}
