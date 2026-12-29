@@ -45,6 +45,9 @@ from ontheclock.waivers.espn import EspnKeptRules
 Mark = Callable[[str | None], str | None]
 
 
+SEASONS = range(2000, 2101)
+
+
 class LastSeason(ExtensionModel):
     """The copy as it is saved."""
 
@@ -155,7 +158,8 @@ def last_season(reads: Reads, mark: Mark) -> LastSeason | None:
 
 
 def _finished(reads: Reads) -> int | None:
-    """The newest season these reads show as finished."""
+    """The newest season these reads show as finished. A saved read may hold any number, so
+    only :data:`SEASONS` count."""
     seasons = []
     if reads.history is not None:
         seasons.append(reads.history[0].season)
@@ -165,11 +169,10 @@ def _finished(reads: Reads) -> int | None:
         snapshot, at = reads.practice
         # A league page read in the new year, of a league that drafted: that season is over
         # or in its last game, even if no history of it was sent.
-        if snapshot.league.draft_detail.drafted and at >= datetime(
-            snapshot.season + 1, 1, 1, tzinfo=UTC
-        ):
+        new_year = snapshot.season in SEASONS and at.astimezone(UTC).year > snapshot.season
+        if snapshot.league.draft_detail.drafted and new_year:
             seasons.append(snapshot.season)
-    return max(seasons, default=None)
+    return max((season for season in seasons if season in SEASONS), default=None)
 
 
 def _only_needed(league: EspnLeague, picks: Sequence[EspnDraftPick] | None) -> EspnLeague:

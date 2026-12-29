@@ -1695,6 +1695,7 @@ async def _dropping_old(app: FastAPI) -> AsyncIterator[None]:
                     await asyncio.to_thread(job)
                 except (sqlite3.Error, OSError) as exc:
                     log.warning("old %s could not be dropped (%s)", what, type(exc).__name__)
+            last_season.drop_old_reads(app)
             await asyncio.sleep(TIDY_EVERY_SECONDS)
 
     task = asyncio.create_task(loop(), name="drop-old")

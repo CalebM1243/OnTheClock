@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import sqlite3
 import threading
 import time
 from collections import OrderedDict
@@ -133,7 +132,7 @@ async def keep_last_season(request: Request, league_id: str) -> None:
         return
     try:
         await asyncio.to_thread(make, store, account.id, tag, await _mark(request.app))
-    except (sqlite3.Error, ValueError) as exc:
+    except Exception as exc:  # whatever it is, the read was taken
         log.warning("last season: not kept (%s)", type(exc).__name__)
 
 
@@ -157,7 +156,7 @@ async def make_all(app: FastAPI, pause: float = BETWEEN_SECONDS) -> int:
                 continue
             try:
                 made += await asyncio.to_thread(make, store, account_id, tag, mark)
-            except (sqlite3.Error, ValueError) as exc:
+            except Exception as exc:  # one league is never why the others get none
                 log.warning("last season: not made (%s)", type(exc).__name__)
             await forget_if_deleted(app, account)
             await asyncio.sleep(pause)
@@ -255,8 +254,7 @@ async def scouted(request: Request, league_id: str) -> LastRead | None:
     teams, now_read = _teams_now(request, league_id, last)
     key = (account.id, league_id, last.season, last.read_at, now_read, await service.model_mark())
     known, now = _remembered(request.app), time.monotonic()
-    for old in [k for k, v in known.items() if now - v.at >= REMEMBER_SECONDS]:
-        del known[old]
+    drop_old_reads(request.app)
     if key in known:
         return known[key].read
     players: SleeperPlayerList | None = getattr(request.app.state, "sleeper_players", None)
@@ -271,10 +269,26 @@ async def scouted(request: Request, league_id: str) -> LastRead | None:
     report = read.report.model_copy(
         update={"read_at": last.read_at, "season": last.season, "last_season": True}
     )
-    known[key] = _Known(now, LastRead(report, read.styles))
-    while len(known) > MAX_REMEMBERED:
-        known.popitem(last=False)
-    return known[key].read
+    done = LastRead(report, read.styles)
+    # Deleted while it was worked out: not remembered. Nothing may wait between the two.
+    if _still_kept(request.app, account.id, league_id):
+        known[key] = _Known(now, done)
+        while len(known) > MAX_REMEMBERED:
+            known.popitem(last=False)
+    return done
+
+
+def _still_kept(app: FastAPI, account: int, league_id: str) -> bool:
+    store = _store(app)
+    rows = None if store is None else store.rows(account, purge=False)
+    return store is not None and (store.tag(league_id), Kind.LAST_SEASON) in (rows or ())
+
+
+def drop_old_reads(app: FastAPI) -> None:
+    """Forget what was worked out over a day ago."""
+    known, now = _remembered(app), time.monotonic()
+    for old in [k for k, v in list(known.items()) if now - v.at >= REMEMBER_SECONDS]:
+        known.pop(old, None)
 
 
 def _teams_now(
@@ -358,8 +372,8 @@ async def delete_last_season(
 
 def _forget_remembered(app: FastAPI, account: int) -> None:
     known = _remembered(app)
-    for key in [k for k in known if k[0] == account]:
-        del known[key]
+    for key in [k for k in list(known) if k[0] == account]:
+        known.pop(key, None)
 
 
 def register(app: FastAPI, holders: AccountDataHolders) -> None:
@@ -373,9 +387,10 @@ def register(app: FastAPI, holders: AccountDataHolders) -> None:
         return sum(kind is Kind.LAST_SEASON for _, kind in rows)
 
     def forget(account: int) -> int:
-        _forget_remembered(app, account)
         store = _store(app)
-        return 0 if store is None else store.forget_last_seasons(account)
+        gone = 0 if store is None else store.forget_last_seasons(account)
+        _forget_remembered(app, account)  # after the file: see _still_kept's caller
+        return gone
 
     holders.register(
         "espn-last-season",

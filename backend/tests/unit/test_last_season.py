@@ -8,6 +8,7 @@ import json
 import sqlite3
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -26,6 +27,7 @@ from ontheclock.practice.last_season import LastSeason, final_places
 from ontheclock.prediction.features import N_FEATURES, Weights
 from ontheclock.prediction.models import LogitMixture, load_model, save_model
 from ontheclock.privacy import ExclusionList
+from ontheclock.scouting.service import LastRead, ScoutingService
 from ontheclock.sealing import DataKey
 from ontheclock.transactions.espn import EspnHistorySnapshot
 from tests.conftest import FakeSleeperAPI
@@ -228,6 +230,84 @@ def test_a_start_makes_the_copies_from_reads_already_kept(
         assert asyncio.run(api_module.make_all(client.app, pause=0)) == 1
         assert asyncio.run(api_module.make_all(client.app, pause=0)) == 0
     assert len(saved(tmp_path)) == 1
+
+
+@pytest.mark.parametrize("season", [10**12, 9999, -5, 0])
+def test_a_season_that_cant_be_makes_no_copy_and_stops_nothing(
+    server: Any, people: dict[str, Headers], tmp_path: Path, season: int
+) -> None:
+    with server(JANUARY) as client:
+        send(client, people["jake"], "practice", {**finished(), "season": season})
+        assert saved(tmp_path) == []
+        send(client, people["sam"], "practice", finished())
+    with closing(sqlite3.connect(tmp_path / COPIES_FILE)) as db, db:
+        db.execute("DELETE FROM copies WHERE kind = 'last_season'")
+    with server(JANUARY + timedelta(days=3)) as client:
+        assert asyncio.run(api_module.make_all(client.app, pause=0)) == 1
+
+
+def test_one_leagues_failure_ends_neither_the_upload_nor_the_start(
+    server: Any, people: dict[str, Headers], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    make, fails = api_module.make, [True]
+
+    def failing(store: LeagueCopies, account: int, *args: Any) -> bool:
+        if fails[0] and account == store.accounts()[0]:
+            raise OverflowError("any kind")
+        return make(store, account, *args)
+
+    monkeypatch.setattr(api_module, "make", failing)
+    checked: list[int] = []
+    check = api_module.forget_if_deleted
+
+    async def counted(app: Any, account: Any) -> bool:
+        checked.append(account.id)
+        return await check(app, account)
+
+    with server(JANUARY) as client:
+        for who in people.values():
+            send(client, who, "practice", finished())
+        assert len(saved(tmp_path)) == 1
+        monkeypatch.setattr(api_module, "forget_if_deleted", counted)
+        assert asyncio.run(api_module.make_all(client.app, pause=0)) == 0
+        assert len(checked) == 1  # the one that failed, looked at all the same
+        fails[0] = False
+        assert asyncio.run(api_module.make_all(client.app, pause=0)) == 1
+
+
+def test_what_is_worked_out_is_not_remembered_once_the_copy_is_deleted(
+    server: Any, people: dict[str, Headers], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    jake = people["jake"]
+    work = ScoutingService.last_season
+    with server(JANUARY) as client:
+        send(client, jake, "practice", finished())
+        (copy,) = client.get(KEPT, headers=jake).json()
+
+        async def deleted_meanwhile(self: ScoutingService, *args: Any) -> LastRead:
+            read = await work(self, *args)
+            store = api_module._store(client.app)
+            assert store is not None
+            assert store.drop_last_season(store.accounts()[0], copy["league"], copy["season"])
+            return read
+
+        monkeypatch.setattr(ScoutingService, "last_season", deleted_meanwhile)
+        assert client.get(PATH, headers=jake).status_code == 200
+        assert not client.app.state.last_season_reads
+        assert client.get(PATH, headers=jake).status_code == 404
+
+
+def test_what_was_worked_out_goes_after_a_day(server: Any, people: dict[str, Headers]) -> None:
+    jake = people["jake"]
+    with server(JANUARY) as client:
+        send(client, jake, "practice", finished())
+        assert client.get(PATH, headers=jake).status_code == 200
+        reads = client.app.state.last_season_reads
+        api_module.drop_old_reads(client.app)
+        ((key, known),) = reads.items()
+        reads[key] = replace(known, at=known.at - api_module.REMEMBER_SECONDS)
+        api_module.drop_old_reads(client.app)
+        assert not reads
 
 
 def test_a_league_still_playing_or_not_drafted_makes_no_copy(
