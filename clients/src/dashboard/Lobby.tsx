@@ -265,6 +265,17 @@ export function OtherDraftFold(props: {
   );
 }
 
+/** While August's games are on (#2710). */
+function PreseasonLink(): JSX.Element {
+  return (
+    <section class="ots-card otd-summer">
+      <a class="otd-preseason" href="/app/preseason/">
+        Preseason games: who played, and who got the ball
+      </a>
+    </section>
+  );
+}
+
 /** The off-season's road (#2706), under a page with no draft date: its code is fetched only
  * in the months the road runs. */
 export function RoadLater(props: {
@@ -289,5 +300,11 @@ export function RoadLater(props: {
     };
   }, [inRoad]);
   const Found = found;
-  return Found === null || !inRoad ? null : <Found now={now} />;
+  const road = Found === null || !inRoad ? null : <Found now={now} />;
+  return (
+    <>
+      {month === 7 && <PreseasonLink />}
+      {road}
+    </>
+  );
 }

@@ -30,6 +30,7 @@ import { howLong, PLAYING_TIME } from "../site/links-to";
 import { latestWords } from "./latest";
 import { hasPath, InLeague } from "./Path";
 import { Practice } from "./Practice";
+import { Preseason } from "./Preseason";
 import { StandingPart } from "./Standing";
 import { SHEET_CSS } from "./styles";
 import type { Facts, PlayerLeague, TapPlayer } from "./Tap";
@@ -238,6 +239,7 @@ function Head(props: {
           <Injury status={player.injury ?? null} part={view?.bodyPart ?? null} />
         </p>
         <Practice line={view?.practice} team={team} />
+        <Preseason brief={view?.preseason} />
         {owner !== null && (
           <p class="otv-owner" data-status={view?.status}>
             {owner}

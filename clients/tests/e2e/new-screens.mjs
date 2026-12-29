@@ -166,3 +166,46 @@ NEW_SCREENS.push({
         await page.locator(".oti-man").first().waitFor(WAIT);
     },
 });
+
+const evening = (playerId, position, team, started, snaps) => ({
+    week: 1,
+    day: "2026-08-13",
+    gameId: "made-up-game",
+    playerId,
+    name: `A Made Up ${position} With A Long Name ${playerId}`,
+    position,
+    team,
+    started,
+    snaps,
+    teamSnaps: 64,
+    targets: 12,
+    carries: 11,
+    catches: 2,
+    rushYards: 30,
+    receivingYards: 20,
+    passes: 0,
+    completions: 0,
+    passYards: 0,
+    touchdowns: 1,
+});
+
+NEW_SCREENS.push({
+    name: "Preseason",
+    path: "/preseason/",
+    before: answer("**/api/v1/preseason", () => ({
+        season: 2026,
+        current: true,
+        lines: [
+            evening("made-up-1", "QB", "KC", true, 30),
+            evening("made-up-2", "RB", "KC", true, 18),
+            evening("made-up-3", "WR", "DEN", false, null),
+        ],
+        satOut: [{ week: 1, playerId: "made-up-4", name: "Sat Out", position: "TE", team: "KC" }],
+    })),
+    async act(page) {
+        await page.locator(".otpre-man").first().waitFor(WAIT);
+        await button(page, "By club").click();
+        await page.locator(".otpre-club summary").first().click();
+        await page.locator(".otpre-sat summary").click();
+    },
+});

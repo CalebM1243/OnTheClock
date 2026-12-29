@@ -6093,6 +6093,17 @@
      ],
      "x-omitted": true
     },
+    "preseason": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/PreseasonBrief"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "x-omitted": true
+    },
     "restPoints": {
      "anyOf": [
       {
@@ -6422,6 +6433,48 @@
     "published"
    ],
    "title": "PracticeLine",
+   "type": "object"
+  },
+  "PreseasonBrief": {
+   "additionalProperties": false,
+   "description": "One player's preseason so far, for his player view.",
+   "properties": {
+    "carries": {
+     "title": "Carries",
+     "type": "integer"
+    },
+    "games": {
+     "title": "Games",
+     "type": "integer"
+    },
+    "snaps": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Snaps"
+    },
+    "started": {
+     "title": "Started",
+     "type": "integer"
+    },
+    "targets": {
+     "title": "Targets",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "games",
+    "started",
+    "snaps",
+    "targets",
+    "carries"
+   ],
+   "title": "PreseasonBrief",
    "type": "object"
   },
   "RankedPlayer": {

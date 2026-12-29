@@ -586,6 +586,57 @@
     ]
    }
   },
+  "/api/v1/preseason": {
+   "get": {
+    "operationId": "preseason_route_api_v1_preseason_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "season",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 2100,
+         "minimum": 2020,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Season"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PreseasonOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Preseason Route",
+    "tags": [
+     "nfl"
+    ]
+   }
+  },
   "/api/v1/win-chances": {
    "get": {
     "operationId": "win_chances_route_api_v1_win_chances_get",
@@ -2499,6 +2550,194 @@
     "out"
    ],
    "title": "PoolPlayerOut",
+   "type": "object"
+  },
+  "PreseasonLineOut": {
+   "additionalProperties": false,
+   "properties": {
+    "carries": {
+     "title": "Carries",
+     "type": "integer"
+    },
+    "catches": {
+     "title": "Catches",
+     "type": "integer"
+    },
+    "completions": {
+     "title": "Completions",
+     "type": "integer"
+    },
+    "day": {
+     "format": "date",
+     "title": "Day",
+     "type": "string"
+    },
+    "gameId": {
+     "title": "Gameid",
+     "type": "string"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "passYards": {
+     "title": "Passyards",
+     "type": "integer"
+    },
+    "passes": {
+     "title": "Passes",
+     "type": "integer"
+    },
+    "playerId": {
+     "title": "Playerid",
+     "type": "string"
+    },
+    "position": {
+     "title": "Position",
+     "type": "string"
+    },
+    "receivingYards": {
+     "title": "Receivingyards",
+     "type": "integer"
+    },
+    "rushYards": {
+     "title": "Rushyards",
+     "type": "integer"
+    },
+    "snaps": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Snaps"
+    },
+    "started": {
+     "title": "Started",
+     "type": "boolean"
+    },
+    "targets": {
+     "title": "Targets",
+     "type": "integer"
+    },
+    "team": {
+     "title": "Team",
+     "type": "string"
+    },
+    "teamSnaps": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Teamsnaps"
+    },
+    "touchdowns": {
+     "title": "Touchdowns",
+     "type": "integer"
+    },
+    "week": {
+     "title": "Week",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "week",
+    "day",
+    "gameId",
+    "playerId",
+    "name",
+    "position",
+    "team",
+    "started",
+    "snaps",
+    "teamSnaps",
+    "targets",
+    "carries",
+    "catches",
+    "rushYards",
+    "receivingYards",
+    "passes",
+    "completions",
+    "passYards",
+    "touchdowns"
+   ],
+   "title": "PreseasonLineOut",
+   "type": "object"
+  },
+  "PreseasonOut": {
+   "additionalProperties": false,
+   "properties": {
+    "current": {
+     "title": "Current",
+     "type": "boolean"
+    },
+    "lines": {
+     "items": {
+      "$ref": "#/components/schemas/PreseasonLineOut"
+     },
+     "title": "Lines",
+     "type": "array"
+    },
+    "satOut": {
+     "items": {
+      "$ref": "#/components/schemas/PreseasonSatOut"
+     },
+     "title": "Satout",
+     "type": "array"
+    },
+    "season": {
+     "title": "Season",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "season",
+    "current",
+    "lines",
+    "satOut"
+   ],
+   "title": "PreseasonOut",
+   "type": "object"
+  },
+  "PreseasonSatOut": {
+   "additionalProperties": false,
+   "properties": {
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "playerId": {
+     "title": "Playerid",
+     "type": "string"
+    },
+    "position": {
+     "title": "Position",
+     "type": "string"
+    },
+    "team": {
+     "title": "Team",
+     "type": "string"
+    },
+    "week": {
+     "title": "Week",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "week",
+    "playerId",
+    "name",
+    "position",
+    "team"
+   ],
+   "title": "PreseasonSatOut",
    "type": "object"
   },
   "RoleOut": {

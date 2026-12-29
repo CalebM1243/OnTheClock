@@ -63,6 +63,7 @@ export const LOBBY_CSS = `${CALENDAR_CSS}
 @media (max-width: 899px) { .otd-home:has(.otd-espnstart) .otd-art { display: none; } }
 .otd-other .otd-box { padding-top: var(--ot-space-1); }
 .otd-other .otd-espn { margin-top: var(--ot-space-4); }
+.otd-preseason { display: flex; align-items: center; min-height: 44px; color: var(--ot-link); }
 .otd-setup .otd-espn a { display: inline-block; padding: 11px 0; margin: -11px 0; }
 .otd-record-top { display: flex; align-items: center; gap: var(--ot-space-4); }
 .otd-record-words p { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); }
@@ -90,7 +91,7 @@ export const LOBBY_CSS = `${CALENDAR_CSS}
      Last, the link box's line (left) and the ways on (right), which move up into a free half. */
   .ots-frame > .otd-setup.otd-lobby { display: grid; max-width: none; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-auto-flow: row dense; gap: var(--ot-space-4); }
   .ots-frame > .otd-lobby > * { grid-column: 1 / -1; }
-  .ots-frame > .otd-lobby:has(> .otd-left, > .otd-others) > .otd-lead:not(:has(.otd-order)), .ots-frame > .otd-lobby > :is(.otd-other, .otd-who-foot) { grid-column: 1; }
+  .ots-frame > .otd-lobby:has(> .otd-left, > .otd-others) > .otd-lead:not(:has(.otd-order)), .ots-frame > .otd-lobby > :is(.otd-other, .otd-summer, .otd-who-foot) { grid-column: 1; }
   .ots-frame > .otd-lobby > :is(.otd-left, .otd-others, .otd-privacy) { grid-column: 2; }
   .ots-frame > .otd-lobby:has(> .otd-left):has(> .otd-others) > .otd-lead:not(:has(.otd-order)) { grid-row: span 2; }
   .ots-frame > .otd-lobby:has(> .otd-lead > .otd-order) > .otd-left, .ots-frame > .otd-lobby:has(> .otd-lead > .otd-order):not(:has(> .otd-left)) > .otd-others { grid-column: 1; }

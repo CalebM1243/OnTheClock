@@ -106,6 +106,11 @@ const WORDS = {
     "Sign in to see the practice report",
     "Who practiced on which day.",
   ],
+  preseason: [
+    "Preseason",
+    "Sign in to see the preseason games",
+    "Who played, and who got the ball.",
+  ],
   sunday: ["Your Sunday", "Sign in to see your Sunday", "Which game to turn on."],
   rankings: ["Rankings", "Sign in to see the rankings", "This week and the rest of the season."],
   timeout: [
@@ -166,6 +171,7 @@ type Unlisted =
   | "start"
   | "outlook"
   | "injuries"
+  | "preseason"
   | "seasons"
   | "touchdowns"
   | "moves"
@@ -176,6 +182,7 @@ const UNLISTED: ReadonlySet<GatedPage> = new Set<Unlisted>([
   "start",
   "outlook",
   "injuries",
+  "preseason",
   "seasons",
   "touchdowns",
   "moves",
