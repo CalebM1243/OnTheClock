@@ -25,14 +25,12 @@ export const ODDS_CSS = `
 .otl-picks-games, .otl-picks-table { list-style: none; margin: 0; padding: 0; }
 .otl-picks-games { display: flex; flex-direction: column; gap: var(--ot-space-4); margin: var(--ot-space-3) 0; }
 .otl-picks-games [role="group"] { display: flex; flex-wrap: wrap; gap: var(--ot-space-2); }
-.ots-frame .otl-picks-games button { flex: 1 1 0; min-width: min(7em, 100%); display: flex; align-items: center; justify-content: center; gap: var(--ot-space-1); min-height: 48px; padding: var(--ot-space-2); margin: 0; border: 1px solid var(--ot-grid); border-radius: var(--ot-radius-md); background: transparent; color: var(--ot-text); font: inherit; white-space: normal; overflow-wrap: anywhere; cursor: pointer; }
+.ots-frame .otl-picks-games button { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; justify-content: center; gap: var(--ot-space-1); min-height: 48px; padding: var(--ot-space-2); margin: 0; border: 1px solid var(--ot-grid); border-radius: var(--ot-radius-md); background: transparent; color: var(--ot-text); font: inherit; white-space: normal; overflow-wrap: anywhere; cursor: pointer; }
 .ots-frame .otl-picks-games button[aria-pressed="true"] { background: var(--ot-raised); border-color: var(--ot-series-1); box-shadow: inset 0 0 0 1px var(--ot-series-1); font-weight: 700; }
 .otl-picks-games svg, .otl-picks-games .ot-disc { flex-shrink: 0; }
-/* The button's inside: the disc beside the name, or over it where the button is narrow
-   (a small phone, large text), so the name keeps the whole width. */
-.ots-frame .otl-picks-games button { container-type: inline-size; }
+/* The disc beside the name. The buttons are as wide as their words, so the two teams of a
+   game go one under the other where they don't fit side by side. */
 .otl-picks-side { display: flex; align-items: center; justify-content: center; gap: var(--ot-space-1); max-width: 100%; }
-@container (max-width: 8.5em) { .otl-picks-side { flex-direction: column; } }
 .otl-picks-acts { display: flex; flex-wrap: wrap; gap: var(--ot-space-3); margin: 0 0 var(--ot-space-3); }
 .ots-frame .otl-picks-acts button { max-width: 100%; margin: 0; white-space: normal; }
 .otl-picks-table li { display: grid; grid-template-columns: 1.6rem auto minmax(0, 1fr) auto auto; align-items: center; gap: var(--ot-space-2); padding: var(--ot-space-2) 0; }
