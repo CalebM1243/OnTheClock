@@ -102,8 +102,14 @@ def test_the_view_says_what_sleeper_knows_is_new(
         {"player_id": "fb", "count": 0},
     ]
     places = {"fa": ("RB", 2), "fb": ("LG", 1)}
+
+    async def none_yet() -> None:
+        return None
+
     with _api() as api:
-        api.app.state.sleeper_players = SimpleNamespace(positions=dict, depth=lambda: places)  # type: ignore[attr-defined]
+        api.app.state.sleeper_players = SimpleNamespace(
+            positions=dict, index=none_yet, depth=lambda: places
+        )  # type: ignore[attr-defined]
         view, other, third = _view(api, "fa"), _view(api, "fb"), _view(api, "theirs")
     news_at = datetime.fromisoformat(view["latest"]["newsAt"])
     assert news_at == datetime.fromtimestamp(NEWS_MS / 1000, UTC)
