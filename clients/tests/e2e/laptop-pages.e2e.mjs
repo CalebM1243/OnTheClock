@@ -57,10 +57,10 @@ try {
 
     await openTab(page, "What if");
     await page.getByRole("button", { name: "Lineups", exact: true }).click();
-    const [table, weeks] = await Promise.all(
+    const [table, changed] = await Promise.all(
         [".otw-both", ".otw-weeks"].map((card) => page.locator(card).boundingBox()),
     );
-    check(weeks.x > table.x + table.width, "what if: the changed weeks stand beside the table");
+    check(changed.x > table.x + table.width, "what if: the changed weeks stand beside the table");
     await page.getByRole("button", { name: "Schedules", exact: true }).click();
     const teamNames = page.locator(".otw-swaps tbody .otl-team-name");
     await teamNames.first().waitFor();
