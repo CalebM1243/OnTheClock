@@ -1,0 +1,11 @@
+{
+  ". +boot-app": 10,
+  "account+later": 50,
+  "account": 10,
+  "away+later": 210,
+  "league+later": 2050,
+  "league": 10,
+  "new": 60,
+  "sample+later": 2050,
+  "sample": 10
+}

@@ -10,6 +10,21 @@ export const OFF_SEASON_CSS = `
 .otl-off-finish { font-family: var(--ot-font-head); font-size: min(var(--ot-text-xl), 11vw); line-height: 1.15; }
 .otl-off-champion { display: flex; align-items: center; gap: var(--ot-space-3); border-top: 1px solid var(--ot-line); padding-top: var(--ot-space-3); }
 .otl-off-cols { display: grid; gap: var(--ot-space-3); }
+.otl-gap { display: flex; flex-direction: column; gap: var(--ot-space-2); }
+.otl-gap h2 { margin: 0; }
+.otl-gap p { margin: 0; }
+.otl-gap-head { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); line-height: 1.25; }
+.otl-gap-what { color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.otl-gap ul { list-style: none; margin: 0; padding: 0; }
+.otl-gap li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--ot-space-3); padding: var(--ot-space-2) 0; border-top: 1px solid var(--ot-line); }
+.otl-gap-name { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--ot-space-2); }
+.otl-gap-name small { color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.otl-gap-points { font-variant-numeric: tabular-nums; }
+.otl-gap-points[data-tone="good"] { color: var(--ot-good); }
+.otl-gap-points[data-tone="bad"] { color: var(--ot-bad); }
+.otl-gap-note { grid-column: 1 / -1; color: var(--ot-text-2); font-size: var(--ot-text-sm); overflow-wrap: anywhere; }
+.otl-gap-links { display: flex; flex-wrap: wrap; gap: var(--ot-space-2); }
+@media (min-width: 900px) { .otl-gap ul, .otl-gap-what { max-width: 760px; } }
 .ots-frame .otl-off .otl-menu li > a, .ots-frame .otl-off .otl-menu li > button { display: flex; align-items: center; gap: var(--ot-space-3); min-height: 60px; padding: var(--ot-space-2) 0; box-sizing: border-box; border-bottom: 1px solid var(--ot-line); color: var(--ot-text); text-decoration: none; }
 .ots-frame .otl-off .otl-menu li:last-child > * { border-bottom: 0; }
 .otl-off .otl-menu { gap: var(--ot-space-2); }
