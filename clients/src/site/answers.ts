@@ -22,7 +22,7 @@ import type { Question } from "./ask";
 import type { BrowserStore } from "./browser-store";
 import type { FoundName } from "./find-names";
 import { loadSetupWithLeague } from "./league-link";
-import { TRADE_CHECK } from "./links-to";
+import { TRADE_CHART } from "./links-to";
 import { loadOwners } from "./owners";
 
 /** What the answers need of the page, handed in by Answer.tsx. */
@@ -306,8 +306,8 @@ async function trade(
   const told = league === null ? null : await leagueTrade(give, get, league, place);
   if (told !== null) return told;
   const go = {
-    label: "Open Trade check",
-    href: TRADE_CHECK,
+    label: "Open Trade values",
+    href: TRADE_CHART,
     before: () => leaveTrade(place.store, { give: [...give], get: [...get] }),
   };
   const ids = (players: readonly FoundName[]): string[] => players.map((one) => one.playerId);

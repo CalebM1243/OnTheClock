@@ -333,15 +333,8 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
             />
             {changes.onTop && <SinceCardLater since={changes.since} first={ON_TOP} short />}
             <Told
-              told={{
-                star: notes.star,
-                spot,
-                picks: setup.teams * rosterSpots(setup.slots),
-                auction,
-                kept,
-                rookies,
-                since: changes.since,
-              }}
+              setup={setup}
+              told={{ star: notes.star, spot, auction, kept, rookies, since: changes.since }}
             >
               <Body
                 board={changes.hold ? null : listed}
@@ -430,11 +423,10 @@ type Given<C> = C extends Context<infer T> ? T : never;
 
 /** What the rows of every view look up. */
 function Told(props: {
+  readonly setup: LeagueSetup;
   readonly told: {
     readonly star: Given<typeof StarContext>;
     readonly spot: Given<typeof DraftSpotContext>;
-    /** How many picks the draft has. */
-    readonly picks: number;
     readonly auction: Given<typeof AuctionContext>;
     readonly kept: Given<typeof KeptContext>;
     readonly rookies: boolean;
@@ -446,7 +438,7 @@ function Told(props: {
   return (
     <StarContext.Provider value={told.star}>
       <DraftSpotContext.Provider value={told.spot}>
-        <DraftLengthContext.Provider value={told.picks}>
+        <DraftLengthContext.Provider value={props.setup.teams * rosterSpots(props.setup.slots)}>
           <AuctionContext.Provider value={told.auction}>
             <KeptContext.Provider value={told.kept}>
               <RookiesContext.Provider value={told.rookies}>

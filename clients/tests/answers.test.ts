@@ -124,7 +124,7 @@ describe("a trade", () => {
     localStorage.removeItem("ontheclock.league.v1");
     const { got, paths } = world(() => ({ change: 0, weeksCounted: 4, give: [], get: [] }));
     const told = await got(trade);
-    expect(told.go.label).toBe("Open Trade check");
+    expect(told.go.label).toBe("Open Trade values");
     expect(paths().some((path) => path.endsWith("/trade-league"))).toBe(false);
   });
 });
