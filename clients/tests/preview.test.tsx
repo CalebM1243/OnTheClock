@@ -245,7 +245,7 @@ describe("the preview through a Sunday", () => {
   const blank = man("Blanked", { scored: 0, projected: 0, low: 0, high: 0 });
   const on = man("Playing", { scored: 8.4, projected: 15.1 });
   const later = man("Later", { projected: 11.5 });
-  const bye = man("Bye", { projected: 0, kickoff: undefined });
+  const bye = { ...man("Bye", { projected: 0 }), kickoff: null } as unknown as LineupPlayerOut;
   const out = man("Out", { injury: "Out", projected: 0.1 });
   const lineups = (mine: LineupPlayerOut[], theirs: LineupPlayerOut[]) =>
     ({
@@ -282,7 +282,7 @@ describe("the preview through a Sunday", () => {
     expect(text()).toContain("You: 2% to win");
     const left = [...document.querySelectorAll(".otl-pre-left .otl-pre-who")];
     expect(left.map((n) => n.textContent)).toEqual(["Playing", "Later"]);
-    expect(text()).toContain("8.4 so far · 15.1 expected");
+    expect(text()).toContain("8.4 so far15.1 expected");
     expect(text()).toContain("11.5 expected");
     expect(text()).not.toContain("20.9 expected");
     expect(screen.queryByRole("table")).toBeNull();

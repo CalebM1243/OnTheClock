@@ -25,13 +25,6 @@ export function pointsWords(player: LineupPlayerOut): string {
   return notRated(player) ? "" : `${player.projected.toFixed(1)} expected`;
 }
 
-/** The same with what he is expected to end on, for the list of who is left. */
-function bothWords(player: LineupPlayerOut): string {
-  const words = pointsWords(player);
-  if (typeof player.scored !== "number" || player.unrated === true) return words;
-  return `${words} · ${player.projected.toFixed(1)} expected`;
-}
-
 export function leftOf(
   both: MatchupOut,
   side: "mine" | "theirs",
@@ -91,7 +84,15 @@ function List(props: {
             <li key={`${slot}-${player.playerId}`} class="ot-taps">
               <Tap player={player} />
               <span class="otl-pre-who">{player.name}</span>
-              <span class="otl-pre-points">{bothWords(player)}</span>
+              <span class="otl-pre-points">
+                {pointsWords(player)}
+                {typeof player.scored === "number" && player.unrated !== true && (
+                  <>
+                    <br />
+                    {player.projected.toFixed(1)} expected
+                  </>
+                )}
+              </span>
               <span class="otl-pre-why">
                 {[slot, seatWhen(player, props.both.current)].filter(Boolean).join(" · ")}
               </span>
