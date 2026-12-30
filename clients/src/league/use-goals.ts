@@ -1,8 +1,9 @@
 /** A league's kept goals, and the two ways to change them. */
-import { useEffect, useState } from "preact/hooks";
+import { useContext, useEffect, useState } from "preact/hooks";
 
 import type { Goal, GoalsBody } from "../core/api.gen";
 import { loadGoals, saveGoals, type GoalServer } from "./goals";
+import { OnlyPages } from "./limit";
 
 export interface Kept {
   readonly body: GoalsBody | null;
@@ -13,7 +14,9 @@ export interface Kept {
 }
 
 /** `league`: "espn:123"; `null` asks for nothing. */
-export function useGoals(server: GoalServer, league: string | null): Kept {
+export function useGoals(server: GoalServer, asked: string | null): Kept {
+  // The sample league keeps nothing, so there is nothing to ask for.
+  const league = useContext(OnlyPages) === null ? asked : null;
   const { fetch, serverUrl, token } = server;
   const [body, setBody] = useState<GoalsBody | null>(null);
   const [failed, setFailed] = useState(false);
