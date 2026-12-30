@@ -39,4 +39,5 @@ ${CALM_CSS}
   .otl-row[data-lead] > .otl-job-right { flex: none; flex-direction: column; align-items: flex-end; text-align: right; }
 }
 @media ${WIDE_FROM} { .otl-row[data-lead] .otl-job-pts { font-size: var(--ot-text-display); } }
+.otl-myclaims { margin: var(--ot-space-3) 0 0; }
 `;

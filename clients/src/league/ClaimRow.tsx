@@ -2,7 +2,7 @@
 import type { JSX } from "preact";
 
 import type { WaiverPlayer } from "../core/api.gen";
-import { dropAt } from "../board/MyListGroup";
+import { dropAt } from "../ui/drop-at";
 import { PlayerCell } from "../ui/PlayerPic";
 import { faultText, type ClaimLine, type Fault, type Result } from "./claims-model";
 

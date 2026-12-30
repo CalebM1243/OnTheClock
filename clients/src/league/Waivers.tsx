@@ -14,6 +14,7 @@ import { MoneySheet, MoneyTag } from "./MoneyTag";
 import { PlayerMeta } from "../ui/PlayerMeta";
 import { GoLink, type Go } from "./GoLink";
 import { HandPart, useHandOff, type Hand } from "./hand-off";
+import { ClaimsWhose, MyClaims } from "./my-claims";
 import type { Pickup } from "./hand-steps";
 import {
   AllMarked,
@@ -22,6 +23,7 @@ import {
   isMarked,
   MarkNote,
   MarkedLeague,
+  whoseMarks,
   OneDefense,
   MarksContext,
   type MarkedJob,
@@ -384,7 +386,9 @@ function marked(
   return (
     <OneDefense.Provider value={one}>
       <MarkedLeague {...marks} advice={advice} now={now}>
-        <SpotLineup.Provider value={lineup}>{page}</SpotLineup.Provider>
+        <ClaimsWhose.Provider value={whoseMarks(marks)}>
+          <SpotLineup.Provider value={lineup}>{page}</SpotLineup.Provider>
+        </ClaimsWhose.Provider>
       </MarkedLeague>
     </OneDefense.Provider>
   );
@@ -528,6 +532,7 @@ function QuietMoves(props: {
           {noMovesText(advice)} <MoveTags advice={advice} now={props.now} inline />
         </p>
       </div>
+      <MyClaims advice={advice} now={props.now} />
       {props.children}
     </section>
   );
@@ -607,6 +612,7 @@ function MovesSection(props: {
       {marks !== null && all && <AllMarked count={marked.length} />}
       <DoneLines jobs={marked} />
       <GoLink go={props.go} onSet={props.onSet} plain={all} />
+      <MyClaims advice={advice} now={props.now} />
       {advice.lookAgain && <p class="otl-window">{lookAgainText(advice.lookAgain)}</p>}
       {props.children}
     </section>
