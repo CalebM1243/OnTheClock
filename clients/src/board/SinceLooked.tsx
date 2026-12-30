@@ -18,6 +18,8 @@ export interface SinceLookedProps {
   readonly now?: () => number;
   /** The page knows the person has a list, also one started since the card was read. */
   readonly listed?: boolean;
+  /** The Draft page before a draft: no card until it has a change to show (#3197). */
+  readonly onlyNews?: boolean | undefined;
 }
 
 export const SINCE_CSS = `
@@ -30,7 +32,15 @@ export const SINCE_CSS = `
 `;
 
 export function SinceLooked(props: SinceLookedProps): JSX.Element | null {
-  return <SinceCard since={useSince(props)} listed={props.listed} />;
+  return <SinceCard since={useSince(props)} listed={props.listed} onlyNews={props.onlyNews} />;
+}
+
+/** Whether a card that shows only news has none yet. Once shown it stays, so "Got it"
+ * leaves its line. */
+function useQuiet(out: Since["out"], onlyNews: boolean | undefined): boolean {
+  const had = useRef(false);
+  had.current ||= (out?.players.length ?? 0) > 0;
+  return out?.off === true || (onlyNews === true && !had.current);
 }
 
 /** The card, drawn from a read its page has made. */
@@ -41,6 +51,7 @@ export function SinceCard(props: {
   readonly first?: number;
   /** The Board's top leaves looking further back to My list. */
   readonly short?: boolean;
+  readonly onlyNews?: boolean | undefined;
 }): JSX.Element | null {
   const { out, twoWeeks, gotIt } = props.since;
   const first = props.first ?? FIRST_ROWS;
@@ -53,7 +64,8 @@ export function SinceCard(props: {
       if (document.activeElement === document.body) said.current?.focus();
     });
   };
-  if (out === null || out.off) return null;
+  const quiet = useQuiet(out, props.onlyNews);
+  if (out === null || quiet) return null;
   const shown = every ? out.players : out.players.slice(0, first);
   return (
     <section

@@ -376,8 +376,9 @@ describe("filling in from Sleeper", () => {
     fill();
     await waitFor(() => expect(loadReady(store).facts[`sleeper:${LEAGUE}`]).toBeDefined());
     press("Done");
-    fireEvent.click(await screen.findByRole("button", { name: /to do$/ }));
-    expect(document.querySelector(".ots-ready-date")?.textContent).toMatch(/Get ready .*\d/);
+    // Read, so the list is the Draft page's: the tag leads there.
+    const link = await screen.findByRole("link", { name: /to do$/ });
+    expect(link.getAttribute("href")).toBe("/app/#get-ready");
   });
 });
 
@@ -632,8 +633,6 @@ describe("the row itself", () => {
     fireEvent.click(todo);
     fireEvent.click(todo);
     expect(list().hidden).toBe(true);
-    // An ESPN draft is followed on the computer, which the list says.
-    expect(list().textContent).toContain("open the ESPN draft room on your computer");
   });
 
   it("opens the form where a league is filled in when the page asks for that", async () => {

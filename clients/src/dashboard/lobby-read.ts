@@ -12,6 +12,7 @@ import type { DraftDay } from "../league/draft-day";
 import type { LeagueSetup } from "../site/league-setup";
 import type { ReadLeague } from "./league-draft";
 import type { TextStore } from "./remembered";
+import { kindOfSource, rememberRead } from "../site/league-kind";
 
 /** The league whose draft is next. */
 export interface NextLeague {
@@ -80,6 +81,12 @@ const nothingMore = (league: NextLeague): LeagueDetails => ({
   ...kindOf(league.order),
 });
 
+/** The league with what kind it is, where this browser was told: its button goes by it. */
+export function withKind(storage: TextStore, league: NextLeague): NextLeague {
+  const kind = kindOfSource(storage, { kind: league.platform, id: league.leagueId });
+  return kind === undefined ? league : { ...league, shape: { ...league.shape, kind } };
+}
+
 function withSetup(league: NextLeague, setup: LeagueSetup, date: number | null): LeagueDetails {
   return {
     start: league.start === undefined ? date : league.start,
@@ -101,6 +108,7 @@ async function readSeat(ask: DetailsAsk, league: NextLeague): Promise<LeagueDeta
   }
   const got = await ask.readLeague(league.leagueId, ask.token, ask.leagueUser);
   if (!wasRead(got)) return known;
+  rememberRead(ask.storage, league.leagueId, got);
   const { order } = got;
   // Without the draft itself, no seat doesn't mean that no order is set.
   if (order === undefined) return { ...known, slot: got.draftSlot ?? undefined };

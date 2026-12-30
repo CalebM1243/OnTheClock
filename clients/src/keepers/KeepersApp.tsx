@@ -34,7 +34,7 @@ import { Others } from "./Others";
 import { FillIn, LeagueLoad, useLeagueReader } from "./FillIn";
 import { LeagueBar } from "../site/LeagueBar";
 import { Empty } from "../site/Empty";
-import { rememberAnyway } from "../site/league-kind";
+import { kindKeyOf, rememberAnyway, rememberWorkedOut } from "../site/league-kind";
 import { keepsNobody } from "./known-league";
 import { loadSetup, type LeagueSetup } from "../site/league-setup";
 import { EmptyState } from "../site/PageTitle";
@@ -724,6 +724,9 @@ function useComparison(
         props.onKeyProblem(null);
         const snake = format.draftType !== "auction";
         const practice = snake && keepForPractice(props.source, loaded.value, candidates);
+        // The to-do list before the draft ticks "Choose your keepers" (#3197).
+        const key = kindKeyOf(props.source);
+        if (key !== null) rememberWorkedOut(props.storage, key, Date.now());
         setResult({ state: "ok", plan: loaded.value, snake, practice });
       } else if (loaded.kind === "needs-key") {
         props.onKeyProblem(loaded);

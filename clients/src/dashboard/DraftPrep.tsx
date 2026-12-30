@@ -46,7 +46,7 @@ const server = (
   token,
 });
 
-/** "4 of 15 rounds planned", and the way to the plan. An auction is planned in dollars. */
+/** "4 of 15 rounds planned", once one is, and the way to the plan. An auction is planned in dollars. */
 function PlanShort(props: { readonly day: DraftDay } & DraftPrepProps): JSX.Element | null {
   const { day, league, storage, token } = props;
   const at = server(token);
@@ -55,13 +55,15 @@ function PlanShort(props: { readonly day: DraftDay } & DraftPrepProps): JSX.Elem
   if (day.setup.auction || plan.rounds === null) return null;
   const rounds = planRows(day.setup, own).length;
   const planned = plan.rounds.filter((r) => (r.players?.length ?? 0) > 0).length;
+  // An empty plan is the list's "Plan your picks": not said twice (#3197).
+  if (planned === 0) return null;
   return (
     <section class="ots-card" aria-labelledby="otd-plan-title">
       <h2 id="otd-plan-title">My plan</h2>
       <p>
         {planned} of {rounds} rounds planned.{" "}
         <a class="ots-asked" href="/app/board/#my-plan">
-          {planned === 0 ? "Choose your players" : "Open my plan"}
+          Open my plan
         </a>
       </p>
     </section>

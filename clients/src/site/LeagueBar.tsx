@@ -13,8 +13,6 @@ import { isFailure } from "./problem-words";
 import type { RefObject, JSX } from "preact";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 
-import type { DraftReminderProps } from "./DraftReminder";
-import { DraftReminderLater } from "./DraftReminderLater";
 import { LeagueSwitchLater } from "./LeagueSwitchLater";
 import { Icon } from "./Icon";
 import { RereadLater } from "./RereadLater";
@@ -28,10 +26,10 @@ import { loadChoice, loadYahooSetup, type LeagueFetch } from "../league/load";
 import { platformLink } from "../league/platform-link";
 import { useLeagueForm } from "./league-form-later";
 import { useComeBack } from "./come-back";
-import { READY_HREF } from "./links-to";
+import { BOARD_READY_HASH, READY_HREF } from "./links-to";
 import { namedLeague } from "./named-league";
 import { useDraftReadings } from "./draft-reading";
-import { awayOffered, leftOf, readyFor, ReadyItems, ReadyTag } from "./GetReady";
+import { leagueSays, leftOf, readyFor, ReadyItems, ReadyLink, ReadyTag } from "./GetReady";
 import { rememberRead } from "./last-read";
 import { OPENS_IN_SUMMER, waitsForSummer } from "./summer-wait";
 import { leagueKey, loadReady, rememberFacts, setupItems, type Fix, type Item } from "./ready";
@@ -515,10 +513,11 @@ function Settings(props: {
   );
 }
 
-/** What is left to do for the league here, and the button that opens it. */
+/** What is left to do for the league here: the list's count before a draft, and otherwise
+ * what the settings themselves lack. */
 function useTodo(
   props: LeagueBarProps,
-  { offer, looked, open }: { offer: Offer | null; looked: number; open: boolean },
+  { offer, looked }: { offer: Offer | null; looked: number },
 ) {
   const { setup, storage } = props;
   // A sheet printed or a practice finished on another page shows when the person is back.
@@ -528,25 +527,24 @@ function useTodo(
   const { fetch, serverUrl, token } = props;
   const chosen = setup.source.kind !== "typed";
   const league = leagueKey(setup.source) ?? undefined;
-  // My list and the plan are asked for once the list is looked at.
-  const readings = useDraftReadings(fetch, serverUrl, token, chosen, { league, whole: open });
+  const readings = useDraftReadings(fetch, serverUrl, token, chosen, league);
   const waits = waitsForSummer(setup, storage);
-  const list = waits ? null : readyFor({ setup, ready, readings });
+  const list = waits
+    ? null
+    : readyFor({ setup, ready, readings, ...leagueSays(storage, setup.source) });
   // After the draft (or for typed settings) only what the settings themselves lack is left.
   const items: readonly Item[] = waits
     ? []
     : (list?.items ?? setupItems(setup).filter((item) => item.mark === "todo"));
-  const away = !waits && awayOffered({ setup, ready });
-  return { waits, list, items, away, left: leftOf(items) + (offer === null ? 0 : 1) };
+  return { waits, list, items, left: leftOf(items) + (offer === null ? 0 : 1) };
 }
 
+/** What opens under the tag when there is no list on the Draft page to lead to. */
 function Todo(props: {
   readonly todo: ReturnType<typeof useTodo>;
-  readonly platform: "espn" | "sleeper" | "yahoo";
   readonly offer: Offer | null;
   readonly open: boolean;
   readonly onFix: (at: Fix) => void;
-  readonly remind: DraftReminderProps;
 }): JSX.Element {
   const { todo, offer } = props;
   return (
@@ -559,17 +557,7 @@ function Todo(props: {
           </button>
         </p>
       )}
-      <ReadyItems
-        platform={props.platform}
-        date={todo.list?.date ?? null}
-        items={todo.items}
-        away={todo.away}
-        onFix={props.onFix}
-      />
-      {/* The reminders know the drafts of Sleeper and ESPN leagues only. */}
-      {props.open && todo.list !== null && props.platform !== "yahoo" ? (
-        <DraftReminderLater {...props.remind} />
-      ) : null}
+      <ReadyItems items={todo.items} onFix={props.onFix} />
     </div>
   );
 }
@@ -589,21 +577,34 @@ function Change(props: PartProps & { readonly form: ReturnType<typeof useLeagueF
 
 type Open = "todo" | "form" | null;
 
-/** "The whole list" on the Draft and League pages leads here (READY_HREF): the address opens
- * the list, also when it is followed on the page itself. */
-const readyAsked = (): boolean => location.hash === new URL(READY_HREF, location.href).hash;
-
-function useReadyAddress(section: RefObject<HTMLElement | null>, show: () => void): void {
+/** The addresses the to-do list's links use. Its old one here sends on to the list on the
+ * Draft page, or opens what is under the tag where that page has none; "#set-scoring" and the
+ * like open the form at that field. */
+function useListAddress(
+  section: RefObject<HTMLElement | null>,
+  { listed, show, fix }: { listed: boolean; show: () => void; fix: (at: Fix) => void },
+): void {
+  const [hash, setHash] = useState(() => location.hash);
   useEffect(() => {
-    const look = (): void => {
-      if (!readyAsked()) return;
-      show();
-      section.current?.scrollIntoView?.({ block: "start" });
-    };
-    look();
+    const look = (): void => setHash(location.hash);
     addEventListener("hashchange", look);
     return () => removeEventListener("hashchange", look);
   }, []);
+  useEffect(() => {
+    const at = /^#set-(fill|league|scoring|slot)$/.exec(hash)?.[1];
+    if (at !== undefined) {
+      fix(at as Fix);
+      return;
+    }
+    if (hash !== BOARD_READY_HASH) return;
+    // `listed` can turn true a moment later, when a first visit's league is read.
+    if (listed) {
+      location.replace(READY_HREF);
+      return;
+    }
+    show();
+    section.current?.scrollIntoView?.({ block: "start" });
+  }, [hash, listed]);
 }
 
 /** What the page, and a league that starts defenders, has to say under the row, and where a
@@ -692,14 +693,16 @@ export function LeagueBar(props: LeagueBarProps): JSX.Element {
     onFacts: () => setLooked((n) => n + 1),
   };
   const offer = useEspnWatch(part);
-  const todo = useTodo(props, { offer, looked, open: open === "todo" });
+  const todo = useTodo(props, { offer, looked });
   const form = useLeagueForm(open === "form");
   const toggle = (which: Open): void => setOpen(open === which ? null : which);
   const fix = (at: Fix): void => {
     setOpen("form");
     setAim(at);
   };
-  useReadyAddress(section, () => setOpen("todo"));
+  // A league nothing was read of keeps its box here: this is where it gets read.
+  const listed = todo.list?.checked === true;
+  useListAddress(section, { listed, show: () => setOpen("todo"), fix });
   useAsked(props.choose, () => fix("league"));
   useAsked(props.needSpot, () => fix("slot"));
   useEffect(() => {
@@ -707,7 +710,7 @@ export function LeagueBar(props: LeagueBarProps): JSX.Element {
     goToField(section.current, aim);
     setAim(null);
   }, [aim, form.form]);
-  const tag = todo.left > 0 || todo.list !== null;
+  const tag = todo.left > 0 || listed;
   const { row, onFocusIn } = useKeptPlace();
   return (
     <section
@@ -723,7 +726,9 @@ export function LeagueBar(props: LeagueBarProps): JSX.Element {
         waits={todo.waits}
         onOpen={() => toggle("form")}
         tag={
-          tag ? (
+          listed ? (
+            <ReadyLink left={todo.left} />
+          ) : tag ? (
             <ReadyTag left={todo.left} open={open === "todo"} onToggle={() => toggle("todo")} />
           ) : null
         }
@@ -736,15 +741,8 @@ export function LeagueBar(props: LeagueBarProps): JSX.Element {
         {...{ note: props.note, source: setup.source, waits: todo.waits }}
         defenders={setup.defenders}
       />
-      {tag ? (
-        <Todo
-          todo={todo}
-          platform={setup.source.kind === "typed" ? "espn" : setup.source.kind}
-          offer={offer}
-          open={open === "todo"}
-          onFix={fix}
-          remind={props}
-        />
+      {tag && !listed ? (
+        <Todo todo={todo} offer={offer} open={open === "todo"} onFix={fix} />
       ) : null}
       <UnreadFill {...part} open={open === "form"} onForm={() => fix("fill")} />
       <NewSeasonLater {...part} />
