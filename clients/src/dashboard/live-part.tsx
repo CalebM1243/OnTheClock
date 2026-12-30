@@ -131,6 +131,7 @@ export function LiveDraft(props: LiveDraftProps): JSX.Element {
                 <LivePanel
                   wholePage
                   ownPage
+                  waitCosts
                   {...panel}
                   {...SITE_PAGES}
                   board={board}

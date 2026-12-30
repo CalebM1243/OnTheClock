@@ -1507,6 +1507,20 @@
      "title": "Rosterwithoutprojection",
      "type": "array"
     },
+    "waiting": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/components/schemas/PositionWait"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Waiting"
+    },
     "waitingPickNo": {
      "anyOf": [
       {
@@ -5905,6 +5919,44 @@
    ],
    "title": "Position",
    "type": "string"
+  },
+  "PositionWait": {
+   "additionalProperties": false,
+   "properties": {
+    "full": {
+     "default": false,
+     "title": "Full",
+     "type": "boolean"
+    },
+    "have": {
+     "default": 0,
+     "title": "Have",
+     "type": "integer"
+    },
+    "later": {
+     "title": "Later",
+     "type": "number"
+    },
+    "now": {
+     "title": "Now",
+     "type": "number"
+    },
+    "position": {
+     "$ref": "#/components/schemas/Position"
+    },
+    "spots": {
+     "default": 0,
+     "title": "Spots",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "position",
+    "now",
+    "later"
+   ],
+   "title": "PositionWait",
+   "type": "object"
   },
   "PowerRankings": {
    "additionalProperties": false,

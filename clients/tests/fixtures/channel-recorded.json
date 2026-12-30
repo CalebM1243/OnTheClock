@@ -5,7 +5,7 @@
   "feedError": null,
   "pauseEndMinute": null,
   "pauseStartMinute": null,
-  "sentAt": "2026-12-26T03:27:46.726+00:00",
+  "sentAt": "2026-12-30T11:42:29.721+00:00",
   "snapshot": {
    "anomalies": [],
    "context": {
@@ -129,6 +129,7 @@
    "version": 0
   },
   "takesHints": true,
+  "takesVisibility": true,
   "type": "live"
  },
  {
@@ -1318,6 +1319,16 @@
     "WR": 295.0
    },
    "rosterWithoutProjection": [],
+   "waiting": [
+    {
+     "full": false,
+     "have": 0,
+     "later": 275.0,
+     "now": 275.0,
+     "position": "QB",
+     "spots": 1
+    }
+   ],
    "waitingPickNo": 6,
    "waiver": {
     "QB": 200.0,
@@ -1333,7 +1344,7 @@
    "asOf": "2027-01-15T08:00:00Z",
    "daysOld": null,
    "players": 40,
-   "readAt": "2026-12-26T03:27:46.731803Z",
+   "readAt": "2026-12-30T11:42:29.728717Z",
    "rulesNotApplied": {},
    "season": "2027",
    "source": "madeup",
@@ -1360,7 +1371,7 @@
   "feedError": null,
   "pauseEndMinute": null,
   "pauseStartMinute": null,
-  "sentAt": "2026-12-26T03:27:46.752+00:00",
+  "sentAt": "2026-12-30T11:42:29.748+00:00",
   "snapshot": {
    "anomalies": [],
    "context": {
@@ -1530,6 +1541,7 @@
    "version": 1
   },
   "takesHints": true,
+  "takesVisibility": true,
   "type": "live"
  },
  {
@@ -1969,7 +1981,64 @@
    "roomListUsed": false,
    "runs": 200,
    "unknownPlayersDrafted": 1,
-   "upcomingPicks": []
+   "upcomingPicks": [
+    {
+     "likely": [
+      {
+       "name": "Player 0",
+       "nflTeam": null,
+       "playerId": "p000",
+       "position": "RB",
+       "probability": 0.545
+      },
+      {
+       "name": "Player 39",
+       "nflTeam": null,
+       "playerId": "p039",
+       "position": "TE",
+       "probability": 0.1
+      },
+      {
+       "name": "Player 36",
+       "nflTeam": null,
+       "playerId": "p036",
+       "position": "RB",
+       "probability": 0.07
+      }
+     ],
+     "managerId": "m1",
+     "pickNo": 4,
+     "teamSlot": 1
+    },
+    {
+     "likely": [
+      {
+       "name": "Player 1",
+       "nflTeam": null,
+       "playerId": "p001",
+       "position": "WR",
+       "probability": 0.54
+      },
+      {
+       "name": "Player 39",
+       "nflTeam": null,
+       "playerId": "p039",
+       "position": "TE",
+       "probability": 0.1
+      },
+      {
+       "name": "Player 37",
+       "nflTeam": null,
+       "playerId": "p037",
+       "position": "WR",
+       "probability": 0.055
+      }
+     ],
+     "managerId": "m1",
+     "pickNo": 5,
+     "teamSlot": 1
+    }
+   ]
   },
   "type": "availability"
  },
@@ -2633,6 +2702,16 @@
     "WR": 295.0
    },
    "rosterWithoutProjection": [],
+   "waiting": [
+    {
+     "full": false,
+     "have": 0,
+     "later": 275.0,
+     "now": 275.0,
+     "position": "QB",
+     "spots": 1
+    }
+   ],
    "waitingPickNo": 6,
    "waiver": {
     "QB": 215.0,
@@ -2648,7 +2727,7 @@
    "asOf": "2027-01-15T08:00:00Z",
    "daysOld": null,
    "players": 40,
-   "readAt": "2026-12-26T03:27:46.731803Z",
+   "readAt": "2026-12-30T11:42:29.728717Z",
    "rulesNotApplied": {},
    "season": "2027",
    "source": "madeup",
@@ -2675,7 +2754,7 @@
   "feedError": null,
   "pauseEndMinute": null,
   "pauseStartMinute": null,
-  "sentAt": "2026-12-26T03:27:46.766+00:00",
+  "sentAt": "2026-12-30T11:42:29.765+00:00",
   "snapshot": {
    "anomalies": [],
    "context": {
@@ -2890,6 +2969,7 @@
    "version": 2
   },
   "takesHints": true,
+  "takesVisibility": true,
   "type": "live"
  },
  {
@@ -3329,7 +3409,64 @@
    "roomListUsed": false,
    "runs": 200,
    "unknownPlayersDrafted": 2,
-   "upcomingPicks": []
+   "upcomingPicks": [
+    {
+     "likely": [
+      {
+       "name": "Player 0",
+       "nflTeam": null,
+       "playerId": "p000",
+       "position": "RB",
+       "probability": 0.48
+      },
+      {
+       "name": "Player 38",
+       "nflTeam": null,
+       "playerId": "p038",
+       "position": "QB",
+       "probability": 0.105
+      },
+      {
+       "name": "Player 37",
+       "nflTeam": null,
+       "playerId": "p037",
+       "position": "WR",
+       "probability": 0.1
+      }
+     ],
+     "managerId": "m1",
+     "pickNo": 4,
+     "teamSlot": 1
+    },
+    {
+     "likely": [
+      {
+       "name": "Player 1",
+       "nflTeam": null,
+       "playerId": "p001",
+       "position": "WR",
+       "probability": 0.48
+      },
+      {
+       "name": "Player 36",
+       "nflTeam": null,
+       "playerId": "p036",
+       "position": "RB",
+       "probability": 0.1
+      },
+      {
+       "name": "Player 39",
+       "nflTeam": null,
+       "playerId": "p039",
+       "position": "TE",
+       "probability": 0.075
+      }
+     ],
+     "managerId": "m1",
+     "pickNo": 5,
+     "teamSlot": 1
+    }
+   ]
   },
   "type": "availability"
  },
@@ -3995,6 +4132,16 @@
    "rosterWithoutProjection": [
     "Player p2"
    ],
+   "waiting": [
+    {
+     "full": false,
+     "have": 0,
+     "later": 275.0,
+     "now": 275.0,
+     "position": "QB",
+     "spots": 1
+    }
+   ],
    "waitingPickNo": 6,
    "waiver": {
     "QB": 230.0,
@@ -4010,7 +4157,7 @@
    "asOf": "2027-01-15T08:00:00Z",
    "daysOld": null,
    "players": 40,
-   "readAt": "2026-12-26T03:27:46.731803Z",
+   "readAt": "2026-12-30T11:42:29.728717Z",
    "rulesNotApplied": {},
    "season": "2027",
    "source": "madeup",
@@ -4042,14 +4189,14 @@
    "playerKey": "sleeper:4034"
   },
   "nominatingSlot": null,
-  "sentAt": "2026-12-26T03:27:46.775709Z",
+  "sentAt": "2026-12-30T11:42:29.776398Z",
   "type": "block"
  },
  {
   "at": "2027-08-28T18:00:41.507000Z",
   "block": null,
   "nominatingSlot": null,
-  "sentAt": "2026-12-26T03:27:46.775870Z",
+  "sentAt": "2026-12-30T11:42:29.776604Z",
   "type": "block"
  },
  {
@@ -4057,7 +4204,7 @@
    "asOf": "2027-01-15T08:00:00Z",
    "daysOld": null,
    "players": 40,
-   "readAt": "2026-12-26T03:27:46.782360Z",
+   "readAt": "2026-12-30T11:42:29.781368Z",
    "rulesNotApplied": {},
    "season": "2027",
    "source": "madeup",
@@ -4072,6 +4219,112 @@
    "engineVersion": 7,
    "guillotine": false,
    "leagueSettings": false,
+   "left": [
+    {
+     "injury": null,
+     "name": "Player 2",
+     "nflTeam": "DET",
+     "playerId": "sleeper:2",
+     "points": 290.0,
+     "position": "QB"
+    },
+    {
+     "injury": null,
+     "name": "Player 5",
+     "nflTeam": "KC",
+     "playerId": "sleeper:5",
+     "points": 275.0,
+     "position": "QB"
+    },
+    {
+     "injury": null,
+     "name": "Player 8",
+     "nflTeam": "SF",
+     "playerId": "sleeper:8",
+     "points": 260.0,
+     "position": "QB"
+    },
+    {
+     "injury": null,
+     "name": "Player 11",
+     "nflTeam": "BUF",
+     "playerId": "sleeper:11",
+     "points": 245.0,
+     "position": "QB"
+    },
+    {
+     "injury": null,
+     "name": "Player 14",
+     "nflTeam": "PHI",
+     "playerId": "sleeper:14",
+     "points": 230.0,
+     "position": "QB"
+    },
+    {
+     "injury": null,
+     "name": "Player 17",
+     "nflTeam": "DET",
+     "playerId": "sleeper:17",
+     "points": 215.0,
+     "position": "QB"
+    },
+    {
+     "injury": null,
+     "name": "Player 20",
+     "nflTeam": "KC",
+     "playerId": "sleeper:20",
+     "points": 200.0,
+     "position": "QB"
+    },
+    {
+     "injury": null,
+     "name": "Player 23",
+     "nflTeam": "SF",
+     "playerId": "sleeper:23",
+     "points": 185.0,
+     "position": "QB"
+    },
+    {
+     "injury": null,
+     "name": "Player 26",
+     "nflTeam": "BUF",
+     "playerId": "sleeper:26",
+     "points": 170.0,
+     "position": "QB"
+    },
+    {
+     "injury": null,
+     "name": "Player 29",
+     "nflTeam": "PHI",
+     "playerId": "sleeper:29",
+     "points": 155.0,
+     "position": "QB"
+    },
+    {
+     "injury": null,
+     "name": "Player 32",
+     "nflTeam": "DET",
+     "playerId": "sleeper:32",
+     "points": 140.0,
+     "position": "QB"
+    },
+    {
+     "injury": null,
+     "name": "Player 35",
+     "nflTeam": "KC",
+     "playerId": "sleeper:35",
+     "points": 125.0,
+     "position": "QB"
+    },
+    {
+     "injury": null,
+     "name": "Player 38",
+     "nflTeam": "SF",
+     "playerId": "sleeper:38",
+     "points": 110.0,
+     "position": "QB"
+    }
+   ],
    "medianGame": false,
    "playoffTeams": null,
    "regularWeeks": 17,

@@ -147,6 +147,7 @@ function Advice(props: AdviceProps): JSX.Element {
   return (
     <WithFaces>
       <LivePanel
+        waitCosts
         {...(props.rolling ? {} : { turnSignal: {} })}
         theme={useSiteTheme()}
         store={store}
