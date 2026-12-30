@@ -34,6 +34,47 @@ async function offSeasonRows(page) {
     return narrow === 0 ? [] : [`${narrow} off-season rows squeeze their words`];
 }
 
+/** The recap and a closed tab borrow the Off-season page's rows. On a laptop each part of
+ * theirs still stands under the last, over the whole page, with its names in full (#3214). */
+async function onePerLine(page) {
+    const { width, height } = page.viewportSize();
+    if (width < 1100) return [];
+    const wrong = [];
+    for (const wide of [1366, 1440]) {
+        await page.setViewportSize({ width: wide, height });
+        const found = await page.evaluate(() => {
+            const frame = document.querySelector(".otl-page.otl-off");
+            const full = frame.getBoundingClientRect().width;
+            const parts = [...frame.children].filter((one) => one.getClientRects().length > 0);
+            const boxes = parts.map((one) => one.getBoundingClientRect());
+            const beside = boxes.filter((box, i) => i > 0 && box.top < boxes[i - 1].bottom - 1);
+            const awards = frame.querySelector(".otr-grid")?.getBoundingClientRect().width ?? full;
+            const cut = [...frame.querySelectorAll(".otr-winner")].flatMap((name) => {
+                const words = document.createTreeWalker(name, globalThis.NodeFilter.SHOW_TEXT);
+                const broken = [];
+                while (words.nextNode()) {
+                    for (const word of words.currentNode.data.matchAll(/[^\s-]+/g)) {
+                        const range = document.createRange();
+                        range.setStart(words.currentNode, word.index);
+                        range.setEnd(words.currentNode, word.index + word[0].length);
+                        const lines = [...range.getClientRects()].map((box) => Math.round(box.top));
+                        if (new Set(lines).size > 1) broken.push(word[0]);
+                    }
+                }
+                return broken;
+            });
+            return { beside: beside.length, awards: Math.round(full - awards), cut };
+        });
+        if (found.beside > 0) wrong.push(`${wide} px: ${found.beside} parts stand beside another`);
+        if (found.awards > 2)
+            wrong.push(`${wide} px: the awards are ${found.awards} px too narrow`);
+        if (found.cut.length > 0)
+            wrong.push(`${wide} px: cut in the word: ${found.cut.join(", ")}`);
+    }
+    await page.setViewportSize({ width, height });
+    return wrong;
+}
+
 /** A finished league: its first tab, its recap, and its card among all your leagues. */
 const QUIET_WEEK = { state: "ok", start: "2026-12-29", end: "2027-01-04", weeks: 40, rows: [] };
 
@@ -150,6 +191,7 @@ function finishedScreens(extremes) {
                 await page.getByText("Waivers open again with week 1").waitFor();
                 await page.getByRole("button", { name: "Go to Off-season" }).waitFor();
             },
+            verify: onePerLine,
         },
         {
             // "In one minute" opens its pages, and the list under it says nothing twice (#3199).
@@ -221,6 +263,7 @@ function finishedScreens(extremes) {
                 await page.getByRole("button", { name: "See the season recap" }).click();
                 await page.getByRole("heading", { name: /^Your (season|awards)$/ }).waitFor();
             },
+            verify: onePerLine,
         },
         {
             ...shared,

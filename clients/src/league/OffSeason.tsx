@@ -430,7 +430,7 @@ export function OffSeason(props: OffSeasonProps): JSX.Element {
   return (
     <>
       <style>{OFF_SEASON_CSS}</style>
-      <div class="otl-page otl-off">
+      <div class="otl-page otl-off otl-off-two">
         <Ended {...props} answers={{ ...answers, reading }} chop={chop} />
         <WinterCard {...props} wait={reading} />
         <StillOn {...props} />

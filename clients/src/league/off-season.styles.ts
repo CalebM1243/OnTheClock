@@ -72,14 +72,15 @@ export const OFF_SEASON_CSS = `${CLUB_LINK_CSS}
 @media (min-width: 700px) {
 .otl-off-lead > .ot-btn { align-self: flex-start; }
 }
-/* Cards two to a line, whichever the league has; one left over takes the line. The two lists
-   stand last, side by side. */
+/* The Off-season page alone: the recap and the closed tabs share its rows, not its columns
+   (#3214). Cards two to a line, whichever the league has; one left over takes the line. The
+   two lists stand last, side by side. */
 @media ${TWO_FROM} {
-  .otl-page.otl-off { flex-flow: row wrap; gap: var(--ot-space-4); }
-  .otl-off > * { flex: 1 1 calc(50% - var(--ot-space-4)); min-width: 0; box-sizing: border-box; }
-  .otl-off > .otl-news[data-quiet] { flex-basis: 100%; }
-  .otl-off > style { display: none; }
-  .otl-off > .otl-off-cols { flex-basis: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ot-space-4); align-items: start; }
+  .otl-page.otl-off-two { flex-flow: row wrap; gap: var(--ot-space-4); }
+  .otl-off-two > * { flex: 1 1 calc(50% - var(--ot-space-4)); min-width: 0; box-sizing: border-box; }
+  .otl-off-two > .otl-news[data-quiet] { flex-basis: 100%; }
+  .otl-off-two > style { display: none; }
+  .otl-off-two > .otl-off-cols { flex-basis: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ot-space-4); align-items: start; }
 }
 /* Two cards side by side: one row under another in each, as on a phone. The More list's
    four columns would leave a word a line. */
