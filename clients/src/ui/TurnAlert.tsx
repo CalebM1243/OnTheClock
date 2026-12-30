@@ -129,40 +129,48 @@ export function useTurnSignal(
       document.title = title;
     };
   }, [on]);
-  // Sound kept on from before needs one tap on this page before the browser allows it.
+  useSoundAfterTap(choice.sound);
+  if (store === undefined || view.clock === null || view.clock.mode === "complete") return null;
+  return (
+    <TellMe
+      // While the draft is still to start the bell says what it is (#1490).
+      words={view.clock.mode === "preDraft"}
+      store={store}
+      choice={choice}
+      onChoice={setChoice}
+    />
+  );
+}
+
+/** Sound kept on from before needs one tap on this page before the browser allows it. */
+export function useSoundAfterTap(on: boolean): void {
   useEffect(() => {
-    if (!choice.sound) return undefined;
+    if (!on) return undefined;
     const wake = (): void =>
       void audioContext()
         ?.resume()
         .catch(() => undefined);
     document.addEventListener("pointerdown", wake, { once: true });
     return () => document.removeEventListener("pointerdown", wake);
-  }, [choice.sound]);
-  if (store === undefined || view.clock === null || view.clock.mode === "complete") return null;
-  return (
-    <TellMe
-      // While the draft is still to start the bell says what it is (#1490).
-      words={view.clock.mode === "preDraft"}
-      choice={choice}
-      onChange={(next) => {
-        // Turning one on plays it once: the person knows what it is, and the tap lets
-        // the browser play sound later.
-        if (next.buzz && !choice.buzz) buzz();
-        if (next.sound && !choice.sound) chimeAtTap();
-        setChoice(next);
-        saveChoice(store, next);
-      }}
-    />
-  );
+  }, [on]);
 }
 
-function TellMe(props: {
+/** The bell and its menu; what is chosen is kept in `store`. */
+export function TellMe(props: {
+  readonly store: TextStore;
   readonly choice: Choice;
   readonly words: boolean;
-  readonly onChange: (next: Choice) => void;
+  readonly onChoice: (next: Choice) => void;
 }): JSX.Element {
-  const { choice, onChange } = props;
+  const { store, choice } = props;
+  const onChange = (next: Choice): void => {
+    // Turning one on plays it once: the person knows what it is, and the tap lets the
+    // browser play sound later.
+    if (next.buzz && !choice.buzz) buzz();
+    if (next.sound && !choice.sound) chimeAtTap();
+    props.onChoice(next);
+    saveChoice(store, next);
+  };
   const box = (name: "buzz" | "sound", label: string): JSX.Element => (
     <label>
       <input

@@ -43,6 +43,8 @@ export function useAlone(
   top: Top | null,
   /** The draft is being finished for the person: those are not their picks. */
   finishing: boolean,
+  /** Set when the next pick is not the person's own: their time ran out. */
+  given?: { current: boolean },
 ): Alone {
   const [wanted, setWanted] = useState(() => lastAlone(storage));
   const can = draft.auction === null && !draft.byHand && !draft.complete;
@@ -57,7 +59,9 @@ export function useAlone(
     seen.current = { draftId, count };
     if (before.draftId !== draftId || before.count === count) return;
     const kept = loadLast(storage, draftId) ?? freshLast(draftId);
-    const picked = wanted && !finishing && count > before.count && draft.auction === null;
+    const own = !finishing && given?.current !== true;
+    if (given !== undefined) given.current = false;
+    const picked = wanted && own && count > before.count && draft.auction === null;
     const choices = withChoice(kept.choices, draft, picked ? last.current : null);
     if (choices.length !== kept.choices.length || picked) saveLast(storage, { ...kept, choices });
   }, [draftId, count]);

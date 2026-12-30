@@ -529,11 +529,13 @@ class PracticeDraft(HeldDraft):
 
     async def pick(self, player_id: str, *, expected: int | None = None) -> PracticeView:
         """The person takes ``player_id``; then the computer seats run to their next
-        turn (or the end). ``expected`` is for drafts entered by hand."""
-        del expected
+        turn (or the end). ``expected``: the pick the page means; when that one is made
+        already (the page's clock ran out as the person tapped), nothing changes."""
         async with self._lock:
             self.last_used = self._monotonic()
             clock = self.engine.on_the_clock()
+            if expected is not None and (clock is None or clock.pick_no != expected):
+                raise StaleBoardError(f"pick {expected} is made already")
             if clock is None or clock.manager_id != self.me.platform_id:
                 raise NotYourTurnError("it is not your turn")
             pick = self._apply(clock, self._find(player_id))
@@ -1189,6 +1191,8 @@ class LeagueLineup:
     defenders: int
     """Starting spots that take individual defenders (0 in a league that starts none)."""
     kept: SetupKept
+    pick_seconds: int | None = None
+    """The league's own time for a pick; ``None``: not known, or no limit."""
 
 
 class PracticeDrafts:
@@ -1896,7 +1900,8 @@ class PracticeDrafts:
             for m in sorted(context.managers, key=lambda m: (len(m.platform_id), m.platform_id))
         ]
         defenders = sum(context.roster.slots.get(slot, 0) for slot in IDP_SLOTS)
-        return LeagueLineup(teams, defenders, await self._setup_kept(context, left_out))
+        kept = await self._setup_kept(context, left_out)
+        return LeagueLineup(teams, defenders, kept, left_out.pick_seconds or None)
 
     async def espn_kept(self, kept: KeptLeague) -> SetupKept:
         """The kept players a practice draft of this ESPN league would have, as in

@@ -1,6 +1,6 @@
 /** What the page around the panel needs from the panel's live channel (the whole board, the
  * report, the bid it advises), "Finish for me", and the finished draft kept for later. */
-import { useCallback, useEffect, useState } from "preact/hooks";
+import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 
 import type { DraftReport, DraftSnapshot } from "../core/api.gen";
 import { listChance } from "../core/my-list";
@@ -35,6 +35,8 @@ export interface Told {
   readonly top: Top | null;
   /** The last chances worked out, kept until the next ones; null before the first. */
   readonly chances?: Chances | null;
+  /** The panel's channel to the server is open. */
+  readonly live?: boolean;
 }
 
 /** Each player's chance to be there at one pick, and the board they are for. */
@@ -86,6 +88,8 @@ export interface Session {
     readonly arrive: () => void;
   };
   readonly alone: Alone;
+  /** Set when the next pick is made for the person as their time ran out: not their choice. */
+  readonly given?: { current: boolean };
   readonly past: readonly PastDraft[];
   /** This draft as kept, once its report is in. */
   readonly result: PastDraft | null;
@@ -103,6 +107,7 @@ export function Tell(props: {
   const snapshot = state.live?.snapshot ?? null;
   const report = state.draftReport?.report ?? null;
   const noReport = state.noDraftReport !== null;
+  const live = state.connection.phase === "open";
   const bid = advisedBid(props.view, props.draft);
   const { picksMade, auction } = props.draft;
   const boardPicks = snapshot?.picksMade ?? null;
@@ -114,8 +119,8 @@ export function Tell(props: {
     chances === null ? "" : JSON.stringify([chances.label, picksMade, [...chances.byId]]);
   useEffect(() => {
     const top = playerId === null ? null : { picksMade, playerId, name };
-    onTell({ snapshot, report, noReport, bid, top, chances });
-  }, [onTell, snapshot, report, noReport, bid, playerId, name, picksMade, figures]);
+    onTell({ snapshot, report, noReport, bid, top, chances, live });
+  }, [onTell, live, snapshot, report, noReport, bid, playerId, name, picksMade, figures]);
   return null;
 }
 
@@ -143,7 +148,8 @@ export function useSession(storage: TextStore, draft: PracticeState, sender: Sen
     },
     [draftId],
   );
-  const alone = useAlone(storage, draft, told.top, on);
+  const given = useRef(false);
+  const alone = useAlone(storage, draft, told.top, on, given);
   const mine = draft.mine.length;
   const [from, setFrom] = useState(0);
   useEffect(() => {
@@ -197,6 +203,7 @@ export function useSession(storage: TextStore, draft: PracticeState, sender: Sen
       },
     },
     alone,
+    given,
     past,
     result: past.find((d) => d.draftId === draftId) ?? null,
   };

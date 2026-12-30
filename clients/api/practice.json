@@ -1155,6 +1155,17 @@
      ],
      "title": "Passtd"
     },
+    "pickSeconds": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Pickseconds"
+    },
     "readAgeSeconds": {
      "default": 0,
      "title": "Readageseconds",
@@ -2142,6 +2153,17 @@
      },
      "title": "Kept",
      "type": "array"
+    },
+    "pickSeconds": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Pickseconds"
     },
     "rounds": {
      "default": 0,
