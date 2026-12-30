@@ -220,7 +220,7 @@ ${PLAN_TO_CSS}
 @media (max-width: 400px) { .otb-views button { padding: 0 1px; font-size: var(--ot-text-xs); } }
 /* A phone: the first tier's cards give up air, not their size of words, so the second tier is
    seen too; an injury's tag, which often needs a line, goes last. */
-@media (max-width: 700px) { .otb-tier-top .otb-row { min-height: 76px; padding-top: 6px; padding-bottom: 6px; } .otb-tier-top .op-pic { --d: 56px; } .otb-tier-top .op-injury { order: 1; } .otb-tier-top + .otb-tier { margin-top: 0; } .otb-top { row-gap: 0; margin-bottom: calc(-1 * var(--ot-space-2)); } }
+@media (max-width: 700px) { .otb-tier-top .otb-row { min-height: 76px; padding-top: 6px; padding-bottom: 6px; } .otb-tier-top .op-pic { --d: 56px; } .otb-tier-top .op-injury { order: 1; } .otb-tier-top + .otb-tier { margin-top: 0; } .otb-top { row-gap: 2px; margin-bottom: calc(-2px - var(--ot-space-2)); } }
 /* A phone held sideways: the rows need the room more than the filters do. */
 @media (max-height: 480px) { .otb-filters { position: static; } }
 .otb-filters[data-loose] { position: static; }
