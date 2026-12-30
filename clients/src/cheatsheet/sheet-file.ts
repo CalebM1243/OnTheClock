@@ -5,7 +5,8 @@
  */
 import { callWords } from "../calls/calls";
 import type { DraftContext } from "../core/api.gen";
-import { TAG_WORDS, tagOf, type PlayerTag } from "../core/tags";
+import { tagOf, type PlayerTag } from "../core/tags";
+import { WEB_TAG_WORDS } from "../core/web-tags";
 import { shownPerPosition, tiersByPosition, type Row } from "./sheet";
 
 export interface SheetFile {
@@ -60,7 +61,7 @@ function columns(file: SheetFile, rows: readonly Row[]): readonly Column[] {
   const tiers = tierNumbers(file);
   const tag = (row: Row): string => {
     const kind = tagOf(file.tags, row.id)?.tag;
-    return kind === null || kind === undefined ? "" : TAG_WORDS[kind];
+    return kind === null || kind === undefined ? "" : WEB_TAG_WORDS[kind];
   };
   const note = (row: Row): string => tagOf(file.tags, row.id)?.note ?? "";
   const prices: readonly Column[] = [

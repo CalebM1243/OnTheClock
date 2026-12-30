@@ -39,7 +39,7 @@ export function SinceCard(props: {
   readonly listed?: boolean | undefined;
   /** How many players stand there before "Show all". */
   readonly first?: number;
-  /** The Board's top leaves looking further back to My notes. */
+  /** The Board's top leaves looking further back to My list. */
   readonly short?: boolean;
 }): JSX.Element | null {
   const { out, twoWeeks, gotIt } = props.since;

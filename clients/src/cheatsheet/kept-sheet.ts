@@ -42,7 +42,7 @@ const paragraphs = (lines: readonly string[]): string =>
   lines.map((line) => `<p>${escaped(line)}</p>`).join("");
 
 const MARKS = {
-  target: '<b aria-label="target">★</b> ',
+  target: '<b aria-label="on my list">★</b> ',
   avoid: '<b aria-label="avoid">✕</b> ',
 } as const;
 

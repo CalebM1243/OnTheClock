@@ -14,6 +14,9 @@ export type OnStar = (playerId: string, on: boolean) => Promise<boolean>;
 /** Null where nothing can be saved (the panel in a draft room, still pictures): no stars. */
 export const StarContext = createContext<OnStar | null>(null);
 
+/** The words a tag is said in: the website gives its own (core/web-tags.ts). */
+export const TagWordsContext = createContext(TAG_WORDS);
+
 /** The tag on a player, with the note as its title; nothing for an untagged player.
  * `starSays`: beside a star, which already says "on my list", a plain Target with no note
  * is left unsaid. */
@@ -23,9 +26,10 @@ export function TagBadge(props: {
 }): JSX.Element | null {
   const tag = tagOf(useContext(TagsContext), props.playerId);
   const starred = useContext(StarContext) !== null && props.starSays === true;
+  const said = useContext(TagWordsContext);
   if (tag === undefined || (tag.tag === null && tag.note === "")) return null;
   if (starred && tag.tag === STAR_TAG && tag.note === "") return null;
-  const words = tag.tag === null ? "Note" : TAG_WORDS[tag.tag];
+  const words = tag.tag === null ? "Note" : said[tag.tag];
   return (
     <span class="otc-tag" data-tag={tag.tag ?? "note"} title={tag.note || undefined}>
       {words}

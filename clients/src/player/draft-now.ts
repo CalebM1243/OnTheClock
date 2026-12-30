@@ -5,6 +5,8 @@ import { useContext, useEffect, useState } from "preact/hooks";
 
 import type { DraftState } from "../core/state";
 import type { PanelView } from "../core/view";
+import { StarContext, TagsContext, type OnStar } from "../ui/tags";
+import type { PlayerTag } from "../core/tags";
 
 export interface DraftNow {
   readonly view: PanelView;
@@ -13,6 +15,9 @@ export interface DraftNow {
   readonly practice?: boolean;
   /** Takes him, in a practice draft on the person's turn; else absent. */
   readonly take?: ((playerId: string) => void) | undefined;
+  /** The panel's tags and star, for the view's own star. */
+  readonly tags?: ReadonlyMap<string, PlayerTag>;
+  readonly onStar?: OnStar | null;
 }
 
 export interface NowStore {
@@ -39,10 +44,12 @@ export function makeNowStore(): NowStore {
 
 export const DraftNowContext = createContext<NowStore | null>(null);
 
-/** Drawn by the page under the panel; it draws nothing. */
+/** Drawn by the page under the panel, inside its stars; it draws nothing. */
 export function KeepDraft(props: DraftNow): null {
   const store = useContext(DraftNowContext);
-  useEffect(() => store?.set(props));
+  const tags = useContext(TagsContext);
+  const onStar = useContext(StarContext);
+  useEffect(() => store?.set({ ...props, tags, onStar }));
   return null;
 }
 

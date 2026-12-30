@@ -25,12 +25,16 @@ const NOT_AHEAD = /^assets\/(sheets|open|FrontPage)-/;
  * too: This week and the draft page with theirs, the other three as they open. */
 const NEXT = { league: true, main: true, board: false, stats: false, account: false };
 
-/** `next.json`: the files of the bottom bar's pages (src/site/early-start.ts). */
+/** `next.json`: the files of the bottom bar's pages (src/site/early-start.ts), the search
+ * box's before them: it can be opened from every page, and is a small part of the whole. */
 export function nextPages(bundle) {
+    const search = files(bundle, "Jump");
     return Object.fromEntries(
-        Object.entries(NEXT).map(([page, later]) => [
+        Object.entries(NEXT).map(([page, later], at) => [
             page,
-            files(bundle, page, later).filter((file) => !NOT_AHEAD.test(file)),
+            [...new Set([...(at === 0 ? search : []), ...files(bundle, page, later)])].filter(
+                (file) => !NOT_AHEAD.test(file),
+            ),
         ]),
     );
 }

@@ -15,12 +15,13 @@ import { browserTabHistory } from "../league/tab-history";
 import { OverContext } from "../ui/back-closes";
 import type { PicPlayer, PicSize } from "../ui/PlayerPic";
 import { ByesContext, TeamPlayersContext } from "../ui/MyTeam";
-import { TagsContext } from "../ui/tags";
+import { StarContext, TagsContext, TagWordsContext } from "../ui/tags";
 import { LikelyNameContext } from "../ui/words";
-import { tagOf } from "../core/tags";
+import { WEB_TAG_WORDS } from "../core/web-tags";
+import type { PlayerTag } from "../core/tags";
 import { DraftFacts, type Row } from "./DraftFacts";
 import type { AskFrom } from "./DraftLater";
-import { DraftNowContext, makeNowStore } from "./draft-now";
+import { DraftNowContext, makeNowStore, type NowStore } from "./draft-now";
 import { PlayerOpener, Tap, TapName, useLeavePlayer, type Fact, type TapPlayer } from "./Tap";
 
 /** A pick of the practice board, as the view shows him. */
@@ -63,11 +64,9 @@ function DraftTap(props: {
 }): JSX.Element {
   const { player, size } = props;
   const row = (props.of ?? {}) as Row;
-  const tags = useContext(TagsContext);
   const byes = useContext(ByesContext);
   const from = useContext(AskContext);
-  const tag = tagOf(tags, player.playerId);
-  const extra = <DraftFacts player={player} row={row} byes={byes} tag={tag} from={from} />;
+  const extra = <DraftFacts player={player} row={row} byes={byes} from={from} />;
   const injury = row.injury?.tag ?? null;
   return <Tap size={size} alone player={{ ...player, injury, facts: { tiles: [], extra } }} />;
 }
@@ -167,6 +166,31 @@ function useByes(from: ByesFrom | undefined): ByeList | null {
   return byes;
 }
 
+const NO_TAGS: ReadonlyMap<string, PlayerTag> = new Map();
+
+/** The panel's tags and star, over the view, which draws outside the panel. */
+function PanelStars(props: { readonly store: NowStore; readonly children: ComponentChildren }) {
+  const { store } = props;
+  // Each held on its own, so a new board with the same stars draws nothing again.
+  const [tags, setTags] = useState(() => store.get()?.tags ?? NO_TAGS);
+  const [onStar, setOnStar] = useState(() => store.get()?.onStar ?? null);
+  useEffect(
+    () =>
+      store.subscribe((now) => {
+        setTags(() => now?.tags ?? NO_TAGS);
+        setOnStar(() => now?.onStar ?? null);
+      }),
+    [store],
+  );
+  return (
+    <TagsContext.Provider value={tags}>
+      <StarContext.Provider value={onStar}>
+        <TagWordsContext.Provider value={WEB_TAG_WORDS}>{props.children}</TagWordsContext.Provider>
+      </StarContext.Provider>
+    </TagsContext.Provider>
+  );
+}
+
 export function DraftPlayers(props: {
   readonly byes?: ByesFrom;
   readonly place: "left" | "rail";
@@ -178,17 +202,19 @@ export function DraftPlayers(props: {
   const [now] = useState(makeNowStore);
   return (
     <DraftNowContext.Provider value={now}>
-      <AskContext.Provider value={props.byes}>
-        <OverContext.Provider value={over}>
-          <PlayerOpener platform="sleeper" place={props.place} noPeek>
-            <LikelyNameContext.Provider value={likelyName}>
-              <ByesContext.Provider value={byes}>
-                <Team>{props.children}</Team>
-              </ByesContext.Provider>
-            </LikelyNameContext.Provider>
-          </PlayerOpener>
-        </OverContext.Provider>
-      </AskContext.Provider>
+      <PanelStars store={now}>
+        <AskContext.Provider value={props.byes}>
+          <OverContext.Provider value={over}>
+            <PlayerOpener platform="sleeper" place={props.place} noPeek>
+              <LikelyNameContext.Provider value={likelyName}>
+                <ByesContext.Provider value={byes}>
+                  <Team>{props.children}</Team>
+                </ByesContext.Provider>
+              </LikelyNameContext.Provider>
+            </PlayerOpener>
+          </OverContext.Provider>
+        </AskContext.Provider>
+      </PanelStars>
     </DraftNowContext.Provider>
   );
 }

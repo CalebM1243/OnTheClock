@@ -74,6 +74,7 @@ async function tour(browser, base, device, settings, scheme) {
         await page.route("**/api/v1/**", (route) => {
             const path = new URL(route.request().url()).pathname;
             if (path.endsWith("/players")) return json(route, { players: [] });
+            if (path.startsWith("/api/v1/board/notes")) return json(route, []);
             if (path.startsWith("/api/v1/practice")) return json(route, STATE);
             return json(route, {}, 404);
         });
@@ -101,6 +102,10 @@ async function tour(browser, base, device, settings, scheme) {
         await pick.click();
         const sheet = page.locator("dialog.otv");
         await sheet.locator(".otv-tile").first().waitFor();
+        // His star, by his name (#3155): one tap puts him on My list.
+        const star = sheet.getByRole("button", { name: "On my list" });
+        await star.click();
+        await sheet.locator('[aria-label="On my list"][aria-pressed="true"]').waitFor();
         await page.waitForTimeout(500); // the sheet slides and fades in
         problems.push(...(await pageProblems(page, "dialog.otv", settings)));
         if (SHOTS !== null)
@@ -229,6 +234,7 @@ async function backCloses(browser, base) {
         await page.route("**/api/v1/**", (route) => {
             const path = new URL(route.request().url()).pathname;
             if (path.endsWith("/players")) return json(route, { players: [] });
+            if (path.startsWith("/api/v1/board/notes")) return json(route, []);
             if (path.startsWith("/api/v1/practice")) return json(route, STATE);
             return json(route, {}, 404);
         });

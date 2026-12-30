@@ -1,7 +1,7 @@
 /**
  * How much code each dashboard page makes a phone download before it can show anything:
  * the gzip size of its HTML plus every script and style it loads (the same file counted
- * once), read from the built dist/dashboard. Pictures are left out: they are lazy.
+ * once), read from a build made for it. Pictures are left out: they are lazy.
  * `npm run check:weight` fails when a page goes over its budget in page-weight.json, so a
  * page's code cannot creep back up unnoticed. Budgets are about 25% above the sizes of
  * 12-23; raise one in the same change that adds code on purpose.
@@ -202,12 +202,22 @@ function measure(dist) {
 const clients = resolve(import.meta.dirname, "..");
 const git = (...args) => execFileSync("git", args, { cwd: clients, encoding: "utf8" }).trim();
 
-function build(folder) {
-    execFileSync("npm", ["run", "build:dashboard"], {
-        cwd: folder,
-        stdio: "ignore",
-        shell: process.platform === "win32",
-    });
+/** What every page weighs in `folder`'s code, from a build of its own that leaves the pages'
+ * shared files unjoined (scripts/join-files-plugin.mjs). Which files are joined changes with
+ * every page's code, so a page's size would move by kilobytes for a change to another page. */
+function measureCode(folder) {
+    const out = mkdtempSync(join(tmpdir(), "weight-build-"));
+    try {
+        execFileSync("npm", ["run", "build:dashboard", "--", "--outDir", out, "--emptyOutDir"], {
+            cwd: folder,
+            env: { ...process.env, ONTHECLOCK_JOIN_FILES: "off" },
+            stdio: "ignore",
+            shell: process.platform === "win32",
+        });
+        return measure(out);
+    } finally {
+        rmSync(out, { recursive: true, force: true });
+    }
 }
 
 /** The weights of the dashboard as built from `commit`, in a checkout of its own, and the
@@ -218,9 +228,8 @@ function measureCommit(commit) {
     try {
         git("worktree", "add", "--detach", work, commit);
         symlinkSync(resolve(clients, "node_modules"), borrowed, "junction");
-        build(join(work, "clients"));
         return {
-            weights: measure(join(work, "clients/dist/dashboard")),
+            weights: measureCode(join(work, "clients")),
             budgets: limits(join(work, "clients/scripts")),
         };
     } finally {
@@ -247,8 +256,7 @@ function writeRaise() {
     let name = `${branch}.json`;
     for (let n = 2; git("ls-tree", base, `scripts/${RAISES}/${name}`) !== ""; n += 1)
         name = `${branch}-${n}.json`;
-    build(clients);
-    const now = measure(resolve(clients, "dist/dashboard"));
+    const now = measureCode(clients);
     const before = measureCommit(base).weights;
     const raise = raiseFor(now, before, limits(import.meta.dirname, name));
     const file = resolve(import.meta.dirname, RAISES, name);
@@ -264,7 +272,7 @@ function writeRaise() {
 
 function check() {
     const budgets = limits(import.meta.dirname);
-    const weights = measure(resolve(import.meta.dirname, "../dist/dashboard"));
+    const weights = measureCode(clients);
     let bad = 0;
     // The fonts are cached for a year and shared by every page: one budget of their own.
     const fontLimit = budgets.fonts;

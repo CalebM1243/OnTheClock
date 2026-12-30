@@ -34,6 +34,7 @@ privacy policy and the terms keep their own wording.
 | sign in, sign out | `log in`, `login`, `log out`, `sign on` | For Handcuff, ESPN and Sleeper alike |
 | access key | `API key`, `token` | |
 | Superflex, Half PPR, TE premium | `super flex`, `half-PPR`, `TEP` | |
+| My list, on my list | `your target` | Your own players: the tab, the tag and the star. The extension says Target until its next release |
 | leaguemates | `league mates`, `league-mates`, `opponents in your league` | |
 
 ## Things people should never read

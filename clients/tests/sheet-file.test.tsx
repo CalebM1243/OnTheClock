@@ -134,7 +134,7 @@ describe("the file", () => {
     const rows = [row("Ann"), row("Bo", { value: 2 }), row("Cy, Jr.", { value: 1 })];
     const read = readCsv(sheetFileText(file({ rows, tags })));
     expect(read[0]?.slice(-2)).toEqual(["Your tag", "Your note"]);
-    expect(read[1]?.slice(-2)).toEqual(["Target", `'${note}`]);
+    expect(read[1]?.slice(-2)).toEqual(["On my list", `'${note}`]);
     expect(read[2]?.slice(-2)).toEqual(["", "'@home"]);
     expect(read[3]?.[1]).toBe("Cy, Jr.");
     for (const start of ["=", "+", "-", "@"]) {

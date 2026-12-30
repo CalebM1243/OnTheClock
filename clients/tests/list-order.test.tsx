@@ -195,7 +195,7 @@ function server(start: string[] = []) {
   return { state, fetch };
 }
 
-describe("My list on My notes", () => {
+describe("My list on My list", () => {
   const names = (): string[] =>
     [...document.querySelectorAll(".otb-mylist .otb-name")].map((e) => e.textContent ?? "");
   const button = (which: "up" | "down", n: number): HTMLElement =>
@@ -203,7 +203,7 @@ describe("My list on My notes", () => {
   const open = async (fetch: BoardFetch): Promise<void> => {
     render(<BoardApp serverUrl="https://otc.example" storage={new Memory()} fetch={fetch} />);
     await screen.findByText(/4 players in \d+ tiers?/, {}, { timeout: 3000 });
-    fireEvent.click(screen.getByRole("button", { name: "My notes" }));
+    fireEvent.click(screen.getByRole("button", { name: "My list" }));
     await screen.findByText("My list", { exact: false, selector: "h3" });
   };
   const saved = (puts: string[][], count: number): Promise<void> =>
@@ -302,7 +302,7 @@ describe("My list on My notes", () => {
     await waitFor(() => expect(names()).toEqual(["Player 2", "Player 1"]), { timeout: 3000 });
     fireEvent.click(screen.getByRole("button", { name: "Tiers" }));
     fireEvent.click(star());
-    fireEvent.click(screen.getByRole("button", { name: "My notes" }));
+    fireEvent.click(screen.getByRole("button", { name: "My list" }));
     await waitFor(() => expect(names()).toEqual(["Player 2", "Player 1", "Player 3"]), {
       timeout: 3000,
     });

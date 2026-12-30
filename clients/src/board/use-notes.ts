@@ -1,5 +1,5 @@
 /** The person's notes on the Board page: read once per key, and saved one player at a time
- * in the order asked, so the star, the pencil's form and My notes always agree. A star
+ * in the order asked, so the star, the pencil's form and My list always agree. A star
  * shows at once and goes back if its save fails. */
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 
@@ -19,7 +19,7 @@ const NO_KEY = "Your access key is needed.";
 type Notes = ReadonlyMap<string, NoteOut>;
 
 export interface NotesState extends NoteActions {
-  /** What the server has: My notes keeps a row until its removal is saved. */
+  /** What the server has: My list keeps a row until its removal is saved. */
   readonly saved: Notes;
   readonly star: OnStar;
   readonly problem: string;

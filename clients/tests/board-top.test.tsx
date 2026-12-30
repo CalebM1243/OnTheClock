@@ -134,14 +134,14 @@ describe("the top of the Board", () => {
     wide(1440);
     await open({ ...SINCE, players: [] });
     expect(card()).toBeNull();
-    expect(views().getByRole("button", { name: "My notes" })).toBeTruthy();
+    expect(views().getByRole("button", { name: "My list" })).toBeTruthy();
   });
 
-  it("has none for a person without a list, who finds the way to one in My notes", async () => {
+  it("has none for a person without a list, who finds the way to one in My list", async () => {
     wide(1440);
     await open({ ...SINCE, hasList: false, players: [] });
     expect(card()).toBeNull();
-    fireEvent.click(views().getByRole("button", { name: "My notes" }));
+    fireEvent.click(views().getByRole("button", { name: "My list" }));
     const link = await screen.findByRole("link", { name: "Make your list" });
     expect(link.getAttribute("href")).toBe("/app/this-or-that/");
   });
@@ -151,7 +151,7 @@ describe("the top of the Board", () => {
     await open(SINCE);
     expect(over(card()!, screen.getByText("Player 1"))).toBe(true);
     expect(within(card()!).queryByText("Show the last two weeks")).toBeNull();
-    expect(views().getByRole("button", { name: "My notes" })).toBeTruthy();
+    expect(views().getByRole("button", { name: "My list" })).toBeTruthy();
   });
 
   it("says so in the card once they are read, and a keyboard goes on from there", async () => {
@@ -168,13 +168,13 @@ describe("the top of the Board", () => {
     expect(card()).not.toBeNull();
   });
 
-  it("counts them on My notes on a phone, and tells them there", async () => {
+  it("counts them on My list on a phone, and tells them there", async () => {
     wide(390);
     await open(SINCE);
     expect(card()).toBeNull();
-    fireEvent.click(views().getByRole("button", { name: /^My notes ?, 2 changes$/ }));
+    fireEvent.click(views().getByRole("button", { name: /^My list ?, 2 changes$/ }));
     expect(await screen.findByText("Changed 1")).toBeTruthy();
-    expect(views().getByRole("button", { name: "My notes" })).toBeTruthy();
+    expect(views().getByRole("button", { name: "My list" })).toBeTruthy();
   });
 
   it("does not push the players down when the answer comes late", async () => {
@@ -185,7 +185,7 @@ describe("the top of the Board", () => {
       come(SINCE);
       return Promise.resolve();
     });
-    expect(await views().findByRole("button", { name: /^My notes ?, 2 changes$/ })).toBeTruthy();
+    expect(await views().findByRole("button", { name: /^My list ?, 2 changes$/ })).toBeTruthy();
     expect(card()).toBeNull();
   });
 });
