@@ -342,6 +342,18 @@ function useAsking(
   };
 }
 
+/** What the keys do, on a computer. */
+const Keys = (): JSX.Element => (
+  <p class="ot-jump-foot" aria-hidden="true">
+    <span>
+      <kbd>↑</kbd> <kbd>↓</kbd> to move
+    </span>
+    <span>
+      <kbd>Enter</kbd> to go
+    </span>
+  </p>
+);
+
 export function Jump(props: { readonly onGone: () => void }): JSX.Element {
   const box = useRef<HTMLDialogElement>(null);
   const [typed, setTyped] = useState("");
@@ -419,14 +431,7 @@ export function Jump(props: { readonly onGone: () => void }): JSX.Element {
         <List rows={found} at={at} onMark={(row) => setAt(row + ahead)} onTake={go} />
       )}
       {found.length > 0 && !asking.asked && <Said rows={found} typed={typed} />}
-      <p class="ot-jump-foot" aria-hidden="true">
-        <span>
-          <kbd>↑</kbd> <kbd>↓</kbd> to move
-        </span>
-        <span>
-          <kbd>Enter</kbd> to go
-        </span>
-      </p>
+      <Keys />
     </dialog>
   );
 }

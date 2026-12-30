@@ -38,7 +38,7 @@ export const ANSWER_CSS = `
 .ot-ans button:focus-visible { outline: 2px solid var(--ot-focus, #9cc4ff); outline-offset: 2px; }
 .ot-ans-picks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .ot-ans-picks[role="group"] button { padding: 0 14px; border-color: var(--ot-line); border-radius: var(--ot-radius-pill, 999px); font-size: var(--ot-text-sm); font-weight: 500; }
-.ot-ans-foot select { max-width: 60%; min-height: 44px; padding: 0 8px; border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); background: transparent; color: var(--ot-text-2); font: inherit; font-size: var(--ot-text-sm); }
+.ot-ans-foot select { max-width: 60%; min-height: 44px; padding: 0 8px; border: 1px solid var(--ot-field); border-radius: var(--ot-radius-md); background: transparent; color: var(--ot-text-2); font: inherit; font-size: var(--ot-text-sm); }
 .ot-ans-foot select option { background: var(--ot-surface); color: var(--ot-text); }
 @media (forced-colors: active) { .ot-ans[data-marked] { outline: 2px solid Highlight; outline-offset: -2px; } }
 `;

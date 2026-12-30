@@ -101,7 +101,7 @@ function healthWords(name: string, view: PlayerView): string {
 
 /** This week's tile of his view, or, with no week ahead of him, why, or his season. */
 function weekOfHis(name: string, view: PlayerView): { value?: string; words: string } {
-  const { ahead, season } = view;
+  const { ahead } = view;
   const week = ahead?.weeks.find((one) => one.week === ahead.week);
   if (week !== undefined) {
     const { value, under } = nowWords(view, week, ahead?.player.team ?? null);
@@ -112,12 +112,18 @@ function weekOfHis(name: string, view: PlayerView): { value?: string; words: str
       ? { value, words: `${name}: ${value} points this week.` }
       : { value, words: `${name}: ${value}.${note}` };
   }
+  return { words: withoutWeek(name, view) };
+}
+
+/** With no week ahead of him: his season, or why there is none. */
+function withoutWeek(name: string, view: PlayerView): string {
+  const { season } = view;
   const said = view.closed === null ? null : notReady({ detail: view.closed });
   if (season !== null && (said === null || said.mode === "over")) {
     const spot = `${view.who?.position ?? "No. "}${season.rank}`;
-    return { words: `${name}: ${spot} this season, ${season.perGame.toFixed(1)} a game.` };
+    return `${name}: ${spot} this season, ${season.perGame.toFixed(1)} a game.`;
   }
-  return { words: said?.message ?? `We have no numbers for ${name} this week.` };
+  return said?.message ?? `We have no numbers for ${name} this week.`;
 }
 
 function playerHeadline(name: string, about: About, view: PlayerView): string {
