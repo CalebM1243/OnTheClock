@@ -177,7 +177,7 @@ async function measured(browser, base) {
         }
 }
 
-/** The card over the players on a laptop; its number on My notes when it comes too late. */
+/** The card over the players on a laptop; its number on My list when it comes too late. */
 async function changes(browser, base) {
     const soon = await open(browser, base, LAPTOP, { since: CHANGES });
     const card = (page) => page.getByRole("region", { name: "Since you last looked" });
@@ -206,11 +206,11 @@ async function changes(browser, base) {
             check(before === after, `${size}: a late answer moves nobody (${before}, ${after})`);
             check(
                 (await card(page).count()) === 0,
-                `${size}: the late changes are a number on My notes`,
+                `${size}: the late changes are a number on My list`,
             );
-            await page.getByRole("button", { name: /^My notes/ }).click();
+            await page.getByRole("button", { name: /^My list/ }).click();
             await card(page).waitFor();
-            check(true, `${size}: My notes tells them`);
+            check(true, `${size}: My list tells them`);
         } finally {
             await context.close();
         }

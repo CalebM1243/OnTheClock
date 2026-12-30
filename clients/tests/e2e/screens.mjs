@@ -570,7 +570,7 @@ export const SCREENS = [
     { name: "best possible draft", path: HINDSIGHT_PATH },
     { name: "shared recap", path: "/app/recap/?id=demo" },
     // Either name of a view: PR 1956 shortens the first two.
-    ...[/^Bargains( & overpriced)?$/, /^(Movers|Moving up & down)$/, /^My notes$/].map((view) => ({
+    ...[/^Bargains( & overpriced)?$/, /^(Movers|Moving up & down)$/, /^My list$/].map((view) => ({
         name: `board, ${view.source}`,
         path: "/app/board/",
         act: (page) => page.getByRole("button", { name: view }).click(),
