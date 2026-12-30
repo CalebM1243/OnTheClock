@@ -44,7 +44,7 @@ async def test_a_failed_report_nobody_waited_for_is_logged(
     service = reports(advice)
     try:
         with pytest.raises(TypeError):
-            await service.report(finished().session)
+            await service.report(finished().session, others=None)
 
         assert "draft report failed (TypeError)" in caplog.text
     finally:
@@ -56,7 +56,7 @@ async def test_closing_does_not_wait_for_a_running_calculation(hold: Hold) -> No
     advice = service_with(Sleeper())
     service = reports(advice)
     hold.gate.clear()
-    waiting = asyncio.create_task(service.report(finished().session))
+    waiting = asyncio.create_task(service.report(finished().session, others=None))
     try:
         await hold.wait_started()
 

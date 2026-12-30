@@ -1,4 +1,5 @@
 /** Sign-out: this phone's alerts first (at most 2 s), then the session, then the device. */
+import { CARRY_KEY } from "../src/core/trade-carry";
 import { TRADE_KEY } from "../src/league/trade-key";
 import { EXTENSION_NOTE } from "../src/site/signed-in-note";
 import { LATELY_PAGES_KEY } from "../src/site/lately-pages";
@@ -165,6 +166,8 @@ const HARMLESS: readonly string[] = [
   "ontheclock.teamnames.v1",
   // Tab session storage: the practice form's own choices, gone when the tab closes.
   "ontheclock.practice.before-sign-in.v1",
+  // Tab session storage: a draft of a past year, a game against the computer (#3108).
+  "ontheclock.past-year.v1",
   // The colour choice says nothing about who used the browser.
   "ontheclock.theme.v1",
   // The open League tab's name over a sign-in (session storage), and the storage probe.
@@ -198,6 +201,8 @@ const HARMLESS: readonly string[] = [
   "ontheclock.board.kind.v1",
   // List or side by side on the Board: a view choice (#2954).
   "ontheclock.board.side.v1",
+  // Whether the average picks had moves to show (#3155): nothing of the account.
+  "ontheclock.board.movers.v1",
   // The number on the app's icon: sign-out empties its jobs; the switch is this device's.
   "ontheclock.badge.v1",
   // Whether this device's TV screens sound a pick: about the device (#2717).
@@ -234,6 +239,7 @@ describe("every ontheclock.* browser key", () => {
       SIGNED_IN_NOTE,
       // The tab's own store, emptied of it by signing out (trade-kept.test.tsx).
       TRADE_KEY,
+      CARRY_KEY,
       PROGRESS_KEY,
       EXTENSION_NOTE,
       ...HARMLESS,

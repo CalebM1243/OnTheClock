@@ -8,6 +8,8 @@ import { Problem } from "../site/Problem";
 import { Fragment, type JSX } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
+import { CallsLine } from "../calls/CallsLine";
+import { bothPoints, countCalls } from "../calls/calls";
 import type { DraftSnapshot, Sheet as SheetBody, SheetSettings } from "../core/api.gen";
 import { bareId } from "../core/player-id";
 import { draftIdFromInput } from "../core/sleeper";
@@ -69,6 +71,7 @@ import { namedLeague } from "../site/named-league";
 import { saveSetup, sheetSettings, type LeagueSetup, type RookieDraft } from "../site/league-setup";
 import { loadSetupWithLeague } from "../site/league-link";
 import { leagueKey, loadReady, printedFor, rememberPrinted, type Printed } from "../site/ready";
+import { sendPrepDone } from "../site/prep-done";
 import { kindKnown, rememberKind, sourceIsDynasty } from "../site/league-kind";
 import { ThisSeasonOnly } from "../site/ThisSeasonOnly";
 import { SiteFooter } from "../ui/SiteNav";
@@ -101,6 +104,8 @@ interface Made {
   readonly asked?: string;
   /** Whose money plan an auction's sheet from a draft link shows (PlanBlock.tsx). */
   readonly plan?: { readonly league: string; readonly kept: string };
+  /** The person's own calls are left out of it (#3111). */
+  readonly callsOff?: boolean;
 }
 
 type Step =
@@ -182,6 +187,8 @@ function useSteps(at: {
   readonly setStep: (step: Step) => void;
 }) {
   const { server, storage, text, setup, setStep } = at;
+  // The person's own calls count until they are left out, for this visit.
+  const callsOff = useRef(false);
   const last = useRef<() => void>(() => undefined);
   const keepAsked = (ask: () => void): void => {
     last.current = ask;
@@ -204,19 +211,27 @@ function useSteps(at: {
       slots: { ...remembered.slots, [draftId]: slot },
     });
     setStep({ kind: "working", what: "Working out your sheet (this can take a few seconds)" });
-    setStep(await build(server(), draftId, slot, setup.source));
+    const off = callsOff.current;
+    const built = await build(server(), draftId, slot, setup.source, !off);
+    setStep(built.kind === "sheet" ? { ...built, made: { ...built.made, callsOff: off } } : built);
   };
   const fromSettings = async (settings: SheetSettings, told = setup): Promise<void> => {
     keepAsked(() => void fromSettings(settings, told));
     setStep({ kind: "working", what: "Working out your sheet (this can take a few seconds)" });
-    const answer = await loadSheetFromSettings(server(), settings);
+    const off = callsOff.current;
+    const answer = await loadSheetFromSettings(server(), settings, !off);
     if (answer.kind !== "ok") {
       setStep(answer);
       return;
     }
-    setStep({ kind: "sheet", made: madeFrom(answer.value, settings, told, storage) });
+    const made = { ...madeFrom(answer.value, settings, told, storage), callsOff: off };
+    setStep({ kind: "sheet", made });
   };
-  return { findTeams, make, fromSettings, again };
+  const switchCalls = (off: boolean): void => {
+    callsOff.current = off;
+    again();
+  };
+  return { findTeams, make, fromSettings, again, switchCalls };
 }
 
 export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
@@ -243,7 +258,7 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
     setToken(key);
     setStep({ kind: "idle" });
   };
-  const { findTeams, make, fromSettings, again } = useSteps({
+  const { findTeams, make, fromSettings, again, switchCalls } = useSteps({
     server,
     storage,
     text,
@@ -267,6 +282,7 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
             onFind={findTeams}
             onAgain={again}
             onMake={make}
+            onCalls={switchCalls}
             onKey={keep}
             storage={storage}
             mode={mode}
@@ -411,8 +427,9 @@ async function build(
   draftId: string,
   slot: number,
   source: LeagueSetup["source"],
+  own: boolean,
 ): Promise<Step> {
-  const answer = await loadSleeperSheet(server, draftId, slot);
+  const answer = await loadSleeperSheet(server, draftId, slot, own);
   if (answer.kind !== "ok") return answer;
   const sheet = answer.value;
   if (sheet.advice.advice.auction === null) return { kind: "sheet", made: { sheet, slot } };
@@ -429,6 +446,8 @@ interface StepProps {
   readonly onAgain: () => void;
   readonly onFind: () => Promise<void>;
   readonly onMake: (draftId: string, snapshot: DraftSnapshot, slot: number) => Promise<void>;
+  /** The person's own calls left out of the sheet, or counted again. */
+  readonly onCalls: (off: boolean) => void;
   readonly onKey: (key: string) => void;
   readonly storage: TextStore;
   readonly mode: Mode;
@@ -466,7 +485,12 @@ function StepView(props: StepProps): JSX.Element {
     // Printed for a league's settings (not for a Sleeper draft picked by link).
     const onPrint =
       props.mode === "settings" && made !== undefined
-        ? () => rememberPrinted(storage, made.key, { ...made.printed, at: Date.now() })
+        ? () => {
+            const printed = { ...made.printed, at: Date.now() };
+            rememberPrinted(storage, made.key, printed);
+            const { fetch, serverUrl, token } = props.bar;
+            sendPrepDone(fetch, serverUrl, token, made.key, { printed });
+          }
         : undefined;
     return (
       <Sheet
@@ -474,6 +498,7 @@ function StepView(props: StepProps): JSX.Element {
         tags={props.tags}
         storage={storage}
         loadNames={props.loadNames}
+        onCalls={props.onCalls}
         dynasty={
           // A Sleeper draft says itself what league it is in.
           props.mode === "settings"
@@ -673,7 +698,7 @@ const NO_TAGS: ReadonlyMap<string, PlayerTag> = new Map();
 /** The marks that are printed: a star for a target, a cross for a player to avoid. They
  * read in black and white, and have a word for screen readers. */
 const MARKS: Partial<Record<TagKind, { readonly glyph: string; readonly word: string }>> = {
-  target: { glyph: "★", word: "target" },
+  target: { glyph: "★", word: "on my list" },
   avoid: { glyph: "✕", word: "avoid" },
 };
 
@@ -688,6 +713,25 @@ function Mark(props: { readonly kind: TagKind | undefined }): JSX.Element | null
   return (
     <span class={`cs-mark cs-mark-${props.kind}`} role="img" aria-label={mark.word}>
       {mark.glyph}
+    </span>
+  );
+}
+
+/** Both numbers of a player the person made a call on (#3111). */
+function CallNumbers({ row }: { readonly row: Row }): JSX.Element | null {
+  if (row.call === undefined) return null;
+  return (
+    <small class="cs-call">
+      {" "}
+      <CallSign row={row} /> {bothPoints(row)}
+    </small>
+  );
+}
+
+function CallSign({ row }: { readonly row: Row }): JSX.Element | null {
+  return row.call === undefined ? null : (
+    <span role="img" aria-label="your own call">
+      ◆
     </span>
   );
 }
@@ -709,6 +753,7 @@ function PlayerName(props: {
       {row.injury !== undefined && row.injury !== null && (
         <small class="cs-injury"> ({row.injury})</small>
       )}
+      <CallNumbers row={row} />
       {props.auction && row.price !== null && (
         <small class="cs-price"> {priceText(row.price, row.bidUpTo)}</small>
       )}
@@ -768,6 +813,8 @@ function Names(props: {
           {i > 0 && ", "}
           <Mark kind={markOf(props.tags, r)} />
           <SheetName {...r} />
+          {r.call !== undefined && " "}
+          <CallSign row={r} />
         </Fragment>
       ))}
     </>
@@ -1109,16 +1156,20 @@ function MarksNote(props: {
   const { out } = props;
   const missing = targetsMissing([...props.printed, ...out], props.tags, props.taken);
   const marks = new Set(props.printed.map((r) => markOf(props.tags, r)));
-  if (!marks.has("target") && !marks.has("avoid") && out.length === 0 && missing === 0) return null;
-  const key = [marks.has("target") && "★ your target", marks.has("avoid") && "✕ player to avoid"]
+  const key = [
+    marks.has("target") && "★ on your list",
+    marks.has("avoid") && "✕ player to avoid",
+    props.printed.some((r) => r.call !== undefined) && "◆ your own call, not a projection of ours",
+  ]
     .filter((x) => x !== false)
     .join(" · ");
+  if (key === "" && out.length === 0 && missing === 0) return null;
   return (
     <div class="cs-marks">
       {key !== "" && <p class="cs-key">Key: {key}</p>}
       {out.length > 0 && (
         <p class="cs-hurt">
-          Your targets who are out:{" "}
+          Out on your list:{" "}
           {out.map((r, i) => (
             <Fragment key={r.id}>
               {i > 0 && ", "}
@@ -1130,9 +1181,9 @@ function MarksNote(props: {
       {missing > 0 && (
         <p class="cs-hurt">
           {missing === 1
-            ? "1 of your targets isn't on this sheet."
-            : `${missing} of your targets aren't on this sheet.`}{" "}
-          Look at My notes on the Board.
+            ? "1 player on your list isn't on this sheet."
+            : `${missing} players on your list aren't on this sheet.`}{" "}
+          Look at My list on the Board.
         </p>
       )}
     </div>
@@ -1192,6 +1243,11 @@ function planInput(made: Made, rows: readonly Row[]): PlanInput | null {
   };
 }
 
+const callNote = (printed: readonly Row[]): string[] =>
+  printed.some((r) => r.call !== undefined)
+    ? ["◆ is your own call on a player, not a projection of ours."]
+    : [];
+
 /** The sheet on the screen as the page to keep on the phone. */
 function keptPage(
   made: Made,
@@ -1238,7 +1294,8 @@ function keptPage(
     money,
     ...(list.on ? { mine: list.list } : {}),
     notes: [
-      ...(hurt.length > 0 ? [`Your targets who are out: ${hurt.join(", ")}`] : []),
+      ...callNote(parts.printed),
+      ...(hurt.length > 0 ? [`Out on your list: ${hurt.join(", ")}`] : []),
       ...(parts.windows.length > 0 && report === null
         ? [`No pick predictions${noOddsText(made)}, so every pick here is a rougher guess.`]
         : []),
@@ -1269,6 +1326,32 @@ function fileText(
   });
 }
 
+/** What the sheet can't say, and where its numbers are from. */
+function Foot(props: { readonly made: Made; readonly picks: boolean }): JSX.Element {
+  const { made, picks } = props;
+  const { advice: served, availability: report } = made.sheet;
+  return (
+    <>
+      {picks && report === null && (
+        <p class="cs-foot">
+          No pick predictions{noOddsText(made)}, so every pick here is a rougher guess.
+        </p>
+      )}
+      {!picks && served.advice.auction === null && made.rookie === undefined && (
+        <p class="cs-foot">
+          We can't say who lasts: there are no predictions or average picks for this draft
+          {noOddsText(made)}.
+        </p>
+      )}
+      {projectionNotes(served).map((note) => (
+        <p key={note} class="cs-foot">
+          {note}
+        </p>
+      ))}
+    </>
+  );
+}
+
 export function Sheet(props: {
   readonly made: Made;
   readonly tags?: ReadonlyMap<string, PlayerTag>;
@@ -1281,6 +1364,8 @@ export function Sheet(props: {
   readonly onPrint?: () => void;
   /** Where an auction's money plan is kept; without it, only while the page is open. */
   readonly storage?: TextStore;
+  /** The person's own calls left out, or counted again; without it, no such choice. */
+  readonly onCalls?: (off: boolean) => void;
   /** Reads the board, for listed players the sheet doesn't hold. */
   readonly loadNames?: (season: string) => Promise<readonly BoardPlayer[] | null>;
 }): JSX.Element {
@@ -1311,6 +1396,15 @@ export function Sheet(props: {
           file={file}
         />
         <Jumps groups={groups} picks={windows.length > 0} money={plan !== null} />
+        {props.onCalls !== undefined && (
+          <CallsLine
+            count={countCalls(rows)}
+            off={props.made.callsOff === true}
+            onSwitch={props.onCalls}
+            class="cs-calls"
+            button="cs-noprint"
+          />
+        )}
         <MarksNote printed={printed} out={out} tags={tags} taken={takenIds(snapshot)} />
         <PlanBlock players={rows} at={snapshot.context} loadNames={props.loadNames} />
         <MyListBlock mine={mine} auction={auction !== null} />
@@ -1324,22 +1418,7 @@ export function Sheet(props: {
         {plan !== null && <MoneyPlan plan={plan} readAt={served.projections.readAt} />}
         <WindowsTable windows={windows} tags={tags} />
         <DotKey windows={windows} predicted={report !== null} />
-        {windows.length > 0 && report === null && (
-          <p class="cs-foot">
-            No pick predictions{noOddsText(props.made)}, so every pick here is a rougher guess.
-          </p>
-        )}
-        {windows.length === 0 && auction === null && rookie === undefined && (
-          <p class="cs-foot">
-            We can't say who lasts: there are no predictions or average picks for this draft
-            {noOddsText(props.made)}.
-          </p>
-        )}
-        {projectionNotes(served).map((note) => (
-          <p key={note} class="cs-foot">
-            {note}
-          </p>
-        ))}
+        <Foot made={props.made} picks={windows.length > 0} />
         <PicksCredit from={props.made.sheet.picksFrom} class="cs-foot" />
         <p class="cs-foot">
           Players in a tier are about equal: take the last one of a tier before you move to another

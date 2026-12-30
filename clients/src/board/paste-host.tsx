@@ -1,7 +1,7 @@
 /**
- * "Paste your own rankings" on My notes: the button, the sheet it opens (its script comes at
+ * "Paste your own rankings" on My list: the button, the sheet it opens (its script comes at
  * the first use) and the line that undoes a paste (issue #2069). The host sits over the
- * Board's views, so the sheet stays when My notes is drawn anew.
+ * Board's views, so the sheet stays when My list is drawn anew.
  */
 import { createContext, type ComponentChildren, type FunctionComponent, type JSX } from "preact";
 import { useCallback, useContext, useState } from "preact/hooks";

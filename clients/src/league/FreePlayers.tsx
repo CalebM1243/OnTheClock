@@ -1,9 +1,9 @@
 /**
  * "Best free players" on Waivers: the league's free players to browse, the best of each
  * position under its own heading (two beside each other where the card has room) or all of
- * one, each a slim row with his points this week and what adding him would do for the
- * person's team (the Waivers page's own gain and drop, from `/free`). Those who would help
- * stand first. What the gains share is said once over the list; the figures of a player who
+ * one, each a slim row with his points, this week's or the next weeks' as chosen (#3095), and
+ * what adding him would do for the person's team (the Waivers page's own gain and drop, from
+ * `/free`). Under "All" those who would help stand first. What the gains share is said once over the list; the figures of a player who
  * helps open his row, with the whole sentence and "Drop someone else". It is read with the
  * page, so the page's height is settled once its answers are in, and again for each position
  * asked for. The look-up field (FindPlayer) opens from the magnifier.
@@ -15,21 +15,33 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { FreePlayerOut, FreePlayersAnswer } from "../core/api.gen";
 import { withNames } from "../player/Tap";
 import { ProblemRow } from "../site/Problem";
-import { about, asShown, shownPoints } from "./counted";
+import { about, asShown, ifHePlays, sinceRead } from "./counted";
 import { DropChoices } from "./DropChoices";
 import { usePlayerPlace } from "../player/Tap";
 import type { Asking } from "./find-player";
 import { findWished, onFindWish } from "./find-wish";
-import { freeGroups, gone, goneLast, helps } from "./free-groups";
+import {
+  doneWord,
+  freeGroups,
+  gone,
+  helps,
+  inOrder,
+  playsWhen,
+  pointsIn,
+  takeTabWish,
+  type FreeOrder,
+} from "./free-groups";
 import { keptFree, loadFreeKept, type FreePosition, type FreeRead } from "./free-load";
 import { meta } from "./more-meta";
+import { AddClaim } from "./my-claims";
 import { DefensesFor, meetsOf } from "./Meets";
-import { dayAndTime, howToAdd } from "./move-row";
+import { howToAdd } from "./move-row";
 import { percent } from "./owned";
 import { Half, type RowTag } from "./PlayerRow";
 import { ShowAll } from "./ShowAll";
 import { takeAsked } from "./still-free";
-import { nextWeeks } from "./weeks";
+import { Cut, useOrder } from "./free-order";
+import { nextWeeks, overWeeks } from "./weeks";
 
 /** The tabs in their order; the server says which have anyone free. */
 const TABS: readonly FreePosition[] = ["QB", "RB", "WR", "TE", "K", "DEF"];
@@ -49,8 +61,7 @@ export function freeWorth(row: FreePlayerOut, weeks: number): string {
         : "";
   const points = `+${row.gain.toFixed(1)} pts for you`;
   if (row.clearsFloor !== false) return `${points}${room}`;
-  const when = weeks <= 1 ? "this week" : `over the ${nextWeeks(weeks)}`;
-  return `${points} ${when}${room}. Not worth a claim yet`;
+  return `${points} ${overWeeks(weeks)}${room}. Not worth a claim yet`;
 }
 
 /** Who makes way for him, as one key and as words; both empty with a spot open. */
@@ -66,16 +77,16 @@ function makesWay(row: FreePlayerOut): { readonly key: string; readonly words: s
 
 /** What the gains on the rows share, said once over them. */
 function gainsLead(helpful: readonly FreePlayerOut[], weeks: number): string {
-  const when = weeks <= 1 ? "for this week" : `over the ${nextWeeks(weeks)}`;
+  const when = weeks <= 1 ? "for this week" : `over ${weeks} weeks`;
   const ways = helpful.map(makesWay);
   const same = new Set(ways.map((way) => way.key)).size === 1;
   const room = same ? `${ways[0]?.words ?? ""}.` : ", after your best drop. Tap one to see it.";
   const none = helpful.every((row) => row.clearsFloor === false);
-  return `Gains are ${when}${room}${none ? " None is worth a claim yet." : ""}`;
+  return `Gains ${when}${room}${none ? " None is worth a claim yet." : ""}`;
 }
 
 /** The line over the list: what the gains are, or that nobody listed would help. */
-export function freeLead(answer: FreePlayersAnswer): string {
+export function freeLead(answer: FreePlayersAnswer, order: FreeOrder = "ahead"): string {
   if (answer.players.length === 0) {
     return answer.position === null
       ? "Nobody we have numbers for is free in your league."
@@ -83,15 +94,19 @@ export function freeLead(answer: FreePlayersAnswer): string {
   }
   const helpful = answer.players.filter(helps);
   if (helpful.length > 0) return gainsLead(helpful, answer.weeks);
-  if (answer.position === null) return "Nobody free would improve your lineup. Best by position:";
-  const over = answer.weeks <= 1 ? "this week" : `over the ${nextWeeks(answer.weeks)}`;
-  const done = answer.players.some(gone) ? " Those done for this week are last." : "";
-  return `None of these would improve your lineup. In order of expected points ${over}.${done}`;
+  // With more than one week the two buttons over it say what the list goes by.
+  const oneWeek = answer.weeks <= 1;
+  if (answer.position === null)
+    return `Nobody free would improve your lineup.${oneWeek ? " Best by position:" : ""}`;
+  const by = oneWeek ? " In order of expected points this week." : "";
+  const last = (order === "week" || oneWeek) && answer.players.some(gone);
+  const done = last ? " Those done for this week are last." : "";
+  return `None of these would improve your lineup.${by}${done}`;
 }
 
 /** The lead, whose player to drop or move opens his view. */
-function leadOpen(answer: FreePlayersAnswer): ComponentChildren {
-  const lead = freeLead(answer);
+function leadOpen(answer: FreePlayersAnswer, order: FreeOrder): ComponentChildren {
+  const lead = freeLead(answer, order);
   const goes = answer.players.flatMap((row) => row.drop ?? row.toIr ?? []);
   return withNames(lead, [goes.find((player) => lead.includes(player.name))]);
 }
@@ -101,31 +116,61 @@ function tagsOf(row: FreePlayerOut, suggested: boolean): RowTag[] {
   return helps(row) && row.clearsFloor !== false ? howToAdd(row.addable, row.player.name) : [];
 }
 
-/** A game this long after its kickoff is over. */
-const GAME_MS = 4 * 60 * 60 * 1000;
-
-/** When he plays this week, in a few words; "" where the schedule isn't known. */
-export function playsWhen(row: FreePlayerOut, now: number): string {
-  if (row.state === "bye") return "Bye";
-  if (row.kickoff === null || row.kickoff === undefined) return "";
-  if (row.state === "ahead") return dayAndTime(row.kickoff);
-  return now - Date.parse(row.kickoff) < GAME_MS ? "Playing now, too late for this week" : "Played";
-}
-
-/** What stands where his points would, once he can score no more of them. */
-function doneWord(row: FreePlayerOut, when: string): string {
-  if (row.state === "bye") return "Bye";
-  return when === "Played" || when === "" ? "Played" : "Playing";
-}
-
-/** His points this week, and under them what he adds where he helps. */
-function Figures(props: { readonly points: string; readonly gain: number | null }): JSX.Element {
+/** The number that leads his row, over what he adds where he helps. In "Would help you" what
+ * he adds is itself the number that leads. */
+function Figures(props: {
+  readonly points: string;
+  readonly gain: number | null;
+  readonly gainLeads: boolean;
+}): JSX.Element {
+  const { points, gain } = props;
+  if (gain !== null && props.gainLeads)
+    return (
+      <span class="otl-slim-figs" data-lead="gain">
+        <span class="otl-slim-pts">+{gain.toFixed(1)}</span>{" "}
+        <span class="otl-slim-gain">for you</span>
+      </span>
+    );
   return (
     <span class="otl-slim-figs">
-      <span class="otl-slim-pts">{props.points}</span>{" "}
-      {props.gain !== null && <span class="otl-slim-gain">+{props.gain.toFixed(1)} for you</span>}
+      <span class="otl-slim-pts">{points}</span>{" "}
+      {gain !== null && <span class="otl-slim-gain">+{gain.toFixed(1)} for you</span>}
     </span>
   );
+}
+
+/** "10.9 this week", or "Played" and "Bye" once he can score no more of them. */
+const weekWords = (row: FreePlayerOut, when: string): string =>
+  gone(row) ? doneWord(row, when) : `${pointsIn(row, "week").toFixed(1)}\u00a0this\u00a0week`;
+
+/** "34 over 3 weeks": small print, so whole points. No number is parted from its words. */
+const aheadWords = (row: FreePlayerOut, weeks: number): string =>
+  `${Math.round(row.ahead)}\u00a0over\u00a0${weeks}\u00a0weeks`;
+
+/** What stands beside his game: when he plays, then the number that doesn't lead the row. */
+function noteOf(row: FreePlayerOut, view: Shown, when: string): string {
+  const { order, weeks, gainLeads } = view;
+  const player = asShown(row.player);
+  const leads = gainLeads && helps(row);
+  const plays = gone(row) ? "" : when;
+  // Where what he adds leads, the number of the chosen order is the one said here.
+  const week = leads ? order === "week" : order === "ahead";
+  const parts =
+    weeks <= 1
+      ? [plays, about(player, leads) ?? ""]
+      : week
+        ? [plays, weekWords(row, when), ifHePlays(player), sinceRead(player)]
+        : [plays, aheadWords(row, weeks), about(player)];
+  return parts.filter(Boolean).join(" · ");
+}
+
+/** Both numbers in words, for the opened row. */
+function bothNumbers(row: FreePlayerOut, weeks: number): string {
+  const week =
+    row.state === "bye"
+      ? "On a bye this week"
+      : `${pointsIn(row, "week").toFixed(1)} points expected this week`;
+  return weeks <= 1 ? `${week}.` : `${week}, ${row.ahead.toFixed(1)} ${overWeeks(weeks)}.`;
 }
 
 /** How owned he is, last on his second line: the first thing to go where space is short. */
@@ -209,12 +254,15 @@ function More(props: MoreProps): JSX.Element {
   const { row } = props;
   const place = usePlayerPlace();
   const code = useLately();
+  const { weeks } = props;
   const drops = helps(row) && row.drop !== null && (
     <DropChoices {...props.asking} add={row.player} />
   );
   return (
     <div id={props.id} class="otl-slim-more">
-      <Why row={row} weeks={props.weeks} tags={props.tags} />
+      <Why row={row} weeks={weeks} tags={props.tags} />
+      <p>{bothNumbers(row, weeks)}</p>
+      <AddClaim row={row} />
       {row.owned !== undefined && <p>{ownedSentence(row, props.asking.platform === "espn")}</p>}
       {place === null ? (
         drops
@@ -232,26 +280,39 @@ function More(props: MoreProps): JSX.Element {
   );
 }
 
+/** How the rows are shown. */
+interface Shown {
+  readonly weeks: number;
+  readonly order: FreeOrder;
+  /** Under "Would help you": what he adds is the big number. */
+  readonly gainLeads: boolean;
+}
+
+/** The big number, and what a screen reader hears after it. */
+function leading(row: FreePlayerOut, view: Shown, when: string): readonly [string, string] {
+  if (view.order === "ahead") return [row.ahead.toFixed(1), `points ${overWeeks(view.weeks)}`];
+  if (gone(row)) return [doneWord(row, when), "this week"];
+  return [pointsIn(row, "week").toFixed(1), "points this week"];
+}
+
 function Row(props: {
   readonly row: FreePlayerOut;
-  readonly weeks: number;
+  readonly view: Shown;
   readonly suggested: boolean;
   readonly asking: Asking;
   readonly open: boolean;
   readonly onToggle: () => void;
 }): JSX.Element {
-  const { row, open } = props;
-  const player = asShown(row.player);
+  const { row, open, view } = props;
   const when = playsWhen(row, Date.now());
-  const done = gone(row) ? doneWord(row, when) : null;
-  const points = done ?? shownPoints(player).toFixed(1);
-  const said = done === null ? "points this week" : "this week";
-  // Once he is done, the word where his points would be says it: not twice.
-  const note = [done === null ? when : "", about(player)].filter(Boolean).join(" · ");
+  const [points, said] = leading(row, view, when);
+  const note = noteOf(row, view, when);
   const tags = tagsOf(row, props.suggested);
   const id = `otl-free-${row.player.playerId.replace(/\W+/g, "-")}`;
+  const gain = helps(row) ? row.gain : null;
+  const gainLeads = view.gainLeads && gain !== null;
   return (
-    <li class="otl-advice otl-slim" data-gone={done === null ? undefined : ""}>
+    <li class="otl-advice otl-slim" data-gone={view.order === "week" && gone(row) ? "" : undefined}>
       <div class="otl-slim-row">
         <Half
           player={row.player}
@@ -268,14 +329,13 @@ function Row(props: {
           aria-controls={open ? id : undefined}
           onClick={props.onToggle}
         >
-          <Figures points={points} gain={helps(row) ? row.gain : null} />
+          <Figures points={points} gain={gain} gainLeads={gainLeads} />
           <span class="ot-sr">
-            {" "}
-            {said}, {row.player.name}
+            {gainLeads ? "" : ` ${said}`}, {row.player.name}
           </span>
         </button>
       </div>
-      {open && <More id={id} row={row} weeks={props.weeks} tags={tags} asking={props.asking} />}
+      {open && <More id={id} row={row} weeks={view.weeks} tags={tags} asking={props.asking} />}
     </li>
   );
 }
@@ -332,7 +392,7 @@ interface Opened {
 function Rows(
   props: Opened & {
     readonly rows: readonly FreePlayerOut[];
-    readonly weeks: number;
+    readonly view: Shown;
     readonly asking: Asking;
     readonly suggested: ReadonlySet<string> | undefined;
   },
@@ -344,7 +404,7 @@ function Rows(
         <Row
           key={row.player.playerId}
           row={row}
-          weeks={props.weeks}
+          view={props.view}
           asking={props.asking}
           suggested={props.suggested?.has(row.player.playerId) === true}
           open={opened === row.player.playerId}
@@ -360,15 +420,18 @@ function Groups(
   props: Opened & {
     readonly answer: FreePlayersAnswer;
     readonly players: readonly FreePlayerOut[];
+    readonly order: FreeOrder;
     readonly asking: Asking;
     readonly suggested: ReadonlySet<string> | undefined;
     readonly onAll: (position: FreePosition) => void;
   },
 ): JSX.Element {
+  const { order } = props;
+  const { weeks } = props.answer;
   return (
     <div class="otl-free-groups">
       <div class="otl-free-grid">
-        {freeGroups(props.players).map((group) => {
+        {freeGroups(props.players, order).map((group) => {
           const { position, title } = group;
           return (
             <div key={title} class="otl-free-group" data-help={position === null ? "" : undefined}>
@@ -384,7 +447,11 @@ function Groups(
                   </button>
                 )}
               </div>
-              <Rows {...props} rows={group.rows} weeks={props.answer.weeks} />
+              <Rows
+                {...props}
+                rows={group.rows}
+                view={{ order, weeks, gainLeads: position === null }}
+              />
             </div>
           );
         })}
@@ -400,11 +467,14 @@ function List(
     readonly asking: Asking;
     readonly position: FreePosition | null;
     readonly still: boolean;
+    readonly order: FreeOrder;
+    readonly onOpenTab: ((id: string) => void) | undefined;
     readonly suggested: ReadonlySet<string> | undefined;
     readonly onAll: (position: FreePosition) => void;
   },
 ): JSX.Element {
-  const { answer, position } = props;
+  const { answer, position, order } = props;
+  const { weeks } = answer;
   const still = answer.inPlay && props.still;
   const players = still ? answer.players.filter((row) => row.state === "ahead") : answer.players;
   return (
@@ -412,19 +482,22 @@ function List(
       <p class="otl-free-lead">
         {players.length === 0 && answer.players.length > 0
           ? "Nobody listed here still plays this week."
-          : leadOpen({ ...answer, players })}
+          : leadOpen({ ...answer, players }, order)}
       </p>
       {players.length > 0 && position === null && <Groups {...props} players={players} />}
       {players.length > 0 && position !== null && (
         // One position is a long list: its first rows, then the rest on request.
         <ShowAll
           key={`${position} ${still}`}
-          items={goneLast(players)}
+          items={inOrder(players, order)}
           what="players"
           first={FIRST}
         >
-          {(shown) => <Rows {...props} rows={shown} weeks={answer.weeks} />}
+          {(shown) => <Rows {...props} rows={shown} view={{ order, weeks, gainLeads: false }} />}
         </ShowAll>
+      )}
+      {position !== null && order === "week" && weeks > 1 && (
+        <Cut listed={answer.players.length} weeks={weeks} onOpenTab={props.onOpenTab} />
       )}
       {props.asking.platform === "espn" &&
         answer.players.some((row) => row.owned !== undefined) && (
@@ -434,11 +507,12 @@ function List(
   );
 }
 
-/** The positions, and "Still to play" while games are on. */
+/** The positions, whose points, and "Still to play" while games are on. */
 function Tools(props: {
   readonly tabs: readonly (FreePosition | null)[];
   readonly chosen: FreePosition | null;
   readonly onChoose: (tab: FreePosition | null) => void;
+  readonly points: JSX.Element | null;
   readonly inPlay: boolean;
   readonly still: boolean;
   readonly onStill: (still: boolean) => void;
@@ -446,6 +520,7 @@ function Tools(props: {
   return (
     <div class="otl-free-tools">
       <PositionTabs tabs={props.tabs} chosen={props.chosen} onChoose={props.onChoose} />
+      {props.points}
       {props.inPlay && (
         <label class="otl-free-still">
           <input
@@ -550,7 +625,34 @@ function RestLink(props: { readonly position: FreePosition | null }): JSX.Elemen
   );
 }
 
+const answerOf = (read: FreeRead | null): FreePlayersAnswer | null =>
+  read?.kind === "ok" ? read.answer : null;
+
 /** Give it the league as its `key`: another league starts again. */
+export interface FreeShown {
+  readonly answer: FreePlayersAnswer;
+  readonly order: FreeOrder;
+}
+
+/** The card's ref; with `wanted`, the card is brought into view once. */
+function useInView(wanted: boolean) {
+  const card = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (wanted) card.current?.scrollIntoView?.({ block: "start" });
+  }, []);
+  return card;
+}
+
+function useTold(
+  every: FreePlayersAnswer | null,
+  order: FreeOrder,
+  onShown: ((shown: FreeShown) => void) | undefined,
+): void {
+  useEffect(() => {
+    if (every !== null) onShown?.({ answer: every, order });
+  }, [every, order]);
+}
+
 export function FreePlayers(
   props: Asking & {
     /** The players a move or a defense card above already suggests. */
@@ -560,22 +662,23 @@ export function FreePlayers(
     /** At the card's foot: the tab's fold, where no moves card holds it. */
     readonly foot?: ComponentChildren;
     readonly onOpenTab?: ((id: string) => void) | undefined;
+    /** Told the list of every position and the switch's choice, for the bench beside it. */
+    readonly onShown?: (shown: FreeShown) => void;
   },
 ): JSX.Element {
   // Asked for from a spot nobody on the bench fits: that position, still to play.
   const [asked] = useState(takeAsked);
-  const [position, setPosition] = useState<FreePosition | null>(asked?.position ?? null);
+  const [wished] = useState(takeTabWish);
+  const [position, setPosition] = useState<FreePosition | null>(asked?.position ?? wished);
   const [still, setStill] = useState(asked !== null);
   const look = useFinding();
-  const card = useRef<HTMLElement>(null);
-  useEffect(() => {
-    if (asked !== null) card.current?.scrollIntoView?.({ block: "start" });
-  }, []);
-  // One row is open at a time.
+  const card = useInView(asked !== null || wished !== null);
   const [opened, setOpened] = useState<string | null>(null);
   const { read, first, again } = useFree(props, position);
   const tabs: readonly (FreePosition | null)[] = [null, ...tabsOf(first)];
-  const known = read ?? first;
+  // By the list of every position, so another tab never turns the order round by itself.
+  const { order, buttons } = useOrder(answerOf(first) ?? answerOf(read), asked !== null);
+  useTold(answerOf(first), order, props.onShown);
   const choose = (tab: FreePosition | null): void => {
     setOpened(null);
     setPosition(tab);
@@ -593,7 +696,8 @@ export function FreePlayers(
         tabs={tabs}
         chosen={position}
         onChoose={choose}
-        inPlay={known?.kind === "ok" && known.answer.inPlay}
+        points={buttons}
+        inPlay={(answerOf(read) ?? answerOf(first))?.inPlay === true}
         still={still}
         onStill={setStill}
       />
@@ -613,6 +717,8 @@ export function FreePlayers(
               asking={props}
               position={position}
               still={still}
+              order={order}
+              onOpenTab={props.onOpenTab}
               onAll={(tab) => {
                 choose(tab);
                 // The button is gone with the groups: its tab takes the focus, in view.

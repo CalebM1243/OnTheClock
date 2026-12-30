@@ -180,9 +180,11 @@ async function wholeNames(browser, base) {
 async function layoutWorks(browser, base) {
     const found = [];
     const laptop = { viewport: { width: 1366, height: 768 } };
+    // The Lineup limits hold the whole roster (#2948): four bench and reserve rows under their
+    // two headings in the made-up league.
     for (const [device, settings, limit] of [
         ["390 x 844", PHONE, 2400],
-        ["1366 x 768", laptop, 1400],
+        ["1366 x 768", laptop, 1750],
     ]) {
         for (const [tab, label] of [
             ["lineup", "Lineup"],

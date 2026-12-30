@@ -431,7 +431,8 @@ export interface OddsRow {
   readonly name: string;
   readonly position: Position | null;
   readonly nflTeam: string | null;
-  readonly adp: number;
+  /** His average pick; null when he isn't on the list this person may see. */
+  readonly adp: number | null;
   readonly next: number;
   readonly following: number | null;
 }
@@ -445,6 +446,8 @@ export interface OddsView {
   readonly nextLabel: string | null;
   readonly followingLabel: string | null;
   readonly rows: readonly OddsRow[];
+  /** Whose average picks the rows show. */
+  readonly picksFrom?: "sleeper" | "ffc";
   readonly notes: readonly string[];
 }
 
@@ -1847,11 +1850,13 @@ function offSheet(
   sheet: AuctionAdvice,
   snapshot: DraftSnapshot,
   team: TeamState | null,
+  fresh: boolean,
 ): Verdict {
   const sent = (sheet as { onBlock?: AuctionOption | null }).onBlock;
   if (sent !== undefined) {
-    // A row for somebody else is the last player's: his own is on its way.
-    if (sent !== null) return noNumber(block, youLead, "Working out his price…", "");
+    // A row for somebody else is the last player's, and a sheet from before the last sale
+    // was made without him: his own is on its way.
+    if (sent !== null || !fresh) return noNumber(block, youLead, "Working out his price…", "");
     const why = ratesDefender(snapshot)
       ? "We have no projection for him, or we're still working it out"
       : unratedDefender(team);
@@ -1993,8 +1998,9 @@ function blockPlayer(
 }
 
 /** In place of the name of a player with no row. */
-function strangerName(sheet: AuctionAdvice, snapshot: DraftSnapshot): string {
+function strangerName(sheet: AuctionAdvice, snapshot: DraftSnapshot, fresh: boolean): string {
   const sent = (sheet as { onBlock?: AuctionOption | null }).onBlock;
+  if (sent === null && !fresh) return "Next player up";
   if (sent === null && !ratesDefender(snapshot)) return "A player we don't rate";
   // A row for somebody else is the last player's: his own, with his name, is on its way.
   if (sent) return "Next player up";
@@ -2010,6 +2016,7 @@ function onBlockView(
   nflTeams: ReadonlyMap<string, string>,
   sleeperNow: number,
   injury: InjuryLookup,
+  fresh: boolean,
 ): OnBlockView | null {
   const block = liveBlock(news, snapshot, sleeperNow);
   if (block === null) return null;
@@ -2020,7 +2027,7 @@ function onBlockView(
   const maxBid = team?.maxBid ?? null;
   const verdict =
     option === null
-      ? offSheet(block, youLead, sheet, snapshot, team)
+      ? offSheet(block, youLead, sheet, snapshot, team, fresh)
       : onSheet(block, youLead, option, maxBid, team, team === null ? {} : openNow(snapshot, team));
   const left = block.endsAt === null ? null : Math.ceil((block.endsAt - sleeperNow) / 1000);
   const by = bidBy(block, snapshot, mySlot);
@@ -2032,7 +2039,7 @@ function onBlockView(
     bidLine: `$${block.bid} ${by}`.trim(),
     bidBy: by,
     secondsLeft: left === null ? null : Math.max(0, left),
-    stranger: strangerName(sheet, snapshot),
+    stranger: strangerName(sheet, snapshot, fresh),
     likelyPrice: option?.price ?? null,
     ...verdict,
   };
@@ -2158,6 +2165,7 @@ function auctionView(
         nflTeams,
         moment.sleeperNow,
         injury,
+        fresh,
       ),
     },
   };
@@ -3127,6 +3135,23 @@ function snakeAdvice(
 
 // ------------------------------------------------------------------ who lasts
 
+/** The pick the odds' second column is about, and each player's chance to be there.
+ * With two picks in a row (no other team picks between) "the following pick" is a minute
+ * after the next one and everyone is still there, so it is the pick after both (#3073);
+ * with none after them there is nothing to say. An older answer has no `afterPickNo`. */
+function secondTurn(report: AvailabilityReport): {
+  readonly pickNo: number | null;
+  readonly chance: (player: AvailabilityReport["players"][number]) => number | null;
+} {
+  const inARow =
+    report.followingPickNo !== null && report.picksBeforeFollowing === report.picksBeforeNext;
+  if (!inARow || (report as { afterPickNo?: number | null }).afterPickNo === undefined) {
+    return { pickNo: report.followingPickNo, chance: (player) => player.pFollowing };
+  }
+  const pickNo = report.afterPickNo;
+  return { pickNo, chance: (player) => (pickNo === null ? null : (player.pAfter ?? null)) };
+}
+
 /** Odds with nothing in them, and why. */
 function noOdds(status: Exclude<OddsView["status"], "ready">, reason: string): OddsView {
   return {
@@ -3169,24 +3194,25 @@ function oddsView(
   const players = withoutTaken(report.players, fresh, takenPlayers(snapshot));
   // The statuses come with the advice: the report only has the odds.
   const injury = injuryLookup(state.advice);
+  const second = secondTurn(report);
   return {
     status: "ready",
     reason: null,
     fresh,
     showNext: !report.onTheClock,
     nextLabel: report.nextPickNo === null ? null : pickLabel(report.nextPickNo, teams),
-    followingLabel:
-      report.followingPickNo === null ? null : pickLabel(report.followingPickNo, teams),
+    followingLabel: second.pickNo === null ? null : pickLabel(second.pickNo, teams),
     rows: players.map((player) => ({
       playerId: player.playerId,
       injury: injury(player.playerId),
       name: player.name,
       position: player.position,
       nflTeam: teamOf(nflTeams, player.playerId, player.nflTeam),
-      adp: player.adp,
+      adp: player.adp > 0 ? player.adp : null,
       next: player.pNext,
-      following: player.pFollowing,
+      following: second.chance(player),
     })),
+    ...(report.picksFrom === undefined ? {} : { picksFrom: report.picksFrom }),
     notes,
   };
 }

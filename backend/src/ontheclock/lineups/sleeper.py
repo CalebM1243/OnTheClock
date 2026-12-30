@@ -393,4 +393,7 @@ def _team(
     )
     reserve = (roster or {}).get("reserve")
     ir = tuple(str(p) for p in reserve) if isinstance(reserve, list) else ()
-    return LineupTeam(team.team_id, team.label, team.active, starters, in_slot_order=True, ir=ir)
+    taxi = tuple(p for p in team.reserve if p not in ir)
+    return LineupTeam(
+        team.team_id, team.label, team.active, starters, in_slot_order=True, ir=ir, taxi=taxi
+    )

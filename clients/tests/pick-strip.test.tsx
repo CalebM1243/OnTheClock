@@ -6,6 +6,7 @@ import type { DraftSnapshot } from "../src/core/api.gen";
 import { liveBoard } from "../src/dashboard/live-board";
 import { nextUp } from "../src/dashboard/pick-order";
 import { PickStrip } from "../src/dashboard/PickStrip";
+import { PICK_STRIP_CSS } from "../src/dashboard/pick-strip.styles";
 import { LivePanel } from "../src/ui/LivePanel";
 import type { DraftStore } from "../src/core/state";
 import { NOW, auctionState, demoState } from "./helpers";
@@ -152,5 +153,9 @@ describe("the bar of the time left", () => {
     expect(show(null)).toBe("");
     cleanup();
     expect(show(8 * 3600)).toBe("");
+  });
+
+  it("is drawn from the share itself: a clock that lost its time keeps an empty style", () => {
+    expect(PICK_STRIP_CSS).not.toContain("[style]");
   });
 });

@@ -18,7 +18,8 @@ import { BOARD_CSS } from "../board/styles";
 import { LOBBY_CSS } from "../dashboard/lobby.styles";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { VIEWS as DYNASTY_VIEWS } from "../dynasty/views";
-import { MAIN_TAB_LABELS } from "../league/tab-labels";
+import { OFF_SEASON } from "../league/off-season";
+import { AFTER_TAB_LABELS, MAIN_TAB_LABELS } from "../league/tab-labels";
 import { LEAGUE_CSS } from "../league/styles";
 import { PRACTICE_CSS } from "../practice/styles";
 import { PROBLEM_CSS } from "../problem/styles";
@@ -112,7 +113,11 @@ function LeagueFirst(): JSX.Element {
         </span>
         <div class="otl-bar-line">
           <div class="otl-bar-text">
-            {[...MAIN_TAB_LABELS, ["leagues", "Your leagues"] as const].map(([id, label]) => (
+            {[
+              ...MAIN_TAB_LABELS,
+              ["leagues", "Your leagues"] as const,
+              ["over", OFF_SEASON] as const,
+            ].map(([id, label]) => (
               <div key={id} class="otc-first-title" data-for={id}>
                 <PageTitle>{label}</PageTitle>
               </div>
@@ -123,8 +128,13 @@ function LeagueFirst(): JSX.Element {
         </div>
       </div>
       <div class="ot-tabbar otl-tabs" aria-hidden="true">
+        {[["over", OFF_SEASON] as const, ...AFTER_TAB_LABELS].map(([id, label]) => (
+          <button key={`after-${id}`} type="button" disabled data-after={id}>
+            {label}
+          </button>
+        ))}
         {MAIN_TAB_LABELS.map(([id, label]) => (
-          <button key={id} type="button" disabled>
+          <button key={id} type="button" disabled data-in={id === "more" ? undefined : ""}>
             {label}
           </button>
         ))}
@@ -273,10 +283,10 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     ...titled("board", "Board", undefined, {
       shape: "rows",
       above: (
-        <>
-          <LeagueLine />
+        <div class="otb-top">
           <ViewRow class="otl-platforms otb-views" labels={BOARD_VIEWS.map((v) => v.label)} />
-        </>
+          <LeagueLine />
+        </div>
       ),
     }),
     css: SITE_CSS + BOARD_CSS,
@@ -318,7 +328,10 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     { shape: "rows" },
   ),
   "/season/index.html": gated("season", titled(null, "Your season", undefined, { shape: "card" })),
-  "/yearbook/index.html": gated("yearbook", titled(null, "Yearbook", undefined, { shape: "card" })),
+  "/yearbook/index.html": gated(
+    "yearbook",
+    titled(null, "Yearbook", undefined, { shape: "card", back: true }),
+  ),
   "/milestones/index.html": titled(
     null,
     "Milestones",
@@ -329,6 +342,7 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     "record",
     titled(null, "Lineup record", "Every swap we advised, and how it came out.", {
       shape: "rows",
+      back: true,
     }),
   ),
   "/practice/index.html": {
@@ -421,8 +435,8 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
   ),
   "/trade-chart/index.html": plain(
     null,
-    "Trade chart",
-    "One number for every player: add up both sides of a trade.",
+    "Trade values",
+    "One number for every player, and who gets more in a trade.",
     "card",
     <LeagueLine />,
   ),
@@ -450,7 +464,16 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
   ),
   "/away/index.html": gated(
     "away",
-    plain(null, "Can't make your draft", "Your list to type into ESPN or Sleeper.", "card"),
+    plain(null, "Can't make your draft", "Your list to type in before the draft.", "card"),
+  ),
+  "/monday/index.html": gated(
+    "monday",
+    plain(
+      null,
+      "Monday mock",
+      "Your league, drafted once a week with the newest rankings.",
+      "card",
+    ),
   ),
   "/ages/index.html": gated(
     "ages",
@@ -460,6 +483,10 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     "who-is-it",
     // No "?": the small cut of the headline font has no such letter.
     plain(null, "Who is it", "One great fantasy player a day. Six guesses.", "card"),
+  ),
+  "/past-year/index.html": gated(
+    "past-year",
+    plain(null, "Draft a past year", "Draft an old season, then see how your team did.", "card"),
   ),
   "/leaders/index.html": gated(
     "leaders",
@@ -503,7 +530,7 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     plain(
       "teams",
       "Depth charts",
-      "Every NFL team: who is hurt, who is next up and who it plays.",
+      "This week's games. Tap a team for who is hurt and next up.",
       "rows",
       <LeagueLine chip />,
       true,

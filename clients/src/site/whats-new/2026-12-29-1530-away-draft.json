@@ -1,5 +1,7 @@
 {
   "title": "Can't make your draft?",
   "text": "Get your list in order to type into ESPN or Sleeper beforehand, made from My plan and My list.",
-  "href": "/app/away/"
+  "href": "/app/away/",
+  "big": true,
+  "adds": true
 }

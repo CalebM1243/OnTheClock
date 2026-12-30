@@ -6,11 +6,13 @@ import { useEffect, useState } from "preact/hooks";
 import type { NflScheduleOut } from "../core/api.gen";
 import { inAddress, oneOf, type Check } from "../site/keep-choice";
 import { PHONE } from "../ui/SiteNav";
-import { TeamList } from "../teams/TeamList";
+import { TeamList, type Yours } from "../teams/TeamList";
+import type { PicSource } from "../ui/PlayerPic";
 import type { Club } from "../teams/clubs";
 import { Grid } from "./Grid";
 import { ByWeek, ClubWeeks } from "./Lists";
 import type { Mine } from "./mine";
+import { weekLines } from "./week-lines";
 import { SPANS, weeksOf, type Span } from "./words";
 
 function usePhone(): boolean {
@@ -78,12 +80,25 @@ const PHONE_VIEWS = [
   ["week", "By week"],
 ] as const;
 
+function yoursOf(props: {
+  readonly mine: Mine | null;
+  readonly source?: PicSource;
+  readonly reading?: boolean;
+}): Yours {
+  if (props.reading === true) return "reading";
+  return props.mine === null ? null : { by: props.mine, source: props.source ?? "sleeper" };
+}
+
 export function ScheduleView(props: {
   readonly schedule: NflScheduleOut;
   /** The club the address names (`#team/LAR`). */
   readonly club: Club | null;
   /** `null` with no league chosen. */
   readonly mine: Mine | null;
+  /** The site of the league chosen, for the faces. */
+  readonly source?: PicSource;
+  /** The league's rosters are still on their way. */
+  readonly reading?: boolean;
 }): JSX.Element {
   const { schedule, club } = props;
   const phone = usePhone();
@@ -114,7 +129,11 @@ export function ScheduleView(props: {
       ) : club !== null && chosen !== undefined ? (
         <ClubWeeks club={club} season={chosen} {...shared} />
       ) : (
-        <TeamList only={onlyMine ? new Set(clubs.map((c) => c.team)) : null} />
+        <TeamList
+          only={onlyMine ? new Set(clubs.map((c) => c.team)) : null}
+          lines={weekLines(schedule)}
+          yours={yoursOf(props)}
+        />
       )}
     </>
   );

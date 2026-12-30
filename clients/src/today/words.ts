@@ -31,6 +31,7 @@ const SOURCES: Readonly<Record<string, string>> = {
   depth: "depth charts",
   snaps: "playing time",
   adds: "today's adds",
+  headlines: "headlines",
 };
 
 export const missingWords = (missing: readonly string[]): string =>

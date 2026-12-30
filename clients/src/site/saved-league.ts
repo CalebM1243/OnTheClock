@@ -49,6 +49,9 @@ export const SAVED_LEAGUE_KEYS: readonly string[] = [
   // A trade on its way from the trade chart to the trade check (tradecheck/carry.ts).
   "ontheclock.trade.carry.v1",
   "ontheclock.league.nomoves.v1",
+  // The tabs of a league whose season is over (league/after-tabs.ts).
+  "ontheclock.league.row.v1",
+  "ontheclock.league.rows.v1",
   "ontheclock.league.keep.v1",
   "ontheclock.league.espn.v1",
   "ontheclock.league.yahoo.v1",
@@ -68,6 +71,7 @@ export const SAVED_LEAGUE_KEYS: readonly string[] = [
   "ontheclock.league.rivalry-team.v1",
   "ontheclock.league.chance.v1",
   "ontheclock.league.done.v1",
+  "ontheclock.league.claims.v1",
   "ontheclock.league.last.v1",
   "ontheclock.league.order.v1",
   "ontheclock.keepers.extras.v1",
@@ -75,6 +79,7 @@ export const SAVED_LEAGUE_KEYS: readonly string[] = [
   "ontheclock.rewind.user.v1",
   "ontheclock.ready.v1",
   "ontheclock.practice.last.v1",
+  "ontheclock.practice.clock.v1",
   "ontheclock.practice.past.v1",
   "ontheclock.draft-record.v1",
   // Survivor picks: whose clubs have been used says who was here.

@@ -14,6 +14,7 @@ from __future__ import annotations
 from dataclasses import replace
 
 import numpy as np
+from numpy.typing import NDArray
 
 from ontheclock.prediction.universe import Universe
 
@@ -23,16 +24,24 @@ table ``sd``). Chosen so that the pick model is about as surprised by the practi
 seats as by real drafters it has not seen (see docs/PRACTICE.md)."""
 
 
-def shifted_universe(universe: Universe, shift: float, rng: np.random.Generator) -> Universe:
+def shifted_universe(
+    universe: Universe,
+    shift: float,
+    rng: np.random.Generator,
+    draws: NDArray[np.float64] | None = None,
+) -> Universe:
     """``universe`` with every player's ADP moved by ``shift`` times his spread times a
     standard normal draw, re-sorted. ``shift`` 0 gives ``universe`` back. The draft
     room's list (``list_order``), if any, is kept: the platform's autopick
-    drafts from the platform's list, not the room's taste."""
+    drafts from the platform's list, not the room's taste. ``draws``: the normal draws,
+    one per player, instead of ``rng``'s."""
     if shift < 0:
         raise ValueError("shift must be >= 0")
     if shift == 0 or universe.size == 0:
         return universe
-    moved = universe.adp + shift * universe.sd * rng.standard_normal(universe.size)
+    if draws is None:
+        draws = rng.standard_normal(universe.size)
+    moved = universe.adp + shift * universe.sd * draws
     moved = np.maximum(moved, float(universe.adp.min()))
     order = np.argsort(moved, kind="stable")
     ids = tuple(universe.player_ids[j] for j in order)

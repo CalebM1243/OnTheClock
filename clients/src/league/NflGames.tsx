@@ -11,11 +11,13 @@ import { shortName } from "../core/short-name";
 import { driveOf } from "./goal-line";
 import { Tap, TapName } from "../player/Tap";
 import { ClubLink } from "../site/ClubLink";
+import { Icon } from "../site/Icon";
 import { ProblemRow } from "../site/Problem";
 import { logoUrl } from "../ui/PlayerPic";
 import { loadBoth, type LoadedBoth } from "./both-load";
 import { Freshness, useLiveRead } from "./keep-current";
 import { Loading } from "./Loading";
+import { livePaceMs } from "./live-pace";
 import { chosenLeague } from "./load";
 import { meta } from "./more-meta";
 import { NeedsKey } from "./NeedsKey";
@@ -24,7 +26,7 @@ import { loadNflGames, type LoadedNfl } from "./nfl-load";
 import { onGameWish, takeGameWish, type GameAsked } from "./game-wish";
 import { NflGameSheet } from "./NflGame";
 import { inGame, NOBODY, sidesOf, type Sides } from "./nfl-mine";
-import { askAgainIn, grouped, stateWords, winnerOf } from "./nfl-words";
+import { askAgainIn, grouped, stateParts, winnerOf } from "./nfl-words";
 import { PicturesFrom } from "./pics";
 import type { LeagueTab, TabProps } from "./types";
 import { useWeekLineup } from "./use-week-lineup";
@@ -44,6 +46,8 @@ function useSides(props: TabProps, week: number | null): { sides: Sides; leagueI
     key: paired ? [serverUrl, token, platform, leagueId, "both"].join("\u0000") : null,
     read: () => loadBoth(fetch, serverUrl, token, platform, leagueId, username ?? null),
     now,
+    // The points on the cards move as fast as This week's do.
+    pace: () => (lineup === null ? null : livePaceMs(lineup, platform, now())),
     pull: false,
   });
   // Another week's players belong to other games.
@@ -100,76 +104,118 @@ function Club(props: { readonly game: NflGameOut; readonly side: "away" | "home"
         <Logo team={team} />
       </ClubLink>
       <span class="otl-nfl-name">
-        {team} {record !== null && <small>{record}</small>}{" "}
-        {side === "home" && <small>at home</small>}{" "}
-        {game.ball === team && (
-          <span>
-            <span aria-hidden="true">● </span>
-            <small>has the ball</small>
-          </span>
-        )}
+        <span>
+          {team}
+          {game.ball === team && (
+            <>
+              <span class="otl-nfl-ball" aria-hidden="true" />
+              <span class="otl-sr"> has the ball</span>
+            </>
+          )}
+        </span>{" "}
+        {record !== null && <small>{record}</small>}
       </span>{" "}
       {score !== null && <span class="otl-nfl-score">{score}</span>}
     </div>
   );
 }
 
+/** What he has scored once his game is on; before that, what is expected of him. */
+function Points(props: { readonly player: LineupPlayerOut }): JSX.Element | null {
+  const { scored, projected, unrated } = props.player;
+  if (scored !== undefined) return <b>{scored.toFixed(1)}</b>;
+  if (unrated === true) return null;
+  return <small>{projected.toFixed(1)} proj</small>;
+}
+
+/** As many of a side as a line has room for; the game itself lists them all. */
+const MOST = 3;
+
 function Men(props: {
   readonly whose: string;
   readonly players: readonly LineupPlayerOut[];
 }): JSX.Element | null {
   if (props.players.length === 0) return null;
+  const more = props.players.length - MOST;
   return (
     <div class="otl-nfl-men">
       <span class="otl-nfl-whose" aria-hidden="true">
         {props.whose}
       </span>
       <ul aria-label={`${props.whose}, starting in this game`}>
-        {props.players.map((player) => (
+        {props.players.slice(0, MOST).map((player) => (
           <li
             key={player.playerId}
             class="ot-taps"
             data-drive={driveOf(player.drive)}
             data-theirs={props.whose === "Theirs" || undefined}
           >
-            <Tap player={player} />
-            <span>{shortName(player.name, player.position)}</span>
+            <Tap player={player} size="s" />
+            <span class="otl-nfl-man">
+              <span>{shortName(player.name, player.position)}</span> <Points player={player} />
+            </span>
           </li>
         ))}
+        {more > 0 && (
+          <li>
+            +{more}
+            <span class="otl-sr"> more</span>
+          </li>
+        )}
       </ul>
+    </div>
+  );
+}
+
+/** Where the game stands, at the right of its score, and the way into it: the button's
+ * touch area is the whole card. */
+function State(props: {
+  readonly game: NflGameOut;
+  readonly onOpen?: ((home: string) => void) | undefined;
+}): JSX.Element {
+  const { game, onOpen } = props;
+  const { now, channel } = stateParts(game);
+  const played = game.state !== "postponed" && game.state !== "canceled";
+  return (
+    <div class="otl-nfl-state">
+      <p>
+        {now} {channel !== null && <small>{channel}</small>}
+      </p>
+      {onOpen !== undefined && played && (
+        <button type="button" class="otl-nfl-open" onClick={() => onOpen(game.home)}>
+          <span class="otl-sr">
+            {game.state === "before" ? "Who is expected to start" : "Players and points"} in{" "}
+            {game.away} at {game.home}
+          </span>
+          <Icon name="chevron-right" />
+        </button>
+      )}
     </div>
   );
 }
 
 function Game(props: {
   readonly game: NflGameOut;
-  readonly scores: boolean;
   readonly sides: Sides;
   readonly onOpen?: ((home: string) => void) | undefined;
 }): JSX.Element {
   const { game } = props;
   const here = inGame(props.sides, game.away, game.home);
-  const counts = [
-    here.mine.length > 0 ? `${here.mine.length} yours` : "",
-    here.theirs.length > 0 ? `${here.theirs.length} theirs` : "",
-  ].filter((part) => part !== "");
-  const state = stateWords(game, props.scores);
   return (
     <li class="ots-card" data-nfl={game.home}>
-      <Club game={game} side="away" />
-      <Club game={game} side="home" />
-      <p class="otl-nfl-state">
-        {state}
-        {game.redZone && (
-          <>
-            {state !== "" && " · "}
-            <b>Near the goal line</b>
-          </>
-        )}
-      </p>
-      {counts.length > 0 && <p class="otl-nfl-count">{counts.join(", ")}</p>}
-      <Men whose="Yours" players={here.mine} />
-      <Men whose="Theirs" players={here.theirs} />
+      <div class="otl-nfl-top">
+        <div class="otl-nfl-clubs">
+          <Club game={game} side="away" />
+          <span class="otl-sr">at</span>
+          <Club game={game} side="home" />
+        </div>
+        <State game={game} onOpen={props.onOpen} />
+      </div>
+      {game.redZone && <p class="otl-nfl-near">Near the goal line</p>}
+      <div class="otl-nfl-sides">
+        <Men whose="Yours" players={here.mine} />
+        <Men whose="Theirs" players={here.theirs} />
+      </div>
       {here.bench.length > 0 && (
         <p class="otl-nfl-bench">
           On your bench:{" "}
@@ -180,20 +226,6 @@ function Game(props: {
             </Fragment>
           ))}
         </p>
-      )}
-      {props.onOpen !== undefined && game.state !== "postponed" && game.state !== "canceled" && (
-        <button
-          type="button"
-          class="ot-next otl-nfl-open"
-          onClick={() => props.onOpen?.(game.home)}
-        >
-          {game.state === "before" ? "Who is expected to start" : "Players and points"}
-          <span class="otl-sr">
-            {" "}
-            in {game.away} at {game.home}
-          </span>
-          <span aria-hidden="true"> →</span>
-        </button>
       )}
     </li>
   );
@@ -215,30 +247,20 @@ export function NflWeek(props: {
     );
   return (
     <section class="otl-nfl" aria-labelledby="otl-nfl-title">
-      <h2 id="otl-nfl-title" data-page-heading>
-        Week {games.week}
-      </h2>
-      <p class="otl-note otl-nfl-go">
-        <a class="ot-btn" href="/app/picks/">
-          Pick the winners
-        </a>
-        <a class="otl-nfl-standings" href="/app/standings/">
-          NFL standings
-        </a>
-      </p>
+      <div class="otl-nfl-go">
+        <h2 id="otl-nfl-title" data-page-heading>
+          Week {games.week}
+        </h2>
+        <a href="/app/picks/">Pick the winners</a>
+        <a href="/app/standings/">NFL standings</a>
+      </div>
       {!games.scores && <p class="otl-note">Scores aren't available right now.</p>}
-      {grouped(games.games).map((group) => (
-        <div key={group.head}>
+      {grouped(games.games, sides).map((group) => (
+        <div key={group.head} class="otl-nfl-week">
           <h3 class="otl-group">{group.head}</h3>
           <ul class="otl-nfl-list">
             {group.games.map((game) => (
-              <Game
-                key={game.home}
-                game={game}
-                scores={games.scores}
-                sides={sides}
-                onOpen={props.onOpen}
-              />
+              <Game key={game.home} game={game} sides={sides} onOpen={props.onOpen} />
             ))}
           </ul>
         </div>

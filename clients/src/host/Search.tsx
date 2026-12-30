@@ -18,8 +18,20 @@ interface Option {
 /** The team that already has a player, or null. */
 export type TakenBy = (playerId: string) => string | null;
 
+const SHOWN = 6;
+/** Taken players kept in a full list, so a name read out twice still says who has him. */
+const TAKEN_SHOWN = 2;
+
+/** The best known six by that name. Taken ones give way to those still to be had: late in
+ * a draft every well-known Smith is gone, and the one just called is further down. */
 function options(players: readonly Listed[], typed: string, takenBy: TakenBy): Option[] {
-  return search(players, typed).map((player) => ({ player, taken: takenBy(player.id) }));
+  const all = search(players, typed, players.length).map((player): Option => ({
+    player,
+    taken: takenBy(player.id),
+  }));
+  const free = all.filter((option) => option.taken === null).length;
+  let takenLeft = Math.max(TAKEN_SHOWN, SHOWN - free);
+  return all.filter((option) => option.taken === null || takenLeft-- > 0).slice(0, SHOWN);
 }
 
 /** The first one still to be had: what Enter takes before any arrow key. */

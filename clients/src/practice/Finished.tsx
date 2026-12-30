@@ -3,7 +3,11 @@
 import type { JSX } from "preact";
 import { useState } from "preact/hooks";
 
+import { FillButton, otherSpot } from "../board/plan/FillButton";
+import { fromPicks } from "../board/plan/fill";
+import { leagueKey, MAX_ROUNDS } from "../board/plan/model";
 import type { AuctionOut } from "../core/api.gen";
+import { loadSetup } from "../site/league-setup";
 import { BoardButton } from "../share/BoardButton";
 import type { BoardData } from "../share/board-data";
 import { bareId } from "../core/player-id";
@@ -21,7 +25,15 @@ import { NextRow } from "./next";
 import { SinceThen, TryDifferently } from "./TryDifferently";
 import { Agreed, GradeTile, PastChart } from "./Past";
 import { AgainstPlan } from "./Against";
-import { compared, gradesBySpot, helpedWords, pickedAt, placed, type PastDraft } from "./past-list";
+import {
+  compared,
+  gradesBySpot,
+  helpedWords,
+  kindOfSettings,
+  pickedAt,
+  placed,
+  type PastDraft,
+} from "./past-list";
 import { useEndHeading } from "./place";
 import { StartProblem } from "./Setup";
 import { NO_SPOT, SpotChoice } from "./Spot";
@@ -134,10 +146,12 @@ function FinishTop({
   result,
   past,
   noReport,
+  clockLine,
 }: {
   readonly result: PastDraft | null;
   readonly past: readonly PastDraft[];
   readonly noReport: boolean;
+  readonly clockLine: string | null;
 }): JSX.Element {
   // Only a grade the person waited for settles in; an older draft's is simply there.
   const [waited] = useState(result === null);
@@ -163,6 +177,7 @@ function FinishTop({
         {result === null || result.helped === 0 ? null : (
           <p class="otp-note">{helpedWords(result.helped)}</p>
         )}
+        {clockLine === null ? null : <p class="otp-note">{clockLine}</p>}
       </div>
       {result === null ? null : <Agreed choices={result.choices} />}
       {result === null ? null : <SinceThen result={result} past={past} />}
@@ -212,6 +227,32 @@ function TeamRow(props: {
   );
 }
 
+/** "Use these picks as my plan", after a snake draft of the person's own league; one with
+ * typed settings has no league to keep a plan for. */
+function UsePicks(props: {
+  readonly api: Client;
+  readonly storage: Parameters<typeof NextRow>[0]["storage"];
+  readonly settings: PracticeSettings | null;
+  readonly auction: AuctionOut | null;
+  readonly result: PastDraft | null;
+  readonly mine: readonly PracticePick[];
+}): JSX.Element | null {
+  const { api, settings } = props;
+  if (props.auction !== null || settings === null) return null;
+  if (!settings.sleeperLeague && !settings.espnLeague) return null;
+  const league = kindOfSettings(settings);
+  const setup = loadSetup(props.storage);
+  const mine = leagueKey(setup.source) === league ? setup.slot : 0;
+  return (
+    <FillButton
+      server={{ fetch: api.fetch, serverUrl: api.baseUrl, token: api.token }}
+      label="Use these picks as my plan"
+      warn={otherSpot(props.result?.slot ?? settings.slot ?? 0, mine)}
+      fill={() => ({ league, found: fromPicks(props.mine), count: MAX_ROUNDS, spot: mine })}
+    />
+  );
+}
+
 export function Finished(props: {
   readonly api: Client;
   readonly draftId: string;
@@ -226,6 +267,8 @@ export function Finished(props: {
   /** The server said there will be no report. */
   readonly noReport: boolean;
   readonly past: readonly PastDraft[];
+  /** How the time went, in a draft with a pick clock. */
+  readonly clockLine?: string | null;
   /** What it was started with; null when this browser doesn't know (then only New draft). */
   readonly settings: PracticeSettings | null;
   readonly onStarted: (draft: PracticeState, settings?: PracticeSettings) => void;
@@ -237,7 +280,12 @@ export function Finished(props: {
   const grades = result === null ? new Map<number, string>() : gradesBySpot(result.kind, past);
   return (
     <section class="otp-finish" aria-labelledby="otp-finish-title">
-      <FinishTop result={result} past={past} noReport={props.noReport} />
+      <FinishTop
+        result={result}
+        past={past}
+        noReport={props.noReport}
+        clockLine={props.clockLine ?? null}
+      />
       {result === null ? null : <PastChart draft={result} past={past} />}
       {props.settings === null ? null : (
         <Again
@@ -249,6 +297,7 @@ export function Finished(props: {
           onStarted={props.onStarted}
         />
       )}
+      <UsePicks {...props} />
       {props.board ? <BoardButton board={props.board} /> : null}
       <TeamRow mine={props.mine} teams={props.teams} auction={props.auction !== null} />
       {props.auction === null ? null : (

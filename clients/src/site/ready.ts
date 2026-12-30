@@ -82,7 +82,7 @@ export function leagueKey(source: Source): string | null {
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
-const isTime = (v: unknown): v is number =>
+export const isTime = (v: unknown): v is number =>
   typeof v === "number" && Number.isFinite(v) && v > 1.5e12 && v < 4.1e12;
 const timeOrNull = (v: unknown): number | null => (isTime(v) ? v : null);
 const KEY_FORM = /^(espn|sleeper|yahoo):\d{1,25}$/;
@@ -102,7 +102,7 @@ function shapeOf(v: unknown): Shape | null {
   };
 }
 
-function printedOf(v: unknown): Printed | null {
+export function printedOf(v: unknown): Printed | null {
   if (!isRecord(v) || !isTime(v.at) || !isScoring(v.scoring)) return null;
   const { spot, teams } = v;
   if (typeof spot !== "number" || typeof teams !== "number") return null;
@@ -218,17 +218,23 @@ export function rememberPracticeStart(store: TextStore, draftId: string, key: st
   save(store, { ...was, practicing: putNewest(was.practicing, draftId, key, MAX_PRACTICING) });
 }
 
-/** A practice draft finished: the league it was for has had its practice. */
-export function rememberPracticeDone(store: TextStore, draftId: string, now: number): void {
+/** A practice draft finished: the league it was for has had its practice. Returns that
+ * league, the first time the finish is told. */
+export function rememberPracticeDone(
+  store: TextStore,
+  draftId: string,
+  now: number,
+): string | undefined {
   const was = loadReady(store);
   const key = was.practicing[draftId];
-  if (key === undefined) return;
+  if (key === undefined) return undefined;
   const { [draftId]: _gone, ...rest } = was.practicing;
   save(store, {
     ...was,
     practiced: putNewest(was.practiced, key, now, MAX_LEAGUES),
     practicing: rest,
   });
+  return key;
 }
 
 /** The league a practice draft's settings name (`espn:123`, `sleeper:456`), or null. */
@@ -541,6 +547,16 @@ function listItem(listed: number): Item {
 /** Rounds with a player that make a plan. */
 const PLANNED = 3;
 
+function plannedSoFar(planned: number, auction: boolean): string {
+  if (planned === 0)
+    return auction
+      ? "choose what to spend on each roster spot, and on whom."
+      : "choose who to take in each round.";
+  return auction
+    ? `${planned} roster ${planned === 1 ? "spot has" : "spots have"} a player so far. Choose for at least ${PLANNED}.`
+    : `${planned} ${planned === 1 ? "round" : "rounds"} planned so far. Plan at least ${PLANNED}.`;
+}
+
 /** A plan is one a league. Worth making, not needed. */
 function planItem(planned: number, auction: boolean): Item {
   const href = "/app/board/#my-plan";
@@ -556,11 +572,7 @@ function planItem(planned: number, auction: boolean): Item {
         optional: true,
         task: auction ? "Plan your money" : "Plan your picks",
         // Started and still open: say what is missing, or it looks as if the picks were lost.
-        text: auction
-          ? "Choose what to spend on each roster spot, and on whom."
-          : planned === 0
-            ? "Optional: choose who to take in each round."
-            : `Optional: ${planned} ${planned === 1 ? "round" : "rounds"} planned so far. Plan at least ${PLANNED}.`,
+        text: `Optional: ${plannedSoFar(planned, auction)}`,
         link: { href, label: "Plan" },
       };
 }

@@ -153,6 +153,35 @@ try {
             await page.close();
         }
     }
+    // Two picks in a row: Who lasts is about the next real turn, not the second pick (#3073).
+    {
+        const pair = recorded.map((message) => {
+            if (message.type !== "availability") return message;
+            const players = message.report.players.map((p) => ({
+                ...p,
+                pFollowing: 1,
+                pAfter: 0.4,
+            }));
+            const turn = { picksBeforeNext: 1, picksBeforeFollowing: 1, afterPickNo: 5 };
+            return { ...message, report: { ...message.report, ...turn, players } };
+        });
+        const { server: other } = standInServer(pair, {
+            staticDir: join(root, "dist/dashboard"),
+            notes: [],
+        });
+        await new Promise((done) => other.listen(0, "127.0.0.1", done));
+        const there = `http://127.0.0.1:${other.address().port}`;
+        const { page } = await open(browser, there, { width: 1440, height: 900 }, false);
+        await page.getByRole("tab", { name: "Who lasts" }).click();
+        const table = page.getByRole("table", { name: /still available/ }).first();
+        await table.waitFor();
+        const head = await table.getByRole("columnheader").last().innerText();
+        check(head === "At 3.01", `two picks in a row: the last column is "${head}"`);
+        const text = await table.innerText();
+        check(text.includes("40%") && !text.includes("100%"), "with chances for that pick");
+        await page.close();
+        other.close();
+    }
     // A row of the list: picture and name share a middle line, and a wide screen says more
     // beside each name (#2806).
     for (const [width, height] of [

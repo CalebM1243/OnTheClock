@@ -5,6 +5,7 @@
  * survive the week instead, and every living team's risk. The odds are estimates from
  * projections, and nothing here ever changes a lineup on the platform.
  */
+import { oldScores } from "./matchup-words";
 import { AgainButton } from "../site/AgainButton";
 import { Tap, TapName } from "../player/Tap";
 import { Problem } from "../site/Problem";
@@ -38,10 +39,11 @@ import type {
   WaiverAdvice,
   WaiverMove,
 } from "../core/api.gen";
+import { spares } from "./Bench";
 import { BestLineupTable } from "./BestLineup";
 import { BothContext } from "./both";
 import { AFTER, AfterDrop, goUnder } from "./OverRosterCard";
-import { MatchupCard, oldScores, ScoresNote } from "./MatchupCard";
+import { MatchupCard, ScoresNote } from "./MatchupCard";
 import { ScorePin } from "./ScorePin";
 import { WithBoth } from "./WithBoth";
 import { BYE_HEADING, onBye } from "./playoff-week";
@@ -451,6 +453,7 @@ export function shownPlayers(lineup: LineupOut): (LineupPlayerOut | null)[] {
   ];
   return [
     ...lineup.best.map((seat) => seat.player),
+    ...spares(lineup),
     ...lineup.holes.map((hole) => hole.player),
     ...swaps.flatMap(swapPlayers),
   ];
@@ -467,7 +470,7 @@ function pickupOpener(first: boolean | undefined, cover: string, pickups: Pickup
 function freeAsk(pickups: Pickups, cover: string) {
   const { asking, advice, open } = pickups;
   if (cover !== "" || asking === undefined || !hasStillFree(advice, asking.platform)) return {};
-  return { asking, onMore: open, locked: advice?.lockHold === "open" };
+  return { asking, onMore: open, advice };
 }
 
 function HoleItem(props: {

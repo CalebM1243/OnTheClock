@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { PlayerStatsOut, StatRowOut } from "../core/api.gen";
 import { Tap } from "../player/Tap";
 import { useAddedRows } from "../ui/added-rows";
-import { groupsFor, shownValue, type Column, type Dir, type Key } from "./columns";
+import { groupsFor, isFew, shownValue, valueOf, type Column, type Dir, type Key } from "./columns";
 import type { Position } from "./load";
 
 /** Rows shown at first, and added by each "Show more". */
@@ -16,6 +16,7 @@ export interface TableProps {
   readonly rows: readonly StatRowOut[];
   readonly source: PlayerStatsOut["source"];
   readonly position: Position;
+  readonly more?: boolean;
   readonly sort: Key;
   readonly dir: Dir;
   /** The player the address asked for. */
@@ -40,9 +41,15 @@ export function StatsTable(props: TableProps): JSX.Element {
   useEffect(() => {
     marked.current?.scrollIntoView({ block: "center", inline: "nearest" });
   }, [at]);
-  const groups = groupsFor(props.position);
+  const groups = groupsFor(props.position, props.more);
   const columns = groups.flatMap((group) => group.columns);
-  const most = sort === "name" ? 0 : rows.reduce((top, row) => Math.max(top, row[sort] ?? 0), 0);
+  const most =
+    sort === "name"
+      ? 0
+      : rows.reduce(
+          (top, row) => (isFew(row, sort) ? top : Math.max(top, valueOf(row, sort) ?? 0)),
+          0,
+        );
   return (
     <section class="ots-card otps" aria-label="Player stats">
       <div class="otps-scroll" tabIndex={0} role="region" aria-label="Stats table">
@@ -100,7 +107,7 @@ function Head(props: {
 
 function Heads(props: TableProps): JSX.Element {
   const { sort, dir, onSort } = props;
-  const groups = groupsFor(props.position);
+  const groups = groupsFor(props.position, props.more);
   return (
     <thead>
       <tr class="otps-groups">
@@ -169,13 +176,15 @@ function Row(props: {
         </span>
       </th>
       {props.columns.map((column) => {
-        const value = row[column.key];
+        const value = valueOf(row, column.key);
         const sorted = column.key === sort;
-        const background = sorted ? tint(value, props.most) : undefined;
+        const few = isFew(row, column.key);
+        const background = sorted && !few ? tint(value, props.most) : undefined;
         return (
           <td
             key={column.key}
             data-sorted={sorted}
+            data-few={few || undefined}
             style={background === undefined ? undefined : { background }}
           >
             {shownValue(column.key, value)}

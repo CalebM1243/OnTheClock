@@ -31,8 +31,9 @@ import { useComeBack } from "./come-back";
 import { READY_HREF } from "./links-to";
 import { namedLeague } from "./named-league";
 import { useDraftReadings } from "./draft-reading";
-import { leftOf, readyFor, ReadyItems, ReadyTag } from "./GetReady";
+import { awayOffered, leftOf, readyFor, ReadyItems, ReadyTag } from "./GetReady";
 import { rememberRead } from "./last-read";
+import { OPENS_IN_SUMMER, waitsForSummer } from "./summer-wait";
 import { leagueKey, loadReady, rememberFacts, setupItems, type Fix, type Item } from "./ready";
 import {
   syncWithEspn,
@@ -79,6 +80,11 @@ export interface LeagueBarProps {
   readonly onSettled?: () => void;
   /** A page beside League: the league as one chip that opens the same settings. */
   readonly chip?: boolean;
+  /** Practice and Scouting: an ESPN league whose newer read has run out can be chosen too, as
+   * its last season ended. */
+  readonly lastSeason?: boolean;
+  /** One line without a card (its page's styles draw it), the other leagues behind Change. */
+  readonly quiet?: boolean;
 }
 
 /** A new source, or a draft type picked by hand, is no longer known to be linear. */
@@ -486,7 +492,12 @@ function UnreadFill(props: PartProps & { readonly open: boolean; readonly onForm
 }
 
 /** The settings, whole for a wide screen and screen readers, short for a phone. */
-function Settings(props: { readonly setup: LeagueSetup }): JSX.Element {
+function Settings(props: {
+  readonly setup: LeagueSetup;
+  readonly waits: boolean;
+}): JSX.Element | null {
+  // Nothing to read before summer: the note under the row says so.
+  if (props.waits && !props.setup.settingsRead) return null;
   const short = describeShort(props.setup);
   // A size nobody read is not shown (#2980).
   const whole = props.setup.settingsRead ? describeSetup(props.setup) : short;
@@ -519,11 +530,14 @@ function useTodo(
   const league = leagueKey(setup.source) ?? undefined;
   // My list and the plan are asked for once the list is looked at.
   const readings = useDraftReadings(fetch, serverUrl, token, chosen, { league, whole: open });
-  const list = readyFor({ setup, ready, readings });
+  const waits = waitsForSummer(setup, storage);
+  const list = waits ? null : readyFor({ setup, ready, readings });
   // After the draft (or for typed settings) only what the settings themselves lack is left.
-  const items: readonly Item[] =
-    list?.items ?? setupItems(setup).filter((item) => item.mark === "todo");
-  return { list, items, left: leftOf(items) + (offer === null ? 0 : 1) };
+  const items: readonly Item[] = waits
+    ? []
+    : (list?.items ?? setupItems(setup).filter((item) => item.mark === "todo"));
+  const away = !waits && awayOffered({ setup, ready });
+  return { waits, list, items, away, left: leftOf(items) + (offer === null ? 0 : 1) };
 }
 
 function Todo(props: {
@@ -549,6 +563,7 @@ function Todo(props: {
         platform={props.platform}
         date={todo.list?.date ?? null}
         items={todo.items}
+        away={todo.away}
         onFix={props.onFix}
       />
       {/* The reminders know the drafts of Sleeper and ESPN leagues only. */}
@@ -597,9 +612,11 @@ function Notes(props: {
   readonly note: LeagueBarProps["note"];
   readonly defenders: number;
   readonly source: LeagueSetup["source"];
+  readonly waits: boolean;
 }): JSX.Element {
   return (
     <>
+      {props.waits ? <p class="ots-league-note">{OPENS_IN_SUMMER}</p> : null}
       {props.note === undefined ? null : <p class="ots-league-note">{props.note}</p>}
       {props.defenders > 0 ? (
         <p class="ots-league-note" role="note">
@@ -617,6 +634,7 @@ function Line(
   props: LeagueBarProps & {
     readonly row: RefObject<HTMLButtonElement | null>;
     readonly open: boolean;
+    readonly waits: boolean;
     readonly onOpen: () => void;
     readonly tag: JSX.Element | null;
   },
@@ -636,7 +654,7 @@ function Line(
       {chip ? (
         <>
           <strong>{name}</strong>
-          <Settings setup={setup} />
+          <Settings setup={setup} waits={props.waits} />
           <Icon name="chevron-down" />
           <span class="ot-sr">{words}</span>
         </>
@@ -650,7 +668,7 @@ function Line(
       {chip ? null : (
         <div>
           <strong>{name}</strong>
-          <Settings setup={setup} />
+          <Settings setup={setup} waits={props.waits} />
         </div>
       )}
       {chip ? button : props.tag}
@@ -702,6 +720,7 @@ export function LeagueBar(props: LeagueBarProps): JSX.Element {
         {...props}
         row={row}
         open={open === "form"}
+        waits={todo.waits}
         onOpen={() => toggle("form")}
         tag={
           tag ? (
@@ -709,11 +728,14 @@ export function LeagueBar(props: LeagueBarProps): JSX.Element {
           ) : null
         }
       />
-      {/* A page beside League keeps one row: the other leagues are behind its chip. */}
-      {props.chip && open !== "form" ? null : <LeagueSwitchLater {...part} />}
+      {/* A page that keeps one row has the other leagues behind its chip or Change. */}
+      {(props.chip || props.quiet) && open !== "form" ? null : <LeagueSwitchLater {...part} />}
       {/* The page's own block has said it already (#2980). */}
       <Said message={told && isFailure(said) ? "" : said} />
-      <Notes note={props.note} defenders={setup.defenders} source={setup.source} />
+      <Notes
+        {...{ note: props.note, source: setup.source, waits: todo.waits }}
+        defenders={setup.defenders}
+      />
       {tag ? (
         <Todo
           todo={todo}

@@ -1,5 +1,6 @@
 {
   "title": "The whole NFL schedule",
   "text": "See every club's opponents, byes and weeks 15 to 17 on one page.",
-  "href": "/app/schedule/"
+  "href": "/app/schedule/",
+  "adds": true
 }

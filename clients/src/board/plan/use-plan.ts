@@ -30,11 +30,11 @@ export const REPLACED =
 
 /** A plan whole: the rounds of a snake and the spots of an auction are saved together, so a
  * change to one never drops the other. */
-type Held = Omit<PlanIn, "base">;
+export type Held = Omit<PlanIn, "base">;
 
 const NONE: Held = { rounds: [], spot: null };
 
-const heldOf = ({ rounds, spot, spots, money }: PlanOut): Held => ({
+export const heldOf = ({ rounds, spot, spots, money }: PlanOut): Held => ({
   rounds: rounds ?? [],
   spot: spot ?? null,
   ...(spots === undefined ? {} : { spots }),

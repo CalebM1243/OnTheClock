@@ -3,6 +3,7 @@
   "report": "Who went where",
   "related": ["/app/teams/", "/app/rookies/", "/app/trending/"],
   "menu": null,
+  "opens": "/app/today/?view=moves",
   "footer": null,
   "search": {
     "order": 138,
@@ -18,7 +19,6 @@
     "line": "Who changed clubs?"
   },
   "description": "NFL players Sleeper lists at a new club, with what each left behind.",
-  "early": ["/api/v1/club-changes"],
   "more": {
     "order": 110,
     "when": ["off", "august"]

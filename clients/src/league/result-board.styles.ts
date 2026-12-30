@@ -5,7 +5,7 @@ export const RESULT_BOARD_CSS = `
 .otrb { min-width: 0; }
 .otrb-play { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-2) var(--ot-space-3); margin-bottom: var(--ot-space-3); }
 .otrb-play button { min-width: 6.5rem; min-height: 44px; }
-.otrb-play input { flex: 1; min-width: 8rem; max-width: 420px; height: 44px; accent-color: var(--ot-accent-mark); }
+.otrb-play input { flex: 1; min-width: 8rem; max-width: 420px; height: 44px; }
 .otrb-count { color: var(--ot-muted); font-size: var(--ot-text-sm); font-variant-numeric: tabular-nums; }
 .otrb-box { overflow: auto; max-height: 70vh; overscroll-behavior: contain; }
 .otrb .otrb-grid { display: table; --cell: calc(92 * var(--ot-u, 1px)); table-layout: fixed; width: 100%; min-width: calc(32px + var(--teams) * (var(--cell) + 4px)); border-collapse: separate; border-spacing: 4px; font-size: var(--ot-text-xs); }

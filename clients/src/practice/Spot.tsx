@@ -1,7 +1,7 @@
 /** The draft spot for one practice draft: chosen above Start on the first screen (buttons,
  * SpotButtons.tsx) and beside "Draft again" at the end (the short list here). It counts for that draft only; "Your league" keeps its own. */
 import type { JSX } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 
 /** No spot asked for: drawn at random, or in a league the league's own. */
 export const NO_SPOT = 0;
@@ -60,12 +60,19 @@ export interface SpotRoom {
   readonly inLeague: boolean;
   /** The order is the same every round. */
   readonly linear?: boolean | undefined;
+  /** Entered by hand, the spot is a fact about the real room: there is no random one. */
+  readonly byHand?: boolean | undefined;
+  /** By hand in a league, its own draft order names the spot: shown, not chosen. */
+  readonly fixed?: boolean | undefined;
 }
 
-/** What the setup form offers now, for the drawn board beside it. */
-export interface SpotOffer extends SpotRoom {
+/** What the setup form offers now, for the drawn board beside it (which draws a spot that is
+ * fixed, and lets the others be chosen). */
+export interface SpotOffer {
+  readonly teams: number;
+  readonly linear: boolean;
   readonly value: number;
-  readonly choose: (slot: number) => void;
+  readonly choose: ((slot: number) => void) | null;
 }
 
 /** The spot chosen on the setup form. Until one is chosen it is the saved one (`saved`, 0 when
@@ -79,26 +86,35 @@ export function useSpot(props: {
   /** What was chosen before a trip to sign in. */
   readonly back: number | null;
   readonly onOffer?: ((offer: SpotOffer | null) => void) | undefined;
+  /** Told a spot chosen by hand, to be saved in "Your league". */
+  readonly onSave?: ((slot: number) => void) | undefined;
 }): {
   readonly chosen: number | null;
   readonly value: number;
   readonly choose: (slot: number) => void;
 } {
   const { room, saved, onOffer } = props;
-  const [chosen, choose] = useState<number | null>(props.back);
+  const [chosen, setChosen] = useState<number | null>(props.back);
   const league = `${props.where} ${saved}`;
   const before = useRef(league);
   useEffect(() => {
     if (before.current === league) return;
     before.current = league;
-    choose(null);
+    setChosen(null);
   }, [league]);
   const wanted = chosen ?? saved;
   const value = room !== null && wanted <= room.teams ? wanted : NO_SPOT;
   const teams = room?.teams ?? null;
-  const inLeague = room?.inLeague === true;
+  const linear = room?.linear === true;
+  const fixed = room?.fixed === true;
+  const save = useRef(props.onSave);
+  save.current = props.onSave;
+  const choose = useCallback((slot: number) => {
+    setChosen(slot);
+    save.current?.(slot);
+  }, []);
   useEffect(() => {
-    onOffer?.(teams === null ? null : { teams, inLeague, value, choose });
-  }, [onOffer, teams, inLeague, value]);
+    onOffer?.(teams === null ? null : { teams, linear, value, choose: fixed ? null : choose });
+  }, [onOffer, teams, linear, fixed, value, choose]);
   return { chosen, value, choose };
 }

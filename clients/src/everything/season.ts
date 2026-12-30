@@ -10,6 +10,8 @@ import { isSeasonOn, timeOf, weekOf } from "../league/kickoff";
 const tab = (id: string): string => `/app/league/#${id}`;
 /** The daily puzzle: under Good for today in the months without games. */
 const PUZZLE = "/app/who-is-it/";
+/** A whole season to play while there is none. */
+const PAST_YEAR = "/app/past-year/";
 
 /** By weekday, 0 (Sunday) to 6. */
 const GAMES = [tab("lineup"), tab("week"), tab("nfl-games")];
@@ -42,12 +44,12 @@ const DRAFT_SOON = [
 ];
 /** The quiet months, 1 to 12. */
 const QUIET: Readonly<Record<number, readonly string[]>> = {
-  2: ["/app/dynasty/", "/app/keepers/", "/app/rewind/", PUZZLE],
-  3: ["/app/dynasty/", "/app/keepers/", "/app/rewind/", PUZZLE],
-  4: ["/app/dynasty/", "/app/keepers/", "/app/rewind/", PUZZLE],
-  5: ["/app/board/", "/app/this-or-that/", "/app/strategies/", PUZZLE],
-  6: ["/app/board/", "/app/this-or-that/", "/app/strategies/", PUZZLE],
-  7: ["/app/board/", "/app/practice/", "/app/scouting/", PUZZLE],
+  2: ["/app/dynasty/", "/app/keepers/", "/app/rewind/", PAST_YEAR, PUZZLE],
+  3: ["/app/dynasty/", "/app/keepers/", "/app/rewind/", PAST_YEAR, PUZZLE],
+  4: ["/app/dynasty/", "/app/keepers/", "/app/rewind/", PAST_YEAR, PUZZLE],
+  5: ["/app/board/", "/app/this-or-that/", "/app/strategies/", PAST_YEAR, PUZZLE],
+  6: ["/app/board/", "/app/this-or-that/", "/app/strategies/", PAST_YEAR, PUZZLE],
+  7: ["/app/board/", "/app/practice/", "/app/scouting/", PAST_YEAR, PUZZLE],
 };
 
 /** Every address above, for the test that each is a page. */

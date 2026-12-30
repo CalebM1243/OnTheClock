@@ -11,9 +11,10 @@ import type { IconName } from "../site/Icon";
 import { LaterRoad } from "../site/road-later";
 import { Skeleton } from "../site/Skeleton";
 import { TeamDisc } from "../site/TeamDisc";
-import { useGuillotine } from "./kind";
+import { dynastyLeague, useGuillotine } from "./kind";
 import { LeagueNews } from "./LeagueNews";
 import { toKickoff } from "./kickoff";
+import { moveGoals } from "./goals";
 import { Loading } from "./Loading";
 import { loadChoice } from "./load";
 import { meta, type MoreId } from "./more-meta";
@@ -30,14 +31,17 @@ import {
   type Champion,
   type ChopEnd,
   mySeason,
-  NEXT_THINGS,
+  nextThings,
   type MySeason,
 } from "./off-season-facts";
 import { OFF_SEASON_CSS } from "./off-season.styles";
 import { checkRenewal, type Renewal } from "./renewal";
+import { gapOf, luckLine } from "./season-gap";
 import { SeasonGap } from "./SeasonGap";
+import { StillOn } from "./StillOn";
 import { Figure, toneOf, type Tone } from "./TeamRow";
 import type { TabProps } from "./types";
+import { WinterCard } from "./WinterCard";
 
 export interface OffSeasonProps extends TabProps {
   readonly leagueId: string | null;
@@ -153,9 +157,15 @@ function ThisYears(props: OffSeasonProps & { readonly found: Renewal }): JSX.Ele
     <NewSeason
       found={props.found}
       name={choice?.name ?? null}
-      onGo={(league) =>
-        goToLeague(props.storage, choice?.username ?? "", league, () => props.onLeagueChanged?.())
-      }
+      onGo={(league) => {
+        const { fetch, serverUrl, token, leagueId } = props;
+        void moveGoals(
+          { fetch, serverUrl, token },
+          `sleeper:${leagueId ?? ""}`,
+          `sleeper:${league.leagueId}`,
+        );
+        goToLeague(props.storage, choice?.username ?? "", league, () => props.onLeagueChanged?.());
+      }}
     />
   );
 }
@@ -332,6 +342,26 @@ export function looksBack(mine: MySeason | null, versus: boolean, whoLeft = true
   ];
 }
 
+/** The rows left when "in one minute" stands above and has told the rest: its rows open
+ * those pages. Luck stays where that card doesn't speak of it. */
+export function looksLeft(all: readonly Look[], luckSaid: boolean): readonly Look[] {
+  const told: readonly MoreId[] = [
+    "regret",
+    "moves",
+    "draft",
+    ...(luckSaid ? ["luck" as const] : []),
+  ];
+  return [
+    ...all.filter((look) => !told.includes(look.id)),
+    {
+      id: "built",
+      icon: "users",
+      name: "How teams were built",
+      about: "Where each team's points came from",
+    },
+  ];
+}
+
 function LookBack(props: {
   readonly answers: Answers;
   readonly guillotine: boolean;
@@ -340,11 +370,14 @@ function LookBack(props: {
   readonly onOpen: (id: string) => void;
 }): JSX.Element {
   const { odds, card } = props.answers;
+  const all = looksBack(mySeason(odds, card), !props.guillotine, props.whoLeft);
+  const gap = props.guillotine ? null : gapOf(odds, card, championOf(odds)?.team ?? null);
+  const looks = gap === null ? all : looksLeft(all, luckLine(gap) !== null);
   return (
     <section class="ots-card otl-menu" aria-labelledby="otl-back-title">
-      <h2 id="otl-back-title">Your season in numbers</h2>
+      <h2 id="otl-back-title">{gap === null ? "Your season in numbers" : "Your league"}</h2>
       <ul>
-        {looksBack(mySeason(odds, card), !props.guillotine, props.whoLeft).map((look) => (
+        {looks.map((look) => (
           <PageRow
             key={look.id}
             icon={look.icon}
@@ -367,12 +400,12 @@ function LookBack(props: {
   );
 }
 
-function UntilKickoff({ now }: { readonly now: number }): JSX.Element {
+function UntilKickoff(props: { readonly now: number; readonly dynasty: boolean }): JSX.Element {
   return (
     <section class="ots-card otl-menu" aria-labelledby="otl-next-title">
-      <h2 id="otl-next-title">{toKickoff(now)}</h2>
+      <h2 id="otl-next-title">{toKickoff(props.now)}</h2>
       <ul>
-        {NEXT_THINGS.map((thing) => (
+        {nextThings(props.dynasty).map((thing) => (
           <PageRow
             key={thing.href}
             icon={thing.icon}
@@ -399,6 +432,8 @@ export function OffSeason(props: OffSeasonProps): JSX.Element {
       <style>{OFF_SEASON_CSS}</style>
       <div class="otl-page otl-off">
         <Ended {...props} answers={{ ...answers, reading }} chop={chop} />
+        <WinterCard {...props} wait={reading} />
+        <StillOn {...props} />
         {!reading && guillotine !== true && (
           <SeasonGap
             {...props}
@@ -409,8 +444,8 @@ export function OffSeason(props: OffSeasonProps): JSX.Element {
           />
         )}
         <LaterRoad now={props.now()} wanted={!reading} />
-        {props.platform === "sleeper" && props.leagueId !== null && (
-          <LeagueNews {...props} leagueId={props.leagueId} />
+        {(props.platform === "sleeper" || props.platform === "espn") && props.leagueId !== null && (
+          <LeagueNews {...props} platform={props.platform} leagueId={props.leagueId} />
         )}
         <div class="otl-off-cols">
           {onOpenTab !== undefined &&
@@ -424,7 +459,7 @@ export function OffSeason(props: OffSeasonProps): JSX.Element {
                 onOpen={onOpenTab}
               />
             ))}
-          <UntilKickoff now={props.now()} />
+          <UntilKickoff now={props.now()} dynasty={dynastyLeague(props)} />
         </div>
       </div>
     </>

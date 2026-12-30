@@ -22,6 +22,8 @@ export interface Question {
   readonly per: Per;
   readonly scoring: Scoring;
   readonly tePremium: "0" | "0.5" | "1";
+  /** The "More" numbers too. */
+  readonly more?: boolean;
 }
 
 export type Loaded =
@@ -37,6 +39,7 @@ export function statsPath(question: Question): string {
   if (season !== null) asked.set("season", String(season));
   if (from !== null) asked.set("from", String(from));
   if (to !== null) asked.set("to", String(to));
+  if (question.more === true) asked.set("more", "1");
   return `/api/v1/stats/players?${asked.toString()}`;
 }
 

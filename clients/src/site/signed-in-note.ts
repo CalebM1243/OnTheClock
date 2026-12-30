@@ -37,10 +37,20 @@ function noteMark(store: NoteStore, mark: string | null): void {
   }
 }
 
+/** This page is being left to sign in: what the server still says of the one before no longer
+ * counts. For as long as the page is loaded; the next one asks anew. */
+let leaving = false;
+
 /** Someone is setting off to sign in, perhaps as somebody else: until the server says who,
  * the mark is nobody's. */
 export function forgetAccountMark(store: NoteStore): void {
+  leaving = true;
   noteMark(store, null);
+}
+
+/** Start as a page just loaded (tests). */
+export function stay(): void {
+  leaving = false;
 }
 
 /** The newest change this browser has seen on What's new (whats-new.ts). */
@@ -68,7 +78,7 @@ interface NoteStore {
 /** Remember that this browser is signed in, and as whom, or that it no longer is. A caller
  * who can't say whom leaves no mark. Never throws. */
 export function noteSignedIn(store: NoteStore, on: boolean, mark: string | null = null): void {
-  noteMark(store, on ? mark : null);
+  noteMark(store, on && !leaving ? mark : null);
   try {
     if (on) startsSeen(store);
     if (on) store.setItem(SIGNED_IN_NOTE, "1");

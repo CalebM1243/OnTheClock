@@ -16,6 +16,7 @@ import type { PlayerTag } from "../core/tags";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { PageHeader } from "../site/PageHeader";
 import { leagueOfPractice, rememberPracticeDone, rememberPracticeStart } from "../site/ready";
+import { sendPrepDone } from "../site/prep-done";
 import { SiteFooter } from "../ui/SiteNav";
 import {
   carryOverAsk,
@@ -28,6 +29,8 @@ import {
   type PracticeSettings,
   type PracticeState,
 } from "./load";
+import { boardNow } from "./as-shown";
+import { bindClock } from "./clock";
 import { FromTry } from "./FromTry";
 import {
   copyOf,
@@ -38,13 +41,14 @@ import {
   type HandCopy,
 } from "./hand-copy";
 import { PastDrafts } from "./Past";
+import { PastYearRow } from "./next";
 import { forgetPast, freshLast, lastAlone, loadLast, loadPast, saveLast } from "./past-list";
 import { DraftLater } from "./PanelLater";
 import { useHeadingAfter } from "./place";
 import { useSender } from "./sender";
 import { KeyForm, SignInRanOut } from "../site/KeyForm";
 import { askAccountAgain } from "../site/account-probe";
-import type { LeagueSetup } from "../site/league-setup";
+import { cleanSetup, saveSetup, type LeagueSetup } from "../site/league-setup";
 import { loadSetupWithLeague, sleeperUserOf } from "../site/league-link";
 import { DraftsOnly } from "../site/DraftsOnly";
 import { LeagueBar } from "../site/LeagueBar";
@@ -292,10 +296,17 @@ function useGone(
 }
 
 /** A finished practice draft counts for the league it was started for (Get ready list). */
-function useReadyList(storage: TextStore, draft: PracticeState | null): void {
+function useReadyList(
+  { storage, fetch, serverUrl }: PracticeAppProps,
+  token: string,
+  draft: PracticeState | null,
+): void {
   const finished = draft?.complete === true ? draft.draftId : null;
   useEffect(() => {
-    if (finished !== null) rememberPracticeDone(storage, finished, Date.now());
+    if (finished === null) return;
+    const practicedAt = Date.now();
+    const league = rememberPracticeDone(storage, finished, practicedAt);
+    if (league !== undefined) sendPrepDone(fetch, serverUrl, token, league, { practicedAt });
   }, [finished]);
 }
 
@@ -322,6 +333,17 @@ function countFor(
   if (draft !== null && league !== null) rememberPracticeStart(storage, draft.draftId, league);
 }
 
+/** A snake draft started here has the pick clock as it was chosen; one entered by hand, an
+ * auction and one from a shared pack have none. */
+function startClock(
+  storage: TextStore,
+  draft: PracticeState | null,
+  settings: PracticeSettings | undefined,
+): void {
+  if (draft === null || settings === undefined || draft.byHand || draft.auction !== null) return;
+  bindClock(storage, boardNow(draft, null));
+}
+
 export function PracticeApp(props: PracticeAppProps): JSX.Element {
   const { api, token, refused, useKey } = useKeyedClient(props);
   const [draft, setDraft] = useState<PracticeState | null>(null);
@@ -334,13 +356,14 @@ export function PracticeApp(props: PracticeAppProps): JSX.Element {
   useHeadingAfter(draft !== null);
   const [gone, endedId] = useGone(props.storage, draft, setLost, setDraft);
   const sender = useSender(api, setDraft, gone);
-  useReadyList(props.storage, draft);
+  useReadyList(props, token, draft);
   useHandCopy(props.storage, draft, setup);
   const show = (next: PracticeState | null, settings?: PracticeSettings) => {
     remember(props.storage, next?.draftId ?? null);
     keepLast(props.storage, next, settings);
     if (settings !== undefined) setSetup({ draftId: next?.draftId ?? null, settings });
     countFor(props.storage, next, settings);
+    startClock(props.storage, next, settings);
     setLost(null);
     setDraft(next);
   };
@@ -575,7 +598,13 @@ function SetupScreen(props: {
   const [setup, setSetup] = useState(() => loadSetupWithLeague(storage));
   const [past, setPast] = useState(() => loadPast(storage));
   const [spot, setSpot] = useState<SpotOffer | null>(null);
-  const [needSpot, setNeedSpot] = useState(0);
+  // Typed settings count as the person's once they set something, as in the league box.
+  const saveSpot = (slot: number): void => {
+    const read = setup.source.kind === "typed" ? { settingsRead: true } : {};
+    const next = cleanSetup({ ...setup, ...read, slot }, setup);
+    saveSetup(storage, next);
+    setSetup(next);
+  };
   return (
     <div class="ots-frame">
       <PageHeader
@@ -598,11 +627,12 @@ function SetupScreen(props: {
               serverUrl={props.props.serverUrl}
               token={props.token}
               fetch={props.props.fetch}
-              needSpot={needSpot}
+              lastSeason
             />
             <SetupForm
               api={props.api}
-              onNeedSpot={() => setNeedSpot((n) => n + 1)}
+              storage={storage}
+              onSpotSaved={saveSpot}
               setup={setup}
               league={props.league}
               espn={props.espn}
@@ -614,6 +644,7 @@ function SetupScreen(props: {
             />
             {/* Under Start, not over it: Start stays on a phone's first screen (#1969). */}
             <DraftsOnly setup={setup} storage={props.props.storage} />
+            <PastYearRow />
             <PastDrafts
               past={past}
               onClear={() => {

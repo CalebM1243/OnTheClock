@@ -55,10 +55,10 @@ const base = `http://127.0.0.1:${server.address().port}`;
 try {
     const { context, page } = await open(browser, WIDE);
     await page.goto(`${base}/stats/`, { waitUntil: "load" });
-    const button = page.getByRole("button", { name: "Search", exact: true });
+    const button = page.getByRole("button", { name: "Search or ask", exact: true });
     await button.click();
     await still(page, true);
-    const field = page.getByRole("combobox", { name: "Where to?" });
+    const field = page.getByRole("combobox", { name: "Search or ask" });
     check(
         await field.evaluate((e) => e === globalThis.document.activeElement),
         "the cursor is in the field",
@@ -119,7 +119,7 @@ try {
 
     const narrow = await open(browser, { viewport: { width: 390, height: 664 }, hasTouch: true });
     await narrow.page.goto(`${base}/stats/`, { waitUntil: "load" });
-    const tap = narrow.page.getByRole("button", { name: "Search", exact: true });
+    const tap = narrow.page.getByRole("button", { name: "Search or ask", exact: true });
     const size = await tap.boundingBox();
     check(
         size !== null && size.width >= 44 && size.height >= 44 && size.x + size.width <= 390,
@@ -169,14 +169,14 @@ try {
             all.map((e) => globalThis.getComputedStyle(e).fontSize),
         );
         check(new Set(sizes).size === 1, `all in one size (${sizes})`);
-        await phone.page.getByRole("button", { name: "Search", exact: true }).tap();
+        await phone.page.getByRole("button", { name: "Search or ask", exact: true }).tap();
         await still(phone.page, true);
         const link = phone.page.locator("a.ot-jump-all");
         check(await link.isVisible(), `search links to Everything at ${width} px`);
         check((await axeProblems(phone.page)).length === 0, "and the open box passes the rules");
         await phone.page.keyboard.type("li");
         check((await link.count()) === 0, "the link goes while something is typed");
-        await phone.page.getByRole("combobox", { name: "Where to?" }).fill("");
+        await phone.page.getByRole("combobox", { name: "Search or ask" }).fill("");
         // Large text, as the browser's own setting gives it.
         const devtools = await phone.context.newCDPSession(phone.page);
         await devtools.send("Page.setFontSizes", { fontSizes: { standard: 32 } });

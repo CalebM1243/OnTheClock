@@ -1,7 +1,7 @@
 {
   "label": "Who is it?",
   "report": "Who is it?",
-  "related": ["/app/seasons/", "/app/leaders/"],
+  "related": ["/app/past-year/", "/app/seasons/", "/app/leaders/"],
   "menu": null,
   "footer": null,
   "search": {

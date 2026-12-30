@@ -1,5 +1,6 @@
 {
   "title": "Your league's season preview",
   "text": "After the draft, the League tab shows each team's playoff chances from projected points.",
-  "href": "/app/league/#season-preview"
+  "href": "/app/league/#season-preview",
+  "adds": true
 }

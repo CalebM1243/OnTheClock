@@ -6,8 +6,9 @@ import { useEffect, useRef } from "preact/hooks";
 
 import type { PanelView } from "../core/view";
 import { toTurnLine } from "./place";
-import { makePick, nominate, type Answer, type Client, type PracticeState } from "./load";
+import { nominate, type Answer, type Client, type PracticeState } from "./load";
 import { bareId } from "../core/player-id";
+import { pickOnce } from "./time-out";
 
 interface Advised {
   readonly playerId: string;
@@ -75,7 +76,7 @@ export function AdvisedButton(props: {
   const verb = draft.auction === null ? "Draft" : "Put up";
   const call = (): Promise<Answer<PracticeState>> =>
     draft.auction === null
-      ? makePick(api, draft.draftId, advised.playerId)
+      ? pickOnce(api, draft, advised.playerId)
       : nominate(api, draft.draftId, advised.playerId, advised.most);
   return (
     <div class="otp-advised">

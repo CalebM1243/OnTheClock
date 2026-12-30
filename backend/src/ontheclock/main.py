@@ -62,6 +62,7 @@ from ontheclock.alerts_push import yahoo as yahoo_alerts
 from ontheclock.alerts_push.all_leagues import AppFinder
 from ontheclock.alerts_push.deadline_day import DeadlineAlerts, SleeperDeadlines, espn_deadlines
 from ontheclock.alerts_push.draft_day import AppDraftFinder, DraftReminders
+from ontheclock.alerts_push.news_day import NewsAlerts
 from ontheclock.alerts_push.pick_rooms import near_watcher
 from ontheclock.alerts_push.recap_day import RecapAlerts, RecapReader, Weekly, weekly_of
 from ontheclock.alerts_push.score_espn import espn_score_view
@@ -85,14 +86,18 @@ from ontheclock.api import (
     alerts,
     auth,
     board,
+    called,
     chance_line,
     counts,
     earlier_assets,
     followed,
     grade,
     include_routers,
+    last_season,
+    monday,
     near_goal,
     offenses,
+    past_year,
     picks,
     pickup_record,
     playoff_odds,
@@ -116,7 +121,9 @@ from ontheclock.api import handcuffs as handcuffs_api
 from ontheclock.api.channel import ChannelLimits, LiveChannels, channels_for
 from ontheclock.api.draft_clock import DraftClocks
 from ontheclock.api.espn_count import checks_of
+from ontheclock.api.league_news import read_espn_week, read_week
 from ontheclock.api.lineup import game_clock_of, hrrr_of
+from ontheclock.api.listed import listed_players
 from ontheclock.api.restore import release_league, restore_read
 from ontheclock.api.search import SearchListing
 from ontheclock.api.security import (
@@ -134,6 +141,7 @@ from ontheclock.board.early_picks import EARLY_FILE, EarlyPicks
 from ontheclock.board.notes import NOTES_FILE, NoteStore
 from ontheclock.board.shown_picks import ShownPicks
 from ontheclock.board.snapshots import AdpSnapshotLoop
+from ontheclock.called import CALLED_FILE, CalledService, CalledStore
 from ontheclock.career.store import CareerStore
 from ontheclock.club_changes import CLUBS_FILE, ClubChanges
 from ontheclock.config import Settings, get_settings
@@ -152,9 +160,10 @@ from ontheclock.domain.enums import Platform
 from ontheclock.domain.models import DraftContext
 from ontheclock.draft_readings import DraftReadings, pruning
 from ontheclock.dynasty.value_history import VALUES_FILE, ValueHistory, keep_today
-from ontheclock.features import EXPERT_MIX, STAND_IN, YAHOO_LEAGUES, Features
+from ontheclock.features import EXPERT_MIX, HEADLINES, STAND_IN, YAHOO_LEAGUES, Features
 from ontheclock.followed import FOLLOWED_FILE, FollowStore
 from ontheclock.gone_accounts import forget_gone
+from ontheclock.headlines import HEADLINES_FILE, HeadlineKeeper, Headlines
 from ontheclock.imports import IMPORTS_FILE, ImportStore
 from ontheclock.injury_changes import INJURY_FILE, InjuryChanges
 from ontheclock.inseason import live_day
@@ -175,6 +184,8 @@ from ontheclock.lineups.stat_lines import numbers_of
 from ontheclock.log_privacy import redact_server_logs
 from ontheclock.model_upload import ModelSwapper
 from ontheclock.monitor import Monitor, counting_errors
+from ontheclock.past_year import kept as past_year_kept
+from ontheclock.past_year.data import FOLDER as PAST_YEAR_FOLDER
 from ontheclock.picks import PICKS_FILE, PickStore
 from ontheclock.playoffodds.champions import CHAMPIONS_FILE, ChampionStore
 from ontheclock.playoffodds.espn_title import get_lines_store_of
@@ -182,6 +193,7 @@ from ontheclock.powerrank.store import PowerStore
 from ontheclock.practice.drafts import PracticeDrafts, PracticeLimits
 from ontheclock.practice.espn import KeptLeague
 from ontheclock.practice.many import FirstRounds
+from ontheclock.practice.monday_store import MONDAY_FILE, MondayStore
 from ontheclock.prediction.corpus import CorpusDraft
 from ontheclock.prize_store import PRIZES_FILE, PrizeStore
 from ontheclock.problems.store import PROBLEMS_FILE, AddressLimit, ProblemStore
@@ -316,11 +328,18 @@ PROBE_DELAY_SECONDS = 20.0
 async def _public_files_kept(app: FastAPI) -> AsyncIterator[None]:
     """Read a little after a start and then on their own clocks: the depth charts for the
     handcuffs page, each finished season for the player view, and the practice report,
-    whose earlier days are gone at the source (issue #2197); and the draft class (#2234)."""
+    whose earlier days are gone at the source (issue #2197); the draft class (#2234); and
+    the news headlines (#3107)."""
     app.state.practice_days = PracticeDays(app.state.settings.kept_dir)
+    app.state.headline_keeper = HeadlineKeeper(
+        getattr(app.state, "headlines", None) or Headlines(),
+        lambda: listed_players(app),
+        lambda: app.state.features.level(HEADLINES) != "off",
+    )
     tasks = [
         asyncio.create_task(app.state.handcuffs.run(), name="handcuff-list"),
         asyncio.create_task(app.state.practice_days.run(), name="practice-days"),
+        asyncio.create_task(app.state.headline_keeper.run(), name="headlines"),
         asyncio.create_task(app.state.past_seasons.run(), name="past-seasons"),
         asyncio.create_task(app.state.steady_past.run(), name="steady-past"),
         asyncio.create_task(app.state.draft_class.run(), name="draft-class"),
@@ -594,6 +613,7 @@ def create_app(
                 predictions,
                 app.state.gate,
                 _channel_limits(settings),
+                picks=_picks_of(app),
                 advice=advice,
                 reports=reports,
                 drafts=app.state.draft_allowance,
@@ -607,7 +627,11 @@ def create_app(
             )
             practice = _start_practice(app, settings, predictions, advice, client, reports)
             try:
-                async with _trying_drafts(app, settings, predictions, advice):
+                async with (
+                    _trying_drafts(app, settings, predictions, advice),
+                    _counting_calls(app, predictions),
+                    monday.playing(app),
+                ):
                     yield
             finally:
                 # First the people watching: they are told, then nothing asks any more.
@@ -797,6 +821,38 @@ def _open_chances(app: FastAPI, beside: Path | None, key: DataKey | None) -> Cha
     ) or ChanceStore(None, key=key)
 
 
+@contextlib.contextmanager
+def _called_held(app: FastAPI, beside: Path | None, key: DataKey | None) -> Iterator[None]:
+    """The "Did we call it?" cards (ontheclock.called), open while the server runs."""
+    path = None if beside is None else beside.with_name(CALLED_FILE)
+    store = None
+    if path is not None:
+        store = opened_or_replaced(
+            lambda: CalledStore(path, key=key), path, "called picks", app.state.data_health
+        )
+    store = app.state.called = store or CalledStore(None, key=key)
+    try:
+        yield
+    finally:
+        app.state.called = None
+        store.close()
+
+
+@asynccontextmanager
+async def _counting_calls(app: FastAPI, predictions: PredictionService) -> AsyncIterator[None]:
+    """Count how many picks we called once a followed draft is over (ontheclock.called)."""
+    service = app.state.called_service = CalledService(
+        predictions,
+        lambda: called.get_called_of(app),
+        busy=lambda: _drafts_under_way(app) > 0,
+    )
+    try:
+        yield
+    finally:
+        app.state.called_service = None
+        await service.close()
+
+
 def _open_pickups(app: FastAPI, beside: Path | None, key: DataKey | None) -> PickupStore:
     """The pickups advised for each person's own teams (waivers/record.py)."""
     if beside is None:
@@ -808,13 +864,14 @@ def _open_pickups(app: FastAPI, beside: Path | None, key: DataKey | None) -> Pic
 
 
 def _open_moves(app: FastAPI, beside: Path | None) -> None:
-    """Who changed clubs, moved on a depth chart or got a new injury word: public, one small
-    file each."""
+    """Who changed clubs, moved on a depth chart or got a new injury word, and the news
+    headlines: public, one small file each."""
     app.state.club_changes = ClubChanges(None if beside is None else beside.with_name(CLUBS_FILE))
     app.state.depth_changes = DepthChanges(None if beside is None else beside.with_name(DEPTH_FILE))
     app.state.injury_changes = InjuryChanges(
         None if beside is None else beside.with_name(INJURY_FILE)
     )
+    app.state.headlines = Headlines(None if beside is None else beside.with_name(HEADLINES_FILE))
 
 
 def _open_notes(app: FastAPI, beside: Path | None, key: DataKey | None) -> NoteStore:
@@ -852,6 +909,23 @@ def _prizes_held(app: FastAPI, beside: Path | None, key: DataKey | None) -> Iter
         store.close()
 
 
+@contextlib.contextmanager
+def _monday_mocks_held(app: FastAPI, beside: Path | None, key: DataKey | None) -> Iterator[None]:
+    """The leagues drafted every Monday, and their drafts."""
+    path = None if beside is None else beside.with_name(MONDAY_FILE)
+    store = None
+    if path is not None:
+        store = opened_or_replaced(
+            lambda: MondayStore(path, key=key), path, "Monday mocks", app.state.data_health
+        )
+    store = app.state.monday_mocks = store or MondayStore(None, key=key)
+    try:
+        yield
+    finally:
+        app.state.monday_mocks = None
+        store.close()
+
+
 def _open_average_picks(app: FastAPI, beside: Path | None) -> None:
     """Sleeper's average picks day by day, and the other list shown to everyone but the
     owner (#2918), each with its file in the data folder."""
@@ -859,6 +933,11 @@ def _open_average_picks(app: FastAPI, beside: Path | None) -> None:
     app.state.shown_picks = ShownPicks(
         None if beside is None else beside.with_name(shown_picks.FILE_NAME)
     )
+
+
+def _picks_of(app: FastAPI) -> Callable[[], ShownPicks | None]:
+    """What the live channels read :data:`~ontheclock.board.shown_picks` from, once it is made."""
+    return lambda: getattr(app.state, "shown_picks", None)
 
 
 @contextlib.contextmanager
@@ -882,6 +961,23 @@ def _season_previews_held(app: FastAPI, beside: Path | None, key: DataKey | None
         if (service := getattr(app.state, "season_preview_service", None)) is not None:
             app.state.season_preview_service = None
             service.close()
+
+
+@contextlib.contextmanager
+def _past_years_held(app: FastAPI, beside: Path | None, key: DataKey | None) -> Iterator[None]:
+    """The past years to draft (#3108), and what each account drafted of them."""
+    path = None if beside is None else beside.with_name(past_year_kept.PAST_FILE)
+    drafts = None
+    if path is not None:
+        drafts = opened_or_replaced(
+            lambda: past_year_kept.PastDrafts(path, key=key),
+            path,
+            "past years drafted",
+            app.state.data_health,
+        )
+    folder = None if beside is None else beside.with_name(PAST_YEAR_FOLDER)
+    with past_year.held(app, folder, drafts or past_year_kept.PastDrafts(None, key=key)):
+        yield
 
 
 @contextlib.contextmanager
@@ -923,7 +1019,13 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
     chance_store = app.state.chance_lines = _open_chances(app, beside, key)
     pickup_store = app.state.pickup_record = _open_pickups(app, beside, key)
     try:
-        with _prizes_held(app, beside, key), _season_previews_held(app, beside, key):
+        with (
+            _prizes_held(app, beside, key),
+            _season_previews_held(app, beside, key),
+            _called_held(app, beside, key),
+            _monday_mocks_held(app, beside, key),
+            _past_years_held(app, beside, key),
+        ):
             yield
     finally:
         app.state.followed = None
@@ -1087,6 +1189,14 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
                 {**_recap_readers(app), "yahoo": yahoo_alerts.YahooRecaps(yahoo)},
                 active=active,
                 delivered=delivered,
+            ),
+            news=NewsAlerts(
+                ready.store,
+                ready.sender,
+                functools.partial(read_week, app),
+                active=active,
+                delivered=delivered,
+                espn=functools.partial(read_espn_week, app),
             ),
         )
     )
@@ -1659,6 +1769,7 @@ async def _tidying(
         disk_stores.keeping(_disk_keeper(app, settings)),
         _forgetting_unused(app, settings),
         _dropping_old(app),
+        _making_last_seasons(app),
         _closing_story(app),
     ):
         _forget_gone(app, settings, accounts)
@@ -1666,6 +1777,8 @@ async def _tidying(
 
 
 TIDY_EVERY_SECONDS = 24 * 3600.0
+LAST_SEASONS_AFTER_SECONDS = 60.0
+"""The first minute after a start belongs to the people already waiting."""
 
 
 @contextlib.asynccontextmanager
@@ -1691,9 +1804,39 @@ async def _dropping_old(app: FastAPI) -> AsyncIterator[None]:
                     await asyncio.to_thread(job)
                 except (sqlite3.Error, OSError) as exc:
                     log.warning("old %s could not be dropped (%s)", what, type(exc).__name__)
+            last_season.drop_old_reads(app)
             await asyncio.sleep(TIDY_EVERY_SECONDS)
 
     task = asyncio.create_task(loop(), name="drop-old")
+    try:
+        yield
+    finally:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+
+
+@contextlib.asynccontextmanager
+async def _making_last_seasons(app: FastAPI) -> AsyncIterator[None]:
+    """Shortly after a start, keeps the finished ESPN leagues whose reads are still here for
+    August, and from then on works their teams' styles out again for a new pick model
+    (:mod:`ontheclock.api.last_season`)."""
+    styles = last_season.StyleRework(app, busy=lambda: _drafts_under_way(app) > 0)
+
+    async def keep() -> None:
+        await asyncio.sleep(LAST_SEASONS_AFTER_SECONDS)
+        try:
+            await last_season.make_all(app)
+        except Exception:  # the pages work without the copies; the next start tries again
+            log.exception("last season: the copies could not be made")
+        while True:
+            try:
+                await styles.look()
+            except Exception:  # a page that asks works them out itself
+                log.exception("last season: the styles could not be worked out")
+            await asyncio.sleep(last_season.REWORK_LOOK_SECONDS)
+
+    task = asyncio.create_task(keep(), name="last-seasons")
     try:
         yield
     finally:
@@ -1781,7 +1924,8 @@ def _register_board_notes(app: FastAPI, holders: AccountDataHolders) -> None:
 
     holders.register(
         "board-notes",
-        "Your notes on players and leaguemates, tags, draft plans and preparation",
+        "Your notes on players and leaguemates, tags, your own calls, draft plans, goals and "
+        "preparation",
         count=notes_count,
         forget=notes_forget,
     )
@@ -1915,6 +2059,30 @@ def _register_chance_lines(app: FastAPI, holders: AccountDataHolders) -> None:
     )
 
 
+def _register_called(app: FastAPI, holders: AccountDataHolders) -> None:
+    """How many picks we called in a person's drafts (ontheclock.called)."""
+
+    def called_count(account_id: int) -> int:
+        return called.get_called_of(app).count(caller_key(account_id))
+
+    def called_forget(account_id: int) -> int:
+        key = caller_key(account_id)
+        if (service := called.service_of(app)) is not None:
+            service.forget(key)
+        gone = called.get_called_of(app).delete_account(key)
+        settings: Settings = app.state.settings
+        if settings.accounts_db is not None:
+            remove_damaged(settings.accounts_db.parent)  # as for the notes, above
+        return gone
+
+    holders.register(
+        "called-picks",
+        "How many picks we called in your drafts",
+        count=called_count,
+        forget=called_forget,
+    )
+
+
 def _register_pickup_record(app: FastAPI, holders: AccountDataHolders) -> None:
     """The pickups advised for a person's own teams (waivers/record_store.py)."""
 
@@ -1979,6 +2147,27 @@ def _register_season_previews(app: FastAPI, holders: AccountDataHolders) -> None
     )
 
 
+def _register_past_years(app: FastAPI, holders: AccountDataHolders) -> None:
+    """The past years a person has drafted (past_year/kept.py)."""
+
+    def drafts_count(account_id: int) -> int:
+        return past_year.get_past_years_of(app).drafts.count(caller_key(account_id))
+
+    def drafts_forget(account_id: int) -> int:
+        gone = past_year.get_past_years_of(app).drafts.delete_account(caller_key(account_id))
+        settings: Settings = app.state.settings
+        if settings.accounts_db is not None:
+            remove_damaged(settings.accounts_db.parent)  # as for the notes, above
+        return gone
+
+    holders.register(
+        "past-years",
+        "Past years you drafted",
+        count=drafts_count,
+        forget=drafts_forget,
+    )
+
+
 def _register_players_marked(app: FastAPI, holders: AccountDataHolders) -> None:
     """What a person keeps about players: their notes, and whom they follow."""
     _register_board_notes(app, holders)
@@ -1986,9 +2175,11 @@ def _register_players_marked(app: FastAPI, holders: AccountDataHolders) -> None:
     _register_picks(app, holders)
     _register_advice_record(app, holders)
     _register_chance_lines(app, holders)
+    _register_called(app, holders)
     _register_pickup_record(app, holders)
     _register_prizes(app, holders)
     _register_season_previews(app, holders)
+    _register_past_years(app, holders)
 
 
 def _register_trade_offers(app: FastAPI, holders: AccountDataHolders) -> None:
@@ -2063,6 +2254,12 @@ def _add_history_stores(app: FastAPI, holders: AccountDataHolders) -> None:
         count=count,
         forget=forget,
     )
+
+
+def _add_off_season_data(app: FastAPI, holders: AccountDataHolders) -> None:
+    """What is kept from one season to the next draft."""
+    last_season.register(app, holders)
+    monday.register(app, holders)
 
 
 def _add_account_data(app: FastAPI) -> None:
@@ -2143,6 +2340,7 @@ def _add_account_data(app: FastAPI) -> None:
     _add_yahoo_data(app, holders)
     _add_rewind_holder(app, holders)
     _add_league_copies_holder(app, holders)
+    _add_off_season_data(app, holders)
     _add_phone_and_connector_holders(app, holders)
 
     # Imported league drafts (:mod:`ontheclock.imports`), kept on disk.
@@ -3293,6 +3491,7 @@ def _followed_hub(
     advice: AdviceService,
     *,
     gate: Gate,
+    picks: Callable[[], ShownPicks | None],
     drafts: DraftAllowance,
     reports: ReportService | None,
 ) -> tuple[DraftHub, LiveChannels]:
@@ -3330,6 +3529,7 @@ def _followed_hub(
         predictions,
         gate,
         _channel_limits(settings),
+        picks=picks,
         advice=advice,
         reports=reports,
         drafts=drafts,
@@ -3366,6 +3566,7 @@ def espn_parts(
     advice: AdviceService,
     *,
     gate: Gate,
+    picks: Callable[[], ShownPicks | None],
     drafts: DraftAllowance,
     reports: ReportService | None = None,
 ) -> tuple[EspnFeeds, DraftHub, LiveChannels, SleeperPlayerList]:
@@ -3375,7 +3576,7 @@ def espn_parts(
     drafts (see :func:`_followed_hub`)."""
     feeds = EspnFeeds(_feed_limits(settings), on_end=_given_back(drafts))
     hub, channels = _followed_hub(
-        feeds, settings, predictions, advice, gate=gate, drafts=drafts, reports=reports
+        feeds, settings, predictions, advice, gate=gate, picks=picks, drafts=drafts, reports=reports
     )
     return feeds, hub, channels, advice.players
 
@@ -3386,6 +3587,7 @@ def yahoo_parts(
     advice: AdviceService,
     *,
     gate: Gate,
+    picks: Callable[[], ShownPicks | None],
     drafts: DraftAllowance,
     reports: ReportService | None = None,
 ) -> tuple[YahooFeeds, DraftHub, LiveChannels]:
@@ -3393,7 +3595,7 @@ def yahoo_parts(
     feeds, hub and channel, and shares Sleeper's player list and the same limits."""
     feeds = YahooFeeds(_feed_limits(settings), on_end=_given_back(drafts))
     hub, channels = _followed_hub(
-        feeds, settings, predictions, advice, gate=gate, drafts=drafts, reports=reports
+        feeds, settings, predictions, advice, gate=gate, picks=picks, drafts=drafts, reports=reports
     )
     return feeds, hub, channels
 
@@ -3413,6 +3615,7 @@ def _start_espn(
         advice,
         reports=reports,
         gate=app.state.gate,
+        picks=_picks_of(app),
         drafts=app.state.draft_allowance,
     )
     app.state.espn_feeds = espn_feeds
@@ -3454,6 +3657,7 @@ def _start_yahoo(
         advice,
         reports=reports,
         gate=app.state.gate,
+        picks=_picks_of(app),
         drafts=app.state.draft_allowance,
     )
     app.state.yahoo_feeds = yahoo_feeds
@@ -3480,7 +3684,7 @@ def _start_practice(
 ) -> PracticeParts:
     parts = practice_parts(
         settings, predictions, advice, sleeper, reports=reports, gate=app.state.gate,
-        espn_players=app.state.sleeper_players.index_now,
+        picks=_picks_of(app), espn_players=app.state.sleeper_players.index_now,
     )  # fmt: skip
     app.state.practice_drafts, _hub, app.state.practice_channels = parts
     app.state.first_rounds = FirstRounds(
@@ -3505,6 +3709,7 @@ def practice_parts(
     sleeper: SleeperClient,
     *,
     gate: Gate,
+    picks: Callable[[], ShownPicks | None],
     reports: ReportService | None = None,
     espn_players: Callable[[], SleeperIndex | None] = lambda: None,
 ) -> PracticeParts:
@@ -3542,6 +3747,7 @@ def practice_parts(
         predictions,
         gate,
         _channel_limits(settings),
+        picks=picks,
         advice=advice,
         reports=reports,
         may_read=may_read,

@@ -1,5 +1,6 @@
 {
   "title": "The best seasons since 1999",
   "text": "Pick a year and a position to see who scored most in your league's scoring, or the best single seasons of all.",
-  "href": "/app/seasons/"
+  "href": "/app/seasons/",
+  "adds": true
 }

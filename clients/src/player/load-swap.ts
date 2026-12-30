@@ -48,11 +48,14 @@ export async function loadSwap(
   leagueId: string,
   playerId: string,
   timeoutMs = LOAD_TIMEOUT_MS,
+  /** Who would go for him; left out: the page's own drop when the roster is full. */
+  drop?: string,
 ): Promise<SwapAnswer | null> {
   const who = asking(place.platform, nameOf(place));
   const path =
     `/api/v1/${place.platform}/leagues/${encodeURIComponent(leagueId)}/swap` +
-    `${who === "" ? "?" : `${who}&`}add=${encodeURIComponent(playerId)}`;
+    `${who === "" ? "?" : `${who}&`}add=${encodeURIComponent(playerId)}` +
+    (drop === undefined ? "" : `&drop=${encodeURIComponent(drop)}`);
   const got = await request<SwapAnswer | { readonly kind: "none" }>(
     place.fetch,
     place.serverUrl,

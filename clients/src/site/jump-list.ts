@@ -122,6 +122,13 @@ const PAGE_PLACES: readonly Place[] = SEARCH.map(([folder, label, where, icon, w
 /** Parts of a page that people ask for by name. */
 const INSIDE_PLACES: readonly Place[] = [
   {
+    label: "My plan",
+    where: "Prep",
+    icon: "clipboard-list",
+    href: "/app/board/#my-plan",
+    words: "rounds money spend picks",
+  },
+  {
     label: "Dynasty movers",
     where: "Dynasty",
     icon: "trending-up",
@@ -177,9 +184,10 @@ const SMALL: ReadonlySet<string> = new Set(
   ).split(" "),
 );
 
-/** The words of a question that say what it is about. */
+/** The words of a question that say what it is about: no small one, and no year ("2027
+ * rankings"), which no page has in its name. */
 const bigOf = (words: readonly string[]): readonly string[] =>
-  words.filter((word) => !SMALL.has(word));
+  words.filter((word) => !SMALL.has(word) && !/^20\d\d$/.test(word));
 
 /** The one of a word typed as many: "injuries" is "injury". */
 const one = (word: string): string | null => {

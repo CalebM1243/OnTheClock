@@ -1,9 +1,10 @@
 /** The two cards and the buttons under them. */
 import { Fragment, type JSX, type RefObject } from "preact";
-import { useEffect, useRef } from "preact/hooks";
+import { useContext, useEffect, useRef } from "preact/hooks";
 
 import type { BoardPlayer } from "../core/api.gen";
 import { Tap } from "../player/Tap";
+import { likely, PricesContext } from "../site/use-prices";
 import { Pic } from "../ui/pics";
 import { teamWash } from "../ui/team-colors";
 import { Bar } from "./Bar";
@@ -34,12 +35,14 @@ function Card(props: {
   readonly button: (element: HTMLButtonElement | null) => void;
 }): JSX.Element {
   const { player } = props;
+  const price = likely(useContext(PricesContext), player.playerId);
   return (
     <div class="ott-side" style={{ "--team": teamWash(player.team) }}>
       <button type="button" class="ott-card" ref={props.button} onClick={props.onPick}>
         <Pic player={player} size="l" />
         <strong>{player.name}</strong>
         <small>{about(player)}</small>
+        {price !== null && <small class="ott-price">likely price {price}</small>}
         <small class="ott-points">{props.points}</small>
       </button>
       <Tap player={player} alone pic={<span class="ott-more">Details</span>} />

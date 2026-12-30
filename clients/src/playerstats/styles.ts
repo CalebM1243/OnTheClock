@@ -7,6 +7,12 @@ export const PLAYER_STATS_CSS = `
 .otps-pick { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: var(--ot-text-sm); color: var(--ot-text-2); }
 :is(#app, .ots-frame) .otps-pick select { min-width: 0; }
 .otps-least input { width: 8em; }
+.otps-more { display: none; }
+@media (max-width: 600px) {
+  .otps-more { display: inline-flex; align-items: center; gap: var(--ot-space-1); }
+  .otps-more[aria-expanded="true"] svg { transform: rotate(180deg); }
+  .otps-choices[data-open="false"] > :is(.otps-scoring, .otps-more ~ .ot-chips) { display: none; }
+}
 @media (max-width: 480px) {
   .otps-find, .otps-least { flex: 1 1 8em; }
   .otps-find input, .otps-least input { width: 100%; }
@@ -30,6 +36,7 @@ export const PLAYER_STATS_CSS = `
 .otps-who { display: flex; align-items: center; gap: var(--ot-space-2); width: clamp(10em, 34vw, 15em); }
 .otps-words { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
 .otps-name { font-weight: 650; }
+.otps-table td[data-few] { color: var(--ot-muted); }
 .otps-table tr[data-at="true"] > * { border-block: 2px solid var(--ot-accent-mark); }
 .otps > .ot-btn { margin-top: var(--ot-space-3); }
 .otps-save { align-self: flex-start; }

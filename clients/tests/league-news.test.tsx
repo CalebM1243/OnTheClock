@@ -34,7 +34,7 @@ const week = (rows: LeagueNewsRow[], state: LeagueNewsOut["state"] = "ok"): Leag
   rows,
 });
 
-function open(answer: LeagueNewsOut, status = 200) {
+function open(answer: LeagueNewsOut, status = 200, platform: "sleeper" | "espn" = "sleeper") {
   const data = new Map<string, string>();
   const storage = {
     getItem: (key: string) => data.get(key) ?? null,
@@ -53,6 +53,7 @@ function open(answer: LeagueNewsOut, status = 200) {
       fetch={fetch}
       token="key"
       leagueId="111"
+      platform={platform}
     />,
   );
   return { asked, data, shown };
@@ -109,10 +110,18 @@ describe("the card", () => {
 
   it("says an empty week in one line, and steps back a week", async () => {
     const { asked } = open(week([]));
-    await screen.findByText("Nothing happened to your league's players in those 7 days.");
+    await screen.findByText("Nothing happened to your league's players in the last 7 days.");
+    // A line, not a card with a heading about nothing.
+    const line = screen.getByRole("region", { name: "Your league, the last 7 days" });
+    expect(line.className).not.toContain("ots-card");
+    expect(screen.queryByRole("heading")).toBeNull();
     expect(screen.queryByRole("img", { name: "New" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Week before" }));
-    await screen.findByRole("heading", { name: "Your league, an earlier week" });
+    const before = screen.getByRole("button", { name: "Week before" });
+    fireEvent.click(before);
+    await screen.findByText("Nothing happened to your league's players in those 7 days.");
+    screen.getByRole("region", { name: "Your league, an earlier week" });
+    // The same button, so a keyboard keeps its place.
+    expect(screen.getByRole("button", { name: "Week before" })).toBe(before);
     expect(asked.at(-1)).toContain("week=1");
     screen.getByRole("button", { name: "Week after" });
   });
@@ -125,5 +134,19 @@ describe("the card", () => {
   it("says when the week couldn't be read", async () => {
     open(week([]), 500);
     expect(await screen.findByRole("button", { name: /Try again/ })).toBeTruthy();
+  });
+});
+
+describe("an ESPN league", () => {
+  it("is asked for as ESPN's", async () => {
+    const { asked } = open(week([]), 200, "espn");
+    await screen.findByText(/Nothing happened/);
+    expect(asked[0]).toContain("platform=espn&league=111");
+    expect(asked[0]).not.toContain("user=");
+  });
+
+  it("says what to do when no finished season is kept", async () => {
+    open(week([], "no_copy"), 200, "espn");
+    expect(await screen.findByText(/Open your league on ESPN once/)).toBeTruthy();
   });
 });

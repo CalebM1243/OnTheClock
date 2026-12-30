@@ -53,7 +53,7 @@ export const ROADS: Readonly<Record<string, Road>> = {
           { day: "2027-02-17", when: "Feb 17", what: "Franchise tags open" },
           { day: "2027-03-01", when: "Mar 1", what: "Scouting Combine" },
         ],
-        links: [link("The draft class", "draft-class"), link("Dynasty trades", "dynasty")],
+        links: [link("The draft class", "draft-class"), link("Dynasty values", "dynasty")],
       },
       {
         from: "2027-03-09",
@@ -66,7 +66,7 @@ export const ROADS: Readonly<Record<string, Road>> = {
           { day: "2027-04-05", when: "Apr 5", what: "First off-season workouts" },
           { day: "2027-04-29", when: "Apr 29", what: "NFL draft" },
         ],
-        links: [link("See who changed clubs", "moves"), link("Dynasty trades", "dynasty")],
+        links: [link("See who changed clubs", "moves"), link("Dynasty values", "dynasty")],
       },
       {
         from: "2027-04-29",

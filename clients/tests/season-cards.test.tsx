@@ -2,11 +2,11 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { PlayoffOdds, TransactionCard, WeekStory } from "../src/core/api.gen";
-import { Recap } from "../src/league/Recap";
 import type { RecapInput } from "../src/league/recap-text";
 import { FEWEST_CARDS, lineText, storyCards, type StoryCard } from "../src/season/cards";
 import { Deck } from "../src/season/Deck";
 import { endedByStory, placeIn } from "../src/season/end";
+import { SeasonCardsLink } from "../src/season/SeasonCardsLink";
 import { NOT_OVER, SeasonApp } from "../src/season/SeasonApp";
 import { drawStory, storyCard, storyData } from "../src/share/season-story-card";
 import { fakeContext } from "./share-canvas";
@@ -302,11 +302,13 @@ describe("the recap's button", () => {
   const link = () => screen.queryByRole("link", { name: "See your season in cards" });
 
   it("shows once the season is over and there are five cards", () => {
-    const view = render(<Recap input={{ ...INPUT, finish: null, ended: null }} you={1} />);
+    const view = render(
+      <SeasonCardsLink input={{ ...INPUT, finish: null, ended: null }} you={1} />,
+    );
     expect(link()).toBeNull();
-    view.rerender(<Recap input={INPUT} you={1} />);
+    view.rerender(<SeasonCardsLink input={INPUT} you={1} />);
     expect(link()?.getAttribute("href")).toBe("../season/");
-    view.rerender(<Recap input={INPUT} you={9} />);
+    view.rerender(<SeasonCardsLink input={INPUT} you={9} />);
     expect(link()).toBeNull();
   });
 });

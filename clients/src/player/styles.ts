@@ -25,6 +25,8 @@ export const SHEET_CSS = `${SHEET_MOTION}
 .otv .otv-practice { margin-top: 6px; font-size: var(--ot-text-sm); }
 .otv .otv-practice a { display: inline-block; padding: 12px 0; margin: -12px 0; color: var(--ot-link); font-weight: 600; }
 .otv .otv-practice small { display: block; color: var(--ot-muted); font-size: var(--ot-text-xs); }
+.otv .otv-take { position: sticky; bottom: 0; z-index: 2; margin: 0; padding: var(--ot-space-2) 0 max(var(--ot-space-2), env(safe-area-inset-bottom)); background: var(--ot-surface); text-align: center; }
+.otv-take .ot-btn { width: 100%; }
 .otv-close { align-self: start; display: grid; place-items: center; width: var(--ot-control); height: var(--ot-control); margin: -8px 0 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ot-text); cursor: pointer; }
 .otv-close svg { width: 22px; height: 22px; }
 /* Room for the star from the start: it comes a moment after his numbers. */

@@ -118,6 +118,49 @@ def _capped(points: tuple[Point, ...]) -> tuple[Point, ...]:
     return (*points[:at], folded, *points[at + 2 :])
 
 
+TURN = 0.05
+"""A smaller step than this between two readings isn't called a turn."""
+SCORE = 0.5
+"""Less than this between two readings isn't put down to a player."""
+
+
+@dataclass(frozen=True)
+class Turn:
+    """The largest step of a line between two readings somebody was there for."""
+
+    at: datetime
+    before: float
+    after: float
+    player: str | None = None
+    """Whose points changed most with it; ``None``: nobody's can be told."""
+    by: float = 0.0
+    news: bool = False
+    """Neither team's points changed: something was heard, not scored."""
+
+
+def biggest_turn(line: Line) -> Turn | None:
+    """A step over a gap is left out: nobody saw when it happened."""
+    best: Turn | None = None
+    totals: dict[str, float] = {}
+    last: Point | None = None
+    for point in line.points:
+        gained = {p: s - totals.get(p, 0.0) for p, s in point.scored.items()}
+        totals.update(point.scored)
+        before, last = last, point
+        if before is None or point.at - before.until > GAP:
+            continue
+        step = abs(point.chance - before.chance)
+        if step < TURN or (best is not None and step <= abs(best.after - best.before)):
+            continue
+        news = (point.mine, point.theirs) == (before.mine, before.theirs)
+        best = Turn(point.at, before.chance, point.chance, news=news)
+        moved = {p: by for p, by in gained.items() if abs(by) >= SCORE and p in line.names}
+        if moved and not news:
+            who = max(moved, key=lambda p: abs(moved[p]))
+            best = replace(best, player=line.names[who], by=round(moved[who], 2))
+    return best
+
+
 def comeback(line: Line) -> float:
     """How far up a won-looking game came from its lowest chance; 0 when it ended behind."""
     if not line.points or line.points[-1].chance <= 0.5:

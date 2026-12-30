@@ -8,6 +8,7 @@ import { mountPage } from "../site/Guard";
 import { NARROW_CSS } from "../site/narrow.styles";
 import { PLAYER_PIC_CSS } from "../ui/player-pic.styles";
 import { TODAY_CSS } from "./styles";
+import { askedDepth } from "../site/opens";
 import { TodayApp } from "./TodayApp";
 
 const host = document.getElementById("app");
@@ -16,12 +17,16 @@ if (host !== null) {
   style.textContent =
     DASHBOARD_CSS + LEAGUE_CSS + PLAYER_PIC_CSS + NARROW_CSS + TODAY_CSS + TAP_CSS;
   document.head.append(style);
+  const asked = new URLSearchParams(location.search);
+  const view = asked.get("view");
   mountPage(
     <TodayApp
       serverUrl={location.origin}
       storage={browserStore()}
       fetch={fetchEarly}
-      onlyMine={new URLSearchParams(location.search).get("only") === "mine"}
+      onlyMine={asked.get("only") === "mine"}
+      view={view === "moves" || view === "depth" ? view : "all"}
+      {...askedDepth(location.search)}
     />,
     host,
   );

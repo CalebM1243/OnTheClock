@@ -3,16 +3,21 @@ import { PLAYER_PIC_CSS } from "../ui/player-pic.styles";
 
 export const RANKINGS_CSS = `
 #app { height: auto; display: block; }
-.otrk-pickers { display: flex; flex-direction: column; gap: var(--ot-space-2); margin-bottom: var(--ot-space-3); }
-.otrk-pickers [aria-label="Position"] { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(44px, 2.6em), 1fr)); gap: var(--ot-space-2); }
+/* The weeks and the scoring share a line on a phone; on a laptop all three do. */
+.otrk-pickers { display: flex; flex-wrap: wrap; gap: var(--ot-space-2); margin-bottom: var(--ot-space-3); }
+.ots-frame .otrk-pickers select { flex: 1 1 calc(104 * var(--ot-u)); width: auto; min-width: 0; font-weight: 600; }
+.otrk-pickers [aria-label="Position"] { flex: 1 0 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(max(44px, 2.6em), 1fr)); gap: var(--ot-space-2); }
 .otrk-pickers [aria-label="Position"] button { padding-inline: 0; min-width: 44px; }
 .otrk-show { margin-bottom: var(--ot-space-3); }
 .otrk-among { margin: 0 0 var(--ot-space-2); color: var(--ot-text-2); }
 .otrk-list { list-style: none; margin: 0; padding: 0; }
-.otrk-row { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-3); min-height: 56px; padding: var(--ot-space-1) 0; border-bottom: 1px solid var(--ot-line); }
+.otrk-row { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-3); min-height: 56px; margin-inline: calc(-1 * var(--ot-space-4)); padding: var(--ot-space-1) var(--ot-space-4); border-bottom: 1px solid var(--ot-line); background: linear-gradient(90deg, color-mix(in srgb, color-mix(in srgb, var(--team) 30%, var(--ot-surface)) var(--ot-team-wash), var(--ot-surface)), var(--ot-surface) 62%); }
+/* The first row's color starts at the card's own edge. */
+.otrk > .otrk-list:first-child { margin-top: calc(-1 * var(--ot-space-4)); }
+.otrk > .otrk-list:first-child > :first-child { border-radius: var(--ot-radius-lg) var(--ot-radius-lg) 0 0; }
 .otrk-row[data-gap="true"] { border-bottom: 3px solid var(--ot-field); }
 .otrk-row[data-state="over"] { color: var(--ot-muted); }
-.otrk-rank { flex: none; min-width: 2.2em; text-align: right; color: var(--ot-muted); font-variant-numeric: tabular-nums; }
+.otrk-rank { flex: none; min-width: 1.6em; text-align: center; color: var(--ot-muted); font-variant-numeric: tabular-nums; }
 .otrk-words { display: flex; flex: 1 1 0; flex-direction: column; min-width: min(7em, 100%); }
 .otrk-name { font-weight: 650; overflow-wrap: anywhere; }
 .otrk-mark { display: inline-block; white-space: nowrap; margin-left: var(--ot-space-2); font-size: var(--ot-text-xs); font-weight: 700; color: var(--ot-text-2); text-transform: uppercase; }
@@ -23,7 +28,9 @@ export const RANKINGS_CSS = `
 .otrk-move[data-up="true"] { color: var(--ot-gain); }
 /* A laptop has room for whom he plays in a column of its own, beside his name. */
 @media (min-width: 900px) {
-  .otrk-pickers [aria-label="Position"] { max-width: 560px; }
+  .otrk-pickers { column-gap: var(--ot-space-5); }
+  .ots-frame .otrk-pickers select { flex: none; min-width: 130px; }
+  .otrk-pickers [aria-label="Position"] { flex: 0 1 560px; }
   .otrk:not(.otrk-four) .otrk-words { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--ot-space-4); align-content: center; }
   .otrk:not(.otrk-four) .otrk-words > * { grid-column: 1; }
   .otrk:not(.otrk-four) .otrk-words > .otrk-game { grid-column: 2; grid-row: 1 / span 2; align-self: center; }

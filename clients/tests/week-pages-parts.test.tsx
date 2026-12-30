@@ -16,7 +16,7 @@ import type {
   WaiverPlayer,
 } from "../src/core/api.gen";
 import { LineupView } from "../src/league/Lineup";
-import { resultText, stageOf } from "../src/league/MatchupCard";
+import { resultText, stageOf } from "../src/league/matchup-words";
 import { BYE_HEADING } from "../src/league/playoff-week";
 import { irJobs, lineupJobs } from "../src/league/this-week";
 import { ThisWeekView } from "../src/league/ThisWeek";

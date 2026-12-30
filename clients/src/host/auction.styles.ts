@@ -6,6 +6,9 @@ export const AUCTION_CSS = `
 .oth-block-who p { display: flex; flex: 1 1 0; flex-direction: column; min-width: 8em; margin: 0; }
 .oth-block-who strong { font-family: var(--ot-font-head); font-size: var(--ot-text-title); overflow-wrap: anywhere; }
 .oth-wrong { flex-basis: 100%; margin: 0; color: var(--ot-bad); font-weight: 600; }
+/* The words stand over the box and its button, so a long team name can't part the two. */
+.oth-price .oth-number { display: contents; }
+.oth-price .oth-number span { flex-basis: 100%; margin-bottom: calc(-1 * var(--ot-space-2)); }
 .oth-keep { align-self: flex-start; }
 .oth-winners { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--ot-space-1); list-style: none; margin: 0; padding: 0; }
 .oth-winners button { display: flex; flex-direction: column; width: 100%; min-height: 48px; padding: var(--ot-space-1) var(--ot-space-3); border: 1px solid var(--ot-line); border-radius: var(--ot-radius-sm); background: var(--ot-surface); color: var(--ot-text); font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
@@ -13,10 +16,12 @@ export const AUCTION_CSS = `
 .oth-winners span { color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .oth-money { margin: 0 0 var(--ot-space-1); color: var(--ot-muted); font-size: var(--ot-text-sm); font-variant-numeric: tabular-nums; }
 .oth-money strong { color: var(--ot-text); font-family: var(--ot-font-head); font-size: var(--ot-text-title); }
+.oth-most { display: block; }
 .oth-budget { display: flex; align-items: center; gap: var(--ot-space-2); font-size: var(--ot-text-sm); color: var(--ot-muted); }
 .oth-budget input { width: 88px; min-height: 44px; }
-.oth-sale { display: flex; justify-content: space-between; gap: var(--ot-space-2); width: 100%; min-height: 44px; align-items: center; padding: 0; border: 0; border-bottom: 1px solid var(--ot-line); background: none; color: var(--ot-text); font: inherit; text-align: left; cursor: pointer; }
-.oth-sale span { min-width: 0; overflow-wrap: anywhere; }
+.oth-sale { display: flex; gap: var(--ot-space-2); width: 100%; min-height: 44px; align-items: center; padding: 0; border: 0; border-bottom: 1px solid var(--ot-line); background: none; color: var(--ot-text); font: inherit; text-align: left; cursor: pointer; }
+.oth-team li:last-child .oth-sale { border-bottom: 0; }
+.oth-sale .oth-sold { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .oth-tv-block { display: flex; flex: 1; align-items: center; gap: var(--ot-space-5); min-width: 0; }
 .oth-tv-block .op-pic { --d: 128px; }
 .oth-tv-block p { margin: 0; font-size: var(--ot-text-xl); color: var(--ot-muted); }

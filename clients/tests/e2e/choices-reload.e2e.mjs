@@ -1,5 +1,5 @@
 // A reload keeps what was chosen and the place on the page (issue #2984): the Board's position
-// and filter, and the Rankings' position, span and scoring, on a phone. A new tab starts fresh.
+// and filter, the Rankings' position, span and scoring, and All players' position, on a phone. A new tab starts fresh.
 //
 //   npm run build:dashboard && node tests/e2e/choices-reload.e2e.mjs [folder for pictures]
 //
@@ -11,6 +11,8 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 
 import { WAIT, axeProblems, check, serve } from "./audit.mjs";
+import { remember } from "./league-answers.mjs";
+import { NEW_SCREENS } from "./new-screens.mjs";
 import { answers } from "./screens.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -106,6 +108,14 @@ const pressed = (page, name) =>
 async function reloadAt(page, what) {
     await page.evaluate(() => window.scrollTo(0, 900));
     await page.waitForFunction(() => scrollY > 800);
+    // The page hears of a scroll with its next frame (site/place.ts). A reload sent before that,
+    // which no hand is quick enough for, comes back to where the page stood until then.
+    await page.evaluate(
+        () =>
+            new Promise((done) =>
+                window.requestAnimationFrame(() => window.requestAnimationFrame(done)),
+            ),
+    );
     const before = await page.evaluate(() => scrollY);
     await page.reload();
     await page.waitForFunction((y) => Math.abs(scrollY - y) < 2, before);
@@ -129,7 +139,7 @@ for (const colorScheme of ["light", "dark"]) {
     await page.goto(`${base}/app/rankings/`);
     await page.getByRole("button", { name: "WR", exact: true }).click();
     await page.getByRole("button", { name: "Rest of season" }).click();
-    await page.getByRole("button", { name: "Standard" }).click();
+    await page.getByLabel("Scoring").selectOption({ label: "Standard" });
     await page.getByRole("button", { name: /Show more/ }).click();
     await page.getByText("Made Up80").first().waitFor();
     const address = new URL(page.url()).search;
@@ -138,15 +148,36 @@ for (const colorScheme of ["light", "dark"]) {
         `Rankings: the address says ${address}`,
     );
     await reloadAt(page, `Rankings ${colorScheme}`);
-    for (const name of ["WR", "Rest of season", "Standard"]) {
+    for (const name of ["WR", "Rest of season"]) {
         check((await pressed(page, name)) === "true", `Rankings: ${name} is gone after a reload`);
     }
+    const scoring = await page.getByLabel("Scoring").inputValue();
+    check(scoring === "std", `Rankings: the scoring is ${scoring} after a reload`);
     const axe = await axeProblems(page, ".otrk-pickers");
     check(axe.length === 0, `${colorScheme}: ${JSON.stringify(axe)}`);
     const wide = await page.evaluate(() => document.documentElement.scrollWidth);
     check(wide <= 390, `${colorScheme}: the page is ${wide}px wide on a 390px phone`);
     if (pictures)
         await page.screenshot({ path: join(pictures, `rankings-390-${colorScheme}.png`) });
+
+    const all = NEW_SCREENS.find((screen) => screen.name === "All players");
+    await all.before(page);
+    await page.goto(`${base}/app${all.path}`);
+    await remember(page);
+    await all.act(page);
+    const positions = page.getByRole("group", { name: "Position" });
+    await positions.getByRole("button", { name: "WR", exact: true }).click();
+    await page.getByRole("button", { name: "Free only" }).click();
+    await page.locator(".otl-all tbody tr").first().waitFor();
+    await reloadAt(page, `All players ${colorScheme}`);
+    for (const name of ["WR", "Free only"]) {
+        check(
+            (await pressed(page, name)) === "true",
+            `All players: ${name} is gone after a reload`,
+        );
+    }
+    if (pictures)
+        await page.screenshot({ path: join(pictures, `all-players-390-${colorScheme}.png`) });
 
     // A new tab is a new visit: the Board starts where it always has.
     const fresh = await page.context().newPage();

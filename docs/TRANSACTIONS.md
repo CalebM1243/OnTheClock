@@ -43,6 +43,12 @@ League page, tab "Managers" (`transactions/profiles.py`, `clients/src/league/Pro
 
 `clients/src/league/recap-text.ts` turns optional section data into award cards (`buildAwards`),
 and `Recap.tsx` shows them, with copy-as-text only (no public link). Teams are display names.
+Once the season is over the page is `RecapEnd.tsx` (issue #3178): how the person's own season
+ended (`recap-end.ts`), their awards, the league's, then rows to every other page about the
+season, only those the league has. One Share button opens the picture and the text. A page opened
+from there leads back to it: a page under More by what `useOpenTab` remembers, a page of its own
+by `#from-recap` in its address (`site/PageBack.tsx`).
+
 Each input is optional and an award with no data is skipped:
 
 - `transactions`: the existing `TransactionCard` (best/worst trade, best pickup, market, busiest).
@@ -118,3 +124,16 @@ were built"); "lineups" is the difference in what was left on the bench, so the 
 to the difference in points scored. Regular season, kickers and defenses included; a move
 nothing explains counts as a pickup. There is no card without a draft, in a best ball or
 guillotine league, or before there is a champion.
+
+Each row opens its page (Draft vs reality, Trades and pickups, Left on your bench), and the
+sentence on the schedule opens Luck. The list further down then leaves those pages out and is
+called "Your league" (`looksLeft` in `league/OffSeason.tsx`, #3199); without the card it is whole.
+
+### Goals for next season
+
+Under the card, up to three goals are offered from the parts where you stood in the lower
+half, each with its number (`league/goals.ts`), and kept with the account
+(`/api/v1/goals/{league}`). The draft goal is shown on the Draft page in August, the others
+on This week once the next season has a week played, each with how it stands. A renewed
+ESPN league keeps its number, so they carry over; a renewed Sleeper league's goals are moved
+when you go to it.

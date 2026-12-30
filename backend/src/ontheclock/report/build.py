@@ -144,7 +144,7 @@ class MarketPick(DomainModel):
     position: Position | None
     pick_no: int | None = None
     adp: float
-    """The player's place on the platform's draft-position list."""
+    """The player's place on the draft-position list the report was made with."""
     paid: int | None = None
     """Auction only: the price paid."""
     expected_price: float | None = None
@@ -424,6 +424,25 @@ def _market(
     return out, picks
 
 
+def with_market(
+    report: DraftReport,
+    engine: DraftEngine,
+    names: Mapping[str, str],
+    adp: Mapping[str, float],
+) -> DraftReport:
+    """``report`` with its picks held against another list (#2918). No grade, chance or
+    order reads a list, so all of that stays. ``names``: as the projections spell them."""
+    context = engine.context
+    states = [state for state, _slot in _board_teams(engine) if state.entries]
+    markets, picked = _market(context, states, names, adp)
+    steals, reaches = _swings(context, states, picked)
+    market_of = {state.manager_id: at for state, at in zip(states, markets, strict=True)}
+    teams = tuple(
+        team.model_copy(update={"market": market_of[team.manager_id]}) for team in report.teams
+    )
+    return report.model_copy(update={"teams": teams, "steals": steals, "reaches": reaches})
+
+
 def _swings(
     context: DraftContext,
     teams: Sequence[TeamState],
@@ -483,6 +502,8 @@ def _lineups(
     papers = [_paper_lineup(players, order, wire) for players in sims]
     count = len(sims)
     columns: list[list[float]] = [[paper[0][i][1] for paper in papers] for i in range(len(order))]
+    # Nobody has numbers for defensive players: every team would be first at an empty spot.
+    rated = [i for i in range(len(order)) if any(points > 0 for points in columns[i])]
     benches = [paper[1] for paper in papers]
     slot_ranks = [_ranks(column) for column in columns]
     bench_ranks = _ranks(benches)
@@ -497,7 +518,7 @@ def _lineups(
                 points=round(seats[i][1], 1),
                 league_rank=slot_ranks[i][t],
             )
-            for i in range(len(order))
+            for i in rated
         ]
         if roster.slots.get(RosterSlot.BENCH, 0) > 0:
             lineup.append(

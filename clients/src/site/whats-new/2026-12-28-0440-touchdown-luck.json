@@ -1,5 +1,6 @@
 {
   "title": "See who has been lucky",
   "text": "Touchdown luck lists who scored more or fewer than their chances were worth.",
-  "href": "/app/touchdowns/"
+  "href": "/app/touchdowns/",
+  "adds": true
 }

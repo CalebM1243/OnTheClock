@@ -136,6 +136,9 @@ the League page's waivers and history, `clients/src/extension/espn-scouting.ts`)
   list, encryption, deletable on the account page), and keeps the report in server memory for
   7 days, at most 10 leagues per person (`scouting/store.py`, registered as account
   data `espn-scouting`). `GET` the same path returns it.
+- After those 7 days, `GET` answers with a report worked out from the copy of last season
+  ([PRACTICE.md](PRACTICE.md), "Over the winter"): `lastSeason: true`, one past draft, and the
+  day the league was last read. Anyone on the exclusion list is left out of it each time.
 - `GET` also works out the likely picks in rounds 1-2 (round 1 by pick while no order is set)
   from the copy of the league sent for practice (`POST .../practice`) and each team's starting
   style, and remembers them until either is sent again. Without a copy the note says to open

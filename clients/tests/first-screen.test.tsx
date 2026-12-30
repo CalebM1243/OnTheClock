@@ -29,7 +29,8 @@ import {
 import { TITLE_LETTERS } from "../scripts/fonts-plugin.mjs";
 import { BOOT_APP, BOOT_CSS } from "../scripts/boot-guard-plugin.mjs";
 import { MORE_ID } from "../src/league/MoreList";
-import { MAIN_TAB_LABELS } from "../src/league/tab-labels";
+import { afterIds } from "../src/league/after-tabs";
+import { AFTER_TAB_LABELS, MAIN_TAB_LABELS } from "../src/league/tab-labels";
 import { MAIN_TABS } from "../src/league/tabs";
 import { Skeleton } from "../src/site/Skeleton";
 
@@ -94,6 +95,17 @@ describe("the first screens", () => {
       expect(TITLE_CSS).toContain(`:root[data-tab=${id}] .otc-first-title[data-for=${id}]`);
   });
 
+  it("a finished league's tabs are drawn too, shown only by the row this device kept", () => {
+    const ids = AFTER_TAB_LABELS.map(([id]) => id);
+    const every = new Set(ids);
+    expect(new Set([...afterIds(every, false), ...afterIds(every, true)])).toEqual(every);
+    const html = drawn["/league/index.html"]?.html ?? "";
+    for (const id of ["over", ...ids]) expect(html).toContain(`data-after="${id}"`);
+    for (const id of ids)
+      expect(TITLE_CSS).toContain(`:root:not([data-row~=${id}]) .otl-tabs [data-after=${id}]`);
+    expect(TITLE_CSS).toContain(":root:not([data-row]) .otl-tabs [data-after]");
+  });
+
   it("go into the holder that the running app replaces, with only the styles they use", () => {
     const page = `<html><head></head><body><main id="app">${BOOT_APP}</main></body></html>`;
     const out = withFirstScreen(page, {
@@ -123,7 +135,7 @@ describe("the title's small cut of the headline font", () => {
     const missing = Array.from(titles.join("")).filter((letter) => !TITLE_LETTERS.includes(letter));
     expect(missing).toEqual([]);
     expect(
-      statSync(resolve("src/dashboard/public/fonts/barlow-condensed-title-v4.woff2")).size,
+      statSync(resolve("src/dashboard/public/fonts/barlow-condensed-title-v5.woff2")).size,
     ).toBeLessThan(4000);
   });
 });

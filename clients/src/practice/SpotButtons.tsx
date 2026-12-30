@@ -11,6 +11,14 @@ const ROUNDS = [1, 2, 3, 4, 5] as const;
 /** The most buttons in a row: 44 px each with 8 px between still fits a 390 px phone. */
 const PER_ROW = 6;
 
+/** What stands under the buttons while no spot is chosen. */
+const noneLine = (inLeague: boolean, byHand: boolean): string =>
+  byHand
+    ? "Tap your spot to see your picks."
+    : inLeague
+      ? "Your league's order, or random if unset."
+      : "You'll get a spot when the draft starts.";
+
 export function SpotButtons(props: {
   readonly teams: number;
   readonly value: number;
@@ -19,14 +27,24 @@ export function SpotButtons(props: {
   readonly inLeague: boolean;
   /** The order is the same every round. */
   readonly linear?: boolean | undefined;
+  /** The spot of the real room is asked for: there is no random one. */
+  readonly byHand?: boolean | undefined;
+  /** The league's own order names the spot: it is shown, and no other can be chosen. */
+  readonly fixed?: boolean | undefined;
   /** The spot saved in "Your league" (none, or 0, when it isn't known). */
   readonly saved?: number;
   readonly onChange: (slot: number) => void;
 }): JSX.Element {
   const { teams, value, grades, inLeague, linear } = props;
   const saved = props.saved !== undefined && props.saved <= teams ? props.saved : NO_SPOT;
-  // A league with a saved spot has no "same as league": that spot is it, marked "yours".
-  const none = inLeague ? (saved === NO_SPOT ? "Same as league" : null) : "Random spot";
+  // By hand it is the real room's spot. A league with a saved spot has no "same as league": that spot is it, marked "yours".
+  const none = props.byHand
+    ? null
+    : inLeague
+      ? saved === NO_SPOT
+        ? "Same as league"
+        : null
+      : "Random spot";
   // Two even rows for a small league; a big one takes as many rows of six as it needs.
   const perRow = Math.min(PER_ROW, Math.ceil(teams / 2));
   const radio = (spot: number, name: string): JSX.Element => (
@@ -36,6 +54,7 @@ export function SpotButtons(props: {
       value={String(spot)}
       aria-label={name}
       checked={value === spot}
+      disabled={props.fixed === true && value !== spot}
       onChange={() => props.onChange(spot)}
     />
   );
@@ -74,9 +93,7 @@ export function SpotButtons(props: {
       </div>
       <p class="otp-spots-picks" aria-live="polite">
         {value === NO_SPOT
-          ? inLeague
-            ? "Your league's order, or random if unset."
-            : "You'll get a spot when the draft starts."
+          ? noneLine(inLeague, props.byHand === true)
           : `Your picks: ${ROUNDS.map((round) =>
               pickAt({ teams, slot: value, linear: linear === true }, round, value),
             ).join(", ")}`}

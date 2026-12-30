@@ -1237,6 +1237,16 @@
   "ServedReport": {
    "additionalProperties": false,
    "properties": {
+    "picksFrom": {
+     "default": "sleeper",
+     "enum": [
+      "sleeper",
+      "ffc"
+     ],
+     "title": "Picksfrom",
+     "type": "string",
+     "x-omitted": true
+    },
     "projections": {
      "$ref": "#/components/schemas/ProjectionsUsed"
     },

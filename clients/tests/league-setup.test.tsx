@@ -926,7 +926,7 @@ describe("one setup for the prep pages", () => {
       />,
     );
     expect(screen.getByText("8 teams · PPR · superflex · snake")).toBeTruthy();
-    fireEvent.click(await screen.findByRole("button", { name: "Compare my keepers" }));
+    // A link's players are compared at once.
     await waitFor(() => expect(bodies).toHaveLength(1));
     expect(JSON.parse(bodies[0] ?? "{}").league).toMatchObject({ teams: 8, lineup: "sf" });
     // And the scouting page shows it too, with no league form of its own.

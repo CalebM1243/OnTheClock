@@ -31,12 +31,31 @@ export const ANALYZER_CSS = `
 .otl-posn-list li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--ot-space-1); min-height: 44px; font-size: var(--ot-text-sm); }
 .otl-posn-who { min-width: 0; line-height: 1.2; overflow-wrap: anywhere; }
 .otl-posn-pts { color: var(--ot-text-2); font-variant-numeric: tabular-nums; }
+/* With a check mark at the row's outer edge: yours left, theirs right. */
+.otl-posn-list[data-side] li { grid-template-columns: var(--ot-space-6) auto minmax(0, 1fr); grid-template-areas: "pick pic who" "pick pic pts"; align-content: center; column-gap: var(--ot-space-2); row-gap: 0; padding: var(--ot-space-1) 0; }
+.otl-posn-list[data-side="theirs"] li { grid-template-columns: auto minmax(0, 1fr) var(--ot-space-6); grid-template-areas: "pic who pick" "pic pts pick"; }
+.otl-posn-list[data-side] .otl-tt-tick { grid-area: pick; }
+.otl-posn-list[data-side] li > .ot-tap { grid-area: pic; }
+.otl-posn-list[data-side] .otl-posn-who { grid-area: who; align-self: end; }
+.otl-posn-list[data-side] .otl-posn-pts { grid-area: pts; align-self: start; }
+.otl-tt-tick { position: relative; z-index: 3; display: grid; place-items: center; min-height: var(--ot-control); cursor: pointer; }
+.otl-tt-tick input { width: var(--ot-space-6); height: var(--ot-space-6); margin: 0; accent-color: var(--ot-accent-mark); }
+.otl-opened { container-type: inline-size; }
+@container (max-width: 18em) { .otl-posn-sides[data-two] { grid-template-columns: minmax(0, 1fr); } }
+.otl-tt-bar { display: flex; flex-direction: column; gap: var(--ot-space-2); margin: 0; background: var(--ot-surface); }
+.ots-card .otl-tt-bar p { margin: 0; }
+.otl-tt-bar-do { display: flex; gap: var(--ot-space-2); }
+.otl-tt-bar-do .ot-btn { flex: 1; }
+.otl-tt-said:empty { display: none; }
 .otl-start-over { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0 var(--ot-space-3); }
 .otl-start-over:empty { display: none; }
 .otl-start-over p { margin: 0; flex: 1 1 auto; color: var(--ot-text-2); font-size: var(--ot-text-base); }
 .otl-analyzer { display: flex; flex-direction: column; gap: var(--ot-space-3); }
+.otl-third { align-self: center; }
+.otl-unmet { list-style: none; margin: 0; padding: 0; text-align: center; color: var(--ot-text-2); }
 .otl-trade-cols { display: grid; gap: var(--ot-space-3); }
 @media (min-width: 700px) { .otl-trade-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--ot-space-4); } .otl-trade-cols .otl-side-top { min-height: 72px; } }
+@media (min-width: 1000px) { .otl-trade-cols.otl-trade-three, .otl-halves.otl-three-halves { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .otl-trade-team { min-width: 0; display: flex; flex-direction: column; gap: var(--ot-space-3); }
 .otl-side-top { display: flex; align-items: center; gap: var(--ot-space-3); min-width: 0; }
 .otl-side-top + * { margin-top: var(--ot-space-1); }
@@ -62,6 +81,7 @@ export const ANALYZER_CSS = `
 .otl-add-first .otl-add-mark { border: 0; background: var(--ot-raised); }
 .ots-card .otl-add-hint { margin: 0; color: var(--ot-text-2); font-size: var(--ot-text-base); line-height: 1.35; text-align: center; }
 .otl-find-row { display: flex; align-items: center; justify-content: center; gap: var(--ot-space-1); align-self: center; min-height: 48px; padding: 0 var(--ot-space-2); border: 0; background: transparent; color: var(--ot-link); font: inherit; font-weight: 600; text-align: center; cursor: pointer; }
+.otl-not-sure { display: flex; flex-wrap: wrap; justify-content: center; column-gap: var(--ot-space-4); }
 .otl-find-row:hover { text-decoration: underline; text-underline-offset: 3px; }
 .otl-roster { display: flex; flex-direction: column; gap: var(--ot-space-3); }
 .otl-roster-top { display: flex; gap: var(--ot-space-2); }
@@ -93,12 +113,19 @@ export const ANALYZER_CSS = `
 @media (forced-colors: active) { .otl-tile-pick[data-chosen] { outline: 3px solid Highlight; } }
 .otl-analyze-bar { display: flex; flex-direction: column; align-items: center; gap: var(--ot-space-2); }
 .otl-analyze-bar .ot-btn { width: 100%; min-height: 48px; }
+.otl-answer-box { position: relative; }
+.otl-answer-box[data-stale] > [inert] { opacity: 0.5; }
+.otl-checking { position: absolute; top: var(--ot-space-3); right: var(--ot-space-4); z-index: 1; margin: 0; color: var(--ot-text); font-size: var(--ot-text-sm); font-weight: 600; }
+.otl-answer-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-3); text-align: start; }
+.otl-answer-n { flex: none; font-weight: 700; font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: no-preference) { .otl-answer-box .otl-change { animation: otl-changed 0.9s ease-out; } }
+@keyframes otl-changed { from { background: var(--ot-line); } to { background: transparent; } }
 .otl-picked { margin: 0; max-width: 100%; color: var(--ot-text-2); font-size: var(--ot-text-base); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 /* "Analyze trade" is always in reach, however long the rosters above it. */
 .otl-analyze-bar { position: sticky; bottom: 0; z-index: 3; margin: 0 calc(-1 * var(--ot-space-3)); padding: var(--ot-space-3) var(--ot-space-3) max(var(--ot-space-3), env(safe-area-inset-bottom, 0px)); background: linear-gradient(transparent, var(--ot-bg) 12px); }
 /* With the keyboard up there is no room for it: it waits at its place under the teams. */
 .otl-analyzer:has(input[type="search"]:focus) .otl-analyze-bar { position: static; }
-@media (min-width: 700px) { .otl-analyze-bar .ot-btn { width: 320px; } }
+@media (min-width: 700px) { .otl-analyze-bar:not(.otl-tt-bar) .ot-btn { width: 320px; } }
 .otl-verdict { display: flex; align-items: center; gap: var(--ot-space-3); }
 .otl-without { display: flex; justify-content: space-between; align-items: center; gap: var(--ot-space-3); }
 .otl-verdict strong { font-family: var(--ot-font-head); font-size: var(--ot-text-xl); line-height: 1.15; }
@@ -123,6 +150,11 @@ export const ANALYZER_CSS = `
 .otl-send { display: flex; flex-direction: column; gap: var(--ot-space-2); padding-top: var(--ot-space-3); border-top: 1px solid var(--ot-line); }
 .ots-card .otl-send h3, .ots-card .otl-send p { margin: 0; }
 .otl-send h3 { font-size: var(--ot-text-md); }
+.otl-send-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14em), 1fr)); gap: var(--ot-space-3); }
+.otl-send-lists h4 { margin: 0 0 var(--ot-space-1); color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; }
+.otl-send-steps { margin: 0; padding-left: var(--ot-space-4); }
+.otl-send-steps li + li { margin-top: var(--ot-space-1); }
+.otl-answer-theirs > summary { min-height: var(--ot-control); display: flex; align-items: center; color: var(--ot-link); font-weight: 600; cursor: pointer; }
 .otl-send-row { display: flex; flex-direction: column; gap: var(--ot-space-2); }
 .otl-send-row .otl-go { margin: 0; display: flex; flex-direction: column; }
 .otl-send-row .ot-btn { min-height: 48px; justify-content: center; }

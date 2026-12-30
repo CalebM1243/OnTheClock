@@ -20,6 +20,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Request
 from ontheclock import nfl_team, off_season
 from ontheclock.adapters.espn.players import SleeperPlayer
 from ontheclock.api.club_changes import SeasonTotals, season_totals
+from ontheclock.api.espn_numbers import held_number
 from ontheclock.api.listed import listed_players
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.touchdowns import gsis_ids
@@ -159,7 +160,7 @@ def _load(root: FilePath, season: int, held: _Numbers | None) -> _Numbers | None
     return _Numbers(key, year, off_season.by_player(year.used))
 
 
-async def _numbers(request: Request, today: date) -> _Numbers | None:
+async def season_numbers(request: Request, today: date) -> _Numbers | None:
     """Last season's targets and carries, read once for each file."""
     root: FilePath | None = request.app.state.settings.own_week_dir
     if root is None:
@@ -203,7 +204,7 @@ def _rookies(request: Request, team: str, year: int) -> list[RookieOut]:
 
 async def _off_season(request: Request, team: str, today: date) -> OffSeasonOut | None:
     players = listed_players(request.app)
-    numbers = await _numbers(request, today) if players else None
+    numbers = await season_numbers(request, today) if players else None
     if numbers is None:
         return None
     found = off_season.off_season(team, numbers.had, numbers.year.clubs, players)
@@ -223,7 +224,7 @@ async def _off_season(request: Request, team: str, today: date) -> OffSeasonOut 
 async def get_open_work(request: Request) -> OpenWorkOut:
     today = datetime.now(UTC).date()
     players = listed_players(request.app)
-    numbers = await _numbers(request, today) if players else None
+    numbers = await season_numbers(request, today) if players else None
     clubs: list[OpenClubOut] = []
     if numbers is not None:
         clubs = [_open_club(team, numbers, players) for team in sorted(NFL_TEAMS)]
@@ -286,7 +287,7 @@ def _spot(spot: nfl_team.Spot) -> SpotOut:
         injury=spot.injury,
         body_part=spot.body_part,
         next_up=spot.next_up,
-        espn_id=spot.espn_id,
+        espn_id=spot.espn_id or held_number(spot.player_id),
         yahoo_id=spot.yahoo_id,
     )
 

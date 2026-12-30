@@ -14,7 +14,15 @@ from ontheclock.prediction.dataset import AdpBook
 from ontheclock.prediction.pipeline import PipelineResult
 from ontheclock.prediction.tablecheck import MIN_DRAFTS, MIN_PLAYERS, short_tables
 from tests.prediction_helpers import make_table
-from tests.unit.test_model_upload import NOW, FakeServer, done, lose_disk, request, write_models
+from tests.unit.test_model_upload import (
+    NOW,
+    FakeServer,
+    done,
+    lose_disk,
+    no_replayed_drafts,  # noqa: F401  (a fixture)
+    request,
+    write_models,
+)
 
 
 def book(**sizes: int) -> AdpBook:

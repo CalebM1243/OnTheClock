@@ -17,7 +17,7 @@ import hashlib
 import logging
 import os
 import threading
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
@@ -28,10 +28,14 @@ import numpy as np
 from ontheclock.adapters.errors import AdapterError
 from ontheclock.engine import DraftEngine
 from ontheclock.practice.drafts import PracticeDraft, PracticeDrafts, PracticeError, Rehearsals
+from ontheclock.practice.espn import KeptLeague
 from ontheclock.practice.league import PracticeSettings
 from ontheclock.prediction.live import PredictionUnavailableError
 from ontheclock.recommend.live import AdviceUnavailableError, advise_draft
+from ontheclock.scouting.styles import TeamStyles
 from ontheclock.sessions.advice import AdviceService, Inputs
+from ontheclock.valuation.findings import Finding
+from ontheclock.valuation.value import Baseline
 
 log = logging.getLogger(__name__)
 
@@ -80,6 +84,10 @@ class Job:
     left_out: tuple[str, ...] = ()
     error: str | None = None
     cancelled: bool = False
+    styles: TeamStyles | None = None
+    """Where an ESPN league's teams start from."""
+    league: KeptLeague | None = None
+    """Last season's copy of an ESPN league, when the newer read has run out."""
 
 
 class _LiveDraftError(Exception):
@@ -115,12 +123,21 @@ class FirstRounds:
         )
         self._stop = threading.Event()
 
-    def ask(self, settings: PracticeSettings, client: str) -> Job:
-        """The job for these settings today, started if there is none."""
+    def ask(
+        self,
+        settings: PracticeSettings,
+        client: str,
+        styles: TeamStyles | None = None,
+        league: KeptLeague | None = None,
+    ) -> Job:
+        """The job for these settings today, started if there is none. ``styles``: an ESPN
+        league's, as for a practice draft; read again with new ones, it is a new job."""
         today = self._now().date()
         season = self._advice.upcoming_season()
+        mark = "" if styles is None else styles.mark
+        mark += "" if league is None else f"|{league.last_season}"
         key = hashlib.sha256(
-            f"{client}|{season}|{today}|{settings.model_dump_json()}".encode()
+            f"{client}|{season}|{today}|{mark}|{settings.model_dump_json()}".encode()
         ).hexdigest()
         job = self._jobs.get(key)
         if job is not None:
@@ -142,7 +159,10 @@ class FirstRounds:
             hashlib.sha256(f"{season}|{today}|{settings.model_dump_json()}".encode()).digest()[:8],
             "big",
         )
-        job = Job(settings=settings, client=client, seed=seed, total=self._runs, day=today)
+        job = Job(
+            settings=settings, client=client, seed=seed, total=self._runs, day=today,
+            styles=styles, league=league,
+        )  # fmt: skip
         self._jobs.pop(key, None)
         self._jobs[key] = job
         self._queue.put_nowait(key)
@@ -162,6 +182,26 @@ class FirstRounds:
         for key, job in list(self._jobs.items()):
             if job.state != "working" and (job.day != today or len(self._jobs) >= MAX_KEPT):
                 del self._jobs[key]
+
+    @property
+    def advice(self) -> AdviceService:
+        return self._advice
+
+    async def when_quiet[T](self, work: Callable[[Callable[[], bool]], T | None]) -> T:
+        """Run ``work`` on the same thread, after everything people are waiting for.
+        ``work`` is given a question to ask as it goes, whether to stop for now; it then
+        answers ``None`` and is run again, to go on where it was."""
+        loop = asyncio.get_running_loop()
+        while True:
+            if self._busy() or any(j.state == "working" for j in self._jobs.values()):
+                await self._sleep(self._quiet)
+                continue
+            done = await loop.run_in_executor(
+                self._pool, work, lambda: self._stop.is_set() or self._busy()
+            )
+            await self._sleep(self._pause)
+            if done is not None:
+                return done
 
     async def close(self) -> None:
         self._stop.set()
@@ -192,8 +232,9 @@ class FirstRounds:
     async def _play(self, job: Job) -> None:
         digest = hashlib.sha256(f"first-rounds:{job.seed}".encode()).hexdigest()
         rehearsals = await self._drafts.rehearsals(
-            job.settings, job.client, f"practice-{digest[:32]}", job.seed
-        )
+            job.settings, job.client, f"practice-{digest[:32]}", job.seed,
+            styles=job.styles, league=job.league,
+        )  # fmt: skip
         job.left_out = rehearsals.left_out
         inputs = await self._advice.season_inputs(rehearsals.context.season)
         loop = asyncio.get_running_loop()
@@ -236,17 +277,8 @@ class FirstRounds:
             if (known := advised.get(board)) is not None:
                 return known
             seed = hashlib.sha256(f"{context.draft_id}:{me}:{engine.version}".encode()).digest()
-            report = rehearsals.predictor.predict(
-                engine,
-                me,
-                rng=np.random.default_rng(int.from_bytes(seed[:8], "big")),
-                priors={},
-                room_list=rehearsals.room_list,
-            )
-            options = advise_draft(engine, me, baselines, findings, report).advice.options
-            if not options:
-                raise PracticeError("There is no advice for this league's draft yet.")
-            advised[board] = options[0].player_id.split(":", 1)[-1]
+            rng = np.random.default_rng(int.from_bytes(seed[:8], "big"))
+            advised[board] = first_advice(rehearsals, engine, me, baselines, findings, rng)
             return advised[board]
 
         def stopped() -> bool:
@@ -268,6 +300,24 @@ class FirstRounds:
         )
 
 
+def first_advice(
+    rehearsals: Rehearsals,
+    engine: DraftEngine,
+    me: str,
+    baselines: Sequence[Baseline],
+    findings: Sequence[Finding],
+    rng: np.random.Generator,
+) -> str:
+    """Whom the advice names first for team ``me``, on the clock in ``engine``."""
+    report = rehearsals.predictor.predict(
+        engine, me, rng=rng, priors={}, room_list=rehearsals.room_list
+    )
+    options = advise_draft(engine, me, baselines, findings, report).advice.options
+    if not options:
+        raise PracticeError("There is no advice for this league's draft yet.")
+    return options[0].player_id.split(":", 1)[-1]
+
+
 def _lowest_priority() -> None:
     try:
         os.nice(19)
@@ -284,4 +334,5 @@ __all__ = [
     "FirstRoundsFullError",
     "Job",
     "Took",
+    "first_advice",
 ]

@@ -301,7 +301,10 @@ export function SetupView(props: SetupProps): JSX.Element {
         </p>
       )}
       <label class="oth-names">
-        <span>Teams, one a line, in draft order ({teamsIn(form.names).length})</span>
+        <span>
+          Teams, one a line, in {form.auction ? "the order they name players" : "draft order"} (
+          {teamsIn(form.names).length})
+        </span>
         <textarea
           rows={12}
           value={form.names}

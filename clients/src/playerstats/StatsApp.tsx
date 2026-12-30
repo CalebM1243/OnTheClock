@@ -4,9 +4,10 @@
  * are done here. The address holds the choices.
  */
 import type { JSX } from "preact";
+import type { FunctionComponent } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 
-import type { PlayerStatsOut } from "../core/api.gen";
+import type { PlayerStatsOut, StatRowOut } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { Loading } from "../league/Loading";
 import type { LeagueFetch } from "../league/load";
@@ -22,7 +23,8 @@ import { wasSignedIn } from "../site/signed-in-note";
 import { PicturesFrom } from "../ui/pics";
 import { SiteFooter } from "../ui/SiteNav";
 import { queryOf, viewOf, type View } from "./address";
-import { csvOf, filtered, sorted, type Key } from "./columns";
+import type { ChartProps } from "./Chart";
+import { csvOf, filtered, groupsFor, sorted, type Key } from "./columns";
 import { Narrow, Pickers, type Change } from "./Controls";
 import { loadStats, statsPath, type Loaded, type Question } from "./load";
 import { SaveStats } from "./SaveStats";
@@ -49,6 +51,8 @@ export function questionOf(view: View, storage: TextStore, latest: number | null
     per: view.per,
     scoring: view.scoring ?? scoring,
     tePremium: bonus,
+    // The chart's two lists offer every number.
+    more: view.more || view.chart,
   };
 }
 
@@ -90,7 +94,12 @@ export function StatsApp(props: StatsAppProps): JSX.Element {
           />
           <div class="ots-page">
             {last !== null && (
-              <Pickers view={view} scoring={question.scoring} stats={last} onPick={onPick} />
+              <Pickers
+                view={view.chart ? view : fitted(view, last.source)}
+                scoring={question.scoring}
+                stats={last}
+                onPick={onPick}
+              />
             )}
             <Body
               loaded={loaded}
@@ -99,6 +108,11 @@ export function StatsApp(props: StatsAppProps): JSX.Element {
               onPick={onPick}
               onKey={useKey}
               onRetry={() => setAttempt((n) => n + 1)}
+              chart={{
+                scoring: question.scoring,
+                server: { fetch, serverUrl, token },
+                before: () => lastSeason(props, token, question, last?.season),
+              }}
             />
           </div>
           <SiteFooter current="/app/player-stats/" />
@@ -106,6 +120,30 @@ export function StatsApp(props: StatsAppProps): JSX.Element {
       </PlayerOpener>
     </div>
   );
+}
+
+/** The same question a season earlier, whole season; `null` when it can't be read. */
+async function lastSeason(
+  props: StatsAppProps,
+  token: string,
+  question: Question,
+  season: number | undefined,
+): Promise<readonly StatRowOut[] | null> {
+  if (season === undefined) return null;
+  const asked = { ...question, season: season - 1, from: null, to: null };
+  const got = await loadStats(props.fetch, props.serverUrl, token, asked);
+  return got.kind === "ok" ? got.stats.players : null;
+}
+
+type ChartExtra = Pick<ChartProps, "scoring" | "server" | "before">;
+
+/** The chart's script, fetched the first time the chart is asked for. */
+function useChart(wanted: boolean): FunctionComponent<ChartProps> | null {
+  const [Chart, setChart] = useState<FunctionComponent<ChartProps> | null>(null);
+  useEffect(() => {
+    if (wanted) void import("./Chart").then((m) => setChart(() => m.StatsChart));
+  }, [wanted]);
+  return Chart;
 }
 
 /** The answer on screen, and the last good one, which keeps the choices drawn. */
@@ -176,6 +214,7 @@ function Body(props: {
   readonly onPick: Change;
   readonly onKey: (key: string) => void;
   readonly onRetry: () => void;
+  readonly chart: ChartExtra;
 }): JSX.Element {
   const { loaded } = props;
   if (loaded === null) return <Loading shape="rows">Adding up the numbers…</Loading>;
@@ -193,12 +232,36 @@ function Body(props: {
       </Empty>
     );
   }
-  return <Listed stats={stats} view={props.view} whose={props.whose} onPick={props.onPick} />;
+  return (
+    <Listed
+      stats={stats}
+      view={props.view}
+      whose={props.whose}
+      onPick={props.onPick}
+      chart={props.chart}
+    />
+  );
+}
+
+/** The view as this answer can show it: no "More" for the oldest years, and no sorting by
+ * a column that isn't on the table. */
+export function fitted(view: View, source: PlayerStatsOut["source"]): View {
+  const more = view.more && source !== "best";
+  const columns = groupsFor(view.position, more).flatMap((group) => group.columns);
+  const there = view.sort === "name" || columns.some((column) => column.key === view.sort);
+  return {
+    ...view,
+    more,
+    ...(there ? {} : { sort: "points" as const, dir: "down" as const, min: null }),
+  };
 }
 
 /** What the oldest years keep, and who an average leaves out. */
 export function notes(stats: PlayerStatsOut): readonly string[] {
   return [
+    stats.source === "best" && stats.moreFrom
+      ? `More numbers start in ${stats.moreFrom}. An earlier season has the basic ones only.`
+      : "",
     stats.source === "best" ? "These years keep only about the best 60 at each position." : "",
     stats.hidden > 0 ? `${stats.hidden} who played under a third of the games are left out.` : "",
   ].filter(Boolean);
@@ -209,19 +272,24 @@ function Listed(props: {
   readonly view: View;
   readonly whose: Whose | null | undefined;
   readonly onPick: Change;
+  readonly chart: ChartExtra;
 }): JSX.Element {
-  const { stats, view, whose, onPick } = props;
+  const { stats, whose, onPick } = props;
+  const view = props.view.chart ? props.view : fitted(props.view, stats.source);
   // The oldest seasons number players their own way: a league can't be laid over them.
   const league = stats.source !== "best" && whose !== null && whose !== undefined;
   const who = stats.source === "best" || whose === null ? "all" : view.who;
-  const rows = useMemo(() => {
-    const kept = filtered(stats.players, view);
-    const held =
+  const theirs = useMemo(
+    () =>
       who === "all" || !whose
-        ? kept
-        : kept.filter((row) => whose(row) === (who === "mine" ? "yours" : "free"));
-    return sorted(held, view.sort, view.dir);
-  }, [stats, view.q, view.min, view.sort, view.dir, who, whose]);
+        ? stats.players
+        : stats.players.filter((row) => whose(row) === (who === "mine" ? "yours" : "free")),
+    [stats, who, whose],
+  );
+  const rows = useMemo(
+    () => sorted(filtered(theirs, view), view.sort, view.dir),
+    [theirs, view.q, view.min, view.sort, view.dir],
+  );
   const onSort = (key: Key): void => {
     if (key === view.sort) onPick({ dir: view.dir === "up" ? "down" : "up" });
     else onPick({ sort: key, dir: key === "name" ? "up" : "down", min: null });
@@ -231,40 +299,95 @@ function Listed(props: {
   }
   return (
     <>
-      <Narrow view={view} league={league} onPick={onPick} />
+      <Narrow view={view} league={league} chart={view.chart} onPick={onPick} />
       {notes(stats).map((note) => (
         <p key={note} class="otps-note">
           {note}
         </p>
       ))}
-      {rows.length === 0 ? (
-        <Empty
-          heading="Nobody matches"
-          action={{
-            label: "Show everyone",
-            onClick: () => onPick({ q: "", min: null, who: "all" }),
-          }}
-        >
-          Try a shorter name or a lower number.
-        </Empty>
+      {view.chart ? (
+        <Charted {...props} rows={theirs} />
       ) : (
-        <>
-          <StatsTable
-            key={`${view.position} ${view.sort} ${view.dir} ${who}`}
-            rows={rows}
-            source={stats.source}
-            position={view.position}
-            sort={view.sort}
-            dir={view.dir}
-            at={view.player}
-            onSort={onSort}
-          />
-          <SaveStats
-            name={`handcuff-player-stats-${stats.season}.csv`}
-            text={() => csvOf(rows, view.position)}
-          />
-        </>
+        <Tabled {...props} view={view} rows={rows} onSort={onSort} />
       )}
     </>
+  );
+}
+
+function Charted(
+  props: Parameters<typeof Listed>[0] & { readonly rows: readonly StatRowOut[] },
+): JSX.Element {
+  const Chart = useChart(true);
+  if (Chart === null) return <Loading shape="rows">Drawing the chart…</Loading>;
+  return (
+    <Chart
+      {...props.chart}
+      rows={props.rows}
+      view={props.view}
+      season={props.stats.season}
+      whose={props.whose}
+      onPick={props.onPick}
+    />
+  );
+}
+
+function Tabled(
+  props: Parameters<typeof Listed>[0] & {
+    readonly rows: readonly StatRowOut[];
+    readonly onSort: (key: Key) => void;
+  },
+): JSX.Element {
+  const { rows, stats, view, onPick, onSort } = props;
+  const who = stats.source === "best" || props.whose === null ? "all" : view.who;
+  if (rows.length === 0) {
+    return (
+      <Empty
+        heading="Nobody matches"
+        action={{ label: "Show everyone", onClick: () => onPick({ q: "", min: null, who: "all" }) }}
+      >
+        Try a shorter name or a lower number.
+      </Empty>
+    );
+  }
+  return (
+    <>
+      {view.more && <Explained view={view} source={stats.source} />}
+      <StatsTable
+        key={`${view.position} ${view.more} ${view.sort} ${view.dir} ${who}`}
+        rows={rows}
+        source={stats.source}
+        position={view.position}
+        more={view.more}
+        sort={view.sort}
+        dir={view.dir}
+        at={view.player}
+        onSort={onSort}
+      />
+      <SaveStats
+        name={`handcuff-player-stats-${stats.season}.csv`}
+        text={() => csvOf(rows, view.position, view.more)}
+      />
+    </>
+  );
+}
+
+/** What the sorted column of the "More" table is, and what gray and missing shares mean. */
+function Explained(props: {
+  readonly view: View;
+  readonly source: PlayerStatsOut["source"];
+}): JSX.Element {
+  const { position, sort } = props.view;
+  const column = groupsFor(position, true)
+    .flatMap((group) => group.columns)
+    .find((one) => one.key === sort);
+  return (
+    <p class="otps-note">
+      {column?.explain === undefined
+        ? "Press a column to sort by it and see what it is."
+        : `${column.said}: ${column.explain}`}{" "}
+      Gray means too few tries to rank.
+      {props.source === "season" &&
+        " A past season doesn't say who changed clubs, so it has no shares."}
+    </p>
   );
 }

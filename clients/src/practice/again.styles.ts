@@ -125,8 +125,8 @@ ${DRAFT_BOARD_CSS}.otp-grade { flex: none; min-width: 44px; height: 40px; paddin
 /* The person's column is one faint band behind its boxes; only the box on the clock has an outline. */
 
 @media ${WIDE} {
-  /* The two last rows on one line while they are closed, so that the board is in sight. */
-  .otp-finish > .otp-differently:not([open]) { flex: 0 1 auto; } .otp-finish > .otp-next { flex: 1 1 300px; }
+  /* The way on is a button under the fold, no wider than its words. */
+  .otp-finish > .otp-next { flex: 0 1 auto; box-sizing: border-box; min-height: 48px; }
   .otp-board > .otp-grid-box { flex: 1 1 auto; min-height: 200px; max-height: none; }
   .otp-draft:has(.otp-finish) .otp-board { height: auto; max-height: calc(100dvh - 24px); }
   .otp-draft:has(.otp-finish) .otp-grid-box { flex: 0 0 auto; }

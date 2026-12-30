@@ -156,7 +156,9 @@ describe("the page", () => {
     expect(screen.getByRole("heading", { name: "Your rankings" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Rounds and limits" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "If you set nothing" })).toBeTruthy();
-    expect(screen.getByText(/usually gone before your pick 5/).textContent).toContain("RB");
+    const gone = screen.getByText(/usually gone before your pick 5/);
+    expect(gone.closest("li")?.textContent).toContain("RB");
+    expect(gone.closest("li")?.querySelector(".op-pic")).not.toBeNull();
     fireEvent.click(screen.getAllByRole("checkbox")[0] as HTMLElement);
     expect(screen.getByText("1 of 5 entered")).toBeTruthy();
     expect([...loadTicks(storage, "espn:123", 2027)]).toEqual(["1"]);
@@ -174,6 +176,7 @@ describe("the page", () => {
     show("sleeper", [], new Map());
     const board = await screen.findByRole("link", { name: "Open the Board" });
     expect(board.getAttribute("data-kind")).toBe("primary");
+    expect(screen.getByRole("heading", { name: "Your list is empty" })).toBeTruthy();
   });
 
   it("says when the list can't be read", async () => {

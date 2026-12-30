@@ -70,6 +70,15 @@ export function withDescription(html, path) {
     );
 }
 
+/** A page that is now a view of another (`opens` in its page.json), with scripts off: a
+ * plain link to where it went. */
+export function withOnward(html, path, pages = readPages()) {
+    const page = pages.find((p) => p.opens !== undefined && `/${p.file}` === path);
+    if (page === undefined) return html;
+    const link = `<noscript><style>.otc-boot{display:none}</style><p><a href="${escaped(page.opens)}">${escaped(page.label)}</a></p></noscript>`;
+    return html.replace("</body>", `${link}\n</body>`);
+}
+
 /** The front page in plain HTML, from the words its code shows. */
 export function plainFront({ HEADLINE, LEDE, WORKS_WITH, LIMITS, RESULT, COVERS, ...front }) {
     const { championships, playoffs, qualifier, how } = RESULT;
@@ -114,7 +123,8 @@ export function searchHeadPlugin() {
         transformIndexHtml: {
             order: "post",
             handler: async (html, context) => {
-                if (context.path !== FRONT) return withDescription(html, context.path);
+                if (context.path !== FRONT)
+                    return withOnward(withDescription(html, context.path), context.path);
                 return html.replace("</body>", `${plainFront(await frontWords())}\n</body>`);
             },
         },

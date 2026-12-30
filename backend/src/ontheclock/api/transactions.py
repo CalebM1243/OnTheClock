@@ -26,7 +26,7 @@ from ontheclock.adapters.errors import (
     UnexpectedPayloadError,
 )
 from ontheclock.adapters.espn.players import SleeperIndex
-from ontheclock.api import playoff_odds
+from ontheclock.api import last_season, playoff_odds
 from ontheclock.api.espn import _body, _parse
 from ontheclock.api.league_names import own_team
 from ontheclock.api.listed import listed_players
@@ -804,6 +804,8 @@ async def espn_transactions_from_history(
     if scores is not None:
         payload = scores.model_dump_json().encode()
         await keep_copy(request, league_id, Kind.SCORES, payload, read_at)
+    if graded.over:
+        await last_season.keep_last_season(request, league_id)
     await forget_if_deleted(request.app, _caller_account(request))
     return _mine(request, league_id, TransactionCard.of(graded.card, read_at))
 

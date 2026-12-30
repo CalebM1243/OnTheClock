@@ -10,7 +10,6 @@ export const compareMore = (ids: readonly string[]): string =>
   `/app/start/?players=${ids.map(encodeURIComponent).join(".")}`;
 
 export const GAME_WEATHER = "/app/outlook/";
-export const TRADE_CHECK = "/app/trade-check/";
 export const TRADE_CHART = "/app/trade-chart/";
 export const HOST_DRAFT = "/app/host/";
 

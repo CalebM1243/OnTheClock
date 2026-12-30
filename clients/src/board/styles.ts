@@ -5,6 +5,23 @@ import { PLAN_TO_CSS } from "./plan/to.styles";
 export const BOARD_CSS = `
 
 .otb-views { flex-wrap: wrap; }
+/* The views, and the league as one quiet line: beside them, or under them on a phone. Open,
+   its form or list has the card and the whole width again. */
+.otb-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-1) var(--ot-space-4); }
+.otb-top > .otb-views { flex: 0 0 auto; }
+.otb-top > .ots-league { flex: 1 1 20em; min-width: 0; }
+.otb-top > .ots-league:not(:has(.ots-league-line [aria-expanded="true"])) { padding: 0; border-color: transparent; background: none; box-shadow: none; }
+.otb-top > .ots-league:has(.ots-league-line [aria-expanded="true"]) { flex-basis: 100%; }
+/* What the numbers are: small lines close under the league, side by side where they fit. */
+.otb-said { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 0 var(--ot-space-4); }
+.otb-said:empty { display: none; }
+.otb-top .otb-said p { margin: 0 !important; font-size: var(--ot-text-sm); }
+.otb-views button { position: relative; }
+.otb-news { position: absolute; top: 0; right: 0; min-width: 18px; padding: 0 5px; border-radius: var(--ot-radius-pill); background: var(--ot-accent-bg); color: var(--ot-accent-text); font-weight: 700; font-size: var(--ot-text-xs); line-height: 18px; text-align: center; }
+.ot-since.ot-since-line { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--ot-space-2) var(--ot-space-4); padding: var(--ot-space-3) var(--ot-space-4); }
+.ot-since.ot-since-line > :is(h2, p, .ot-since-actions) { margin: 0; }
+.ot-since.ot-since-line > ul { grid-row: 2; grid-column: 1 / -1; flex-flow: row wrap; gap: var(--ot-space-2) var(--ot-space-6); margin: 0; }
+@media (min-width: 900px) { .otb-top .ots-league-line:not(:has([aria-expanded="true"])) > div { flex: 0 1 auto; margin-left: auto; } }
 
 .otb-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 var(--ot-space-3); margin-bottom: 6px; } .otb-head h2, .otb-head p { margin: 0 !important; }
 .otb-about { color: var(--ot-muted); font-size: var(--ot-text-sm); }
@@ -28,6 +45,13 @@ export const BOARD_CSS = `
 .otbp-rounds, .otbp-choices, .otbp-found, .otbp-chips { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--ot-space-2); }
 .otbp-rounds { grid-template-columns: repeat(auto-fill, minmax(min(100%, 22em), 1fr)); gap: var(--ot-space-3); align-items: start; }
 .otbp-round { display: grid; gap: var(--ot-space-2); align-content: start; min-width: 0; padding: var(--ot-space-3); border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); }
+.otbp-round[data-folded] { padding-block: 0; }
+:is(#app, .ots-frame) .otbp-unfold { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--ot-space-2); min-height: var(--ot-control); padding: var(--ot-space-2) 0; border: 0; background: none; box-shadow: none; color: var(--ot-text); font: inherit; text-align: start; cursor: pointer; }
+.otbp-unfold .otbp-add { margin-inline-start: auto; color: var(--ot-link); font-weight: 600; }
+.otbp-start { display: grid; gap: var(--ot-space-2); justify-items: start; }
+.otbp-start p, .otbp-fill p { margin: 0; }
+.otbp-fill { display: grid; gap: var(--ot-space-2); justify-items: start; }
+.otbp-filled:empty { margin: 0; }
 .otbp-round h3 { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--ot-space-2); margin: 0; font-size: var(--ot-text-md); }
 .otbp-pick { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; font-variant-numeric: tabular-nums; }
 .otbp-choice { display: flex; align-items: center; gap: var(--ot-space-2); min-width: 0; }
@@ -49,12 +73,11 @@ export const BOARD_CSS = `
 ${PLAN_TO_CSS}
 .otb-count { color: var(--ot-muted); font-size: var(--ot-text-sm); margin: 6px 0 0 !important; }
 .otb-tier { --tier: var(--ot-accent-mark); margin-top: var(--ot-space-6); }
-/* On a phone a tier off the screen is not laid out or painted until it is scrolled near (257 rows froze a phone for over a second after the list showed). Its height is worked out from its rows meanwhile, so the scroll bar and a jump to a tier land where they should. What is drawn of it is cut at its padding, so the padding holds the rows' shadows and the margins take it back. Not on wider screens: they have the speed, and there it would change how letters are smoothed. */
-@media (max-width: 759.98px) { .otb-tier { content-visibility: auto; contain-intrinsic-block-size: auto calc(34px + var(--n, 8) * 82px); padding: 2px 12px 22px; margin: calc(var(--ot-space-6) - 2px) -12px -22px; } [data-jumped] > .otb-tier { content-visibility: visible; } }
+/* On a phone a tier off the screen is not laid out or painted until it is scrolled near (257 rows froze a phone for over a second after the list showed). Its height is worked out from its rows meanwhile (its heading, and 80 px a row with the gap, the average of real lists: a row is 74 px and up): Safari does not hold the page still when a guess is off, and then a tap lands on what slid under the finger. The tiers above the tier buttons are drawn from the start: a player with much to say has a taller row, and the buttons must not move under a tap. What is drawn of it is cut at its padding, so the padding holds the rows' shadows and the margins take it back. Not on wider screens: they have the speed, and there it would change how letters are smoothed. */
+@media (max-width: 759.98px) { .otb-tier { content-visibility: auto; contain-intrinsic-block-size: auto calc(24px + var(--n, 8) * 80px); padding: 2px 12px 22px; margin: calc(var(--ot-space-6) - 2px) -12px -22px; } .otb-tier:has(~ .otb-strip), [data-jumped] > .otb-tier { content-visibility: visible; } }
 .otb-tier-2, .otb-strip-tier.otb-tier-2 { --tier: color-mix(in srgb, var(--ot-accent-mark) 86%, var(--ot-other)); } .otb-tier-3, .otb-strip-tier.otb-tier-3 { --tier: color-mix(in srgb, var(--ot-accent-mark) 72%, var(--ot-other)); } .otb-tier-4, .otb-strip-tier.otb-tier-4 { --tier: color-mix(in srgb, var(--ot-accent-mark) 58%, var(--ot-other)); }
 .otb-tier-5, .otb-strip-tier.otb-tier-5 { --tier: color-mix(in srgb, var(--ot-accent-mark) 44%, var(--ot-other)); } .otb-tier-6, .otb-strip-tier.otb-tier-6 { --tier: color-mix(in srgb, var(--ot-accent-mark) 30%, var(--ot-other)); } .otb-tier-7, .otb-strip-tier.otb-tier-7 { --tier: color-mix(in srgb, var(--ot-accent-mark) 16%, var(--ot-other)); } .otb-tier-8, .otb-strip-tier.otb-tier-8 { --tier: var(--ot-other); }
 .otb-tier-out { --tier: var(--ot-muted); }
-.otb-order { margin: var(--ot-space-2) 0 0; }
 .otb-block { margin-top: var(--ot-space-2); }
 .otb-tier h3.otb-yourpick { margin: var(--ot-space-3) 0 var(--ot-space-2); padding: var(--ot-space-2) var(--ot-space-3); align-items: baseline; border-left: 4px solid var(--ot-accent-mark); border-radius: var(--ot-radius-sm); background: var(--ot-accent-bg); color: var(--ot-text); font: 700 var(--ot-text-lg)/1.2 var(--ot-font-head); }
 .otb-yourpick small { color: var(--ot-text-2); font: 500 var(--ot-text-sm)/1.2 var(--ot-font); }
@@ -77,6 +100,8 @@ ${PLAN_TO_CSS}
 .otb-val { display: flex; flex-direction: column; gap: 6px; text-align: right; }
 .otb-row .op-injury { flex: 0 1 auto; white-space: normal; }
 .otb-valnum { white-space: nowrap; font: 700 calc(24 * var(--ot-u))/1 var(--ot-font-head); font-variant-numeric: tabular-nums; }
+.otb-pricetag { display: flex; flex-direction: column; gap: 4px; text-align: right; }
+.otb-pricetag small { min-width: 10ch; white-space: nowrap; font: 500 calc(12 * var(--ot-u))/1.2 var(--ot-font); color: var(--ot-muted); }
 .otb-valnum small { display: block; margin-bottom: 3px; font: 500 calc(12 * var(--ot-u))/1 var(--ot-font); color: var(--ot-muted); }
 .otb-bar { height: 5px; border-radius: 2px; background: var(--ot-line); overflow: hidden; }
 .otb-bar i { display: block; height: 100%; background: var(--tier, var(--ot-accent-mark)); border-radius: 2px; }
@@ -86,11 +111,15 @@ ${PLAN_TO_CSS}
 .otb-tier-top .otb-name { font: 700 var(--ot-text-xl)/1.05 var(--ot-font-head); }
 .otb-tier-top .otb-rank { font-size: var(--ot-text-xl); color: var(--ot-text); }
 .otb-tier-top .otb-valnum { font-size: var(--ot-text-display); }
-.otb-tier-top .otb-num, .otb-tier-top .otb-valnum small { color: var(--ot-text-2); }
-.otb-chartrow { display: flex; flex-direction: column; }
+.otb-tier-top .otb-num, .otb-tier-top .otb-valnum small, .otb-tier-top .otb-pricetag small { color: var(--ot-text-2); }
+/* The choices and the chart share a row, so the list starts no lower for them; the chart takes
+   a row of its own where the text is too large to leave it room. */
+.otb-chartrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-1) var(--ot-space-3); margin: var(--ot-space-1) 0; }
+.otb-chartrow:empty { display: none; }
+.otb-chartrow .ot-chips { flex: 0 0 auto; margin: 0; }
+.otb-chartrow .otb-chip { white-space: nowrap; }
 .otb-strip { display: flex; gap: 4px; margin: var(--ot-space-2) 0; }
-/* A phone: the order's button stands beside the chart, so the list starts no lower for it. */
-@media (min-width: 375px) { .otb-chartrow { flex-direction: row; align-items: center; gap: var(--ot-space-2); } .otb-chartrow .otb-strip { flex: 1 1 0; min-width: 0; } .otb-chartrow .ot-chips.otb-order { flex: 0 0 auto; margin: 0; } .otb-chartrow .otb-order .otb-chip { width: 58px; min-height: 48px; padding: 0 2px; white-space: normal; line-height: 1.15; font-size: var(--ot-text-xs); } }
+.otb-chartrow .otb-strip { flex: 1 1 232px; min-width: 0; margin: 0; }
 @media (max-width: 700px) { .otb-chartrow + .otb-tier { margin-top: 0; } }
 .otb-strip-tier { display: flex; flex-direction: column; flex: 1 1 24px; min-width: 24px; padding: 0; border: 0; background: none; cursor: pointer; border-radius: var(--ot-radius-sm); }
 .otb-strip-tier.otb-tier-1 { --tier: var(--ot-accent-mark); } .otb-strip-tier { margin: 0; }
@@ -102,7 +131,7 @@ ${PLAN_TO_CSS}
 @media (min-width: 760px) { .otb-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 /* Two to a row on an upright tablet: a narrower figure, so the name keeps the room. */
 @media (min-width: 760px) and (max-width: 899.98px) { .otb-row { grid-template-columns: 24px auto minmax(0, 1fr) 58px 44px; gap: 0 8px; padding-right: 0; } }
-@media (min-width: 900px) { .otb-rows, .otb-loading .ots-skel { gap: 10px; } .otb-strip-bars { height: 56px; } }
+@media (min-width: 900px) { .otb-rows, .otb-loading .ots-skel { gap: 10px; } .otb-strip-bars { height: 48px; } }
 @media (min-width: 1600px) { .otb-rows { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 /* Bargains and Movers stand in two halves on a wide screen: each half is one column of rows, or a name gets no room. */
 .ots-two .otb-rows { grid-template-columns: minmax(0, 1fr); }
@@ -110,11 +139,11 @@ ${PLAN_TO_CSS}
   .otb-strip-bars i { animation: otb-grow .5s cubic-bezier(.2,.7,.2,1) backwards; }
 }
 @keyframes otb-grow { from { transform: scaleY(0); } }
-@media (max-width: 700px) { .otb-row { grid-template-columns: minmax(20px, max-content) auto minmax(0, 1fr) minmax(50px, max-content) 34px; gap: 0 7px; padding: 8px 0 8px 5px; } .otb-edit { width: 44px; margin: 0 0 0 -10px; } .otb-filters { position: sticky; top: 0; z-index: 2; flex-wrap: nowrap; align-items: center; padding: 4px 0 2px; background: var(--ot-bg); } .otb-chips { flex: 1 1 0; } .otb-strip-bars { height: 32px; } .otb-strip { gap: 2px; margin: 8px 0; } .otb-order .otb-chip:first-child { display: none; } .otb-tier-top .otb-row { grid-template-columns: minmax(20px, max-content) auto minmax(0, 1fr) minmax(64px, max-content) 34px; gap: 0 8px; padding: 12px 0 12px 6px; } .otb-tier-top .otb-name { font-size: var(--ot-text-xl); } .otb-tier-top .otb-valnum { font-size: var(--ot-text-title); } .otb-meta { gap: 2px 5px; margin-right: -7px; font-size: var(--ot-text-xs); } .otb-pts, .otb-avg { display: none; } }
+@media (max-width: 700px) { .otb-row { grid-template-columns: minmax(20px, max-content) auto minmax(0, 1fr) minmax(50px, max-content) 34px; gap: 0 7px; padding: 8px 0 8px 5px; } .otb-edit { width: 44px; margin: 0 0 0 -10px; } .otb-filters { position: sticky; top: 0; z-index: 2; flex-wrap: nowrap; align-items: center; padding: 4px 0 2px; background: var(--ot-bg); } .otb-chips { flex: 1 1 0; } .otb-strip-bars { height: 26px; } .otb-strip { gap: 2px; } .otb-order .otb-chip { flex: 0 0 auto; padding: 0 var(--ot-space-3); border-color: var(--ot-line-strong); } .otb-order .otb-chip:first-child { display: none; } .otb-tier-top .otb-row { grid-template-columns: minmax(20px, max-content) auto minmax(0, 1fr) minmax(64px, max-content) 34px; gap: 0 8px; padding: 12px 0 12px 6px; } .otb-tier-top .otb-name { font-size: var(--ot-text-xl); } .otb-tier-top .otb-valnum { font-size: var(--ot-text-title); } .otb-meta { gap: 2px 5px; margin-right: -7px; font-size: var(--ot-text-xs); } .otb-pts, .otb-avg { display: none; } }
 .otb-facts { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--ot-text-2); font-size: var(--ot-text-sm); font-variant-numeric: tabular-nums; }
 .otb-values { display: inline-block; min-height: 24px; padding: 4px 0; margin: -4px 0; box-sizing: border-box; }
 @media (pointer: coarse) { .otb-values { padding: 17px 0 8px; margin: -17px 0 -8px; } }
-.otb-price { display: inline-block; min-width: 9ch; }
+.otb-gapline { color: var(--ot-text-2); font-size: var(--ot-text-sm); font-variant-numeric: tabular-nums; }
 .otb-badges { display: flex; flex-wrap: wrap; gap: 6px; }
 .otb-badges:empty { display: none; }
 .otb-kept { color: var(--ot-muted); border-color: var(--ot-line-strong); }
@@ -125,6 +154,10 @@ ${PLAN_TO_CSS}
 .otb-overvalued, .otb-fall { color: var(--ot-bad); background: var(--ot-bad-bg); }
 .otb-hurt-notice { margin: var(--ot-space-2) 0; padding: var(--ot-space-2) var(--ot-space-3); border-left: 3px solid var(--ot-bad); background: var(--ot-bad-bg); color: var(--ot-text); font-weight: 600; }
 .otb-link { background: none; border: 0; padding: 0 var(--ot-space-2); min-height: 44px; min-width: 44px; color: var(--ot-link); text-decoration: underline; cursor: pointer; font: inherit; }
+.otb-call { color: var(--ot-accent-text); font-variant-numeric: tabular-nums; }
+.otb-calls .otb-link { margin: -12px 0; }
+@media (max-width: 700px) { .otb-callword { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+.otb-callmark { flex: none; color: var(--ot-accent-text); font-size: var(--ot-text-xs); }
 .otb-tag-target { color: var(--ot-accent-text); background: var(--ot-accent-bg); }
 .otb-tag-avoid { color: var(--ot-bad); background: var(--ot-bad-bg); }
 .otb-tag-sleeper { color: var(--ot-pos-teal); background: var(--ot-good-bg); }
@@ -183,10 +216,22 @@ ${PLAN_TO_CSS}
 .otb-move:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
 .otb-handle { position: relative; z-index: 2; display: grid; place-items: center; width: 44px; height: 44px; margin-right: auto; color: var(--ot-muted); font-size: var(--ot-text-xl); cursor: grab; touch-action: none; user-select: none; }
 .otb-row[data-dragged] { outline: 2px dashed var(--ot-link); }
+.otb-mylist { margin-bottom: var(--ot-space-3); }
+/* A phone: the handle under the face and the arrows under the value, beside the tags, not on
+   a line of their own. The strip lies over the row, so only its buttons take a tap. */
+@media (max-width: 700px) { @container (min-width: 20em) {
+  .otb-mylist .otb-main { grid-area: 1 / 3 / 3 / 4; }
+  .otb-mylist .otb-moves { grid-area: 2 / 1 / 3 / -1; gap: 4px; margin: 4px 6px 0 0; pointer-events: none; }
+  .otb-mylist .otb-moves > * { pointer-events: auto; }
+  .otb-mylist .otb-move { width: 44px; padding: 0; }
+} }
 .otb-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .otb-chip:focus-visible, .otb-edit:focus-visible, .otb-search input:focus-visible, .otb-editor textarea:focus-visible, .otb-editor button:focus-visible, .otb-tagpick:has(input:focus-visible), .otb-links a:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
 @media (max-width: 520px) { .otb-views { flex-wrap: nowrap; width: 100%; overflow-x: auto; scrollbar-width: none; } .otb-views::-webkit-scrollbar { display: none; } .otb-views button { flex: 1 0 auto; min-width: 0; padding: 0 4px; font-size: var(--ot-text-sm); white-space: nowrap; } .otb-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 0 0 -2px; padding: 2px 0 2px 2px; } .otb-chips::-webkit-scrollbar { display: none; } .ot-chips.otb-chips { gap: 0; } .ot-chips .otb-chip { flex: 1 0 40px; min-width: 0; padding: 0; border-color: transparent; } .otb-search { position: relative; flex: 0 0 44px; min-width: 0; } .otb-search input { box-sizing: border-box; width: 100%; } :placeholder-shown::-webkit-search-cancel-button { display: none; } .otb-search input:not(:focus):placeholder-shown { padding: 0; color: transparent; cursor: pointer; background-position: center; } .otb-search input:not(:focus):placeholder-shown::placeholder { color: transparent; } .otb-search:focus-within, .otb-search[data-query] { position: absolute; inset: 4px 0 2px; z-index: 1; background: var(--ot-bg); align-items: center; } .otb-search:focus-within .otb-close, .otb-search[data-query] .otb-close { display: block; } .otb-search-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } }
 @media (max-width: 400px) { .otb-views button { padding: 0 1px; font-size: var(--ot-text-xs); } }
+/* A phone: the first tier's cards give up air, not their size of words, so the second tier is
+   seen too; an injury's tag, which often needs a line, goes last. */
+@media (max-width: 700px) { .otb-tier-top .otb-row { min-height: 76px; padding-top: 6px; padding-bottom: 6px; } .otb-tier-top .op-pic { --d: 56px; } .otb-tier-top .op-injury { order: 1; } .otb-tier-top + .otb-tier { margin-top: 0; } .otb-top { row-gap: 2px; margin-bottom: calc(-2px - var(--ot-space-2)); } }
 /* A phone held sideways: the rows need the room more than the filters do. */
 @media (max-height: 480px) { .otb-filters { position: static; } }
 .otb-filters[data-loose] { position: static; }
@@ -194,7 +239,6 @@ ${PLAN_TO_CSS}
 /* A common phone (360 px and up) holds every chip with "Filter" whole, without sliding. */
 @media (max-width: 430px) { .ot-chips .otb-chip { flex-basis: 34px; } .ot-chips .otb-chip.otb-filterchip { padding: 0 var(--ot-space-1); } }
 .ot-chips .otb-chip.otb-filterchip[data-on] { border-color: var(--ot-accent-mark); background: var(--ot-accent-bg); color: var(--ot-text); }
-.otb-kind { margin: var(--ot-space-2) 0 0; }
 .ot-chips.otb-kind .otb-chip { flex: 0 0 auto; min-width: 72px; }
 .otb-chart { max-width: 46em; }
 .otb-chart-drop { margin: var(--ot-space-3) 0 0; font-weight: 700; }

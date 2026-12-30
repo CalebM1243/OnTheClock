@@ -23,6 +23,7 @@ const chosenIn = (setup: LeagueSetup, offer: SpotOffer): LeagueSetup => ({
   auction: false,
   teams: offer.teams,
   slot: offer.value,
+  linear: offer.linear,
 });
 
 export function SpotBoard(props: {
@@ -32,6 +33,7 @@ export function SpotBoard(props: {
   readonly offer?: SpotOffer | null;
 }): JSX.Element | null {
   const { offer } = props;
+  const choose = offer?.choose ?? null;
   const setup = offer ? chosenIn(props.setup, offer) : props.setup;
   if (setup.auction) return null;
   const { teams } = setup;
@@ -44,27 +46,25 @@ export function SpotBoard(props: {
       </h2>
       <p>
         {spot === null
-          ? (offer ? "Choose a draft spot" : "Set your draft spot in your league") +
+          ? (choose ? "Choose a draft spot" : "Set your draft spot in your league") +
             " to see your picks."
           : `Your picks: ${mine.join(", ")}`}
       </p>
       <div
         class="otp-spot-grid"
         aria-hidden="true"
-        data-choose={offer ? "" : undefined}
+        data-choose={choose ? "" : undefined}
         style={{ gridTemplateColumns: `repeat(${teams}, minmax(0, 1fr))` }}
       >
-        {ROUNDS.flatMap((round) =>
-          Array.from({ length: teams }, (_, i) => (
-            <span
-              key={`${round}.${i}`}
-              data-yours={i + 1 === spot}
-              onClick={offer ? () => offer.choose(i + 1) : undefined}
-            >
-              {pickAt(setup, round, i + 1)}
-            </span>
-          )),
-        )}
+        {Array.from({ length: teams }, (_, i) => i + 1).map((column) => (
+          <div key={column} onClick={choose ? () => choose(column) : undefined}>
+            {ROUNDS.map((round) => (
+              <span key={round} data-yours={column === spot}>
+                {pickAt(setup, round, column)}
+              </span>
+            ))}
+          </div>
+        ))}
       </div>
     </section>
   );

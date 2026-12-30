@@ -10,6 +10,7 @@ import type { DraftRounds, RoundCell, RoundPick } from "../core/api.gen";
 import { spotPicks } from "../core/pick-order";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import type { LeagueFetch } from "../league/load";
+import { AuctionLine } from "../site/AuctionLine";
 import { hasSavedLeague, loadSetup } from "../site/league-setup";
 import { PageHeader } from "../site/PageHeader";
 import { Problem } from "../site/Problem";
@@ -81,6 +82,7 @@ export function RoundsApp(props: RoundsAppProps): JSX.Element {
         line="How often a pick paid off, round by round."
       />
       <div class="ots-page">
+        <AuctionLine storage={storage} />
         <Rounds {...props} token={token} onLock={setLocked} />
       </div>
       <SiteFooter from="rounds" />

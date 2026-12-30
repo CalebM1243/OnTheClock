@@ -4,8 +4,11 @@ import { useEffect, useState } from "preact/hooks";
 
 import type { InjuryTeamOut, PlayoffOdds, TransactionCard } from "../core/api.gen";
 import { loadInjuries } from "./injury-load";
+import { GoalList } from "./GoalCards";
+import { Icon } from "../site/Icon";
 import { loadChoice } from "./load";
-import { gapHeadline, gapOf, luckLine, type Part } from "./season-gap";
+import { meta, type MoreId } from "./more-meta";
+import { gapHeadline, gapOf, luckLine, type Part, type PartId } from "./season-gap";
 import type { TabProps } from "./types";
 
 const signed = (value: number): string => (value > 0 ? `+${value}` : String(value));
@@ -33,10 +36,22 @@ function useInjured(
   return found;
 }
 
-function Row({ part }: { readonly part: Part }): JSX.Element {
+/** The page that tells a part whole. */
+const PAGES: Readonly<Record<PartId, MoreId>> = {
+  drafted: "draft",
+  kept: "built",
+  before: "built",
+  added: "moves",
+  traded: "moves",
+  lineups: "regret",
+};
+
+type Open = ((id: string) => void) | undefined;
+
+function Row({ part, onOpen }: { readonly part: Part; readonly onOpen: Open }): JSX.Element {
   const tone = part.points < 0 ? "bad" : part.points > 0 ? "good" : "flat";
-  return (
-    <li>
+  const inside = (
+    <>
       <span class="otl-gap-name">
         <strong>{part.name}</strong>
         <small>{part.stood}</small>
@@ -44,7 +59,20 @@ function Row({ part }: { readonly part: Part }): JSX.Element {
       <strong class="otl-gap-points" data-tone={tone}>
         {signed(part.points)}
       </strong>
+      {onOpen !== undefined && (
+        <span class="otl-menu-go">
+          <Icon name="chevron-right" />
+        </span>
+      )}
       {part.note !== null && <span class="otl-gap-note">{part.note}</span>}
+    </>
+  );
+  if (onOpen === undefined) return <li>{inside}</li>;
+  return (
+    <li class="otl-gap-go">
+      <button type="button" onClick={() => onOpen(meta(PAGES[part.id]).id)}>
+        {inside}
+      </button>
     </li>
   );
 }
@@ -69,25 +97,25 @@ export function SeasonGap(
     <section class="ots-card otl-gap" aria-labelledby="otl-gap-title">
       <h2 id="otl-gap-title">{`Your ${gap.season ?? "season"} in one minute`}</h2>
       <p class="otl-gap-head">{gapHeadline(gap)}</p>
-      {luck !== null && <p>{luck}</p>}
+      {luck !== null &&
+        (onOpen === undefined ? (
+          <p>{luck}</p>
+        ) : (
+          <button type="button" class="otl-gap-luck" onClick={() => onOpen(meta("luck").id)}>
+            {luck} <Icon name="chevron-right" size={16} />
+          </button>
+        ))}
       <p class="otl-gap-what">
         Points your starters scored in the regular season, kickers and defenses included, less
         theirs.
       </p>
       <ul>
         {gap.parts.map((part) => (
-          <Row key={part.id} part={part} />
+          <Row key={part.id} part={part} onOpen={onOpen} />
         ))}
       </ul>
-      {onOpen !== undefined && (
-        <div class="otl-gap-links">
-          <button type="button" class="ot-btn" onClick={() => onOpen("built")}>
-            How teams were built
-          </button>
-          <button type="button" class="ot-btn" onClick={() => onOpen("regret")}>
-            Left on your bench
-          </button>
-        </div>
+      {props.leagueId !== null && card !== null && team !== null && (
+        <GoalList {...props} leagueId={props.leagueId} card={card} team={team} />
       )}
     </section>
   );

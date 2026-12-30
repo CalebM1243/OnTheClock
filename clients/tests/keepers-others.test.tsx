@@ -49,6 +49,7 @@ const OUT: EveryoneOut = {
     { name: "The Empty", mine: false, noCost: 0, keepers: [] },
   ],
   back: [{ playerId: "9", name: "Cy Free", position: "WR", team: "KC", pick: 4 }],
+  picksFrom: "sleeper",
 };
 
 function show(answers: EveryoneOut[], extra: Partial<OthersProps> = {}) {
@@ -98,6 +99,15 @@ describe("what the others will probably keep", () => {
     expect(screen.getByText(/we see no player worth their cost/)).toBeTruthy();
     expect(screen.getByText("Pick 4")).toBeTruthy();
     expect(screen.getByText(/^Up to 3 a team/)).toBeTruthy();
+  });
+
+  it("shows a dash and the credit where the list isn't Sleeper's", async () => {
+    const back = [{ ...OUT.back[0]!, pick: 0 }];
+    show([{ ...OUT, back, picksFrom: "ffc" }]);
+    tap();
+    await screen.findByText("Back in the draft", { selector: "h3" });
+    expect(screen.getByText("Pick –")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Fantasy Football Calculator" })).toBeTruthy();
   });
 
   it("sends the rules set on the page", async () => {

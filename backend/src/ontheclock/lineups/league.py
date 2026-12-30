@@ -35,6 +35,8 @@ class LineupTeam:
     """Whether ``starters`` lists one entry per seat, in the seats' order (Sleeper)."""
     ir: tuple[str, ...] = ()
     """Players in an injured-reserve slot (no taxi squad)."""
+    taxi: tuple[str, ...] = ()
+    """Players on the taxi squad (Sleeper), for showing only: the advice never reads it."""
 
 
 @dataclass(frozen=True)

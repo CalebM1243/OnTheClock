@@ -1,7 +1,7 @@
 /** My plan for an auction (#3002): its sums, the Board's tab, Add to plan and the draft night
  * card. Every league, team and player is made up. */
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { BoardFetch } from "../src/board/load";
 import { AddToPlan } from "../src/board/plan/AddToPlan";
@@ -25,6 +25,7 @@ import type { BoardPlayer, DraftSnapshot, PlanOut, Position } from "../src/core/
 import { DEFAULT_SETUP, type LeagueSetup } from "../src/site/league-setup";
 
 afterEach(cleanup);
+afterEach(() => kept.clear());
 
 const POSITIONS: readonly Position[] = ["RB", "WR", "QB", "TE", "K", "DEF"];
 const at = (n: number): Position => POSITIONS[n % 6]!;
@@ -350,5 +351,25 @@ describe("draft night", () => {
     expect(card.queryByText("Player 0")).toBeNull();
     expect(card.getByText("$11 over plan. $159 left for 13 spots.")).toBeTruthy();
     expect(kept.get("ot:plan-folded")).toBe("1");
+  });
+
+  it("starts folded on a short phone, with the spot of who is up for bids", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(max-height: 700px)" }));
+    render(
+      <PlanBids
+        server={account(PLAN).server}
+        storage={STORE}
+        snapshot={room([sale(12, 41, 2)])}
+        slot={1}
+        up="sleeper:1"
+      />,
+    );
+    const card = within(await screen.findByRole("region", { name: "Your plan" }));
+    expect(card.getAllByRole("listitem")).toHaveLength(1);
+    expect(card.getByText("up for bids").parentElement?.textContent).toContain("Player 1");
+    fireEvent.click(card.getByRole("button", { name: "Your plan" }));
+    expect(card.getAllByRole("listitem").length).toBeGreaterThan(1);
+    expect(kept.get("ot:plan-folded")).toBe("0");
+    vi.unstubAllGlobals();
   });
 });

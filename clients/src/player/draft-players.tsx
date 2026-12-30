@@ -3,8 +3,8 @@
  * the page holds of him, with no request. It closes when the person's turn starts.
  * The extension never imports this.
  */
-import type { ComponentChildren, JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { createContext, type ComponentChildren, type JSX } from "preact";
+import { useContext, useEffect, useState } from "preact/hooks";
 
 import type { RecentPickOut } from "../core/api.gen";
 import { loadByes, type ByeList } from "../core/byes";
@@ -13,8 +13,15 @@ import type { TagsFetch } from "../core/tags";
 import type { LikelyView, OnBlockView } from "../core/view";
 import { browserTabHistory } from "../league/tab-history";
 import { OverContext } from "../ui/back-closes";
+import type { PicPlayer, PicSize } from "../ui/PlayerPic";
 import { ByesContext, TeamPlayersContext } from "../ui/MyTeam";
+import { StarContext, TagsContext, TagWordsContext } from "../ui/tags";
 import { LikelyNameContext } from "../ui/words";
+import { WEB_TAG_WORDS } from "../core/web-tags";
+import type { PlayerTag } from "../core/tags";
+import { DraftFacts, type Row } from "./DraftFacts";
+import type { AskFrom } from "./DraftLater";
+import { DraftNowContext, makeNowStore, type NowStore } from "./draft-now";
 import { PlayerOpener, Tap, TapName, useLeavePlayer, type Fact, type TapPlayer } from "./Tap";
 
 /** A pick of the practice board, as the view shows him. */
@@ -46,17 +53,22 @@ function blockTiles(block: OnBlockView): readonly Fact[] {
   ];
 }
 
-/** The numbers the row he stands in already holds. */
-function rowTiles(of: object): readonly Fact[] {
-  const row = of as Partial<Record<"projectedPoints" | "adp" | "price" | "bidUpTo", number>>;
-  return [
-    ...(row.projectedPoints === undefined
-      ? []
-      : [{ name: "Projected", value: row.projectedPoints.toFixed(1), under: "points" }]),
-    ...(row.adp === undefined ? [] : [{ name: "Usual pick", value: row.adp.toFixed(1) }]),
-    ...(row.price === undefined ? [] : [{ name: "Likely price", value: `$${row.price}` }]),
-    ...(row.bidUpTo === undefined ? [] : [{ name: "Bid up to", value: `$${row.bidUpTo}` }]),
-  ];
+/** How the draft page asks, for what a view asks once it is open. */
+const AskContext = createContext<AskFrom | undefined>(undefined);
+
+/** A player in the panel, with what the row holds and what the draft shows now. */
+function DraftTap(props: {
+  readonly player: PicPlayer;
+  readonly size: PicSize;
+  readonly of: object | undefined;
+}): JSX.Element {
+  const { player, size } = props;
+  const row = (props.of ?? {}) as Row;
+  const byes = useContext(ByesContext);
+  const from = useContext(AskContext);
+  const extra = <DraftFacts player={player} row={row} byes={byes} from={from} />;
+  const injury = row.injury?.tag ?? null;
+  return <Tap size={size} alone player={{ ...player, injury, facts: { tiles: [], extra } }} />;
 }
 
 /** The turn started under the view: the pick to take is where the person goes on. After a
@@ -77,13 +89,7 @@ function Team(props: { readonly children: ComponentChildren }): JSX.Element {
       value={{
         myTurn: () => leave(toBestPick),
         name: (player) => <TapName player={player} />,
-        face: (player, size, of) => (
-          <Tap
-            size={size}
-            alone
-            player={{ ...player, facts: { tiles: of === undefined ? [] : rowTiles(of) } }}
-          />
-        ),
+        face: (player, size, of) => <DraftTap player={player} size={size} of={of} />,
         block: (block, name) => (
           <Tap
             size="l"
@@ -160,6 +166,31 @@ function useByes(from: ByesFrom | undefined): ByeList | null {
   return byes;
 }
 
+const NO_TAGS: ReadonlyMap<string, PlayerTag> = new Map();
+
+/** The panel's tags and star, over the view, which draws outside the panel. */
+function PanelStars(props: { readonly store: NowStore; readonly children: ComponentChildren }) {
+  const { store } = props;
+  // Each held on its own, so a new board with the same stars draws nothing again.
+  const [tags, setTags] = useState(() => store.get()?.tags ?? NO_TAGS);
+  const [onStar, setOnStar] = useState(() => store.get()?.onStar ?? null);
+  useEffect(
+    () =>
+      store.subscribe((now) => {
+        setTags(() => now?.tags ?? NO_TAGS);
+        setOnStar(() => now?.onStar ?? null);
+      }),
+    [store],
+  );
+  return (
+    <TagsContext.Provider value={tags}>
+      <StarContext.Provider value={onStar}>
+        <TagWordsContext.Provider value={WEB_TAG_WORDS}>{props.children}</TagWordsContext.Provider>
+      </StarContext.Provider>
+    </TagsContext.Provider>
+  );
+}
+
 export function DraftPlayers(props: {
   readonly byes?: ByesFrom;
   readonly place: "left" | "rail";
@@ -168,15 +199,22 @@ export function DraftPlayers(props: {
   // "My team" and Find close on Back, as the player view does.
   const [over] = useState(() => browserTabHistory(window).over ?? null);
   const byes = useByes(props.byes);
+  const [now] = useState(makeNowStore);
   return (
-    <OverContext.Provider value={over}>
-      <PlayerOpener platform="sleeper" place={props.place} noPeek>
-        <LikelyNameContext.Provider value={likelyName}>
-          <ByesContext.Provider value={byes}>
-            <Team>{props.children}</Team>
-          </ByesContext.Provider>
-        </LikelyNameContext.Provider>
-      </PlayerOpener>
-    </OverContext.Provider>
+    <DraftNowContext.Provider value={now}>
+      <PanelStars store={now}>
+        <AskContext.Provider value={props.byes}>
+          <OverContext.Provider value={over}>
+            <PlayerOpener platform="sleeper" place={props.place} noPeek>
+              <LikelyNameContext.Provider value={likelyName}>
+                <ByesContext.Provider value={byes}>
+                  <Team>{props.children}</Team>
+                </ByesContext.Provider>
+              </LikelyNameContext.Provider>
+            </PlayerOpener>
+          </OverContext.Provider>
+        </AskContext.Provider>
+      </PanelStars>
+    </DraftNowContext.Provider>
   );
 }

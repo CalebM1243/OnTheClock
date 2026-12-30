@@ -1,4 +1,5 @@
-/** "What's new" (/app/new/): the week's best three first, the rest in a line each. */
+/** "What's new" (/app/new/): the week's best three first, then its new pages in a line
+ * each, and its smaller changes folded away. */
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
@@ -50,6 +51,7 @@ function Lines(props: {
 
 const PICTURES: Readonly<Record<Group, IconName>> = {
   "Your league": "trophy",
+  Players: "users",
   NFL: "clock",
   Draft: "clipboard-list",
   Alerts: "timer",
@@ -80,11 +82,13 @@ function ThisWeek(props: {
   readonly weeks: Weeks;
   readonly fresh: readonly WhatsNew[];
 }): JSX.Element {
-  const { best, rest } = props.weeks;
+  const { best, pages, smaller } = props.weeks;
+  const count = smaller.reduce((sum, { entries }) => sum + entries.length, 0);
+  const more = best.length + pages.length > 0;
   return (
     <section class="ots-card" aria-labelledby="otn-week">
       <h2 id="otn-week">This week</h2>
-      {best.length + rest.length === 0 && <p>Nothing new in the last seven days.</p>}
+      {!more && count === 0 && <p>Nothing new in the last seven days.</p>}
       {best.length > 0 && (
         <ul class="otn-list otn-bests">
           {best.map((entry) => (
@@ -92,7 +96,14 @@ function ThisWeek(props: {
           ))}
         </ul>
       )}
-      <Lines groups={rest} fresh={props.fresh} />
+      <Lines groups={pages} fresh={props.fresh} />
+      {count > 0 && more && (
+        <details class="otn-smaller">
+          <summary>{`${count} smaller ${count === 1 ? "change" : "changes"}`}</summary>
+          <Lines groups={smaller} fresh={props.fresh} />
+        </details>
+      )}
+      {!more && <Lines groups={smaller} fresh={props.fresh} />}
     </section>
   );
 }

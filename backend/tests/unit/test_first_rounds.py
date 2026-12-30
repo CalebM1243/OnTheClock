@@ -17,6 +17,7 @@ from ontheclock.recommend import live
 from tests.conftest import FakeSleeperAPI
 from tests.unit.test_api import serve_projections
 from tests.unit.test_api_practice import LEAGUE, PRACTICE, practice_api, season
+from tests.unit.test_practice_leagues import keeper_league
 
 __all__ = ["season"]
 
@@ -219,6 +220,22 @@ def keys(tmp_path: Path, count: int) -> tuple[Path, list[dict[str, str]]]:
     with AccountStore(accounts) as store:
         made = [store.create(f"person {n}")[1] for n in range(count)]
     return accounts, [{"Authorization": f"Bearer {key}"} for key in made]
+
+
+def test_your_kept_player_is_in_the_round_he_costs(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    keeper_league(fake_sleeper)  # "4984" costs team 4 pick 26; team 1 keeps "5002"
+    with serving(tmp_path) as api:
+        jobs(api, runs=3)
+        got = finished(api, {"sleeperLeague": LEAGUE, "team": "4", "slot": 4})
+        assert got["state"] == "done", got
+        for run in got["runs"]:
+            numbers = [p["pickNo"] for p in run["picks"]]
+            assert numbers == sorted(numbers)
+            # Pick 26 in the league's order, round 3: the chosen spot moves the pick, not the round.
+            assert [p["round"] for p in run["picks"] if p["playerId"] == "4984"] == [3]
+            assert "5002" not in [p["playerId"] for p in run["picks"]]
 
 
 def test_one_person_waits_for_their_own_and_a_full_line_is_refused(

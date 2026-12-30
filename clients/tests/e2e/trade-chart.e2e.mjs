@@ -1,6 +1,7 @@
-// The trade chart (#2237) in a real Chromium: a desktop, a phone and the narrowest phone,
-// dark and light. Put players on both sides, see the sums and the trade check's answer,
-// draw the picture, and go on to the trade check with the same players.
+// Trade values (#2237, #3009) in a real Chromium: a desktop, a phone and the narrowest phone,
+// dark and light. Put players on both sides from the list and by name, a kicker among them,
+// see the sums, check the trade, draw the picture, change the league, and open the trade
+// check's old address.
 //
 //   npm run build:dashboard && node tests/e2e/trade-chart.e2e.mjs
 //
@@ -58,19 +59,32 @@ const CHECK = {
     notes: [],
 };
 
+const KICKER = { playerId: "900", name: "Long Boot", position: "K", team: "KC" };
+
 async function walk(page, settings, shot) {
     await page.getByText("Most leagues don't trade any more.").waitFor();
     for (const name of [`Give ${NAMES[0]}`, `Get ${NAMES[1]}`, `Get ${NAMES[2]}`])
         await page.getByRole("button", { name }).click();
-    await page.getByText("The trade check says:").waitFor();
+    await page.getByText("The check says:").waitFor();
+    await page.getByLabel("Add a player you give").fill("Long Boot");
+    await page.locator(".otk-found button").first().click();
+    await page.getByText("1 player not on the chart").waitFor();
+    await page.getByRole("button", { name: "Check the trade" }).click();
+    await page.getByText("You give more, by 2.3 points a week").waitFor();
     await shot("sides");
     const problems = await pageProblems(page, null, settings);
     await page.getByRole("button", { name: "Share" }).click();
-    await page.getByRole("img", { name: /trade chart/i }).waitFor();
+    await page.getByRole("img", { name: /trade values/i }).waitFor();
     await shot("share");
     await page.keyboard.press("Escape");
-    await page.getByRole("link", { name: "Check it fully" }).click();
+    // Another league's rules keep the players chosen.
+    await page.getByRole("button", { name: "Change", exact: true }).click();
+    await page.locator('[data-field="scoring"] select:visible').selectOption("half");
     await page.getByRole("button", { name: `Remove ${NAMES[2]}` }).waitFor();
+    await page.getByRole("button", { name: `Remove ${KICKER.name}` }).waitFor();
+    // The old address leads here, with the page's own players found again from the address.
+    await page.goto(new URL("/app/trade-check/", page.url()).href);
+    await page.getByRole("heading", { name: "Trade values" }).waitFor();
     return problems;
 }
 
@@ -89,6 +103,7 @@ async function run(browser, base, device, settings, scheme) {
         await page.route("**/api/v1/**", (route) => route.fulfill(json({})));
         await page.route("**/api/v1/trade-chart?**", (route) => route.fulfill(json(CHART)));
         await page.route("**/api/v1/trade-check", (route) => route.fulfill(json(CHECK)));
+        await page.route("**/api/v1/keepers/players?**", (route) => route.fulfill(json([KICKER])));
         await page.addInitScript(() => {
             globalThis.localStorage.setItem(
                 "ontheclock.dashboard.v1",
@@ -98,7 +113,7 @@ async function run(browser, base, device, settings, scheme) {
         await page.goto(`${base}/app/trade-chart/`);
         problems.push(...(await walk(page, settings, shot)));
     } catch (error) {
-        problems.push(error.message.split("\n")[0]);
+        problems.push(error.message.split("\n").slice(0, 6).join(" | "));
     } finally {
         await context.close();
     }

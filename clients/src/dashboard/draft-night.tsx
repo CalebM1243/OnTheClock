@@ -31,11 +31,14 @@ import { READY_HREF } from "../site/links-to";
 import { Skeleton } from "../site/Skeleton";
 import { Problem } from "../site/Problem";
 import { NO_CONNECTION, OUR_SIDE } from "../site/problem-words";
+import { DraftGoal } from "./DraftGoal";
+import { moveGoals } from "../league/goals";
 import { draftedSinceRead, loadDraftRecord, type DraftRecord } from "./draft-record-store";
 import { DraftRecordCard } from "./DraftRecordCard";
 import { LEAGUE_UNREAD, type ReadLeague } from "./league-draft";
 import type { LoadYahoo, YahooNight } from "./yahoo-night";
 import { LeadCard } from "./Lobby";
+import { DraftPrepLater } from "./DraftPrepLater";
 import { OtherCardsLater } from "./OtherCardsLater";
 import { goToLeague, NewSeason } from "../league/NewSeason";
 import { findRenewal, type Renewal } from "../league/renewal";
@@ -458,7 +461,7 @@ function NewSeasonCard(props: {
   readonly plain: boolean;
   readonly line?: boolean;
 }): JSX.Element {
-  const { storage, leagueUser, onRenewed } = props.page;
+  const { storage, leagueUser, leagueId, token, onRenewed } = props.page;
   return (
     <NewSeason
       found={props.found}
@@ -466,9 +469,16 @@ function NewSeasonCard(props: {
       plain={props.plain}
       line={props.line === true}
       listHref="/app/league/"
-      onGo={(league) =>
-        goToLeague(storage, leagueUser ?? "", league, onRenewed ?? (() => location.reload()))
-      }
+      onGo={(league) => {
+        // Goals kept for the old league go with it; a reload must not cut that short.
+        void moveGoals(
+          { fetch: (url, init) => fetch(url, init), serverUrl: location.origin, token },
+          `sleeper:${leagueId ?? ""}`,
+          `sleeper:${league.leagueId}`,
+        ).finally(() =>
+          goToLeague(storage, leagueUser ?? "", league, onRenewed ?? (() => location.reload())),
+        );
+      }}
     />
   );
 }
@@ -620,6 +630,26 @@ function openSheet(props: DraftNightProps, league: NextLeague): void {
   });
 }
 
+/** The chosen league's first rounds, pick neighbours and plan, until its draft is on. */
+function Prep(props: {
+  readonly page: DraftNightProps;
+  readonly league: NextLeague;
+}): JSX.Element | null {
+  const { league } = props;
+  const { loadDay, leagueUser, storage, token } = props.page;
+  if (league.onNow || !league.chosen || loadDay === undefined) return null;
+  return (
+    <DraftPrepLater
+      key={league.leagueId}
+      league={league}
+      leagueUser={leagueUser}
+      loadDay={loadDay}
+      storage={storage}
+      token={token}
+    />
+  );
+}
+
 function Next(props: {
   readonly page: DraftNightProps;
   readonly league: NextLeague;
@@ -654,6 +684,12 @@ function Next(props: {
         onSheet={props.others.length === 0 ? undefined : () => openSheet(page, league)}
         {...(props.after === undefined ? {} : { after: props.after })}
       />
+      <DraftGoal
+        key={`goal-${league.leagueId}`}
+        league={`${league.platform}:${league.leagueId}`}
+        token={token}
+        now={Date.now()}
+      />
       {league.onNow || LeftToDo === null ? null : (
         <LeftToDo
           key={league.leagueId}
@@ -668,6 +704,7 @@ function Next(props: {
           onBoard={() => openBoard(page, league)}
         />
       )}
+      <Prep page={page} league={league} />
       {props.others.length === 0 ? null : (
         <OtherCardsLater
           page={page}

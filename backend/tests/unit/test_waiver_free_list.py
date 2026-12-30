@@ -196,6 +196,15 @@ def test_the_positions_with_someone_free_are_named_in_tab_order() -> None:
     assert free_players(_context(ROSTER, ["tfree"], points=POINTS)).positions == (Position.TE,)
 
 
+def test_a_position_the_lineup_cannot_start_is_not_listed() -> None:
+    lineup = ["RB", "RB", "WR", "FLEX", "BN", "BN", "BN"]
+    ctx = _context(ROSTER, FREE, {}, points=POINTS, lineup=lineup)
+    answer = free_players(ctx)
+    assert answer.positions == (Position.RB, Position.WR, Position.TE)
+    assert "qfree" not in _ids(ctx)
+    assert _ids(ctx, Position.QB) == []
+
+
 def test_a_position_with_nobody_free_is_an_empty_list() -> None:
     answer = free_players(_context(ROSTER, ["tfree"], points=POINTS), Position.RB)
     assert answer.players == ()
@@ -233,3 +242,30 @@ def test_a_move_the_league_does_not_allow_shows_no_gain() -> None:
 
 def test_the_order_is_the_same_on_every_read() -> None:
     assert _ids(_league()) == _ids(_league())
+
+
+def test_your_players_are_priced_as_the_free_ones_are() -> None:
+    before = free_players(_league())
+    mine = {row.player.player_id: row for row in before.mine}
+    assert set(mine) == set(ROSTER)
+    # The same man, dropped: the free list says the number the roster said.
+    freed = _context([p for p in ROSTER if p != "r3"], [*FREE, "r3"], points=POINTS)
+    listed = {row.player.player_id: row for row in free_players(freed, Position.RB).players}
+    assert listed["r3"].ahead == mine["r3"].ahead
+    assert listed["r3"].this_week == mine["r3"].this_week
+
+
+def test_the_best_free_player_of_each_of_your_positions_is_given() -> None:
+    answer = free_players(_league())
+    assert [row.player.player_id for row in answer.best] == ["qfree", "rbest", "wfree"]
+
+
+def test_one_position_gives_no_roster() -> None:
+    answer = free_players(_league(), Position.RB)
+    assert (answer.mine, answer.best) == ((), ())
+
+
+def test_a_player_in_an_ir_slot_is_marked() -> None:
+    ctx = _context(ROSTER, FREE, points=POINTS, injuries={"r9": "IR"}, reserve=["r9"])
+    marked = [row.player.player_id for row in free_players(ctx).mine if row.reserve]
+    assert marked == ["r9"]

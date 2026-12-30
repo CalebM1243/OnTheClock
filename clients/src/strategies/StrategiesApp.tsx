@@ -15,6 +15,7 @@ import { StrategiesPage } from "./StrategiesPage";
 import { PageHeader } from "../site/PageHeader";
 import { Loading } from "../league/Loading";
 import { useRewindLinked } from "../rewind/ready";
+import { AuctionLine } from "../site/AuctionLine";
 import { SiteFooter } from "../ui/SiteNav";
 
 export interface StrategiesAppProps {
@@ -65,6 +66,7 @@ export function StrategiesApp(props: StrategiesAppProps): JSX.Element {
         line="Against our draft advice, not an average manager."
         hide={rewindLinked ? [] : ["rewind"]}
       />
+      <AuctionLine storage={storage} />
       <Body loaded={loaded} onRetry={() => setAttempt((n) => n + 1)} />
       <SiteFooter from="strategies" />
     </div>

@@ -60,6 +60,7 @@ const PAGES = {
     handcuffs: { general: "it was tried on Sleeper leagues" },
     leaders: { shows: /Paper Lanterns/ },
     hindsight: { shows: NAMED, general: "Sleeper drafts are found here too" },
+    monday: { shows: /Harbor Lights/ },
     moves: { general: "the clubs are from Sleeper's list of players" },
     new: { general: "it tells of both sites" },
     injuries: { general: "the injury tags are from Sleeper's list" },
@@ -204,6 +205,10 @@ const PLAYOFFS = JSON.parse(
     readFileSync(new URL("../fixtures/nfl-playoffs.json", import.meta.url), "utf8"),
 );
 
+const MONDAY = JSON.parse(
+    readFileSync(new URL("../fixtures/monday-mock.json", import.meta.url), "utf8"),
+);
+
 /** The ages, rounds and splits pages' own numbers: made up, a few rows each. */
 const AGES = {
     season: 2027,
@@ -242,6 +247,7 @@ const GENERAL = {
     "/api/v1/ages": AGES,
     "/api/v1/ages/yours": { players: [] },
     "/api/v1/draft-rounds": DRAFT_ROUNDS,
+    "/api/v1/practice/monday": MONDAY,
     "/api/v1/milestones": {
         season: 2026,
         week: 1,

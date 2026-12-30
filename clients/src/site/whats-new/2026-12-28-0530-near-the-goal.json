@@ -1,5 +1,6 @@
 {
   "title": "Chances near the goal line",
   "text": "Who gets the carries and targets inside the 20, the 10 and the 5.",
-  "href": "/app/near-the-goal/"
+  "href": "/app/near-the-goal/",
+  "adds": true
 }

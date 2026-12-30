@@ -188,6 +188,8 @@ export interface DraftGridProps {
   readonly picks: readonly DraftPick[];
   /** A traded pick: who made it, and whether that is the person. */
   readonly traded?: (pick: DraftPick) => { readonly name: string; readonly mine: boolean } | null;
+  /** Makes each team's name a button (the Monday mock lists its picks). */
+  readonly onTeam?: (slot: number) => void;
   /** The live page's board: a quieter mark for the pick on the clock, and only the
    * person's next pick outlined. `opensAt`: the round to open on while no pick is on the
    * clock. */
@@ -225,7 +227,13 @@ export function DraftGrid(props: DraftGridProps): JSX.Element {
                 data-mine={team.slot === slot ? "" : undefined}
                 title={team.name}
               >
-                {team.name}
+                {props.onTeam === undefined ? (
+                  team.name
+                ) : (
+                  <button type="button" onClick={() => props.onTeam?.(team.slot)}>
+                    {team.name}
+                  </button>
+                )}
               </th>
             ))}
           </tr>

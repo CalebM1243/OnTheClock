@@ -614,6 +614,16 @@
      "title": "Picksbeforenext",
      "type": "integer"
     },
+    "picksFrom": {
+     "default": "sleeper",
+     "enum": [
+      "sleeper",
+      "ffc"
+     ],
+     "title": "Picksfrom",
+     "type": "string",
+     "x-omitted": true
+    },
     "players": {
      "items": {
       "$ref": "#/components/schemas/PlayerOdds"
@@ -982,6 +992,32 @@
     "state"
    ],
    "title": "BracketTeamOut",
+   "type": "object"
+  },
+  "Call": {
+   "additionalProperties": false,
+   "properties": {
+    "better": {
+     "default": "same",
+     "enum": [
+      "much_worse",
+      "worse",
+      "same",
+      "better",
+      "much_better"
+     ],
+     "title": "Better",
+     "type": "string"
+    },
+    "misses": {
+     "default": 0,
+     "maximum": 17.0,
+     "minimum": 0.0,
+     "title": "Misses",
+     "type": "integer"
+    }
+   },
+   "title": "Call",
    "type": "object"
   },
   "CardMoveOut": {
@@ -3444,6 +3480,14 @@
      "type": "array",
      "x-omitted": true
     },
+    "bench": {
+     "items": {
+      "$ref": "#/components/schemas/LineupPlayerOut"
+     },
+     "title": "Bench",
+     "type": "array",
+     "x-omitted": true
+    },
     "best": {
      "items": {
       "$ref": "#/components/schemas/LineupSeatOut"
@@ -3641,6 +3685,14 @@
      "default": false,
      "title": "Rainpending",
      "type": "boolean",
+     "x-omitted": true
+    },
+    "reserve": {
+     "items": {
+      "$ref": "#/components/schemas/LineupPlayerOut"
+     },
+     "title": "Reserve",
+     "type": "array",
      "x-omitted": true
     },
     "setSeats": {
@@ -3874,6 +3926,12 @@
       }
      ],
      "title": "Scored",
+     "x-omitted": true
+    },
+    "taxi": {
+     "default": false,
+     "title": "Taxi",
+     "type": "boolean",
      "x-omitted": true
     },
     "team": {
@@ -6953,6 +7011,11 @@
      "default": 0,
      "title": "Earlyrounds",
      "type": "integer"
+    },
+    "lastSeason": {
+     "default": false,
+     "title": "Lastseason",
+     "type": "boolean"
     },
     "leaguemates": {
      "items": {

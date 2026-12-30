@@ -230,6 +230,7 @@ export function TeamNamesPage(props: TeamNamesProps): JSX.Element {
       <PageHeader
         page={null}
         heading="Fantasy team names"
+        help="teamnames"
         line="Made from your own players, any player, or a theme. Tap a name to copy it."
       />
       <div class="ots-page">

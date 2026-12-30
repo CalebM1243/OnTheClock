@@ -8,6 +8,7 @@ export const DEPTH_CSS = `
 .ot-dw-list li { min-width: 0; overflow-wrap: anywhere; padding: 8px 12px; border-radius: var(--ot-radius-md); background: var(--ot-inset); }
 .ot-dw-move { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-2); margin: 4px 0 0; }
 .ot-dw-way { font-weight: 600; }
+.ot-dw-move a { display: inline-flex; align-items: center; min-height: var(--ot-control); }
 .ot-dw-way[data-way="up"] { color: var(--ot-good); }
 .ot-dw-way[data-way="down"] { color: var(--ot-bad); }
 `;

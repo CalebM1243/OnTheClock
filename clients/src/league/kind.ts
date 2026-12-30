@@ -162,3 +162,7 @@ export function dynastyLeague(props: Pick<TabProps, "storage" | "platform">): bo
   const { storage, platform } = props;
   return platform === "sleeper" && isDynasty(storage, chosenLeague(storage, platform)?.leagueId);
 }
+
+/** A dynasty league trades on with the season over, unless it never could. */
+export const stillTrades = (props: Pick<TabProps, "storage" | "platform">): boolean =>
+  dynastyLeague(props) && !knownNoMoves(props).trades;

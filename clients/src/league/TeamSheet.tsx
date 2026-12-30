@@ -6,7 +6,7 @@
  * works out nothing of its own. Loaded with `import()` by TeamTap.tsx.
  */
 import type { ComponentChildren, JSX } from "preact";
-import { useLayoutEffect, useRef } from "preact/hooks";
+import { useContext, useLayoutEffect, useRef } from "preact/hooks";
 
 import type {
   CardMoveOut,
@@ -28,6 +28,7 @@ import { Icon } from "../site/Icon";
 import { showDialog, type Slide, useOverPage, useSlide } from "../site/over-page";
 import { TeamDisc } from "../site/TeamDisc";
 import { extrasWords } from "./insights";
+import { OnlyPages } from "./limit";
 import { chosenLeague, loadRivalries, loadTransactions } from "./load";
 import { record } from "./Luck";
 import { meta } from "./more-meta";
@@ -318,7 +319,9 @@ function OwnNote(props: {
   readonly known: readonly unknown[];
 }) {
   const { place } = props;
-  const on = !props.yours && props.known.some((one) => one !== null);
+  // The sample league has nobody to write about, and nowhere to keep it.
+  const sample = useContext(OnlyPages) !== null;
+  const on = !sample && !props.yours && props.known.some((one) => one !== null);
   const { fetch, serverUrl, token, platform, leagueId, team, name } = place;
   const server = { fetch: fetch, serverUrl, token };
   const mates = useMates(server, on ? mateLeague(platform, leagueId) : null);
@@ -331,7 +334,7 @@ function Ways(props: {
   readonly place: TeamSheetProps;
   readonly yours: boolean;
   readonly guillotine: boolean;
-  /** They say when the season is over: no trade to start. */
+  /** They say when the season is over: no lineup to set and no trade to start. */
   readonly rosters: Rosters;
   readonly close: (next?: () => void) => void;
 }) {
@@ -348,7 +351,7 @@ function Ways(props: {
     go(meta("compare").id)();
   };
   const ways: (readonly [string, () => void] | false)[] = yours
-    ? [place.view !== "lineup" && (["See your lineup", go("lineup")] as const)]
+    ? [place.view !== "lineup" && !over && (["See your lineup", go("lineup")] as const)]
     : [
         place.view !== "trade" &&
           !props.guillotine &&

@@ -18,6 +18,7 @@ import { Loading } from "../league/Loading";
 import { DraftsOnly } from "../site/DraftsOnly";
 import { LeagueBar } from "../site/LeagueBar";
 import { loadSetupWithLeague } from "../site/league-link";
+import { lastSeasonLine } from "../site/last-season";
 import { practiceHref } from "../site/practice-link";
 import { loadScouting, shareText, type Platform, type Scouted } from "./load";
 import { shortHabits } from "./short-habit";
@@ -82,6 +83,7 @@ export function ScoutingApp(props: ScoutingAppProps): JSX.Element {
           token={token}
           fetch={props.fetch}
           choose={choose}
+          lastSeason
         />
         <DraftsOnly setup={setup} storage={storage} />
         {source.kind === "typed" ? (
@@ -241,6 +243,7 @@ function Body(props: {
 export function freshnessText(report: ScoutingReport, now: number): string {
   const age = ageText(report.readAt, now);
   if (age === "") return "";
+  if (report.lastSeason && report.readAt !== null) return lastSeasonLine(report.readAt);
   return `Sent by the extension from the ESPN league page (${age}). Open the league on ESPN again to refresh it.`;
 }
 
@@ -324,7 +327,7 @@ function NoPast(props: {
       >
         {why}
       </Empty>
-      <Board report={report} mySlot={props.mySlot} />
+      <Board report={report} mySlot={props.mySlot} bare />
     </>
   );
 }
@@ -400,23 +403,29 @@ function Board(props: {
   readonly mySlot: number | null;
   /** Where the forecast comes from, when not from this league's drafts. */
   readonly why?: string;
+  /** The page has said that nobody has a past draft: only a row with a note says more. */
+  readonly bare?: boolean;
 }): JSX.Element {
   const { report } = props;
-  const mates = inDraftOrder(report.leaguemates);
+  const own = useContext(MatesContext);
+  const everyone = inDraftOrder(report.leaguemates);
+  const mates =
+    props.bare === true
+      ? everyone.filter((m) => known(m) || own?.notes?.has(m.managerId) === true)
+      : everyone;
   const half = Math.ceil(mates.length / 2);
   const past = mates.some((m) => m.seasons > 0);
   const usual = usualSeasons(mates);
-  const own = useContext(MatesContext);
   return (
     <>
       {own !== null && (
         <Questions
           mates={own}
-          teams={mates.map((m) => ({ managerId: m.managerId, name: m.teamName }))}
+          teams={everyone.map((m) => ({ managerId: m.managerId, name: m.teamName }))}
         />
       )}
       <FirstRound report={report} why={props.why} />
-      {(own !== null || report.leaguemates.some(known)) && (
+      {mates.length > 0 && (own !== null || mates.some(known)) && (
         <div class="ots-card osc-mates">
           {[mates.slice(0, half), mates.slice(half)].map((column, c) => (
             <ul key={c} aria-label={c === 0 ? "Leaguemates" : "More leaguemates"}>

@@ -4,6 +4,7 @@ import type { JSX } from "preact";
 import { useContext, useState } from "preact/hooks";
 
 import type { BoardOut, BoardPlayer } from "../core/api.gen";
+import { CallMark } from "../calls/CallMark";
 import { bareId } from "../core/player-id";
 import { Tap } from "../player/Tap";
 import { FOUR } from "../rankings/columns";
@@ -11,7 +12,7 @@ import { PlayerPic } from "../ui/PlayerPic";
 import { StatusTag } from "../ui/StatusTag";
 import { useAddedRows } from "../ui/added-rows";
 import { DraftSpotContext } from "./DraftOrder";
-import { boardFacts, noteFieldId, priceLine } from "./facts";
+import { boardFacts, noteFieldId, PriceTag } from "./facts";
 import { injuryText, listedOut, POSITIONS } from "./model";
 import {
   AuctionContext,
@@ -158,13 +159,13 @@ function SideRow(props: {
             season={board.standsInFor === null ? null : board.season}
           />
         )}
+        <CallMark player={player} />
         <TagChip note={note} always={false} />
-        {kept ? (
-          <span class="otb-badge otb-kept">Kept</span>
-        ) : (
-          auction !== null && <span class="otb-side-price">{priceLine(auction, player)}</span>
+        {kept && <span class="otb-badge otb-kept">Kept</span>}
+        {!kept && auction !== null && !(auction.failed && auction.prices === null) && (
+          <PriceTag auction={auction} player={player} />
         )}
-        <span class="otb-side-value">
+        <span class="otb-side-value" data-second={auction === null ? undefined : "true"}>
           <span class="ot-sr">value </span>
           {player.value.toFixed(0)}
         </span>
@@ -202,9 +203,13 @@ const SIDE_CSS = `
 .otb-side-who { display: flex; flex: 1 1 0; flex-wrap: wrap; align-items: baseline; column-gap: var(--ot-space-1); min-width: 0; height: 1.5em; overflow: hidden; line-height: 1.5; white-space: nowrap; }
 .otb-side-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-weight: 650; }
 .otb-side-club { flex: none; color: var(--ot-muted); font-size: var(--ot-text-xs); }
-.otb-side-price, .otb-side-value { flex: none; font-variant-numeric: tabular-nums; }
+.otb-side-row .otb-pricetag, .otb-side-value { flex: none; font-variant-numeric: tabular-nums; }
 .otb-side-price { color: var(--ot-text-2); font-size: var(--ot-text-xs); }
 .otb-side-value { font-weight: 700; }
+.otb-side-row .otb-pricetag { gap: 0; }
+.otb-side-row .otb-pricetag .otb-valnum { font-size: var(--ot-text-md); }
+.otb-side-row .otb-pricetag small { font-size: var(--ot-text-xs); }
+.otb-side-value[data-second] { font-weight: 400; color: var(--ot-muted); font-size: var(--ot-text-xs); }
 .otb-side-row[data-kept] :is(.otb-side-name, .otb-side-value) { color: var(--ot-muted); }
 .otb-side-row .otc-star { flex: none; width: 32px; min-width: 32px; min-height: 32px; height: 32px; padding: 0; border: 0; background: none; box-shadow: none; border-radius: var(--ot-radius-md); color: var(--ot-muted); position: relative; z-index: 1; }
 .otb-side-row .otc-star[aria-pressed="true"] { color: var(--ot-accent-text); }

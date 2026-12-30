@@ -198,6 +198,20 @@ try {
     const sales = (await held(page)).sales;
     check(sales.length === 10 * SPOTS_EACH, "every player is sold", sales.length);
     await tv.getByText("The auction is done", { exact: true }).waitFor();
+    // On an upright phone the head wraps: all of it stays on the screen.
+    await tv.setViewportSize({ width: 390, height: 844 });
+    const head = await tv.evaluate(() => {
+        const boxes = [...document.querySelectorAll(".oth-tv-top > *")].map((el) =>
+            el.getBoundingClientRect(),
+        );
+        const inside = boxes.every((b) => b.left >= 0 && b.right <= globalThis.innerWidth);
+        const apart = boxes.every((a, i) =>
+            boxes.slice(i + 1).every((b) => a.bottom <= b.top + 1 || a.right <= b.left + 1),
+        );
+        return { inside, apart };
+    });
+    check(head.inside && head.apart, "the TV's head fits an upright phone", head);
+    await tv.setViewportSize({ width: 1920, height: 1080 });
     check(errors.length === 0, "a whole auction: no errors", errors);
     for (const [button, file] of [
         ["Spreadsheet", "auction.csv"],

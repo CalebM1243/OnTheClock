@@ -65,9 +65,9 @@ function tabs(view: { at: string }) {
 
 describe("the row the League page's tabs lie in", () => {
   it("has the four tabs, then More, then any page opened from More", () => {
-    expect(["week", "lineup", "waivers", "trade", "more", "odds"].map(placeOf)).toEqual([
-      0, 1, 2, 3, 4, 5,
-    ]);
+    expect(["week", "lineup", "waivers", "trade", "more", "odds"].map((id) => placeOf(id))).toEqual(
+      [0, 1, 2, 3, 4, 5],
+    );
     expect(placeOf("leagues")).toBe(-1);
   });
 

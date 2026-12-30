@@ -425,6 +425,15 @@
      ],
      "title": "Maxkeepers"
     },
+    "picksFrom": {
+     "default": "sleeper",
+     "enum": [
+      "sleeper",
+      "ffc"
+     ],
+     "title": "Picksfrom",
+     "type": "string"
+    },
     "roundsEarlier": {
      "title": "Roundsearlier",
      "type": "integer"

@@ -37,6 +37,7 @@ from ontheclock.adapters.sleeper.projections import listed_places
 from ontheclock.api.league_names import team_names_of_league
 from ontheclock.api.powerrank import get_store_of
 from ontheclock.api.security import limit_client, require_token
+from ontheclock.api.shown_picks import Source, picks_source, rows_to_show
 from ontheclock.api.transactions import EspnLeagueId, get_card_store_of
 from ontheclock.api.turns import TooManyWaiting, Turns
 from ontheclock.api.waivers import _caller_key, get_espn_news, get_espn_store_of, league_place
@@ -503,7 +504,8 @@ class BackPlayer(DomainModel):
     position: str | None
     team: str | None
     pick: int
-    """His usual pick: his place on the ADP list of the league's format."""
+    """His usual pick: his place on the ADP list of the league's format, as the caller may
+    see it (#2918); 0: not on that list."""
 
 
 class EveryoneOut(DomainModel):
@@ -518,6 +520,8 @@ class EveryoneOut(DomainModel):
     rounds_earlier: int
     teams: list[TeamGuess]
     back: list[BackPlayer]
+    picks_from: Source = "sleeper"
+    """Whose average picks ``back`` holds."""
     unmatched: int = Field(default=0, exclude_if=lambda v: not v, json_schema_extra=OMITTED)
     """ESPN: rostered players we couldn't match, left out (left out when none)."""
 
@@ -578,6 +582,7 @@ class _Table:
             slots=fmt.slots or None,
             pass_td=6 if (fmt.pass_td or 4) >= 6 else 4,
         )
+        self.payload = inputs.payload
         self.league = _league_of(self.format)
         self.auction = fmt.draft_type == "auction"
         self.rounds = min(self.league.rounds, MAX_ROUNDS)
@@ -666,7 +671,12 @@ async def _team_guess(request: Request, table: _Table, team: TeamRead) -> TeamGu
     )
 
 
-def _back(table: _Table, teams: Sequence[TeamGuess]) -> list[BackPlayer]:
+async def _back(request: Request, table: _Table, teams: Sequence[TeamGuess]) -> list[BackPlayer]:
+    """Who comes back, by the list the keepers were worked out with; the pick beside each
+    is the caller's own list's."""
+    field = table.league.adp_key
+    rows = await rows_to_show(request, table.payload.season, table.payload.rows, (field,))
+    shown = listed_places(rows, field)
     kept = {p.player_id for team in teams for p in team.keepers}
     return [
         BackPlayer(
@@ -674,9 +684,9 @@ def _back(table: _Table, teams: Sequence[TeamGuess]) -> list[BackPlayer]:
             name=table.known[p].name,
             position=position.value if (position := table.known[p].position) else None,
             team=table.known[p].nfl_team,
-            pick=max(1, round(place)),
+            pick=max(1, round(shown[p])) if p in shown else 0,
         )
-        for p, place in back_in_the_draft(table.places, table.known, kept, BACK_IN)
+        for p, _ in back_in_the_draft(table.places, table.known, kept, BACK_IN)
     ]
 
 
@@ -732,7 +742,10 @@ async def _everyone(
     table = _Table(read, inputs, most or MAX_KEEPERS)
     async with _guesses(request).lock(key):
         teams = [await _team_guess(request, table, team) for team in read.teams]
-    return out.model_copy(update={"teams": teams, "back": _back(table, teams)})
+    back = await _back(request, table, teams)
+    return out.model_copy(
+        update={"teams": teams, "back": back, "picks_from": picks_source(request)}
+    )
 
 
 NO_ESPN_READ = "No ESPN read of this league yet: open it on ESPN with the extension."

@@ -113,7 +113,7 @@ describe("the card", () => {
 
   it("marks the players marked on the Board", async () => {
     draw(day(), [{ playerId: "sleeper:1005", tag: "target", note: "" }]);
-    expect((await screen.findAllByText("Target")).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText("On my list")).length).toBeGreaterThan(0);
   });
 
   it("says what the numbers leave out", async () => {
@@ -264,10 +264,10 @@ describe("his view before the draft", () => {
   it("stars him, and his row says it at once", async () => {
     const opened = await view();
     const star = await within(opened.view).findByRole("button", { name: "Player 4 on my list" });
-    expect(screen.queryByText("Target")).toBeNull();
+    expect(screen.queryByText("On my list", { selector: ".otl-tagged" })).toBeNull();
     fireEvent.click(star);
-    expect((await screen.findAllByText("Target")).length).toBeGreaterThan(0);
-    expect(within(opened.view).getByText("On my list")).toBeTruthy();
+    const tag = { selector: ".otl-tagged" };
+    expect((await screen.findAllByText("On my list", tag)).length).toBeGreaterThan(0);
     expect(opened.asked.some((a) => a.startsWith("PUT"))).toBe(true);
   });
 
@@ -276,7 +276,8 @@ describe("his view before the draft", () => {
     await screen.findAllByText("Avoid");
     const star = await within(opened.view).findByRole("button", { name: "Player 4 on my list" });
     fireEvent.click(star);
-    expect((await screen.findAllByText("Target")).length).toBeGreaterThan(0);
+    const tag = { selector: ".otl-tagged" };
+    expect((await screen.findAllByText("On my list", tag)).length).toBeGreaterThan(0);
     expect(screen.queryByText("Avoid")).toBeNull();
   });
 });

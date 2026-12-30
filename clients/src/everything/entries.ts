@@ -30,6 +30,8 @@ export interface Entry {
   readonly added: string;
   /** Opens without an account (`open` in its page.json). */
   readonly open: boolean;
+  /** Now a view of another page: found by search, pins and "Opened lately", not listed. */
+  readonly inside: boolean;
 }
 
 export const ENTRIES: readonly Entry[] = [
@@ -42,8 +44,9 @@ export const ENTRIES: readonly Entry[] = [
     league: true,
     added: "",
     open: false,
+    inside: false,
   })),
-  ...EVERYTHING.map(([folder, label, group, line, icon, added, open]) => ({
+  ...EVERYTHING.map(([folder, label, group, line, icon, added, open, inside]) => ({
     href: addressOf(folder),
     label,
     group,
@@ -52,6 +55,7 @@ export const ENTRIES: readonly Entry[] = [
     league: false,
     added,
     open,
+    inside,
   })),
 ];
 

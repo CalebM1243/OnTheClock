@@ -6,8 +6,10 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import Literal, Protocol
+
+from ontheclock.waivers import more_stats
 
 Per = Literal["total", "game"]
 Position = Literal["all", "QB", "RB", "WR", "TE", "FLEX"]
@@ -61,6 +63,10 @@ class Line:
     points: float
     numbers: Mapping[str, float | None]
     """By :data:`COLUMNS`, and ``snaps``: his share of his teams' offensive snaps."""
+    more: Mapping[str, float | None] = field(default_factory=dict)
+    """By :mod:`ontheclock.waivers.more_stats`; empty when they were not asked for."""
+    few: tuple[str, ...] = ()
+    """The tries too few for their rates to be ranked."""
 
 
 def summed(games: Iterable[Mapping[str, float]]) -> dict[str, float | None]:
@@ -101,7 +107,13 @@ def per_game(line: Line) -> Line:
         name: value if value is None or name == "snaps" else round(value / line.games, 1)
         for name, value in line.numbers.items()
     }
-    return replace(line, points=line.points / line.games, numbers=numbers)
+    more = {
+        name: round(value / line.games, 1)
+        if value is not None and name in more_stats.COUNTS
+        else value
+        for name, value in line.more.items()
+    }
+    return replace(line, points=line.points / line.games, numbers=numbers, more=more)
 
 
 def table(

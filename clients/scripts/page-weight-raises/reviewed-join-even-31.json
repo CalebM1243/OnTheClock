@@ -1,0 +1,15 @@
+{
+  "account+later": 3000,
+  "all+later": 3500,
+  "corrections+later": 2000,
+  "draft-order+later": 4000,
+  "host+later": 4000,
+  "how-long-out+later": 3000,
+  "nfl-playoffs+later": 4000,
+  "playoff-pool+later": 4000,
+  "recap+later": 4000,
+  "sample+later": 1000,
+  "seasons+later": 4000,
+  "team-names+later": 4000,
+  "who-is-it+later": 4000
+}

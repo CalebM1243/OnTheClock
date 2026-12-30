@@ -148,6 +148,8 @@ const LIGHT_MARK = "{--ot-mark-starter:#d98a00;--ot-mark-backup:#2a1911}";
 
 /** The League page's title: the one of the open tab, else a shape (site/first-screen.tsx). */
 const TABS = ["week", "lineup", "waivers", "trade", "more", "leagues"];
+/** The tabs of a league whose season is over, beside its first one (league/after-tabs.ts). */
+const AFTER = ["recap", "standings", "league-history", "trade"];
 export const TITLE_CSS =
     ".otc-first-league .otl-bar-line{min-height:59px}.otc-first-league .ots-skel-bar{width:46%;margin:4px 0}" +
     // On a phone the league's name stands in the header, so there is no second line here.
@@ -156,6 +158,10 @@ export const TITLE_CSS =
     TABS.map((id) => `:root[data-tab=${id}] .otc-first-title[data-for=${id}]`).join() +
     "{display:block}" +
     `:root:is(${TABS.map((id) => `[data-tab=${id}]`).join()}) .otc-first-other{display:none}` +
+    // A league last seen with its season over: its own tabs, and the first one's other name.
+    ":root[data-row] :is(.otl-tabs [data-in],.otc-first-title[data-for=week]),:root:not([data-row]) .otl-tabs [data-after]," +
+    AFTER.map((id) => `:root:not([data-row~=${id}]) .otl-tabs [data-after=${id}]`).join() +
+    "{display:none}:root[data-row][data-tab=week] .otc-first-title[data-for=over]{display:block}" +
     // Someone in several leagues: the line back to them, or, on their own page, only its title.
     ":root:not([data-several]) .otc-first-all,:root[data-tab=leagues] :is(.otc-first-all,.otc-first-known .otl-tabs,.otc-first-league .ots-skel-bar,.otc-first-tab),:root:not([data-tab=leagues]) .otc-first-list{display:none}" +
     ":root[data-tab=leagues] .otc-first-league .otl-bar-line{min-height:0}" +

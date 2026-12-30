@@ -26,11 +26,23 @@ from collections import OrderedDict
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
+from typing import Literal
 
+from pydantic import Field
+
+from ontheclock.adapters.sleeper.projections import LIST_FIELDS
+from ontheclock.board.shown_picks import ShownPicks, match, our_players
 from ontheclock.domain.models import DomainModel
 from ontheclock.engine import DraftEngine
+from ontheclock.prediction.corpus import scoring_bucket
 from ontheclock.recommend.live import AdviceUnavailableError
-from ontheclock.report.build import DraftReport, ReportUnavailableError, report_draft
+from ontheclock.report.build import (
+    DraftReport,
+    ReportUnavailableError,
+    report_draft,
+    with_market,
+)
+from ontheclock.report.left import OMITTED
 from ontheclock.report.simulate import SimSettings
 from ontheclock.sessions.advice import (
     AdviceBusyError,
@@ -66,6 +78,10 @@ class ServedReport(DomainModel):
     report: DraftReport
     projections: ProjectionsUsed
     research: ResearchUsed | None = None
+    picks_from: Literal["sleeper", "ffc"] = Field(
+        default="sleeper", exclude_if=lambda v: v == "sleeper", json_schema_extra=dict(OMITTED)
+    )
+    """Whose average picks the report names (#2918); left out for Sleeper's."""
 
 
 @dataclass(eq=False)
@@ -101,8 +117,12 @@ class ReportService:
     def _running(self) -> int:
         return sum(not kept.task.done() for kept in self._kept.values())
 
-    async def report(self, session: DraftSession, *, owner: bool = False) -> ServedReport:
-        """The report on the session's draft, once it is over.
+    async def report(
+        self, session: DraftSession, *, owner: bool = False, others: ShownPicks | None
+    ) -> ServedReport:
+        """The report on the session's draft, once it is over. ``others``: the list to
+        hold the picks against for a caller who may not see Sleeper's (#2918); ``None``
+        only for one who may.
 
         Raises :class:`AdviceUnavailableError` (no report for this draft, or not yet:
         the message says why; ``AdviceNotSetUpError`` when the server has no advice),
@@ -129,11 +149,12 @@ class ReportService:
         self._kept.move_to_end(key)
         try:
             # Shielded: one impatient request must not cancel what others wait for.
-            return await asyncio.wait_for(asyncio.shield(kept.task), self.limits.timeout_seconds)
+            served = await asyncio.wait_for(asyncio.shield(kept.task), self.limits.timeout_seconds)
         except TimeoutError:
             raise AdviceBusyError(
                 "the draft report is still being worked out; try again in a moment"
             ) from None
+        return served if others is None else await _for_others(served, engine, inputs, others)
 
     async def grade(self, engine: DraftEngine, inputs: Inputs, *, seconds: float) -> ServedReport:
         """The report on a finished draft nobody follows (#2108), worked out on a
@@ -218,6 +239,30 @@ class ReportService:
         self._kept.clear()
         self._pool.shutdown(wait=False, cancel_futures=True)
         self._grades.shutdown(wait=False, cancel_futures=True)
+
+
+async def _for_others(
+    served: ServedReport, engine: DraftEngine, inputs: Inputs, others: ShownPicks
+) -> ServedReport:
+    """The kept report as someone who may not see Sleeper's average picks gets it. Made for
+    each request: what is kept is the same for everyone."""
+    engine = engine.copy()
+    context = engine.context
+    field = LIST_FIELDS[
+        scoring_bucket(context.scoring.points_per_reception, context.roster.is_superflex)
+    ]
+    theirs = await others.soon(context.season, field)
+
+    def work() -> ServedReport:
+        board = inputs.store.board(inputs.payload, context.scoring)
+        names = {b.player_id: b.name for b in board.baselines if b.name}
+        places = match(theirs, our_players(inputs.payload.rows))
+        report = with_market(
+            served.report, engine, names, {f"sleeper:{pid}": at for pid, at in places.items()}
+        )
+        return served.model_copy(update={"report": report, "picks_from": "ffc"})
+
+    return await asyncio.to_thread(work)
 
 
 async def _result_of(work: Future[ServedReport]) -> ServedReport:

@@ -7,6 +7,7 @@ import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import { noteShared, type ShareHow } from "../core/reports";
+import { CopyText } from "../league/CopyText";
 import { browserTabHistory, type TabHistory } from "../league/tab-history";
 import { showDialog, useOverPage, useSlide } from "../site/over-page";
 import { fitScale, HEIGHT, loadFonts, WIDTH, type Card } from "./canvas";
@@ -143,6 +144,8 @@ export function ShareSheet(props: {
   /** `null`: there is no picture to make yet, and `nothing` says why. */
   readonly card: Card | null;
   readonly nothing?: string;
+  /** The same in words, for a chat: copied beside the picture's buttons. */
+  readonly text?: string;
   readonly onClose: () => void;
   readonly children?: ComponentChildren;
 }): JSX.Element {
@@ -172,7 +175,9 @@ export function ShareSheet(props: {
       <style>{SHARE_STYLES}</style>
       <div class="ots-cardshare-head" {...slide}>
         <span class="ots-cardshare-grab" aria-hidden="true" />
-        <h2 id="ots-cardshare-title">Share this card</h2>
+        <h2 id="ots-cardshare-title">
+          {props.text === undefined ? "Share this card" : "Share the season"}
+        </h2>
         <button type="button" class="ot-btn" onClick={() => close()}>
           Close
         </button>
@@ -192,7 +197,12 @@ export function ShareSheet(props: {
       )}
       {props.children}
       {props.card !== null && made && <Buttons key={made.card.alt} made={made} />}
-      <p>{PRIVACY_LINE}</p>
+      {props.text !== undefined && (
+        <div class="ots-cardshare-buttons">
+          <CopyText text={props.text} label="Copy as text" name="The awards in words" />
+        </div>
+      )}
+      {(props.card !== null || props.text === undefined) && <p>{PRIVACY_LINE}</p>}
     </dialog>
   );
 }

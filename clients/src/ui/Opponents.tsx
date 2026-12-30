@@ -2,8 +2,8 @@
  * The panel's Opponents tab: a row for each other team, its roster so far by position
  * first. Who picks for a team (the three-way switch) waits behind a button on its row.
  */
-import type { JSX } from "preact";
-import { useLayoutEffect, useRef, useState } from "preact/hooks";
+import { createContext, type ComponentType, type JSX } from "preact";
+import { useContext, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import type { Presence } from "../core/api.gen";
 import { percent } from "../core/format";
@@ -32,12 +32,12 @@ interface Open {
 }
 
 /** The model's own guess, shown while the person has said nothing. */
-function likelyAutopick(row: OpponentRow): boolean {
+export function likelyAutopick(row: OpponentRow): boolean {
   return row.presence === "auto" && row.autopick !== null && row.autopick >= 0.5;
 }
 
 /** Who makes this team's picks, as the person sees it: three buttons, one pressed. */
-function PresenceControl({
+export function PresenceControl({
   row,
   busy,
   onChoose,
@@ -210,18 +210,24 @@ function RowEnd(props: {
   );
 }
 
+/** What the manager's past drafts show. */
+export function Habits({ row }: { readonly row: OpponentRow }): JSX.Element | null {
+  if (row.habits.length === 0) return null;
+  return (
+    <ul class="otc-opp-habits" aria-label={`${row.name} in past drafts`}>
+      {row.habits.map((habit) => (
+        <li key={habit}>{habit}</li>
+      ))}
+    </ul>
+  );
+}
+
 /** What stays under a row: habits from past drafts (when `habits`), and likely picks. */
 function Under({ row, picks, habits, brief, column }: RowProps & { readonly habits: boolean }) {
   return (
     <>
       {column ? null : <MateSaid managerId={row.managerId} />}
-      {habits && row.habits.length > 0 ? (
-        <ul class="otc-opp-habits" aria-label={`${row.name} in past drafts`}>
-          {row.habits.map((habit) => (
-            <li key={habit}>{habit}</li>
-          ))}
-        </ul>
-      ) : null}
+      {habits ? <Habits row={row} /> : null}
       <LikelyChips likely={column ? [] : row.likely} />
       {picks.map((pick) => (
         <div class="otc-opp-likely" key={pick.pickNo} data-brief={String(brief)}>
@@ -304,22 +310,35 @@ function Lists(props: {
   );
 }
 
-export function OpponentsTab({
-  opponents,
-  hasMe,
-  onSayPresence,
-  column = false,
-}: {
+export interface OpponentsTabProps {
   readonly opponents: OpponentsView;
   readonly hasMe: boolean;
   readonly onSayPresence: SayPresence | undefined;
   /** The column of teams picking before the person is on screen (`Rails.tsx`): the tab
    * then repeats none of it, and shows every team in two columns. */
   readonly column?: boolean;
-}): JSX.Element {
+}
+
+/** How the website draws the tab where the column has no room (`dashboard/OpponentsPhone.tsx`,
+ * #3078). None in the extension's panel. An auction has no picks to name and keeps the list. */
+export const OpponentsLook = createContext<ComponentType<OpponentsTabProps> | null>(null);
+
+export function OpponentsTab(props: OpponentsTabProps): JSX.Element {
+  const Look = useContext(OpponentsLook);
+  const { rows } = props.opponents;
+  if (rows.length === 0) return <Empty>No other teams to show.</Empty>;
+  const own = Look !== null && props.column !== true && rows.every((row) => row.budget === null);
+  return own ? <Look {...props} /> : <OpponentsList {...props} />;
+}
+
+function OpponentsList({
+  opponents,
+  hasMe,
+  onSayPresence,
+  column = false,
+}: OpponentsTabProps): JSX.Element {
   // Kept by team, not by place: the list is redrawn and reordered at every pick.
   const [open, setOpen] = useState<Open | null>(null);
-  if (opponents.rows.length === 0) return <Empty>No other teams to show.</Empty>;
   const onSay = opponents.canSay && onSayPresence !== undefined ? onSayPresence : null;
   const busy = opponents.rows.some((row) => row.saying);
   const before = opponents.rows.filter((row) => row.beforeMe || row.onTheClock);

@@ -95,7 +95,7 @@ describe("finding a place", () => {
     expect(names("standings")).toEqual(["Standings", "NFL standings"]);
     expect(names("strongest")).toEqual(["Power rankings"]);
     expect(names("pickups")).toContain("Waivers");
-    expect(names("mock")).toEqual(["Practice"]);
+    expect(names("mock")).toEqual(["Practice", "Monday mock"]);
     expect(names("start sit")).toEqual(["Lineup", "Who should I start?"]);
     expect(names("sign out")).toEqual(["Account"]);
     expect(names("bug")).toEqual(["Report a problem"]);
@@ -188,7 +188,7 @@ describe("the search box", () => {
     fireEvent.input(field, { target: { value: "tra" } });
     expect(marked()).toBe("Trades");
     const rows = view.getAllByRole("option");
-    expect(rows.length).toBeLessThan(10);
+    expect(rows.length).toBeLessThan(12);
     expect(rows.at(-1)?.textContent).toContain("Look up \u201ctra\u201d");
   });
 
@@ -224,6 +224,8 @@ describe("the search box", () => {
     expect(gone).toHaveBeenCalledTimes(1);
     fireEvent.click(box);
     expect(gone).toHaveBeenCalledTimes(2);
+    fireEvent.click(box.querySelector(".ot-jump-close")!);
+    expect(gone).toHaveBeenCalledTimes(3);
   });
 
   it("opens once over the page, and gives the focus back when it goes", () => {

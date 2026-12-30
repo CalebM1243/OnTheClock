@@ -243,6 +243,17 @@ describe("running an auction", () => {
     expect(kept.getItem(HOST_KEY)).toContain('"kind":"auction"');
   });
 
+  it("keeps the boxes for a team's money away until they are asked for", () => {
+    const { held } = run();
+    expect(screen.queryByLabelText("Money Owls started with")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Change money" }));
+    const box = screen.getByLabelText("Money Owls started with");
+    fireEvent.change(box, { target: { value: "55" } });
+    expect(held().setup.money[2]).toBe(55);
+    fireEvent.click(screen.getByRole("button", { name: "Close money" }));
+    expect(screen.queryByLabelText("Money Owls started with")).toBeNull();
+  });
+
   it("adds a kept player and changes a sale afterwards", () => {
     const { held } = run();
     fireEvent.click(screen.getByRole("button", { name: "Add a kept player" }));
@@ -265,6 +276,20 @@ describe("running an auction", () => {
     expect(teamsFor(TEAMS, "3")).toEqual([2]);
     expect(teamsFor(TEAMS, "hen")).toEqual([0]);
     expect(teamsFor(TEAMS, "zzz")).toEqual([]);
+  });
+});
+
+describe("a team with every spot filled", () => {
+  it("reads Full, with no most to bid", () => {
+    const auction = [1, 2, 3, 4].reduce((at, n) => bought(at, n, 0, 5), fresh());
+    render(<AuctionTv auction={auction} now={() => 0} storage={store()} />);
+    const tv = screen.getByRole("heading", { name: "Mud Hens" }).parentElement as HTMLElement;
+    expect(tv.textContent).toContain("Full");
+    cleanup();
+    run(auction);
+    const host = screen.getByText("Full").closest("section") as HTMLElement;
+    expect(within(host).getByRole("heading", { name: "Mud Hens" })).toBeTruthy();
+    expect(host.textContent).toContain("$20 left Full");
   });
 });
 

@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 
 import { DESKTOP, WAIT, check, drawn, lanes, serve } from "./audit.mjs";
-import { SCREENS, answers } from "./screens.mjs";
+import { SCREENS, openScreen } from "./screens.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const watchdog = setTimeout(() => {
@@ -63,11 +63,8 @@ const listed = (page) =>
 async function open(browser, bases, screen) {
     const page = await browser.newPage(DESKTOP);
     page.setDefaultTimeout(WAIT);
-    await answers(page);
     try {
-        const address = `${screen.panel ? bases.demo : bases.dashboard}${screen.path}`;
-        await page.goto(address, { timeout: LOAD });
-        await screen.act?.(page);
+        await openScreen(page, bases, screen, { timeout: LOAD });
         await drawn(page, LOAD);
     } catch (error) {
         throw new Error(`${screen.name} did not open: ${error.message}`, { cause: error });
