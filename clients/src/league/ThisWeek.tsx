@@ -1087,7 +1087,9 @@ function WeekLoaded(props: TabProps & { readonly leagueId: string }): JSX.Elemen
     props.now,
   );
   return (
-    <ChanceContext.Provider value={{ storage, platform, leagueId, username }}>
+    <ChanceContext.Provider
+      value={{ storage, platform, leagueId, username, read: { fetch, serverUrl, token } }}
+    >
       <WithBoth
         {...{ serverUrl, fetch, token, platform, leagueId, username }}
         lineup={mine}

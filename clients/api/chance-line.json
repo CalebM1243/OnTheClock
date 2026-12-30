@@ -1,0 +1,229 @@
+{
+ "paths": {
+  "/api/v1/espn/leagues/{league_id}/chance-line": {
+   "get": {
+    "operationId": "espn_chance_line_api_v1_espn_leagues__league_id__chance_line_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "week",
+      "required": true,
+      "schema": {
+       "maximum": 18,
+       "minimum": 1,
+       "title": "Week",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ChanceLineOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Chance Line",
+    "tags": [
+     "chance line"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/chance-line": {
+   "get": {
+    "operationId": "sleeper_chance_line_api_v1_sleeper_leagues__league_id__chance_line_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "week",
+      "required": true,
+      "schema": {
+       "maximum": 18,
+       "minimum": 1,
+       "title": "Week",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ChanceLineOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Chance Line",
+    "tags": [
+     "chance line"
+    ]
+   }
+  }
+ },
+ "schemas": {
+  "ChanceLineOut": {
+   "additionalProperties": false,
+   "properties": {
+    "kickoffs": {
+     "items": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "title": "Kickoffs",
+     "type": "array"
+    },
+    "points": {
+     "items": {
+      "$ref": "#/components/schemas/ChancePointOut"
+     },
+     "title": "Points",
+     "type": "array"
+    },
+    "teamId": {
+     "title": "Teamid",
+     "type": "string"
+    },
+    "turn": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/ChanceTurnOut"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "teamId",
+    "points",
+    "turn",
+    "kickoffs"
+   ],
+   "title": "ChanceLineOut",
+   "type": "object"
+  },
+  "ChancePointOut": {
+   "additionalProperties": false,
+   "properties": {
+    "at": {
+     "format": "date-time",
+     "title": "At",
+     "type": "string"
+    },
+    "chance": {
+     "title": "Chance",
+     "type": "number"
+    },
+    "until": {
+     "format": "date-time",
+     "title": "Until",
+     "type": "string"
+    }
+   },
+   "required": [
+    "at",
+    "until",
+    "chance"
+   ],
+   "title": "ChancePointOut",
+   "type": "object"
+  },
+  "ChanceTurnOut": {
+   "additionalProperties": false,
+   "properties": {
+    "after": {
+     "title": "After",
+     "type": "number"
+    },
+    "at": {
+     "format": "date-time",
+     "title": "At",
+     "type": "string"
+    },
+    "before": {
+     "title": "Before",
+     "type": "number"
+    },
+    "by": {
+     "title": "By",
+     "type": "number"
+    },
+    "news": {
+     "title": "News",
+     "type": "boolean"
+    },
+    "player": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Player"
+    }
+   },
+   "required": [
+    "at",
+    "before",
+    "after",
+    "player",
+    "by",
+    "news"
+   ],
+   "title": "ChanceTurnOut",
+   "type": "object"
+  }
+ }
+}
