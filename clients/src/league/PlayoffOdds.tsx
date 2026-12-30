@@ -163,7 +163,8 @@ function OddsView(props: {
           text={(head) => oddsText(head, odds)}
         />
       </section>
-      <div class="otl-col">
+      {/* Empty once the playoffs are on: the chart and the list then sit side by side. */}
+      <div class="otl-col otl-odds-ahead">
         <GamesLeft odds={odds} team={chosenTeam(odds, picked)} />
         <Places odds={odds} team={chosenTeam(odds, picked)} />
         <PickWinners
@@ -172,6 +173,8 @@ function OddsView(props: {
           source={source}
           storage={storage}
         />
+      </div>
+      <div class="otl-col otl-odds-chart">
         <section class="ots-card" aria-labelledby="otl-oddsline-title">
           <div class="otl-headline">
             <h2 id="otl-oddsline-title">
@@ -191,8 +194,8 @@ function OddsView(props: {
             </p>
           </More>
         </section>
+        <TeamPicker odds={odds} metric={metric} picked={picked} onPick={setPicked} />
       </div>
-      <TeamPicker odds={odds} metric={metric} picked={picked} onPick={setPicked} />
     </div>
   );
 }
