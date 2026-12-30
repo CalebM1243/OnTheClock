@@ -22,6 +22,7 @@ import { KeptFold } from "./KeptLine";
 import { MatchupCard, ScoresNote } from "./MatchupCard";
 import { sideNumbers, type Stage, stageOf } from "./matchup-words";
 import { PreviewLink } from "./PreviewLink";
+import { useWatchRow } from "./WatchRow";
 import { NewsLineLater } from "./NewsLineLater";
 import { Icon } from "../site/Icon";
 import type { LastWeek } from "./last-week";
@@ -700,6 +701,9 @@ function Jobs(
   const flat = nothing && props.withStarters;
   return (
     <div class="otl-weekmain">
+      {/* Under the match card with nothing to do, else under what there is to do, so the
+          first of it stays on a phone's first screen. */}
+      {nothing && props.watch}
       <section
         class={flat ? "ots-card otl-week otl-flat" : "ots-card otl-week"}
         aria-labelledby="otl-week-title"
@@ -729,6 +733,7 @@ function Jobs(
         )}
         {!flat && <WeekFoot {...props} />}
       </section>
+      {!nothing && advice !== null && props.watch}
       <Others lineup={w.mine} now={props.now} short={false} here={!props.short} />
     </div>
   );
@@ -860,6 +865,8 @@ export function ThisWeekView(props: {
   readonly onOpen: (id: string) => void;
   readonly onAgain: () => void;
   readonly now: number;
+  /** The way to "Your Sunday", on a day with games (WatchRow.tsx). */
+  readonly watch?: JSX.Element | null;
   /** The way to the matchup's preview, on its card. */
   readonly preview?: JSX.Element | null;
   /** Who is asking, for the line naming who is free and still plays (StillFree.tsx). */
@@ -1112,6 +1119,7 @@ function WeekLoaded(props: TabProps & { readonly leagueId: string }): JSX.Elemen
   const { serverUrl, fetch, token, platform, storage, leagueId } = props;
   const username = chosenLeague(storage, platform)?.username ?? null;
   const goals = useGoals(props, `${platform}:${leagueId}`);
+  const watch = useWatchRow(props);
   const mine = lineup.loaded?.kind === "ok" ? lineup.loaded.lineup : null;
   const last = useLastWeek(
     { serverUrl, fetch, token, platform, leagueId, username: username ?? "" },
@@ -1163,6 +1171,7 @@ function WeekLoaded(props: TabProps & { readonly leagueId: string }): JSX.Elemen
               news={newsLine(props, username, lineup.loaded, advice.loaded)}
               later={laterCards(props, username, lineup.loaded, advice.loaded)}
               preview={previewLink(props, leagueId, mine, lineup.kept)}
+              watch={watch}
               asking={{ fetch, serverUrl, token, platform, leagueId, username }}
               justNow={
                 <JustNowLater
