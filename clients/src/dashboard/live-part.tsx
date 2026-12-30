@@ -18,6 +18,7 @@ import { CalledLater } from "../report/CalledLater";
 import { LivePanel, type LivePanelProps } from "../ui/LivePanel";
 import { ReportExtraContext } from "../ui/ReportTab";
 import { planCard } from "../board/plan-now-later";
+import { browserStore } from "../site/browser-store";
 import type { SaveTag } from "../ui/useStars";
 import { BigScreenLater, useBigScreen } from "./BigScreenLater";
 import { liveBoard } from "./live-board";
@@ -116,9 +117,16 @@ export function LiveDraft(props: LiveDraftProps): JSX.Element {
   const openBig = big.open;
   const ask = (app.fetch ?? window.fetch.bind(window)) as unknown as BoardFetch;
   const said = useSaid({ serverUrl: app.serverUrl, fetch: ask, token }, panel.store);
+  const server = { serverUrl: app.serverUrl, token, fetch: ask };
   const board = useCallback<NonNullable<LivePanelProps["board"]>>(
-    (snapshot, slot, usual) => liveBoard(snapshot, slot, usual, openBig),
-    [openBig],
+    // The panel draws again on each report, so the store has the one for this board.
+    (snapshot, slot, usual) =>
+      liveBoard(snapshot, slot, usual, openBig, {
+        report: panel.store.state.report,
+        server,
+        storage: browserStore(),
+      }),
+    [openBig, panel.store, app.serverUrl, token],
   );
   const called = <CalledLater from={{ ...app, token }} store={panel.store} />;
   return (
