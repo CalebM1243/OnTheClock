@@ -2,6 +2,7 @@
  "paths": {
   "/api/v1/headlines": {
    "get": {
+    "description": "``platform``: whose numbers ``players`` are.",
     "operationId": "headlines_api_v1_headlines_get",
     "parameters": [
      {
@@ -48,6 +49,20 @@
         }
        ],
        "title": "Before"
+      }
+     },
+     {
+      "in": "query",
+      "name": "platform",
+      "required": false,
+      "schema": {
+       "default": "sleeper",
+       "enum": [
+        "sleeper",
+        "espn"
+       ],
+       "title": "Platform",
+       "type": "string"
       }
      }
     ],
