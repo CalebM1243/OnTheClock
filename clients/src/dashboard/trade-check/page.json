@@ -3,6 +3,7 @@
   "report": "Trade check",
   "related": ["/app/trade-chart/", "/app/rankings/", "/app/how-long-out/"],
   "menu": null,
+  "opens": "/app/trade-chart/",
   "footer": null,
   "search": {
     "order": 133,

@@ -5,6 +5,7 @@
  * buttons lead to the pages that do. Loaded with `import()` by Tap.tsx, never by a page.
  */
 import { PlanAddRow } from "./plan-add";
+import { offSeason } from "./since-season";
 import type { JSX } from "preact";
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 
@@ -725,6 +726,67 @@ function Hurt(props: { readonly place: SheetProps; readonly loaded: Ready }): JS
   );
 }
 
+/** A defense has nothing of the kind, and in season the server says nothing. */
+const askable = (position: string | null | undefined): boolean =>
+  position !== "DEF" && offSeason(new Date());
+
+/** Whose "Since last season" to ask for; `null` where there is none to ask: in season,
+ * for a defense, on Yahoo, in the made-up league, or without a way to ask. */
+function sinceAsk(place: SheetProps, loaded: Ready | undefined, whole: boolean) {
+  const { fetch, serverUrl, storage, token, platform, player } = place;
+  const position = loaded?.view.ahead?.player.position ?? player.position;
+  if (!whole || platform === "yahoo" || !askable(position)) return null;
+  // A person signed in by cookie has an empty key: only a missing one stops the read.
+  if (!fetch || !serverUrl || !storage || token === undefined) return null;
+  const leagueId = loaded?.leagueId ?? "";
+  return {
+    at: { fetch, serverUrl, storage, token, platform, leagueId },
+    playerId: loaded?.view.playerId ?? bareId(player.playerId),
+  };
+}
+
+/** "Since last season", from the end of a season to week 1; the script comes only then.
+ * `loaded`: his league's answer, or none where the page has only its own numbers. */
+function Since(props: { readonly place: SheetProps; readonly loaded?: Ready }): JSX.Element | null {
+  const [Part, setPart] = useState<(typeof import("./SinceLast"))["SinceLast"] | null>(null);
+  const whole = useContext(OnlyPages) === null;
+  const ask = sinceAsk(props.place, props.loaded, whole);
+  const asked = ask !== null;
+  useEffect(() => {
+    if (!asked) return;
+    import("./SinceLast").then(
+      (module) => setPart(() => module.SinceLast),
+      () => undefined,
+    );
+  }, [asked]);
+  return Part === null || ask === null ? null : <Part {...ask} />;
+}
+
+/** What is written about him, asked for once it comes near the screen (#3107). */
+function News(props: { readonly place: SheetProps; readonly loaded: Ready }): JSX.Element | null {
+  const [Part, setPart] = useState<(typeof import("./InTheNews"))["InTheNews"] | null>(null);
+  const { fetch, serverUrl, token, platform, player } = props.place;
+  // Titles are looked through for players only, and a Yahoo number says nobody.
+  const asked =
+    platform !== "yahoo" && positionOf(player, props.loaded.view) !== "DEF" && token !== undefined;
+  useEffect(() => {
+    if (!asked) return;
+    // It adds to the view: without it, the rest is all there.
+    import("./InTheNews").then(
+      (module) => setPart(() => module.InTheNews),
+      () => undefined,
+    );
+  }, [asked]);
+  if (Part === null || !asked || fetch === undefined || serverUrl === undefined) return null;
+  return (
+    <Part
+      key={player.playerId}
+      at={{ fetch, serverUrl, token, platform, leagueId: props.loaded.leagueId }}
+      playerId={bareId(player.playerId)}
+    />
+  );
+}
+
 /** How often he has had a good week, in words under the bars that show it. */
 function GoodWeeks(props: {
   readonly view: PlayerView;
@@ -875,6 +937,7 @@ function Body(props: {
       <Latest view={view} />
       <Help place={place} loaded={loaded} />
       <Actions {...props} />
+      <Since place={place} loaded={loaded} />
       {weeks.length > 0 && (
         <div>
           <WeekBars weeks={weeks} team={team} />
@@ -886,6 +949,7 @@ function Body(props: {
       )}
       <Stands {...props} />
       <Folds place={place} loaded={loaded} weeks={weeks} parts={parts} />
+      {whole && <News place={place} loaded={loaded} />}
       <AmongAll place={place} view={view} />
       {!empty && <p class="otv-source">{sourceWords(view)}</p>}
     </div>
@@ -895,7 +959,7 @@ function Body(props: {
 /** His numbers as the page already had them: no request. */
 function FactsBody(props: {
   readonly facts: Facts;
-  readonly platform: SheetProps["platform"];
+  readonly place: SheetProps;
   readonly onStep: (player: TapPlayer) => void;
   readonly close: (next?: () => void) => void;
 }): JSX.Element {
@@ -917,11 +981,12 @@ function FactsBody(props: {
           ))}
         </dl>
       )}
+      {facts.since === true && <Since place={props.place} />}
       {facts.extra}
       {standing !== undefined && (
         <StandingPart
           standing={standing}
-          platform={props.platform}
+          platform={props.place.platform}
           onOpen={({ playerId }) => {
             const next = facts.open?.(playerId);
             if (next) props.onStep(next);
@@ -1039,7 +1104,7 @@ function Shown(props: {
     <>
       <PlanAddRow player={place.player} />
       {facts !== undefined && !comparing && (
-        <FactsBody facts={facts} platform={place.platform} onStep={props.onStep} close={close} />
+        <FactsBody facts={facts} place={place} onStep={props.onStep} close={close} />
       )}
       <Asked {...props} />
     </>
