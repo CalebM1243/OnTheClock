@@ -657,7 +657,7 @@ const sheetShown = {
         await page.route("**/api/v1/board/notes", (route) =>
             route.fulfill(json([{ playerId: SHEET.board[0].playerId, tag: "target", note: "" }])),
         );
-        await page.route("**/api/v1/sheet", (route) =>
+        await page.route("**/api/v1/sheet?*", (route) =>
             route.fulfill(
                 json({
                     snapshot: {

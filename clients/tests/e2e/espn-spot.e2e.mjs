@@ -95,7 +95,7 @@ try {
             if (url.endsWith("/api/v1/practice/espn-leagues")) {
                 return route.fulfill({ json: [practice()] });
             }
-            if (url.endsWith("/api/v1/sheet")) return route.fulfill({ json: SHEET });
+            if (url.includes("/api/v1/sheet?")) return route.fulfill({ json: SHEET });
             return route.fulfill({ json: [] });
         });
         state.spot = 5;
