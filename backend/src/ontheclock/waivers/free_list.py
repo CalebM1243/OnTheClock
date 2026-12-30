@@ -101,14 +101,17 @@ def _weeks(ctx: Context) -> tuple[int, ...]:
 
 
 def _free(ctx: Context) -> list[LivePlayer]:
-    """Everyone nobody has whom the league's numbers can place."""
+    """Everyone nobody has whom the league's numbers can place and its lineup can start: no
+    kickers in a league without a kicker spot."""
     positions = ctx.view.positions
+    startable: set[Position] = set().union(*(slot.eligible for slot in ctx.view.seats))
     return [
         player
         for pid, player in ctx.players.items()
         if pid not in ctx.mine
         and pid not in ctx.owners
         and player.position in ORDER
+        and player.position in startable
         and pid in positions
     ]
 

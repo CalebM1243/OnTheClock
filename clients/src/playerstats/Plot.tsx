@@ -159,9 +159,12 @@ function Names(props: PlotProps & { readonly f: Frame; readonly width: number })
     { x: LEFT, y: TOP, w: 200, h: 20 },
     { x: width - RIGHT - 48, y: f.height - BOTTOM - 20, w: 48, h: 20 },
   ];
+  // No name lies on a dot, or so near another's that it reads as his.
+  const dots = props.dots.map((d) => ({ x: f.px(d.x) - 8, y: f.py(d.y) - 5, w: 16, h: 10 }));
+  const taken = [...corners, ...dots];
   return (
     <g class="otpc-names">
-      {placeNames(named, inside, (words) => words.length * 6.6, corners).map((name) => (
+      {placeNames(named, inside, (words) => words.length * 6.6, taken).map((name) => (
         <text key={`${name.words} ${name.x}`} x={name.x} y={name.y + 11}>
           {name.words}
         </text>
