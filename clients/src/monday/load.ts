@@ -32,15 +32,28 @@ const where = (league: League, asked: Asked = {}): string =>
 
 /** The newest Monday mock (or a week's). An ESPN league is asked for first, which brings
  * the account's saved read of it to hand. */
-export const readMonday = (
+export async function readMonday(
   client: Client,
   league: League,
   asked?: Asked,
-): Promise<Answer<MondayOut>> => call<MondayOut>(client, `/monday?${where(league, asked)}`);
+): Promise<Answer<MondayOut>> {
+  return whole(await call<Partial<MondayOut>>(client, `/monday?${where(league, asked)}`));
+}
+
+/** A reply without its parts (cut short, or not this server's) is a failed read, so the page
+ * offers "Try again" instead of stopping. */
+function whole(got: Answer<Partial<MondayOut>>): Answer<MondayOut> {
+  if (!got.ok) return got;
+  const { state, draft, weeks } = got.value ?? {};
+  if (typeof state === "string" && draft !== undefined && weeks !== undefined) {
+    return { ok: true, value: got.value as MondayOut };
+  }
+  return { ok: false, status: 502, message: "The server's answer was cut short." };
+}
 
 export async function switchOn(client: Client, body: MondayIn): Promise<Answer<MondayOut>> {
   if (body.platform === "espn") await espnLeagues(client);
-  return call<MondayOut>(client, "/monday", "PUT", body);
+  return whole(await call<Partial<MondayOut>>(client, "/monday", "PUT", body));
 }
 
 export const switchOff = (client: Client, league: League): Promise<Answer<null>> =>

@@ -217,6 +217,15 @@ describe("the page", () => {
     await screen.findByRole("button", { name: /again/i });
   });
 
+  it("offers to try again after an answer without its parts, instead of stopping", async () => {
+    for (const part of [{}, { state: "ready" }, null]) {
+      show(() => [200, part]);
+      expect(await screen.findByText(/cut short/)).toBeTruthy();
+      expect(screen.getByRole("button", { name: /Try again/ })).toBeTruthy();
+      cleanup();
+    }
+  });
+
   it("keeps the last mock once the league has drafted", async () => {
     show(() => [200, { ...changed, state: "ended", nextPlay: null }]);
     await screen.findByText(/the last mock from before it/);
