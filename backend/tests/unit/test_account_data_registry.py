@@ -62,6 +62,7 @@ HOLDERS: dict[str, str] = {
     "ontheclock.prize_store.PrizeStore": "prizes",
     "ontheclock.season_preview_store.SeasonPreviewStore": "season-previews",
     "ontheclock.powerrank.store.PowerStore": "espn-power-rankings",
+    "ontheclock.practice.monday_store.MondayStore": "monday-mocks",
     "ontheclock.practice.drafts.PracticeDrafts": "practice-drafts",
     "ontheclock.practice.espn.EspnPracticeLeagues": "practice-espn-leagues",
     "ontheclock.problems.store.ProblemStore": "problem-reports",

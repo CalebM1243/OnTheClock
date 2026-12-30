@@ -92,6 +92,7 @@ from ontheclock.api import (
     grade,
     include_routers,
     last_season,
+    monday,
     near_goal,
     offenses,
     picks,
@@ -185,6 +186,7 @@ from ontheclock.powerrank.store import PowerStore
 from ontheclock.practice.drafts import PracticeDrafts, PracticeLimits
 from ontheclock.practice.espn import KeptLeague
 from ontheclock.practice.many import FirstRounds
+from ontheclock.practice.monday_store import MONDAY_FILE, MondayStore
 from ontheclock.prediction.corpus import CorpusDraft
 from ontheclock.prize_store import PRIZES_FILE, PrizeStore
 from ontheclock.problems.store import PROBLEMS_FILE, AddressLimit, ProblemStore
@@ -617,7 +619,7 @@ def create_app(
             )
             practice = _start_practice(app, settings, predictions, advice, client, reports)
             try:
-                async with _trying_drafts(app, settings, predictions, advice):
+                async with _trying_drafts(app, settings, predictions, advice), monday.playing(app):
                     yield
             finally:
                 # First the people watching: they are told, then nothing asks any more.
@@ -863,6 +865,23 @@ def _prizes_held(app: FastAPI, beside: Path | None, key: DataKey | None) -> Iter
         store.close()
 
 
+@contextlib.contextmanager
+def _monday_mocks_held(app: FastAPI, beside: Path | None, key: DataKey | None) -> Iterator[None]:
+    """The leagues drafted every Monday, and their drafts."""
+    path = None if beside is None else beside.with_name(MONDAY_FILE)
+    store = None
+    if path is not None:
+        store = opened_or_replaced(
+            lambda: MondayStore(path, key=key), path, "Monday mocks", app.state.data_health
+        )
+    store = app.state.monday_mocks = store or MondayStore(None, key=key)
+    try:
+        yield
+    finally:
+        app.state.monday_mocks = None
+        store.close()
+
+
 def _open_average_picks(app: FastAPI, beside: Path | None) -> None:
     """Sleeper's average picks day by day, and the other list shown to everyone but the
     owner (#2918), each with its file in the data folder."""
@@ -934,7 +953,11 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
     chance_store = app.state.chance_lines = _open_chances(app, beside, key)
     pickup_store = app.state.pickup_record = _open_pickups(app, beside, key)
     try:
-        with _prizes_held(app, beside, key), _season_previews_held(app, beside, key):
+        with (
+            _prizes_held(app, beside, key),
+            _season_previews_held(app, beside, key),
+            _monday_mocks_held(app, beside, key),
+        ):
             yield
     finally:
         app.state.followed = None
@@ -2101,6 +2124,12 @@ def _add_history_stores(app: FastAPI, holders: AccountDataHolders) -> None:
     )
 
 
+def _add_off_season_data(app: FastAPI, holders: AccountDataHolders) -> None:
+    """What is kept from one season to the next draft."""
+    last_season.register(app, holders)
+    monday.register(app, holders)
+
+
 def _add_account_data(app: FastAPI) -> None:
     """What the server keeps per account outside the accounts file, so deleting an
     account (the person's own ``DELETE /api/v1/account`` or the operator's) drops it
@@ -2179,7 +2208,7 @@ def _add_account_data(app: FastAPI) -> None:
     _add_yahoo_data(app, holders)
     _add_rewind_holder(app, holders)
     _add_league_copies_holder(app, holders)
-    last_season.register(app, holders)
+    _add_off_season_data(app, holders)
     _add_phone_and_connector_holders(app, holders)
 
     # Imported league drafts (:mod:`ontheclock.imports`), kept on disk.
