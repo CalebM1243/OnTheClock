@@ -38,7 +38,6 @@ export const ANALYZER_CSS = `
 .otl-posn-list[data-side] li > .ot-tap { grid-area: pic; }
 .otl-posn-list[data-side] .otl-posn-who { grid-area: who; align-self: end; }
 .otl-posn-list[data-side] .otl-posn-pts { grid-area: pts; align-self: start; }
-.otl-tt-tick { order: 1; }
 .otl-tt-tick { position: relative; z-index: 3; display: grid; place-items: center; min-height: var(--ot-control); cursor: pointer; }
 .otl-tt-tick input { width: var(--ot-space-6); height: var(--ot-space-6); margin: 0; accent-color: var(--ot-accent-mark); }
 .otl-opened { container-type: inline-size; }
