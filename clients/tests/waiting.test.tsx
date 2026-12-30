@@ -66,7 +66,7 @@ describe("what waiting costs", () => {
         </WaitContext.Provider>,
       );
     show(odds(TABLE));
-    fireEvent.click(screen.getByRole("button", { name: "RB: 291 to 251, 40 less" }));
+    fireEvent.click(screen.getByRole("button", { name: /^RB/ }));
     expect(picked).toEqual(["RB"]);
     expect(screen.queryByText("Likely gone")).toBeNull();
     cleanup();

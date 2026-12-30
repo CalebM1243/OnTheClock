@@ -54,9 +54,6 @@ export function WaitTable(props: {
               class="otc-wait-row"
               data-full={row.full === null ? undefined : "true"}
               aria-pressed={props.chosen === row.position}
-              aria-label={`${row.position}: ${row.now} to ${row.later}, ${row.drop} less${
-                row.full === null ? "" : `, ${row.full}`
-              }`}
               onClick={() => props.onPick(props.chosen === row.position ? null : row.position)}
             >
               <span class="otc-wait-pos">{row.position}</span>
