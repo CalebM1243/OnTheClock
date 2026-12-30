@@ -117,19 +117,20 @@ async function phone(browser, base) {
         );
         check(wide <= 0, `phone: the page is no wider than the screen (${wide} px over)`);
 
-        // A tier not yet drawn takes the height it will have. When the guess was 90 px off, the
-        // page slid under the finger in Safari, and a tap on the strip opened a player instead.
-        const guess = await page.evaluate(() => {
-            const tier = [...globalThis.document.querySelectorAll(".otb-tier")].at(-2);
-            const guessed = tier.getBoundingClientRect().height;
-            tier.style.contentVisibility = "visible";
-            const drawn = tier.getBoundingClientRect().height;
-            tier.style.contentVisibility = "";
-            return { guessed, drawn };
+        // The tiers above the tier buttons are drawn from the start. When one took its real
+        // height as it came near, the buttons slid under the finger in Safari, and a tap on
+        // them opened a player instead.
+        const above = await page.evaluate(() => {
+            const found = [];
+            let at = globalThis.document.querySelector(".otb-strip").previousElementSibling;
+            for (; at !== null; at = at.previousElementSibling)
+                if (at.matches(".otb-tier"))
+                    found.push(globalThis.getComputedStyle(at).contentVisibility);
+            return found;
         });
         check(
-            Math.abs(guess.guessed - guess.drawn) <= 4,
-            `phone: a tier takes its height before it is drawn (${JSON.stringify(guess)})`,
+            above.length === 2 && above.every((how) => how === "visible"),
+            `phone: the tiers above the tier buttons are drawn from the start (${above})`,
         );
 
         // A jump to a tier far down lands on its heading, though the tiers between were
