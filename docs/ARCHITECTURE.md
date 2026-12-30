@@ -2752,7 +2752,7 @@ deploy/             PC scripts (deploy, setup, job runner, model promote, snapsh
 .railway/           Railway settings as code
 .github/workflows/  CI on pull requests and main: backend (lint, type-check, tests,
                     real-draft replay on one CPU, sanity grid, chaos, Docker build and
-                    smoke test), clients (format, lint, type-check, tests, build,
+                    smoke test), clients (format, lint and type-check; tests, build,
                     browser tests, contract with the backend), deploy-scripts (deploy and
                     PC scripts, Windows job runner, Railway settings; on pull requests only
                     when what they test changes), docs (links, paths and commands in the
