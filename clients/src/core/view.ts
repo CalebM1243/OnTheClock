@@ -61,6 +61,7 @@ import { unappliedNote } from "./unapplied";
 import { rookieDraft } from "./rookie";
 import { EARLY_HEADINGS, WAIT_HEADINGS, earlyPick, saysEarly, type EarlyPick } from "./early-pick";
 import { bareId } from "./player-id";
+import { withNextPicks, type NextView } from "./next-picks";
 
 export type Tone = "live" | "busy" | "problem" | "ended";
 
@@ -364,6 +365,8 @@ export interface AdviceView {
    * and the card is drawn without the on-the-clock emphasis. */
   readonly connectionLost: boolean;
   readonly best: BestPick | null;
+  /** Whom the person would probably get next, once the whole-draft check has said so. */
+  readonly next?: NextView;
   readonly others: readonly OptionRow[];
   /** Every option as a row, in rank order, whichever of the card, the plan and `others`
    * show it: what the finder searches. Empty where there is no list of options. */
@@ -2580,7 +2583,8 @@ function adviceViewFor(
       sleeperNow: moment.nowMs - aheadOfSleeper(state),
       myTurn: moment.myTurn,
     });
-  return snakeAdvice(state, snapshot, served, nflTeams, moment);
+  const view = snakeAdvice(state, snapshot, served, nflTeams, moment);
+  return withNextPicks(view, served, snapshot.context.settings.teams);
 }
 
 /** What follows the best pick: between turns (with odds, in a draft that is not a

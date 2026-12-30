@@ -77,6 +77,7 @@ import type {
 } from "../core/view";
 import { Empty, Logo, Notes, Waiting } from "./common";
 import { WithAdvice } from "./mate-said";
+import { NextPicksSlot } from "./next-picks-slot";
 import { Pos } from "./words";
 import { useBackCloses } from "./back-closes";
 import { FindToggle, Finder } from "./Finder";
@@ -1475,9 +1476,11 @@ function Band({ best }: { readonly best: BestPick }): JSX.Element {
 function CardReasons(props: {
   readonly best: BestPick;
   readonly mine: boolean;
+  /** On a phone, whom the person would get next waits behind "Why" too. */
+  readonly nextWaits: boolean;
 }): JSX.Element | null {
   const { best } = props;
-  const more = props.mine && best.findings.length > 0;
+  const more = props.mine && (best.findings.length > 0 || props.nextWaits);
   const early = best.early ?? null;
   return (
     <>
@@ -1487,6 +1490,17 @@ function CardReasons(props: {
       )}
     </>
   );
+}
+
+/** Whom the person would probably get next: at once in a toss-up, where it helps to
+ * choose, and on a phone behind "Why" for a clear best pick. */
+function WhoNext({ advice }: { readonly advice: AdviceView }): JSX.Element | null {
+  const Next = useContext(NextPicksSlot);
+  const [asked] = useContext(ReasonsOpen);
+  const { next } = advice;
+  if (Next === null || next === undefined) return null;
+  const all = asked || (advice.best?.early ?? null) !== null;
+  return next.rows.length > 1 || all || !isNarrowScreen() ? <Next next={next} /> : null;
 }
 
 /** The card's title; while the pick is being worked out it has a shorter form. */
@@ -1516,6 +1530,7 @@ function BestCard(props: {
   // The connection lost, or an earlier board once the pick is over, settles nothing.
   const settled = !working && !advice.connectionLost;
   const was = useWas(advice.turn, best, settled, finder.board.takenIds);
+  const nextWaits = useContext(NextPicksSlot) !== null && advice.next?.rows.length === 1;
   return (
     <section
       class="otc-card otc-card-lead"
@@ -1550,8 +1565,9 @@ function BestCard(props: {
       {best.tossUp === null || best.band?.kind === "toss" ? null : (
         <p class="otc-tossup">{best.tossUp}</p>
       )}
-      <CardReasons best={best} mine={mine} />
+      <CardReasons best={best} mine={mine} nextWaits={nextWaits} />
       {was === null ? null : <p class="otc-was">Was {was} a moment ago.</p>}
+      <WhoNext advice={advice} />
       <RowFindings findings={best.findings} named />
     </section>
   );

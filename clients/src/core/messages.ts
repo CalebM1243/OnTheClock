@@ -425,6 +425,7 @@ function checkAdvice(problems: string[], message: Json): void {
     Array.isArray(advice.openSlots) && advice.openSlots.every(isText),
     "advice.openSlots",
   );
+  if (advice.nextPicks !== undefined) checkNextPicks(problems, advice.nextPicks);
   each(problems, advice.options, "advice.options", (option, where) => {
     need(problems, isText(option.playerId), `${where}.playerId`);
     need(problems, isText(option.name), `${where}.name`);
@@ -453,6 +454,23 @@ function checkAdvice(problems: string[], message: Json): void {
         need(problems, Array.isArray(finding.links) && finding.links.every(isText), `${at}.links`);
       });
     }
+  });
+}
+
+function checkNextPicks(problems: string[], value: unknown): void {
+  each(problems, value, "advice.nextPicks", (option, where) => {
+    need(problems, isText(option.playerId), `${where}.playerId`);
+    each(problems, option.turns, `${where}.turns`, (turn, at) => {
+      need(problems, isCount(turn.pickNo), `${at}.pickNo`);
+      need(problems, isText(turn.position), `${at}.position`);
+      need(problems, isCount(turn.runs), `${at}.runs`);
+      need(problems, isCount(turn.times), `${at}.times`);
+      each(problems, turn.players, `${at}.players`, (player, one) => {
+        need(problems, isText(player.playerId), `${one}.playerId`);
+        need(problems, isText(player.name), `${one}.name`);
+        need(problems, isCount(player.times), `${one}.times`);
+      });
+    });
   });
 }
 
