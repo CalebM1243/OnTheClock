@@ -134,11 +134,27 @@ function advice() {
         [turn(68, "RB", "Kyle Monangai", 49), turn(77, "RB", "Tyjae Spears", 34)],
         [turn(68, "WR", "Mike Evans", 44), turn(77, "RB", "Tyjae Spears", 33)],
     ].map((turns, i) => ({ playerId: id(i), turns }));
+    // What waiting costs, at the four positions a draft has on most turns.
+    const waiting = [
+        ["RB", 251, 229],
+        ["QB", 310, 298],
+        ["TE", 180, 170],
+        ["WR", 240, 233],
+    ].map(([position, now, later]) => ({
+        position,
+        now,
+        later,
+        have: 0,
+        spots: 1,
+        full: false,
+    }));
+    served.waiting = waiting;
     message.planPending = false;
     Object.assign(message, {
         advice: {
             ...message.advice,
             managerId: `m${SLOT}`,
+            waiting,
             pickNo: PICK,
             followingPickNo: 68,
             onTheClock: true,
