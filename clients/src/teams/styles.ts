@@ -8,6 +8,8 @@ export const TEAMS_CSS = `
 .ont-division ul, .ont-group ol, .ont-group ul, .ont-games ul { list-style: none; margin: 0; padding: 0; }
 .ont-division ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(9.5em, 100%), 1fr)); gap: var(--ot-space-1); }
 .ont-yours { grid-column: 1 / -1; }
+/* "Commanders" beside its picture; no other name is longer. */
+@media (min-width: 701px) { .ont-yours ul { grid-template-columns: repeat(auto-fill, minmax(min(11em, 100%), 1fr)); } }
 .ont-held { min-height: var(--ot-control); }
 .ont-club small.ont-week { min-width: 7ch; min-height: 1.3em; }
 .ont-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--ot-space-1); }

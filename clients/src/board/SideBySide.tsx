@@ -1,6 +1,7 @@
 /** Every position at once on a wide screen (issue #2954): QB, RB, WR and TE side by side,
  * each in its own tiers, K and DEF together. Its script comes when it is first chosen. */
 import type { JSX } from "preact";
+import { written } from "./written";
 import { useContext, useState } from "preact/hooks";
 
 import type { BoardOut, BoardPlayer } from "../core/api.gen";
@@ -167,7 +168,7 @@ function SideRow(props: {
         )}
         <span class="otb-side-value" data-second={auction === null ? undefined : "true"}>
           <span class="ot-sr">value </span>
-          {player.value.toFixed(0)}
+          {written(player.value)}
         </span>
         <RowStar player={player} note={note} />
       </div>
