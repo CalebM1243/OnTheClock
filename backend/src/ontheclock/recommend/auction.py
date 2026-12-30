@@ -588,6 +588,17 @@ def _board_levels(
     )
 
 
+def open_levels(
+    engine: DraftEngine, baselines: Sequence[Baseline], findings: Iterable[Finding] = ()
+) -> ReplacementLevels:
+    """The replacement levels of the draft as it stands for these players' points, as the
+    advice works them out."""
+    everyone, _ = adjust(baselines, findings)
+    taken = gone_keys(engine, everyone)
+    available = {key: one for key, one in everyone.items() if key not in taken}
+    return _board_levels(engine, available, engine.snapshot().teams)
+
+
 def advise_auction(
     engine: DraftEngine,
     manager_id: str,

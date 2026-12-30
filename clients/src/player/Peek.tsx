@@ -112,7 +112,7 @@ export function Peek(props: PeekProps): JSX.Element {
         heldSince(player.playerId).map((line) => <p key={line}>{line}</p>)}
       {player.facts?.tiles.map((tile) => (
         <p key={tile.name}>
-          {tile.name}: {tile.value}
+          {tile.name}: {tile.alone ?? tile.value}
         </p>
       ))}
       <p class="ot-peek-more">Click for more</p>

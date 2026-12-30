@@ -8,6 +8,7 @@ import type { JSX } from "preact";
 import { useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import type { BoardOut, BoardPlayer } from "../core/api.gen";
+import { CallMark } from "../calls/CallMark";
 import { listTag } from "../core/my-list";
 import { bareId } from "../core/player-id";
 import { shortName } from "../core/short-name";
@@ -94,6 +95,7 @@ function Row(props: {
         <i class="otb-chart-dot" style={{ left: `${dot}%` }} />
       </span>
       <span class="otb-chart-amount">
+        <CallMark player={player} />
         {amount.toFixed(0)}
         <span class="otb-sr"> {props.by === "points" ? "points" : "value"}</span>
       </span>

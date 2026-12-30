@@ -119,6 +119,18 @@
        "description": "The lineup and bench, spot by spot: QB,RB,RB,BN",
        "title": "Slots"
       }
+     },
+     {
+      "description": "Count the caller's own calls on players.",
+      "in": "query",
+      "name": "own_calls",
+      "required": false,
+      "schema": {
+       "default": false,
+       "description": "Count the caller's own calls on players.",
+       "title": "Own Calls",
+       "type": "boolean"
+      }
      }
     ],
     "responses": {
@@ -615,6 +627,17 @@
      ],
      "title": "Adpseason"
     },
+    "callsOver": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/CallsOver"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "x-omitted": true
+    },
     "historyDays": {
      "title": "Historydays",
      "type": "integer"
@@ -770,6 +793,17 @@
      ],
      "title": "Bye"
     },
+    "call": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/Call"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "x-omitted": true
+    },
     "injury": {
      "anyOf": [
       {
@@ -795,6 +829,18 @@
       }
      ],
      "title": "Label"
+    },
+    "listedPoints": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Listedpoints",
+     "x-omitted": true
     },
     "name": {
      "title": "Name",
@@ -868,6 +914,31 @@
     "label"
    ],
    "title": "BoardPlayer",
+   "type": "object"
+  },
+  "CallsOver": {
+   "additionalProperties": false,
+   "description": "Calls that no longer count, to be told once in a line.",
+   "properties": {
+    "count": {
+     "title": "Count",
+     "type": "integer"
+    },
+    "gone": {
+     "title": "Gone",
+     "type": "boolean"
+    },
+    "season": {
+     "title": "Season",
+     "type": "string"
+    }
+   },
+   "required": [
+    "season",
+    "count",
+    "gone"
+   ],
+   "title": "CallsOver",
    "type": "object"
   },
   "ChangedPlayerOut": {

@@ -7,6 +7,7 @@ import type { JSX } from "preact";
 import { useContext, useState } from "preact/hooks";
 
 import type { BoardOut, BoardPlayer } from "../core/api.gen";
+import { bothPoints } from "../calls/calls";
 import { bareId } from "../core/player-id";
 import { shortName } from "../core/short-name";
 import type { TabHistory } from "../league/tab-history";
@@ -98,13 +99,16 @@ function rankLines(chosen: readonly BoardPlayer[], about: LineAbout): Line[] {
   return lines;
 }
 
+const pointsSaid = (p: BoardPlayer): string =>
+  p.call === undefined ? p.points.toFixed(0) : bothPoints(p);
+
 function lines(chosen: readonly BoardPlayer[], about: LineAbout): Line[] {
   const points = chosen.map((p) => Math.round(p.points));
   const moved = chosen.map((p) => (changeText(p, about.board.adpDays) === "" ? 0 : p.adpChange));
   const tags = chosen.map((p) => about.notes.byId.get(p.playerId)?.tag);
   return [
     ...rankLines(chosen, about),
-    { name: "Projected points", said: points.map(String), best: bestOf(points) },
+    { name: "Projected points", said: chosen.map(pointsSaid), best: bestOf(points) },
     ...costLines(chosen, about),
     {
       name: "Average pick moved",

@@ -35,6 +35,8 @@ from ontheclock.board.notes import (
     NoteLimitError,
     NoteStore,
 )
+from ontheclock.board.own_calls import Call, CallsOver, SeasonCalls, counting, over
+from ontheclock.board.own_calls import read as read_calls
 from ontheclock.board.shown_picks import SITE
 from ontheclock.domain.enums import RosterSlot
 from ontheclock.domain.models import DomainModel
@@ -97,6 +99,14 @@ class BoardPlayer(DomainModel):
     history for him yet."""
     rookie: bool = Field(default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED)
     """One of the season's rookies, as ``pool=rookies`` picks them."""
+    call: Call | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """The caller's own call on him, counted in his numbers here (``own_calls``)."""
+    listed_points: float | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """With ``call``: his projected points without it."""
 
 
 class BoardOut(DomainModel):
@@ -123,6 +133,10 @@ class BoardOut(DomainModel):
     """Days of ADP history the server holds for the season."""
     replacement: dict[str, float]
     players: list[BoardPlayer]
+    calls_over: CallsOver | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """With ``own_calls``: the caller's own calls that no longer count."""
 
 
 class DayPlace(DomainModel):
@@ -189,6 +203,17 @@ def _spots(text: str) -> list[RosterSlot]:
     return spots
 
 
+async def _kept_calls(request: Request) -> SeasonCalls | None:
+    store = get_notes_of(request.app)
+    return read_calls(await asyncio.to_thread(store.own_calls, _caller_key(request)))
+
+
+async def own_calls_for(request: Request, season: str) -> dict[str, Call]:
+    """The caller's own calls that count in ``season``'s numbers; none once it has started."""
+    advice: AdviceService = request.app.state.advice
+    return counting(await _kept_calls(request), season, advice.today())
+
+
 @router.get(
     "", response_model=BoardOut, responses={409: {"description": "No board for this season."}}
 )
@@ -211,6 +236,9 @@ async def board(
         str | None,
         Query(max_length=400, description="The lineup and bench, spot by spot: QB,RB,RB,BN"),
     ] = None,
+    own_calls: Annotated[
+        bool, Query(description="Count the caller's own calls on players.")
+    ] = False,
 ) -> BoardOut:
     """Tiers from the same value model as the live advice (research findings applied
     when the server has checked ones), before any pick is made."""
@@ -236,6 +264,8 @@ async def board(
     # The list practice drafts and pick odds read too, so one player has one average pick.
     listed = await listed_payload(inputs.store, wanted, field, current_date())
     byes = await lines.byes(int(wanted)) or {}
+    kept_calls = await _kept_calls(request) if own_calls else None
+    calls = counting(kept_calls, wanted, advice.today())
     source = picks_source(request)
     shown = None
     if source != SITE:  # Another list to show; values and order are read as for anyone.
@@ -261,6 +291,7 @@ async def board(
             te_premium=round(te_premium, 2),
             slots=own,
             listed=shown or listed,
+            calls=calls,
         )
         span = next(iter(made.moves.values())).days if made.moves else None
         # Another season's rows name last season's clubs: no byes beside them.
@@ -293,6 +324,10 @@ async def board(
                     injury=row.injury,
                     adp_change=None if move is None else round(move.change, 1),
                     rookie=row.player_id in new,
+                    call=calls.get(row.player_id),
+                    listed_points=None
+                    if row.player_id not in made.listed_points
+                    else round(made.listed_points[row.player_id], 1),
                 )
             )
         return BoardOut(
@@ -312,6 +347,7 @@ async def board(
             history_days=made.history_days,
             replacement={k: round(v, 1) for k, v in made.replacement.items()},
             players=players,
+            calls_over=over(kept_calls, advice.today()),
         )
 
     return await asyncio.to_thread(work)
