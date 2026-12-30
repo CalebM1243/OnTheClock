@@ -339,7 +339,12 @@ function SeeBoth(props: { readonly lineup: LineupOut }): JSX.Element | null {
   const both = useContext(BothContext);
   if (both === null || both.shown || !hasBoth(props.lineup)) return null;
   return (
-    <button type="button" class="otl-seeboth" data-both-lineups="" onClick={() => both.open()}>
+    <button
+      type="button"
+      class="otl-seeboth ot-cover"
+      data-both-lineups=""
+      onClick={() => both.open()}
+    >
       See both lineups
       <Icon name="chevron-right" />
     </button>

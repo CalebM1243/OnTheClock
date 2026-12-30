@@ -61,7 +61,7 @@ export function FillSaid({ filling }: { readonly filling: Filling }): JSX.Elemen
     <p role="status" class="otbp-filled">
       {filling.said}{" "}
       {filling.undo !== null && (
-        <button type="button" class="otb-link" disabled={filling.busy} onClick={filling.undo}>
+        <button type="button" class="ot-btn" disabled={filling.busy} onClick={filling.undo}>
           Undo
         </button>
       )}

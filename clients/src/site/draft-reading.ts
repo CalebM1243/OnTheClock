@@ -145,15 +145,14 @@ export async function readDraftReadings(
   return joined(parts);
 }
 
-/** The readings once they arrive; asked only when `wanted` (there is a list to put them in).
- * With `whole` false only what a count of what is left needs is asked for: the draft rooms
- * and the league's ticks. Every page has that count in its header. */
+/** The readings a count of what is left needs, once they arrive: the draft rooms and the
+ * league's ticks. Asked only when `wanted` (there is a count to put them in). */
 export function useDraftReadings(
   fetchFn: ReadingFetch,
   serverUrl: string,
   token: string,
   wanted: boolean,
-  { league, whole }: { readonly league?: string | undefined; readonly whole: boolean },
+  league?: string,
 ): Readings | undefined {
   // Kept with its league: another league's plan must not tick this one's. What was read of
   // this one stays up while more is asked for.
@@ -161,18 +160,17 @@ export function useDraftReadings(
   useEffect(() => {
     if (!wanted) return undefined;
     let live = true;
-    const read = whole
-      ? readDraftReadings(fetchFn, serverUrl, token, league)
-      : Promise.all([
-          rooms(fetchFn, serverUrl, token),
-          done(fetchFn, serverUrl, token, league),
-        ]).then(joined);
+    // Only what a count needs: My list and the plan are optional, so they count for nothing.
+    const read = Promise.all([
+      rooms(fetchFn, serverUrl, token),
+      done(fetchFn, serverUrl, token, league),
+    ]).then(joined);
     void read.then((readings) => {
       if (live) setFound({ league, ...(readings === undefined ? {} : { readings }) });
     });
     return () => {
       live = false;
     };
-  }, [fetchFn, serverUrl, token, wanted, league, whole]);
+  }, [fetchFn, serverUrl, token, wanted, league]);
   return found !== undefined && found.league === league ? found.readings : undefined;
 }

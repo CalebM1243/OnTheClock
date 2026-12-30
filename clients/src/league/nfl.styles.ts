@@ -26,12 +26,6 @@ export const NFL_CSS = `${GOAL_CSS}${CLUB_LINK_CSS}
 :is(#app, .ots-frame) .otl-nfl-open { display: grid; place-items: center end; width: 44px; height: 44px; margin: 0 -8px 0 -24px; padding: 0; border: 0; background: none; color: var(--ot-muted); cursor: pointer; }
 .otl-nfl-open svg { width: 20px; height: 20px; }
 /* The whole card opens the game; the clubs and the players on it stay above. */
-.otl-nfl-open::after { content: ""; position: absolute; inset: 0; border-radius: var(--ot-radius-md); }
-:is(#app, .ots-frame) .otl-nfl-open:focus-visible { outline: none; }
-.otl-nfl-open:focus-visible::after { outline: 2px solid var(--ot-focus); outline-offset: 2px; }
-/* A pressed button shrinks (site/base.ts), which would take the card's area from under the finger. */
-:is(#app, .ots-frame) .otl-nfl-open:active { transform: none; }
-.otl-nfl-open:active::after { background: color-mix(in srgb, var(--ot-text) 9%, transparent); }
 .ots-card .otl-nfl-near { margin: 0; color: var(--ot-accent-text); font-size: var(--ot-text-sm); font-weight: 700; }
 /* A line for each side; one line for both where they fit it. */
 .otl-nfl-sides { display: flex; flex-wrap: wrap; gap: 0 var(--ot-space-4); }

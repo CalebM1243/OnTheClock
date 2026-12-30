@@ -49,10 +49,7 @@ export const WEEK_CSS = `${GOAL_CSS}${MARKED_CSS}
 .otl-match p, .otl-match h2 { margin: 0; }
 .ots-frame .otl-seeboth { align-self: flex-end; display: inline-flex; align-items: center; gap: 2px; min-height: 28px; margin: calc(-1 * var(--ot-space-2)) -4px calc(-1 * var(--ot-space-2)) 0; padding: 0; border: 0; background: none; box-shadow: none; color: var(--ot-link); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; }
 .ots-frame .otl-preview-link { align-self: flex-start; display: inline-flex; align-items: center; gap: 2px; min-height: 44px; margin: calc(-1 * var(--ot-space-2)) 0; padding: 0; border: 0; background: none; box-shadow: none; color: var(--ot-link); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; }
-.otl-seeboth::after { content: ""; position: absolute; inset: 0; border-radius: var(--ot-radius-lg); transition: background-color var(--ot-fast); }
-.otl-seeboth:focus-visible { outline: none; }
-.otl-seeboth:focus-visible::after { outline: 2px solid var(--ot-focus); outline-offset: 2px; }
-.otl-seeboth:active::after { background: color-mix(in srgb, var(--ot-text) 6%, transparent); transition-duration: 0s; }
+.otl-seeboth::after { border-radius: var(--ot-radius-lg); }
 .otl-match:has(> .otl-seeboth) :is(a, button:not(.otl-seeboth)) { position: relative; z-index: 1; }
 .otl-under { display: contents; }
 .otl-under[hidden] { display: none; }

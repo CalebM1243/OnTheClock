@@ -65,9 +65,10 @@ describe("a different key typed on an open page", () => {
       drafted: false,
     });
     render(<BoardApp serverUrl={SERVER} storage={store} fetch={denied} />);
-    expect(document.body.textContent).toContain("Your draft: ");
+    // The kept date makes the row's tag a way to the list on the Draft page.
+    expect(screen.getByRole("link", { name: /to do$/ })).toBeTruthy();
     await typeKey();
-    await waitFor(() => expect(document.body.textContent).not.toContain("Your draft: "));
+    await waitFor(() => expect(screen.queryByRole("link", { name: /to do$/ })).toBeNull());
     expect(loadReady(store).facts).toEqual({});
   });
 

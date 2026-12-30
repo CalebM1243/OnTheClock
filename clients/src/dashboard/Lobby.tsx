@@ -247,7 +247,11 @@ export function OtherDrafts(props: {
                 <small>{draftWhen(draft, now)}</small>
               </a>
             ) : (
-              <button type="button" onClick={() => props.onFollow(draft.draftId, draft.leagueId)}>
+              <button
+                type="button"
+                class="ot-cover"
+                onClick={() => props.onFollow(draft.draftId, draft.leagueId)}
+              >
                 {draft.name}
                 <small>{draftWhen(draft, now)}</small>
               </button>

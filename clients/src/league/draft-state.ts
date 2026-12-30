@@ -57,6 +57,8 @@ export interface SleeperLeagueRead {
   readonly play?: Play;
   /** Whether its teams keep players, when the server says. */
   readonly leagueKind?: Kind;
+  /** How many players a keeper league's teams keep, when the server lists them. */
+  readonly kept?: number;
   /** Sleeper says the league is in season: it has drafted for good (not a dynasty league that
    * only has players before its rookie draft). */
   readonly inSeason?: true;
@@ -157,8 +159,14 @@ const finished = (draftId: string | null): Pick<SleeperLeagueRead, "draftedId"> 
 
 export function readState(body: unknown): SleeperLeagueRead | null {
   const read = stateOf(body);
+  if (read === null) return null;
   const leagueKind = kindIn(body);
-  return read === null || leagueKind === null ? read : { ...read, leagueKind };
+  const { kept } = body as { kept?: unknown };
+  return {
+    ...read,
+    ...(leagueKind === null ? {} : { leagueKind }),
+    ...(Array.isArray(kept) ? { kept: kept.length } : {}),
+  };
 }
 
 function stateOf(body: unknown): SleeperLeagueRead | null {

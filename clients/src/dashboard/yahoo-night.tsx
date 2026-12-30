@@ -16,7 +16,7 @@ import { needsYahoo, YAHOO_CONNECT_PAGE } from "../site/problem-words";
 import { loadSetup, setupFromYahoo } from "../site/league-setup";
 import { rememberRead } from "../site/last-read";
 import { useLeftToDo } from "../site/LeftToDoLater";
-import { READY_HREF } from "../site/links-to";
+import { boardFix } from "../site/links-to";
 import { DoneCard, weekPlayed, type Done } from "./draft-night";
 import { LeadCard } from "./Lobby";
 import type { LeagueDetails } from "./lobby-read";
@@ -89,7 +89,12 @@ function Before(props: {
         league={league}
         details={details}
         live={
-          <Ways practice={canPractice({ teams: found.league.leagueTeams ?? found.league.teams })} />
+          <Ways
+            practice={canPractice({
+              teams: found.league.leagueTeams ?? found.league.teams,
+              ...(found.league.formatName.includes("dynasty") ? { kind: "dynasty" } : {}),
+            })}
+          />
         }
         onFollow={() => undefined}
       />
@@ -98,7 +103,7 @@ function Before(props: {
           storage={storage}
           league={`yahoo:${id}`}
           read={undefined}
-          onBoard={() => location.assign(READY_HREF)}
+          onBoard={(at) => location.assign(at === undefined ? "/app/board/" : boardFix(at))}
         />
       )}
       <Credit id={id} />

@@ -399,7 +399,7 @@ describe("a page left open", () => {
 });
 
 describe("what is left to do", () => {
-  it("shows at most three things, each leading to where it is done, then all of them", async () => {
+  it("shows everything left, each leading to where it is done", async () => {
     const store = new Store();
     keptSetup(store, 3, { scoringChecked: false });
     rememberFacts(store, `sleeper:${MINE}`, {
@@ -410,9 +410,11 @@ describe("what is left to do", () => {
     open([league({ draftStart: NOW + 3 * DAY })], 3, { storage: store });
     expect(await screen.findByRole("heading", { name: "4 things left to do" })).toBeTruthy();
     const card = document.querySelector(".otd-left") as HTMLElement;
-    expect(card.querySelectorAll(".otd-rows li")).toHaveLength(3);
-    const all = screen.getByRole("link", { name: "The whole list" });
-    expect(all.getAttribute("href")).toBe("/app/board/#get-ready");
+    const hrefs = [...card.querySelectorAll(".otd-rows a")].map((a) => a.getAttribute("href"));
+    expect(hrefs).toContain("/app/board/#set-scoring");
+    expect(hrefs).toContain("/app/board/#set-fill");
+    expect(hrefs).toContain("/app/cheatsheet/");
+    expect(screen.queryByRole("link", { name: "The whole list" })).toBeNull();
   });
 
   it("does not say the order isn't set under a card that names the spot", async () => {

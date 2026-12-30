@@ -119,7 +119,7 @@ function FinishedCard(props: {
     <li class="ots-card ola-card">
       <div class="ola-head">
         <h2>
-          <button type="button" class="ola-open" onClick={() => props.onOpen(league)}>
+          <button type="button" class="ola-open ot-cover" onClick={() => props.onOpen(league)}>
             {league.name}
           </button>
         </h2>

@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright-core";
 
+import { pressCorners } from "./corner-press.mjs";
 import { PHONE, SMALL_PHONE, WAIT, check, pageProblems, serve } from "./audit.mjs";
 import { lineupAdvice, waiverAdvice } from "./league-fixture.mjs";
 import { NFL_SCHEDULE } from "./screens.mjs";
@@ -293,6 +294,12 @@ try {
     await remember(page);
     await page.goto(url);
     await settled(page);
+    // A finger beside a league's name opens the league, on every kind of card (#3215).
+    const corners = await pressCorners(page, { touch: true, selector: ".ola-open", every: true });
+    check(
+        corners.pressed > 1 && corners.missed.length === 0,
+        `${corners.pressed} cards pressed in their corner, missed: ${corners.missed}`,
+    );
     const cards = await page.locator(".ola-card").evaluateAll((all) =>
         all.map((card) => ({
             name: card.querySelector("h2")?.textContent,

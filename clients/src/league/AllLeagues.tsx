@@ -676,7 +676,7 @@ function LeagueCard(props: {
     >
       <div class="ola-head">
         <h2>
-          <button type="button" class="ola-open" onClick={props.onOpen}>
+          <button type="button" class="ola-open ot-cover" onClick={props.onOpen}>
             {league.name}
           </button>
         </h2>
@@ -1015,7 +1015,7 @@ function LastUsed(
     <div class="ots-card ola-card ola-last">
       <div class="ola-head">
         <h2>
-          <button type="button" class="ola-open" onClick={() => props.onOpen(last)}>
+          <button type="button" class="ola-open ot-cover" onClick={() => props.onOpen(last)}>
             {last.name !== "" ? last.name : "Your last league"}
           </button>
         </h2>

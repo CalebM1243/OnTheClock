@@ -8,7 +8,7 @@ export const OPPONENTS_CSS = `
 .otd-opp[data-clock="true"] { background: linear-gradient(100deg, var(--accent-bg), var(--raised) 55%); }
 .otd-opp-top { box-sizing: border-box; width: 100%; min-height: 32px; padding: 6px 0 2px; border: 0; background: none; display: flex; align-items: center; gap: 0 8px; font: inherit; text-align: left; color: inherit; cursor: pointer; }
 /* A closed team opens wherever it is tapped, apart from the names, which open the player. */
-.otd-opp-top::after { content: ""; position: absolute; inset: 0; }
+.otd-opp-top::after { border-radius: 0; }
 .otd-opp[data-open="true"] .otd-opp-top { position: relative; flex-wrap: wrap; }
 .otd-opp-top:focus-visible { outline: none; }
 .otd-opp-top:focus-visible::after { outline: 2px solid var(--link); outline-offset: -2px; border-radius: var(--ot-radius-lg); }

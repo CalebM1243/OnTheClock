@@ -69,6 +69,15 @@ function draftOf(
   };
 }
 
+/** A keeper league, as the practice list says it, with how many it lists as kept. */
+function keeping(kept: unknown): Pick<ListedEspnLeague, "leagueKind" | "kept"> {
+  const ids = (Array.isArray(kept) ? kept : []).map((one) => {
+    const id = (one as { playerId?: unknown }).playerId;
+    return typeof id === "string" ? id : "";
+  });
+  return { leagueKind: "keeper", ...(ids.length === 0 ? {} : { kept: ids }) };
+}
+
 /** A practice copy of a league with no weekly read, as a row of the League page's list: one
  * that has not drafted, or has and was read lately. */
 function comingLeague(value: unknown, now: number): ListedEspnLeague | null {
@@ -91,7 +100,7 @@ function comingLeague(value: unknown, now: number): ListedEspnLeague | null {
     ...draftOf(one),
     seasonOver: false,
     guillotine: false,
-    leagueKind: null,
+    ...(one.keeperLeague === true ? keeping(one.kept) : { leagueKind: null }),
     pictures: {},
     slots: {},
   };

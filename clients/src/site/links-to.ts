@@ -30,5 +30,9 @@ export const TOUCHDOWN_LUCK = "/app/touchdowns/";
 /** League's "What defenses give up". */
 export const DEFENSES_GIVE = "/app/league/#allowed";
 
-/** The Board with the "Get ready" list open (LeagueBar.tsx). */
-export const READY_HREF = "/app/board/#get-ready";
+/** The list of what is left before the draft, on the Draft page (LeftToDo.tsx). */
+export const READY_HREF = "/app/#get-ready";
+/** The list's old home: the Board still answers there, and sends on to it (LeagueBar.tsx). */
+export const BOARD_READY_HASH = "#get-ready";
+/** The Board with its league form open at one field. */
+export const boardFix = (at: string): string => `/app/board/#set-${at}`;

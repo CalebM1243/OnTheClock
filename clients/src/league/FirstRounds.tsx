@@ -14,31 +14,8 @@ import { Tap } from "../player/Tap";
 import { PlayerPic } from "../ui/PlayerPic";
 import type { Client } from "../practice/load";
 import { pressed, rows, type Asked, type Choice, type Row } from "./first-rounds";
+import { Spot } from "./SpotPick";
 import { usePlay } from "./use-play";
-
-/** The spot to draft from, asked of the person while the league has set no order. */
-function Spot(props: {
-  readonly teams: number;
-  readonly spot: number;
-  readonly onPick: (spot: number) => void;
-}): JSX.Element {
-  return (
-    <label class="otl-first-spot">
-      Your draft spot
-      <select
-        value={String(props.spot)}
-        onChange={(event) => props.onPick(Number(event.currentTarget.value))}
-      >
-        <option value="0">Choose one</option>
-        {Array.from({ length: props.teams }, (_, i) => (
-          <option key={i} value={String(i + 1)}>
-            {i + 1}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-}
 
 /** A man Sleeper's list holds, as the player view asks for him. */
 const tapped = (player: TookOut) => ({

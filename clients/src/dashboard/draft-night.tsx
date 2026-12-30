@@ -25,9 +25,10 @@ import {
 import type { Readings } from "../site/draft-reading";
 import { isRememberedDrafted, rememberDrafted } from "../league/drafted-leagues";
 import { openingThursday, isBetweenSeasons } from "../league/kickoff";
-import { GetReadyLineLater, readyLineSoon } from "../site/GetReadyLine";
+import { SavedListLater, savedListSoon } from "../site/SavedListLater";
 import { useLeftToDo } from "../site/LeftToDoLater";
-import { READY_HREF } from "../site/links-to";
+import type { Fix } from "../site/ready";
+import { boardFix } from "../site/links-to";
 import { Skeleton } from "../site/Skeleton";
 import { Problem } from "../site/Problem";
 import { NO_CONNECTION, OUR_SIDE } from "../site/problem-words";
@@ -42,7 +43,8 @@ import { DraftPrepLater } from "./DraftPrepLater";
 import { OtherCardsLater } from "./OtherCardsLater";
 import { goToLeague, NewSeason } from "../league/NewSeason";
 import { findRenewal, type Renewal } from "../league/renewal";
-import { useDetails, type LoadDay, type NextLeague } from "./lobby-read";
+import { useDetails, withKind, type LoadDay, type NextLeague } from "./lobby-read";
+import { espnKindKey, rememberFormat, rememberRead } from "../site/league-kind";
 import { useLookAgain } from "./look-again";
 import { espnDrafts, nextDrafts, overlapLines, soonest, type NextDraft } from "./next-drafts";
 import { LOBBY_CSS } from "./lobby.styles";
@@ -147,13 +149,15 @@ function failedList(got: Failure): Failed | null {
 
 /** The saved username's leagues this season; null when there is no list. */
 function useLeagueList(props: DraftNightProps, look: number): Answer<readonly SleeperUserLeague[]> {
-  const { leagueUser, loadLeagues, token, ready, onList } = props;
+  const { storage, leagueUser, loadLeagues, token, ready, onList } = props;
   const read =
     leagueUser !== null && loadLeagues !== undefined && ready
       ? () =>
-          loadLeagues(leagueUser, token).then((got) =>
-            got.kind === "ok" ? got.leagues : failedList(got),
-          )
+          loadLeagues(leagueUser, token).then((got) => {
+            if (got.kind !== "ok") return failedList(got);
+            for (const l of got.leagues) rememberFormat(storage, l.leagueId, l.formatName);
+            return got.leagues;
+          })
       : null;
   const list = useAnswer(read, [leagueUser, loadLeagues, token, ready], look);
   useEffect(() => {
@@ -170,7 +174,7 @@ function chosenAnswer(got: Awaited<ReturnType<ReadLeague>>): SleeperLeagueRead |
 
 /** The chosen league's state. */
 function useChosen(props: DraftNightProps, look: number): Answer<SleeperLeagueRead> {
-  const { leagueId, leagueUser, readLeague, token, ready } = props;
+  const { storage, leagueId, leagueUser, readLeague, token, ready } = props;
   const read =
     leagueId !== null && readLeague !== undefined && ready
       ? () => {
@@ -179,9 +183,10 @@ function useChosen(props: DraftNightProps, look: number): Answer<SleeperLeagueRe
             lost = true;
           };
           // With the username, the answer holds the person's own spot too.
-          return readLeague(leagueId, token, leagueUser ?? undefined, onLost).then((got) =>
-            lost && !wasRead(got) ? { failed: LEAGUE_UNREAD } : chosenAnswer(got),
-          );
+          return readLeague(leagueId, token, leagueUser ?? undefined, onLost).then((got) => {
+            if (wasRead(got)) rememberRead(storage, leagueId, got);
+            return lost && !wasRead(got) ? { failed: LEAGUE_UNREAD } : chosenAnswer(got);
+          });
         }
       : null;
   return useAnswer(read, [leagueId, leagueUser, readLeague, token, ready], look);
@@ -201,6 +206,15 @@ interface Finished {
   readonly season?: string;
 }
 
+/** What the list says of each ESPN league's keeping. */
+function rememberEspnRead(storage: TextStore, leagues: readonly ListedEspnLeague[]): void {
+  for (const l of leagues) {
+    // "mock" is no kind a chosen league is kept under.
+    const leagueKind = l.leagueKind === "mock" ? null : l.leagueKind;
+    rememberRead(storage, espnKindKey(l.leagueId), { leagueKind, kept: l.kept?.length });
+  }
+}
+
 /** The account's ESPN leagues. Read on every platform: an ESPN draft to come stands with
  * Sleeper's (#2377). */
 function useEspnLeagues(props: DraftNightProps, look: number): Answer<readonly ListedEspnLeague[]> {
@@ -218,6 +232,7 @@ function useEspnLeagues(props: DraftNightProps, look: number): Answer<readonly L
                 ...(l.name ? { name: l.name } : {}),
               })),
             );
+            rememberEspnRead(storage, got.leagues);
             return got.leagues;
           })
       : null;
@@ -483,24 +498,25 @@ function NewSeasonCard(props: {
   );
 }
 
-/** Make `league` the one the Board shows, then open the Board. */
-function openBoard(props: DraftNightProps, league: NextLeague): void {
+/** Make `league` the one the Board shows, then open the Board (at a field of its form). */
+function openBoard(props: DraftNightProps, league: NextLeague, at?: Fix): void {
   const { storage, leagueUser } = props;
+  const href = at === undefined ? "/app/board/" : boardFix(at);
   if (league.platform === "espn") {
     // The chosen league is the Board's already.
     if (league.chosen) {
-      location.assign(READY_HREF);
+      location.assign(href);
       return;
     }
     void import("../site/league-link").then((link) => {
       link.rememberEspn(storage, league.leagueId);
       link.rememberPlatform(storage, "espn");
-      location.assign(READY_HREF);
+      location.assign(href);
     });
     return;
   }
   if (leagueUser === null) {
-    location.assign(READY_HREF);
+    location.assign(href);
     return;
   }
   void import("../site/league-link").then((link) => {
@@ -510,7 +526,7 @@ function openBoard(props: DraftNightProps, league: NextLeague): void {
       name: league.name,
     });
     link.rememberPlatform(storage, "sleeper");
-    location.assign(READY_HREF);
+    location.assign(href);
   });
 }
 
@@ -676,7 +692,7 @@ function Next(props: {
   return (
     <>
       <LeadCard
-        league={league}
+        league={withKind(storage, league)}
         details={details}
         live={league.platform === "espn" ? page.live : null}
         onFollow={page.onFollow}
@@ -701,7 +717,8 @@ function Next(props: {
               ? () => loadReadings(token, `${league.platform}:${league.leagueId}`)
               : undefined
           }
-          onBoard={() => openBoard(page, league)}
+          token={ready ? token : undefined}
+          onBoard={(at) => openBoard(page, league, at)}
         />
       )}
       <Prep page={page} league={league} />
@@ -711,7 +728,7 @@ function Next(props: {
           drafts={props.others}
           clashes={clashes}
           leagueFor={props.leagueFor}
-          onBoard={(other) => openBoard(page, other)}
+          onBoard={(other, at) => openBoard(page, other, at)}
           onSheet={(other) => openSheet(page, other)}
         />
       )}
@@ -741,7 +758,7 @@ function draftedBefore(
 
 /** Grey shapes in the card's place, which may turn out to be the form's. */
 function Reading(): JSX.Element {
-  useEffect(readyLineSoon, []);
+  useEffect(savedListSoon, []);
   return <Skeleton shape="card" />;
 }
 
@@ -850,14 +867,18 @@ function useReads(due: number | null, onRetry: (() => void) | undefined): [numbe
   return [look, again];
 }
 
-/** No draft to show: the form, with the "Get ready" line. */
+/** No draft to show: the form, with the list of what is left for the league saved here. */
 function plainForm(props: DraftNightProps, platform: DraftNight["platform"]): DraftNight {
   const { loadReadings, token, ready } = props;
   return {
     kind: "form",
     platform,
     top: (
-      <GetReadyLineLater storage={props.storage} load={loadReadings} token={ready ? token : null} />
+      <SavedListLater
+        storage={props.storage}
+        read={loadReadings !== undefined && ready ? () => loadReadings(token) : undefined}
+        token={ready ? token : undefined}
+      />
     ),
   };
 }

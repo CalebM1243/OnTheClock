@@ -3,9 +3,9 @@ import { cleanup, render, screen } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { rememberOver } from "../src/league/over-leagues";
-import { GetReadyLineLater } from "../src/site/GetReadyLine";
 import { LeagueBar } from "../src/site/LeagueBar";
 import { DEFAULT_SETUP, saveSetup, type LeagueSetup } from "../src/site/league-setup";
+import { SavedListLater } from "../src/site/SavedListLater";
 import { OPENS_IN_SUMMER, waitsForSummer } from "../src/site/summer-wait";
 
 const LEAGUE = "1180208371531350016";
@@ -82,12 +82,12 @@ describe("Prep's league row", () => {
     expect(said).not.toContain(OPENS_IN_SUMMER);
   });
 
-  it("the Draft page's line says the same", async () => {
+  it("the Draft page's list says the same", async () => {
     vi.useFakeTimers({ now: at("2027-01-04"), toFake: ["Date"] });
     const kept = store(true);
     saveSetup(kept, setup);
-    render(<GetReadyLineLater storage={kept} />);
+    render(<SavedListLater storage={kept} />);
     expect(await screen.findByText(OPENS_IN_SUMMER)).toBeTruthy();
-    expect(screen.queryByRole("link", { name: /Get ready/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /Get ready|to do/ })).toBeNull();
   });
 });

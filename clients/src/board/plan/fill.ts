@@ -4,7 +4,7 @@ import type { PlanPlayer, PlanRound, TookOut } from "../../core/api.gen";
 import type { PastDraft } from "../../practice/past-list";
 import type { Choice, Row } from "../../league/first-rounds";
 import { loadPlan, savePlan, type PlanServer } from "./load";
-import { CHOICES, MAX_ROUNDS, roundOf, withRound } from "./model";
+import { CHOICES, MAX_ROUNDS, planKey, roundOf, withRound } from "./model";
 import { heldOf, type Held } from "./use-plan";
 
 /** Who was found for a round, the first choice first. */
@@ -65,8 +65,7 @@ export function joinedWords({ added, into, full }: Joined): string {
 }
 
 const planPlayer = (p: TookOut): PlanPlayer => ({
-  // The first rounds name a player by Sleeper's bare id; the board by our key.
-  playerId: `sleeper:${p.playerId}`,
+  playerId: planKey(p.playerId),
   name: p.name,
   position: p.position,
   team: p.nflTeam,
@@ -96,7 +95,7 @@ export function fromPicks(
   for (const { round, playerId, name, position, nflTeam } of picks) {
     if (playerId === null || !(round >= 1)) continue;
     const players = rounds.get(round) ?? [];
-    players.push({ playerId, name, position, team: nflTeam ?? null });
+    players.push({ playerId: planKey(playerId), name, position, team: nflTeam ?? null });
     rounds.set(round, players);
   }
   return [...rounds].map(([round, players]) => ({ round, players }));

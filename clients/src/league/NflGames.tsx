@@ -182,7 +182,7 @@ function State(props: {
         {now} {channel !== null && <small>{channel}</small>}
       </p>
       {onOpen !== undefined && played && (
-        <button type="button" class="otl-nfl-open" onClick={() => onOpen(game.home)}>
+        <button type="button" class="otl-nfl-open ot-cover" onClick={() => onOpen(game.home)}>
           <span class="otl-sr">
             {game.state === "before" ? "Who is expected to start" : "Players and points"} in{" "}
             {game.away} at {game.home}

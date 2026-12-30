@@ -1,10 +1,10 @@
 /** The plan on draft night (#2712). Every league, team and player is made up. */
 import { cleanup, fireEvent, render, screen } from "@testing-library/preact";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { BoardFetch } from "../src/board/load";
 import { nowRound, planNow } from "../src/board/plan/now";
-import { PlanNow } from "../src/board/plan/PlanNow";
+import { foldedLine, PlanNow } from "../src/board/plan/PlanNow";
 import type { DraftSnapshot, PlanRound } from "../src/core/api.gen";
 
 afterEach(cleanup);
@@ -103,5 +103,49 @@ describe("the card", () => {
     fireEvent.click(fold);
     expect(screen.queryByText("Round 2")).toBeNull();
     expect(kept.get("ot:plan-folded")).toBe("1");
+  });
+});
+
+describe("on a short screen (#3216)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const short = () => vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  const show = (rounds: PlanRound[], theirs: unknown[]) =>
+    render(
+      <PlanNow
+        server={{
+          fetch: () =>
+            Promise.resolve({
+              status: 200,
+              json: () => Promise.resolve({ rounds, updatedAt: "t" }),
+            }),
+          serverUrl: "https://x.test",
+          token: "k",
+        }}
+        storage={{ getItem: () => null, setItem: () => undefined }}
+        snapshot={snapshot(4, [], theirs)}
+        slot={1}
+        teams={NAMES}
+      />,
+    );
+
+  it("starts folded to who is next", async () => {
+    short();
+    show(ROUNDS, [entry(1, 1)]);
+    const line = await screen.findByRole("button", { name: "Your plan: Player 2 next" });
+    expect(line.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByText("Round 2")).toBeNull();
+  });
+
+  it("says when all are gone", async () => {
+    short();
+    const all = [1, 2, 3, 4].map((n) => entry(n, n));
+    show(ROUNDS, all);
+    expect(await screen.findByRole("button", { name: "Your plan: all taken" })).toBeTruthy();
+  });
+
+  it("keeps its plain name for a round with only a note", () => {
+    expect(foldedLine([{ round: 2, note: "a back", players: [] }])).toBe(
+      "Your plan for this round",
+    );
   });
 });
