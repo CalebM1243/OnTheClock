@@ -303,7 +303,8 @@ jobs:
         run: npm run build:dashboard
       - name: Play the season
         if: steps.affected.outputs.run == 'true'
-        timeout-minutes: 5
+        # 274 to 301 s for the first half on main (12-30): room for a slow runner.
+        timeout-minutes: 8
         env:
           SEASON_HALF: ${{ matrix.half }}
         run: npm run test:season
