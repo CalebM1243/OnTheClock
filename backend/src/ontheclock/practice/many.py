@@ -28,6 +28,7 @@ import numpy as np
 
 from ontheclock.adapters.errors import AdapterError
 from ontheclock.engine import DraftEngine
+from ontheclock.practice import starts
 from ontheclock.practice.drafts import PracticeDraft, PracticeDrafts, PracticeError, Rehearsals
 from ontheclock.practice.espn import KeptLeague
 from ontheclock.practice.league import PracticeSettings
@@ -89,6 +90,13 @@ class Job:
     """Where an ESPN league's teams start from."""
     league: KeptLeague | None = None
     """Last season's copy of an ESPN league, when the newer read has run out."""
+    question: starts.Question | None = None
+    """Set: ways to start are compared (:mod:`.starts`), and ``runs`` stays empty."""
+    beginnings: list[starts.Beginning] = field(default_factory=list)
+
+    @property
+    def done(self) -> int:
+        return len(self.runs) if self.question is None else len(self.beginnings)
 
 
 class _LiveDraftError(Exception):
@@ -103,6 +111,7 @@ class FirstRounds:
         *,
         busy: Callable[[], bool],
         runs: int = RUNS,
+        beginnings: int = starts.BEGINNINGS,
         pause: float = PAUSE_SECONDS,
         quiet: float = QUIET_SECONDS,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
@@ -112,6 +121,7 @@ class FirstRounds:
         self._advice = advice
         self._busy = busy
         self._runs = runs
+        self._beginnings = beginnings
         self._pause = pause
         self._quiet = quiet
         self._now = now
@@ -132,13 +142,16 @@ class FirstRounds:
         client: str,
         styles: TeamStyles | None = None,
         league: KeptLeague | None = None,
+        question: starts.Question | None = None,
     ) -> Job:
         """The job for these settings today, started if there is none. ``styles``: an ESPN
-        league's, as for a practice draft; read again with new ones, it is a new job."""
+        league's, as for a practice draft; read again with new ones, it is a new job.
+        ``question``: compare ways to start instead, in the same line."""
         today = self._now().date()
         season = self._advice.upcoming_season()
         mark = "" if styles is None else styles.mark
         mark += "" if league is None else f"|{league.last_season}"
+        mark += "" if question is None else f"|{question}"
         key = hashlib.sha256(
             f"{client}|{season}|{today}|{mark}|{settings.model_dump_json()}".encode()
         ).hexdigest()
@@ -157,14 +170,15 @@ class FirstRounds:
         if len(working) >= MAX_WAITING:
             raise FirstRoundsFullError("Others are being played out. Try again in a few minutes.")
         # The same for everyone with these settings today, so a reload after a restart
-        # shows the same numbers.
+        # shows the same numbers. Whatever is compared starts from the same drafts.
         seed = int.from_bytes(
             hashlib.sha256(f"{season}|{today}|{settings.model_dump_json()}".encode()).digest()[:8],
             "big",
         )
         job = Job(
-            settings=settings, client=client, seed=seed, total=self._runs, day=today,
-            styles=styles, league=league,
+            settings=settings, client=client, seed=seed, day=today,
+            total=self._runs if question is None else self._beginnings,
+            styles=styles, league=league, question=question,
         )  # fmt: skip
         self._jobs.pop(key, None)
         self._jobs[key] = job
@@ -294,18 +308,25 @@ class FirstRounds:
             styles=job.styles, league=job.league,
         )  # fmt: skip
         job.left_out = rehearsals.left_out
+        if job.question is not None and (said := starts.why_not(rehearsals.context)) is not None:
+            raise PracticeError(said)
         inputs = await self._advice.season_inputs(rehearsals.context.season)
         loop = asyncio.get_running_loop()
         # Whom the person's seat took, by the board it was asked at: runs that reach the
         # same board get the same advice, so it is worked out once.
         advised: dict[tuple[str, ...], str] = {}
-        while len(job.runs) < job.total and not job.cancelled:
+        while job.done < job.total and not job.cancelled:
             if self._busy():
                 await self._sleep(self._quiet)
                 continue
-            rng = np.random.default_rng([job.seed, len(job.runs)])
-            draft = rehearsals.new(rng)
+            draft = rehearsals.new(np.random.default_rng([job.seed, job.done]))
             try:
+                if job.question is not None:
+                    job.beginnings.append(
+                        await loop.run_in_executor(self._pool, self._begin, job, draft, inputs)
+                    )
+                    await self._sleep(self._pause)
+                    continue
                 took = await loop.run_in_executor(
                     self._pool, self._one, job, draft, rehearsals, inputs, advised
                 )
@@ -314,6 +335,18 @@ class FirstRounds:
             job.runs.append(took)
             await self._sleep(self._pause)
         job.state, job.played = "done", self._now()
+
+    def _stopped(self, job: Job) -> bool:
+        return self._stop.is_set() or job.cancelled or self._busy()
+
+    def _begin(self, job: Job, draft: PracticeDraft, inputs: Inputs) -> starts.Beginning:
+        """One beginning played on from every way to start, on the worker thread."""
+        assert job.question is not None  # noqa: S101 - _play asks first
+        rng = np.random.default_rng([job.seed, job.done, 1])
+        found = starts.play(draft, job.question, inputs, rng, lambda: self._stopped(job))
+        if found is None:
+            raise _LiveDraftError
+        return found
 
     def _one(
         self,
@@ -339,10 +372,7 @@ class FirstRounds:
             advised[board] = first_advice(rehearsals, engine, me, baselines, findings, rng)
             return advised[board]
 
-        def stopped() -> bool:
-            return self._stop.is_set() or job.cancelled or self._busy()
-
-        mine = draft.rehearse(ROUNDS, choose, stopped)
+        mine = draft.rehearse(ROUNDS, choose, lambda: self._stopped(job))
         if mine is None:
             raise _LiveDraftError
         return tuple(

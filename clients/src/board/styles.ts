@@ -1,3 +1,4 @@
+import { PLAYER_SEARCH_CSS } from "./plan/search.styles";
 import { PLAN_TO_CSS } from "./plan/to.styles";
 
 /** The prep board's styles, over the stats and league pages' frame and cards. Colour
@@ -68,10 +69,8 @@ export const BOARD_CSS = `
 :is(#app, .ots-frame) .otbp-chip { display: flex; align-items: center; gap: var(--ot-space-2); width: 100%; min-height: var(--ot-control); padding: var(--ot-space-1) var(--ot-space-2); text-align: left; overflow-wrap: anywhere; }
 .otbp-chip > span:not(.op-pic) { flex: 1; min-width: 0; line-height: 1.2; }
 :is(#app, .ots-frame) .otbp-more { justify-self: start; min-height: var(--ot-control); padding: 0; border: 0; background: none; box-shadow: none; color: var(--ot-link); font: inherit; font-weight: 600; cursor: pointer; }
-.otbp-search { display: grid; gap: var(--ot-space-1); }
-:is(#app, .ots-frame) :is(.otbp-note, .otbp-search input) { box-sizing: border-box; width: 100%; min-height: var(--ot-control); }
-:is(#app, .ots-frame) .otbp-found button { display: flex; align-items: center; justify-content: flex-start; gap: var(--ot-space-2); width: 100%; min-height: var(--ot-control); text-align: left; }
-.otbp-found button > span:not(.op-pic) { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+${PLAYER_SEARCH_CSS}
+:is(#app, .ots-frame) .otbp-note { box-sizing: border-box; width: 100%; min-height: var(--ot-control); }
 ${PLAN_TO_CSS}
 .otb-count { color: var(--ot-muted); font-size: var(--ot-text-sm); margin: 6px 0 0 !important; }
 .otb-tier { --tier: var(--ot-accent-mark); margin-top: var(--ot-space-6); }

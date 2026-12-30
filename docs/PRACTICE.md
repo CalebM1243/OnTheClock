@@ -383,6 +383,27 @@ ESPN. It asks only after "Play it out" is pressed, and stops asking after five m
 The page counts the three players most often taken in each round, and pressing one narrows
 the later rounds to the drafts with him.
 
+### Ways to start, compared
+
+`POST /api/v1/practice/starts` takes `{settings, player, after}` and answers what opening
+with a running back, a receiver, a tight end or a quarterback comes to from your spot
+(`ontheclock/practice/starts.py`), in the same line as the first rounds: one at a time, after
+a live draft, stopped by the same `DELETE`, the same numbers all day.
+
+- The picks before yours are drawn as in practice, 24 times. From each of those beginnings the
+  whole-draft planner's own playthrough finishes the draft 16 times for every opening, against
+  the same other teams and the same drawn weeks. An opening takes the best player of its
+  position still there.
+- `player` adds one player as a fifth opening. He is compared only over the beginnings he was
+  still there in, and `there` says how many. `after` fixes the first pick (a position, or
+  `player`) and compares the second.
+- `behind` is season points behind the best opening. Asked with six seeds, the gap between two
+  level openings moved by about 4 points (one standard deviation, spot 5 of 12, 30 Dec 2026),
+  so the page calls anything under 10 "About the same".
+- About 20 s on a four-processor machine with the real pick model.
+- One-year snake drafts without kept players only: the planner was tested on nothing else. The
+  page shows the choice only for those.
+
 ## The Monday mock
 
 `PUT /api/v1/practice/monday` switches it on for one league (`platform`, `league`, and the

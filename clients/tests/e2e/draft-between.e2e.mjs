@@ -215,6 +215,26 @@ const run = (n) => ({
         nflTeam: "KC",
     })),
 });
+/** One way to start, as "Compare ways to start" is answered. */
+const start = (opening, behind, turns = ["WR", "RB", "WR", "TE", "RB"]) => ({
+    opening,
+    there: 24,
+    behind,
+    turns: [opening, ...turns].map((position, i) => ({
+        pickNo: i * 12 + 5,
+        round: i + 1,
+        position,
+        times: i === 0 ? 384 : 290 - i * 20,
+        of: 384,
+        players: ["I", "II", "III"].map((n, j) => ({
+            playerId: `${String(i)}${position}${n}`,
+            name: `${PICKS[i].name}-${PICKS[(i + 2) % 6].name.split(" ")[1]} ${n}`,
+            position,
+            nflTeam: "KC",
+            times: 150 - i * 10 - j * 45,
+        })),
+    })),
+});
 /** Everything else of the page is there too, with no order yet: "Your first six rounds" asks
  * the spot, and this browser can take alerts, so the list ends with the reminder. */
 const UNORDERED = {
@@ -278,6 +298,16 @@ const UNORDERED = {
             rounds: 6,
             runs: [0, 1, 2].map(run),
         },
+        "/practice/starts": {
+            state: "done",
+            done: 24,
+            total: 24,
+            tries: 16,
+            playedAt: "2027-08-25T14:00:00Z",
+            message: null,
+            leftOut: [],
+            starts: [start("RB", 0), start("WR", 4), start("QB", 41), start("TE", 52)],
+        },
     },
 };
 
@@ -318,6 +348,39 @@ function measurePrep() {
         left: box(".otd-left"),
         around: box(".otl-around"),
     };
+}
+
+/** The other way to look at the card: four starts from the person's spot, one of them opened. */
+async function checkWays(page, what, shot) {
+    const card = page.getByRole("region", { name: "Your first six rounds" });
+    await card.getByRole("button", { name: "Compare ways to start" }).click();
+    await card.getByRole("button", { name: "Compare", exact: true }).click();
+    await card.locator(".otl-ways").waitFor();
+    await shot("ways");
+    const back = card.getByRole("button", { name: /^Running back first/ });
+    const closed = await page.evaluate(() =>
+        [...document.querySelectorAll(".otl-way-open")].map((row) => ({
+            height: row.getBoundingClientRect().height,
+            faces: new Set(
+                [...row.querySelectorAll(".otl-way-strip .op-pic")].map((pic) =>
+                    Math.round(pic.getBoundingClientRect().top),
+                ),
+            ).size,
+        })),
+    );
+    check(
+        closed.length === 4 && closed.every((row) => row.faces === 1 && row.height >= 44),
+        `${what}: four starts, each with its six faces on one line`,
+    );
+    await back.click();
+    check(
+        (await back.getAttribute("aria-expanded")) === "true" &&
+            (await card.locator(".otl-way-more li").count()) === 6,
+        `${what}: a start opens to its six rounds`,
+    );
+    await shot("way");
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth);
+    check(wide <= page.viewportSize().width, `${what}: compared, nothing runs off (${wide})`);
 }
 
 /** The page of the week before the draft, all of it. */
@@ -374,6 +437,7 @@ async function checkPrep(browser, base, what, settings, scene = UNORDERED) {
     await shot("played");
     const wide = await page.evaluate(() => document.documentElement.scrollWidth);
     check(wide <= page.viewportSize().width, `${what}: played out, nothing runs off (${wide})`);
+    await checkWays(page, what, shot);
     await context.close();
 }
 

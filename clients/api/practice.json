@@ -138,7 +138,7 @@
   },
   "/api/v1/practice/first-rounds": {
    "delete": {
-    "description": "Stop playing out the caller's first rounds.",
+    "description": "Stop playing out the caller's first rounds, or their ways to start.",
     "operationId": "stop_first_rounds_api_v1_practice_first_rounds_delete",
     "responses": {
      "204": {
@@ -459,6 +459,28 @@
      }
     },
     "summary": "Switch On",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
+  "/api/v1/practice/starts": {
+   "post": {
+    "description": "Compare ways to start the settings' draft, in the background and in the line of\n``/first-rounds`` (``DELETE`` there stops it). Ask again for how far it is: the\nanswer is kept for the day.",
+    "operationId": "compare_starts_api_v1_practice_starts_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OpeningsOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Compare Starts",
     "tags": [
      "practice"
     ]
@@ -1853,6 +1875,214 @@
     "nowTeam"
    ],
    "title": "Moved",
+   "type": "object"
+  },
+  "OpeningOut": {
+   "additionalProperties": false,
+   "properties": {
+    "behind": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Behind"
+    },
+    "opening": {
+     "enum": [
+      "QB",
+      "RB",
+      "WR",
+      "TE",
+      "player"
+     ],
+     "title": "Opening",
+     "type": "string"
+    },
+    "there": {
+     "title": "There",
+     "type": "integer"
+    },
+    "turns": {
+     "items": {
+      "$ref": "#/components/schemas/OpeningTurn"
+     },
+     "title": "Turns",
+     "type": "array"
+    }
+   },
+   "required": [
+    "opening",
+    "there",
+    "behind",
+    "turns"
+   ],
+   "title": "OpeningOut",
+   "type": "object"
+  },
+  "OpeningPlayer": {
+   "additionalProperties": false,
+   "properties": {
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "nflTeam": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Nflteam"
+    },
+    "playerId": {
+     "title": "Playerid",
+     "type": "string"
+    },
+    "position": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Position"
+    },
+    "times": {
+     "title": "Times",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "playerId",
+    "name",
+    "position",
+    "nflTeam",
+    "times"
+   ],
+   "title": "OpeningPlayer",
+   "type": "object"
+  },
+  "OpeningTurn": {
+   "additionalProperties": false,
+   "properties": {
+    "of": {
+     "title": "Of",
+     "type": "integer"
+    },
+    "pickNo": {
+     "title": "Pickno",
+     "type": "integer"
+    },
+    "players": {
+     "items": {
+      "$ref": "#/components/schemas/OpeningPlayer"
+     },
+     "title": "Players",
+     "type": "array"
+    },
+    "position": {
+     "title": "Position",
+     "type": "string"
+    },
+    "round": {
+     "title": "Round",
+     "type": "integer"
+    },
+    "times": {
+     "title": "Times",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "pickNo",
+    "round",
+    "position",
+    "times",
+    "of",
+    "players"
+   ],
+   "title": "OpeningTurn",
+   "type": "object"
+  },
+  "OpeningsOut": {
+   "additionalProperties": false,
+   "description": "Ways to start a draft from one spot, compared (:mod:`ontheclock.practice.starts`).",
+   "properties": {
+    "done": {
+     "title": "Done",
+     "type": "integer"
+    },
+    "leftOut": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Leftout",
+     "type": "array"
+    },
+    "message": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Message"
+    },
+    "playedAt": {
+     "anyOf": [
+      {
+       "format": "date-time",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Playedat"
+    },
+    "starts": {
+     "items": {
+      "$ref": "#/components/schemas/OpeningOut"
+     },
+     "title": "Starts",
+     "type": "array"
+    },
+    "state": {
+     "enum": [
+      "working",
+      "done",
+      "failed"
+     ],
+     "title": "State",
+     "type": "string"
+    },
+    "total": {
+     "title": "Total",
+     "type": "integer"
+    },
+    "tries": {
+     "title": "Tries",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "state",
+    "done",
+    "total",
+    "tries"
+   ],
+   "title": "OpeningsOut",
    "type": "object"
   },
   "PlayerWeek": {
