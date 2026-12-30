@@ -3,6 +3,7 @@
 import type { JSX } from "preact";
 import { useEffect } from "preact/hooks";
 
+import { Spot } from "../../league/SpotPick";
 import { usePlay } from "../../league/use-play";
 import { rows, type Asked } from "../../league/first-rounds";
 import type { TextStore } from "../../dashboard/remembered";
@@ -15,10 +16,18 @@ import { fromPast, fromRows, type Fill, type Found } from "./fill";
 import type { PlanServer } from "./load";
 import { leagueKey } from "./model";
 
+/** Whether this kind of league's first rounds can be played at all. */
+export const canPlay = ({ source }: LeagueSetup): boolean =>
+  source.kind === "sleeper" || source.kind === "espn";
+
 /** Whose first rounds can be played from here: a snake league of Sleeper or ESPN whose
  * spot is known. */
-export function firstAsked(setup: LeagueSetup, storage: TextStore): Asked | null {
-  const { source, slot } = setup;
+export function firstAsked(
+  setup: LeagueSetup,
+  storage: TextStore,
+  slot: number = setup.slot,
+): Asked | null {
+  const { source } = setup;
   if (source.kind !== "sleeper" && source.kind !== "espn") return null;
   if (slot === 0) return null;
   return {
@@ -45,13 +54,24 @@ export function Starters(props: {
   readonly busy: boolean;
   readonly onFill: (fill: Fill) => void;
   readonly onMyself: () => void;
+  /** The spot picked here, while the league has none. */
+  readonly spot: number;
+  readonly onSpot: (spot: number) => void;
 }): JSX.Element {
   const { setup, asked, past, count, busy } = props;
   const fill = (found: readonly Found[]): void =>
-    props.onFill({ league: leagueKey(setup.source), found, count, spot: setup.slot });
+    props.onFill({
+      league: leagueKey(setup.source),
+      found,
+      count,
+      spot: asked?.spot ?? setup.slot,
+    });
   const warn = past === null ? null : otherSpot(past.slot, setup.slot);
   return (
     <div class="otbp-start">
+      {setup.slot === 0 && canPlay(setup) && (
+        <Spot teams={setup.leagueTeams ?? setup.teams} spot={props.spot} onPick={props.onSpot} />
+      )}
       {asked === null ? null : <FromRounds {...props} asked={asked} onFound={fill} />}
       {past === null ? null : (
         <>

@@ -15,6 +15,7 @@ import {
   joinFound,
   type Found,
 } from "../src/board/plan/fill";
+import { loadPlan } from "../src/board/plan/load";
 import { PlanView } from "../src/board/plan/PlanView";
 import type { BoardOut, PlanPlayer, PlanRound } from "../src/core/api.gen";
 import { PAST_KEY } from "../src/practice/past-list";
@@ -298,5 +299,65 @@ describe("an empty plan", () => {
     view(server(), {}, [past]);
     expect(await screen.findByRole("button", { name: /^Round 1\b.*Add$/ })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Start from/ })).toBeNull();
+  });
+});
+
+describe("players as a practice answer names them (#3216)", () => {
+  const row = (round: number, playerId: string) => ({
+    round,
+    of: 40,
+    top: [
+      {
+        player: {
+          pickNo: 1,
+          round,
+          playerId,
+          name: `P${playerId}`,
+          position: "RB",
+          nflTeam: "KC",
+        },
+        times: 1,
+      },
+    ],
+  });
+  const pick = (round: number, playerId: string) => ({
+    round,
+    playerId,
+    name: `P${playerId}`,
+    position: "RB",
+  });
+
+  it("writes the Board's key: a Sleeper id, a defense and an ESPN player", () => {
+    const got = fromPicks([pick(1, "9048"), pick(2, "BAL"), pick(3, "espn:4040")]);
+    expect(got.flatMap((f) => f.players.map((p) => p.playerId))).toEqual([
+      "sleeper:9048",
+      "sleeper:BAL",
+      "espn:4040",
+    ]);
+  });
+
+  it("gives nobody twice after the first rounds and a practice draft", () => {
+    const rounds = joinFound([], fromRows([row(1, "9048")], []), 15).rounds;
+    expect(joinFound(rounds, fromPicks([pick(1, "9048")]), 15).added).toBe(0);
+  });
+
+  it("mends a saved plan with bare ids, one of each in a round", async () => {
+    const bare = { playerId: "9048", name: "Yale Birch", position: "WR", team: null };
+    const keyed = { ...bare, playerId: "sleeper:9048", team: "KC" };
+    const s = server([{ round: 3, players: [bare, keyed], note: "" }]);
+    const got = await loadPlan(s.server, "sleeper:1");
+    expect(got.kind === "ok" && got.value.rounds).toEqual([
+      { round: 3, players: [keyed], note: "" },
+    ]);
+  });
+});
+
+describe("an empty plan with no draft spot", () => {
+  it("asks for the spot there, then offers the first rounds", async () => {
+    view(server(), { source: { kind: "sleeper", id: "5" }, slot: 0 });
+    const spot = await screen.findByLabelText("Your draft spot");
+    expect(screen.queryByRole("button", { name: "Start from my first six rounds" })).toBeNull();
+    fireEvent.change(spot, { target: { value: "4" } });
+    expect(screen.getByRole("button", { name: "Start from my first six rounds" })).toBeTruthy();
   });
 });

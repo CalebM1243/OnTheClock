@@ -50,6 +50,8 @@ export const BOARD_CSS = `
 .otbp-unfold .otbp-add { margin-inline-start: auto; color: var(--ot-link); font-weight: 600; }
 .otbp-start { display: grid; gap: var(--ot-space-2); justify-items: start; }
 .otbp-start p, .otbp-fill p { margin: 0; }
+.otl-first-spot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-2); }
+.otl-first-spot select { min-height: 44px; }
 .otbp-fill { display: grid; gap: var(--ot-space-2); justify-items: start; }
 .otbp-filled:empty { margin: 0; }
 .otbp-round h3 { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--ot-space-2); margin: 0; font-size: var(--ot-text-md); }

@@ -24,18 +24,27 @@ export interface PlanNowProps {
 export function PlanNow(props: PlanNowProps): JSX.Element | null {
   const { server, storage, snapshot, slot, teams } = props;
   const plan = usePlan(server, draftKey(snapshot.context, loadSetup(storage).source));
-  const [folded, fold] = useFold(storage);
+  // On a short screen it would hide the advice, so it starts folded to its one line.
+  const [folded, fold] = useFold(storage, true);
   if (snapshot.status === "complete") return null;
   const shown = planNow(plan.rounds ?? [], snapshot, slot, teams);
   if (shown.length === 0) return null;
   return (
     <section class="otc-card otc-plan" aria-label="Your plan">
       <button type="button" class="otc-plan-fold" aria-expanded={!folded} onClick={fold}>
-        Your plan for this round
+        {folded ? foldedLine(shown) : "Your plan for this round"}
       </button>
       {!folded && shown.map((round) => <Round key={round.round} round={round} />)}
     </section>
   );
+}
+
+/** The one thing needed while it is folded: who is next. */
+export function foldedLine(rounds: readonly NowRound[]): string {
+  const players = rounds.flatMap((round) => round.players);
+  const next = players.find((p) => p.next);
+  if (next !== undefined) return `Your plan: ${next.player.name} next`;
+  return players.length === 0 ? "Your plan for this round" : "Your plan: all taken";
 }
 
 function Round({ round }: { readonly round: NowRound }): JSX.Element {

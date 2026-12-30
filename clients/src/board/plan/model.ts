@@ -156,3 +156,7 @@ export function draftKey(
 ): string {
   return context.leagueId ? `${context.platform}:${context.leagueId}` : leagueKey(source);
 }
+
+/** A player as the Board, the plan and the draft room name him. A practice draft's pick
+ * carries Sleeper's bare id; a player of another kind brings his own prefix ("espn:"). */
+export const planKey = (id: string): string => (id.includes(":") ? id : `sleeper:${id}`);
