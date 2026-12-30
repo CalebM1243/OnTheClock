@@ -15,6 +15,7 @@ from fastapi import APIRouter, Depends, FastAPI, Request, Response
 
 from ontheclock.adapters.espn.players import SleeperIndex
 from ontheclock.api import draft_class, placed_by_hand, stats
+from ontheclock.api.espn_numbers import player_of
 from ontheclock.api.security import limit_client
 from ontheclock.domain.models import DomainModel
 from ontheclock.draft_class import ClassKeeper
@@ -60,8 +61,7 @@ def listed(keeper: Keeper) -> Handcuffs:
 
 def _sleeper_id(site_id: str | None, index: SleeperIndex) -> str | None:
     """Sleeper's id for an ``espn:<number>`` of the depth chart."""
-    number = (site_id or "").removeprefix("espn:")
-    player = index.by_espn_id(int(number)) if number.isdecimal() else None
+    player = player_of(index, (site_id or "").removeprefix("espn:"))
     return None if player is None else player.player_id
 
 

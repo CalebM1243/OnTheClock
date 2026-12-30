@@ -22,7 +22,7 @@ from pydantic import Field
 
 from ontheclock import off_season
 from ontheclock.adapters.espn.players import SleeperPlayer
-from ontheclock.api import injury_history, nfl_team
+from ontheclock.api import espn_numbers, injury_history, nfl_team
 from ontheclock.api.ages import coming_season
 from ontheclock.api.listed import listed_players
 from ontheclock.api.pass_td import PassTd
@@ -475,7 +475,8 @@ def _sleeper_id(request: Request, player_id: str, platform: str) -> str | None:
     if platform == "sleeper":
         return player_id
     listed = listed_players(request.app).values()
-    return next((p.player_id for p in listed if str(p.espn_id) == player_id), None)
+    noted = next((p.player_id for p in listed if str(p.espn_id) == player_id), None)
+    return noted or espn_numbers.sleeper_id_of(player_id)
 
 
 def _today() -> date:

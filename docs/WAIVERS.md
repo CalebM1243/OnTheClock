@@ -2307,3 +2307,11 @@ is `clients/src/league/claims-model.ts` and `ClaimsSheet.tsx`.
 Neither site's help says what becomes of two claims with the same drop, so the sheet says to
 check the order there. The roster's size and the league's smallest bid aren't sent with the
 waiver answer (its bytes are frozen until January's test), so those two warnings don't show yet.
+
+## Your bench against the free players (issue #3153)
+
+Under "Best free players", in the same switch: your bench, least first, each beside the best
+free player at his position, green where the free one has more. Starters and IR or taxi slots
+are folded. It takes the place of the roster card once the free players are read. The numbers
+come with the `/free` answer (`mine`, `best`), priced as the free list prices anyone, so the
+waiver advice itself is unchanged. It says nothing about whom to drop.

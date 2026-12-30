@@ -193,6 +193,7 @@ export function LeadersApp(props: LeadersAppProps): JSX.Element {
         storage={storage}
         token={token}
         fetch={props.fetch}
+        chosen
       >
         <PicturesFrom platform="sleeper">
           <PageHeader
