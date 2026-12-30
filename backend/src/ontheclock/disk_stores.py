@@ -73,6 +73,7 @@ STORES: tuple[Store, ...] = (
     _db("pickupRecord", "pickup_record.sqlite3", 20),
     _db("prizes", "prizes.sqlite3", 5),
     _db("seasonPreviews", "season_previews.sqlite3", 5),
+    _db("mondayMocks", "monday_mocks.sqlite3", 20),
     _db("pastDrafts", "past_years.sqlite3", 5),
     Store("pastYears", ("past_year/*",), 5, TOLD, "public, fetched again"),
     _db("tradeOffers", "trade_offers.sqlite3", 5),

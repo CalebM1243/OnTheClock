@@ -506,6 +506,7 @@ def test_every_side_file_that_holds_an_account_number_is_searched_for_numbers() 
         "chance_lines.sqlite3",
         "prizes.sqlite3",
         "season_previews.sqlite3",
+        "monday_mocks.sqlite3",
         "past_years.sqlite3",
         "imports.sqlite3",
         "phone_alerts.sqlite3",

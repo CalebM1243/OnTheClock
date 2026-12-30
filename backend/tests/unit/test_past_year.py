@@ -558,4 +558,6 @@ def test_the_last_twenty_are_kept_newest_first_each_for_its_own_account(
     store.close()
     if key is not None:
         assert b"theirs" not in (tmp_path / "past.sqlite3").read_bytes()
-        assert PastDrafts(tmp_path / "past.sqlite3").everything("account:2") == []
+        without_key = PastDrafts(tmp_path / "past.sqlite3")
+        assert without_key.everything("account:2") == []
+        without_key.close()
