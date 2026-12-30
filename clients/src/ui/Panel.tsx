@@ -42,7 +42,7 @@ import {
 } from "../core/finder";
 import type { InjuryView } from "../core/injury";
 import { listChance, mostAtRisk, myList, type MyList } from "../core/my-list";
-import { panelWindow } from "../core/panel-window";
+import { isNarrowScreen } from "./narrow";
 import { goingBy, goingHead } from "../core/going";
 import { shortName } from "../core/short-name";
 import {
@@ -1498,7 +1498,10 @@ function WhoNext({ advice }: { readonly advice: AdviceView }): JSX.Element | nul
   const Next = useContext(NextPicksSlot);
   const [asked] = useContext(ReasonsOpen);
   const { next } = advice;
-  if (Next === null || next === undefined) return null;
+  if (Next === null) return null;
+  // While a toss-up is being worked out its sentence's line is held, so the list stays put.
+  const held = advice.pending !== null && (advice.best?.level.length ?? 0) > 0;
+  if (next === undefined) return held ? <div class="otc-next-held" aria-hidden="true" /> : null;
   const all = asked || (advice.best?.early ?? null) !== null;
   return next.rows.length > 1 || all || !isNarrowScreen() ? <Next next={next} /> : null;
 }
@@ -1589,12 +1592,15 @@ function NoAdvice(props: { readonly advice: AdviceView }): JSX.Element {
   return status === "pending" ? <Waiting>{reason}</Waiting> : <Empty>{reason}</Empty>;
 }
 
-/** The options after the card or the plan. */
+/** The options after the card or the plan, without the players the card's toss-up draws
+ * (those it only counts stay). The ranks are unchanged. */
 function OtherOptions({ advice, mine }: { readonly advice: AdviceView; readonly mine: boolean }) {
-  const plan = advice.plan;
+  const { plan, best } = advice;
+  const tossUp = plan === null && best?.band?.kind === "toss" ? levelRows(advice, best) : null;
+  const drawn = new Set(tossUp?.slice(0, TILES).map((row) => row.playerId));
   return (
     <OptionRows
-      rows={advice.others}
+      rows={advice.others.filter((row) => !drawn.has(row.playerId))}
       label={advice.oddsLabel}
       title={plan === null ? undefined : plan.afterLabel}
       turn={mine && plan === null}
@@ -2079,12 +2085,6 @@ function useTab(view: PanelView, initial: TabId | undefined): [TabId, (tab: TabI
     if (first) setTab("report");
   }, [key]);
   return [chosen, setTab];
-}
-
-/** A phone-width screen. */
-function isNarrowScreen(): boolean {
-  const at = panelWindow();
-  return typeof at.matchMedia === "function" && at.matchMedia("(max-width: 600px)").matches;
 }
 
 /** The finder's state, kept here (not in a tab) so it survives the advice changing under

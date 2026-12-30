@@ -219,8 +219,10 @@ function Bye({ week }: { readonly week: number | null }) {
   return (
     <span class="otc-sheet-pos">
       {" · "}
-      <span aria-hidden="true">Bye {week}</span>
-      <span class="otc-sr">bye week {week}</span>
+      <span class="otc-sheet-bye">
+        <span aria-hidden="true">Bye {week}</span>
+        <span class="otc-sr">bye week {week}</span>
+      </span>
     </span>
   );
 }

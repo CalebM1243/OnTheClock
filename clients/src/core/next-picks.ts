@@ -3,7 +3,7 @@
  * (`nextPicks` of the advice). Shown only: nothing is ordered by it. */
 import type { NextPicks, Position, ServedAdvice } from "./api.gen";
 import { pickLabel } from "./format";
-import type { AdviceView } from "./view";
+import { surname, type AdviceView } from "./view";
 
 /** The most players of a toss-up it is said for: as many as the card draws. */
 const MOST = 3;
@@ -30,10 +30,13 @@ export interface NextRow {
 export interface NextView {
   /** The best pick first, then the players level with it. */
   readonly rows: readonly NextRow[];
-  /** "Either way, probably a tight end next." when every one of them leads to the same
-   * position; else null. */
-  readonly same: string | null;
+  /** What the fold says closed: one sentence, or a line for each answer. */
+  readonly says: readonly string[];
+  /** The draft it is about: the fold, once opened, stays open for it. */
+  readonly draftId: string;
 }
+
+const PAIR = "You pick again right after: you can have two of them.";
 
 const A_POSITION: Readonly<Record<string, string>> = {
   QB: "a quarterback",
@@ -44,14 +47,39 @@ const A_POSITION: Readonly<Record<string, string>> = {
   DEF: "a defense",
 };
 
-function sameNext(rows: readonly NextRow[]): string | null {
-  const [first] = rows;
-  const next = first?.turns[0];
-  if (next === undefined || rows.length < 2) return null;
-  const all = rows.every(({ turns: [turn] }) => turn?.position === next.position);
-  const words = A_POSITION[next.position];
-  if (!all || words === undefined) return null;
-  return `${rows.length === 2 ? "Either way" : "Whoever you take"}, probably ${words} next.`;
+/** "Either way, probably a tight end next.", or a line for each answer: "Judkins: then a
+ * tight end." */
+function saysNext(rows: readonly NextRow[]): readonly string[] {
+  const byWords = new Map<string, string[]>();
+  for (const { name, position, turns } of rows) {
+    const words = A_POSITION[turns[0]?.position ?? ""];
+    if (words === undefined) continue;
+    byWords.set(words, [...(byWords.get(words) ?? []), surname(name, position)]);
+  }
+  const [first] = byWords;
+  if (
+    first !== undefined &&
+    byWords.size === 1 &&
+    first[1].length === rows.length &&
+    rows.length > 1
+  ) {
+    const lead = rows.length === 2 ? "Either way" : "Whoever you take";
+    return [`${lead}, probably ${first[0]} next.`];
+  }
+  return [...byWords].map(([words, names]) => `${names.join(" or ")}: then ${words}.`);
+}
+
+/** At two picks in a row: whether each player, taken now, is always followed by another of
+ * them. Then the next turn says nothing but that. */
+function twoOfThem(rows: readonly NextRow[], nextPickNo: number): boolean {
+  return (
+    rows.length > 1 &&
+    rows.every(({ playerId, turns: [turn] }) => {
+      const taken = turn?.players[0];
+      if (turn?.pickNo !== nextPickNo || taken?.times !== turn.runs) return false;
+      return taken.playerId !== playerId && rows.some((row) => row.playerId === taken.playerId);
+    })
+  );
 }
 
 /** The view with it, once the answer for the person's turn is final; else as it was. An
@@ -74,5 +102,12 @@ export function withNextPicks(view: AdviceView, served: ServedAdvice, teams: num
       },
     ];
   });
-  return rows.length === 0 ? view : { ...view, next: { rows, same: sameNext(rows) } };
+  if (rows.length === 0) return view;
+  const { draftId, pickNo } = served.advice;
+  const after = pickNo === null ? null : pickNo + 1;
+  if (after === null || !twoOfThem(rows, after)) {
+    return { ...view, next: { rows, says: saysNext(rows), draftId } };
+  }
+  const later = rows.map((row) => ({ ...row, turns: row.turns.filter((t) => t.pickNo !== after) }));
+  return { ...view, next: { rows: later, says: [PAIR], draftId } };
 }

@@ -11,6 +11,7 @@ import { draftKey } from "../board/plan/model";
 import { usePlan } from "../board/plan/use-plan";
 import { loadSetup } from "../site/league-setup";
 import type { Guess } from "../ui/DraftBoard";
+import { isNarrowScreen } from "../ui/narrow";
 import type { TextStore } from "./remembered";
 import { openSquares, squareKey, type Square } from "./open-squares";
 import { LIKELY_CSS } from "./likely-picks.styles";
@@ -92,13 +93,18 @@ export function LikelyPicks(
     storage.setItem(LIKELY_KEY, on ? "off" : "on");
     setOn(!on);
   };
+  // On a phone it stands under the board, which is short of height there.
+  const narrow = isNarrowScreen();
+  const control = (
+    <label class="otp-likely-switch">
+      <input type="checkbox" checked={on} onChange={toggle} />
+      Likely picks
+    </label>
+  );
   return (
     <>
       <style>{LIKELY_CSS}</style>
-      <label class="otp-likely-switch">
-        <input type="checkbox" checked={on} onChange={toggle} />
-        Likely picks
-      </label>
+      {narrow ? null : control}
       {square === undefined || square.kind !== "likely" ? null : (
         <Opened snapshot={snapshot} square={square} onClose={() => setOpened(null)} />
       )}
@@ -109,6 +115,7 @@ export function LikelyPicks(
           setOpened(opened === key ? null : key);
         },
       })}
+      {narrow ? control : null}
     </>
   );
 }

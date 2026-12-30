@@ -255,6 +255,7 @@ export const PANEL_CSS = `
 .otc-card-lead[data-working="true"] :is(.otc-lead-band, .otc-level, .otc-tossup, .otc-early, .otc-reasons-row, .otc-why) { visibility: hidden; }
 .otc-card-lead .otc-best-main { position: relative; }
 .otc-card-lead .otc-sofar { position: absolute; right: 0; top: 0; }
+.otc-next-held { min-height: 44px; }
 .otc-reasons-row { display: flex; align-items: flex-end; gap: 8px; }
 .otc-reasons-row > ul { flex: 1 1 auto; min-width: 0; }
 .otc-reasons-why { flex-shrink: 0; height: 44px; min-width: 44px; margin-block: -4px; padding: 0 2px 0 10px; border: 0; border-radius: 10px; background: none; color: var(--accent-text); font-size: calc(13 * var(--otc-u)); font-weight: 700; cursor: pointer; }
@@ -596,6 +597,7 @@ button.otc-foot:focus-visible { outline: 2px solid var(--link); outline-offset: 
 .otc-sheet-player { min-width: 0; overflow-wrap: anywhere; font-weight: 600; line-height: 1.25; }
 .otc-sheet-row[data-open="true"] .otc-sheet-player { font-weight: 500; }
 .otc-sheet-pos { color: var(--muted); font-weight: 500; font-size: calc(13 * var(--otc-u)); }
+.otc-sheet-bye { white-space: nowrap; }
 .otc-sheet-pick { font-size: calc(13 * var(--otc-u)); color: var(--muted); }
 .otc-sheet-bench { margin: 0; font-size: calc(13 * var(--otc-u)); color: var(--muted); display: flex; gap: 8px; }
 .otc-sheet-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--line-soft); font-size: calc(13 * var(--otc-u)); color: var(--muted); overflow-wrap: anywhere; }

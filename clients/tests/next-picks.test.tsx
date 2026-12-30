@@ -16,7 +16,10 @@ import { NOW, demo, demoState } from "./helpers";
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  localStorage.clear();
 });
+
+const showWho = () => fireEvent.click(screen.getByRole("button", { name: "Show who" }));
 
 type Place = Sent["turns"][number]["position"];
 
@@ -94,16 +97,21 @@ describe("what the view says", () => {
         ["5.07", "RB"],
       ],
     ]);
-    expect(next.same).toBe("Either way, probably a tight end next.");
+    expect(next.says).toEqual(["Either way, probably a tight end next."]);
   });
 
   it("says the same next position once, only when every one leads to it", () => {
-    expect(nextOf(board([0, 1, 2], LEADS))!.same).toBeNull();
+    expect(nextOf(board([0, 1, 2], LEADS))!.says).toEqual([
+      expect.stringMatching(/^\S+ or \S+: then a tight end\.$/),
+      expect.stringMatching(/^\S+: then a wide receiver\.$/),
+    ]);
     const all = [LEADS[0]!, LEADS[1]!, LEADS[0]!];
-    expect(nextOf(board([0, 1, 2], all))!.same).toBe(
+    expect(nextOf(board([0, 1, 2], all))!.says).toEqual([
       "Whoever you take, probably a tight end next.",
-    );
-    expect(nextOf(board([0, 20, 30], LEADS))!.same).toBeNull();
+    ]);
+    expect(nextOf(board([0, 20, 30], LEADS))!.says).toEqual([
+      expect.stringMatching(/: then a tight end\.$/),
+    ]);
   });
 
   it("is left out without a final whole-draft answer, and from an older server", () => {
@@ -137,6 +145,7 @@ describe("the card", () => {
   it.each([1, 2, 3])("compares %i players in a table", (count) => {
     const gaps = [0, 20, 30].map((gap, i) => (i < count ? i : gap));
     show(board(gaps, LEADS));
+    showWho();
     const table = screen.getByRole("table", { name: "Who you'd probably get next" });
     expect(
       within(table)
@@ -152,6 +161,7 @@ describe("the card", () => {
 
   it("gives players who lead to the same picks one row", () => {
     show(board([0, 1, 2], [LEADS[0]!, LEADS[1]!, LEADS[0]!]));
+    showWho();
     const table = within(screen.getByRole("table", { name: /get next/ }));
     const heads = table.getAllByRole("rowheader").map((head) => head.textContent);
     expect(heads).toHaveLength(2);
@@ -160,6 +170,7 @@ describe("the card", () => {
 
   it("shows one turn at the end of the draft, and a gap where one leads nowhere", () => {
     show(board([0, 1, 30], [[LEADS[0]![0]!], LEADS[1]!]));
+    showWho();
     const table = within(screen.getByRole("table", { name: /get next/ }));
     expect(table.getAllByRole("columnheader")).toHaveLength(3);
     expect(table.getAllByRole("cell").map((cell) => cell.textContent !== "")).toEqual([
@@ -176,6 +187,7 @@ describe("the card", () => {
         <NextPicks next={nextOf(board([0, 1], LEADS))!} />
       </DraftPlayers>,
     );
+    showWho();
     const name = screen.getByRole("button", { name: "LaPorta" });
     expect(name.getAttribute("aria-haspopup")).toBe("dialog");
     expect(name.getAttribute("data-player")).toBe("sleeper:931");
@@ -184,12 +196,12 @@ describe("the card", () => {
   it("waits behind Why on a phone for a clear best pick, not in a toss-up", () => {
     phone();
     show(board([0, 20, 30], LEADS));
-    expect(screen.queryByRole("table", { name: /get next/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Show who" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Why" }));
-    expect(screen.getByRole("table", { name: /get next/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Show who" })).toBeTruthy();
     cleanup();
     show(board([0, 1, 30], LEADS));
-    expect(screen.getByRole("table", { name: /get next/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Show who" })).toBeTruthy();
   });
 
   it("leaves no room without a plan, or in a draft room's own panel", () => {
@@ -198,5 +210,106 @@ describe("the card", () => {
     cleanup();
     show(board([0, 1], LEADS), null);
     expect(document.querySelector(".otd-next")).toBeNull();
+  });
+});
+
+/** Two picks in a row, 4.06 (the person's) and the one after: each player is followed by
+ * another of them. */
+function backToBack(count: number, later = true): DraftState {
+  const state = board(
+    [0, 1, 2].map((gap, i) => (i < count ? gap : 30)),
+    [],
+  );
+  const served = state.advice!.advice;
+  const ids = served.advice.options.slice(0, count).map((option) => option.playerId);
+  const pick = served.pickNo!;
+  const nextPicks = ids.map((playerId, i) => ({
+    playerId,
+    turns: [
+      {
+        ...turn(pick + 1, "RB", ["Josh Judkins", 100]),
+        players: [
+          { playerId: ids[(i + 1) % count]!, name: "Other Man", times: 100, nflTeam: null },
+        ],
+      },
+      ...(later ? [turn(pick + 20, "WR", ["Jayden Reed", 38])] : []),
+    ],
+  }));
+  return board(
+    [0, 1, 2].map((gap, i) => (i < count ? gap : 30)),
+    [],
+    (m) => {
+      m.advice.advice.nextPicks = nextPicks;
+    },
+  );
+}
+
+const PAIR = "You pick again right after: you can have two of them.";
+
+describe("two picks in a row", () => {
+  it.each([2, 3])("says once that %i level players give you two of them", (count) => {
+    const next = nextOf(backToBack(count))!;
+    expect(next.says).toEqual([PAIR]);
+    expect(next.rows.map((row) => row.turns.length)).toEqual(Array(count).fill(1));
+  });
+
+  it("keeps only the later turn in the table", () => {
+    show(backToBack(2));
+    expect(screen.getByText(PAIR)).toBeTruthy();
+    showWho();
+    const table = within(screen.getByRole("table", { name: /get next/ }));
+    expect(table.getAllByRole("columnheader")).toHaveLength(2);
+    expect(table.getAllByRole("rowheader")).toHaveLength(1);
+  });
+
+  it("is the sentence alone when no later turn is left", () => {
+    show(backToBack(2, false));
+    expect(screen.getByText(PAIR)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Show who" })).toBeNull();
+  });
+});
+
+describe("the fold", () => {
+  const expanded = () =>
+    screen.getByRole("button", { name: /^(Show who|Hide)$/ }).getAttribute("aria-expanded");
+
+  it("starts closed and, once opened, stays open for this draft", () => {
+    show(board([0, 1], LEADS));
+    expect(expanded()).toBe("false");
+    expect(screen.queryByRole("table", { name: /get next/ })).toBeNull();
+    showWho();
+    expect(expanded()).toBe("true");
+    cleanup();
+    show(board([0, 1], LEADS));
+    expect(expanded()).toBe("true");
+    cleanup();
+    show(board([0, 1], LEADS, (m) => (m.advice.draftId = "another")));
+    expect(expanded()).toBe("false");
+  });
+
+  it("closes again, and stays closed", () => {
+    show(board([0, 1], LEADS));
+    showWho();
+    fireEvent.click(screen.getByRole("button", { name: "Hide" }));
+    cleanup();
+    show(board([0, 1], LEADS));
+    expect(expanded()).toBe("false");
+  });
+});
+
+describe("other options under a toss-up", () => {
+  const listed = () =>
+    [...document.querySelectorAll('.otc-table[aria-label="Other options"] .otc-rank')].map((cell) =>
+      Number(cell.textContent),
+    );
+
+  it.each([
+    [2, 3],
+    [3, 4],
+    [6, 4],
+  ])("with %i level, starts at rank %i", (count, first) => {
+    const gaps = Array.from({ length: 7 }, (_, i) => (i < count ? i : 30 + i));
+    show(board(gaps, LEADS));
+    expect(listed()[0]).toBe(first);
   });
 });
