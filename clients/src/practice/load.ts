@@ -62,6 +62,11 @@ export interface PracticeSettings {
   readonly draftType: "snake" | "auction";
   /** In an auction: every team's money. */
   readonly budget: number;
+  /** The first round the person picks in (1 when not sent); the ones before are picked
+   * for them. */
+  readonly startRound?: 4 | 7 | 10;
+  /** With startRound: "My plan" picks before it; the advice when not sent. */
+  readonly early?: "plan";
   /** "byHand": no computer teams; the person enters every team's pick. */
   readonly mode?: "practice" | "byHand";
   /** With "byHand": players already picked, in order (to start again from). */
@@ -176,6 +181,12 @@ export function startPractice(
   settings: PracticeSettings,
 ): Promise<Answer<PracticeState>> {
   return call<PracticeState>(client, "", "POST", settings);
+}
+
+/** The round being picked for the draft being started; null when none is, or unknown. */
+export async function fillingRound(client: Client): Promise<number | null> {
+  const answer = await call<{ round: number | null }>(client, "/filling");
+  return answer.ok ? (answer.value.round ?? null) : null;
 }
 
 /** Goes on by hand from a draft the server is following: the board it has, no pick typed

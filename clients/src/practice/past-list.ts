@@ -61,6 +61,10 @@ export interface PastDraft {
   readonly playoffs: number | null;
   /** How many of the person's players "Finish for me" took. */
   readonly helped: number;
+  /** Set when it started at a later round: that round, and how many of the person's players
+   * were picked for them before it. */
+  readonly from?: number;
+  readonly picked?: number;
   /** The picks made with the advice hidden, beside the panel's own first choice then. */
   readonly choices: readonly Choice[];
   readonly team: readonly PastPlayer[];
@@ -165,6 +169,9 @@ function draftOf(v: unknown): PastDraft | null {
     choices: choicesOf(v.choices),
     team: v.team.map(playerOf).filter((p) => p !== null),
     ...againOf(v.again),
+    ...(isCount(v.from) && v.from > 1
+      ? { from: v.from, picked: isCount(v.picked) ? v.picked : 0 }
+      : {}),
   };
 }
 
@@ -224,14 +231,28 @@ export function saveLast(storage: TextStore, last: LastDraft): void {
 export function kindOf(settings: PracticeSettings | null, draft: PracticeState): string {
   const { teams, rounds } = draft;
   if (settings === null) return `${teams}x${rounds}${draft.auction === null ? "" : " auction"}`;
-  return kindOfSettings(settings);
+  return drillKind(settings);
+}
+
+/** As {@link kindOfSettings}, but a draft that starts later stands apart. */
+export function drillKind(settings: PracticeSettings): string {
+  const from = settings.startRound;
+  return `${kindOfSettings(settings)}${from === undefined ? "" : ` from ${from}`}`;
 }
 
 /** The same, for a draft that has not started yet. */
 export function kindOfSettings(settings: PracticeSettings): string {
   if (settings.sleeperLeague) return `sleeper:${settings.sleeperLeague}`;
   if (settings.espnLeague) return `espn:${settings.espnLeague}`;
-  const { slot: _slot, mode: _mode, picks: _picks, budget, ...rest } = settings;
+  const {
+    slot: _slot,
+    mode: _mode,
+    picks: _picks,
+    startRound: _from,
+    early: _by,
+    ...others
+  } = settings;
+  const { budget, ...rest } = others;
   const said = { ...rest, ...(settings.draftType === "auction" ? { budget } : {}) };
   return JSON.stringify(
     said,
@@ -250,6 +271,7 @@ function labelOf(settings: PracticeSettings | null, draft: PracticeState): strin
     if (settings.lineup === "2qb") parts.push("2 QB");
     if (settings.lineup === "sf") parts.push("Superflex");
   }
+  if (settings?.startRound !== undefined) parts.push(`from round ${settings.startRound}`);
   return parts.join(" · ");
 }
 
@@ -307,6 +329,7 @@ export function pastOf(
       at: pickedAt(pick, draft.teams),
     })),
     ...againOf(last?.again),
+    ...((draft.startRound ?? 1) > 1 ? { from: draft.startRound, picked: draft.pickedForYou } : {}),
   };
 }
 

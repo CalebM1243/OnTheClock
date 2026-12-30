@@ -114,6 +114,28 @@
     ]
    }
   },
+  "/api/v1/practice/filling": {
+   "get": {
+    "description": "How far the early rounds of a draft being started have come.",
+    "operationId": "filling_api_v1_practice_filling_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FillingOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Filling",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
   "/api/v1/practice/first-rounds": {
    "delete": {
     "description": "Stop playing out the caller's first rounds.",
@@ -1262,6 +1284,27 @@
    "title": "EspnPracticeLeague",
    "type": "object"
   },
+  "FillingOut": {
+   "additionalProperties": false,
+   "properties": {
+    "round": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Round"
+    }
+   },
+   "required": [
+    "round"
+   ],
+   "title": "FillingOut",
+   "type": "object"
+  },
   "FirstRoundsOut": {
    "additionalProperties": false,
    "description": "Your first rounds, played out many times (:mod:`ontheclock.practice.many`).",
@@ -2063,6 +2106,12 @@
      "title": "Notes",
      "type": "array"
     },
+    "pickedForYou": {
+     "default": 0,
+     "title": "Pickedforyou",
+     "type": "integer",
+     "x-omitted": true
+    },
     "picksMade": {
      "title": "Picksmade",
      "type": "integer"
@@ -2081,6 +2130,12 @@
     "slot": {
      "title": "Slot",
      "type": "integer"
+    },
+    "startRound": {
+     "default": 1,
+     "title": "Startround",
+     "type": "integer",
+     "x-omitted": true
     },
     "teams": {
      "title": "Teams",

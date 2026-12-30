@@ -48,7 +48,15 @@ import type { KeptPlayer } from "./load";
 import { KeptPlayers, type KeptLeague } from "./Kept";
 import { useFromKeepers, useTypedKept, withKept } from "./kept-typed";
 
-import { gradesBySpot, kindOfSettings, type PastDraft } from "./past-list";
+import { drillKind, gradesBySpot, type PastDraft } from "./past-list";
+import {
+  StartRound,
+  typedRounds,
+  useFilling,
+  withStart,
+  type EarlyHand,
+  type StartRoundAt,
+} from "./start-round";
 import { NO_SPOT, useSpot, type SpotOffer, type SpotRoom } from "./Spot";
 import { SpotButtons } from "./SpotButtons";
 
@@ -718,12 +726,15 @@ interface StartState {
   readonly signedOut: boolean;
   /** What it starts, when that isn't the league as it is. */
   readonly label?: string | undefined;
+  /** The early rounds are picked for the person first. */
+  readonly later?: boolean;
 }
 
 /** Pale only while the other teams draft. Signed out it only signs in, which inside another
  * app Google refuses: it says so there instead (ui/BrowserFirst.tsx). */
-function StartButton(props: { readonly button: StartState }): JSX.Element {
+function StartButton(props: { readonly api: Client; readonly button: StartState }): JSX.Element {
   const { button } = props;
+  const filling = useFilling(props.api, button.busy && button.later === true);
   const start = (
     <button
       type="submit"
@@ -732,7 +743,7 @@ function StartButton(props: { readonly button: StartState }): JSX.Element {
       data-waiting={button.waiting}
     >
       {button.busy
-        ? "The other teams are drafting…"
+        ? (filling ?? "The other teams are drafting…")
         : button.signedOut
           ? button.waiting
             ? "Sign in"
@@ -779,7 +790,7 @@ function StartFooter(props: {
       {asking === null ? null : (
         <KeptConfirm kept={asking.kept} onYes={props.onEnded} onNo={asking.onNo} />
       )}
-      <StartButton button={button} />
+      <StartButton api={props.api} button={button} />
     </>
   );
 }
@@ -805,6 +816,40 @@ function OtherTeams(): JSX.Element {
   );
 }
 
+/** Whether the draft practiced is an auction. */
+function isAuction(place: Place, setup: LeagueSetup, espn: Found, own: boolean): boolean {
+  return place.kind === "espn" && !own
+    ? espn.league?.draftType === "auction"
+    : ownLeague(place, setup).auction;
+}
+
+/** How many rounds the draft practiced has; 0 when not known. */
+function draftRounds(
+  place: Place,
+  sleeper: Pick<SleeperRead, "rounds">,
+  espn: Found,
+  body: PracticeSettings,
+): number {
+  if (body.sleeperLeague !== undefined) return sleeper.rounds;
+  if (body.espnLeague !== undefined) return espn.league?.rounds ?? 0;
+  return place.kind === "sleeper" ? sleeper.rounds : typedRounds(body);
+}
+
+/** Against computer teams in a snake draft: the round it starts in. */
+function LaterStart({ choices }: { readonly choices: ReturnType<typeof useChoices> }) {
+  const { later, body } = choices;
+  return later.late ? (
+    <StartRound
+      rounds={later.rounds}
+      from={later.from}
+      early={later.early}
+      league={Boolean(body.sleeperLeague ?? body.espnLeague)}
+      onFrom={later.setFrom}
+      onEarly={later.setEarly}
+    />
+  ) : null;
+}
+
 /** The time for this draft: a snake draft against computer teams only. */
 function TimeChoice(props: {
   readonly choices: ReturnType<typeof useChoices>;
@@ -813,10 +858,7 @@ function TimeChoice(props: {
 }): JSX.Element | null {
   const { storage } = props;
   const { byHand, place, espn, sleeper, cant, ownSettings } = props.choices;
-  const auction =
-    place.kind === "espn" && !ownSettings
-      ? espn.league?.draftType === "auction"
-      : ownLeague(place, props.setup).auction;
+  const auction = isAuction(place, props.setup, espn, ownSettings);
   if (storage === undefined || byHand || auction) return null;
   const league =
     cant !== null || ownSettings
@@ -977,7 +1019,9 @@ function useChoices(props: SetupFormProps) {
     back: signing.back?.spot ?? null,
   });
   const asked = spot.value === NO_SPOT ? null : spot.value;
-  const body =
+  const [from, setFrom] = useState<StartRoundAt>(1);
+  const [early, setEarly] = useState<EarlyHand>("advice");
+  const chosen =
     cant === null
       ? withKept(
           bodyFor(
@@ -993,6 +1037,9 @@ function useChoices(props: SetupFormProps) {
           typed,
         )
       : offeredDraft({ ...settings, slot: asked }, cant.teams, byHand);
+  const rounds = draftRounds(place, sleeper, espn, chosen);
+  const late = !byHand && !isAuction(place, props.setup, espn, usesOwnSettings(place, espn));
+  const body = late ? withStart(chosen, from, early, rounds) : chosen;
   const form: KeptForm = { settings, byHand, spot: spot.chosen };
   return {
     ...where,
@@ -1005,6 +1052,7 @@ function useChoices(props: SetupFormProps) {
     saved,
     spot,
     body,
+    later: { late, rounds, from, setFrom, early, setEarly },
     without,
     setWithout,
     typed,
@@ -1027,7 +1075,7 @@ function SpotField(props: {
       teams={room.teams}
       linear={room.linear}
       value={spot.value}
-      grades={gradesBySpot(kindOfSettings(body), props.past)}
+      grades={gradesBySpot(drillKind(body), props.past)}
       inLeague={room.inLeague}
       byHand={room.byHand}
       fixed={room.fixed}
@@ -1263,9 +1311,11 @@ export function SetupForm(props: SetupFormProps): JSX.Element {
           busy,
           signedOut: signing.signedOut,
           label: startWords(cant, choices.spotMissing),
+          later: body.startRound !== undefined,
         }}
       />
       {/* Under Start, which stays on a phone's first screen (#1969). */}
+      <LaterStart choices={choices} />
       <TimeChoice choices={choices} setup={props.setup} storage={props.storage} />
     </>
   );

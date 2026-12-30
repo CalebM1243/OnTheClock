@@ -88,7 +88,9 @@ function Row({ draft }: { readonly draft: PastDraft }): JSX.Element {
             </span>
           )}
         </summary>
-        {draft.helped === 0 ? null : <p class="otp-note">{helpedWords(draft.helped)}</p>}
+        {draft.helped + (draft.picked ?? 0) === 0 ? null : (
+          <p class="otp-note">{helpedWords(draft.helped + (draft.picked ?? 0))}</p>
+        )}
         {draft.choices.length === 0 ? null : <p class="otp-note">{agreedWords(draft.choices)}</p>}
         {draft.board === undefined ? null : <BoardButton board={draft.board} />}
         <ol class="otp-past-team">
