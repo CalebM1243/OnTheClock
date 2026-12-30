@@ -869,6 +869,16 @@ function TimeChoice(props: {
   return <ClockFields storage={storage} league={league} />;
 }
 
+/** The choices under Start: the round it starts in, and the time for a pick. */
+function UnderStart(props: Parameters<typeof TimeChoice>[0]): JSX.Element {
+  return (
+    <>
+      <LaterStart choices={props.choices} />
+      <TimeChoice {...props} />
+    </>
+  );
+}
+
 /** Whether a start is being sent, and why the last one was refused (cleared by a new key). */
 function useStartState(api: Client) {
   const [{ problem, handOpen }, setRefused] = useState({
@@ -1315,8 +1325,7 @@ export function SetupForm(props: SetupFormProps): JSX.Element {
         }}
       />
       {/* Under Start, which stays on a phone's first screen (#1969). */}
-      <LaterStart choices={choices} />
-      <TimeChoice choices={choices} setup={props.setup} storage={props.storage} />
+      <UnderStart choices={choices} setup={props.setup} storage={props.storage} />
     </>
   );
   return (
