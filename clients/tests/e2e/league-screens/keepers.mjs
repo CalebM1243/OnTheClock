@@ -14,7 +14,8 @@ export default function screens() {
                 await page.getByLabel("League link or id").fill(LEAGUE);
                 await page.getByLabel("Your Sleeper username").fill("someone");
                 await page.getByRole("button", { name: "Read my league" }).click();
-                await page.getByRole("button", { name: "Compare my keepers" }).click();
+                // A fill is worked out at once.
+                await page.locator(".otk-verdict").waitFor();
                 await page.locator(".ots-frame h2").nth(1).waitFor();
                 await page.waitForTimeout(150);
             },
