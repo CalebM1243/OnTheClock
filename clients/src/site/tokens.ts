@@ -320,7 +320,8 @@ img[src*="teamlogos"] { filter: var(--ot-logo-edge); }
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible { outline: 2px solid var(--ot-focus); outline-offset: 2px; }
 ${TOUCHED_CSS}
 :where(h1, h2, h3, h4) { line-height: 1.25; text-wrap: balance; }
-:where(input[type="checkbox"], input[type="radio"]) { accent-color: var(--ot-accent-mark); width: 18px; height: 18px; }
+:where(input[type="checkbox"], input[type="radio"], input[type="range"]) { accent-color: var(--ot-accent-mark); }
+:where(input[type="checkbox"], input[type="radio"]) { width: 18px; height: 18px; }
 .ot-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .num { font-variant-numeric: tabular-nums; }
 `;
