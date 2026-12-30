@@ -10,6 +10,8 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { Icon } from "../site/Icon";
 import { PlayerPic } from "../ui/PlayerPic";
 import { Tap } from "../player/Tap";
+import { type Carried, keptNames } from "../core/trade-carry";
+import { fill, type Filled } from "./carried";
 import { tappedDynasty } from "./facts";
 import type { DynastyValuedPlayer, DynastyTradeOut, DynastyTradeValues } from "../core/api.gen";
 import {
@@ -39,10 +41,13 @@ export interface TradeBuilderProps {
   readonly thisYear: number;
   /** Told when a player or pick is in the trade, or none is. */
   readonly onInTrade?: (inTrade: boolean) => void;
+  /** Both sides as an address brought them (#3200). */
+  readonly carried?: Carried | null;
 }
 
 export function TradeBuilder(props: TradeBuilderProps): JSX.Element {
-  const [sides, setSides] = useState<readonly [Side, Side]>([EMPTY, EMPTY]);
+  const [brought] = useState(() => broughtBy(props));
+  const [sides, setSides] = useState<readonly [Side, Side]>(() => sidesOf(brought));
   const [checked, setChecked] = useState<Checked | null>(null);
   const [busy, setBusy] = useState(false);
   // Counted up by every change: an answer about the trade before it is never shown.
@@ -68,6 +73,10 @@ export function TradeBuilder(props: TradeBuilderProps): JSX.Element {
   const empty = sides.every((s) => s.players.length + s.picks.length === 0);
   const { onInTrade } = props;
   useEffect(() => onInTrade?.(!empty), [empty]);
+  // Once: a trade that came whole is checked by itself.
+  useEffect(() => {
+    if (brought?.whole === true) check();
+  }, []);
 
   return (
     <div class="otdy-checker">
@@ -83,12 +92,36 @@ export function TradeBuilder(props: TradeBuilderProps): JSX.Element {
           />
         ))}
       </div>
+      {typeof brought?.missing === "string" && <p class="ots-meaning">{brought.missing}</p>}
       <button type="button" class="otdy-check" disabled={empty || busy} onClick={check}>
         {busy ? "Checking…" : "Check the trade"}
       </button>
       {checked === null ? null : <Verdict checked={checked} laterPicks={laterPicks} />}
+      {brought !== null && (
+        <a class="ot-btn otdy-back" href="/app/league/#trade">
+          Back to this season's check
+        </a>
+      )}
     </div>
   );
+}
+
+function broughtBy(props: TradeBuilderProps): Filled | null {
+  const { carried } = props;
+  if (carried === null || carried === undefined) return null;
+  return fill(
+    props.values.players,
+    carried,
+    keptNames(() => sessionStorage),
+  );
+}
+
+function sidesOf(brought: Filled | null): readonly [Side, Side] {
+  if (brought === null) return [EMPTY, EMPTY];
+  return [
+    { players: brought.give, picks: [] },
+    { players: brought.get, picks: [] },
+  ];
 }
 
 function choice(side: Side): SideChoice {

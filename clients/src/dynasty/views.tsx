@@ -17,8 +17,12 @@ export function viewOfHash(hash: string): View {
   return found?.[0] ?? "values";
 }
 
-export function useView(): readonly [View, (view: View) => void] {
-  const [view, setView] = useState<View>(() => viewOfHash(globalThis.location?.hash ?? ""));
+/** `bare`: the view when the address names none. */
+export function useView(bare: View = "values"): readonly [View, (view: View) => void] {
+  const [view, setView] = useState<View>(() => {
+    const hash = globalThis.location?.hash ?? "";
+    return hash === "" ? bare : viewOfHash(hash);
+  });
   useEffect(() => {
     const read = (): void => setView(viewOfHash(globalThis.location.hash));
     globalThis.addEventListener?.("hashchange", read);
