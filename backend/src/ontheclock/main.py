@@ -122,6 +122,7 @@ from ontheclock.api.draft_clock import DraftClocks
 from ontheclock.api.espn_count import checks_of
 from ontheclock.api.league_news import read_week
 from ontheclock.api.lineup import game_clock_of, hrrr_of
+from ontheclock.api.listed import listed_players
 from ontheclock.api.restore import release_league, restore_read
 from ontheclock.api.search import SearchListing
 from ontheclock.api.security import (
@@ -158,9 +159,10 @@ from ontheclock.domain.enums import Platform
 from ontheclock.domain.models import DraftContext
 from ontheclock.draft_readings import DraftReadings, pruning
 from ontheclock.dynasty.value_history import VALUES_FILE, ValueHistory, keep_today
-from ontheclock.features import EXPERT_MIX, STAND_IN, YAHOO_LEAGUES, Features
+from ontheclock.features import EXPERT_MIX, HEADLINES, STAND_IN, YAHOO_LEAGUES, Features
 from ontheclock.followed import FOLLOWED_FILE, FollowStore
 from ontheclock.gone_accounts import forget_gone
+from ontheclock.headlines import HEADLINES_FILE, HeadlineKeeper, Headlines
 from ontheclock.imports import IMPORTS_FILE, ImportStore
 from ontheclock.injury_changes import INJURY_FILE, InjuryChanges
 from ontheclock.inseason import live_day
@@ -323,11 +325,18 @@ PROBE_DELAY_SECONDS = 20.0
 async def _public_files_kept(app: FastAPI) -> AsyncIterator[None]:
     """Read a little after a start and then on their own clocks: the depth charts for the
     handcuffs page, each finished season for the player view, and the practice report,
-    whose earlier days are gone at the source (issue #2197); and the draft class (#2234)."""
+    whose earlier days are gone at the source (issue #2197); the draft class (#2234); and
+    the news headlines (#3107)."""
     app.state.practice_days = PracticeDays(app.state.settings.kept_dir)
+    app.state.headline_keeper = HeadlineKeeper(
+        getattr(app.state, "headlines", None) or Headlines(),
+        lambda: listed_players(app),
+        lambda: app.state.features.level(HEADLINES) != "off",
+    )
     tasks = [
         asyncio.create_task(app.state.handcuffs.run(), name="handcuff-list"),
         asyncio.create_task(app.state.practice_days.run(), name="practice-days"),
+        asyncio.create_task(app.state.headline_keeper.run(), name="headlines"),
         asyncio.create_task(app.state.past_seasons.run(), name="past-seasons"),
         asyncio.create_task(app.state.steady_past.run(), name="steady-past"),
         asyncio.create_task(app.state.draft_class.run(), name="draft-class"),
@@ -851,13 +860,14 @@ def _open_pickups(app: FastAPI, beside: Path | None, key: DataKey | None) -> Pic
 
 
 def _open_moves(app: FastAPI, beside: Path | None) -> None:
-    """Who changed clubs, moved on a depth chart or got a new injury word: public, one small
-    file each."""
+    """Who changed clubs, moved on a depth chart or got a new injury word, and the news
+    headlines: public, one small file each."""
     app.state.club_changes = ClubChanges(None if beside is None else beside.with_name(CLUBS_FILE))
     app.state.depth_changes = DepthChanges(None if beside is None else beside.with_name(DEPTH_FILE))
     app.state.injury_changes = InjuryChanges(
         None if beside is None else beside.with_name(INJURY_FILE)
     )
+    app.state.headlines = Headlines(None if beside is None else beside.with_name(HEADLINES_FILE))
 
 
 def _open_notes(app: FastAPI, beside: Path | None, key: DataKey | None) -> NoteStore:

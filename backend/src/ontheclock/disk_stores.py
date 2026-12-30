@@ -102,6 +102,7 @@ STORES: tuple[Store, ...] = (
     _db("depthChanges", "depth_changes.json", 10, "only copy"),
     _db("injuryChanges", "injury_changes.json", 10, "only copy"),
     _db("earlyPicks", "early_picks.json", 10, "only copy"),
+    _db("headlines", "headlines.json", 10, "public, fetched again"),
     Store(
         "secrets",
         ("profile_exclusions*", "profile_salt*", "import_salt*"),

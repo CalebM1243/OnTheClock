@@ -697,6 +697,19 @@ ontheclock news collect --source gdelt.gal --day 2026-08-20   # one finished UTC
   finds 95; without the old-story rules it finds the 101 the scoping run found.
   It is not full coverage: deeper players can have no article at all.
 
+**The same feed for headlines on the pages** (`headlines.py`, `GET /api/v1/headlines`, #3107).
+The server reads the feed on its own, every 5 minutes up to 3 minutes ago (a start goes back 24
+hours at most), with `gdelt.py`'s reader and its rules for old stories. It writes nothing to the
+evidence log, and the research tests don't read what it keeps. A headline stays only when it is
+in English, the full name of a QB, RB, WR, TE or K with a club (Sleeper's list) is in the
+**title**, the site is on the list `news/sites.json` and the address is an https one of that
+site. Gossip, betting, profile pages, college namesakes, titles that name an earlier season and
+titles already held are dropped. A name held by two such players is left out; one shared with
+a defender is left out when the title names only the defender's club. Kept for 14 days: time,
+site, title, address, player ids. ESPN, NFL.com, NBC and CBS were not in the feed on the days
+measured, so it is never "all the news". Pages that show it name the GDELT Project with a link.
+The feature switch `headlines` turns off the route and the reading.
+
 **Size** (measured 2026-12-22): the 2026 depth chart file is 90 MB (the 2025 file 53 MB, 10.6
 MB gzipped) and grows by one scrape a day, so it is the only source that matters: a copy a
 week is about 18 MB gzipped, about 1 GB a year; trades (0.3 MB), draft picks, rosters and injury
