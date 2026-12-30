@@ -130,6 +130,7 @@ export const WEEK_CSS = `${GOAL_CSS}${MARKED_CSS}
 }
 @media (max-width: 520px) {
   .ots-frame .otl-weekpage > .otl-match > .otl-preview-link[data-left] + .otl-seeboth { margin-top: clamp(-32px, (290 * var(--ot-u) - 100%) * 99, -1 * var(--ot-space-2)); }
+.ots-frame .otl-weekpage > .otl-match > .otl-preview-link[data-left] + .otl-seeboth { margin-right: calc(-1 * var(--ot-space-2)); }
 }
 @media (max-width: 379px) { .otl-match .otl-vs { display: none; } }
 /* On the smallest phones, and with a wide system font, two jobs still show whole. */

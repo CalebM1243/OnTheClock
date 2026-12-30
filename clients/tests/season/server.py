@@ -36,6 +36,7 @@ from ontheclock.luck.health import Files, HealthStore  # noqa: E402
 from ontheclock.luck.injuries import Health  # noqa: E402
 from ontheclock.practice.espn import EspnPracticeSnapshot  # noqa: E402
 from ontheclock.rivalry.espn import EspnRivalrySnapshot  # noqa: E402
+from ontheclock.sessions import espn_players  # noqa: E402
 from ontheclock.transactions.espn import EspnHistorySnapshot  # noqa: E402
 
 UPLOADS = {
@@ -47,6 +48,13 @@ UPLOADS = {
 }
 
 whole.MIN_PROJECTED = whole.MIN_INJURED = 0  # a made-up season has fewer players
+# So is its player list, which ESPN's players are matched by.
+limits = espn_players.PlayerListLimits.__init__
+names = limits.__code__.co_varnames[1 : limits.__code__.co_argcount]
+limits.__defaults__ = tuple(
+    1 if name == "min_players" else value
+    for name, value in zip(names, limits.__defaults__ or (), strict=True)
+)
 
 STAND_IN = os.environ["STAND_IN"]
 SleeperClient.__init__.__kwdefaults__["weekly_projections_url"] = STAND_IN

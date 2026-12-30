@@ -560,6 +560,8 @@ export class Sleeper {
       const week = Number(match[2]);
       return match[1] === String(SEASON) && week >= 1 && week <= WEEKS ? this.scores(week, at) : [];
     }
+    // Nobody plays a playoff game in the made-up season.
+    if (/^\/scores\/nfl\/post\/\d+\/\d+$/.test(path)) return [];
     if (path.startsWith("/lines")) return [];
     // Owned and started percent: the better drafted he is, the more leagues have him.
     if (/^\/players\/nfl\/research\/regular\/\d+\/\d+$/.test(path)) {
