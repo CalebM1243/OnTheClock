@@ -169,9 +169,23 @@ and next season stands in with this season's projections until its own are out.
 
 ## Since you last looked (issue #2708)
 
-A card on the Draft page and at the top of the Board: the players on the person's list
+A card on the Draft page and in the Board's My notes: the players on the person's list
 (Target, My bargain, Watch) who have a new club, injury word or depth chart place since
 they last pressed Got it, or else since their last visit before today, at most 45 days
 back. `GET /api/v1/board/since` answers it from the daily keeps; `POST .../since/got-it`
 notes it was read. Only those days are kept (`board-notes`, deleted with the account).
 No average picks or ranks. Off while the NFL regular season runs.
+
+On the Board (#3093) the card also stands over the players, in one line, when it has a change
+to show and the window is 900 px or wider. That is decided once, as the list is drawn
+(`board/use-since.ts`): on a phone, and when the answer comes later than the list, My notes
+gets the number of changes instead, so the players never move.
+
+## What stands over the players (#3093)
+
+The Board opens on players: the Prep tabs, the views, the league in a quiet line, what the
+list rests on (a season that stands in, an auction's prices, keepers), the positions, then
+the first tier. At 390 by 760 three players are whole on the screen, also for one position,
+and at 1440 by 860 two rows; `tests/e2e/board-top.e2e.mjs` measures it. Anything new about
+the page goes under the list or into that line. On a phone the bars of the tiers follow the
+second tier when they would take a line of their own.

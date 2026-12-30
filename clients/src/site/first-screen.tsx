@@ -273,10 +273,10 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     ...titled("board", "Board", undefined, {
       shape: "rows",
       above: (
-        <>
-          <LeagueLine />
+        <div class="otb-top">
           <ViewRow class="otl-platforms otb-views" labels={BOARD_VIEWS.map((v) => v.label)} />
-        </>
+          <LeagueLine />
+        </div>
       ),
     }),
     css: SITE_CSS + BOARD_CSS,
