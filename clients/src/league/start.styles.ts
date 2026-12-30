@@ -78,6 +78,8 @@ export const START_CSS = `${TEAM_DISC_CSS}${CALENDAR_CSS}
 @media (min-width: 700px) and (max-width: 899px) { .otl-draft-lead .otl-draft-links .ot-btn { max-width: 440px; } }
 .otl-draft-lead .otl-draft-links .ots-asked { flex-basis: 100%; text-align: center; }
 .otl-draft-row { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-3); min-height: var(--ot-control); color: inherit; text-decoration: none; }
+.otl-draft-lead .otl-draft-row h2 { margin: 0; font-size: var(--ot-text-title); line-height: 1.15; }
+.otl-draft-row > svg { flex: none; width: var(--ot-space-5); height: var(--ot-space-5); }
 .otl-before ul, .otl-roundone ol { margin: 0; padding: 0; list-style: none; }
 .otl-before a { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-3); min-height: var(--ot-control); color: inherit; text-decoration: none; }
 .otl-roundone li { display: flex; gap: var(--ot-space-3); padding: var(--ot-space-2) 0; overflow-wrap: anywhere; }
