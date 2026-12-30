@@ -41,6 +41,11 @@ def test_clubbed_and_most_drafted_players_in_pick_order() -> None:
     assert got[1] == ["3", "Cut But Drafted", "RB", None]
 
 
+def test_a_defense_goes_by_its_clubs_whole_name() -> None:
+    found = listed(player("HOU", "HOU D/ST", "HOU", Position.DEF))
+    assert names_of(found, {}) == [["HOU", "Houston Texans", "DEF", "HOU"]]
+
+
 def test_only_the_first_by_pick_count_without_a_club() -> None:
     cut = [player(str(i), f"Free {i}", None) for i in range(BY_PICK + 5)]
     got = names_of(listed(*cut), {p.player_id: float(i) for i, p in enumerate(cut)})

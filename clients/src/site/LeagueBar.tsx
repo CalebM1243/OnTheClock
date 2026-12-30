@@ -82,6 +82,8 @@ export interface LeagueBarProps {
   /** Practice and Scouting: an ESPN league whose newer read has run out can be chosen too, as
    * its last season ended. */
   readonly lastSeason?: boolean;
+  /** One line without a card (its page's styles draw it), the other leagues behind Change. */
+  readonly quiet?: boolean;
 }
 
 /** A new source, or a draft type picked by hand, is no longer known to be linear. */
@@ -714,8 +716,8 @@ export function LeagueBar(props: LeagueBarProps): JSX.Element {
           ) : null
         }
       />
-      {/* A page beside League keeps one row: the other leagues are behind its chip. */}
-      {props.chip && open !== "form" ? null : <LeagueSwitchLater {...part} />}
+      {/* A page that keeps one row has the other leagues behind its chip or Change. */}
+      {(props.chip || props.quiet) && open !== "form" ? null : <LeagueSwitchLater {...part} />}
       {/* The page's own block has said it already (#2980). */}
       <Said message={told && isFailure(said) ? "" : said} />
       <Notes note={props.note} defenders={setup.defenders} source={setup.source} />

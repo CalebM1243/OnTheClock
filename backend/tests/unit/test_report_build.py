@@ -171,6 +171,21 @@ def test_each_slot_is_ranked_against_the_league() -> None:
         assert min(team.lineup[i].league_rank for team in report.teams) == 1
 
 
+def test_a_spot_nobody_has_numbers_for_is_not_ranked() -> None:
+    lineup = [S.QB, S.RB, S.DL]
+    ctx = make_context(teams=TEAMS, rounds=len(lineup), lineup=lineup)
+    engine = DraftEngine(ctx)
+    for pick_no in range(1, TEAMS * len(lineup) + 1):
+        turn = (pick_no - 1) // TEAMS
+        n = pick_no % TEAMS
+        name, position = [(f"q{n}", QB), (f"r{n}", RB), (f"d{n}", Position.DL)][turn]
+        engine.apply(PickMade(pick=make_pick(ctx, pick_no, make_player(name, position))))
+    report = report_draft(engine, BASELINES, sim=QUICK)
+    for team in report.teams:
+        assert [slot.label for slot in team.lineup] == ["QB", "RB"]
+        assert "DL" not in {*team.strengths, *team.weak_spots}
+
+
 def test_the_market_view_counts_picks_gained_against_adp() -> None:
     report = report_draft(snake("m1"), BASELINES, adp=ADP, sim=QUICK)
     by_team = {team.manager_id: team for team in report.teams}

@@ -360,7 +360,7 @@ function TeamCard(
       <p class="oth-money">
         <strong>${moneyLeft(auction, team)}</strong> left{" "}
         <span class="oth-most">
-          max ${mostBid(auction, team)} · {open} open
+          {open === 0 ? "Full" : `max $${mostBid(auction, team)} · ${open} open`}
         </span>
       </p>
       {props.money && (

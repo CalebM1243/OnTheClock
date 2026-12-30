@@ -241,6 +241,8 @@ class LeftOut:
     order: Order = "random"
     """Where the first-round order came from: the league's own, last season's draft, the
     spot the person chose (the others at random), or at random."""
+    pick_seconds: int | None = None
+    """The league's own time for a pick, as the site has it (0: no limit)."""
 
     def notes(self, *, auction: bool) -> tuple[str, ...]:
         """The sentences to show; an auction has no picks to trade."""
@@ -371,6 +373,7 @@ async def read_sleeper_league(
         trades = map_traded_picks(draft, sent, ids)
     keepers = await _keepers(client, draft.draft_id, read.keepers) if carry else ()
     if left_out is not None:
+        left_out.pick_seconds = read.settings.pick_timer_seconds
         left_out.keeper_league = read.league_kind is LeagueKind.KEEPER or bool(read.keepers)
         left_out.keepers = not carry and (
             read.league_kind is LeagueKind.KEEPER or bool(read.keepers)

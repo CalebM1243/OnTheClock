@@ -7,7 +7,6 @@ import { tradeChartCard } from "../src/share/trade-chart-card";
 import { DEFAULT_SETUP, SETUP_KEY } from "../src/site/league-setup";
 import { chartPath, changeWords, signed, weeksWords } from "../src/tradechart/load";
 import { TradeChartApp } from "../src/tradechart/TradeChartApp";
-import { CARRY_KEY, takeTrade } from "../src/tradecheck/carry";
 
 afterEach(() => {
   cleanup();
@@ -150,19 +149,16 @@ describe("the trade chart page", () => {
   });
 
   it("adds up both sides and warns when one has more players", async () => {
-    const { fetch, storage } = open();
+    const { fetch } = open();
     await tap("Give Top Back");
     await tap("Get Next Back");
     expect(screen.queryByText(/Two times 30/)).toBeNull();
     await tap("Get Third Back");
     expect(screen.getByText(/Two times 30 isn't 60/)).toBeTruthy();
-    expect(await screen.findByText(/The trade check says: You give more/)).toBeTruthy();
+    expect(await screen.findByText(/The check says: You give more/)).toBeTruthy();
     expect(trade().getByText("60")).toBeTruthy();
     const sent = fetch.mock.calls.find(([url]) => url.includes("/trade-check"));
     expect(JSON.parse(sent?.[1].body ?? "{}")).toMatchObject({ give: ["1"], get: ["2", "3"] });
-    fireEvent.click(screen.getByRole("link", { name: "Check it fully" }));
-    expect(takeTrade(storage).get.map((p) => p.playerId)).toEqual(["2", "3"]);
-    expect(storage.kept.get(CARRY_KEY)).toBe("");
   });
 
   it("opens a player from his row without putting him in the trade", async () => {
@@ -220,7 +216,7 @@ describe("the trade chart page", () => {
   it("offers to try again when our side fails", async () => {
     open({}, 503);
     expect(await screen.findByRole("button", { name: "Try again" })).toBeTruthy();
-    expect(screen.getByRole("alert").textContent).toContain("We couldn't load the trade chart");
+    expect(screen.getByRole("alert").textContent).toContain("We couldn't load the trade values");
   });
 
   it("says when it opens again outside the season", async () => {
@@ -264,6 +260,6 @@ describe("the trade chart's picture", () => {
     tradeChartCard({ ...data, give: [], get: [] }).draw(
       context as unknown as CanvasRenderingContext2D,
     );
-    expect(drawn).toEqual(expect.arrayContaining(["Trade chart", "Top Back", "Third Back"]));
+    expect(drawn).toEqual(expect.arrayContaining(["Trade values", "Top Back", "Third Back"]));
   });
 });

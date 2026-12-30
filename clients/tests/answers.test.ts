@@ -73,7 +73,7 @@ describe("who to start", () => {
     const { got, asked } = world();
     const told = await got({ kind: "start", who: [gibbs, bijan, kittle, aj] });
     expect(told.rows).toHaveLength(4);
-    expect(asked).toHaveLength(1);
+    expect(asked.filter(({ url }) => url.pathname.endsWith("/start"))).toHaveLength(1);
   });
 
   it("says the page's words where the week isn't open", async () => {
@@ -92,6 +92,39 @@ describe("who to start", () => {
     };
     const told = await answerTo({ kind: "start", who: [gibbs, bijan] }, refused);
     expect(told.headline).toBe("Sign in to see the answer.");
+  });
+});
+
+describe("the league's own settings", () => {
+  const half = {
+    ...{ teams: 10, leagueTeams: 10, scoring: "half", passTd: 6, tePremium: 0.5, slot: 3 },
+    ...{ lineup: "1qb", flex: 1, bench: 6, kicker: false, draftType: "snake", budget: 200 },
+  };
+  const ask: Settled = { kind: "start", who: [gibbs, bijan] };
+  const startUrl = (asked: ReturnType<typeof world>["asked"]): URLSearchParams | undefined =>
+    asked.find(({ url }) => url.pathname.endsWith("/start"))?.url.searchParams;
+
+  it("score the answer where the League page only kept the league's name", async () => {
+    const { got, asked } = world((url) =>
+      url.pathname.includes("/keepers/sleeper/")
+        ? { league: half, leagueName: "Office League", players: [] }
+        : undefined,
+    );
+    const told = await got(ask);
+    expect(startUrl(asked)?.get("scoring")).toBe("half");
+    expect(startUrl(asked)?.get("passTd")).toBe("6");
+    expect(told.league).toBe("Office League");
+    // Read for the answer, never saved over what the person has.
+    expect(Object.keys(localStorage).sort()).toEqual([
+      "ontheclock.dashboard.v1",
+      "ontheclock.league.v1",
+    ]);
+  });
+
+  it("left unread, the answer names no league", async () => {
+    const { got, asked } = world();
+    expect((await got(ask)).league).toBeUndefined();
+    expect(startUrl(asked)?.get("scoring")).toBe("ppr");
   });
 });
 
@@ -134,7 +167,7 @@ describe("a trade", () => {
     localStorage.removeItem("ontheclock.league.v1");
     const { got, paths } = world(() => ({ change: 0, weeksCounted: 4, give: [], get: [] }));
     const told = await got(trade);
-    expect(told.go.label).toBe("Open Trade check");
+    expect(told.go.label).toBe("Open Trade values");
     expect(paths().some((path) => path.endsWith("/trade-league"))).toBe(false);
   });
 });
@@ -189,6 +222,75 @@ describe("one player", () => {
     const told = await got({ kind: "player", who: gibbs, about: "all" });
     expect(told.headline).toBe("Jahmyr Gibbs: RB2 this season, 20.1 a game.");
     expect(told.league).toBeUndefined();
+  });
+});
+
+describe("what real leagues showed", () => {
+  const texans = { playerId: "HOU", name: "Houston Texans", position: "DEF", team: "HOU" };
+
+  it("says no number for a man whose game has started", async () => {
+    const page = said(`/start?players=${gibbs.playerId},${bijan.playerId}`) as {
+      players: object[];
+    };
+    const players = page.players.map((one, i) =>
+      i === 1 ? { ...one, why: "started", projected: 0 } : one,
+    );
+    const reply: Reply = (url) =>
+      url.pathname.endsWith("/start") ? { ...page, players } : undefined;
+    const told = await world(reply).got({ kind: "start", who: [gibbs, bijan] });
+    expect(told.rows.map((row) => row.points)).toEqual(["19.4", "–"]);
+  });
+
+  it("says a man is out once", async () => {
+    const his = said(`/players/${MEN.chaseB.playerId}`) as {
+      ahead: { player: object; weeks: object[] };
+      matchup: object;
+    };
+    const player = { ...his.ahead.player, injury: "Out", projected: 0 };
+    const weeks = his.ahead.weeks.map((one) => ({ ...one, points: 0 }));
+    const view = { ...his, ahead: { ...his.ahead, player, weeks } };
+    const reply: Reply = (url) =>
+      url.pathname.endsWith(`/players/${MEN.chaseB.playerId}`) ? view : undefined;
+    const told = await world(reply).got({ kind: "player", who: MEN.chaseB, about: "all" });
+    expect(told.headline).toMatch(/^Chase Brown: Out/);
+    expect(told.detail).toBe("Free in your league.");
+  });
+
+  it("ends a name with a full stop only once", async () => {
+    const list = said("/free?position=RB") as FreePlayersAnswer;
+    const players = list.players.map((row) => ({
+      ...row,
+      player: { ...row.player, name: "Marvin Mims Jr." },
+    }));
+    forgetFree();
+    const reply: Reply = (url) =>
+      url.pathname.endsWith("/free") ? { ...list, players } : undefined;
+    const told = await world(reply).got({ kind: "free", position: "RB" });
+    expect(told.headline).toBe("Best free running back: Marvin Mims Jr.");
+  });
+
+  it("says a league without the spot has none to add", async () => {
+    forgetFree();
+    const list = said("/free?position=K") as FreePlayersAnswer;
+    const reply: Reply = (url) =>
+      url.pathname.endsWith("/free") ? { ...list, players: [], positions: ["RB"] } : undefined;
+    const told = await world(reply).got({ kind: "free", position: "K" });
+    expect(told.headline).toBe("No kickers to add in your league.");
+  });
+
+  it("asks an ESPN league for a defense as ESPN names it, and offers no news of it", async () => {
+    localStorage.removeItem("ontheclock.league.v1");
+    keep("ontheclock.league.espn.v1", "123456");
+    keep("ontheclock.league.platform.v1", "espn");
+    const owner = { player: texans, status: "free", owner: null, addable: "now", week: 15 };
+    const { got, asked } = world((url) =>
+      url.pathname.endsWith("/player") ? { ...owner, weeks: [] } : undefined,
+    );
+    const told = await got({ kind: "owner", who: texans });
+    const named = asked.find(({ url }) => url.pathname.endsWith("/player"))?.url.searchParams;
+    expect(named?.get("name")).toBe("HOU D/ST");
+    expect(told.next?.[0]).toBe("When do the Houston Texans play?");
+    expect(told.next?.join()).not.toContain("news");
   });
 });
 

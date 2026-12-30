@@ -483,6 +483,8 @@ def _lineups(
     papers = [_paper_lineup(players, order, wire) for players in sims]
     count = len(sims)
     columns: list[list[float]] = [[paper[0][i][1] for paper in papers] for i in range(len(order))]
+    # Nobody has numbers for defensive players: every team would be first at an empty spot.
+    rated = [i for i in range(len(order)) if any(points > 0 for points in columns[i])]
     benches = [paper[1] for paper in papers]
     slot_ranks = [_ranks(column) for column in columns]
     bench_ranks = _ranks(benches)
@@ -497,7 +499,7 @@ def _lineups(
                 points=round(seats[i][1], 1),
                 league_rank=slot_ranks[i][t],
             )
-            for i in range(len(order))
+            for i in rated
         ]
         if roster.slots.get(RosterSlot.BENCH, 0) > 0:
             lineup.append(

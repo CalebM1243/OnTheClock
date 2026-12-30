@@ -7,7 +7,7 @@ import { saveRemembered } from "../src/dashboard/remembered";
 import type { LeagueFetch } from "../src/league/load";
 import { changeWords } from "../src/site/change-words";
 import { loadNews } from "../src/today/load";
-import { NOBODY, standing, type Followed } from "../src/today/mine";
+import { loadFollowed, NOBODY, standing, type Followed } from "../src/today/mine";
 import { shownLines, TodayApp, type TodayProps } from "../src/today/TodayApp";
 import { dayTitle, missingWords, nothingSince } from "../src/today/words";
 import { FREE, YOURS, type Owners } from "../src/teams/owners";
@@ -65,8 +65,73 @@ describe("whose news stands first", () => {
     expect(ids({ off: new Set(["injury" as const]), mine: false })).toEqual(["mine"]);
   });
 
+  it("puts a team being played before last season's", () => {
+    const last = { ...league("Old", { mine: YOURS }), last: true as const };
+    const both = { ...FOLLOWED, leagues: [...FOLLOWED.leagues, last] };
+    expect(standing(ROWS[2]!, both)).toEqual({ rank: 0, yours: ["Office"], shown: true });
+  });
+
   it("names the league he is yours in", () => {
     expect(standing(ROWS[2]!, FOLLOWED)).toEqual({ rank: 0, yours: ["Office"], shown: true });
+  });
+});
+
+describe("a finished league before its new draft (#3046)", () => {
+  const ID_1 = "100000000000000001";
+  const ID_2 = "100000000000000002";
+  const ID_3 = "100000000000000003";
+  const listed = (leagueId: string, name: string, more: Record<string, unknown>) => ({
+    leagueId,
+    name,
+    teams: 12,
+    status: "complete",
+    ...more,
+  });
+  const rosters = (playerId: string, over: string | null) => ({
+    week: 1,
+    weeksCounted: 0,
+    over,
+    teams: [{ teamId: "1", label: "A", mine: true, players: [{ playerId, name: "N" }] }],
+  });
+
+  async function read(leagues: readonly object[]) {
+    const fetch: LeagueFetch = (url) => {
+      const path = new URL(url).pathname;
+      const body = path.endsWith("/sleeper/users/jo/leagues")
+        ? leagues
+        : path.endsWith(`/leagues/${ID_1}/trade-league`)
+          ? rosters("mine", "The season is over.")
+          : path.endsWith(`/leagues/${ID_2}/trade-league`)
+            ? rosters("other", null)
+            : null;
+      const answer = { status: body === null ? 404 : 200, json: () => Promise.resolve(body) };
+      return Promise.resolve(answer as Response);
+    };
+    return loadFollowed(fetch, "https://s", "token", "jo");
+  }
+
+  const yoursIn = async (leagues: readonly object[]) => standing(ROWS[2]!, await read(leagues));
+
+  it("says yours last season, until the league's new draft", async () => {
+    const old = listed(ID_1, "Office", { lastSeason: true });
+    const waiting = listed(ID_3, "Office", { previousLeagueId: ID_1, status: "pre_draft" });
+    for (const leagues of [[old], [old, waiting]]) {
+      expect(await yoursIn(leagues)).toEqual({
+        rank: 0,
+        yours: [],
+        yoursLast: ["Office"],
+        shown: true,
+      });
+    }
+  });
+
+  it("is dropped once the renewed league has drafted", async () => {
+    const at = await yoursIn([
+      listed(ID_1, "Office", { lastSeason: true }),
+      listed(ID_2, "Office", { previousLeagueId: ID_1, status: "in_season" }),
+    ]);
+    expect(at.rank).toBe(2);
+    expect(at.yoursLast).toBeUndefined();
   });
 });
 
@@ -105,7 +170,12 @@ describe("the words", () => {
 const answering =
   (news: unknown): LeagueFetch =>
   (url) => {
-    const body = url.includes("/api/v1/today") ? news : [];
+    const none = { lastRead: null, headlines: [], next: null };
+    const body = url.includes("/api/v1/today")
+      ? news
+      : url.includes("/api/v1/headlines")
+        ? none
+        : [];
     return Promise.resolve({ status: 200, json: () => Promise.resolve(body) });
   };
 

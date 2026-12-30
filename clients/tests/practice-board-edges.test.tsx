@@ -315,7 +315,9 @@ describe("picking from the list", () => {
   it("holds every Draft button while a pick is on its way, and shows a refusal", async () => {
     let answer: (reply: Reply) => void = () => undefined;
     const gone = vi.fn();
-    const { api, acts } = server(() => new Promise<Reply>((give) => (answer = give)));
+    const { api, acts } = server((path) =>
+      path === "pick" ? new Promise<Reply>((give) => (answer = give)) : { status: 500 },
+    );
     render(<Page api={api} start={state()} onGone={gone} />);
     await screen.findByText("Ja'Marr Chase");
     press("Draft Ja'Marr Chase");
@@ -355,6 +357,8 @@ describe("picking from the list", () => {
       expect((await screen.findByRole("alert")).textContent).toBe(
         "First say the most you'll pay: $1 to $146.",
       );
+      // The list is long: the box is brought into sight, ready to type in.
+      expect(document.activeElement).toBe(most());
     }
     expect(acts()).toEqual([]);
     fireEvent.input(most(), { target: { value: "146" } });

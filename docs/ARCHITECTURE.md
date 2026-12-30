@@ -2683,6 +2683,7 @@ tokens, page header and menu, buttons, tabs, chart colours): see
 | `/app/start/` | Who to start of two to four players, with no league | `api/start.py` | [LINEUP.md](LINEUP.md) |
 | `/app/touchdowns/` | Touchdown luck: who scored more or fewer touchdowns than expected | `waivers/own_week/touchdowns.py`, `api/touchdowns.py` | [PROJECTIONS.md](PROJECTIONS.md) |
 | `/app/moves/` | Sends on to Player news' Moves view (`/app/today/?view=moves`); the same for `/app/depth-watch/` (`opens` in page.json) | `club_changes.py`, `api/club_changes.py` | [PREP_BOARD.md](PREP_BOARD.md) |
+| `/app/today/`, the player view, This week | News headlines about players: `today/headlines.ts`, `today/HeadlineRows.tsx`, `player/InTheNews.tsx` (#3107) | `headlines.py`, `api/headlines.py`, `news/sites.json` | [PROJECTIONS.md](PROJECTIONS.md) |
 | `/app/keepers/` | Which keepers to keep, from surplus value over the round they cost | `recommend/keepers*.py`, `api/keepers.py` | [KEEPERS.md](KEEPERS.md) |
 | `/app/board/` | The pre-draft prep board: value tiers, ADP sleepers and movers, notes shown as panel badges | `board/`, `api/board.py` | [PREP_BOARD.md](PREP_BOARD.md) |
 | `/app/scouting/` | The pre-draft scouting report: which leaguemate habits repeat | `scouting/`, `api/scouting.py` | [SCOUTING.md](SCOUTING.md) |
@@ -2752,7 +2753,7 @@ deploy/             PC scripts (deploy, setup, job runner, model promote, snapsh
 .railway/           Railway settings as code
 .github/workflows/  CI on pull requests and main: backend (lint, type-check, tests,
                     real-draft replay on one CPU, sanity grid, chaos, Docker build and
-                    smoke test), clients (format, lint, type-check, tests, build,
+                    smoke test), clients (format, lint and type-check; tests, build,
                     browser tests, contract with the backend), deploy-scripts (deploy and
                     PC scripts, Windows job runner, Railway settings; on pull requests only
                     when what they test changes), docs (links, paths and commands in the

@@ -269,6 +269,8 @@ class PracticeTeams(DomainModel):
     """Rounds of a snake draft (0 for an auction)."""
     keeper_league: bool = False
     """A keeper league with a snake draft: kept players can be typed in."""
+    pick_seconds: int | None = None
+    """The league's own time for a pick; ``None``: not known, or no limit."""
 
 
 class EspnPracticeLeague(DomainModel):
@@ -308,6 +310,8 @@ class EspnPracticeLeague(DomainModel):
     """The newer read has run out: this is the league as its last season ended."""
     team_names: list[str] = Field(default_factory=list)
     """Every team's name, in ESPN's order (known before the season has any rosters)."""
+    pick_seconds: int | None = None
+    """The league's own time for a pick; ``None``: not set."""
 
 
 MAX_ESPN_NAME = 60
@@ -349,6 +353,7 @@ def _espn_out(kept: KeptLeague, age: float = 0.0) -> EspnPracticeLeague:
         read_age_seconds=max(0, int(age)),
         drafted=kept.league.draft_detail.drafted or kept.league.draft_detail.in_progress,
         team_names=[(t.display_name or f"Team {t.id}")[:MAX_ESPN_NAME] for t in kept.league.teams],
+        pick_seconds=kept.league.settings.draft_settings.time_per_selection or None,
     )
 
 
@@ -738,6 +743,7 @@ async def practice_league(league_id: SleeperLeagueId, drafts: Drafts) -> Practic
         kept=_kept_out(league.kept.players),
         rounds=league.kept.rounds,
         keeper_league=league.kept.keeper_league,
+        pick_seconds=league.pick_seconds,
     )
 
 
