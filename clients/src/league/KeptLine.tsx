@@ -11,6 +11,7 @@ import { clock } from "../core/clock";
 import { ChanceContext, type Look, type Whose } from "./chance-seen";
 import { ChanceLine, Drawing, lineWords, runsOf } from "./ChanceLine";
 import { chance } from "./lineup-words";
+import { OnlyPages } from "./limit";
 import { failure, request } from "./load";
 
 /** As the server counts it: longer than this unseen, and nobody was looking. */
@@ -152,9 +153,11 @@ export function ChanceDay(props: {
 }): JSX.Element | null {
   const { lineup, looks, small, startSaid } = props;
   const whose = useContext(ChanceContext);
+  // The sample league keeps no line.
+  const sample = useContext(OnlyPages) !== null;
   const [open, setOpen] = useState(false);
   const [got, setGot] = useState<Loaded | null>(null);
-  const offered = small !== true && props.started && whose?.read !== undefined;
+  const offered = !sample && small !== true && props.started && whose?.read !== undefined;
   useEffect(() => {
     if (!offered || !open) return undefined;
     let wanted = true;
