@@ -9,6 +9,7 @@ import { bareId } from "../core/player-id";
 import { TAG_WORDS, type PlayerTag } from "../core/tags";
 import type { PanelView } from "../core/view";
 import { useDraftNow, type DraftNow } from "./draft-now";
+import { DraftLater, type AskFrom } from "./DraftLater";
 import { useLeavePlayer, type Fact } from "./Tap";
 
 /** What the row he stands in holds; each list's row has some of these. */
@@ -27,6 +28,7 @@ export interface DraftPlayer {
   readonly playerId: string;
   readonly name: string;
   readonly team: string | null;
+  readonly position: string | null;
 }
 
 interface Given {
@@ -140,7 +142,13 @@ function Way({ player }: { readonly player: DraftPlayer }): JSX.Element | null {
   );
 }
 
-export function DraftFacts(props: Given & { readonly tag: PlayerTag | undefined }): JSX.Element {
+export function DraftFacts(
+  props: Given & {
+    readonly tag: PlayerTag | undefined;
+    /** How to ask for what comes once the view is open; left out, nothing is asked. */
+    readonly from?: AskFrom | undefined;
+  },
+): JSX.Element {
   const now = useDraftNow();
   const facts = draftFacts(props, now);
   const { tag } = props;
@@ -164,6 +172,13 @@ export function DraftFacts(props: Given & { readonly tag: PlayerTag | undefined 
           {tag.tag === null ? "Note" : TAG_WORDS[tag.tag]}
           {tag.note === "" ? "" : `: ${tag.note}`}
         </p>
+      )}
+      {props.from !== undefined && (
+        <DraftLater
+          from={props.from}
+          playerId={props.player.playerId}
+          position={props.player.position}
+        />
       )}
       <Way player={props.player} />
     </>

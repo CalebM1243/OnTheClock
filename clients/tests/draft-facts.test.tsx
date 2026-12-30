@@ -14,7 +14,7 @@ afterEach(() => {
 });
 
 const BYES = { season: "2027", byes: { KC: 10, BUF: 7, DET: 10 } };
-const player = { playerId: "sleeper:9", name: "Milo Underhill", team: "KC" };
+const player = { playerId: "sleeper:9", name: "Milo Underhill", team: "KC", position: "RB" };
 
 const mine = (name: string, nflTeam: string) => ({ name, nflTeam, position: "RB" });
 
@@ -102,5 +102,28 @@ describe("the way at the foot", () => {
     void act(() => store.set({ view: view(["sleeper:9"]), state: state(), practice: true }));
     expect(screen.getByRole("status").textContent).toBe("Just taken by Pat's Team.");
     expect(screen.queryByRole("button")).toBeNull();
+  });
+});
+
+describe("what is asked once the view is open", () => {
+  it("asks only then, and says nothing of what fails", async () => {
+    vi.stubGlobal("IntersectionObserver", undefined);
+    const asked: string[] = [];
+    const fetch = vi.fn((url: string) => {
+      asked.push(url);
+      return Promise.reject(new Error("offline"));
+    });
+    render(
+      <DraftFacts
+        player={player}
+        row={{}}
+        byes={null}
+        tag={undefined}
+        from={{ serverUrl: "https://x.test", token: "key", fetch }}
+      />,
+    );
+    await vi.waitFor(() => expect(asked.length).toBeGreaterThan(0));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("button", { name: "Copy name" })).toBeTruthy();
   });
 });

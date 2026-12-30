@@ -3,7 +3,7 @@
  * the page holds of him, with no request. It closes when the person's turn starts.
  * The extension never imports this.
  */
-import type { ComponentChildren, JSX } from "preact";
+import { createContext, type ComponentChildren, type JSX } from "preact";
 import { useContext, useEffect, useState } from "preact/hooks";
 
 import type { RecentPickOut } from "../core/api.gen";
@@ -19,6 +19,7 @@ import { TagsContext } from "../ui/tags";
 import { LikelyNameContext } from "../ui/words";
 import { tagOf } from "../core/tags";
 import { DraftFacts, type Row } from "./DraftFacts";
+import type { AskFrom } from "./DraftLater";
 import { DraftNowContext, makeNowStore } from "./draft-now";
 import { PlayerOpener, Tap, TapName, useLeavePlayer, type Fact, type TapPlayer } from "./Tap";
 
@@ -51,6 +52,9 @@ function blockTiles(block: OnBlockView): readonly Fact[] {
   ];
 }
 
+/** How the draft page asks, for what a view asks once it is open. */
+const AskContext = createContext<AskFrom | undefined>(undefined);
+
 /** A player in the panel, with what the row holds and what the draft shows now. */
 function DraftTap(props: {
   readonly player: PicPlayer;
@@ -61,9 +65,9 @@ function DraftTap(props: {
   const row = (props.of ?? {}) as Row;
   const tags = useContext(TagsContext);
   const byes = useContext(ByesContext);
-  const extra = (
-    <DraftFacts player={player} row={row} byes={byes} tag={tagOf(tags, player.playerId)} />
-  );
+  const from = useContext(AskContext);
+  const tag = tagOf(tags, player.playerId);
+  const extra = <DraftFacts player={player} row={row} byes={byes} tag={tag} from={from} />;
   const injury = row.injury?.tag ?? null;
   return <Tap size={size} alone player={{ ...player, injury, facts: { tiles: [], extra } }} />;
 }
@@ -174,15 +178,17 @@ export function DraftPlayers(props: {
   const [now] = useState(makeNowStore);
   return (
     <DraftNowContext.Provider value={now}>
-      <OverContext.Provider value={over}>
-        <PlayerOpener platform="sleeper" place={props.place} noPeek>
-          <LikelyNameContext.Provider value={likelyName}>
-            <ByesContext.Provider value={byes}>
-              <Team>{props.children}</Team>
-            </ByesContext.Provider>
-          </LikelyNameContext.Provider>
-        </PlayerOpener>
-      </OverContext.Provider>
+      <AskContext.Provider value={props.byes}>
+        <OverContext.Provider value={over}>
+          <PlayerOpener platform="sleeper" place={props.place} noPeek>
+            <LikelyNameContext.Provider value={likelyName}>
+              <ByesContext.Provider value={byes}>
+                <Team>{props.children}</Team>
+              </ByesContext.Provider>
+            </LikelyNameContext.Provider>
+          </PlayerOpener>
+        </OverContext.Provider>
+      </AskContext.Provider>
     </DraftNowContext.Provider>
   );
 }
