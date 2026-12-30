@@ -133,6 +133,8 @@ export interface ReportView {
   readonly reaches: readonly ReportSwing[];
   /** What the two lists are measured against. */
   readonly swingNote: string;
+  /** Whose average picks the picks are held against. */
+  readonly picksFrom?: "sleeper" | "ffc";
 }
 
 const WAITING = "The draft is over. Working out the draft report…";
@@ -518,6 +520,7 @@ function gradedView(state: DraftState, slot: number | null): ReportView | null {
     notes: notes(served),
     how: how(served, mine !== null),
     ...league,
+    ...(served.picksFrom === undefined ? {} : { picksFrom: served.picksFrom }),
     shareText: shareText(rows, served, league),
   };
 }

@@ -6,6 +6,7 @@ import { useRef, useState } from "preact/hooks";
 import type { BackPlayer, EveryoneOut, KeptPlayer, TeamGuess } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
 import type { LeagueSetup } from "../site/league-setup";
+import { PicksCredit } from "../site/PicksCredit";
 import { Tap } from "../player/Tap";
 import { PlayerCell, PlayerPic } from "../ui/PlayerPic";
 import { espnId } from "./EspnFill";
@@ -166,9 +167,10 @@ function Answer({ out, site }: { readonly out: EveryoneOut; readonly site: Site 
       <p class="otk-hint">The best players on no team's list above, with their usual pick.</p>
       <ul class="otk-others" aria-label="Back in the draft">
         {out.back.map((p) => (
-          <Line key={p.playerId} player={p} said={`Pick ${p.pick}`} />
+          <Line key={p.playerId} player={p} said={`Pick ${p.pick ?? "–"}`} />
         ))}
       </ul>
+      <PicksCredit from={out.picksFrom} class="otk-hint" />
     </>
   );
 }

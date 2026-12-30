@@ -329,8 +329,15 @@
      "type": "string"
     },
     "pick": {
-     "title": "Pick",
-     "type": "integer"
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Pick"
     },
     "playerId": {
      "title": "Playerid",
@@ -424,6 +431,15 @@
       }
      ],
      "title": "Maxkeepers"
+    },
+    "picksFrom": {
+     "default": "sleeper",
+     "enum": [
+      "sleeper",
+      "ffc"
+     ],
+     "title": "Picksfrom",
+     "type": "string"
     },
     "roundsEarlier": {
      "title": "Roundsearlier",

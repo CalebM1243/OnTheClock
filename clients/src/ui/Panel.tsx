@@ -88,6 +88,7 @@ import { TurnRail, useRails, type Rails } from "./Rails";
 import { OpponentsTab } from "./Opponents";
 import { ReportTab } from "./ReportTab";
 import { PanelGuard } from "./PanelGuard";
+import { PicksCredit } from "../site/PicksCredit";
 import { BEAT, RISE, SETTLE, useArrive, useMove } from "./motion";
 
 export { Logo };
@@ -1769,6 +1770,7 @@ function OddsTab({ odds, finder }: { readonly odds: OddsView; readonly finder: F
       ) : (
         <OddsFound odds={odds} finding={finding} found={found} state={finder.state} />
       )}
+      <PicksCredit from={odds.picksFrom} class="otc-found-note" />
       <Notes notes={odds.notes} />
     </div>
   );
@@ -1977,7 +1979,7 @@ function OddsTable(props: {
               <Star playerId={row.playerId} name={row.name} />
             </span>
             <span class="otc-behind otc-right num" role="cell">
-              {row.adp.toFixed(1)}
+              {row.adp === null ? "–" : row.adp.toFixed(1)}
             </span>
             {odds.showNext ? (
               <span role="cell">
