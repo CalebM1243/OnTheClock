@@ -175,3 +175,27 @@ they last pressed Got it, or else since their last visit before today, at most 4
 back. `GET /api/v1/board/since` answers it from the daily keeps; `POST .../since/got-it`
 notes it was read. Only those days are kept (`board-notes`, deleted with the account).
 No average picks or ranks. Off while the NFL regular season runs.
+
+## Since last season (issue #3121)
+
+`GET /api/v1/players/{id}/since-last-season` answers at most five facts about a player,
+from the end of a season (11 January) to week 1 (9 September): what he did, then the
+unusual ones. It reads only what the server holds (finished seasons, last season's weekly
+file, the draft class, the injury history file, the kept average picks); a source that is
+missing, slow or broken only drops its line. Facts only, never advice.
+
+The limits are a table at the top of `api/since_last_season.py`, in the order said:
+
+| Fact | Said when |
+|---|---|
+| No club now, or a new club | He finished last season with another |
+| A new quarterback | Last season's most-used passer is no longer on his club |
+| Work at the end | His last 8 games against the ones before: a quarter and at least 2 a game |
+| Average pick | Moved 12 places in 30 days (at least 14 kept, newest within 7) |
+| Work left at his club | 20% of its targets or carries |
+| A rookie added | At his position, round 1 or 2 |
+| Games missed | 3 or more hurt |
+| Age | 28 for a back, 31 for a receiver or tight end |
+
+A rookie has his college, round and pick, and the work open at his club. The place at his
+position is worked out as "Earlier seasons" does, in the scoring asked for.
