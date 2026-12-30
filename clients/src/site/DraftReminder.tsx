@@ -105,7 +105,7 @@ export function DraftReminder(props: DraftReminderProps): JSX.Element | null {
   };
   return (
     <div class="ots-ready-remind">
-      <label>
+      <label class="ots-ready-tap">
         <input
           type="checkbox"
           checked={state.on}

@@ -128,7 +128,7 @@ const answered = (answers) => (page) =>
         return end === undefined ? route.fallback() : json(route, answers[end][1], answers[end][0]);
     });
 const LEAGUE = "1180208371531350016";
-const UNDRAFTED = answered({
+const BEFORE = {
     [`/keepers/sleeper/${LEAGUE}`]: [
         200,
         {
@@ -161,7 +161,29 @@ const UNDRAFTED = answered({
             hasPlayers: false,
         },
     ],
-});
+};
+const UNDRAFTED = answered(BEFORE);
+/** The Draft page then, in a browser that can take alerts: its list ends with the reminder,
+ * whose line under it was once printed over it (#3236; draft-between.e2e.mjs measures that). */
+const REMINDS = async (page) => {
+    await answered({
+        ...BEFORE,
+        "/api/v1/alerts": [200, { available: true, publicKey: "BA", draftReminders: false }],
+    })(page);
+    await page.addInitScript((id) => {
+        const setup = {
+            source: { kind: "sleeper", id },
+            platform: "sleeper",
+            teams: 12,
+            scoring: "ppr",
+            scoringChecked: true,
+            settingsRead: true,
+            formatRead: true,
+            slot: 12,
+        };
+        globalThis.localStorage.setItem("ontheclock.setup.v1", JSON.stringify(setup));
+    }, LEAGUE);
+};
 /** A playoff week: what it is for your team, and its game over ("Won by 15.6") or not on. */
 export const playoffWeek = (round, state, score) => {
     const { live: _live, ...advice } = made.lineupAdvice();
@@ -420,6 +442,12 @@ export const screensOf = (site, demo, only) =>
             before: UNDRAFTED,
             act: press([tab]),
         })),
+        {
+            name: "before the draft: Draft page",
+            url: `${address(site)}/`,
+            before: REMINDS,
+            act: (page) => page.getByLabel("Remind me before my drafts").waitFor(),
+        },
         {
             name: "before week 1: Managers",
             url: `${address(site)}/league/`,

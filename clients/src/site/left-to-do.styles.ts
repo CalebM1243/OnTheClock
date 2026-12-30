@@ -31,8 +31,9 @@ export const LEFT_CSS = `
 .otd-rows li > small a { position: relative; z-index: 1; display: inline-block; padding: 12px 0; margin: -12px 0; }
 .otd-rows li > small a::after { content: none; }
 .ots-ready-remind { border-top: 1px solid var(--ot-line); margin-top: var(--ot-space-2); padding-top: var(--ot-space-2); }
-.ots-ready-remind label { display: flex; align-items: center; gap: var(--ot-space-3); min-height: 44px; font-weight: 700; }
-.ots-ready-remind input { width: 22px; height: 22px; flex: none; accent-color: var(--ot-accent-mark); }
+/* On the Draft page a label stands over its field (.otd-setup label): not this one. */
+.ots-ready-remind .ots-ready-tap { display: flex; flex-direction: row; align-items: center; gap: var(--ot-space-3); min-height: 44px; font-weight: 700; }
+.ots-ready-remind input { width: 22px; height: 22px; flex: none; margin: 0; accent-color: var(--ot-accent-mark); }
 .ots-ready-remind input[aria-disabled="true"] { opacity: 0.6; }
 .ots-ready-remind p { margin: 0 0 var(--ot-space-2); }
 .ots-ready-remind .ots-ready-hint { margin-top: calc(-1 * var(--ot-space-2)); padding-left: calc(22px + var(--ot-space-3)); font-size: var(--ot-text-sm); color: var(--ot-muted); }

@@ -580,6 +580,22 @@ function isAnother(
   );
 }
 
+/** What stands beside the form on a laptop, the rounds (`children`) first, and under it on a
+ * phone (#3236). */
+function Beside(props: {
+  readonly past: ReturnType<typeof loadPast>;
+  readonly onClear: () => void;
+  readonly children: ComponentChildren;
+}): JSX.Element {
+  return (
+    <div class="otp-beside">
+      <PastYearRow />
+      <PastDrafts past={props.past} onClear={props.onClear} />
+      {props.children}
+    </div>
+  );
+}
+
 /** The first screen: the league to practice in (and, after a lost by-hand draft, the offer
  * to start it again). */
 function SetupScreen(props: {
@@ -644,20 +660,20 @@ function SetupScreen(props: {
             />
             {/* Under Start, not over it: Start stays on a phone's first screen (#1969). */}
             <DraftsOnly setup={setup} storage={props.props.storage} />
-            <PastYearRow />
-            <PastDrafts
+            <Beside
               past={past}
               onClear={() => {
                 forgetPast(storage);
                 setPast([]);
               }}
-            />
+            >
+              {spot === null && isAnother(props, setup) ? null : (
+                <SpotBoard setup={setup} offer={spot} />
+              )}
+            </Beside>
           </>
         )}
         {props.keyForm}
-        {props.hideForm === true || (spot === null && isAnother(props, setup)) ? null : (
-          <SpotBoard setup={setup} offer={spot} />
-        )}
       </div>
       <SiteFooter />
     </div>

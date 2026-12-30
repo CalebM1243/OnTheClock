@@ -10,13 +10,13 @@ export const PRACTICE_CSS = `
 #app:has(.otp-draft), #app:has(.otp-setup-wrap) { height: auto; min-height: 100dvh; }
 .otp-wait { margin: auto; color: var(--ot-muted); }
 .otp-setup-wrap { width: 100%; max-width: 560px; }
-.otp-setup-wrap > .otp-spot { display: none; }
+.otp-beside > .otp-spot { display: none; }
 @media ${TWO_FROM} {
   /* The form, and what the chosen spot gives you beside it. */
   .otp-setup-wrap { max-width: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 56px; align-content: start; }
   .otp-setup-wrap > * { grid-column: 1; min-width: 0; }
-  .otp-setup-wrap > .otp-spot, .otp-setup-wrap > .otp-past { grid-area: 1 / 2 / span 20; align-self: start; }
-  .otp-setup-wrap:not(:has(> .otp-past)) > .otp-spot { display: block; }
+  .otp-setup-wrap > .otp-beside { grid-area: 1 / 2 / span 20; align-self: start; display: flex; flex-direction: column; }
+  .otp-beside > .otp-spot { display: block; order: -1; }
   .otp-spot p { color: var(--ot-text-2); margin: var(--ot-space-1) 0 var(--ot-space-4); }
   .otp-spot-grid { display: grid; gap: 4px; }
   .otp-spot-grid span { display: grid; place-items: center; height: 40px; border-radius: var(--ot-radius-sm); background: var(--ot-inset); color: var(--ot-muted); font-size: var(--ot-text-sm); font-variant-numeric: tabular-nums; }
@@ -85,7 +85,7 @@ export const PRACTICE_CSS = `
 .otp-top { padding-bottom: 0; }
 .otp-next { flex: 1 1 100%; display: flex; align-items: center; min-height: 52px; padding: 8px 12px; border-radius: var(--ot-radius-md); background: var(--ot-inset); color: var(--ot-text); text-decoration: none; }
 .otp-next span { display: grid; flex: 1; }
-.otp-setup-wrap > .otp-next { margin-top: var(--ot-space-3); }
+.otp-beside > .otp-next { flex: none; margin-top: var(--ot-space-3); }
 .otp-advice { grid-column: 2; grid-row: 1; position: sticky; top: 12px; height: calc(100dvh - 24px); display: flex; flex-direction: column; min-height: 0; }
 .otp-advice > .otc { --otc-u: var(--ot-u, 1px); overflow-y: auto; }
 .otp-advice > .otc { border-radius: var(--ot-radius-lg); flex: 1 1 auto; height: auto; min-height: 0; }
