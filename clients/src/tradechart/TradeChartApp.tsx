@@ -14,6 +14,7 @@ import { KeyForm, SignInRanOut } from "../site/KeyForm";
 import { LeagueBar } from "../site/LeagueBar";
 import { loadSetup, type LeagueSetup } from "../site/league-setup";
 import { PageHeader } from "../site/PageHeader";
+import { EmptyState } from "../site/PageTitle";
 import { Problem } from "../site/Problem";
 import { Loading } from "../league/Loading";
 import { SiteFooter } from "../ui/SiteNav";
@@ -59,7 +60,13 @@ function Values(props: {
   return (
     <>
       {rules !== null && <p class="otl-note">{rules}</p>}
-      <Listing players={chart.players} rows={trade} />
+      {chart.players.length === 0 ? (
+        <EmptyState>
+          <p>There are no values to show for these weeks.</p>
+        </EmptyState>
+      ) : (
+        <Listing players={chart.players} rows={trade} />
+      )}
       {chart.late && <p class="otl-note">Most leagues don't trade any more.</p>}
       <p class="otl-note">
         Values are for {weeksWords(chart.weeksCounted)}, in your scoring. 100 is the best player and
