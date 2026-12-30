@@ -57,6 +57,11 @@ const TABLE: readonly (readonly [string, string])[] = [
   ["bills or steelers", "start 17 18"],
   ["the bills or the steelers", "start 17 18"],
   ["when do the bills play", "game 17"],
+  // ESPN calls a defense "Bills D/ST", and so do our own next questions there.
+  ["When do the Bills D/ST play?", "game 17"],
+  ["who has the steelers defense", "owner 18"],
+  ["bills d/st or steelers dst", "start 17 18"],
+  ["who has the gibbs defense", "none"],
   ["who are the steelers playing", "game 18"],
   ["who has the bills", "owner 17"],
   ["amon-ra or ja’marr", "start 5 1"],
