@@ -70,13 +70,10 @@ try {
     check(cut === 0, `what if: whole team names on a laptop (${cut} cut)`);
 
     await openTab(page, "Season recap");
-    const [copy, share] = await Promise.all(
-        ["Copy as text", "Share my season"].map((name) =>
-            page.getByRole("button", { name }).boundingBox(),
-        ),
-    );
-    const off = Math.abs(copy.y + copy.height / 2 - (share.y + share.height / 2));
-    check(off <= 1, `the two buttons of the recap are level (${off} px off)`);
+    const share = await page.getByRole("button", { name: "Share", exact: true }).boundingBox();
+    const title = await page.locator("#otr-title").boundingBox();
+    const off = Math.abs(title.y + title.height / 2 - (share.y + share.height / 2));
+    check(off <= 2, `the recap's Share is level with its title (${off} px off)`);
 
     await page.goto(`${base}/board/`);
     await page.locator(".otb-row").first().waitFor();

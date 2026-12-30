@@ -11,6 +11,7 @@ import {
   early,
   gameRows,
   men,
+  phaseOf,
   slots,
   todos,
   weekOf,
@@ -411,5 +412,26 @@ describe("the game cards", () => {
     expect(countedLine(two, 1, 0)).toBe("Counted 1 of 2 leagues.");
     expect(countedLine([league("1")], 0, 1)).toBe("Reading your league…");
     expect(countedLine([league("1")], 0, 0)).toBe("");
+  });
+});
+
+describe("the page through the day", () => {
+  it("drops an empty spot and a bye once no game is left to fill them", () => {
+    const games = [game("BUF", "KC", { state: "over" })];
+    const week1: Week = {
+      league: league("1"),
+      starts: [player("bye", "DAL")],
+      against: [],
+      empty: ["FLEX"],
+    };
+    expect(todos([week1], games, Date.parse("2027-09-13T00:00:00Z"))).toEqual([]);
+  });
+
+  it("knows a game on, one to come and one done with", () => {
+    expect(phaseOf(game("A", "B", { state: "on" }))).toBe("on");
+    expect(phaseOf(game("A", "B", { state: "over" }))).toBe("over");
+    expect(phaseOf(game("A", "B", { state: "canceled" }))).toBe("over");
+    expect(phaseOf(game("A", "B", { state: "postponed" }))).toBe("coming");
+    expect(phaseOf(game("A", "B"))).toBe("coming");
   });
 });

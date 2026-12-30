@@ -15,7 +15,7 @@ import {
 } from "../src/practice/load";
 import { settingsFromSetup } from "../src/practice/fit";
 import { kindOfSettings, type PastDraft } from "../src/practice/past-list";
-import { placeOf, SetupForm } from "../src/practice/Setup";
+import { namedAbove, placeOf, SetupForm } from "../src/practice/Setup";
 import type { SpotOffer } from "../src/practice/Spot";
 import { SpotBoard } from "../src/practice/SpotBoard";
 import { forgetAccountProbe } from "../src/site/account-probe";
@@ -597,5 +597,18 @@ describe("the drawn board of the first rounds", () => {
     expect(fixed.words).toBe("Your picks: 2, 15, 18, 31, 34");
     fireEvent.click(fixed.cells[0]!);
     expect(choosing).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the card under the league strip (#3155)", () => {
+  const sleeper: LeagueSetup = {
+    ...DEFAULT_SETUP,
+    source: { kind: "sleeper", id: "42", name: "Sunday Crew" },
+  };
+
+  it("leaves its title unsaid only when the strip names that very league", () => {
+    expect(namedAbove({ kind: "sleeper", id: "42" }, sleeper)).toBe(true);
+    expect(namedAbove({ kind: "sleeper", id: "43" }, sleeper)).toBe(false);
+    expect(namedAbove({ kind: "settings" }, DEFAULT_SETUP)).toBe(false);
   });
 });

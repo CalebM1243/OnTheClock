@@ -543,3 +543,17 @@ def test_final_places_follow_the_bracket_then_the_season() -> None:
     history = EspnHistorySnapshot.model_validate({**body, "games": games, "bracket": bracket})
     assert final_places(history) == [4, 1, 3, 2]
     assert json.dumps(final_places(history.model_copy(update={"games": []}))) == "[]"
+
+
+def test_the_copy_tells_its_member_the_leagues_news_and_nobody_else(
+    server: Any, people: dict[str, Headers]
+) -> None:
+    jake, sam = people["jake"], people["sam"]
+    asked = {"platform": "espn", "league": LEAGUE}
+    with server(JANUARY) as client:
+        send(client, jake, "practice", finished())
+        mine = client.get("/api/v1/league-news", params=asked, headers=jake)
+        theirs = client.get("/api/v1/league-news", params=asked, headers=sam)
+    assert mine.status_code == 200, mine.text
+    assert mine.json()["state"] == "ok"
+    assert theirs.json()["state"] == "no_copy"

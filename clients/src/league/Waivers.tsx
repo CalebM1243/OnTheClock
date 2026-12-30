@@ -14,7 +14,7 @@ import { MoneySheet, MoneyTag } from "./MoneyTag";
 import { PlayerMeta } from "../ui/PlayerMeta";
 import { GoLink, type Go } from "./GoLink";
 import { HandPart, useHandOff, type Hand } from "./hand-off";
-import { ClaimsWhose, MyClaims } from "./my-claims";
+import { ClaimsFrom, ClaimsWhose, MyClaims } from "./my-claims";
 import type { Pickup } from "./hand-steps";
 import {
   AllMarked,
@@ -922,46 +922,48 @@ function PlayingView(props: {
   // With your bench beside the free players, the roster's own card would say it twice.
   const [rosterBelow, rosterAside] = rosterPlace(advice, beside, yours !== null);
   return (
-    <div class="otl-wv">
-      <div class="otl-wv-head">
-        {props.fresh !== undefined && <Freshness read={props.fresh} what="newer moves" />}
-        {tableFirst && table}
-        {first}
-      </div>
-      <div class="otl-wv-left">
-        {!out && (
-          <MovesColumn
+    <ClaimsFrom.Provider value={advice}>
+      <div class="otl-wv">
+        <div class="otl-wv-head">
+          {props.fresh !== undefined && <Freshness read={props.fresh} what="newer moves" />}
+          {tableFirst && table}
+          {first}
+        </div>
+        <div class="otl-wv-left">
+          {!out && (
+            <MovesColumn
+              advice={advice}
+              now={props.now}
+              go={props.go}
+              about={foot ? null : about}
+              beside={beside}
+            >
+              {!beside && defense}
+            </MovesColumn>
+          )}
+          {!out && <AlertsFold advice={advice} alerts={alerts} onOpenTab={props.onOpenTab} />}
+          {beside && free}
+        </div>
+        <div class="otl-wv-right">
+          <WaiverAside
             advice={advice}
             now={props.now}
-            go={props.go}
-            about={foot ? null : about}
-            beside={beside}
+            defense={beside && defense}
+            guillotine={tableFirst ? null : table}
+            find={find}
+            free={!beside && free}
           >
-            {!beside && defense}
-          </MovesColumn>
-        )}
-        {!out && <AlertsFold advice={advice} alerts={alerts} onOpenTab={props.onOpenTab} />}
-        {beside && free}
+            {later}
+            {/* A knocked-out team has no moves card to hold it. */}
+            {out && <div class="ots-card">{about}</div>}
+            {/* The moves and free players run long beside it: the roster fills this side. */}
+            {rosterAside}
+          </WaiverAside>
+        </div>
+        {rosterBelow}
+        {props.news}
       </div>
-      <div class="otl-wv-right">
-        <WaiverAside
-          advice={advice}
-          now={props.now}
-          defense={beside && defense}
-          guillotine={tableFirst ? null : table}
-          find={find}
-          free={!beside && free}
-        >
-          {later}
-          {/* A knocked-out team has no moves card to hold it. */}
-          {out && <div class="ots-card">{about}</div>}
-          {/* The moves and free players run long beside it: the roster fills this side. */}
-          {rosterAside}
-        </WaiverAside>
-      </div>
-      {rosterBelow}
-      {props.news}
-    </div>
+    </ClaimsFrom.Provider>
   );
 }
 

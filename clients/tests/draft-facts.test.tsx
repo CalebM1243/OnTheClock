@@ -41,7 +41,7 @@ function open(now: Partial<DraftNow> = {}) {
   store.set({ view: view(), state: state(), ...now });
   const shown = render(
     <DraftNowContext.Provider value={store}>
-      <DraftFacts player={player} row={{ chance: 0.4 }} byes={BYES} tag={undefined} />
+      <DraftFacts player={player} row={{ chance: 0.4 }} byes={BYES} />
     </DraftNowContext.Provider>,
   );
   return { ...shown, store };
@@ -118,7 +118,7 @@ describe("what is asked once the view is open", () => {
         player={player}
         row={{}}
         byes={null}
-        tag={undefined}
+
         from={{ serverUrl: "https://x.test", token: "key", fetch }}
       />,
     );

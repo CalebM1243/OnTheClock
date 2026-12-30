@@ -20,10 +20,10 @@ at 6.2 s from the saved copy of its projections.
    happens to any server. No printer: on your phone, make the sheet, press **Keep on this
    phone**, and on draft day open it once to check; with no signal, open Handcuff and tap
    **Open your cheat sheet**.
-3. Save your notes: on the Prep page, My notes, press **Save my notes to a file** and keep
+3. Save your notes: on the Prep page, My list, press **Save my notes to a file** and keep
    the file (on an iPhone, Save to Files). The tags and notes you typed by hand are the one
    thing on the server that can't be made again if its disk is lost. After a loss, make a new
-   account, open My notes and press **Load notes from a file**.
+   account, open My list and press **Load notes from a file**.
 4. Join a mock draft on ESPN for a few picks, then look at the Get ready list on the
    Board: it says when your computer last read a draft room. If it says
    none was read, run **Check my setup** in the extension and try another mock now, not on

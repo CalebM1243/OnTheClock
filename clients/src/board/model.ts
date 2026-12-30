@@ -203,7 +203,7 @@ export const TAGS = ["target", "avoid", "sleeper", "watch"] as const;
 export type Tag = (typeof TAGS)[number];
 
 export const TAG_LABEL: Readonly<Record<Tag, string>> = {
-  target: "Target",
+  target: "On my list",
   avoid: "Avoid",
   sleeper: "My bargain",
   watch: "Watch",
@@ -231,12 +231,13 @@ export function hurtTargets(
   return { targets: targets.length, out };
 }
 
-/** "1 of your 6 targets is out: A (IR).", or "" when none is. */
+/** "1 of the 6 players on your list is out: A (IR).", or "" when none is. */
 export function hurtTargetsText(hurt: HurtTargets): string {
   if (hurt.out.length === 0) return "";
   const n = hurt.out.length;
   const names = hurt.out.map((p) => `${p.name}${p.injury ? ` (${p.injury})` : ""}`).join(", ");
-  return `${n} of your ${hurt.targets} target${hurt.targets === 1 ? "" : "s"} ${n === 1 ? "is" : "are"} out: ${names}.`;
+  const listed = hurt.targets === 1 ? "player" : "players";
+  return `${n} of the ${hurt.targets} ${listed} on your list ${n === 1 ? "is" : "are"} out: ${names}.`;
 }
 
 /** His place by value among those who play his position. */

@@ -20,8 +20,9 @@ import { AroundLeague } from "./AroundLeague";
 import { BadgeJobs } from "./badge-jobs";
 import { KeptFold } from "./KeptLine";
 import { MatchupCard, ScoresNote } from "./MatchupCard";
-import { stageOf } from "./matchup-words";
+import { sideNumbers, type Stage, stageOf } from "./matchup-words";
 import { PreviewLink } from "./PreviewLink";
+import { useWatchRow } from "./WatchRow";
 import { NewsLineLater } from "./NewsLineLater";
 import { Icon } from "../site/Icon";
 import type { LastWeek } from "./last-week";
@@ -700,6 +701,9 @@ function Jobs(
   const flat = nothing && props.withStarters;
   return (
     <div class="otl-weekmain">
+      {/* Under the match card with nothing to do, else under what there is to do, so the
+          first of it stays on a phone's first screen. */}
+      {nothing && props.watch}
       <section
         class={flat ? "ots-card otl-week otl-flat" : "ots-card otl-week"}
         aria-labelledby="otl-week-title"
@@ -729,6 +733,7 @@ function Jobs(
         )}
         {!flat && <WeekFoot {...props} />}
       </section>
+      {!nothing && advice !== null && props.watch}
       <Others lineup={w.mine} now={props.now} short={false} here={!props.short} />
     </div>
   );
@@ -860,6 +865,8 @@ export function ThisWeekView(props: {
   readonly onOpen: (id: string) => void;
   readonly onAgain: () => void;
   readonly now: number;
+  /** The way to "Your Sunday", on a day with games (WatchRow.tsx). */
+  readonly watch?: JSX.Element | null;
   /** The way to the matchup's preview, on its card. */
   readonly preview?: JSX.Element | null;
   /** Who is asking, for the line naming who is free and still plays (StillFree.tsx). */
@@ -1062,12 +1069,42 @@ function laterCards(
   );
 }
 
+const gamesOver = (mine: LineupOut | null): boolean =>
+  mine !== null && (stageOf(mine) === "final" || mine.live?.ended === true);
+
+/** A starter's game has begun, by the games' own state and never by his points. */
+const gamesBegun = (mine: LineupOut): boolean =>
+  stageOf(mine) !== "before" || mine.best.some((seat) => seat.player?.locked === true);
+
+/** The card's two numbers, `null` where it has none. */
+function cardNumbers(mine: LineupOut, stage: Stage): { mine: number; theirs: number } | null {
+  const sides = sideNumbers(mine, stage);
+  const [a, b] = [sides.mine.points, sides.theirs.points];
+  return a === null || b === null ? null : { mine: a, theirs: b };
+}
+
+/** The card's link to the preview; Yahoo leagues have none. */
+function previewLink(
+  props: TabProps,
+  leagueId: string,
+  mine: LineupOut | null,
+  kept: boolean | undefined,
+): JSX.Element | null {
+  if (props.platform === "yahoo") return null;
+  const page = sameGame(mine, kept);
+  return <PreviewLink {...props} leagueId={leagueId} page={page} over={gamesOver(mine)} />;
+}
+
 /** The card's own numbers for the preview of the same game. */
 function sameGame(mine: LineupOut | null, kept: boolean | undefined) {
   if (kept === true || mine?.teamId === undefined || mine.opponentId === undefined)
     return undefined;
+  const started = gamesBegun(mine);
   return {
     week: mine.week,
+    started,
+    totals: started ? null : cardNumbers(mine, "before"),
+    score: started ? cardNumbers(mine, stageOf(mine)) : null,
     mineTeam: Number(mine.teamId),
     theirTeam: Number(mine.opponentId),
     chance: mine.oddsSet,
@@ -1082,6 +1119,7 @@ function WeekLoaded(props: TabProps & { readonly leagueId: string }): JSX.Elemen
   const { serverUrl, fetch, token, platform, storage, leagueId } = props;
   const username = chosenLeague(storage, platform)?.username ?? null;
   const goals = useGoals(props, `${platform}:${leagueId}`);
+  const watch = useWatchRow(props);
   const mine = lineup.loaded?.kind === "ok" ? lineup.loaded.lineup : null;
   const last = useLastWeek(
     { serverUrl, fetch, token, platform, leagueId, username: username ?? "" },
@@ -1132,11 +1170,8 @@ function WeekLoaded(props: TabProps & { readonly leagueId: string }): JSX.Elemen
               }
               news={newsLine(props, username, lineup.loaded, advice.loaded)}
               later={laterCards(props, username, lineup.loaded, advice.loaded)}
-              preview={
-                platform === "yahoo" ? null : (
-                  <PreviewLink {...props} leagueId={leagueId} page={sameGame(mine, lineup.kept)} />
-                )
-              }
+              preview={previewLink(props, leagueId, mine, lineup.kept)}
+              watch={watch}
               asking={{ fetch, serverUrl, token, platform, leagueId, username }}
               justNow={
                 <JustNowLater

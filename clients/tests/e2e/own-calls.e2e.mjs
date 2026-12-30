@@ -200,7 +200,7 @@ async function made(browser, base, [name, settings, text]) {
         const over = await tooWide(page);
         const short = await cut(page);
         check(over <= 0 && short.length === 0, `${name}: it fits (${over} px, ${short})`);
-        await page.locator(".otv-close").click();
+        await page.getByRole("button", { name: "Close" }).click();
         await page.locator("dialog").waitFor({ state: "detached" });
         await page.getByText("Your own call on 1 player counts here.").waitFor();
         await picture("board");

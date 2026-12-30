@@ -128,16 +128,17 @@ up a draft you will miss are under the list on the Draft page.
   at QB, RB, WR and TE on each club's chart (`depth_changes.py`, `depth_changes.json`
   beside it; #2707). A move is written once two days' copies agree, dated to the first.
   Changes of a player's injury word are kept the same way (`injury_changes.py`; #2708).
-* **My notes.** A tag (Target, Avoid, My bargain, Watch) and a line of text per player,
+* **My list.** A tag (On my list, Avoid, My bargain, Watch; the extension still says Target) and a line of text per player,
   per account (`notes.sqlite3`, sealed with the data key when set, at most 400 players,
   500 characters). Deleted with the account (`board-notes` holder). The live panel
   (extension and phone page) reads them once when a draft opens and shows the tag next
   to the player.
   The practice page and the printed cheat sheet read them the same way: the sheet marks a
   target with a star and a player to avoid with a cross (readable in black and white, with a
-  one-line key, and in the pick table too), and adds a line "Your targets who are out"
+  one-line key, and in the pick table too), and adds a line "Out on your list"
   when a target is listed IR, out or PUP. The board adds one line above the tiers and at the
-  top of My notes when a target is listed out ("1 of your 6 targets is out: Name (IR)").
+  top of My list when a player on it is out ("1 of the 6 players on your list is out: Name
+  (IR)").
   Questionable and doubtful don't count, and an injured player who isn't a target causes no
   notice. Tags are only shown: they never change the advice, values or order, a failed read
   leaves every page as it was, and tags are matched by `sleeper:<id>` or the bare id.
@@ -170,7 +171,7 @@ and next season stands in with this season's projections until its own are out.
 
 ## Since you last looked (issue #2708)
 
-A card on the Draft page and in the Board's My notes: the players on the person's list
+A card on the Draft page and in the Board's My list: the players on the person's list
 (Target, My bargain, Watch) who have a new club, injury word or depth chart place since
 they last pressed Got it, or else since their last visit before today, at most 45 days
 back. `GET /api/v1/board/since` answers it from the daily keeps; `POST .../since/got-it`
@@ -179,7 +180,7 @@ No average picks or ranks. Off while the NFL regular season runs.
 
 On the Board (#3093) the card also stands over the players, in one line, when it has a change
 to show and the window is 900 px or wider. That is decided once, as the list is drawn
-(`board/use-since.ts`): on a phone, and when the answer comes later than the list, My notes
+(`board/use-since.ts`): on a phone, and when the answer comes later than the list, My list
 gets the number of changes instead, so the players never move.
 
 ## What stands over the players (#3093)

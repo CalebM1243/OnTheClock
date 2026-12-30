@@ -1,11 +1,11 @@
-/** Keepers for a league that keeps nobody, and Prep's link order (issue #1451). */
+/** Keepers for a league that keeps nobody, and Prep's link for it (issues #1451, #3155). */
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { KeepersApp } from "../src/keepers/KeepersApp";
 import { readState } from "../src/league/draft-state";
 import { saveChoice } from "../src/league/load";
-import { keepersLast, rememberKind, startsFresh } from "../src/site/league-kind";
+import { keepersHidden, rememberAnyway, rememberKind, startsFresh } from "../src/site/league-kind";
 import { DEFAULT_SETUP, saveSetup, type Source } from "../src/site/league-setup";
 import { PageHeader } from "../src/site/PageHeader";
 
@@ -58,9 +58,9 @@ describe("Keepers", () => {
     rememberKind(s, ID, "dynasty");
     page(s);
     expect(screen.getByRole("heading", { name: "Sunday Crew is a dynasty league" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Dynasty values" }).getAttribute("href")).toBe(
-      "/app/dynasty/",
-    );
+    // The page's own link and the footer's both have the page's name.
+    for (const link of screen.getAllByRole("link", { name: "Dynasty values" }))
+      expect(link.getAttribute("href")).toBe("/app/dynasty/");
     expect(screen.queryByText(FORM)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Work it out anyway" }));
     expect(screen.getByText(FORM)).toBeTruthy();
@@ -123,7 +123,7 @@ describe("Prep's links", () => {
   it("lists Keepers last for a redraft league, on every Prep page", () => {
     save(SUNDAY, "redraft");
     render(<PageHeader page="board" />);
-    expect(links()).toEqual(["Board", "Rookies", "Practice", "Scouting", "Sheet", "Keepers"]);
+    expect(links()).toEqual(["Board", "Rookies", "Practice", "Scouting", "Sheet"]);
   });
 
   it("keeps the usual order for a keeper league", () => {
@@ -132,7 +132,7 @@ describe("Prep's links", () => {
     expect(links()).toEqual(["Board", "Rookies", "Practice", "Keepers", "Scouting", "Sheet"]);
   });
 
-  it("moves no link while the page is open", () => {
+  it("changes no link while the page is open", () => {
     save(SUNDAY, "keeper");
     const { rerender } = render(<PageHeader page="board" />);
     rememberKind(window.localStorage, ID, "redraft");
@@ -140,23 +140,36 @@ describe("Prep's links", () => {
     expect(links()).toEqual(["Board", "Rookies", "Practice", "Keepers", "Scouting", "Sheet"]);
     cleanup();
     render(<PageHeader page="scouting" />);
-    expect(links()).toEqual(["Board", "Rookies", "Practice", "Scouting", "Sheet", "Keepers"]);
+    expect(links()).toEqual(["Board", "Rookies", "Practice", "Scouting", "Sheet"]);
+  });
+
+  it("lists it for a league that keeps nobody once keepers were typed, or asked for", () => {
+    for (const key of ["ontheclock.keepers.mine.v1", "ontheclock.practice.kept.v1"]) {
+      const s = named(SUNDAY);
+      rememberKind(s, ID, "redraft");
+      s.setItem(key, JSON.stringify({ [`sleeper:${ID}`]: [] }));
+      expect(keepersHidden(s)).toBe(false);
+    }
+    const s = named(SUNDAY);
+    rememberKind(s, ID, "redraft");
+    rememberAnyway(s, ID);
+    expect(keepersHidden(s)).toBe(false);
   });
 
   it("keeps the usual order with no league, an ESPN one, or storage that is blocked", () => {
-    expect(keepersLast(store())).toBe(false);
-    expect(keepersLast(named({ kind: "espn", id: ID }))).toBe(false);
+    expect(keepersHidden(store())).toBe(false);
+    expect(keepersHidden(named({ kind: "espn", id: ID }))).toBe(false);
     const blocked = () => {
       throw new Error("blocked");
     };
-    expect(keepersLast({ getItem: blocked })).toBe(false);
+    expect(keepersHidden({ getItem: blocked })).toBe(false);
   });
 
   it("goes by the League page's choice when Your league names none", () => {
     const s = store();
     saveChoice(s, { leagueId: ID, username: "someone" });
     rememberKind(s, ID, "redraft");
-    expect(keepersLast(s)).toBe(true);
+    expect(keepersHidden(s)).toBe(true);
   });
 
   it("keeps only the newest 20 leagues' kinds", () => {
@@ -178,10 +191,10 @@ describe("what the League page reads", () => {
 });
 
 describe("Keepers in a guillotine league", () => {
-  it("says nobody is kept, lists Keepers last, and still works it out when asked", () => {
+  it("says nobody is kept, leaves Keepers out of Prep, and still works it out when asked", () => {
     const s = named(SUNDAY);
     rememberKind(s, ID, "guillotine");
-    expect(keepersLast(s)).toBe(true);
+    expect(keepersHidden(s)).toBe(true);
     page(s);
     expect(
       screen.getByRole("heading", { name: "Sunday Crew starts fresh every year" }),

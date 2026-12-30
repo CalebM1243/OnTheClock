@@ -1,5 +1,5 @@
 /** "This week in your league" (#3046): what the week's NFL news did to the players somebody
- * here drafted or has, on the Off-season tab. Sleeper only for now. */
+ * here drafted or has, on the Off-season tab. */
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
@@ -17,6 +17,7 @@ export interface LeagueNewsProps {
   readonly fetch: LeagueFetch;
   readonly token: string;
   readonly leagueId: string;
+  readonly platform: "sleeper" | "espn";
 }
 
 export const SEEN_KEY = "ontheclock.leaguenews.seen.v1";
@@ -55,20 +56,22 @@ function useFresh(props: LeagueNewsProps, news: LeagueNewsOut | null, week: numb
 }
 
 function useLeagueNews(props: LeagueNewsProps, week: number) {
-  const { fetch, serverUrl, token, leagueId, storage } = props;
+  const { fetch, serverUrl, token, leagueId, platform, storage } = props;
   const [got, setGot] = useState<LoadedLeagueNews | null>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
-    const username = loadChoice(storage)?.username ?? "";
+    const username = platform === "sleeper" ? (loadChoice(storage)?.username ?? "") : "";
     setGot(null);
-    void loadLeagueNews(fetch, serverUrl, token, { leagueId, username, week }).then((read) => {
-      if (live) setGot(read);
-    });
+    void loadLeagueNews(fetch, serverUrl, token, { platform, leagueId, username, week }).then(
+      (read) => {
+        if (live) setGot(read);
+      },
+    );
     return () => {
       live = false;
     };
-  }, [fetch, serverUrl, token, leagueId, week, attempt]);
+  }, [fetch, serverUrl, token, leagueId, platform, week, attempt]);
   return { got, retry: (): void => setAttempt((n) => n + 1) };
 }
 
@@ -138,13 +141,27 @@ function Steps(props: {
   );
 }
 
+/** A league that is playing, or with no draft, has nothing to tell; an ESPN one nobody
+ * opened since its season ended says what to do. */
+function NoNews({ state }: { readonly state: LeagueNewsOut["state"] }): JSX.Element | null {
+  if (state !== "no_copy") return null;
+  return (
+    <section class="ots-card otl-news" aria-labelledby="otl-news-title">
+      <h2 id="otl-news-title">Your league&apos;s news</h2>
+      <p role="status">
+        Open your league on ESPN once, with the extension, and last season&apos;s teams will show
+        here.
+      </p>
+    </section>
+  );
+}
+
 export function LeagueNews(props: LeagueNewsProps): JSX.Element | null {
   const [week, setWeek] = useState(0);
   const { got, retry } = useLeagueNews(props, week);
   const news = got?.kind === "ok" ? got.news : null;
   const fresh = useFresh(props, news, week);
-  // A league that is playing, or with no draft, has nothing to tell.
-  if (news !== null && news.state !== "ok") return null;
+  if (news !== null && news.state !== "ok") return <NoNews state={news.state} />;
   return (
     <section class="ots-card otl-news" aria-labelledby="otl-news-title">
       <h2 id="otl-news-title">

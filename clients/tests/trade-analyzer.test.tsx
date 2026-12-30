@@ -9,6 +9,7 @@ import type {
   TradeLeagueOut,
   TradeSideOut,
 } from "../src/core/api.gen";
+import { CARRY_KEY } from "../src/core/trade-carry";
 import { differsFrom } from "../src/league/TradeAnswer";
 import { sendSteps } from "../src/league/TradeSend";
 import { TradeAnalyzer, deadlineNotice, teamName } from "../src/league/TradeAnalyzer";
@@ -2184,5 +2185,38 @@ describe("sending a checked trade (#3177)", () => {
     expect(await screen.findByRole("heading", { name: "Next" })).toBeTruthy();
     expect(document.querySelector(".otl-send-steps")).toBeNull();
     expect(screen.getByText("Is it their offer? Answer it in ESPN.")).toBeTruthy();
+  });
+});
+
+describe("the way to Dynasty values takes the trade along (#3200)", () => {
+  /** Sleeper's ids are numbers. */
+  const numbered: TradeLeagueOut = {
+    ...TRADE_LEAGUE,
+    keepsPlayers: true,
+    teams: TRADE_LEAGUE.teams.map((team, t) => ({
+      ...team,
+      players: team.players.map((player, i) => ({ ...player, playerId: `${t + 1}0${i}` })),
+    })),
+  };
+
+  it("puts both sides in the link", async () => {
+    render(
+      <TradeAnalyzer
+        serverUrl={SERVER}
+        fetch={() => Promise.resolve(answer(200, numbered))}
+        token={TOKEN}
+        platform="sleeper"
+        leagueId={LEAGUE}
+        username="me_user"
+        dynasty
+      />,
+    );
+    await sidesReady();
+    choose("Star Back", "Other Back");
+    const link = await screen.findByRole("link", { name: "Check it with dynasty values" });
+    await waitFor(() =>
+      expect(link.getAttribute("href")).toMatch(/^\/app\/dynasty\/\?give=\d+&get=\d+#trade$/),
+    );
+    expect(sessionStorage.getItem(CARRY_KEY)).toContain("Star Back");
   });
 });

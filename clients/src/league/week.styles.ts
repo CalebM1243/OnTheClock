@@ -124,6 +124,14 @@ export const WEEK_CSS = `${GOAL_CSS}${MARKED_CSS}
 @media (max-width: 520px) {
   .ots-frame .otl-weekpage > .otl-match > .otl-preview-link + .otl-seeboth { margin-top: clamp(-32px, (259 * var(--ot-u) - 100%) * 99, -1 * var(--ot-space-2)); }
 }
+/* "Who is still to play" is the longer of the two: it shares the line from 290 px up. */
+@media (max-width: 899px) {
+  .ots-frame .otl-weekpage > .otl-match > .otl-preview-link[data-left] + .otl-seeboth { margin-top: clamp(-40px, (290 * var(--ot-u) - 100%) * 99, -1 * var(--ot-space-2)); }
+}
+@media (max-width: 520px) {
+  .ots-frame .otl-weekpage > .otl-match > .otl-preview-link[data-left] + .otl-seeboth { margin-top: clamp(-32px, (290 * var(--ot-u) - 100%) * 99, -1 * var(--ot-space-2)); }
+.ots-frame .otl-weekpage > .otl-match > .otl-preview-link[data-left] + .otl-seeboth { margin-right: calc(-1 * var(--ot-space-2)); }
+}
 @media (max-width: 379px) { .otl-match .otl-vs { display: none; } }
 /* On the smallest phones, and with a wide system font, two jobs still show whole. */
 @media (max-width: 520px) { .ots-card.otl-match .otl-note { margin: 0; } .ots-frame .otl-weekmain .otl-job { padding: var(--ot-space-1) 0; } }
@@ -172,6 +180,7 @@ export const WEEK_CSS = `${GOAL_CSS}${MARKED_CSS}
 .otl-trail-now { stroke: var(--ot-meter); stroke-width: 8; }
 .otl-trail-mark { stroke: var(--ot-muted); stroke-width: 1; }
 .otl-trail-turn { stroke: var(--ot-accent-mark); stroke-width: 12; }
+.otl-sundayrow { display: flex; justify-content: space-between; align-items: center; min-height: 44px; color: var(--ot-link); font-weight: 700; font-size: var(--ot-text-sm); text-decoration: none; }
 .otl-kept > summary { display: flex; align-items: center; min-height: 44px; font-weight: 700; font-size: var(--ot-text-sm); cursor: pointer; }
 .otl-match[data-old] .otl-trail-line { filter: grayscale(1); opacity: 0.55; }
 @media (forced-colors: active) { .otl-trail-path, .otl-trail-now, .otl-trail-turn { stroke: CanvasText; } .otl-trail-even { stroke: GrayText; } }
