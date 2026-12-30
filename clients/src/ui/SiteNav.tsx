@@ -390,12 +390,12 @@ export function SiteNav({ current }: { readonly current: SitePage | null }): JSX
       <button
         type="button"
         class="ot-jump-open"
-        aria-label="Search"
-        title="Search (Ctrl or ⌘ K)"
+        aria-label="Search or ask"
+        title="Search or ask (Ctrl or ⌘ K)"
         onClick={openJump}
       >
         <Icon name="search" size={18} />
-        <span>Search</span>
+        <span>Search or ask</span>
       </button>
       <ThemeToggle />
     </nav>

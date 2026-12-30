@@ -15,7 +15,9 @@ import { chromium } from "playwright-core";
 import { PHONE, SMALL_PHONE, WAIT, check, pageProblems, serve } from "./audit.mjs";
 import { lineupAdvice, waiverAdvice } from "./league-fixture.mjs";
 import { NFL_SCHEDULE } from "./screens.mjs";
+import { sundayMatchup } from "./your-players-fixture.mjs";
 
+const TINY = { viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true };
 const LAPTOP = { viewport: { width: 1366, height: 768 } };
 const LONG = "The Extraordinarily Long League Name of Old Friends From School";
 const calm = { ...waiverAdvice(), moves: [], streams: [], irReturns: [], lockHold: "" };
@@ -143,6 +145,41 @@ const remember = (page) =>
         put("ontheclock.league.v1", { leagueId: league, username: "someone" });
         put("ontheclock.league.count.v1", { n: 4, at: Date.now() });
     }, "1180208371531350016");
+
+/** What each league makes of the made-up Sunday. */
+const SUNDAY = {
+    "1180208371531350016": {},
+    "1180208371531350017": { more: 1.4, sits: ["Rico Birch"], against: ["Ty Cedar", "Kai Ivy"] },
+    424242: { site: "espn", more: 0.6, against: ["Amon-Ra St. Elm"] },
+    434343: { site: "espn", more: 0.6 },
+};
+
+/** In the page: the players whose whole name stands above the bar at a phone's foot. */
+function namesInView() {
+    const reaches = (el) => {
+        const { left, bottom } = el.getBoundingClientRect();
+        const there = document.elementFromPoint(left + 4, bottom - 2);
+        return there !== null && el.closest(".olp-row").contains(there);
+    };
+    return [...document.querySelectorAll(".olp-words > strong")].filter(reaches).length;
+}
+
+/** In the page: rows whose words lie over each other, are cut or leave their card. */
+function rowFaults() {
+    const found = [];
+    for (const row of document.querySelectorAll(".olp-row")) {
+        const name = row.querySelector("strong").textContent;
+        const box = (selector) => row.querySelector(selector)?.getBoundingClientRect();
+        const [words, line, points] = [box(".olp-words"), box(".olp-held"), box(".olp-points")];
+        const edge = row.getBoundingClientRect().right;
+        if (line.top < words.bottom - 2) found.push(`${name}: his line lies over his name`);
+        for (const part of [words, line, points])
+            if (part && part.right > edge + 1) found.push(`${name}: out of his card`);
+        if (points && points.left < line.right - 1 && points.top < line.bottom - 1)
+            found.push(`${name}: his points lie over his line`);
+    }
+    return found;
+}
 
 /** What a card or a row starts with: who to start or add. */
 const title = (text) => (text ?? "").replace(/\s+/g, " ").trim();
@@ -335,6 +372,36 @@ try {
             }
             await context.close();
         }
+
+    // A Sunday with games over, on and to come (issue #3075): a phone's first screen has seven
+    // of your players, starters first, and nothing of a row is cut at the smallest size.
+    for (const [name, device, text] of [
+        ["390 px", PHONE, null],
+        ["320 px", TINY, null],
+        ["320 px, large text", TINY, "200%"],
+        ["1440 px", { viewport: { width: 1440, height: 900 } }, null],
+    ]) {
+        const context = await browser.newContext(device);
+        const page = await context.newPage();
+        await answerAll(page);
+        await page.route("**/lineup/matchup*", (route) => {
+            const [, id] = /leagues\/(\d+)\//.exec(route.request().url());
+            return route.fulfill({ json: sundayMatchup(SUNDAY[id]) });
+        });
+        await remember(page);
+        await page.goto(`${url}#your-players`);
+        await page.getByText(/^Counted \d of 4 leagues$/).waitFor({ timeout: WAIT });
+        if (text !== null)
+            await page.addStyleTag({ content: `html { font-size: ${text} !important; }` });
+        await page.locator(".olp-row").first().waitFor({ timeout: WAIT });
+        const seen = await page.evaluate(namesInView);
+        if (name === "390 px") check(seen >= 7, `your players, ${name}: ${seen} names in view`);
+        const faults = await page.evaluate(rowFaults);
+        check(faults.length === 0, `your players, ${name}: whole rows (${faults})`);
+        const found = await pageProblems(page, ".ots-frame", device);
+        check(found.length === 0, `your players on a Sunday, ${name}: clean (${found})`);
+        await context.close();
+    }
 
     // Tablets and laptops (issue #2600): no page slides sideways and no word is split.
     for (const width of [768, 1024, 1180, 1440]) {

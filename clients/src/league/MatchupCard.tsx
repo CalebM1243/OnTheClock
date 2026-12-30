@@ -218,14 +218,21 @@ function countLine(lineup: LineupOut, live: LineupLiveOut, end: string): string 
     : `${yours} and ${live.opponentLeft} of theirs left.`;
 }
 
-/** One line on a phone: the minutes where both sides have them, "142 min yours, 300 theirs
- * left". Without them the counts, and those only beside how the chance has moved (`short`),
- * as before. `null` where only the long line will do. */
-function briefLine(live: LineupLiveOut, short: boolean): string | null {
-  if (namesLine(live) !== null || !live.opponentLeft || live.left === 0) return null;
+/** What a game that hasn't begun has to play. */
+const GAME_MINUTES = 60;
+
+/** One line on a phone, and beside how the chance has moved: the men, "9 of yours, 8 of
+ * theirs left", and the minutes once somebody's game is on, when the men alone no longer say
+ * it: "3 of yours (97 min), 4 of theirs (180 min) left". `null` where only the long line
+ * will do. */
+function briefLine(live: LineupLiveOut): string | null {
+  const { left, opponentLeft } = live;
+  if (namesLine(live) !== null || !opponentLeft || left === 0) return null;
   const { minutesLeft: mine, opponentMinutesLeft: theirs } = live;
-  if (mine && theirs) return `${mine} min yours, ${theirs} theirs left`;
-  return short ? `${live.left} yours, ${live.opponentLeft} theirs left` : null;
+  const begun = mine && theirs && mine + theirs < (left + opponentLeft) * GAME_MINUTES;
+  return begun
+    ? `${left} of yours (${mine} min), ${opponentLeft} of theirs (${theirs} min) left`
+    : `${left} of yours, ${opponentLeft} of theirs left`;
 }
 
 /** Who still has some of his game to play: their names once few are left, else "8 of yours and
@@ -235,7 +242,7 @@ function briefLine(live: LineupLiveOut, short: boolean): string | null {
 export function leftLine(lineup: LineupOut, short = false, phone = false): string {
   const { live } = lineup;
   if (!live || (live.left === 0 && !live.opponentLeft)) return "";
-  const brief = short || phone ? briefLine(live, short) : null;
+  const brief = short || phone ? briefLine(live) : null;
   if (brief !== null) return brief;
   const minutes = minutesLine(live);
   const end = minutes === null ? "" : ` ${minutes}`;
