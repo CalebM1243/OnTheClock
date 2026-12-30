@@ -190,6 +190,25 @@ and at 1440 by 860 two rows; `tests/e2e/board-top.e2e.mjs` measures it. Anything
 the page goes under the list or into that line. On a phone the bars of the tiers follow the
 second tier when they would take a line of their own.
 
+## Your own call on a player (issue #3111)
+
+In a player's view on the Board a person can say how many games he will miss (0 to 17) and
+how good he is when he plays (a lot worse to a lot better: 0.8, 0.9, 1, 1.1 or 1.2 times his
+points a game). It is an opinion, never called a forecast of ours. `board/own_calls.py` holds
+the rules, `api/own_calls.py` the routes, `clients/src/calls/` the pages' part.
+
+- It changes his season's points before the players are valued, so value, tiers, bargain or
+  overpriced and the most to bid follow. What others will likely pay does not.
+- It counts only where a page asks with `own_calls=true`: the Board (with its auction
+  prices) and the cheat sheet, for the signed-in person. Draft advice, Rankings and the
+  season pages never ask. With no call every answer is the same to the byte.
+- A called number is never written alone: the row, the view's tile, the hover card, the
+  comparison, the tier picture, the printed sheet, the kept page and the spreadsheet carry
+  the mark and, where there is room, both numbers ("184 (listed 241)").
+- A line over the list says how many count, with "Show without" for this look.
+- At most 40 for an account. They are for one season: closed once it starts, gone the next
+  year, and the Board says so in a line.
+
 ## Since last season (issue #3121)
 
 `GET /api/v1/players/{id}/since-last-season` answers at most five facts about a player,

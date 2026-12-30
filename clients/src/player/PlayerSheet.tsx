@@ -5,6 +5,7 @@
  * buttons lead to the pages that do. Loaded with `import()` by Tap.tsx, never by a page.
  */
 import { PlanAddRow } from "./plan-add";
+import { useFresh, YourCallRow } from "./your-call";
 import type { JSX } from "preact";
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 
@@ -920,12 +921,14 @@ function Body(props: {
 
 /** His numbers as the page already had them: no request. */
 function FactsBody(props: {
+  readonly player: TapPlayer;
   readonly facts: Facts;
   readonly platform: SheetProps["platform"];
   readonly onStep: (player: TapPlayer) => void;
   readonly close: (next?: () => void) => void;
 }): JSX.Element {
-  const { facts, close } = props;
+  const { close } = props;
+  const facts = useFresh(props.facts);
   const standing = useMemo(() => facts.standing?.(), [facts]);
   const ways = facts.ways ?? [];
   return (
@@ -943,6 +946,7 @@ function FactsBody(props: {
           ))}
         </dl>
       )}
+      <YourCallRow player={props.player} />
       {facts.extra}
       {standing !== undefined && (
         <StandingPart
@@ -1065,7 +1069,13 @@ function Shown(props: {
     <>
       <PlanAddRow player={place.player} />
       {facts !== undefined && !comparing && (
-        <FactsBody facts={facts} platform={place.platform} onStep={props.onStep} close={close} />
+        <FactsBody
+          player={place.player}
+          facts={facts}
+          platform={place.platform}
+          onStep={props.onStep}
+          close={close}
+        />
       )}
       <Asked {...props} />
     </>

@@ -627,6 +627,17 @@
      ],
      "title": "Adpseason"
     },
+    "callsOver": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/CallsOver"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "x-omitted": true
+    },
     "historyDays": {
      "title": "Historydays",
      "type": "integer"
@@ -903,6 +914,31 @@
     "label"
    ],
    "title": "BoardPlayer",
+   "type": "object"
+  },
+  "CallsOver": {
+   "additionalProperties": false,
+   "description": "Calls that no longer count, to be told once in a line.",
+   "properties": {
+    "count": {
+     "title": "Count",
+     "type": "integer"
+    },
+    "gone": {
+     "title": "Gone",
+     "type": "boolean"
+    },
+    "season": {
+     "title": "Season",
+     "type": "string"
+    }
+   },
+   "required": [
+    "season",
+    "count",
+    "gone"
+   ],
+   "title": "CallsOver",
    "type": "object"
   },
   "ChangedPlayerOut": {

@@ -147,6 +147,9 @@ ${PLAN_TO_CSS}
 .otb-overvalued, .otb-fall { color: var(--ot-bad); background: var(--ot-bad-bg); }
 .otb-hurt-notice { margin: var(--ot-space-2) 0; padding: var(--ot-space-2) var(--ot-space-3); border-left: 3px solid var(--ot-bad); background: var(--ot-bad-bg); color: var(--ot-text); font-weight: 600; }
 .otb-link { background: none; border: 0; padding: 0 var(--ot-space-2); min-height: 44px; min-width: 44px; color: var(--ot-link); text-decoration: underline; cursor: pointer; font: inherit; }
+.otb-call { color: var(--ot-accent-text); font-variant-numeric: tabular-nums; }
+.otb-calls .otb-link { margin: -12px 0; }
+.otb-callmark { flex: none; color: var(--ot-accent-text); font-size: var(--ot-text-xs); }
 .otb-tag-target { color: var(--ot-accent-text); background: var(--ot-accent-bg); }
 .otb-tag-avoid { color: var(--ot-bad); background: var(--ot-bad-bg); }
 .otb-tag-sleeper { color: var(--ot-pos-teal); background: var(--ot-good-bg); }

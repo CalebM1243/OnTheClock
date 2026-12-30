@@ -9,8 +9,12 @@
 import { SignInPage, useSignedOut } from "../site/SignInGate";
 import { Problem } from "../site/Problem";
 import type { ComponentChildren, ComponentProps, Context, JSX } from "preact";
-import { useEffect, useMemo, useState } from "preact/hooks";
+import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 
+import { CallsLine, CallsOverLine } from "../calls/CallsLine";
+import { countCalls } from "../calls/calls";
+import { CallsMade } from "../calls/later";
+import { dropEarlier } from "../calls/load";
 import { rememberBoardPath } from "../core/early";
 import type { BoardOut, BoardPlayer } from "../core/api.gen";
 import { sourceName } from "../core/words";
@@ -172,9 +176,15 @@ function useKeeping(props: BoardAppProps, token: string, setup: LeagueSetup): Ke
 
 /** The cheat sheet's prices for an auction "Your league" (#1541); `null` otherwise. The list
  * is shown meanwhile. */
-function useAuction(props: BoardAppProps, token: string, setup: LeagueSetup): Auction | null {
+function useAuction(
+  props: BoardAppProps,
+  token: string,
+  setup: LeagueSetup,
+  calls: Counting,
+): Auction | null {
   const { serverUrl, fetch, storage } = props;
-  const read = usePrices({ fetch, serverUrl, token }, storage, setup);
+  const own = calls.off ? undefined : { changed: calls.changed };
+  const read = usePrices({ fetch, serverUrl, token }, storage, setup, own);
   return useMemo(
     () => (read === null ? null : { ...read, words: priceWords(read, setup) }),
     [read, setup],
@@ -199,32 +209,100 @@ function PriceLine({ words }: { readonly words: string }): JSX.Element {
   return <p class="otb-count">{`${words.charAt(0).toUpperCase()}${words.slice(1)}.`}</p>;
 }
 
+/** Whether the person's own calls count in this look, and how often they have changed. */
+interface Counting {
+  readonly off: boolean;
+  readonly changed: number;
+}
+
 /** The list for `format`, asked for again when the key, the league's shape or `attempt`
- * changes; `null` while it is on its way, and while the league's settings still are. */
+ * changes; `null` while it is on its way, and while the league's settings still are. For a
+ * call of the person's own the list stays until the new one is in. */
 function useBoard(
   props: BoardAppProps,
   token: string,
   format: Format,
   attempt: number,
   waiting: boolean,
+  calls: Counting,
 ): Result<BoardOut> | null {
   const { serverUrl, storage, fetch } = props;
   const [board, setBoard] = useState<Result<BoardOut> | null>(null);
+  const list = useMemo(() => ({}), [fetch, serverUrl, token, format, attempt, waiting, storage]);
+  const shown = useRef<object | null>(null);
   useEffect(() => {
     let live = true;
-    setBoard(null);
+    if (shown.current !== list) setBoard(null);
+    shown.current = list;
     if (waiting) return undefined;
-    void loadBoard(fetch, serverUrl, token, format).then((result) => {
+    const asked = calls.off ? format : { ...format, ownCalls: true };
+    void loadBoard(fetch, serverUrl, token, asked).then((result) => {
       if (!live) return;
       setBoard(result);
       // The next visit asks for this list before its code is in (site/early-start.ts).
-      if (result.kind === "ok") rememberBoardPath(storage, boardPath(format));
+      if (result.kind === "ok" && !calls.off) rememberBoardPath(storage, boardPath(asked));
     });
     return () => {
       live = false;
     };
-  }, [fetch, serverUrl, token, format, attempt, waiting, storage]);
+  }, [list, calls.off, calls.changed]);
   return board;
+}
+
+interface Calls extends Counting {
+  readonly switchOff: (off: boolean) => void;
+  /** They changed on the server: the numbers are to be read again. */
+  readonly again: () => void;
+}
+
+function useCalls(): Calls {
+  const [off, switchOff] = useState(false);
+  const [changed, setChanged] = useState(0);
+  const again = useCallback(() => setChanged((n) => n + 1), []);
+  return { off, changed, switchOff, again };
+}
+
+/** The line over the list: how many of the person's calls count in it, or why none does. */
+function CallsSaid(props: {
+  readonly board: BoardOut;
+  readonly calls: Calls;
+  readonly server: ComponentProps<typeof CallsMade>["server"];
+}): JSX.Element {
+  const { board, calls, server } = props;
+  const gotIt = (): void => void dropEarlier(server).then(calls.again);
+  return (
+    <>
+      <CallsLine
+        count={countCalls(board.players)}
+        off={calls.off}
+        onSwitch={calls.switchOff}
+        class="otb-count otb-calls"
+      />
+      <CallsOverLine over={board.callsOver} onGotIt={gotIt} class="otb-count otb-calls" />
+    </>
+  );
+}
+
+/** What the Board adds to a player's view: his place in the plan, and a call on him. */
+function Added(
+  props: Omit<ComponentProps<typeof PlanAdding>, "children"> & {
+    readonly calls: Calls;
+    readonly children: ComponentChildren;
+  },
+): JSX.Element {
+  const { calls, children, ...plan } = props;
+  // A call made while they are left out counts again, so that it is seen to.
+  const saved = useCallback(() => {
+    calls.switchOff(false);
+    calls.again();
+  }, []);
+  return (
+    <PlanAdding {...plan}>
+      <CallsMade board={plan.board} server={plan.server} onSaved={saved}>
+        {children}
+      </CallsMade>
+    </PlanAdding>
+  );
 }
 
 /** What the views below read from around them. */
@@ -287,13 +365,14 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
   const notes = useNotes(props, token, attempt);
   const keeping = useKeeping(props, token, setup);
   const kept = useMemo(() => new Set(keeping?.kept), [keeping]);
-  const auction = useAuction(props, token, setup);
+  const calls = useCalls();
+  const auction = useAuction(props, token, setup, calls);
   // Bargains compare the two prices: when they can't be read there is no such tab.
   // Nor before a rookie draft: the average picks come from full drafts.
   const noGaps = rookies || (auction !== null && auction.failed && auction.prices === null);
   const shown: View = noGaps && view === "gaps" ? "tiers" : view;
 
-  const board = useBoard(props, token, format, attempt, waiting);
+  const board = useBoard(props, token, format, attempt, waiting, calls);
 
   const useKey = (key: string): void => {
     saveRemembered(storage, { ...loadRemembered(storage), token: key });
@@ -314,7 +393,7 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
   return (
     <div class="ots-frame">
       <Sources storage={props.storage} server={{ fetch, serverUrl, token }}>
-        <PlanAdding setup={setup} server={{ fetch, serverUrl, token }} board={board}>
+        <Added setup={setup} server={{ fetch, serverUrl, token }} board={board} calls={calls}>
           <PlayerOpener platform="sleeper">
             <PageHeader page={"board"} />
             <Top
@@ -329,6 +408,7 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
               onPool={() => setEvery((on) => !on)}
               keeping={keeping}
               prices={auction?.words}
+              calls={calls}
               board={listed}
             />
             {changes.onTop && <SinceCardLater since={changes.since} first={ON_TOP} short />}
@@ -352,7 +432,7 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
             <BoardLinks />
             <SiteFooter />
           </PlayerOpener>
-        </PlanAdding>
+        </Added>
       </Sources>
     </div>
   );
@@ -392,6 +472,7 @@ function Top(props: {
   readonly keeping: ReturnType<typeof useKeeping>;
   /** In an auction, what the prices are for. */
   readonly prices: string | undefined;
+  readonly calls: Calls;
   readonly board: ReturnType<typeof useListed>;
 }): JSX.Element {
   const { app, setup, board, prices } = props;
@@ -414,6 +495,13 @@ function Top(props: {
         <KeptNotes keeping={props.keeping} />
         {prices !== undefined && <PriceLine words={prices} />}
         {board?.kind === "ok" && <StandIn board={board.value} />}
+        {board?.kind === "ok" && (
+          <CallsSaid
+            board={board.value}
+            calls={props.calls}
+            server={{ fetch: app.fetch, serverUrl: app.serverUrl, token: props.token }}
+          />
+        )}
       </div>
     </div>
   );

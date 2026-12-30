@@ -2,6 +2,7 @@
  * League page can show the same without loading the Board. */
 import type { JSX } from "preact";
 import type { BoardOut, BoardPlayer } from "../core/api.gen";
+import { bothPoints } from "../calls/calls";
 import { bareId } from "../core/player-id";
 import type { Pick } from "../core/pick-order";
 import type { Facts } from "../player/Tap";
@@ -106,7 +107,15 @@ export function boardFacts(
         value: `${player.position ?? "No. "}${positionRank(player, board.players)}`,
         under: player.positionTier > 0 ? `tier ${player.positionTier}` : "out",
       },
-      { name: "Projected", value: player.points.toFixed(0), under: "points" },
+      {
+        name: "Projected",
+        value: player.points.toFixed(0),
+        under:
+          player.listedPoints === undefined
+            ? "points"
+            : `yours, listed ${player.listedPoints.toFixed(0)}`,
+        ...(player.call === undefined ? {} : { alone: `yours ${bothPoints(player)}` }),
+      },
       ...pickTile(player, board, move, auction),
       ...(player.bye === null ? [] : [{ name: "Bye", value: `Week ${player.bye}` }]),
     ],
@@ -123,6 +132,11 @@ export function boardFacts(
         auction: auction !== null,
         picks,
       }),
+    by: (now) => {
+      if (now === board) return null;
+      const him = now.players.find((p) => p.playerId === player.playerId);
+      return him === undefined ? null : boardFacts(him, now, write, auction, picks, compare);
+    },
     open: (playerId) => {
       const other = board.players.find((p) => p.playerId === playerId);
       if (other === undefined) return null;

@@ -289,12 +289,15 @@ def test_calls_close_with_the_season_and_are_gone_the_year_after(
     client: TestClient, auth: Auth, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     call(client, auth, misses=4)
+    assert "callsOver" not in board(client, auth)
     on(monkeypatch, date(2027, 9, 10), client)
     assert not client.get(CALLS, headers=auth).json()["open"]
     late = client.put(f"{CALLS}/{HIM}", json={"misses": 2}, headers=auth)
     assert late.status_code == 409
     assert late.json()["detail"] == "The season has started. Calls are closed."
-    assert "call" not in players(board(client, auth))[HIM]
+    begun = board(client, auth)
+    assert "call" not in players(begun)[HIM]
+    assert begun["callsOver"] == {"season": "2027", "count": 1, "gone": False}
     on(monkeypatch, date(2028, 8, 1), client)
     kept = client.get(CALLS, headers=auth).json()
     assert (kept["season"], kept["calls"]) == ("2028", [])

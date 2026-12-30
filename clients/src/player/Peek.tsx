@@ -109,7 +109,7 @@ export function Peek(props: PeekProps): JSX.Element {
       <Answered loaded={loaded} />
       {player.facts?.tiles.map((tile) => (
         <p key={tile.name}>
-          {tile.name}: {tile.value}
+          {tile.name}: {tile.alone ?? tile.value}
         </p>
       ))}
       <p class="ot-peek-more">Click for more</p>

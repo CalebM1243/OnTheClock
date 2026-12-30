@@ -20,6 +20,7 @@ import { loadRemembered } from "../dashboard/remembered";
 import { browserStore } from "../site/browser-store";
 import type { SheetProps } from "./PlayerSheet";
 import type { Standing } from "../board/standing";
+import type { BoardOut } from "../core/api.gen";
 
 /** A league of the person's; `username` is Sleeper's way of saying whose team. */
 export interface PlayerLeague {
@@ -45,6 +46,8 @@ export interface Fact {
   readonly name: string;
   readonly value: string;
   readonly under?: string | undefined;
+  /** The value where `under` isn't shown (the hover card), when it can't stand alone. */
+  readonly alone?: string | undefined;
 }
 
 /** A way on from the view: a page to open, or something to do once it is closed. */
@@ -64,6 +67,8 @@ export interface Facts {
   readonly extra?: ComponentChildren;
   /** Where he stands at his position; worked out only when his view opens. */
   readonly standing?: () => Standing;
+  /** The same facts by another reading of the list: it can change under the open view. */
+  readonly by?: (board: BoardOut) => Facts | null;
   /** The view's facts for one of the players around him. */
   readonly open?: (playerId: string) => TapPlayer | null;
 }

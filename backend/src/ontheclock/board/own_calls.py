@@ -98,6 +98,25 @@ def counting(kept: SeasonCalls | None, season: str, today: date) -> dict[str, Ca
     return dict(kept.calls) if calls_open(today) else {}
 
 
+class CallsOver(DomainModel):
+    """Calls that no longer count, to be told once in a line."""
+
+    season: str
+    count: int
+    gone: bool
+    """They were for a season gone by; else that season has started."""
+
+
+def over(kept: SeasonCalls | None, today: date) -> CallsOver | None:
+    """What to say of calls that count nowhere any more; ``None`` with none."""
+    if kept is None or not kept.calls:
+        return None
+    gone = kept.season != draft_season(today)
+    if not gone and calls_open(today):
+        return None
+    return CallsOver(season=kept.season, count=len(kept.calls), gone=gone)
+
+
 def with_calls(baselines: Sequence[Baseline], calls: Mapping[str, Call]) -> tuple[Baseline, ...]:
     """The season's players with the called ones' points changed, best first. The players
     handed in are shared with other people's boards and stay as they are."""
