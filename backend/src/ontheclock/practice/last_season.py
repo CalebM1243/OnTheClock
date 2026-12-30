@@ -9,7 +9,8 @@ each owner is kept only so that a person who asks not to be profiled is still le
 (:meth:`ontheclock.privacy.ExclusionList.mark`).
 
 It feeds practice drafts, "Your first rounds" and Scouting, and only when the newer reads
-have run out. No other page may read it: it is last season's.
+have run out; and "This week in your league" (#3046), which is about last season's teams.
+No page about the season being played may read it: it is last season's.
 """
 
 from __future__ import annotations
