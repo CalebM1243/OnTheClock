@@ -1,5 +1,5 @@
 // Picking a trade on "Teams" (#3176), with a made-up league: names open players, check marks
-// pick, the bar stays in reach, and "Check it" fills the check.
+// pick, the bar stays in reach, "Check it" fills the check, and under it is how to send it.
 //
 //   npm run build:dashboard && node tests/e2e/trade-pick.e2e.mjs [screenshot-dir]
 import { mkdirSync } from "node:fs";
@@ -34,26 +34,39 @@ async function pick(browser, name, device, colorScheme, base) {
         (await mine.first().isChecked()) && (await theirs.first().isChecked()),
         `${name}: both boxes are ticked`,
     );
+    // With the card's foot at the screen's foot, the phone's bottom menu doesn't cover it.
+    // Before pageProblems, which unpins the menu for axe.
+    await card.evaluate((el) => {
+        globalThis.scrollBy(0, el.getBoundingClientRect().bottom - globalThis.innerHeight);
+    });
+    await still(page);
+    const hidden = await go.evaluate((button) => {
+        const box = button.getBoundingClientRect();
+        return [box.top + 2, box.bottom - 2].some(
+            (y) =>
+                !button.contains(globalThis.document.elementFromPoint(box.left + box.width / 2, y)),
+        );
+    });
+    check(!hidden, `${name}: the bottom menu doesn't cover "Check it"`);
     await still(page);
     const problems = await pageProblems(page, CARD, device);
     check(problems.length === 0, `${name}: ${problems.join("; ") || "no problems"}`);
     const wide = await page.evaluate(() => globalThis.document.documentElement.scrollWidth);
     check(wide <= device.viewport.width, `${name}: nothing runs off the screen (${wide})`);
-    // The bar is in reach, and nothing fixed lies over it, from the card's top.
-    await card.locator("h3").first().scrollIntoViewIfNeeded();
-    const covered = await go.evaluate((button) => {
-        const box = button.getBoundingClientRect();
-        const at = globalThis.document.elementFromPoint(
-            box.left + box.width / 2,
-            box.top + box.height / 2,
-        );
-        return !button.contains(at);
-    });
-    check(!covered, `${name}: "Check it" can be tapped where it stands`);
     if (shots) await page.screenshot({ path: join(shots, `pick-${name}.png`) });
     await go.click();
     await page.getByRole("button", { name: /^Back to .*'s players$/ }).waitFor();
     check(true, `${name}: the check opens filled, with the way back`);
+    // How to send it (#3177): the names and three steps fit, and can be read.
+    const send = page.locator(".otl-send");
+    await send.locator(".otl-send-steps li").nth(2).waitFor();
+    await send.scrollIntoViewIfNeeded();
+    await still(page);
+    const sendProblems = await pageProblems(page, ".otl-send", device);
+    check(sendProblems.length === 0, `${name}: ${sendProblems.join("; ") || "steps: no problems"}`);
+    const after = await page.evaluate(() => globalThis.document.documentElement.scrollWidth);
+    check(after <= device.viewport.width, `${name}: the steps fit (${after})`);
+    if (shots) await send.screenshot({ path: join(shots, `send-${name}.png`) });
     await context.close();
 }
 
@@ -74,6 +87,7 @@ try {
         ["390-dark", phone, "dark"],
         ["1440-light", laptop, "light"],
         ["1440-dark", laptop, "dark"],
+        ["390-short", { ...PHONE, viewport: { width: 390, height: 664 } }, "light"],
         ["320-dark", { ...SMALL_PHONE, viewport: { width: 320, height: 700 } }, "dark"],
     ]) {
         await pick(browser, name, device, scheme, base);

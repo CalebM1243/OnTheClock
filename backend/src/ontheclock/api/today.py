@@ -17,6 +17,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from ontheclock import player_news
 from ontheclock.api import nfl_roles
 from ontheclock.api.club_changes import season_totals
+from ontheclock.api.espn_numbers import espn_number
 from ontheclock.api.listed import listed_players
 from ontheclock.api.nfl_games import current_week
 from ontheclock.api.security import limit_client, require_token
@@ -195,7 +196,7 @@ async def today_news(
             NewsOut(
                 day=r.day,
                 player_id=r.player.player_id,
-                espn_id=r.player.espn_id,
+                espn_id=espn_number(r.player),
                 name=r.player.name,
                 position=r.player.position.value if r.player.position else "",
                 team=r.player.team,

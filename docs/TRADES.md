@@ -418,9 +418,20 @@ no switch.
 On Sleeper and ESPN redraft leagues the tab also lists up to three trades worth offering
 for your own team (ESPN: [below](#trade-ideas-on-espn-leagues)). One tap on an idea fills in both sides and checks
 them. The analyzer shows points a week, with the total over the weeks left under it, the same
-unit as an idea. Under the answer to a trade your own team gives in, "Next" says where an offer
-you were sent is answered, and has a link to your team page on the site ("Open Sleeper"), the
-offer as one sentence to copy, and "I offered this". Nothing is ever sent.
+unit as an idea. Under the answer to a trade your own team gives in is how to send it
+([below](#sending-the-offer-3177)). Nothing is ever sent.
+
+### Sending the offer (#3177)
+
+"Send it to {team}" lists who you give and get, then three steps for the league's own site,
+a link to it, the offer as one sentence to copy and "I offered this"; "They sent you this?"
+says where an offer is answered. Once the offer is marked, or where no trade can be made
+(deadline passed, trades switched off), the card is "Next" with no steps. The steps say only
+what each site's help pages say (read 30 Dec 2026): support.espn.com 115003850391,
+support.sleeper.com 3188802, help.yahoo.com SLN6125. No page confirms an address that opens a
+trade with a given team, so the link stays the person's own team page. When an ESPN check
+differs from the idea it came from (0.1 a week or more, or the player to drop), one line says
+the idea mixed in our own estimate; neither number, the order of ideas nor the drop changes.
 
 **Method** (`trades/finder.py`). Of every 1-for-1, 2-for-1 and 1-for-2 of quarterbacks,
 running backs, receivers and tight ends between your team and each other team:

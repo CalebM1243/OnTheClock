@@ -9,6 +9,8 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { TradeFormat } from "../core/api.gen";
+import { type Carried, carriedSides } from "../core/trade-carry";
+import { useMine } from "./mine";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { type OwnFormat, useOwnFormat } from "./league-format";
 import { type DynastyFetch, type LoadedValues, loadValues } from "./load";
@@ -44,7 +46,9 @@ export function DynastyApp(props: DynastyAppProps): JSX.Element {
   const format = picked ?? own?.format ?? null;
   const [loaded, setLoaded] = useState<LoadedValues | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const [view, setView] = useView();
+  // A trade brought from "Check a trade" (#3200) opens on its check.
+  const [carried] = useState(() => carriedSides(globalThis.location?.search ?? ""));
+  const [view, setView] = useView(carried === null ? "values" : "trade");
   // A change of format starts the trade over; say so if one was in progress.
   const [inTrade, setInTrade] = useState(false);
   const [cleared, setCleared] = useState(false);
@@ -74,6 +78,7 @@ export function DynastyApp(props: DynastyAppProps): JSX.Element {
     setAttempt((n) => n + 1);
   };
 
+  const mine = useMine(loaded?.kind === "ok", storage, fetch, serverUrl, token);
   const signedOut = useSignedOut(token, loaded?.kind === "needs-key");
   if (signedOut) {
     const wrong = loaded?.kind === "needs-key" && loaded.wrongKey;
@@ -109,6 +114,9 @@ export function DynastyApp(props: DynastyAppProps): JSX.Element {
           onRetry={() => setAttempt((n) => n + 1)}
           onFormat={pickFormat}
           onInTrade={setInTrade}
+          mine={mine}
+          // Picking a format by hand starts over: what the address brought is gone too.
+          carried={picked === null ? carried : null}
         />
         <SiteFooter current="/app/dynasty/" />
       </PlayerOpener>
@@ -154,6 +162,8 @@ function Body(p: {
   readonly props: DynastyAppProps;
   readonly onKey: (key: string) => void;
   readonly onRetry: () => void;
+  readonly mine: ReadonlySet<string>;
+  readonly carried: Carried | null;
 }): JSX.Element {
   const { loaded } = p;
   if (loaded === null) return <Loading shape="rows">Loading the values…</Loading>;
@@ -164,7 +174,7 @@ function Body(p: {
   return (
     <div class="ots-page">
       <div class="otdy-values" hidden={p.view !== "values"}>
-        <ValueList values={loaded.values} choice={choice} />
+        <ValueList values={loaded.values} choice={choice} mine={p.mine} />
       </div>
       <div hidden={p.view !== "movers"}>
         {p.view === "movers" && (
@@ -187,6 +197,7 @@ function Body(p: {
           fetch={p.props.fetch}
           thisYear={p.props.thisYear}
           onInTrade={p.onInTrade}
+          carried={p.carried}
         />
       </div>
       <div hidden={p.view !== "picks"}>

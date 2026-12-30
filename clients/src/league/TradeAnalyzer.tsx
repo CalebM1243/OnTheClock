@@ -58,6 +58,7 @@ import {
 } from "./trade-load";
 import { Loading } from "./Loading";
 import { dynastyLeague, knownPlay } from "./kind";
+import { carryHref, keepNames } from "../core/trade-carry";
 import type { LeagueTab, TabProps } from "./types";
 
 export interface TradeAnalyzerProps {
@@ -301,6 +302,7 @@ function Answer(props: {
   readonly league: TradeLeagueOut;
   readonly go: Go;
   readonly onFind: ((player: NamedPlayer) => void) | null;
+  readonly idea: TradeIdeaOut | null;
 }): JSX.Element {
   const { a, answer } = props;
   const { result, fresh } = answer;
@@ -318,6 +320,8 @@ function Answer(props: {
           go={props.go}
           onFind={props.onFind}
           closer={props.closer}
+          closed={closedWhy(props.league) !== null}
+          idea={props.idea}
         />
       )}
     </AnswerBox>
@@ -467,13 +471,17 @@ function useCheck(props: TradeAnalyzerProps & { readonly league: TradeLeagueOut 
   /** The players of the answer on the page. */
   const asked = answer.result?.trade ?? null;
   /** One tap on an idea: its two sides are filled in and checked. */
+  /** The idea last tapped, to say why its check differs. */
+  const [from, setFrom] = useState<TradeIdeaOut | null>(null);
   const openSides = (teamId: string, gives: string[], gets: string[]): void => {
+    setFrom(null);
     answer.hurry();
     picks.fill(teamId, gives, gets);
   };
   const open = (idea: TradeIdeaOut): void => {
     const ids = (players: readonly TradePlayerOut[]) => players.map((p) => p.playerId);
     openSides(idea.teamId, ids(idea.gives), ids(idea.gets));
+    setFrom(idea);
   };
   /** Empties both sides; Undo puts them back. */
   const startOver = (): void => {
@@ -499,6 +507,7 @@ function useCheck(props: TradeAnalyzerProps & { readonly league: TradeLeagueOut 
   };
   const over = { cleared: cleared !== null, startOver, undo };
   return {
+    idea: from !== null && isIdea(from, asked) ? from : null,
     picks,
     answer,
     setPaused,
@@ -511,6 +520,18 @@ function useCheck(props: TradeAnalyzerProps & { readonly league: TradeLeagueOut 
     over,
     answered,
   };
+}
+
+/** Whether the checked trade is still the idea's own. */
+function isIdea(idea: TradeIdeaOut, asked: TradeAsked | null): boolean {
+  const same = (players: readonly TradePlayerOut[], given: readonly string[]): boolean =>
+    players.length === given.length && players.every((p) => given.includes(p.playerId));
+  return (
+    asked !== null &&
+    asked.teamB === idea.teamId &&
+    same(idea.gives, asked.aGives) &&
+    same(idea.gets, asked.bGives)
+  );
 }
 
 interface Sides {
@@ -704,6 +725,7 @@ function CheckView(
             go={{ platform: props.platform, leagueId: props.leagueId }}
             onFind={findFor}
             closer={closerFor(props, checking)}
+            idea={checking.idea}
           />
           {answer.result === null && <HowValued three={third.open !== null} />}
         </>
@@ -741,7 +763,12 @@ function TradeBuilder(props: TradeAnalyzerProps & { readonly league: TradeLeague
   return (
     <>
       <Switch view={view} find={canFind} teams={canTeams} onPick={find.setView} />
-      <Notes league={league} platform={props.platform} dynasty={props.dynasty === true} />
+      <Notes
+        league={league}
+        platform={props.platform}
+        dynasty={props.dynasty === true}
+        picks={checking.picks}
+      />
       {find.opened && (
         <div hidden={view !== "find" && canFind}>
           <Suggestions
@@ -813,6 +840,7 @@ function Notes(props: {
   readonly league: TradeLeagueOut;
   readonly platform: Platform;
   readonly dynasty: boolean;
+  readonly picks: ReturnType<typeof useTradePicks>;
 }): JSX.Element {
   const deadline = deadlineNotice(props.league, Date.now());
   const sourceLine = weeklySourceText(props.league.weeklySource);
@@ -831,13 +859,28 @@ function Notes(props: {
           {props.dynasty && (
             <>
               {" "}
-              <a href="/app/dynasty/#trade">Check it with dynasty values</a>
+              <DynastyLink league={props.league} picks={props.picks} />
             </>
           )}
         </p>
       )}
     </div>
   );
+}
+
+/** To Dynasty values, with the picked trade where it is your own (#3200). */
+function DynastyLink(props: {
+  readonly league: TradeLeagueOut;
+  readonly picks: ReturnType<typeof useTradePicks>;
+}): JSX.Element {
+  const { league, picks } = props;
+  const of = (teamId: string, ids: ReadonlySet<string>): TradePlayerOut[] =>
+    league.teams.find((t) => t.teamId === teamId)?.players.filter((p) => ids.has(p.playerId)) ?? [];
+  const mine = league.teams.some((t) => t.mine && t.teamId === picks.teamA);
+  const give = mine ? of(picks.teamA, picks.givesA) : [];
+  const get = mine ? of(picks.teamB, picks.givesB) : [];
+  useEffect(() => keepNames(() => sessionStorage, [...give, ...get]));
+  return <a href={carryHref(give, get)}>Check it with dynasty values</a>;
 }
 
 /** The views: checking a trade, the ideas, and every team's spots. */
