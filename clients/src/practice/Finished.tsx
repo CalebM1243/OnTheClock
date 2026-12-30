@@ -134,10 +134,12 @@ function FinishTop({
   result,
   past,
   noReport,
+  clockLine,
 }: {
   readonly result: PastDraft | null;
   readonly past: readonly PastDraft[];
   readonly noReport: boolean;
+  readonly clockLine: string | null;
 }): JSX.Element {
   // Only a grade the person waited for settles in; an older draft's is simply there.
   const [waited] = useState(result === null);
@@ -163,6 +165,7 @@ function FinishTop({
         {result === null || result.helped === 0 ? null : (
           <p class="otp-note">{helpedWords(result.helped)}</p>
         )}
+        {clockLine === null ? null : <p class="otp-note">{clockLine}</p>}
       </div>
       {result === null ? null : <Agreed choices={result.choices} />}
       {result === null ? null : <SinceThen result={result} past={past} />}
@@ -226,6 +229,8 @@ export function Finished(props: {
   /** The server said there will be no report. */
   readonly noReport: boolean;
   readonly past: readonly PastDraft[];
+  /** How the time went, in a draft with a pick clock. */
+  readonly clockLine?: string | null;
   /** What it was started with; null when this browser doesn't know (then only New draft). */
   readonly settings: PracticeSettings | null;
   readonly onStarted: (draft: PracticeState, settings?: PracticeSettings) => void;
@@ -237,7 +242,12 @@ export function Finished(props: {
   const grades = result === null ? new Map<number, string>() : gradesBySpot(result.kind, past);
   return (
     <section class="otp-finish" aria-labelledby="otp-finish-title">
-      <FinishTop result={result} past={past} noReport={props.noReport} />
+      <FinishTop
+        result={result}
+        past={past}
+        noReport={props.noReport}
+        clockLine={props.clockLine ?? null}
+      />
       {result === null ? null : <PastChart draft={result} past={past} />}
       {props.settings === null ? null : (
         <Again

@@ -31,6 +31,7 @@ export const PRACTICE_CSS = `
 .otp-setup-wrap > .otd-setup { padding: var(--ot-space-4) 0 0; }
 .ots-drafts-only { margin-top: var(--ot-space-2); }
 .otp-setup select { height: 48px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-field); background: var(--ot-surface); color: var(--ot-text); padding: 0 12px; font: inherit; }
+.otp-time { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(150 * var(--ot-u, 1px))), 1fr)); gap: var(--ot-space-2) var(--ot-space-3); } .otp-time select { width: 100%; }
 /* The draft spot: a button a team (SpotButtons.tsx). The chosen one is filled, not amber: Start is. */
 .otp-spots { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ot-space-2); }
 .otp-spots-label { font-size: var(--ot-text-sm); font-weight: 600; color: var(--ot-text-2); }
