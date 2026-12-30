@@ -61,10 +61,12 @@ describe("the Draft page's ways to the League page (#1534)", () => {
     expect(screen.getByRole("link", { name: /^Your league/ })).toBeTruthy();
   });
 
-  it("keeps the row before the draft", async () => {
+  // The page is about that league's draft itself (#3152).
+  it("has no row, and none to the Board, before the draft", async () => {
     open({ kind: "pre-draft", draftId: "900002" });
     await screen.findByRole("button", { name: "Open the draft" });
-    expect(screen.getByRole("link", { name: /^Your league/ })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /^Your league/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Get ready for a draft" })).toBeNull();
   });
 
   it("keeps the row without a league", () => {
