@@ -561,3 +561,24 @@ def test_ranks_give_ties_the_better_place_and_ignore_float_dust() -> None:
     assert _ranks([1.0, 1.0 + 5e-10]) == [1, 1]  # the same number, to a billionth
     assert _ranks([1.0, 1.0 + 5e-9]) == [2, 1]
     assert _ranks([]) == []
+
+
+def test_a_kept_player_counts_in_the_grade_like_any_pick() -> None:
+    def m1(keeps: bool) -> tuple[float, str]:
+        ctx = context()
+        engine = DraftEngine(ctx)
+        left = sorted(POOL, key=lambda p: -POOL[p][1])
+        rosters: dict[str, list[str]] = {f"m{i}": [] for i in range(1, TEAMS + 1)}
+        for pick_no in range(1, TEAMS * ROUNDS + 1):
+            owner = ctx.owner_of_pick(pick_no)
+            choice = next(p for p in left if POOL[p][0] in needs(rosters[owner]))
+            keeper = keeps and owner == "m1" and not rosters[owner]
+            left.remove(choice)
+            rosters[owner].append(choice)
+            player = make_player(choice, POOL[choice][0])
+            engine.apply(PickMade(pick=make_pick(ctx, pick_no, player, is_keeper=keeper)))
+        report = report_draft(engine, BASELINES, adp=ADP, sim=QUICK)
+        team = next(t for t in report.teams if t.manager_id == "m1")
+        return team.points, team.grade
+
+    assert m1(keeps=True) == m1(keeps=False)

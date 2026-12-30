@@ -13,9 +13,11 @@ from fastapi.testclient import TestClient
 from ontheclock.adapters.espn.players import SleeperIndex, SleeperPlayer
 from ontheclock.domain.enums import Position
 from ontheclock.practice.espn import espn_practice_context
+from ontheclock.practice.kept import TypedKeeper, kept_picks, with_typed
 from ontheclock.practice.league import LeftOut
 from tests.conftest import FakeSleeperAPI
 from tests.espn_helpers import PICK_ORDER
+from tests.factories import make_context
 from tests.unit.test_api_practice import LEAGUE, PRACTICE, practice_api
 from tests.unit.test_practice_espn import kept
 
@@ -347,3 +349,15 @@ def test_a_wrong_typed_entry_says_which_and_starts_nothing(
         answer = typed_start(api, *typed)
         assert answer.status_code == 422, answer.text
         assert says in answer.json()["detail"]
+
+
+def test_fourteen_teams_can_each_type_six_kept_players() -> None:
+    context = make_context(teams=14, rounds=15)
+    teams = [m.platform_id for m in context.managers]
+    typed = [
+        TypedKeeper(player=f"{team}-{round_}", team=team, round=round_)
+        for team in teams
+        for round_ in range(1, 7)
+    ]
+    placed = kept_picks(with_typed(context, typed, str))
+    assert len(placed) == len({pick for pick, _ in placed}) == 14 * 6
