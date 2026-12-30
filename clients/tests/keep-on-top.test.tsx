@@ -92,8 +92,9 @@ beforeEach(() => {
   app = document.createElement("main");
   app.id = "app";
   document.body.append(app);
-  vi.stubGlobal("matchMedia", () => ({
-    matches: true,
+  // A computer's window, short of the big monitor's (1680 px) where the board stands beside.
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: !query.includes("1680px"),
     addEventListener: vi.fn(),
     removeEventListener: vi.fn(),
   }));
