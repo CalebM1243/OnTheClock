@@ -27,6 +27,26 @@
   3.195 and 0.167 on held-out real drafts); with 0.25 it is about as surprised (3.19,
   0.18). 10 teams with 0.25: 3.36, 0.16. Knob: `PracticeLimits.room_shift`.
 
+## The pick clock
+
+Snake drafts against computer teams only, all of it on the page (`practice/clock.ts` holds the
+rules, `use-room.ts` keeps them going, `PickClock.tsx` draws them). The setup offers Off, 30, 60,
+90 or 120 seconds, a league's own time first (`pickSeconds` in the setup's two league answers), and
+whether the other teams pick at once or one at a time. The choice is kept in this browser and holds
+for "Draft again".
+
+- **The server still makes every other pick at once.** One at a time is only how they are shown:
+  `as-shown.ts` cuts the board, the lists, the teams and the turn off at the last pick shown, and
+  puts players back in the list whose pick is still to come. The advice waits for the last one.
+- **The count is an end time**, never ticks. It stops by itself when the tab is hidden, the page is
+  left, the connection is lost, or nothing looked at the time for five seconds (a phone that
+  slept), and then waits for "Go on".
+- **Time up** (`time-out.ts`): the first player left on the person's own list, else the next by
+  usual pick who fits the team. Never the panel's advice. It counts neither as "your own choice"
+  nor against the advice in the report.
+- **One pick, never two**: every pick carries its number. One for a turn that is over changes
+  nothing (409), and the page then shows the draft as it stands, without an error.
+
 ## Entering the picks by hand
 
 `practice/drafts.py` (`HandDraft`). The backup for a draft room the page can't read, or a draft

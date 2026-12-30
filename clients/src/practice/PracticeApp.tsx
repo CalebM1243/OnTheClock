@@ -29,6 +29,8 @@ import {
   type PracticeSettings,
   type PracticeState,
 } from "./load";
+import { boardNow } from "./as-shown";
+import { bindClock } from "./clock";
 import { FromTry } from "./FromTry";
 import {
   copyOf,
@@ -330,6 +332,17 @@ function countFor(
   if (draft !== null && league !== null) rememberPracticeStart(storage, draft.draftId, league);
 }
 
+/** A snake draft started here has the pick clock as it was chosen; one entered by hand, an
+ * auction and one from a shared pack have none. */
+function startClock(
+  storage: TextStore,
+  draft: PracticeState | null,
+  settings: PracticeSettings | undefined,
+): void {
+  if (draft === null || settings === undefined || draft.byHand || draft.auction !== null) return;
+  bindClock(storage, boardNow(draft, null));
+}
+
 export function PracticeApp(props: PracticeAppProps): JSX.Element {
   const { api, token, refused, useKey } = useKeyedClient(props);
   const [draft, setDraft] = useState<PracticeState | null>(null);
@@ -349,6 +362,7 @@ export function PracticeApp(props: PracticeAppProps): JSX.Element {
     keepLast(props.storage, next, settings);
     if (settings !== undefined) setSetup({ draftId: next?.draftId ?? null, settings });
     countFor(props.storage, next, settings);
+    startClock(props.storage, next, settings);
     setLost(null);
     setDraft(next);
   };
@@ -616,6 +630,7 @@ function SetupScreen(props: {
             />
             <SetupForm
               api={props.api}
+              storage={storage}
               onSpotSaved={saveSpot}
               setup={setup}
               league={props.league}

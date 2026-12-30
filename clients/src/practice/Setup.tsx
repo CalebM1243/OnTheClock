@@ -14,7 +14,9 @@ import { About } from "../site/About";
 import { BrowserFirst } from "../ui/BrowserFirst";
 import { GetExtension } from "../ui/GetExtension";
 
+import type { TextStore } from "../dashboard/remembered";
 import { cantCopy, offeredDraft, type CantCopy } from "./cant-copy";
+import { ClockFields } from "./ClockFields";
 import { fitNotes, settingsFromSetup } from "./fit";
 
 import {
@@ -114,6 +116,8 @@ interface SleeperRead {
   readonly kept: readonly KeptPlayer[];
   readonly rounds: number;
   readonly keeperLeague: boolean;
+  /** The league's own time for a pick. */
+  readonly pickSeconds: number | null;
   /** Turned away: the sign-in under the form is the one next step. */
   readonly locked: boolean;
 }
@@ -127,6 +131,7 @@ const unread = (id: string | null): SleeperRead => ({
   kept: [],
   rounds: 0,
   keeperLeague: false,
+  pickSeconds: null,
   locked: false,
 });
 
@@ -147,12 +152,11 @@ function useSleeperLeague(api: Client, leagueId: string | null, user: string | n
         setRead({ ...unread(leagueId), locked, problem, dynasty: answer.code === "dynasty" });
         return;
       }
-      const { teams, defenders, kept, rounds, keeperLeague } = answer.value;
+      const { teams, ...rest } = answer.value;
       const team = teamOf(teams, user);
       // The person's own team stands first.
       const own = [...teams].sort((a, b) => Number(b.teamId === team) - Number(a.teamId === team));
-      const lineup = { teams: own, team, defenders, kept, rounds, keeperLeague };
-      setRead({ ...unread(leagueId), ...lineup });
+      setRead({ ...unread(leagueId), ...rest, teams: own, team });
     });
     return () => {
       live = false;
@@ -787,9 +791,34 @@ function OtherTeams(): JSX.Element {
         to, and in an auction they bid the way real drafters do. You get the same help as on draft
         night.
       </p>
-      <p>There is no time limit. You can leave and come back within {IDLE_HOURS} hours.</p>
+      <p>
+        There is no time limit unless you choose a pick clock. You can leave and come back within{" "}
+        {IDLE_HOURS} hours.
+      </p>
     </About>
   );
+}
+
+/** The time for this draft: a snake draft against computer teams only. */
+function TimeChoice(props: {
+  readonly choices: ReturnType<typeof useChoices>;
+  readonly setup: LeagueSetup;
+  readonly storage: TextStore | undefined;
+}): JSX.Element | null {
+  const { storage } = props;
+  const { byHand, place, espn, sleeper, cant, ownSettings } = props.choices;
+  const auction =
+    place.kind === "espn" && !ownSettings
+      ? espn.league?.draftType === "auction"
+      : ownLeague(place, props.setup).auction;
+  if (storage === undefined || byHand || auction) return null;
+  const league =
+    cant !== null || ownSettings
+      ? null
+      : place.kind === "espn"
+        ? (espn.league?.pickSeconds ?? null)
+        : sleeper.pickSeconds;
+  return <ClockFields storage={storage} league={league} />;
 }
 
 /** Whether a start is being sent, and why the last one was refused (cleared by a new key). */
@@ -805,6 +834,8 @@ function useStartState(api: Client) {
 
 export interface SetupFormProps {
   readonly api: Client;
+  /** Where the pick clock's choice is kept; without it there is no choice of one. */
+  readonly storage?: TextStore;
   /** Saves the spot chosen for a draft entered by hand in "Your league": it is the real
    * room's. (Against computer teams a spot counts for that draft only.) */
   readonly onSpotSaved?: (slot: number) => void;
@@ -1227,6 +1258,8 @@ export function SetupForm(props: SetupFormProps): JSX.Element {
           label: startWords(cant, choices.spotMissing),
         }}
       />
+      {/* Under Start, which stays on a phone's first screen (#1969). */}
+      <TimeChoice choices={choices} setup={props.setup} storage={props.storage} />
     </>
   );
   return (

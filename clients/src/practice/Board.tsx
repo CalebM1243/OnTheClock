@@ -4,7 +4,7 @@ import { PicksCredit } from "../site/PicksCredit";
 import { roundPick } from "../core/round-pick";
 import { Tap, type TapPlayer } from "../player/Tap";
 import { tappedPick } from "../player/draft-players";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import { About } from "../site/About";
 import { PutUpFirst } from "./Auction";
@@ -20,7 +20,6 @@ import type { Session } from "./session";
 export { useSender, type Failure, type Sender } from "./sender";
 import {
   dollars,
-  makePick,
   nominate,
   playersLeft,
   undoPick,
@@ -30,6 +29,8 @@ import {
   type PracticeState,
 } from "./load";
 import { bareId } from "../core/player-id";
+import { withComing, type AsShown } from "./as-shown";
+import { pickOnce } from "./time-out";
 import type { DraftSnapshot } from "../core/api.gen";
 import { HEADING_ID, TURN_ID, usePlaceKept, useQuestion } from "./place";
 
@@ -263,7 +264,7 @@ function usePick(
   const pick = (player: PracticePlayer): void => {
     const auction = draft.auction;
     if (auction === null) {
-      send(() => makePick(api, draft.draftId, player.playerId));
+      send(() => pickOnce(api, draft, player.playerId));
       return;
     }
     const amount = dollars(most, auction.maxBid);
@@ -497,10 +498,26 @@ function Toolbar(props: {
 
 /** The list of players left: what was searched for, and the pick. Held by the board, so a
  * look at the draft board loses nothing typed. */
-function useList(api: Client, draft: PracticeState, sender: Sender, still: boolean) {
+function useList(
+  api: Client,
+  draft: PracticeState,
+  sender: Sender,
+  still: boolean,
+  rolling: AsShown | null,
+) {
   const [query, setQuery] = useState("");
   const [position, setPosition] = useState<string | null>(null);
-  const [players, problem, picksFrom] = usePlayers(api, draft, query, position, still);
+  const [left, problem, picksFrom] = usePlayers(api, draft, query, position, still);
+  // Everyone the list has had, for the ones whose pick is still to be shown.
+  const known = useRef(new Map<string, PracticePlayer>());
+  const players = useMemo(() => {
+    for (const player of left) known.current.set(player.playerId, player);
+    if (rolling === null) return left;
+    // The list may still be the one from before the person's pick.
+    const gone = new Set([...rolling.draft.recent, ...rolling.draft.mine].map((p) => p.playerId));
+    const free = left.filter((p) => !gone.has(p.playerId));
+    return withComing(free, rolling.coming, known.current, { query, position });
+  }, [left, rolling]);
   const [said, wantCount] = useCountSaid(players);
   const filters = {
     query,
@@ -578,8 +595,13 @@ function SetupNotes(props: {
   return props.atStart === true ? <>{lines}</> : <About label="How this works">{lines}</About>;
 }
 
-function columnsOf(draft: PracticeState, session: Session): Columns {
-  const { snapshot, chances = null } = session.told;
+function useColumns(draft: PracticeState, session: Session, rolling: boolean): Columns {
+  const { snapshot } = session.told;
+  // The next chances are advice for the person's turn: while the other teams' picks are
+  // still being shown, the last ones stay (dimmed).
+  const seen = useRef(session.told.chances ?? null);
+  if (!rolling) seen.current = session.told.chances ?? null;
+  const chances = seen.current;
   const hidden = draft.auction !== null || session.alone.on;
   return {
     season: snapshot?.context?.season ?? null,
@@ -594,16 +616,22 @@ export function Board(props: {
   readonly onNew: () => void;
   readonly sender: Sender;
   readonly session: Session;
+  /** The draft as far as it is shown while the other teams pick one at a time. */
+  readonly rolling?: AsShown | null;
   /** Shown under the messages once the server has refused a request. */
   readonly keyForm?: ComponentChildren;
 }): JSX.Element {
-  const { api, draft, session } = props;
+  const { api, session, rolling = null } = props;
   const { auto } = session;
+  // What is drawn; what is sent and asked for goes by the server's own board.
+  const draft = rolling?.draft ?? props.draft;
+  const snapshot = rolling === null ? session.told.snapshot : rolling.snapshot;
   const [whole, setWhole] = useState(false);
   const [undone, setUndone] = useState<{ name: string; at: number } | null>(null);
-  const list = useList(api, draft, props.sender, auto.on || draft.complete);
+  const list = useList(api, props.draft, props.sender, auto.on || draft.complete, rolling);
   const problem = props.sender.problem ?? list.problem;
-  const pressed = usePlaceKept(draft, props.sender.busy);
+  const columns = useColumns(draft, session, rolling !== null);
+  const pressed = usePlaceKept(props.draft, props.sender.busy);
   return (
     <section class="otp-board" aria-label="Practice draft" onClickCapture={pressed}>
       <header class="otp-head">
@@ -613,7 +641,7 @@ export function Board(props: {
         <div class="otp-head-buttons">
           <UndoMine
             api={api}
-            draft={draft}
+            draft={props.draft}
             sender={props.sender}
             waiting={auto.on}
             onDone={(name) => setUndone({ name, at: draft.mine.length - 1 })}
@@ -639,15 +667,15 @@ export function Board(props: {
         />
       )}
       {whole || draft.complete ? (
-        <DraftBoard draft={draft} snapshot={session.told.snapshot} />
+        <DraftBoard draft={draft} snapshot={snapshot} />
       ) : (
         <PlayersLeft
           draft={draft}
           list={list}
           busy={props.sender.busy || auto.on}
           still={auto.on}
-          snapshot={session.told.snapshot}
-          columns={columnsOf(draft, session)}
+          snapshot={snapshot}
+          columns={columns}
         />
       )}
       <PicksSoFar draft={draft} latest={!draft.complete} />
