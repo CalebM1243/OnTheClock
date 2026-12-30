@@ -117,22 +117,6 @@ async function phone(browser, base) {
         );
         check(wide <= 0, `phone: the page is no wider than the screen (${wide} px over)`);
 
-        // The tiers above the tier buttons are drawn from the start. When one took its real
-        // height as it came near, the buttons slid under the finger in Safari, and a tap on
-        // them opened a player instead.
-        const above = await page.evaluate(() => {
-            const found = [];
-            let at = globalThis.document.querySelector(".otb-strip").previousElementSibling;
-            for (; at !== null; at = at.previousElementSibling)
-                if (at.matches(".otb-tier"))
-                    found.push(globalThis.getComputedStyle(at).contentVisibility);
-            return found;
-        });
-        check(
-            above.length === 2 && above.every((how) => how === "visible"),
-            `phone: the tiers above the tier buttons are drawn from the start (${above})`,
-        );
-
         // A jump to a tier far down lands on its heading, though the tiers between were
         // never drawn.
         await page.emulateMedia({ reducedMotion: "reduce" });
@@ -324,6 +308,21 @@ async function toolbar(browser, base) {
             );
         });
         check(true, "toolbar: from the middle, RB shows running backs from the top");
+        // With one position the tier buttons follow the second tier, and the tiers above them
+        // are drawn from the start. When one took its real height as it came near, the buttons
+        // slid under the finger in Safari, and a tap on them opened a player instead.
+        const above = await page.evaluate(() => {
+            const found = [];
+            let at = globalThis.document.querySelector(".otb-strip").previousElementSibling;
+            for (; at !== null; at = at.previousElementSibling)
+                if (at.matches(".otb-tier"))
+                    found.push(globalThis.getComputedStyle(at).contentVisibility);
+            return found;
+        });
+        check(
+            above.length === 2 && above.every((how) => how === "visible"),
+            `toolbar: the tiers above the tier buttons are drawn from the start (${above})`,
+        );
         // The search opens over the positions, and closes again.
         const field = page.getByRole("searchbox");
         await field.click();
