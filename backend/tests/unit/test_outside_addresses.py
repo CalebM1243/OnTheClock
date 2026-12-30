@@ -41,6 +41,7 @@ NOT_WATCHED = {
     "api.fantasypros.com": "read only with a key the server doesn't have",
     "freetsa.org": "news stamping, a job on the owner's PC",
     "timestamp.digicert.com": "news stamping, a job on the owner's PC",
+    "storage.googleapis.com": "news headlines: the pages say since when none were read",
     "www.gdeltproject.org": "a link in a licence note",
     "registry.opendata.aws": "a link in a comment",
     "ontheclock-production.up.railway.app": "ours",

@@ -8,7 +8,8 @@ import type { NotesView } from "./NotesView";
 const code = part(
   "notes",
   () => import("./NotesView"),
-  () => "", // its styles are the board's
+  // The rest of its styles are the board's.
+  (module) => module.SINCE_CSS,
 );
 
 export function NotesLater(props: ComponentProps<typeof NotesView>): JSX.Element {

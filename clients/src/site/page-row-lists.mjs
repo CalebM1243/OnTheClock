@@ -54,8 +54,17 @@ export const everythingRows = (pages) =>
         ]);
 
 /** `[address, label, related]` of every page: what "See also" offers at its foot. */
-export const relatedRows = (pages) =>
-    pages.map((p) => [addressOfFolder(p.folder), p.label, p.related ?? []]);
+export const relatedRows = (pages) => {
+    // "See also" never offers an address that only sends the visitor on (`opens`).
+    const onward = new Set(
+        pages.filter((p) => p.opens !== undefined).map((p) => addressOfFolder(p.folder)),
+    );
+    return pages.map((p) => [
+        addressOfFolder(p.folder),
+        p.label,
+        (p.related ?? []).filter((a) => !onward.has(a)),
+    ]);
+};
 
 /** `[folder, name]`: what a problem report calls each page. */
 export const reportRows = (pages) => pages.map((p) => [p.folder, p.report]);
