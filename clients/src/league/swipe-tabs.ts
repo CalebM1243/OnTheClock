@@ -14,7 +14,7 @@ import { IN, TAP_SLIDE_PX, lessMotion, movers, setEnterFrom } from "./tab-slide"
 const THEIRS =
   'input:not([type="checkbox"], [type="radio"], [type="button"], [type="submit"]), textarea, select, dialog, [data-noswipe], .otl-sheet';
 /** A bar stuck to the foot of the screen would leave its place when its parent moves. */
-const PINNED = ".otl-go, .otl-picking, .otl-whatsnew";
+const PINNED = ".otl-go, .otl-picking, .otl-tt-bar, .otl-whatsnew";
 
 /** This near the screen's side a drag is the phone's own (Back, the app switcher). */
 export const EDGE_PX = 24;
