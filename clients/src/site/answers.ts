@@ -249,12 +249,13 @@ async function trade(
 
 // ---- One player for another, and who has him ----------------------------------------
 
-/** A Sleeper league knows him by his number, the others by his name ("HOU D/ST"). */
+/** A Sleeper league knows him by his number, ESPN by his name: "Texans D/ST" for the
+ * Houston Texans. */
 const askedAs = (player: FoundName, league: League): string =>
   league.platform === "sleeper"
     ? player.playerId
     : player.position === "DEF"
-      ? `${player.team} D/ST`
+      ? `${player.name.split(" ").at(-1)} D/ST`
       : player.name;
 
 const hisView = (league: string, name: string): Told["go"] => ({
@@ -265,7 +266,8 @@ const hisView = (league: string, name: string): Told["go"] => ({
 /** A sentence of the change, from the words his own page says it in. */
 function swapWords(answer: SwapAnswer): Pick<Told, "headline" | "detail"> {
   const words = helpWords(answer);
-  if (words === null) return { headline: "We can't tell what this would change." };
+  if (words === null)
+    return { headline: answer.reasons[0] ?? "We can't tell what this would change." };
   const { line, points, span, under } = words;
   const headline = points === null ? `${line}.` : `${line}: ${points}, ${span ?? ""}.`;
   return under === null ? { headline } : { headline, detail: under };

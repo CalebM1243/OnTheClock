@@ -13,6 +13,7 @@ import type { AskPlace } from "../src/site/answer-parts";
 import { answerTo, type Settled } from "../src/site/answers";
 import { readQuestion } from "../src/site/ask";
 import { examples } from "../src/site/ask-examples";
+import { keepEspnLeagues } from "../src/site/espn-names";
 import { nameFinder } from "../src/site/find-names";
 import { keepChoice } from "../src/site/keep-choice";
 import { verdict } from "../src/start/words";
@@ -225,6 +226,29 @@ describe("one player", () => {
   });
 });
 
+describe("what the saved ESPN league showed", () => {
+  it("says why someone can't be added, not that we can't tell", async () => {
+    const swap = said(`/swap?add=${tuten.playerId}&drop=${pacheco.playerId}`) as object;
+    const reasons = ["Bhayshul Tuten is on Team 6, so he can't be added."];
+    const reply: Reply = (url) =>
+      url.pathname.endsWith("/swap")
+        ? { ...swap, allowed: false, reasons, gain: null, owner: "Team 6" }
+        : undefined;
+    const told = await world(reply).got({ kind: "drop", drop: pacheco, add: tuten });
+    expect(told.headline).toBe(reasons[0]);
+  });
+
+  it("gives his place at his position when the answer doesn't name one", async () => {
+    localStorage.removeItem("ontheclock.league.v1");
+    const own = said(`/players/${gibbs.playerId}`) as object;
+    const season = { games: 10, perGame: 9.5, points: 95, rank: 31, ranked: 90 };
+    const who = { playerId: "9001", name: "Some Receiver", position: "WR", team: "KC" };
+    const { got } = world(() => ({ ...own, ahead: null, status: null, season, who: null }));
+    const told = await got({ kind: "player", who, about: "all" });
+    expect(told.headline).toBe("Some Receiver: WR31 this season, 9.5 a game.");
+  });
+});
+
 describe("what real leagues showed", () => {
   const texans = { playerId: "HOU", name: "Houston Texans", position: "DEF", team: "HOU" };
 
@@ -282,13 +306,15 @@ describe("what real leagues showed", () => {
     localStorage.removeItem("ontheclock.league.v1");
     keep("ontheclock.league.espn.v1", "123456");
     keep("ontheclock.league.platform.v1", "espn");
+    keepEspnLeagues(localStorage, [{ id: "123456", name: "Kept League" }]);
     const owner = { player: texans, status: "free", owner: null, addable: "now", week: 15 };
     const { got, asked } = world((url) =>
       url.pathname.endsWith("/player") ? { ...owner, weeks: [] } : undefined,
     );
     const told = await got({ kind: "owner", who: texans });
     const named = asked.find(({ url }) => url.pathname.endsWith("/player"))?.url.searchParams;
-    expect(named?.get("name")).toBe("HOU D/ST");
+    expect(named?.get("name")).toBe("Texans D/ST");
+    expect(told.league).toBe("Kept League");
     expect(told.next?.[0]).toBe("When do the Houston Texans play?");
     expect(told.next?.join()).not.toContain("news");
   });
