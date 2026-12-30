@@ -196,6 +196,15 @@ def test_the_positions_with_someone_free_are_named_in_tab_order() -> None:
     assert free_players(_context(ROSTER, ["tfree"], points=POINTS)).positions == (Position.TE,)
 
 
+def test_a_position_the_lineup_cannot_start_is_not_listed() -> None:
+    lineup = ["RB", "RB", "WR", "FLEX", "BN", "BN", "BN"]
+    ctx = _context(ROSTER, FREE, {}, points=POINTS, lineup=lineup)
+    answer = free_players(ctx)
+    assert answer.positions == (Position.RB, Position.WR, Position.TE)
+    assert "qfree" not in _ids(ctx)
+    assert _ids(ctx, Position.QB) == []
+
+
 def test_a_position_with_nobody_free_is_an_empty_list() -> None:
     answer = free_players(_context(ROSTER, ["tfree"], points=POINTS), Position.RB)
     assert answer.players == ()

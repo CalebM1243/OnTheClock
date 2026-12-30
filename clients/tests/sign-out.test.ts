@@ -165,6 +165,8 @@ const HARMLESS: readonly string[] = [
   "ontheclock.teamnames.v1",
   // Tab session storage: the practice form's own choices, gone when the tab closes.
   "ontheclock.practice.before-sign-in.v1",
+  // Tab session storage: a draft of a past year, a game against the computer (#3108).
+  "ontheclock.past-year.v1",
   // The colour choice says nothing about who used the browser.
   "ontheclock.theme.v1",
   // The open League tab's name over a sign-in (session storage), and the storage probe.

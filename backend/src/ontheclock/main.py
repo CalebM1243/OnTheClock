@@ -62,6 +62,7 @@ from ontheclock.alerts_push import yahoo as yahoo_alerts
 from ontheclock.alerts_push.all_leagues import AppFinder
 from ontheclock.alerts_push.deadline_day import DeadlineAlerts, SleeperDeadlines, espn_deadlines
 from ontheclock.alerts_push.draft_day import AppDraftFinder, DraftReminders
+from ontheclock.alerts_push.news_day import NewsAlerts
 from ontheclock.alerts_push.pick_rooms import near_watcher
 from ontheclock.alerts_push.recap_day import RecapAlerts, RecapReader, Weekly, weekly_of
 from ontheclock.alerts_push.score_espn import espn_score_view
@@ -85,6 +86,7 @@ from ontheclock.api import (
     alerts,
     auth,
     board,
+    called,
     chance_line,
     counts,
     earlier_assets,
@@ -95,6 +97,7 @@ from ontheclock.api import (
     monday,
     near_goal,
     offenses,
+    past_year,
     picks,
     pickup_record,
     playoff_odds,
@@ -118,6 +121,7 @@ from ontheclock.api import handcuffs as handcuffs_api
 from ontheclock.api.channel import ChannelLimits, LiveChannels, channels_for
 from ontheclock.api.draft_clock import DraftClocks
 from ontheclock.api.espn_count import checks_of
+from ontheclock.api.league_news import read_week
 from ontheclock.api.lineup import game_clock_of, hrrr_of
 from ontheclock.api.listed import listed_players
 from ontheclock.api.restore import release_league, restore_read
@@ -137,6 +141,7 @@ from ontheclock.board.early_picks import EARLY_FILE, EarlyPicks
 from ontheclock.board.notes import NOTES_FILE, NoteStore
 from ontheclock.board.shown_picks import ShownPicks
 from ontheclock.board.snapshots import AdpSnapshotLoop
+from ontheclock.called import CALLED_FILE, CalledService, CalledStore
 from ontheclock.career.store import CareerStore
 from ontheclock.club_changes import CLUBS_FILE, ClubChanges
 from ontheclock.config import Settings, get_settings
@@ -179,6 +184,8 @@ from ontheclock.lineups.stat_lines import numbers_of
 from ontheclock.log_privacy import redact_server_logs
 from ontheclock.model_upload import ModelSwapper
 from ontheclock.monitor import Monitor, counting_errors
+from ontheclock.past_year import kept as past_year_kept
+from ontheclock.past_year.data import FOLDER as PAST_YEAR_FOLDER
 from ontheclock.picks import PICKS_FILE, PickStore
 from ontheclock.playoffodds.champions import CHAMPIONS_FILE, ChampionStore
 from ontheclock.playoffodds.espn_title import get_lines_store_of
@@ -619,7 +626,11 @@ def create_app(
             )
             practice = _start_practice(app, settings, predictions, advice, client, reports)
             try:
-                async with _trying_drafts(app, settings, predictions, advice), monday.playing(app):
+                async with (
+                    _trying_drafts(app, settings, predictions, advice),
+                    _counting_calls(app, predictions),
+                    monday.playing(app),
+                ):
                     yield
             finally:
                 # First the people watching: they are told, then nothing asks any more.
@@ -809,6 +820,38 @@ def _open_chances(app: FastAPI, beside: Path | None, key: DataKey | None) -> Cha
     ) or ChanceStore(None, key=key)
 
 
+@contextlib.contextmanager
+def _called_held(app: FastAPI, beside: Path | None, key: DataKey | None) -> Iterator[None]:
+    """The "Did we call it?" cards (ontheclock.called), open while the server runs."""
+    path = None if beside is None else beside.with_name(CALLED_FILE)
+    store = None
+    if path is not None:
+        store = opened_or_replaced(
+            lambda: CalledStore(path, key=key), path, "called picks", app.state.data_health
+        )
+    store = app.state.called = store or CalledStore(None, key=key)
+    try:
+        yield
+    finally:
+        app.state.called = None
+        store.close()
+
+
+@asynccontextmanager
+async def _counting_calls(app: FastAPI, predictions: PredictionService) -> AsyncIterator[None]:
+    """Count how many picks we called once a followed draft is over (ontheclock.called)."""
+    service = app.state.called_service = CalledService(
+        predictions,
+        lambda: called.get_called_of(app),
+        busy=lambda: _drafts_under_way(app) > 0,
+    )
+    try:
+        yield
+    finally:
+        app.state.called_service = None
+        await service.close()
+
+
 def _open_pickups(app: FastAPI, beside: Path | None, key: DataKey | None) -> PickupStore:
     """The pickups advised for each person's own teams (waivers/record.py)."""
     if beside is None:
@@ -915,6 +958,23 @@ def _season_previews_held(app: FastAPI, beside: Path | None, key: DataKey | None
 
 
 @contextlib.contextmanager
+def _past_years_held(app: FastAPI, beside: Path | None, key: DataKey | None) -> Iterator[None]:
+    """The past years to draft (#3108), and what each account drafted of them."""
+    path = None if beside is None else beside.with_name(past_year_kept.PAST_FILE)
+    drafts = None
+    if path is not None:
+        drafts = opened_or_replaced(
+            lambda: past_year_kept.PastDrafts(path, key=key),
+            path,
+            "past years drafted",
+            app.state.data_health,
+        )
+    folder = None if beside is None else beside.with_name(PAST_YEAR_FOLDER)
+    with past_year.held(app, folder, drafts or past_year_kept.PastDrafts(None, key=key)):
+        yield
+
+
+@contextlib.contextmanager
 def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
     """The prep board's per-account notes, the followed players, trade offers and the
     public ADP history: files beside the accounts file when there is one (else memory
@@ -956,7 +1016,9 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
         with (
             _prizes_held(app, beside, key),
             _season_previews_held(app, beside, key),
+            _called_held(app, beside, key),
             _monday_mocks_held(app, beside, key),
+            _past_years_held(app, beside, key),
         ):
             yield
     finally:
@@ -1119,6 +1181,13 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
                 ready.sender,
                 lines,
                 {**_recap_readers(app), "yahoo": yahoo_alerts.YahooRecaps(yahoo)},
+                active=active,
+                delivered=delivered,
+            ),
+            news=NewsAlerts(
+                ready.store,
+                ready.sender,
+                functools.partial(read_week, app),
                 active=active,
                 delivered=delivered,
             ),
@@ -1840,7 +1909,7 @@ def _register_board_notes(app: FastAPI, holders: AccountDataHolders) -> None:
 
     holders.register(
         "board-notes",
-        "Your notes on players and leaguemates, tags, draft plans and preparation",
+        "Your notes on players and leaguemates, tags, draft plans, goals and preparation",
         count=notes_count,
         forget=notes_forget,
     )
@@ -1974,6 +2043,30 @@ def _register_chance_lines(app: FastAPI, holders: AccountDataHolders) -> None:
     )
 
 
+def _register_called(app: FastAPI, holders: AccountDataHolders) -> None:
+    """How many picks we called in a person's drafts (ontheclock.called)."""
+
+    def called_count(account_id: int) -> int:
+        return called.get_called_of(app).count(caller_key(account_id))
+
+    def called_forget(account_id: int) -> int:
+        key = caller_key(account_id)
+        if (service := called.service_of(app)) is not None:
+            service.forget(key)
+        gone = called.get_called_of(app).delete_account(key)
+        settings: Settings = app.state.settings
+        if settings.accounts_db is not None:
+            remove_damaged(settings.accounts_db.parent)  # as for the notes, above
+        return gone
+
+    holders.register(
+        "called-picks",
+        "How many picks we called in your drafts",
+        count=called_count,
+        forget=called_forget,
+    )
+
+
 def _register_pickup_record(app: FastAPI, holders: AccountDataHolders) -> None:
     """The pickups advised for a person's own teams (waivers/record_store.py)."""
 
@@ -2038,6 +2131,27 @@ def _register_season_previews(app: FastAPI, holders: AccountDataHolders) -> None
     )
 
 
+def _register_past_years(app: FastAPI, holders: AccountDataHolders) -> None:
+    """The past years a person has drafted (past_year/kept.py)."""
+
+    def drafts_count(account_id: int) -> int:
+        return past_year.get_past_years_of(app).drafts.count(caller_key(account_id))
+
+    def drafts_forget(account_id: int) -> int:
+        gone = past_year.get_past_years_of(app).drafts.delete_account(caller_key(account_id))
+        settings: Settings = app.state.settings
+        if settings.accounts_db is not None:
+            remove_damaged(settings.accounts_db.parent)  # as for the notes, above
+        return gone
+
+    holders.register(
+        "past-years",
+        "Past years you drafted",
+        count=drafts_count,
+        forget=drafts_forget,
+    )
+
+
 def _register_players_marked(app: FastAPI, holders: AccountDataHolders) -> None:
     """What a person keeps about players: their notes, and whom they follow."""
     _register_board_notes(app, holders)
@@ -2045,9 +2159,11 @@ def _register_players_marked(app: FastAPI, holders: AccountDataHolders) -> None:
     _register_picks(app, holders)
     _register_advice_record(app, holders)
     _register_chance_lines(app, holders)
+    _register_called(app, holders)
     _register_pickup_record(app, holders)
     _register_prizes(app, holders)
     _register_season_previews(app, holders)
+    _register_past_years(app, holders)
 
 
 def _register_trade_offers(app: FastAPI, holders: AccountDataHolders) -> None:

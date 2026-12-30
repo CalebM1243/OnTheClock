@@ -66,6 +66,12 @@ CREATE TABLE IF NOT EXISTS plans (
     updated_at TEXT NOT NULL,
     PRIMARY KEY (account, league)
 );
+CREATE TABLE IF NOT EXISTS goals (
+    account TEXT NOT NULL,
+    league TEXT NOT NULL,
+    body TEXT NOT NULL,
+    PRIMARY KEY (account, league)
+);
 CREATE TABLE IF NOT EXISTS mates (
     account TEXT NOT NULL,
     league TEXT NOT NULL,
@@ -341,6 +347,43 @@ class NoteStore:
             )
         return SavedPlan(league, body, now)
 
+    def goals(self, account: str, league: str) -> str | None:
+        """A league's goals as JSON text (api/goals.py), or ``None``."""
+        with self._lock:
+            row = self._db.execute(
+                "SELECT body FROM goals WHERE account = ? AND league = ?", (account, league)
+            ).fetchone()
+        return None if row is None else self._open_as(row[0], f"goals:{account}:{league}")
+
+    def all_goals(self, account: str) -> list[tuple[str, str]]:
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT league, body FROM goals WHERE account = ? ORDER BY league", (account,)
+            ).fetchall()
+        found = ((lg, self._open_as(body, f"goals:{account}:{lg}")) for lg, body in rows)
+        return [(league, body) for league, body in found if body is not None]
+
+    def put_goals(self, account: str, league: str, body: str | None) -> None:
+        """Save (replace) a league's goals; ``None`` removes them."""
+        with self._lock:
+            if body is None:
+                self._db.execute(
+                    "DELETE FROM goals WHERE account = ? AND league = ?", (account, league)
+                )
+                return
+            others = self._db.execute(
+                "SELECT COUNT(*) FROM goals WHERE account = ? AND league != ?", (account, league)
+            ).fetchone()[0]
+            if others >= MAX_PLANS_PER_ACCOUNT:
+                raise PlanLimitError(f"at most {MAX_PLANS_PER_ACCOUNT} leagues can have goals")
+            context = f"goals:{account}:{league}"
+            sealed = body if self._key is None else self._key.seal(body, context)
+            self._db.execute(
+                "INSERT INTO goals (account, league, body) VALUES (?,?,?) "
+                "ON CONFLICT (account, league) DO UPDATE SET body = excluded.body",
+                (account, league, sealed),
+            )
+
     def mates(self, account: str, league: str) -> str | None:
         """The notes on a league's teams, as JSON text; ``None`` when none were ever kept."""
         with self._lock:
@@ -475,13 +518,14 @@ class NoteStore:
         return body
 
     def count(self, account: str) -> int:
-        """Players with notes, and leagues with a plan, notes on leaguemates or finished
-        preparation."""
+        """Players with notes, and leagues with a plan or goals, notes on leaguemates or
+        finished preparation."""
         with self._lock:
             return self._count(account) + sum(
                 int(self._db.execute(query, (account,)).fetchone()[0])
                 for query in (
-                    "SELECT COUNT(*) FROM plans WHERE account = ?",
+                    "SELECT COUNT(*) FROM (SELECT league FROM plans WHERE account = ?1 "
+                    "UNION SELECT league FROM goals WHERE account = ?1)",
                     "SELECT COUNT(*) FROM mates WHERE account = ? AND emptied = 0",
                     "SELECT COUNT(*) FROM prep_done WHERE account = ?",
                 )
@@ -492,7 +536,9 @@ class NoteStore:
             self._db.execute("DELETE FROM list_order WHERE account = ?", (account,))
             self._db.execute("DELETE FROM looks WHERE account = ?", (account,))
             plans = self._db.execute("DELETE FROM plans WHERE account = ?", (account,))
+            goals = self._db.execute("DELETE FROM goals WHERE account = ?", (account,))
             mates = self._db.execute("DELETE FROM mates WHERE account = ?", (account,))
             done = self._db.execute("DELETE FROM prep_done WHERE account = ?", (account,))
             cursor = self._db.execute("DELETE FROM notes WHERE account = ?", (account,))
-            return cursor.rowcount + plans.rowcount + mates.rowcount + done.rowcount
+            removed = (plans, goals, mates, done, cursor)
+            return sum(query.rowcount for query in removed)

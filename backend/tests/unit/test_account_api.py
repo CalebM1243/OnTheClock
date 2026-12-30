@@ -90,6 +90,7 @@ def test_the_server_registers_every_per_account_store(app: FastAPI) -> None:
         "advice-record",
         "autopick-marks",
         "board-notes",
+        "called-picks",
         "career",
         "chance-lines",
         "claude-connector",
@@ -113,6 +114,7 @@ def test_the_server_registers_every_per_account_store(app: FastAPI) -> None:
         "game-picks",
         "league-imports",
         "monday-mocks",
+        "past-years",
         "phone-alerts",
         "pickup-record",
         "practice-drafts",
@@ -151,9 +153,11 @@ def test_an_account_sees_what_is_kept_about_it(
             "count": 0,
         },
         {
-            "what": "Your notes on players and leaguemates, tags, draft plans and preparation",
+            "what": "Your notes on players and leaguemates, tags, draft plans, goals and "
+            "preparation",
             "count": 0,
         },
+        {"what": "How many picks we called in your drafts", "count": 0},
         {"what": "Your career: your past Sleeper leagues and how you did in them", "count": 0},
         {"what": "Your chance to win over your game days", "count": 0},
         {
@@ -192,6 +196,7 @@ def test_an_account_sees_what_is_kept_about_it(
             "what": "Your Monday mocks: the leagues that are on, and each week's draft",
             "count": 0,
         },
+        {"what": "Past years you drafted", "count": 0},
         {
             "what": "Phone alerts: your phones, your leagues and the last two weeks of "
             "messages, encrypted",

@@ -22,7 +22,9 @@ from ontheclock.adapters.espn.players import SleeperPlayer
 from ontheclock.adapters.sleeper.projections import LIST_FIELDS, listed_places
 from ontheclock.api.listed import listed_players
 from ontheclock.api.security import limit_client, require_token
+from ontheclock.domain.enums import Position
 from ontheclock.domain.models import DomainModel
+from ontheclock.handcuffs.keeper import TEAMS
 from ontheclock.recommend.live import AdviceUnavailableError
 from ontheclock.sessions.advice import (
     AdviceBusyError,
@@ -59,6 +61,14 @@ class _Kept:
     until: float
 
 
+def _name(player: SleeperPlayer) -> str:
+    """A defense by its club's whole name, as the league pages show it ("Houston Texans", not
+    "HOU D/ST"): that is what people type."""
+    if player.position is Position.DEF and player.team is not None:
+        return TEAMS.get(player.team, player.name)
+    return player.name
+
+
 def names_of(
     listed: Mapping[str, SleeperPlayer], places: Mapping[str, float]
 ) -> list[list[str | None]]:
@@ -71,7 +81,7 @@ def names_of(
     ]
     found.sort(key=lambda p: (places.get(p.player_id, float("inf")), p.name, p.player_id))
     return [
-        [p.player_id, p.name, p.position.value, p.team] for p in found if p.position is not None
+        [p.player_id, _name(p), p.position.value, p.team] for p in found if p.position is not None
     ]
 
 

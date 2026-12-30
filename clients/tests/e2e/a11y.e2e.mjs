@@ -33,6 +33,7 @@ import {
     weekPreview,
 } from "./league-fixture.mjs";
 import { answerAll } from "./league-answers.mjs";
+import { pastYearAnswers, pastYearDraft, pastYearEnd, pastYearWeek } from "./past-year-answers.mjs";
 import { PUZZLE, answers, noPictures } from "./screens.mjs";
 import { SILHOUETTE, TRADES_CARD } from "./trades-fixture.mjs";
 
@@ -2072,6 +2073,19 @@ async function main(colorScheme) {
             const { prepare, act } = puzzleSolved;
             screen(`dashboard /who-is-it/ solved ${name}`, url, device, null, prepare, act);
         }
+        // Draft a past year: in the draft, in a week of the season, and at its end.
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+        ])
+            for (const [stage, act] of [
+                ["draft", pastYearDraft],
+                ["week", pastYearWeek],
+                ["end", pastYearEnd],
+            ]) {
+                const url = `http://127.0.0.1:${dashboard.address().port}/past-year/`;
+                screen(`/past-year/ ${stage} ${name}`, url, device, null, pastYearAnswers, act);
+            }
         // The dynasty trade page with its chart and a checked trade.
         for (const [name, device] of [
             ["desktop", DESKTOP],

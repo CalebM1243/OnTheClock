@@ -169,9 +169,47 @@ and next season stands in with this season's projections until its own are out.
 
 ## Since you last looked (issue #2708)
 
-A card on the Draft page and at the top of the Board: the players on the person's list
+A card on the Draft page and in the Board's My notes: the players on the person's list
 (Target, My bargain, Watch) who have a new club, injury word or depth chart place since
 they last pressed Got it, or else since their last visit before today, at most 45 days
 back. `GET /api/v1/board/since` answers it from the daily keeps; `POST .../since/got-it`
 notes it was read. Only those days are kept (`board-notes`, deleted with the account).
 No average picks or ranks. Off while the NFL regular season runs.
+
+On the Board (#3093) the card also stands over the players, in one line, when it has a change
+to show and the window is 900 px or wider. That is decided once, as the list is drawn
+(`board/use-since.ts`): on a phone, and when the answer comes later than the list, My notes
+gets the number of changes instead, so the players never move.
+
+## What stands over the players (#3093)
+
+The Board opens on players: the Prep tabs, the views, the league in a quiet line, what the
+list rests on (a season that stands in, an auction's prices, keepers), the positions, then
+the first tier. At 390 by 760 three players are whole on the screen, also for one position,
+and at 1440 by 860 two rows; `tests/e2e/board-top.e2e.mjs` measures it. Anything new about
+the page goes under the list or into that line. On a phone the bars of the tiers follow the
+second tier when they would take a line of their own.
+
+## Since last season (issue #3121)
+
+`GET /api/v1/players/{id}/since-last-season` answers at most five facts about a player,
+from the end of a season (11 January) to week 1 (9 September): what he did, then the
+unusual ones. It reads only what the server holds (finished seasons, last season's weekly
+file, the draft class, the injury history file, the kept average picks); a source that is
+missing, slow or broken only drops its line. Facts only, never advice.
+
+The limits are a table at the top of `api/since_last_season.py`, in the order said:
+
+| Fact | Said when |
+|---|---|
+| No club now, or a new club | He finished last season with another |
+| A new quarterback | Last season's most-used passer is no longer on his club |
+| Work at the end | His last 8 games against the ones before: a quarter and at least 2 a game |
+| Average pick | Moved 12 places in 30 days (at least 14 kept, newest within 7) |
+| Work left at his club | 20% of its targets or carries |
+| A rookie added | At his position, round 1 or 2 |
+| Games missed | 3 or more hurt |
+| Age | 28 for a back, 31 for a receiver or tight end |
+
+A rookie has his college, round and pick, and the work open at his club. The place at his
+position is worked out as "Earlier seasons" does, in the scoring asked for.

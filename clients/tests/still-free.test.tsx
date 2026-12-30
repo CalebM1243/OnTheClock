@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { FreePlayerOut, FreePlayersAnswer, WaiverAdvice } from "../src/core/api.gen";
 import { forgetFree } from "../src/league/free-load";
-import { FreePlayers, playsWhen } from "../src/league/FreePlayers";
+import { FreePlayers } from "../src/league/FreePlayers";
+import { playsWhen } from "../src/league/free-groups";
 import type { LeagueFetch } from "../src/league/load";
 import { askFree, hasStillFree, stillFreeLine, takeAsked } from "../src/league/still-free";
 import { FixRow } from "../src/league/fix-row";

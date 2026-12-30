@@ -68,6 +68,7 @@ export const SAVED_LEAGUE_KEYS: readonly string[] = [
   "ontheclock.league.rivalry-team.v1",
   "ontheclock.league.chance.v1",
   "ontheclock.league.done.v1",
+  "ontheclock.league.claims.v1",
   "ontheclock.league.last.v1",
   "ontheclock.league.order.v1",
   "ontheclock.keepers.extras.v1",
@@ -75,6 +76,7 @@ export const SAVED_LEAGUE_KEYS: readonly string[] = [
   "ontheclock.rewind.user.v1",
   "ontheclock.ready.v1",
   "ontheclock.practice.last.v1",
+  "ontheclock.practice.clock.v1",
   "ontheclock.practice.past.v1",
   "ontheclock.draft-record.v1",
   // Survivor picks: whose clubs have been used says who was here.

@@ -99,7 +99,9 @@ describe("planning your picks", () => {
       setup: { ...setup, auction },
       ...(planned === undefined ? {} : { planned }),
     }).items.find((one) =>
-      /^Plan |who to take in each round|planned so far|on each roster spot/.test(one.text),
+      /^Plan |who to take in each round|planned so far|on each roster spot|player so far/.test(
+        one.text,
+      ),
     );
 
   it("is done from three rounds with a player, and never counted as left", () => {
@@ -114,6 +116,15 @@ describe("planning your picks", () => {
     expect(item(0)?.text).toBe("Optional: choose who to take in each round.");
     expect(item(1)?.text).toBe("Optional: 1 round planned so far. Plan at least 3.");
     expect(item(2)?.text).toBe("Optional: 2 rounds planned so far. Plan at least 3.");
+    expect(item(0, true)?.text).toBe(
+      "Optional: choose what to spend on each roster spot, and on whom.",
+    );
+    expect(item(1, true)?.text).toBe(
+      "Optional: 1 roster spot has a player so far. Choose for at least 3.",
+    );
+    expect(item(2, true)?.text).toBe(
+      "Optional: 2 roster spots have a player so far. Choose for at least 3.",
+    );
   });
 
   it("leads to the Board's own tabs, at addresses the Board knows", () => {

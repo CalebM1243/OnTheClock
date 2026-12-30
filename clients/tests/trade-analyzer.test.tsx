@@ -10,7 +10,7 @@ import type {
   TradeSideOut,
 } from "../src/core/api.gen";
 import { TradeAnalyzer, deadlineNotice, teamName } from "../src/league/TradeAnalyzer";
-import { confidenceLine, verdictWords } from "../src/league/TradeAnswer";
+import { confidenceLine, verdictWords } from "../src/league/trade-words";
 import type { LeagueFetch } from "../src/league/load";
 import { whyNoIdeas } from "../src/league/TradeIdeas";
 import { offerSentence } from "../src/league/TradeSend";
@@ -2068,7 +2068,7 @@ describe("an ESPN league's teams", () => {
 });
 
 describe("the links under the offers (#2643)", () => {
-  const chart = { name: "What everyone is worth" };
+  const chart = { name: "Trade values" };
 
   function show(platform: "sleeper" | "espn", status: number, body: unknown) {
     const fetch: LeagueFetch = () => Promise.resolve(answer(status, body));

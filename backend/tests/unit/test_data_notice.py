@@ -27,6 +27,7 @@ SAID_IN_NOTICE: dict[str, tuple[str, ...]] = {
     "autopick-marks": ("you mark a team in a draft as on autopick", "nobody else's"),
     "advice-record": ("the server keeps that advice on its disk",),
     "chance-lines": ("your chance to win as it went during your games",),
+    "called-picks": ("how many of the other teams' picks it had named beforehand",),
     "pickup-record": ("the server keeps the first three on its disk",),
     "board-notes": ("Notes and tags you put on players on the prep board",),
     "draft-rewinds": ("When you rewind one of your past drafts",),
@@ -69,6 +70,7 @@ SAID_IN_NOTICE: dict[str, tuple[str, ...]] = {
     "practice-espn-leagues": ("up to 14 days",),
     "prizes": ("who has paid, as you typed them on the Prizes page",),
     "season-previews": ("the last season preview made for each league",),
+    "past-years": ("the last twenty past years you drafted",),
     "problem-reports": (
         'If you press "Report a problem"',
         "A report is deleted 30 days after it is done",

@@ -31,7 +31,7 @@ import { useComeBack } from "./come-back";
 import { READY_HREF } from "./links-to";
 import { namedLeague } from "./named-league";
 import { useDraftReadings } from "./draft-reading";
-import { leftOf, readyFor, ReadyItems, ReadyTag } from "./GetReady";
+import { awayOffered, leftOf, readyFor, ReadyItems, ReadyTag } from "./GetReady";
 import { rememberRead } from "./last-read";
 import { leagueKey, loadReady, rememberFacts, setupItems, type Fix, type Item } from "./ready";
 import {
@@ -82,6 +82,8 @@ export interface LeagueBarProps {
   /** Practice and Scouting: an ESPN league whose newer read has run out can be chosen too, as
    * its last season ended. */
   readonly lastSeason?: boolean;
+  /** One line without a card (its page's styles draw it), the other leagues behind Change. */
+  readonly quiet?: boolean;
 }
 
 /** A new source, or a draft type picked by hand, is no longer known to be linear. */
@@ -526,7 +528,8 @@ function useTodo(
   // After the draft (or for typed settings) only what the settings themselves lack is left.
   const items: readonly Item[] =
     list?.items ?? setupItems(setup).filter((item) => item.mark === "todo");
-  return { list, items, left: leftOf(items) + (offer === null ? 0 : 1) };
+  const away = awayOffered({ setup, ready });
+  return { list, items, away, left: leftOf(items) + (offer === null ? 0 : 1) };
 }
 
 function Todo(props: {
@@ -552,6 +555,7 @@ function Todo(props: {
         platform={props.platform}
         date={todo.list?.date ?? null}
         items={todo.items}
+        away={todo.away}
         onFix={props.onFix}
       />
       {/* The reminders know the drafts of Sleeper and ESPN leagues only. */}
@@ -712,8 +716,8 @@ export function LeagueBar(props: LeagueBarProps): JSX.Element {
           ) : null
         }
       />
-      {/* A page beside League keeps one row: the other leagues are behind its chip. */}
-      {props.chip && open !== "form" ? null : <LeagueSwitchLater {...part} />}
+      {/* A page that keeps one row has the other leagues behind its chip or Change. */}
+      {(props.chip || props.quiet) && open !== "form" ? null : <LeagueSwitchLater {...part} />}
       {/* The page's own block has said it already (#2980). */}
       <Said message={told && isFailure(said) ? "" : said} />
       <Notes note={props.note} defenders={setup.defenders} source={setup.source} />

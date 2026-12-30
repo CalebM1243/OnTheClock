@@ -56,7 +56,9 @@ const PAGES = [
   "rounds",
   "this-or-that",
   "whoisit",
+  "past-year",
   "away",
+  "monday",
   "timeout",
   "sundayplan",
   "teamnames",
@@ -64,6 +66,7 @@ const PAGES = [
   "streamers",
   ...MAIN_TABS.map((tab) => `league/${tab.id}`),
   "league/leagues",
+  "league/your-players",
   ...Object.values(MORE).map((page) => `league/${page.id}`),
 ];
 
