@@ -217,6 +217,10 @@ const NEXT =
 const ASKED =
   /^\/app\/start\/\?players=[A-Za-z0-9]{1,8}(\.[A-Za-z0-9]{1,8}){0,3}(&scoring=(half|std))?(&passTd=6)?(&te=(0\.5|1))?$/;
 
+/** A trade on its way to Dynasty values (core/trade-carry.ts). */
+const CARRIED =
+  /^\/app\/dynasty\/\?(give=\d{1,12}(\.\d{1,12}){0,11}(&get=\d{1,12}(\.\d{1,12}){0,11})?|get=\d{1,12}(\.\d{1,12}){0,11})$/;
+
 /** The mark for an address the server named (never kept itself). */
 export function markFor(email: unknown): string | null {
   return typeof email === "string" ? seenMark(`google:${email}`) : null;
@@ -240,7 +244,7 @@ if (typeof document !== "undefined") watchSignInLinks(document);
  * hash, and no query but a tried draft's (`?try=`, see try/link.ts), a followed one's
  * (`?draft=`, a shared link) or a question on who to start. Anything else comes back to the app's front page. */
 export function googleStartHref(path: string): string {
-  return startHref(NEXT.test(path) || ASKED.test(path) ? path : "/app/");
+  return startHref([NEXT, ASKED, CARRIED].some((ok) => ok.test(path)) ? path : "/app/");
 }
 
 /** The tag of a link like `/app/?from=reddit` (issue #1160), lower case, or `null`. The
@@ -268,7 +272,8 @@ export function startHref(next: string): string {
 export function currentPath(): string {
   if (typeof location === "undefined") return "/app/";
   const { pathname, search } = location;
-  if (ASKED.test(`${pathname}${search}`)) return `${pathname}${search}`;
+  const whole = `${pathname}${search}`;
+  if (ASKED.test(whole) || CARRIED.test(whole)) return whole;
   // A followed draft lives at the draft page only.
   const name = pathname === "/app/" ? "draft" : "try";
   const kept = `${pathname}?${name}=${new URLSearchParams(search).get(name)}`;
