@@ -97,8 +97,9 @@ export function TabBar(props: {
 }): JSX.Element {
   const [view, pick] = useMarkFirst(props.view, props.onPick);
   // "More" is marked while its list, or a page opened from it, is showing.
-  const under = UNDER[view];
-  const moreOn = view === MORE_ID || (under === undefined && isMoreTab(view));
+  const inRow = (id: string | undefined): boolean => props.tabs.some((tab) => tab.id === id);
+  const under = inRow(UNDER[view]) ? UNDER[view] : undefined;
+  const moreOn = view === MORE_ID || (under === undefined && isMoreTab(view) && !inRow(view));
   const bar = useRef<HTMLDivElement>(null);
   const [more, setMore] = useState("");
   const wrap = useRef<HTMLDivElement>(null);

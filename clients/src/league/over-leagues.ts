@@ -16,7 +16,7 @@ const KEEP = 20;
 type Where = Pick<TabProps, "storage" | "platform">;
 
 /** The league on screen and its season, as one word; `null` while there is none. */
-function onScreen({ storage, platform }: Where): string | null {
+export function onScreen({ storage, platform }: Where): string | null {
   const id =
     platform === "espn"
       ? (storage.getItem(ESPN_CHOICE_KEY) ?? keptEspnLeagues(storage)[0]?.id)

@@ -71,6 +71,45 @@ function finishedScreens(extremes) {
             verify: offSeasonRows,
         },
         {
+            // The second visit: tabs of the pages that have something (#3175), the first
+            // drawing's too, and an old address keeps its closed page.
+            ...shared,
+            name: `league-off-season-tabs${more}`,
+            act: async (page) => {
+                await first(page);
+                const row = "Off-season Recap Standings History More";
+                const words = () =>
+                    page.evaluate(() =>
+                        [...document.querySelectorAll(".otl-tabs button")]
+                            .filter((one) => one.offsetWidth > 0)
+                            .map((one) => one.textContent.trim())
+                            .join(" "),
+                    );
+                await page.route("**/assets/**.js", (route) => route.abort());
+                await page.reload();
+                const drawn = await words();
+                if (drawn !== row) throw new Error(`the first drawing has the tabs ${drawn}`);
+                await page.unroute("**/assets/**.js");
+                await page.reload();
+                await page.getByRole("button", { name: "History", exact: true }).waitFor();
+                await page.getByText("Out in the semifinals").waitFor();
+                if ((await words()) !== row)
+                    throw new Error(`the page has the tabs ${await words()}`);
+            },
+            verify: offSeasonRows,
+        },
+        {
+            ...shared,
+            name: `league-waivers-over${more}`,
+            act: async (page) => {
+                await first(page);
+                await page.goto(`${page.url().split("#")[0]}#waivers`);
+                await page.reload();
+                await page.getByText("Waivers open again with week 1").waitFor();
+                await page.getByRole("button", { name: "Go to Off-season" }).waitFor();
+            },
+        },
+        {
             // In March the road to the draft stands under how the season ended (#2706).
             ...shared,
             name: `league-off-season-march${more}`,
