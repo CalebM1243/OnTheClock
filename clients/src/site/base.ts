@@ -203,6 +203,10 @@ const BITS = `
 .ot-chips button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: var(--ot-control); min-width: 48px; padding: 0 14px; border-radius: var(--ot-radius-pill); border: 1px solid var(--ot-line-strong); background: transparent; color: var(--ot-text-2); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; }
 .ot-chips button:hover { border-color: var(--ot-muted); }
 .ot-chips button[aria-pressed="true"] { background: var(--ot-text); border-color: var(--ot-text); color: var(--ot-bg); }
+/* Several may be on at once: a check says which, and a row of them stays quiet. */
+.ot-chips[data-many] button { padding: 0 var(--ot-space-3); color: var(--ot-muted); }
+.ot-chips[data-many] button[aria-pressed="true"] { background: var(--ot-inset); border-color: var(--ot-line-strong); color: var(--ot-text); }
+.ot-chips[data-many] button[aria-pressed="true"]::before { content: ""; width: 9px; height: 5px; border: solid currentColor; border-width: 0 0 2px 2px; transform: translateY(-2px) rotate(-45deg); }
 /* A player's position: the draft panel's tinted tag, on every page. */
 .ot-pos { --pos: var(--ot-pos-def); display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 34px; height: 20px; padding: 0 4px; box-sizing: border-box; border-radius: var(--ot-radius-sm); font-size: var(--ot-text-xs); font-weight: 700; background: var(--ot-raised); background: color-mix(in srgb, var(--pos) var(--ot-pos-tint), var(--ot-pos-ground)); color: var(--pos); }
 /* .ot-hue: only the position's color, as --pos, for a bar or a drawn cell. */

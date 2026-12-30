@@ -7,6 +7,12 @@ export const PLAYER_STATS_CSS = `
 .otps-pick { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: var(--ot-text-sm); color: var(--ot-text-2); }
 :is(#app, .ots-frame) .otps-pick select { min-width: 0; }
 .otps-least input { width: 8em; }
+.otps-more { display: none; }
+@media (max-width: 600px) {
+  .otps-more { display: inline-flex; align-items: center; gap: var(--ot-space-1); }
+  .otps-more[aria-expanded="true"] svg { transform: rotate(180deg); }
+  .otps-choices[data-open="false"] > :is(.otps-scoring, .otps-more ~ .ot-chips) { display: none; }
+}
 @media (max-width: 480px) {
   .otps-find, .otps-least { flex: 1 1 8em; }
   .otps-find input, .otps-least input { width: 100%; }

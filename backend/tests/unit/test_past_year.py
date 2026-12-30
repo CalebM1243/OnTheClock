@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from ontheclock.api import past_year
 from ontheclock.config import Settings
 from ontheclock.main import create_app
 from ontheclock.past_year import data, play
@@ -501,7 +502,7 @@ URL = "/api/v1/past-year"
 def test_the_board_holds_no_points_and_the_season_comes_after_the_draft(api: TestClient) -> None:
     board = api.get(URL, params={"year": 2023, "teams": 8, "seat": 3}).json()
     assert (board["year"], board["teams"], board["seat"]) == (2023, 8, 3)
-    assert set(board["players"][0]) == {"id", "name", "position", "club", "bye", "pick"}
+    assert set(board["players"][0]) == {"id", "name", "position", "club", "bye", "pick", "face"}
     assert sorted(board["room"]) == list(range(len(board["players"])))
     again = api.get(URL, params={"year": 2023, "teams": 8, "seat": 3, "seed": board["seed"]}).json()
     assert again == board
@@ -518,6 +519,13 @@ def test_the_board_holds_no_points_and_the_season_comes_after_the_draft(api: Tes
     drafts = api.get(f"{URL}/drafts").json()["drafts"]
     assert [(d["year"], d["place"], d["teams"]) for d in drafts] == [(2023, season["place"], 8)]
     assert drafts[0]["wins"] + drafts[0]["losses"] + drafts[0]["ties"] == 14
+
+
+def test_a_man_carries_sleepers_number_for_his_picture_where_there_is_one() -> None:
+    men = list(year().men)
+    men[0] = replace(men[0], id="00-0016919")
+    listed, _ = past_year._lists(Year(2023, tuple(men)), setup_())
+    assert {p.id: p.face for p in listed if p.face} == {"00-0016919": "120"}
 
 
 def test_a_surprise_says_its_year_only_with_the_season(api: TestClient) -> None:

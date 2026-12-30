@@ -4,6 +4,7 @@ import type { JSX, RefObject } from "preact";
 
 import type { PastYearBoard, PastYearPick, PastYearSeason } from "../core/api.gen";
 import { ShareButton } from "../share/OpenShare";
+import { Face } from "./face";
 import { endLine, finished, fromTo, points, record, teamName } from "./words";
 
 export interface EndProps {
@@ -46,12 +47,15 @@ export function End(props: EndProps): JSX.Element {
         </div>
       </section>
       <div class="otpy-picks">
-        <Told name="Your best pick" pick={season.best} />
-        <Told name="Your worst pick" pick={season.worst} />
+        <Told board={board} name="Your best pick" pick={season.best} />
+        <Told board={board} name="Your worst pick" pick={season.worst} />
         {passedOn !== null && (
           <section class="ots-card">
             <h2>The one you passed on</h2>
-            <p class="otpy-line">{passedOn.man.name}</p>
+            <p class="otpy-line otpy-man">
+              <Face board={board} player={passedOn.man.player} size="m" />
+              {passedOn.man.name}
+            </p>
             <p class="otpy-note">
               {points(passedOn.man.points)} points, taken{" "}
               {after(passedOn.man.no - passedOn.mine.no)} your {passedOn.mine.name} (
@@ -60,19 +64,26 @@ export function End(props: EndProps): JSX.Element {
           </section>
         )}
       </div>
-      <Team team={season.team} />
+      <Team board={board} team={season.team} />
     </div>
   );
 }
 
 const after = (picks: number): string => (picks === 1 ? "right after" : `${picks} picks after`);
 
-function Told(props: { readonly name: string; readonly pick: PastYearPick }): JSX.Element {
+function Told(props: {
+  readonly board: PastYearBoard;
+  readonly name: string;
+  readonly pick: PastYearPick;
+}): JSX.Element {
   const { pick } = props;
   return (
     <section class="ots-card">
       <h2>{props.name}</h2>
-      <p class="otpy-line">{pick.name}</p>
+      <p class="otpy-line otpy-man">
+        <Face board={props.board} player={pick.player} size="m" />
+        {pick.name}
+      </p>
       <p class="otpy-note">
         Round {pick.round}. {fromTo(pick)}.
       </p>
@@ -80,7 +91,11 @@ function Told(props: { readonly name: string; readonly pick: PastYearPick }): JS
   );
 }
 
-function Team({ team }: { readonly team: readonly PastYearPick[] }): JSX.Element {
+function Team(props: {
+  readonly board: PastYearBoard;
+  readonly team: readonly PastYearPick[];
+}): JSX.Element {
+  const { board, team } = props;
   return (
     <section class="ots-card otpy-table">
       <h2>Your team</h2>
@@ -100,7 +115,12 @@ function Team({ team }: { readonly team: readonly PastYearPick[] }): JSX.Element
           {team.map((pick) => (
             <tr key={pick.player}>
               <td>{pick.round}</td>
-              <th scope="row">{pick.name}</th>
+              <th scope="row">
+                <span class="otpy-man">
+                  <Face board={board} player={pick.player} size="s" />
+                  {pick.name}
+                </span>
+              </th>
               <td>
                 {pick.position}
                 {pick.draftedAs}

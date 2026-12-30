@@ -224,6 +224,8 @@ describe("the search box", () => {
     expect(gone).toHaveBeenCalledTimes(1);
     fireEvent.click(box);
     expect(gone).toHaveBeenCalledTimes(2);
+    fireEvent.click(box.querySelector(".ot-jump-close")!);
+    expect(gone).toHaveBeenCalledTimes(3);
   });
 
   it("opens once over the page, and gives the focus back when it goes", () => {

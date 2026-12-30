@@ -454,6 +454,17 @@
      ],
      "title": "Club"
     },
+    "face": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Face"
+    },
     "id": {
      "title": "Id",
      "type": "string"
@@ -477,7 +488,8 @@
     "position",
     "club",
     "bye",
-    "pick"
+    "pick",
+    "face"
    ],
    "title": "PastYearPlayer",
    "type": "object"
