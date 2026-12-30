@@ -7,19 +7,13 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import { PlayerPic } from "../ui/PlayerPic";
-import {
-  answerTo,
-  leagueAsked,
-  yoursAmong,
-  type Answerable,
-  type AskPlace,
-  type Settled,
-  type Told,
-  type ToldRow,
-} from "./answers";
-import { namedIn, type Asked } from "./ask";
+import { leagueAsked, type AskPlace, type Told, type ToldRow } from "./answer-parts";
+import { answerTo, yoursAmong, type Settled } from "./answers";
+import { AnswerLeague } from "./AnswerLeague";
+import { namedIn, type Asked, type Question } from "./ask";
 import type { FoundName } from "./find-names";
 import { Guard } from "./Guard";
+import { TEAM_DISC_CSS, TeamDisc } from "./TeamDisc";
 
 /** Typing has stopped. */
 export const WAIT_MS = 400;
@@ -43,6 +37,9 @@ export const ANSWER_CSS = `
 .ot-ans button:hover { background: var(--ot-btn-hover); }
 .ot-ans button:focus-visible { outline: 2px solid var(--ot-focus, #9cc4ff); outline-offset: 2px; }
 .ot-ans-picks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.ot-ans-picks[role="group"] button { padding: 0 14px; border-color: var(--ot-line); border-radius: var(--ot-radius-pill, 999px); font-size: var(--ot-text-sm); font-weight: 500; }
+.ot-ans-foot select { max-width: 60%; min-height: 44px; padding: 0 8px; border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); background: transparent; color: var(--ot-text-2); font: inherit; font-size: var(--ot-text-sm); }
+.ot-ans-foot select option { background: var(--ot-surface); color: var(--ot-text); }
 @media (forced-colors: active) { .ot-ans[data-marked] { outline: 2px solid Highlight; outline-offset: -2px; } }
 `;
 
@@ -67,7 +64,7 @@ function ask(question: Settled, place: AskPlace): Promise<Told> {
 /** The question with each name on one man: the one picked, or the only one it fits. Null
  * while a name still fits several. */
 export function settle(
-  question: Answerable,
+  question: Question,
   picked: Readonly<Record<string, FoundName>>,
 ): Settled | null {
   const one = (asked: Asked): FoundName | undefined =>
@@ -76,6 +73,7 @@ export function settle(
     const men = asked.map(one).filter((man) => man !== undefined);
     return men.length === asked.length ? men : null;
   };
+  if (question.kind === "free" || question.kind === "game") return question;
   const everyone = all(namedIn(question));
   if (everyone === null) return null;
   if (question.kind === "start") return { kind: "start", who: everyone };
@@ -85,7 +83,7 @@ export function settle(
   }
   const [first, second] = everyone;
   if (first === undefined) return null;
-  if (question.kind === "owner") return { kind: "owner", who: first };
+  if (question.kind !== "drop") return { ...question, who: first };
   return second === undefined ? null : { kind: "drop", drop: first, add: second };
 }
 
@@ -129,7 +127,11 @@ function Man({ row }: { readonly row: ToldRow }): JSX.Element {
   const { player, points, note } = row;
   return (
     <li>
-      <PlayerPic player={player} source="sleeper" size="m" />
+      {row.team === undefined ? (
+        <PlayerPic player={player} source="sleeper" size="m" />
+      ) : (
+        <TeamDisc team={row.team} name={player.name} plain={row.team === 0} />
+      )}
       <span class="ot-ans-who">
         <b>{player.name}</b> <small>{note ?? player.team ?? ""}</small>
       </span>{" "}
@@ -139,19 +141,40 @@ function Man({ row }: { readonly row: ToldRow }): JSX.Element {
 }
 
 /** Everyone asked about, before the answer is in: they keep their places when it is. */
-const waiting = (question: Settled): readonly ToldRow[] => {
-  if (question.kind === "start") return question.who.map((player) => ({ player }));
-  if (question.kind === "owner") return [{ player: question.who }];
-  const men =
-    question.kind === "drop" ? [question.add, question.drop] : [...question.give, ...question.get];
-  return men.map((player) => ({ player }));
-};
+function waiting(question: Settled): readonly FoundName[] {
+  if (question.kind === "start") return question.who;
+  if (question.kind === "drop") return [question.add, question.drop];
+  if (question.kind === "trade") return [...question.give, ...question.get];
+  return "who" in question ? [question.who] : [];
+}
+
+/** How many rows an answer that names nobody yet will have. */
+const BLANKS: Readonly<Partial<Record<Settled["kind"], number>>> = { free: 3, game: 2 };
+
+function Men(props: { readonly question: Settled; readonly told: Told | null }): JSX.Element {
+  const { question, told } = props;
+  const rows = told?.rows ?? waiting(question).map((player) => ({ player }));
+  const blanks = told === null ? (BLANKS[question.kind] ?? 0) : 0;
+  return (
+    <ul>
+      {rows.map((row) => (
+        <Man key={row.player.playerId} row={row} />
+      ))}
+      {Array.from({ length: blanks }, (_, at) => (
+        <li key={at} aria-hidden="true" />
+      ))}
+    </ul>
+  );
+}
 
 /** The sentence, the men and the button; the same places are held while it is on its way. */
 function Reply(props: {
   readonly question: Settled;
   readonly told: Told | null;
+  readonly place: AskPlace;
   readonly onGo: (go: Told["go"]) => void;
+  readonly onAsk: (text: string) => void;
+  readonly onSwitch: () => void;
 }): JSX.Element {
   const { question, told } = props;
   const detail = told === null ? "\u00a0" : told.detail;
@@ -161,25 +184,34 @@ function Reply(props: {
         <h2>{told?.headline ?? ""}</h2>
         {detail !== undefined && <p>{detail}</p>}
       </div>
-      <ul>
-        {(told?.rows ?? waiting(question)).map((row) => (
-          <Man key={row.player.playerId} row={row} />
-        ))}
-      </ul>
+      <Men question={question} told={told} />
       <div class="ot-ans-foot">
-        <small>{told === null ? "Working it out…" : (told.league ?? "")}</small>
+        {told === null ? (
+          <small>Working it out…</small>
+        ) : (
+          <AnswerLeague name={told.league} place={props.place} onSwitch={props.onSwitch} />
+        )}
         {told !== null && (
           <button type="button" onClick={() => props.onGo(told.go)}>
             {told.go.label}
           </button>
         )}
       </div>
+      {told?.next !== undefined && told.next.length > 0 && (
+        <div class="ot-ans-picks" role="group" aria-label="Ask next">
+          {told.next.map((text) => (
+            <button key={text} type="button" onClick={() => props.onAsk(text)}>
+              {text}
+            </button>
+          ))}
+        </div>
+      )}
     </>
   );
 }
 
 export interface AnswerProps {
-  readonly question: Answerable;
+  readonly question: Question;
   readonly place: AskPlace;
   /** Enter was pressed: don't wait for the typing to stop. */
   readonly now: boolean;
@@ -188,6 +220,8 @@ export interface AnswerProps {
   /** Told what opens the answer's page, once there is one. */
   readonly onReady: (go: Told["go"]) => void;
   readonly onGo: (go: Told["go"]) => void;
+  /** Asks something else, as if it were typed. */
+  readonly onAsk: (text: string) => void;
 }
 
 /** Give it the question as its `key`: an older question's answer is never shown. An answer
@@ -205,6 +239,8 @@ function Asking(props: AnswerProps): JSX.Element {
   const [stopped, setStopped] = useState(false);
   const [picked, setPicked] = useState<Readonly<Record<string, FoundName>>>({});
   const [told, setTold] = useState<Told | null>(null);
+  // Counts the times another league was chosen here: each asks again.
+  const [turn, setTurn] = useState(0);
   const settled = settle(question, picked);
   const asks = stopped || props.now;
   useEffect(() => {
@@ -216,13 +252,15 @@ function Asking(props: AnswerProps): JSX.Element {
     let live = true;
     void ask(settled, place).then((got) => {
       if (!live) return;
-      setTold(got);
-      props.onReady(got.go);
+      // The page underneath still shows the league it opened with.
+      const go = turn === 0 ? got.go : { ...got.go, again: true as const };
+      setTold({ ...got, go });
+      props.onReady(go);
     });
     return () => {
       live = false;
     };
-  }, [asks, settled === null]);
+  }, [asks, settled === null, turn]);
   const open = namedIn(question).find(
     (one) => one.fits.length > 1 && picked[one.said] === undefined,
   );
@@ -233,7 +271,7 @@ function Asking(props: AnswerProps): JSX.Element {
       aria-busy={told === null && open === undefined}
       data-marked={props.marked ? "" : undefined}
     >
-      <style>{ANSWER_CSS}</style>
+      <style>{TEAM_DISC_CSS + ANSWER_CSS}</style>
       {open !== undefined && asks && (
         <Which
           key={open.said}
@@ -243,7 +281,19 @@ function Asking(props: AnswerProps): JSX.Element {
         />
       )}
       {settled === null && !asks && <h2 />}
-      {settled !== null && <Reply question={settled} told={told} onGo={props.onGo} />}
+      {settled !== null && (
+        <Reply
+          question={settled}
+          told={told}
+          place={place}
+          onGo={props.onGo}
+          onAsk={props.onAsk}
+          onSwitch={() => {
+            setTold(null);
+            setTurn((n) => n + 1);
+          }}
+        />
+      )}
     </section>
   );
 }

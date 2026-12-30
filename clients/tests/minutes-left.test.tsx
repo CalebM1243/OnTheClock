@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { LineupOut } from "../src/core/api.gen";
-import { leftLine, minutesLine } from "../src/league/MatchupCard";
+import { leftLine, minutesLine } from "../src/league/matchup-words";
 
 type Live = NonNullable<LineupOut["live"]>;
 

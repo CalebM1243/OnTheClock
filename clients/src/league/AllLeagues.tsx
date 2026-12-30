@@ -63,7 +63,7 @@ import {
 import { neverAnswered } from "./linked";
 import { Loading } from "./Loading";
 import { LeagueChooser, type ChooserProps } from "./LeagueChooser";
-import { barChances, resultText, stageOf } from "./MatchupCard";
+import { barChances, resultText, stageOf } from "./matchup-words";
 import { ownName } from "./names";
 import { NeedsKey } from "./NeedsKey";
 import { Pic, PicturesFrom } from "./pics";

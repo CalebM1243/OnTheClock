@@ -5,7 +5,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LineupOut } from "../src/core/api.gen";
 import type { TextStore } from "../src/dashboard/remembered";
 import { CHANCE_KEY, ChanceContext, movedSince, type Whose } from "../src/league/chance-seen";
-import { gapLine, leftLine, MatchupCard, oddsSentence } from "../src/league/MatchupCard";
+import { MatchupCard } from "../src/league/MatchupCard";
+import { gapLine, leftLine, oddsSentence } from "../src/league/matchup-words";
 
 afterEach(() => {
   cleanup();
