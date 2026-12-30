@@ -1,16 +1,20 @@
-/** The tier buttons of the Board: a jump the browser drops half way still arrives. */
+/** The jump to a tier ends at its heading, also where Safari's smooth scroll stops past it. */
 import { cleanup, fireEvent, render, screen } from "@testing-library/preact";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { Tier } from "../src/board/model";
 import { TierStrip, tierHeadId } from "../src/board/TierStrip";
 
 const tier = (number: number): Tier =>
-  ({ number, players: [{ playerId: `p${number}`, value: 9 }] }) as unknown as Tier;
+  ({ number, players: [{ playerId: `p${number}`, value: 100 / number }] }) as unknown as Tier;
 
-/** Opens the strip with a heading `top` px down the screen; `glides` moves it when asked. */
-function open(top: number, glides: boolean): { calls: unknown[] } {
-  const calls: unknown[] = [];
+let top: number;
+let jumps: (string | undefined)[];
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  top = 900;
+  jumps = [];
   render(
     <div>
       <TierStrip tiers={[tier(1), tier(2)]} />
@@ -19,44 +23,56 @@ function open(top: number, glides: boolean): { calls: unknown[] } {
       </h3>
     </div>,
   );
-  const head = document.getElementById(tierHeadId(2)) as HTMLElement;
-  let at = top;
-  head.getBoundingClientRect = () => ({ top: at }) as DOMRect;
+  const head = document.getElementById(tierHeadId(2))!;
+  head.getBoundingClientRect = () => ({ top }) as DOMRect;
   head.scrollIntoView = (how) => {
-    const { behavior } = how as ScrollIntoViewOptions;
-    calls.push(behavior);
-    if (glides || behavior === "instant") at = 70;
+    const behavior = (how as ScrollIntoViewOptions).behavior;
+    jumps.push(behavior);
+    // The smooth scroll stops past the heading; the instant one lands.
+    top = behavior === "instant" ? 60 : -594;
   };
-  return { calls };
-}
-const jump = (): void => void fireEvent.click(screen.getByRole("button", { name: /^Tier 2,/ }));
-
-describe("a jump to a tier", () => {
-  beforeEach(() => vi.useFakeTimers());
-  afterEach(() => {
-    vi.useRealTimers();
-    cleanup();
-  });
-
-  it("goes there at once when the browser drops the glide", () => {
-    const { calls } = open(-594, false);
-    jump();
-    vi.advanceTimersByTime(1000);
-    expect(calls).toEqual(["smooth", "instant"]);
-  });
-
-  it("asks once when the glide arrives", () => {
-    const { calls } = open(-594, true);
-    jump();
-    vi.advanceTimersByTime(5000);
-    expect(calls).toEqual(["smooth"]);
-  });
-
-  it("leaves the page alone once the person scrolls", () => {
-    const { calls } = open(-594, false);
-    jump();
-    window.dispatchEvent(new Event("touchstart"));
-    vi.advanceTimersByTime(5000);
-    expect(calls).toEqual(["smooth"]);
-  });
 });
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+const press = (): void => {
+  fireEvent.click(screen.getByRole("button", { name: "Tier 2, 1 player" }));
+};
+
+it("puts the heading in its place once the page stands still", () => {
+  press();
+  expect(jumps).toEqual(["smooth"]);
+  vi.advanceTimersByTime(400);
+  expect(jumps).toEqual(["smooth", "instant"]);
+  expect(top).toBe(60);
+  vi.advanceTimersByTime(5000);
+  expect(jumps).toHaveLength(2);
+});
+
+it("waits while the page still moves, and stops watching after three seconds", () => {
+  press();
+  for (let i = 0; i < 25; i += 1) {
+    top -= 1;
+    vi.advanceTimersByTime(100);
+  }
+  expect(jumps).toEqual(["smooth"]);
+  for (let i = 0; i < 10; i += 1) {
+    top -= 1;
+    vi.advanceTimersByTime(100);
+  }
+  vi.advanceTimersByTime(2000);
+  expect(jumps).toEqual(["smooth"]);
+});
+
+it.each(["touchstart", "wheel", "keydown", "pointerdown"])(
+  "leaves the page alone once the person takes over (%s)",
+  (hand) => {
+    press();
+    window.dispatchEvent(new Event(hand));
+    vi.advanceTimersByTime(4000);
+    expect(jumps).toEqual(["smooth"]);
+  },
+);

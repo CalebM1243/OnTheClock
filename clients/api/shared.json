@@ -614,6 +614,16 @@
      "title": "Picksbeforenext",
      "type": "integer"
     },
+    "picksFrom": {
+     "default": "sleeper",
+     "enum": [
+      "sleeper",
+      "ffc"
+     ],
+     "title": "Picksfrom",
+     "type": "string",
+     "x-omitted": true
+    },
     "players": {
      "items": {
       "$ref": "#/components/schemas/PlayerOdds"

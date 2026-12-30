@@ -1,5 +1,6 @@
 /** Your trade: the two sides with their sums, and the check's answer right under them. */
 import type { JSX } from "preact";
+import { useState } from "preact/hooks";
 
 import type { FoundPlayer, TradeChartOut } from "../core/api.gen";
 import { PlayerCell, PlayerPic } from "../ui/PlayerPic";
@@ -140,17 +141,14 @@ function Actions(
   );
 }
 
-export function Sides(props: SidesProps): JSX.Element {
-  const { give, get, team, set } = props.trade;
-  const ids = (players: readonly FoundPlayer[]): string[] => players.map((p) => p.playerId);
-  const { result, run } = useAnswer(
-    props.finder,
-    requestBody(props.setup, ids(give), ids(get), ids(team)),
-  );
+/** Both sides with their search boxes, the team, and the check. */
+function Full(
+  props: SidesProps & { readonly result: Result; readonly run: () => void },
+): JSX.Element {
+  const { team, set } = props.trade;
+  const { result, run } = props;
   return (
-    <section class="ots-card" aria-labelledby="ottb-trade">
-      <h2 id="ottb-trade">Your trade</h2>
-      <p class="otl-note">Tap Give or Get beside a player below, or find him by name.</p>
+    <>
       <div class="ottb-two">
         <One {...props} title="You give" side="give" label="Add a player you give" />
         <One {...props} title="You get" side="get" label="Add a player you get" />
@@ -177,6 +175,49 @@ export function Sides(props: SidesProps): JSX.Element {
         )}
         {result.state === "ok" && <Answer answer={result.answer} />}
       </div>
+    </>
+  );
+}
+
+/** Nobody chosen yet: a line for each side, so the values start near the top of a phone. */
+function Nobody(props: { readonly onFind: () => void }): JSX.Element {
+  return (
+    <>
+      <p class="ottb-nobody">
+        <strong>You give:</strong> nobody yet
+      </p>
+      <p class="ottb-nobody">
+        <strong>You get:</strong> nobody yet
+      </p>
+      <button type="button" class="ot-btn" onClick={props.onFind}>
+        Find a player by name
+      </button>
+    </>
+  );
+}
+
+export function Sides(props: SidesProps): JSX.Element {
+  const { give, get, team } = props.trade;
+  const [opened, setOpened] = useState(false);
+  const someone = give.length + get.length + team.length > 0;
+  // Once open it stays: taking the last player off mustn't take the boxes away.
+  if (someone && !opened) setOpened(true);
+  // Without a chart to tap, the search boxes are the only way in.
+  const bare = !opened && !someone && props.chart !== null;
+  const ids = (players: readonly FoundPlayer[]): string[] => players.map((p) => p.playerId);
+  const { result, run } = useAnswer(
+    props.finder,
+    requestBody(props.setup, ids(give), ids(get), ids(team)),
+  );
+  return (
+    <section class="ots-card" aria-labelledby="ottb-trade">
+      <h2 id="ottb-trade">Your trade</h2>
+      <p class="otl-note">Tap Give or Get beside a player below, or find him by name.</p>
+      {bare ? (
+        <Nobody onFind={() => setOpened(true)} />
+      ) : (
+        <Full {...props} result={result} run={run} />
+      )}
     </section>
   );
 }

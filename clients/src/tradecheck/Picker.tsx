@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { FoundPlayer } from "../core/api.gen";
 import { findPlayers, type Failure, type KeepersFetch } from "../keepers/ask";
+import { Icon } from "../site/Icon";
 import { PlayerCell } from "../ui/PlayerPic";
 
 export interface Finder {
@@ -111,7 +112,7 @@ export function Picker(props: {
               aria-label={`Remove ${p.name}`}
               onClick={() => props.onChange(props.picked.filter((x) => x !== p))}
             >
-              ×
+              <Icon name="x" />
             </button>
           </li>
         ))}

@@ -18,7 +18,7 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
 from ontheclock.adapters.sleeper.projections import LIST_FIELDS
 from ontheclock.api.board import own_calls_for
 from ontheclock.api.security import client_address, limit_client, require_token
-from ontheclock.api.shown_picks import picks_source, shown_picks
+from ontheclock.api.shown_picks import odds_for_others, picks_for_others, picks_source, shown_picks
 from ontheclock.api.sleeper import Advice, Hub, Predictions, SleeperIdPath, followed
 from ontheclock.api.waivers import get_game_lines
 from ontheclock.board.shown_picks import SITE, Ours
@@ -36,6 +36,7 @@ from ontheclock.sessions.advice import (
 from ontheclock.sessions.hub import DraftSession, SessionNotReadyError
 from ontheclock.sessions.predictions import PredictionBusyError
 from ontheclock.sessions.sheet import (
+    SHEET_ODDS,
     Sheet,
     SheetSessions,
     SheetSettings,
@@ -99,7 +100,11 @@ async def _with_byes(request: Request, sheet: Sheet) -> Sheet:
 
 async def _with_shown_picks(request: Request, sheet: Sheet, session: DraftSession) -> Sheet:
     """The average picks the caller may see (#2918). Who is on the sheet, his value and the
-    order stay."""
+    order stay. The odds are cut to the first :data:`SHEET_ODDS` for everyone."""
+    odds = sheet.availability
+    if odds is not None:
+        odds = await odds_for_others(odds, session.engine, picks_for_others(request), SHEET_ODDS)
+        sheet = sheet.model_copy(update={"availability": odds})
     if picks_source(request) == SITE:
         return sheet
     context = session.engine.context
