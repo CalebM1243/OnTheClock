@@ -52,6 +52,8 @@ function line(x: Ctx, at: Placed, left: number, top: number): void {
   box(x, [track, top + 21, 100, 2], 1, COLOR.line);
   if (row.mark !== null) box(x, [track + row.mark - 2, top + 10, 4, 24], 2, COLOR.soft);
   box(x, [track + row.dot - 8, top + 14, 16, 16], 8, COLOR.amber);
+  // A number the person's own call made is never shown as ours (#3111).
+  if (row.player.call !== undefined) put(x, "◆", 20, left + COLUMN - 84, base - 2, COLOR.gold);
   put(x, row.amount.toFixed(0), 30, left + COLUMN - 8, base, COLOR.soft, {
     align: "right",
     weight: 600,
@@ -72,6 +74,11 @@ export function tierCard(data: TierData): Card {
       put(x, title, 92, MARGIN, 150, COLOR.text);
       const season = data.season === null ? "" : `${data.season} · `;
       put(x, `${season}${what}`, 40, MARGIN, 208, COLOR.muted, { weight: 600 });
+      if (rows.some((at) => at.row.player.call !== undefined))
+        put(x, "◆ my own call, not a projection", 28, WIDTH - MARGIN, 208, COLOR.gold, {
+          align: "right",
+          weight: 600,
+        });
       rows.forEach((at, i) => {
         const column = Math.floor(i / ROWS_EACH);
         line(x, at, MARGIN + column * (COLUMN + GAP), TOP + (i % ROWS_EACH) * ROW);

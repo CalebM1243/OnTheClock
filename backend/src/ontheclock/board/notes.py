@@ -80,6 +80,10 @@ CREATE TABLE IF NOT EXISTS mates (
     updated_at TEXT NOT NULL,
     PRIMARY KEY (account, league)
 );
+CREATE TABLE IF NOT EXISTS own_calls (
+    account TEXT PRIMARY KEY,
+    body TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS prep_done (
     account TEXT NOT NULL,
     league TEXT NOT NULL,
@@ -472,6 +476,35 @@ class NoteStore:
         query = "SELECT COUNT(*) FROM mates WHERE account = ? AND league != ? AND emptied = 0"
         return int(self._db.execute(query, (account, league)).fetchone()[0])
 
+    def own_calls(self, account: str) -> str | None:
+        """The person's own calls on players (board/own_calls.py), as JSON text."""
+        with self._lock:
+            return self._own_calls(account)
+
+    def _own_calls(self, account: str) -> str | None:
+        row = self._db.execute(
+            "SELECT body FROM own_calls WHERE account = ?", (account,)
+        ).fetchone()
+        return None if row is None else self._open_as(row[0], f"calls:{account}")
+
+    def change_own_calls(
+        self, account: str, change: Callable[[str | None], str | None]
+    ) -> str | None:
+        """Replace them with what ``change`` makes of them, with no other change in between;
+        ``None`` removes them."""
+        with self._lock:
+            body = change(self._own_calls(account))
+            if body is None:
+                self._db.execute("DELETE FROM own_calls WHERE account = ?", (account,))
+                return None
+            sealed = body if self._key is None else self._key.seal(body, f"calls:{account}")
+            self._db.execute(
+                "INSERT INTO own_calls (account, body) VALUES (?,?) "
+                "ON CONFLICT (account) DO UPDATE SET body = excluded.body",
+                (account, sealed),
+            )
+        return body
+
     def prep_done(self, account: str, league: str) -> str | None:
         """What was done to prepare for a league's draft, as JSON text."""
         with self._lock:
@@ -518,8 +551,8 @@ class NoteStore:
         return body
 
     def count(self, account: str) -> int:
-        """Players with notes, and leagues with a plan or goals, notes on leaguemates or
-        finished preparation."""
+        """Players with notes, leagues with a plan or goals, notes on leaguemates or finished
+        preparation, and one for the person's own calls."""
         with self._lock:
             return self._count(account) + sum(
                 int(self._db.execute(query, (account,)).fetchone()[0])
@@ -528,6 +561,7 @@ class NoteStore:
                     "UNION SELECT league FROM goals WHERE account = ?1)",
                     "SELECT COUNT(*) FROM mates WHERE account = ? AND emptied = 0",
                     "SELECT COUNT(*) FROM prep_done WHERE account = ?",
+                    "SELECT COUNT(*) FROM own_calls WHERE account = ?",
                 )
             )
 
@@ -539,6 +573,7 @@ class NoteStore:
             goals = self._db.execute("DELETE FROM goals WHERE account = ?", (account,))
             mates = self._db.execute("DELETE FROM mates WHERE account = ?", (account,))
             done = self._db.execute("DELETE FROM prep_done WHERE account = ?", (account,))
+            calls = self._db.execute("DELETE FROM own_calls WHERE account = ?", (account,))
             cursor = self._db.execute("DELETE FROM notes WHERE account = ?", (account,))
-            removed = (plans, goals, mates, done, cursor)
+            removed = (plans, goals, mates, done, calls, cursor)
             return sum(query.rowcount for query in removed)

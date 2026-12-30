@@ -4,6 +4,7 @@ import type { JSX } from "preact";
 import { useContext, useState } from "preact/hooks";
 
 import type { BoardOut, BoardPlayer } from "../core/api.gen";
+import { CallMark } from "../calls/CallMark";
 import { bareId } from "../core/player-id";
 import { Tap } from "../player/Tap";
 import { FOUR } from "../rankings/columns";
@@ -158,6 +159,7 @@ function SideRow(props: {
             season={board.standsInFor === null ? null : board.season}
           />
         )}
+        <CallMark player={player} />
         <TagChip note={note} always={false} />
         {kept && <span class="otb-badge otb-kept">Kept</span>}
         {!kept && auction !== null && !(auction.failed && auction.prices === null) && (

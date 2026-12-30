@@ -872,7 +872,7 @@ describe("the page from league settings", () => {
     fireEvent.click(screen.getByText("Make my sheet"));
     await screen.findByLabelText("Draft cheat sheet");
     const posted = sent.find((call) => call.method === "POST");
-    expect(posted?.url).toBe("https://otc.example/api/v1/sheet");
+    expect(posted?.url).toBe("https://otc.example/api/v1/sheet?own_calls=true");
     expect(JSON.parse(posted?.body ?? "{}")).toEqual({
       ...ESPN_DEFAULTS,
       lineup: "sf",

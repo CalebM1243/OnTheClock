@@ -24,6 +24,7 @@ import type { CompareBoardProps } from "./CompareBoard";
 import type { Prices } from "./prices";
 import { bareId } from "../core/player-id";
 import { NO_ROOKIES } from "../core/no-rookies";
+import { CallBadge } from "../calls/CallMark";
 import { STAR_TAG } from "../core/my-list";
 import { Star, TagsContext } from "../ui/tags";
 import { TierStrip, tierHeadId } from "./TierStrip";
@@ -1044,9 +1045,7 @@ export function PlayerRow(props: {
               season={board.standsInFor === null ? null : board.season}
             />
           )}
-          <span class="otb-num otb-pts" title="Projected points">
-            {player.points.toFixed(0)} pts
-          </span>
+          <Points player={player} />
           <Cost player={player} board={board} kept={kept} said={props.gapWords} />
           <OurRank place={props.place} ours={player.valueRank} />
         </span>
@@ -1074,6 +1073,16 @@ export function PlayerRow(props: {
   );
 }
 
+/** His projected points; the badge of the person's own call says both numbers instead. */
+function Points({ player }: { readonly player: BoardPlayer }): JSX.Element | null {
+  if (player.call !== undefined) return null;
+  return (
+    <span class="otb-num otb-pts" title="Projected points">
+      {player.points.toFixed(0)} pts
+    </span>
+  );
+}
+
 function Badges(props: {
   readonly player: BoardPlayer;
   readonly days: number | null;
@@ -1091,6 +1100,7 @@ function Badges(props: {
   const rising = (player.adpChange ?? 0) > 0;
   return (
     <span class="otb-badges">
+      <CallBadge player={player} />
       {!noGap && tagged && (
         <span class={`otb-badge otb-${player.label}`} title={gap}>
           {player.label === "sleeper" ? "▲ Bargain" : "▼ Overpriced"}
