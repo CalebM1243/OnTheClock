@@ -9,8 +9,12 @@ import { openSquares } from "../src/dashboard/open-squares";
 
 afterEach(cleanup);
 
-const likely = (id: string, name: string, position: "RB" | "WR", probability: number): LikelyPick =>
-  ({ playerId: id, name, position, nflTeam: null, probability });
+const likely = (
+  id: string,
+  name: string,
+  position: "RB" | "WR",
+  probability: number,
+): LikelyPick => ({ playerId: id, name, position, nflTeam: null, probability });
 
 /** Four teams, a snake of three rounds, one pick made: the person has spot 4. */
 function draft(over: Partial<DraftSnapshot> = {}): DraftSnapshot {
