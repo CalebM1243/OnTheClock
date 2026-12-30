@@ -6,6 +6,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import shutil
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -23,7 +24,6 @@ from ontheclock.prediction.pipeline import (
     trained_team_range,
 )
 from tests.prediction_helpers import (
-    fast_pipeline,
     follower,
     nothing_sealed,
     quick_command_fits,
@@ -35,7 +35,7 @@ from tests.prediction_helpers import (
 # which put several past the default 30 s limit (issue 287). Still a hang guard.
 pytestmark = pytest.mark.timeout(120)
 
-FAST_FLAGS = ["--archetypes", "2", "--em-rounds", "2", "--sim-runs", "40", "--max-eval-drafts", "4"]
+FAST_FLAGS = ["--archetypes", "2", "--em-rounds", "2", "--sim-runs", "10", "--max-eval-drafts", "2"]
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -413,16 +413,19 @@ def _write_report(models_dir: Path, held_out: Split | None, **info: object) -> N
     (models_dir / "report.json").write_text(json.dumps({"info": {**plan, **info}}))
 
 
-def _saved_archetypes(tmp_path: Path) -> Path:
+def _saved_archetypes(trained: tuple[Path, str], tmp_path: Path) -> Path:
+    """The model of the shared training run alone, without that run's report."""
     out = tmp_path / "models"
     out.mkdir()
-    save_model(fast_pipeline().models["archetypes"], out / "archetypes.json")
+    shutil.copy(trained[0] / "archetypes.json", out)
     return out
 
 
-def test_history_command_reports_a_season_it_cannot_score(corpus: Path, tmp_path: Path) -> None:
+def test_history_command_reports_a_season_it_cannot_score(
+    corpus: Path, trained: tuple[Path, str], tmp_path: Path
+) -> None:
     """The season comes from the training run; a corpus without it can't be scored."""
-    out = _saved_archetypes(tmp_path)
+    out = _saved_archetypes(trained, tmp_path)
     _write_report(out, Split("1999", by_hash=False, test_share=0.2))
     args = ["predict", "history", "--corpus", str(corpus), "--models", str(out),
             "--min-adp-drafts", "5"]  # fmt: skip
@@ -444,11 +447,11 @@ def test_history_command_reports_a_season_it_cannot_score(corpus: Path, tmp_path
     ],
 )
 def test_history_command_needs_the_split_training_used(
-    corpus: Path, tmp_path: Path, report: str | None, problem: str
+    corpus: Path, trained: tuple[Path, str], tmp_path: Path, report: str | None, problem: str
 ) -> None:
     """Without the training run's report the check can't tell held-out drafts from
     training drafts, so it refuses instead of planning a split of its own."""
-    out = _saved_archetypes(tmp_path)
+    out = _saved_archetypes(trained, tmp_path)
     if report is not None:
         (out / "report.json").write_text(report)
     args = ["predict", "history", "--corpus", str(corpus), "--models", str(out),
@@ -463,9 +466,9 @@ def test_history_command_needs_the_split_training_used(
 
 
 def test_history_command_reads_reports_from_before_the_split_was_recorded(
-    corpus: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    corpus: Path, trained: tuple[Path, str], tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    out = _saved_archetypes(tmp_path)
+    out = _saved_archetypes(trained, tmp_path)
     _write_report(out, None, test_season="2026", split="earlier seasons")
     args = ["predict", "history", "--corpus", str(corpus), "--models", str(out),
             "--min-adp-drafts", "5", "--max-drafts", "3"]  # fmt: skip

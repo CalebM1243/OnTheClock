@@ -1847,11 +1847,13 @@ function offSheet(
   sheet: AuctionAdvice,
   snapshot: DraftSnapshot,
   team: TeamState | null,
+  fresh: boolean,
 ): Verdict {
   const sent = (sheet as { onBlock?: AuctionOption | null }).onBlock;
   if (sent !== undefined) {
-    // A row for somebody else is the last player's: his own is on its way.
-    if (sent !== null) return noNumber(block, youLead, "Working out his price…", "");
+    // A row for somebody else is the last player's, and a sheet from before the last sale
+    // was made without him: his own is on its way.
+    if (sent !== null || !fresh) return noNumber(block, youLead, "Working out his price…", "");
     const why = ratesDefender(snapshot)
       ? "We have no projection for him, or we're still working it out"
       : unratedDefender(team);
@@ -1993,8 +1995,9 @@ function blockPlayer(
 }
 
 /** In place of the name of a player with no row. */
-function strangerName(sheet: AuctionAdvice, snapshot: DraftSnapshot): string {
+function strangerName(sheet: AuctionAdvice, snapshot: DraftSnapshot, fresh: boolean): string {
   const sent = (sheet as { onBlock?: AuctionOption | null }).onBlock;
+  if (sent === null && !fresh) return "Next player up";
   if (sent === null && !ratesDefender(snapshot)) return "A player we don't rate";
   // A row for somebody else is the last player's: his own, with his name, is on its way.
   if (sent) return "Next player up";
@@ -2010,6 +2013,7 @@ function onBlockView(
   nflTeams: ReadonlyMap<string, string>,
   sleeperNow: number,
   injury: InjuryLookup,
+  fresh: boolean,
 ): OnBlockView | null {
   const block = liveBlock(news, snapshot, sleeperNow);
   if (block === null) return null;
@@ -2020,7 +2024,7 @@ function onBlockView(
   const maxBid = team?.maxBid ?? null;
   const verdict =
     option === null
-      ? offSheet(block, youLead, sheet, snapshot, team)
+      ? offSheet(block, youLead, sheet, snapshot, team, fresh)
       : onSheet(block, youLead, option, maxBid, team, team === null ? {} : openNow(snapshot, team));
   const left = block.endsAt === null ? null : Math.ceil((block.endsAt - sleeperNow) / 1000);
   const by = bidBy(block, snapshot, mySlot);
@@ -2032,7 +2036,7 @@ function onBlockView(
     bidLine: `$${block.bid} ${by}`.trim(),
     bidBy: by,
     secondsLeft: left === null ? null : Math.max(0, left),
-    stranger: strangerName(sheet, snapshot),
+    stranger: strangerName(sheet, snapshot, fresh),
     likelyPrice: option?.price ?? null,
     ...verdict,
   };
@@ -2158,6 +2162,7 @@ function auctionView(
         nflTeams,
         moment.sleeperNow,
         injury,
+        fresh,
       ),
     },
   };
