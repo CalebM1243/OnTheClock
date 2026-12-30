@@ -20,11 +20,21 @@ import { DropChoices } from "./DropChoices";
 import { usePlayerPlace } from "../player/Tap";
 import type { Asking } from "./find-player";
 import { findWished, onFindWish } from "./find-wish";
-import { freeGroups, gone, helps, inOrder, pointsIn, type FreeOrder } from "./free-groups";
+import {
+  doneWord,
+  freeGroups,
+  gone,
+  helps,
+  inOrder,
+  playsWhen,
+  pointsIn,
+  takeTabWish,
+  type FreeOrder,
+} from "./free-groups";
 import { keptFree, loadFreeKept, type FreePosition, type FreeRead } from "./free-load";
 import { meta } from "./more-meta";
 import { DefensesFor, meetsOf } from "./Meets";
-import { dayAndTime, howToAdd } from "./move-row";
+import { howToAdd } from "./move-row";
 import { percent } from "./owned";
 import { Half, type RowTag } from "./PlayerRow";
 import { ShowAll } from "./ShowAll";
@@ -103,23 +113,6 @@ function leadOpen(answer: FreePlayersAnswer, order: FreeOrder): ComponentChildre
 function tagsOf(row: FreePlayerOut, suggested: boolean): RowTag[] {
   if (suggested) return [{ short: "Suggested above" }];
   return helps(row) && row.clearsFloor !== false ? howToAdd(row.addable, row.player.name) : [];
-}
-
-/** A game this long after its kickoff is over. */
-const GAME_MS = 4 * 60 * 60 * 1000;
-
-/** When he plays this week, in a few words; "" where the schedule isn't known. */
-export function playsWhen(row: FreePlayerOut, now: number): string {
-  if (row.state === "bye") return "Bye";
-  if (row.kickoff === null || row.kickoff === undefined) return "";
-  if (row.state === "ahead") return dayAndTime(row.kickoff);
-  return now - Date.parse(row.kickoff) < GAME_MS ? "Playing now, too late for this week" : "Played";
-}
-
-/** What stands where his points would, once he can score no more of them. */
-function doneWord(row: FreePlayerOut, when: string): string {
-  if (row.state === "bye") return "Bye";
-  return when === "Played" || when === "" ? "Played" : "Playing";
 }
 
 /** The number that leads his row, over what he adds where he helps. In "Would help you" what
@@ -647,12 +640,13 @@ export function FreePlayers(
 ): JSX.Element {
   // Asked for from a spot nobody on the bench fits: that position, still to play.
   const [asked] = useState(takeAsked);
-  const [position, setPosition] = useState<FreePosition | null>(asked?.position ?? null);
+  const [wished] = useState(takeTabWish);
+  const [position, setPosition] = useState<FreePosition | null>(asked?.position ?? wished);
   const [still, setStill] = useState(asked !== null);
   const look = useFinding();
   const card = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (asked !== null) card.current?.scrollIntoView?.({ block: "start" });
+    if (asked !== null || wished !== null) card.current?.scrollIntoView?.({ block: "start" });
   }, []);
   // One row is open at a time.
   const [opened, setOpened] = useState<string | null>(null);

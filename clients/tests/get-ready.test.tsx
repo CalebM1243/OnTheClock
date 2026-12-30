@@ -8,7 +8,14 @@ import { App } from "../src/dashboard/app";
 import { KeepersApp } from "../src/keepers/KeepersApp";
 import { readDraftReadings, type Readings } from "../src/site/draft-reading";
 import { GetReadyLineLater, readyLineSoon } from "../src/site/GetReadyLine";
-import { leftOf, readyFor, ReadyItems, ReadyTag, type GetReadyProps } from "../src/site/GetReady";
+import {
+  awayOffered,
+  leftOf,
+  readyFor,
+  ReadyItems,
+  ReadyTag,
+  type GetReadyProps,
+} from "../src/site/GetReady";
 import { LeagueBar } from "../src/site/LeagueBar";
 import { DEFAULT_SETUP, lineupOf, saveSetup, type LeagueSetup } from "../src/site/league-setup";
 import {
@@ -745,5 +752,20 @@ describe("the league bar names a Sleeper league (#1198)", () => {
     expect(shown({ leagueId: "1190000", username: "me" })).toContain("Sleeper league");
     cleanup();
     expect(shown({ leagueId: "2", username: "me", name: "Other" })).toContain("Sleeper league");
+  });
+});
+
+describe("the line for someone who can't make the draft (#2976)", () => {
+  const offered = (now: number, over: Partial<LeagueSetup> = {}) => {
+    const setup = { ...espn, ...over };
+    const ready = { facts: { "espn:111": facts() }, shapes: {}, printed: {}, practiced: {} };
+    return awayOffered({ setup, ready: ready as unknown as ReturnType<typeof loadReady>, now });
+  };
+
+  it("shows in the week before a snake draft only", () => {
+    expect(offered(DRAFT - 8 * DAY)).toBe(false);
+    expect(offered(DRAFT - 6 * DAY)).toBe(true);
+    expect(offered(DRAFT + DAY)).toBe(false);
+    expect(offered(DRAFT - DAY, { auction: true })).toBe(false);
   });
 });

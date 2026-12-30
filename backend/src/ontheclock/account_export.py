@@ -27,6 +27,7 @@ from ontheclock.alerts_push.store import PushStore
 from ontheclock.api import (
     advice_record,
     board,
+    called,
     chance_line,
     followed,
     monday,
@@ -126,6 +127,9 @@ def _board_notes(app: FastAPI, account_id: int, names: Names) -> Any:
         "draftPlans": [
             {"league": p.league, "plan": json.loads(p.body), "updatedAt": p.updated_at.isoformat()}
             for p in notes.plans(key)
+        ],
+        "goals": [
+            {"league": league, "goals": json.loads(body)} for league, body in notes.all_goals(key)
         ],
         "leaguemates": [
             {
@@ -235,6 +239,14 @@ def _chance_lines(app: FastAPI, account_id: int, names: Names) -> Any:
             "players": dict(line.names),
         }
         for season, week, line in store.everything(caller_key(account_id))
+    ]
+
+
+def _called(app: FastAPI, account_id: int, names: Names) -> Any:
+    store = called.get_called_of(app)
+    return [
+        {"season": season, **asdict(card)}
+        for season, _, card in store.everything(caller_key(account_id))
     ]
 
 
@@ -446,6 +458,7 @@ EXPORTS: Mapping[str, Export] = {
     "advice-record": _advice_record,
     "pickup-record": _pickup_record,
     "chance-lines": _chance_lines,
+    "called-picks": _called,
     "prizes": _prizes,
     "season-previews": _season_previews,
     "monday-mocks": _monday_mocks,
@@ -500,6 +513,7 @@ TABLES: Mapping[str, str] = {
     "notes": "board-notes",
     "list_order": "board-notes",
     "plans": "board-notes",
+    "goals": "board-notes",
     "looks": "board-notes",
     "mates": "board-notes",
     "prep_done": "board-notes",
