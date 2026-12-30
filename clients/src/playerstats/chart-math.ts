@@ -3,7 +3,7 @@
  * the usual amount (a straight line through the dots shown) and where the names go. Pure.
  */
 import type { StatRowOut } from "../core/api.gen";
-import { COLUMNS } from "./columns";
+import { COLUMNS, isFew, valueOf } from "./columns";
 
 export interface Measure {
   readonly key: string;
@@ -21,8 +21,8 @@ export const MEASURES: readonly Measure[] = [
   ...COLUMNS.map((column) => ({
     key: column.key,
     said: column.said,
-    noun: column.said.toLowerCase(),
-    of: (row: StatRowOut) => row[column.key],
+    noun: column.noun ?? column.said.toLowerCase(),
+    of: (row: StatRowOut) => (isFew(row, column.key) ? null : valueOf(row, column.key)),
   })),
   {
     key: "yards",
@@ -51,6 +51,7 @@ export interface Pair {
 
 export const PAIRS: readonly Pair[] = [
   { label: "Targets and points", x: "targets", y: "points" },
+  { label: "Depth and share of throws", x: "targetShare", y: "catchDepth" },
   { label: "Carries and points", x: "carries", y: "points" },
   { label: "Snaps and points", x: "snaps", y: "points" },
   { label: "Near the goal and touchdowns", x: "nearGoal", y: "touchdowns" },

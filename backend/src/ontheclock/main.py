@@ -1818,16 +1818,24 @@ async def _dropping_old(app: FastAPI) -> AsyncIterator[None]:
 @contextlib.asynccontextmanager
 async def _making_last_seasons(app: FastAPI) -> AsyncIterator[None]:
     """Shortly after a start, keeps the finished ESPN leagues whose reads are still here for
-    August (:mod:`ontheclock.api.last_season`)."""
+    August, and from then on works their teams' styles out again for a new pick model
+    (:mod:`ontheclock.api.last_season`)."""
+    styles = last_season.StyleRework(app, busy=lambda: _drafts_under_way(app) > 0)
 
-    async def once() -> None:
+    async def keep() -> None:
         await asyncio.sleep(LAST_SEASONS_AFTER_SECONDS)
         try:
             await last_season.make_all(app)
         except Exception:  # the pages work without the copies; the next start tries again
             log.exception("last season: the copies could not be made")
+        while True:
+            try:
+                await styles.look()
+            except Exception:  # a page that asks works them out itself
+                log.exception("last season: the styles could not be worked out")
+            await asyncio.sleep(last_season.REWORK_LOOK_SECONDS)
 
-    task = asyncio.create_task(once(), name="last-seasons")
+    task = asyncio.create_task(keep(), name="last-seasons")
     try:
         yield
     finally:

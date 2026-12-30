@@ -465,6 +465,44 @@ def test_styles_are_worked_out_once_for_each_model(
             assert len(made) == count
 
 
+def test_a_new_model_is_worked_through_ahead_and_never_during_a_live_draft(
+    server: Any, people: dict[str, Headers], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    jake = people["jake"]
+    with server(JANUARY) as client:
+        send(client, jake, "practice", finished())
+    with server(AUGUST) as client:
+        service = client.app.state.scouting
+        work, mark = service.last_season, ["one"]
+        live = [True]
+        log: list[str] = []
+
+        async def watched(*args: Any) -> Any:
+            assert not live[0]
+            log.append(mark[0])
+            return await work(*args)
+
+        async def model_mark() -> str:
+            return mark[0]
+
+        async def sleep(seconds: float) -> None:
+            if seconds == api_module.QUIET_SECONDS:
+                log.append("waited")
+                live[0] = False
+
+        monkeypatch.setattr(service, "last_season", watched)
+        monkeypatch.setattr(service, "model_mark", model_mark)
+        rework = api_module.StyleRework(client.app, busy=lambda: live[0], pause=0, sleep=sleep)
+        assert asyncio.run(rework.look()) == 1
+        assert asyncio.run(rework.look()) == 0
+        mark[0], live[0] = "two", True
+        assert asyncio.run(rework.look()) == 1
+        assert log == ["waited", "one", "waited", "two"]
+        # A page that asks finds them ready.
+        assert ESPN_NO_STYLES not in start(client, jake)
+        assert log == ["waited", "one", "waited", "two"]
+
+
 def test_an_accounts_weekly_reads_give_way_before_it(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

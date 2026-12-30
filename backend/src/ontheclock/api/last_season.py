@@ -17,7 +17,7 @@ import logging
 import threading
 import time
 from collections import OrderedDict
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Annotated
@@ -57,6 +57,10 @@ REMEMBER_SECONDS = 24 * 3600.0
 """A person who asks not to be profiled is left out by the next day at the latest."""
 BETWEEN_SECONDS = 1.0
 """Rest between two leagues when the copies are made at start-up."""
+REWORK_LOOK_SECONDS = 600.0
+"""How often the server looks for a new pick model, to work the teams' styles out again."""
+QUIET_SECONDS = 5.0
+"""How often it looks again while a live draft is followed."""
 
 _making = threading.Lock()
 """One copy is made or deleted at a time, so that two reads of a league that arrive
@@ -182,6 +186,65 @@ async def make_all(app: FastAPI, pause: float = BETWEEN_SECONDS) -> int:
     if made:
         log.info("last season: %d copies made from kept reads", made)
     return made
+
+
+# ------------------------------------------------------- the styles, ahead of being asked
+
+
+class StyleRework:
+    """Works each copy's scouting report and starting styles out again for a new pick
+    model, so that nobody waits for it in August: in the background, one league at a time,
+    and none while a live draft is followed. Once for a model; again after a day, when what
+    was worked out is forgotten."""
+
+    def __init__(
+        self,
+        app: FastAPI,
+        *,
+        busy: Callable[[], bool],
+        pause: float = BETWEEN_SECONDS,
+        quiet: float = QUIET_SECONDS,
+        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    ) -> None:
+        self._app = app
+        self._busy = busy
+        self._pause = pause
+        self._quiet = quiet
+        self._sleep = sleep
+        self._done: tuple[str, float] | None = None
+        """The model last worked through, and when."""
+
+    async def look(self) -> int:
+        """One pass, if there is a reason for one: how many copies it went through."""
+        service: ScoutingService | None = getattr(self._app.state, "scouting", None)
+        store = _store(self._app)
+        accounts: AccountStore | None = getattr(self._app.state, "accounts", None)
+        if service is None or store is None or accounts is None:
+            return 0
+        mark = await service.model_mark()
+        if mark is None:
+            return 0
+        if self._done is not None:
+            done, at = self._done
+            if done == mark and time.monotonic() - at < REMEMBER_SECONDS:
+                return 0
+        went = 0
+        for account_id in await asyncio.to_thread(store.accounts):
+            account = await asyncio.to_thread(accounts.account_by_id, account_id)
+            if account is None:
+                continue
+            for copy, _ in await asyncio.to_thread(_all, store, account_id):
+                while self._busy():
+                    await self._sleep(self._quiet)
+                try:
+                    await scouted(Who.account(self._app, account_id), copy.league_id)
+                    went += 1
+                except Exception as exc:  # one league is never why the others wait
+                    log.warning("last season: styles not worked out (%s)", type(exc).__name__)
+                await forget_if_deleted(self._app, account)
+                await self._sleep(self._pause)
+        self._done = mark, time.monotonic()
+        return went
 
 
 # -------------------------------------------------------------------------- using it
