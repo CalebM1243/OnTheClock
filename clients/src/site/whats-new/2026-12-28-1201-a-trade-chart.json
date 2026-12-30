@@ -1,5 +1,6 @@
 {
   "title": "A trade chart",
   "text": "One number for every player, so you can add up both sides of a trade.",
-  "href": "/app/trade-chart/"
+  "href": "/app/trade-chart/",
+  "adds": true
 }

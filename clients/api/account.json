@@ -158,6 +158,72 @@
      "account"
     ]
    }
+  },
+  "/api/v1/last-season": {
+   "get": {
+    "description": "This account's ESPN leagues as their last season ended.",
+    "operationId": "list_last_seasons_api_v1_last_season_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/LastSeasonOut"
+         },
+         "title": "Response List Last Seasons Api V1 Last Season Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "List Last Seasons",
+    "tags": [
+     "account"
+    ]
+   }
+  },
+  "/api/v1/last-season/{league}": {
+   "delete": {
+    "description": "Delete one league's copy, now and for that season.",
+    "operationId": "delete_last_season_api_v1_last_season__league__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league",
+      "required": true,
+      "schema": {
+       "pattern": "^[0-9a-zA-Z_-]{8,128}$",
+       "title": "League",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "404": {
+      "description": "No such copy."
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Delete Last Season",
+    "tags": [
+     "account"
+    ]
+   }
   }
  },
  "schemas": {
@@ -338,6 +404,36 @@
     "count"
    ],
    "title": "KeptOut",
+   "type": "object"
+  },
+  "LastSeasonOut": {
+   "additionalProperties": false,
+   "properties": {
+    "league": {
+     "title": "League",
+     "type": "string"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "readAt": {
+     "format": "date-time",
+     "title": "Readat",
+     "type": "string"
+    },
+    "season": {
+     "title": "Season",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "league",
+    "name",
+    "season",
+    "readAt"
+   ],
+   "title": "LastSeasonOut",
    "type": "object"
   },
   "LeagueChoice": {

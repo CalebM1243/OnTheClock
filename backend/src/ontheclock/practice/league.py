@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import random
 from dataclasses import dataclass
+from datetime import date
 from typing import Annotated, Literal
 
 from pydantic import Field, model_validator
@@ -212,6 +213,14 @@ TRADES_LEFT_OUT = (
 )
 
 
+def last_season_note(read: date) -> str:
+    """Said wherever a league's last-season copy is used."""
+    return (
+        f"Your league as it was on {read:%B} {read.day}. Open it on ESPN after it is renewed "
+        "to bring it up to date."
+    )
+
+
 @dataclass
 class LeftOut:
     """What a league has that practice does not use, and what was changed for this
@@ -223,10 +232,13 @@ class LeftOut:
     traded_picks: bool = False
     swapped_with: str | None = None
     """The team the person swapped first-round spots with."""
+    last_season: date | None = None
+    """The day ESPN was read for last season's copy of the league, when that is used."""
 
     def notes(self, *, auction: bool) -> tuple[str, ...]:
         """The sentences to show; an auction has no picks to trade."""
         return (
+            *((last_season_note(self.last_season),) if self.last_season else ()),
             *((KEEPERS_LEFT_OUT,) if self.keepers else ()),
             *((TRADES_LEFT_OUT,) if self.traded_picks and not auction else ()),
             *(

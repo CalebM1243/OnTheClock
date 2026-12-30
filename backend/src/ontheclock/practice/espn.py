@@ -21,6 +21,7 @@ import time
 from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Literal
 
 from ontheclock.adapters.errors import UnexpectedPayloadError
@@ -60,6 +61,9 @@ class KeptLeague:
     team_id: int
     league: EspnLeague
     at: float
+    last_season: date | None = None
+    """The league as its season ended (:mod:`ontheclock.practice.last_season`), used once the
+    newer read has run out: the day ESPN was read for it."""
 
     @property
     def name(self) -> str:

@@ -1,5 +1,6 @@
 {
   "platform": "sleeper",
+  "lastSeason": false,
   "seasonsRead": [
     "2026",
     "2025"
