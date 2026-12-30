@@ -23,10 +23,19 @@ export function stepOf(scores: readonly number[]): number {
   return fine ? 0.01 : 0.1;
 }
 
-const shown = (value: number, step: number): string => value.toFixed(step < 0.1 ? 2 : 1);
+/** Under this gap the scores beside the sentence can read as level: the hundredths decide. */
+const CLOSE = 0.1;
 
-/** `gap`: what the side behind (or level) is short of the other; the shortest step more wins. */
-const over = (gap: number, step: number): string => shown(Math.max(gap, 0) + step, step);
+/** One decimal, as the scores beside it, rounded up so that it is always enough; two where
+ * the hundredths decide. `gap` is what one side is short of the other. */
+function shown(value: number, gap: number, step: number): string {
+  if (step < 0.1 && gap < CLOSE - 1e-6) return value.toFixed(2);
+  return (Math.ceil(value * 10 - 1e-6) / 10).toFixed(1);
+}
+
+/** What the side behind (or level) needs: the shortest step more wins. */
+const over = (gap: number, step: number): string =>
+  shown(Math.max(gap, 0) + step, Math.max(gap, 0), step);
 
 const together = (side: readonly LineupNameOut[]): string => (side.length > 1 ? " together" : "");
 
@@ -70,7 +79,7 @@ function countedWords(one: LineupNameOut, gap: number, step: number): string | n
   if (reached === undefined || reached === null || !games) return null;
   const record = `${reached} of ${games} ${games === 1 ? "game" : "games"} this season`;
   if (!scored) return `He has scored that in ${record}.`;
-  const whole = shown(scored + Math.max(gap, 0) + step, step);
+  const whole = shown(scored + Math.max(gap, 0) + step, Math.max(gap, 0), step);
   return `That is a ${whole} game. He has had one in ${record}.`;
 }
 
