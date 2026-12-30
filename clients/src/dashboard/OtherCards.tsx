@@ -7,7 +7,7 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { Readings } from "../site/draft-reading";
-import { LeftToDo, leftFor } from "../site/LeftToDo";
+import { inUse, LeftToDo, leftFor, listAsked } from "../site/LeftToDo";
 import { LeadCard } from "./Lobby";
 import { useDetails, type NextLeague } from "./lobby-read";
 import { draftWhen, type NextDraft } from "./next-drafts";
@@ -51,7 +51,7 @@ function Opened(props: One): JSX.Element {
         read={read}
         league={key}
         spot={details.slot}
-        onBoard={() => props.onBoard(league)}
+        onBoard={(at) => props.onBoard(league, at)}
       />
     </>
   );
@@ -59,7 +59,10 @@ function Opened(props: One): JSX.Element {
 
 function Fold(props: One & { readonly readings: Readings | undefined }): JSX.Element {
   const { draft, page, clashes } = props;
-  const [open, setOpen] = useState(false);
+  // Opened at the list's address, the card of the league in use is the one asked for.
+  const [open, setOpen] = useState(
+    () => listAsked() && inUse(page.storage, `${draft.platform ?? "sleeper"}:${draft.leagueId}`),
+  );
   const left = leftFor({
     storage: page.storage,
     readings: props.readings,
@@ -68,7 +71,11 @@ function Fold(props: One & { readonly readings: Readings | undefined }): JSX.Ele
   const when = draftWhen(draft, Date.now());
   const clash = clashes.get(draft.leagueId);
   return (
-    <details class="ots-card otd-fold" onToggle={(event) => setOpen(event.currentTarget.open)}>
+    <details
+      class="ots-card otd-fold"
+      open={open}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
       <summary>
         <span>{draft.name}</span>
         {when === "" ? null : <small>{when}</small>}

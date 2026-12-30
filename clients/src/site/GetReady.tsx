@@ -1,7 +1,8 @@
 /**
  * What is done and what is left before the draft. On the prep pages it is a tag in the
- * league's row ("5 to do") that opens the list under it; on the Draft page, one line. A
- * league that was only typed has no date, read or sheet to check, so nothing shows.
+ * league's row ("5 to do") that leads to the list on the Draft page (LeftToDo.tsx). A
+ * league that was only typed has no date, read or sheet to check: there the tag opens what
+ * its settings lack.
  */
 import type { JSX } from "preact";
 
@@ -28,8 +29,6 @@ export interface GetReadyProps {
   readonly now?: number;
   /** The reader's time zone; the browser's own by default. */
   readonly timeZone?: string;
-  /** The Draft page's line: the league's name, when the person has several. */
-  readonly name?: string;
   /** When draft rooms were last read, once the server has answered. */
   readonly readings?: Readings | undefined;
 }
@@ -118,7 +117,9 @@ export function readyFor(props: GetReadyProps): Ready | null {
 
 export const leftOf = (items: readonly Item[]): number => items.filter(isOpen).length;
 
-/** "5 to do" in the league's row: opens the list under it. */
+const tagWords = (left: number): string => (left === 0 ? "All set" : `${left} to do`);
+
+/** "5 to do" in the league's row: opens what is under it. */
 export function ReadyTag(props: {
   readonly left: number;
   readonly open: boolean;
@@ -133,8 +134,17 @@ export function ReadyTag(props: {
       aria-expanded={props.open}
       onClick={props.onToggle}
     >
-      <span>{left === 0 ? "All set" : `${left} to do`}</span>
+      <span>{tagWords(left)}</span>
     </button>
+  );
+}
+
+/** The same tag before a draft: the way to the list on the Draft page, its one home. */
+export function ReadyLink({ left }: { readonly left: number }): JSX.Element {
+  return (
+    <a class="ots-todo" data-left={left > 0} href={READY_HREF}>
+      <span>{tagWords(left)}</span>
+    </a>
   );
 }
 
@@ -153,76 +163,17 @@ export function awayOffered(props: GetReadyProps): boolean {
   return left >= 0 && left <= WEEK;
 }
 
-/** The list itself: the draft date, each thing done or to do, and what draft night takes. */
+/** What the settings themselves lack, under the tag: a league with no draft ahead, or
+ * settings that were typed. The list before a draft is on the Draft page (LeftToDo.tsx). */
 export function ReadyItems(props: {
-  readonly platform: "espn" | "sleeper" | "yahoo";
-  /** The draft date line; null after the draft, when only the settings are left. */
-  readonly date: string | null;
   readonly items: readonly Item[];
   readonly onFix: (at: Fix) => void;
-  /** The line for someone who can't make the draft ({@link awayOffered}). */
-  readonly away?: boolean;
 }): JSX.Element {
-  const { date } = props;
   return (
-    <>
-      {date === null || date === "" ? null : (
-        <p class="ots-ready-date">
-          <strong>Get ready</strong> <span>{date}</span>
-        </p>
-      )}
-      <ul>
-        {props.items.map((item) => (
-          <Row key={item.text} item={item} onFix={props.onFix} />
-        ))}
-      </ul>
-      {props.away === true && (
-        <p class="ots-league-note">
-          Can't make it? <a href="/app/away/">Set up your draft beforehand</a>
-        </p>
-      )}
-      {date === null || props.platform === "yahoo" ? null : (
-        <p class="ots-league-note">
-          {props.platform === "espn"
-            ? "On draft night, open the ESPN draft room on your computer. The panel appears by itself."
-            : "On draft night, open the Draft page and press Open the draft."}
-        </p>
-      )}
-    </>
-  );
-}
-
-/** One line for the Draft page, where people land: how much is left, linking to the list on
- * the Prep board. Nothing for a league that was only typed, or one that has drafted. */
-export function GetReadyLine(props: GetReadyProps): JSX.Element | null {
-  const list = readyFor(props);
-  if (list === null) return null;
-  const left = leftOf(list.items);
-  const whose = props.name === undefined ? "" : `${props.name}: `;
-  // Nothing was read of this league here yet: counting what's "left" would be a guess.
-  if (!list.checked) {
-    return (
-      <p class="ots-ready-line">
-        <a href={READY_HREF}>
-          {props.name === undefined
-            ? "Get ready for your draft"
-            : `Get ready for ${props.name}'s draft`}
-        </a>
-        {" · open the Board to check your league"}
-      </p>
-    );
-  }
-  const note = list.items.find((item) => item.mark === "note");
-  return (
-    <>
-      <p class="ots-ready-line">
-        <a href={READY_HREF}>
-          {whose}Get ready:{" "}
-          {list.done ? "all set" : left === 1 ? "1 thing left" : `${left} things left`}
-        </a>
-        {list.date === "" ? "" : ` · ${list.date}`}
-      </p>
-      {note === undefined ? null : <p class="ots-ready-line">{note.text}</p>}
-    </>
+    <ul>
+      {props.items.map((item) => (
+        <Row key={item.text} item={item} onFix={props.onFix} />
+      ))}
+    </ul>
   );
 }

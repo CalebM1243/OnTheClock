@@ -1,26 +1,26 @@
 /**
- * What is left before the draft, as rows on the Draft page: the first few things from the
- * "Get ready" list, each leading to where it is done, and the way to the whole list. It loads
- * after the page is up (LeftToDoLater), so the page a person lands on is no heavier for it.
+ * What is left before the draft, as rows on the Draft page: the one "Get ready" list, each
+ * row leading to where it is done. It loads after the page is up (LeftToDoLater), so the
+ * page a person lands on is no heavier for it.
  */
-import type { JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import type { ComponentChildren, JSX, RefObject } from "preact";
+import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { TextStore } from "../dashboard/remembered";
 import { useComeBack } from "./come-back";
 import type { Readings } from "./draft-reading";
-import { readyFor } from "./GetReady";
+import { DraftReminderLater } from "./DraftReminderLater";
+import { awayOffered, readyFor } from "./GetReady";
 import { Icon, type IconName } from "./Icon";
 import { cleanSetup, loadSetup, type LeagueSetup } from "./league-setup";
-import { LEFT_CSS } from "./left-to-do.styles";
-import { READY_HREF } from "./links-to";
-import { isOpen, leagueKey, loadReady, type Item } from "./ready";
+import { LEFT_CSS, LOOSE_CSS } from "./left-to-do.styles";
+import { boardFix, READY_HREF } from "./links-to";
+import { isOpen, leagueKey, loadReady, type Fix, type Item, type Ready } from "./ready";
 import { keptSetups } from "./setups";
 
 /** For a page that loads this part by itself and has no other use for the reading. */
 export { readDraftReadings } from "./draft-reading";
 
-const MOST = 3;
 const MARKS = { done: "check", todo: "circle", warn: "triangle-alert" } as const;
 
 export interface LeftToDoProps {
@@ -32,8 +32,11 @@ export interface LeftToDoProps {
   readonly spot?: number | null | undefined;
   /** Asks when draft rooms were last read on this account; without it that is left out. */
   readonly read?: (() => Promise<Readings | undefined>) | undefined;
-  /** Makes `league` the one the Board shows, then opens the Board. */
-  readonly onBoard: () => void;
+  /** Makes `league` the one the Board shows, then opens the Board (at a field of its form). */
+  readonly onBoard: (at?: Fix) => void;
+  /** The key to ask about phone reminders with ("" for a sign-in). Left out, or for a league
+   * whose draft has no reminder, no switch is shown. */
+  readonly token?: string | undefined;
   /** Rows under the list that have nothing to tick: a way somewhere, or one thing to know. */
   readonly also?: readonly Also[] | undefined;
   /** A row above the list: what comes before anything in it (a keeper league's keepers). */
@@ -71,31 +74,82 @@ const saysMore = (item: Item): boolean =>
   item.link?.href.startsWith("/app/guide/") === true ||
   !item.link;
 
-function Row(props: { readonly item: Item }): JSX.Element {
-  const { item } = props;
-  const { mark, text, link } = item;
-  if (mark === "done" || mark === "note") {
+type OnBoard = LeftToDoProps["onBoard"];
+
+/** A link to the Board's form, which first makes this the Board's league. */
+function FixLink(props: {
+  readonly at: Fix;
+  readonly onBoard: OnBoard;
+  readonly children: ComponentChildren;
+}): JSX.Element {
+  return (
+    <a
+      href={boardFix(props.at)}
+      onClick={(event) => {
+        event.preventDefault();
+        props.onBoard(props.at);
+      }}
+    >
+      {props.children}
+    </a>
+  );
+}
+
+/** A thing with nothing to tick: what there is to know, and the way to set it if there is one. */
+function Note({ item, onBoard }: { readonly item: Item; readonly onBoard: OnBoard }) {
+  return (
+    <li data-mark="note">
+      <small>
+        {item.text}
+        {item.fix === undefined ? null : (
+          <>
+            {" "}
+            <FixLink at={item.fix.at} onBoard={onBoard}>
+              {item.fix.label}
+            </FixLink>
+          </>
+        )}
+      </small>
+    </li>
+  );
+}
+
+function Row(props: { readonly item: Item; readonly onBoard: OnBoard }): JSX.Element {
+  const { item, onBoard } = props;
+  const { mark, link, fix } = item;
+  if (mark === "note") return <Note item={item} onBoard={onBoard} />;
+  if (mark === "done") {
     return (
       <li data-mark={mark}>
-        {mark === "done" ? (
-          <span class="otd-mark">
-            <Icon name={MARKS.done} size={18} />
-          </span>
-        ) : null}
-        {mark === "done" ? text : <small>{text}</small>}
+        <span class="otd-mark">
+          <Icon name={MARKS.done} size={18} />
+        </span>
+        {item.text}
       </li>
     );
   }
+  const words = (
+    <>
+      {taskOf(item)}
+      {saysMore(item) ? <small>{item.text}</small> : null}
+    </>
+  );
   return (
     <li data-mark={mark}>
       <span class="otd-mark">
         <Icon name={MARKS[mark]} size={18} />
       </span>
-      <a href={link?.href ?? READY_HREF}>
-        {taskOf(item)}
-        {saysMore(item) ? <small>{text}</small> : null}
-      </a>
-      <Icon name="chevron-right" />
+      {link !== undefined ? (
+        <a href={link.href}>{words}</a>
+      ) : fix !== undefined ? (
+        <FixLink at={fix.at} onBoard={onBoard}>
+          {words}
+        </FixLink>
+      ) : (
+        // Done away from here (ESPN): nothing to press.
+        <span class="otd-also">{words}</span>
+      )}
+      {link === undefined && fix === undefined ? null : <Icon name="chevron-right" />}
     </li>
   );
 }
@@ -110,6 +164,12 @@ function Done({ items }: { readonly items: readonly Item[] }): JSX.Element | nul
         {items.map((item) => (
           <li key={item.text}>
             <s>{item.text}</s>
+            {item.link === undefined ? null : (
+              <>
+                {" "}
+                <a href={item.link.href}>{item.link.label}</a>
+              </>
+            )}
           </li>
         ))}
       </ul>
@@ -165,22 +225,17 @@ export function leftFor(
   return ready === null || !ready.checked ? null : ready.items.filter(isOpen).length;
 }
 
-/** The rows to show of a list: how many things are left, the first of what is open (and
- * whatever the page needs saying once), and what is done. */
+/** A list's rows: how many things are left, everything still open (what is counted first,
+ * then what is optional), and what is done. */
 function shown(items: readonly Item[]) {
   const count = items.filter(isOpen).length;
-  // What is worth making (it has a `task`) comes after what is counted, and says it is
-  // optional: mixed in, "3 things left" stood over five open circles.
-  const first = [
-    ...items.filter(isOpen).slice(0, MOST),
-    ...items.filter((item) => item.task !== undefined),
-  ];
+  const undone = items.filter((item) => item.mark !== "done" && item.mark !== "note");
+  const first = [...undone.filter(isOpen), ...undone.filter((item) => !isOpen(item))];
   const all: readonly Item[] =
     count === 0 ? [{ mark: "done", text: "You're all set for draft night" }, ...first] : first;
-  const notes = items.filter((item) => item.mark === "note");
   return {
     count,
-    rows: [...all, ...notes],
+    rows: [...all, ...items.filter((item) => item.mark === "note")],
     done: items.filter((item) => item.mark === "done"),
   };
 }
@@ -193,8 +248,60 @@ const named = (props: LeftToDoProps) =>
     ? { "aria-labelledby": titleId(props) }
     : { "aria-label": `Left to do for ${props.of}` };
 
+const AWAY: Also = {
+  icon: "clock",
+  name: "Can't make it?",
+  text: "Set up your draft beforehand",
+  href: "/app/away/",
+};
+
+/** The list, its date checks and what goes under it, from what is kept and was read. */
+function listNow(props: LeftToDoProps, readings: Readings | undefined) {
+  const setup = setupNow(props);
+  const input = {
+    setup,
+    ready: loadReady(props.storage),
+    readings,
+    ...(props.now === undefined ? {} : { now: props.now }),
+  };
+  const mine = leagueKey(setup.source) === props.league;
+  const ready: Ready | null = mine ? readyFor(input) : null;
+  const away = mine && awayOffered(input) ? [AWAY] : [];
+  return { ready, under: [...(props.also ?? []), ...away] };
+}
+
+/** Opened at the list's address: the list of the league in use comes into view. */
+function useAsked(here: boolean): RefObject<HTMLElement | null> {
+  const section = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (here && listAsked()) section.current?.scrollIntoView?.({ block: "start" });
+  }, [here]);
+  return section;
+}
+
+/** Whether the address asks for the list. */
+export const listAsked = (): boolean => location.hash === new URL(READY_HREF, location.href).hash;
+
+/** Whether `league` is the one in use: with several drafts, the list that was asked for. */
+export const inUse = (storage: TextStore, league: string): boolean =>
+  leagueKey(loadSetup(storage).source) === league;
+
+/** The phone reminders, which know the drafts of Sleeper and ESPN leagues only. */
+function Reminders(props: LeftToDoProps): JSX.Element | null {
+  const { token, league, storage } = props;
+  if (token === undefined || props.of !== undefined || league.startsWith("yahoo:")) return null;
+  return (
+    <DraftReminderLater
+      serverUrl={location.origin}
+      token={token}
+      fetch={(url, init) => fetch(url, init)}
+      storage={storage}
+    />
+  );
+}
+
 export function LeftToDo(props: LeftToDoProps): JSX.Element | null {
-  const { storage, league, read, also = [] } = props;
+  const { storage, league, read } = props;
   const [readings, setReadings] = useState<Readings | undefined>(undefined);
   // Marks made on another page, and a draft room read meanwhile, show on coming back.
   const back = useComeBack();
@@ -210,22 +317,14 @@ export function LeftToDo(props: LeftToDoProps): JSX.Element | null {
       live = false;
     };
   }, [league, back]);
-  const setup = setupNow(props);
-  const mine = leagueKey(setup.source) === league;
-  const ready = mine
-    ? readyFor({
-        setup,
-        ready: loadReady(storage),
-        readings,
-        ...(props.now === undefined ? {} : { now: props.now }),
-      })
-    : null;
+  const section = useAsked(inUse(storage, league));
+  const { ready, under } = listNow(props, readings);
   const above = props.first === undefined ? null : <AlsoRow row={props.first} />;
-  const under = also.map((row) => <AlsoRow key={row.name} row={row} />);
-  // The Board is on another league, or nothing was read of this one: a count would be a guess.
-  if (ready === null || !ready.checked) {
+  const also = under.map((row) => <AlsoRow key={row.name} row={row} />);
+  // The Board is on another league, so there is nothing to list until it is on this one.
+  if (ready === null) {
     return (
-      <section class="ots-card otd-left" {...named(props)}>
+      <section class="ots-card otd-left" ref={section} {...named(props)}>
         <style>{LEFT_CSS}</style>
         <div class="otd-left-head">
           <h2 id={titleId(props)}>Before draft night</h2>
@@ -234,7 +333,7 @@ export function LeftToDo(props: LeftToDoProps): JSX.Element | null {
           {above}
           <li>
             <a
-              href={READY_HREF}
+              href="/app/board/"
               onClick={(event) => {
                 event.preventDefault();
                 props.onBoard();
@@ -244,31 +343,50 @@ export function LeftToDo(props: LeftToDoProps): JSX.Element | null {
             </a>
             <Icon name="chevron-right" />
           </li>
-          {under}
+          {also}
         </ul>
       </section>
     );
   }
   const { count, rows, done } = shown(ready.items);
   return (
-    <section class="ots-card otd-left" {...named(props)}>
+    <section class="ots-card otd-left" ref={section} {...named(props)}>
       <style>{LEFT_CSS}</style>
       <div class="otd-left-head">
+        {/* A count of a league nothing was read of would be a guess. */}
         <h2 id={titleId(props)}>
-          {count === 0
+          {count === 0 || !ready.checked
             ? "Before draft night"
             : `${count} ${count === 1 ? "thing" : "things"} left to do`}
         </h2>
-        <a href={READY_HREF}>The whole list</a>
       </div>
       <ul class="otd-rows">
         {above}
         {rows.map((item) => (
-          <Row key={item.text} item={item} />
+          <Row key={item.text} item={item} onBoard={props.onBoard} />
         ))}
-        {under}
+        {also}
       </ul>
       <Done items={done} />
+      <Reminders {...props} />
     </section>
+  );
+}
+
+/** The list for the league saved here, on a Draft page with no draft card of its own: nothing
+ * for settings that were only typed, or a league that has drafted. */
+export function SavedList(props: Pick<LeftToDoProps, "storage" | "read" | "token">) {
+  const setup = loadSetup(props.storage);
+  const league = leagueKey(setup.source);
+  if (league === null || readyFor({ setup, ready: loadReady(props.storage) }) === null) return null;
+  return (
+    <>
+      <style>{LOOSE_CSS}</style>
+      <LeftToDo
+        {...props}
+        league={league}
+        onBoard={(at) => location.assign(at === undefined ? "/app/board/" : boardFix(at))}
+      />
+    </>
   );
 }

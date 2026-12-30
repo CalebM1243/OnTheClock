@@ -25,9 +25,10 @@ import {
 import type { Readings } from "../site/draft-reading";
 import { isRememberedDrafted, rememberDrafted } from "../league/drafted-leagues";
 import { openingThursday, isBetweenSeasons } from "../league/kickoff";
-import { GetReadyLineLater, readyLineSoon } from "../site/GetReadyLine";
+import { SavedListLater, savedListSoon } from "../site/SavedListLater";
 import { useLeftToDo } from "../site/LeftToDoLater";
-import { READY_HREF } from "../site/links-to";
+import type { Fix } from "../site/ready";
+import { boardFix } from "../site/links-to";
 import { Skeleton } from "../site/Skeleton";
 import { Problem } from "../site/Problem";
 import { NO_CONNECTION, OUR_SIDE } from "../site/problem-words";
@@ -483,24 +484,25 @@ function NewSeasonCard(props: {
   );
 }
 
-/** Make `league` the one the Board shows, then open the Board. */
-function openBoard(props: DraftNightProps, league: NextLeague): void {
+/** Make `league` the one the Board shows, then open the Board (at a field of its form). */
+function openBoard(props: DraftNightProps, league: NextLeague, at?: Fix): void {
   const { storage, leagueUser } = props;
+  const href = at === undefined ? "/app/board/" : boardFix(at);
   if (league.platform === "espn") {
     // The chosen league is the Board's already.
     if (league.chosen) {
-      location.assign(READY_HREF);
+      location.assign(href);
       return;
     }
     void import("../site/league-link").then((link) => {
       link.rememberEspn(storage, league.leagueId);
       link.rememberPlatform(storage, "espn");
-      location.assign(READY_HREF);
+      location.assign(href);
     });
     return;
   }
   if (leagueUser === null) {
-    location.assign(READY_HREF);
+    location.assign(href);
     return;
   }
   void import("../site/league-link").then((link) => {
@@ -510,7 +512,7 @@ function openBoard(props: DraftNightProps, league: NextLeague): void {
       name: league.name,
     });
     link.rememberPlatform(storage, "sleeper");
-    location.assign(READY_HREF);
+    location.assign(href);
   });
 }
 
@@ -701,7 +703,8 @@ function Next(props: {
               ? () => loadReadings(token, `${league.platform}:${league.leagueId}`)
               : undefined
           }
-          onBoard={() => openBoard(page, league)}
+          token={ready ? token : undefined}
+          onBoard={(at) => openBoard(page, league, at)}
         />
       )}
       <Prep page={page} league={league} />
@@ -711,7 +714,7 @@ function Next(props: {
           drafts={props.others}
           clashes={clashes}
           leagueFor={props.leagueFor}
-          onBoard={(other) => openBoard(page, other)}
+          onBoard={(other, at) => openBoard(page, other, at)}
           onSheet={(other) => openSheet(page, other)}
         />
       )}
@@ -741,7 +744,7 @@ function draftedBefore(
 
 /** Grey shapes in the card's place, which may turn out to be the form's. */
 function Reading(): JSX.Element {
-  useEffect(readyLineSoon, []);
+  useEffect(savedListSoon, []);
   return <Skeleton shape="card" />;
 }
 
@@ -850,14 +853,18 @@ function useReads(due: number | null, onRetry: (() => void) | undefined): [numbe
   return [look, again];
 }
 
-/** No draft to show: the form, with the "Get ready" line. */
+/** No draft to show: the form, with the list of what is left for the league saved here. */
 function plainForm(props: DraftNightProps, platform: DraftNight["platform"]): DraftNight {
   const { loadReadings, token, ready } = props;
   return {
     kind: "form",
     platform,
     top: (
-      <GetReadyLineLater storage={props.storage} load={loadReadings} token={ready ? token : null} />
+      <SavedListLater
+        storage={props.storage}
+        read={loadReadings !== undefined && ready ? () => loadReadings(token) : undefined}
+        token={ready ? token : undefined}
+      />
     ),
   };
 }

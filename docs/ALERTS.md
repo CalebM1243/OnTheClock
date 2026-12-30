@@ -718,8 +718,8 @@ zone.
 
 ## Reminders before a draft (issue #1347)
 
-**Before my drafts** on the Account page, and **Remind me before my drafts** in the draft's
-"Get ready" list. Turning on **Alert me for all my leagues** turns it on too, and turning that off
+**Before my drafts** on the Account page, and **Remind me before my drafts** under the list of
+what is left on the Draft page. Turning on **Alert me for all my leagues** turns it on too, and turning that off
 turns it off.
 
 - **The evening before**, a day ahead of the draft's own clock time (7 PM instead when

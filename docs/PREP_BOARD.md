@@ -40,10 +40,13 @@ the printed sheet, that it is for pick 1 (an auction has no spot, so nothing is 
 ## Get ready (#998)
 
 Every Prep page has "Your league" in one row: the league by name (never its number), its
-settings, one tag ("3 to do", or "All set") and Change. The tag opens the "Get ready" list
-for a league that was chosen (ESPN or Sleeper; settings that were only typed have no date,
-read or sheet to check, so only what the settings lack is listed). A line that can be fixed
-on the page has a link that opens Change at the right box. `clients/src/site/GetReady.tsx` draws it and `clients/src/site/ready.ts`
+settings, one tag ("3 to do", or "All set") and Change. There is one "Get ready" list, on the
+Draft page (`/app/#get-ready`, `clients/src/site/LeftToDo.tsx`): before a draft the tag leads
+there, and so does the list's old address, `/app/board/#get-ready`. For settings that were
+only typed, a league nothing was read of yet, and a league that has drafted, the tag opens
+what is lacking under the row instead. A line of the list that is fixed in the league's form
+leads to `/app/board/#set-scoring` (or `fill`, `league`, `slot`), which opens Change at that
+box. `clients/src/site/GetReady.tsx` draws the tag and `clients/src/site/ready.ts`
 holds the facts and the words. Every line comes from something this browser already holds
 and nothing is asked of ESPN or Sleeper for it:
 
@@ -76,12 +79,10 @@ and nothing is asked of ESPN or Sleeper for it:
 All of it is kept in `ontheclock.ready.v1` (the newest ten leagues and five unfinished
 practice drafts, every field checked on the way in). The league bar keeps the ESPN and
 Sleeper facts itself, so it is the same on every Prep page; a Sleeper league saved before
-this says its read's age and date aren't known and to fill it in again. The Draft page, where
-people land, has one line, "Get ready: 2 things left", linking to the board's list (nothing
-for a league that was only typed or has drafted, and no count for a league never read here).
-The count is what can be done now. Each page reads the marks again when it comes back into
-view. The list is closed until the tag is pressed, so the row stays 60 px high or less.
-No reminders, alerts or emails.
+this says its read's age and date aren't known and to fill it in again. The count is what
+can be done now, and a league never read here gets none. Each page reads the marks again when
+it comes back into view. "Remind me before my drafts" and, in the week before, the way to set
+up a draft you will miss are under the list on the Draft page.
 
 ## What it shows
 
