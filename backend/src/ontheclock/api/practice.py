@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
@@ -32,7 +32,10 @@ from ontheclock.account_data import forget_if_deleted
 from ontheclock.adapters.errors import AdapterError
 from ontheclock.adapters.sleeper.projections import LIST_FIELDS
 from ontheclock.api import last_season
+from ontheclock.api.board import get_notes
 from ontheclock.api.channel import LiveChannels
+from ontheclock.api.lineup import OMITTED
+from ontheclock.api.plan import get_plan
 from ontheclock.api.scouting import get_report_store_of
 from ontheclock.api.security import (
     Caller,
@@ -61,6 +64,7 @@ from ontheclock.practice.drafts import (
     NothingToUndoError,
     NotYourTurnError,
     PlayerUnavailableError,
+    PracticeDraft,
     PracticeDrafts,
     PracticeError,
     PracticeView,
@@ -77,6 +81,7 @@ from ontheclock.practice.league import PracticeSettings
 from ontheclock.practice.many import ROUNDS, SOON, FirstRounds, FirstRoundsFullError
 from ontheclock.prediction.corpus import scoring_bucket
 from ontheclock.prediction.live import PredictionUnavailableError
+from ontheclock.recommend.live import AdviceUnavailableError
 from ontheclock.scouting.styles import TeamStyles
 from ontheclock.sessions.hub import DraftSession
 from ontheclock.trydraft.keeper import PackKeeper
@@ -162,6 +167,14 @@ class ClockOut(DomainModel):
     manager_id: str
 
 
+def _first(round_: object) -> bool:
+    return round_ == 1
+
+
+def _none_of(count: object) -> bool:
+    return count == 0
+
+
 class PracticeState(DomainModel):
     draft_id: str
     slot: int
@@ -189,6 +202,10 @@ class PracticeState(DomainModel):
     start again from if the server loses the draft)."""
     can_undo: bool = False
     """By hand only: there is a pick to take back."""
+    start_round: int = Field(default=1, exclude_if=_first, json_schema_extra=OMITTED)
+    """The first round the person picked in; left out when it is round 1."""
+    picked_for_you: int = Field(default=0, exclude_if=_none_of, json_schema_extra=OMITTED)
+    """How many of their players were picked for them before it; left out when none were."""
 
 
 class PracticePlayer(DomainModel):
@@ -419,6 +436,8 @@ def _state(view: PracticeView) -> PracticeState:
         by_hand=view.by_hand,
         entered=list(view.entered),
         can_undo=view.can_undo,
+        start_round=view.start_round,
+        picked_for_you=view.picked_for_you,
     )
 
 
@@ -567,17 +586,65 @@ async def start_practice(request: Request, drafts: Drafts) -> PracticeState:
     who = last_season.Who.asking(request)
     league = await last_season.practice_league(who, settings.espn_league)
     styles = await espn_styles(who, settings, league)
+    client = client_address(request)
+    fill = await _early_rounds(request, settings, client)
     try:
         draft = await drafts.create(
             settings,
             styles=styles,
             league=league,
             owner=caller if isinstance(caller, Caller) else None,
-            client=client_address(request),
+            client=client,
+            fill=fill,
         )
+    except FirstRoundsFullError as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
+    except AdviceUnavailableError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     except (PracticeError, PredictionUnavailableError, AdapterError) as exc:
         raise _refused(exc) from exc
     return _state(await draft.view())
+
+
+async def _early_rounds(
+    request: Request, settings: PracticeSettings, client: str
+) -> Callable[[PracticeDraft], Awaitable[None]] | None:
+    """What picks the rounds before ``settings.start_round``; ``None``: it starts at 1.
+    "My plan" is the caller's own for the league practiced in."""
+    if settings.start_round == 1:
+        return None
+    jobs: FirstRounds | None = getattr(request.app.state, "first_rounds", None)
+    if jobs is None:
+        raise HTTPException(status_code=503, detail="practice drafts are not available here")
+    plan: dict[int, list[str]] = {}
+    league = (
+        f"sleeper:{settings.sleeper_league}"
+        if settings.sleeper_league is not None
+        else f"espn:{settings.espn_league}"
+        if settings.espn_league is not None
+        else None
+    )
+    if settings.early == "plan" and league is not None:
+        saved = await get_plan(request, league, get_notes(request))
+        plan = {r.round: [p.player_id for p in r.players] for r in saved.rounds}
+
+    async def fill(draft: PracticeDraft) -> None:
+        await jobs.fill(draft, client, settings.start_round, plan)
+
+    return fill
+
+
+class FillingOut(DomainModel):
+    round: int | None
+    """The round being picked for the caller's new draft; ``None``: none is."""
+
+
+@router.get("/filling", response_model=FillingOut)
+@not_counted("asked while a start is waited for; the start is counted")
+async def filling(request: Request) -> FillingOut:
+    """How far the early rounds of a draft being started have come."""
+    jobs: FirstRounds | None = getattr(request.app.state, "first_rounds", None)
+    return FillingOut(round=None if jobs is None else jobs.filling(client_address(request)))
 
 
 class TookOut(DomainModel):

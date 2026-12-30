@@ -100,6 +100,12 @@ class PracticeSettings(DomainModel):
     )
     """With ``byHand``: players already picked, in order (the page's own copy, to start
     again after the server lost the draft)."""
+    start_round: Literal[1, 4, 7, 10] = 1
+    """The first round the person picks in; the rounds before it are picked for them.
+    Snake and linear drafts against computer teams only."""
+    early: Literal["advice", "plan"] = "advice"
+    """With ``start_round``: who picks for the person before it, the advice or "My plan"
+    (the advice in a round the plan has nobody left for)."""
 
     @model_validator(mode="after")
     def _slots_fit(self) -> PracticeSettings:

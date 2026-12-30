@@ -32,8 +32,10 @@ export function TryDifferently(props: {
   readonly onStarted: (draft: PracticeState, settings?: PracticeSettings) => void;
 }): JSX.Element | null {
   const { api } = props;
-  // A kept player's pick was never a turn to choose at.
-  const mine = props.mine.filter((p) => !p.kept);
+  // A kept player's pick was never a turn to choose at, nor one made for the person before
+  // the round the draft started in.
+  const from = props.settings?.startRound ?? 1;
+  const mine = props.mine.filter((p) => !p.kept && p.round >= from);
   const [busy, setBusy] = useState<PracticePick | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [handOpen, setHandOpen] = useState(false);
