@@ -383,3 +383,23 @@ The page is `/app/monday/` (`clients/src/monday/`): the person's team by round w
 week's name struck through where it changed, who moved, the whole board, the weeks kept, and
 one player's pick week by week. It asks again with growing pauses while a draft is played,
 and stops after ten minutes.
+
+## Draft a past year
+
+`/app/past-year/` (`clients/src/past-year/`, `backend/src/ontheclock/past_year/`): a year from
+2015 to 2025 drafted against computer teams, then its season week by week. It is a game: no
+advice reads it, and it says nothing about our advice.
+
+- **The year** (`data.py`): average picks and their spread from Fantasy Football Calculator, and
+  every week's stats from nflverse, joined by name and position. Read when a year is first asked
+  for (about ten seconds) and kept beside the accounts file; it is not in the repository. A year
+  with more than ten names without a game, or too few for twelve teams, isn't opened.
+  `python -m ontheclock.past_year.data` reads and prints them all.
+- **The draft** (`play.py`, `rules.ts`): the seed shuffles the average picks once, each player by
+  his own spread, and every computer team takes the first one it still has a spot for. The page
+  plays the draft and the server plays it again; `past-year-draft.json` holds the two together.
+- **Lineups** are set for all teams by points a game so far, or by what the average pick promised
+  until a player has three games. Nobody starts on a bye. A player without a line in the weekly
+  file counts as known to be out only if he missed the game before as well, so the first game he
+  misses can count as 0.
+- **No hint before the end:** the board's answer holds no points, and for "Surprise me" no year.
