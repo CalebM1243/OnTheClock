@@ -196,3 +196,23 @@ def test_the_title_words(kind: str, before: str | None, after: str | None, said:
         update={"kind": kind, "before": before, "after": after, "beside": "Al Runner"}
     )
     assert what_happened(made) == said
+
+
+async def test_an_espn_league_is_read_from_the_accounts_copy(store: PushStore) -> None:
+    on(store, "America/Chicago")
+    store.unwatch(1, "sleeper", "1")
+    store.watch(1, League("espn", "77", "", zone="America/Chicago"))
+    fakes = Fakes(store)
+    asked: list[tuple[int, str]] = []
+
+    async def espn(account: int, league_id: str) -> LeagueNewsOut:
+        asked.append((account, league_id))
+        return LeagueNewsOut(
+            state="ok", start="2027-03-03", end="2027-03-09", weeks=40, rows=[row(mine=True)]
+        )
+
+    alerts = NewsAlerts(store, fakes, fakes.read, active=lambda _: True, espn=espn)  # type: ignore[arg-type]
+    await alerts.tick(at("America/Chicago", 3, 9, 9))
+    assert asked == [(1, "77")]
+    assert fakes.reads == []
+    assert fakes.sent[0]["url"] == "/app/league/#week/espn/77"
