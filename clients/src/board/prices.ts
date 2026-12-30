@@ -28,9 +28,11 @@ export async function loadPrices(
   baseUrl: string,
   token: string,
   settings: SheetSettings,
+  /** Count the person's own calls on players. */
+  own = false,
 ): Promise<Prices | null> {
   const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
-  const answer = await loadSheetFromSettings({ fetch, baseUrl, token, sleep }, settings);
+  const answer = await loadSheetFromSettings({ fetch, baseUrl, token, sleep }, settings, own);
   if (answer.kind !== "ok") return null;
   const { advice: served, board } = answer.value;
   const auction = served.advice.auction;

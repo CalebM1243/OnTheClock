@@ -36,12 +36,12 @@ type Answer =
     }
   | { readonly kind: "problem" };
 
-async function read(server: PriceServer, asked: string): Promise<Answer> {
+async function read(server: PriceServer, asked: string, own: boolean): Promise<Answer> {
   // A sheet we can't read counts as no prices too.
   try {
     const { loadPrices } = await import("../board/prices");
     const settings = JSON.parse(asked) as SheetSettings;
-    const found = await loadPrices(server.fetch, server.serverUrl, server.token, settings);
+    const found = await loadPrices(server.fetch, server.serverUrl, server.token, settings, own);
     if (found === null) return { kind: "problem" };
     const { budget, priced } = found;
     return { kind: "ok", rows: [...found.by], budget, priced };
@@ -55,6 +55,8 @@ export function usePrices(
   server: PriceServer,
   storage: TextStore,
   setup: LeagueSetup,
+  /** Count the person's own calls (#3111), and read again when one changed. */
+  own?: { readonly changed: number },
 ): ReadPrices | null {
   const { fetch, serverUrl, token } = server;
   // In an auction every team starts alike: the spot changes nothing.
@@ -63,11 +65,11 @@ export function usePrices(
     storage,
     token,
     what: "auction-prices",
-    of: asked ?? "",
+    of: `${own === undefined ? "" : "own "}${asked ?? ""}`,
     keptFor: KEPT_MS,
     waiting: asked === null,
-    read: () => read(server, asked ?? ""),
-    again: [fetch, serverUrl],
+    read: () => read(server, asked ?? "", own !== undefined),
+    again: [fetch, serverUrl, own?.changed],
   });
   return useMemo(() => {
     if (asked === null) return null;

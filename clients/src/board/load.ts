@@ -41,6 +41,8 @@ export interface Format {
   readonly slots?: Slots;
   /** Only this season's rookies, for a league before its rookie draft. */
   readonly pool?: "rookies";
+  /** Count the person's own calls on players (#3111). Only the Board does. */
+  readonly ownCalls?: boolean;
 }
 
 export function boardPath(format: Format): string {
@@ -56,6 +58,7 @@ export function boardPath(format: Format): string {
     q.set("slots", spots.join(","));
   }
   if (format.pool !== undefined) q.set("pool", format.pool);
+  if (format.ownCalls === true) q.set("own_calls", "true");
   return `/api/v1/board?${q.toString()}`;
 }
 

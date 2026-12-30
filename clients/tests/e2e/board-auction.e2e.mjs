@@ -117,7 +117,7 @@ for (const [width, colorScheme] of [
     await page.route("**/api/v1/board?**", (route) => route.fulfill(json(BOARD)));
     let arrive;
     let held = new Promise((done) => (arrive = done));
-    await page.route("**/api/v1/sheet", async (route) => {
+    await page.route("**/api/v1/sheet?*", async (route) => {
         await held;
         await route.fulfill(json(SHEET));
     });
