@@ -10,7 +10,8 @@ export const PAST_YEAR_CSS = `
 .ots-frame .otpy-setup > * { margin: 0; }
 .otpy-rows { display: flex; flex-wrap: wrap; gap: var(--ot-space-4) var(--ot-space-6); }
 .otpy-row { display: flex; flex-direction: column; gap: var(--ot-space-2); }
-.ots-frame .otpy-row h3 { margin: 0; font-size: var(--ot-text-sm); color: var(--ot-text-2); }
+.otpy-note a { display: inline-block; padding: 13px 0; margin: -13px 0; }
+.ots-frame .otpy-row h2 { margin: 0; font-size: var(--ot-text-sm); color: var(--ot-text-2); }
 .otpy-go { align-self: flex-start; }
 .otpy-before > summary { font-weight: 650; }
 .otpy-before ul, .otpy-list, .otpy-team ul, .otpy-lineup ul, .otpy-others ul { list-style: none; margin: 0; padding: 0; }
@@ -22,6 +23,8 @@ export const PAST_YEAR_CSS = `
 .otpy-draft > *, .otpy-season > *, .otpy-end > * { min-width: 0; margin: 0; }
 .otpy-draft:not([data-view="players"]) .otpy-players, .otpy-draft:not([data-view="team"]) .otpy-team, .otpy-draft:not([data-view="board"]) .otpy-board { display: none; }
 .otpy-views { justify-self: start; }
+/* The stats page makes tables blocks that scroll: the board scrolls in its own box. */
+.ots-frame .otpy-board .otp-board-grid { display: table; overflow: visible; margin: 0; }
 .otpy-find { display: flex; flex-wrap: wrap; gap: var(--ot-space-2) var(--ot-space-3); }
 .ots-frame .otpy-find input { flex: 1 1 200px; }
 .otpy-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--ot-space-3); border-top: 1px solid var(--ot-line); }

@@ -19,7 +19,7 @@ function Row<T extends string | number | null>(props: {
 }): JSX.Element {
   return (
     <div class="otpy-row">
-      <h3>{props.label}</h3>
+      <h2>{props.label}</h2>
       <div class={props.look} role="group" aria-label={props.label}>
         {props.options.map(([value, words]) => (
           <button
@@ -99,7 +99,7 @@ export function Setup(props: {
           onChoose={(teams) => set({ teams })}
         />
         <div class="otpy-row">
-          <h3 id="otpy-spot">Draft spot</h3>
+          <h2 id="otpy-spot">Draft spot</h2>
           <select
             aria-labelledby="otpy-spot"
             value={chosen.seat}
