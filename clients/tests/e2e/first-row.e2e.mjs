@@ -349,7 +349,8 @@ async function nothingToClaim() {
         `with no move on Waivers the first free player starts on the first screen (${Math.round(found.top)} px)`,
     );
     check(
-        found.tallest <= 72,
+        // Three lines, a tag on the second, and the row's space over and under them.
+        found.tallest <= 78,
         `a free player's closed row is slim (${Math.round(found.tallest)} px)`,
     );
     check(

@@ -138,6 +138,21 @@ export function ReadyTag(props: {
   );
 }
 
+const WEEK = 7 * 86_400_000;
+
+/** In the week before a snake draft on ESPN or Sleeper, the page for someone who will be
+ * away is offered (#2976). Not a thing to tick. */
+export function awayOffered(props: GetReadyProps): boolean {
+  const { setup, ready } = props;
+  const key = leagueKey(setup.source);
+  if (key === null || setup.auction || setup.source.kind === "yahoo") return false;
+  const facts = ready.facts[key];
+  const date = facts?.dateMs ?? null;
+  if (date === null || facts?.drafted === true) return false;
+  const left = date - (props.now ?? Date.now());
+  return left >= 0 && left <= WEEK;
+}
+
 /** The list itself: the draft date, each thing done or to do, and what draft night takes. */
 export function ReadyItems(props: {
   readonly platform: "espn" | "sleeper" | "yahoo";
@@ -145,6 +160,8 @@ export function ReadyItems(props: {
   readonly date: string | null;
   readonly items: readonly Item[];
   readonly onFix: (at: Fix) => void;
+  /** The line for someone who can't make the draft ({@link awayOffered}). */
+  readonly away?: boolean;
 }): JSX.Element {
   const { date } = props;
   return (
@@ -159,6 +176,11 @@ export function ReadyItems(props: {
           <Row key={item.text} item={item} onFix={props.onFix} />
         ))}
       </ul>
+      {props.away === true && (
+        <p class="ots-league-note">
+          Can't make it? <a href="/app/away/">Set up your draft beforehand</a>
+        </p>
+      )}
       {date === null || props.platform === "yahoo" ? null : (
         <p class="ots-league-note">
           {props.platform === "espn"

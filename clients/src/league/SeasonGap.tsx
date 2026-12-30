@@ -4,6 +4,7 @@ import { useEffect, useState } from "preact/hooks";
 
 import type { InjuryTeamOut, PlayoffOdds, TransactionCard } from "../core/api.gen";
 import { loadInjuries } from "./injury-load";
+import { GoalList } from "./GoalCards";
 import { loadChoice } from "./load";
 import { gapHeadline, gapOf, luckLine, type Part } from "./season-gap";
 import type { TabProps } from "./types";
@@ -79,6 +80,9 @@ export function SeasonGap(
           <Row key={part.id} part={part} />
         ))}
       </ul>
+      {props.leagueId !== null && card !== null && team !== null && (
+        <GoalList {...props} leagueId={props.leagueId} card={card} team={team} />
+      )}
       {onOpen !== undefined && (
         <div class="otl-gap-links">
           <button type="button" class="ot-btn" onClick={() => onOpen("built")}>

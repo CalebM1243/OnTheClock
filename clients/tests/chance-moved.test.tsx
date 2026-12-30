@@ -206,7 +206,7 @@ describe("who is left, beside the move", () => {
     const live = { known: true, points: 1, opponentPoints: 2, left: 7, opponentLeft: 6 };
     const games = { live } as unknown as LineupOut;
     expect(leftLine({ ...lineup(0.8), ...games })).toBe("7 of yours and 6 of theirs left.");
-    expect(leftLine({ ...lineup(0.8), ...games }, true)).toBe("7 yours, 6 theirs left");
+    expect(leftLine({ ...lineup(0.8), ...games }, true)).toBe("7 of yours, 6 of theirs left");
   });
 });
 

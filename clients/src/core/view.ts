@@ -3132,6 +3132,23 @@ function snakeAdvice(
 
 // ------------------------------------------------------------------ who lasts
 
+/** The pick the odds' second column is about, and each player's chance to be there.
+ * With two picks in a row (no other team picks between) "the following pick" is a minute
+ * after the next one and everyone is still there, so it is the pick after both (#3073);
+ * with none after them there is nothing to say. An older answer has no `afterPickNo`. */
+function secondTurn(report: AvailabilityReport): {
+  readonly pickNo: number | null;
+  readonly chance: (player: AvailabilityReport["players"][number]) => number | null;
+} {
+  const inARow =
+    report.followingPickNo !== null && report.picksBeforeFollowing === report.picksBeforeNext;
+  if (!inARow || (report as { afterPickNo?: number | null }).afterPickNo === undefined) {
+    return { pickNo: report.followingPickNo, chance: (player) => player.pFollowing };
+  }
+  const pickNo = report.afterPickNo;
+  return { pickNo, chance: (player) => (pickNo === null ? null : (player.pAfter ?? null)) };
+}
+
 /** Odds with nothing in them, and why. */
 function noOdds(status: Exclude<OddsView["status"], "ready">, reason: string): OddsView {
   return {
@@ -3174,14 +3191,14 @@ function oddsView(
   const players = withoutTaken(report.players, fresh, takenPlayers(snapshot));
   // The statuses come with the advice: the report only has the odds.
   const injury = injuryLookup(state.advice);
+  const second = secondTurn(report);
   return {
     status: "ready",
     reason: null,
     fresh,
     showNext: !report.onTheClock,
     nextLabel: report.nextPickNo === null ? null : pickLabel(report.nextPickNo, teams),
-    followingLabel:
-      report.followingPickNo === null ? null : pickLabel(report.followingPickNo, teams),
+    followingLabel: second.pickNo === null ? null : pickLabel(second.pickNo, teams),
     rows: players.map((player) => ({
       playerId: player.playerId,
       injury: injury(player.playerId),
@@ -3190,7 +3207,7 @@ function oddsView(
       nflTeam: teamOf(nflTeams, player.playerId, player.nflTeam),
       adp: player.adp,
       next: player.pNext,
-      following: player.pFollowing,
+      following: second.chance(player),
     })),
     notes,
   };

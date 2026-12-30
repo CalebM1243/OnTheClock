@@ -71,9 +71,12 @@ export function AsIf({ opponents }: { readonly opponents: OpponentsView }) {
 /** Who a team will likely take, a row each: picture, short name, chance. With two picks
  * before the person's turn it is the likeliest at each, led by the pick, so that four such
  * teams fit a laptop's column. */
-function Likely({
+export function Likely({
   groups,
+  most,
 }: {
+  /** How many names for each pick; else one where picks lead the rows, and two without. */
+  readonly most?: number;
   readonly groups: readonly {
     readonly pick: string | null;
     readonly likely: readonly LikelyView[];
@@ -81,15 +84,20 @@ function Likely({
 }) {
   if (groups.every((group) => group.likely.length === 0)) return null;
   const led = groups.some((group) => group.pick !== null);
+  const names = most ?? (led ? 1 : 2);
   return (
     <ul class="otc-turn-likely" data-led={String(led)} aria-label="Likeliest picks">
       {groups.flatMap((group) =>
-        group.likely.slice(0, led ? 1 : 2).map((one) => (
+        group.likely.slice(0, names).map((one, place) => (
           <li key={`${group.pick ?? ""}-${one.playerId}`}>
             {group.pick === null ? null : (
               <span class="otc-turn-at num">
-                <span class="otc-sr">At </span>
-                {group.pick}
+                {place > 0 ? null : (
+                  <>
+                    <span class="otc-sr">At </span>
+                    {group.pick}
+                  </>
+                )}
               </span>
             )}
             <Pic
