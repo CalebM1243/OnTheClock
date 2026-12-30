@@ -10,8 +10,8 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { browserStore } from "./browser-store";
 import { Icon } from "./Icon";
 import type { Place } from "./jump-list";
-import { questionKey, readQuestion, type Question } from "./ask";
-import type { Answerable, AskPlace, Told } from "./answers";
+import { questionKey, readQuestion } from "./ask";
+import type { AskPlace, Told } from "./answer-parts";
 import { nameFinder } from "./find-names";
 import { rowsFor, type Row as Item } from "./jump-players";
 import { loadNames } from "./load-names";
@@ -41,6 +41,10 @@ export const JUMP_CSS = `
 .ot-jump-ask input { flex: 1; min-width: 0; height: 56px; border: 0; outline: 0; background: transparent; color: var(--ot-text); font: inherit; font-size: var(--ot-text-lg); }
 .ot-jump-ask input::placeholder { color: var(--ot-muted); }
 .ot-jump-ask kbd, .ot-jump-foot kbd { padding: 2px 6px; border: 1px solid var(--ot-line-strong); border-radius: var(--ot-radius-sm); font: inherit; font-size: var(--ot-text-xs); color: var(--ot-muted); }
+.ot-jump-asks { flex: none; display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--ot-line); }
+.ot-jump-asks button { min-height: 44px; padding: 0 14px; border: 1px solid var(--ot-line-strong); border-radius: var(--ot-radius-pill, 999px); background: transparent; color: var(--ot-text); font: inherit; font-size: var(--ot-text-sm); cursor: pointer; }
+.ot-jump-asks button:hover { background: var(--ot-btn-hover); }
+.ot-jump-asks button:focus-visible { outline: 2px solid var(--ot-focus, #9cc4ff); outline-offset: 2px; }
 .ot-jump-all { display: none; }
 @media ${PHONE} {
   .ot-jump-all { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 0 12px; overflow-wrap: anywhere; min-height: 52px; padding: 4px 20px; border-bottom: 1px solid var(--ot-line); color: var(--ot-text); text-decoration: none; }
@@ -76,11 +80,11 @@ function tabStore(): AskPlace["tab"] {
 
 /** An address of the page that is open changes only what is after its `#`: a page that has
  * drawn that part already is read again, so it takes what was filled in. */
-function goTo(href: string): void {
+function goTo({ href, again }: Told["go"]): void {
   const next = new URL(href, location.href);
   const here = next.pathname === location.pathname && next.search === location.search;
   location.assign(href);
-  if (here && next.hash === "#trade") location.reload();
+  if (here && again === true) location.reload();
 }
 
 /** Go to a place: its address, or what it does here. */
@@ -185,6 +189,36 @@ function AllPages(props: { readonly onTake: () => void }): JSX.Element | null {
   );
 }
 
+/** Up to three questions about the person's own team, while nothing is typed. */
+function Examples(props: {
+  readonly find: ReturnType<typeof nameFinder> | null;
+  readonly onAsk: (text: string) => void;
+}): JSX.Element | null {
+  const { find } = props;
+  const [asks, setAsks] = useState<readonly string[]>([]);
+  useEffect(() => {
+    if (find === null) return undefined;
+    let live = true;
+    void import("./ask-examples").then(
+      ({ examples }) => live && setAsks(examples(placeHere(), find)),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [find === null]);
+  if (asks.length === 0) return null;
+  return (
+    <div class="ot-jump-asks" role="group" aria-label="Ask about your team">
+      {asks.map((text) => (
+        <button key={text} type="button" onClick={() => props.onAsk(text)}>
+          {text}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function List(props: {
   readonly rows: readonly Item[];
   readonly at: number;
@@ -244,10 +278,6 @@ function Ask(props: {
   );
 }
 
-/** Answers.ts can answer these. */
-const answerable = (question: Question | null): question is Answerable =>
-  question !== null && ["start", "trade", "drop", "owner"].includes(question.kind);
-
 /** The answer's own code, asked for with the first question; null until it is here, and on
  * a page with no signal, which lists its results as ever. */
 function useAnswerPart(wanted: boolean) {
@@ -268,12 +298,16 @@ const placeHere = (): AskPlace => ({
 });
 
 /** The question typed, its answer over the list, and what Enter does with it. */
-function useAsking(typed: string, find: ReturnType<typeof nameFinder> | null, close: () => void) {
-  const question = useMemo(
+function useAsking(
+  typed: string,
+  find: ReturnType<typeof nameFinder> | null,
+  close: () => void,
+  ask: (text: string) => void,
+) {
+  const asked = useMemo(
     () => (find === null ? null : readQuestion(typed, find)),
     [typed, find === null],
   );
-  const asked = answerable(question) ? question : null;
   // The same question in other letters ("gibbs or bijan r") keeps its answer.
   const key = asked === null ? "" : questionKey(asked);
   const part = useAnswerPart(asked !== null);
@@ -284,7 +318,7 @@ function useAsking(typed: string, find: ReturnType<typeof nameFinder> | null, cl
   const open = (go: Told["go"]): void => {
     go.before?.();
     close();
-    goTo(go.href);
+    goTo(go);
   };
   return {
     asked: asked !== null && part !== null,
@@ -302,10 +336,23 @@ function useAsking(typed: string, find: ReturnType<typeof nameFinder> | null, cl
           marked={marked}
           onReady={(go) => setReady({ key, go })}
           onGo={open}
+          onAsk={ask}
         />
       ),
   };
 }
+
+/** What the keys do, on a computer. */
+const Keys = (): JSX.Element => (
+  <p class="ot-jump-foot" aria-hidden="true">
+    <span>
+      <kbd>↑</kbd> <kbd>↓</kbd> to move
+    </span>
+    <span>
+      <kbd>Enter</kbd> to go
+    </span>
+  </p>
+);
 
 export function Jump(props: { readonly onGone: () => void }): JSX.Element {
   const box = useRef<HTMLDialogElement>(null);
@@ -317,7 +364,16 @@ export function Jump(props: { readonly onGone: () => void }): JSX.Element {
   const grades = document.documentElement.dataset.grades === "true";
   const found = rowsFor({ ...players, typed, grades, store: browserStore() });
   const close = (): void => leave(box.current, props.onGone);
-  const asking = useAsking(typed, players.find, close);
+  const type = (text: string): void => {
+    setTyped(text);
+    setAt(0);
+  };
+  const ask = (text: string): void => {
+    type(text);
+    // The button that asked is gone with the answer it stood in.
+    box.current?.querySelector("input")?.focus();
+  };
+  const asking = useAsking(typed, players.find, close, ask);
   // The answer stands before the first row: 0 is it, and the rows follow.
   const ahead = asking.asked ? 1 : 0;
   const at = marked - ahead;
@@ -365,26 +421,17 @@ export function Jump(props: { readonly onGone: () => void }): JSX.Element {
       <Ask
         typed={typed}
         marked={found[at] === undefined ? undefined : `ot-jump-${at}`}
-        onTyped={(text) => {
-          setTyped(text);
-          setAt(0);
-        }}
+        onTyped={type}
         onKey={onKey}
       />
+      {typed === "" && <Examples find={players.find} onAsk={ask} />}
       {typed === "" && <AllPages onTake={close} />}
       {asking.draw(at < 0)}
       {(found.length > 0 || !asking.asked) && (
         <List rows={found} at={at} onMark={(row) => setAt(row + ahead)} onTake={go} />
       )}
       {found.length > 0 && !asking.asked && <Said rows={found} typed={typed} />}
-      <p class="ot-jump-foot" aria-hidden="true">
-        <span>
-          <kbd>↑</kbd> <kbd>↓</kbd> to move
-        </span>
-        <span>
-          <kbd>Enter</kbd> to go
-        </span>
-      </p>
+      <Keys />
     </dialog>
   );
 }
