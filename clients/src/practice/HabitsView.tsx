@@ -36,13 +36,17 @@ export function HabitsBody({ past }: { readonly past: readonly PastDraft[] }): J
 
 const times = (n: number): string => (n === 1 ? "1 more time" : `${n} more times`);
 
-const leftOutWords = (n: number): string =>
-  `${n === 1 ? "1 draft is" : `${n} drafts are`} left out: "Finish for me" took more than a third of the team.`;
+const leftOutWords = ({ leftOut, leftOutPart }: Habits): string =>
+  `${leftOut === 1 ? "1 draft is" : `${leftOut} drafts are`} left out: ${
+    leftOutPart
+      ? 'started at a later round, or "Finish for me" took much of the team'
+      : '"Finish for me" took more than a third of the team'
+  }.`;
 
 function Said(props: { readonly habits: Habits; readonly kind: string }): JSX.Element {
   const { habits, kind } = props;
   const league = kind.startsWith("sleeper:") || kind.startsWith("espn:");
-  const leftOut = habits.leftOut > 0 && <p class="otp-note">{leftOutWords(habits.leftOut)}</p>;
+  const leftOut = habits.leftOut > 0 && <p class="otp-note">{leftOutWords(habits)}</p>;
   if (habits.drafts < ENOUGH) {
     return (
       <>

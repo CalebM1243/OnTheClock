@@ -17,11 +17,12 @@ import hashlib
 import logging
 import os
 import threading
-from collections.abc import Awaitable, Callable, Sequence
+import time
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
-from typing import Literal
+from typing import Literal, Protocol
 
 import numpy as np
 
@@ -30,7 +31,7 @@ from ontheclock.engine import DraftEngine
 from ontheclock.practice.drafts import PracticeDraft, PracticeDrafts, PracticeError, Rehearsals
 from ontheclock.practice.espn import KeptLeague
 from ontheclock.practice.league import PracticeSettings
-from ontheclock.prediction.live import PredictionUnavailableError
+from ontheclock.prediction.live import LivePredictor, PredictionUnavailableError
 from ontheclock.recommend.live import AdviceUnavailableError, advise_draft
 from ontheclock.scouting.styles import TeamStyles
 from ontheclock.sessions.advice import AdviceService, Inputs
@@ -122,6 +123,8 @@ class FirstRounds:
             max_workers=1, thread_name_prefix="first-rounds", initializer=_lowest_priority
         )
         self._stop = threading.Event()
+        self._filling: dict[str, int] = {}
+        """Callers whose early rounds are being picked, with the round it is in."""
 
     def ask(
         self,
@@ -182,6 +185,61 @@ class FirstRounds:
         for key, job in list(self._jobs.items()):
             if job.state != "working" and (job.day != today or len(self._jobs) >= MAX_KEPT):
                 del self._jobs[key]
+
+    def filling(self, client: str) -> int | None:
+        """The round being picked for ``client``'s new draft; ``None``: none is."""
+        return self._filling.get(client)
+
+    async def fill(
+        self,
+        draft: PracticeDraft,
+        client: str,
+        start_round: int,
+        plan: Mapping[int, Sequence[str]],
+    ) -> None:
+        """Pick the rounds before ``start_round`` of a new practice draft. The person's
+        seat takes the first player of ``plan``'s round still there, else the advice's
+        first. It runs on this class's one low-priority thread, so a live draft goes
+        first; past the draft's own time limit the rest take the best player left."""
+        if client in self._filling or len(self._filling) >= MAX_WAITING:
+            raise FirstRoundsFullError("Others are being played out. Try again in a few minutes.")
+        self._filling[client] = 1
+        try:
+            inputs = await self._advice.season_inputs(draft.context.season)
+            choose = self._chooser(draft, client, inputs, plan)
+            await draft.fill(start_round, choose, self._pool)
+        finally:
+            del self._filling[client]
+
+    def _chooser(
+        self,
+        draft: PracticeDraft,
+        client: str,
+        inputs: Inputs,
+        plan: Mapping[int, Sequence[str]],
+    ) -> Callable[[DraftEngine], str]:
+        store, payload, researched = inputs
+        context = draft.context
+        baselines = store.board(payload, context.scoring).baselines
+        findings = tuple(researched.findings) if researched is not None else ()
+        me = draft.me.platform_id
+        deadline = time.monotonic() + self._drafts.limits.cpu_seconds
+
+        def choose(engine: DraftEngine) -> str:
+            clock = engine.on_the_clock()
+            number = 1 if clock is None else clock.round
+            self._filling[client] = number
+            for wanted in plan.get(number, ()):
+                player_id = wanted.split(":", 1)[-1]
+                if draft.takeable(player_id):
+                    return player_id
+            if time.monotonic() > deadline or self._stop.is_set():
+                return draft.best_left()
+            seed = hashlib.sha256(f"{context.draft_id}:{me}:{engine.version}".encode()).digest()
+            rng = np.random.default_rng(int.from_bytes(seed[:8], "big"))
+            return first_advice(draft, engine, me, baselines, findings, rng)
+
+        return choose
 
     @property
     def advice(self) -> AdviceService:
@@ -300,8 +358,18 @@ class FirstRounds:
         )
 
 
+class Room(Protocol):
+    """What the advice is asked with: a draft's pick model and its room's list."""
+
+    @property
+    def predictor(self) -> LivePredictor: ...
+
+    @property
+    def room_list(self) -> Mapping[str, float] | None: ...
+
+
 def first_advice(
-    rehearsals: Rehearsals,
+    rehearsals: Room,
     engine: DraftEngine,
     me: str,
     baselines: Sequence[Baseline],

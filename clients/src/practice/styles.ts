@@ -33,6 +33,9 @@ export const PRACTICE_CSS = `
 .otp-setup select { height: 48px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-field); background: var(--ot-surface); color: var(--ot-text); padding: 0 12px; font: inherit; }
 .otp-time { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(150 * var(--ot-u, 1px))), 1fr)); gap: var(--ot-space-2) var(--ot-space-3); } .otp-time select { width: 100%; }
 /* The draft spot: a button a team (SpotButtons.tsx). The chosen one is filled, not amber: Start is. */
+.otp-from { display: flex; flex-wrap: wrap; gap: var(--ot-space-3); }
+.otp-picked-for { margin: 0; padding: 0 var(--ot-space-3); }
+.otp-from label { display: flex; flex-direction: column; gap: var(--ot-space-1); flex: 1 1 140px; font-size: var(--ot-text-sm); font-weight: 600; color: var(--ot-text-2); }
 .otp-spots { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ot-space-2); }
 .otp-spots-label { font-size: var(--ot-text-sm); font-weight: 600; color: var(--ot-text-2); }
 .otp-spots-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(44px, calc((100% - (var(--per) - 1) * 8px) / var(--per) - 0.1px)), 1fr)); gap: 8px; }

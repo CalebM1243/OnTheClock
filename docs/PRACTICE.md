@@ -243,6 +243,18 @@ one left open (`PracticeLimits.active_seconds`, `by_hand_active_seconds`).
   On a computer the drawn board shows the chosen spot, and a click on a column chooses it. The
   choice survives the trip to sign in (`kept-settings.ts`).
 
+## Starting in a later round
+
+Under the Start button (which stays on a phone's first screen), **Start in round** offers 1, 4, 7 and 10, up to the draft's own rounds
+(snake and linear drafts against computer teams; `practice/start-round.tsx`). The server picks
+the rounds before (`FirstRounds.fill`, `practice/many.py`): the computer teams as always, the
+person's seat by the advice's first choice, or in a league by **My plan** (its first player of
+that round still there, else the advice). It runs on the one low-priority thread the first-rounds
+runs use, so a live draft goes first; past the draft's time limit the rest take the best player
+left. The page asks `GET /api/v1/practice/filling` for the round it is in. None of those picks
+can be taken back or gone back to. A draft started later is compared only with drafts from the
+same round, and is left out of the habits.
+
 ## The end of a draft, and the next one
 
 - **The card at the end** (`practice/Finished.tsx`): the grade, the place in the power ranking and

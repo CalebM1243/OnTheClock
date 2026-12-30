@@ -37,6 +37,7 @@ import secrets
 import time
 import unicodedata
 from collections.abc import Awaitable, Callable, Mapping, Sequence
+from concurrent.futures import Executor
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any
@@ -202,6 +203,10 @@ class HeldDraft:
 
     by_hand = False
     """The person enters every team's pick themselves (:class:`HandDraft`)."""
+    start_round = 1
+    """The first round the person picks in (:meth:`PracticeDraft.fill`)."""
+    picked_for_you = 0
+    """How many of the person's players were picked for them before it, kept ones aside."""
 
     def __init__(
         self,
@@ -334,6 +339,8 @@ class HeldDraft:
             by_hand=self.by_hand,
             entered=self._entered(),
             can_undo=not self.engine.is_complete() and self._can_undo(),
+            start_round=self.start_round,
+            picked_for_you=self.picked_for_you,
         )
 
     def _your_turn(self, clock: UpcomingPick | None) -> bool:
@@ -543,6 +550,44 @@ class PracticeDraft(HeldDraft):
             await self._run_cpu()
             return self._view()
 
+    @property
+    def predictor(self) -> LivePredictor:
+        return self._predictor
+
+    @property
+    def room_list(self) -> Mapping[str, float] | None:
+        return self._room_list
+
+    async def fill(
+        self, start_round: int, choose: Callable[[DraftEngine], str], pool: Executor
+    ) -> None:
+        """Play the rounds before ``start_round`` on ``pool``, the person's seat taking
+        whom ``choose`` names, before the draft is started. None of those picks can be
+        taken back or gone back to."""
+        async with self._lock:
+            loop = asyncio.get_running_loop()
+            mine = await loop.run_in_executor(
+                pool, self.rehearse, start_round - 1, choose, lambda: False
+            )
+            for pick in self.engine.picks:
+                if not pick.is_keeper:  # the source has the kept players already
+                    self.source.add(pick, last=False)
+            self.start_round = start_round
+            self.picked_for_you = sum(1 for pick in mine or () if not pick.is_keeper)
+            self._turns.clear()
+
+    def takeable(self, player_id: str) -> bool:
+        """Whether the person can still draft ``player_id``."""
+        try:
+            self._find(player_id)
+        except PlayerUnavailableError:
+            return False
+        return True
+
+    def best_left(self) -> str:
+        """The id of the best player left by the draft room's order."""
+        return self._player(self._best_left()).platform_id
+
     async def replay(self, player_ids: Sequence[str]) -> None:
         """Put these players on the board, one pick each, from where it stands: the
         picks of a try-a-draft pack, every seat's. Raises
@@ -627,6 +672,8 @@ class PracticeDraft(HeldDraft):
                 twin.engine.apply(PickMade(pick=pick))
                 twin.source.add(pick)
             twin._turns = self._turns[:turn]
+            twin.start_round = self.start_round
+            twin.picked_for_you = self.picked_for_you
             twin._live = self._turns[turn][1]
             return twin
 
@@ -1172,6 +1219,8 @@ class PracticeView:
     by_hand: bool = False
     entered: tuple[str, ...] = ()
     can_undo: bool = False
+    start_round: int = 1
+    picked_for_you: int = 0
 
 
 @dataclass(frozen=True)
@@ -1297,12 +1346,14 @@ class PracticeDrafts:
         client: str,
         styles: TeamStyles | None = None,
         league: KeptLeague | None = None,
+        fill: Callable[[PracticeDraft], Awaitable[None]] | None = None,
     ) -> HeldDraft:
         """A new practice draft, with the computer seats run up to the person's first
         turn. Raises :class:`PracticeError` (the person's settings can't be used),
         :class:`TooManyPracticeDraftsError`, :class:`PredictionUnavailableError`
         (no pick models for it) or an adapter error (Sleeper can't be read). ``league``: an
-        ESPN league to use when the extension's own read of it has run out."""
+        ESPN league to use when the extension's own read of it has run out. ``fill``: plays
+        the rounds before ``settings.start_round``."""
         self._prune()
         by_hand = settings.mode == "byHand"
         self._check_room(client, by_hand=by_hand)
@@ -1372,6 +1423,12 @@ class PracticeDrafts:
             )  # fmt: skip
         if not by_hand and draft.for_everyone < context.settings.total_picks:
             raise PracticeError(TOO_MANY_PICKS)
+        if settings.start_round > 1:
+            if not isinstance(draft, PracticeDraft) or fill is None:
+                raise PracticeError("Only a snake draft against computer teams starts later.")
+            if settings.start_round > context.settings.rounds:
+                raise PracticeError(f"This draft has only {context.settings.rounds} rounds.")
+            await fill(draft)
         await self._hold(draft, client, by_hand=by_hand)
         log.info(
             "practice draft %s started: %d teams, %d rounds",
