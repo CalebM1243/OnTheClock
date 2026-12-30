@@ -30,7 +30,7 @@ export function NotesView(props: {
   if (noted.length === 0 && notes.readFailed)
     return (
       <section class="ots-card otb-section" data-plain="true" aria-labelledby="otb-mine-title">
-        <h2 id="otb-mine-title">My notes</h2>
+        <h2 id="otb-mine-title">My list</h2>
         <p role="alert" class="otd-problem">
           Your notes couldn't be read just now, so this page can't show them. Reload in a moment.
           Nothing is lost.
@@ -41,7 +41,7 @@ export function NotesView(props: {
   if (noted.length === 0)
     return (
       <section class="ots-card otb-section" data-plain="true" aria-labelledby="otb-mine-title">
-        <h2 id="otb-mine-title">My notes</h2>
+        <h2 id="otb-mine-title">My list</h2>
         {newsOf(since) > 0 && changes}
         <Nothing />
         <p>Have a notes file from before? Load it here.</p>
@@ -55,7 +55,7 @@ export function NotesView(props: {
   const offBoard = noted.filter((n) => !players.has(n.playerId)).length;
   return (
     <section class="ots-card otb-section" data-plain="true" aria-labelledby="otb-mine-title">
-      <h2 id="otb-mine-title">My notes</h2>
+      <h2 id="otb-mine-title">My list</h2>
       <HurtTargetsNotice board={board} notes={notes} />
       {newsFirst && changes}
       <Mine board={board} notes={notes} noted={noted} players={players} />

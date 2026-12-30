@@ -23,6 +23,8 @@ import { showDialog, type Slide, useOverPage, useSlide } from "../site/over-page
 import { Problem } from "../site/Problem";
 import { PlayerPic } from "../ui/PlayerPic";
 import { sourceOf } from "../ui/pics";
+import { StarContext } from "../ui/tags";
+import { ListStar } from "./ListStar";
 import { teamWash } from "../ui/team-colors";
 import { showRow } from "./find-row";
 import { loadPlayer, type LoadedPlayer, type PlayerPlace } from "./load";
@@ -55,6 +57,8 @@ export interface SheetProps extends Partial<Omit<PlayerPlace, "platform">> {
   readonly player: TapPlayer;
   /** The open tab: the view offers no button to where you already are. */
   readonly view?: string;
+  /** A page of the draft list (the Board): no Follow, which is a League's star. */
+  readonly noFollow?: boolean;
   readonly onOpenTab?: (id: string) => void;
   /** The picture that was tapped: the view opens beside its row and gives it the focus back. */
   readonly from: HTMLElement;
@@ -583,6 +587,20 @@ function Star(props: {
   const place =
     props.loaded?.kind === "ok" ? placeOfAnswer(props.place, props.loaded) : props.place;
   return <Button {...props} place={place} />;
+}
+
+/** The star by his name: "On my list" on a page of the draft list, else Follow where a
+ * League answered. Never both. */
+function HeadStar(props: {
+  readonly place: SheetProps;
+  readonly loaded: Ready | null;
+  readonly onSaved: (why: string | null) => void;
+}): JSX.Element | null {
+  const { place, loaded, onSaved } = props;
+  const whole = useContext(OnlyPages) === null;
+  if (useContext(StarContext) !== null) return <ListStar playerId={place.player.playerId} />;
+  if (!whole || loaded === null || place.noFollow === true) return null;
+  return <Star place={place} loaded={loaded} onSaved={onSaved} />;
 }
 
 const TIMED = new Set(["QB", "RB", "WR", "TE"]);
@@ -1226,7 +1244,6 @@ export function PlayerSheet(props: SheetProps): JSX.Element {
   const [comparing, setComparing] = useState(false);
   const ready = loaded?.kind === "ok" ? loaded : null;
   const [unsaved, setUnsaved] = useState<string | null>(null);
-  const whole = useContext(OnlyPages) === null;
   useEffect(() => {
     let live = true;
     setLoaded(null);
@@ -1269,9 +1286,7 @@ export function PlayerSheet(props: SheetProps): JSX.Element {
           slide={slide}
           waiting={loaded === null && token !== undefined && player.facts === undefined}
           follow={
-            whole && ready ? (
-              <Star key={player.playerId} place={place} loaded={ready} onSaved={setUnsaved} />
-            ) : null
+            <HeadStar key={player.playerId} place={place} loaded={ready} onSaved={setUnsaved} />
           }
         />
         {step !== null && <Steps step={step} onStep={stepTo} />}

@@ -12,7 +12,8 @@ import type { BoardOut, BoardPlayer } from "../core/api.gen";
 import { ordinal } from "../core/format";
 import { noteId, starred, withTag } from "../core/my-list";
 import { tabKey } from "../core/tab-key";
-import { fetchTags, tagOf, tagsById, TAG_WORDS, type PlayerTag } from "../core/tags";
+import { fetchTags, tagOf, tagsById, type PlayerTag } from "../core/tags";
+import { WEB_TAG_WORDS } from "../core/web-tags";
 import { browserStore } from "../site/browser-store";
 import { Icon } from "../site/Icon";
 import { likely, PricesContext, usePrices } from "../site/use-prices";
@@ -99,7 +100,7 @@ function Rows(props: {
           <li key={player.playerId} class="ot-taps">
             <Player player={player} />
             {tag === undefined || tag === null ? null : (
-              <span class="otl-tagged">{TAG_WORDS[tag]}</span>
+              <span class="otl-tagged">{WEB_TAG_WORDS[tag]}</span>
             )}
             {likely(prices, player.playerId) === null ? null : (
               <span class="otl-usual">

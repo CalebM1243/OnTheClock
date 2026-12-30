@@ -11,7 +11,7 @@ const HASH: Record<View, string> = {
   plan: "#my-plan",
 };
 
-/** The tab an address means; My list is on My notes, and anything unknown is Tiers. */
+/** The tab an address means; #my-list is that tab too, and anything unknown is Tiers. */
 export function viewAt(hash: string): View {
   if (hash === "#my-list") return "notes";
   const found = (Object.keys(HASH) as View[]).find((view) => HASH[view] === hash);
