@@ -220,7 +220,7 @@ describe("the page", () => {
   it("offers to try again after an answer without its parts, instead of stopping", async () => {
     for (const part of [{}, { state: "ready" }, null]) {
       show(() => [200, part]);
-      expect(await screen.findByText(/cut short/)).toBeTruthy();
+      expect(await screen.findByText(/Only part of the page/)).toBeTruthy();
       expect(screen.getByRole("button", { name: /Try again/ })).toBeTruthy();
       cleanup();
     }
