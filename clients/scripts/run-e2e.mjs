@@ -2,8 +2,9 @@
 // A new check needs only its file: it joins "rest" by itself. The accessibility pass
 // ("a11y", "light"), half the focus sweep ("keys"), the League pages ("league", "league2") and
 // espn-league (it needs uv) are parts of their own, and the other long walks are spread over
-// "slow", "walks", "text" and "boards"; everything else is "rest". When "rest" nears its limit
-// in CI (clients.yml), move its slowest files to whichever of those four has the most room.
+// "slow", "walks", "text" and "boards"; everything else is "rest", with its longest files in
+// "rest2". When "rest" nears its limit in CI (clients.yml), move its slowest files to whichever
+// of those five has the most room.
 //
 // Files run a few at a time, each in its own process group. A file that fails does not stop
 // the others; a file that outlasts the limit is killed together with the browser it started
@@ -80,7 +81,33 @@ export const OWN_PARTS = {
         "first-row.e2e.mjs",
         "draft-players.e2e.mjs",
         "failed-pages.e2e.mjs",
-        // Runs last and alone (CAREFUL), so it is in the part with the most room.
+    ],
+    // The longest of what was "rest", so that each half takes about 200 s (12-30: 294 to 426 s
+    // as one). More files at a time does not help: the browsers keep four processors 89% busy.
+    rest2: [
+        "offline-lineup.e2e.mjs",
+        "handcuffs.e2e.mjs",
+        "board-side.e2e.mjs",
+        "share-card.e2e.mjs",
+        "sideways-draft.e2e.mjs",
+        "more-pages.e2e.mjs",
+        "practice-layout.e2e.mjs",
+        "club-list.e2e.mjs",
+        "front-page.e2e.mjs",
+        "practice-again.e2e.mjs",
+        "board-auction.e2e.mjs",
+        "draft-opens.e2e.mjs",
+        "draft-between.e2e.mjs",
+        "trade-chart.e2e.mjs",
+        "room-panel.e2e.mjs",
+        "choices-reload.e2e.mjs",
+        "laptop-side.e2e.mjs",
+        "practice-hand.e2e.mjs",
+        "lineup-wide.e2e.mjs",
+        "widths.e2e.mjs",
+        "alerts.e2e.mjs",
+        "problem.e2e.mjs",
+        // Runs last and alone (CAREFUL). It came from "walks", where it was 68 of 225 s.
         "offline.e2e.mjs",
     ],
 };
@@ -95,6 +122,7 @@ export const PARTS = [
     "walks",
     "text",
     "boards",
+    "rest2",
     "rest",
 ];
 // The checks that also run in WebKit (Safari's engine) as a part of their own, with
