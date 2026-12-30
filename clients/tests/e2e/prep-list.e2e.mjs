@@ -100,8 +100,9 @@ async function phone(browser, base) {
         );
         const skipped = await page.evaluate(
             () =>
-                globalThis.getComputedStyle(globalThis.document.querySelector(".otb-tier"))
-                    .contentVisibility,
+                globalThis.getComputedStyle(
+                    [...globalThis.document.querySelectorAll(".otb-tier")].at(-1),
+                ).contentVisibility,
         );
         check(skipped === "auto", `phone: a tier off the screen is not laid out (${skipped})`);
         await page.waitForFunction(
