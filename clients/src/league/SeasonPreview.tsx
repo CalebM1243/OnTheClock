@@ -65,14 +65,17 @@ function League(props: LeagueProps): JSX.Element {
   if (loaded.kind !== "ok") {
     return <Problem page what="the season preview" message={loaded.message} onRetry={retry} />;
   }
-  const { serverUrl, fetch, token, platform, leagueId, username } = props;
-  const source = { serverUrl, fetch, token, platform, leagueId, username };
+  const { serverUrl, fetch, storage, token, platform, leagueId, username } = props;
+  // With its storage the view asks this league by its own numbers.
+  const source = { serverUrl, fetch, storage, token, platform, leagueId, username };
   return <Preview preview={loaded.preview} source={source} />;
 }
 
 function Seat(props: { readonly seat: PreviewSeat; readonly teams: number }): JSX.Element {
   const { seat } = props;
-  const id = seat.playerId?.replace(/^sleeper:/, "");
+  // Whose number it is comes with it: "sleeper:4046", or "espn:3139477" in an ESPN league.
+  const id = seat.playerId?.replace(/^(?:sleeper|espn):/, "");
+  const bySleeperId = seat.playerId?.startsWith("espn:") !== true;
   const player =
     id === undefined || !seat.playerName
       ? null
@@ -81,7 +84,7 @@ function Seat(props: { readonly seat: PreviewSeat; readonly teams: number }): JS
           name: seat.playerName,
           position: seat.position,
           team: seat.club,
-          bySleeperId: true,
+          bySleeperId,
         };
   return (
     <li>

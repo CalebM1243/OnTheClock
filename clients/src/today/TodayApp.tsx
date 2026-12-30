@@ -382,6 +382,7 @@ export function TodayApp(props: TodayProps): JSX.Element {
         storage={storage}
         token={token}
         fetch={props.fetch}
+        chosen
       >
         <PageHeader
           page={null}
