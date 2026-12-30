@@ -13,6 +13,7 @@ import { LastGames } from "./LastGames";
 import type { LoadedPlayer, PlayerPlace } from "./load";
 import { factsOf, peekAt } from "./peek-read";
 import { PEEK_CSS } from "./peek.styles";
+import { heldSince } from "./since-season";
 import type { TapPlayer } from "./Tap";
 
 export interface PeekProps {
@@ -107,6 +108,8 @@ export function Peek(props: PeekProps): JSX.Element {
         </div>
       </div>
       <Answered loaded={loaded} />
+      {player.facts?.since === true &&
+        heldSince(player.playerId).map((line) => <p key={line}>{line}</p>)}
       {player.facts?.tiles.map((tile) => (
         <p key={tile.name}>
           {tile.name}: {tile.value}
