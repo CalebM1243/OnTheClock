@@ -210,7 +210,8 @@ describe("the page", () => {
 
   it("says when nothing is new", async () => {
     open({ today: "2027-01-05", days: 7, missing: [], rows: [] });
-    await screen.findByText("Nothing new since Tuesday.");
+    await screen.findByRole("heading", { name: "No news this week" });
+    screen.getByText(/^Nothing new since Tuesday\./);
   });
 
   it("says when the news can't be read", async () => {
