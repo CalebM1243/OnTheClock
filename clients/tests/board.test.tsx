@@ -411,7 +411,7 @@ describe("BoardApp", () => {
     // Said beside the count, not only in the fold under the list; the other views say it too.
     expect(screen.getByText("· 2026 projections, until 2027's are out")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Movers" }));
-    expect(screen.getByText(/These are 2026 season projections/)).toBeTruthy();
+    expect(screen.getByText("2026 projections: 2027's aren't out yet.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Tiers" }));
     expect(screen.getByText("IR, 2026")).toBeTruthy();
     expect(screen.getByTitle(/Hurt Star was listed IR last season: still ranked/)).toBeTruthy();
@@ -424,9 +424,7 @@ describe("BoardApp", () => {
     render(<BoardApp serverUrl="https://otc.example" storage={new Memory()} fetch={fetch} />);
     await screen.findByText("Overall tiers");
     expect(
-      screen.getByText(
-        "Average picks are from early 2027 drafts. Points are 2026's until the new ones are out.",
-      ),
+      screen.getByText("Average picks are from early 2027 drafts, points from 2026."),
     ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Bargains" }));
     expect(screen.getByText("Bargains show once the 2027 projections are out.")).toBeTruthy();

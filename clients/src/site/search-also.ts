@@ -110,7 +110,8 @@ export const ALSO: Readonly<Record<string, string>> = {
   "/app/survivor/": "survivor",
   "/app/trade-check/": "is this trade fair,trade calculator,who wins this trade",
   "/app/trade-chart/":
-    "how much is he worth,what is he worth," + "trade value,trade values,player value",
+    "how much is he worth,what is he worth,trade value,trade values,player value," +
+    "trade chart,trade check,is this trade fair,trade calculator,who wins this trade",
   "/app/sunday-plan/": "what should i watch,which game should i watch,what do i need on sunday",
   "/app/career/":
     "how did i finish,my finishes,career stats," +

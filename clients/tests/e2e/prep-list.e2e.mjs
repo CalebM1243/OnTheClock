@@ -315,12 +315,30 @@ async function toolbar(browser, base) {
         await page.getByRole("button", { name: "Close the search" }).click();
         check((await field.boundingBox()).width <= 44, "toolbar: and closes to its button");
         await page.getByRole("button", { name: /^Tier 2,/ }).click();
-        await page.waitForFunction(() => {
-            const head = globalThis.document.getElementById("otb-tier-head-2");
-            const bar = globalThis.document.querySelector(".otb-filters");
-            const at = head.getBoundingClientRect().top;
-            return at >= bar.getBoundingClientRect().bottom - 1 && at < globalThis.innerHeight / 2;
-        });
+        await page
+            .waitForFunction(() => {
+                const head = globalThis.document.getElementById("otb-tier-head-2");
+                const bar = globalThis.document.querySelector(".otb-filters");
+                const at = head.getBoundingClientRect().top;
+                return (
+                    at >= bar.getBoundingClientRect().bottom - 1 && at < globalThis.innerHeight / 2
+                );
+            })
+            .catch(async (error) => {
+                // Where it did land: Safari's engine can't be run everywhere.
+                const where = await page.evaluate(() => {
+                    const box = (at) =>
+                        globalThis.document.querySelector(at).getBoundingClientRect();
+                    return {
+                        head: box("#otb-tier-head-2").top,
+                        bar: [box(".otb-filters").top, box(".otb-filters").bottom],
+                        scroll: globalThis.scrollY,
+                        height: globalThis.innerHeight,
+                    };
+                });
+                console.log(`toolbar: the tier jump landed at ${JSON.stringify(where)}`);
+                throw error;
+            });
         check(true, "toolbar: a tier jump lands with its heading in view");
     } finally {
         await context.close();

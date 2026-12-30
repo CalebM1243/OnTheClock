@@ -45,6 +45,7 @@ export const THEIRS_LABEL = "Also my opponent's";
 export const TENS_LABEL = "Every 10 points a starter of mine passes";
 export const DRAFTS_LABEL = "Before my drafts";
 export const NEAR_LABEL = "When my pick is near";
+export const NEWS_LABEL = "Off-season news in my leagues";
 export const ALL_LABEL = "All my leagues";
 export const ALL_NOTE =
   "A league you join later is added by itself. Turning this on also turns on draft " +
@@ -76,6 +77,7 @@ const NOTES = {
     "A message when your starter scores, while games are on. ESPN leagues go by the starters of your last visit to ESPN. Not for Yahoo leagues yet",
   drafts: "The evening before and an hour before",
   near: "Two picks before yours, unless the draft is on your screen. For Sleeper drafts, and ESPN drafts open on a computer. In a slow Sleeper draft, when your turn comes, but not between 10 PM and 8 AM",
+  news: "Tuesdays from February to your draft, when the week's news touches your team or two leaguemates'. For the Sleeper leagues ticked below",
 } as const;
 const LABELS = {
   kickoff: KICKOFF_LABEL,
@@ -511,8 +513,8 @@ function Kinds(props: {
   );
 }
 
-/** The two switches about a draft: the reminders before it, and the word that the person's
- * pick is near. */
+/** The switches about a draft (the reminders before it, the word that the person's pick is
+ * near) and about the months before it (the news in their leagues). */
 function DraftSwitches(props: {
   readonly storage: TextStore;
   readonly settings: Settings;
@@ -555,6 +557,24 @@ function DraftSwitches(props: {
                 timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
               }),
             { box: { key: "near", on: next } },
+          )
+        }
+      />
+      <Box
+        id="news"
+        settings={settings}
+        label={NEWS_LABEL}
+        note={NOTES.news}
+        checked={status.leagueNews ?? false}
+        onChange={(next) =>
+          change(
+            () =>
+              send("league-news", {
+                on: next,
+                username: sleeperName(props.storage),
+                timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+              }),
+            { box: { key: "news", on: next } },
           )
         }
       />

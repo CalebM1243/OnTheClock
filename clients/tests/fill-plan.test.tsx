@@ -222,7 +222,7 @@ describe("under a result", () => {
         past={[]}
         settings={settings as never}
         onStarted={() => undefined}
-        storage={{ getItem: () => null, setItem: () => undefined, removeItem: () => undefined }}
+        storage={{ getItem: () => null, setItem: () => undefined }}
       />,
     );
 

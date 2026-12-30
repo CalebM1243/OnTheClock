@@ -268,6 +268,47 @@
     ]
    }
   },
+  "/api/v1/alerts/league-news": {
+   "post": {
+    "operationId": "alert_league_news_api_v1_alerts_league_news_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NearIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LeagueNewsSwitch"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Alert League News",
+    "tags": [
+     "alerts"
+    ]
+   }
+  },
   "/api/v1/alerts/leagues": {
    "post": {
     "operationId": "watch_league_api_v1_alerts_leagues_post",
@@ -600,6 +641,12 @@
       }
      ],
      "title": "Droppedat",
+     "x-omitted": true
+    },
+    "leagueNews": {
+     "default": false,
+     "title": "Leaguenews",
+     "type": "boolean",
      "x-omitted": true
     },
     "leagues": {
@@ -966,6 +1013,20 @@
    "title": "LeagueIn",
    "type": "object"
   },
+  "LeagueNewsSwitch": {
+   "additionalProperties": false,
+   "properties": {
+    "leagueNews": {
+     "title": "Leaguenews",
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "leagueNews"
+   ],
+   "title": "LeagueNewsSwitch",
+   "type": "object"
+  },
   "LeaguesOut": {
    "additionalProperties": false,
    "properties": {
@@ -1065,7 +1126,8 @@
       "recap",
       "status",
       "final",
-      "touchdown"
+      "touchdown",
+      "news"
      ],
      "title": "Kind",
      "type": "string"

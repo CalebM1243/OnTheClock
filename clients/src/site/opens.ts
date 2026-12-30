@@ -4,7 +4,7 @@
  */
 
 /** Only an address of ours may stand in `opens` (scripts/pages.mjs checks the same). */
-export const OURS = /^\/app\/[a-z-]+\/\?view=[a-z]+$/;
+export const OURS = /^\/app\/[a-z-]+\/(\?view=[a-z]+)?$/;
 
 /** The team and the number of days an address asks for: only values we know. */
 export function askedDepth(search: string): { readonly club: string; readonly days: 30 | 60 } {
@@ -19,6 +19,8 @@ export function askedDepth(search: string): { readonly club: string; readonly da
 /** Where `opens` leads with the settings this address carries; null to stay. */
 export function onward(opens: string | undefined, search: string): string | null {
   if (opens === undefined || !OURS.test(opens)) return null;
+  // Only a view of a page takes settings along.
+  if (!opens.includes("?")) return opens;
   const { club, days } = askedDepth(search);
   return `${opens}${club === "" ? "" : `&club=${club}`}${days === 30 ? "&days=30" : ""}`;
 }
