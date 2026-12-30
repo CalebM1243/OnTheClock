@@ -60,6 +60,11 @@ SAID_IN_NOTICE: dict[str, tuple[str, ...]] = {
         'presses "Share past drafts"',
         "Deleting your account deletes the league drafts it shared",
     ),
+    "monday-mocks": (
+        "If you switch on the Monday mock for a league",
+        "at most 40 weeks",
+        "Switching it off deletes them",
+    ),
     "phone-alerts": ("phone alerts", "push address"),
     "practice-drafts": ("A practice draft started from an ESPN league page",),
     "practice-espn-leagues": ("up to 14 days",),

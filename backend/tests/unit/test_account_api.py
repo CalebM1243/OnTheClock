@@ -113,6 +113,7 @@ def test_the_server_registers_every_per_account_store(app: FastAPI) -> None:
         "followed-players",
         "game-picks",
         "league-imports",
+        "monday-mocks",
         "phone-alerts",
         "pickup-record",
         "practice-drafts",
@@ -190,6 +191,10 @@ def test_an_account_sees_what_is_kept_about_it(
         {"what": "Players you follow in your leagues", "count": 0},
         {"what": "Your picks of NFL winners, by week", "count": 0},
         {"what": "Past league drafts your extension sent, without names or ids", "count": 0},
+        {
+            "what": "Your Monday mocks: the leagues that are on, and each week's draft",
+            "count": 0,
+        },
         {
             "what": "Phone alerts: your phones, your leagues and the last two weeks of "
             "messages, encrypted",

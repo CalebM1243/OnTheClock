@@ -30,6 +30,7 @@ from ontheclock.api import (
     called,
     chance_line,
     followed,
+    monday,
     picks,
     pickup_record,
     playoff_odds,
@@ -428,6 +429,17 @@ def _imports(app: FastAPI, account_id: int, names: Names) -> Any:
     ]
 
 
+def _monday_mocks(app: FastAPI, account_id: int, names: Names) -> Any:
+    kept = monday.get_store_of(app).everything(account_id)
+    return [
+        {
+            "league": follow.model_dump(mode="json", by_alias=True),
+            "drafts": [draft.model_dump(mode="json", by_alias=True) for draft in drafts],
+        }
+        for follow, drafts in kept
+    ]
+
+
 EXPORTS: Mapping[str, Export] = {
     "saved-league": _saved_league,
     "career": _career,
@@ -443,6 +455,7 @@ EXPORTS: Mapping[str, Export] = {
     "called-picks": _called,
     "prizes": _prizes,
     "season-previews": _season_previews,
+    "monday-mocks": _monday_mocks,
     "trade-offers": _trade_offers,
     "phone-alerts": _phone_alerts,
     "problem-reports": _problem_reports,
@@ -521,6 +534,8 @@ TABLES: Mapping[str, str] = {
     "picks": "game-picks",
     "prizes": "prizes",
     "previews": "season-previews",
+    "monday_leagues": "monday-mocks",
+    "monday_weeks": "monday-mocks",
 }
 """Every table that keeps something about a person, and the holder whose export gives it.
 ``test_account_export.py`` fails on a table that is neither here nor in the next."""
@@ -533,6 +548,7 @@ TABLES_LEFT_OUT: Mapping[str, str] = {
     "tokens": "Secrets: the prints of the connected apps' keys.",
     "sent": "Marks of which kickoff alerts went out; the messages themselves are given.",
     "scores": "Marks of which touchdown alerts went out; the messages themselves are given.",
+    "monday_lists": "The public lists of players the newest two Monday mocks were made from.",
     "gone": "Marks of which league reads ran out, so a page can say so.",
     "agreed": "Which words of the consent box were agreed to for a shared league, given "
     "under 'imports'.",
