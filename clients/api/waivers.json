@@ -5430,9 +5430,25 @@
   "FreePlayersAnswer": {
    "additionalProperties": false,
    "properties": {
+    "best": {
+     "items": {
+      "$ref": "#/components/schemas/SidePlayerOut"
+     },
+     "title": "Best",
+     "type": "array",
+     "x-omitted": true
+    },
     "inPlay": {
      "title": "Inplay",
      "type": "boolean"
+    },
+    "mine": {
+     "items": {
+      "$ref": "#/components/schemas/SidePlayerOut"
+     },
+     "title": "Mine",
+     "type": "array",
+     "x-omitted": true
     },
     "players": {
      "items": {
@@ -7973,6 +7989,41 @@
     "player"
    ],
    "title": "SeatOut",
+   "type": "object"
+  },
+  "SidePlayerOut": {
+   "additionalProperties": false,
+   "description": "A player in the free list's numbers, to set yours beside the free ones.",
+   "properties": {
+    "ahead": {
+     "title": "Ahead",
+     "type": "number"
+    },
+    "player": {
+     "$ref": "#/components/schemas/WaiverPlayer"
+    },
+    "reserve": {
+     "title": "Reserve",
+     "type": "boolean"
+    },
+    "state": {
+     "enum": [
+      "ahead",
+      "started",
+      "bye",
+      "unknown"
+     ],
+     "title": "State",
+     "type": "string"
+    }
+   },
+   "required": [
+    "player",
+    "ahead",
+    "state",
+    "reserve"
+   ],
+   "title": "SidePlayerOut",
    "type": "object"
   },
   "SinceLastSeason": {

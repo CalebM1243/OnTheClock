@@ -60,6 +60,8 @@ class FreePlayer:
     kickoff: datetime | None = None
     """His game this week; ``None`` on a bye or with no schedule."""
     state: GameState = "unknown"
+    reserve: bool = False
+    """He is in an IR or taxi slot (your own players only)."""
 
 
 @dataclass(frozen=True)
@@ -73,6 +75,11 @@ class FreeList:
     """The positions with a free player to list, in :data:`ORDER`."""
     in_play: bool = False
     """Some of this week's games have kicked off and some have not."""
+    mine: tuple[FreePlayer, ...] = ()
+    """Your own players in the same numbers (only with no position asked for)."""
+    best: tuple[FreePlayer, ...] = ()
+    """Of each position you have, the free player expected to score most this week and
+    the one over the weeks counted, to set beside yours."""
 
 
 def _game(
@@ -237,6 +244,39 @@ def _still_first(rows: list[FreePlayer], limit: int) -> list[FreePlayer]:
     return kept
 
 
+def _mine(
+    ctx: Context, weeks: tuple[int, ...], games: WeekLines | None, now: datetime | None
+) -> list[FreePlayer]:
+    """Your roster priced by the list's own :func:`_row`."""
+    return [
+        replace(
+            _timed(_row(ctx, player, weeks), games, now),
+            addable=None,
+            reserve=pid in ctx.reserve,
+        )
+        for pid in sorted(ctx.mine)
+        if (player := ctx.players.get(pid)) is not None
+    ]
+
+
+def _best(
+    by_position: dict[Position, list[FreePlayer]], mine: list[FreePlayer]
+) -> list[FreePlayer]:
+    """Per position of yours: the free player with the most over the weeks, and the one
+    with the most this week who can still play. Nobody the league keeps from being added."""
+    chosen: dict[str, FreePlayer] = {}
+    for position in ORDER:
+        if not any(row.player.position is position for row in mine):
+            continue
+        found = [row for row in by_position.get(position, []) if row.addable is not Add.NO]
+        if not found:
+            continue
+        this_week = [row for row in found if row.state not in ("started", "bye")]
+        for row in (found[0], max(this_week or found, key=lambda row: row.this_week)):
+            chosen[row.player.player_id] = row
+    return list(chosen.values())
+
+
 def free_players(
     ctx: Context,
     position: Position | None = None,
@@ -266,6 +306,7 @@ def free_players(
         pricer = None if ctx.helper is None else _Pricer(ctx.helper)
         chosen = [_priced(ctx, row, pricer) for row in chosen]
     ordered = sorted(chosen, key=_by_gain)
+    mine = _mine(ctx, weeks, games, now) if position is None else []
     if in_play:
         ordered = _still_first(ordered, each)
     return FreeList(
@@ -275,4 +316,6 @@ def free_players(
         players=tuple(ordered[:MAX_LIMIT]),
         positions=tuple(pos for pos in ORDER if by_position.get(pos)),
         in_play=in_play,
+        mine=tuple(mine),
+        best=tuple(_best(by_position, mine)),
     )

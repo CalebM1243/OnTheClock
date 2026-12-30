@@ -254,6 +254,26 @@ class FreePlayerOut(DomainModel):
         )
 
 
+class SidePlayerOut(DomainModel):
+    """A player in the free list's numbers, to set yours beside the free ones."""
+
+    player: WaiverPlayer
+    ahead: float
+    """Expected points over the ``weeks`` of the answer."""
+    state: GameState
+    reserve: bool
+    """In one of your IR or taxi slots."""
+
+    @classmethod
+    def of(cls, row: FreePlayer) -> SidePlayerOut:
+        return cls(
+            player=waiver_player(row.player),
+            ahead=round(row.ahead, 1),
+            state=row.state,
+            reserve=row.reserve,
+        )
+
+
 class FreePlayersAnswer(DomainModel):
     week: int
     weeks: int
@@ -266,6 +286,14 @@ class FreePlayersAnswer(DomainModel):
     projections_at: datetime | None
     in_play: bool
     """Some of this week's games have kicked off and some have not."""
+    mine: list[SidePlayerOut] = Field(
+        default_factory=list, exclude_if=lambda v: not v, json_schema_extra=OMITTED
+    )
+    """Your own players; empty when a position was asked for."""
+    best: list[SidePlayerOut] = Field(
+        default_factory=list, exclude_if=lambda v: not v, json_schema_extra=OMITTED
+    )
+    """The best free players at your positions, by this week and by ``weeks``."""
 
     @classmethod
     def of(cls, answer: FreeList, read_at: datetime | None) -> FreePlayersAnswer:
@@ -277,6 +305,8 @@ class FreePlayersAnswer(DomainModel):
             positions=[_free_position(position) for position in answer.positions],
             projections_at=read_at,
             in_play=answer.in_play,
+            mine=[SidePlayerOut.of(row) for row in answer.mine],
+            best=[SidePlayerOut.of(row) for row in answer.best],
         )
 
 
