@@ -198,6 +198,21 @@ def test_what_cant_be_compared_says_why(fake_sleeper: FakeSleeperAPI, tmp_path: 
             assert api.post(ROUTE, json=wrong).status_code == 422
 
 
+def test_a_draft_too_short_for_a_second_pick_ends_the_job(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    with serving(tmp_path) as api:
+        jobs(api, 1)
+        one_pick = {"teams": 8, "slot": 3, "slots": {"QB": 1}}
+        starts = by_opening(finished(api, {"settings": one_pick}))
+        assert [len(start["turns"]) for start in starts.values()] == [1, 1, 1, 1]
+        got = finished(api, {"settings": one_pick, "after": "QB"})
+        assert (got["state"], got["starts"]) == ("failed", [])
+        assert "no second pick" in got["message"]
+        # And the line is free again.
+        assert finished(api, {"settings": {"teams": 8, "slot": 3}})["state"] == "done"
+
+
 def test_a_league_with_kept_players_is_not_compared(
     fake_sleeper: FakeSleeperAPI, tmp_path: Path
 ) -> None:

@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Literal
 import numpy as np
 
 from ontheclock.domain.enums import Position
+from ontheclock.practice.drafts import PracticeError
 from ontheclock.prediction.simulate import SimulationStopped
 from ontheclock.sessions.planning import board_inputs, not_planned
 
@@ -121,8 +122,9 @@ def play(
     rng: np.random.Generator,
     stopped: Callable[[], bool],
 ) -> Beginning | None:
-    """One beginning, on the caller's thread; ``None`` once ``stopped`` says so. No
-    opening in it: the first pick asked for was gone."""
+    """One beginning, on the caller's thread; ``None`` once ``stopped`` says so, to be
+    asked again. No opening in it: the first pick asked for was gone.
+    :class:`PracticeError`: the draft ends before the pick to compare."""
     from ontheclock.recommend import planner
 
     store, payload, researched = inputs
@@ -145,6 +147,9 @@ def play(
 
     try:
         if not draft.to_turn(0 if question.after is None else 1, first, stopped):
+            if draft.engine.on_the_clock() is None:
+                # Nothing was stopped, so asking again would end the same way.
+                raise PracticeError("You have no second pick in this draft to compare.")
             return None
     except _GoneError:
         return Beginning({}, {}, {})
