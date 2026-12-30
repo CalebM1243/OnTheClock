@@ -8,6 +8,7 @@ import { DraftPlayers } from "../player/draft-players";
 import { ChannelClient, type ChannelOptions, type ChannelStatus } from "../core/channel";
 import { DraftStore } from "../core/state";
 import type { PlayerTag } from "../core/tags";
+import { FIND_ROW_CSS } from "../dashboard/find-row.styles";
 import { OPPONENTS_CSS, WithFaces } from "../dashboard/OpponentsPhone";
 import { PAGE_PANEL_CSS } from "../dashboard/sideways.styles";
 import { useTags } from "../dashboard/useTags";
@@ -21,6 +22,11 @@ import { useSiteTheme } from "../ui/useSiteTheme";
 import { AdvisedButton } from "./Advised";
 import { Bidding } from "./Auction";
 import { Autopilot } from "./Autopilot";
+import { clockReport } from "./clock";
+import { CLOCK_CSS } from "./clock.styles";
+import { OthersPicking, PickClock } from "./PickClock";
+import { pickAtTimeOut } from "./time-out";
+import { useRoom, type Pace } from "./use-room";
 import { Board } from "./Board";
 import { HEADING_ID, TURN_ID } from "./place";
 import { Covered } from "./Covered";
@@ -34,8 +40,8 @@ import type { PracticeAppProps } from "./PracticeApp";
 import { useNotedPicks } from "./noted-picks";
 import { Tell, useSession, type Session } from "./session";
 
-/** The panel's styles, with the Opponents tab's own. */
-export const PANEL_CSS = `${PAGE_PANEL_CSS}${OPPONENTS_CSS}`;
+/** The panel's styles, with the Opponents tab's, the position buttons' and the pick clock's. */
+export const PANEL_CSS = `${PAGE_PANEL_CSS}${OPPONENTS_CSS}${FIND_ROW_CSS}${CLOCK_CSS}`;
 
 const ADVICE = { top: 150, advice: true, adviceTop: 40, report: true } as const;
 
@@ -46,6 +52,8 @@ interface AdviceProps {
   readonly api: Client;
   readonly sender: Sender;
   readonly session: Session;
+  /** The other teams' picks are still being shown: the turn is not said yet. */
+  readonly rolling: boolean;
   /** The person's tags and stars, shared by the panel and the list of players. */
   readonly stars: ReturnType<typeof useStars>;
   readonly save: SaveTag | undefined;
@@ -97,7 +105,7 @@ function Advice(props: AdviceProps): JSX.Element {
   return (
     <WithFaces>
       <LivePanel
-        turnSignal={{}}
+        {...(props.rolling ? {} : { turnSignal: {} })}
         theme={useSiteTheme()}
         store={store}
         slot={slot}
@@ -106,6 +114,9 @@ function Advice(props: AdviceProps): JSX.Element {
         saveTag={props.save}
         onChooseSlot={() => undefined}
         onRetry={() => client?.retry()}
+        underAdvice={(view, state) =>
+          planCard({ serverUrl, token: props.token }, state, view, slot)
+        }
         below={(view, state) => {
           const same = {
             api: props.api,
@@ -117,7 +128,6 @@ function Advice(props: AdviceProps): JSX.Element {
           const { auto, alone } = props.session;
           return (
             <>
-              {planCard({ serverUrl, token: props.token }, state, view, slot)}
               <Tell view={view} state={state} draft={props.draft} onTell={props.session.tell} />
               <Autopilot
                 {...same}
@@ -142,9 +152,10 @@ function End(props: {
   readonly draft: PracticeState;
   readonly session: Session;
   readonly storage: PracticeAppProps["storage"];
+  readonly pace: Pace | null;
   readonly onStarted: (draft: PracticeState, settings?: PracticeSettings) => void;
 }): JSX.Element | null {
-  const { draft, session } = props;
+  const { draft, session, pace } = props;
   if (!draft.complete || draft.byHand) return null;
   return (
     <Finished
@@ -157,6 +168,7 @@ function End(props: {
       board={finishedBoard(draft, session.told.snapshot)}
       result={session.result}
       noReport={session.told.noReport}
+      clockLine={pace === null ? null : clockReport(pace.room.turns)}
       past={session.past}
       settings={loadLast(props.storage, draft.draftId)?.settings ?? null}
       onStarted={props.onStarted}
@@ -214,7 +226,78 @@ function useDraftStars(props: PracticeAppProps, token: string) {
   return { stars: useStars(loaded, save), save };
 }
 
-export function ActiveDraft(a: {
+/** The clock of this draft, which takes a player for the person when their time is up. */
+function usePace(
+  a: ActiveDraftProps,
+  session: Session,
+  tags: ReturnType<typeof useStars>["tags"],
+): Pace | null {
+  const { api, draft, sender } = a;
+  const { snapshot, live } = session.told;
+  return useRoom({
+    storage: a.props.storage,
+    draft,
+    snapshot,
+    sender,
+    live,
+    auto: session.auto.on,
+    onTimeUp: (failed) => {
+      if (session.given !== undefined) session.given.current = true;
+      sender.send(async () => {
+        const answer = await pickAtTimeOut(api, draft, snapshot, tags);
+        if (!answer.ok) failed();
+        return answer;
+      });
+    },
+  });
+}
+
+const whereOf = ({ clock }: PracticeState): string =>
+  clock === null ? "" : `Round ${clock.round}, pick ${clock.roundPick}`;
+
+/** The panel's side of the page: the advice, or what stands in its place. */
+function AdviceSide(props: {
+  readonly a: ActiveDraftProps;
+  readonly session: Session;
+  readonly pace: Pace | null;
+  readonly tagged: ReturnType<typeof useDraftStars>;
+}): JSX.Element {
+  const { a, session, tagged } = props;
+  const { api, draft, sender } = a;
+  const rolling = props.pace?.rolling ?? null;
+  const alone = session.alone.on;
+  return (
+    <>
+      {rolling !== null ? (
+        <OthersPicking rolling={rolling} taken={props.pace?.room.taken?.name ?? null} />
+      ) : alone ? (
+        <Covered onShow={() => showAdvice(session)} />
+      ) : null}
+      <div class="otp-advice" hidden={alone || rolling !== null}>
+        <Advice
+          props={a.props}
+          token={a.token}
+          draft={draft}
+          api={api}
+          sender={sender}
+          session={session}
+          rolling={rolling !== null}
+          {...tagged}
+          onGone={a.onGone}
+        />
+        <Bidding
+          api={api}
+          draft={draft}
+          session={session}
+          onChange={a.onChange}
+          onGone={a.onGone}
+        />
+      </div>
+    </>
+  );
+}
+
+interface ActiveDraftProps {
   readonly props: PracticeAppProps;
   readonly token: string;
   readonly draft: PracticeState;
@@ -227,10 +310,16 @@ export function ActiveDraft(a: {
   readonly onDrop: () => void;
   readonly onGone: (status: number) => void;
   readonly keyForm: ComponentChildren;
-}): JSX.Element {
+}
+
+export function ActiveDraft(a: ActiveDraftProps): JSX.Element {
   const { draft, api, sender } = a;
   const session = useSession(a.props.storage, draft, sender);
   const tagged = useDraftStars(a.props, a.token);
+  const pace = usePace(a, session, tagged.stars.tags);
+  const rolling = pace?.rolling ?? null;
+  // The end comes once the last pick is shown.
+  const over = draft.complete && rolling === null;
   // A new draft opens at the top, where the advice is (the setup form was scrolled down on
   // a phone). Once per draft: never again on a pick, so the page doesn't move under a finger.
   // Focus goes to the draft's heading (without scrolling, so the scroll above wins): the
@@ -247,35 +336,27 @@ export function ActiveDraft(a: {
       byes={{ serverUrl: a.props.serverUrl, token: a.token, fetch: a.props.fetch }}
     >
       <NoFade />
-      {draft.complete ? <Top onForm={a.onNew} /> : null}
+      {over ? <Top onForm={a.onNew} /> : null}
       <div class="otp-draft" data-alone={session.alone.on ? "" : undefined}>
-        <End
-          api={api}
-          draft={draft}
-          session={session}
-          storage={a.props.storage}
-          onStarted={a.onStarted}
-        />
-        {session.alone.on ? <Covered onShow={() => showAdvice(session)} /> : null}
-        <div class="otp-advice" hidden={session.alone.on}>
-          <Advice
-            props={a.props}
-            token={a.token}
-            draft={draft}
-            api={api}
-            sender={sender}
-            session={session}
-            {...tagged}
-            onGone={a.onGone}
-          />
-          <Bidding
+        {over ? (
+          <End
             api={api}
             draft={draft}
             session={session}
-            onChange={a.onChange}
-            onGone={a.onGone}
+            storage={a.props.storage}
+            pace={pace}
+            onStarted={a.onStarted}
           />
-        </div>
+        ) : null}
+        {pace === null || over || session.auto.on ? null : (
+          <PickClock
+            key={draft.draftId}
+            pace={pace}
+            storage={a.props.storage}
+            where={whereOf(draft)}
+          />
+        )}
+        <AdviceSide a={a} session={session} pace={pace} tagged={tagged} />
         {draft.byHand ? (
           <HandBoard
             api={api}
@@ -293,11 +374,12 @@ export function ActiveDraft(a: {
             onNew={a.onNew}
             sender={sender}
             session={session}
+            rolling={rolling}
             keyForm={a.keyForm}
           />
         )}
       </div>
-      {draft.complete ? <SiteFooter /> : null}
+      {over ? <SiteFooter /> : null}
     </DraftPlayers>
   );
 }

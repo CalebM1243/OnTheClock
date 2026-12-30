@@ -4,8 +4,8 @@ import type { JSX } from "preact";
 import { useState } from "preact/hooks";
 
 import type { FreePlayersAnswer } from "../core/api.gen";
-import { oneOf, useKept } from "../site/keep-choice";
-import { ordinaryOrder, type FreeOrder } from "./free-groups";
+import { useKept } from "../site/keep-choice";
+import { AT_ORDER, listOrder, ORDER_KEPT, type FreeOrder } from "./free-groups";
 import { meta } from "./more-meta";
 import { overWeeks } from "./weeks";
 
@@ -56,16 +56,13 @@ function OrderButtons(props: {
   );
 }
 
-const AT_ORDER = oneOf<FreeOrder | null>("week", "ahead", null);
-
 /** The order chosen, kept through a reload; until one is, what the day asks for. A list asked
  * for from an empty spot is for this week. */
 export function useOrder(answer: FreePlayersAnswer | null, asked: boolean) {
-  const [chosen, setChosen] = useKept("free.order", AT_ORDER, null);
+  const [chosen, setChosen] = useKept(ORDER_KEPT, AT_ORDER, null);
   const [fromSpot, setFromSpot] = useState(asked);
   const weeks = answer?.weeks ?? 1;
-  const ordinary = ordinaryOrder(weeks, answer?.players ?? [], Date.now());
-  const order = weeks <= 1 || fromSpot ? "week" : (chosen ?? ordinary);
+  const order = fromSpot ? "week" : listOrder(answer, chosen);
   const onOrder = (next: FreeOrder): void => {
     setFromSpot(false);
     setChosen(next);

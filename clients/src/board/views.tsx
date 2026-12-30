@@ -1,6 +1,13 @@
 /** The board's lists: tiers, bargains and overpriced, who is moving, and one player's row. */
 import { ordinal } from "../core/ordinal";
-import { createContext, type ComponentChildren, type FunctionComponent, type JSX } from "preact";
+import { useWide } from "../rankings/columns";
+import {
+  createContext,
+  Fragment,
+  type ComponentChildren,
+  type FunctionComponent,
+  type JSX,
+} from "preact";
 import { useCallback, useContext, useMemo, useRef, useState } from "preact/hooks";
 
 import { oneOf, useKept } from "../site/keep-choice";
@@ -224,6 +231,9 @@ export function TiersView(
 
 const NO_PICKS: readonly Pick[] = [];
 
+/** From here the tier chart fits beside both choices of one position. */
+const ROW_WIDE = "(min-width: 701px)";
+
 /** The other way to draw this list, where there is one. */
 function HowShown(props: {
   readonly position: PositionFilter;
@@ -234,6 +244,13 @@ function HowShown(props: {
   const { position, side } = props;
   if (position !== "all") return <KindChoice kind={props.kind} onKind={props.onKind} />;
   return side.offered ? <SideChoice on={side.on} onSide={side.choose} /> : null;
+}
+
+/** On a phone the tier chart stands beside the one choice of order. Without that choice, or
+ * with two, it would take a line of its own over the players: it follows the second tier. */
+function useStripBelow(position: PositionFilter, order: Order | null): boolean {
+  const wide = useWide(ROW_WIDE);
+  return !wide && (position !== "all" || order === null);
 }
 
 /** Everything between the toolbar and the count: the players as a list or, for one position,
@@ -261,10 +278,15 @@ function Listed(props: {
   const spot = useContext(DraftSpotContext);
   // Some players are left out, so tiers next to each other aren't compared.
   const partial = query !== "" || filter.on;
+  const below = useStripBelow(position, props.order);
   return (
     <>
-      {props.kind}
-      {!charted && <ChartRow order={props.order} onOrder={props.onOrder} strip={props.strip} />}
+      <ChartRow
+        kind={props.kind}
+        order={charted ? null : props.order}
+        onOrder={props.onOrder}
+        strip={charted || below ? null : props.strip}
+      />
       <HurtTargetsNotice board={board} notes={notes} onSeeNotes={props.onSeeNotes} />
       {!charted && !inOrder && props.tiers.some((t) => t.number === 0) && <InjuredNote />}
       {filter.line}
@@ -290,6 +312,7 @@ function Listed(props: {
           board={board}
           notes={notes}
           searching={partial}
+          between={below ? props.strip : null}
         />
       )}
     </>
@@ -311,15 +334,16 @@ function rookiePositions(board: BoardOut, chosen: PositionFilter): (typeof POSIT
   return POSITIONS.filter((p) => p === chosen || visible(board.players, p, "").length > 0);
 }
 
-/** The order's buttons, where it is offered, and the tier chart, where it is shown. */
+/** One row: how the list is drawn, its order where that is offered, and the tier chart. */
 function ChartRow(props: {
+  readonly kind: JSX.Element;
   readonly order: Order | null;
   readonly onOrder: (order: Order) => void;
   readonly strip: JSX.Element | null;
-}): JSX.Element | null {
-  if (props.order === null && props.strip === null) return null;
+}): JSX.Element {
   return (
     <div class="otb-chartrow">
+      {props.kind}
       {props.order !== null && <OrderChoice order={props.order} onOrder={props.onOrder} />}
       {props.strip}
     </div>
@@ -353,6 +377,8 @@ function List(props: {
   readonly board: BoardOut;
   readonly notes: NoteActions;
   readonly searching: boolean;
+  /** Stands after the second tier: the first two are what the page opens on. */
+  readonly between: JSX.Element | null;
 }): JSX.Element {
   const { board, notes, list } = props;
   if (props.inOrder) {
@@ -373,6 +399,7 @@ function List(props: {
       board={board}
       notes={notes}
       searching={props.searching}
+      between={props.between}
     />
   );
 }
@@ -454,17 +481,18 @@ function TierCards(props: {
   readonly board: BoardOut;
   readonly notes: NoteActions;
   readonly searching: boolean;
+  readonly between: JSX.Element | null;
 }): JSX.Element {
-  const { tiers, board, notes, searching } = props;
+  const { tiers, board, notes, searching, between } = props;
   return (
     <Cards
       groups={tiers}
       list={props.list}
       notes={notes}
-      from={[board, searching]}
+      from={[board, searching, between]}
       card={(tier, at) => {
         const next = tiers[at + 1];
-        return (
+        const drawn = (
           <TierCard
             key={at}
             tier={tier}
@@ -473,6 +501,13 @@ function TierCards(props: {
             notes={notes}
             searching={searching}
           />
+        );
+        if (at !== Math.min(1, tiers.length - 1) || between === null) return drawn;
+        return (
+          <Fragment key={at}>
+            {drawn}
+            {between}
+          </Fragment>
         );
       }}
     />

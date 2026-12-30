@@ -75,6 +75,8 @@ STORES: tuple[Store, ...] = (
     _db("prizes", "prizes.sqlite3", 5),
     _db("seasonPreviews", "season_previews.sqlite3", 5),
     _db("mondayMocks", "monday_mocks.sqlite3", 20),
+    _db("pastDrafts", "past_years.sqlite3", 5),
+    Store("pastYears", ("past_year/*",), 5, TOLD, "public, fetched again"),
     _db("tradeOffers", "trade_offers.sqlite3", 5),
     _db("picks", "picks.sqlite3", 10),
     _db("connector", "connector.sqlite3", 5),
@@ -102,6 +104,7 @@ STORES: tuple[Store, ...] = (
     _db("depthChanges", "depth_changes.json", 10, "only copy"),
     _db("injuryChanges", "injury_changes.json", 10, "only copy"),
     _db("earlyPicks", "early_picks.json", 10, "only copy"),
+    _db("headlines", "headlines.json", 10, "public, fetched again"),
     Store(
         "secrets",
         ("profile_exclusions*", "profile_salt*", "import_salt*"),

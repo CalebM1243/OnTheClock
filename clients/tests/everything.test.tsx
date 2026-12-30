@@ -66,8 +66,20 @@ describe("what fits the date", () => {
 
   const DRAFT = "Getting ready to draft";
   const AFTER = "After the season";
-  const summer = ["/app/board/", "/app/this-or-that/", "/app/strategies/", "/app/who-is-it/"];
-  const july = ["/app/board/", "/app/practice/", "/app/scouting/", "/app/who-is-it/"];
+  const summer = [
+    "/app/board/",
+    "/app/this-or-that/",
+    "/app/strategies/",
+    "/app/past-year/",
+    "/app/who-is-it/",
+  ];
+  const july = [
+    "/app/board/",
+    "/app/practice/",
+    "/app/scouting/",
+    "/app/past-year/",
+    "/app/who-is-it/",
+  ];
   const august = [
     "/app/",
     "/app/board/",

@@ -83,7 +83,7 @@ class EarlierSeasons(DomainModel):
     """Why there is nothing to show."""
 
 
-def _season(season: PastSeason, key: str, scoring: ScoringSettings) -> EarlierSeason | None:
+def season_line(season: PastSeason, key: str, scoring: ScoringSettings) -> EarlierSeason | None:
     player = season.players.get(key)
     if player is None:
         return None
@@ -123,7 +123,7 @@ def earlier_seasons(
     player Sleeper lists now."""
     if not seasons:
         return EarlierSeasons(player_id=player_id, closed=NOT_READ)
-    shown = [found for s in seasons if (found := _season(s, key, scoring)) is not None]
+    shown = [found for s in seasons if (found := season_line(s, key, scoring)) is not None]
     rookie = next(
         (
             year

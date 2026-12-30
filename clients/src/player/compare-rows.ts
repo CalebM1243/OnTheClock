@@ -3,7 +3,8 @@
  * is worked out here but an average and which of two numbers is the larger. No advice.
  */
 import type { PlayerView } from "../core/api.gen";
-import { nowOf, satOut, weeksOf, type Week } from "./WeekBars";
+import { nowOf, satOut } from "./now-words";
+import { weeksOf, type Week } from "./WeekBars";
 
 export interface CompareRow {
   readonly label: string;

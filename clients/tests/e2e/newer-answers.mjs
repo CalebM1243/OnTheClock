@@ -289,6 +289,28 @@ const DRAFT_ROUNDS = {
     })),
 };
 
+/** Made-up headlines (#3107), about the players given, `hours` old. */
+export const headline = (n, title, players, hours, now = Date.now()) => ({
+    time: new Date(now - hours * 3_600_000).toISOString(),
+    site: n % 2 ? "si.com" : "yardbarker.com",
+    title,
+    url: `https://${n % 2 ? "www.si.com" : "www.yardbarker.com"}/nfl/made-up-${n}`,
+    players,
+});
+const headlines = () => {
+    const men = ["Christopher Vanderlinden", "Amari Stonebridge", "Bo Kettering"];
+    const list = Array.from({ length: 14 }, (_, n) => {
+        const name = men[n % 3];
+        const title =
+            n % 2
+                ? `${name} out for the season after a knee injury in the fourth quarter on Sunday, the club's head coach says before practice`
+                : `${name} returns to practice`;
+        const him = { playerId: String(n % 9), espnId: n, name, position: "RB", team: "JAX" };
+        return headline(n, title, [him], 1 + n * 2);
+    });
+    return { lastRead: new Date().toISOString(), headlines: list, next: null };
+};
+
 /** By a pattern of the address, what answers it. */
 export const NEWER = [
     [/\/api\/v1\/(.*\/)?streamers\?/, STREAMERS],
@@ -305,6 +327,7 @@ export const NEWER = [
     [/\/api\/v1\/nfl\/playoffs\/mine/, MINE],
     [/\/api\/v1\/grade$/, { season: "2026" }],
     [/\/api\/v1\/draft-rounds/, DRAFT_ROUNDS],
+    [/\/api\/v1\/headlines/, headlines()],
 ];
 
 /** The address of "Best possible draft" with a draft picked. */

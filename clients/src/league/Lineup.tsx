@@ -5,6 +5,7 @@
  * survive the week instead, and every living team's risk. The odds are estimates from
  * projections, and nothing here ever changes a lineup on the platform.
  */
+import { oldScores } from "./matchup-words";
 import { AgainButton } from "../site/AgainButton";
 import { Tap, TapName } from "../player/Tap";
 import { Problem } from "../site/Problem";
@@ -42,7 +43,7 @@ import { spares } from "./Bench";
 import { BestLineupTable } from "./BestLineup";
 import { BothContext } from "./both";
 import { AFTER, AfterDrop, goUnder } from "./OverRosterCard";
-import { MatchupCard, oldScores, ScoresNote } from "./MatchupCard";
+import { MatchupCard, ScoresNote } from "./MatchupCard";
 import { ScorePin } from "./ScorePin";
 import { WithBoth } from "./WithBoth";
 import { BYE_HEADING, onBye } from "./playoff-week";

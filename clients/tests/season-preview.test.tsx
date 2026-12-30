@@ -137,6 +137,15 @@ describe("the page", () => {
     await vi.waitFor(() => expect(box.textContent).toContain("Week 1 is against Club 3."));
   });
 
+  it("writes a flex spot in short, never by its code", async () => {
+    const seat = { ...team(1).lineup[0]!, label: "REC_FLEX2" };
+    await show({ ...PREVIEW, teams: [team(1, { lineup: [seat], weakest: "SUPER_FLEX" })] });
+    expect(box.querySelector(".otsp-slot [aria-hidden]")?.textContent).toBe("W/T");
+    expect(box.querySelector(".otsp-slot .ot-sr")?.textContent).toBe("REC FLEX");
+    expect(box.textContent).toContain("weakest at SUPER FLEX.");
+    expect(box.textContent).not.toContain("_");
+  });
+
   it("after week 1 shows what was said beside where teams stand", async () => {
     await show({ ...PREVIEW, frozen: true, teams: [team(1, { winsNow: 2, lossesNow: 1 })] });
     expect(box.querySelector("h2")?.textContent).toBe("What we said before the season");

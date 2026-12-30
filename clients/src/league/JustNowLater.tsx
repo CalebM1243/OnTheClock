@@ -4,7 +4,7 @@ import { useEffect, useState } from "preact/hooks";
 
 import type { LineupOut } from "../core/api.gen";
 import type { JustNowProps } from "./JustNow";
-import { stageOf } from "./MatchupCard";
+import { stageOf } from "./matchup-words";
 
 type Code = typeof import("./JustNow");
 

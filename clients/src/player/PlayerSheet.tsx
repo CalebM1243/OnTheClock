@@ -9,12 +9,10 @@ import type { JSX } from "preact";
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import type { PlayerView } from "../core/api.gen";
-import { clock, weekday } from "../core/clock";
 import { injuryView } from "../core/injury";
 import { bareId } from "../core/player-id";
 import { notReady } from "../league/load";
 import { platformLink, siteName } from "../league/platform-link";
-import { clockLine } from "../league/clock-line";
 import { OnlyPages } from "../league/limit";
 import { ownedNotes, percent } from "../league/owned";
 import { browserTabHistory, type TabHistory } from "../league/tab-history";
@@ -40,7 +38,8 @@ import { missedWords, steady } from "./steady";
 import { SHEET_CSS } from "./styles";
 import type { Facts, PlayerLeague, TapPlayer } from "./Tap";
 import { wishTrade } from "./trade-wish";
-import { type Now, nowOf, satOut, type Week, WeekBars, weeksOf } from "./WeekBars";
+import { type Now, nowOf, nowWords, ownerWords, satOut } from "./now-words";
+import { type Week, WeekBars, weeksOf } from "./WeekBars";
 import { playerHash } from "./address";
 import { rememberOpened } from "../site/lately";
 import { browserStore } from "../site/browser-store";
@@ -68,13 +67,6 @@ export interface SheetProps extends Partial<Omit<PlayerPlace, "platform">> {
   readonly leaving?: boolean | undefined;
   /** Run once it has gone that way. */
   readonly onLeft?: (() => void) | undefined;
-}
-
-/** "Fri 3:30 PM" on this device's clock. */
-function when(at: string): string {
-  const time = new Date(at);
-  if (Number.isNaN(time.getTime())) return "";
-  return `${weekday(time)} ${clock(time)}`;
 }
 
 /** On a computer in the practice room: next to the row that was tapped, its top level
@@ -159,14 +151,6 @@ function Injury(props: {
       {part !== null && part !== "" && <span class="otv-part"> · {part}</span>}
     </span>
   );
-}
-
-function ownerWords(view: PlayerView): string | null {
-  if (view.status === "yours")
-    return view.ahead?.inReserve === true ? "On your team, on reserve" : "On your team";
-  if (view.status === "free") return "Free in your league";
-  if (view.status === "taken") return view.owner === null ? "On another team" : `On ${view.owner}`;
-  return null;
 }
 
 /** What the row said of him, brought up to date by the answer. */
@@ -301,68 +285,6 @@ function Tile(props: {
       </dd>
     </div>
   );
-}
-
-function gameWords(view: PlayerView): string[] {
-  const game = view.matchup;
-  if (view.ahead !== null && view.ahead.week === view.byeWeek) return ["bye week"];
-  if (game === null) return ["expected"];
-  return [against(game), when(game.kickoff)].filter((part) => part !== "");
-}
-
-type Game = NonNullable<PlayerView["matchup"]>;
-
-interface TileWords {
-  readonly value: string;
-  readonly under: string[];
-  readonly live?: string | undefined;
-}
-
-const against = (game: Game): string =>
-  game.opponent === null ? "" : `${game.home ? "vs" : "at"} ${game.opponent}`;
-
-/** Once his game has started: what he has, how far it has got, and how old that is. */
-function playingWords(game: Game, now: Now, team: string | null): TileWords {
-  const { points, final } = now;
-  // The server sends a game still on only with points read in the last few minutes.
-  const stage = final || game.over ? "done" : "playing";
-  const clock = clockLine(team, game.game, stage, true);
-  // A line each in the narrow tile, so the score is never broken at its hyphen.
-  const score = clock === null ? [] : [clock.score, clock.time];
-  const live = clock?.live === true ? clock.time : undefined;
-  if (points === null)
-    return {
-      value: game.over || clock?.live === false ? "Played" : "Playing",
-      under: score.length > 0 ? score : [against(game)],
-      live,
-    };
-  // The day goes without saying: a game is over the day it began.
-  const read = game.scoredAt ? `read ${when(game.scoredAt).replace(/^\w+ /, "")}` : "";
-  return {
-    value: points.toFixed(1),
-    under: [
-      ...(score.length > 0
-        ? score
-        : [[final ? "final" : "so far", against(game)].filter((part) => part !== "").join(", ")]),
-      read,
-    ].filter((part) => part !== ""),
-    live,
-  };
-}
-
-/** This week's tile: his points and his game, or, ruled out, that and why instead of a 0. */
-function nowWords(
-  view: PlayerView,
-  week: { readonly points: number },
-  team: string | null,
-): TileWords {
-  const now = nowOf(view);
-  if (now !== null && view.matchup !== null && !satOut(view, now))
-    return playingWords(view.matchup, now, team);
-  const injury = injuryView(view.ahead?.player.injury);
-  if (injury === null || injury.quiet || (now === null && week.points > 0))
-    return { value: week.points.toFixed(1), under: gameWords(view) };
-  return { value: injury.tag, under: view.bodyPart === null ? [] : [view.bodyPart] };
 }
 
 /** "Week 17", or "Weeks 14–17" for more: the weeks after this one. */
@@ -803,6 +725,31 @@ function Hurt(props: { readonly place: SheetProps; readonly loaded: Ready }): JS
   );
 }
 
+/** What is written about him, asked for once it comes near the screen (#3107). */
+function News(props: { readonly place: SheetProps; readonly loaded: Ready }): JSX.Element | null {
+  const [Part, setPart] = useState<(typeof import("./InTheNews"))["InTheNews"] | null>(null);
+  const { fetch, serverUrl, token, platform, player } = props.place;
+  // Titles are looked through for players only, and a Yahoo number says nobody.
+  const asked =
+    platform !== "yahoo" && positionOf(player, props.loaded.view) !== "DEF" && token !== undefined;
+  useEffect(() => {
+    if (!asked) return;
+    // It adds to the view: without it, the rest is all there.
+    import("./InTheNews").then(
+      (module) => setPart(() => module.InTheNews),
+      () => undefined,
+    );
+  }, [asked]);
+  if (Part === null || !asked || fetch === undefined || serverUrl === undefined) return null;
+  return (
+    <Part
+      key={player.playerId}
+      at={{ fetch, serverUrl, token, platform, leagueId: props.loaded.leagueId }}
+      playerId={bareId(player.playerId)}
+    />
+  );
+}
+
 /** How often he has had a good week, in words under the bars that show it. */
 function GoodWeeks(props: {
   readonly view: PlayerView;
@@ -964,6 +911,7 @@ function Body(props: {
       )}
       <Stands {...props} />
       <Folds place={place} loaded={loaded} weeks={weeks} parts={parts} />
+      {whole && <News place={place} loaded={loaded} />}
       <AmongAll place={place} view={view} />
       {!empty && <p class="otv-source">{sourceWords(view)}</p>}
     </div>

@@ -6,6 +6,8 @@ import { pickLine } from "../src/practice/Hand";
 import { loadHandCopy } from "../src/practice/hand-copy";
 import { PracticeApp } from "../src/practice/PracticeApp";
 import type { PracticeFetch, PracticePlayer, PracticeState } from "../src/practice/load";
+import { loadSetup } from "../src/site/league-setup";
+import { spotRadios, spotValue, tapSpot } from "./spot-buttons";
 
 afterEach(cleanup);
 
@@ -146,23 +148,28 @@ describe("entering picks by hand", () => {
     });
   });
 
-  it("asks for the draft spot in Your league before a by-hand draft starts without one", async () => {
+  it("starts in two taps with no spot saved: the spot, kept in Your league, then Start", async () => {
     const { fetch, seen } = room();
-    open(memory({ "ontheclock.setup.v1": JSON.stringify({ slot: 0 }) }), fetch);
+    const storage = memory({ "ontheclock.setup.v1": JSON.stringify({ slot: 0 }) });
+    open(storage, fetch);
     fireEvent.click(await screen.findByRole("radio", { name: "I enter every pick" }));
-    expect(screen.getByText(/and set your draft spot first/)).toBeTruthy();
-    const start = screen.getByRole("button", { name: "Start the practice draft" });
+    expect(screen.getByText("Tap your spot to see your picks.")).toBeTruthy();
+    expect(screen.queryByText(/"Change" above/)).toBeNull();
+    expect(screen.queryByText("Random spot")).toBeNull();
+    const start = screen.getByRole("button", { name: "Choose your draft spot" });
     expect(start.getAttribute("data-waiting")).toBe("true");
     fireEvent.submit(start.closest("form")!);
     expect(seen.some((s) => s.method === "POST")).toBe(false);
-    // The press goes to the spot in "Your league" (#1592).
-    await waitFor(() =>
-      expect(document.activeElement?.closest("[data-field]")?.getAttribute("data-field")).toBe(
-        "slot",
-      ),
-    );
-    fireEvent.click(screen.getByRole("radio", { name: "Computer teams pick" }));
-    expect(start.getAttribute("data-waiting")).toBe("false");
+    // The press goes to the buttons, and chooses none of them.
+    expect(document.activeElement).toBe(spotRadios()[0]);
+    expect(spotValue()).toBeUndefined();
+    tapSpot(4);
+    await waitFor(() => expect(loadSetup(storage).slot).toBe(4));
+    expect(spotValue()).toBe("4");
+    fireEvent.click(screen.getByRole("button", { name: "Start the practice draft" }));
+    await screen.findByRole("region", { name: "Enter the picks" });
+    const started = seen.find((s) => s.method === "POST");
+    expect(JSON.parse(started?.body ?? "{}")).toMatchObject({ mode: "byHand", slot: 4 });
   });
 
   it("shows who Enter takes, takes the first match with only typing and Enter, and is ready again", async () => {

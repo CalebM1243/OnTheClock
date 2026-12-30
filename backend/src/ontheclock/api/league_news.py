@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Any, Final, Literal
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, FastAPI, Query, Request
 
 from ontheclock import league_news
 from ontheclock.adapters.sleeper.client import SleeperClient
@@ -154,8 +154,8 @@ async def _read_league(
     )
 
 
-def _averages(request: Request, season: int, field: str, day: date) -> league_news.Averages | None:
-    held = getattr(request.app.state, "early_picks", None)
+def _averages(app: FastAPI, season: int, field: str, day: date) -> league_news.Averages | None:
+    held = getattr(app.state, "early_picks", None)
     copy = None if held is None else held.by(str(season), field, day)
     if copy is None:
         return None
@@ -163,33 +163,33 @@ def _averages(request: Request, season: int, field: str, day: date) -> league_ne
     return league_news.Averages(copy.day, places)
 
 
-def _rows_of(request: Request, name: str) -> Collection[Any]:
-    held = getattr(request.app.state, name, None)
+def _rows_of(app: FastAPI, name: str) -> Collection[Any]:
+    held = getattr(app.state, name, None)
     return [] if held is None else held.rows()
 
 
-def _rookies(request: Request, year: int) -> set[str]:
+def _rookies(app: FastAPI, year: int) -> set[str]:
     """This year's NFL draft picks, as Sleeper's ids."""
-    keeper = getattr(request.app.state, "draft_class", None)
+    keeper = getattr(app.state, "draft_class", None)
     classes = None if keeper is None else keeper.classes
     if classes is None:
         return set()
     picked = {(plain_name(r.player.name), r.player.position) for r in classes.year(year)}
     return {
         player_id
-        for player_id, p in listed_players(request.app).items()
+        for player_id, p in listed_players(app).items()
         if p.position is not None and (plain_name(p.name), p.position.value) in picked
     }
 
 
-def _saved(request: Request, end: date, field: str) -> league_news.Saved:
+def _saved(app: FastAPI, end: date, field: str) -> league_news.Saved:
     return league_news.Saved(
-        clubs=_rows_of(request, "club_changes"),
-        depth=_rows_of(request, "depth_changes"),
-        injuries=_rows_of(request, "injury_changes"),
-        now=_averages(request, end.year, field, end),
-        before=_averages(request, end.year, field, end - timedelta(days=7)),
-        rookies=_rookies(request, end.year),
+        clubs=_rows_of(app, "club_changes"),
+        depth=_rows_of(app, "depth_changes"),
+        injuries=_rows_of(app, "injury_changes"),
+        now=_averages(app, end.year, field, end),
+        before=_averages(app, end.year, field, end - timedelta(days=7)),
+        rookies=_rookies(app, end.year),
     )
 
 
@@ -215,16 +215,28 @@ def _out(row: league_news.Row, league: _League) -> LeagueNewsRow:
     )
 
 
-def _answer(request: Request, league: _League, end: date) -> list[LeagueNewsRow]:
+def _answer(app: FastAPI, league: _League, end: date) -> list[LeagueNewsRow]:
     rows = league_news.week_of_news(
-        _saved(request, end, league.scoring),
+        _saved(app, end, league.scoring),
         league.holders,
-        listed_players(request.app),
+        listed_players(app),
         end=end,
         mine=league.mine,
         round_size=league.teams,
     )
     return [_out(row, league) for row in rows]
+
+
+async def read_week(app: FastAPI, league_id: str, user: str | None, week: int = 0) -> LeagueNewsOut:
+    """The page's answer, also for the weekly phone message. Raises as a Sleeper read does."""
+    end = datetime.now(UTC).date() - timedelta(days=7 * week)
+    client: SleeperClient = app.state.sleeper_client
+    found = await _read_league(client, await client.get_league(league_id), user)
+    dates = {"start": (end - timedelta(days=6)).isoformat(), "end": end.isoformat()}
+    if isinstance(found, str):
+        return LeagueNewsOut(state=found, weeks=WEEKS, rows=[], **dates)
+    rows = await asyncio.to_thread(_answer, app, found, end)
+    return LeagueNewsOut(state="ok", weeks=WEEKS, rows=rows, **dates)
 
 
 @router.get("/league-news", response_model=LeagueNewsOut, dependencies=[Depends(league_place)])
@@ -236,12 +248,5 @@ async def news_of_league(
     week: Annotated[int, Query(ge=0, lt=WEEKS)] = 0,
     user: MyUser = None,
 ) -> LeagueNewsOut:
-    end = datetime.now(UTC).date() - timedelta(days=7 * week)
-    client: SleeperClient = request.app.state.sleeper_client
     with sleeper_words():
-        found = await _read_league(client, await client.get_league(league), user)
-    dates = {"start": (end - timedelta(days=6)).isoformat(), "end": end.isoformat()}
-    if isinstance(found, str):
-        return LeagueNewsOut(state=found, weeks=WEEKS, rows=[], **dates)
-    rows = await asyncio.to_thread(_answer, request, found, end)
-    return LeagueNewsOut(state="ok", weeks=WEEKS, rows=rows, **dates)
+        return await read_week(request.app, league, user, week)

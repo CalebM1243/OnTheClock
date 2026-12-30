@@ -1,16 +1,15 @@
 /**
- * The trade chart: one number for every player, so two sides of a trade can be added up.
- * Read-only: it never proposes or sends a trade.
+ * Trade values: every player's number to browse, the two sides of a trade, and the trade
+ * check's answer in one place (issue #3009). Read-only: it never proposes or sends a trade.
  */
 import type { JSX } from "preact";
 import { PlayerOpener } from "../player/Tap";
-import { useEffect, useState } from "preact/hooks";
+import { useState } from "preact/hooks";
 
-import type { ChartPlayer, TradeChartOut } from "../core/api.gen";
+import type { TradeChartOut } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
-import type { KeepersFetch } from "../keepers/ask";
+import type { Failure, KeepersFetch } from "../keepers/ask";
 import { loadChoice } from "../league/choice";
-import { inAddress } from "../site/keep-choice";
 import { KeyForm, SignInRanOut } from "../site/KeyForm";
 import { LeagueBar } from "../site/LeagueBar";
 import { loadSetup, type LeagueSetup } from "../site/league-setup";
@@ -18,14 +17,14 @@ import { PageHeader } from "../site/PageHeader";
 import { Problem } from "../site/Problem";
 import { Loading } from "../league/Loading";
 import { SiteFooter } from "../ui/SiteNav";
+import type { Finder } from "../tradecheck/Picker";
 import { Listing } from "./Listing";
-import { weeksWords } from "./load";
-import type { Side } from "./Rows";
+import { rulesWords, weeksWords, type ChartLoaded } from "./load";
 import { Sides } from "./Sides";
+import { useTrade, type Trade } from "./trade";
 import { useChart, useMarked } from "./use";
 
-const LINE = "One number for every player: add up both sides of a trade.";
-const MOST = 5;
+const LINE = "One number for every player, and who gets more in a trade.";
 
 export interface TradeChartProps {
   readonly serverUrl: string;
@@ -33,57 +32,34 @@ export interface TradeChartProps {
   readonly fetch: KeepersFetch;
 }
 
-type Picked = Readonly<Record<Side, readonly string[]>>;
-const EMPTY: Picked = { give: [], get: [] };
-
-/** The players an address names for the two sides; what makes no sense is left out. */
-export function sidesIn(search: string): Picked {
-  const query = new URLSearchParams(search);
-  const ids = (side: Side): string[] =>
-    (query.get(side) ?? "").split(",").filter((id) => /^[\w-]{1,12}$/.test(id));
-  const give = [...new Set(ids("give"))].slice(0, MOST);
-  const get = [...new Set(ids("get"))].filter((id) => !give.includes(id)).slice(0, MOST);
-  return { give, get };
-}
-
-/** The two sides: a tap puts a player on one, takes him off it, or moves him across. */
-function useSides(players: readonly ChartPlayer[]) {
-  const [picked, setPicked] = useState<Picked>(() => sidesIn(location.search));
-  useEffect(() => {
-    inAddress({ give: picked.give.join(",") || null, get: picked.get.join(",") || null });
-  }, [picked]);
-  const byId = new Map(players.map((p) => [p.playerId, p]));
-  const side = (which: Side): ChartPlayer[] => picked[which].flatMap((id) => byId.get(id) ?? []);
-  const give = side("give");
-  const get = side("get");
-  const sideOf = (id: string): Side | null =>
-    picked.give.includes(id) ? "give" : picked.get.includes(id) ? "get" : null;
-  const onPut = (player: ChartPlayer, to: Side): void => {
-    const id = player.playerId;
-    const without = (ids: readonly string[]): string[] => ids.filter((x) => x !== id);
-    setPicked((was) => {
-      const next = { give: without(was.give), get: without(was.get) };
-      if (!was[to].includes(id)) next[to].push(id);
-      return next;
-    });
-  };
-  const full = { give: give.length >= MOST, get: get.length >= MOST };
-  return { give, get, sideOf, onPut, full, clear: () => setPicked(EMPTY) };
-}
-
-function Chart(
-  props: TradeChartProps & {
-    readonly chart: TradeChartOut;
-    readonly setup: LeagueSetup;
-    readonly token: string;
-  },
-): JSX.Element {
-  const players = useMarked(props, props.token, props.setup, props.chart.players);
-  const chart = { ...props.chart, players: [...players] };
-  const sides = useSides(players);
+/** The values to browse, or the reason there are none just now. */
+function Values(props: {
+  readonly loaded: ChartLoaded | null;
+  readonly chart: TradeChartOut | null;
+  readonly trade: Trade;
+  readonly setup: LeagueSetup;
+  readonly onRetry: () => void;
+}): JSX.Element | null {
+  const { loaded, chart, trade } = props;
+  if (loaded === null) return <Loading shape="rows">Working out the values…</Loading>;
+  if (loaded.kind === "closed") {
+    return (
+      <p class="ots-card" role="alert">
+        {loaded.message}
+      </p>
+    );
+  }
+  if (loaded.kind === "problem") {
+    return (
+      <Problem page what="the trade values" message={loaded.message} onRetry={props.onRetry} />
+    );
+  }
+  if (chart === null) return null;
+  const rules = rulesWords(props.setup);
   return (
     <>
-      <Sides {...props} chart={chart} sides={sides} />
+      {rules !== null && <p class="otl-note">{rules}</p>}
+      <Listing players={chart.players} rows={trade} />
       {chart.late && <p class="otl-note">Most leagues don't trade any more.</p>}
       <p class="otl-note">
         Values are for {weeksWords(chart.weeksCounted)}, in your scoring. 100 is the best player and
@@ -91,7 +67,27 @@ function Chart(
         {chart.players.every((p) => p.change === null) &&
           " Changes since last week show once there is a week to compare with."}
       </p>
-      <Listing players={players} rows={sides} />
+    </>
+  );
+}
+
+function Page(
+  props: TradeChartProps & {
+    readonly loaded: ChartLoaded | null;
+    readonly setup: LeagueSetup;
+    readonly finder: Finder;
+    readonly onRetry: () => void;
+  },
+): JSX.Element {
+  const { loaded, setup, finder } = props;
+  const found = loaded?.kind === "ok" ? loaded.value : null;
+  const players = useMarked(props, finder.token, setup, found?.players ?? []);
+  const chart = found === null ? null : { ...found, players: [...players] };
+  const trade = useTrade(chart?.players ?? null, props.storage);
+  return (
+    <>
+      <Sides trade={trade} chart={chart} setup={setup} finder={finder} />
+      <Values loaded={loaded} chart={chart} trade={trade} setup={setup} onRetry={props.onRetry} />
       <p class="otl-note ottb-more">
         For draft picks and future years, use <a href="/app/dynasty/">Dynasty trades</a>.
       </p>
@@ -105,16 +101,25 @@ export function TradeChartApp(props: TradeChartProps): JSX.Element {
   const [setup, setSetup] = useState(() => loadSetup(storage));
   const [choice] = useState(() => loadChoice(storage));
   const [attempt, setAttempt] = useState(0);
+  const [needsKey, setNeedsKey] = useState<Failure | null>(null);
   const loaded = useChart(props, token, setup, choice, attempt);
   const useKey = (key: string): void => {
     saveRemembered(storage, { ...loadRemembered(storage), token: key });
     setSetup(loadSetup(storage));
     setToken(key);
+    setNeedsKey(null);
   };
+  const finder = {
+    serverUrl: props.serverUrl,
+    fetch: props.fetch,
+    token,
+    onKeyProblem: setNeedsKey,
+  };
+  const locked = loaded?.kind === "needs-key" ? loaded : needsKey;
   return (
     <div class="ots-frame">
       <PlayerOpener platform="sleeper">
-        <PageHeader page={null} heading="Trade chart" help="tradechart" line={LINE} />
+        <PageHeader page={null} heading="Trade values" help="tradechart" line={LINE} />
         <SignInRanOut />
         <div class="ots-page">
           <LeagueBar
@@ -125,24 +130,14 @@ export function TradeChartApp(props: TradeChartProps): JSX.Element {
             token={token}
             fetch={props.fetch}
           />
-          {loaded === null && <Loading shape="rows">Working out the values…</Loading>}
-          {loaded?.kind === "needs-key" && <KeyForm wrongKey={loaded.wrongKey} onKey={useKey} />}
-          {loaded?.kind === "closed" && (
-            <p class="ots-card" role="alert">
-              {loaded.message}
-            </p>
-          )}
-          {loaded?.kind === "problem" && (
-            <Problem
-              page
-              what="the trade chart"
-              message={loaded.message}
-              onRetry={() => setAttempt((n) => n + 1)}
-            />
-          )}
-          {loaded?.kind === "ok" && (
-            <Chart {...props} chart={loaded.value} setup={setup} token={token} />
-          )}
+          {locked?.kind === "needs-key" && <KeyForm wrongKey={locked.wrongKey} onKey={useKey} />}
+          <Page
+            {...props}
+            loaded={loaded}
+            setup={setup}
+            finder={finder}
+            onRetry={() => setAttempt((n) => n + 1)}
+          />
         </div>
         <SiteFooter from="trade-chart" />
       </PlayerOpener>
