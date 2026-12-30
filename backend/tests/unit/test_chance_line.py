@@ -23,7 +23,6 @@ from ontheclock.lineups.chance_line import (
     MAX_POINTS,
     Line,
     Reading,
-    biggest_turn,
     comeback,
     in_game_window,
     scored_after,
@@ -214,64 +213,3 @@ def test_the_lineup_answer_keeps_it_only_for_ones_own_team(
     )
     asyncio.run(background())
     assert lines.count("local" if account is None else "account:7") == rows
-
-
-def test_the_biggest_turn_is_put_down_to_who_scored_most() -> None:
-    line = _add(None, 0, 0.0, 0.5, A=0.0, B=0.0)
-    line = _add(line, 5, 2.0, 0.38, A=2.0, B=0.0)
-    line = _add(line, 9, 22.0, 0.71, A=4.0, B=18.0)
-    turn = biggest_turn(line)
-    assert turn is not None
-    assert (turn.at, turn.before, turn.after) == (line.points[2].at, 0.38, 0.71)
-    assert (turn.player, turn.by, turn.news) == ("Player B", 18.0, False)
-
-
-def test_a_turn_with_no_points_is_news_and_names_nobody() -> None:
-    line = _add(None, 0, 3.0, 0.6, A=3.0)
-    line = _add(line, 5, 3.0, 0.31, A=3.0)
-    turn = biggest_turn(line)
-    assert turn is not None
-    assert (turn.news, turn.player) == (True, None)
-
-
-def test_a_step_nobody_saw_or_hardly_any_is_no_turn() -> None:
-    line = _add(None, 0, 0.0, 0.5)
-    line = _add(line, 5, 1.0, 0.52, A=1.0)
-    line = _add(line, 5 + GAP.total_seconds() / 60 + 1, 30.0, 0.95, A=30.0)
-    assert biggest_turn(line) is None
-    assert biggest_turn(Line("1")) is None
-
-
-def test_points_taken_back_are_said_as_lost() -> None:
-    line = _add(None, 0, 9.0, 0.6, A=9.0)
-    line = _add(line, 5, 3.0, 0.4, A=3.0)
-    turn = biggest_turn(line)
-    assert turn is not None
-    assert (turn.player, turn.by) == ("Player A", -6.0)
-
-
-def _asking(store: ChanceStore, account: int | None) -> Request:
-    caller = Caller(
-        key="account:7",
-        account=None if account is None else SimpleNamespace(id=account),  # type: ignore[arg-type]
-    )
-    request = SimpleNamespace(
-        state=SimpleNamespace(caller=caller),
-        app=SimpleNamespace(state=SimpleNamespace(chance_lines=store, game_lines=Playing())),
-    )
-    return cast("Request", request)
-
-
-@pytest.mark.parametrize("platform", ["sleeper", "espn"])
-def test_the_line_is_read_back_by_the_one_it_was_kept_for(
-    lines: ChanceStore, platform: str
-) -> None:
-    lines.update("account:7", platform, "9", 2027, 4, _always(_add(None, 0, 1.0, 0.4)), TODAY)
-    route = getattr(api_chance, f"{platform}_chance_line")
-    clock = cast("Any", Playing())
-    out = asyncio.run(route(_asking(lines, 7), "9", 4, clock))
-    assert (out.team_id, [p.chance for p in out.points], out.turn) == ("1", [0.4], None)
-    assert out.kickoffs == [NOW]
-    other = asyncio.run(route(_asking(lines, None), "9", 4, clock))
-    assert (other.team_id, other.points) == ("", [])
-    assert asyncio.run(route(_asking(lines, 7), "9", 5, clock)).points == []

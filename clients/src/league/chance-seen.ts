@@ -9,7 +9,6 @@ import type { LineupOut } from "../core/api.gen";
 import { clock } from "../core/clock";
 import type { TextStore } from "../dashboard/remembered";
 import { seatStage } from "./seat-game";
-import type { LeagueFetch } from "./load";
 import type { TabProps } from "./types";
 
 /** Whose lineup it is: `username` is the Sleeper one, `null` on ESPN. */
@@ -18,12 +17,6 @@ export interface Whose {
   readonly platform: TabProps["platform"];
   readonly leagueId: string;
   readonly username: string | null;
-  /** How to ask the server for the line it kept; only This week's card offers it. */
-  readonly read?: {
-    readonly fetch: LeagueFetch;
-    readonly serverUrl: string;
-    readonly token: string;
-  };
 }
 
 /** Whose chance the matchup card shows; `null` keeps and compares nothing. */
