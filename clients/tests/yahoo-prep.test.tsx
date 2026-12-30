@@ -304,7 +304,7 @@ describe("Keepers with a Yahoo league", () => {
     open(200, { ...rosterAnswer([{ ...PLAYER, round: 4, drafted: true }]), costSeason: "2025" });
     tap();
     await screen.findByText("Costs are the 2025 draft's rounds.");
-    expect(screen.getByLabelText<HTMLInputElement>("Costs round").value).toBe("4");
+    expect(document.querySelector(".otk-line")?.textContent).toContain("Round 4");
   });
 
   it.each([

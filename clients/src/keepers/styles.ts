@@ -1,4 +1,6 @@
 /** The keeper page's styles, over the shared site look and the League page's forms. */
+import { PHONE } from "../league/styles";
+
 export const KEEPERS_CSS = `
 .otk-fold > summary { font-weight: 600; }
 .otk-fold[open] > summary { margin-bottom: var(--ot-space-2); }
@@ -45,5 +47,10 @@ export const KEEPERS_CSS = `
 @media (forced-colors: active) { .otk-bar { border: 1px solid; } .otk-bar i { forced-color-adjust: none; background: CanvasText !important; } }
 .otk-rule { margin-top: var(--ot-space-3); }
 .otk-others { list-style: none; margin: 0 0 var(--ot-space-3); padding: 0; display: grid; gap: var(--ot-space-2); } .otk-others li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ot-space-2); min-height: 44px; } .otk-others .op-name { overflow-wrap: anywhere; } .otk-others-said { color: var(--ot-text-2); font-size: var(--ot-text-sm); }
+.otk-line { display: flex; align-items: baseline; gap: var(--ot-space-2); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.otk-line small { color: var(--ot-muted); font-size: var(--ot-text-xs); font-weight: 400; }
+.otk-stick { position: sticky; bottom: 0; z-index: 3; margin-top: var(--ot-space-3); padding: var(--ot-space-2) 0; background: var(--ot-surface); }
+.otk-stick > .ot-btn { width: 100%; }
+@media ${PHONE} { html:has(.ot-bar) .otk-stick { bottom: calc(68px + env(safe-area-inset-bottom, 0px)); } }
 @media (max-width: 359px) { .otk-list label { flex-direction: row; align-items: center; gap: 8px; } }
 `;
