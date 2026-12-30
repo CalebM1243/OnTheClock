@@ -1,11 +1,12 @@
 /** Whose a player is: on your team in one of your leagues, on your list, or somebody's in a
  * league of yours. Read from the rosters Trades reads and from your saved list. */
-import type { NewsOut, SpotOut } from "../core/api.gen";
+import type { NewsOut, SpotOut, TradeLeagueOut } from "../core/api.gen";
 import { bareId } from "../core/player-id";
 import { readTags, TAGS_PATH } from "../core/tags";
 import { loadMyLeagues, MAX_READ, type MyLeague } from "../league/all-leagues";
 import { LOAD_TIMEOUT_MS, request, type LeagueFetch } from "../league/load";
 import { loadTradeLeague } from "../league/trade-load";
+import type { Asked } from "./headlines";
 import { FREE, ownersOf, YOURS, type Owners } from "../teams/owners";
 
 export interface League {
@@ -13,6 +14,8 @@ export interface League {
   readonly owners: Owners;
   /** Its season is over and no new draft has been held: the rosters are last season's. */
   readonly last?: true;
+  /** Your players there, by the site's own numbers. */
+  readonly mine?: Asked;
 }
 
 export interface Followed {
@@ -22,6 +25,9 @@ export interface Followed {
 }
 
 export const NOBODY: Followed = { leagues: [], listed: new Set() };
+
+const idsOf = (league: TradeLeagueOut): readonly string[] =>
+  league.teams.filter((t) => t.mine).flatMap((t) => t.players.map((p) => p.playerId));
 
 async function leagueOf(
   fetch: LeagueFetch,
@@ -45,6 +51,9 @@ async function leagueOf(
         name: league.name,
         owners: ownersOf(got.league, league.platform),
         ...(last ? { last } : {}),
+        ...(league.platform === "yahoo"
+          ? {}
+          : { mine: { platform: league.platform, ids: idsOf(got.league) } }),
       }
     : null;
 }
@@ -109,7 +118,10 @@ export interface Standing {
   readonly shown: boolean;
 }
 
-export function standing(row: NewsOut, followed: Followed): Standing {
+/** Whom `standing` can place: a row of news, or a player a headline names. */
+export type Placed = Pick<NewsOut, "playerId" | "espnId" | "name" | "position" | "known">;
+
+export function standing(row: Placed, followed: Followed): Standing {
   // `ownersOf` asks by the site's own number, or by name where it has none.
   const spot = { playerId: row.playerId, espnId: row.espnId, name: row.name } as SpotOut;
   const owners = followed.leagues.map((l) => ({

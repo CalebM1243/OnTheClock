@@ -1015,6 +1015,12 @@ function inJobsOf(
   );
 }
 
+/** Your starters as they are set; without `setSeats` that is the best lineup. */
+const startersOf = (lineup: LineupOut): readonly string[] =>
+  lineup.startersKnown
+    ? (lineup.setSeats ?? lineup.best).flatMap(({ player }) => player?.playerId ?? [])
+    : [];
+
 function newsLine(
   props: TabProps & { readonly leagueId: string },
   username: string | null,
@@ -1023,9 +1029,11 @@ function newsLine(
 ): JSX.Element {
   const { serverUrl, fetch, token, platform, storage, leagueId, now } = props;
   const inJobs = inJobsOf(platform, lineup, advice);
+  const starters = lineup?.kind === "ok" ? startersOf(lineup.lineup) : [];
   return (
     <NewsLineLater
       {...{ serverUrl, fetch, token, platform, leagueId, username, storage, inJobs, now }}
+      starters={starters}
       ready={platform !== "yahoo" && lineup?.kind === "ok" && advice !== null}
     />
   );

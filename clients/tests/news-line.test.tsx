@@ -97,7 +97,7 @@ const server =
           }),
     );
 
-const line = (fetch: LeagueFetch, storage = store(), now = 0) => (
+const line = (fetch: LeagueFetch, storage = store(), now = 0, starters: readonly string[] = []) => (
   <NewsLine
     {...{ fetch, storage }}
     serverUrl=""
@@ -106,6 +106,7 @@ const line = (fetch: LeagueFetch, storage = store(), now = 0) => (
     leagueId="1"
     username="me"
     inJobs={new Set<string>()}
+    starters={starters}
     now={() => now}
   />
 );
