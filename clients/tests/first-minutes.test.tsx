@@ -256,6 +256,46 @@ describe("the page before a draft", () => {
     ).toBe("/app/?draft=9001");
   });
 
+  const MINUTE = 60 * 1000;
+  const HOUR = 60 * MINUTE;
+  const DAY = 24 * HOUR;
+  const PRACTICE = "Practice in this league";
+
+  it.each([
+    ["21 days before", 21 * DAY, "Draft in 21 days", [PRACTICE]],
+    ["4 days before", 4 * DAY, "Draft in 4 days", [PRACTICE]],
+    ["just over an hour before", HOUR + MINUTE, "Draft today", ["Follow this league's draft"]],
+    ["within the last hour", HOUR - MINUTE, "Draft today", ["Go to your draft"]],
+    ["at the start", 0, "Starting now", ["Go to your draft"]],
+    ["an hour after", -HOUR, "Not started yet", ["Go to your draft"]],
+  ])("%s: the one amber button", async (_, ahead, heading, button) => {
+    page(server({ draftDate: NOW + ahead }).fetch);
+    await screen.findByRole("heading", { name: heading });
+    expect(amber()).toEqual(button);
+    // Practice stays one tap away, as a small link once the draft is the thing to open.
+    const small = screen.getByRole("link", { name: PRACTICE }).classList.contains("ots-asked");
+    expect(small).toBe(button[0] === "Go to your draft");
+  });
+
+  it("an ESPN draft that is on leads to the Draft page", async () => {
+    render(
+      <BeforeDraft
+        serverUrl="https://x.test"
+        storage={new Store()}
+        fetch={() => reply({}, 503)}
+        token={TOKEN}
+        now={() => NOW}
+        platform="espn"
+        state={{ kind: "drafting", draftId: null }}
+        tab="week"
+        leagueId={null}
+        espnId="123"
+      />,
+    );
+    const go = await screen.findByRole("link", { name: "Go to your draft" });
+    expect(go.getAttribute("href")).toBe("/app/");
+  });
+
   it("without a date, or with nothing read, still leads to practice", async () => {
     page(server({ draftDate: null }).fetch);
     expect(await screen.findByText("No date set on Sleeper yet.")).toBeTruthy();

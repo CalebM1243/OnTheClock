@@ -11,6 +11,7 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import { ordinal } from "../core/format";
+import { isNear, useCountdown, type Countdown } from "../dashboard/countdown";
 import { AddToCalendar } from "../site/AddToCalendar";
 import { Empty } from "../site/Empty";
 import { readDraftReadings } from "../site/draft-reading";
@@ -84,9 +85,11 @@ function daysLeft(day: Dated | null, now: number): number | null {
   return days < 0 ? null : days;
 }
 
-/** The card's big line: one line on a narrow phone, so 20 characters at most (#1633). */
-function headline(props: BeforeDraftProps, day: Dated | null): string {
+/** The card's big line: one line on a narrow phone, so 20 characters at most (#1633). Once
+ * the draft's time has come it says what the Draft page's countdown says. */
+function headline(props: BeforeDraftProps, day: Dated | null, at?: Countdown): string {
   if (props.state.kind === "drafting") return "Draft on now";
+  if (at?.kind === "starting" || at?.kind === "late") return at.words;
   const days = daysLeft(day, props.now());
   if (days === null) return "Not drafted yet";
   return days === 0 ? "Draft today" : days === 1 ? "Draft tomorrow" : `Draft in ${days} days`;
@@ -152,26 +155,31 @@ function MySpot(props: { readonly setup: LeagueSetup; readonly name: string }): 
   );
 }
 
-/** One amber button: the draft on its day, practice before it. */
+/** One amber button: the draft from an hour before it until it is over, by the Draft page's
+ * own rule; before that the draft on its day, else practice. */
 function DraftLinks(
-  props: BeforeDraftProps & { readonly drafting: boolean; readonly today: boolean },
+  props: BeforeDraftProps & { readonly near: boolean; readonly today: boolean },
 ): JSX.Element {
+  const drafting = props.state.kind === "drafting";
+  const { near } = props;
   const follow = props.today ? followHref(props) : null;
+  const main = near ? (followHref(props) ?? "/app/") : follow;
+  const practice = practiceHref(
+    props.platform,
+    props.platform === "espn" ? props.espnId : props.leagueId,
+  );
   return (
     <div class="otl-draft-links">
-      {follow === null ? null : (
-        <a class="ot-btn" data-kind="primary" href={follow}>
-          Follow this league's draft
+      {main === null ? null : (
+        <a class="ot-btn" data-kind="primary" href={main}>
+          {near ? "Go to your draft" : "Follow this league's draft"}
         </a>
       )}
-      {props.drafting ? null : (
+      {drafting ? null : (
         <a
-          class="ot-btn"
-          data-kind={follow === null ? "primary" : undefined}
-          href={practiceHref(
-            props.platform,
-            props.platform === "espn" ? props.espnId : props.leagueId,
-          )}
+          class={near ? "ots-asked" : "ot-btn"}
+          data-kind={main === null ? "primary" : undefined}
+          href={practice}
         >
           Practice in this league
         </a>
@@ -211,16 +219,18 @@ function Lead(props: BeforeDraftProps & { readonly read: Read }): JSX.Element {
   const drafting = state.kind === "drafting";
   const today = drafting || daysLeft(read.day, props.now()) === 0;
   const name = teamName(props, read.day);
+  const start = read.day?.facts.dateMs ?? null;
+  const at = useCountdown(start, drafting, props.now);
   const practicedAt = read.day === null ? undefined : practiced(props, read.day);
   return (
     <section class="ots-card otl-topcard otl-draft-lead" aria-labelledby="otl-draft-title">
       <h2 id="otl-draft-title" data-page-heading>
-        {headline(props, read.day)}
+        {headline(props, read.day, at)}
       </h2>
       <p class="otl-draft-date">{dateLine(props, read.day)}</p>
       {drafting ? null : <DraftCalendar {...props} day={read.day} />}
       {read.day === null ? null : <MySpot setup={read.day.setup} name={name} />}
-      <DraftLinks {...props} drafting={drafting} today={today} />
+      <DraftLinks {...props} near={isNear(at.kind)} today={today} />
       {drafting && platform === "espn" ? (
         <p>Open the draft room on your computer with the extension on.</p>
       ) : null}
