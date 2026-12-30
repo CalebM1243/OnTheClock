@@ -1,15 +1,15 @@
 /**
- * "Your players" (issue #2036), opened from "Your leagues": one row per player over all
- * your leagues. The other team's lineup and your bench are asked for only here, one league
+ * "Your players" (issues #2036, #3075), opened from "Your leagues": one row per player over
+ * all your leagues, the ones you start first. The other team's lineup and your bench are asked for only here, one league
  * after another as the cards are read, and kept 5 minutes like them.
  */
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
-import { PlayerOpener, Tap, TapName, type TapPlayer } from "../player/Tap";
+import { shortName } from "../core/short-name";
+import { PlayerOpener, Tap } from "../player/Tap";
 import { AgainButton } from "../site/AgainButton";
 import { Empty } from "../site/Empty";
-import { StatusTag } from "../ui/StatusTag";
 import { Back } from "./Back";
 import { dayAndTime } from "./move-row";
 import {
@@ -26,10 +26,8 @@ import {
   fromLineup,
   fromMatchup,
   hasOpponent,
-  heldText,
   isOut,
   joinPlayers,
-  pointsText,
   type LeagueRoster,
   type PlayerRow,
 } from "./all-players";
@@ -38,6 +36,8 @@ import { LEAGUES_LABEL } from "./league-count";
 import { BEFORE_WEEK_ONE, TOO_MANY, type LeagueFetch } from "./load";
 import { Loading } from "./Loading";
 import { PicturesFrom } from "./pics";
+import type { Who } from "./same-man";
+import { Row, tapped } from "./YourPlayerRow";
 
 interface Asked {
   readonly answer: LoadedBoth;
@@ -134,71 +134,15 @@ function useStates(props: YourPlayersProps, leagues: readonly MyLeague[]) {
   return { states, redraw };
 }
 
-const SITE_PATH = (league: MyLeague): string => {
-  const path = `#lineup/${league.platform}/${league.leagueId}`;
-  return league.platform === "sleeper" ? `${path}/${league.username ?? ""}` : path;
-};
+/** "J. Gibbs"; a defense by its club, since its picture is the club's own. */
+const underFace = ({ name, position, team }: Who): string =>
+  position === "DEF" && team !== null ? team : shortName(name, position);
 
-const PARTS = [
-  ["starts", "you start him"],
-  ["bench", "on your bench"],
-  ["against", "plays against you"],
-] as const;
-
-/** He, with a league of yours that has him, on the site his id is from. */
-function tapped(row: PlayerRow): TapPlayer {
-  const league = [...row.starts, ...row.bench, ...row.against].find(
-    (one) => one.platform === row.platform,
-  );
-  if (league === undefined) return { ...row.player, playerId: "" };
-  const { platform, leagueId, username } = league;
-  return { ...row.player, at: { platform, leagueId, username: username ?? "" } };
-}
-
-/** A row: he opens from its head, and under it the leagues he is in, each a way to that
- * league's lineup. */
-function Row(props: { readonly row: PlayerRow; readonly oneLeague: boolean }): JSX.Element {
-  const { row, oneLeague } = props;
-  const { player } = row;
-  const points = pointsText(row);
-  return (
-    <li class="olp-row">
-      <div class="olp-line ot-taps">
-        <PicturesFrom platform={row.platform}>
-          <Tap player={tapped(row)} />
-        </PicturesFrom>
-        <span class="olp-words">
-          <strong>{player.name}</strong> <span class="olp-club">{player.team}</span>{" "}
-          {player.injury && <StatusTag status={player.injury} beside={player.name} />}
-        </span>
-        {points !== "" && <span class="olp-points">{points}</span>}
-      </div>
-      <details>
-        <summary>
-          <span class="olp-held">
-            {heldText(row, oneLeague)}
-            {row.against.length > 0 && <b> · Against you in {row.against.length}</b>}
-          </span>
-        </summary>
-        <ul>
-          {PARTS.flatMap(([part, words]) =>
-            row[part].map((league) => (
-              <li key={`${part} ${leagueKey(league)}`}>
-                <a href={SITE_PATH(league)}>{league.name}</a>: {words}
-              </li>
-            )),
-          )}
-        </ul>
-      </details>
-    </li>
-  );
-}
-
-/** "Cheer for" and "Both ways", each only when it has someone. */
-function Short(props: {
+/** "Cheer for" and "Both ways" as a row of faces, each only when it has someone. What is
+ * said of him stands in his own row below. */
+function Faces(props: {
   readonly title: string;
   readonly rows: readonly PlayerRow[];
-  readonly words: (row: PlayerRow) => string;
 }): JSX.Element | null {
   if (props.rows.length === 0) return null;
   return (
@@ -206,11 +150,11 @@ function Short(props: {
       <h2>{props.title}</h2>
       <ul>
         {props.rows.map((row) => (
-          <li key={row.key}>
-            <strong>
-              <TapName player={tapped(row)} />
-            </strong>{" "}
-            <span>{props.words(row)}</span>
+          <li class="ot-taps" key={row.key}>
+            <PicturesFrom platform={row.platform}>
+              <Tap player={tapped(row)} size="s" />
+            </PicturesFrom>
+            <strong aria-hidden="true">{underFace(row.player)}</strong>
           </li>
         ))}
       </ul>
@@ -244,35 +188,46 @@ function Gaps(props: {
   );
 }
 
+function Group(props: {
+  readonly title: string;
+  readonly rows: readonly PlayerRow[];
+  readonly oneLeague: boolean;
+}): JSX.Element | null {
+  const { title, rows, oneLeague } = props;
+  if (rows.length === 0) return null;
+  return (
+    <section class="ots-card olp-group">
+      <h2>{title}</h2>
+      <ul>
+        {rows.map((row) => (
+          <Row key={row.key} row={row} oneLeague={oneLeague} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function List(props: {
   readonly rosters: readonly LeagueRoster[];
-  /** You have only the one league, so no card counts leagues. */
+  /** You have only the one league, so no row counts leagues. */
   readonly oneLeague: boolean;
 }): JSX.Element {
   const { rosters, oneLeague } = props;
   const rows = joinPlayers(rosters);
-  const half = Math.ceil(rows.length / 2);
-  const halves = [rows.slice(0, half), rows.slice(half)].filter((part) => part.length > 0);
+  const starts = (row: PlayerRow): boolean => row.starts.length > 0;
   return (
     <>
       <div class="olp-shorts">
-        {!oneLeague && (
-          <Short title="Cheer for" rows={cheerFor(rows)} words={(row) => heldText(row)} />
-        )}
-        <Short
-          title="Both ways"
-          rows={bothWays(rows)}
-          words={(row) => `Starts in ${row.starts.length}, against you in ${row.against.length}`}
-        />
+        {!oneLeague && <Faces title="Cheer for" rows={cheerFor(rows)} />}
+        <Faces title="Both ways" rows={bothWays(rows)} />
       </div>
-      <div class="ots-card olp-list">
-        {halves.map((part) => (
-          <ul class="olp-half" key={part[0]?.key}>
-            {part.map((row) => (
-              <Row key={row.key} row={row} oneLeague={oneLeague} />
-            ))}
-          </ul>
-        ))}
+      <div class="olp-groups">
+        <Group title="Starting" rows={rows.filter(starts)} oneLeague={oneLeague} />
+        <Group
+          title="On your bench"
+          rows={rows.filter((row) => !starts(row))}
+          oneLeague={oneLeague}
+        />
       </div>
     </>
   );
@@ -334,7 +289,14 @@ export function YourPlayers(props: YourPlayersProps): JSX.Element {
       storage={props.storage}
     >
       <div class="olp">
-        <Back to={LEAGUES_LABEL} onBack={props.onBack} />
+        <div class="olp-top">
+          <Back to={LEAGUES_LABEL} onBack={props.onBack} />
+          {!oneLeague && !busy && left === 0 && (
+            <p role="status">
+              Counted {rosters.length} of {props.leagues.length} leagues
+            </p>
+          )}
+        </div>
         {busy ? (
           <p class="ola-quiet" role="status">
             Too many tries. Checking again in a minute.
@@ -343,11 +305,6 @@ export function YourPlayers(props: YourPlayersProps): JSX.Element {
           <Loading shape="rows">{`Reading ${leagues.length - left + 1} of ${leagues.length} leagues…`}</Loading>
         ) : (
           <>
-            {!oneLeague && (
-              <p class="ola-sum" role="status">
-                Counted {rosters.length} of {props.leagues.length} leagues
-              </p>
-            )}
             <Gaps
               lost={leagues.filter((_, i) => states[i]?.kind === "lost")}
               noBench={rosters.filter((roster) => roster.noBench).map((roster) => roster.league)}
