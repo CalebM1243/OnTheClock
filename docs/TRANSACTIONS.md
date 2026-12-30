@@ -118,3 +118,12 @@ were built"); "lineups" is the difference in what was left on the bench, so the 
 to the difference in points scored. Regular season, kickers and defenses included; a move
 nothing explains counts as a pickup. There is no card without a draft, in a best ball or
 guillotine league, or before there is a champion.
+
+### Goals for next season
+
+Under the card, up to three goals are offered from the parts where you stood in the lower
+half, each with its number (`league/goals.ts`), and kept with the account
+(`/api/v1/goals/{league}`). The draft goal is shown on the Draft page in August, the others
+on This week once the next season has a week played, each with how it stands. A renewed
+ESPN league keeps its number, so they carry over; a renewed Sleeper league's goals are moved
+when you go to it.

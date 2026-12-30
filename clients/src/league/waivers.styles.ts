@@ -22,13 +22,16 @@ ${CALM_CSS}
 .otl-row[data-lead] .otl-job-pts { font-size: var(--ot-text-title); line-height: 1; }
 .otl-row[data-lead] .otl-half-out { order: 2; }
 .otl-row[data-lead] > :is(.otl-job-tags, .otl-job-bys) { order: 3; padding-left: 0; }
-.otl-row[data-lead] > .otl-donebar { order: 4; }
+/* The tick stands on the line of the tags, at its end: as tall there as its circle, its tap
+   area reaching over that evenly. */
+.otl-row[data-lead] > .otl-donebar { order: 4; flex: none; align-self: center; width: 28px; height: 28px; margin-left: auto; }
+.ots-frame .otl-row[data-lead] > .otl-donebar .otl-done { bottom: -8px; }
 /* "Drop someone else" stands on the line of the tags and the tick where there is room, so
    the first move is no taller for it; its list opens under the whole card. */
 .otl-row[data-lead] > .otl-drops-box { display: contents; }
 .otl-row[data-lead]:has(> .otl-drops-box) { padding-bottom: var(--ot-space-1); }
-.otl-row[data-lead]:has(> .otl-drops-box) > .otl-job-tags { flex: 1 1 auto; padding-right: 0; }
-.otl-row[data-lead] > .otl-drops-box > .otl-drops-open { order: 3; align-self: center; margin-right: 48px; }
+.otl-row[data-lead]:has(> .otl-donebar) > .otl-job-tags { flex: 1 1 auto; padding-right: 0; }
+.otl-row[data-lead] > .otl-drops-box > .otl-drops-open { order: 3; align-self: center; }
 .otl-row[data-lead] > .otl-drops-box > div { order: 5; flex: 1 0 100%; }
 .otl-row[data-lead] .otl-job-detail { padding-right: 0; }
 @container (min-width: 480px) {

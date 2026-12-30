@@ -113,9 +113,14 @@ export const listIsNewer = (board: BoardOut): boolean =>
 export const isBargain = (player: BoardPlayer): boolean =>
   player.label === "sleeper" && player.value > 0;
 
-/** Players the room takes much later (sleepers) or earlier (overvalued) than the model
- * would; the biggest gap first. */
-export function gaps(players: readonly BoardPlayer[], limit = 25): Gaps {
+/** Taken before we would, and inside a draft of `picks` picks: one the room takes after the
+ * last pick costs nobody anything. */
+export const isOverpriced = (player: BoardPlayer, picks: number): boolean =>
+  player.label === "overvalued" && player.adp !== null && player.adp <= picks;
+
+/** Players the room takes much later than the model would (sleepers, the biggest gap first),
+ * and earlier (overvalued, the earliest usual pick first). `picks`: how many the draft has. */
+export function gaps(players: readonly BoardPlayer[], picks = Infinity, limit = 25): Gaps {
   const gap = (p: BoardPlayer): number => p.adpGap ?? 0;
   return {
     sleepers: players
@@ -123,8 +128,8 @@ export function gaps(players: readonly BoardPlayer[], limit = 25): Gaps {
       .sort((a, b) => gap(b) - gap(a))
       .slice(0, limit),
     overvalued: players
-      .filter((p) => p.label === "overvalued")
-      .sort((a, b) => gap(a) - gap(b))
+      .filter((p) => isOverpriced(p, picks))
+      .sort((a, b) => (a.adp ?? 0) - (b.adp ?? 0))
       .slice(0, limit),
   };
 }

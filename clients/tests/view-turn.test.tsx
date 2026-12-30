@@ -529,3 +529,71 @@ describe("the folded panel on your turn", () => {
     expect(view.advice.title).toBe("Worth to you");
   });
 });
+
+// Two picks in a row: nobody else picks between them, so "the following pick" says 100% (#3073).
+describe("who lasts at two picks in a row", () => {
+  /** The demo's board with its availability report changed. */
+  function reported(change: (report: any) => void, picksMade = 30): DraftState {
+    const state = demoState({ picksMade });
+    const report = structuredClone(state.report) as any;
+    change(report);
+    return { ...state, report };
+  }
+
+  /** Chances of 1, 0.99... at the following pick and 0.4 at the one after. */
+  const pair = (over: object) => (report: any) => {
+    Object.assign(report, over);
+    for (const player of report.players) Object.assign(player, { pFollowing: 1, pAfter: 0.4 });
+  };
+  const odds = (state: DraftState) => buildView(state, 7, NOW).odds;
+  const chances = (state: DraftState) => new Set(odds(state).rows.map((row) => row.following));
+
+  it("shows the pick after both, on the first of the pair", () => {
+    const state = reported(
+      pair({ picksBeforeNext: 0, picksBeforeFollowing: 0, followingPickNo: 32, afterPickNo: 49 }),
+    );
+    expect(odds(state).followingLabel).toBe("5.01");
+    expect(chances(state)).toEqual(new Set([0.4]));
+  });
+
+  it("shows it while waiting for the pair too", () => {
+    const state = reported(
+      pair({ picksBeforeNext: 3, picksBeforeFollowing: 3, afterPickNo: 49, onTheClock: false }),
+    );
+    expect(odds(state).followingLabel).toBe("5.01");
+    expect(chances(state)).toEqual(new Set([0.4]));
+  });
+
+  it("has nothing to say at the last pair of the draft", () => {
+    const state = reported(
+      pair({ picksBeforeNext: 0, picksBeforeFollowing: 0, afterPickNo: null }),
+    );
+    expect(odds(state).followingLabel).toBeNull();
+    expect(chances(state)).toEqual(new Set([null]));
+  });
+
+  it("goes by the picks of others, not the pick numbers", () => {
+    // A traded pick or a kept player's place stands between: still in a row.
+    const state = reported(
+      pair({ picksBeforeNext: 0, picksBeforeFollowing: 0, followingPickNo: 34, afterPickNo: 49 }),
+    );
+    expect(odds(state).followingLabel).toBe("5.01");
+  });
+
+  it.each([
+    ["an ordinary seat", { picksBeforeNext: 0, picksBeforeFollowing: 5, followingPickNo: 36 }],
+    // The second of the pair: the next one after it is a real turn again.
+    [
+      "the second of the pair",
+      { picksBeforeNext: 0, picksBeforeFollowing: 18, followingPickNo: 36 },
+    ],
+    [
+      "an older answer",
+      { picksBeforeNext: 0, picksBeforeFollowing: 0, followingPickNo: 36, afterPickNo: undefined },
+    ],
+  ])("is unchanged for %s", (_, over) => {
+    const state = reported(pair({ afterPickNo: 49, ...over }));
+    expect(odds(state).followingLabel).toBe("3.12");
+    expect(chances(state)).toEqual(new Set([1]));
+  });
+});
