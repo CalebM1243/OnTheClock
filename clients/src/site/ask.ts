@@ -74,7 +74,10 @@ function closest(typed: readonly string[], found: readonly FoundName[]): readonl
 }
 
 function person(text: string, find: Find): Asked | null {
-  const written = text.trim().replace(/'s?$/, "");
+  const written = text
+    .trim()
+    .replace(/^the (?=\S)/, "")
+    .replace(/'s?$/, "");
   const said = CALLED[written] ?? written;
   const typed = words(said);
   if (typed.length === 0 || typed.some((word) => NOT_A_NAME.has(word))) return null;
@@ -213,7 +216,7 @@ const ABOUT: readonly (readonly [About, readonly RegExp[]])[] = [
   [
     "game",
     [
-      /^(?:when|who|what time) (?:does|do|is) (.+?) (?:play|playing|kick off)(?: this week| next| today)?$/,
+      /^(?:when|who|what time) (?:does|do|is|are) (.+?) (?:play|playing|kick off)(?: this week| next| today)?$/,
       /^(.+?) (?:next game|game|opponent|matchup|kickoff)$/,
     ],
   ],

@@ -122,6 +122,12 @@ export const failed = (
 export const plainRow = (player: FoundName): ToldRow => ({ player });
 
 const FREE_SPOTS: ReadonlySet<string> = new Set(["QB", "RB", "WR", "TE", "K", "DEF"]);
+/** What to ask next about someone: Player news follows no defenses, and a club is many. */
+export const hisNews = (name: string, position: string | null | undefined): readonly string[] =>
+  position === "DEF" ? [] : [`${name} news`];
+export const whenPlays = (name: string, position: string | null | undefined): string =>
+  position === "DEF" ? `When do the ${name} play?` : `When does ${name} play?`;
+
 /** What to ask next where someone else at his position could be had. */
 export const bestFree = (position: string | null | undefined): readonly string[] =>
   position !== null && position !== undefined && FREE_SPOTS.has(position)
