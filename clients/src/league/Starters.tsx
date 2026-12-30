@@ -13,7 +13,7 @@ import { Icon } from "../site/Icon";
 import { RISE, useMove } from "../ui/motion";
 import { StatusTag } from "../ui/StatusTag";
 import { shownPoints } from "./counted";
-import { stageOf } from "./MatchupCard";
+import { stageOf } from "./matchup-words";
 import { clockLine } from "./clock-line";
 import { Gain, useGain } from "./gain";
 import { type Drive, driveOf, NEAR_WORDS } from "./goal-line";

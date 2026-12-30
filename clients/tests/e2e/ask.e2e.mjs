@@ -10,7 +10,8 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 
 import { CALM, WAIT, axeProblems, check, serve } from "./audit.mjs";
-import { LEAGUE, askAnswer } from "./ask-fixture.mjs";
+import { waiverAdvice } from "./league-fixture.mjs";
+import { LEAGUE, askAnswer, lineup } from "./ask-fixture.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const pictures = process.argv[2];
@@ -27,6 +28,18 @@ const browser = await chromium.launch({ executablePath: process.env.OTC_CHROMIUM
 const server = await serve(join(root, "dist/dashboard"), "/app");
 const base = `http://127.0.0.1:${server.address().port}`;
 
+/** The lineup this device kept from the last visit, under its key's short mark (seenMark). */
+const TOKEN = "k".repeat(24);
+const mark = [...TOKEN].reduce((sum, c) => ((sum * 33) ^ c.charCodeAt(0)) >>> 0, 5381);
+const KEPT = {
+    what: "lineup",
+    platform: "sleeper",
+    league: LEAGUE,
+    username: "someone",
+    who: mark.toString(36),
+    body: lineup(),
+};
+
 async function open(view, asked = []) {
     const context = await browser.newContext({ ...CALM, ...view, serviceWorkers: "block" });
     const page = await context.newPage();
@@ -34,17 +47,23 @@ async function open(view, asked = []) {
     await page.route(/sleepercdn|espncdn/, (route) => route.abort());
     await page.route("**/api/v1/**", (route) => {
         const request = route.request();
-        const answer = askAnswer(request.url(), request.postData());
+        const waivers = new URL(request.url()).pathname.endsWith("/waivers");
+        const answer = waivers ? waiverAdvice() : askAnswer(request.url(), request.postData());
         if (answer !== null) asked.push(new URL(request.url()).pathname);
         return answer === null
             ? route.fulfill({ status: 503, json: { detail: "Not here" } })
             : route.fulfill({ json: answer });
     });
-    await page.addInitScript((leagueId) => {
-        const keep = (key, value) => globalThis.localStorage.setItem(key, JSON.stringify(value));
-        keep("ontheclock.dashboard.v1", { token: "k".repeat(24), draftId: null, slots: {} });
-        keep("ontheclock.league.v1", { leagueId, username: "someone", name: "Office League" });
-    }, LEAGUE);
+    await page.addInitScript(
+        ({ leagueId, kept }) => {
+            const keep = (key, value) =>
+                globalThis.localStorage.setItem(key, JSON.stringify(value));
+            keep("ontheclock.dashboard.v1", { token: "k".repeat(24), draftId: null, slots: {} });
+            keep("ontheclock.league.v1", { leagueId, username: "someone", name: "Office League" });
+            keep("ontheclock.league.last.v1", [{ ...kept, savedAt: Date.now() }]);
+        },
+        { leagueId: LEAGUE, kept: KEPT },
+    );
     await page.goto(`${base}/app/stats/`);
     await page.getByRole("button", { name: "Search or ask", exact: true }).click();
     return { context, page };
@@ -72,6 +91,11 @@ const ASKED = [
     ["drop pacheco for tuten", "Worth adding: +4.3 pts, next 3 weeks."],
     ["who has bijan", "Bijan Robinson is on Gridiron Gurus."],
     ["is tuten free", "Bhayshul Tuten is free in your league."],
+    ["gibbs", "Jahmyr Gibbs: 19.4 points this week."],
+    ["is bijan hurt", "Bijan Robinson: Questionable, ankle."],
+    ["best free rb", "Best free running back: Bhayshul Tuten."],
+    ["who do i play", "You play Gridiron Gurus in week 15."],
+    ["bijan news", "Bijan Robinson: Now Questionable, was Out."],
 ];
 
 try {
@@ -115,6 +139,22 @@ try {
     check(true, "Enter opens Trades with both sides filled in and checked");
     await context.close();
 
+    const waivers = await open(PHONE);
+    await waivers.page.getByRole("button", { name: "Who do I play?" }).tap();
+    await answer(waivers.page)
+        .getByRole("heading", { name: /You play/ })
+        .waitFor();
+    check(true, "a question the empty box offers is asked at a tap");
+    await ask(waivers.page, "best free rb", "Best free running back: Bhayshul Tuten.");
+    await answer(waivers.page).getByRole("button", { name: "Open Waivers" }).tap();
+    await waivers.page.waitForURL("**/app/league/**");
+    await waivers.page
+        .getByRole("group", { name: "Position" })
+        .locator('[aria-pressed="true"]', { hasText: "RB" })
+        .waitFor();
+    check(true, "Waivers opens at that position");
+    await waivers.context.close();
+
     if (pictures !== undefined)
         for (const [name, view] of [
             ["phone", PHONE],
@@ -122,6 +162,10 @@ try {
         ])
             for (const colorScheme of ["dark", "light"]) {
                 const shot = await open({ ...view, colorScheme, deviceScaleFactor: 2 });
+                await shot.page.getByRole("button", { name: "Who do I play?" }).waitFor();
+                await shot.page.screenshot({
+                    path: join(pictures, `${name}-empty-${colorScheme}.png`),
+                });
                 for (const [i, [typed, headline]] of ASKED.entries()) {
                     await ask(shot.page, typed, headline);
                     await shot.page.screenshot({

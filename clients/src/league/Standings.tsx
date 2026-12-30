@@ -26,7 +26,7 @@ import {
 import { type ChatFacts, standingsText } from "./chat-text";
 import { Freshness } from "./keep-current";
 import { canHold, type Held, liveStandings, standingsOrder, USUAL_WEEKS } from "./live-standings";
-import { stageOf } from "./MatchupCard";
+import { stageOf } from "./matchup-words";
 import { useWeekLineup } from "./use-week-lineup";
 import type { TabProps } from "./types";
 import { NO_LUCK, NO_LUCK_SLEEPER, record } from "./Luck";

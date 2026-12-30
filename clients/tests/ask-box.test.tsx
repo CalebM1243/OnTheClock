@@ -2,9 +2,10 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { keptLineup } from "../src/league/kept";
 import { WAIT_MS, forgetAnswers } from "../src/site/Answer";
 import { Jump } from "../src/site/Jump";
-import { LEAGUE, askAnswer } from "./e2e/ask-fixture.mjs";
+import { LEAGUE, askAnswer, lineup } from "./e2e/ask-fixture.mjs";
 
 let asked: string[] = [];
 /** Replies held back until let go, by a piece of their address. */
@@ -24,7 +25,7 @@ beforeEach(() => {
   );
   localStorage.setItem(
     "ontheclock.league.v1",
-    JSON.stringify({ leagueId: LEAGUE, username: "someone" }),
+    JSON.stringify({ leagueId: LEAGUE, username: "someone", name: "Office League" }),
   );
   vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : input, location.origin).href;
@@ -41,8 +42,9 @@ afterEach(() => {
 });
 
 const type = (text: string): void => {
-  fireEvent.input(screen.getByRole("combobox"), { target: { value: text } });
+  fireEvent.input(field(), { target: { value: text } });
 };
+const field = () => screen.getByRole("combobox", { name: "Search or ask" });
 const headline = (name: string) => screen.findByRole("heading", { name });
 /** The names are in once a player is found by his. */
 async function open(): Promise<void> {
@@ -76,7 +78,7 @@ describe("asking in the search box", () => {
     type("gibbs or bijan");
     await screen.findByRole("region", { name: "Answer" });
     const before = performance.now();
-    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
+    fireEvent.keyDown(field(), { key: "Enter" });
     await waitFor(() => expect(asked).toHaveLength(1), { interval: 5 });
     expect(performance.now() - before).toBeLessThan(WAIT_MS);
   });
@@ -121,7 +123,7 @@ describe("asking in the search box", () => {
     const selected = () =>
       screen.getAllByRole("option").filter((row) => row.getAttribute("aria-selected") === "true");
     expect(selected()).toHaveLength(0);
-    fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowDown" });
+    fireEvent.keyDown(field(), { key: "ArrowDown" });
     expect(selected()).toHaveLength(1);
   });
 
@@ -131,5 +133,35 @@ describe("asking in the search box", () => {
       type(text);
       expect(screen.queryByRole("region", { name: "Answer" })).toBeNull();
     }
+  });
+
+  it("asks the next question at a tap, and gives the field the focus back", async () => {
+    await open();
+    type("gibbs");
+    await headline("Jahmyr Gibbs: 19.4 points this week.");
+    fireEvent.click(screen.getByRole("button", { name: "Best free RB" }));
+    await headline("Best free running back: Bhayshul Tuten.");
+    expect(document.activeElement).toBe(field());
+  });
+
+  it("offers questions about the person's own team while nothing is typed", async () => {
+    const whose = { storage: localStorage, token: "k".repeat(24), platform: "sleeper" } as const;
+    const kept = keptLineup({ ...whose, leagueId: LEAGUE, username: "someone" });
+    kept.keep({ kind: "ok", lineup: lineup() }, Date.now());
+    render(<Jump onGone={() => undefined} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Who do I play?" }));
+    await headline("You play Gridiron Gurus in week 15.");
+    expect(screen.queryByRole("group", { name: "Ask about your team" })).toBeNull();
+  });
+
+  it("asks the same of another league", async () => {
+    localStorage.setItem("ontheclock.league.espn.v1", "4242");
+    await open();
+    type("who do i play");
+    await headline("You play Gridiron Gurus in week 15.");
+    const league = screen.getByRole<HTMLSelectElement>("combobox", { name: "League" });
+    fireEvent.change(league, { target: { value: "espn 4242" } });
+    await waitFor(() => expect(asked.some((url) => url.includes("/espn/leagues/4242"))).toBe(true));
+    await headline("You play Gridiron Gurus in week 15.");
   });
 });

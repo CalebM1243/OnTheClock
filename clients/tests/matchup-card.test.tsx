@@ -5,14 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LineupOut, LineupPlayerOut } from "../src/core/api.gen";
 import { howSureText, type Sureness } from "../src/league/HowSure";
 import { WEEK_CSS } from "../src/league/week.styles";
+import { MatchupCard } from "../src/league/MatchupCard";
 import {
   barChances,
   leftLine,
-  MatchupCard,
   oddsSentence,
   resultText,
   stageOf,
-} from "../src/league/MatchupCard";
+} from "../src/league/matchup-words";
 
 afterEach(cleanup);
 

@@ -6,7 +6,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { LineupOut, LineupRiskOut, LineupSurviveOut, WaiverAdvice } from "../src/core/api.gen";
 import { decidesLeague, standingLine } from "../src/league/guillotine-week";
 import { LineupView } from "../src/league/Lineup";
-import { MatchupCard, stageOf } from "../src/league/MatchupCard";
+import { MatchupCard } from "../src/league/MatchupCard";
+import { stageOf } from "../src/league/matchup-words";
 import { workOut } from "../src/league/this-week";
 import committed from "./fixtures/lineup-recorded.json";
 
