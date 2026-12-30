@@ -21,7 +21,6 @@ import { useSiteTheme } from "../ui/useSiteTheme";
 import { AdvisedButton } from "./Advised";
 import { Bidding } from "./Auction";
 import { Autopilot } from "./Autopilot";
-import { PAGE_PANEL_CSS } from "../dashboard/sideways.styles";
 import { clockReport } from "./clock";
 import { CLOCK_CSS } from "./clock.styles";
 import { OthersPicking, PickClock } from "./PickClock";

@@ -184,7 +184,10 @@ async function play(browser, [width, height]) {
         await strip.getByText("You're on the clock").waitFor();
         const started = Date.now();
         const after = await places(page);
-        check(String(before) === String(after), `${name}: nothing moves when the turn comes (${before}; ${after})`);
+        check(
+            String(before) === String(after),
+            `${name}: nothing moves when the turn comes (${before}; ${after})`,
+        );
         const bar = await page.locator(".otp-clock-bar").isVisible();
         check(!bar, `${name}: with less motion only the number counts`);
         await narrow(page, `${name}, the turn`);
