@@ -17,8 +17,10 @@ const root = fileURLToPath(new URL("../..", import.meta.url));
 const recorded = JSON.parse(
     readFileSync(join(root, "tests/fixtures/channel-recorded.json"), "utf8"),
 );
-const last = (type) =>
-    structuredClone(recorded.filter((one) => one.type === type).at(type === "live" ? 1 : -1));
+const last = (type) => {
+    const one = recorded.filter((message) => message.type === type).at(type === "live" ? 1 : -1);
+    return JSON.parse(JSON.stringify(one));
+};
 
 const TEAMS = 12;
 const ROUNDS = 15;
@@ -225,10 +227,7 @@ async function turn(browser, base, viewport, scheme, name) {
             page,
             '.otc-table[aria-label="Other options"] .otc-row, .otc-level-tile',
         );
-        const others = await rowsInSight(
-            page,
-            '.otc-table[aria-label="Other options"] .otc-row',
-        );
+        const others = await rowsInSight(page, '.otc-table[aria-label="Other options"] .otc-row');
         check(whole - others === 3, `${name} ${scheme}: the toss-up's three are in sight`);
         for (const [what, part] of [
             ["the pick", ".otc-card-lead .otc-best-name"],
