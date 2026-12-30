@@ -15,6 +15,7 @@ import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
 
 import { WAIT, check } from "./audit.mjs";
+import { pressCorners } from "./corner-press.mjs";
 import { launchBrowser } from "./browser.mjs";
 import { practicePlayers, practiceState } from "./league-fixture.mjs";
 import { standInServer } from "./server.mjs";
@@ -254,6 +255,12 @@ async function opponents(messages) {
     });
     if (shots) await page.screenshot({ path: join(shots, "opponents.png") });
     check(whole >= 4, `upright: whom ${whole} teams will likely take is on the screen`);
+    // A press beside a team's name opens the team (#3215).
+    const corners = await pressCorners(page, { selector: ".otd-opp-top" });
+    check(
+        corners.pressed > 0 && corners.missed.length === 0,
+        `upright: ${corners.pressed} teams pressed in their corner, missed: ${corners.missed}`,
+    );
     const team = page.locator(".otd-opp-top").first();
     await team.focus();
     await page.keyboard.press("Enter");

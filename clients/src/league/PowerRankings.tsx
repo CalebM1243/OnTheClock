@@ -310,7 +310,7 @@ function PowerRow(props: {
       ) : (
         <button
           type="button"
-          class="otl-team-name otl-power-open"
+          class="otl-team-name otl-power-open ot-cover"
           aria-expanded={open}
           onClick={() => setOpen((now) => !now)}
         >

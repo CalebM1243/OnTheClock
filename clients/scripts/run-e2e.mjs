@@ -34,7 +34,12 @@ export const OWN_PARTS = {
     // The League pages in halves, each with half of the row taps, which are 38 s alone and took
     // over 120 in "rest" (12-29).
     league: ["league-pages.e2e.mjs", "row-taps.e2e.mjs"],
-    league2: ["league-pages-2.e2e.mjs", "league-behaviour.e2e.mjs", "row-taps-phone.e2e.mjs"],
+    league2: [
+        "league-pages-2.e2e.mjs",
+        "league-behaviour.e2e.mjs",
+        "covered-cards.e2e.mjs",
+        "row-taps-phone.e2e.mjs",
+    ],
     // Its own job: the server writes its answers first, so it needs Python (uv).
     espn: ["espn-league.e2e.mjs", "espn-pages.e2e.mjs"],
     // The long walks drive the browser without a pause and a runner has four processors: more
