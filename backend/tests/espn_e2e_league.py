@@ -823,6 +823,8 @@ def answers(api: TestClient, season: Season) -> dict[str, Any]:
         "awards",
     ):
         keep(out, api, name)
+    # "Your chance over the week" on This week, opened.
+    keep(out, api, "chance-line", week=WEEK)
     # "All players": as it opens, and what the check chooses after that.
     for over, page, extra in (
         ("4", 1, {}),

@@ -12,6 +12,7 @@ import { checkServerUrl } from "../core/server-url";
 import { saveTag } from "../core/save-tag";
 import type { TagsFetch } from "../core/tags";
 import { DraftPlayers } from "../player/draft-players";
+import { KeepDraft } from "../player/draft-now";
 import { LookPastContext } from "../ui/FurtherDown";
 import { CalledLater } from "../report/CalledLater";
 import { LivePanel, type LivePanelProps } from "../ui/LivePanel";
@@ -137,6 +138,7 @@ export function LiveDraft(props: LiveDraftProps): JSX.Element {
                   underAdvice={(view, state) =>
                     planCard({ ...app, token }, state, view, panel.slot)
                   }
+                  below={(view, state) => <KeepDraft view={view} state={state} />}
                 />
               </WithFaces>
             </WithAdvice.Provider>

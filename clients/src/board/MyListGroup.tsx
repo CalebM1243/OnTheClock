@@ -1,5 +1,6 @@
 /** "My list" on My notes: the listed players in the person's own order, moved with two
  * buttons or dragged by a handle. */
+import { dropAt } from "../ui/drop-at";
 import type { JSX } from "preact";
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
 
@@ -139,11 +140,6 @@ function MoveButtons(props: {
       ))}
     </div>
   );
-}
-
-/** The row a drag at height `y` would put him in: how many other rows start above it. */
-export function dropAt(middles: readonly number[], y: number): number {
-  return middles.filter((middle) => middle < y).length;
 }
 
 /** For a finger or a mouse; the buttons do the same from a keyboard. */

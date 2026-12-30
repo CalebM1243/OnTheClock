@@ -60,6 +60,8 @@ export interface Facts {
   /** His earlier seasons follow the page's facts, asked without a league, and nothing
    * else is asked (a league that hasn't drafted has no numbers of its own). */
   readonly earlier?: boolean;
+  /** "Since last season" may be asked for under them (a prep page, not a live draft). */
+  readonly since?: boolean;
   /** A page's own part, under the tiles. */
   readonly extra?: ComponentChildren;
   /** Where he stands at his position; worked out only when his view opens. */
@@ -456,6 +458,10 @@ export const TAP_CSS = `
 :is(#app, .ots-frame) .otl-half-out .ot-tap { margin: -6px -8px; padding: 6px 8px; }
 .ot-tap::after { content: ""; position: absolute; inset: 0; border-radius: var(--ot-radius-md); transition: background-color var(--ot-fast); }
 .ot-tap[data-alone="true"] { position: relative; z-index: 2; }
+/* In the draft panel the picture's button takes the name beside it too (#3150). */
+.otc-player:has(> .ot-tap), .otc-lead-who:has(> .ot-tap) { position: relative; min-height: var(--ot-control); }
+:is(#app, .ots-frame) :is(.otc-player, .otc-lead-who) > .ot-tap[data-alone="true"] { position: static; }
+:is(.otc-player, .otc-lead-who):has(> .ot-tap) :is(a, summary, button:not(.ot-tap)) { position: relative; z-index: 1; }
 :is(#app, .ots-frame) .ot-tap:focus-visible { outline: none; }
 .ot-tap:focus-visible::after { outline: 2px solid var(--ot-focus); outline-offset: 2px; }
 .ot-tap:active::after { background: color-mix(in srgb, var(--ot-text) 9%, transparent); transition-duration: 0s; }

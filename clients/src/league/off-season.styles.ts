@@ -53,6 +53,7 @@ export const OFF_SEASON_CSS = `
 .ots-frame .otl-off .otl-menu li > button { height: auto; border-radius: 0; }
 .ots-frame .otl-off .otl-menu li > button:hover { background: none; }
 .otl-off .otl-menu-go { display: inline-flex; }
+.otl-off .otl-menu-text { justify-content: center; }
 }
 .ots-new-season { display: flex; flex-direction: column; gap: var(--ot-space-2); }
 .ots-new-season p { margin: 0; }

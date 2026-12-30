@@ -45,6 +45,13 @@ export const BOARD_CSS = `
 .otbp-rounds, .otbp-choices, .otbp-found, .otbp-chips { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--ot-space-2); }
 .otbp-rounds { grid-template-columns: repeat(auto-fill, minmax(min(100%, 22em), 1fr)); gap: var(--ot-space-3); align-items: start; }
 .otbp-round { display: grid; gap: var(--ot-space-2); align-content: start; min-width: 0; padding: var(--ot-space-3); border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); }
+.otbp-round[data-folded] { padding-block: 0; }
+:is(#app, .ots-frame) .otbp-unfold { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--ot-space-2); min-height: var(--ot-control); padding: var(--ot-space-2) 0; border: 0; background: none; box-shadow: none; color: var(--ot-text); font: inherit; text-align: start; cursor: pointer; }
+.otbp-unfold .otbp-add { margin-inline-start: auto; color: var(--ot-link); font-weight: 600; }
+.otbp-start { display: grid; gap: var(--ot-space-2); justify-items: start; }
+.otbp-start p, .otbp-fill p { margin: 0; }
+.otbp-fill { display: grid; gap: var(--ot-space-2); justify-items: start; }
+.otbp-filled:empty { margin: 0; }
 .otbp-round h3 { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--ot-space-2); margin: 0; font-size: var(--ot-text-md); }
 .otbp-pick { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; font-variant-numeric: tabular-nums; }
 .otbp-choice { display: flex; align-items: center; gap: var(--ot-space-2); min-width: 0; }
@@ -66,8 +73,8 @@ export const BOARD_CSS = `
 ${PLAN_TO_CSS}
 .otb-count { color: var(--ot-muted); font-size: var(--ot-text-sm); margin: 6px 0 0 !important; }
 .otb-tier { --tier: var(--ot-accent-mark); margin-top: var(--ot-space-6); }
-/* On a phone a tier off the screen is not laid out or painted until it is scrolled near (257 rows froze a phone for over a second after the list showed). Its height is worked out from its rows meanwhile, so the scroll bar and a jump to a tier land where they should. What is drawn of it is cut at its padding, so the padding holds the rows' shadows and the margins take it back. Not on wider screens: they have the speed, and there it would change how letters are smoothed. */
-@media (max-width: 759.98px) { .otb-tier { content-visibility: auto; contain-intrinsic-block-size: auto calc(34px + var(--n, 8) * 82px); padding: 2px 12px 22px; margin: calc(var(--ot-space-6) - 2px) -12px -22px; } [data-jumped] > .otb-tier { content-visibility: visible; } }
+/* On a phone a tier off the screen is not laid out or painted until it is scrolled near (257 rows froze a phone for over a second after the list showed). Its height is worked out from its rows meanwhile (its heading, and 74 px a row with the gap): Safari does not hold the page still when a guess is off, and then a tap lands on what slid under the finger. What is drawn of it is cut at its padding, so the padding holds the rows' shadows and the margins take it back. Not on wider screens: they have the speed, and there it would change how letters are smoothed. */
+@media (max-width: 759.98px) { .otb-tier { content-visibility: auto; contain-intrinsic-block-size: auto calc(24px + var(--n, 8) * 74px); padding: 2px 12px 22px; margin: calc(var(--ot-space-6) - 2px) -12px -22px; } [data-jumped] > .otb-tier { content-visibility: visible; } }
 .otb-tier-2, .otb-strip-tier.otb-tier-2 { --tier: color-mix(in srgb, var(--ot-accent-mark) 86%, var(--ot-other)); } .otb-tier-3, .otb-strip-tier.otb-tier-3 { --tier: color-mix(in srgb, var(--ot-accent-mark) 72%, var(--ot-other)); } .otb-tier-4, .otb-strip-tier.otb-tier-4 { --tier: color-mix(in srgb, var(--ot-accent-mark) 58%, var(--ot-other)); }
 .otb-tier-5, .otb-strip-tier.otb-tier-5 { --tier: color-mix(in srgb, var(--ot-accent-mark) 44%, var(--ot-other)); } .otb-tier-6, .otb-strip-tier.otb-tier-6 { --tier: color-mix(in srgb, var(--ot-accent-mark) 30%, var(--ot-other)); } .otb-tier-7, .otb-strip-tier.otb-tier-7 { --tier: color-mix(in srgb, var(--ot-accent-mark) 16%, var(--ot-other)); } .otb-tier-8, .otb-strip-tier.otb-tier-8 { --tier: var(--ot-other); }
 .otb-tier-out { --tier: var(--ot-muted); }
