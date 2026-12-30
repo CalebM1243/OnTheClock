@@ -358,6 +358,8 @@ describe("how long there is", () => {
     );
     expect(limits).toContain(`idle_seconds: float = ${IDLE_HOURS} * 3600.0`);
     page({}, server().fetch);
-    screen.getByText("There is no time limit. You can leave and come back within 3 hours.");
+    screen.getByText(
+      "There is no time limit unless you choose a pick clock. You can leave and come back within 3 hours.",
+    );
   });
 });

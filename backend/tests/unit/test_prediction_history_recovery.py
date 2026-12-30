@@ -5,13 +5,18 @@ from __future__ import annotations
 
 import json
 import math
+from collections.abc import Iterator
 from dataclasses import replace
 
 import numpy as np
 import pytest
 
 from ontheclock.prediction.corpus import CorpusDraft
-from ontheclock.prediction.history_check import HistoryCheckConfig, run_history_check
+from ontheclock.prediction.history_check import (
+    HistoryCheckConfig,
+    HistoryCheckResult,
+    run_history_check,
+)
 from ontheclock.prediction.history_recovery import (
     BANDS,
     GROUPS,
@@ -26,7 +31,7 @@ from ontheclock.prediction.history_recovery import (
 )
 from ontheclock.prediction.models import LogitMixture
 from ontheclock.prediction.priors import PriorConfig
-from tests.prediction_helpers import SMALL_DATASET, fast_pipeline, small_drafts
+from tests.prediction_helpers import SMALL_DATASET, picks_scored_once, rough_pipeline, small_drafts
 from tests.unit.test_prediction_history_check import CONFIG, shuffled_accounts
 
 AGAINST, WITH = GROUPS
@@ -38,9 +43,15 @@ AGAINST, WITH = GROUPS
 pytestmark = pytest.mark.timeout(120)
 
 
+@pytest.fixture(scope="module", autouse=True)
+def scored_once() -> Iterator[None]:
+    with picks_scored_once():
+        yield
+
+
 @pytest.fixture(scope="module")
 def model() -> LogitMixture:
-    archetypes = fast_pipeline().models["archetypes"]
+    archetypes = rough_pipeline().models["archetypes"]
     assert isinstance(archetypes, LogitMixture)
     return archetypes
 
@@ -50,16 +61,29 @@ def drafts() -> tuple[CorpusDraft, ...]:
     return small_drafts(60)
 
 
+@pytest.fixture(scope="module")
+def plain(model: LogitMixture, drafts: tuple[CorpusDraft, ...]) -> HistoryCheckResult:
+    """The check with the settings as they are, run once for every test that reads it."""
+    return run_history_check(lambda: drafts, model, CONFIG)
+
+
+QUARTER = replace(CONFIG, baseline=(0.25, 0.6))
+
+
+@pytest.fixture(scope="module")
+def quarter(model: LogitMixture, drafts: tuple[CorpusDraft, ...]) -> HistoryCheckResult:
+    """The same, held against a quarter of the weights."""
+    return run_history_check(lambda: drafts, model, QUARTER)
+
+
 def picks_in(recovery: dict[str, object], group: str) -> int:
     data = recovery[group]
     assert isinstance(data, dict)
     return sum(row["picks"] for row in data["bands"].values())
 
 
-def test_every_later_pick_of_every_manager_is_in_one_group(
-    model: LogitMixture, drafts: tuple[CorpusDraft, ...]
-) -> None:
-    result = run_history_check(lambda: drafts, model, CONFIG)
+def test_every_later_pick_of_every_manager_is_in_one_group(plain: HistoryCheckResult) -> None:
+    result = plain
     recovery = result.recovery
     assert set(recovery) == set(GROUPS)
     managers = sum(recovery[g]["managers"] for g in GROUPS)
@@ -91,9 +115,9 @@ def test_managers_who_keep_their_style_are_helped_from_round_three(
 
 
 def test_with_shuffled_accounts_more_managers_go_against_their_history(
-    model: LogitMixture, drafts: tuple[CorpusDraft, ...]
+    model: LogitMixture, drafts: tuple[CorpusDraft, ...], plain: HistoryCheckResult
 ) -> None:
-    real = run_history_check(lambda: drafts, model, CONFIG).recovery
+    real = plain.recovery
     control = run_history_check(lambda: shuffled_accounts(drafts), model, CONFIG).recovery
 
     def share(recovery: dict[str, dict[str, int]]) -> float:
@@ -102,21 +126,18 @@ def test_with_shuffled_accounts_more_managers_go_against_their_history(
     assert share(control) > share(real)
 
 
-def test_the_report_shows_the_breakdown_before_the_verdict(
-    model: LogitMixture, drafts: tuple[CorpusDraft, ...]
-) -> None:
-    result = run_history_check(lambda: drafts, model, CONFIG)
-    lines = result.report().splitlines()
-    start = lines.index(report_lines(result.recovery)[1])
+def test_the_report_shows_the_breakdown_before_the_verdict(plain: HistoryCheckResult) -> None:
+    lines = plain.report().splitlines()
+    start = lines.index(report_lines(plain.recovery)[1])
     assert any(line.startswith(f"{AGAINST} (") for line in lines[start:])
     assert any(line.startswith(f"{WITH} (") for line in lines[start:])
-    assert lines[-1] == result.verdict
+    assert lines[-1] == plain.verdict
 
 
 def test_without_the_weights_as_they_are_there_is_no_breakdown(
     model: LogitMixture, drafts: tuple[CorpusDraft, ...]
 ) -> None:
-    config = HistoryCheckConfig(dataset=SMALL_DATASET, scales=(2.0,))
+    config = replace(CONFIG, scales=(2.0,))
     result = run_history_check(lambda: drafts, model, config)
     assert result.recovery == {}
     assert "went against" not in result.report()
@@ -186,7 +207,7 @@ def test_summary_sums_drafts_and_says_when_there_is_no_interval() -> None:
 def test_a_baseline_equal_to_the_weights_as_they_are_gives_no_gap(
     model: LogitMixture, drafts: tuple[CorpusDraft, ...]
 ) -> None:
-    config = HistoryCheckConfig(dataset=SMALL_DATASET, baseline=(1.0, CONFIG.prior.max_weight))
+    config = replace(CONFIG, baseline=(1.0, CONFIG.prior.max_weight))
     result = run_history_check(lambda: drafts, model, config)
     for group in GROUPS:
         for row in result.recovery[group]["bands"].values():
@@ -198,9 +219,8 @@ def test_a_baseline_equal_to_the_weights_as_they_are_gives_no_gap(
 
 
 def test_a_baseline_is_scored_beside_the_weights_as_they_are(
-    model: LogitMixture, drafts: tuple[CorpusDraft, ...]
+    model: LogitMixture, drafts: tuple[CorpusDraft, ...], plain: HistoryCheckResult
 ) -> None:
-    plain = run_history_check(lambda: drafts, model, CONFIG)
     config = HistoryCheckConfig(dataset=SMALL_DATASET, baseline=(0.5, 0.6))
     result = run_history_check(lambda: drafts, model, config)
     # The same groups and gaps against no history: the baseline only adds columns.
@@ -246,11 +266,10 @@ def test_bad_settings_are_refused(bad: dict[str, object]) -> None:
 
 
 def test_the_weights_against_the_baseline_is_the_difference_of_their_rows(
-    model: LogitMixture, drafts: tuple[CorpusDraft, ...]
+    quarter: HistoryCheckResult,
 ) -> None:
-    config = HistoryCheckConfig(dataset=SMALL_DATASET, baseline=(0.25, 0.6))
-    result = run_history_check(lambda: drafts, model, config)
-    current, base = result.variants["all history x1"], result.variants["baseline x0.25, cap 0.6"]
+    rows = quarter.variants
+    current, base = rows["all history x1"], rows["baseline x0.25, cap 0.6"]
     # Negative when the weights as they are predict better than the baseline.
     assert current["vs_baseline"] == pytest.approx(current["log_loss"] - base["log_loss"])
     low, high = current["vs_baseline_ci95"]
@@ -263,22 +282,21 @@ def test_the_baseline_verdict_needs_the_whole_interval_below_zero(
     model: LogitMixture,
     drafts: tuple[CorpusDraft, ...],
     monkeypatch: pytest.MonkeyPatch,
+    quarter: HistoryCheckResult,
     interval: tuple[float, float],
     says: str,
 ) -> None:
-    config = HistoryCheckConfig(dataset=SMALL_DATASET, baseline=(0.25, 0.6))
-    real = run_history_check(lambda: drafts, model, config)
     # In the synthetic world history helps, so more of it beats a quarter of it.
-    assert real.variants["all history x1"]["vs_baseline"] < 0
+    assert quarter.variants["all history x1"]["vs_baseline"] < 0
     monkeypatch.setattr(
         "ontheclock.prediction.history_check.bootstrap_interval", lambda *_a, **_k: interval
     )
-    result = run_history_check(lambda: drafts, model, config)
+    result = run_history_check(lambda: drafts, model, QUARTER)
     assert result.verdict.endswith(says), result.verdict
 
 
 def test_the_report_says_which_weights_it_checked(
-    model: LogitMixture, drafts: tuple[CorpusDraft, ...]
+    model: LogitMixture, drafts: tuple[CorpusDraft, ...], plain: HistoryCheckResult
 ) -> None:
     strong = replace(PriorConfig().scaled(3), max_weight=0.75)
     config = HistoryCheckConfig(
@@ -296,7 +314,6 @@ def test_the_report_says_which_weights_it_checked(
     assert "weights checked ('all history x1'): league 0.9, same format 0.45" in text
     assert "baseline ('baseline x0.5, cap 0.6'): league 0.45" in text
     assert "first 2 held-out drafts passed over" in text
-    plain = run_history_check(lambda: drafts, model, CONFIG)
     assert plain.info["baseline"] is None
     assert "baseline (" not in plain.report()
     assert "passed over" not in plain.report()

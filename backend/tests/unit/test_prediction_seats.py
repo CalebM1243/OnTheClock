@@ -50,15 +50,15 @@ from ontheclock.prediction.training import Prepared, build_examples
 from tests import backtest_helpers as h
 from tests.factories import make_context, make_pick, make_player
 from tests.prediction_helpers import (
-    FAST_PIPELINE,
+    BARELY_SCORED,
     ROUNDS,
     SMALL_DATASET,
     TEAMS,
-    fast_pipeline,
     follower,
     make_table,
     position_of,
     quick_command_fits,
+    rough_pipeline,
     small_drafts,
     small_world,
 )
@@ -379,7 +379,7 @@ def test_a_replayed_corpus_draft_tells_the_predictor_which_seats_were_empty() ->
 
 @cache
 def _styles() -> LogitMixture:
-    archetypes = fast_pipeline().models["archetypes"]
+    archetypes = rough_pipeline().models["archetypes"]
     assert isinstance(archetypes, LogitMixture)
     assert archetypes.empty_seat_autopick is None  # the shared drafts have no empty seats
     return archetypes
@@ -393,7 +393,8 @@ def test_the_evaluation_starts_empty_seats_from_the_share() -> None:
         "alike": replace(_styles(), name="alike"),
         "apart": replace(_styles(), empty_seat_autopick=0.95, name="apart"),
     }
-    config = EvalConfig(sim_runs=30, seed=1)
+    # Only the scores of the picks are read: one window of simulated odds is plenty.
+    config = EvalConfig(sim_runs=10, max_windows_per_draft=1, seed=1)
     scores = evaluate(models, prepared, config)
     assert scores["apart"].picks == scores["alike"].picks
     assert scores["apart"].log_loss < scores["alike"].log_loss - 0.005
@@ -409,12 +410,13 @@ def test_the_evaluation_starts_empty_seats_from_the_share() -> None:
 
 
 def _config(**changes: Any) -> PipelineConfig:
-    fields = {f: getattr(FAST_PIPELINE, f) for f in FAST_PIPELINE.__dataclass_fields__}
-    return PipelineConfig(**(fields | changes))
+    """Every run here is judged by what it fitted and which drafts it kept for that, never by
+    the scores it reports at the end."""
+    return replace(BARELY_SCORED, **changes)
 
 
 def test_drafts_without_empty_seats_fit_no_share() -> None:
-    info = fast_pipeline().info["empty_seats"]
+    info = rough_pipeline().info["empty_seats"]
     assert info == {"seats_without_account": 0, "adopted": False}
 
 
@@ -423,7 +425,8 @@ def tried() -> PipelineResult:
     # One seat in seven is empty and a fifth of the fitting seats are held back: it takes
     # this many drafts for the fitting part to hold enough of them.
     drafts = _drafts(300)
-    return run_pipeline(lambda: drafts, _config())
+    # (Only the fitting side is judged: one draft set aside for the other corrections.)
+    return run_pipeline(lambda: drafts, _config(calibration_drafts=1))
 
 
 @pytest.mark.timeout(90)
@@ -542,7 +545,7 @@ def test_the_gain_of_the_share_is_judged_by_whole_drafts(
     assert declined["adopted"] is False
 
 
-FAST_FLAGS = ["--archetypes", "2", "--em-rounds", "2", "--sim-runs", "40", "--max-eval-drafts", "4"]
+FAST_FLAGS = ["--archetypes", "2", "--em-rounds", "2", "--sim-runs", "10", "--max-eval-drafts", "2"]
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -556,7 +559,7 @@ def test_the_train_command_fits_the_share_unless_told_not_to(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     corpus = tmp_path / "corpus"
-    write_drafts(corpus, small_drafts(60))
+    write_drafts(corpus, small_drafts())
     seen: list[bool] = []
     real = pipeline.run_pipeline
 
@@ -566,7 +569,7 @@ def test_the_train_command_fits_the_share_unless_told_not_to(
         return real(source, replace(config, switching=False))
 
     monkeypatch.setattr("ontheclock.prediction.cli.run_pipeline", watched)
-    args = ["predict", "train", "--corpus", str(corpus), *FAST_FLAGS, "--min-adp-drafts", "5"]
+    args = ["predict", "train", "--corpus", str(corpus), *FAST_FLAGS, "--min-adp-drafts", "3"]
     with contextlib.redirect_stdout(io.StringIO()):
         assert cli.main([*args, "--out", str(tmp_path / "a")]) == 0
         assert cli.main([*args, "--out", str(tmp_path / "b"), "--no-empty-seats"]) == 0

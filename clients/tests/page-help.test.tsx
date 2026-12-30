@@ -56,6 +56,7 @@ const PAGES = [
   "rounds",
   "this-or-that",
   "whoisit",
+  "past-year",
   "away",
   "monday",
   "timeout",

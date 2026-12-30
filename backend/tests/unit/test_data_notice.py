@@ -70,6 +70,7 @@ SAID_IN_NOTICE: dict[str, tuple[str, ...]] = {
     "practice-espn-leagues": ("up to 14 days",),
     "prizes": ("who has paid, as you typed them on the Prizes page",),
     "season-previews": ("the last season preview made for each league",),
+    "past-years": ("the last twenty past years you drafted",),
     "problem-reports": (
         'If you press "Report a problem"',
         "A report is deleted 30 days after it is done",

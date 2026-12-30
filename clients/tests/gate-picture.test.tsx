@@ -18,6 +18,7 @@ const WITHOUT = [
   "monday",
   "account",
   "next-season",
+  "past-year",
   "player-stats",
   "preseason",
   "who-is-it",

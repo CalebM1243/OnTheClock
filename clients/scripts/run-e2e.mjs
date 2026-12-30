@@ -41,8 +41,26 @@ export const OWN_PARTS = {
     // (large-text 240 of 240 s, crowding 181 of 180, every-screen 299 of 300 on 12-28). So they
     // are spread: give a new long walk to the part with the fewest.
     // all-leagues came from "rest" when it took 460 of its 600 s.
-    text: ["large-text.e2e.mjs", "all-leagues.e2e.mjs", "keepers-fill.e2e.mjs"],
-    boards: ["crowding.e2e.mjs", "live-board.e2e.mjs", "prep-players.e2e.mjs"],
+    // "rest" reached 561 of its job's 600 s on a slow runner and was cut off (12-29): its
+    // longest files are here and in "boards" (30 to 75 s each). Not site-frame: it is in
+    // WEBKIT_FILES, which stay in "rest".
+    text: [
+        "large-text.e2e.mjs",
+        "all-leagues.e2e.mjs",
+        "keepers-fill.e2e.mjs",
+        "new-pages-speed.e2e.mjs",
+        "early-answers.e2e.mjs",
+        "ask.e2e.mjs",
+        "host-auction.e2e.mjs",
+    ],
+    boards: [
+        "crowding.e2e.mjs",
+        "live-board.e2e.mjs",
+        "prep-players.e2e.mjs",
+        "host.e2e.mjs",
+        "open-pages.e2e.mjs",
+        "first-screen.e2e.mjs",
+    ],
     // Slowest first, so the last file started is a short one (23 to 76 s each, 12-26).
     slow: [
         // Walks every screen (screens.mjs); every-screen, its other half, is in "walks".

@@ -229,6 +229,8 @@ export async function leagueRead(
     readonly rounds: number;
     /** A keeper league: kept players can be typed in. */
     readonly keeperLeague: boolean;
+    /** The league's own time for a pick; null: not known, or no limit. */
+    readonly pickSeconds: number | null;
   }>
 > {
   const answer = await call<{
@@ -237,9 +239,10 @@ export async function leagueRead(
     kept?: KeptPlayer[];
     rounds?: number;
     keeperLeague?: boolean;
+    pickSeconds?: number | null;
   }>(client, `/leagues/${encodeURIComponent(leagueId)}`);
   if (!answer.ok) return answer;
-  const { teams, defenders, kept, rounds, keeperLeague } = answer.value;
+  const { teams, defenders, kept, rounds, keeperLeague, pickSeconds } = answer.value;
   return {
     ok: true,
     value: {
@@ -249,6 +252,7 @@ export async function leagueRead(
       kept: Array.isArray(kept) ? kept : [],
       rounds: typeof rounds === "number" ? rounds : 0,
       keeperLeague: keeperLeague === true,
+      pickSeconds: pickSeconds ?? null,
     },
   };
 }
@@ -262,8 +266,9 @@ export async function playersLeft(
   draftId: string,
   query: string,
   position: string | null,
+  limit = 80,
 ): Promise<Answer<readonly PracticePlayer[]> & { readonly picksFrom?: "ffc" }> {
-  const params = new URLSearchParams({ limit: "80" });
+  const params = new URLSearchParams({ limit: String(limit) });
   if (query.trim() !== "") params.set("q", query.trim().slice(0, 40));
   if (position !== null) params.set("position", position);
   const answer = await call<{ players: PracticePlayer[]; picksFrom?: string }>(
@@ -275,8 +280,8 @@ export async function playersLeft(
   return { ok: true, value: answer.value.players, ...theirs };
 }
 
-/** `pickNo`: by hand, the pick the page believes is next (the server changes nothing if the
- * board has moved on). `playerId` "unlisted": someone the list doesn't have. */
+/** `pickNo`: the pick the page believes is next (the server changes nothing if the board
+ * has moved on). `playerId` "unlisted": someone the list doesn't have. */
 export function makePick(
   client: Client,
   draftId: string,
