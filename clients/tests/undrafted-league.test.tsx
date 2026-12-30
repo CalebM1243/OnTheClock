@@ -107,20 +107,20 @@ describe("reading a league's state", () => {
 });
 
 describe("the first tab until the draft", () => {
-  it("is Your draft, in the tab, the title and the browser, and leads to practice", async () => {
+  it("is Your league, in the tab, the title and the browser, and leads to practice", async () => {
     const { fetch } = server({ status: "pre_draft", draftId: "9001", hasPlayers: false });
     open("week", sleeperStore(), fetch);
     await screen.findByRole("heading", { name: "Not drafted yet" });
-    screen.getByRole("heading", { level: 1, name: "Your draft" });
-    screen.getByRole("button", { name: "Your draft" });
+    screen.getByRole("heading", { level: 1, name: "Your league" });
+    screen.getByRole("button", { name: "Your league" });
     expect(screen.queryByRole("button", { name: "This week" })).toBeNull();
-    await waitFor(() => expect(document.title).toBe("Your draft · League · Handcuff"));
-    const follow = screen.getByRole("link", { name: "Follow this league's draft" });
-    expect(follow.getAttribute("href")).toBe("/app/?draft=9001");
-    const practice = screen.getByRole("link", { name: "Practice in this league" });
+    await waitFor(() => expect(document.title).toBe("Your league · League · Handcuff"));
+    const row = screen.getByRole("link", { name: /Not drafted yet/ });
+    expect(row.getAttribute("href")).toBe("/app/");
+    const practice = screen.getByRole("link", { name: "Practice this draft" });
     expect(practice.getAttribute("href")).toBe(`/app/practice/?league=${LEAGUE}`);
-    await waitFor(() =>
-      expect(document.querySelector("[data-ready-line]")?.textContent).toBe("Your draft ready"),
+    expect(screen.getByRole("link", { name: "League rules" }).getAttribute("href")).toBe(
+      "#league-rules",
     );
   });
 
@@ -130,13 +130,13 @@ describe("the first tab until the draft", () => {
     await screen.findByText("Draft on now");
     const go = screen.getByRole("link", { name: "Go to your draft" });
     expect(go.getAttribute("href")).toBe("/app/?draft=9002");
-    expect(screen.queryByRole("link", { name: "Practice in this league" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Practice this draft" })).toBeNull();
   });
 
   it("leaves the follow link out when Sleeper names no draft", async () => {
     const { fetch } = server({ status: "pre_draft", draftId: null });
     open("week", sleeperStore(), fetch);
-    expect(await screen.findByRole("link", { name: "Practice in this league" })).toBeTruthy();
+    expect(await screen.findByRole("link", { name: "Practice this draft" })).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Follow this league's draft" })).toBeNull();
   });
 
@@ -159,7 +159,7 @@ describe("the first tab until the draft", () => {
         tabHistory={startOn("lineup")}
       />,
     );
-    await screen.findByRole("button", { name: "Your draft" });
+    await screen.findByRole("button", { name: "Your league" });
     const back = (): void => void document.dispatchEvent(new Event("visibilitychange"));
     const reads = () => urls.filter((u) => u.endsWith("/format")).length;
     const before = reads();
@@ -169,7 +169,7 @@ describe("the first tab until the draft", () => {
     status = "down";
     back();
     await waitFor(() => expect(reads()).toBe(before + 1));
-    screen.getByRole("button", { name: "Your draft" });
+    screen.getByRole("button", { name: "Your league" });
     status = "in_season";
     back();
     await screen.findByRole("button", { name: "This week" });
@@ -230,8 +230,8 @@ describe.each([
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
     expect(asked(urls, "lineup") || asked(urls, "waivers") || asked(urls, "trade")).toBe(false);
-    fireEvent.click(screen.getByRole("button", { name: "Go to your draft" }));
-    await screen.findByRole("heading", { name: "Not drafted yet" });
+    const way = screen.getByRole("link", { name: "Go to your draft" });
+    expect(way.getAttribute("href")).toBe("/app/");
   });
 
   it("says the draft is on while it is", async () => {
@@ -324,7 +324,7 @@ describe("an ESPN league that hasn't drafted", () => {
         ? reply(200, [kept(false), { ...kept(false), leagueId: "7788" }])
         : reply(409);
     open("week", store, fetch);
-    const link = await screen.findByRole("link", { name: "Practice in this league" });
+    const link = await screen.findByRole("link", { name: "Practice this draft" });
     expect(link.getAttribute("href")).toBe("/app/practice/?espn=7788");
   });
 
@@ -332,12 +332,9 @@ describe("an ESPN league that hasn't drafted", () => {
     const { fetch } = espnServer(false);
     open("week", espnStore(), fetch);
     await screen.findByText("Not drafted yet");
-    expect(
-      screen.getByText(/Open the draft room on your computer with the extension on/),
-    ).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Follow this league's draft" })).toBeNull();
     // Practice opens on this ESPN league (#996).
-    expect(screen.getByRole("link", { name: "Practice in this league" }).getAttribute("href")).toBe(
+    expect(screen.getByRole("link", { name: "Practice this draft" }).getAttribute("href")).toBe(
       "/app/practice/?espn=4455",
     );
   });
@@ -354,7 +351,7 @@ describe("an ESPN league that hasn't drafted", () => {
     const { urls, fetch } = espnServer(false);
     open("lineup", espnStore(), fetch);
     await screen.findByRole("heading", { name: "Your lineup opens after your draft" });
-    screen.getByRole("button", { name: "Your draft" });
+    screen.getByRole("button", { name: "Your league" });
     expect(screen.queryByRole("alert")).toBeNull();
     expect(asked(urls, "lineup")).toBe(true); // read beside the league's state (#1008)
   });

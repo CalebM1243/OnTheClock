@@ -421,7 +421,6 @@ const PLAIN_DISCS: Record<string, string> = {
   "league/AllLeagues.tsx": "your own teams in other leagues: a row opens that league",
   "league/FinishedLeagues.tsx": "a finished league's row",
   "league/HowItEnded.tsx": "the champion, above the table whose rows open each team",
-  "league/BeforeDraft.tsx": "a draft spot",
   "scouting/ScoutingApp.tsx": "not a League page",
   "league/Profiles.tsx": "Managers: how each drafts, which the view links to",
   "league/Regret.tsx": "Lineup regret: not in the issue's list",

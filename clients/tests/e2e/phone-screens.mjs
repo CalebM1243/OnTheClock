@@ -414,7 +414,7 @@ export const screensOf = (site, demo, only) =>
                 act: press([tab]),
             })),
         ),
-        ...["Your draft", "Waivers"].map((tab) => ({
+        ...["Your league", "Waivers"].map((tab) => ({
             name: `before the draft: ${tab}`,
             url: `${address(site)}/league/`,
             before: UNDRAFTED,

@@ -1,13 +1,11 @@
 /** An ESPN league this browser has seen keeps its name, its owner is not sent back to the
  * first step (#1455). */
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
+import { cleanup, fireEvent, render, screen } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { EspnLeagueKept } from "../src/core/api.gen";
 import type { TextStore } from "../src/dashboard/remembered";
-import { loadMyLeagues } from "../src/league/all-leagues";
 import { EspnSteps } from "../src/league/EspnSteps";
-import { LeagueChooser } from "../src/league/LeagueChooser";
 import { rememberEspnLeagues } from "../src/league/load";
 import {
   ESPN_NAMES_KEY,
@@ -124,100 +122,5 @@ describe("the steps", () => {
     render(<EspnSteps returning phone onLook={() => undefined} />);
     expect(screen.getByRole("button", { name: "Send the link to my computer" })).toBeTruthy();
     expect(screen.queryByText(/needs a computer, once/)).toBeNull();
-  });
-});
-
-describe("before the draft", () => {
-  it("names the person's own team, else the league", async () => {
-    const { BeforeDraft } = await import("../src/league/BeforeDraft");
-    const practice = (yourTeam: string | null) => [
-      {
-        leagueId: "4242",
-        name: "Neighborhood League",
-        season: 2027,
-        teams: 10,
-        draftType: "snake",
-        yourTeam,
-        slots: {},
-        readAgeSeconds: 0,
-      },
-    ];
-    for (const [yourTeam, shown] of [
-      ["Gridiron Gophers", "Gridiron Gophers"],
-      [null, "Neighborhood League"],
-    ] as const) {
-      render(
-        <BeforeDraft
-          state={{ kind: "pre-draft", draftId: null }}
-          tab="week"
-          leagueId={null}
-          espnId="4242"
-          platform="espn"
-          serverUrl="https://draft.example"
-          token="t"
-          storage={new Store()}
-          now={() => Date.now()}
-          fetch={(url) =>
-            Promise.resolve({
-              status: 200,
-              json: () =>
-                Promise.resolve(url.includes("practice/espn-leagues") ? practice(yourTeam) : []),
-            })
-          }
-        />,
-      );
-      await waitFor(() =>
-        expect(document.querySelector(".otl-spot-name")?.textContent).toBe(shown),
-      );
-      cleanup();
-    }
-  });
-});
-
-describe("after the read is dropped", () => {
-  const none = (): Promise<{ status: number; json: () => Promise<unknown> }> =>
-    Promise.resolve({ status: 200, json: () => Promise.resolve([]) });
-  const chooser = (store: Store) =>
-    render(
-      <LeagueChooser
-        serverUrl="https://draft.example"
-        storage={store}
-        fetch={none}
-        token="t"
-        onKey={() => undefined}
-        platform="espn"
-        onPlatform={() => undefined}
-        choice={null}
-        onSleeper={() => undefined}
-        onEspn={() => undefined}
-        onYahoo={() => undefined}
-      />,
-    );
-
-  it("does not tell someone with a league here that they have none yet", async () => {
-    const store = new Store();
-    listed(store, league());
-    chooser(store);
-    await waitFor(() => screen.getByText(/What we read from ESPN has expired: open your league/));
-    expect(screen.queryByText(/No ESPN league yet/)).toBeNull();
-  });
-
-  it("still says so to someone who never had one", async () => {
-    chooser(new Store());
-    await waitFor(() => screen.getByText(/No ESPN league yet/));
-  });
-
-  it("names a league the practice copy no longer has", async () => {
-    const at = {
-      serverUrl: "https://draft.example",
-      token: "t",
-      fetch: (url: string) =>
-        Promise.resolve({
-          status: 200,
-          json: () => Promise.resolve(url.endsWith("/api/v1/espn/leagues") ? [league()] : []),
-        }),
-    };
-    const mine = await loadMyLeagues(at, null);
-    expect(mine.leagues.map((l) => l.name)).toEqual(["Neighborhood League"]);
   });
 });

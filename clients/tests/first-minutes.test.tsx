@@ -5,6 +5,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { BoardOut, BoardPlayer } from "../src/core/api.gen";
 import type { TextStore } from "../src/dashboard/remembered";
+import { AroundPickCard } from "../src/league/AroundPick";
 import { BeforeDraft, BeforeDraftTab } from "../src/league/BeforeDraft";
 import { aroundPick, standInWords, loadDraftDay, SHOWN } from "../src/league/draft-day";
 import { EspnSteps } from "../src/league/EspnSteps";
@@ -185,30 +186,14 @@ describe("the page before a draft", () => {
   const amber = (): (string | null)[] =>
     [...document.querySelectorAll('[data-kind="primary"]')].map((e) => e.textContent);
 
-  it("says when, who and which pick, with practice as the one amber button", async () => {
+  it("says when and which pick in one row to the Draft page", async () => {
     page(server().fetch);
-    await screen.findByRole("heading", { name: "Draft in 13 days" });
-    expect(screen.getByText("casey")).toBeTruthy();
-    expect(screen.getByText("3rd")).toBeTruthy();
-    expect(screen.getByText("pick of 12")).toBeTruthy();
-    expect(amber()).toEqual(["Practice in this league"]);
-    expect(screen.getByRole("button", { name: "Add to calendar" })).toBeTruthy();
-    const around = await screen.findByRole("region", {
-      name: "Who usually goes around your pick",
-    });
-    // The open tab is the first pick: who should be there, and who is probably gone.
-    await within(around).findAllByRole("tab");
-    const open = around.querySelector("[role=tabpanel]:not([data-off])") as HTMLElement;
-    const [still, gone] = [...open.querySelectorAll("ul")].map((ul) => ul.textContent ?? "");
-    expect(still).toContain("Player 2");
-    expect(still).not.toContain("Player 1usual");
-    expect(gone).toContain("Player 1");
-  });
-
-  it("heads one column with the usual picks", async () => {
-    page(server().fetch);
-    expect(await screen.findByText("Usual pick")).toBeTruthy();
-    expect(await screen.findAllByText("usual pick")).not.toHaveLength(0); // for screen readers
+    const row = await screen.findByRole("link", { name: /Draft in 13 days, you pick 3rd/ });
+    expect(row.getAttribute("href")).toBe("/app/");
+    expect(amber()).toEqual([]);
+    expect(screen.getByRole("link", { name: "Practice this draft" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Scouting your leaguemates" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Play it out" })).toBeNull();
   });
 
   it.each([
@@ -221,8 +206,9 @@ describe("the page before a draft", () => {
     screen.getByRole("heading", { name: heading });
     expect(await screen.findByText(/Your draft is in 13 days.*(AM|PM)/)).toBeTruthy();
     expect(amber()).toEqual(["Go to your draft"]);
-    fireEvent.click(screen.getByRole("button", { name: "Go to your draft" }));
-    expect(onOpenTab).toHaveBeenCalledWith("week");
+    expect(screen.getByRole("link", { name: "Go to your draft" }).getAttribute("href")).toBe(
+      "/app/",
+    );
   });
 
   it("without a date the closed tabs say so", async () => {
@@ -231,25 +217,16 @@ describe("the page before a draft", () => {
     expect(amber()).toEqual(["Go to your draft"]);
   });
 
-  it("without an order: says so, and shows who usually goes first", async () => {
+  it("without an order: the row says so", async () => {
     page(server({ slot: null }).fetch);
-    expect(await screen.findByText("Draft order not set yet")).toBeTruthy();
-    expect(await screen.findByRole("heading", { name: "Who usually goes first" })).toBeTruthy();
-  });
-
-  it("offers to play out the first six rounds, but not for an auction", async () => {
-    page(server().fetch);
-    const card = await screen.findByRole("region", { name: "Your first six rounds" });
-    expect(within(card).getByRole("button", { name: "Play it out" })).toBeTruthy();
-    cleanup();
-    page(server({ draftType: "auction" }).fetch);
-    await screen.findByRole("link", { name: "Practice in this league" });
-    expect(screen.queryByRole("region", { name: "Your first six rounds" })).toBeNull();
+    expect(
+      await screen.findByRole("heading", { name: "Draft in 13 days, order not set yet" }),
+    ).toBeTruthy();
   });
 
   it("on the day: following the draft is the one amber button", async () => {
     page(server({ draftDate: NOW + 3 * 3600 * 1000 }).fetch);
-    await screen.findByRole("heading", { name: "Draft today" });
+    await screen.findByRole("heading", { name: "Draft today, you pick 3rd" });
     expect(amber()).toEqual(["Follow this league's draft"]);
     expect(
       screen.getByRole("link", { name: "Follow this league's draft" }).getAttribute("href"),
@@ -259,22 +236,20 @@ describe("the page before a draft", () => {
   const MINUTE = 60 * 1000;
   const HOUR = 60 * MINUTE;
   const DAY = 24 * HOUR;
-  const PRACTICE = "Practice in this league";
-
   it.each([
-    ["21 days before", 21 * DAY, "Draft in 21 days", [PRACTICE]],
-    ["4 days before", 4 * DAY, "Draft in 4 days", [PRACTICE]],
+    ["21 days before", 21 * DAY, "Draft in 21 days", []],
+    ["4 days before", 4 * DAY, "Draft in 4 days", []],
     ["just over an hour before", HOUR + MINUTE, "Draft today", ["Follow this league's draft"]],
     ["within the last hour", HOUR - MINUTE, "Draft today", ["Go to your draft"]],
     ["at the start", 0, "Starting now", ["Go to your draft"]],
     ["an hour after", -HOUR, "Not started yet", ["Go to your draft"]],
   ])("%s: the one amber button", async (_, ahead, heading, button) => {
     page(server({ draftDate: NOW + ahead }).fetch);
-    await screen.findByRole("heading", { name: heading });
+    await screen.findByRole("heading", { name: new RegExp(`^${heading}`) });
     expect(amber()).toEqual(button);
-    // Practice stays one tap away, as a small link once the draft is the thing to open.
-    const small = screen.getByRole("link", { name: PRACTICE }).classList.contains("ots-asked");
-    expect(small).toBe(button[0] === "Go to your draft");
+    // Practice stays one tap away, always as a small link.
+    const practice = screen.getByRole("link", { name: "Practice this draft" });
+    expect(practice.classList.contains("ots-asked")).toBe(true);
   });
 
   it("an ESPN draft that is on leads to the Draft page", async () => {
@@ -299,20 +274,55 @@ describe("the page before a draft", () => {
   it("without a date, or with nothing read, still leads to practice", async () => {
     page(server({ draftDate: null }).fetch);
     expect(await screen.findByText("No date set on Sleeper yet.")).toBeTruthy();
-    await screen.findByRole("link", { name: "Practice in this league" });
+    await screen.findByRole("link", { name: "Practice this draft" });
     expect(screen.queryByRole("button", { name: "Add to calendar" })).toBeNull();
     cleanup();
     page(() => reply({}, 503));
     await screen.findByRole("heading", { name: "Not drafted yet" });
-    expect(amber()).toEqual(["Practice in this league"]);
+    await screen.findByRole("link", { name: "Practice this draft" });
   });
 
   it("an answer that never comes doesn't hold the page back", async () => {
     vi.useFakeTimers();
     page(() => new Promise(() => undefined));
-    expect(screen.queryByRole("link", { name: "Practice in this league" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Practice this draft" })).toBeNull();
     await vi.advanceTimersByTimeAsync(3_100);
-    expect(screen.getByRole("link", { name: "Practice in this league" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Practice this draft" })).toBeTruthy();
+  });
+});
+
+describe("who usually goes around the pick", () => {
+  async function around(fetch: LeagueFetch) {
+    const storage = new Store();
+    const day = await loadDraftDay({
+      fetch,
+      serverUrl: "https://x.test",
+      token: TOKEN,
+      storage,
+      now: () => NOW,
+      league: { kind: "sleeper", id: LEAGUE, user: "casey" },
+    });
+    render(<AroundPickCard fetch={fetch} serverUrl="https://x.test" token={TOKEN} day={day!} />);
+  }
+
+  it("shows who should be there at the first pick, and who is probably gone", async () => {
+    await around(server().fetch);
+    const card = await screen.findByRole("region", {
+      name: "Who usually goes around your pick",
+    });
+    await within(card).findAllByRole("tab");
+    const open = card.querySelector("[role=tabpanel]:not([data-off])") as HTMLElement;
+    const [still, gone] = [...open.querySelectorAll("ul")].map((ul) => ul.textContent ?? "");
+    expect(still).toContain("Player 2");
+    expect(still).not.toContain("Player 1usual");
+    expect(gone).toContain("Player 1");
+    expect(screen.getByText("Usual pick")).toBeTruthy();
+    expect(screen.getAllByText("usual pick")).not.toHaveLength(0); // for screen readers
+  });
+
+  it("without an order shows who usually goes first", async () => {
+    await around(server({ slot: null }).fetch);
+    expect(await screen.findByRole("heading", { name: "Who usually goes first" })).toBeTruthy();
   });
 });
 

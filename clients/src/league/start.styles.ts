@@ -77,6 +77,11 @@ export const START_CSS = `${TEAM_DISC_CSS}${CALENDAR_CSS}
 .otl-draft-lead .otl-draft-links .ot-btn { flex: 1 1 200px; min-width: 0; white-space: normal; min-height: 48px; font-size: var(--ot-text-base); }
 @media (min-width: 700px) and (max-width: 899px) { .otl-draft-lead .otl-draft-links .ot-btn { max-width: 440px; } }
 .otl-draft-lead .otl-draft-links .ots-asked { flex-basis: 100%; text-align: center; }
+.otl-draft-row { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-3); min-height: var(--ot-control); color: inherit; text-decoration: none; }
+.otl-before ul, .otl-roundone ol { margin: 0; padding: 0; list-style: none; }
+.otl-before a { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-3); min-height: var(--ot-control); color: inherit; text-decoration: none; }
+.otl-roundone li { display: flex; gap: var(--ot-space-3); padding: var(--ot-space-2) 0; overflow-wrap: anywhere; }
+.otl-roundone li[data-you] { font-weight: 700; }
 .otl-draft-lead .otl-draft-links + p { margin: var(--ot-space-3) 0 0; }
 .otl-around li { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-3); min-height: 60px; }
 @media (max-width: 899px) { .otl-around li:nth-child(n + 5) { display: none; } }

@@ -1,4 +1,4 @@
-// "Practice in this league" for an ESPN league (#996), in a real Chromium against a
+// "Practice this draft" for an ESPN league (#996), in a real Chromium against a
 // stand-in server: from the League page's card to a started practice draft in that league,
 // and a league the server hasn't kept is said so instead of replaced.
 //
@@ -94,8 +94,8 @@ async function main() {
             chosen: "22",
             kept: [keptLeague("11"), keptLeague("22")],
         });
-        await card.page.getByRole("button", { name: "Your draft", exact: true }).click();
-        await card.page.getByRole("link", { name: "Practice in this league" }).click();
+        await card.page.getByRole("button", { name: "Your league", exact: true }).click();
+        await card.page.getByRole("link", { name: "Practice this draft" }).click();
         await card.page.getByRole("heading", { name: "Family" }).waitFor();
         const start = card.page.getByRole("button", { name: "Start the practice draft" });
         await start.and(card.page.locator(":enabled")).waitFor();

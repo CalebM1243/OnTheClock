@@ -165,11 +165,11 @@ function useOpenTab(props: LeagueAppProps, linkedTab: string | null) {
   return { view, open, show, pick, both, stay };
 }
 
-/** What the first tab is called until the league has drafted. */
-const YOUR_DRAFT = "Your draft";
+/** What the first tab is called until the league has drafted (the draft has its own page). */
+const YOUR_DRAFT = "Your league";
 
 /** The name of an open page: a tab's label, or "More" for the list. `first` is what the
- * first tab is called now: "Your draft", "This week" or "Off-season". */
+ * first tab is called now: "Your league", "This week" or "Off-season". */
 function tabLabel(view: string, first = FIRST_TAB.label): string {
   if (view === LEAGUES_ID) return LEAGUES_LABEL;
   if (view === PLAYERS_ID) return PLAYERS_LABEL;
