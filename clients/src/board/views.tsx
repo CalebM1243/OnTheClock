@@ -1,5 +1,6 @@
 /** The board's lists: tiers, bargains and overpriced, who is moving, and one player's row. */
 import { ordinal } from "../core/ordinal";
+import { written } from "./written";
 import { useWide } from "../rankings/columns";
 import {
   createContext,
@@ -930,7 +931,7 @@ function Cost(props: {
     if (auction.failed && auction.prices === null) return null;
     return (
       <span class="otb-num" title="Our value">
-        value {props.player.value.toFixed(0)}
+        value {written(props.player.value)}
       </span>
     );
   }
@@ -1138,12 +1139,12 @@ function Lead(props: {
 }
 
 function Value({ player, top }: { readonly player: BoardPlayer; readonly top: number }) {
-  const words = `Value ${player.value.toFixed(1)} (the top player is ${top.toFixed(0)})`;
+  const words = `Value ${written(player.value, 1)} (the top player is ${written(top)})`;
   return (
     <span class="otb-val" title={words}>
       <span class="otb-valnum">
         <small>value </small>
-        {player.value.toFixed(0)}
+        {written(player.value)}
       </span>
       <span class="otb-bar" aria-hidden="true">
         <i style={{ width: `${barPercent(player.value, top)}%` }} />

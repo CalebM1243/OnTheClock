@@ -87,7 +87,7 @@ ${FRAME_CSS}.ots-pages { display: flex; flex-wrap: wrap; gap: 2px; margin: calc(
 .ots-card :where(p:last-child) { margin-bottom: 0; }
 .ots-meaning { margin: 0 0 var(--ot-space-3); color: var(--ot-muted); font-size: var(--ot-text-base); max-width: 75ch; }
 .ots-footer { color: var(--ot-faint); font-size: var(--ot-text-sm); margin-top: var(--ot-space-2); }
-.ots-status { text-align: center; color: var(--ot-muted); padding: var(--ot-space-8) 0; display: flex; flex-direction: column; align-items: center; gap: var(--ot-space-3); }
+.ots-status { max-width: none; text-align: center; color: var(--ot-muted); padding: var(--ot-space-8) 0; display: flex; flex-direction: column; align-items: center; gap: var(--ot-space-3); }
 
 :where(.ots-frame) :where(details) { font-size: var(--ot-text-sm); }
 /* What a fold says once open is a sentence to read: the body size. Its summary, and any line

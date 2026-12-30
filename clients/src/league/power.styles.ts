@@ -16,7 +16,7 @@ export const POWER_CSS = `${STRENGTHS_CSS}
 .otl-yours-facts { flex: 0 0 100%; display: flex; flex-wrap: wrap; gap: var(--ot-space-2) var(--ot-space-5); margin: 0; padding: 0; list-style: none; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otl-yours-facts strong { display: block; }
 .otl-power-heads { color: var(--ot-muted); font-size: var(--ot-text-xs); }
-.otl-power-heads > p { display: flex; justify-content: flex-end; gap: var(--ot-space-3); margin: 0; text-align: right; }
+.otl-power-heads > p { max-width: none; display: flex; justify-content: flex-end; gap: var(--ot-space-3); margin: 0; text-align: right; }
 .otl-power-heads span:last-child { min-width: max(64px, 2.6 * var(--ot-text-xl)); }
 .otl-power-heads > p + p { display: none; }
 .otl-page .otl-power-row { position: relative; display: grid; grid-template-columns: max(32px, 2.3 * var(--ot-text-xs)) auto minmax(0, 1fr) auto 4.5em max(64px, 2.6 * var(--ot-text-xl)); gap: 2px var(--ot-space-3); align-items: center; }

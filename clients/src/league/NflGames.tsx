@@ -241,8 +241,12 @@ export function NflWeek(props: {
   if (games.week === null)
     return (
       <p class="ots-status">
-        No regular-season games right now. See the <a href="/app/nfl-playoffs/">playoff bracket</a>{" "}
-        or the <a href="/app/playoff-pool/">playoff pool</a>.
+        {/* One flex item, or each link of the sentence becomes a line of its own. */}
+        <span>
+          No regular-season games right now. See the{" "}
+          <a href="/app/nfl-playoffs/">playoff bracket</a> or the{" "}
+          <a href="/app/playoff-pool/">playoff pool</a>.
+        </span>
       </p>
     );
   return (

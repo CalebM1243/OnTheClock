@@ -17,6 +17,6 @@ export const PICKS_CSS = `
 .otn-team { display: flex; flex-direction: column; min-width: 0; } .otn-team strong { font: 700 var(--ot-text-lg)/1.1 var(--ot-font-head); } .otn-team small { color: var(--ot-text-2); font-size: var(--ot-text-xs); }
 .otn-sure { align-self: flex-start; min-height: 44px; padding: 0 var(--ot-space-2); border: 0; background: none; color: var(--ot-link); font-size: var(--ot-text-sm); cursor: pointer; }
 .otn-sure:disabled { color: var(--ot-text-2); cursor: default; }
-.otn-left { margin: var(--ot-space-4) 0 0; text-align: center; color: var(--ot-text-2); font-size: var(--ot-text-base); }
+.otn-left { max-width: none; margin: var(--ot-space-4) 0 0; text-align: center; color: var(--ot-text-2); font-size: var(--ot-text-base); }
 @media (forced-colors: active) { .otn-side[aria-pressed="true"] { border-color: Highlight; outline: 2px solid Highlight; } }
 `;
