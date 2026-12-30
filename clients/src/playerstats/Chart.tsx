@@ -125,7 +125,7 @@ function Choices(props: {
   const missing = [view.x, view.y].filter((key) => !kept(rows, key));
   return (
     <>
-      <div class="ot-chips" role="group" aria-label="Ready-made pairs">
+      <div class="ot-chips otpc-pairs" role="group" aria-label="Ready-made pairs">
         {PAIRS.map((pair) => (
           <button
             key={pair.label}
@@ -138,7 +138,7 @@ function Choices(props: {
           </button>
         ))}
       </div>
-      <div class="otpc-row">
+      <div class="otpc-row otpc-sides">
         {(["x", "y"] as const).map((side) => (
           <label key={side} class="otps-pick">
             <span>{side === "x" ? "Across" : "Up"}</span>

@@ -167,6 +167,17 @@ describe("the address", () => {
 });
 
 describe("the page", () => {
+  it("says on one button how the choices behind it are set", async () => {
+    page(stats());
+    await screen.findByText("Player 1");
+    const more = screen.getByRole("button", { name: "PPR, total" });
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(more);
+    press("A game");
+    const now = screen.getByRole("button", { name: "PPR, a game" });
+    expect(now.getAttribute("aria-expanded")).toBe("true");
+  });
+
   it("gets to weeks 10 to 16, backs, carries a game in four presses", async () => {
     const asked: string[] = [];
     page(stats(), "", {}, asked);

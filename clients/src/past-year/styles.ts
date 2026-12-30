@@ -35,10 +35,12 @@ export const PAST_YEAR_CSS = `
 .otpy-facts { box-sizing: border-box; flex: 1 0 100%; min-width: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: var(--ot-space-3); margin: 0 0 var(--ot-space-3); padding: var(--ot-space-3); border-radius: var(--ot-radius-md); background: var(--ot-inset); }
 .otpy-facts dt { color: var(--ot-muted); font-size: var(--ot-text-xs); }
 .otpy-facts dd { margin: 0; font-size: var(--ot-text-lg); font-weight: 700; }
-.otpy-team li, .otpy-lineup li { display: grid; grid-template-columns: 3.5rem 1fr auto; align-items: center; min-height: 34px; border-top: 1px solid var(--ot-line); }
+.otpy-team li, .otpy-lineup li { display: grid; grid-template-columns: 3.5rem 1fr auto; align-items: center; min-height: 44px; border-top: 1px solid var(--ot-line); }
 .otpy-team li:first-child, .otpy-lineup li:first-child { border-top: 0; }
 .otpy-spot { color: var(--ot-muted); font-size: var(--ot-text-xs); font-weight: 700; }
 .otpy-empty, .otpy-bye { color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.otpy-man { display: flex; align-items: center; gap: var(--ot-space-2); min-width: 0; overflow-wrap: anywhere; }
+.otpy-man + .otpy-note { margin-top: var(--ot-space-2); }
 .otpy-points { font-variant-numeric: tabular-nums; }
 .otpy-score { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-2) var(--ot-space-4); margin: 0 0 var(--ot-space-2); }
 .otpy-score b { font: 700 var(--ot-text-title)/1 var(--ot-font-head); font-variant-numeric: tabular-nums; margin-left: var(--ot-space-1); }
@@ -47,12 +49,14 @@ export const PAST_YEAR_CSS = `
 .ots-frame .otpy-table table { display: table; }
 .otpy-table th[scope="row"] { font-weight: 600; white-space: normal; }
 .otpy-table tr[data-mine] > * { background: var(--ot-accent-bg); color: var(--ot-accent-text); font-weight: 700; }
+.ots-frame .otpy-table :is(th, td) { vertical-align: middle; }
 .otpy-table .otpy-note { margin-top: var(--ot-space-3); }
 .otpy-table :is(th, td):last-child { text-align: right; }
 .otpy-others li { display: grid; grid-template-columns: 1fr 1fr; gap: var(--ot-space-3); padding: var(--ot-space-2) 0; border-top: 1px solid var(--ot-line); font-variant-numeric: tabular-nums; }
 .otpy-others li:first-child { border-top: 0; }
 .otpy-picks { display: grid; gap: var(--ot-space-4); grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
 .otpy-leave { align-self: flex-start; }
+@media (max-width: 480px) { .otpy-table :is(th, td) { padding-inline: var(--ot-space-1); } }
 @media (min-width: 900px) {
   .otpy-views { display: none; }
   .otpy-draft { grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr); align-items: start; }

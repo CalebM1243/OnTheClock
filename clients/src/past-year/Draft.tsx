@@ -9,7 +9,8 @@ import { useMemo, useState } from "preact/hooks";
 import type { DraftPick, PastYearBoard, PastYearPlayer, Position } from "../core/api.gen";
 import { PicksCredit } from "../site/PicksCredit";
 import { DraftGrid } from "../ui/DraftBoard";
-import { PlayerCell } from "../ui/PlayerPic";
+import { PlayerCell, PlayerPic } from "../ui/PlayerPic";
+import { asPic } from "./face";
 import { seatAt, type Taken } from "./rules";
 import { SCORING_WORDS, teamName } from "./words";
 
@@ -176,13 +177,6 @@ function Players(props: DraftProps & { readonly over: boolean }): JSX.Element {
   );
 }
 
-const asPic = (p: PastYearPlayer) => ({
-  playerId: p.id,
-  name: p.name,
-  position: p.position,
-  team: p.club,
-});
-
 function Row(props: {
   readonly player: PastYearPlayer;
   readonly open: boolean;
@@ -277,7 +271,10 @@ function MyTeam(props: {
                 <span class="otpy-empty">Empty</span>
               ) : (
                 <>
-                  <b>{man.name}</b>
+                  <span class="otpy-man">
+                    <PlayerPic player={asPic(man)} source="sleeper" size="s" />
+                    <b>{man.name}</b>
+                  </span>
                   <span class="otpy-bye">{man.bye === null ? "" : `bye ${man.bye}`}</span>
                 </>
               )}
@@ -289,8 +286,7 @@ function MyTeam(props: {
   );
 }
 
-/** A pick as the shared board draws it. The id has no picture on any site, so none is asked
- * for. */
+/** A pick as the shared board draws it. */
 function asPick(board: PastYearBoard, { no, round, seat, at }: Taken): DraftPick | null {
   const player = board.players[at];
   if (player === undefined) return null;
@@ -317,7 +313,7 @@ function asPick(board: PastYearBoard, { no, round, seat, at }: Taken): DraftPick
     player: {
       name: player.name,
       nflTeam: player.club,
-      platformId: player.id,
+      platformId: player.face ?? player.id,
       playerKey: player.id,
       position: player.position as Position,
     },

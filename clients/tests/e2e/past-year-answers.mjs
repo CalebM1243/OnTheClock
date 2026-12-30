@@ -7,6 +7,7 @@ const players = Array.from({ length: 170 }, (_, i) => ({
     club: i % 2 === 0 ? "OAK" : "KC",
     bye: 6,
     pick: i + 1.4,
+    face: i % 5 === 0 ? null : String(4000 + i),
 }));
 const BOARD = {
     seed: "abcdef0123456789",

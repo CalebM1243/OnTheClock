@@ -2,6 +2,12 @@
 export const CHART_CSS = `
 .otpc { display: grid; gap: var(--ot-space-3); padding: var(--ot-space-3); }
 .otpc-row { display: flex; flex-wrap: wrap; align-items: end; gap: var(--ot-space-2) var(--ot-space-3); }
+@media (max-width: 600px) {
+  .otpc-pairs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: calc(-1 * var(--ot-space-3)); padding: 2px var(--ot-space-3); }
+  .otpc-pairs > button { flex: none; }
+  .otpc-sides { display: grid; grid-template-columns: 1fr 1fr; }
+  .otpc-sides select { width: 100%; }
+}
 .otpc-note { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .ots-frame .otpc-link { min-height: 44px; padding: 0; border: 0; background: none; box-shadow: none; color: var(--ot-link); font: inherit; font-weight: 600; cursor: pointer; }
 .otpc-plot { border-radius: var(--ot-radius-md); }

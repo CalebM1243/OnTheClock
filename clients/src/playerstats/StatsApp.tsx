@@ -25,7 +25,7 @@ import { SiteFooter } from "../ui/SiteNav";
 import { queryOf, viewOf, type View } from "./address";
 import type { ChartProps } from "./Chart";
 import { csvOf, filtered, sorted, type Key } from "./columns";
-import { Chips, Narrow, Pickers, type Change } from "./Controls";
+import { Narrow, Pickers, type Change } from "./Controls";
 import { loadStats, statsPath, type Loaded, type Question } from "./load";
 import { SaveStats } from "./SaveStats";
 import { StatsTable } from "./Table";
@@ -138,11 +138,6 @@ function useChart(wanted: boolean): FunctionComponent<ChartProps> | null {
   }, [wanted]);
   return Chart;
 }
-
-const SHOWS = [
-  ["table", "Table"],
-  ["chart", "Chart"],
-] as const;
 
 /** The answer on screen, and the last good one, which keeps the choices drawn. */
 function useStats(
@@ -280,12 +275,6 @@ function Listed(props: {
   }
   return (
     <>
-      <Chips
-        label="Table or chart"
-        options={SHOWS}
-        value={view.chart ? "chart" : "table"}
-        onPick={(show) => onPick({ chart: show === "chart" })}
-      />
       <Narrow view={view} league={league} chart={view.chart} onPick={onPick} />
       {notes(stats).map((note) => (
         <p key={note} class="otps-note">

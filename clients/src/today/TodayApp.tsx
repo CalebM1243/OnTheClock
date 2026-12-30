@@ -145,7 +145,7 @@ function Picks(props: {
   };
   return (
     <div class="ot-news-picks">
-      <div class="ot-chips" role="group" aria-label="Kinds of news">
+      <div class="ot-chips" data-many role="group" aria-label="Kinds of news">
         {KINDS.map(([kind, label]) => (
           <button
             type="button"

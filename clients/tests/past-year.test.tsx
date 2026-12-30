@@ -26,6 +26,7 @@ const BOARD: PastYearBoard = {
     club: i % 2 === 0 ? "OAK" : "KC",
     bye: 6,
     pick: i + 1.4,
+    face: i === 1 ? "4034" : null,
   })),
   room: Array.from({ length: 170 }, (_, i) => i),
 };
@@ -292,6 +293,9 @@ describe("the season", () => {
     expect(screen.getByText(/Team 3 won the title/)).toBeTruthy();
     expect(screen.getByText("Round 4. Drafted as RB20, finished RB2.")).toBeTruthy();
     expect(screen.getByText("Round 1. Drafted as RB1, didn't play.")).toBeTruthy();
+    // His picture is under Sleeper's number; nobody is asked for nflverse's.
+    expect(document.querySelector('.otpy-table img[src*="/thumb/4034.jpg"]')).not.toBeNull();
+    expect(document.querySelector('img[src*="00-"]')).toBeNull();
     expect(screen.getByText(/250\.0 points, taken 2 picks after your Player 3/)).toBeTruthy();
     press("Same year again");
     await heading(/^Your pick, round 1/);
