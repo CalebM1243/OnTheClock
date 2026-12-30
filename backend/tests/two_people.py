@@ -45,6 +45,7 @@ from ontheclock.main import create_app
 from ontheclock.picks import WeekPicks
 from ontheclock.playoffodds.champions import Titled
 from ontheclock.practice.last_season import LastSeason
+from ontheclock.practice.monday import Follow, Listed, MondayDraft, Seat, week_of
 from ontheclock.sealing import DataKey
 from ontheclock.waivers import espn_whole
 from ontheclock.waivers.record import KeptPickups, Look, Pickup
@@ -119,6 +120,7 @@ class Person:
 # ------------------------------------------------------------------------- what is asked
 
 _TEAM = {"team": "{team}"}
+_MONDAY = {"platform": "espn", "league": SHARED_LEAGUE}
 _OFFER = {
     "teamId": "2",
     "label": "a rival",
@@ -296,6 +298,9 @@ TRIED: dict[Route, Ask] = {
     ("GET", f"{API}/last-season"): NOTHING,
     ("DELETE", f"{API}/last-season/{{league}}"): Ask(ids={"league": "{last_season}"}),
     ("GET", f"{API}/practice/last-season"): NOTHING,
+    ("GET", f"{API}/practice/monday"): Ask(query=_MONDAY),
+    ("PUT", f"{API}/practice/monday"): Ask(body={**_MONDAY, "slot": 2}),
+    ("DELETE", f"{API}/practice/monday"): Ask(query=_MONDAY),
     ("GET", f"{API}/called/{{platform}}/{{draft}}"): Ask(
         query={"season": 2026}, ids={"platform": "espn", "draft": SHARED_LEAGUE}
     ),
@@ -844,6 +849,20 @@ class World:
         best = (CalledLine(1, 1, f"{who.marker} man", "QB", 0.5),)
         card = Called("league", "m", 1, **calls, rounds=(), teams=(), best=best, missed=(), made="")
         state.called.keep(me, "espn", league, 2026, card, now.date())
+        on = Follow(platform="espn", league=league, slot=1, since=now.date())
+        # This week's, so the server has none to play.
+        mock = MondayDraft.model_validate(
+            {
+                "week": week_of(now),
+                "played_at": now,
+                **{"season": "2027", "points_season": "2027", "order": "set", "me": "1"},
+                **{"rounds": 1, "picks": []},
+                "seats": [Seat(team="1", slot=1, name=f"{who.marker} team")],
+            }
+        )
+        state.monday_mocks.follow(who.account, on)
+        lists = Listed(week=mock.week, mark="m", players=[])
+        assert state.monday_mocks.save(who.account, on, mock, lists)
         copies, ended = state.league_restorer.store, LAST_SEASON_LEAGUE
         whole = espn_league()
         whole["settings"]["name"] = f"{who.marker} League"
