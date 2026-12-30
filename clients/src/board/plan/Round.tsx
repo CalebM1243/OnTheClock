@@ -53,12 +53,10 @@ export function Round(props: RoundProps): JSX.Element {
   if (!open && players.length === 0 && !mine.note)
     return (
       <li class="otbp-round" data-folded="true" ref={card} tabIndex={-1} aria-label={title}>
-        <button type="button" class="otbp-unfold" aria-label={`Fill ${title}`} onClick={unfold}>
+        <button type="button" class="otbp-unfold" onClick={unfold}>
           <b>Round {row.round}</b>
-          {pick !== null && <span class="otbp-pick">{pick}</span>}
-          <span class="otbp-add" aria-hidden="true">
-            Add
-          </span>
+          {pick !== null && <span class="otbp-pick"> {pick}</span>}{" "}
+          <span class="otbp-add">Add</span>
         </button>
       </li>
     );

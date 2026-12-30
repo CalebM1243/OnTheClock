@@ -3,7 +3,7 @@
 import type { JSX } from "preact";
 import { useEffect } from "preact/hooks";
 
-import { usePlay } from "../../league/FirstRounds";
+import { usePlay } from "../../league/use-play";
 import { rows, type Asked } from "../../league/first-rounds";
 import type { TextStore } from "../../dashboard/remembered";
 import type { Client, PracticeFetch } from "../../practice/load";

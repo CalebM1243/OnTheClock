@@ -157,7 +157,7 @@ it("opens the draft spot where the page asks for it", async () => {
 
 /** An empty round is one line until it is asked for. */
 const unfold = async (): Promise<void> => {
-  fireEvent.click(await screen.findByRole("button", { name: /^Fill Round 1\b/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /^Round 1\b.*Add$/ }));
 };
 
 const search = async (): Promise<HTMLElement> => {

@@ -3,6 +3,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/pr
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { BoardFetch } from "../src/board/load";
+import { FirstRounds } from "../src/league/FirstRounds";
+import { Finished } from "../src/practice/Finished";
 import { FillButton, otherSpot } from "../src/board/plan/FillButton";
 import {
   fillPlan,
@@ -177,6 +179,67 @@ describe("saving it", () => {
   });
 });
 
+describe("under a result", () => {
+  const client = (s: ReturnType<typeof server>) => ({
+    fetch: ((url: string, init: Parameters<BoardFetch>[1]) => {
+      if (url.includes("/plans/")) return s.server.fetch(url, init);
+      const took = { pickNo: 3, round: 1, playerId: "1", name: "Ann Early", position: "RB" };
+      const body = url.endsWith("/first-rounds")
+        ? {
+            state: "done",
+            done: 1,
+            total: 1,
+            rounds: 1,
+            runs: [{ picks: [{ ...took, nflTeam: "KC" }] }],
+          }
+        : [];
+      return Promise.resolve({ status: 200, json: () => Promise.resolve(body) });
+    }) as BoardFetch,
+    baseUrl: "https://x.test",
+    token: "k",
+  });
+
+  it("uses the first rounds of an ESPN league as the plan", async () => {
+    const s = server();
+    const asked = { platform: "espn" as const, leagueId: "7", user: "", spot: 3, teams: 12 };
+    render(<FirstRounds client={client(s) as never} asked={asked} />);
+    fireEvent.click(screen.getByRole("button", { name: "Play it out" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Use as my plan" }));
+    await waitFor(() => expect(s.sent).toHaveLength(1));
+    expect(names(s.sent[0]!.rounds)).toEqual([[1, "1"]]);
+  });
+
+  const end = (s: ReturnType<typeof server>, settings: object, auction: unknown = null) =>
+    render(
+      <Finished
+        api={client(s) as never}
+        draftId="practice-x"
+        teams={12}
+        auction={auction as never}
+        mine={[{ pickNo: 3, round: 1, playerId: "sleeper:1", name: "Ann Early" } as never]}
+        result={null}
+        noReport
+        past={[]}
+        settings={settings as never}
+        onStarted={() => undefined}
+        storage={{ getItem: () => null, setItem: () => undefined, removeItem: () => undefined }}
+      />,
+    );
+
+  it("uses a practice draft's picks as the plan of its Sleeper league", async () => {
+    const s = server();
+    end(s, { sleeperLeague: "5", slot: 3 });
+    fireEvent.click(screen.getByRole("button", { name: "Use these picks as my plan" }));
+    await waitFor(() => expect(s.sent).toHaveLength(1));
+    expect(names(s.sent[0]!.rounds)).toEqual([[1, "1"]]);
+  });
+
+  it("leaves the button out of a draft with no league", () => {
+    end(server(), { slot: 3 });
+    expect(screen.queryByRole("button", { name: "Use these picks as my plan" })).toBeNull();
+  });
+});
+
 const past = {
   draftId: `practice-${"a".repeat(32)}`,
   at: 1,
@@ -222,18 +285,18 @@ describe("an empty plan", () => {
     await waitFor(() => expect(s.sent).toHaveLength(1));
     expect(await screen.findByText(/Added 1 player to 1 round/)).toBeTruthy();
     expect(await screen.findByRole("button", { name: "Undo" })).toBeTruthy();
-    expect(await screen.findByRole("button", { name: /^Fill Round 2\b/ })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: /^Round 2\b.*Add$/ })).toBeTruthy();
   });
 
   it("can be filled by hand instead", async () => {
     view(server(), { source: { kind: "sleeper", id: "5" } });
     fireEvent.click(await screen.findByRole("button", { name: "Fill it in myself" }));
-    expect(screen.getByRole("button", { name: /^Fill Round 1\b/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Round 1\b.*Add$/ })).toBeTruthy();
   });
 
   it("offers no start without a league", async () => {
     view(server(), {}, [past]);
-    expect(await screen.findByRole("button", { name: /^Fill Round 1\b/ })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: /^Round 1\b.*Add$/ })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Start from/ })).toBeNull();
   });
 });
