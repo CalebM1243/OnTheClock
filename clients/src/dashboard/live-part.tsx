@@ -144,6 +144,7 @@ export function LiveDraft(props: LiveDraftProps): JSX.Element {
                   <LivePanel
                     wholePage
                     ownPage
+                    waitCosts
                     {...panel}
                     {...SITE_PAGES}
                     notice={onTop.problem ?? panel.notice ?? null}

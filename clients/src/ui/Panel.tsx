@@ -12,6 +12,7 @@
 import { tabKey } from "../core/tab-key";
 import { useLookPast, type Past } from "./FurtherDown";
 import { LimitNote, LimitsContext } from "./LimitNote";
+import { WaitContext, WaitLine, WaitTable } from "./WaitTable";
 import { InjuryTag } from "./InjuryTag";
 import type { PicSize } from "./PlayerPic";
 import { Star, StarContext, StarShape, TagBadge, TagsContext } from "./tags";
@@ -133,6 +134,8 @@ export interface OtherDraftLine {
 
 export interface PanelProps {
   readonly view: PanelView;
+  /** The website shows what waiting costs at each position (WaitTable.tsx). */
+  readonly waitCosts?: boolean;
   /** Light or dark when the person chose one; left out, the panel follows the device. */
   readonly theme?: PanelTheme | undefined;
   readonly onChooseSlot: (slot: number) => void;
@@ -1569,6 +1572,7 @@ function BestCard(props: {
         <p class="otc-tossup">{best.tossUp}</p>
       )}
       <CardReasons best={best} mine={mine} nextWaits={nextWaits} />
+      <WaitLine mine={mine} />
       {was === null ? null : <p class="otc-was">Was {was} a moment ago.</p>}
       <WhoNext advice={advice} />
       <RowFindings findings={best.findings} named />
@@ -1786,7 +1790,12 @@ function OddsTab({ odds, finder }: { readonly odds: OddsView; readonly finder: F
         what="who lasts"
         {...(mine ? { mine: { on: finder.mine, count: list.size, onToggle: finder.setMine } } : {})}
       />
-      <GoingLine odds={odds} chosen={finder.state.position} />
+      <WaitTable
+        chosen={finder.state.position}
+        onPick={(position) => finder.set({ ...finder.state, position })}
+      >
+        <GoingLine odds={odds} chosen={finder.state.position} />
+      </WaitTable>
       {mine && finder.mine ? (
         <MineList odds={odds} list={list} state={finder.state} canStar={canStar} />
       ) : (
@@ -2216,7 +2225,9 @@ export function Panel(props: PanelProps): JSX.Element {
   return (
     <BoardViewContext.Provider value={ways}>
       <LimitsContext.Provider value={props.view.limits ?? {}}>
-        <PanelFrame {...props} />
+        <WaitContext.Provider value={props.waitCosts === true ? props.view.odds : null}>
+          <PanelFrame {...props} />
+        </WaitContext.Provider>
       </LimitsContext.Provider>
     </BoardViewContext.Provider>
   );

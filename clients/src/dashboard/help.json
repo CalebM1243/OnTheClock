@@ -2,7 +2,7 @@
   "name": "Draft",
   "href": "/app/",
   "answers": "Who to take now, and who should still be there at your next pick.",
-  "read": "A player at 20% to last is likely gone before you pick again; one at 80% can probably wait. On your turn, the card also says who you'd probably get next: we play out the rest of the draft and count who you end up with. Those are guesses.",
+  "read": "A player at 20% to last is likely gone before you pick again; one at 80% can probably wait. On your turn, the card guesses who you'd get next by playing out the draft. What waiting costs shows each position's drop by your next turn.",
   "source": "Your draft's picks, read while it runs, and player projections made before it.",
   "limits": "The odds are estimates. It doesn't make your pick for you."
 }

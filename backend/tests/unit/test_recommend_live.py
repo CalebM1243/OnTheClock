@@ -409,7 +409,7 @@ def test_draft_advice_reads_in_camel_case_for_the_clients() -> None:
         "draftId", "engineVersion", "managerId", "onTheClock", "pickNo", "followingPickNo",
         "waitingPickNo",
         "oddsEngineVersion", "replacement", "waiver", "rosterWithoutProjection",
-        "findingsWithoutAPlayer", "advice", "auction",
+        "findingsWithoutAPlayer", "advice", "auction", "waiting",
     }  # fmt: skip
     assert sent["auction"] is None  # a snake draft
     assert sent["replacement"] == {"QB": 250.0, "RB": 150.0, "WR": 140.0}

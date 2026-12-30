@@ -1318,6 +1318,16 @@
     "WR": 295.0
    },
    "rosterWithoutProjection": [],
+   "waiting": [
+    {
+     "full": false,
+     "have": 0,
+     "later": 275.0,
+     "now": 275.0,
+     "position": "QB",
+     "spots": 1
+    }
+   ],
    "waitingPickNo": 6,
    "waiver": {
     "QB": 200.0,
@@ -2633,6 +2643,16 @@
     "WR": 295.0
    },
    "rosterWithoutProjection": [],
+   "waiting": [
+    {
+     "full": false,
+     "have": 0,
+     "later": 275.0,
+     "now": 275.0,
+     "position": "QB",
+     "spots": 1
+    }
+   ],
    "waitingPickNo": 6,
    "waiver": {
     "QB": 215.0,
@@ -3994,6 +4014,16 @@
    },
    "rosterWithoutProjection": [
     "Player p2"
+   ],
+   "waiting": [
+    {
+     "full": false,
+     "have": 0,
+     "later": 275.0,
+     "now": 275.0,
+     "position": "QB",
+     "spots": 1
+    }
    ],
    "waitingPickNo": 6,
    "waiver": {
