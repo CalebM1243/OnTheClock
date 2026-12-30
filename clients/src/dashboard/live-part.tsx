@@ -20,6 +20,7 @@ import { planCard } from "../board/plan-now-later";
 import type { SaveTag } from "../ui/useStars";
 import { BigScreenLater, useBigScreen } from "./BigScreenLater";
 import { liveBoard } from "./live-board";
+import { FIND_ROW_CSS } from "./find-row.styles";
 import { PICK_STRIP_CSS } from "./pick-strip.styles";
 import { PAGE_PANEL_CSS } from "./sideways.styles";
 import type { BoardFetch } from "../board/load";
@@ -31,7 +32,7 @@ import { OPPONENTS_CSS, WithFaces } from "./OpponentsPhone";
 export { draftRecordOf } from "./draft-record";
 export { noteMyPicks } from "./pick-note-taker";
 /** The panel's styles, with the live page's own. */
-export const PANEL_CSS = `${PAGE_PANEL_CSS}${PICK_STRIP_CSS}${BEFORE_YOU_CSS}${OPPONENTS_CSS}`;
+export const PANEL_CSS = `${PAGE_PANEL_CSS}${PICK_STRIP_CSS}${BEFORE_YOU_CSS}${OPPONENTS_CSS}${FIND_ROW_CSS}`;
 
 /** What the page itself was given and the panel asks with. */
 export interface LiveApp {

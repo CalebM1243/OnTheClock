@@ -8,6 +8,7 @@ import { DraftPlayers } from "../player/draft-players";
 import { ChannelClient, type ChannelOptions, type ChannelStatus } from "../core/channel";
 import { DraftStore } from "../core/state";
 import type { PlayerTag } from "../core/tags";
+import { FIND_ROW_CSS } from "../dashboard/find-row.styles";
 import { OPPONENTS_CSS, WithFaces } from "../dashboard/OpponentsPhone";
 import { PAGE_PANEL_CSS } from "../dashboard/sideways.styles";
 import { useTags } from "../dashboard/useTags";
@@ -34,8 +35,8 @@ import type { PracticeAppProps } from "./PracticeApp";
 import { useNotedPicks } from "./noted-picks";
 import { Tell, useSession, type Session } from "./session";
 
-/** The panel's styles, with the Opponents tab's own. */
-export const PANEL_CSS = `${PAGE_PANEL_CSS}${OPPONENTS_CSS}`;
+/** The panel's styles, with the Opponents tab's and the position buttons' own. */
+export const PANEL_CSS = `${PAGE_PANEL_CSS}${OPPONENTS_CSS}${FIND_ROW_CSS}`;
 
 const ADVICE = { top: 150, advice: true, adviceTop: 40, report: true } as const;
 

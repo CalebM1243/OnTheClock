@@ -266,6 +266,52 @@ async function opponents(messages) {
     await page.context().close();
 }
 
+/** On a phone the positions over a list are one row that slides, the last button cut by the
+ * screen's edge, and the chosen one stays in sight (#3080). */
+async function positions(messages) {
+    const page = await live(withKickers(messages), { width: 390, height: 844 });
+    await page.getByRole("tab", { name: "Who lasts" }).click();
+    const row = page.getByRole("group", { name: "Position" });
+    const read = () =>
+        row.evaluate((group) => {
+            const buttons = [...group.querySelectorAll("button")].map((one) => ({
+                name: one.textContent,
+                ...one.getBoundingClientRect().toJSON(),
+            }));
+            return { buttons, wide: document.documentElement.scrollWidth > globalThis.innerWidth };
+        });
+    if (shots) await page.screenshot({ path: join(shots, "positions.png") });
+    const { buttons, wide } = await read();
+    const lines = new Set(buttons.map((one) => Math.round(one.top))).size;
+    check(
+        lines === 1 && !wide && buttons.at(-1).name === "DEF",
+        `upright: ${buttons.length} buttons over Who lasts are in ${lines} row`,
+    );
+    const cut = buttons.find((one) => one.right > 390);
+    check(cut === undefined || cut.left < 380, `upright: ${cut?.name} is cut by the edge`);
+    await row.getByRole("button", { name: "DEF" }).click();
+    await row.evaluate((group) => (group.scrollLeft = 0));
+    const chosen = (await read()).buttons.at(-1);
+    check(chosen.left >= 0 && chosen.right <= 391, "upright: the chosen button stays in sight");
+    await page.context().close();
+}
+
+/** The same messages, two of the players in them a kicker and a defense. */
+function withKickers(messages) {
+    const ids = [...new Set(JSON.stringify(messages.at(-1)).match(/"playerId":"[^"]+"/g))].slice(
+        -2,
+    );
+    const turned = (value) => {
+        if (value === null || typeof value !== "object") return;
+        const at = ids.indexOf(`"playerId":"${value.playerId}"`);
+        if (at >= 0 && "position" in value) value.position = ["K", "DEF"][at];
+        Object.values(value).forEach(turned);
+    };
+    const copy = JSON.parse(JSON.stringify(messages));
+    turned(copy);
+    return copy;
+}
+
 const focused = (one) => one.evaluate((node) => node === document.activeElement);
 
 /** Where an iPhone's keyboard begins on this screen, with the row of suggestions above it. */
@@ -353,6 +399,7 @@ try {
     }
     await turns(drafts["your turn"]);
     await opponents(drafts["your turn"]);
+    await positions(drafts["your turn"]);
     await searches(behind(drafts["your turn"]), "snake");
     await searches(behind(drafts.auction), "auction");
     console.log("e2e: passed");
