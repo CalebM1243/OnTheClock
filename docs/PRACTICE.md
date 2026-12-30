@@ -376,3 +376,8 @@ switches it off and deletes everything of it.
 - When the league's real draft is over, no more are played and the last one stays.
 - Snake and linear redraft leagues only. An ESPN league is read from the account's own
   copy, last season's over the winter.
+
+The page is `/app/monday/` (`clients/src/monday/`): the person's team by round with last
+week's name struck through where it changed, who moved, the whole board, the weeks kept, and
+one player's pick week by week. It asks again with growing pauses while a draft is played,
+and stops after ten minutes.

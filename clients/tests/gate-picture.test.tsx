@@ -15,6 +15,7 @@ afterEach(cleanup);
 const WITHOUT = [
   "panel",
   "away",
+  "monday",
   "account",
   "next-season",
   "player-stats",

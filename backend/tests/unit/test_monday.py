@@ -605,6 +605,12 @@ def test_only_the_settings_it_was_played_from_keep_a_draft(tmp_path: Path) -> No
         ended = store.followed(1, "sleeper", "7")
         assert ended is not None
         assert ended.ended == "2027"
+        # On again after the real draft: the last mock stays.
+        store.follow(1, again.model_copy(update={"ended": None}))
+        store.save(1, again, draft("a", week=week), made_from)
+        store.end(1, again, "2027")
+        store.follow(1, again, week)
+        assert store.weeks(1, "sleeper", "7") == [week]
 
 
 def test_without_a_data_key_nothing_is_written(tmp_path: Path) -> None:
