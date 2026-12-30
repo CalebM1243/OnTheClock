@@ -6,14 +6,14 @@ export const TEAMS_CSS = `
 .ont-divisions { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: var(--ot-space-3); }
 .ont-division h2, .ont-group h2, .ont-games h2 { margin: 0 0 var(--ot-space-2); font-size: var(--ot-text-md); }
 .ont-division ul, .ont-group ol, .ont-group ul, .ont-games ul { list-style: none; margin: 0; padding: 0; }
-.ont-division ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(9.5em, 100%), 1fr)); gap: var(--ot-space-1) var(--ot-space-2); }
+.ont-division ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(9.5em, 100%), 1fr)); gap: var(--ot-space-1); }
 .ont-yours { grid-column: 1 / -1; }
 .ont-held { min-height: var(--ot-control); }
 .ont-club small.ont-week { min-width: 7ch; min-height: 1.3em; }
 .ont-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--ot-space-1); }
 .ont-faces .op-pic { --d: 22px; }
 .ont-faces { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; color: var(--ot-muted); font-size: var(--ot-text-xs); }
-.ont-club { min-width: 0; display: flex; align-items: center; gap: var(--ot-space-2); min-height: var(--ot-control); padding: var(--ot-space-1); border-radius: var(--ot-radius-md); color: inherit; text-decoration: none; }
+.ont-club { min-width: 0; display: flex; align-items: center; gap: var(--ot-space-2); min-height: var(--ot-control); padding: var(--ot-space-1) 2px; border-radius: var(--ot-radius-md); color: inherit; text-decoration: none; }
 .ont-club:hover { background: var(--ot-bg); }
 .ont-club > span:last-child { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
 .ont-club small { display: block; color: var(--ot-muted); font-size: var(--ot-text-xs); font-weight: 400; }
