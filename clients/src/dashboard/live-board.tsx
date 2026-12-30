@@ -205,6 +205,7 @@ export function liveBoard(
     since: sinceWords(since),
     strip: taken === null ? null : <PickStrip snapshot={snapshot} slot={mine} />,
     pickSeconds: seconds !== null && seconds > 0 && seconds <= SLOW_SECONDS ? seconds : null,
+    wide: snapshot.context.settings.draftType !== "auction",
     body: (view, onView) => (
       <BoardBody {...{ snapshot, since, view, onView, onBig, guessing }} slot={mine} />
     ),

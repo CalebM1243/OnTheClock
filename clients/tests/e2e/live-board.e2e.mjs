@@ -60,24 +60,24 @@ const manager = (slot) => ({
     hasAccount: null,
     division: null,
 });
-const columnOf = (pickNo) => {
-    const round = Math.ceil(pickNo / TEAMS);
-    const inRound = pickNo - (round - 1) * TEAMS;
-    return { round, roundPick: inRound, slot: round % 2 === 0 ? TEAMS + 1 - inRound : inRound };
+const columnOf = (pickNo, teams = TEAMS) => {
+    const round = Math.ceil(pickNo / teams);
+    const inRound = pickNo - (round - 1) * teams;
+    return { round, roundPick: inRound, slot: round % 2 === 0 ? teams + 1 - inRound : inRound };
 };
 
 /** The recorded message as a bigger draft with `made` picks: everyone's columns filled. */
-function live(made, status) {
+function live(made, status, teams = TEAMS) {
     const message = JSON.parse(JSON.stringify(recorded.filter((one) => one.type === "live").at(1)));
     const { snapshot } = message;
-    const slots = Array.from({ length: TEAMS }, (_, i) => i + 1);
+    const slots = Array.from({ length: teams }, (_, i) => i + 1);
     const { context } = snapshot;
     context.managers = slots.map(manager);
     context.slotToManagerId = Object.fromEntries(slots.map((slot) => [slot, `m${slot}`]));
-    Object.assign(context.settings, { teams: TEAMS, rounds: ROUNDS });
+    Object.assign(context.settings, { teams, rounds: ROUNDS });
     const [pick] = snapshot.picks;
     snapshot.picks = Array.from({ length: made }, (_, i) => {
-        const at = columnOf(i + 1);
+        const at = columnOf(i + 1, teams);
         const position = POSITIONS[(i * 7) % POSITIONS.length];
         const club = CLUBS[i % CLUBS.length];
         return {
@@ -96,7 +96,7 @@ function live(made, status) {
             },
         };
     });
-    const up = columnOf(made + 1);
+    const up = columnOf(made + 1, teams);
     snapshot.status = context.status = status;
     snapshot.onTheClock =
         status !== "drafting"
@@ -113,10 +113,10 @@ function live(made, status) {
     snapshot.teams = slots.map((slot) => ({ ...team, managerId: `m${slot}` }));
     snapshot.turns = slots.map((slot) => {
         let next = made + 1;
-        while (columnOf(next).slot !== slot) next += 1;
+        while (columnOf(next, teams).slot !== slot) next += 1;
         return { managerId: `m${slot}`, nextPickNo: next, picksBefore: next - made - 1 };
     });
-    Object.assign(snapshot, { picksMade: made, picksLeft: TEAMS * ROUNDS - made, version: made });
+    Object.assign(snapshot, { picksMade: made, picksLeft: teams * ROUNDS - made, version: made });
     return message;
 }
 
@@ -318,6 +318,65 @@ async function scrollProblems(page, tell) {
     return problems;
 }
 
+/** A big monitor shows the board, the advice and the team at once, from 1680 px wide and 900
+ * high: what is where at each size, and that the chosen tab lives through a resize. */
+async function monitorProblems(page, settings, tell, shot) {
+    if (settings !== LAPTOP) return [];
+    const problems = [];
+    await page.getByRole("tab", { name: "Who lasts" }).click();
+    const sizes = [
+        [1280, 1000, false],
+        [1680, 880, false],
+        [1680, 900, true],
+        [1920, 1080, true],
+        [2560, 1440, true],
+        [1300, 900, false],
+        [1920, 1080, true],
+    ];
+    for (const [width, height, wide] of sizes) {
+        await page.setViewportSize({ width, height });
+        for (const teams of wide ? [10, 14, 12] : [12]) {
+            tell(MADE, "drafting", teams);
+            await page.waitForTimeout(300);
+            const seen = await page.evaluate(() => {
+                const at = (part) => document.querySelector(part)?.getBoundingClientRect();
+                const box = at(".otc-board-col .otp-grid-box");
+                const mine = at(".otc-board-col thead th[data-mine]");
+                const tabs = [...document.querySelectorAll(".otc-tab")].map((t) => t.textContent);
+                return {
+                    wide: document.querySelector(".otc").hasAttribute("data-board"),
+                    over: document.documentElement.scrollWidth - globalThis.innerWidth,
+                    board: box?.height ?? 0,
+                    mine: box && mine && mine.left >= box.left - 1 && mine.right <= box.right + 1,
+                    middle: at(".otc-main").width,
+                    order: [".otc-board-col", ".otc-main", ".otc-rail-team"].map((p) => at(p)?.x),
+                    tabs,
+                    chosen: document.querySelector('.otc-tab[aria-selected="true"]')?.textContent,
+                };
+            });
+            const where = `${width}x${height}, ${teams} teams`;
+            if (seen.wide !== wide) problems.push(`${where}: the board is beside: ${seen.wide}`);
+            if (seen.over > 0) problems.push(`${where}: the page is ${seen.over} px too wide`);
+            if (seen.tabs.includes("Board") === wide) problems.push(`${where}: tabs ${seen.tabs}`);
+            if (seen.chosen !== "Who lasts") problems.push(`${where}: on the tab ${seen.chosen}`);
+            if (!wide) continue;
+            if (seen.board < 300) problems.push(`${where}: the board is ${seen.board} px high`);
+            if (!seen.mine) problems.push(`${where}: the person's column is out of sight`);
+            if (seen.middle > 701) problems.push(`${where}: the advice is ${seen.middle} px`);
+            if (!(seen.order[0] < seen.order[1] && seen.order[1] < seen.order[2]))
+                problems.push(`${where}: the parts stand at ${seen.order}`);
+            if (teams === 12) {
+                const at = { ...settings, viewport: { width, height } };
+                problems.push(...(await pageProblems(page, null, at)));
+                await shot(`monitor-${width}`);
+            }
+        }
+    }
+    await page.setViewportSize(settings.viewport);
+    await page.getByRole("tab", { name: "Board" }).click();
+    return problems;
+}
+
 /** "Big screen", for a TV: the board alone, every team across, a new pick held up, and
  * Escape back to the page. No button on a screen too narrow to be joined to one. */
 async function bigProblems(page, settings, tell, shot) {
@@ -416,8 +475,10 @@ async function tour(browser, base, device, settings, scheme) {
         problems.push(...(await boardProblems(page, settings)));
         await shot("board");
         problems.push(...(await guessProblems(page, settings, shot)));
-        const tell = (made, status) => socket.send(JSON.stringify(live(made, status)));
+        const tell = (made, status, teams) =>
+            socket.send(JSON.stringify(live(made, status, teams)));
         problems.push(...(await bigProblems(page, settings, tell, shot)));
+        problems.push(...(await monitorProblems(page, settings, tell, shot)));
         tell(MADE, "drafting");
         problems.push(...(await scrollProblems(page, tell)));
         socket.send(JSON.stringify(live(TEAMS * ROUNDS, "complete")));

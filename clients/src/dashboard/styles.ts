@@ -13,6 +13,15 @@ html, body { height: 100%; }
 #app { --otc-name: var(--ot-text-display); --otc-key: var(--ot-text-display); --otc-face: 72px; }
 #app > .otc { --otc-u: var(--ot-u, 1px); max-width: 880px; overflow-y: auto; }
 #app > .otc[data-rails="team"], #app > .otc[data-rails="both"] { max-width: 1440px; }
+/* A big monitor (ui/Rails.tsx): the whole width, the board and the teams before the person
+   on the left, the advice no wider than reads well, the person's team on the right. */
+#app > .otc[data-rails][data-board] { max-width: none; grid-template-columns: minmax(0, 1fr) clamp(520px, 34vw, 700px) 320px; grid-template-areas: "head head head" "clock clock clock" "board main team"; }
+.otc-board-col { grid-area: board; display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; padding-top: 12px; }
+.otc-board-part { flex: 3 1 0; display: flex; flex-direction: column; min-height: 0; overflow-y: auto; }
+.otc-board-part > .otp-grid-box { flex: 1 0 200px; min-height: 200px; max-height: none; }
+.otc-board-col > .otc-rail-turns { flex: 2 1 0; border-radius: var(--ot-radius-lg); background: var(--raised); box-shadow: var(--card-shadow, none); }
+.otc-board-col .otc-turns { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); column-gap: 16px; align-content: start; }
+.otc-board-col .otc-turn:first-child { border-top: 1px solid var(--line-soft); padding-top: 8px; }
 /* The panel fills a phone's screen: keep its head and sides clear of the notch. */
 @media (max-width: 559px) { #app > .otc { padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); } }
 @media (min-width: 560px) { #app:has(> .otc) { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); box-sizing: border-box; } }
