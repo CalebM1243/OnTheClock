@@ -33,7 +33,7 @@ import logging
 import threading
 import time
 from collections import OrderedDict
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import CancelledError, Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -48,12 +48,13 @@ from ontheclock.prediction.live import AvailabilityReport
 from ontheclock.prediction.simulate import SimulationStopped
 from ontheclock.recommend.limits import has_a_use, room_left
 from ontheclock.recommend.live import advise_draft, open_levels
-from ontheclock.recommend.picks import AdviceSettings, Option
+from ontheclock.recommend.picks import AdviceSettings, LaterPlayer, LaterTurn, NextPicks, Option
 from ontheclock.recommend.taken import found_by_name, gone_keys
 from ontheclock.valuation.findings import Finding
-from ontheclock.valuation.value import Baseline, adjust
+from ontheclock.valuation.value import Adjusted, Baseline, adjust
 
 if TYPE_CHECKING:
+    from ontheclock.recommend.planner import PlanInputs, Ranking
     from ontheclock.sessions.advice import ServedAdvice
     from ontheclock.sessions.hub import DraftSession
     from ontheclock.sessions.predictions import PlanningBasis
@@ -151,6 +152,8 @@ class Plan:
     """(player key, season points behind the pick), the pick first."""
     extras: dict[str, Option]
     """Options of the planner's that today's advice doesn't list."""
+    next_picks: tuple[NextPicks, ...] = ()
+    """For the pick and each option level with it: whom we would probably get next."""
 
 
 def reordered(served: ServedAdvice, plan: Plan) -> ServedAdvice:
@@ -174,7 +177,13 @@ def reordered(served: ServedAdvice, plan: Plan) -> ServedAdvice:
             continue
         lowest = min(lowest, option.score)
         options.append(option.model_copy(update={"score": lowest, "behind_best": None}))
-    ranked = advice.model_copy(update={"options": tuple(options), "ordered_by": "planner"})
+    ranked = advice.model_copy(
+        update={
+            "options": tuple(options),
+            "ordered_by": "planner",
+            "next_picks": tuple(one for one in plan.next_picks if one.player_id in first),
+        }
+    )
     return served.model_copy(update={"advice": served.advice.model_copy(update={"advice": ranked})})
 
 
@@ -192,6 +201,41 @@ class PlanRequest:
     settings: AdviceSettings | None
     basis: PlanningBasis
     served: ServedAdvice
+
+
+def _next_picks(
+    inputs: PlanInputs,
+    ranking: Ranking,
+    order: Sequence[tuple[str, float]],
+    known: Mapping[str, Adjusted],
+) -> tuple[NextPicks, ...]:
+    """The next turns after the pick and after each option level with it."""
+    from ontheclock.recommend import planner
+
+    index = {key: n for n, key in enumerate(inputs.board_ids)}
+
+    def player(n: int, times: int) -> LaterPlayer:
+        key = inputs.board_ids[n]
+        his = known[key].baseline
+        return LaterPlayer(player_id=key, name=his.name, nfl_team=his.nfl_team, times=times)
+
+    out: list[NextPicks] = []
+    for key, behind in order:
+        if behind > planner.NEAR:
+            continue
+        turns = tuple(
+            LaterTurn(
+                pick_no=turn.pick_no,
+                runs=turn.runs,
+                position=turn.position,
+                times=turn.times,
+                players=tuple(player(n, times) for n, times in turn.players),
+            )
+            for turn in planner.next_turns(inputs, ranking, index[key])
+        )
+        if turns:
+            out.append(NextPicks(player_id=key, turns=turns))
+    return tuple(out)
 
 
 def make_plan(request: PlanRequest, stop: Callable[[], bool]) -> Plan:
@@ -275,7 +319,7 @@ def make_plan(request: PlanRequest, stop: Callable[[], bool]) -> Plan:
             also=missing,
         )
         extras = {o.player_id: o for o in again.advice.options if o.player_id in missing}
-    return Plan(tuple(order), extras)
+    return Plan(tuple(order), extras, _next_picks(inputs, ranking, order, available))
 
 
 @dataclass(eq=False)
