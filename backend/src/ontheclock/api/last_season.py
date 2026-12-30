@@ -1,7 +1,8 @@
 """The copy of an ESPN league as its season ended (issue #3044,
 :mod:`ontheclock.practice.last_season`): made whenever a finished season's read arrives, and
 at start-up from the reads already kept; used by practice and Scouting once their own reads
-have run out; listed and deleted alone on the account page.
+have run out, and by the off-season league news (:mod:`ontheclock.api.league_news`); listed
+and deleted alone on the account page.
 
 * ``GET /api/v1/last-season``: the copies this account has.
 * ``DELETE /api/v1/last-season/{league}``: delete one. It isn't made again for that season.

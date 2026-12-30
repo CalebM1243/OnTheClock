@@ -96,7 +96,7 @@ function Page(
       <Sides trade={trade} chart={chart} setup={setup} finder={finder} />
       <Values loaded={loaded} chart={chart} trade={trade} setup={setup} onRetry={props.onRetry} />
       <p class="otl-note ottb-more">
-        For draft picks and future years, use <a href="/app/dynasty/">Dynasty trades</a>.
+        For draft picks and future years, use <a href="/app/dynasty/">Dynasty values</a>.
       </p>
     </>
   );

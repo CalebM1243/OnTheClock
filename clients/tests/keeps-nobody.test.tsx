@@ -58,9 +58,9 @@ describe("Keepers", () => {
     rememberKind(s, ID, "dynasty");
     page(s);
     expect(screen.getByRole("heading", { name: "Sunday Crew is a dynasty league" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Dynasty values" }).getAttribute("href")).toBe(
-      "/app/dynasty/",
-    );
+    // The page's own link and the footer's both have the page's name.
+    for (const link of screen.getAllByRole("link", { name: "Dynasty values" }))
+      expect(link.getAttribute("href")).toBe("/app/dynasty/");
     expect(screen.queryByText(FORM)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Work it out anyway" }));
     expect(screen.getByText(FORM)).toBeTruthy();

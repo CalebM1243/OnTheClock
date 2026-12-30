@@ -1,4 +1,5 @@
 /** Sign-out: this phone's alerts first (at most 2 s), then the session, then the device. */
+import { CARRY_KEY } from "../src/core/trade-carry";
 import { TRADE_KEY } from "../src/league/trade-key";
 import { EXTENSION_NOTE } from "../src/site/signed-in-note";
 import { LATELY_PAGES_KEY } from "../src/site/lately-pages";
@@ -238,6 +239,7 @@ describe("every ontheclock.* browser key", () => {
       SIGNED_IN_NOTE,
       // The tab's own store, emptied of it by signing out (trade-kept.test.tsx).
       TRADE_KEY,
+      CARRY_KEY,
       PROGRESS_KEY,
       EXTENSION_NOTE,
       ...HARMLESS,

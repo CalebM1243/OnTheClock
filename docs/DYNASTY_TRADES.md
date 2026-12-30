@@ -110,3 +110,12 @@ not on the dynasty list has no value (null, never 0), and draft picks aren't cou
 from Sleeper's player list, when it is held. Nobody else's players or totals are sent. Sleeper
 only. The Board and the cheat sheet say that their tiers rate one season and link to the values
 here (issue #1567).
+
+## A trade brought from this season's check (#3200)
+
+On a Sleeper dynasty league, "Check it with dynasty values" puts both sides in the address
+(`/app/dynasty/?give=1.2&get=3#trade`): Sleeper ids, digits only, at most 12 a side. The page
+fills the sides and checks once; a player with no dynasty value is named, left out, and the
+check waits. Names go by the tab's session storage, never the address. ESPN leagues keep the
+plain link, since their players have other numbers.
+

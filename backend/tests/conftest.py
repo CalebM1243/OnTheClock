@@ -27,6 +27,7 @@ from ontheclock.waivers.matchup import GameLines, LinesError
 from tests import offline
 from tests.hand_clock import hand_clock  # noqa: F401  (a fixture)
 from tests.heavy_first import HEAVY_FILES, shard_of
+from tests.loggers import restored_loggers
 from tests.temp_folders import ON_DISK, use_memory
 
 # From import, not a fixture: a server's background read can start after its test ended.
@@ -48,6 +49,13 @@ def few_players_are_enough(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 use_memory()
+
+
+@pytest.fixture(autouse=True)
+def loggers_as_they_were() -> Iterator[None]:
+    """A logger left changed makes a later test in the same worker fail (tests/loggers.py)."""
+    with restored_loggers():
+        yield
 
 
 @pytest.fixture

@@ -11,6 +11,7 @@ import { TeamDisc } from "../site/TeamDisc";
 import { Tap } from "../player/Tap";
 import { chanceOf } from "./around-words";
 import { chance as inWords } from "./lineup-words";
+import { pointsWords, stillToPlay } from "./PreviewLeft";
 
 /** What This week's own card knows about the same game. */
 export interface PageMatchup {
@@ -21,6 +22,12 @@ export interface PageMatchup {
   readonly chance: number | null;
   /** The league's other games, as the page lists them. */
   readonly others: readonly LeagueGameOut[];
+  /** Before kickoff: the card's own expected totals, so the sheet never differs from it. */
+  readonly totals?: { readonly mine: number; readonly theirs: number } | null;
+  /** After kickoff: the card's scores so far. */
+  readonly score?: { readonly mine: number; readonly theirs: number } | null;
+  /** A starter's game has begun. */
+  readonly started?: boolean;
 }
 
 const total = (preview: PreviewOut, side: "mine" | "theirs"): number =>
@@ -30,7 +37,7 @@ function Team(props: {
   readonly name: string;
   readonly team: number | undefined;
   readonly mine?: boolean;
-  readonly points: number;
+  readonly points: number | null;
   readonly ahead: boolean;
 }): JSX.Element {
   return (
@@ -44,35 +51,62 @@ function Team(props: {
       />
       <span class="otl-pre-name">{props.mine === true ? "You" : props.name}</span>
       <span class="otl-pre-total" data-ahead={props.ahead}>
-        {props.points.toFixed(1)}
+        {props.points === null ? "–" : props.points.toFixed(1)}
       </span>
     </div>
   );
 }
 
-/** Both teams, their expected totals and one bar: your chance to win, or without one the two
- * totals' shares. `chance` is the only chance to win on the sheet's first screen. */
+type Totals = { readonly mine: number; readonly theirs: number } | null;
+
+/** How much of the bar is yours: the chance to win, else your share of the two totals. */
+function shareOf(chance: number | null, shown: Totals): number {
+  if (chance !== null) return chance;
+  const sum = shown === null ? 0 : shown.mine + shown.theirs;
+  return shown !== null && sum > 0 ? shown.mine / sum : 0.5;
+}
+
+/** Both teams, their totals and one bar. The totals are the card's: expected ones, or
+ * `score` once games have begun. `chance` is the only chance to win on the sheet's first
+ * screen. */
 export function Teams(props: {
   readonly preview: PreviewOut;
   readonly page: PageMatchup | undefined;
   readonly chance: number | null;
+  readonly score?: Totals;
 }): JSX.Element | null {
-  const { preview, page, chance } = props;
-  if (preview.positions.length === 0 || preview.them === null) return null;
-  const mine = total(preview, "mine");
-  const theirs = total(preview, "theirs");
-  const share = chance ?? (mine + theirs > 0 ? mine / (mine + theirs) : 0.5);
+  const { preview, page, chance, score } = props;
+  if (preview.them === null || (score === undefined && preview.positions.length === 0)) return null;
+  const shown = score === undefined ? expected(preview, page) : score;
+  const ahead = shown === null ? 0 : shown.mine - shown.theirs;
   return (
-    <section class="otl-pre-top" aria-label="Expected totals">
-      <Team name={preview.me} team={page?.mineTeam} mine points={mine} ahead={mine > theirs} />
-      <Team name={preview.them} team={page?.theirTeam} points={theirs} ahead={theirs > mine} />
+    <section
+      class="otl-pre-top"
+      aria-label={score === undefined ? "Expected totals" : "Scores so far"}
+    >
+      <Team
+        name={preview.me}
+        team={page?.mineTeam}
+        mine
+        points={shown?.mine ?? null}
+        ahead={ahead > 0}
+      />
+      <Team
+        name={preview.them}
+        team={page?.theirTeam}
+        points={shown?.theirs ?? null}
+        ahead={ahead < 0}
+      />
       <div class="otl-pre-bar" aria-hidden="true">
-        <span style={{ width: `${(share * 100).toFixed(1)}%` }} />
+        <span style={{ width: `${(shareOf(chance, shown) * 100).toFixed(1)}%` }} />
       </div>
       {chance !== null && <p class="otl-pre-chance">You: {inWords(chance)} to win</p>}
     </section>
   );
 }
+
+const expected = (preview: PreviewOut, page: PageMatchup | undefined): Totals =>
+  page?.totals ?? { mine: total(preview, "mine"), theirs: total(preview, "theirs") };
 
 /** One row per position: your number, a bar leaning to the stronger side, their number. */
 export function Positions({ preview }: { readonly preview: PreviewOut }): JSX.Element | null {
@@ -128,11 +162,14 @@ const best = (players: readonly (LineupPlayerOut | null)[]): LineupPlayerOut | u
  * two players in one lineup spot who is neither of those. */
 export function threeToWatch(both: MatchupOut, them: string): readonly Watched[] {
   const found: Watched[] = [];
-  const mine = best(both.seats.map((s) => s.mine));
-  const theirs = best(both.seats.map((s) => s.theirs));
+  const open = (p: LineupPlayerOut | null): LineupPlayerOut | null =>
+    p !== null && stillToPlay(p) ? p : null;
+  const seats = both.seats.map((s) => ({ ...s, mine: open(s.mine), theirs: open(s.theirs) }));
+  const mine = best(seats.map((s) => s.mine));
+  const theirs = best(seats.map((s) => s.theirs));
   if (mine !== undefined) found.push({ why: "Your best", player: mine });
   if (theirs !== undefined) found.push({ why: "Their best", player: theirs });
-  const gaps = both.seats
+  const gaps = seats
     .flatMap((s) =>
       s.mine === null || s.theirs === null
         ? []
@@ -164,7 +201,7 @@ export function Watch(props: {
           <li key={why} class="ot-taps">
             <Tap player={player} />
             <span class="otl-pre-who">{player.name}</span>
-            <span class="otl-pre-points">{player.projected.toFixed(1)} expected</span>
+            <span class="otl-pre-points">{pointsWords(player)}</span>
             <span class="otl-pre-why">{why}</span>
           </li>
         ))}

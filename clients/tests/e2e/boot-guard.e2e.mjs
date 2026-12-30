@@ -78,6 +78,9 @@ const started = (page) =>
  * until `heal()`. `asked()`: how often that file was requested. */
 async function cutting(dist, name) {
     const files = await serve(dist);
+    // The server below asks this one again after quiet waits: a connection closed for being
+    // idle just as it is reused fails the ask ("other side closed").
+    files.keepAliveTimeout = 120_000;
     let broken = true;
     let asked = 0;
     const server = createServer(async (request, response) => {

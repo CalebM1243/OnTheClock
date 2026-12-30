@@ -152,6 +152,15 @@ const won = () => {
 
 NEW_SCREENS.push(
     {
+        name: "Season recap, season over",
+        path: "/league/",
+        before: answer(/\/playoff-odds/, won),
+        async act(page) {
+            await tab(page, "Season recap");
+            await page.getByRole("region", { name: "More of this season" }).waitFor(WAIT);
+        },
+    },
+    {
         name: "Your season, the cards",
         path: "/season/",
         before: answer(/\/playoff-odds/, won),

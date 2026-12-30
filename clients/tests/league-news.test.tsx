@@ -34,7 +34,7 @@ const week = (rows: LeagueNewsRow[], state: LeagueNewsOut["state"] = "ok"): Leag
   rows,
 });
 
-function open(answer: LeagueNewsOut, status = 200) {
+function open(answer: LeagueNewsOut, status = 200, platform: "sleeper" | "espn" = "sleeper") {
   const data = new Map<string, string>();
   const storage = {
     getItem: (key: string) => data.get(key) ?? null,
@@ -53,6 +53,7 @@ function open(answer: LeagueNewsOut, status = 200) {
       fetch={fetch}
       token="key"
       leagueId="111"
+      platform={platform}
     />,
   );
   return { asked, data, shown };
@@ -125,5 +126,19 @@ describe("the card", () => {
   it("says when the week couldn't be read", async () => {
     open(week([]), 500);
     expect(await screen.findByRole("button", { name: /Try again/ })).toBeTruthy();
+  });
+});
+
+describe("an ESPN league", () => {
+  it("is asked for as ESPN's", async () => {
+    const { asked } = open(week([]), 200, "espn");
+    await screen.findByText(/Nothing happened/);
+    expect(asked[0]).toContain("platform=espn&league=111");
+    expect(asked[0]).not.toContain("user=");
+  });
+
+  it("says what to do when no finished season is kept", async () => {
+    open(week([], "no_copy"), 200, "espn");
+    expect(await screen.findByText(/Open your league on ESPN once/)).toBeTruthy();
   });
 });
