@@ -76,7 +76,7 @@ export const START_CSS = `${TEAM_DISC_CSS}${CALENDAR_CSS}
 .otl-draft-lead .otl-draft-links { display: flex; flex-wrap: wrap; gap: var(--ot-space-3); }
 .otl-draft-lead .otl-draft-links .ot-btn { flex: 1 1 200px; min-width: 0; white-space: normal; min-height: 48px; font-size: var(--ot-text-base); }
 @media (min-width: 700px) and (max-width: 899px) { .otl-draft-lead .otl-draft-links .ot-btn { max-width: 440px; } }
-.otl-draft-lead .otl-draft-links .ots-asked { flex-basis: 100%; text-align: center; }
+.otl-draft-lead .otl-draft-links .ots-asked { flex-basis: 100%; margin: var(--ot-space-2) 0 0; text-align: center; }
 .otl-draft-row { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-3); min-height: var(--ot-control); color: inherit; text-decoration: none; }
 .otl-draft-lead .otl-draft-row h2 { margin: 0; font-size: var(--ot-text-title); line-height: 1.15; }
 .otl-draft-row > svg { flex: none; width: var(--ot-space-5); height: var(--ot-space-5); }

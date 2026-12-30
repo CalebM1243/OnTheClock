@@ -92,7 +92,10 @@ async function run(browser, serverUrl, hellos, device, label, seat) {
     await page.getByRole("button", { name: "Find my leagues" }).click();
     // The person's only league opens by itself.
     // The row about the draft opens the Draft page, which opens the league's draft (#3152).
-    await page.getByRole("link", { name: /pick|drafted/i }).first().click();
+    await page
+        .getByRole("link", { name: /pick|drafted/i })
+        .first()
+        .click();
     const follow = page.getByRole("button", { name: "Open the draft" });
     await follow.waitFor();
     hellos.length = 0;
