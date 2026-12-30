@@ -3865,6 +3865,16 @@
        "title": "Te Premium",
        "type": "string"
       }
+     },
+     {
+      "in": "query",
+      "name": "more",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "More",
+       "type": "boolean"
+      }
      }
     ],
     "responses": {
@@ -5824,6 +5834,216 @@
    "title": "MissedStretch",
    "type": "object"
   },
+  "MoreOut": {
+   "additionalProperties": false,
+   "description": "The numbers asked for with ``more=1``. Counts are totals or a game's average; rates\nand shares are from the sums, shares and completion, TD and interception rates 0 to\n100.",
+   "properties": {
+    "afterContact": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Aftercontact"
+    },
+    "brokenTackles": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Brokentackles"
+    },
+    "carryShare": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Carryshare"
+    },
+    "catchDepth": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Catchdepth"
+    },
+    "completionRate": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Completionrate"
+    },
+    "drops": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Drops"
+    },
+    "few": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Few",
+     "type": "array"
+    },
+    "intRate": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Intrate"
+    },
+    "recFirstDowns": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Recfirstdowns"
+    },
+    "rushFirstDowns": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Rushfirstdowns"
+    },
+    "sacks": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Sacks"
+    },
+    "targetShare": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Targetshare"
+    },
+    "tdRate": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Tdrate"
+    },
+    "yacCatch": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Yaccatch"
+    },
+    "yardsAttempt": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Yardsattempt"
+    },
+    "yardsCarry": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Yardscarry"
+    },
+    "yardsTarget": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Yardstarget"
+    }
+   },
+   "required": [
+    "recFirstDowns",
+    "rushFirstDowns",
+    "drops",
+    "brokenTackles",
+    "afterContact",
+    "sacks",
+    "catchDepth",
+    "yacCatch",
+    "yardsTarget",
+    "yardsCarry",
+    "yardsAttempt",
+    "completionRate",
+    "tdRate",
+    "intRate",
+    "targetShare",
+    "carryShare",
+    "few"
+   ],
+   "title": "MoreOut",
+   "type": "object"
+  },
   "MyPlayer": {
    "additionalProperties": false,
    "description": "One of the person's own players, to fill in the Keepers page with.",
@@ -6480,6 +6700,17 @@
     "latestWeek": {
      "title": "Latestweek",
      "type": "integer"
+    },
+    "moreFrom": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Morefrom"
     },
     "per": {
      "enum": [
@@ -8309,6 +8540,16 @@
       }
      ],
      "title": "Interceptions"
+    },
+    "more": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/MoreOut"
+      },
+      {
+       "type": "null"
+      }
+     ]
     },
     "name": {
      "title": "Name",

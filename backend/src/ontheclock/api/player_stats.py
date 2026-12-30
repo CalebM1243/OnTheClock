@@ -31,6 +31,7 @@ from ontheclock.domain.models import DomainModel, ScoringSettings
 from ontheclock.seasons_past import leaders
 from ontheclock.seasons_past.build import FIRST
 from ontheclock.usage.features import LOOKUP_PAGE, not_counted
+from ontheclock.waivers.more_stats import club_totals, more_numbers, shares, too_few
 from ontheclock.waivers.past_seasons import PastSeason, PastSeasons
 from ontheclock.waivers.player_list import played_totals
 from ontheclock.waivers.service import WaiverService
@@ -65,6 +66,39 @@ Source = Literal["weeks", "season", "best"]
 whole season, the best of each position only."""
 
 
+def _unasked(value: object) -> bool:
+    return value is None
+
+
+class MoreOut(DomainModel):
+    """The numbers asked for with ``more=1``. Counts are totals or a game's average; rates
+    and shares are from the sums, shares and completion, TD and interception rates 0 to
+    100."""
+
+    rec_first_downs: float | None
+    """Touchdowns are first downs too."""
+    rush_first_downs: float | None
+    drops: float | None
+    broken_tackles: float | None
+    after_contact: float | None
+    """Rushing yards after contact."""
+    sacks: float | None
+    catch_depth: float | None
+    """Yards past the line when he caught it, on average."""
+    yac_catch: float | None
+    yards_target: float | None
+    yards_carry: float | None
+    yards_attempt: float | None
+    completion_rate: float | None
+    td_rate: float | None
+    int_rate: float | None
+    target_share: float | None
+    """``None`` for a whole past season: it doesn't say who changed clubs."""
+    carry_share: float | None
+    few: list[str]
+    """"targets", "carries", "passes": too few for their rates to be ranked."""
+
+
 class StatRowOut(DomainModel):
     player_id: str
     name: str
@@ -90,6 +124,7 @@ class StatRowOut(DomainModel):
     """His share of his teams' offensive snaps, 0 to 100."""
     near_goal: float | None
     """Targets and carries inside the 20."""
+    more: MoreOut | None = Field(default=None, exclude_if=_unasked)
 
 
 class PlayerStatsOut(DomainModel):
@@ -108,6 +143,8 @@ class PlayerStatsOut(DomainModel):
     players: list[StatRowOut]
     closed: str | None = Field(default=None)
     """Why there is nothing to show."""
+    more_from: int | None = Field(default=None, exclude_if=_unasked)
+    """With ``more=1``: the oldest season that has those numbers."""
 
 
 @dataclass(frozen=True)
@@ -119,6 +156,7 @@ class Asked:
     per: Per
     scoring: Scoring
     te_premium: float
+    more: bool = False
 
 
 @dataclass(frozen=True)
@@ -153,13 +191,25 @@ def _weeks_lines(
     names: Mapping[str, str],
     first: int,
     last: int,
+    more: bool,
 ) -> list[Line]:
     found = []
-    for player_id, rows in weekly_rows(held, first, last).items():
+    by_player = {
+        player_id: [
+            ((week, row.team or ""), dict(zip(row.keys, row.values, strict=True)))
+            for week, row in rows
+        ]
+        for player_id, rows in weekly_rows(held, first, last).items()
+    }
+    everyone = [game for player, games in by_player.items() for game in games if _one(player)]
+    totals = club_totals(everyone) if more else {}
+    present = {key for _, stats in everyone for key in stats} if more else set()
+    for player_id, rows in by_player.items():
         if player_id not in points or player_id not in names:
             continue
-        clubs = tuple(dict.fromkeys(row.team for _, row in rows if row.team))
+        clubs = tuple(dict.fromkeys(club for (_, club), _ in rows if club))
         games, total = points[player_id]
+        stats = [one for _, one in rows]
         found.append(
             Line(
                 player_id,
@@ -169,14 +219,24 @@ def _weeks_lines(
                 clubs,
                 games,
                 total,
-                summed(dict(zip(row.keys, row.values, strict=True)) for _, row in rows),
+                summed(stats),
+                {**more_numbers(stats, present), **shares(rows, totals)} if more else {},
+                too_few(stats, last - first + 1) if more else (),
             )
         )
     return found
 
 
+def _one(player_id: str) -> bool:
+    """Not a row of a whole team's totals."""
+    return not player_id.startswith("TEAM_")
+
+
 def _season_lines(
-    season: PastSeason, names: Mapping[str, str], score: Callable[[Mapping[str, float]], float]
+    season: PastSeason,
+    names: Mapping[str, str],
+    score: Callable[[Mapping[str, float]], float],
+    more: bool,
 ) -> list[Line]:
     found = []
     for player_id, player in season.players.items():
@@ -193,6 +253,8 @@ def _season_lines(
                 round(stats.get("gp", 0.0)),
                 score(stats),
                 summed([stats]),
+                more_numbers([stats], season.keys) if more else {},
+                too_few([stats], LAST_WEEK) if more else (),
             )
         )
     return found
@@ -234,6 +296,7 @@ def _out(line: Line) -> StatRowOut:
         games=line.games,
         points=line.points,
         **line.numbers,
+        more=MoreOut(**line.more, few=list(line.few)) if line.more else None,
     )
 
 
@@ -275,7 +338,7 @@ async def _weeks_answer(
     names = {p: listed[p].name for p in points if p in listed}
 
     def made() -> PlayerStatsOut:
-        lines = _weeks_lines(held, points, positions, names, first, last)
+        lines = _weeks_lines(held, points, positions, names, first, last, asked.more)
         answer = _answer(lines, asked, shell, last - first + 1)
         return answer.model_copy(
             update={"latest_week": now.weeks, "first_week": first, "end_week": last}
@@ -296,7 +359,7 @@ async def _past_answer(
         lines = (
             _best_lines(year, score, listed)
             if season is None
-            else _season_lines(season, names, score)
+            else _season_lines(season, names, score, asked.more)
         )
         return _answer(lines, asked, shell, 16 if year < 2021 else 17)
 
@@ -310,8 +373,12 @@ async def _made(request: Request, service: WaiverService, asked: Asked) -> Playe
     newest = now.season if now.weeks else max(held, default=max(leaders.every_season()))
     year = newest if asked.season is None else min(max(asked.season, FIRST), newest)
     if year == now.season and now.weeks:
-        return await _weeks_answer(request, service, now, asked)
-    return await _past_answer(request, asked, year, newest, held.get(year))
+        answer = await _weeks_answer(request, service, now, asked)
+    else:
+        answer = await _past_answer(request, asked, year, newest, held.get(year))
+    if not asked.more:
+        return answer
+    return answer.model_copy(update={"more_from": min(held, default=now.season)})
 
 
 class _Store:
@@ -358,9 +425,10 @@ async def player_stats(
     per: Annotated[Per, Query()] = "total",
     scoring: Annotated[Scoring, Query()] = "ppr",
     te_premium: Annotated[Literal["0", "0.5", "1"], Query()] = "0",
+    more: Annotated[bool, Query()] = False,
 ) -> PlayerStatsOut:
     """Every player's stats for a season, or for some weeks of this one."""
-    asked = Asked(season, first, last, position, per, scoring, float(te_premium))
+    asked = Asked(season, first, last, position, per, scoring, float(te_premium), more)
     store = _store(request)
     if (found := store.get(asked)) is not None:
         return found
