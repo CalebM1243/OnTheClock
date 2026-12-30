@@ -224,7 +224,7 @@ describe("the search box", () => {
     expect(gone).toHaveBeenCalledTimes(1);
     fireEvent.click(box);
     expect(gone).toHaveBeenCalledTimes(2);
-    fireEvent.click(view.getByRole("button", { name: "Close search", hidden: true }));
+    fireEvent.click(box.querySelector(".ot-jump-close")!);
     expect(gone).toHaveBeenCalledTimes(3);
   });
 
