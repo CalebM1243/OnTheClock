@@ -47,10 +47,16 @@ export const KEEPERS_CSS = `
 @media (forced-colors: active) { .otk-bar { border: 1px solid; } .otk-bar i { forced-color-adjust: none; background: CanvasText !important; } }
 .otk-rule { margin-top: var(--ot-space-3); }
 .otk-others { list-style: none; margin: 0 0 var(--ot-space-3); padding: 0; display: grid; gap: var(--ot-space-2); } .otk-others li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ot-space-2); min-height: 44px; } .otk-others .op-name { overflow-wrap: anywhere; } .otk-others-said { color: var(--ot-text-2); font-size: var(--ot-text-sm); }
-.otk-line { display: flex; align-items: baseline; gap: var(--ot-space-2); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.otk-line { display: flex; flex-direction: column; align-items: flex-end; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .otk-line small { color: var(--ot-muted); font-size: var(--ot-text-xs); font-weight: 400; }
 .otk-stick { position: sticky; bottom: 0; z-index: 3; margin-top: var(--ot-space-3); padding: var(--ot-space-2) 0; background: var(--ot-surface); }
 .otk-stick > .ot-btn { width: 100%; }
-@media ${PHONE} { html:has(.ot-bar) .otk-stick { bottom: calc(68px + env(safe-area-inset-bottom, 0px)); } }
+/* Never over the names a search found: they are what a tap is aimed at. */
+.ots-card:has(.otk-found) > .otk-stick { position: static; }
+@media ${PHONE} { html:has(.ot-bar) .otk-stick { bottom: calc(68px + env(safe-area-inset-bottom, 0px)); }
+/* The app bar steps aside for the keyboard, and the button comes down with it. */
+html:has(.ot-bar) body:has(input:focus) .otk-stick { bottom: 0; } }
 @media (max-width: 359px) { .otk-list label { flex-direction: row; align-items: center; gap: 8px; } }
+@media (min-width: 360px) { .otk-list li { flex-wrap: nowrap; }
+.otk-list li > .ot-taps { flex: 1 1 0; min-width: 0; } }
 `;

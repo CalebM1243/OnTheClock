@@ -477,6 +477,9 @@ function Line(props: {
   const known = parseCost(c.cost, props.draftType) !== null;
   const box = useRef<HTMLInputElement>(null);
   const pressed = useRef(false);
+  // A line its pencil opened can be folded by it again; one that opened by itself needs
+  // no third control.
+  const [pencilled, setPencilled] = useState(false);
   useEffect(() => {
     if (open && pressed.current) box.current?.focus();
     pressed.current = false;
@@ -519,7 +522,7 @@ function Line(props: {
           {option !== undefined && <small>value {option.value.toFixed(0)}</small>}
         </span>
       )}
-      {known && (
+      {known && (!open || pencilled) && (
         <button
           type="button"
           class="otk-remove"
@@ -528,6 +531,7 @@ function Line(props: {
           aria-expanded={open}
           onClick={() => {
             pressed.current = true;
+            setPencilled(true);
             props.onToggle();
           }}
         >
