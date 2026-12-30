@@ -26,7 +26,7 @@ module imports numba, so import it only where a plan is about to be made.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import numpy as np
@@ -550,12 +550,14 @@ def _play_out(
     ec: Any,
     ew: Any,
 ) -> Any:
-    """Per run: season points of the roster finished after taking ``option``.
-    offers[k, position]: mean points of the best one left at our k-th pick."""
+    """Per run: season points of the roster finished after taking ``option``, and whom we
+    took at each of our picks (-1: nobody). offers[k, position]: mean points of the best
+    one left at our k-th pick."""
     runs = taken0.shape[0]
     turns = len(picks)
     no = len(own)
     out = np.zeros(runs)
+    path = np.full((runs, turns), -1, np.int64)
     must = own_slots.copy()  # QB, TE, K, DEF slots are owed a pick
     must[1] = 0
     must[2] = 0
@@ -580,6 +582,7 @@ def _play_out(
                 if j < 0:
                     continue
             _shift(t, pos, size, j)
+            path[r, k] = j
             team[n] = j
             n += 1
             mine[j] = True
@@ -589,7 +592,7 @@ def _play_out(
         if owed > 0:
             n = _drop(team, n, pos, pts, own_slots, waiver, owed)
         out[r] = _season(r, team, n, pos, slots, eb, ec, ew)
-    return out
+    return out, path
 
 
 # ----------------------------------------------------------------------------- ranking
@@ -619,6 +622,54 @@ class Ranking:
     out for an open starting slot) is at -1e9."""
     best_played: float
     """The highest score before the near ties were settled."""
+    paths: Mapping[int, Ints] = field(default_factory=dict)
+    """Per option played on every run (by board index): (runs, our picks) board indexes
+    of whom we took at each pick, the option first; -1 where nobody could be taken.
+    Nothing is scored from it."""
+
+
+@dataclass(frozen=True)
+class NextTurn:
+    """What we took at one later pick, counted over the runs."""
+
+    pick_no: int
+    runs: int
+    position: Position
+    """The one taken most."""
+    times: int
+    """In how many of the runs it was that position."""
+    players: tuple[tuple[int, int], ...]
+    """Its players taken most: (board index, in how many runs), the most first."""
+
+
+def next_turns(
+    inputs: PlanInputs, ranking: Ranking, option: int, *, turns: int = 2, names: int = 2
+) -> tuple[NextTurn, ...]:
+    """The next ``turns`` picks after taking board player ``option``. Empty when he was
+    not played on every run. A pick at which no run took anybody is left out."""
+    path = ranking.paths.get(option)
+    if path is None:
+        return ()
+    out: list[NextTurn] = []
+    for k in range(1, min(turns + 1, path.shape[1])):
+        taken = path[:, k]
+        taken = taken[taken >= 0]
+        if not len(taken):
+            continue
+        by_position = np.bincount(inputs.board_pos[taken], minlength=len(POSITIONS))
+        most = int(by_position.argmax())
+        who, times = np.unique(taken[inputs.board_pos[taken] == most], return_counts=True)
+        first = np.argsort(-times, kind="stable")[:names]
+        out.append(
+            NextTurn(
+                pick_no=int(inputs.picks[k]),
+                runs=len(path),
+                position=POSITIONS[most],
+                times=int(by_position[most]),
+                players=tuple((int(who[n]), int(times[n])) for n in first),
+            )
+        )
+    return tuple(out)
 
 
 def _score(
@@ -701,7 +752,7 @@ def rank(
         out = np.zeros((len(which), hi - lo))
         for n, option in enumerate(which):  # one at a time: a late plan stops between
             check()
-            out[n] = _play_out(
+            out[n], path = _play_out(
                 own,
                 pos,
                 pts,
@@ -717,11 +768,14 @@ def rank(
                 *policy,
                 *[x[rows] for x in final],
             )
+            played.setdefault(int(option), []).append(path)
         return out
 
-    return _settled(
-        inputs, options, _score(play, board_pos[options], options, runs), slots, own_slots
-    )
+    played: dict[int, list[Ints]] = {}
+    score = _score(play, board_pos[options], options, runs)
+    whole = {option: np.concatenate(parts) for option, parts in played.items()}
+    paths = {option: path for option, path in whole.items() if len(path) == runs}
+    return replace(_settled(inputs, options, score, slots, own_slots), paths=paths)
 
 
 def _settled(
