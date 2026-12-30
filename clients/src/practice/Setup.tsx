@@ -568,6 +568,12 @@ function ownLeague(place: Place, setup: LeagueSetup): InIt & { readonly same: bo
   };
 }
 
+/** Whether the strip over the form names the very league practiced. */
+export function namedAbove(place: Place, setup: LeagueSetup): boolean {
+  const { source } = setup;
+  return source.kind !== "typed" && source.name !== undefined && ownLeague(place, setup).same;
+}
+
 /** The card over a league's practice: its name, and one line of who you are in it. */
 export function cardWords(
   place: Place,
@@ -1189,7 +1195,8 @@ function LeagueForm(props: {
   return (
     <>
       <div class="ots-card otp-go">
-        <h2>{words.title}</h2>
+        {/* The "Your league" strip over the card already names it. */}
+        <h2 class={namedAbove(place, props.setup) ? "ot-sr" : undefined}>{words.title}</h2>
         {words.line === "" ? null : <p class="otp-go-line">{words.line}</p>}
         {words.fromLink ? <p>From your link.</p> : null}
         {cant === null ? (

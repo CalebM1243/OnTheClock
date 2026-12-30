@@ -149,8 +149,8 @@ try {
         (b) => new Set(b.map((x) => Math.round(x.getBoundingClientRect().top))).size,
     );
     check(rows === 1, "the four board views are on one row");
-    // My notes: both file buttons are on the phone, tall enough to tap, inside the screen.
-    await phone.page.getByRole("button", { name: "My notes" }).click();
+    // My list: both file buttons are on the phone, tall enough to tap, inside the screen.
+    await phone.page.getByRole("button", { name: "My list", exact: true }).click();
     for (const name of ["Save my notes to a file", "Load notes from a file"]) {
         const box = await phone.page.getByRole("button", { name }).boundingBox();
         check(
@@ -165,7 +165,7 @@ try {
     const wide = await phone.page.evaluate(
         () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
     );
-    check(!wide, "My notes does not scroll sideways on a phone");
+    check(!wide, "My list does not scroll sideways on a phone");
     await phone.context.close();
 
     // Keepers: the league set on the board is the one asked about, and on a phone the

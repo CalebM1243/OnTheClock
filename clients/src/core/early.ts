@@ -27,6 +27,9 @@ const waiting = new Map<string, Early>();
 /** The addresses asked for as a guess, by their part before the "?": the page may have been
  * left on another choice (its scoring), and then asks for something else. */
 const guesses = new Map<string, string>();
+/** What the page asked for by itself: its code can be here before the early script, which then
+ * has nothing left to ask. */
+const pageAsked = new Set<string>();
 /** Where the last way a page asked is kept: the early script's own store. */
 let askedStore: AskedStore | null = null;
 
@@ -43,7 +46,7 @@ function send(url: string, init: RequestInit): Early {
 /** Ask for `path` now. `token` goes along only to an address the key may be sent to. */
 export function askEarly(origin: string, token: string, path: string): void {
   const url = `${origin}${path}`;
-  if (waiting.has(url)) return;
+  if (waiting.has(url) || pageAsked.has(url)) return;
   const init: RequestInit = {
     headers: { Accept: "application/json", ...keyHeaders(origin, token) },
     credentials: "same-origin",
@@ -57,6 +60,7 @@ const beforeQuery = (url: string): string => url.replace(/\?.*/, "");
 /** {@link askEarly} for a page's own first answer: as the page asked for it last time on this
  * device when that was not what its file names (page.json, `early`), else as the file says. */
 export function askGuess(origin: string, token: string, path: string, store: AskedStore): void {
+  if (pageAsked.has(beforeQuery(origin + path))) return; // whatever it chose, it has asked
   const last = askedBefore(store)[beforeQuery(path)];
   const usual = last !== undefined && SAFE.test(last) ? `${beforeQuery(path)}?${last}` : path;
   askedStore = store;
@@ -113,6 +117,7 @@ export function fetchEarly(url: string, init?: RequestInit): Promise<Response> {
   // Some callers name only the path: the early answers are kept under the whole address.
   const name = url.startsWith("/") && typeof location !== "undefined" ? location.origin + url : url;
   learn(name);
+  pageAsked.add(name).add(beforeQuery(name));
   let early = usable(name, keyOf(init), shared ? SHARED_MS : EARLY_MS);
   if (early === undefined) {
     if (!shared) return fetch(url, init);
@@ -144,6 +149,7 @@ export function fetchEarly(url: string, init?: RequestInit): Promise<Response> {
 export function forgetEarly(): void {
   waiting.clear();
   guesses.clear();
+  pageAsked.clear();
 }
 
 /** What each page's first question ended in last time, by its route, only where it was not

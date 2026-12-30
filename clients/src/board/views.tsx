@@ -108,7 +108,7 @@ export interface Pasted {
 interface ListProps {
   readonly board: BoardOut;
   readonly notes: NoteActions;
-  /** Opens My notes; the tiers' notice offers it. */
+  /** Opens My list; the tiers' notice offers it. */
   readonly onSeeNotes?: (() => void) | undefined;
 }
 
@@ -127,7 +127,7 @@ export function HurtTargetsNotice(props: {
         <>
           {" "}
           <button type="button" class="otb-link" onClick={props.onSeeNotes}>
-            See my notes
+            See My list
           </button>
         </>
       )}
@@ -730,19 +730,22 @@ export function GapsView(props: ListProps): JSX.Element {
   );
 }
 
+/** Why there are no moves to show. Moves are counted on Sleeper's days only. */
+export function noMovesWords(board: BoardOut): string {
+  if (board.picksFrom === "ffc") return "Moves aren't shown for these average picks.";
+  const first = board.historyDays > 0 ? "tomorrow" : "in two days";
+  return `We compare average picks day by day. The first changes show ${first}.`;
+}
+
 export function MoversView(props: ListProps): JSX.Element {
   const { board, notes } = props;
-  // Moves are counted on Sleeper's days only.
   if (board.adpDays === null && board.picksFrom === "ffc")
-    return <p class="ots-card">Moves aren't shown for these average picks.</p>;
+    return <p class="ots-card">{noMovesWords(board)}</p>;
   if (board.adpDays === null)
     return (
       <section class="ots-card otb-section" data-plain="true" aria-labelledby="otb-movers-title">
         <h2 id="otb-movers-title">Moving up &amp; down</h2>
-        <p>
-          We compare average picks day by day. The first changes show{" "}
-          {board.historyDays > 0 ? "tomorrow" : "in two days"}.
-        </p>
+        <p>{noMovesWords(board)}</p>
       </section>
     );
   const { rising, falling } = movers(board.players);

@@ -195,11 +195,25 @@ function currentKindKey(store: Store): string | null {
   return typeof choice?.leagueId === "string" ? choice.leagueId : null;
 }
 
-/** Whether Prep lists Keepers last: its league keeps nobody. */
-export function keepersLast(store: Store): boolean {
+/** Where the Keepers page's advice and the practice page's typed keepers are saved, each
+ * by `sleeper:<id>` or `espn:<id>` (site/keepers-mine.ts, practice/kept-typed.ts). */
+const TYPED_KEYS = ["ontheclock.keepers.mine.v1", "ontheclock.practice.kept.v1"];
+
+function typedBefore(store: Store, key: string): boolean {
+  const saved = key.startsWith("espn:") ? key : `sleeper:${key}`;
+  return TYPED_KEYS.some((at) => {
+    const all = json(store, at);
+    return typeof all === "object" && all !== null && saved in all;
+  });
+}
+
+/** Whether Prep leaves Keepers out: its league keeps nobody, none were typed for it and the
+ * person never asked for the page all the same. Not known counts as shown. */
+export function keepersHidden(store: Store): boolean {
   try {
     const id = currentKindKey(store);
-    return id !== null && startsFresh(store, id);
+    if (id === null || !startsFresh(store, id)) return false;
+    return !typedBefore(store, id) && !saidAnyway(store, id);
   } catch {
     return false; // Blocked storage: nothing is known.
   }

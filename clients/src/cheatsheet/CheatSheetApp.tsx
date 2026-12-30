@@ -698,7 +698,7 @@ const NO_TAGS: ReadonlyMap<string, PlayerTag> = new Map();
 /** The marks that are printed: a star for a target, a cross for a player to avoid. They
  * read in black and white, and have a word for screen readers. */
 const MARKS: Partial<Record<TagKind, { readonly glyph: string; readonly word: string }>> = {
-  target: { glyph: "★", word: "target" },
+  target: { glyph: "★", word: "on my list" },
   avoid: { glyph: "✕", word: "avoid" },
 };
 
@@ -1157,7 +1157,7 @@ function MarksNote(props: {
   const missing = targetsMissing([...props.printed, ...out], props.tags, props.taken);
   const marks = new Set(props.printed.map((r) => markOf(props.tags, r)));
   const key = [
-    marks.has("target") && "★ your target",
+    marks.has("target") && "★ on your list",
     marks.has("avoid") && "✕ player to avoid",
     props.printed.some((r) => r.call !== undefined) && "◆ your own call, not a projection of ours",
   ]
@@ -1169,7 +1169,7 @@ function MarksNote(props: {
       {key !== "" && <p class="cs-key">Key: {key}</p>}
       {out.length > 0 && (
         <p class="cs-hurt">
-          Your targets who are out:{" "}
+          Out on your list:{" "}
           {out.map((r, i) => (
             <Fragment key={r.id}>
               {i > 0 && ", "}
@@ -1181,9 +1181,9 @@ function MarksNote(props: {
       {missing > 0 && (
         <p class="cs-hurt">
           {missing === 1
-            ? "1 of your targets isn't on this sheet."
-            : `${missing} of your targets aren't on this sheet.`}{" "}
-          Look at My notes on the Board.
+            ? "1 player on your list isn't on this sheet."
+            : `${missing} players on your list aren't on this sheet.`}{" "}
+          Look at My list on the Board.
         </p>
       )}
     </div>
@@ -1295,7 +1295,7 @@ function keptPage(
     ...(list.on ? { mine: list.list } : {}),
     notes: [
       ...callNote(parts.printed),
-      ...(hurt.length > 0 ? [`Your targets who are out: ${hurt.join(", ")}`] : []),
+      ...(hurt.length > 0 ? [`Out on your list: ${hurt.join(", ")}`] : []),
       ...(parts.windows.length > 0 && report === null
         ? [`No pick predictions${noOddsText(made)}, so every pick here is a rougher guess.`]
         : []),

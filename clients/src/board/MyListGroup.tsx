@@ -1,4 +1,4 @@
-/** "My list" on My notes: the listed players in the person's own order, moved with two
+/** "My list" on its tab: the listed players in the person's own order, moved with two
  * buttons or dragged by a handle. */
 import { dropAt } from "../ui/drop-at";
 import type { JSX } from "preact";

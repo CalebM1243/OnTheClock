@@ -124,6 +124,8 @@ KEPT.push("ontheclock.add-to-phone.v1");
 KEPT.push("ontheclock.recap-voice");
 /** List or side by side on the Board: a view choice (#2954). */
 KEPT.push("ontheclock.board.side.v1");
+// Whether the average picks had moves to show (#3155): about the Board, not a league.
+KEPT.push("ontheclock.board.movers.v1");
 /** Which order the Board page lists players in: a view choice, not a league. */
 KEPT.push("ontheclock.board.order.v1", "ontheclock.board.kind.v1");
 /** How often each set of names was drawn (fingerprints only): signing out doesn't reset it.

@@ -25,7 +25,7 @@ import { useNotes, type NotesState } from "./use-notes";
 import { useView, type View } from "./use-view";
 import { DraftLengthContext, DraftSpotContext, type DraftSpot } from "./DraftOrder";
 import { spotPicks } from "../core/pick-order";
-import { StarContext } from "../ui/tags";
+import { StarContext, TagsContext } from "../ui/tags";
 import { KindStore } from "./ChartChoice";
 import { PasteHost } from "./paste-host";
 import { NotesLater } from "./notes-later";
@@ -40,6 +40,7 @@ import {
   GapsView,
   KeptContext,
   MoversView,
+  noMovesWords,
   RookiesContext,
   TiersView,
   type Auction,
@@ -82,7 +83,7 @@ export const VIEWS: readonly { readonly id: View; readonly label: string }[] = [
   { id: "tiers", label: "Tiers" },
   { id: "gaps", label: "Bargains" },
   { id: "movers", label: "Movers" },
-  { id: "notes", label: "My notes" },
+  { id: "notes", label: "My list" },
   { id: "plan", label: "My plan" },
 ];
 
@@ -339,7 +340,7 @@ function BoardLinks(): JSX.Element {
 const CARD_WIDE = "(min-width: 900px)";
 
 /** What changed on the person's list: the read, whether its card stands over the tiers, and
- * how many changes My notes has to say otherwise. On a phone it is always My notes: the card
+ * how many changes My list has to say otherwise. On a phone it is always My list: the card
  * would leave no player on the screen. */
 function useChanges(asked: Parameters<typeof useSince>[0], view: View, listed: boolean) {
   const since = useSince(asked);
@@ -371,9 +372,9 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
   // Bargains compare the two prices: when they can't be read there is no such tab.
   // Nor before a rookie draft: the average picks come from full drafts.
   const noGaps = rookies || (auction !== null && auction.failed && auction.prices === null);
-  const shown: View = noGaps && view === "gaps" ? "tiers" : view;
 
   const board = useBoard(props, token, format, attempt, waiting, calls);
+  const { shown, noMovers } = useTabs(storage, view, board, noGaps);
 
   const useKey = (key: string): void => {
     saveRemembered(storage, { ...loadRemembered(storage), token: key });
@@ -382,8 +383,7 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
     setToken(key);
   };
   const listed = useListed(board, rookies, setup.slots);
-  const [needSpot, setNeedSpot] = useState(0);
-  const spot = useDraftSpot(storage, setup, rookies, () => setNeedSpot((n) => n + 1));
+  const [spot, needSpot] = useDraftSpot(storage, setup, rookies);
   const signedOut = useSignedOut(token, board?.kind === "needs-key");
   const asked = { serverUrl, token, fetch, off: signedOut };
   const changes = useChanges(asked, shown, board?.kind === "ok");
@@ -395,7 +395,7 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
     <div class="ots-frame">
       <Sources storage={props.storage} server={{ fetch, serverUrl, token }}>
         <Added setup={setup} server={{ fetch, serverUrl, token }} board={board} calls={calls}>
-          <PlayerOpener platform="sleeper">
+          <ListStars notes={notes}>
             <PageHeader page={"board"} />
             <Top
               app={props}
@@ -404,7 +404,7 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
               onSetup={setSetup}
               onSettled={settle}
               needSpot={needSpot}
-              views={{ shown, noGaps, changes: changes.inNotes, onView: setView }}
+              views={{ shown, noGaps, noMovers, changes: changes.inNotes, onView: setView }}
               rookies={rookies}
               onPool={() => setEvery((on) => !on)}
               keeping={keeping}
@@ -413,6 +413,7 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
               board={listed}
             />
             {changes.onTop && <SinceCardLater since={changes.since} first={ON_TOP} short />}
+            <NoMovers asked={view === "movers" && noMovers} board={listed} />
             <Told
               setup={setup}
               told={{ star: notes.star, spot, auction, kept, rookies, since: changes.since }}
@@ -432,11 +433,72 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
             <DraftsOnly setup={setup} storage={storage} />
             <BoardLinks />
             <SiteFooter />
-          </PlayerOpener>
+          </ListStars>
         </Added>
       </Sources>
     </div>
   );
+}
+
+/** The person's tags and star over the player view, which draws outside the lists. */
+function ListStars(props: { readonly notes: NotesState; readonly children: ComponentChildren }) {
+  return (
+    <TagsContext.Provider value={props.notes.byId}>
+      <StarContext.Provider value={props.notes.star}>
+        <PlayerOpener platform="sleeper" noFollow>
+          {props.children}
+        </PlayerOpener>
+      </StarContext.Provider>
+    </TagsContext.Provider>
+  );
+}
+
+/** Kept when the average picks had no moves to show, so the next visit offers no Movers. */
+const NO_MOVES_KEY = "ontheclock.board.movers.v1";
+
+/** Whether Movers is left out of the tabs: decided when the page opens, so the row never
+ * moves under a thumb; the answer is kept for the next visit. */
+function useNoMovers(storage: TextStore, board: Result<BoardOut> | null): boolean {
+  const [none] = useState(() => kept(storage, NO_MOVES_KEY) === "none");
+  const read = board?.kind === "ok" ? board.value : null;
+  useEffect(() => {
+    if (read === null) return;
+    try {
+      storage.setItem(NO_MOVES_KEY, read.adpDays === null ? "none" : "");
+    } catch {
+      // Blocked storage: the tab is offered and says why it is empty.
+    }
+  }, [read]);
+  return none;
+}
+
+function kept(storage: TextStore, key: string): string | null {
+  try {
+    return storage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+/** Where an old link to Movers lands while there are none: the Board, and why. */
+function NoMovers(props: { readonly asked: boolean; readonly board: Result<BoardOut> | null }) {
+  const { board } = props;
+  if (!props.asked || board?.kind !== "ok" || board.value.adpDays !== null) return null;
+  return <p class="ots-card">{noMovesWords(board.value)}</p>;
+}
+
+/** The tab shown, and whether Movers is left out. With moves to show after all, an old link
+ * still opens them. */
+function useTabs(storage: TextStore, view: View, board: Result<BoardOut> | null, noGaps: boolean) {
+  const noMovers = useNoMovers(storage, board);
+  const moves = board?.kind === "ok" && board.value.adpDays !== null;
+  return { shown: shownView(view, noGaps, noMovers && !moves), noMovers };
+}
+
+/** The tab shown: one that isn't offered just now gives way to the tiers. */
+function shownView(view: View, noGaps: boolean, noMovers: boolean): View {
+  if (noGaps && view === "gaps") return "tiers";
+  return noMovers && view === "movers" ? "tiers" : view;
 }
 
 const rosterSpots = (slots: LeagueSetup["slots"]): number =>
@@ -448,15 +510,17 @@ function useDraftSpot(
   storage: TextStore,
   setup: LeagueSetup,
   rookies: boolean,
-  setSpot: () => void,
-): DraftSpot | null {
+): readonly [DraftSpot | null, number] {
+  // Counts the asks for a draft spot: each one opens the league bar's box.
+  const [needSpot, setNeedSpot] = useState(0);
   const { teams, slot, linear, slots, auction } = setup;
   const rounds = rosterSpots(slots);
   const picks = useMemo(
     () => spotPicks(teams, rounds, slot, linear === true),
     [teams, rounds, slot, linear],
   );
-  return auction || rookies ? null : { picks, setSpot, storage };
+  const setSpot = (): void => setNeedSpot((n) => n + 1);
+  return [auction || rookies ? null : { picks, setSpot, storage }, needSpot];
 }
 
 /** What stands over the players: the views, the league in a line, and what the list rests on. */
@@ -541,16 +605,25 @@ function Told(props: {
   );
 }
 
+function offered(
+  id: View,
+  tabs: { readonly shown: View; readonly noGaps: boolean; readonly noMovers: boolean },
+): boolean {
+  if (id === "gaps") return !tabs.noGaps;
+  return id !== "movers" || !tabs.noMovers || tabs.shown === "movers";
+}
+
 function ViewChoice(props: {
   readonly shown: View;
   readonly noGaps: boolean;
-  /** Changes on the person's list that My notes has to tell; 0 for none. */
+  readonly noMovers: boolean;
+  /** Changes on the person's list that My list has to tell; 0 for none. */
   readonly changes: number;
   readonly onView: (view: View) => void;
 }): JSX.Element {
   return (
     <div class="otl-platforms otb-views" role="group" aria-label="Board view">
-      {VIEWS.filter((v) => !(props.noGaps && v.id === "gaps")).map((v) => (
+      {VIEWS.filter((v) => offered(v.id, props)).map((v) => (
         <button
           key={v.id}
           type="button"

@@ -273,7 +273,7 @@ describe("the notes file", () => {
   });
 });
 
-describe("saving and loading on My notes", () => {
+describe("saving and loading on My list", () => {
   let shared: { name: string; text: string } | null;
   beforeEach(() => {
     shared = null;
@@ -297,8 +297,8 @@ describe("saving and loading on My notes", () => {
       />,
     );
     await screen.findByText("Overall tiers");
-    fireEvent.click(screen.getByRole("button", { name: "My notes" }));
-    await screen.findByRole("region", { name: "My notes" });
+    fireEvent.click(screen.getByRole("button", { name: "My list" }));
+    await screen.findByRole("region", { name: "My list" });
   };
   const choose = (text: string, name = "notes.json") => {
     const input = screen.getByLabelText<HTMLInputElement>("Notes file");
@@ -332,7 +332,7 @@ describe("saving and loading on My notes", () => {
       ["sleeper:1", "target", "my guy"],
       ["sleeper:2", "avoid", "hurt twice"],
     ]);
-    const mine = screen.getByRole("region", { name: "My notes" });
+    const mine = screen.getByRole("region", { name: "My list" });
     expect(within(mine).getByText("Player 1")).toBeTruthy();
 
     // loading the same file again changes nothing
@@ -490,8 +490,8 @@ describe("the review's other findings", () => {
       />,
     );
     await screen.findByText("Overall tiers");
-    fireEvent.click(screen.getByRole("button", { name: "My notes" }));
-    await screen.findByRole("region", { name: "My notes" });
+    fireEvent.click(screen.getByRole("button", { name: "My list" }));
+    await screen.findByRole("region", { name: "My list" });
   };
   const choose = (text: string) =>
     fireEvent.change(screen.getByLabelText<HTMLInputElement>("Notes file"), {

@@ -198,7 +198,7 @@ async function desktop(browser, base) {
     }
 }
 
-/** A star on a row: one tap, still there after a reload, under My notes; no name is cut
+/** A star on a row: one tap, still there after a reload, under My list; no name is cut
  * off and nothing scrolls sideways at any width. */
 async function starred(browser, base, width) {
     const size = { viewport: { width, height: 844 } };
@@ -230,9 +230,9 @@ async function starred(browser, base, width) {
         await page.reload();
         await page.locator('.otc-star[aria-pressed="true"]').waitFor();
         check((await star.getAttribute("aria-pressed")) === "true", `${width}: still starred`);
-        await page.getByRole("button", { name: "My notes", exact: true }).click();
+        await page.getByRole("button", { name: "My list", exact: true }).click();
         await star.waitFor();
-        check((await page.locator(".otb-row").count()) === 1, `${width}: he is in My notes`);
+        check((await page.locator(".otb-row").count()) === 1, `${width}: he is in My list`);
         await page.getByRole("button", { name: "Tiers", exact: true }).click();
         const fit = await page.evaluate(() => {
             const names = [...globalThis.document.querySelectorAll(".otb-row .otb-name")];

@@ -53,7 +53,7 @@ export function useSince(props: Asked): Since {
   return { out, twoWeeks, gotIt };
 }
 
-/** The Board's read, for the My notes view, where the card always is. */
+/** The Board's read, for the My list view, where the card always is. */
 export const SinceContext = createContext<Since | null>(null);
 
 /** How many players changed; 0 where there is nothing to tell. */
@@ -64,7 +64,7 @@ export const newsOf = (since: Since | null): number =>
 
 /**
  * Whether the card stands over the tiers. Decided once, as the list comes in (`listed`): a
- * card that is ready later would push the players down, so My notes gets a mark instead.
+ * card that is ready later would push the players down, so My list gets a mark instead.
  * `hold`: something has changed and only the card's script is missing, so the list waits the
  * moment that takes.
  */

@@ -1,12 +1,15 @@
 /** The player view in a draft (#3150): what the page already holds of him, and the way to
  * take him. */
 import type { JSX } from "preact";
-import { useState } from "preact/hooks";
+import { useContext, useState } from "preact/hooks";
 
 import { byeOf, type ByeList } from "../core/byes";
 import { percent } from "../core/format";
 import { bareId } from "../core/player-id";
-import { TAG_WORDS, type PlayerTag } from "../core/tags";
+import { tagOf, type PlayerTag } from "../core/tags";
+import { STAR_TAG } from "../core/my-list";
+import { WEB_TAG_WORDS } from "../core/web-tags";
+import { StarContext, TagsContext } from "../ui/tags";
 import type { PanelView } from "../core/view";
 import { useDraftNow, type DraftNow } from "./draft-now";
 import { DraftLater, type AskFrom } from "./DraftLater";
@@ -142,16 +145,24 @@ function Way({ player }: { readonly player: DraftPlayer }): JSX.Element | null {
   );
 }
 
+/** His tag and note; a plain "On my list" is what the star by his name already says. */
+function said(tag: PlayerTag | undefined, starred: boolean): string | null {
+  if (tag === undefined || (tag.tag === null && tag.note === "")) return null;
+  if (starred && tag.tag === STAR_TAG && tag.note === "") return null;
+  const words = tag.tag === null ? "Note" : WEB_TAG_WORDS[tag.tag];
+  return tag.note === "" ? words : `${words}: ${tag.note}`;
+}
+
 export function DraftFacts(
   props: Given & {
-    readonly tag: PlayerTag | undefined;
     /** How to ask for what comes once the view is open; left out, nothing is asked. */
     readonly from?: AskFrom | undefined;
   },
 ): JSX.Element {
   const now = useDraftNow();
   const facts = draftFacts(props, now);
-  const { tag } = props;
+  const tag = tagOf(useContext(TagsContext), props.player.playerId);
+  const note = said(tag, useContext(StarContext) !== null);
   return (
     <>
       {facts.length > 0 && (
@@ -167,12 +178,7 @@ export function DraftFacts(
           ))}
         </dl>
       )}
-      {tag !== undefined && (tag.tag !== null || tag.note !== "") && (
-        <p class="otv-note">
-          {tag.tag === null ? "Note" : TAG_WORDS[tag.tag]}
-          {tag.note === "" ? "" : `: ${tag.note}`}
-        </p>
-      )}
+      {note !== null && <p class="otv-note">{note}</p>}
       {props.from !== undefined && (
         <DraftLater
           from={props.from}

@@ -5,9 +5,12 @@
 import { createContext, type JSX } from "preact";
 import { useContext, useState } from "preact/hooks";
 
-import type { WaiverAdvice } from "../core/api.gen";
+import type { FreePlayerOut, WaiverAdvice } from "../core/api.gen";
 import type { KeepersFetch } from "../keepers/ask";
 import { part } from "../site/later";
+import { keepClaims, keptClaims } from "./claims-keep";
+import { addLine, MOST_LINES } from "./claims-model";
+import { lineFor, suggestedLines } from "./claims-start";
 import { DropsLeague } from "./DropChoices";
 import { OnlyPages } from "./limit";
 import type { Asking } from "./find-player";
@@ -16,6 +19,9 @@ import type { Whose } from "./marked-done";
 
 /** Whose list it is, where the page knows: set with the done marks. */
 export const ClaimsWhose = createContext<Whose | null>(null);
+
+/** The advice the list is made beside, for the free players' own button. */
+export const ClaimsFrom = createContext<WaiverAdvice | null>(null);
 
 const sheet = part(
   "claims",
@@ -91,6 +97,38 @@ export function MyClaims(props: {
         My claims
       </button>
       {open && <Open {...props} whose={whose} league={league} onClose={() => setOpen(false)} />}
+    </p>
+  );
+}
+
+/** "Add to my claims" on a free player who has to be claimed: he goes to the foot of the
+ * list, with the drop his row names. A list not yet touched starts from the suggestions, as
+ * the sheet does. */
+export function AddClaim({ row }: { readonly row: FreePlayerOut }): JSX.Element | null {
+  const whose = useContext(ClaimsWhose);
+  const advice = useContext(ClaimsFrom);
+  const sample = useContext(OnlyPages) !== null;
+  const [, added] = useState(0);
+  if (sample || whose === null || whose.who === null) return null;
+  if (advice === null || !claimable(advice)) return null;
+  if (row.addable === "now" || row.addable === "no") return null;
+  const kept = keptClaims(whose, advice.week);
+  const lines = kept?.lines ?? suggestedLines(advice);
+  const { playerId } = row.player;
+  if (lines.some((line) => line.id === playerId)) return <p role="status">In My claims.</p>;
+  if (lines.length >= MOST_LINES) return <p>Your claim list is full.</p>;
+  const add = (): void => {
+    const bid = advice.budgetLeft === null ? null : 0;
+    const next = addLine(lines, lineFor(row.player, bid, row.drop));
+    keepClaims(whose, advice.week, { lines: next, typed: kept?.typed ?? [] });
+    added((n) => n + 1);
+  };
+  return (
+    <p>
+      <button type="button" class="ot-btn" data-kind="quiet" onClick={add}>
+        Add to my claims
+        <span class="ot-sr">: {row.player.name}</span>
+      </button>
     </p>
   );
 }

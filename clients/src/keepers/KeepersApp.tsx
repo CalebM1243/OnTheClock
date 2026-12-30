@@ -4,7 +4,7 @@
  * and the best set together. Read-only: it never touches a league.
  */
 import type { JSX } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import type { FoundPlayer, KeeperOption, KeeperPlanOut } from "../core/api.gen";
 import { sourceName } from "../core/words";
@@ -39,6 +39,7 @@ import { keepsNobody } from "./known-league";
 import { loadSetup, type LeagueSetup } from "../site/league-setup";
 import { EmptyState } from "../site/PageTitle";
 import { PageHeader } from "../site/PageHeader";
+import { Skeleton } from "../site/Skeleton";
 import { KeyForm, SignInRanOut } from "../site/KeyForm";
 import { PlayerCell, PlayerPic } from "../ui/PlayerPic";
 import { PlayerOpener, Tap, type TapPlayer } from "../player/Tap";
@@ -106,7 +107,7 @@ export function KeepersApp(props: KeepersAppProps): JSX.Element {
   const [token, setToken] = useState(() => loadRemembered(storage).token);
   const { setup, extras, linked, format, changeSetup, changeExtras, changeBoth, reload } =
     useKeeperFormat(props);
-  const [candidates, setCandidates] = useState<readonly Candidate[]>([]);
+  const { candidates, setCandidates, fill, filled } = useCandidates();
   const [needsKey, setNeedsKey] = useState<Failure | null>(null);
   const useKey = (key: string): void => {
     saveRemembered(storage, { ...loadRemembered(storage), token: key });
@@ -114,7 +115,7 @@ export function KeepersApp(props: KeepersAppProps): JSX.Element {
     setToken(key);
     setNeedsKey(null);
   };
-  useLinkedKeepers(props, token, setCandidates);
+  useLinkedKeepers(props, token, filled);
   const reader = useLeagueReader({
     ...props,
     token,
@@ -123,7 +124,7 @@ export function KeepersApp(props: KeepersAppProps): JSX.Element {
     candidates,
     onSetup: changeBoth,
     onLeague: changeSetup,
-    onCandidates: setCandidates,
+    onCandidates: filled,
     onKeyProblem: setNeedsKey,
   });
   const filling = { storage, setup, reader, empty: candidates.length === 0 };
@@ -152,6 +153,8 @@ export function KeepersApp(props: KeepersAppProps): JSX.Element {
             format={format}
             extras={extras}
             candidates={candidates}
+            fill={fill}
+            onFilled={filled}
             filling={filling}
             needsKey={needsKey}
             onKey={useKey}
@@ -164,6 +167,19 @@ export function KeepersApp(props: KeepersAppProps): JSX.Element {
       </PlayerOpener>
     </div>
   );
+}
+
+/** The players to compare, and how often a league or a link has filled them in: each fill
+ * is worked out at once; what the person adds by hand waits for the button. */
+function useCandidates() {
+  const [candidates, setCandidates] = useState<readonly Candidate[]>([]);
+  const [fill, setFill] = useState(0);
+  const filled = (next: readonly Candidate[]): void => {
+    setCandidates(next);
+    // Emptied (the league was left): what comes next is typed by hand.
+    setFill((n) => (next.length === 0 ? 0 : n + 1));
+  };
+  return { candidates, setCandidates, fill, filled };
 }
 
 /** The "keeps nobody" block: which league it is for, and what its two buttons do. */
@@ -185,56 +201,61 @@ function useNobody(storage: TextStore, setup: LeagueSetup, search: string | unde
   };
 }
 
-/** The form: the players, the comparison and the rules. */
-function KeeperForm(
-  props: KeepersAppProps & {
-    readonly token: string;
-    readonly format: Format;
-    readonly extras: KeeperExtras;
-    readonly candidates: readonly Candidate[];
-    readonly filling: Parameters<typeof LeagueLoad>[0];
-    readonly needsKey: Failure | null;
-    readonly onKey: (key: string) => void;
-    readonly onCandidates: (next: readonly Candidate[]) => void;
-    readonly onExtras: (next: KeeperExtras) => void;
-    readonly onKeyProblem: (failure: Failure | null) => void;
-  },
-): JSX.Element {
+type KeeperFormProps = KeepersAppProps & {
+  readonly token: string;
+  readonly format: Format;
+  readonly extras: KeeperExtras;
+  readonly candidates: readonly Candidate[];
+  /** Counts the fills from a league or a link; 0 while the list is typed by hand. */
+  readonly fill: number;
+  readonly onFilled: (next: readonly Candidate[]) => void;
+  readonly filling: Parameters<typeof LeagueLoad>[0];
+  readonly needsKey: Failure | null;
+  readonly onKey: (key: string) => void;
+  readonly onCandidates: (next: readonly Candidate[]) => void;
+  readonly onExtras: (next: KeeperExtras) => void;
+  readonly onKeyProblem: (failure: Failure | null) => void;
+};
+
+/** The form: the answer, the players and the rules. */
+function KeeperForm(props: KeeperFormProps): JSX.Element {
+  const { candidates, fill } = props;
+  const answer = useComparison({ ...props, source: props.filling.setup.source });
+  // Typed by hand, the button follows the list down the page from the second player on.
+  const sticks = fill === 0 && candidates.length >= 2 && answer.result.state !== "ok";
+  const list = (
+    <Candidates
+      key="list"
+      {...props}
+      onChange={props.onCandidates}
+      values={answer.values}
+      stuck={sticks ? <CompareButton answer={answer} /> : null}
+    >
+      <FillIn
+        {...props.filling}
+        espn={{
+          fetch: props.fetch,
+          serverUrl: props.serverUrl,
+          token: props.token,
+          onCandidates: props.onFilled,
+        }}
+        now={props.hash === "#fill" && keepersFromLink(props.search ?? "").length === 0}
+      />
+    </Candidates>
+  );
+  const side = (
+    <div class="otk-side" key="side">
+      {props.needsKey?.kind === "needs-key" && (
+        <KeyForm wrongKey={props.needsKey.wrongKey} onKey={props.onKey} />
+      )}
+      <Compare {...props} answer={answer} button={!sticks} />
+    </div>
+  );
   return (
     <div class="otk-two">
-      <Candidates
-        {...props}
-        token={props.token}
-        format={props.format}
-        candidates={props.candidates}
-        onChange={props.onCandidates}
-        onKeyProblem={props.onKeyProblem}
-      >
-        <FillIn
-          {...props.filling}
-          espn={{
-            fetch: props.fetch,
-            serverUrl: props.serverUrl,
-            token: props.token,
-            onCandidates: props.onCandidates,
-          }}
-          now={props.hash === "#fill" && keepersFromLink(props.search ?? "").length === 0}
-        />
-      </Candidates>
-      <div class="otk-side">
-        {props.needsKey?.kind === "needs-key" && (
-          <KeyForm wrongKey={props.needsKey.wrongKey} onKey={props.onKey} />
-        )}
-        <Compare
-          {...props}
-          source={props.filling.setup.source}
-          token={props.token}
-          format={props.format}
-          candidates={props.candidates}
-          onKeyProblem={props.onKeyProblem}
-        />
-      </div>
-      <div class="otk-more">
+      {/* With players to compare the answer stands first; on a laptop it is beside them. */}
+      {candidates.length > 0 ? [side, list] : [list, side]}
+      <div class="otk-more" key="more">
         <Others
           {...props}
           setup={props.filling.setup}
@@ -397,19 +418,147 @@ function waiting(candidate: Candidate): TapPlayer {
   };
 }
 
+/** Which players' boxes are open: those just added or missing a cost, and any whose
+ * pencil was pressed. A fill folds the rest again. */
+function useOpenLines(
+  candidates: readonly Candidate[],
+  draftType: Format["draftType"],
+  fill: number,
+) {
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const seen = useRef(fill);
+  useLayoutEffect(() => {
+    const again = seen.current !== fill;
+    seen.current = fill;
+    setOpen((was) => {
+      const next = new Set(again ? [] : was);
+      for (const c of candidates) {
+        if (parseCost(c.cost, draftType) === null) next.add(c.playerId);
+      }
+      return next;
+    });
+  }, [candidates, fill, draftType]);
+  const toggle = (id: string): void =>
+    setOpen((was) => {
+      const next = new Set(was);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  return { open, toggle };
+}
+
+function Pencil(): JSX.Element {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+      <path
+        d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.8"
+        stroke-linejoin="round"
+      />
+    </svg>
+  );
+}
+
+/** One player of the list: folded to what he costs and is worth, or with his boxes. */
+function Line(props: {
+  readonly candidate: Candidate;
+  readonly draftType: Format["draftType"];
+  /** What the comparison found of him, once there is one. */
+  readonly option: KeeperOption | undefined;
+  readonly open: boolean;
+  readonly onToggle: () => void;
+  readonly onCost: (cost: string) => void;
+  readonly onRemove: () => void;
+}): JSX.Element {
+  const { candidate: c, option, open } = props;
+  const snake = props.draftType !== "auction";
+  const known = parseCost(c.cost, props.draftType) !== null;
+  const box = useRef<HTMLInputElement>(null);
+  const pressed = useRef(false);
+  // A line its pencil opened can be folded by it again; one that opened by itself needs
+  // no third control.
+  const [pencilled, setPencilled] = useState(false);
+  useEffect(() => {
+    if (open && pressed.current) box.current?.focus();
+    pressed.current = false;
+  }, [open]);
+  const shown = option === undefined ? waiting(c) : tapped(option);
+  return (
+    <li style={{ "--team": teamWash(c.team) }} data-open={open || undefined}>
+      <PlayerCell
+        source="sleeper"
+        player={c}
+        class="ot-taps"
+        pic={<Tap player={shown} pic={<PlayerPic source="sleeper" player={c} />} />}
+      />
+      {open ? (
+        <>
+          <label>
+            {snake ? "Costs round" : "Costs $"}
+            <input
+              ref={box}
+              inputMode="numeric"
+              maxLength={4}
+              value={c.cost}
+              aria-invalid={!known}
+              onInput={(event) => props.onCost((event.target as HTMLInputElement).value)}
+            />
+          </label>
+          <button
+            type="button"
+            class="otk-remove"
+            title="Remove"
+            aria-label={`Remove ${c.name}`}
+            onClick={props.onRemove}
+          >
+            <span aria-hidden="true">×</span>
+          </button>
+        </>
+      ) : (
+        <span class="otk-line">
+          {snake ? `Round ${c.cost}` : `$${c.cost}`}
+          {option !== undefined && <small>value {option.value.toFixed(0)}</small>}
+        </span>
+      )}
+      {known && (!open || pencilled) && (
+        <button
+          type="button"
+          class="otk-remove"
+          title="Edit"
+          aria-label={`Edit ${c.name}`}
+          aria-expanded={open}
+          onClick={() => {
+            pressed.current = true;
+            setPencilled(true);
+            props.onToggle();
+          }}
+        >
+          <Pencil />
+        </button>
+      )}
+    </li>
+  );
+}
+
 function Candidates(
   props: KeepersAppProps & {
     readonly token: string;
     readonly format: Format;
     readonly candidates: readonly Candidate[];
+    readonly fill: number;
+    readonly values: ReadonlyMap<string, KeeperOption>;
     readonly onChange: (next: readonly Candidate[]) => void;
     readonly onKeyProblem: (failure: Failure | null) => void;
     /** What stands over the list: the way to fill it in one tap. */
     readonly children: JSX.Element;
+    /** The Compare button, when it follows the list. */
+    readonly stuck: JSX.Element | null;
   },
 ): JSX.Element {
   const { format, candidates, onChange } = props;
-  const snake = format.draftType !== "auction";
+  const { open, toggle } = useOpenLines(candidates, format.draftType, props.fill);
   const setCost = (id: string, cost: string): void =>
     onChange(candidates.map((c) => (c.playerId === id ? { ...c, cost } : c)));
   return (
@@ -421,33 +570,16 @@ function Candidates(
       {candidates.length > 0 && (
         <ul class="otk-list">
           {candidates.map((c) => (
-            <li key={c.playerId} style={{ "--team": teamWash(c.team) }}>
-              <PlayerCell
-                source="sleeper"
-                player={c}
-                class="ot-taps"
-                pic={<Tap player={waiting(c)} pic={<PlayerPic source="sleeper" player={c} />} />}
-              />
-              <label>
-                {snake ? "Costs round" : "Costs $"}
-                <input
-                  inputMode="numeric"
-                  maxLength={4}
-                  value={c.cost}
-                  aria-invalid={parseCost(c.cost, format.draftType) === null}
-                  onInput={(event) => setCost(c.playerId, (event.target as HTMLInputElement).value)}
-                />
-              </label>
-              <button
-                type="button"
-                class="otk-remove"
-                title="Remove"
-                aria-label={`Remove ${c.name}`}
-                onClick={() => onChange(candidates.filter((x) => x.playerId !== c.playerId))}
-              >
-                <span aria-hidden="true">×</span>
-              </button>
-            </li>
+            <Line
+              key={c.playerId}
+              candidate={c}
+              draftType={format.draftType}
+              option={props.values.get(c.playerId)}
+              open={open.has(c.playerId)}
+              onToggle={() => toggle(c.playerId)}
+              onCost={(cost) => setCost(c.playerId, cost)}
+              onRemove={() => onChange(candidates.filter((x) => x.playerId !== c.playerId))}
+            />
           ))}
         </ul>
       )}
@@ -462,6 +594,7 @@ function Candidates(
       ) : (
         <p class="otl-note">That is the most the page compares ({MAX_CANDIDATES}).</p>
       )}
+      {props.stuck !== null && <div class="otk-stick">{props.stuck}</div>}
     </section>
   );
 }
@@ -557,16 +690,21 @@ type Result =
     }
   | { readonly state: "problem"; readonly message: string };
 
-function Compare(
+const NO_VALUES: ReadonlyMap<string, KeeperOption> = new Map();
+
+/** The comparison of the list as it stands: asked by the button, and by itself once per
+ * fill when every player has a cost. */
+function useComparison(
   props: KeepersAppProps & {
     readonly token: string;
     readonly format: Format;
     readonly candidates: readonly Candidate[];
+    readonly fill: number;
     /** The league "Your league" names. */
     readonly source: LeagueSetup["source"];
     readonly onKeyProblem: (failure: Failure | null) => void;
   },
-): JSX.Element {
+) {
   const { serverUrl, fetch, token, format, candidates } = props;
   const body = requestBody(format, candidates);
   // An answer belongs to the question it was asked for: a change hides it, and only the
@@ -598,19 +736,54 @@ function Compare(
       }
     });
   };
+  useLayoutEffect(() => {
+    if (props.fill > 0) run();
+  }, [props.fill]);
+  const values =
+    result.state === "ok" ? new Map(result.plan.options.map((o) => [o.playerId, o])) : NO_VALUES;
+  // Asked before, and the list or the league is not what it was asked for.
+  const changed = asked !== undefined && asked.question !== question;
+  return { body, result, changed, run, values };
+}
+
+type Comparison = ReturnType<typeof useComparison>;
+
+function CompareButton({ answer }: { readonly answer: Comparison }): JSX.Element {
+  return (
+    <button
+      type="button"
+      class="ot-btn"
+      data-kind="primary"
+      id={COMPARE_ID}
+      disabled={answer.body === null}
+      onClick={answer.run}
+    >
+      {answer.changed ? "Work it out again" : "Compare my keepers"}
+    </button>
+  );
+}
+
+function Compare(props: {
+  readonly format: Format;
+  readonly candidates: readonly Candidate[];
+  readonly answer: Comparison;
+  /** False while the button follows the list instead. */
+  readonly button: boolean;
+}): JSX.Element {
+  const { format, candidates, answer } = props;
+  const { body, result } = answer;
   return (
     <section class="ots-card" aria-labelledby="otk-result" aria-live="polite">
       <h2 id="otk-result">Which to keep</h2>
-      <button
-        type="button"
-        class="ot-btn"
-        data-kind="primary"
-        id={COMPARE_ID}
-        disabled={body === null}
-        onClick={run}
-      >
-        {result.state === "working" ? "Working it out…" : "Compare my keepers"}
-      </button>
+      {answer.changed && <p>Changed.</p>}
+      {result.state === "working" && (
+        <Skeleton shape="rows">
+          <p class="ot-sr">Working it out…</p>
+        </Skeleton>
+      )}
+      {(result.state === "idle" || result.state === "problem") && props.button && (
+        <CompareButton answer={answer} />
+      )}
       {body === null && (
         <EmptyState>
           <p>

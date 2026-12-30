@@ -201,6 +201,8 @@ const HARMLESS: readonly string[] = [
   "ontheclock.board.kind.v1",
   // List or side by side on the Board: a view choice (#2954).
   "ontheclock.board.side.v1",
+  // Whether the average picks had moves to show (#3155): nothing of the account.
+  "ontheclock.board.movers.v1",
   // The number on the app's icon: sign-out empties its jobs; the switch is this device's.
   "ontheclock.badge.v1",
   // Whether this device's TV screens sound a pick: about the device (#2717).
