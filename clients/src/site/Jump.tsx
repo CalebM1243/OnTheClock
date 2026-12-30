@@ -41,6 +41,12 @@ export const JUMP_CSS = `
 .ot-jump-ask input { flex: 1; min-width: 0; height: 56px; border: 0; outline: 0; background: transparent; color: var(--ot-text); font: inherit; font-size: var(--ot-text-lg); }
 .ot-jump-ask input::placeholder { color: var(--ot-muted); }
 .ot-jump-ask kbd, .ot-jump-foot kbd { padding: 2px 6px; border: 1px solid var(--ot-line-strong); border-radius: var(--ot-radius-sm); font: inherit; font-size: var(--ot-text-xs); color: var(--ot-muted); }
+.ot-jump-close { display: none; }
+/* No Esc key to press on a phone. */
+@media (pointer: coarse) {
+  .ot-jump-ask kbd { display: none; }
+  .ot-jump-close { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin-right: -12px; border: 0; border-radius: var(--ot-radius-sm); background: transparent; color: var(--ot-text-2); cursor: pointer; }
+}
 .ot-jump-asks { flex: none; display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--ot-line); }
 .ot-jump-asks button { min-height: 44px; padding: 0 14px; border: 1px solid var(--ot-line-strong); border-radius: var(--ot-radius-pill, 999px); background: transparent; color: var(--ot-text); font: inherit; font-size: var(--ot-text-sm); cursor: pointer; }
 .ot-jump-asks button:hover { background: var(--ot-btn-hover); }
@@ -254,9 +260,10 @@ function Ask(props: {
   readonly marked: string | undefined;
   readonly onTyped: (text: string) => void;
   readonly onKey: (event: KeyboardEvent) => void;
+  readonly onClose: () => void;
 }): JSX.Element {
   return (
-    <label class="ot-jump-ask">
+    <div class="ot-jump-ask">
       <Icon name="search" size={20} />
       <input
         type="text"
@@ -274,7 +281,10 @@ function Ask(props: {
         onKeyDown={props.onKey}
       />
       <kbd>Esc</kbd>
-    </label>
+      <button type="button" class="ot-jump-close" aria-label="Close search" onClick={props.onClose}>
+        <Icon name="x" size={20} />
+      </button>
+    </div>
   );
 }
 
@@ -423,6 +433,7 @@ export function Jump(props: { readonly onGone: () => void }): JSX.Element {
         marked={found[at] === undefined ? undefined : `ot-jump-${at}`}
         onTyped={type}
         onKey={onKey}
+        onClose={close}
       />
       {typed === "" && <Examples find={players.find} onAsk={ask} />}
       {typed === "" && <AllPages onTake={close} />}

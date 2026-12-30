@@ -1,7 +1,9 @@
 /** What is asked for: the season, the weeks, who and how; then the ways to narrow it. */
 import type { JSX } from "preact";
+import { useState } from "preact/hooks";
 
 import type { PlayerStatsOut } from "../core/api.gen";
+import { Icon } from "../site/Icon";
 import type { View, Who } from "./address";
 import { saidOf } from "./columns";
 import type { Per, Position, Scoring } from "./load";
@@ -23,16 +25,15 @@ const SCORINGS: readonly (readonly [Scoring, string])[] = [
   ["half", "Half PPR"],
   ["std", "Standard"],
 ];
+const SHOWS = [
+  ["table", "Table"],
+  ["chart", "Chart"],
+] as const;
 const WHOS: readonly (readonly [Who, string])[] = [
   ["all", "Everyone"],
   ["mine", "My players"],
   ["free", "Free in my league"],
 ];
-
-const HOW_MANY = [
-  ["basic", "Basic"],
-  ["more", "More"],
-] as const;
 
 export type Change = (change: Partial<View>) => void;
 
@@ -135,8 +136,12 @@ export function Pickers(props: {
   const season = view.season ?? stats.lastSeason;
   const seasons = range(stats.firstSeason, stats.lastSeason).reverse();
   const thisSeason = season === stats.lastSeason && stats.latestWeek > 0;
+  // On a phone the choices made once stand behind a button that says how they are set.
+  const [open, setOpen] = useState(false);
+  const scoring = SCORINGS.find(([one]) => one === props.scoring)?.[1] ?? "PPR";
+  const per = PERS.find(([one]) => one === view.per)?.[1] ?? "Total";
   return (
-    <div class="otps-row">
+    <div class="otps-row otps-choices" data-open={open}>
       <Pick
         label="Season"
         value={season}
@@ -150,21 +155,40 @@ export function Pickers(props: {
         value={view.position}
         onPick={(position) => onPick({ position })}
       />
+      <Chips
+        label="Table or chart"
+        options={SHOWS}
+        value={view.chart ? "chart" : "table"}
+        onPick={(show) => onPick({ chart: show === "chart" })}
+      />
       {!view.chart && (
-        <Chips
-          label="Basic or more numbers"
-          options={HOW_MANY}
-          value={view.more ? "more" : "basic"}
-          onPick={(how) => onPick({ more: how === "more" })}
-        />
+        <div class="ot-chips">
+          <button
+            type="button"
+            aria-label="More numbers"
+            aria-pressed={view.more}
+            onClick={() => onPick({ more: !view.more })}
+          >
+            More
+          </button>
+        </div>
       )}
+      <button
+        type="button"
+        class="ot-btn otps-more"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        {`${scoring}, ${per.toLowerCase()}`}
+        <Icon name="chevron-down" size={16} />
+      </button>
       <Chips
         label="Total or a game"
         options={PERS}
         value={view.per}
         onPick={(per) => onPick({ per })}
       />
-      <label class="otps-pick">
+      <label class="otps-pick otps-scoring">
         <span>Scoring</span>
         <select
           value={props.scoring}

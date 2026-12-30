@@ -172,6 +172,7 @@ export function ThisOrThatApp(props: ThisOrThatAppProps): JSX.Element {
           serverUrl={serverUrl}
           token={token}
           fetch={fetch}
+          chosen
         >
           <PageHeader
             page={null}

@@ -1,12 +1,15 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/preact";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { StrengthsOut, TradeLeagueOut } from "../src/core/api.gen";
 import type { LeagueFetch, Platform } from "../src/league/load";
 import { TradeAnalyzer } from "../src/league/TradeAnalyzer";
 import { ordered, thirdOf } from "../src/league/TradeTeams";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 const SERVER = "https://ontheclock.example";
 const TOKEN = "league-token-0123456789";
@@ -221,5 +224,119 @@ describe("the places", () => {
     expect(ordered(teams, new Map(), null).map((t) => t.teamId)).toEqual(["3", "2", "1"]);
     const places = new Map([["2", new Map([["RB", 1]])]]);
     expect(ordered(teams, places, "RB").map((t) => t.teamId)).toEqual(["3", "2", "1"]);
+  });
+});
+
+describe("picking on the comparison", () => {
+  const two = () =>
+    league(3, {
+      teams: [
+        team("1", false, "1-0", [p("a1", "Ada Hale", "RB"), p("a2", "Bo Kemp", "QB")]),
+        team("2", true, "2-0", [p("m1", "Cy Dunmore", "RB"), p("m2", "Di Frost", "QB")]),
+        team("3", false, "0-1", [p("c1", "Eve Lark", "RB")]),
+      ],
+    });
+
+  const openClub = async (name: string) => {
+    fireEvent.click(await screen.findByRole("button", { name: new RegExp(name) }));
+  };
+  const box = (name: string) => screen.getByRole("checkbox", { name: new RegExp(`^Pick ${name}`) });
+
+  async function start(found = two()) {
+    const checked: unknown[] = [];
+    const fetch: LeagueFetch = (url, init) => {
+      if (url.endsWith("/strengths")) return Promise.resolve(answer(strengths(3)));
+      if (url.includes("/trade") && init?.method === "POST") {
+        checked.push(JSON.parse(String(init.body)));
+      }
+      return Promise.resolve(answer(found));
+    };
+    render(
+      <TradeAnalyzer
+        serverUrl={SERVER}
+        fetch={fetch}
+        token={TOKEN}
+        platform="sleeper"
+        leagueId="55"
+        username="me"
+      />,
+    );
+    await openTeams();
+    await screen.findByRole("table");
+    return { checked };
+  }
+
+  it("names each check mark, with yours and theirs, and says what is still to pick", async () => {
+    await start();
+    await openClub("Club 1");
+    expect(box("Ada Hale").getAttribute("aria-label")).toBe(
+      "Pick Ada Hale, running back, their team",
+    );
+    expect(screen.queryByRole("button", { name: "Check it" })).toBeNull();
+    fireEvent.click(box("Cy Dunmore"));
+    expect(screen.getByText("You give Cy Dunmore. Now tick who you'd get.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Check it" })).toBeNull();
+    fireEvent.click(box("Ada Hale"));
+    expect(screen.getByText("You give Cy Dunmore, you get Ada Hale")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    expect((box("Ada Hale") as HTMLInputElement).checked).toBe(false);
+    expect(screen.getByRole("button", { name: "Pick players" })).toBeTruthy();
+  });
+
+  it("checks exactly what was picked, and keeps it for the way back", async () => {
+    const { checked } = await start();
+    await openClub("Club 1");
+    fireEvent.click(box("Cy Dunmore"));
+    fireEvent.click(box("Di Frost"));
+    fireEvent.click(box("Ada Hale"));
+    fireEvent.click(screen.getByRole("button", { name: "Check it" }));
+    await vi.waitFor(() =>
+      expect(checked).toEqual([{ teamA: "2", teamB: "1", aGives: ["m1", "m2"], bGives: ["a1"] }]),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Back to Club 1's players" }));
+    await screen.findByRole("table");
+    expect((box("Di Frost") as HTMLInputElement).checked).toBe(true);
+    expect((box("Ada Hale") as HTMLInputElement).checked).toBe(true);
+  });
+
+  it("keeps yours and drops theirs on another team, and says so", async () => {
+    await start();
+    await openClub("Club 1");
+    fireEvent.click(box("Cy Dunmore"));
+    fireEvent.click(box("Ada Hale"));
+    await openClub("Club 3");
+    expect((box("Cy Dunmore") as HTMLInputElement).checked).toBe(true);
+    expect((box("Eve Lark") as HTMLInputElement).checked).toBe(false);
+    expect(screen.getByText(/The ones from Club 1 were dropped/)).toBeTruthy();
+  });
+
+  it("says why nobody more can be picked", async () => {
+    await start({ ...two(), maxPlayers: 1 });
+    await openClub("Club 1");
+    fireEvent.click(box("Cy Dunmore"));
+    fireEvent.click(box("Di Frost"));
+    expect(screen.getByText("At most 1 players a side.")).toBeTruthy();
+    expect((box("Di Frost") as HTMLInputElement).checked).toBe(false);
+  });
+
+  it("opens a player from his name, and has no check marks on your own team", async () => {
+    await start();
+    await openClub("Club 2");
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+
+  it('shows both rosters after "Check a trade with them", theirs first on a phone', async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    await start();
+    await openClub("Club 1");
+    fireEvent.click(screen.getByRole("button", { name: "Check a trade with them" }));
+    await vi.waitFor(() => {
+      const titles = screen
+        .getAllByRole("heading", { level: 2 })
+        .map((h) => h.textContent)
+        .filter((t) => t === "You give" || t === "You get");
+      expect(titles).toEqual(["You get", "You give"]);
+    });
+    expect(screen.queryByRole("button", { name: /^Add a player/ })).toBeNull();
   });
 });

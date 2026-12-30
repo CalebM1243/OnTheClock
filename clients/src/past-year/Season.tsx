@@ -3,6 +3,7 @@ import type { JSX, RefObject } from "preact";
 
 import type { PastYearBoard, PastYearGame, PastYearSeason, PastYearWeek } from "../core/api.gen";
 import { place } from "../rewind/load";
+import { Face } from "./face";
 import { points, record, teamName } from "./words";
 
 export interface SeasonProps {
@@ -46,7 +47,7 @@ export function Season(props: SeasonProps): JSX.Element {
           )}
         </div>
       </section>
-      {ours(week, board.seat) !== undefined && <LineUp season={season} week={week} />}
+      {ours(week, board.seat) !== undefined && <LineUp board={board} season={season} week={week} />}
       <Standings board={board} week={week} />
       <Others board={board} week={week} />
     </div>
@@ -101,6 +102,7 @@ function Mine(props: {
 }
 
 function LineUp(props: {
+  readonly board: PastYearBoard;
   readonly season: PastYearSeason;
   readonly week: PastYearWeek;
 }): JSX.Element {
@@ -115,7 +117,10 @@ function LineUp(props: {
             {player === null ? (
               <span class="otpy-empty">Nobody could play</span>
             ) : (
-              <b>{names.get(player)}</b>
+              <span class="otpy-man">
+                <Face board={props.board} player={player} size="s" />
+                <b>{names.get(player)}</b>
+              </span>
             )}
             <span class="otpy-points">{points(scored)}</span>
           </li>

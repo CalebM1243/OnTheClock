@@ -2186,8 +2186,10 @@ asks first where the league is and shows a card instead of the tab (`DraftGate`)
   (`/app/practice/?league=<id>`) and "Follow this league's draft" (`/app/?draft=<id>`, left out
   with no draft id; the one amber button on the day). It reads the league's settings once and keeps
   them as "Your league", so the Board, Practice and the cheat sheet open filled in. When they
-  can't be read within 3 seconds: "Your draft hasn't happened yet", with the same links. While
-  drafting: "Your draft is on now", follow only. After the
+  can't be read within 3 seconds: "Your draft hasn't happened yet", with the same links. From an
+  hour before the draft (and while drafting) the one amber button is "Go to your draft" (`/app/`,
+  by `isNear` in `dashboard/countdown.ts`, the Draft page's own rule), practice is a small link,
+  and the heading says "Starting now" or "Not started yet" once the time has come. After the
   season (`complete`): "This season is over" and a button to the season recap.
 - A 409 shows the server's own words (season ended, an ESPN read a week behind) with a way to look
   again; only the server's before-the-season words ("... is for the regular season", "not playing
@@ -2304,3 +2306,11 @@ is `clients/src/league/claims-model.ts` and `ClaimsSheet.tsx`.
 Neither site's help says what becomes of two claims with the same drop, so the sheet says to
 check the order there. The roster's size and the league's smallest bid aren't sent with the
 waiver answer (its bytes are frozen until January's test), so those two warnings don't show yet.
+
+## Your bench against the free players (issue #3153)
+
+Under "Best free players", in the same switch: your bench, least first, each beside the best
+free player at his position, green where the free one has more. Starters and IR or taxi slots
+are folded. It takes the place of the roster card once the free players are read. The numbers
+come with the `/free` answer (`mine`, `best`), priced as the free list prices anyone, so the
+waiver advice itself is unchanged. It says nothing about whom to drop.

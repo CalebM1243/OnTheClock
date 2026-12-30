@@ -64,6 +64,9 @@ describe("injury history", () => {
     const espn: HurtPlace = { ...at(null), platform: "espn", leagueId: "7" };
     expect(historyPath(espn, "9")).toBe("/api/v1/players/9/injury-history?platform=espn");
     expect(historyPath({ ...espn, leagueId: "" }, "9")).toBe("/api/v1/players/9/injury-history");
+    expect(historyPath({ ...espn, leagueId: "" }, "sleeper:9")).toBe(
+      "/api/v1/players/9/injury-history",
+    );
   });
 
   it("opens to a row a season with a square a week", async () => {

@@ -9,6 +9,8 @@ import type {
   TradeLeagueOut,
   TradeSideOut,
 } from "../src/core/api.gen";
+import { differsFrom } from "../src/league/TradeAnswer";
+import { sendSteps } from "../src/league/TradeSend";
 import { TradeAnalyzer, deadlineNotice, teamName } from "../src/league/TradeAnalyzer";
 import { confidenceLine, verdictWords } from "../src/league/trade-words";
 import type { LeagueFetch } from "../src/league/load";
@@ -1234,7 +1236,7 @@ describe("remembering offers", () => {
     await screen.findByText("What this trade changes");
     press(screen.getByRole("button", { name: /I offered this: Star Back for Other Back/ }));
     await waitFor(() => expect(calls.some((c) => c.startsWith("PUT"))).toBe(true));
-    await waitFor(() => expect(document.activeElement?.textContent).toBe("Next"));
+    await waitFor(() => expect(document.activeElement?.textContent).toMatch(/^Send it to /));
   });
 
   it("leaves the keyboard on the button when the mark can't be saved, and a tap alone", async () => {
@@ -1998,12 +2000,18 @@ describe("from a trade to an offer (#1471)", () => {
   it.each([
     ["sleeper", "Sleeper"],
     ["espn", "ESPN"],
-  ] as const)("says where an offer you were sent is answered (%s)", async (platform, site) => {
-    await open({ platform });
-    await shown();
-    expect(screen.getByRole("heading", { name: "Next" })).toBeTruthy();
-    expect(screen.getByText(`Is it their offer? Answer it in ${site}.`)).toBeTruthy();
-  });
+  ] as const)(
+    "says how to send it, and where one sent to you is answered (%s)",
+    async (platform, site) => {
+      await open({ platform });
+      await shown();
+      expect(screen.getByRole("heading", { name: /^Send it to / })).toBeTruthy();
+      expect(document.querySelector(".otl-send-lists")?.textContent).toContain("You get");
+      expect(document.querySelectorAll(".otl-send-steps li")).toHaveLength(3);
+      expect(screen.getByText("They sent you this? How to answer it")).toBeTruthy();
+      expect(screen.getByText(`Answer it in ${site}.`)).toBeTruthy();
+    },
+  );
 
   it.each([
     ["better", 17.4],
@@ -2094,5 +2102,87 @@ describe("the links under the offers (#2643)", () => {
     show("sleeper", 409, { detail: "The season is over." });
     await screen.findByText("The season is over.", { exact: false });
     expect(screen.queryByRole("link", chart)).toBeNull();
+  });
+});
+
+describe("why an ESPN check differs from its idea", () => {
+  const idea = IDEAS.ideas[0]!;
+  const analysis = (value: number, dropped: readonly string[] = []): TradeAnalysisOut => ({
+    ...ANALYSIS,
+    weeksCounted: 1,
+    sides: [
+      { ...ANALYSIS.sides[0]!, value, dropped: dropped.map((id) => p(id, id, "RB", 1)) },
+      ANALYSIS.sides[1]!,
+    ],
+  });
+  const mixed = "The idea mixed in our own estimate. This check uses ESPN's numbers alone.";
+
+  it("says nothing when they agree, or when no idea led there", () => {
+    expect(differsFrom(idea, analysis(idea.yourWeekly))).toBeNull();
+    expect(differsFrom(null, analysis(99))).toBeNull();
+  });
+
+  it("says so at 0.1 or more, and that you choose the drop when that differs", () => {
+    expect(differsFrom(idea, analysis(idea.yourWeekly + 0.1))).toBe(mixed);
+    expect(differsFrom(idea, analysis(idea.yourWeekly, ["x"]))).toBe(
+      `${mixed} You choose who to drop.`,
+    );
+  });
+});
+
+describe("the steps for sending", () => {
+  it.each(["sleeper", "espn", "yahoo"] as const)("names the other team (%s)", (platform) => {
+    const steps = sendSteps(platform, "Rams");
+    expect(steps).toHaveLength(3);
+    expect(steps.join(" ")).toContain("Rams");
+  });
+});
+
+describe("sending a checked trade (#3177)", () => {
+  function open(platform: "sleeper" | "espn", league: TradeLeagueOut = TRADE_LEAGUE) {
+    const fetchFn: LeagueFetch = (url) => {
+      if (url.endsWith("/trade-ideas")) return Promise.resolve(answer(200, IDEAS));
+      if (url.endsWith("/trade-analysis")) return Promise.resolve(answer(200, ANALYSIS));
+      return Promise.resolve(answer(200, league));
+    };
+    render(
+      <TradeAnalyzer
+        serverUrl={SERVER}
+        fetch={fetchFn}
+        token={TOKEN}
+        platform={platform}
+        leagueId={LEAGUE}
+        username="me_user"
+      />,
+    );
+  }
+  async function checkIdea() {
+    await findView();
+    fireEvent.click(await screen.findByRole("button", { name: /^Check this trade:/ }));
+    await screen.findByText("What this trade changes");
+  }
+
+  it("says why an ESPN check differs from the idea it came from", async () => {
+    open("espn");
+    await checkIdea();
+    expect(await screen.findByRole("heading", { name: "Send it to Rams" })).toBeTruthy();
+    expect(screen.getByText(/^The idea mixed in our own estimate/)).toBeTruthy();
+  });
+
+  it("says nothing of it on Sleeper", async () => {
+    open("sleeper");
+    await checkIdea();
+    expect(await screen.findByRole("heading", { name: "Send it to Rams" })).toBeTruthy();
+    expect(screen.queryByText(/The idea mixed/)).toBeNull();
+  });
+
+  it("gives no steps after the trade deadline", async () => {
+    open("espn", { ...TRADE_LEAGUE, deadlineAt: "2020-11-01T00:00:00Z" });
+    await sidesReady();
+    choose("Star Back", "Other Back");
+    await screen.findByText("What this trade changes");
+    expect(await screen.findByRole("heading", { name: "Next" })).toBeTruthy();
+    expect(document.querySelector(".otl-send-steps")).toBeNull();
+    expect(screen.getByText("Is it their offer? Answer it in ESPN.")).toBeTruthy();
   });
 });
