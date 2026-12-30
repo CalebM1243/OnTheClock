@@ -5,7 +5,7 @@ export const SEASONS_CSS = `
 .otse-controls { display: flex; flex-direction: column; gap: var(--ot-space-3); }
 .otse-year { display: flex; align-items: center; gap: var(--ot-space-3); max-width: 420px; }
 .otse-year label { display: flex; flex: 1; flex-direction: column; align-items: center; min-width: 0; }
-.otse-year input { width: 100%; min-height: 44px; accent-color: var(--ot-accent-mark); }
+.otse-year input { width: 100%; min-height: 44px; }
 .otse-year button { min-width: 44px; min-height: 44px; }
 .otse-scoring { display: flex; align-items: center; gap: var(--ot-space-3); }
 .otse-question { align-self: flex-start; }

@@ -1,0 +1,157 @@
+{
+ "paths": {
+  "/api/v1/goals/{league}": {
+   "get": {
+    "description": "The caller's own goals for a league; empty when there are none.",
+    "operationId": "get_goals_api_v1_goals__league__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league",
+      "required": true,
+      "schema": {
+       "pattern": "^(sleeper|espn|yahoo|none)(:[A-Za-z0-9_.-]{1,40})?$",
+       "title": "League",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/GoalsBody"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Goals",
+    "tags": [
+     "goals"
+    ]
+   },
+   "put": {
+    "description": "Replace a league's goals; none removes them.",
+    "operationId": "put_goals_api_v1_goals__league__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league",
+      "required": true,
+      "schema": {
+       "pattern": "^(sleeper|espn|yahoo|none)(:[A-Za-z0-9_.-]{1,40})?$",
+       "title": "League",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/GoalsBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/GoalsBody"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Put Goals",
+    "tags": [
+     "goals"
+    ]
+   }
+  }
+ },
+ "schemas": {
+  "Goal": {
+   "additionalProperties": false,
+   "properties": {
+    "id": {
+     "enum": [
+      "drafted",
+      "added",
+      "traded",
+      "lineups"
+     ],
+     "title": "Id",
+     "type": "string"
+    },
+    "text": {
+     "maxLength": 160,
+     "minLength": 1,
+     "title": "Text",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "text"
+   ],
+   "title": "Goal",
+   "type": "object"
+  },
+  "GoalsBody": {
+   "additionalProperties": false,
+   "properties": {
+    "goals": {
+     "items": {
+      "$ref": "#/components/schemas/Goal"
+     },
+     "maxItems": 3,
+     "title": "Goals",
+     "type": "array"
+    },
+    "season": {
+     "anyOf": [
+      {
+       "maximum": 2100.0,
+       "minimum": 2000.0,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Season"
+    }
+   },
+   "title": "GoalsBody",
+   "type": "object"
+  }
+ }
+}

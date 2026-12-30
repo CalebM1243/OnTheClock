@@ -48,7 +48,7 @@ function whole(got: Answer<Partial<MondayOut>>): Answer<MondayOut> {
   if (typeof state === "string" && draft !== undefined && weeks !== undefined) {
     return { ok: true, value: got.value as MondayOut };
   }
-  return { ok: false, status: 502, message: "The server's answer was cut short." };
+  return { ok: false, status: 502, message: "Only part of the page came through." };
 }
 
 export async function switchOn(client: Client, body: MondayIn): Promise<Answer<MondayOut>> {

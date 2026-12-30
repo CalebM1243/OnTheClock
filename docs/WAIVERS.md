@@ -2087,6 +2087,10 @@ code gave before the split.
   (locked, worth keeping, a position limit, one we can't value) has no gain and says why
   (`reason`), last. A player who can't be added at all gives `reasons` and no choices. Like
   the free list it is priced on a thread in the caller's turn.
+  The page (issue #3097, `league/drop-groups.ts`) puts choices whose number prints the same
+  under one head, "Any of these", the page's drop first and then the fewest points a game;
+  each row has the player's points a game and, where it matters, "Out", "On a bye" (from the
+  lineup the device kept) or "Starts for you".
 - `GET .../leagues/{id}/owners?ids=` (Sleeper's takes `user=` too): who has these players, by
   Sleeper's id, for pages that mark them (issue #2262; `league_owners.py`, `api/owners.py`,
   `clients/src/site/owners.ts`): yours, taken and by which team, on waivers, or free. A player
