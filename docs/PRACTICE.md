@@ -109,8 +109,20 @@ players, no league to read past drafts from). The computer teams start from thei
 seasons when the extension has sent the league for Scouting: the report also works out each
 team's starting style (`scouting/styles.py`: numbers per team id, with the pick model's mark),
 kept beside the report and in its saved copy. Without them, or after a new pick model, they
-pick like average managers and the note says to open the league on ESPN. Deleting the account forgets
+pick like average managers and the note says to open the league on ESPN. "Your first rounds" plays against the same styles. Deleting the account forgets
 its leagues. The extension must be rebuilt for the new message.
+
+**Over the winter (#3044).** Once a season is over the server makes one small copy of the
+league from the reads it already has (`practice/last_season.py`, `api/last_season.py`): the
+settings, the teams' names, the draft, the final places and each team's last roster, kept
+sealed for 400 days. When the practice read has run out, a practice draft, "Your first rounds"
+and Scouting use that copy and say its date. `GET /api/v1/practice/last-season` lists such
+leagues (`lastSeason: true`); `/practice/espn-leagues` leaves them out, so no other page takes
+last year's league for this year's. The draft order is not carried over. The teams' starting
+styles are worked out from that one draft when somebody first asks, with the pick model of the
+day, so a new model never leaves them out. A copy made only from the season-history read has no
+auction budget (ESPN's usual 200 is used), position limits or pick timer. The league's new season,
+once opened on ESPN, takes over by itself. A team whose owner changed starts as average.
 
 **One league on every page (#993).** The same read also gives the prep pages their league.
 `GET /api/v1/practice/espn-leagues` carries, besides the name and teams, the person's
@@ -333,3 +345,34 @@ In the app this is the card "Your first six rounds" on the League page before a 
 ESPN. It asks only after "Play it out" is pressed, and stops asking after five minutes.
 The page counts the three players most often taken in each round, and pressing one narrows
 the later rounds to the drafts with him.
+
+## The Monday mock
+
+`PUT /api/v1/practice/monday` switches it on for one league (`platform`, `league`, and the
+person's `team` or chosen `slot`), at most two an account, signed in only. From then on
+the server plays that league's whole draft once a week, from Monday 5 AM Eastern
+(`ontheclock/practice/monday.py`). `GET` answers a week's draft, what changed since the
+one before, and the weeks kept; `player=` adds where one player went each week. `DELETE`
+switches it off and deletes everything of it.
+
+- **The same luck every week.** Every random number belongs to the season, the league, the
+  seat, the round and the player (`practice/luck.py`), never to the date or to the order
+  of the list. An equal list gives an equal draft, pick for pick, and a player who moves
+  in round 9 changes nothing before round 7.
+- **What changed** is worked out on the server: the players whose place on the list moved
+  two places or more, the biggest moves first, and each of the person's picks that is
+  another player now with the move behind it.
+- A new pick model, a new team in the league or another number of teams or rounds would
+  look like news. So last week's list is drafted again with today's setup first, and the
+  comparison is made with that (`replayed`).
+- The draft order is the league's own once it is set, else last season's, else the spot
+  the person chose, else a drawn one. The answer says which (`order`).
+- The drafts use the queue of "Your first six rounds": one at a time, after anything a
+  person is waiting for, and none while a live draft is followed. The server looks every
+  ten minutes, so a missed Monday is played once, later. One that fails is tried again
+  after an hour.
+- One whole draft of 12 teams and 15 rounds takes 18 to 22 seconds of one processor (29
+  Dec 2026). With more than 60 leagues the drafts stop after ten rounds.
+- When the league's real draft is over, no more are played and the last one stays.
+- Snake and linear redraft leagues only. An ESPN league is read from the account's own
+  copy, last season's over the winter.

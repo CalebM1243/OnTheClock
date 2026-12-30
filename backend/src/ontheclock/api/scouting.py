@@ -28,6 +28,7 @@ from ontheclock.adapters.errors import (
 )
 from ontheclock.adapters.espn.history import MAX_PAST_SEASONS, EspnPastSeason, past_drafts
 from ontheclock.adapters.espn.schemas import OwnerKey
+from ontheclock.api import last_season
 from ontheclock.api.espn import _body, _parse
 from ontheclock.api.imports import keep_history
 from ontheclock.api.security import client_address, limit_client, require_token
@@ -212,6 +213,9 @@ async def espn_scouting_kept(
 ) -> ScoutingReport:
     report = store.get(_caller_key(request), league_id)
     if report is None:
+        last = await last_season.scouted(last_season.Who.asking(request), league_id)
+        if last is not None:
+            return last.report
         if await read_ran_out(request, league_id, "scouting"):
             raise HTTPException(status_code=410, detail=RAN_OUT)
         raise HTTPException(

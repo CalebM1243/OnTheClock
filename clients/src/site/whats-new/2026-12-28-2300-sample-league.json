@@ -1,5 +1,6 @@
 {
   "title": "A sample league to walk through",
   "text": "See a week, lineup, waivers, standings and recap on a made-up league before you connect your own.",
-  "href": "/app/sample/"
+  "href": "/app/sample/",
+  "adds": true
 }

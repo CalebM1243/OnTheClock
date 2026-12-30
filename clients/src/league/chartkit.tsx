@@ -78,7 +78,8 @@ export function spreadLabels(
 /** Draws at the size the screen gives it, so text keeps its size on a phone instead of
  * shrinking with the picture. */
 export function ChartBox(props: {
-  readonly height: number;
+  /** A chart that keeps its shape gives its height by its width. */
+  readonly height: number | ((width: number) => number);
   readonly children: (width: number) => ComponentChildren;
   readonly label: string;
 }): JSX.Element {
@@ -96,12 +97,13 @@ export function ChartBox(props: {
     watcher.observe(node);
     return () => watcher.disconnect();
   }, []);
+  const height = typeof props.height === "number" ? props.height : props.height(width);
   return (
     <div ref={ref} class="otc-chartbox">
       <svg
         width={width}
-        height={props.height}
-        viewBox={`0 0 ${width} ${props.height}`}
+        height={height}
+        viewBox={`0 0 ${width} ${height}`}
         role="img"
         aria-label={props.label}
       >

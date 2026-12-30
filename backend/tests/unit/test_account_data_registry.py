@@ -49,6 +49,8 @@ HOLDERS: dict[str, str] = {
     "ontheclock.career.store.CareerStore": "career",
     "ontheclock.picks.PickStore": "game-picks",
     "ontheclock.lineups.chance_store.ChanceStore": "chance-lines",
+    "ontheclock.called.CalledStore": "called-picks",
+    "ontheclock.called.CalledService": "called-picks",
     "ontheclock.playoffodds.champions.ChampionStore": "espn-champions",
     "ontheclock.lineups.record_store.RecordStore": "advice-record",
     "ontheclock.waivers.record_store.PickupStore": "pickup-record",
@@ -62,6 +64,7 @@ HOLDERS: dict[str, str] = {
     "ontheclock.prize_store.PrizeStore": "prizes",
     "ontheclock.season_preview_store.SeasonPreviewStore": "season-previews",
     "ontheclock.powerrank.store.PowerStore": "espn-power-rankings",
+    "ontheclock.practice.monday_store.MondayStore": "monday-mocks",
     "ontheclock.practice.drafts.PracticeDrafts": "practice-drafts",
     "ontheclock.practice.espn.EspnPracticeLeagues": "practice-espn-leagues",
     "ontheclock.problems.store.ProblemStore": "problem-reports",
@@ -81,6 +84,11 @@ HOLDERS: dict[str, str] = {
     "ontheclock.waivers.espn_store.EspnWaiverStore": "espn-waivers",
     "ontheclock.yahoo_accounts.YahooAccounts": "yahoo-sign-in",
     "ontheclock.yahoo_accounts.YahooStore": "yahoo-sign-in",
+}
+
+# holder -> why no class of its own keeps it.
+PART_OF: dict[str, str] = {
+    "espn-last-season": "one kind of copy in LeagueCopies, counted and deleted by itself",
 }
 
 # class -> why it is not a store of someone's data.
@@ -134,7 +142,7 @@ def app(tmp_path: Path) -> Iterator[FastAPI]:
 def test_every_holder_named_here_is_registered_and_counts_an_empty_account(app: FastAPI) -> None:
     holders = app.state.account_data
     registered = set(holders.names)
-    named = set(HOLDERS.values())
+    named = set(HOLDERS.values()) | set(PART_OF)
     assert named <= registered, f"not registered in the app: {sorted(named - registered)}"
     # A holder nobody maps to a class: still fine, but say so, so the table stays whole.
     assert registered <= named, (

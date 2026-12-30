@@ -27,6 +27,7 @@ SAID_IN_NOTICE: dict[str, tuple[str, ...]] = {
     "autopick-marks": ("you mark a team in a draft as on autopick", "nobody else's"),
     "advice-record": ("the server keeps that advice on its disk",),
     "chance-lines": ("your chance to win as it went during your games",),
+    "called-picks": ("how many of the other teams' picks it had named beforehand",),
     "pickup-record": ("the server keeps the first three on its disk",),
     "board-notes": ("Notes and tags you put on players on the prep board",),
     "draft-rewinds": ("When you rewind one of your past drafts",),
@@ -37,6 +38,11 @@ SAID_IN_NOTICE: dict[str, tuple[str, ...]] = {
     "career": ("Your career page keeps your past Sleeper leagues",),
     "claude-connector": ("the server keeps a list of the apps connected to the account",),
     "espn-champions": ("Who won an ESPN league's title",),
+    "espn-last-season": (
+        "a copy of your ESPN league as its season ended",
+        "for up to 400 days",
+        "delete a league's copy by itself",
+    ),
     "espn-league-copies": ("So that a server restart does not empty your League page",),
     "espn-lineups": ("lineup tab also keeps each team's starters and who plays whom this week",),
     "followed-players": ("Players you follow in a league",),
@@ -53,6 +59,11 @@ SAID_IN_NOTICE: dict[str, tuple[str, ...]] = {
     "league-imports": (
         'presses "Share past drafts"',
         "Deleting your account deletes the league drafts it shared",
+    ),
+    "monday-mocks": (
+        "If you switch on the Monday mock for a league",
+        "at most 40 weeks",
+        "Switching it off deletes them",
     ),
     "phone-alerts": ("phone alerts", "push address"),
     "practice-drafts": ("A practice draft started from an ESPN league page",),

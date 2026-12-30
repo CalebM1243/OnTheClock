@@ -31,6 +31,7 @@ from pydantic import BaseModel, Field, ValidationError
 from ontheclock.account_data import forget_if_deleted
 from ontheclock.adapters.errors import AdapterError
 from ontheclock.adapters.sleeper.projections import LIST_FIELDS
+from ontheclock.api import last_season
 from ontheclock.api.channel import LiveChannels
 from ontheclock.api.scouting import get_report_store_of
 from ontheclock.api.security import (
@@ -44,7 +45,6 @@ from ontheclock.api.security import (
     websocket_session,
 )
 from ontheclock.api.shown_picks import Source, picks_source, shown_picks
-from ontheclock.api.waivers import _caller_key
 from ontheclock.board.shown_picks import SITE, Ours
 from ontheclock.config import Settings
 from ontheclock.domain.enums import RosterSlot
@@ -77,6 +77,7 @@ from ontheclock.practice.league import PracticeSettings
 from ontheclock.practice.many import ROUNDS, SOON, FirstRounds, FirstRoundsFullError
 from ontheclock.prediction.corpus import scoring_bucket
 from ontheclock.prediction.live import PredictionUnavailableError
+from ontheclock.scouting.styles import TeamStyles
 from ontheclock.sessions.hub import DraftSession
 from ontheclock.trydraft.keeper import PackKeeper
 from ontheclock.usage.features import ON_THE_WAY, UPLOAD, Feature, counts_as, not_counted
@@ -303,6 +304,8 @@ class EspnPracticeLeague(DomainModel):
     your_team_id: str | None = None
     rounds: int = 0
     keeper_league: bool = False
+    last_season: bool = False
+    """The newer read has run out: this is the league as its last season ended."""
     team_names: list[str] = Field(default_factory=list)
     """Every team's name, in ESPN's order (known before the season has any rosters)."""
 
@@ -331,6 +334,7 @@ def _espn_out(kept: KeptLeague, age: float = 0.0) -> EspnPracticeLeague:
     return EspnPracticeLeague(
         league_id=kept.league_id,
         name=kept.name[:MAX_ESPN_NAME],
+        last_season=kept.last_season is not None,
         season=kept.season,
         teams=len(kept.league.teams),
         draft_type=(kept.league.settings.draft_settings.type or "SNAKE").lower(),
@@ -527,6 +531,23 @@ def _refused(exc: Exception) -> HTTPException:
     return HTTPException(status_code=503, detail=f"Sleeper is unavailable: {exc}")
 
 
+async def espn_styles(
+    who: last_season.Who, settings: PracticeSettings, last: KeptLeague | None
+) -> TeamStyles | None:
+    """Where an ESPN league's teams start from: only this account's own read of the
+    league's past drafts, or its last season (``last``: the league too is from there)."""
+    league_id = settings.espn_league
+    if league_id is None:
+        return None
+    newest = get_report_store_of(who.app).styles(who.client, league_id)
+    styles = await last_season.team_styles(who, league_id, newest)
+    drafts: PracticeDrafts | None = getattr(who.app.state, "practice_drafts", None)
+    kept = last or (None if drafts is None else drafts.espn_leagues.get(who.client, league_id))
+    if styles is None or kept is None:
+        return styles
+    return styles.only({str(team.id) for team in kept.league.teams})
+
+
 @router.post(
     "",
     response_model=PracticeState,
@@ -538,15 +559,14 @@ async def start_practice(request: Request, drafts: Drafts) -> PracticeState:
     """Start a practice draft; the answer is its state at the person's first turn."""
     settings = _validate(await _body(request, MAX_START_BYTES), PracticeSettings)
     caller = getattr(request.state, "caller", None)
-    styles = None
-    if settings.espn_league is not None:
-        # Only this account's own read of the league's past drafts.
-        store = get_report_store_of(request.app)
-        styles = store.styles(_caller_key(request), settings.espn_league)
+    who = last_season.Who.asking(request)
+    league = await last_season.practice_league(who, settings.espn_league)
+    styles = await espn_styles(who, settings, league)
     try:
         draft = await drafts.create(
             settings,
             styles=styles,
+            league=league,
             owner=caller if isinstance(caller, Caller) else None,
             client=client_address(request),
         )
@@ -586,7 +606,7 @@ class FirstRoundsOut(DomainModel):
 @router.post(
     "/first-rounds",
     response_model=FirstRoundsOut,
-    dependencies=[restored(Kind.PRACTICE)],
+    dependencies=[restored(Kind.PRACTICE, Kind.SCOUTING)],
 )
 @counts_as(Feature.PRACTICE)
 async def first_rounds(request: Request) -> FirstRoundsOut:
@@ -596,8 +616,11 @@ async def first_rounds(request: Request) -> FirstRoundsOut:
     jobs: FirstRounds | None = getattr(request.app.state, "first_rounds", None)
     if jobs is None:
         raise HTTPException(status_code=503, detail="practice drafts are not available here")
+    who = last_season.Who.asking(request)
+    league = await last_season.practice_league(who, settings.espn_league)
+    styles = await espn_styles(who, settings, league)
     try:
-        job = jobs.ask(settings, client_address(request))
+        job = jobs.ask(settings, client_address(request), styles, league)
     except FirstRoundsFullError as exc:
         raise HTTPException(status_code=429, detail=str(exc)) from exc
     runs = job.runs if job.state == "done" or len(job.runs) >= SOON else []
@@ -725,30 +748,41 @@ async def practice_league(league_id: SleeperLeagueId, drafts: Drafts) -> Practic
 async def espn_practice_leagues(request: Request, drafts: Drafts) -> list[EspnPracticeLeague]:
     """The ESPN leagues this person's extension sent from league pages, most recent
     first (kept in memory for two weeks)."""
-    leagues = drafts.espn_leagues
-    out: list[EspnPracticeLeague] = []
-    for kept in leagues.leagues(client_address(request)):
-        setup = await drafts.espn_kept(kept)
-        listed = _espn_out(kept, leagues.age(kept))
-        out.append(
-            listed.model_copy(
-                update={
-                    "kept": _kept_out(setup.players),
-                    "rounds": setup.rounds,
-                    "keeper_league": setup.keeper_league,
-                    "kept_teams": [
-                        PracticeTeam(
-                            team_id=str(t.id),
-                            name=(t.display_name or f"Team {t.id}")[:MAX_ESPN_NAME],
-                        )
-                        for t in kept.league.teams
-                        if setup.rounds
-                    ],
-                    "your_team_id": str(kept.team_id),
-                }
-            )
-        )
-    return out
+    leagues = drafts.espn_leagues.leagues(client_address(request))
+    return [await _listed(drafts, kept) for kept in leagues]
+
+
+@router.get(
+    "/last-season", response_model=list[EspnPracticeLeague], dependencies=[restored(Kind.PRACTICE)]
+)
+@not_counted(ON_THE_WAY)
+async def last_season_leagues(request: Request, drafts: Drafts) -> list[EspnPracticeLeague]:
+    """The person's ESPN leagues whose newer read has run out, as their last season ended.
+    Only Practice and Scouting ask for them: they are not this season's leagues."""
+    have = {k.league_id for k in drafts.espn_leagues.leagues(client_address(request))}
+    return [
+        await _listed(drafts, kept) for kept in await last_season.practice_leagues(request, have)
+    ]
+
+
+async def _listed(drafts: PracticeDrafts, kept: KeptLeague) -> EspnPracticeLeague:
+    """A league with the kept players a practice draft of it would start with."""
+    setup = await drafts.espn_kept(kept)
+    return _espn_out(kept, drafts.espn_leagues.age(kept)).model_copy(
+        update={
+            "kept": _kept_out(setup.players),
+            "rounds": setup.rounds,
+            "keeper_league": setup.keeper_league,
+            "kept_teams": [
+                PracticeTeam(
+                    team_id=str(t.id), name=(t.display_name or f"Team {t.id}")[:MAX_ESPN_NAME]
+                )
+                for t in kept.league.teams
+                if setup.rounds
+            ],
+            "your_team_id": str(kept.team_id),
+        }
+    )
 
 
 @router.get("/{draft_id}", response_model=PracticeState)
@@ -926,6 +960,7 @@ async def espn_practice_snapshot(
         return _espn_out(newer, drafts.espn_leagues.age(newer))
     kept = drafts.espn_leagues.put(client_address(request), league_id, snapshot)
     await keep_copy(request, league_id, Kind.PRACTICE, raw, datetime.now(UTC))
+    await last_season.keep_last_season(request, league_id)
     caller = getattr(request.state, "caller", None)
     if await forget_if_deleted(request.app, caller.account if isinstance(caller, Caller) else None):
         # Deleted while this was sent (issue #226): the snapshot is dropped again.

@@ -19,7 +19,7 @@ import { boardPath, loadBoard, type BoardFetch, type Format, type Result } from 
 import { rookieBoard, listIsNewer } from "./model";
 import { useNotes, type NotesState } from "./use-notes";
 import { useView, type View } from "./use-view";
-import { DraftSpotContext, type DraftSpot } from "./DraftOrder";
+import { DraftLengthContext, DraftSpotContext, type DraftSpot } from "./DraftOrder";
 import { spotPicks } from "../core/pick-order";
 import { StarContext } from "../ui/tags";
 import { KindStore } from "./ChartChoice";
@@ -332,7 +332,10 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
               board={listed}
             />
             {changes.onTop && <SinceCardLater since={changes.since} first={ON_TOP} short />}
-            <Told told={{ star: notes.star, spot, auction, kept, rookies, since: changes.since }}>
+            <Told
+              setup={setup}
+              told={{ star: notes.star, spot, auction, kept, rookies, since: changes.since }}
+            >
               <Body
                 board={changes.hold ? null : listed}
                 view={shown}
@@ -355,6 +358,23 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
   );
 }
 
+const rosterSpots = (slots: LeagueSetup["slots"]): number =>
+  Object.values(slots).reduce((sum, n) => sum + (n ?? 0), 0);
+
+/** The draft the rows are read against: my picks in it, and how many it has. */
+function DraftContext(props: {
+  readonly spot: DraftSpot | null;
+  readonly setup: LeagueSetup;
+  readonly children: ComponentChildren;
+}): JSX.Element {
+  const length = props.setup.teams * rosterSpots(props.setup.slots);
+  return (
+    <DraftSpotContext.Provider value={props.spot}>
+      <DraftLengthContext.Provider value={length}>{props.children}</DraftLengthContext.Provider>
+    </DraftSpotContext.Provider>
+  );
+}
+
 /** What "In draft order" needs of the league; null in an auction or before a rookie
  * draft, where there is no such order. */
 function useDraftSpot(
@@ -364,7 +384,7 @@ function useDraftSpot(
   setSpot: () => void,
 ): DraftSpot | null {
   const { teams, slot, linear, slots, auction } = setup;
-  const rounds = Object.values(slots).reduce((sum, n) => sum + (n ?? 0), 0);
+  const rounds = rosterSpots(slots);
   const picks = useMemo(
     () => spotPicks(teams, rounds, slot, linear === true),
     [teams, rounds, slot, linear],
@@ -417,6 +437,7 @@ type Given<C> = C extends Context<infer T> ? T : never;
 
 /** What the rows of every view look up. */
 function Told(props: {
+  readonly setup: LeagueSetup;
   readonly told: {
     readonly star: Given<typeof StarContext>;
     readonly spot: Given<typeof DraftSpotContext>;
@@ -430,7 +451,7 @@ function Told(props: {
   const { told } = props;
   return (
     <StarContext.Provider value={told.star}>
-      <DraftSpotContext.Provider value={told.spot}>
+      <DraftContext spot={told.spot} setup={props.setup}>
         <AuctionContext.Provider value={told.auction}>
           <KeptContext.Provider value={told.kept}>
             <RookiesContext.Provider value={told.rookies}>
@@ -438,7 +459,7 @@ function Told(props: {
             </RookiesContext.Provider>
           </KeptContext.Provider>
         </AuctionContext.Provider>
-      </DraftSpotContext.Provider>
+      </DraftContext>
     </StarContext.Provider>
   );
 }

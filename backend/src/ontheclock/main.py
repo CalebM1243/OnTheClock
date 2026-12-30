@@ -85,12 +85,15 @@ from ontheclock.api import (
     alerts,
     auth,
     board,
+    called,
     chance_line,
     counts,
     earlier_assets,
     followed,
     grade,
     include_routers,
+    last_season,
+    monday,
     near_goal,
     offenses,
     picks,
@@ -134,6 +137,7 @@ from ontheclock.board.early_picks import EARLY_FILE, EarlyPicks
 from ontheclock.board.notes import NOTES_FILE, NoteStore
 from ontheclock.board.shown_picks import ShownPicks
 from ontheclock.board.snapshots import AdpSnapshotLoop
+from ontheclock.called import CALLED_FILE, CalledService, CalledStore
 from ontheclock.career.store import CareerStore
 from ontheclock.club_changes import CLUBS_FILE, ClubChanges
 from ontheclock.config import Settings, get_settings
@@ -182,6 +186,7 @@ from ontheclock.powerrank.store import PowerStore
 from ontheclock.practice.drafts import PracticeDrafts, PracticeLimits
 from ontheclock.practice.espn import KeptLeague
 from ontheclock.practice.many import FirstRounds
+from ontheclock.practice.monday_store import MONDAY_FILE, MondayStore
 from ontheclock.prediction.corpus import CorpusDraft
 from ontheclock.prize_store import PRIZES_FILE, PrizeStore
 from ontheclock.problems.store import PROBLEMS_FILE, AddressLimit, ProblemStore
@@ -607,7 +612,11 @@ def create_app(
             )
             practice = _start_practice(app, settings, predictions, advice, client, reports)
             try:
-                async with _trying_drafts(app, settings, predictions, advice):
+                async with (
+                    _trying_drafts(app, settings, predictions, advice),
+                    _counting_calls(app, predictions),
+                    monday.playing(app),
+                ):
                     yield
             finally:
                 # First the people watching: they are told, then nothing asks any more.
@@ -797,6 +806,38 @@ def _open_chances(app: FastAPI, beside: Path | None, key: DataKey | None) -> Cha
     ) or ChanceStore(None, key=key)
 
 
+@contextlib.contextmanager
+def _called_held(app: FastAPI, beside: Path | None, key: DataKey | None) -> Iterator[None]:
+    """The "Did we call it?" cards (ontheclock.called), open while the server runs."""
+    path = None if beside is None else beside.with_name(CALLED_FILE)
+    store = None
+    if path is not None:
+        store = opened_or_replaced(
+            lambda: CalledStore(path, key=key), path, "called picks", app.state.data_health
+        )
+    store = app.state.called = store or CalledStore(None, key=key)
+    try:
+        yield
+    finally:
+        app.state.called = None
+        store.close()
+
+
+@asynccontextmanager
+async def _counting_calls(app: FastAPI, predictions: PredictionService) -> AsyncIterator[None]:
+    """Count how many picks we called once a followed draft is over (ontheclock.called)."""
+    service = app.state.called_service = CalledService(
+        predictions,
+        lambda: called.get_called_of(app),
+        busy=lambda: _drafts_under_way(app) > 0,
+    )
+    try:
+        yield
+    finally:
+        app.state.called_service = None
+        await service.close()
+
+
 def _open_pickups(app: FastAPI, beside: Path | None, key: DataKey | None) -> PickupStore:
     """The pickups advised for each person's own teams (waivers/record.py)."""
     if beside is None:
@@ -849,6 +890,23 @@ def _prizes_held(app: FastAPI, beside: Path | None, key: DataKey | None) -> Iter
         yield
     finally:
         app.state.prizes = None
+        store.close()
+
+
+@contextlib.contextmanager
+def _monday_mocks_held(app: FastAPI, beside: Path | None, key: DataKey | None) -> Iterator[None]:
+    """The leagues drafted every Monday, and their drafts."""
+    path = None if beside is None else beside.with_name(MONDAY_FILE)
+    store = None
+    if path is not None:
+        store = opened_or_replaced(
+            lambda: MondayStore(path, key=key), path, "Monday mocks", app.state.data_health
+        )
+    store = app.state.monday_mocks = store or MondayStore(None, key=key)
+    try:
+        yield
+    finally:
+        app.state.monday_mocks = None
         store.close()
 
 
@@ -923,7 +981,12 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
     chance_store = app.state.chance_lines = _open_chances(app, beside, key)
     pickup_store = app.state.pickup_record = _open_pickups(app, beside, key)
     try:
-        with _prizes_held(app, beside, key), _season_previews_held(app, beside, key):
+        with (
+            _prizes_held(app, beside, key),
+            _season_previews_held(app, beside, key),
+            _called_held(app, beside, key),
+            _monday_mocks_held(app, beside, key),
+        ):
             yield
     finally:
         app.state.followed = None
@@ -1659,6 +1722,7 @@ async def _tidying(
         disk_stores.keeping(_disk_keeper(app, settings)),
         _forgetting_unused(app, settings),
         _dropping_old(app),
+        _making_last_seasons(app),
         _closing_story(app),
     ):
         _forget_gone(app, settings, accounts)
@@ -1666,6 +1730,8 @@ async def _tidying(
 
 
 TIDY_EVERY_SECONDS = 24 * 3600.0
+LAST_SEASONS_AFTER_SECONDS = 60.0
+"""The first minute after a start belongs to the people already waiting."""
 
 
 @contextlib.asynccontextmanager
@@ -1691,9 +1757,31 @@ async def _dropping_old(app: FastAPI) -> AsyncIterator[None]:
                     await asyncio.to_thread(job)
                 except (sqlite3.Error, OSError) as exc:
                     log.warning("old %s could not be dropped (%s)", what, type(exc).__name__)
+            last_season.drop_old_reads(app)
             await asyncio.sleep(TIDY_EVERY_SECONDS)
 
     task = asyncio.create_task(loop(), name="drop-old")
+    try:
+        yield
+    finally:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+
+
+@contextlib.asynccontextmanager
+async def _making_last_seasons(app: FastAPI) -> AsyncIterator[None]:
+    """Shortly after a start, keeps the finished ESPN leagues whose reads are still here for
+    August (:mod:`ontheclock.api.last_season`)."""
+
+    async def once() -> None:
+        await asyncio.sleep(LAST_SEASONS_AFTER_SECONDS)
+        try:
+            await last_season.make_all(app)
+        except Exception:  # the pages work without the copies; the next start tries again
+            log.exception("last season: the copies could not be made")
+
+    task = asyncio.create_task(once(), name="last-seasons")
     try:
         yield
     finally:
@@ -1781,7 +1869,7 @@ def _register_board_notes(app: FastAPI, holders: AccountDataHolders) -> None:
 
     holders.register(
         "board-notes",
-        "Your notes on players and leaguemates, tags, draft plans and preparation",
+        "Your notes on players and leaguemates, tags, draft plans, goals and preparation",
         count=notes_count,
         forget=notes_forget,
     )
@@ -1915,6 +2003,30 @@ def _register_chance_lines(app: FastAPI, holders: AccountDataHolders) -> None:
     )
 
 
+def _register_called(app: FastAPI, holders: AccountDataHolders) -> None:
+    """How many picks we called in a person's drafts (ontheclock.called)."""
+
+    def called_count(account_id: int) -> int:
+        return called.get_called_of(app).count(caller_key(account_id))
+
+    def called_forget(account_id: int) -> int:
+        key = caller_key(account_id)
+        if (service := called.service_of(app)) is not None:
+            service.forget(key)
+        gone = called.get_called_of(app).delete_account(key)
+        settings: Settings = app.state.settings
+        if settings.accounts_db is not None:
+            remove_damaged(settings.accounts_db.parent)  # as for the notes, above
+        return gone
+
+    holders.register(
+        "called-picks",
+        "How many picks we called in your drafts",
+        count=called_count,
+        forget=called_forget,
+    )
+
+
 def _register_pickup_record(app: FastAPI, holders: AccountDataHolders) -> None:
     """The pickups advised for a person's own teams (waivers/record_store.py)."""
 
@@ -1986,6 +2098,7 @@ def _register_players_marked(app: FastAPI, holders: AccountDataHolders) -> None:
     _register_picks(app, holders)
     _register_advice_record(app, holders)
     _register_chance_lines(app, holders)
+    _register_called(app, holders)
     _register_pickup_record(app, holders)
     _register_prizes(app, holders)
     _register_season_previews(app, holders)
@@ -2063,6 +2176,12 @@ def _add_history_stores(app: FastAPI, holders: AccountDataHolders) -> None:
         count=count,
         forget=forget,
     )
+
+
+def _add_off_season_data(app: FastAPI, holders: AccountDataHolders) -> None:
+    """What is kept from one season to the next draft."""
+    last_season.register(app, holders)
+    monday.register(app, holders)
 
 
 def _add_account_data(app: FastAPI) -> None:
@@ -2143,6 +2262,7 @@ def _add_account_data(app: FastAPI) -> None:
     _add_yahoo_data(app, holders)
     _add_rewind_holder(app, holders)
     _add_league_copies_holder(app, holders)
+    _add_off_season_data(app, holders)
     _add_phone_and_connector_holders(app, holders)
 
     # Imported league drafts (:mod:`ontheclock.imports`), kept on disk.

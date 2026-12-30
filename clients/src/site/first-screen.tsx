@@ -503,7 +503,7 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     plain(
       "teams",
       "Depth charts",
-      "Every NFL team: who is hurt, who is next up and who it plays.",
+      "This week's games. Tap a team for who is hurt and next up.",
       "rows",
       <LeagueLine chip />,
       true,

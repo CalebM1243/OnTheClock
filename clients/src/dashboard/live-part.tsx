@@ -13,22 +13,26 @@ import { saveTag } from "../core/save-tag";
 import type { TagsFetch } from "../core/tags";
 import { DraftPlayers } from "../player/draft-players";
 import { LookPastContext } from "../ui/FurtherDown";
+import { CalledLater } from "../report/CalledLater";
 import { LivePanel, type LivePanelProps } from "../ui/LivePanel";
+import { ReportExtraContext } from "../ui/ReportTab";
 import { planCard } from "../board/plan-now-later";
 import type { SaveTag } from "../ui/useStars";
 import { BigScreenLater, useBigScreen } from "./BigScreenLater";
 import { liveBoard } from "./live-board";
+import { FIND_ROW_CSS } from "./find-row.styles";
 import { PICK_STRIP_CSS } from "./pick-strip.styles";
 import { PAGE_PANEL_CSS } from "./sideways.styles";
 import type { BoardFetch } from "../board/load";
 import { BEFORE_YOU_CSS, MatesBeforeYou } from "../mates/BeforeYou";
 import { useSaid } from "../mates/use-said";
 import { MateSaidContext, WithAdvice } from "../ui/mate-said";
+import { OPPONENTS_CSS, WithFaces } from "./OpponentsPhone";
 
 export { draftRecordOf } from "./draft-record";
 export { noteMyPicks } from "./pick-note-taker";
 /** The panel's styles, with the live page's own. */
-export const PANEL_CSS = `${PAGE_PANEL_CSS}${PICK_STRIP_CSS}${BEFORE_YOU_CSS}`;
+export const PANEL_CSS = `${PAGE_PANEL_CSS}${PICK_STRIP_CSS}${BEFORE_YOU_CSS}${OPPONENTS_CSS}${FIND_ROW_CSS}`;
 
 /** What the page itself was given and the panel asks with. */
 export interface LiveApp {
@@ -115,22 +119,29 @@ export function LiveDraft(props: LiveDraftProps): JSX.Element {
     (snapshot, slot, usual) => liveBoard(snapshot, slot, usual, openBig),
     [openBig],
   );
+  const called = <CalledLater from={{ ...app, token }} store={panel.store} />;
   return (
     <>
       <LookUp app={app} token={token} draftId={draftId} slot={panel.slot}>
-        <MateSaidContext.Provider value={said}>
-          <WithAdvice.Provider value={MatesBeforeYou}>
-            <LivePanel
-              wholePage
-              ownPage
-              {...panel}
-              {...SITE_PAGES}
-              board={board}
-              saveTag={save}
-              underAdvice={(view, state) => planCard({ ...app, token }, state, view, panel.slot)}
-            />
-          </WithAdvice.Provider>
-        </MateSaidContext.Provider>
+        <ReportExtraContext.Provider value={called}>
+          <MateSaidContext.Provider value={said}>
+            <WithAdvice.Provider value={MatesBeforeYou}>
+              <WithFaces>
+                <LivePanel
+                  wholePage
+                  ownPage
+                  {...panel}
+                  {...SITE_PAGES}
+                  board={board}
+                  saveTag={save}
+                  underAdvice={(view, state) =>
+                    planCard({ ...app, token }, state, view, panel.slot)
+                  }
+                />
+              </WithFaces>
+            </WithAdvice.Provider>
+          </MateSaidContext.Provider>
+        </ReportExtraContext.Provider>
       </LookUp>
       {/* Outside the players' view: nothing on the TV opens one. */}
       {big.isOpen ? (

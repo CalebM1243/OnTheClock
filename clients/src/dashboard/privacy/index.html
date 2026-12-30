@@ -213,7 +213,7 @@
             </nav>
             <h1>Privacy policy</h1>
             <p class="updated">What Handcuff keeps about you, and how to have it removed.</p>
-            <p class="updated">Last updated December 28, 2026.</p>
+            <p class="updated">Last updated December 29, 2026.</p>
             <p>
                 Handcuff is a draft helper for fantasy football on Sleeper and ESPN. It guesses
                 which players the other managers in a draft will take, from how people draft. This
@@ -538,6 +538,24 @@
                     encryption key writes none of it.
                 </li>
                 <li>
+                    So that you can practice and scout before next season, the server also keeps a
+                    copy of your ESPN league as its season ended, encrypted, for up to 400 days: the
+                    league's name and settings, team names, the draft, the final places and each
+                    team's last roster. It has no manager's name or ESPN account. For each team it
+                    holds a scrambled code of the owner, only to leave out people who asked not to
+                    be profiled. Only you see it. The league's next season takes its place, you can
+                    delete a league's copy by itself on the account page, and it goes with your
+                    account.
+                </li>
+                <li>
+                    If you switch on the Monday mock for a league, the server drafts it once a week
+                    and keeps those drafts, encrypted: the team names, who took which player at
+                    which pick, and the draft spot you chose. For the newest one it also keeps the
+                    list of players it was made from. It keeps at most 40 weeks for up to 2 leagues.
+                    Only you see them. Switching it off deletes them, and so does deleting your
+                    account.
+                </li>
+                <li>
                     To find out later how good ESPN's season projections are, the server also keeps
                     one copy a week of the player numbers from your league reads: ESPN player ids,
                     positions, injury statuses, this week's projection, season total left, average
@@ -599,6 +617,13 @@
                     your games, with both teams' and their players' points, encrypted on its disk,
                     so it can be drawn as a line. A league's last three weeks and the season's best
                     comeback are kept, until you delete your account.
+                </li>
+                <li>
+                    After a draft the server followed, it keeps how many of the other teams' picks
+                    it had named beforehand, by round and by team number, and the names of ten NFL
+                    players, encrypted on its disk. The names of people aren't kept. A card is
+                    deleted after the next season or with your account. The totals of all drafts
+                    together are kept too, and nobody is named in them.
                 </li>
                 <li>
                     When the waiver advice names pickups for your own team, the server keeps the

@@ -27,8 +27,10 @@ from ontheclock.alerts_push.store import PushStore
 from ontheclock.api import (
     advice_record,
     board,
+    called,
     chance_line,
     followed,
+    monday,
     picks,
     pickup_record,
     playoff_odds,
@@ -41,6 +43,7 @@ from ontheclock.board.mates import Mate
 from ontheclock.board.mates import read as read_mates
 from ontheclock.board.notes import Look
 from ontheclock.draft_readings import DraftReadings
+from ontheclock.league_copies import Kind
 from ontheclock.saved_league import SavedLeagues
 from ontheclock.story.shared import SharedStore
 from ontheclock.usage.features import Feature, name_of
@@ -123,6 +126,9 @@ def _board_notes(app: FastAPI, account_id: int, names: Names) -> Any:
         "draftPlans": [
             {"league": p.league, "plan": json.loads(p.body), "updatedAt": p.updated_at.isoformat()}
             for p in notes.plans(key)
+        ],
+        "goals": [
+            {"league": league, "goals": json.loads(body)} for league, body in notes.all_goals(key)
         ],
         "leaguemates": [
             {
@@ -232,6 +238,14 @@ def _chance_lines(app: FastAPI, account_id: int, names: Names) -> Any:
             "players": dict(line.names),
         }
         for season, week, line in store.everything(caller_key(account_id))
+    ]
+
+
+def _called(app: FastAPI, account_id: int, names: Names) -> Any:
+    store = called.get_called_of(app)
+    return [
+        {"season": season, **asdict(card)}
+        for season, _, card in store.everything(caller_key(account_id))
     ]
 
 
@@ -387,6 +401,22 @@ def _league_copies(app: FastAPI, account_id: int, names: Names) -> Any:
     ]
 
 
+def _last_seasons(app: FastAPI, account_id: int, names: Names) -> Any:
+    restorer = getattr(app.state, "league_restorer", None)
+    if restorer is None:
+        return []
+    rows = restorer.store.rows(account_id)
+    if rows is None:
+        raise RuntimeError("the saved league reads can't be listed")
+    copies = restorer.store.load(account_id, {row for row in rows if row[1] is Kind.LAST_SEASON})
+    # The codes of the teams' owners are no one's to read, the account's own included.
+    return [
+        {"leagueId": copy.league_id}
+        | {k: v for k, v in json.loads(copy.payload).items() if k != "owners"}
+        for copy in copies
+    ]
+
+
 def _imports(app: FastAPI, account_id: int, names: Names) -> Any:
     store = getattr(app.state, "imports", None)
     return [
@@ -396,6 +426,17 @@ def _imports(app: FastAPI, account_id: int, names: Names) -> Any:
             "addedAt": one.added_at.isoformat(),
         }
         for one in ([] if store is None else store.leagues(str(account_id)))
+    ]
+
+
+def _monday_mocks(app: FastAPI, account_id: int, names: Names) -> Any:
+    kept = monday.get_store_of(app).everything(account_id)
+    return [
+        {
+            "league": follow.model_dump(mode="json", by_alias=True),
+            "drafts": [draft.model_dump(mode="json", by_alias=True) for draft in drafts],
+        }
+        for follow, drafts in kept
     ]
 
 
@@ -411,8 +452,10 @@ EXPORTS: Mapping[str, Export] = {
     "advice-record": _advice_record,
     "pickup-record": _pickup_record,
     "chance-lines": _chance_lines,
+    "called-picks": _called,
     "prizes": _prizes,
     "season-previews": _season_previews,
+    "monday-mocks": _monday_mocks,
     "trade-offers": _trade_offers,
     "phone-alerts": _phone_alerts,
     "problem-reports": _problem_reports,
@@ -421,6 +464,7 @@ EXPORTS: Mapping[str, Export] = {
     "usage-days": _usage,
     "espn-waivers": _espn_leagues,
     "espn-league-copies": _league_copies,
+    "espn-last-season": _last_seasons,
     "league-imports": _imports,
 }
 
@@ -462,6 +506,7 @@ TABLES: Mapping[str, str] = {
     "notes": "board-notes",
     "list_order": "board-notes",
     "plans": "board-notes",
+    "goals": "board-notes",
     "looks": "board-notes",
     "mates": "board-notes",
     "prep_done": "board-notes",
@@ -489,6 +534,8 @@ TABLES: Mapping[str, str] = {
     "picks": "game-picks",
     "prizes": "prizes",
     "previews": "season-previews",
+    "monday_leagues": "monday-mocks",
+    "monday_weeks": "monday-mocks",
 }
 """Every table that keeps something about a person, and the holder whose export gives it.
 ``test_account_export.py`` fails on a table that is neither here nor in the next."""
@@ -501,6 +548,7 @@ TABLES_LEFT_OUT: Mapping[str, str] = {
     "tokens": "Secrets: the prints of the connected apps' keys.",
     "sent": "Marks of which kickoff alerts went out; the messages themselves are given.",
     "scores": "Marks of which touchdown alerts went out; the messages themselves are given.",
+    "monday_lists": "The public lists of players the newest two Monday mocks were made from.",
     "gone": "Marks of which league reads ran out, so a page can say so.",
     "agreed": "Which words of the consent box were agreed to for a shared league, given "
     "under 'imports'.",

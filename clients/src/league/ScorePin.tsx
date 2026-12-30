@@ -9,7 +9,8 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { LineupOut } from "../core/api.gen";
 import { TeamDisc } from "../site/TeamDisc";
 import { chance } from "./lineup-words";
-import { barChances, oldScores, ourCount, stageOf } from "./MatchupCard";
+
+import { oldScores, ourCount, barChances, stageOf } from "./matchup-words";
 
 /** What the bar says at its right end, or `null` when there is nothing to say it of. */
 function verdict(lineup: LineupOut): { words: string; rest: string } | null {

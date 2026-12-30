@@ -9,7 +9,9 @@ given.
 from __future__ import annotations
 
 import random
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import date
 from typing import Annotated, Literal
 
 from pydantic import Field, model_validator
@@ -212,6 +214,17 @@ TRADES_LEFT_OUT = (
 )
 
 
+def last_season_note(read: date) -> str:
+    """Said wherever a league's last-season copy is used."""
+    return (
+        f"Your league as it was on {read:%B} {read.day}. Open it on ESPN after it is renewed "
+        "to bring it up to date."
+    )
+
+
+Order = Literal["set", "last", "chosen", "random"]
+
+
 @dataclass
 class LeftOut:
     """What a league has that practice does not use, and what was changed for this
@@ -223,10 +236,16 @@ class LeftOut:
     traded_picks: bool = False
     swapped_with: str | None = None
     """The team the person swapped first-round spots with."""
+    last_season: date | None = None
+    """The day ESPN was read for last season's copy of the league, when that is used."""
+    order: Order = "random"
+    """Where the first-round order came from: the league's own, last season's draft, the
+    spot the person chose (the others at random), or at random."""
 
     def notes(self, *, auction: bool) -> tuple[str, ...]:
         """The sentences to show; an auction has no picks to trade."""
         return (
+            *((last_season_note(self.last_season),) if self.last_season else ()),
             *((KEEPERS_LEFT_OUT,) if self.keepers else ()),
             *((TRADES_LEFT_OUT,) if self.traded_picks and not auction else ()),
             *(
@@ -258,6 +277,20 @@ def swap_spot(context: DraftContext, me: str, slot: int) -> tuple[DraftContext, 
         for m in context.managers
     )
     return context.model_copy(update={"slot_to_manager_id": slot_map, "managers": managers}), other
+
+
+def order_of(
+    slot_map: Mapping[int, str], ids: Sequence[str], last: Sequence[str], *, held: bool
+) -> tuple[dict[int, str] | None, Order]:
+    """A league's first-round order and where it is from. ``held``: the draft it is from is
+    over. ``last``: the order of the season before, used while this one has none and the
+    teams are the same. ``None``: there is none, so the caller draws one."""
+    whole = list(range(1, len(ids) + 1))
+    if sorted(slot_map) == whole and sorted(slot_map.values()) == sorted(ids):
+        return dict(slot_map), "last" if held else "set"
+    if sorted(last) == sorted(ids):
+        return dict(enumerate(last, start=1)), "last"
+    return None, "random"
 
 
 ORDER_NOT_SET = (
@@ -293,6 +326,7 @@ async def read_sleeper_league(
     need_order: bool = False,
     left_out: LeftOut | None = None,
     carry: bool = False,
+    last_order: Sequence[str] = (),
 ) -> DraftContext:
     """A Sleeper league's draft settings and leaguemates, as a draft still to be held.
 
@@ -304,7 +338,8 @@ async def read_sleeper_league(
     Sleeper can't be read. ``need_order``: a league whose order isn't set is refused, not
     given a random one (a draft entered by hand needs the real order). ``carry``: a snake
     draft still to be held keeps the league's kept players and traded picks. ``left_out``
-    is told which of the two the league has and are not used."""
+    is told which of the two the league has and are not used. ``last_order``: as in
+    :func:`order_of`."""
     league = await client.get_league(league_id)
     drafts = await client.get_league_drafts(league_id)
     if not drafts:
@@ -344,15 +379,15 @@ async def read_sleeper_league(
     managers = [m for m in read.managers if m.platform_id]
     if len(managers) < MIN_TEAMS or len(managers) != read.settings.teams:
         raise LeagueNotUsableError("this league's teams can't be read")
-    slot_map = dict(read.slot_to_manager_id)
-    if sorted(slot_map) != list(range(1, len(managers) + 1)) or len(set(slot_map.values())) != len(
-        managers
-    ):
+    order = [m.platform_id for m in managers]
+    slot_map, where = order_of(read.slot_to_manager_id, order, last_order, held=not ahead)
+    if left_out is not None:
+        left_out.order = where
+    if slot_map is None:
         if need_order:
             raise LeagueNotUsableError(ORDER_NOT_SET)
-        order = [m.platform_id for m in managers]
         rng.shuffle(order)
-        slot_map = {slot: pid for slot, pid in enumerate(order, start=1)}
+        slot_map = dict(enumerate(order, start=1))
     slot_of = {pid: slot for slot, pid in slot_map.items()}
     return read.model_copy(
         update={

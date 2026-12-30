@@ -18,6 +18,7 @@ import { Loading } from "../league/Loading";
 import { DraftsOnly } from "../site/DraftsOnly";
 import { LeagueBar } from "../site/LeagueBar";
 import { loadSetupWithLeague } from "../site/league-link";
+import { lastSeasonLine } from "../site/last-season";
 import { practiceHref } from "../site/practice-link";
 import { loadScouting, shareText, type Platform, type Scouted } from "./load";
 import { shortHabits } from "./short-habit";
@@ -82,6 +83,7 @@ export function ScoutingApp(props: ScoutingAppProps): JSX.Element {
           token={token}
           fetch={props.fetch}
           choose={choose}
+          lastSeason
         />
         <DraftsOnly setup={setup} storage={storage} />
         {source.kind === "typed" ? (
@@ -241,6 +243,7 @@ function Body(props: {
 export function freshnessText(report: ScoutingReport, now: number): string {
   const age = ageText(report.readAt, now);
   if (age === "") return "";
+  if (report.lastSeason && report.readAt !== null) return lastSeasonLine(report.readAt);
   return `Sent by the extension from the ESPN league page (${age}). Open the league on ESPN again to refresh it.`;
 }
 
