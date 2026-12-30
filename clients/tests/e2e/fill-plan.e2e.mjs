@@ -120,13 +120,13 @@ async function open(browser, device, colorScheme, width) {
 }
 
 /** The draft being followed, whose card shows the round's plan. */
-async function draftNight(browser) {
+async function draftNight(browser, device = PHONE) {
     const { server } = standInServer(recorded, {
         staticDir: dashboard,
         mine: { body: MINE, token: TOKEN },
     });
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-    const context = await contextWithStore(browser, PHONE);
+    const context = await contextWithStore(browser, device);
     context.setDefaultTimeout(WAIT);
     await context.addInitScript((token) => {
         globalThis.localStorage.setItem(
@@ -142,6 +142,17 @@ async function draftNight(browser) {
     await page.getByRole("button", { name: /Work League/ }).click();
     const card = page.getByRole("region", { name: "Your plan" });
     await card.waitFor();
+    // A short screen starts folded to the one line, so the advice stays in sight (#3216).
+    if (device.viewport.height <= 700) {
+        const line = card.getByRole("button", { name: /^Your plan: .+ next$/ });
+        await line.waitFor();
+        check((await line.getAttribute("aria-expanded")) === "false", "it starts folded");
+        if (shots) await page.screenshot({ path: join(shots, "draft-night-short.png") });
+        await context.close();
+        server.close();
+        server.closeAllConnections();
+        return;
+    }
     const text = await card.innerText();
     check(/(Ann|Bo|Cy|Dee|Eli|Fay) /.test(text), `the draft night card shows the plan: ${text}`);
     if (shots) await card.screenshot({ path: join(shots, "draft-night.png") });
@@ -175,6 +186,7 @@ try {
         await context.close();
     }
     await draftNight(browser);
+    await draftNight(browser, { ...PHONE, viewport: { width: 390, height: 664 } });
 } finally {
     clearTimeout(watchdog);
     await browser.close();
