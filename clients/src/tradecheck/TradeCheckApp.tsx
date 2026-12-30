@@ -4,9 +4,9 @@
  * your best lineup. Read-only: it never proposes or sends a trade.
  */
 import type { JSX } from "preact";
-import { useRef, useState } from "preact/hooks";
+import { useState } from "preact/hooks";
 
-import type { FoundPlayer, TradeCheckOut } from "../core/api.gen";
+import type { FoundPlayer } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import type { Failure, KeepersFetch } from "../keepers/ask";
 import { KeyForm, SignInRanOut } from "../site/KeyForm";
@@ -16,8 +16,9 @@ import { PageHeader } from "../site/PageHeader";
 import { SiteFooter } from "../ui/SiteNav";
 import { Answer } from "./Answer";
 import { takeTrade } from "./carry";
-import { checkTrade, MAX_SIDE, requestBody } from "./load";
+import { MAX_SIDE, requestBody } from "./load";
 import { Picker, type Finder } from "./Picker";
+import { useAnswer } from "./use";
 
 const LINE = "No league needed: name the players and see who gets more.";
 const MAX_TEAM = 25;
@@ -28,45 +29,17 @@ export interface TradeCheckProps {
   readonly fetch: KeepersFetch;
 }
 
-type Result =
-  | { readonly state: "idle" }
-  | { readonly state: "working" }
-  | { readonly state: "ok"; readonly answer: TradeCheckOut }
-  | { readonly state: "problem"; readonly message: string };
-
 type Players = readonly FoundPlayer[];
 const ids = (players: Players): string[] => players.map((p) => p.playerId);
 
-/** The two sides, your other players, and the newest question's answer: a change to any
- * of them hides it. */
+/** The two sides, your other players, and the newest question's answer. */
 function useCheck(props: TradeCheckProps, finder: Finder, setup: LeagueSetup) {
   const [carried] = useState(() => takeTrade(props.storage));
   const [give, setGive] = useState<Players>(carried.give);
   const [get, setGet] = useState<Players>(carried.get);
   const [team, setTeam] = useState<Players>([]);
-  const body = requestBody(setup, ids(give), ids(get), ids(team));
-  const question = JSON.stringify(body);
-  const [asked, setAsked] = useState<{ readonly question: string; readonly result: Result }>();
-  const latest = useRef(0);
-  const run = (): void => {
-    const mine = ++latest.current;
-    const show = (result: Result): void => setAsked({ question, result });
-    show({ state: "working" });
-    void checkTrade(props.fetch, props.serverUrl, finder.token, body).then((loaded) => {
-      if (mine !== latest.current) return;
-      if (loaded.kind === "ok") {
-        finder.onKeyProblem(null);
-        show({ state: "ok", answer: loaded.value });
-      } else if (loaded.kind === "needs-key") {
-        finder.onKeyProblem(loaded);
-        show({ state: "idle" });
-      } else {
-        show({ state: "problem", message: loaded.message });
-      }
-    });
-  };
-  const result: Result = asked?.question === question ? asked.result : { state: "idle" };
-  return { give, setGive, get, setGet, team, setTeam, result, run };
+  const answer = useAnswer(finder, requestBody(setup, ids(give), ids(get), ids(team)));
+  return { give, setGive, get, setGet, team, setTeam, ...answer };
 }
 
 function Trade(

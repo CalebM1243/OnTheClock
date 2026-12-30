@@ -1,10 +1,12 @@
 /** The news page's own styles. */
 import { CLUB_LINK_CSS } from "../site/ClubLink";
+import { HEADLINE_CSS } from "../ui/Headline";
 import { CLUB_LOGO_CSS } from "../teams/logo.styles";
 
 export const TODAY_CSS = `
 ${CLUB_LOGO_CSS}
 ${CLUB_LINK_CSS}
+${HEADLINE_CSS}
 .ot-news-views { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--ot-space-2); margin-bottom: var(--ot-space-3); }
 .ot-news-views a, .ot-news-further a { display: inline-flex; align-items: center; min-height: var(--ot-control); padding: 0 var(--ot-space-3); border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); color: var(--ot-text-2); text-decoration: none; }
 .ot-news-views a[aria-current] { background: var(--ot-inset); border-color: var(--ot-line-strong); color: var(--ot-text); font-weight: 700; }
@@ -18,5 +20,10 @@ ${CLUB_LINK_CSS}
 .ot-news li:last-child { border-bottom: 0; }
 .ot-news-words { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
 .ot-news-meta { color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.ot-news .ot-news-heads { margin: var(--ot-space-3) 0 0; color: var(--ot-text-2); font-size: var(--ot-text-sm); }
+.ot-news li:has(.ot-head) { align-items: flex-start; }
+.ot-news li:has(.ot-head) > .ot-tap { margin-top: -4px; }
+.ot-news-foot { display: flex; flex-direction: column; align-items: center; gap: var(--ot-space-1); margin-bottom: var(--ot-space-3); color: var(--ot-muted); font-size: var(--ot-text-sm); text-align: center; }
+.ot-news-foot p { margin: 0; }
 .ot-news-yours { font-size: var(--ot-text-sm); font-weight: 700; }
 `;
