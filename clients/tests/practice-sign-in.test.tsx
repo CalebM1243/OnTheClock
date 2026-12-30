@@ -146,10 +146,17 @@ describe("the practice form, signed out", () => {
     saveKept(tab, { settings: MINE, byHand: true, spot: null });
     const started = vi.fn();
     const fetch = vi.fn<PracticeFetch>(() => Promise.reject(new Error("no request expected")));
-    form({ tab, onStarted: started, api: { fetch, baseUrl: "https://otc.example", token: "" } });
+    // The spot tapped before the trip was saved in "Your league", and is chosen on the way back.
+    form({
+      tab,
+      setup: { ...DEFAULT_SETUP, slot: 6 },
+      onStarted: started,
+      api: { fetch, baseUrl: "https://otc.example", token: "" },
+    });
     expect(
       screen.getByRole<HTMLInputElement>("radio", { name: "I enter every pick" }).checked,
     ).toBe(true);
+    expect(spotValue()).toBe("6");
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Start the practice draft" })).toBeTruthy(),
     );

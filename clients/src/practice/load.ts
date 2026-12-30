@@ -137,7 +137,7 @@ export interface Client {
 export async function call<T>(
   client: Client,
   path: string,
-  method: "GET" | "POST" | "DELETE" = "GET",
+  method: "GET" | "POST" | "PUT" | "DELETE" = "GET",
   body?: unknown,
 ): Promise<Answer<T>> {
   // Without a safe address nothing is sent at all.

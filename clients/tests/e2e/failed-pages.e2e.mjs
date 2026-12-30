@@ -48,6 +48,7 @@ const SAYS = {
     injuries: "the practice report",
     leaders: "the week's scores",
     milestones: "the milestones",
+    monday: "your Monday mock",
     moves: "the list of moves",
     "near-the-goal": "these chances",
     "next-season": "early picks",
