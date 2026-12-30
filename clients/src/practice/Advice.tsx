@@ -11,6 +11,7 @@ import { ChannelClient, type ChannelOptions, type ChannelStatus } from "../core/
 import { DraftStore, type DraftState } from "../core/state";
 import type { PanelView } from "../core/view";
 import type { PlayerTag } from "../core/tags";
+import { NEXT_PICKS_CSS, NextPicks } from "../dashboard/NextPicks";
 import { FIND_ROW_CSS } from "../dashboard/find-row.styles";
 import { OPPONENTS_CSS, WithFaces } from "../dashboard/OpponentsPhone";
 import { PAGE_PANEL_CSS } from "../dashboard/sideways.styles";
@@ -20,6 +21,7 @@ import { useStars, type SaveTag } from "../ui/useStars";
 import { PageHeader } from "../site/PageHeader";
 import { SiteFooter } from "../ui/SiteNav";
 import { LivePanel } from "../ui/LivePanel";
+import { NextPicksSlot } from "../ui/next-picks-slot";
 import { planCard } from "../board/plan-now-later";
 import { useSiteTheme } from "../ui/useSiteTheme";
 import { AdvisedButton } from "./Advised";
@@ -44,7 +46,7 @@ import { useNotedPicks } from "./noted-picks";
 import { Tell, useSession, type Session } from "./session";
 
 /** The panel's styles, with the Opponents tab's, the position buttons' and the pick clock's. */
-export const PANEL_CSS = `${PAGE_PANEL_CSS}${OPPONENTS_CSS}${FIND_ROW_CSS}${CLOCK_CSS}`;
+export const PANEL_CSS = `${PAGE_PANEL_CSS}${OPPONENTS_CSS}${FIND_ROW_CSS}${CLOCK_CSS}${NEXT_PICKS_CSS}`;
 
 const ADVICE = { top: 150, advice: true, adviceTop: 40, report: true } as const;
 
@@ -145,23 +147,25 @@ function Advice(props: AdviceProps): JSX.Element {
   }, [serverUrl, createClient, draftId, slot, props.token, store]);
   useNotedPicks(store, draftId, slot, props.session.auto.mode !== null);
   return (
-    <WithFaces>
-      <LivePanel
-        {...(props.rolling ? {} : { turnSignal: {} })}
-        theme={useSiteTheme()}
-        store={store}
-        slot={slot}
-        tags={props.stars.tags}
-        stars={props.stars}
-        saveTag={props.save}
-        onChooseSlot={() => undefined}
-        onRetry={() => client?.retry()}
-        underAdvice={(view, state) =>
-          planCard({ serverUrl, token: props.token }, state, view, slot)
-        }
-        below={(view, state) => <Below a={props} view={view} state={state} />}
-      />
-    </WithFaces>
+    <NextPicksSlot.Provider value={NextPicks}>
+      <WithFaces>
+        <LivePanel
+          {...(props.rolling ? {} : { turnSignal: {} })}
+          theme={useSiteTheme()}
+          store={store}
+          slot={slot}
+          tags={props.stars.tags}
+          stars={props.stars}
+          saveTag={props.save}
+          onChooseSlot={() => undefined}
+          onRetry={() => client?.retry()}
+          underAdvice={(view, state) =>
+            planCard({ serverUrl, token: props.token }, state, view, slot)
+          }
+          below={(view, state) => <Below a={props} view={view} state={state} />}
+        />
+      </WithFaces>
+    </NextPicksSlot.Provider>
   );
 }
 
