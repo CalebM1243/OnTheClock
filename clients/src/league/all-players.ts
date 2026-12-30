@@ -193,8 +193,11 @@ export const leaguesWith = (row: PlayerRow): number => row.starts.length + row.b
 
 const topPoints = (row: PlayerRow): number => (row.scored ?? row.expected)?.high ?? -1;
 
+/** Defenders have no number from anyone: they stand after those who do. */
+const numbered = (row: PlayerRow): boolean => row.scored !== null || row.expected !== null;
+
 /** Your players: whoever starts somewhere first, then the ones in the most leagues, then who
- * is on now, still to play and done, then by points. */
+ * has a number, who is on now, still to play and done, then by points. */
 export function joinPlayers(rosters: readonly LeagueRoster[]): readonly PlayerRow[] {
   const all = rosters.flatMap((roster) =>
     (["starts", "bench", "against"] as const).flatMap((part) =>
@@ -206,21 +209,25 @@ export function joinPlayers(rosters: readonly LeagueRoster[]): readonly PlayerRo
     (a, b) =>
       Number(b.starts.length > 0) - Number(a.starts.length > 0) ||
       leaguesWith(b) - leaguesWith(a) ||
+      Number(numbered(b)) - Number(numbered(a)) ||
       STATES.indexOf(a.state) - STATES.indexOf(b.state) ||
       topPoints(b) - topPoints(a) ||
       a.player.name.localeCompare(b.player.name),
   );
 }
 
+/** He has scored, or still may: nobody cheers for a man on injured reserve. */
+const counts = (row: PlayerRow): boolean => row.state !== "done" || (row.scored?.high ?? 0) !== 0;
+
 /** Started by you and never against you: at most three, the most leagues first. */
 export const cheerFor = (rows: readonly PlayerRow[]): readonly PlayerRow[] =>
   rows
-    .filter((row) => row.starts.length > 0 && row.against.length === 0)
+    .filter((row) => row.starts.length > 0 && row.against.length === 0 && counts(row))
     .sort((a, b) => b.starts.length - a.starts.length)
     .slice(0, 3);
 
 export const bothWays = (rows: readonly PlayerRow[]): readonly PlayerRow[] =>
-  rows.filter((row) => row.starts.length > 0 && row.against.length > 0);
+  rows.filter((row) => row.starts.length > 0 && row.against.length > 0 && counts(row));
 
 /** "Starts in 2, bench in 1". */
 export function heldText(row: PlayerRow): string {
