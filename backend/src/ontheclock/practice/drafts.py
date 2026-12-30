@@ -662,9 +662,16 @@ class PracticeDraft(HeldDraft):
     ) -> list[DraftPick] | None:
         """Play the first ``rounds`` rounds on the caller's thread, the person's seat
         taking whom ``choose`` names (:mod:`ontheclock.practice.many`): the person's picks,
-        or ``None`` if ``stopped`` said so. Nothing goes to the draft's source."""
+        a kept player's among them, or ``None`` if ``stopped`` said so. Nothing goes to
+        the draft's source."""
         teams = self.context.settings.teams
-        mine: list[DraftPick] = []
+        mine: list[DraftPick] = [
+            pick
+            for pick in self.engine.picks
+            if pick.is_keeper
+            and pick.pick_no <= rounds * teams
+            and pick.manager.platform_id == self.me.platform_id
+        ]
         while (clock := self.engine.on_the_clock()) is not None and clock.pick_no <= rounds * teams:
             if stopped():
                 return None
@@ -672,7 +679,7 @@ class PracticeDraft(HeldDraft):
                 mine.append(self._apply(clock, self._find(choose(self.engine))))
             else:
                 self._apply(clock, self._player(self._draw(clock)))
-        return mine
+        return sorted(mine, key=lambda pick: pick.pick_no)
 
     async def _run_cpu(self) -> None:
         """The computer seats pick until it is the person's turn or the board is full.
