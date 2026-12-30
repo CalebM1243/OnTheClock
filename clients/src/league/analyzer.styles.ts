@@ -31,6 +31,23 @@ export const ANALYZER_CSS = `
 .otl-posn-list li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--ot-space-1); min-height: 44px; font-size: var(--ot-text-sm); }
 .otl-posn-who { min-width: 0; line-height: 1.2; overflow-wrap: anywhere; }
 .otl-posn-pts { color: var(--ot-text-2); font-variant-numeric: tabular-nums; }
+/* With a check mark at the row's outer edge: yours left, theirs right. */
+.otl-posn-list[data-side] li { grid-template-columns: var(--ot-space-6) auto minmax(0, 1fr); grid-template-areas: "pick pic who" "pick pic pts"; align-content: center; column-gap: var(--ot-space-2); row-gap: 0; padding: var(--ot-space-1) 0; }
+.otl-posn-list[data-side="theirs"] li { grid-template-columns: auto minmax(0, 1fr) var(--ot-space-6); grid-template-areas: "pic who pick" "pic pts pick"; }
+.otl-posn-list[data-side] .otl-pick { grid-area: pick; }
+.otl-posn-list[data-side] li > .ot-tap { grid-area: pic; }
+.otl-posn-list[data-side] .otl-posn-who { grid-area: who; align-self: end; }
+.otl-posn-list[data-side] .otl-posn-pts { grid-area: pts; align-self: start; }
+.otl-pick { order: 1; }
+.otl-pick { position: relative; z-index: 3; display: grid; place-items: center; min-height: var(--ot-control); cursor: pointer; }
+.otl-pick input { width: var(--ot-space-6); height: var(--ot-space-6); margin: 0; accent-color: var(--ot-accent-mark); }
+.otl-opened { container-type: inline-size; }
+@container (max-width: 18em) { .otl-posn-sides[data-two] { grid-template-columns: minmax(0, 1fr); } }
+.otl-tt-bar { display: flex; flex-direction: column; gap: var(--ot-space-2); margin: 0; background: var(--ot-surface); }
+.ots-card .otl-tt-bar p { margin: 0; }
+.otl-tt-bar-do { display: flex; gap: var(--ot-space-2); }
+.otl-tt-bar-do .ot-btn { flex: 1; }
+.otl-tt-said:empty { display: none; }
 .otl-start-over { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0 var(--ot-space-3); }
 .otl-start-over:empty { display: none; }
 .otl-start-over p { margin: 0; flex: 1 1 auto; color: var(--ot-text-2); font-size: var(--ot-text-base); }
@@ -109,7 +126,7 @@ export const ANALYZER_CSS = `
 .otl-analyze-bar { position: sticky; bottom: 0; z-index: 3; margin: 0 calc(-1 * var(--ot-space-3)); padding: var(--ot-space-3) var(--ot-space-3) max(var(--ot-space-3), env(safe-area-inset-bottom, 0px)); background: linear-gradient(transparent, var(--ot-bg) 12px); }
 /* With the keyboard up there is no room for it: it waits at its place under the teams. */
 .otl-analyzer:has(input[type="search"]:focus) .otl-analyze-bar { position: static; }
-@media (min-width: 700px) { .otl-analyze-bar .ot-btn { width: 320px; } }
+@media (min-width: 700px) { .otl-analyze-bar:not(.otl-tt-bar) .ot-btn { width: 320px; } }
 .otl-verdict { display: flex; align-items: center; gap: var(--ot-space-3); }
 .otl-without { display: flex; justify-content: space-between; align-items: center; gap: var(--ot-space-3); }
 .otl-verdict strong { font-family: var(--ot-font-head); font-size: var(--ot-text-xl); line-height: 1.15; }
