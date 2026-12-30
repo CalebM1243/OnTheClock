@@ -133,8 +133,12 @@ def test_the_largest_differences_of_the_season() -> None:
 
 
 LISTED = {
-    "me": SimpleNamespace(name="Me Person", team="SEA", espn_id=11, position=Position.WR),
-    "mate": SimpleNamespace(name="Mate Person", team="SEA", espn_id=None, position=Position.WR),
+    "me": SimpleNamespace(
+        player_id="me", name="Me Person", team="SEA", espn_id=11, position=Position.WR
+    ),
+    "mate": SimpleNamespace(
+        player_id="mate", name="Mate Person", team="SEA", espn_id=None, position=Position.WR
+    ),
 }
 
 

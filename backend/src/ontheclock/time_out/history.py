@@ -22,6 +22,7 @@ import gzip
 import json
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 
 from ontheclock.domain.nfl import normalize_team
@@ -30,6 +31,8 @@ from ontheclock.time_out.parts import LABELS, part_of
 
 TABLES = ("injuries", "weekly_rosters", "snap_counts")
 SEASONS = 5
+FILE = Path(__file__).with_name("history.json.gz")
+"""The packed file the server ships with."""
 POSITIONS = ("QB", "RB", "FB", "WR", "TE", "K")
 ON_ROSTER = frozenset({"ACT", "INA", "RES", "EXE"})
 HURT_RESERVE = frozenset({"R01", "R04", "R48"})
@@ -261,6 +264,12 @@ def read(path: Path) -> History | None:
         return History(int(body["first"]), int(body["last"]), players, espn)
     except (OSError, EOFError, ValueError, KeyError, TypeError, AttributeError):
         return None
+
+
+@lru_cache(maxsize=1)
+def held(path: Path) -> History | None:
+    """:func:`read`, once."""
+    return read(path)
 
 
 def label(part: str) -> str:
