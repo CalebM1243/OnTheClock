@@ -42,6 +42,12 @@ html:has(.otl-pre[open]) { overflow: hidden; }
 .otl-pre-who { max-width: 100%; font-weight: 600; }
 .otl-pre-points { font-variant-numeric: tabular-nums; }
 .otl-pre-why { color: var(--ot-muted); font-size: var(--ot-text-xs); }
+.otl-pre-left { display: grid; gap: var(--ot-space-2); padding: 0; list-style: none; }
+.otl-pre-left li { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "face who points" "face why points"; column-gap: var(--ot-space-2); align-items: center; min-height: 44px; font-size: var(--ot-text-sm); }
+.otl-pre-left li > :first-child { grid-area: face; }
+.otl-pre-left .otl-pre-who { grid-area: who; align-self: end; }
+.otl-pre-left .otl-pre-why { grid-area: why; align-self: start; }
+.otl-pre-left .otl-pre-points { grid-area: points; text-align: right; }
 .otl-pre-more > summary { min-height: 44px; display: flex; align-items: center; font-weight: 600; cursor: pointer; }
 .otl-pre-games { display: grid; gap: var(--ot-space-2); padding: 0; list-style: none; }
 .otl-pre-games li { display: grid; gap: var(--ot-space-1); padding: var(--ot-space-2) 0; border-top: 1px solid var(--ot-line); }

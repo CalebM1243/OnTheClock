@@ -58,6 +58,7 @@ import {
 } from "./trade-load";
 import { Loading } from "./Loading";
 import { dynastyLeague, knownPlay } from "./kind";
+import { carryHref, keepNames } from "../core/trade-carry";
 import type { LeagueTab, TabProps } from "./types";
 
 export interface TradeAnalyzerProps {
@@ -762,7 +763,12 @@ function TradeBuilder(props: TradeAnalyzerProps & { readonly league: TradeLeague
   return (
     <>
       <Switch view={view} find={canFind} teams={canTeams} onPick={find.setView} />
-      <Notes league={league} platform={props.platform} dynasty={props.dynasty === true} />
+      <Notes
+        league={league}
+        platform={props.platform}
+        dynasty={props.dynasty === true}
+        picks={checking.picks}
+      />
       {find.opened && (
         <div hidden={view !== "find" && canFind}>
           <Suggestions
@@ -834,6 +840,7 @@ function Notes(props: {
   readonly league: TradeLeagueOut;
   readonly platform: Platform;
   readonly dynasty: boolean;
+  readonly picks: ReturnType<typeof useTradePicks>;
 }): JSX.Element {
   const deadline = deadlineNotice(props.league, Date.now());
   const sourceLine = weeklySourceText(props.league.weeklySource);
@@ -852,13 +859,28 @@ function Notes(props: {
           {props.dynasty && (
             <>
               {" "}
-              <a href="/app/dynasty/#trade">Check it with dynasty values</a>
+              <DynastyLink league={props.league} picks={props.picks} />
             </>
           )}
         </p>
       )}
     </div>
   );
+}
+
+/** To Dynasty values, with the picked trade where it is your own (#3200). */
+function DynastyLink(props: {
+  readonly league: TradeLeagueOut;
+  readonly picks: ReturnType<typeof useTradePicks>;
+}): JSX.Element {
+  const { league, picks } = props;
+  const of = (teamId: string, ids: ReadonlySet<string>): TradePlayerOut[] =>
+    league.teams.find((t) => t.teamId === teamId)?.players.filter((p) => ids.has(p.playerId)) ?? [];
+  const mine = league.teams.some((t) => t.mine && t.teamId === picks.teamA);
+  const give = mine ? of(picks.teamA, picks.givesA) : [];
+  const get = mine ? of(picks.teamB, picks.givesB) : [];
+  useEffect(() => keepNames(() => sessionStorage, [...give, ...get]));
+  return <a href={carryHref(give, get)}>Check it with dynasty values</a>;
 }
 
 /** The views: checking a trade, the ideas, and every team's spots. */

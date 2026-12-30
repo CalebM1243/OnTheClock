@@ -6,6 +6,7 @@ import { failure, LOAD_TIMEOUT_MS, request, type Failure, type LeagueFetch } fro
 export type LoadedLeagueNews = { readonly kind: "ok"; readonly news: LeagueNewsOut } | Failure;
 
 export interface NewsAsk {
+  readonly platform: "sleeper" | "espn";
   readonly leagueId: string;
   readonly username: string;
   /** How many weeks back, 0 for this week. */
@@ -22,7 +23,7 @@ export function loadLeagueNews(
   asked: NewsAsk,
 ): Promise<LoadedLeagueNews> {
   const query = new URLSearchParams({
-    platform: "sleeper",
+    platform: asked.platform,
     league: asked.leagueId,
     week: String(asked.week),
     ...(asked.username === "" ? {} : { user: asked.username }),

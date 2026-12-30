@@ -145,6 +145,23 @@ def test_the_server_redacts_its_root_handlers() -> None:
         root.removeHandler(added)
 
 
+@pytest.mark.parametrize("level", ["DEBUG", "INFO", "ERROR"])
+def test_the_server_never_writes_the_web_clients_request_lines(level: str) -> None:
+    """httpx logs each request's full address at INFO, and a phone alert's address is the
+    phone's secret: whatever the server's log level, these stay at WARNING or above."""
+    names = ("httpx", "httpcore", "httpx2", "httpcore2")
+    before = {name: logging.getLogger(name).level for name in ("", *names)}
+    try:
+        logging.getLogger().setLevel(level)  # pytest has set logging up: basicConfig won't
+        for name in names:
+            logging.getLogger(name).setLevel(logging.DEBUG)
+        create_app(Settings(environment="test", log_level=level))
+        assert all(logging.getLogger(name).level >= logging.WARNING for name in names)
+    finally:
+        for name, was in before.items():
+            logging.getLogger(name).setLevel(was)
+
+
 @pytest.mark.parametrize("unit", ["a", "1", "a.", "1.", "a:", "a@", "00000000-", "%31", "user="])
 def test_a_very_long_line_is_cleaned_quickly(unit: str) -> None:
     """Lines are cleaned on the event loop, so the time must grow with the length only

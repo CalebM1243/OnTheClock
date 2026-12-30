@@ -51,7 +51,7 @@ export function grouped(games: readonly NflGameOut[], sides: Sides): readonly Gr
 const OFF = { postponed: "Postponed", canceled: "Canceled" } as const;
 
 /** Where the game stands on its card, and the channel while it can still be watched. */
-export function stateParts(game: NflGameOut): {
+export function stateParts(game: Pick<NflGameOut, "state" | "time" | "kickoff" | "channel">): {
   readonly now: string;
   readonly channel: string | null;
 } {

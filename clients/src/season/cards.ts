@@ -78,27 +78,38 @@ function finishCard(mine: Mine): StoryCard | null {
 }
 
 /** The week nobody in the league beat you in, when that was so. */
-function topOfLeague({ input }: Mine, week: number, points: number): boolean {
+function topOfLeague(input: RecapInput, week: number, points: number): boolean {
   const all = input.transactions?.regret?.teams ?? [];
   return (
     all.length > 1 && all.every((t) => t.weeks.every((w) => w.week !== week || w.actual <= points))
   );
 }
 
-function bestWeek(mine: Mine): StoryCard | null {
-  const weeks = regretOf(mine)?.weeks ?? [];
+/** A team's highest week, and whether nobody in the league scored more in it. */
+export function bestWeekOf(
+  input: RecapInput,
+  you: number,
+): { readonly week: number; readonly points: number; readonly top: boolean } | null {
+  const weeks = input.transactions?.regret?.teams.find((t) => t.team === you)?.weeks ?? [];
   const best = [...weeks].sort((a, b) => b.actual - a.actual)[0];
   if (best === undefined || best.actual <= 0) return null;
-  const top = topOfLeague(mine, best.week, best.actual);
+  const { week, actual: points } = best;
+  return { week, points, top: topOfLeague(input, week, points) };
+}
+
+function bestWeek({ input, you }: Mine): StoryCard | null {
+  const best = bestWeekOf(input, you);
+  if (best === null) return null;
+  const points = best.points.toFixed(1);
   return {
     id: "best-week",
     title: "Your best week",
-    big: best.actual.toFixed(1),
+    big: points,
     lines: [
       { text: `Points in week ${best.week}.` },
-      ...(top ? [{ text: "The most in your league that week." }] : []),
+      ...(best.top ? [{ text: "The most in your league that week." }] : []),
     ],
-    short: `Best week: ${best.actual.toFixed(1)} points (week ${best.week})`,
+    short: `Best week: ${points} points (week ${best.week})`,
   };
 }
 
