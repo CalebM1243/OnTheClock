@@ -107,6 +107,12 @@ export function shownLines(
     .sort((a, b) => b.row.day.localeCompare(a.row.day) || a.at.rank - b.at.rank);
 }
 
+function yoursWords(at: Standing, several: boolean): string {
+  const last = at.yoursLast;
+  const words = last === undefined ? "Yours" : "Yours last season";
+  return several ? `${words} in ${(last ?? at.yours).join(", ")}` : words;
+}
+
 function Row(props: { readonly line: Line; readonly several: boolean }): JSX.Element {
   const { row, facts, at } = props.line;
   const team = row.team ?? "";
@@ -117,11 +123,7 @@ function Row(props: { readonly line: Line; readonly several: boolean }): JSX.Ele
       <span class="ot-news-words">
         <strong>{row.name}</strong>
         <span>{facts.map((f) => changeWords(f, row.position)).join(" ")}</span>
-        {at.rank === 0 && (
-          <span class="ot-news-yours">
-            {props.several ? `Yours in ${at.yours.join(", ")}` : "Yours"}
-          </span>
-        )}
+        {at.rank === 0 && <span class="ot-news-yours">{yoursWords(at, props.several)}</span>}
         {at.rank === 1 && <span class="ot-news-meta">On your list</span>}
       </span>
       {team !== "" && (

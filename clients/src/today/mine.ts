@@ -11,6 +11,8 @@ import { FREE, ownersOf, YOURS, type Owners } from "../teams/owners";
 export interface League {
   readonly name: string;
   readonly owners: Owners;
+  /** Its season is over and no new draft has been held: the rosters are last season's. */
+  readonly last?: true;
 }
 
 export interface Followed {
@@ -27,6 +29,7 @@ async function leagueOf(
   token: string,
   league: MyLeague,
 ): Promise<League | null> {
+  const last = league.over;
   const got = await loadTradeLeague(
     fetch,
     serverUrl,
@@ -34,10 +37,29 @@ async function leagueOf(
     league.platform,
     league.leagueId,
     league.username,
+    undefined,
+    last,
   );
   return got.kind === "ok"
-    ? { name: league.name, owners: ownersOf(got.league, league.platform) }
+    ? {
+        name: league.name,
+        owners: ownersOf(got.league, league.platform),
+        ...(last ? { last } : {}),
+      }
     : null;
+}
+
+/** The leagues whose rosters say who is whose: those being played, then the finished ones
+ * whose new draft is still to come (#3046). */
+function counted(all: readonly MyLeague[]): readonly MyLeague[] {
+  const known = all.filter((l) => l.platform !== "yahoo");
+  const drafted = (old: MyLeague): boolean =>
+    old.platform === "sleeper" &&
+    known.some((l) => l.platform === "sleeper" && l.renewedFrom === old.leagueId && !l.undrafted);
+  return [
+    ...known.filter((l) => !l.over && !l.undrafted),
+    ...known.filter((l) => l.over && !drafted(l)),
+  ].slice(0, MAX_READ);
 }
 
 async function listOf(
@@ -70,9 +92,8 @@ export async function loadFollowed(
     loadMyLeagues({ fetch, serverUrl, token }, username),
     listOf(fetch, serverUrl, token),
   ]);
-  const open = found.leagues.filter((l) => !l.over && !l.undrafted && l.platform !== "yahoo");
   const read = await Promise.all(
-    open.slice(0, MAX_READ).map((l) => leagueOf(fetch, serverUrl, token, l)),
+    counted(found.leagues).map((l) => leagueOf(fetch, serverUrl, token, l)),
   );
   return { leagues: read.filter((l) => l !== null), listed };
 }
@@ -82,6 +103,8 @@ export interface Standing {
   readonly rank: 0 | 1 | 2;
   /** The leagues he is on your team in. */
   readonly yours: readonly string[];
+  /** He was in no team of yours now, but was in these when their season ended. */
+  readonly yoursLast?: readonly string[];
   /** Somebody has him, or he is one people know. */
   readonly shown: boolean;
 }
@@ -91,14 +114,18 @@ export function standing(row: NewsOut, followed: Followed): Standing {
   const spot = { playerId: row.playerId, espnId: row.espnId, name: row.name } as SpotOut;
   const owners = followed.leagues.map((l) => ({
     name: l.name,
+    last: l.last === true,
     owner: l.owners.of(spot, row.position),
   }));
-  const yours = owners.filter((o) => o.owner === YOURS).map((o) => o.name);
+  const mine = owners.filter((o) => o.owner === YOURS);
+  const yours = mine.filter((o) => !o.last).map((o) => o.name);
+  const yoursLast = yours.length > 0 ? [] : mine.map((o) => o.name);
   const listed = followed.listed.has(row.playerId);
   const taken = owners.some((o) => o.owner !== null && o.owner !== FREE);
   return {
-    rank: yours.length > 0 ? 0 : listed ? 1 : 2,
+    rank: mine.length > 0 ? 0 : listed ? 1 : 2,
     yours,
+    ...(yoursLast.length > 0 ? { yoursLast } : {}),
     shown: row.known || listed || taken,
   };
 }
