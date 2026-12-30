@@ -39,6 +39,7 @@ import {
   type HandCopy,
 } from "./hand-copy";
 import { PastDrafts } from "./Past";
+import { PastYearRow } from "./next";
 import { forgetPast, freshLast, lastAlone, loadLast, loadPast, saveLast } from "./past-list";
 import { DraftLater } from "./PanelLater";
 import { useHeadingAfter } from "./place";
@@ -623,6 +624,7 @@ function SetupScreen(props: {
             />
             {/* Under Start, not over it: Start stays on a phone's first screen (#1969). */}
             <DraftsOnly setup={setup} storage={props.props.storage} />
+            <PastYearRow />
             <PastDrafts
               past={past}
               onClear={() => {
