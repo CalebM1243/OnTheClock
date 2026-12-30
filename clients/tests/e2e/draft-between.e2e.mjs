@@ -122,7 +122,7 @@ function listed(scene) {
     return scene.others ? [first, second] : [first];
 }
 
-async function open(browser, base, scene, settings) {
+async function open(browser, base, scene, settings, before) {
     const context = await browser.newContext({
         ...settings,
         timezoneId: "America/Chicago",
@@ -149,8 +149,8 @@ async function open(browser, base, scene, settings) {
                     hasPlayers: scene.status !== "pre_draft",
                 },
             });
-        if (scene.day && url.includes("/keepers/sleeper/"))
-            return route.fulfill({ json: { league: scene.day, players: [] } });
+        const own = scene.answers && Object.keys(scene.answers).find((end) => url.includes(end));
+        if (own) return route.fulfill({ json: scene.answers[own] });
         if (url.includes("draft-reading")) return route.fulfill({ json: {} });
         return route.fulfill({ status: 404, json: {} });
     });
@@ -161,6 +161,7 @@ async function open(browser, base, scene, settings) {
         for (const [key, value] of Object.entries(kept))
             globalThis.localStorage.setItem(key, value);
     }, scene.store);
+    await before?.(page);
     await page.goto(`${base}/`, { waitUntil: "load" });
     await page.locator(".otd-lobby :is(.otd-lead, .otd-done)").waitFor();
     await page.locator(".otd-privacy").waitFor();
@@ -203,42 +204,176 @@ function measure() {
 
 const part = (found, name) => found.parts.find((p) => p.name.split(" ").includes(name));
 
-/** The league's draft day read too, with no order yet: "Your first six rounds" asks the spot. */
+/** One of the drafts that "Play it out" plays. */
+const run = (n) => ({
+    picks: [1, 2, 3, 4, 5, 6].map((round) => ({
+        pickNo: (round - 1) * 12 + 5,
+        round,
+        playerId: String(round * 10 + n),
+        name: `${PICKS[round - 1].name} ${["I", "II", "III"][n]}`,
+        position: ["RB", "WR", "TE"][n],
+        nflTeam: "KC",
+    })),
+});
+/** Everything else of the page is there too, with no order yet: "Your first six rounds" asks
+ * the spot, and this browser can take alerts, so the list ends with the reminder. */
 const UNORDERED = {
     ...SCENES["before, no spot"],
-    day: {
-        teams: 12,
-        scoring: "ppr",
-        lineup: "1qb",
-        flex: 1,
-        bench: 6,
-        kicker: true,
-        tePremium: 0,
-        passTd: 4,
-        draftType: "snake",
-        budget: 200,
-        slot: null,
-        draftDate: DRAFT,
-        drafted: false,
+    answers: {
+        "/keepers/sleeper/": {
+            league: {
+                teams: 12,
+                scoring: "ppr",
+                lineup: "1qb",
+                flex: 1,
+                bench: 6,
+                kicker: true,
+                tePremium: 0,
+                passTd: 4,
+                draftType: "snake",
+                budget: 200,
+                slot: null,
+                draftDate: DRAFT,
+                drafted: false,
+            },
+            players: [],
+        },
+        "/api/v1/alerts": { available: true, publicKey: "BA", draftReminders: false },
+        "/board?": {
+            season: "2027",
+            teams: 12,
+            ppr: 1,
+            historyDays: 3,
+            replacement: {},
+            players: PICKS.map(({ name }, i) => ({
+                playerId: String(5000 + i),
+                name,
+                position: "WR",
+                team: "KC",
+                points: 300 - i,
+                value: 100 - i,
+                valueRank: i + 1,
+                overallTier: 1,
+                positionTier: 1,
+                adp: i + 1.4,
+                adpGap: 0,
+                label: null,
+                adpChange: null,
+                injury: null,
+                bye: null,
+            })),
+            adpDays: 8,
+            source: "madeup",
+            passTd: 4,
+            superflex: false,
+            listField: "adp_ppr",
+            unread: false,
+            researchUsed: false,
+        },
+        [`/practice/leagues/${ID}`]: { teams: [{ teamId: "1", name: "casey" }] },
+        "/practice/first-rounds": {
+            state: "done",
+            done: 3,
+            total: 3,
+            rounds: 6,
+            runs: [0, 1, 2].map(run),
+        },
     },
 };
 
-/** That card's words, box and button start on one line down it (issue #3217). */
-async function checkFirstRounds(browser, base, what, settings) {
-    const { context, page } = await open(browser, base, UNORDERED, settings);
-    const card = page.getByRole("region", { name: "Your first six rounds" });
-    await card.waitFor();
-    const [head, ...edges] = await card.evaluate((root) => {
+/** The same four days before, with a long list of things to do beside the card. */
+const LONG = {
+    ...UNORDERED,
+    now: "2027-08-25T15:00Z",
+    answers: {
+        ...UNORDERED.answers,
+        "/draft-reading": { espn: null, sleeper: null },
+        "/board/notes": [],
+        "/plans/": { rounds: [] },
+    },
+};
+
+/** Where the words, box and button of "Your first six rounds" start (#3217), and the reminder
+ * at the end of the list: its box, its words and the line under them (#3236). */
+function measurePrep() {
+    const drawn = (node) => {
         const range = document.createRange();
-        range.selectNode(root.querySelector("label").firstChild);
-        const drawn = [...root.querySelectorAll("h2, p, .ot-btn"), range];
-        return drawn.map((e) => Math.round(e.getBoundingClientRect().left));
+        range.selectNodeContents(node);
+        return range.getBoundingClientRect();
+    };
+    const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+    const first = document.querySelector(".otl-first");
+    const spot = document.createRange();
+    spot.selectNode(first.querySelector("label").firstChild);
+    return {
+        edges: [...first.querySelectorAll("h2, p, .ot-btn"), spot].map((e) =>
+            Math.round(e.getBoundingClientRect().left),
+        ),
+        tick: box(".ots-ready-remind input"),
+        words: drawn(document.querySelector(".ots-ready-remind label span")),
+        hint: drawn(document.querySelector(".ots-ready-hint")),
+        lead: box(".otd-lead"),
+        go: box(".otd-lead-go"),
+        first: first.getBoundingClientRect(),
+        left: box(".otd-left"),
+        around: box(".otl-around"),
+    };
+}
+
+/** The page of the week before the draft, all of it. */
+async function checkPrep(browser, base, what, settings, scene = UNORDERED) {
+    const { context, page } = await open(browser, base, scene, settings, async (page) => {
+        // The card is there before what goes under it.
+        await page.route("**/DraftPrep-*.js", async (route) => {
+            await new Promise((resolve) => setTimeout(resolve, 1200));
+            await route.fallback();
+        });
     });
+    const button = page.locator(".otd-lead-go");
+    const before = (await button.boundingBox()).y;
+    await page.getByRole("region", { name: "Your first six rounds" }).waitFor();
+    await page.getByLabel("Remind me before my drafts").waitFor();
+    await page.waitForTimeout(300);
+    const shot = async (name) => {
+        if (shots)
+            await page.screenshot({ path: join(shots, `${name}-${what}.png`), fullPage: true });
+    };
+    await shot("prep");
+    const at = JSON.parse(JSON.stringify(await page.evaluate(measurePrep)));
     check(
-        edges.length > 2 && edges.every((at) => at === head),
-        `${what}: "Your first six rounds" has one left edge (${head}, ${edges})`,
+        at.edges.length > 3 && new Set(at.edges).size === 1,
+        `${what}: "Your first six rounds" has one left edge (${at.edges})`,
     );
-    if (shots) await card.screenshot({ path: join(shots, `first-rounds-${what}.png`) });
+    check(
+        at.tick.right <= at.words.left && at.tick.top < at.words.bottom,
+        `${what}: the reminder's box stands before its words`,
+    );
+    check(at.hint.top >= at.words.bottom, `${what}: nothing is printed over the reminder`);
+    check(at.go.top === before, `${what}: the card's buttons stay where they were drawn`);
+    if (at.left.left > at.lead.right) {
+        const below = Math.round(at.first.top - at.lead.bottom);
+        check(
+            below === 16 && at.first.left === at.lead.left,
+            `${what}: the rounds stand right under the card (${below})`,
+        );
+        const beside = scene === LONG ? at.first.bottom : at.lead.bottom;
+        check(
+            Math.abs(at.left.bottom - beside) < 1,
+            `${what}: the list ends where ${scene === LONG ? "the rounds end" : "the card ends"}`,
+        );
+        const room = Math.round(at.lead.bottom - at.go.bottom);
+        check(room < 100, `${what}: no empty half in the card (${room})`);
+        check(
+            Math.round(at.around.top - at.left.bottom) === 16,
+            `${what}: who goes first stands right under the list`,
+        );
+    }
+    await page.getByLabel("Your draft spot").selectOption("5");
+    await page.getByRole("button", { name: "Play it out" }).click();
+    await page.locator(".otl-first-rounds").waitFor();
+    await shot("played");
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth);
+    check(wide <= page.viewportSize().width, `${what}: played out, nothing runs off (${wide})`);
     await context.close();
 }
 
@@ -379,8 +514,9 @@ try {
     }
     for (const colorScheme of ["light", "dark"]) {
         const wide = { viewport: { width: 1440, height: 900 }, colorScheme };
-        await checkFirstRounds(browser, base, `laptop-${colorScheme}`, wide);
-        await checkFirstRounds(browser, base, `phone-${colorScheme}`, { ...PHONE, colorScheme });
+        await checkPrep(browser, base, `laptop-${colorScheme}`, wide);
+        await checkPrep(browser, base, `laptop-long-${colorScheme}`, wide, LONG);
+        await checkPrep(browser, base, `phone-${colorScheme}`, { ...PHONE, colorScheme });
     }
     // A phone: one column as before, with the same two lines gone.
     for (const name of ["before, no spot", "after, with the grade"]) {

@@ -248,6 +248,27 @@ async function pastDrafts(page, name) {
     await rows.first().getByText("Chosen Player").waitFor();
     check(true, `${name}: a past draft opens by keyboard and shows the team`);
     await clean(page, `${name}, the past drafts`);
+    // On a laptop the rounds, the past year and the past drafts stand beside the form, in that
+    // order (#3236); on a phone the rounds are left out and the rest is under it.
+    const at = await page.evaluate(() =>
+        [".otp-setup", ".otp-spot", ".otp-next", ".otp-past"].map((part) => {
+            const { left, right, top, bottom } = document
+                .querySelector(`.otp-setup-wrap ${part}`)
+                .getBoundingClientRect();
+            return { left, right, top, bottom };
+        }),
+    );
+    const [form, rounds, year, past] = at;
+    const laptop = page.viewportSize().width >= 1000;
+    check(
+        laptop
+            ? [rounds, year, past].every((one) => one.left > form.right && one.top < form.bottom) &&
+                  rounds.bottom <= year.top &&
+                  year.bottom <= past.top
+            : rounds.right === rounds.left && form.bottom <= year.top && year.bottom <= past.top,
+        `${name}: rounds, past year and past drafts ${laptop ? "beside" : "under"} the form`,
+    );
+    if (shots) await page.screenshot({ path: join(shots, `${name}-setup.png`), fullPage: true });
     await page.setViewportSize({ width: 320, height: 640 });
     check(!(await sideways(page)), `${name}: no sideways scroll at 320 px`);
     await button(page, "Clear the list").focus();

@@ -58,7 +58,7 @@ function PlanShort(props: { readonly day: DraftDay } & DraftPrepProps): JSX.Elem
   // An empty plan is the list's "Plan your picks": not said twice (#3197).
   if (planned === 0) return null;
   return (
-    <section class="ots-card" aria-labelledby="otd-plan-title">
+    <section class="ots-card otd-plan" aria-labelledby="otd-plan-title">
       <h2 id="otd-plan-title">My plan</h2>
       <p>
         {planned} of {rounds} rounds planned.{" "}

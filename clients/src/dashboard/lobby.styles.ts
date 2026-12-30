@@ -102,7 +102,7 @@ export const LOBBY_CSS = `${CALENDAR_CSS}
   .ots-frame > .otd-lobby > * { grid-column: 1 / -1; }
   .ots-frame > .otd-lobby:has(> .otd-left, > .otd-others) > .otd-lead:not(:has(.otd-order)), .ots-frame > .otd-lobby > :is(.otd-other, .otd-summer, .otd-who-foot) { grid-column: 1; }
   .ots-frame > .otd-lobby > :is(.otd-left, .otd-others, .otd-privacy) { grid-column: 2; }
-  .ots-frame > .otd-lobby:has(> .otd-left):has(> .otd-others) > .otd-lead:not(:has(.otd-order)) { grid-row: span 2; }
+  .ots-frame > .otd-lobby:has(> .otd-left):has(> .otd-others):not(:has(.otl-first)) > .otd-lead:not(:has(.otd-order)) { grid-row: span 2; }
   .ots-frame > .otd-lobby:has(> .otd-lead > .otd-order) > .otd-left, .ots-frame > .otd-lobby:has(> .otd-lead > .otd-order):not(:has(> .otd-left)) > .otd-others { grid-column: 1; }
   .ots-frame > .otd-lobby:has(> .otd-who-foot) > .otd-privacy { grid-row: span 2; align-self: start; }
   .ots-frame > .otd-lobby > .otd-privacy { margin: 0; }
@@ -119,6 +119,16 @@ export const LOBBY_CSS = `${CALENDAR_CSS}
   .otd-lead :is(.otd-follow-league, .otd-sheet) { align-self: flex-start; width: 100%; max-width: 440px; }
   /* Beside the list the card is as tall as the list makes it: its button stays at the foot. */
   .otd-lead > .otd-lead-go { margin-top: auto; }
+  /* No draft order yet (#3236): "Your first six rounds" and the plan under the card, who goes
+     first beside them. The buttons follow the words, so that they don't move when these come. */
+  .otd-lead:has(.otd-spot[data-unset]) > .otd-lead-go { margin-top: 0; }
+  .otd-lobby:not(:has(> .otd-lead > .otd-order)):has(> .otd-left) :is(.otl-first, .otl-first ~ .otd-plan) { grid-column: 1; }
+  .otd-lobby:not(:has(> .otd-lead > .otd-order)):has(> .otd-left) .otl-first ~ .otl-around { grid-column: 2; grid-row: span 2; }
+  .otd-lobby > .otd-summer { align-self: start; }
+  /* A long list goes on beside the rounds. */
+  .otd-lobby:not(:has(> .otd-lead > .otd-order)):has(.otl-first):has(> .otd-left > .otd-rows > li:nth-child(6)) > .otd-left { grid-row: span 2; }
+  /* Once played they are taller than what stands beside them, which then goes along. */
+  .otd-lobby:not(:has(> .otd-lead > .otd-order)):has(> .otd-left):has(.otl-first-rounds) .otl-around, .otd-lobby:not(:has(> .otd-lead > .otd-order)):has(.otl-first-rounds):has(> .otd-left > .otd-rows > li:nth-child(6)) > .otd-left { align-self: start; position: sticky; top: var(--ot-space-4); }
   /* As wide as both: the words left; the board, or else the button, right. */
   .otd-lobby > .otd-lead:has(.otd-order), .otd-lobby:not(:has(> .otd-left, > .otd-others)) > .otd-lead { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto 1fr; gap: var(--ot-space-5) var(--ot-space-4); }
   .otd-lobby > .otd-lead > .otd-order { grid-area: 1 / 2 / span 2; align-content: center; }
