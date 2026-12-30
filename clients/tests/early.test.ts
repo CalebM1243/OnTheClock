@@ -327,6 +327,8 @@ describe("the next page's code", () => {
         chunk("stats", ["assets/chart-1.js"]),
         chunk("account"),
         chunk("guide"),
+        chunk("Jump", ["assets/find-1.js"]),
+        chunk("find"),
         ...["shared", "Lineup", "sheets", "live-part", "FrontPage", "compare", "chart"].map(
           (name) => chunk(name),
         ),
@@ -334,7 +336,10 @@ describe("the next page's code", () => {
     );
     const pages = nextPages(bundle);
     expect(Object.keys(pages)).toEqual(NEXT.map(([, name]) => name));
+    // The search box's come first: any page can open it.
     expect(pages.league).toEqual([
+      "assets/Jump-1.js",
+      "assets/find-1.js",
       "assets/league-1.js",
       "assets/shared-1.js",
       "assets/Lineup-1.js",
