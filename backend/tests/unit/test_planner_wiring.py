@@ -210,6 +210,26 @@ async def test_options_ruled_out_stay_out_and_new_ones_are_listed(
     assert options(reordered(served, plan))[:2] == shown[:2]
 
 
+async def test_the_answer_says_whom_we_would_get_next(room: Room) -> None:
+    today = await room.advice()
+    assert "nextPicks" not in today.model_dump_json(by_alias=True)  # left out without a plan
+    plan = make_plan(await request_for(room), lambda: False)
+    level = {key for key, behind in plan.order if behind <= planner.NEAR}
+    assert plan.next_picks
+    assert {one.player_id for one in plan.next_picks} <= level
+    assert plan.next_picks[0].player_id == plan.order[0][0]
+    engine = room.followed.engine
+    mine = [p.pick_no for p in engine.remaining_picks() if p.manager_id == "m1"]
+    for one in plan.next_picks:
+        assert [turn.pick_no for turn in one.turns] == mine[1:3]
+        for turn in one.turns:
+            assert turn.runs == planner.RUNS
+            assert all(p.name and p.player_id != one.player_id for p in turn.players)
+    served = reordered(today, plan)
+    assert served.advice.advice.next_picks == plan.next_picks
+    assert '"nextPicks":[{"playerId":' in served.model_dump_json(by_alias=True)
+
+
 async def test_the_rest_never_score_above_the_planned(room: Room) -> None:
     served = await room.advice()
     today = options(served)
