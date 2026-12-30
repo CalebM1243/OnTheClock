@@ -45,6 +45,9 @@ const PAGES = [
     "/trending/",
     "/rankings/",
 ];
+/** Their own choices (which news, which ranking) stand over the list from the start and the
+ * first screen doesn't draw them: only the shapes make way, not the header, title or bar. */
+const OWN_CHOICES = ["/today/", "/rankings/"];
 const SLACK = 2;
 const LEAGUE = JSON.stringify({ leagueId: "1190000000000000101", username: "me", name: "Lambs" });
 
@@ -152,6 +155,7 @@ async function problemsOf(browser, base, path, [device, settings], several = fal
     for (const part of ["header", "title", "line", "tabs", "bar", "links", ...SHAPES]) {
         const was = first.found[part];
         const is = app.found[part];
+        if (part === "shapes" && OWN_CHOICES.includes(path)) continue;
         if (was === null || is === null) {
             // A page may say its title only once it knows more; it may not take one back.
             if (was !== null && !SHAPES.includes(part))

@@ -81,7 +81,8 @@ describe("the box", () => {
 
 describe("the field on the page", () => {
   it("opens his view over the page, without a league too", async () => {
-    vi.stubGlobal("fetch", answers(list()));
+    const sent = answers(list());
+    vi.stubGlobal("fetch", sent);
     rememberOpened(localStorage, { ...CASEY, platform: "sleeper" });
     render(<FindPlayer />);
     fireEvent.click(screen.getByRole("button", { name: "Find a player" }));
@@ -92,7 +93,7 @@ describe("the field on the page", () => {
     });
     expect(document.querySelector("#otv-name")?.textContent).toContain("Casey Fielder");
     // No league is chosen: his season is asked for without one.
-    const asked = (): readonly string[] => vi.mocked(fetch).mock.calls.map(([url]) => String(url));
+    const asked = (): readonly string[] => sent.mock.calls.map(([url]) => url);
     await waitFor(() =>
       expect(asked().filter((url) => url.endsWith("/players/1"))).toHaveLength(1),
     );

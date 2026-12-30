@@ -362,9 +362,14 @@ function TheAdvice(): JSX.Element {
   return (
     <section class="ots-card" aria-labelledby="ota-advice">
       <h2 id="ota-advice">How good is the advice?</h2>
+      <p>We replayed real past drafts with it.</p>
       <p>
-        We replayed real past drafts with it. See <a href="/app/stats/">how it did</a>, or which{" "}
-        <a href="/app/strategies/">draft strategies</a> worked.
+        <a class="ot-btn" href="/app/stats/">
+          How it did
+        </a>{" "}
+        <a class="ot-btn" href="/app/strategies/">
+          Strategies
+        </a>
       </p>
     </section>
   );
