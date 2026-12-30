@@ -103,7 +103,7 @@ def _named(player: EspnSnapshotPlayer) -> _Named | None:
     return name_key(player.full_name), position
 
 
-class _Matcher:
+class EspnMatcher:
     """ESPN's players of one read as Sleeper ids."""
 
     def __init__(self, snapshot: EspnWaiverSnapshot, index: SleeperIndex) -> None:
@@ -143,7 +143,7 @@ def espn_owners(kept: Kept | None, index: SleeperIndex | None, now: datetime) ->
     if kept is None or kept.snapshot is None or index is None or now - kept.read_at > MAX_AGE:
         return UNKNOWN
     snapshot = kept.snapshot
-    matcher = _Matcher(snapshot, index)
+    matcher = EspnMatcher(snapshot, index)
     state = elimination_state(snapshot)
     out = {} if state is None else state.out
     names = team_names(kept)

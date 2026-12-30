@@ -1,4 +1,4 @@
-// "Add to calendar" (issue #2339) in Chromium, on League before the draft, at 390 and
+// "Add to calendar" (issue #2339) in Chromium, on the Draft page before the draft, at 390 and
 // 320 px: the page passes the layout checks with the button on it, and a tap starts the
 // download of the calendar file. The league is made up.
 //
@@ -32,7 +32,7 @@ const STATE = {
 
 const browser = await chromium.launch({ executablePath: process.env.OTC_CHROMIUM });
 const server = await serve(join(root, "dist/dashboard"), "/app");
-const url = `http://127.0.0.1:${server.address().port}/app/league/`;
+const url = `http://127.0.0.1:${server.address().port}/app/`;
 try {
     for (const [name, device] of [
         ["390 px", PHONE],

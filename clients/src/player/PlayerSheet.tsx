@@ -5,6 +5,7 @@
  * buttons lead to the pages that do. Loaded with `import()` by Tap.tsx, never by a page.
  */
 import { PlanAddRow } from "./plan-add";
+import { useFresh, YourCallRow } from "./your-call";
 import { offSeason } from "./since-season";
 import type { JSX } from "preact";
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
@@ -963,7 +964,8 @@ function FactsBody(props: {
   readonly onStep: (player: TapPlayer) => void;
   readonly close: (next?: () => void) => void;
 }): JSX.Element {
-  const { facts, close } = props;
+  const { close } = props;
+  const facts = useFresh(props.facts);
   const standing = useMemo(() => facts.standing?.(), [facts]);
   const ways = facts.ways ?? [];
   return (
@@ -981,6 +983,7 @@ function FactsBody(props: {
           ))}
         </dl>
       )}
+      <YourCallRow player={props.place.player} />
       {facts.since === true && <Since place={props.place} />}
       {facts.extra}
       {standing !== undefined && (
@@ -1177,7 +1180,9 @@ function placeFor(props: SheetProps, player: TapPlayer): SheetProps {
   if (at === undefined) return { ...props, player };
   const { storage } = props;
   const his = storage === undefined ? {} : { storage: storageAt(storage, at) };
-  return { ...props, ...his, player, platform: at.platform };
+  // An ESPN list has ESPN's numbers, which that league is asked by.
+  const chosen = at.platform !== "espn" && props.chosen === true;
+  return { ...props, ...his, player, platform: at.platform, chosen };
 }
 
 /** Only a league's numbers can be set beside another player's. */

@@ -10,6 +10,7 @@ import { keyHeaders } from "../core/ask";
 import { loadRemembered, REMEMBERED_KEY, type TextStore } from "../dashboard/remembered";
 import { dropKeptSheet } from "./drop-sheet";
 import { clearSavedLeague } from "./saved-league";
+import { CARRY_KEY } from "../core/trade-carry";
 import { TRADE_KEY } from "../league/trade-key";
 import { PROGRESS_KEY } from "../this-or-that/key";
 
@@ -91,6 +92,7 @@ export function forgetOnDevice(store: TextStore): void {
   try {
     // The half-made trade is kept for the tab only (league/trade-kept.ts).
     sessionStorage.removeItem(TRADE_KEY);
+    sessionStorage.removeItem(CARRY_KEY);
   } catch {
     // Blocked storage, or none: nothing was kept to forget.
   }

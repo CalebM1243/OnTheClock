@@ -314,8 +314,11 @@ function PageLinks(props: {
       <p class="otd-privacy">
         {/* Not once the card above has a button to the League page: "See your week" and a
             row to the same page under it said one thing twice (issue #1534). */}
-        {props.night.stage === "after" ? null : <a href="/app/league/">{league}</a>}
-        <a href="/app/board/">Get ready for a draft</a>
+        {/* Nor before a draft, where the page itself is about that league's (issue #3152). */}
+        {props.night.stage === "after" || props.night.stage === "before" ? null : (
+          <a href="/app/league/">{league}</a>
+        )}
+        {props.night.stage === "before" ? null : <a href="/app/board/">Get ready for a draft</a>}
         {props.practice === null ? null : <a href={props.practice}>Practice a draft</a>}
       </p>
       <RoadLater night={props.night} />
@@ -565,6 +568,7 @@ function Setup(props: SetupProps): JSX.Element {
       >
         <SetupIntro lost={signedIn && noLeague(props, night)} auction={auction} />
         <Lead
+          since={<Since of={props} known={known} signedIn={signedIn} />}
           night={night}
           setup={props}
           espn={espn}
@@ -580,7 +584,7 @@ function Setup(props: SetupProps): JSX.Element {
             Follow the draft
           </button>
         </Lead>
-        <Since of={props} known={known} signedIn={signedIn} />
+        {night.stage === "before" ? null : <Since of={props} known={known} signedIn={signedIn} />}
         <PreseasonNow />
         <Place at="foot" away={sleeper}>
           {espn}
@@ -656,6 +660,8 @@ function Lead(props: {
   readonly placed: boolean;
   /** Something in the link box has to be seen. */
   readonly show: boolean;
+  /** "Since you last looked": before a draft it stands above the link box. */
+  readonly since: JSX.Element;
   /** The link box and its button. */
   readonly children: ComponentChildren;
 }): JSX.Element {
@@ -688,6 +694,7 @@ function Lead(props: {
       </Place>
       {night.top}
       {start ? <EspnStart storage={setup.storage} /> : null}
+      {night.stage === "before" ? props.since : null}
       <OtherDraftFold show={props.show} espn={start || night.platform === "espn"}>
         {children}
       </OtherDraftFold>

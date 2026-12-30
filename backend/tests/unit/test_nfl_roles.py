@@ -138,8 +138,8 @@ def test_the_biggest_change_is_first() -> None:
 __all__ = ["league"]  # the Sleeper fixture, used by name
 
 LISTED = {
-    "a": SimpleNamespace(name="Alan Up", team="SEA", espn_id=11),
-    "b": SimpleNamespace(name="Ben Down", team="SEA", espn_id=None),
+    "a": SimpleNamespace(player_id="a", name="Alan Up", team="SEA", espn_id=11),
+    "b": SimpleNamespace(player_id="b", name="Ben Down", team="SEA", espn_id=None),
 }
 
 
