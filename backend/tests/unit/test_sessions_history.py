@@ -251,7 +251,7 @@ async def test_the_reads_log_no_account_ids(
     fake_sleeper.add_past_season("league_snake_3rr", league_id=LAST_YEAR, season="2026")
     fake_sleeper.add_other_draft({ANNA: 3}, draft_id=OTHER_DRAFT, league_type=1)
     context = await reader.context()
-    logging.getLogger("httpx").setLevel(logging.INFO)  # the app quiets it; this test reads it
+    caplog.set_level(logging.INFO, logger="httpx")  # the app quiets it; this test reads it
     with caplog.at_level(logging.DEBUG):
         await reader.read(context)
     assert "/user/" in caplog.text  # the request lines are there to check
