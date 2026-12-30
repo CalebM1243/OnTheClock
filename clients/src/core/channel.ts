@@ -40,6 +40,7 @@
  */
 import { DRAFT_ID, ESPN_FEED_ID, PRACTICE_ID } from "./ids";
 export { DRAFT_ID, ESPN_FEED_ID, PRACTICE_ID };
+import { onSightChange, panelInSight } from "./panel-window";
 import { encodeHello, parseMessage, type ChannelMessage, type Hello } from "./messages";
 
 /** The pick hint, as the server expects it. */
@@ -367,10 +368,8 @@ export class ChannelClient {
         // the close that follows is handled where it lands
       }
     };
-    const changed = (): void => say(document.visibilityState === "hidden");
-    document.addEventListener("visibilitychange", changed);
-    this.forget = () => document.removeEventListener("visibilitychange", changed);
-    if (document.visibilityState === "hidden") say(true);
+    this.forget = onSightChange(() => say(!panelInSight()));
+    if (!panelInSight()) say(true);
   }
 
   private forgetVisibility(): void {

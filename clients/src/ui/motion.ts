@@ -7,6 +7,8 @@
 import type { RefObject } from "preact";
 import { useLayoutEffect, useRef } from "preact/hooks";
 
+import { panelWindow } from "../core/panel-window";
+
 const QUICK = { duration: 200, easing: "ease-out" } as const;
 
 /** New words in a place that stays: they rise into it. */
@@ -69,7 +71,7 @@ function places(root: Element | null, whole: boolean): Places {
   measure(found, rows);
   if (!whole) return found;
   for (const list of new Set(rows.map((row) => row.parentElement))) {
-    for (let el = list; el !== null && el !== document.body; el = el.parentElement) {
+    for (let el = list; el !== null && el !== el.ownerDocument.body; el = el.parentElement) {
       if (found.heights.has(el)) break;
       measure(found, [el]);
       for (let next = el.nextElementSibling; next !== null; next = next.nextElementSibling)
@@ -89,14 +91,14 @@ function slide(list: Element, was: ReadonlyMap<Element, number>, now: Map<Elemen
   const first = rows.findIndex((row) => !(Math.abs(shift(row)) < 1));
   const by = shift(rows.slice(first).find((row) => Math.abs(shift(row)) >= 1) ?? list);
   // Nobody stayed (another list), or so far that it would be a scroll: just show it.
-  if (first < 0 || !(Math.abs(by) < innerHeight / 2)) return;
+  if (first < 0 || !(Math.abs(by) < panelWindow().innerHeight / 2)) return;
   // Down from under the list's own heading: the two would cross.
   if (by < 0 && (now.get(rows[0] ?? list) ?? 0) >= 1) return;
   move(list, [{ clipPath: "inset(0)" }, { clipPath: "inset(0)" }]);
   const at = list.getBoundingClientRect().top;
   for (const row of rows.slice(first)) {
     const top = at + (now.get(row) ?? 0);
-    if (Math.min(top, top + by) < innerHeight) move(row, from(by));
+    if (Math.min(top, top + by) < panelWindow().innerHeight) move(row, from(by));
   }
 }
 
@@ -110,7 +112,7 @@ function close(was: Places): boolean {
     [...was.tops.keys()].filter((el) => el.isConnected),
   );
   const up = [...now.tops].map(([el, top]) => [el, (was.tops.get(el) ?? top) - top] as const);
-  if (up.some(([, by]) => by < -1 || by > innerHeight / 2)) return false;
+  if (up.some(([, by]) => by < -1 || by > panelWindow().innerHeight / 2)) return false;
   // Gone from above the screen: the browser keeps in place what is being read.
   const first = Math.min(
     ...up.map(([el, by]) => (by >= 1 ? el.getBoundingClientRect().top : Infinity)),
@@ -118,7 +120,7 @@ function close(was: Places): boolean {
   if (first < 0) return true;
   // All is read before anything moves.
   const steps = up.flatMap(([el, by]): [Element, Keyframe[]][] => {
-    if (el.getBoundingClientRect().top >= innerHeight) return [];
+    if (el.getBoundingClientRect().top >= panelWindow().innerHeight) return [];
     const less = (was.heights.get(el) ?? 0) - (now.heights.get(el) ?? 0);
     const color = getComputedStyle(el).backgroundColor;
     const filled = less >= 1 && !/^$|, 0\)$|^transparent$/.test(color);
