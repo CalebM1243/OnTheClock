@@ -2,7 +2,7 @@
  * site/early-start.ts). */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { askEarly, EARLY_MS, fetchEarly, forgetEarly } from "../src/core/early";
+import { askEarly, askGuess, EARLY_MS, fetchEarly, forgetEarly } from "../src/core/early";
 import { files, nextPages } from "../scripts/early-start-plugin.mjs";
 import {
   fetchNext,
@@ -46,6 +46,13 @@ describe("an answer asked for early", () => {
     expect(asked()).toHaveLength(2);
   });
 
+  it("is not asked for when the page's own code was here first", async () => {
+    await fetchEarly(`${HERE}/api/v1/stats`, withKey());
+    askEarly(HERE, KEY, "/api/v1/stats");
+    askGuess(HERE, KEY, "/api/v1/stats?scoring=ppr", localStorage);
+    expect(asked()).toHaveLength(1);
+  });
+
   it("is never given to another key, or to a request that changes something", async () => {
     askEarly(HERE, KEY, "/api/v1/account");
     await fetchEarly(`${HERE}/api/v1/account`, withKey("another-key-0123456789"));
@@ -67,6 +74,7 @@ describe("an answer asked for early", () => {
     askEarly(HERE, KEY, "/api/v1/stats");
     expect((await fetchEarly(`${HERE}/api/v1/stats`, withKey())).ok).toBe(true);
     expect(asked()).toHaveLength(2);
+    forgetEarly(); // the next page
     vi.useFakeTimers({ toFake: ["performance"] });
     askEarly(HERE, KEY, "/api/v1/stats");
     vi.advanceTimersByTime(EARLY_MS + 1);
