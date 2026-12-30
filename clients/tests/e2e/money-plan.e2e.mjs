@@ -118,7 +118,7 @@ async function planOnBoard(name, device, colorScheme) {
         globalThis.localStorage.setItem("ontheclock.setup.v1", JSON.stringify(setup));
     }, SETUP);
     const page = await context.newPage();
-    await page.route("**/api/v1/sheet", (route) =>
+    await page.route("**/api/v1/sheet?*", (route) =>
         route.fulfill({ contentType: "application/json", body: SHEET }),
     );
     await page.route("**/api/v1/board?**", (route) => route.fulfill({ json: BOARD }));
@@ -173,7 +173,7 @@ try {
             );
         });
         const page = await context.newPage();
-        await page.route("**/api/v1/sheet", (route) =>
+        await page.route("**/api/v1/sheet?*", (route) =>
             route.fulfill({ contentType: "application/json", body: SHEET }),
         );
         await account(page);
