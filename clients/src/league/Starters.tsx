@@ -1,6 +1,7 @@
 /**
  * "Your starters" on This week: the lineup as it is set, with a ring on each one to take out
- * and a dashed circle for an empty slot. A phone shows one face a starter; with two columns
+ * and a dashed circle for an empty slot. A phone shows one face a starter, with
+ * his last name under it once there are points; with two columns
  * each is a row with his name, game and points (#2952). The lineup's full table is
  * the Lineup tab's; this card opens it. Nothing here is new advice.
  */
@@ -9,6 +10,7 @@ import { Tap, TapName, useOpens } from "../player/Tap";
 
 import type { LineupOut, LineupPlayerOut } from "../core/api.gen";
 import { statusWords } from "../core/injury-status";
+import { lastName } from "../core/short-name";
 import { Icon } from "../site/Icon";
 import { RISE, useMove } from "../ui/motion";
 import { StatusTag } from "../ui/StatusTag";
@@ -249,6 +251,12 @@ function Face(props: {
       <Tap player={player} alone />
       {said !== "" && <span class="ot-sr">{said}</span>}
       {drive === "ball" && <span class="ot-sr">has the ball</span>}
+      {/* The face's own button says his whole name. */}
+      {score !== null && (
+        <span class="otl-face-name" aria-hidden="true">
+          {lastName(player)}
+        </span>
+      )}
       {score !== null && <Score score={score} playerId={player.playerId} drive={drive} />}
     </li>
   );

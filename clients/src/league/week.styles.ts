@@ -188,6 +188,8 @@ export const WEEK_CSS = `${GOAL_CSS}${MARKED_CSS}
 .otl-jobs { list-style: none; margin: 0; padding: 0; }
 .ots-card > .otl-note + .otl-jobs { margin-top: var(--ot-space-3); }
 .otl-jobs li + li { border-top: 1px solid var(--ot-line); }
+/* The other of two defenses for one spot: under the change it belongs to, not one more. */
+.otl-jobs > li[data-instead] { margin-left: var(--ot-space-4); padding-left: var(--ot-space-3); border-top: 0; border-left: 2px solid var(--ot-line-strong); }
 ${FIX_CSS}.ots-frame .otl-job { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--ot-space-3); width: 100%; min-height: 60px; padding: 10px 0; box-sizing: border-box; border: 0; background: transparent; color: var(--ot-text); font: inherit; text-align: left; white-space: normal; cursor: pointer; }
 .ots-frame .otl-job-go { position: absolute; z-index: 1; inset: 0 -8px; width: auto; min-height: 0; padding: 0; border: 0; border-radius: var(--ot-radius-md); background: none; }
 .otl-jobs > li:first-child .otl-job-go { top: -6px; }
@@ -262,9 +264,10 @@ ${CALM_CSS}
 /* Game day: rows of five, each with his points under him. */
 .otl-starters[data-scores="true"] .otl-faces { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(20%, 3.4 * var(--ot-text-sm)), 1fr)); row-gap: var(--ot-space-2); }
 .otl-starters[data-scores="true"] .otl-faces li { flex-direction: column; justify-content: flex-start; width: auto; height: auto; }
-.otl-starters[data-scores="true"] .op-pic, .otl-starters[data-scores="true"] .otl-nobody { --d: 44px; }
+.otl-starters[data-scores="true"] .op-pic, .otl-starters[data-scores="true"] .otl-nobody { --d: 38px; }
 /* The words stand in the middle under his face, clear of the ring around a change. */
-.otl-starters[data-scores="true"] .op-lead { margin: 0 0 4px; }
+.otl-starters[data-scores="true"] .op-lead { margin: 0 0 2px; }
+.otl-face-name { width: 100%; padding: 0 2px; box-sizing: border-box; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: center; color: var(--ot-text-2); font-size: var(--ot-text-sm); line-height: 1.2; }
 .otl-starters[data-scores="true"] .op-logo { right: -4px; width: 18px; height: 18px; }
 .otl-face-score { display: flex; flex-direction: column; align-items: center; max-width: 100%; text-align: center; line-height: 1.2; }
 .otl-face-pts { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; font-variant-numeric: tabular-nums; }
