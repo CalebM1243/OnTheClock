@@ -25,6 +25,41 @@ export function stripTiers(tiers: readonly Tier[]): Tier[] {
 
 export const tierHeadId = (number: number): string => `otb-tier-head-${number}`;
 
+const LOOK_MS = 80;
+/** The longest a jump is followed. */
+const FOLLOW_MS = 3000;
+const BY_HAND = ["touchstart", "wheel", "keydown", "mousedown"] as const;
+let leaveJump: (() => void) | undefined;
+
+const inSight = (top: number): boolean => top >= 0 && top < window.innerHeight / 2;
+
+/** Sees a gliding jump to its end. Safari can drop the glide when the page grows under it, as
+ * it does while the rest of the list comes in, and then nothing moves. So once the heading has
+ * stood still out of sight, the page goes there at once, unless the person scrolled or tapped
+ * meanwhile. */
+function follow(head: HTMLElement): void {
+  leaveJump?.();
+  let last: number | undefined;
+  let still = 0;
+  const timer = setInterval(() => {
+    const { top } = head.getBoundingClientRect();
+    still = top === last ? still + 1 : 0;
+    last = top;
+    if (still < 2) return;
+    leave();
+    if (!inSight(top)) head.scrollIntoView({ behavior: "instant", block: "start" });
+  }, LOOK_MS);
+  const end = setTimeout(() => leave(), FOLLOW_MS);
+  const leave = (): void => {
+    clearInterval(timer);
+    clearTimeout(end);
+    for (const kind of BY_HAND) window.removeEventListener(kind, leave);
+    leaveJump = undefined;
+  };
+  for (const kind of BY_HAND) window.addEventListener(kind, leave, { passive: true });
+  leaveJump = leave;
+}
+
 function goTo(number: number): void {
   const head = document.getElementById(tierHeadId(number));
   if (head === null) return;
@@ -35,6 +70,7 @@ function goTo(number: number): void {
   head.closest(".otb-tier")?.parentElement?.setAttribute("data-jumped", "");
   head.focus({ preventScroll: true });
   head.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
+  if (!calm) follow(head);
 }
 
 export function TierStrip(props: { readonly tiers: readonly Tier[] }): JSX.Element | null {
