@@ -1,7 +1,8 @@
 /**
  * The columns beside the advice when the panel has a computer's whole page: who picks
  * before the person's turn, on the left. (The person's team, on the right, is in
- * `MyTeam.tsx`.) Phones, the extension and the practice page don't have them.
+ * `MyTeam.tsx`.) Phones, the extension and the practice page don't have them. On a big
+ * monitor a page with a draft board has the board on the left, those teams under it.
  */
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
@@ -19,18 +20,22 @@ import { LikelyName, Roster } from "./words";
 const TEAM_FROM = "(min-width: 1000px) and (min-height: 480px)";
 const BOTH_FROM = "(min-width: 1280px) and (min-height: 480px)";
 
-export type Rails = "none" | "team" | "both";
+/** And from these, for the whole draft board beside the advice. */
+const BOARD_FROM = "(min-width: 1680px) and (min-height: 900px)";
+
+export type Rails = "none" | "team" | "both" | "board";
 
 function fits(): Rails {
   const at = panelWindow();
   if (typeof at.matchMedia !== "function") return "none";
+  if (at.matchMedia(BOARD_FROM).matches) return "board";
   if (at.matchMedia(BOTH_FROM).matches) return "both";
   return at.matchMedia(TEAM_FROM).matches ? "team" : "none";
 }
 
 /** Tells of each change of what `fits` in the window the panel stands in. */
 function watchWidth(read: () => void): () => void {
-  const asked = [TEAM_FROM, BOTH_FROM].map((query) => panelWindow().matchMedia(query));
+  const asked = [TEAM_FROM, BOTH_FROM, BOARD_FROM].map((query) => panelWindow().matchMedia(query));
   for (const query of asked) query.addEventListener("change", read);
   return () => {
     for (const query of asked) query.removeEventListener("change", read);

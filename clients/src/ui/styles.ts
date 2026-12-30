@@ -463,6 +463,36 @@ ${STAR_CSS}
 .otc-going-one { white-space: nowrap; }
 .otc-going-one b { font-weight: 700; color: var(--soft); }
 .otc-going-one[data-chosen="true"], .otc-going-one[data-chosen="true"] b { color: var(--text); font-weight: 700; }
+.otc-wait { margin: 10px 4px 2px; font-size: calc(13 * var(--otc-u)); line-height: 1.4; }
+.otc-wait-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 8px; margin: 0; color: var(--muted); }
+.otc-wait-head b { color: var(--text); }
+.otc-wait-most { font-style: normal; }
+.otc-wait ul { list-style: none; margin: 4px 0 0; padding: 0; }
+.otc-wait-row { display: grid; grid-template-columns: 2.6em minmax(0, 1fr) auto 3em; align-items: center; gap: 0 8px; width: 100%; min-height: 44px; padding: 4px 6px; border: 0; border-radius: var(--ot-radius-sm); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.otc-wait-row[aria-pressed="true"] { background: var(--ot-raised); }
+.otc-wait-row[data-full] { opacity: 0.6; }
+.otc-wait-row:focus-visible { outline: 2px solid var(--link); outline-offset: -2px; }
+.otc-wait-pos { font-weight: 700; }
+.otc-wait-bars { display: flex; flex-direction: column; gap: 3px; }
+.otc-wait-bars span { display: block; height: 5px; border-radius: var(--ot-radius-sm); background: var(--muted); }
+.otc-wait-bars span + span { background: var(--link); }
+.otc-wait-num { color: var(--muted); white-space: nowrap; }
+.otc-wait-drop { text-align: right; }
+.otc-wait-row small { grid-column: 2 / -1; color: var(--muted); }
+.otc-wait-row small:empty { display: none; }
+.otc-wait-note, .otc-waitline { margin: 4px 0 0; color: var(--muted); }
+.otc-waitline { padding: 0 var(--ot-space-3) var(--ot-space-2); font-size: calc(13 * var(--otc-u)); }
+/* A phone starts with one row: each position and its drop, so the players stay on screen. */
+@media (max-width: 600px) {
+.otc-wait { margin-top: 0; gap: 0; }
+.otc-wait-show { align-self: flex-end; margin-block: 0; }
+.otc-wait[data-open="false"] { flex-direction: row; align-items: center; }
+.otc-wait[data-open="false"] .otc-wait-head { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.otc-wait[data-open="false"] ul { display: flex; flex: 1; min-width: 0; gap: 4px; margin: 0; overflow-x: auto; scrollbar-width: none; }
+.otc-wait[data-open="false"] li { flex: 1 0 auto; }
+.otc-wait[data-open="false"] .otc-wait-row { display: flex; justify-content: center; gap: 4px; }
+.otc-wait[data-open="false"] :is(.otc-wait-bars, .otc-wait-num, .otc-wait-row small, .otc-wait-note) { display: none; }
+}
 .otc-find-mine { display: inline-flex; align-items: center; justify-content: center; gap: 5px; margin-right: 6px; }
 .otc-find-mine[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
 .otc-find-mine svg { width: 14px; height: 14px; fill: none; }

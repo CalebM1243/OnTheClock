@@ -70,7 +70,7 @@ const nextOf = (state: DraftState) => buildView(state, 7, NOW).advice.next;
 function show(state: DraftState, slot: typeof NextPicks | null = NextPicks) {
   return render(
     <NextPicksSlot.Provider value={slot}>
-      <Panel view={buildView(state, 7, NOW)} onChooseSlot={() => {}} onRetry={() => {}} />
+      <Panel view={buildView(state, 7, NOW)} onChooseSlot={() => {}} onRetry={() => {}} waitCosts />
     </NextPicksSlot.Provider>,
   );
 }
@@ -311,5 +311,29 @@ describe("other options under a toss-up", () => {
     const gaps = Array.from({ length: 7 }, (_, i) => (i < count ? i : 30 + i));
     show(board(gaps, LEADS));
     expect(listed()[0]).toBe(first);
+  });
+});
+
+describe("the position that falls off most", () => {
+  const falling = () =>
+    board([0, 20, 30], LEADS, (m) => {
+      m.advice.waiting = [
+        { position: "RB", now: 251, later: 211, have: 0, spots: 2, full: false },
+        { position: "QB", now: 300, later: 295, have: 0, spots: 1, full: false },
+      ];
+    });
+  const line = () => screen.queryByText(/falls off most by your next turn/);
+
+  it("is on the card on a wider screen", () => {
+    show(falling());
+    expect(line()).toBeTruthy();
+  });
+
+  it("waits behind Why on a phone, with the other reasons", () => {
+    phone();
+    show(falling());
+    expect(line()).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Why" }));
+    expect(line()).toBeTruthy();
   });
 });
