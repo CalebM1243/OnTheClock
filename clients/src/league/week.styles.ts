@@ -124,6 +124,13 @@ export const WEEK_CSS = `${GOAL_CSS}${MARKED_CSS}
 @media (max-width: 520px) {
   .ots-frame .otl-weekpage > .otl-match > .otl-preview-link + .otl-seeboth { margin-top: clamp(-32px, (259 * var(--ot-u) - 100%) * 99, -1 * var(--ot-space-2)); }
 }
+/* "Who is still to play" is the longer of the two: it shares the line from 290 px up. */
+@media (max-width: 899px) {
+  .ots-frame .otl-weekpage > .otl-match > .otl-preview-link[data-left] + .otl-seeboth { margin-top: clamp(-40px, (290 * var(--ot-u) - 100%) * 99, -1 * var(--ot-space-2)); }
+}
+@media (max-width: 520px) {
+  .ots-frame .otl-weekpage > .otl-match > .otl-preview-link[data-left] + .otl-seeboth { margin-top: clamp(-32px, (290 * var(--ot-u) - 100%) * 99, -1 * var(--ot-space-2)); }
+}
 @media (max-width: 379px) { .otl-match .otl-vs { display: none; } }
 /* On the smallest phones, and with a wide system font, two jobs still show whole. */
 @media (max-width: 520px) { .ots-card.otl-match .otl-note { margin: 0; } .ots-frame .otl-weekmain .otl-job { padding: var(--ot-space-1) 0; } }

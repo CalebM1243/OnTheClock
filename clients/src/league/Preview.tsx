@@ -10,6 +10,7 @@ import type { MatchupOut, PreviewOut } from "../core/api.gen";
 import { Icon } from "../site/Icon";
 import { showDialog, useOverPage } from "../site/over-page";
 import { ProblemRow } from "../site/Problem";
+import type { PreviewData } from "../share/preview-card";
 import { ShareButton } from "../share/ShareButton";
 import { loadBoth } from "./both-load";
 import { Freshness, useLiveRead } from "./keep-current";
@@ -17,6 +18,7 @@ import { Loading } from "./Loading";
 import { chosenLeague } from "./load";
 import { dayAndTime } from "./move-row";
 import { loadPreview, type LoadedPreview } from "./preview-load";
+import { Left, leftData } from "./PreviewLeft";
 import { Games as Rows, type PageMatchup, Positions, Teams, Watch } from "./PreviewMatchup";
 import { PREVIEW_CSS } from "./preview.styles";
 import type { TabProps } from "./types";
@@ -33,7 +35,7 @@ export type PreviewProps = TabProps & {
 };
 
 /** The text a leaguemate is sent: the headline and the facts, nothing about my plans. */
-export function copiedText(preview: PreviewOut): string {
+export function copiedText(preview: PreviewData): string {
   return [`Week ${preview.week}: ${preview.headline}`, ...preview.sentences].join("\n");
 }
 
@@ -131,12 +133,12 @@ function Notes(props: {
   );
 }
 
-function Send({ preview }: { readonly preview: PreviewOut }): JSX.Element {
+function Send({ data }: { readonly data: PreviewData }): JSX.Element {
   const [said, setSaid] = useState("");
   const copy = (): void => {
     const clipboard = navigator.clipboard;
     if (clipboard === undefined) return void setSaid("Copying isn't allowed here.");
-    clipboard.writeText(copiedText(preview)).then(
+    clipboard.writeText(copiedText(data)).then(
       () => setSaid("Copied."),
       () => setSaid("Copying didn't work. Try again."),
     );
@@ -148,40 +150,74 @@ function Send({ preview }: { readonly preview: PreviewOut }): JSX.Element {
       </button>
       <ShareButton
         load={() => import("../share/sheets").then((m) => m.PreviewShareSheet)}
-        sheet={{ data: preview }}
+        sheet={{ data }}
       />
       <span role="status">{said}</span>
     </div>
   );
 }
 
-export function PreviewBody(props: {
+interface BodyProps {
   readonly preview: PreviewOut;
   readonly onOpen: (tab: string) => void;
   readonly page?: PageMatchup | undefined;
   /** Both lineups, once read; without them there is nobody to watch. */
   readonly both?: MatchupOut | null;
-}): JSX.Element {
-  const { preview, onOpen, both = null } = props;
-  if (preview.state === "none") return <p class="ots-status">{preview.headline}.</p>;
-  const page = props.page?.week === preview.week ? props.page : undefined;
+}
+
+/** After the first kickoff: what is left to play leads, the morning's words are folded. */
+function Underway(props: BodyProps): JSX.Element {
+  const { preview, onOpen, page, both = null } = props;
+  const chance = page?.chance ?? preview.chance ?? null;
+  const said = typeof preview.chance === "number" && preview.positions.length > 0;
+  return (
+    <>
+      <Left preview={preview} page={page} chance={chance} both={both} />
+      <Watch both={both} them={preview.them} />
+      <details class="otl-pre-more">
+        <summary>Said before kickoff</summary>
+        <h3>{preview.headline}</h3>
+        <Words sentences={preview.sentences.slice(said ? 1 : 0)} />
+      </details>
+      <Notes preview={preview} onOpen={onOpen} />
+      <Send data={leftData(preview, page, both)} />
+      <Around preview={preview} page={page} />
+    </>
+  );
+}
+
+/** Before the first kickoff, and for a finished week. */
+function Ahead(props: BodyProps): JSX.Element {
+  const { preview, onOpen, page, both = null } = props;
+  const over = preview.state === "over";
   // A finished week keeps its words as they were; before that the bar holds the one chance.
-  const chance = preview.state === "over" ? null : (page?.chance ?? preview.chance ?? null);
+  const chance = over ? null : (page?.chance ?? preview.chance ?? null);
   // The server writes the chance's sentence first, when there is a chance.
-  const said =
-    preview.state !== "over" && typeof preview.chance === "number" && preview.positions.length > 0;
+  const said = !over && typeof preview.chance === "number" && preview.positions.length > 0;
   return (
     <>
       <Teams preview={preview} page={page} chance={chance} />
       <Positions preview={preview} />
-      <Watch both={both?.week === preview.week ? both : null} them={preview.them} />
+      <Watch both={both} them={preview.them} />
       <h3>{preview.headline}</h3>
       <Words sentences={preview.sentences.slice(said ? 1 : 0)} />
       <Notes preview={preview} onOpen={onOpen} />
-      <Send preview={preview} />
+      <Send data={preview} />
       <Around preview={preview} page={page} />
     </>
   );
+}
+
+const underway = (preview: PreviewOut, page: PageMatchup | undefined): boolean =>
+  preview.state !== "over" && preview.them !== null && (page?.started ?? preview.started);
+
+export function PreviewBody(props: BodyProps): JSX.Element {
+  const { preview } = props;
+  if (preview.state === "none") return <p class="ots-status">{preview.headline}.</p>;
+  const page = props.page?.week === preview.week ? props.page : undefined;
+  const both = props.both?.week === preview.week ? props.both : null;
+  const Body = underway(preview, page) ? Underway : Ahead;
+  return <Body {...props} page={page} both={both} />;
 }
 
 /** Both lineups of the game, for the players to watch. `null` until read, or when it can't be. */
@@ -250,7 +286,9 @@ export function PreviewSheet(props: PreviewProps): JSX.Element {
     >
       <style>{PREVIEW_CSS}</style>
       <div class="otl-pre-head">
-        <h2 id="otl-pre-title">This week's preview</h2>
+        <h2 id="otl-pre-title">
+          {props.page?.started === true ? "Who is still to play" : "This week's preview"}
+        </h2>
         <button type="button" class="otl-pre-close" aria-label="Close" onClick={() => close()}>
           <Icon name="x" />
         </button>

@@ -19,6 +19,8 @@ export interface PreviewData {
   readonly week: number;
   readonly headline: string;
   readonly sentences: readonly string[];
+  /** After "Week 9" at the top; "preview" when left out. */
+  readonly title?: string;
 }
 
 const WIDE = WIDTH - 2 * MARGIN;
@@ -41,7 +43,7 @@ export function wrap(x: Ctx, text: string): string[] {
 
 export function drawPreview(x: Ctx, data: PreviewData): void {
   background(x, COLOR.surface);
-  put(x, `Week ${data.week} preview`, 56, MARGIN, 160, COLOR.muted);
+  put(x, `Week ${data.week} ${data.title ?? "preview"}`, 56, MARGIN, 160, COLOR.muted);
   const big = { max: 110, min: 56, width: WIDE };
   fitted(x, cleanName(data.headline), MARGIN, 290, COLOR.text, big);
   let at = 400;
@@ -60,7 +62,7 @@ export function drawPreview(x: Ctx, data: PreviewData): void {
 
 export function previewCard(data: PreviewData): Card {
   return {
-    alt: `${APP_NAME} preview card. Week ${data.week}. ${data.headline}. ${data.sentences.join(" ")}`,
+    alt: `${APP_NAME} ${data.title ?? "preview"} card. Week ${data.week}. ${data.headline}. ${data.sentences.join(" ")}`,
     fileName: "handcuff-preview.png",
     draw: (x) => drawPreview(x, data),
   };

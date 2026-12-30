@@ -30,7 +30,7 @@ export const onHisBye = (player: LineupPlayerOut): boolean =>
   seatStage(player) === "before";
 
 /** The statuses of a player who sits a game out, as ESPN and Sleeper name them. */
-const SITS = new Set(["Out", "IR", "PUP", "Sus"]);
+export const SITS = new Set(["Out", "IR", "PUP", "Sus"]);
 
 /** Done, with no points and ruled out: he sat it out. One ruled out only after he scored did
  * play, and so did a healthy one who never touched the ball. */

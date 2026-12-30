@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LineupPlayerOut, MatchupOut, PreviewOut, TeamScoreOut } from "../src/core/api.gen";
 import { parseDeepLink } from "../src/league/deep-link";
 import { copiedText, PreviewBody } from "../src/league/Preview";
+import { leftData } from "../src/league/PreviewLeft";
 import { threeToWatch } from "../src/league/PreviewMatchup";
 import { loadPreview } from "../src/league/preview-load";
 import { PreviewLink, type PreviewLinkProps } from "../src/league/PreviewLink";
@@ -223,5 +224,104 @@ describe("the preview's picture", () => {
     expect(card.alt).toContain(PREVIEW.headline);
     expect(card.alt).toContain(PREVIEW.sentences[1]);
     expect(card.alt).not.toContain("change to make");
+  });
+});
+
+describe("the preview through a Sunday", () => {
+  const man = (playerId: string, more: Partial<LineupPlayerOut>): LineupPlayerOut =>
+    ({
+      playerId,
+      name: playerId,
+      position: "WR",
+      team: "KC",
+      injury: null,
+      projected: 12,
+      low: 3,
+      high: 24,
+      kickoff: "2026-11-08T18:00:00Z",
+      ...more,
+    }) as LineupPlayerOut;
+  const done = man("Done", { scored: 20.9, projected: 20.9, low: 20.9, high: 20.9 });
+  const blank = man("Blanked", { scored: 0, projected: 0, low: 0, high: 0 });
+  const on = man("Playing", { scored: 8.4, projected: 15.1 });
+  const later = man("Later", { projected: 11.5 });
+  const bye = man("Bye", { projected: 0, kickoff: undefined });
+  const out = man("Out", { injury: "Out", projected: 0.1 });
+  const lineups = (mine: LineupPlayerOut[], theirs: LineupPlayerOut[]) =>
+    ({
+      week: 9,
+      current: true,
+      mine: { scored: 29.3 },
+      theirs: { scored: 0 },
+      seats: mine.map((player, i) => ({ slot: "WR", mine: player, theirs: theirs[i] ?? null })),
+    }) as unknown as MatchupOut;
+  const page = {
+    week: 9,
+    mineTeam: 1,
+    theirTeam: 2,
+    chance: 0.02,
+    others: [],
+    started: true,
+    score: { mine: 84.2, theirs: 101.6 },
+  };
+  const text = (): string => document.body.textContent;
+
+  it("shows the card's totals before kickoff, not the positions added up", () => {
+    const totals = { mine: 115.3, theirs: 106.5 };
+    const morning = { ...page, started: false, score: null, totals };
+    render(<PreviewBody preview={PREVIEW} page={morning} onOpen={() => undefined} />);
+    expect(document.querySelector(".otl-pre-top")!.textContent).toContain("You115.3");
+    expect(text()).toContain("106.5");
+  });
+
+  it("leads with what is left once a game has begun, and never calls a score expected", () => {
+    const both = lineups([done, on, bye], [blank, later, out]);
+    render(<PreviewBody preview={PREVIEW} page={page} both={both} onOpen={() => undefined} />);
+    expect(document.querySelector(".otl-pre-top")!.textContent).toContain("You84.2");
+    expect(text()).toContain("101.6");
+    expect(text()).toContain("You: 2% to win");
+    const left = [...document.querySelectorAll(".otl-pre-left .otl-pre-who")];
+    expect(left.map((n) => n.textContent)).toEqual(["Playing", "Later"]);
+    expect(text()).toContain("8.4 so far · 15.1 expected");
+    expect(text()).toContain("11.5 expected");
+    expect(text()).not.toContain("20.9 expected");
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.getByText("Said before kickoff")).toBeTruthy();
+    const data = leftData(PREVIEW, page, both);
+    expect(copiedText(data)).toBe(
+      "Week 9: Ferret Legion 84.2, Crab Syndicate 101.6\n" +
+        "Ferret Legion still to play: Playing.\nCrab Syndicate still to play: Later.",
+    );
+  });
+
+  it("says nobody is left on a side whose games are over", () => {
+    const both = lineups([later], [blank]);
+    render(<PreviewBody preview={PREVIEW} page={page} both={both} onOpen={() => undefined} />);
+    expect(text()).toContain("Nobody left to play.");
+    expect(leftData(PREVIEW, page, both).sentences[1]).toBe("Crab Syndicate: nobody left to play.");
+  });
+
+  it("names the link for the stage, and has none once every game is over", async () => {
+    const props = {
+      fetch: answer(200, PREVIEW),
+      serverUrl: "https://x.test",
+      token: "t",
+      platform: "espn",
+      leagueId: "1",
+      storage: { getItem: () => null, setItem: () => undefined },
+      now: () => 0,
+    } as unknown as PreviewLinkProps;
+    render(<PreviewLink {...props} page={{ ...page, started: false }} />);
+    expect(screen.getByRole("button").textContent).toBe("Read the preview");
+    cleanup();
+    render(<PreviewLink {...props} page={page} />);
+    expect(screen.getByRole("button").textContent).toBe("Who is still to play");
+    cleanup();
+    wishPreview();
+    render(<PreviewLink {...props} over />);
+    await Promise.resolve();
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(document.querySelector("dialog")).toBeNull();
+    expect(takePreviewWish()).toBe(false);
   });
 });
