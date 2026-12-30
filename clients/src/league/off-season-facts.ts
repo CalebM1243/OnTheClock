@@ -137,6 +137,12 @@ export const NEXT_THINGS = [
     href: "/app/practice/",
   },
   {
+    icon: "clock",
+    name: "Draft a past year",
+    about: "Any season since 2015, played out",
+    href: "/app/past-year/",
+  },
+  {
     icon: "trophy",
     name: "Best seasons",
     about: "Every year since 1999, in your scoring",

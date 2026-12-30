@@ -3,6 +3,7 @@
  * steps to type into ESPN or Sleeper. It never makes a claim.
  */
 import type { JSX } from "preact";
+import { useState } from "preact/hooks";
 
 import type { PlayerOwner, WaiverAdvice } from "../core/api.gen";
 import { Icon } from "../site/Icon";
@@ -26,7 +27,7 @@ import { HAND_CSS } from "./hand-off.styles";
 import { LEAGUE_SHEET_CSS } from "./league-sheet.styles";
 import type { Whose } from "./marked-done";
 import { siteName } from "./platform-link";
-import type { TabHistory } from "./tab-history";
+import { browserTabHistory, type TabHistory } from "./tab-history";
 
 export interface ClaimsSheetProps {
   readonly whose: Whose;
@@ -178,9 +179,10 @@ function Body(props: ClaimsSheetProps): JSX.Element {
 }
 
 export function ClaimsSheet(props: ClaimsSheetProps): JSX.Element {
+  const [history] = useState(() => props.tabHistory ?? browserTabHistory(window));
   const { box, close } = useOverPage({
-    tabHistory: props.tabHistory,
-    from: null,
+    tabHistory: history,
+    from: document.activeElement as HTMLElement | null,
     onClose: props.onClose,
     show: (dialog) => {
       showDialog(dialog);

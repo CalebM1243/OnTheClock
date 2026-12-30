@@ -410,7 +410,8 @@ async def make_sheet(
 ) -> Sheet:
     """The sheet for ``manager_id`` in the session's draft as it stands. Raises what the
     advice raises; missing predictions only leave the odds out (``PredictionBusyError``
-    is raised: ask again)."""
+    is raised: ask again). Its odds list every player: the caller cuts them to
+    :data:`SHEET_ODDS`."""
     report: AvailabilityReport | None = None
     no_odds: str | None = None
     try:
@@ -439,8 +440,6 @@ async def make_sheet(
             advice, session, manager_id, board.baselines, inputs.payload.rows
         )
         players = with_prices(players, served.advice.auction, every)
-    if report is not None and len(report.players) > SHEET_ODDS:
-        report = report.model_copy(update={"players": report.players[:SHEET_ODDS]})
     return Sheet(
         snapshot=snapshot,
         advice=served.top(SHEET_OPTIONS),

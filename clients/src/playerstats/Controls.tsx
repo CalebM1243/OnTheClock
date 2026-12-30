@@ -29,6 +29,11 @@ const WHOS: readonly (readonly [Who, string])[] = [
   ["free", "Free in my league"],
 ];
 
+const HOW_MANY = [
+  ["basic", "Basic"],
+  ["more", "More"],
+] as const;
+
 export type Change = (change: Partial<View>) => void;
 
 export function Chips<T extends string>(props: {
@@ -145,6 +150,14 @@ export function Pickers(props: {
         value={view.position}
         onPick={(position) => onPick({ position })}
       />
+      {!view.chart && (
+        <Chips
+          label="Basic or more numbers"
+          options={HOW_MANY}
+          value={view.more ? "more" : "basic"}
+          onPick={(how) => onPick({ more: how === "more" })}
+        />
+      )}
       <Chips
         label="Total or a game"
         options={PERS}

@@ -22,7 +22,11 @@ export const TRADE_CHART_CSS = `
 .ottb-value { display: flex; flex-direction: column; align-items: flex-end; min-width: 34px; font-variant-numeric: tabular-nums; }
 .ottb-change { font-size: var(--ot-text-xs); color: var(--ot-muted); }
 .ottb-put { display: inline-flex; gap: var(--ot-space-1); margin-left: auto; }
-.ottb-more a { display: inline-flex; align-items: center; min-height: 44px; }
+.ottb-more a { padding: var(--ot-space-3) 0; }
+.ottb-nobody { margin: var(--ot-space-1) 0; }
+.ottb-pick h3 { margin-bottom: var(--ot-space-1); }
+.ottb-pick .ottc-side > .otl-note { margin: 0 0 var(--ot-space-2); }
+.ottc-answer h3 { margin: var(--ot-space-3) 0 var(--ot-space-1); }
 .ottb-side { min-width: 44px; min-height: 44px; border-radius: var(--ot-radius-sm); border: 1px solid var(--ot-line); background: transparent; color: var(--ot-text); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; }
 .ottb-side[aria-pressed="true"] { background: var(--ot-text); color: var(--ot-bg); }
 .ottb-side:disabled { opacity: 0.45; cursor: default; }

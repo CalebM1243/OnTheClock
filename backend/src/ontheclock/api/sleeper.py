@@ -40,6 +40,7 @@ from ontheclock.api.security import (
     limit_client,
     require_token,
 )
+from ontheclock.api.shown_picks import odds_for_others, picks_for_others
 from ontheclock.domain.enums import Presence
 from ontheclock.domain.events import AuctionBlock, AuctionBlockChanged
 from ontheclock.domain.models import DomainModel, DraftContext, DraftPick, ExtensionModel
@@ -444,9 +445,7 @@ async def draft_availability(
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except PredictionBusyError as exc:
         raise HTTPException(status_code=503, detail=str(exc), headers={"Retry-After": "2"}) from exc
-    if len(report.players) > top:
-        report = report.model_copy(update={"players": report.players[:top]})
-    return report
+    return await odds_for_others(report, session.engine, picks_for_others(request), top)
 
 
 # ------------------------------------------------- the user's word on a team
@@ -615,7 +614,9 @@ async def draft_report(
         raise HTTPException(status_code=503, detail="draft reports are not set up on this server")
     session, _engine = await followed(request, hub, draft_id)
     try:
-        return await reports.report(session, owner=feature_on(request, EXPERT_MIX))
+        return await reports.report(
+            session, owner=feature_on(request, EXPERT_MIX), others=picks_for_others(request)
+        )
     except AdviceNotSetUpError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except AdviceUnavailableError as exc:

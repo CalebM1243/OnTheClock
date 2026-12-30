@@ -19,6 +19,8 @@ import {
   type ClaimLine,
 } from "../src/league/claims-model";
 import { suggestedLines } from "../src/league/claims-start";
+import { DropsLeague } from "../src/league/DropChoices";
+import { ClaimsWhose, loadClaimsSheet, MyClaims } from "../src/league/my-claims";
 import type { Whose } from "../src/league/marked-done";
 
 afterEach(cleanup);
@@ -236,5 +238,44 @@ describe("the sheet", () => {
     fireEvent.click(screen.getByRole("button", { name: "Clear the list" }));
     expect(screen.getByText("No claims yet. Add a player to start your list.")).toBeTruthy();
     expect(keptClaims(whose(storage), 9)).toBeNull();
+  });
+});
+
+describe("the button in the moves card", () => {
+  const league = {
+    fetch: vi.fn(() => Promise.resolve({ status: 200, json: () => Promise.resolve([]) })),
+    serverUrl: "https://h.test",
+    token: "t",
+    platform: "sleeper" as const,
+    leagueId: "L1",
+    username: "me",
+  };
+  const button = (advice: object = ADVICE, mine: Whose | null = whose()) => (
+    <ClaimsWhose.Provider value={mine}>
+      <DropsLeague.Provider value={league}>
+        <MyClaims advice={advice as WaiverAdvice} now={0} />
+      </DropsLeague.Provider>
+    </ClaimsWhose.Provider>
+  );
+
+  it("opens the sheet", async () => {
+    render(button());
+    fireEvent.click(screen.getByRole("button", { name: "My claims" }));
+    await loadClaimsSheet();
+    expect(await screen.findByRole("heading", { name: "My claims" })).toBeTruthy();
+  });
+
+  it.each([
+    ["pickups are off", { ...ADVICE, addsOff: true }],
+    ["the league is best ball", { ...ADVICE, bestBall: true }],
+    ["the league is a guillotine one", { ...ADVICE, guillotine: {} }],
+  ])("isn't there when %s", (_why, advice) => {
+    render(button(advice));
+    expect(screen.queryByRole("button", { name: "My claims" })).toBeNull();
+  });
+
+  it("isn't there for someone not known", () => {
+    render(button(ADVICE, whose(store(), null)));
+    expect(screen.queryByRole("button", { name: "My claims" })).toBeNull();
   });
 });

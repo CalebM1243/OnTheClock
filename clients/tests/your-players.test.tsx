@@ -4,7 +4,13 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { LineupOut, LineupPlayerOut, MatchupOut, WaiverAdvice } from "../src/core/api.gen";
-import { BUSY_MS, KEEP_MS, type LeagueWeek, type MyLeague } from "../src/league/all-leagues";
+import {
+  BUSY_MS,
+  KEEP_MS,
+  NO_TEAM,
+  type LeagueWeek,
+  type MyLeague,
+} from "../src/league/all-leagues";
 import {
   bothWays,
   cheerFor,
@@ -145,6 +151,25 @@ describe("joining players", () => {
     expect(names(bothWays(rows))).toEqual(["Both"]);
     // A man who only plays against you is not one of your players.
     expect(names(rows)).toEqual(["Ours", "Both"]);
+  });
+
+  it("cheers for nobody who has nothing and has nothing to come", () => {
+    const out = held("1", "Hurt", { seat: { state: "done" } as never, expected: null });
+    const rows = joinPlayers([
+      roster(OFFICE, { starts: [out, held("2", "Plays")], against: [] }),
+      roster(SCHOOL, { starts: [held("2", "Plays")], against: [out] }),
+    ]);
+    expect(names(cheerFor(rows))).toEqual(["Plays"]);
+    expect(names(bothWays(rows))).toEqual([]);
+  });
+
+  it("puts a defender nobody has a number for after those with one", () => {
+    const rows = joinPlayers([
+      roster(OFFICE, {
+        starts: [held("1", "Tackler", { expected: null }), held("2", "Catcher", { expected: 0.4 })],
+      }),
+    ]);
+    expect(names(rows)).toEqual(["Catcher", "Tackler"]);
   });
 
   it("orders by leagues, then points, and leaves a number out where none is known", () => {
@@ -428,6 +453,27 @@ describe("the page", () => {
     fireEvent.click(within(said.parentElement!).getByRole("button"));
     expect(read).toHaveBeenCalledWith(FAMILY);
     expect(await screen.findByText("Counted 3 of 3 leagues")).toBeTruthy();
+  });
+
+  it("a league you joined without a team is not one that failed", async () => {
+    page({ ...all, "2": { kind: "quiet", message: NO_TEAM } }, fine);
+    expect(await screen.findByText("Counted 2 of 3 leagues")).toBeTruthy();
+    expect(screen.queryByText(/isn't counted/)).toBeNull();
+  });
+
+  it("shows seven faces that play both ways, then how many more", async () => {
+    const many = Array.from({ length: 12 }, (_, i) => `Man ${String.fromCharCode(65 + i)}`);
+    const seats = (from: readonly string[], other: string) =>
+      from.map((name) => ({ slot: "RB", mine: man(name), theirs: man(other) }));
+    const mine = { ...both("Mine", "Foe"), seats: seats(many, "Foe") };
+    const theirs = {
+      ...both("Else", "Foe"),
+      seats: many.map((name) => ({ slot: "RB", mine: man("Else"), theirs: man(name) })),
+    };
+    page(all, (id) => [200, id === "1" ? mine : theirs], { leagues: [OFFICE, FAMILY] });
+    const card = (await screen.findByRole("heading", { name: "Both ways" })).closest("section")!;
+    expect(within(card).getAllByRole("button")).toHaveLength(7);
+    expect(within(card).getByText("5 more below")).toBeTruthy();
   });
 
   it("says so when every league fails", async () => {

@@ -70,6 +70,7 @@ ANSWERS_ANYONE: dict[Route, str] = {
         ("GET", f"{ESPN}/{page}"): "says that the caller has none, or tells only of the player"
         for page in (
             "advice-record",
+            "chance-line",
             "owners",
             "pickup-record",
             "players/{player_id}/seasons",

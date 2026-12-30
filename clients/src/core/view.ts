@@ -431,7 +431,8 @@ export interface OddsRow {
   readonly name: string;
   readonly position: Position | null;
   readonly nflTeam: string | null;
-  readonly adp: number;
+  /** His average pick; null when he isn't on the list this person may see. */
+  readonly adp: number | null;
   readonly next: number;
   readonly following: number | null;
 }
@@ -445,6 +446,8 @@ export interface OddsView {
   readonly nextLabel: string | null;
   readonly followingLabel: string | null;
   readonly rows: readonly OddsRow[];
+  /** Whose average picks the rows show. */
+  readonly picksFrom?: "sleeper" | "ffc";
   readonly notes: readonly string[];
 }
 
@@ -3205,10 +3208,11 @@ function oddsView(
       name: player.name,
       position: player.position,
       nflTeam: teamOf(nflTeams, player.playerId, player.nflTeam),
-      adp: player.adp,
+      adp: player.adp > 0 ? player.adp : null,
       next: player.pNext,
       following: second.chance(player),
     })),
+    ...(report.picksFrom === undefined ? {} : { picksFrom: report.picksFrom }),
     notes,
   };
 }
