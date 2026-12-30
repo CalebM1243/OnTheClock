@@ -21,6 +21,8 @@ import { planCard } from "../board/plan-now-later";
 import type { SaveTag } from "../ui/useStars";
 import { BigScreenLater, useBigScreen } from "./BigScreenLater";
 import { liveBoard } from "./live-board";
+import { NEXT_PICKS_CSS, NextPicks } from "./NextPicks";
+import { NextPicksSlot } from "../ui/next-picks-slot";
 import { FIND_ROW_CSS } from "./find-row.styles";
 import { PICK_STRIP_CSS } from "./pick-strip.styles";
 import { PAGE_PANEL_CSS } from "./sideways.styles";
@@ -33,7 +35,7 @@ import { OPPONENTS_CSS, WithFaces } from "./OpponentsPhone";
 export { draftRecordOf } from "./draft-record";
 export { noteMyPicks } from "./pick-note-taker";
 /** The panel's styles, with the live page's own. */
-export const PANEL_CSS = `${PAGE_PANEL_CSS}${PICK_STRIP_CSS}${BEFORE_YOU_CSS}${OPPONENTS_CSS}${FIND_ROW_CSS}`;
+export const PANEL_CSS = `${PAGE_PANEL_CSS}${PICK_STRIP_CSS}${BEFORE_YOU_CSS}${OPPONENTS_CSS}${FIND_ROW_CSS}${NEXT_PICKS_CSS}`;
 
 /** What the page itself was given and the panel asks with. */
 export interface LiveApp {
@@ -127,20 +129,22 @@ export function LiveDraft(props: LiveDraftProps): JSX.Element {
         <ReportExtraContext.Provider value={called}>
           <MateSaidContext.Provider value={said}>
             <WithAdvice.Provider value={MatesBeforeYou}>
-              <WithFaces>
-                <LivePanel
-                  wholePage
-                  ownPage
-                  {...panel}
-                  {...SITE_PAGES}
-                  board={board}
-                  saveTag={save}
-                  underAdvice={(view, state) =>
-                    planCard({ ...app, token }, state, view, panel.slot)
-                  }
-                  below={(view, state) => <KeepDraft view={view} state={state} />}
-                />
-              </WithFaces>
+              <NextPicksSlot.Provider value={NextPicks}>
+                <WithFaces>
+                  <LivePanel
+                    wholePage
+                    ownPage
+                    {...panel}
+                    {...SITE_PAGES}
+                    board={board}
+                    saveTag={save}
+                    underAdvice={(view, state) =>
+                      planCard({ ...app, token }, state, view, panel.slot)
+                    }
+                    below={(view, state) => <KeepDraft view={view} state={state} />}
+                  />
+                </WithFaces>
+              </NextPicksSlot.Provider>
             </WithAdvice.Provider>
           </MateSaidContext.Provider>
         </ReportExtraContext.Provider>
