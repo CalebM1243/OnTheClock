@@ -316,7 +316,7 @@ def _joined(
 ) -> dict[str, Man]:
     players, games = _crowd()
     picks = {"ppr": [*listed, *players], "std": players}
-    return {m.name: m for m in data.join(number, picks, [*rows, *games]).men}
+    return {m.name: m for m in data.join(number, picks, data.played_in([*rows, *games])).men}
 
 
 def test_names_are_joined_without_suffix_and_initials_and_by_the_known_nicknames() -> None:
@@ -390,7 +390,7 @@ def test_a_year_with_too_many_unknown_names_or_too_few_players_cant_be_opened() 
         _joined(lost, [])
     players, games = _crowd(100)
     with pytest.raises(YearUnavailableError):
-        data.join(2023, {"ppr": players}, games)
+        data.join(2023, {"ppr": players}, data.played_in(games))
 
 
 class Sources:
@@ -416,6 +416,31 @@ class Sources:
         return Years(
             folder, fetch=self.fetch, rows=self.rows, pause=lambda _: None, clock=lambda: clock[0]
         )
+
+
+def test_the_weekly_lines_are_read_one_at_a_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    given: list[int] = []
+    folders: list[Path] = []
+
+    class OneByOne:
+        def __init__(self, folder: Path) -> None:
+            folders.append(folder)
+
+        def fetch(self, table: str, season: int) -> None:
+            assert (table, season) == ("player_stats", 2023)
+
+        def rows(self, table: str, season: int) -> Iterator[dict[str, str]]:
+            for week in range(1, 5):
+                given.append(week)
+                yield {"week": str(week), "season_type": "POST" if week > 3 else "REG"}
+
+    monkeypatch.setattr(data, "Cache", OneByOne)
+    lines = data.weekly_rows(2023)
+    assert next(lines)["week"] == "1"
+    assert given == [1]
+    assert folders[0].exists()
+    assert [line["week"] for line in lines] == ["2", "3"]
+    assert not folders[0].exists()
 
 
 def test_a_year_is_read_once_and_kept_over_a_restart(tmp_path: Path) -> None:

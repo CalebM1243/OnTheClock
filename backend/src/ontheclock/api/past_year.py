@@ -174,14 +174,16 @@ def _closed(what: str) -> HTTPException:
 
 class PastYears:
     """The years and the finished drafts of one server. A year is read off the request pool,
-    two at a time: the first person to ask for it waits some ten seconds."""
+    one at a time for the server's memory: who asks for it first waits some ten seconds."""
 
     def __init__(self, years: Years, drafts: PastDrafts) -> None:
         self.years = years
         self.drafts = drafts
-        self._readers = ThreadPoolExecutor(max_workers=2, thread_name_prefix="past-year")
+        self._readers = ThreadPoolExecutor(max_workers=1, thread_name_prefix="past-year")
 
     async def year(self, year: int) -> Year:
+        if (held := self.years.held(year)) is not None:
+            return held  # not behind somebody else's first read of another year
         try:
             return await asyncio.get_running_loop().run_in_executor(
                 self._readers, self.years.get, year

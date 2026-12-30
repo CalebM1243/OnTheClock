@@ -20,7 +20,7 @@ import threading
 import time
 from bisect import bisect_left
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -132,12 +132,15 @@ def usual_picks(year: int, fetch: Fetch, pause: Callable[[float], None]) -> dict
     return found
 
 
-def weekly_rows(year: int) -> list[dict[str, str]]:
-    """nflverse's lines of every player and week: some 8 MB, dropped once they are read."""
+def weekly_rows(year: int) -> Iterator[dict[str, str]]:
+    """nflverse's lines of every player and week, one at a time: 150 columns each, so a
+    whole year held at once is some 75 MB."""
     with tempfile.TemporaryDirectory(prefix="past-year-") as folder:
         cache = Cache(Path(folder))
         cache.fetch("player_stats", year)
-        return [row for row in cache.rows("player_stats", year) if row["season_type"] == "REG"]
+        for row in cache.rows("player_stats", year):
+            if row["season_type"] == "REG":
+                yield row
 
 
 # ----------------------------------------------------------------- joining the two
@@ -157,7 +160,7 @@ def _number(value: object) -> float | None:
     return float(value) if fine else None  # type: ignore[arg-type]
 
 
-def _played(rows: Iterable[Mapping[str, str]]) -> dict[str, _Played]:
+def played_in(rows: Iterable[Mapping[str, str]]) -> dict[str, _Played]:
     found: dict[str, _Played] = {}
     for row in rows:
         week, stats = int(row["week"]), stats_of(row)
@@ -237,10 +240,9 @@ def _listed(picks: Mapping[str, Sequence[Any]]) -> dict[tuple[str, str], dict[st
     return found
 
 
-def join(year: int, picks: Mapping[str, Sequence[Any]], rows: Iterable[Mapping[str, str]]) -> Year:
+def join(year: int, picks: Mapping[str, Sequence[Any]], played: Mapping[str, _Played]) -> Year:
     """The two sources as one year. A man of only one list keeps that pick in the other
     scorings too: 2022's half-PPR list alone is too short for twelve teams."""
-    played = _played(rows)
     named: dict[str, list[str]] = {}
     club_weeks: dict[str, set[int]] = {}
     for key, his in played.items():
@@ -339,6 +341,10 @@ class Years:
         self._failed: dict[int, float] = {}
         self._reading = {year: threading.Lock() for year in range(FIRST, LAST + 1)}
 
+    def held(self, year: int) -> Year | None:
+        """The year when it is in memory; never blocks."""
+        return self._held.get(year)
+
     def get(self, year: int) -> Year:
         """Raises :class:`YearUnavailableError`; one that failed is not asked for again
         for two minutes."""
@@ -366,8 +372,8 @@ class Years:
     def _make(self, year: int) -> Year:
         with ThreadPoolExecutor(max_workers=1, thread_name_prefix="past-year") as other:
             picks = other.submit(usual_picks, year, self._fetch, self._pause)
-            rows = self._rows(year)
-            return join(year, picks.result(), rows)
+            played = played_in(self._rows(year))
+            return join(year, picks.result(), played)
 
     def _path(self, year: int) -> Path | None:
         return None if self._folder is None else self._folder / f"{year}.v{VERSION}.json.gz"
