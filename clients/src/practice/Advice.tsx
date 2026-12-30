@@ -8,6 +8,8 @@ import { DraftPlayers } from "../player/draft-players";
 import { ChannelClient, type ChannelOptions, type ChannelStatus } from "../core/channel";
 import { DraftStore } from "../core/state";
 import type { PlayerTag } from "../core/tags";
+import { OPPONENTS_CSS, WithFaces } from "../dashboard/OpponentsPhone";
+import { PAGE_PANEL_CSS } from "../dashboard/sideways.styles";
 import { useTags } from "../dashboard/useTags";
 import { StarContext, TagsContext } from "../ui/tags";
 import { useStars, type SaveTag } from "../ui/useStars";
@@ -32,7 +34,8 @@ import type { PracticeAppProps } from "./PracticeApp";
 import { useNotedPicks } from "./noted-picks";
 import { Tell, useSession, type Session } from "./session";
 
-export { PAGE_PANEL_CSS as PANEL_CSS } from "../dashboard/sideways.styles";
+/** The panel's styles, with the Opponents tab's own. */
+export const PANEL_CSS = `${PAGE_PANEL_CSS}${OPPONENTS_CSS}`;
 
 const ADVICE = { top: 150, advice: true, adviceTop: 40, report: true } as const;
 
@@ -92,42 +95,44 @@ function Advice(props: AdviceProps): JSX.Element {
   }, [serverUrl, createClient, draftId, slot, props.token, store]);
   useNotedPicks(store, draftId, slot, props.session.auto.mode !== null);
   return (
-    <LivePanel
-      turnSignal={{}}
-      theme={useSiteTheme()}
-      store={store}
-      slot={slot}
-      tags={props.stars.tags}
-      stars={props.stars}
-      saveTag={props.save}
-      onChooseSlot={() => undefined}
-      onRetry={() => client?.retry()}
-      below={(view, state) => {
-        const same = {
-          api: props.api,
-          draft: props.draft,
-          view,
-          boardPicks: state.live?.snapshot.picksMade ?? null,
-          onSend: props.sender.send,
-        };
-        const { auto, alone } = props.session;
-        return (
-          <>
-            {planCard({ serverUrl, token: props.token }, state, view, slot)}
-            <Tell view={view} state={state} draft={props.draft} onTell={props.session.tell} />
-            <Autopilot
-              {...same}
-              mode={auto.mode}
-              from={auto.from}
-              busy={props.sender.busy}
-              onStop={auto.stop}
-              onArrive={auto.arrive}
-            />
-            {alone.on ? null : <AdvisedButton {...same} busy={props.sender.busy || auto.on} />}
-          </>
-        );
-      }}
-    />
+    <WithFaces>
+      <LivePanel
+        turnSignal={{}}
+        theme={useSiteTheme()}
+        store={store}
+        slot={slot}
+        tags={props.stars.tags}
+        stars={props.stars}
+        saveTag={props.save}
+        onChooseSlot={() => undefined}
+        onRetry={() => client?.retry()}
+        below={(view, state) => {
+          const same = {
+            api: props.api,
+            draft: props.draft,
+            view,
+            boardPicks: state.live?.snapshot.picksMade ?? null,
+            onSend: props.sender.send,
+          };
+          const { auto, alone } = props.session;
+          return (
+            <>
+              {planCard({ serverUrl, token: props.token }, state, view, slot)}
+              <Tell view={view} state={state} draft={props.draft} onTell={props.session.tell} />
+              <Autopilot
+                {...same}
+                mode={auto.mode}
+                from={auto.from}
+                busy={props.sender.busy}
+                onStop={auto.stop}
+                onArrive={auto.arrive}
+              />
+              {alone.on ? null : <AdvisedButton {...same} busy={props.sender.busy || auto.on} />}
+            </>
+          );
+        }}
+      />
+    </WithFaces>
   );
 }
 

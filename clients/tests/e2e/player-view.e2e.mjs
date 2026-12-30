@@ -378,7 +378,7 @@ async function search(browser, base) {
             if ((await page.locator("dialog.ot-jump").count()) > 0) break;
             await page.waitForTimeout(250);
         }
-        await page.getByRole("combobox", { name: "Where to?" }).fill("qqq");
+        await page.getByRole("combobox", { name: "Search or ask" }).fill("qqq");
         const last = page.locator("dialog.ot-jump [role=option]").last();
         check(
             ((await last.textContent()) ?? "").includes("Look up \u201cqqq\u201d"),

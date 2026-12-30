@@ -9,7 +9,8 @@ import { SLEEPER_CHOICE_KEY, type LeagueFetch, type Platform } from "../src/leag
 import { keptAdvice } from "../src/league/kept";
 import { MoveRow, pickupMove } from "../src/league/move-row";
 import { PlayerSheet } from "../src/player/PlayerSheet";
-import { helpWords, rowWords } from "../src/player/WouldHelp";
+import { helpWords } from "../src/player/help-words";
+import { rowWords } from "../src/player/WouldHelp";
 
 const man = (playerId: string, name: string, position: string | null = "RB"): WaiverPlayer => ({
   playerId,
