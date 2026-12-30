@@ -9,6 +9,10 @@ export const SUNDAY_CSS = `${GOAL_CSS}
 .osp-todo li, .osp-lost { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ot-space-2); }
 .osp-lost { margin-bottom: var(--ot-space-2); }
 .osp-slot { margin-top: var(--ot-space-4); }
+.osp-done { margin-top: var(--ot-space-4); }
+.osp-done > summary { display: flex; align-items: center; min-height: 44px; font-weight: 700; cursor: pointer; }
+.osp-ended { list-style: none; margin: var(--ot-space-3) 0 0; }
+.osp-ended a { display: flex; align-items: center; min-height: 44px; }
 .osp-slot h2 { position: sticky; top: 0; z-index: 3; margin: 0; padding: var(--ot-space-2) 0; background: var(--ot-bg); }
 .osp-live { margin-left: var(--ot-space-2); padding: 2px var(--ot-space-2); border-radius: var(--ot-radius-sm); background: var(--ot-bad-bg); color: var(--ot-bad); font: 700 var(--ot-text-sm)/1.4 var(--ot-font); }
 .osp-slot > ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--ot-space-3); }

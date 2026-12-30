@@ -9,7 +9,7 @@ import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/rem
 import { kickoffHeading } from "../league/nfl-words";
 import { leagueKey, type MyLeague, type YahooAsk } from "../league/all-leagues";
 import { myUsername } from "../league/league-count";
-import { useLiveRead } from "../league/keep-current";
+import { Freshness, useLiveRead } from "../league/keep-current";
 import { loadNflGames, type LoadedNfl } from "../league/nfl-load";
 import { askAgainIn } from "../league/nfl-words";
 import { Loading } from "../league/Loading";
@@ -22,7 +22,19 @@ import { PageHeader } from "../site/PageHeader";
 import { Problem } from "../site/Problem";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
 import { SiteFooter } from "../ui/SiteNav";
-import { byWeight, early, gameRows, men, slots, todos, type GameRow, type ToDo } from "./model";
+import {
+  byWeight,
+  early,
+  gameRows,
+  men,
+  phaseOf,
+  slots,
+  todos,
+  type GameRow,
+  type Phase,
+  type ToDo,
+  type Week,
+} from "./model";
 import { playing, useLeagues, useWeeks, type Source } from "./use-weeks";
 import { Game } from "./GameCard";
 import { countedLine, lineupHref, shortName } from "./words";
@@ -78,7 +90,7 @@ export function SundayPlanApp(props: SundayPlanProps): JSX.Element {
   const answer = games.loaded;
   return (
     <div class="ots-frame">
-      <PageHeader page="league" heading="Your Sunday" help="sundayplan" line={LINE} />
+      <PageHeader page={null} heading="Your Sunday" help="sundayplan" line={LINE} />
       <p class="osp-back">
         <a class="ot-btn" href={links.back.href}>
           {links.back.label}
@@ -95,6 +107,7 @@ export function SundayPlanApp(props: SundayPlanProps): JSX.Element {
         />
       ) : (
         <PlayerOpener platform="sleeper" {...{ serverUrl, storage, fetch, token }}>
+          <Freshness read={games} what="newer scores" />
           <Plan
             source={source}
             games={answer.games}
@@ -121,12 +134,15 @@ interface PlanProps {
 }
 
 /** The order rows stand in: as they arrive while leagues are read, then by what matters.
- * A page someone has scrolled keeps its rows until they ask. */
+ * A page someone has scrolled keeps its rows until they ask, and a game that starts or ends
+ * while the page is open keeps its place until then. */
 function useRank(rows: readonly GameRow[], done: boolean) {
   const arrived = useRef<string[]>([]);
+  const held = useRef(new Map<string, Phase>());
   const [ranked, setRanked] = useState<readonly string[] | null>(null);
   for (const row of rows) {
     if (!arrived.current.includes(row.game.home)) arrived.current.push(row.game.home);
+    if (!held.current.has(row.game.home)) held.current.set(row.game.home, phaseOf(row.game));
   }
   const best = byWeight(rows);
   const first = useRef(true);
@@ -134,7 +150,49 @@ function useRank(rows: readonly GameRow[], done: boolean) {
     first.current = false;
     if (window.scrollY < 80) setRanked(best);
   }
-  return { rank: ranked ?? arrived.current, ranked: ranked !== null, sort: () => setRanked(best) };
+  return {
+    rank: ranked ?? arrived.current,
+    ranked: ranked !== null,
+    phase: (row: GameRow): Phase => held.current.get(row.game.home) ?? phaseOf(row.game),
+    moved: rows.some((row) => held.current.get(row.game.home) !== phaseOf(row.game)),
+    sort: () => {
+      held.current = new Map(rows.map((row) => [row.game.home, phaseOf(row.game)]));
+      setRanked([...best]);
+    },
+  };
+}
+
+type Order = ReturnType<typeof useRank>;
+
+function Reorder(props: { readonly order: Order; readonly rows: number }): JSX.Element | null {
+  const { order } = props;
+  if (!order.moved && (order.ranked || props.rows < 2)) return null;
+  return (
+    <button type="button" class="ot-btn" onClick={order.sort}>
+      {order.moved ? "Update the order" : "Put what matters most first"}
+    </button>
+  );
+}
+
+/** How each league ended, once every game on the page is over. */
+function Ended(props: {
+  readonly rows: readonly GameRow[];
+  readonly weeks: readonly Week[];
+  readonly lineup: Links["lineup"];
+}): JSX.Element | null {
+  const { rows } = props;
+  if (rows.length === 0 || rows.some((row) => phaseOf(row.game) !== "over")) return null;
+  return (
+    <ul class="ots-card osp-ended" aria-label="How your leagues ended">
+      {props.weeks.map(({ league, result }) => (
+        <li key={leagueKey(league)}>
+          <a href={props.lineup(league)}>
+            {league.name}: {result ?? "see the score"}
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 function Plan(props: PlanProps): JSX.Element {
@@ -164,19 +222,9 @@ function Plan(props: PlanProps): JSX.Element {
         {countedLine(leagues, weeks.length, left)}
       </p>
       <Lost leagues={lost} onAgain={again} />
-      {done && !order.ranked && rows.length > 1 && (
-        <button type="button" class="ot-btn" onClick={order.sort}>
-          Put what matters most first
-        </button>
-      )}
-      <Times
-        rows={rows}
-        rank={order.rank}
-        ranked={order.ranked}
-        many={leagues.length > 1}
-        now={now()}
-        asOf={games.asOf}
-      />
+      {done && <Reorder order={order} rows={rows.length} />}
+      {done && <Ended rows={rows} weeks={weeks} lineup={props.lineup} />}
+      <Times rows={rows} order={order} many={leagues.length > 1} now={now()} asOf={games.asOf} />
       {games.games.some((game) => game.channel !== null) && rows.length > 0 && (
         <p class="osp-note">Channels are the ones most places get.</p>
       )}
@@ -245,54 +293,81 @@ function Lost(props: {
   );
 }
 
-function Times(props: {
+interface TimesProps {
   readonly rows: readonly GameRow[];
-  readonly rank: readonly string[];
-  readonly ranked: boolean;
+  readonly order: Order;
   readonly many: boolean;
   readonly now: number;
   /** When the scores were read: old news says nothing of the goal line. */
   readonly asOf: string | null;
-}): JSX.Element {
-  const most = Math.max(0, ...props.rows.map((row) => row.expected));
+}
+
+/** The games being played, those to come by kickoff, and the finished ones behind a tap. */
+function Times(props: TimesProps): JSX.Element {
+  const { order, rows } = props;
+  const most = Math.max(0, ...rows.map((row) => row.expected));
   const fresh = isFresh(props.asOf, props.now);
-  const near = nearNow(props.rows, fresh);
-  const pinned = usePinned(props.rows, near, props.now, staleAt(props.asOf));
+  const near = nearNow(rows, fresh);
+  const pinned = usePinned(rows, near, props.now, staleAt(props.asOf));
   const turn = (row: GameRow): string | undefined => {
     const man = near.get(row.game.home);
     return man && turnWords(shortName(man.player.name), row.game.channel);
   };
-  const first = props.rows.find((row) => near.has(row.game.home));
+  const first = rows.find((row) => near.has(row.game.home));
   const said = useCalmly(first === undefined ? "" : (turn(first) ?? ""));
-  const shown = withPinned(props.rows, pinned, (rest) => slots(rest, kickoffHeading, props.rank));
+  const in_ = (phase: Phase): readonly GameRow[] =>
+    rows.filter((row) => order.phase(row) === phase);
+  const place = (row: GameRow): number => order.rank.indexOf(row.game.home);
+  const coming = (rest: readonly GameRow[]) => {
+    const on = rest.filter((row) => order.phase(row) === "on").sort((a, b) => place(a) - place(b));
+    const later = rest.filter((row) => order.phase(row) === "coming");
+    const head = pinned.size > 0 ? "Also on now" : "On now";
+    return [
+      ...(on.length > 0 ? [{ head, rows: on }] : []),
+      ...slots(later, kickoffHeading, order.rank),
+    ];
+  };
+  const active = rows.filter((row) => order.phase(row) !== "over");
+  const over = in_("over");
+  const card = (row: GameRow, top: boolean): JSX.Element => (
+    <Game
+      key={row.game.home}
+      row={row}
+      top={top}
+      turn={turn(row)}
+      fresh={fresh}
+      most={most}
+      many={props.many}
+    />
+  );
   return (
     <>
       <p class="ot-sr" role="status">
         {said}
       </p>
-      {shown.map((slot) => (
+      {withPinned(active, pinned, coming).map((slot) => (
         <section key={slot.head} class="osp-slot">
-          <h2>
-            {slot.head}
-            {!slot.pinned && slot.rows.some((row) => row.game.state === "on") && (
-              <span class="osp-live">On now</span>
-            )}
-          </h2>
+          <h2>{slot.head}</h2>
           <ul>
-            {slot.rows.map((row, i) => (
-              <Game
-                key={row.game.home}
-                row={row}
-                top={!slot.pinned && props.ranked && i === 0 && slot.rows.length > 1}
-                turn={turn(row)}
-                fresh={fresh}
-                most={most}
-                many={props.many}
-              />
-            ))}
+            {slot.rows.map((row, i) =>
+              card(row, !slot.pinned && order.ranked && i === 0 && slot.rows.length > 1),
+            )}
           </ul>
         </section>
       ))}
+      {over.length > 0 && (
+        <details class="osp-done">
+          <summary>
+            {over.length === 1 ? "Finished, 1 game" : `Finished, ${over.length} games`}
+          </summary>
+          {slots(over, kickoffHeading, order.rank).map((slot) => (
+            <section key={slot.head} class="osp-slot">
+              <h2>{slot.head}</h2>
+              <ul>{slot.rows.map((row) => card(row, false))}</ul>
+            </section>
+          ))}
+        </details>
+      )}
     </>
   );
 }

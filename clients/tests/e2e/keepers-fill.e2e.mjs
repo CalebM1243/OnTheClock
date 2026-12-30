@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 
 import { DESKTOP, PHONE, SMALL_PHONE, WAIT, check, pageProblems, serve } from "./audit.mjs";
-import { keeperLeague } from "./league-fixture.mjs";
+import { keeperLeague, keeperPlan } from "./league-fixture.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const SHOTS = process.env.OTC_SHOTS ?? null;
@@ -37,6 +37,12 @@ const json = (body, status = 200) => ({
 });
 const READ = { ...keeperLeague(), leagueName: NAME };
 READ.players = READ.players.map((p, i) => (i < 6 ? p : { ...p, round: null, drafted: false }));
+
+/** Every player with a round, so the fill is worked out at once. */
+const PRICED = {
+    ...READ,
+    players: READ.players.map((p, i) => ({ ...p, round: p.round ?? i + 3 })),
+};
 
 const kept = (playerId, name, over) => ({
     playerId,
@@ -99,6 +105,19 @@ const STEPS = [
         },
     },
     {
+        // #3198: the answer is on the first screen, with no scroll and no second tap.
+        name: "answered",
+        answer: json(PRICED),
+        async act(page) {
+            await fill(page).click();
+            await page.locator(".otk-verdict").waitFor();
+            const below = await page
+                .locator(".otk-verdict")
+                .evaluate((el) => el.getBoundingClientRect().bottom - globalThis.innerHeight);
+            if (below > 0) throw new Error(`the answer ends ${below}px below the first screen`);
+        },
+    },
+    {
         name: "link",
         path: "keepers/#fill",
         async act(page, asked) {
@@ -158,6 +177,7 @@ async function run(browser, base, step, device, settings, scheme) {
     try {
         await page.route(/sleepercdn|espncdn/, (route) => route.abort());
         await page.route("**/api/v1/**", (route) => route.fulfill(json({})));
+        await page.route("**/api/v1/keepers", (route) => route.fulfill(json(keeperPlan())));
         await page.route("**/api/v1/keepers/players?**", (route) =>
             route.fulfill(
                 json([{ playerId: "99", name: "Hand Typed", position: "RB", team: "KC" }]),
