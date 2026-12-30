@@ -162,7 +162,12 @@ async function main() {
     const server = await serve(join(root, "dist/dashboard"));
     const base = `http://127.0.0.1:${server.address().port}`;
     // A screen with room: the browser keeps such a window under four fifths of it.
-    const browser = await launchBrowser({ args: ["--screen-info={1600x1200}"] });
+    // The whole Chromium, as the extension's checks use: the small one that Playwright starts
+    // without a word opens every window at 800 px, whatever size was asked for.
+    const browser = await launchBrowser({
+        channel: "chromium",
+        args: ["--screen-info={1600x1200}"],
+    });
     const problems = [];
     try {
         for (const scheme of ["dark", "light"])
