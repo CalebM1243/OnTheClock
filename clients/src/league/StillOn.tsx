@@ -6,6 +6,7 @@ import { useState } from "preact/hooks";
 import type { PlayoffGameOut } from "../core/api.gen";
 import { loadBracket, type LoadedBracket } from "../nflplayoffs/load";
 import { askAgainIn, QUIET_MS } from "../nflplayoffs/words";
+import { ClubLink } from "../site/ClubLink";
 import { logoUrl } from "../ui/PlayerPic";
 import { useLiveRead } from "./keep-current";
 import {
@@ -32,16 +33,18 @@ function Club(props: { readonly game: PlayoffGameOut; readonly side: "away" | "h
       class="otl-still-club"
       data-lost={(game.winner !== null && game.winner !== team) || undefined}
     >
-      {logo === "" || failed ? (
-        <span class="otl-still-nologo" aria-hidden="true" />
-      ) : (
-        <img
-          {...{ alt: "", loading: "lazy", decoding: "async", referrerPolicy: "no-referrer" }}
-          {...{ width: 24, height: 24, src: logo }}
-          onError={() => setFailed(true)}
-        />
-      )}
-      <strong>{team}</strong>
+      <ClubLink code={team}>
+        {logo === "" || failed ? (
+          <span class="otl-still-nologo" aria-hidden="true" />
+        ) : (
+          <img
+            {...{ alt: "", loading: "lazy", decoding: "async", referrerPolicy: "no-referrer" }}
+            {...{ width: 24, height: 24, src: logo }}
+            onError={() => setFailed(true)}
+          />
+        )}
+        <strong>{team}</strong>
+      </ClubLink>
       {game.winner === team && <span class="otl-sr"> won</span>}
       {score !== null && <b>{score}</b>}
     </span>

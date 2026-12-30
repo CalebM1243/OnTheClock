@@ -1,8 +1,9 @@
 /** The off-season page (OffSeason.tsx): its lead card and its two lists. The rows are the
  * More list's own; a row that leaves the page is a link and looks the same. */
+import { CLUB_LINK_CSS } from "../site/ClubLink";
 import { TWO_FROM } from "../site/wide";
 
-export const OFF_SEASON_CSS = `
+export const OFF_SEASON_CSS = `${CLUB_LINK_CSS}
 .otl-off-lead { display: flex; flex-direction: column; align-items: stretch; gap: var(--ot-space-3); }
 .otl-off-lead h2 { margin: 0; font-size: var(--ot-text-xl); }
 .otl-off-lead > .ot-btn { align-self: stretch; text-align: center; }
@@ -42,6 +43,7 @@ export const OFF_SEASON_CSS = `
 .otl-still ul { list-style: none; margin: 0; padding: 0; }
 .otl-still li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--ot-space-2); min-height: 44px; box-sizing: border-box; border-top: 1px solid var(--ot-line); }
 .otl-still-club { display: inline-flex; align-items: center; gap: var(--ot-space-1); font-variant-numeric: tabular-nums; }
+.ots-frame .otl-still .ot-club { gap: var(--ot-space-1); color: var(--ot-text); text-decoration: none; }
 .otl-still-club[data-lost] :is(strong, b) { color: var(--ot-muted); font-weight: 400; }
 .otl-still-nologo { display: block; width: 24px; height: 24px; }
 .otl-still :is(.otl-still-at, .otl-still-state) { color: var(--ot-muted); font-size: var(--ot-text-sm); }
