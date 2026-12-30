@@ -18,11 +18,14 @@ import { BriefRow } from "./BriefRow";
 import { MoveRow } from "./move-row";
 import { AroundLeague } from "./AroundLeague";
 import { BadgeJobs } from "./badge-jobs";
-import { MatchupCard, stageOf, ScoresNote } from "./MatchupCard";
+import { MatchupCard, ScoresNote } from "./MatchupCard";
+import { stageOf } from "./matchup-words";
 import { PreviewLink } from "./PreviewLink";
 import { NewsLineLater } from "./NewsLineLater";
 import { Icon } from "../site/Icon";
 import type { LastWeek } from "./last-week";
+import { GoalLine } from "./GoalCards";
+import { useGoals } from "./use-goals";
 import { lastShown, useLastWeek } from "./news-day";
 import { WithBoth } from "./WithBoth";
 import { JustNowLater } from "./JustNowLater";
@@ -1068,6 +1071,7 @@ function WeekLoaded(props: TabProps & { readonly leagueId: string }): JSX.Elemen
   const { lineup, advice, again } = useAnswers(props, props.leagueId);
   const { serverUrl, fetch, token, platform, storage, leagueId } = props;
   const username = chosenLeague(storage, platform)?.username ?? null;
+  const goals = useGoals(props, `${platform}:${leagueId}`);
   const mine = lineup.loaded?.kind === "ok" ? lineup.loaded.lineup : null;
   const last = useLastWeek(
     { serverUrl, fetch, token, platform, leagueId, username: username ?? "" },
@@ -1108,7 +1112,12 @@ function WeekLoaded(props: TabProps & { readonly leagueId: string }): JSX.Elemen
               oldOdds={lineup.kept === true}
               platform={platform}
               leagueId={leagueId}
-              keep={keepCard(props, leagueId, [lineup.loaded, advice.loaded])}
+              keep={
+                <>
+                  {keepCard(props, leagueId, [lineup.loaded, advice.loaded])}
+                  <GoalLine {...props} leagueId={leagueId} kept={goals} />
+                </>
+              }
               news={newsLine(props, username, lineup.loaded, advice.loaded)}
               later={laterCards(props, username, lineup.loaded, advice.loaded)}
               preview={

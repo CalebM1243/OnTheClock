@@ -25,6 +25,9 @@ export interface DraftSpot {
 /** Null where there is no draft order to offer (an auction, a rookie list). */
 export const DraftSpotContext = createContext<DraftSpot | null>(null);
 
+/** How many picks the league's draft has: teams times roster spots. */
+export const DraftLengthContext = createContext(Infinity);
+
 export type Order = "value" | "draft";
 
 /** The order chosen on this device; by value wherever the choice is not offered. */

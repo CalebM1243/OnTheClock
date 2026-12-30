@@ -9,7 +9,7 @@ import { meetsOf } from "./Meets";
 import { SlotName } from "./slot-name";
 import { Bench, spares } from "./Bench";
 import { holeRowId, outWord } from "./fix-row";
-import { stageOf } from "./MatchupCard";
+import { stageOf } from "./matchup-words";
 import { type ClockLine, clockLine } from "./clock-line";
 import { Gain, useGain } from "./gain";
 import { BEAT, useMove } from "../ui/motion";

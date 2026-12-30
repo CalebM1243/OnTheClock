@@ -4,9 +4,11 @@
  * worth; this only sorts them, groups them for "All" and, for this week, puts those who are
  * done at the end.
  */
-import type { FreePlayerOut } from "../core/api.gen";
+import type { FreePlayerOut, FreePlayersAnswer } from "../core/api.gen";
+import { keepChoice, keptChoice, oneOf } from "../site/keep-choice";
 import { asShown, shownPoints } from "./counted";
 import type { FreePosition } from "./free-load";
+import { dayAndTime } from "./move-row";
 
 /** Which number leads and sorts the list: this week's, or the sum over the answer's weeks
  * (this one included). */
@@ -67,6 +69,31 @@ export function ordinaryOrder(
   const over = rows.some((row) => row.state === "started") && !rows.some(stillPlays);
   return late && !over ? "week" : "ahead";
 }
+
+/** The order chosen by hand is kept under this name, for this visit. */
+export const ORDER_KEPT = "free.order";
+export const AT_ORDER = oneOf<FreeOrder | null>("week", "ahead", null);
+
+const TAB_WISH = "free.tab";
+const AT_TAB = oneOf<FreePosition | null>("QB", "RB", "WR", "TE", "K", "DEF", null);
+
+/** The position the list is to open at, once, on a page that is still to be opened (search
+ * answers "best free RB" and leads there). */
+export const wishTab = (position: FreePosition): void => keepChoice(TAB_WISH, position);
+
+export function takeTabWish(): FreePosition | null {
+  const wished = keptChoice(TAB_WISH, AT_TAB, null);
+  if (wished !== null) keepChoice(TAB_WISH, null);
+  return wished;
+}
+
+/** The order of a list as it opens: the one chosen on this visit, or what the day asks for. */
+export function listOrder(answer: FreePlayersAnswer | null, chosen: FreeOrder | null): FreeOrder {
+  const weeks = answer?.weeks ?? 1;
+  if (weeks <= 1) return "week";
+  return chosen ?? ordinaryOrder(weeks, answer?.players ?? [], Date.now());
+}
+
 const stillPlays = (row: FreePlayerOut): boolean => row.state === "ahead";
 
 export interface FreeGroup {
@@ -95,4 +122,21 @@ export function freeGroups(
     })),
   ];
   return groups.filter((group) => group.rows.length > 0);
+}
+
+/** A game this long after its kickoff is over. */
+const GAME_MS = 4 * 60 * 60 * 1000;
+
+/** When he plays this week, in a few words; "" where the schedule isn't known. */
+export function playsWhen(row: FreePlayerOut, now: number): string {
+  if (row.state === "bye") return "Bye";
+  if (row.kickoff === null || row.kickoff === undefined) return "";
+  if (row.state === "ahead") return dayAndTime(row.kickoff);
+  return now - Date.parse(row.kickoff) < GAME_MS ? "Playing now, too late for this week" : "Played";
+}
+
+/** What stands where his points would, once he can score no more of them. */
+export function doneWord(row: FreePlayerOut, when: string): string {
+  if (row.state === "bye") return "Bye";
+  return when === "Played" || when === "" ? "Played" : "Playing";
 }

@@ -58,7 +58,7 @@ class InjuryHistory(DomainModel):
 
 
 @lru_cache(maxsize=1)
-def _held(path: Path) -> history.History | None:
+def held_history(path: Path) -> history.History | None:
     return history.read(path)
 
 
@@ -119,7 +119,7 @@ async def player_injury_history(
     platform: Annotated[Literal["sleeper", "espn"], Query()] = "sleeper",
 ) -> InjuryHistory:
     """``platform``: whose number ``player_id`` is."""
-    held = _held(FILE)
+    held = held_history(FILE)
     if held is None:
         return InjuryHistory(player_id=player_id)
     key = player_id if platform == "sleeper" else _sleeper_of(request, held, player_id)

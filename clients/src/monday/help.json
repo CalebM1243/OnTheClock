@@ -1,0 +1,8 @@
+{
+  "name": "Monday mock",
+  "href": "/app/monday/",
+  "answers": "Whom you would get if your league drafted today, and what the week's news changed.",
+  "read": "Your team by round first, with last week's name crossed out where it changed. Then who moved, and the whole board.",
+  "source": "Your league's settings, your leaguemates' past drafts where we know them, and the newest average picks. The luck is the same every week.",
+  "limits": "One draft out of many. Your real draft will go another way."
+}
