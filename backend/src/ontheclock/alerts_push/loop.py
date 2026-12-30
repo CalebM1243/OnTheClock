@@ -643,6 +643,7 @@ class AlertLoop:
         deadlines: OwnTick | None = None,
         yahoo_drafts: OwnTick | None = None,
         yahoo_saturday: Reader | None = None,
+        news: OwnTick | None = None,
         midweek_readers: dict[str, WaiverReader] | None = None,
         follows: FollowStore | None = None,
         follow_key: Callable[[int], str] = str,
@@ -729,6 +730,7 @@ class AlertLoop:
         self.deadlines = deadlines
         self.yahoo_drafts = yahoo_drafts
         self.yahoo_saturday = yahoo_saturday
+        self.news = news
         self._yahoo_names: dict[tuple[int, str], str] = {}
         """Yahoo leagues' names as last read. In memory only: nothing Yahoo says is saved."""
         self.delivered = delivered
@@ -753,7 +755,7 @@ class AlertLoop:
             await self._alerts(now)
         except Exception:  # not a cancel: stopping the server must not start a look
             log.exception("phone alerts: the round failed")
-        for extra in (self.drafts, self.yahoo_drafts, self.recaps, self.deadlines):
+        for extra in (self.drafts, self.yahoo_drafts, self.recaps, self.deadlines, self.news):
             if extra is not None:
                 try:
                     await extra.tick(now)

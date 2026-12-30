@@ -62,6 +62,7 @@ from ontheclock.alerts_push import yahoo as yahoo_alerts
 from ontheclock.alerts_push.all_leagues import AppFinder
 from ontheclock.alerts_push.deadline_day import DeadlineAlerts, SleeperDeadlines, espn_deadlines
 from ontheclock.alerts_push.draft_day import AppDraftFinder, DraftReminders
+from ontheclock.alerts_push.news_day import NewsAlerts
 from ontheclock.alerts_push.pick_rooms import near_watcher
 from ontheclock.alerts_push.recap_day import RecapAlerts, RecapReader, Weekly, weekly_of
 from ontheclock.alerts_push.score_espn import espn_score_view
@@ -119,6 +120,7 @@ from ontheclock.api import handcuffs as handcuffs_api
 from ontheclock.api.channel import ChannelLimits, LiveChannels, channels_for
 from ontheclock.api.draft_clock import DraftClocks
 from ontheclock.api.espn_count import checks_of
+from ontheclock.api.league_news import read_week
 from ontheclock.api.lineup import game_clock_of, hrrr_of
 from ontheclock.api.restore import release_league, restore_read
 from ontheclock.api.search import SearchListing
@@ -1148,6 +1150,13 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
                 ready.sender,
                 lines,
                 {**_recap_readers(app), "yahoo": yahoo_alerts.YahooRecaps(yahoo)},
+                active=active,
+                delivered=delivered,
+            ),
+            news=NewsAlerts(
+                ready.store,
+                ready.sender,
+                functools.partial(read_week, app),
                 active=active,
                 delivered=delivered,
             ),
