@@ -14,7 +14,7 @@ ${HEADLINE_CSS}
 .ot-news-views a[aria-current] { background: var(--ot-text); color: var(--ot-bg); }
 .ot-news-further a { display: inline-flex; align-items: center; min-height: var(--ot-control); padding: 0 var(--ot-space-3); border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); color: var(--ot-text-2); text-decoration: none; }
 @media (forced-colors: active) { .ot-news-views a[aria-current] { background: Highlight; color: HighlightText; forced-color-adjust: none; } }
-.ot-news-further { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--ot-space-2); }
+.ot-news-further { max-width: none; display: flex; flex-wrap: wrap; justify-content: center; gap: var(--ot-space-2); }
 .ot-news-picks { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-2); margin-bottom: var(--ot-space-3); }
 .ot-news-mine { display: inline-flex; align-items: center; gap: var(--ot-space-2); min-height: var(--ot-control); }
 .ot-news h2 { margin: 0 0 var(--ot-space-2); font-size: var(--ot-text-md); }
