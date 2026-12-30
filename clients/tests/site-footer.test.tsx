@@ -22,10 +22,10 @@ describe("the footer", () => {
     expect(links).toEqual(SITE_FOOTER.map((f) => f.label));
   });
 
-  it("lists the redraft pages before Dynasty trades (#2535)", () => {
+  it("lists the redraft pages before Dynasty values (#2535)", () => {
     const labels = SITE_FOOTER.map((f) => f.label);
     for (const redraft of ["Playoffs", "NFL teams", "Rankings"]) {
-      expect(labels.indexOf(redraft)).toBeLessThan(labels.indexOf("Dynasty trades"));
+      expect(labels.indexOf(redraft)).toBeLessThan(labels.indexOf("Dynasty values"));
     }
   });
 

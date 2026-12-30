@@ -182,7 +182,7 @@ function finishedScreens(extremes) {
                 await page.getByText("Adding up your roster").waitFor();
                 const below = page.locator("#otl-still-title");
                 const top = () =>
-                    below.evaluate((one) => one.getBoundingClientRect().top + scrollY);
+                    below.evaluate((one) => one.getBoundingClientRect().top + globalThis.scrollY);
                 await page.getByRole("heading", { name: /to kickoff/ }).waitFor();
                 const before = await top();
                 answer();
