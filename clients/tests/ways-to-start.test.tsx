@@ -120,6 +120,7 @@ const BOARD = {
   unread: false,
   researchUsed: false,
   adpDays: 8,
+  historyDays: 8,
   replacement: {},
   players: [
     {
