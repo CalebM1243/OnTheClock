@@ -32,6 +32,7 @@ import logging
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
+from typing import Literal
 
 import numpy as np
 from numpy.typing import NDArray
@@ -91,7 +92,9 @@ class PlayerOdds(DomainModel):
     nfl_team: str | None = None
     """As the ADP table last saw it: only for showing."""
     adp: float
-    """Expected overall pick in this league (ADP scaled to its number of teams)."""
+    """Expected overall pick in this league (ADP scaled to its number of teams). In a report
+    whose ``picks_from`` is ``ffc``: his place on that list, 0 when he isn't on it (a number,
+    since an installed extension refuses a report without one)."""
     p_next: float = Field(ge=0, le=1)
     """Chance the player is still available at the manager's next pick."""
     p_following: float | None = Field(default=None, ge=0, le=1)
@@ -208,6 +211,13 @@ class AvailabilityReport(DomainModel):
     """True when the account's autopick marks have no simulation of their own yet (the
     server runs only a few different sets per draft at once): these are the shared
     odds, without them, until a place is free. Never set by the predictor itself."""
+    picks_from: Literal["sleeper", "ffc"] = Field(
+        default="sleeper",
+        exclude_if=lambda v: v == "sleeper",
+        json_schema_extra={"x-omitted": True},
+    )
+    """Whose average picks ``players`` holds (#2918); left out for Sleeper's. Never set by
+    the predictor itself."""
 
 
 # ------------------------------------------------------------------------- loading

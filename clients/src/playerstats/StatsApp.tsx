@@ -24,7 +24,7 @@ import { PicturesFrom } from "../ui/pics";
 import { SiteFooter } from "../ui/SiteNav";
 import { queryOf, viewOf, type View } from "./address";
 import type { ChartProps } from "./Chart";
-import { csvOf, filtered, sorted, type Key } from "./columns";
+import { csvOf, filtered, groupsFor, sorted, type Key } from "./columns";
 import { Narrow, Pickers, type Change } from "./Controls";
 import { loadStats, statsPath, type Loaded, type Question } from "./load";
 import { SaveStats } from "./SaveStats";
@@ -51,6 +51,8 @@ export function questionOf(view: View, storage: TextStore, latest: number | null
     per: view.per,
     scoring: view.scoring ?? scoring,
     tePremium: bonus,
+    // The chart's two lists offer every number.
+    more: view.more || view.chart,
   };
 }
 
@@ -92,7 +94,12 @@ export function StatsApp(props: StatsAppProps): JSX.Element {
           />
           <div class="ots-page">
             {last !== null && (
-              <Pickers view={view} scoring={question.scoring} stats={last} onPick={onPick} />
+              <Pickers
+                view={view.chart ? view : fitted(view, last.source)}
+                scoring={question.scoring}
+                stats={last}
+                onPick={onPick}
+              />
             )}
             <Body
               loaded={loaded}
@@ -236,9 +243,25 @@ function Body(props: {
   );
 }
 
+/** The view as this answer can show it: no "More" for the oldest years, and no sorting by
+ * a column that isn't on the table. */
+export function fitted(view: View, source: PlayerStatsOut["source"]): View {
+  const more = view.more && source !== "best";
+  const columns = groupsFor(view.position, more).flatMap((group) => group.columns);
+  const there = view.sort === "name" || columns.some((column) => column.key === view.sort);
+  return {
+    ...view,
+    more,
+    ...(there ? {} : { sort: "points" as const, dir: "down" as const, min: null }),
+  };
+}
+
 /** What the oldest years keep, and who an average leaves out. */
 export function notes(stats: PlayerStatsOut): readonly string[] {
   return [
+    stats.source === "best" && stats.moreFrom
+      ? `More numbers start in ${stats.moreFrom}. An earlier season has the basic ones only.`
+      : "",
     stats.source === "best" ? "These years keep only about the best 60 at each position." : "",
     stats.hidden > 0 ? `${stats.hidden} who played under a third of the games are left out.` : "",
   ].filter(Boolean);
@@ -251,7 +274,8 @@ function Listed(props: {
   readonly onPick: Change;
   readonly chart: ChartExtra;
 }): JSX.Element {
-  const { stats, view, whose, onPick } = props;
+  const { stats, whose, onPick } = props;
+  const view = props.view.chart ? props.view : fitted(props.view, stats.source);
   // The oldest seasons number players their own way: a league can't be laid over them.
   const league = stats.source !== "best" && whose !== null && whose !== undefined;
   const who = stats.source === "best" || whose === null ? "all" : view.who;
@@ -284,7 +308,7 @@ function Listed(props: {
       {view.chart ? (
         <Charted {...props} rows={theirs} />
       ) : (
-        <Tabled {...props} rows={rows} onSort={onSort} />
+        <Tabled {...props} view={view} rows={rows} onSort={onSort} />
       )}
     </>
   );
@@ -327,11 +351,13 @@ function Tabled(
   }
   return (
     <>
+      {view.more && <Explained view={view} source={stats.source} />}
       <StatsTable
-        key={`${view.position} ${view.sort} ${view.dir} ${who}`}
+        key={`${view.position} ${view.more} ${view.sort} ${view.dir} ${who}`}
         rows={rows}
         source={stats.source}
         position={view.position}
+        more={view.more}
         sort={view.sort}
         dir={view.dir}
         at={view.player}
@@ -339,8 +365,29 @@ function Tabled(
       />
       <SaveStats
         name={`handcuff-player-stats-${stats.season}.csv`}
-        text={() => csvOf(rows, view.position)}
+        text={() => csvOf(rows, view.position, view.more)}
       />
     </>
+  );
+}
+
+/** What the sorted column of the "More" table is, and what gray and missing shares mean. */
+function Explained(props: {
+  readonly view: View;
+  readonly source: PlayerStatsOut["source"];
+}): JSX.Element {
+  const { position, sort } = props.view;
+  const column = groupsFor(position, true)
+    .flatMap((group) => group.columns)
+    .find((one) => one.key === sort);
+  return (
+    <p class="otps-note">
+      {column?.explain === undefined
+        ? "Press a column to sort by it and see what it is."
+        : `${column.said}: ${column.explain}`}{" "}
+      Gray means too few tries to rank.
+      {props.source === "season" &&
+        " A past season doesn't say who changed clubs, so it has no shares."}
+    </p>
   );
 }

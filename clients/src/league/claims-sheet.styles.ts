@@ -8,7 +8,7 @@ export const CLAIMS_CSS = `
 .otl-claim-handle { display: grid; place-items: center; min-width: 32px; min-height: 44px; color: var(--ot-muted); cursor: grab; touch-action: none; user-select: none; }
 .otl-claim-at { font-variant-numeric: tabular-nums; font-weight: 700; }
 .otl-claim-moves { display: inline-flex; }
-.ots-frame .otl-claim-moves button { min-width: 44px; min-height: 44px; padding: 0; border: 0; background: transparent; color: var(--ot-text); font: inherit; cursor: pointer; }
+.ots-frame .otl-claim-moves button { min-width: 44px; min-height: 44px; display: inline-grid; place-items: center; padding: 0; border: 0; background: transparent; color: var(--ot-text); font: inherit; cursor: pointer; }
 .ots-frame .otl-claim-moves button:disabled { opacity: 0.35; cursor: default; }
 .otl-claim-choices { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-2); }
 .otl-claim-choices label { display: inline-flex; align-items: center; gap: var(--ot-space-1); }

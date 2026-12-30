@@ -17,6 +17,7 @@ export const ALL_LEAGUES_CSS = `
 .ots-frame .olp-short ul { flex: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(4.6em, 100%), 1fr)); gap: var(--ot-space-1); min-width: 0; font-size: var(--ot-text-xs); }
 .olp-short li { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; text-align: center; }
 .olp-short li strong { max-width: 100%; font-weight: 600; line-height: 1.2; overflow-wrap: break-word; }
+.olp-short .olp-more { justify-content: center; color: var(--ot-muted); }
 @media (min-width: 600px) {
   .ots-frame .olp-short ul { display: flex; flex-wrap: wrap; gap: var(--ot-space-1) var(--ot-space-4); }
   .olp-short li { min-width: 4.6em; }

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { PlayoffOdds, TransactionCard } from "../src/core/api.gen";
 import type { TextStore } from "../src/dashboard/remembered";
 import { keepEspnLeagues } from "../src/site/espn-names";
+import { FIRST as FIRST_YEAR } from "../src/past-year/choices";
 import { nextKickoff, toKickoff } from "../src/league/kickoff";
 import { KIND_KEY, NO_MOVES_KEY } from "../src/league/kind";
 import { LeagueApp } from "../src/league/LeagueApp";
@@ -214,6 +215,9 @@ describe("a league whose season is over", () => {
     expect(screen.getByRole("link", { name: /Player tiers/ }).getAttribute("href")).toBe(
       "/app/board/",
     );
+    const past = screen.getByRole("link", { name: /Draft a past year/ });
+    expect(past.getAttribute("href")).toBe("/app/past-year/");
+    expect(past.textContent).toContain(`Any season since ${FIRST_YEAR}`);
     expect(screen.queryByRole("alert")).toBeNull();
   });
 

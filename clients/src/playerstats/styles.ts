@@ -36,6 +36,7 @@ export const PLAYER_STATS_CSS = `
 .otps-who { display: flex; align-items: center; gap: var(--ot-space-2); width: clamp(10em, 34vw, 15em); }
 .otps-words { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
 .otps-name { font-weight: 650; }
+.otps-table td[data-few] { color: var(--ot-muted); }
 .otps-table tr[data-at="true"] > * { border-block: 2px solid var(--ot-accent-mark); }
 .otps > .ot-btn { margin-top: var(--ot-space-3); }
 .otps-save { align-self: flex-start; }

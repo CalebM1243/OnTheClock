@@ -17,6 +17,7 @@ import {
   KEEP_MS,
   leagueKey,
   MAX_READ,
+  NO_TEAM,
   type LeagueWeek,
   type MyLeague,
 } from "./all-leagues";
@@ -83,7 +84,10 @@ function stateOf(props: YourPlayersProps, league: MyLeague): State {
   const week = props.weekOf(league);
   if (week === null || week.kind === "busy") return { kind: "waiting" };
   if (week.kind === "over") return { kind: "out" };
-  if (week.kind === "quiet") return { kind: week.message === BEFORE_WEEK_ONE ? "out" : "lost" };
+  if (week.kind === "quiet") {
+    const none = week.message === BEFORE_WEEK_ONE || week.message === NO_TEAM;
+    return { kind: none ? "out" : "lost" };
+  }
   if (week.kind !== "ok" || week.work.mine === null) return { kind: "lost" };
   if (isOut(week.work)) return { kind: "out" };
   if (!hasOpponent(week.work)) return rostered(fromLineup(league, week.work));
@@ -138,18 +142,24 @@ function useStates(props: YourPlayersProps, leagues: readonly MyLeague[]) {
 const underFace = ({ name, position, team }: Who): string =>
   position === "DEF" && team !== null ? team : shortName(name, position);
 
+/** With ten leagues thirty play both ways: two rows of faces on a phone, then a count. */
+const MOST_FACES = 8;
+
 /** "Cheer for" and "Both ways" as a row of faces, each only when it has someone. What is
  * said of him stands in his own row below. */
 function Faces(props: {
   readonly title: string;
   readonly rows: readonly PlayerRow[];
 }): JSX.Element | null {
-  if (props.rows.length === 0) return null;
+  const { rows } = props;
+  if (rows.length === 0) return null;
+  const shown = rows.length > MOST_FACES ? rows.slice(0, MOST_FACES - 1) : rows;
+  const more = rows.length - shown.length;
   return (
     <section class="ots-card olp-short">
       <h2>{props.title}</h2>
       <ul>
-        {props.rows.map((row) => (
+        {shown.map((row) => (
           <li class="ot-taps" key={row.key}>
             <PicturesFrom platform={row.platform}>
               <Tap player={tapped(row)} size="s" />
@@ -157,6 +167,11 @@ function Faces(props: {
             <strong aria-hidden="true">{underFace(row.player)}</strong>
           </li>
         ))}
+        {more > 0 && (
+          <li class="olp-more">
+            <strong>{more} more below</strong>
+          </li>
+        )}
       </ul>
     </section>
   );

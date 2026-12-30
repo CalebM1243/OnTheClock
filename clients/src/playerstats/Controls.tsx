@@ -161,6 +161,18 @@ export function Pickers(props: {
         value={view.chart ? "chart" : "table"}
         onPick={(show) => onPick({ chart: show === "chart" })}
       />
+      {!view.chart && (
+        <div class="ot-chips">
+          <button
+            type="button"
+            aria-label="More numbers"
+            aria-pressed={view.more}
+            onClick={() => onPick({ more: !view.more })}
+          >
+            More
+          </button>
+        </div>
+      )}
       <button
         type="button"
         class="ot-btn otps-more"

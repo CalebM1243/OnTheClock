@@ -108,6 +108,14 @@ const pressed = (page, name) =>
 async function reloadAt(page, what) {
     await page.evaluate(() => window.scrollTo(0, 900));
     await page.waitForFunction(() => scrollY > 800);
+    // The page hears of a scroll with its next frame (site/place.ts). A reload sent before that,
+    // which no hand is quick enough for, comes back to where the page stood until then.
+    await page.evaluate(
+        () =>
+            new Promise((done) =>
+                window.requestAnimationFrame(() => window.requestAnimationFrame(done)),
+            ),
+    );
     const before = await page.evaluate(() => scrollY);
     await page.reload();
     await page.waitForFunction((y) => Math.abs(scrollY - y) < 2, before);

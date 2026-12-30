@@ -175,7 +175,9 @@ describe("the trade chart page", () => {
     expect(row.querySelector('img[src*="sleepercdn.com"]')).toBeTruthy();
     fireEvent.click(buttons[0] as HTMLElement);
     expect(await screen.findByRole("dialog", { name })).toBeTruthy();
-    expect(trade().getAllByText("Nobody yet.")).toHaveLength(2);
+    // Nobody is in: a line for each side, and no search boxes until asked for.
+    expect(trade().getAllByText("nobody yet", { exact: false })).toHaveLength(2);
+    expect(trade().queryByLabelText("Add a player you give")).toBeNull();
   });
 
   it("moves a player across, takes him off and clears", async () => {

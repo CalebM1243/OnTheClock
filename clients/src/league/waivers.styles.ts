@@ -39,4 +39,10 @@ ${CALM_CSS}
   .otl-row[data-lead] > .otl-job-right { flex: none; flex-direction: column; align-items: flex-end; text-align: right; }
 }
 @media ${WIDE_FROM} { .otl-row[data-lead] .otl-job-pts { font-size: var(--ot-text-display); } }
+.otl-myclaims { margin: var(--ot-space-3) 0 0; }
+/* With nothing to claim it shares the sentence's row, so the free players stay on the first screen. */
+.otl-calm .otl-myclaims { flex: none; margin: 0 0 0 auto; }
+.otl-calm .otl-myclaims button { min-height: 44px; padding: 0 var(--ot-space-2); font-size: var(--ot-text-sm); }
+.otl-calm:has(.otl-myclaims) { margin-block: calc(-1 * var(--ot-space-1)); }
+.ots-card .otl-calm:has(.otl-myclaims) .otl-calm-words { line-height: 1.25; }
 `;

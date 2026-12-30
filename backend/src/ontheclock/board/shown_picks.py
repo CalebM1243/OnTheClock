@@ -11,6 +11,7 @@ what they read before.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
@@ -50,6 +51,7 @@ FORMAT_OF = {"adp_ppr": "ppr", "adp_half_ppr": "half-ppr", "adp_std": "standard"
 FRESH = timedelta(hours=20)
 TOO_OLD = timedelta(days=14)
 RETRY = timedelta(hours=1)
+SOON_SECONDS = 2.0
 _THEIR_POSITIONS = {"PK": "K", "DST": "DEF"}
 
 
@@ -125,6 +127,13 @@ class ShownPicks:
         self._tried: dict[str, datetime] = {}
         self._kept: dict[str, tuple[datetime, str]] = self._load()
 
+    def held(self, season: str, fmt: str) -> tuple[Theirs, ...]:
+        """:meth:`listed` as it is held now: no read and no wait."""
+        held = self._kept.get(f"{season}/{fmt}")
+        if held is None or self._now() - held[0] > TOO_OLD:
+            return ()
+        return _their_rows(json.loads(held[1]))
+
     def listed(self, season: str, fmt: str) -> tuple[Theirs, ...]:
         """Their list; empty when there is none under 14 days old. Blocks on a read: call
         off the event loop."""
@@ -187,6 +196,17 @@ class ShownPicks:
             os.replace(temp, self._path)
         except OSError:
             log.warning("the average picks could not be saved")
+
+    async def soon(self, season: str, field: str) -> tuple[Theirs, ...]:
+        """Their list for a draft under way, which must not wait on their server: after
+        :data:`SOON_SECONDS` what is held is used, and the read goes on for the next asker."""
+        fmt = FORMAT_OF[field]
+        if self._lock.locked():
+            return self.held(season, fmt)
+        try:
+            return await asyncio.wait_for(asyncio.to_thread(self.listed, season, fmt), SOON_SECONDS)
+        except TimeoutError:
+            return self.held(season, fmt)
 
     def places(self, season: str, field: str, ours: Iterable[Ours]) -> dict[str, float]:
         """``{our key: average pick}`` of their list for Sleeper's list field ``field``."""

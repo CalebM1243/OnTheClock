@@ -14,6 +14,7 @@ import { PlayerOpener, Tap } from "../player/Tap";
 import { changeWords, type Change } from "../site/change-words";
 import { ClubLink } from "../site/ClubLink";
 import { sleeperUserOf } from "../site/league-link";
+import { Empty } from "../site/Empty";
 import { PageHeader } from "../site/PageHeader";
 import { Problem } from "../site/Problem";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
@@ -215,12 +216,17 @@ function Day(props: {
 
 function Nothing(props: { readonly news: TodayOut; readonly headlines: number }): JSX.Element {
   const { news } = props;
+  if (news.rows.length > 0 || props.headlines > 0)
+    return (
+      <p class="ots-card" role="status">
+        Nothing matches what you chose.
+      </p>
+    );
   return (
-    <p class="ots-card" role="status">
-      {news.rows.length === 0 && props.headlines === 0
-        ? nothingSince(news.today, news.days)
-        : "Nothing matches what you chose."}
-    </p>
+    <Empty heading="No news this week">
+      {nothingSince(news.today, news.days)} Injuries, club moves and playing time show here as they
+      come.
+    </Empty>
   );
 }
 
