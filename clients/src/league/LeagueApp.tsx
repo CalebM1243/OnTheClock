@@ -831,7 +831,10 @@ function Foot(props: FootProps): JSX.Element {
   const yahooId = all ? props.listed : props.yahooId;
   const lead = yahooId !== null && <YahooSource leagueId={yahooId} />;
   const label = useLeagueLabels({ ...props, firstTab: props.first }, props.first === YOUR_DRAFT);
-  const league = all || props.needsLeague ? undefined : { label, open: openPage };
+  const league =
+    all || props.needsLeague
+      ? undefined
+      : { label, open: openPage, over: props.first === OFF_SEASON };
   return <SiteFooter from={`league-${view}`} lead={lead} league={league} />;
 }
 

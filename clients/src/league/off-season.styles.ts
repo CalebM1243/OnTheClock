@@ -1,5 +1,7 @@
 /** The off-season page (OffSeason.tsx): its lead card and its two lists. The rows are the
  * More list's own; a row that leaves the page is a link and looks the same. */
+import { TWO_FROM } from "../site/wide";
+
 export const OFF_SEASON_CSS = `
 .otl-off-lead { display: flex; flex-direction: column; align-items: stretch; gap: var(--ot-space-3); }
 .otl-off-lead h2 { margin: 0; font-size: var(--ot-text-xl); }
@@ -32,8 +34,20 @@ export const OFF_SEASON_CSS = `
 .otl-gap-points[data-tone="good"] { color: var(--ot-good); }
 .otl-gap-points[data-tone="bad"] { color: var(--ot-bad); }
 .otl-gap-note { grid-column: 1 / -1; color: var(--ot-text-2); font-size: var(--ot-text-sm); overflow-wrap: anywhere; }
+.otl-still { display: flex; flex-direction: column; gap: var(--ot-space-2); }
+.otl-still :is(h2, h3, p) { margin: 0; }
+.otl-still h3 { font-size: var(--ot-text-sm); color: var(--ot-muted); }
+.otl-still p { color: var(--ot-text-2); }
+.otl-still .otl-still-wait { min-height: calc(var(--games) * 44px + var(--ot-space-6)); }
+.otl-still ul { list-style: none; margin: 0; padding: 0; }
+.otl-still li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--ot-space-2); min-height: 44px; box-sizing: border-box; border-top: 1px solid var(--ot-line); }
+.otl-still-club { display: inline-flex; align-items: center; gap: var(--ot-space-1); font-variant-numeric: tabular-nums; }
+.otl-still-club[data-lost] :is(strong, b) { color: var(--ot-muted); font-weight: 400; }
+.otl-still-nologo { display: block; width: 24px; height: 24px; }
+.otl-still :is(.otl-still-at, .otl-still-state) { color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.otl-still-state { margin-left: auto; text-align: right; }
+.otl-still .otl-gap-links { margin-top: auto; }
 .otl-gap-links { display: flex; flex-wrap: wrap; gap: var(--ot-space-2); }
-@media (min-width: 900px) { .otl-gap ul, .otl-gap-what { max-width: 760px; } }
 .ots-frame .otl-off .otl-menu li > a, .ots-frame .otl-off .otl-menu li > button { display: flex; align-items: center; gap: var(--ot-space-3); min-height: 60px; padding: var(--ot-space-2) 0; box-sizing: border-box; border-bottom: 1px solid var(--ot-line); color: var(--ot-text); text-decoration: none; }
 .ots-frame .otl-off .otl-menu li:last-child > * { border-bottom: 0; }
 .otl-off .otl-menu { gap: var(--ot-space-2); }
@@ -42,9 +56,15 @@ export const OFF_SEASON_CSS = `
 @container (max-width: 10em) { .otl-off .otl-menu-tile { display: none; } }
 @media (min-width: 700px) {
 .otl-off-lead > .ot-btn { align-self: flex-start; }
-.otl-off-lead .otl-half-team { max-width: 760px; }
 }
-@media (min-width: 900px) { .otl-off-cols { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; gap: var(--ot-space-4); align-items: start; } }
+/* Cards two to a line, whichever the league has; one left over takes the line. The two lists
+   stand last, side by side. */
+@media ${TWO_FROM} {
+  .otl-page.otl-off { flex-flow: row wrap; gap: var(--ot-space-4); }
+  .otl-off > * { flex: 1 1 calc(50% - var(--ot-space-4)); min-width: 0; box-sizing: border-box; }
+  .otl-off > style { display: none; }
+  .otl-off > .otl-off-cols { flex-basis: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ot-space-4); align-items: start; }
+}
 /* Two cards side by side: one row under another in each, as on a phone. The More list's
    four columns would leave a word a line. */
 @media (min-width: 900px) {

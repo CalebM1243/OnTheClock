@@ -2,9 +2,9 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/pre
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { NflPlayoffsOut, PlayoffGameOut, PlayoffMyPlayersOut } from "../src/core/api.gen";
-import { askAgainIn, BracketApp, LIVE_MS } from "../src/nflplayoffs/BracketApp";
+import { BracketApp } from "../src/nflplayoffs/BracketApp";
 import type { BracketFetch } from "../src/nflplayoffs/load";
-import { alive, columns, keyOf, stillIn, WAITING } from "../src/nflplayoffs/words";
+import { alive, askAgainIn, columns, keyOf, LIVE_MS, stillIn, WAITING } from "../src/nflplayoffs/words";
 import answer from "./fixtures/nfl-playoffs.json";
 
 afterEach(cleanup);

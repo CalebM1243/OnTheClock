@@ -7,6 +7,8 @@ import { useEffect, useState } from "preact/hooks";
 export interface LeagueLinks {
   readonly label: (id: string) => string | null;
   readonly open: (id: string) => void;
+  /** This league's season is over, whatever the date. */
+  readonly over?: boolean;
 }
 
 interface Props {

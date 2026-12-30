@@ -1,5 +1,30 @@
+import { readFileSync } from "node:fs";
+
 import { playoffOddsOver } from "../league-fixture.mjs";
 import { json, userLeagues } from "../league-answers.mjs";
+
+const LAST = JSON.parse(
+    readFileSync(new URL("../../fixtures/nfl-playoffs.json", import.meta.url), "utf8"),
+);
+const LINES = [null, null, ["on", "Q3 4:12", "FOX"], ["before", null, "CBS"]];
+
+/** Last season's first round in the middle of its weekend: two over, one on, three to come. */
+const WILD_CARD = {
+    ...LAST,
+    ...{ status: "open", champion: null, current: 0 },
+    rounds: LAST.rounds.map((round, n) => {
+        if (n > 0) return { ...round, games: [], toBeDecided: round.games.length };
+        const games = round.games.map((game, i) => {
+            const line = LINES[Math.min(i, 3)];
+            if (line === null) return game;
+            const [state, time, channel] = line;
+            const score = state === "on" ? {} : { awayScore: null, homeScore: null };
+            const kickoff = "2027-01-17T21:30:00Z";
+            return { ...game, ...score, state, time, channel, kickoff, winner: null, players: [] };
+        });
+        return { ...round, games };
+    }),
+};
 
 /** Off-season rows on a laptop have room for their words. */
 async function offSeasonRows(page) {
@@ -33,6 +58,18 @@ function finishedScreens(extremes) {
     };
     return [
         { ...shared, name: `league-off-season${more}`, act: first, verify: offSeasonRows },
+        {
+            // The NFL's own playoffs are still on (#3175).
+            ...shared,
+            name: `league-off-season-playoffs${more}`,
+            act: async (page) => {
+                await page.clock.setFixedTime(new Date("2027-01-17T20:00:00Z"));
+                await page.route("**/api/v1/nfl/playoffs", (route) => json(route, WILD_CARD));
+                await first(page);
+                await page.getByText("Q3 4:12").waitFor();
+            },
+            verify: offSeasonRows,
+        },
         {
             // In March the road to the draft stands under how the season ended (#2706).
             ...shared,
