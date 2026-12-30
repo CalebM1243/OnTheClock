@@ -54,7 +54,8 @@ export const LOBBY_CSS = `${CALENDAR_CSS}
 .otd-rows a, .otd-setup .otd-rows button { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; min-height: var(--ot-control); }
 .otd-rows li:has(small) { padding: var(--ot-space-2) 0; }
 .otd-rows small { display: block; line-height: 1.35; color: var(--ot-muted); font-weight: 400; margin-top: 2px; font-size: var(--ot-text-sm); }
-.otd-rows a::after, .otd-rows button::after { content: ""; position: absolute; inset: 0; border-radius: var(--ot-radius-sm); }
+.otd-rows a::after { content: ""; position: absolute; inset: 0; border-radius: var(--ot-radius-sm); }
+.otd-rows .ot-cover::after { border-radius: var(--ot-radius-sm); }
 .otd-rows li:hover a, .otd-rows li:hover button { text-decoration: underline; }
 .otd-rows :is(a, button):focus-visible { outline: none; }
 .otd-rows :is(a, button):focus-visible::after { outline: 2px solid var(--ot-focus); outline-offset: 2px; }

@@ -26,9 +26,7 @@ export const POWER_CSS = `${STRENGTHS_CSS}
 .otl-power-row .otl-fig-num { text-align: right; }
 .otl-power-open { display: flex; align-items: center; gap: var(--ot-space-1); min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 650; line-height: 1.25; text-align: left; white-space: normal; cursor: pointer; }
 /* The whole row is the button. */
-.otl-power-open::after { content: ""; position: absolute; inset: 0; border-radius: var(--ot-radius-sm); }
-.otl-power-open:focus-visible { outline: none; }
-.otl-power-open:focus-visible::after { outline: 2px solid var(--ot-focus); outline-offset: 2px; }
+.otl-power-open::after { border-radius: var(--ot-radius-sm); }
 .otl-power-open > svg { flex: none; color: var(--ot-muted); }
 .otl-power-open[aria-expanded="true"] > svg { transform: rotate(90deg); }
 .otl-power-move { font-family: var(--ot-font); font-size: var(--ot-text-xs); font-weight: 700; white-space: nowrap; }

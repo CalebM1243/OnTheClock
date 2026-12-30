@@ -65,9 +65,7 @@ export const ALL_LEAGUES_CSS = `
 /* The name is the button; its reach is the whole card. */
 .ots-frame .ola-open { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; min-height: 44px; margin: -14px 0; padding: 0; border: 0; background: none; color: var(--ot-text-2); font: inherit; text-align: left; white-space: nowrap; cursor: pointer; }
 .ots-frame .ola-last { position: relative; }
-.ola-open::after { content: ""; position: absolute; inset: 0; border-radius: var(--ot-radius-lg); }
-.ots-frame .ola-open:focus-visible { outline: none; }
-.ola-open:focus-visible::after { outline: 2px solid var(--ot-focus); outline-offset: 2px; }
+.ola-open::after { border-radius: var(--ot-radius-lg); }
 .ola-card:hover .ola-open { text-decoration: underline; text-underline-offset: 3px; }
 .ola-card .ot-btn { position: relative; z-index: 1; }
 .ola-site { flex: none; color: var(--ot-muted); font-size: var(--ot-text-xs); }

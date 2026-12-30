@@ -35,7 +35,7 @@ ${BRAND_CSS}@media (max-width: 720px) {
  * button shrinks; a link, a tab, a fold and a row that opens something are tinted, on top of
  * whatever color they have. (A player's row and the matchup card tint their whole width.) */
 .ots-frame { -webkit-tap-highlight-color: transparent; }
-.ots-frame :is(a, summary, button):not(.ot-btn, .ot-tap, .otl-seeboth, :disabled):active { background-image: linear-gradient(var(--tint), var(--tint)); --tint: color-mix(in srgb, var(--ot-text) 9%, transparent); }
+.ots-frame :is(a, summary, button):not(.ot-btn, .ot-tap, .ot-cover, :disabled):active { background-image: linear-gradient(var(--tint), var(--tint)); --tint: color-mix(in srgb, var(--ot-text) 9%, transparent); }
 `;
 
 const SHELL = `
@@ -224,7 +224,15 @@ const BITS = `
  * moved by ui/motion.ts. */
 const MOTION = `
 .ots-frame button, .ot-btn { transition: background-color var(--ot-fast), border-color var(--ot-fast), transform var(--ot-fast); }
-.ots-frame button:not(.ot-tap, .otl-seeboth, .otl-job-go, :disabled):active, .ot-btn:not(:disabled):active { transform: scale(0.97); }
+.ots-frame button:not(.ot-cover, .ot-tap, .otl-job-go, :disabled):active, .ot-btn:not(:disabled):active { transform: scale(0.97); }
+/* A button that covers its card (class "ot-cover"): its ::after is the card. It never takes a
+ * transform, which would make it that cover's frame and shrink the cover out from under the
+ * finger, so the tap would miss it; the card darkens instead. A card's own style may set the
+ * cover's corners and its ring. */
+.ot-cover::after { content: ""; position: absolute; inset: 0; border-radius: var(--ot-radius-md); transition: background-color var(--ot-fast); }
+.ots-frame .ot-cover:focus-visible { outline: none; }
+.ot-cover:focus-visible::after { outline: 2px solid var(--ot-focus); outline-offset: 2px; }
+.ot-cover:not(:disabled):active::after { background: color-mix(in srgb, var(--ot-text) 9%, transparent); transition-duration: 0s; }
 @media (hover: hover) {
   .ot-btn:not([data-kind]):hover:not(:disabled) { background: var(--ot-btn-hover); }
   :where(.ots-frame) :where(tbody tr:hover) { background: var(--ot-raised); }

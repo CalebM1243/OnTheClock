@@ -102,7 +102,7 @@ function Team(props: {
     >
       <button
         type="button"
-        class="otd-opp-top"
+        class="otd-opp-top ot-cover"
         aria-expanded={open ? "true" : "false"}
         aria-controls={id}
         onClick={props.onToggle}
