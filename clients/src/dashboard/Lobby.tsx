@@ -14,7 +14,7 @@ import { canPractice } from "../site/can-practice";
 import { practiceHref } from "../site/practice-link";
 import { LaterRoad, inRoadMonths } from "../site/road-later";
 import type { DraftNight } from "./draft-night";
-import { useCountdown, type Countdown } from "./countdown";
+import { isNear, useCountdown, type Countdown } from "./countdown";
 import type { LeagueDetails, NextLeague } from "./lobby-read";
 import { draftWhen, type NextDraft } from "./next-drafts";
 
@@ -110,10 +110,6 @@ function spotLine(details: LeagueDetails): JSX.Element | null {
 
 const ESPN_OPENS = "Open the draft room on your computer. Your draft appears here by itself.";
 
-/** From the last hour on, practicing is the wrong thing to offer. */
-const near = (kind: Countdown["kind"]): boolean =>
-  kind === "clock" || kind === "starting" || kind === "late" || kind === "on";
-
 /** A day or more ahead, or with no date yet: the draft's room has nothing in it to follow. */
 const early = (kind: Countdown["kind"]): boolean => kind === "days" || kind === "none";
 
@@ -151,7 +147,7 @@ function MainButton(props: {
       open
     );
   }
-  if (near(props.kind) && !offline) return <p class="otd-espn-now">{ESPN_OPENS}</p>;
+  if (isNear(props.kind) && !offline) return <p class="otd-espn-now">{ESPN_OPENS}</p>;
   return (
     <>
       <a
