@@ -1,6 +1,7 @@
 """``GET /api/v1/headlines`` (issue #3107): the newest headlines about players, each with the
 address of the story on its own site (:mod:`ontheclock.headlines`). ``players`` (Sleeper
-ids, at most :data:`MOST_PLAYERS`) asks for theirs only; ``before`` goes on from an earlier
+ids, or ESPN's with ``platform=espn``; at most :data:`MOST_PLAYERS`) asks for theirs only;
+``before`` goes on from an earlier
 answer's ``next``. Each player comes with ESPN's number too, so an ESPN league's page can
 tell whose he is, as with ``/api/v1/today``. No league in it. Signed in, as the other
 routes, and 404 while the feature is off.
@@ -11,7 +12,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
-from typing import Annotated, Final
+from typing import Annotated, Final, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
@@ -73,6 +74,13 @@ def _asked(players: str | None) -> frozenset[str] | None:
     return ids
 
 
+def _sleeper_ids(numbers: frozenset[str], listed: Mapping[str, SleeperPlayer]) -> frozenset[str]:
+    """ESPN's numbers as Sleeper ids: by number only, never by name."""
+    return frozenset(
+        p.player_id for p in listed.values() if p.espn_id is not None and str(p.espn_id) in numbers
+    )
+
+
 def _before(value: str | None) -> str | None:
     if value is None:
         return None
@@ -126,13 +134,18 @@ def headlines(
     players: Annotated[str | None, Query(max_length=1000)] = None,
     days: Annotated[int, Query(ge=1, le=MOST_DAYS)] = 7,
     before: Annotated[str | None, Query(max_length=40)] = None,
+    platform: Annotated[Literal["sleeper", "espn"], Query()] = "sleeper",
 ) -> HeadlinesOut:
+    """``platform``: whose numbers ``players`` are."""
     if not feature_on(request, HEADLINES):
         raise HTTPException(status_code=404, detail="Not Found")
     held: Headlines | None = getattr(request.app.state, "headlines", None)
     if held is None:
         return HeadlinesOut(last_read=None, headlines=[], next=None)
     asked, end = _asked(players), _before(before)
+    listed = listed_players(request.app)
+    if asked is not None and platform == "espn":
+        asked = _sleeper_ids(asked, listed)
     since = (datetime.now(UTC) - timedelta(days=days)).isoformat()
     rows, more = page(
         [
@@ -143,7 +156,6 @@ def headlines(
             and (asked is None or not asked.isdisjoint(row.players))
         ]
     )
-    listed = listed_players(request.app)
     last = held.last_file()
     return HeadlinesOut(
         last_read=None if last is None else last.isoformat(),

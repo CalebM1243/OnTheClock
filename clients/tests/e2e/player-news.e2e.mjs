@@ -10,8 +10,11 @@ import { fileURLToPath } from "node:url";
 
 import { WAIT, check, serve } from "./audit.mjs";
 import { launchBrowser } from "./browser.mjs";
+import { headline } from "./newer-answers.mjs";
 
 const player = (playerId, name) => ({ playerId, name, position: "RB" });
+const NOW = Date.parse("2027-03-15T15:00:00Z");
+const ray = { ...player("1", "Ray Mover"), espnId: 1, team: "KC" };
 const ANSWERS = {
     "/api/v1/today": {
         today: "2027-03-15",
@@ -26,6 +29,30 @@ const ANSWERS = {
                 known: true,
                 facts: [{ kind: "club", before: "NYJ", after: "KC" }],
             },
+        ],
+    },
+    "/api/v1/headlines": {
+        lastRead: "2027-03-15T14:50:00Z",
+        next: "2027-03-13T12:00:00+00:00",
+        headlines: [
+            headline(1, "Ray Mover signs with the Chiefs on a two-year deal", [ray], 2, NOW),
+            headline(
+                2,
+                "Why the Chiefs gave Ray Mover a two-year deal, what it means for everyone else " +
+                    "in their backfield, and who is next to go before the draft in April",
+                [ray],
+                5,
+                NOW,
+            ),
+            ...["Bo Kettering", "Amari Stonebridge", "Cal Marsh"].map((name, i) =>
+                headline(
+                    3 + i,
+                    `${name} is back at work and expects to be ready for the summer, he says`,
+                    [{ ...player(String(10 + i), name), espnId: null, team: "DEN" }],
+                    7 + i * 4,
+                    NOW,
+                ),
+            ),
         ],
     },
     "/api/v1/club-changes": {
@@ -72,6 +99,7 @@ async function visit(width, scheme) {
         serviceWorkers: "block",
     });
     const page = await context.newPage();
+    await page.clock.setFixedTime(NOW);
     await page.addInitScript(() => {
         globalThis.localStorage.setItem(
             "ontheclock.dashboard.v1",
@@ -113,11 +141,41 @@ const there = async (page, text, view, what) => {
     check((await chosen(page)) === view, `${what}: ${view} is chosen`);
 };
 
+/** A title opens the story in a new tab, his face opens him, and "1 more" the rest. */
+async function headlines(page, width) {
+    const title = page.getByRole("link", { name: /^Ray Mover signs/ });
+    const at = await title.boundingBox();
+    check(at !== null && at.height >= 24, `${width} px: a headline is big enough to tap`);
+    let asked = "";
+    await page.context().route("https://www.si.com/**", (route) => {
+        asked = route.request().url();
+        return route.fulfill({ contentType: "text/html", body: "<p>The story</p>" });
+    });
+    const [story] = await Promise.all([page.waitForEvent("popup"), title.click()]);
+    await story.getByText("The story").waitFor({ timeout: WAIT });
+    check(asked === "https://www.si.com/nfl/made-up-1", `${width} px: the story opens`);
+    check(await story.evaluate(() => globalThis.opener === null), "it can't reach this page");
+    await story.close();
+    check(page.url().endsWith("/today/"), `${width} px: the news stays open`);
+    await page.getByRole("button", { name: "1 more about Ray Mover" }).click();
+    const long = page.getByRole("link", { name: /^Why the Chiefs/ });
+    const lines = await long.evaluate((e) => {
+        const line = Number.parseFloat(globalThis.getComputedStyle(e).lineHeight);
+        return Math.round(e.firstElementChild.getBoundingClientRect().height / line);
+    });
+    check(lines <= 2, `${width} px: a long title takes two lines, not ${lines}`);
+    await page.getByRole("button", { name: "Bo Kettering", exact: false }).first().click();
+    await page.getByRole("dialog").waitFor({ timeout: WAIT });
+    await page.keyboard.press("Escape");
+    await page.getByRole("dialog").waitFor({ state: "hidden", timeout: WAIT });
+}
+
 try {
     for (const width of [390, 1366]) {
         const { page, close } = await visit(width, "dark");
         await page.goto(`${base}/today/`);
         await there(page, "Ray Mover", "All news", `${width} px`);
+        await headlines(page, width);
         await page.getByRole("link", { name: "Moves", exact: true }).click();
         await there(page, "1 move.", "Moves", `${width} px, pressed`);
         check(page.url().endsWith("/today/?view=moves"), "the address says Moves");
@@ -160,6 +218,7 @@ try {
                     const name = view === "" ? "all" : view.slice("?view=".length);
                     await page.screenshot({
                         path: join(pictures, `${name}-${width}-${scheme}.png`),
+                        fullPage: true,
                     });
                 }
                 await close();

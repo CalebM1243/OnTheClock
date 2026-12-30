@@ -170,7 +170,12 @@ describe("the words", () => {
 const answering =
   (news: unknown): LeagueFetch =>
   (url) => {
-    const body = url.includes("/api/v1/today") ? news : [];
+    const none = { lastRead: null, headlines: [], next: null };
+    const body = url.includes("/api/v1/today")
+      ? news
+      : url.includes("/api/v1/headlines")
+        ? none
+        : [];
     return Promise.resolve({ status: 200, json: () => Promise.resolve(body) });
   };
 

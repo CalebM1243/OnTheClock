@@ -499,9 +499,24 @@ def test_the_route_narrows_by_player_day_and_time() -> None:
     assert titles(f"?before={new.isoformat().replace('+', '%2B')}") == ["Story 3"]
 
 
+def test_the_route_takes_espns_numbers() -> None:
+    held = Headlines()
+    held.add(recent(), [row(1, recent(5), ("1",)), row(2, recent(6), ("2",))])
+
+    def titles(query: str) -> list[str]:
+        return [h["title"] for h in serve(held, query).json()["headlines"]]
+
+    assert titles("?players=1001&platform=espn") == ["Story 1"]
+    assert titles("?players=1&platform=espn") == []  # Sleeper's number is not ESPN's
+    nobody = SleeperPlayer("9", "No Number", None, "KC")
+    assert api_module._sleeper_ids(frozenset(["None"]), {"9": nobody}) == frozenset()
+    assert titles("?players=1001") == []
+
+
 @pytest.mark.parametrize(
     "query",
     [
+        "?platform=yahoo",
         "?days=0",
         "?days=15",
         "?before=soon",
