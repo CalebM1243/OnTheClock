@@ -63,6 +63,8 @@ export interface Facts {
   /** His earlier seasons follow the page's facts, asked without a league, and nothing
    * else is asked (a league that hasn't drafted has no numbers of its own). */
   readonly earlier?: boolean;
+  /** "Since last season" may be asked for under them (a prep page, not a live draft). */
+  readonly since?: boolean;
   /** A page's own part, under the tiles. */
   readonly extra?: ComponentChildren;
   /** Where he stands at his position; worked out only when his view opens. */

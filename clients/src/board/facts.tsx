@@ -120,6 +120,7 @@ export function boardFacts(
       ...(player.bye === null ? [] : [{ name: "Bye", value: `Week ${player.bye}` }]),
     ],
     ...pickHistory(player, board, auction),
+    since: true,
     ways: [
       { label: "Write a note", run: write },
       ...(compare === null || board.players.length < 2
