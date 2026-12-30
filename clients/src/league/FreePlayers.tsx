@@ -33,6 +33,7 @@ import {
 } from "./free-groups";
 import { keptFree, loadFreeKept, type FreePosition, type FreeRead } from "./free-load";
 import { meta } from "./more-meta";
+import { AddClaim } from "./my-claims";
 import { DefensesFor, meetsOf } from "./Meets";
 import { howToAdd } from "./move-row";
 import { percent } from "./owned";
@@ -261,6 +262,7 @@ function More(props: MoreProps): JSX.Element {
     <div id={props.id} class="otl-slim-more">
       <Why row={row} weeks={weeks} tags={props.tags} />
       <p>{bothNumbers(row, weeks)}</p>
+      <AddClaim row={row} />
       {row.owned !== undefined && <p>{ownedSentence(row, props.asking.platform === "espn")}</p>}
       {place === null ? (
         drops
