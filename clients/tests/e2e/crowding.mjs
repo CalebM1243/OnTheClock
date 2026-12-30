@@ -125,7 +125,9 @@ function measure({ scope, gap }) {
     const oneList = (a, b) => {
         const rows = (e) => (e.closest("li, tr, [role=row], [role=listitem]") ?? e).parentElement;
         if (rows(a.e) !== rows(b.e) && a.e.parentElement !== b.e.parentElement) return false;
-        return a.e.tagName === b.e.tagName;
+        // Rows of one list read as one thing, whether a row is a link or a button.
+        const row = (t) => t.e.parentElement.matches("li");
+        return a.e.tagName === b.e.tagName || (row(a) && row(b));
     };
     // Folds under each other, and the choices of one segmented control, are one thing.
     const joined = (a, b) => {

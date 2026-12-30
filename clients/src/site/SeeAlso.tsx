@@ -37,10 +37,11 @@ const IN_SEASON: Readonly<Record<string, readonly string[]>> = {
 const OUT_OF_SEASON = ["/app/season/", "/app/yearbook/", "/app/career/"];
 const DRAFT_TIME = ["/app/scouting/", "/app/handcuffs/", "/app/career/"];
 
-function leagueRelated(view: string, now: number): readonly string[] | undefined {
+function leagueRelated(view: string, now: number, over: boolean): readonly string[] | undefined {
   const own = LEAGUE_RELATED[view];
   if (own !== undefined || !Object.hasOwn(IN_SEASON, view)) return own;
-  if (isSeasonOn(now)) return IN_SEASON[view];
+  // A league can be over while others still play (issue #3175).
+  if (isSeasonOn(now) && !over) return IN_SEASON[view];
   return timeOf(now) === "august" ? DRAFT_TIME : OUT_OF_SEASON;
 }
 
@@ -56,7 +57,9 @@ interface Offer {
 function offered(address: string, view?: string, league?: LeagueLinks): readonly Offer[] {
   if (address === "/app/" && browserStore()?.getItem(SIGNED_IN_NOTE)) return [];
   const usual = RELATED.find(([href]) => href === address)?.[2] ?? [];
-  const related = (view === undefined ? undefined : leagueRelated(view, Date.now())) ?? usual;
+  const related =
+    (view === undefined ? undefined : leagueRelated(view, Date.now(), league?.over === true)) ??
+    usual;
   return related.flatMap((to) => {
     const label = to.startsWith("/")
       ? RELATED.find(([other]) => other === to)?.[1]

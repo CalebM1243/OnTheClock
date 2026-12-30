@@ -10,6 +10,21 @@ import { kickoffHeading } from "../league/nfl-words";
 export const WAITING =
   "The bracket appears once the playoffs are set, after the last regular-season games.";
 
+export const LIVE_MS = 30_000;
+export const QUIET_MS = 10 * 60_000;
+
+/** How long until a page asks again: half a minute while a game is on or due. */
+export function askAgainIn(playoffs: NflPlayoffsOut, now: number): number {
+  const live = playoffs.rounds
+    .flatMap((r) => r.games)
+    .some(
+      (g) =>
+        g.state === "on" ||
+        (g.state === "before" && g.kickoff !== null && Date.parse(g.kickoff) - now < LIVE_MS),
+    );
+  return live ? LIVE_MS : QUIET_MS;
+}
+
 export const CONFERENCES = ["AFC", "NFC"] as const;
 /** Games in each conference, round by round; the Super Bowl has no conference. */
 const PER_CONFERENCE = [3, 2, 1] as const;

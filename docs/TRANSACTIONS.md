@@ -43,6 +43,12 @@ League page, tab "Managers" (`transactions/profiles.py`, `clients/src/league/Pro
 
 `clients/src/league/recap-text.ts` turns optional section data into award cards (`buildAwards`),
 and `Recap.tsx` shows them, with copy-as-text only (no public link). Teams are display names.
+Once the season is over the page is `RecapEnd.tsx` (issue #3178): how the person's own season
+ended (`recap-end.ts`), their awards, the league's, then rows to every other page about the
+season, only those the league has. One Share button opens the picture and the text. A page opened
+from there leads back to it: a page under More by what `useOpenTab` remembers, a page of its own
+by `#from-recap` in its address (`site/PageBack.tsx`).
+
 Each input is optional and an award with no data is skipped:
 
 - `transactions`: the existing `TransactionCard` (best/worst trade, best pickup, market, busiest).

@@ -321,7 +321,7 @@ export function YearbookApp(props: YearbookProps): JSX.Element {
   }
   return (
     <div class="ots-frame oty-frame">
-      <PageHeader page={null} title="Yearbook" help="yearbook" />
+      <PageHeader page={null} title="Yearbook" help="yearbook" back />
       <div class="ots-page">
         <Body
           league={league}

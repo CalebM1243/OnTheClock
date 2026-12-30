@@ -202,6 +202,7 @@ export function RecordApp(props: RecordAppProps): JSX.Element {
         title="Lineup record"
         line="Every swap we advised, and how it came out."
         help="record"
+        back
       />
       <div class="ots-page">
         <Page
