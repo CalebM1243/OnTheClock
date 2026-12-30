@@ -1112,7 +1112,9 @@ function placeFor(props: SheetProps, player: TapPlayer): SheetProps {
   if (at === undefined) return { ...props, player };
   const { storage } = props;
   const his = storage === undefined ? {} : { storage: storageAt(storage, at) };
-  return { ...props, ...his, player, platform: at.platform };
+  // An ESPN list has ESPN's numbers, which that league is asked by.
+  const chosen = at.platform !== "espn" && props.chosen === true;
+  return { ...props, ...his, player, platform: at.platform, chosen };
 }
 
 /** Only a league's numbers can be set beside another player's. */
