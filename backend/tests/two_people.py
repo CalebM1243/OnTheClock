@@ -538,6 +538,7 @@ NOT_TRIED: dict[Route, str] = {
             ("GET", "strategies"),
             ("GET", "handcuffs"),
             ("GET", "headlines"),
+            ("GET", "players/{player_id}/since-last-season"),
             ("GET", "problems/about"),
             ("POST", "page-errors"),
             ("GET", "try"),
