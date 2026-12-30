@@ -7,6 +7,7 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { InjuryHistory, InjurySeason } from "../core/api.gen";
+import { bareId } from "../core/player-id";
 import { LOAD_TIMEOUT_MS, request, type LeagueFetch, type Platform } from "../league/load";
 
 // Here, not with the sheet's styles: it comes with this script.
@@ -37,7 +38,7 @@ export interface HurtPlace {
 
 export function historyPath(place: HurtPlace, playerId: string): string {
   const whose = place.leagueId !== "" && place.platform === "espn" ? "?platform=espn" : "";
-  return `/api/v1/players/${encodeURIComponent(playerId)}/injury-history${whose}`;
+  return `/api/v1/players/${encodeURIComponent(bareId(playerId))}/injury-history${whose}`;
 }
 
 /** `null` when nothing is known, or it couldn't be read: the view says nothing then. */

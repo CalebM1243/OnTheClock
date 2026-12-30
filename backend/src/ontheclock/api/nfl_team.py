@@ -20,6 +20,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Request
 from ontheclock import nfl_team, off_season
 from ontheclock.adapters.espn.players import SleeperPlayer
 from ontheclock.api.club_changes import SeasonTotals, season_totals
+from ontheclock.api.espn_numbers import held_number
 from ontheclock.api.listed import listed_players
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.touchdowns import gsis_ids
@@ -286,7 +287,7 @@ def _spot(spot: nfl_team.Spot) -> SpotOut:
         injury=spot.injury,
         body_part=spot.body_part,
         next_up=spot.next_up,
-        espn_id=spot.espn_id,
+        espn_id=spot.espn_id or held_number(spot.player_id),
         yahoo_id=spot.yahoo_id,
     )
 

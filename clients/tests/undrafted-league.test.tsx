@@ -124,11 +124,12 @@ describe("the first tab until the draft", () => {
     );
   });
 
-  it("says the draft is on while it is, with the follow link only", async () => {
+  it("says the draft is on while it is, with the way into it only", async () => {
     const { fetch } = server({ status: "drafting", draftId: "9002" });
     open("week", sleeperStore(), fetch);
     await screen.findByText("Draft on now");
-    expect(screen.getByRole("link", { name: "Follow this league's draft" })).toBeTruthy();
+    const go = screen.getByRole("link", { name: "Go to your draft" });
+    expect(go.getAttribute("href")).toBe("/app/?draft=9002");
     expect(screen.queryByRole("link", { name: "Practice in this league" })).toBeNull();
   });
 

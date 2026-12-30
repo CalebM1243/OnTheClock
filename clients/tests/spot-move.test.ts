@@ -6,6 +6,7 @@ import type {
   LineupHoleOut,
   WaiverAdvice,
 } from "../src/core/api.gen";
+import { seatName } from "../src/league/cover";
 import { DROP_UNPLAYED, spotMove } from "../src/league/spot-move";
 
 const player = (name: string, position = "K") => ({
@@ -61,6 +62,17 @@ const advice = (drop: string) =>
   ({ moves: [{ drop: player(drop) }], streams: [] }) as unknown as WaiverAdvice;
 
 const BYE = "Drop Teo Norwood: he is on a bye.";
+
+describe("a spot's name", () => {
+  it("says who may stand in a narrow flex spot, in words", () => {
+    expect(["REC_FLEX", "WRRB_FLEX", "SUPER_FLEX", "K"].map(seatName)).toEqual([
+      "WR/TE FLEX",
+      "RB/WR FLEX",
+      "SUPER FLEX",
+      "K",
+    ]);
+  });
+});
 
 describe("a spot's whole move (#3074)", () => {
   it("is nothing outside the week's games", () => {

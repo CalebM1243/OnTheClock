@@ -8,7 +8,13 @@ import type { JSX } from "preact";
 import { Tap, withNames } from "../player/Tap";
 import { useEffect, useRef } from "preact/hooks";
 
-import type { StartOut, TradeAnalysisOut, TradeSideOut } from "../core/api.gen";
+import type {
+  StartOut,
+  TradeAnalysisOut,
+  TradeSideOut,
+  TradeIdeaOut,
+  TradePlayerOut,
+} from "../core/api.gen";
 import { listed, unratedWords } from "../core/idp";
 import { ShareTrade } from "../share/ShareTrade";
 import { TeamTap } from "./TeamTap";
@@ -35,6 +41,10 @@ export function Result(props: {
   readonly you: string | null;
   /** The league on ESPN or Sleeper, where an offer is made. */
   readonly go: Go;
+  /** No trade can be made any more: no steps for sending one. */
+  readonly closed?: boolean;
+  /** The idea this trade was opened from, if one. */
+  readonly idea?: TradeIdeaOut | null;
   /** Ask for offers for one player; null (or left out) where the league has no ideas. */
   readonly onFind?: ((player: NamedPlayer) => void) | null;
   /** Shown under the answer in one glance: the players who would bring it closer. */
@@ -107,6 +117,30 @@ export function Result(props: {
   );
 }
 
+const tenth = (n: number): number => Math.round(n * 10) / 10;
+
+const ids = (players: readonly TradePlayerOut[]): string =>
+  players
+    .map((p) => p.playerId)
+    .sort()
+    .join(" ");
+
+/** Why an ESPN check says other than the idea it came from (docs/TRADES.md: ideas count half
+ * ESPN's number and half our estimate, the check ESPN's alone), or null when they agree. */
+export function differsFrom(
+  idea: TradeIdeaOut | null | undefined,
+  analysis: TradeAnalysisOut,
+): string | null {
+  const you = analysis.sides[0];
+  if (idea === null || idea === undefined || you === undefined) return null;
+  const weekly = tenth(you.value / Math.max(analysis.weeksCounted, 1));
+  const gain = Math.abs(weekly - tenth(idea.yourWeekly)) > 0.05;
+  const drop = ids(you.dropped) !== ids(idea.drops);
+  if (!gain && !drop) return null;
+  const mixed = "The idea mixed in our own estimate. This check uses ESPN's numbers alone.";
+  return drop ? `${mixed} You choose who to drop.` : mixed;
+}
+
 /** What to do with the trade: other offers when it asks a lot of the other team, then the
  * way to the league when the person's own team gives in it. */
 function Next(props: {
@@ -116,9 +150,12 @@ function Next(props: {
   readonly you: string | null;
   readonly judged: boolean;
   readonly go: Go;
+  readonly closed?: boolean;
+  readonly idea?: TradeIdeaOut | null;
   readonly onFind?: ((player: NamedPlayer) => void) | null;
 }): JSX.Element {
   const { analysis, you, judged } = props;
+  const why = judged && props.go.platform === "espn" ? differsFrom(props.idea, analysis) : null;
   const first = analysis.sides[0];
   // A trade the other team loses a lot on is not pushed towards the league.
   const costly = judged && theirLoss(analysis, you, EVEN_POINTS) !== null;
@@ -132,11 +169,13 @@ function Next(props: {
           onFind={props.onFind ?? null}
         />
       )}
+      {why !== null && <p class="otl-note">{why}</p>}
       {props.mine !== null && first?.teamId === props.mine && (
         <SendRow
           analysis={analysis}
           offers={props.offers}
           go={props.go}
+          closed={props.closed === true}
           worse={costly || (judged && toneFor(first.value) === "down")}
         />
       )}
