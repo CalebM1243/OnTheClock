@@ -293,7 +293,8 @@ machine was attacked with two accounts, a signed-in browser session and no key a
 
 * **Another account's data.** Every ESPN league page, live draft, live channel, practice
   league and import of one account answered 404 or empty to the other. `test_route_auth.py`
-  covers every route without a key.
+  covers every route without a key, and `test_two_people.py` every route as a second
+  account that knows the first one's ids: a new route fails it until its answer is listed.
 * **Forged requests.** Changes sent with a signed-in browser's cookie but from another
   site, with no `Origin`, a `null` one or a look-alike were refused, on the API, the admin
   forms and the websocket. A forged `X-Forwarded-For` doesn't dodge the sign-in limit.
