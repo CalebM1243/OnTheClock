@@ -76,6 +76,7 @@ const DRAWINGS: Record<string, readonly Part[]> = {
   "chevron-down": ["m6 9 6 6 6-6"],
   x: ["M18 6 6 18", "m6 6 12 12"],
   plus: ["M5 12h14", "M12 5v14"],
+  minus: ["M5 12h14"],
   clock: ["M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z", "M12 7v5l3 2"],
   check: ["M20 6 9 17l-5-5"],
   share: ["M12 2v13", "m16 6-4-4-4 4", "M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"],
@@ -125,6 +126,7 @@ export type IconName =
   | "chevron-down"
   | "x"
   | "plus"
+  | "minus"
   | "check"
   | "clock"
   | "circle"

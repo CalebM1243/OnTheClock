@@ -9,6 +9,7 @@ import { bareId } from "../core/player-id";
 import { tagOf, type PlayerTag } from "../core/tags";
 import type {
   AvailabilityReport,
+  Call,
   DraftContext,
   DraftSnapshot,
   Position,
@@ -34,6 +35,10 @@ export interface Row {
   readonly injury?: string | null;
   /** His team's week off, when the server knows it. */
   readonly bye?: number;
+  /** The person's own call on him, counted in his numbers here (#3111). */
+  readonly call?: Call;
+  /** With `call`: his points without it. */
+  readonly listedPoints?: number;
 }
 
 /** Statuses of a player who is not playing: left out of the tiers, listed apart. */
@@ -41,6 +46,8 @@ const UNAVAILABLE: ReadonlySet<string> = new Set(["IR", "OUT", "PUP"]);
 
 export function isUnavailable(row: Row): boolean {
   return (
+    // A call of the person's own puts him back among the others, as the server does.
+    row.call === undefined &&
     row.injury !== undefined &&
     row.injury !== null &&
     UNAVAILABLE.has(row.injury.trim().toUpperCase())
@@ -128,6 +135,7 @@ export function rowsOf(served: ServedAdvice, board: readonly SheetPlayer[] = [])
       adp: p.adp,
       injury: p.injury ?? null,
       ...(p.bye === undefined ? {} : { bye: p.bye }),
+      ...(p.call === undefined ? {} : { call: p.call, listedPoints: p.listedPoints ?? p.points }),
     }));
   }
   if (auction !== null) {

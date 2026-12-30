@@ -73,8 +73,8 @@ export const BOARD_CSS = `
 ${PLAN_TO_CSS}
 .otb-count { color: var(--ot-muted); font-size: var(--ot-text-sm); margin: 6px 0 0 !important; }
 .otb-tier { --tier: var(--ot-accent-mark); margin-top: var(--ot-space-6); }
-/* On a phone a tier off the screen is not laid out or painted until it is scrolled near (257 rows froze a phone for over a second after the list showed). Its height is worked out from its rows meanwhile (its heading, and 74 px a row with the gap): Safari does not hold the page still when a guess is off, and then a tap lands on what slid under the finger. What is drawn of it is cut at its padding, so the padding holds the rows' shadows and the margins take it back. Not on wider screens: they have the speed, and there it would change how letters are smoothed. */
-@media (max-width: 759.98px) { .otb-tier { content-visibility: auto; contain-intrinsic-block-size: auto calc(24px + var(--n, 8) * 74px); padding: 2px 12px 22px; margin: calc(var(--ot-space-6) - 2px) -12px -22px; } [data-jumped] > .otb-tier { content-visibility: visible; } }
+/* On a phone a tier off the screen is not laid out or painted until it is scrolled near (257 rows froze a phone for over a second after the list showed). Its height is worked out from its rows meanwhile (its heading, and 80 px a row with the gap, the average of real lists: a row is 74 px and up): Safari does not hold the page still when a guess is off, and then a tap lands on what slid under the finger. The tiers above the tier buttons are drawn from the start: a player with much to say has a taller row, and the buttons must not move under a tap. What is drawn of it is cut at its padding, so the padding holds the rows' shadows and the margins take it back. Not on wider screens: they have the speed, and there it would change how letters are smoothed. */
+@media (max-width: 759.98px) { .otb-tier { content-visibility: auto; contain-intrinsic-block-size: auto calc(24px + var(--n, 8) * 80px); padding: 2px 12px 22px; margin: calc(var(--ot-space-6) - 2px) -12px -22px; } .otb-tier:has(~ .otb-strip), [data-jumped] > .otb-tier { content-visibility: visible; } }
 .otb-tier-2, .otb-strip-tier.otb-tier-2 { --tier: color-mix(in srgb, var(--ot-accent-mark) 86%, var(--ot-other)); } .otb-tier-3, .otb-strip-tier.otb-tier-3 { --tier: color-mix(in srgb, var(--ot-accent-mark) 72%, var(--ot-other)); } .otb-tier-4, .otb-strip-tier.otb-tier-4 { --tier: color-mix(in srgb, var(--ot-accent-mark) 58%, var(--ot-other)); }
 .otb-tier-5, .otb-strip-tier.otb-tier-5 { --tier: color-mix(in srgb, var(--ot-accent-mark) 44%, var(--ot-other)); } .otb-tier-6, .otb-strip-tier.otb-tier-6 { --tier: color-mix(in srgb, var(--ot-accent-mark) 30%, var(--ot-other)); } .otb-tier-7, .otb-strip-tier.otb-tier-7 { --tier: color-mix(in srgb, var(--ot-accent-mark) 16%, var(--ot-other)); } .otb-tier-8, .otb-strip-tier.otb-tier-8 { --tier: var(--ot-other); }
 .otb-tier-out { --tier: var(--ot-muted); }
@@ -154,6 +154,10 @@ ${PLAN_TO_CSS}
 .otb-overvalued, .otb-fall { color: var(--ot-bad); background: var(--ot-bad-bg); }
 .otb-hurt-notice { margin: var(--ot-space-2) 0; padding: var(--ot-space-2) var(--ot-space-3); border-left: 3px solid var(--ot-bad); background: var(--ot-bad-bg); color: var(--ot-text); font-weight: 600; }
 .otb-link { background: none; border: 0; padding: 0 var(--ot-space-2); min-height: 44px; min-width: 44px; color: var(--ot-link); text-decoration: underline; cursor: pointer; font: inherit; }
+.otb-call { color: var(--ot-accent-text); font-variant-numeric: tabular-nums; }
+.otb-calls .otb-link { margin: -12px 0; }
+@media (max-width: 700px) { .otb-callword { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+.otb-callmark { flex: none; color: var(--ot-accent-text); font-size: var(--ot-text-xs); }
 .otb-tag-target { color: var(--ot-accent-text); background: var(--ot-accent-bg); }
 .otb-tag-avoid { color: var(--ot-bad); background: var(--ot-bad-bg); }
 .otb-tag-sleeper { color: var(--ot-pos-teal); background: var(--ot-good-bg); }

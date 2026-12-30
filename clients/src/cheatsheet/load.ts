@@ -130,8 +130,11 @@ export function loadSleeperSheet(
   server: Server,
   draftId: string,
   slot: number,
+  /** Count the person's own calls on players (#3111). */
+  own = false,
 ): Promise<Answered<Sheet>> {
-  return get(server, `${BASE}/${encodeURIComponent(draftId)}/sheet?slot=${slot}`, isSheet);
+  const path = `${BASE}/${encodeURIComponent(draftId)}/sheet?slot=${slot}`;
+  return get(server, own ? `${path}&own_calls=true` : path, isSheet);
 }
 
 const isSheet = (b: unknown): b is Sheet =>
@@ -142,8 +145,10 @@ const isSheet = (b: unknown): b is Sheet =>
 export function loadSheetFromSettings(
   server: Server,
   settings: SheetSettings,
+  /** Count the person's own calls on players (#3111). */
+  own = false,
 ): Promise<Answered<Sheet>> {
-  return get(server, "/api/v1/sheet", isSheet, settings);
+  return get(server, own ? "/api/v1/sheet?own_calls=true" : "/api/v1/sheet", isSheet, settings);
 }
 
 /** What kind of league this is, for the line a dynasty league's sheet carries; `null` when

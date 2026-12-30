@@ -75,7 +75,7 @@ async function open(count, device) {
     });
     const page = await context.newPage();
     const json = (body) => (route) => route.fulfill({ contentType: "application/json", body });
-    await page.route("**/api/v1/sheet", json(SHEET));
+    await page.route("**/api/v1/sheet?*", json(SHEET));
     await page.route("**/api/v1/board/notes", json(JSON.stringify(listOf(count))));
     await page.route("**/api/v1/board/notes/order", json(JSON.stringify({ players: [] })));
     const read = page.waitForResponse("**/api/v1/board/notes");
