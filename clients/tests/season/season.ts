@@ -58,7 +58,7 @@ if (![0, 1, 2].includes(HALF)) throw new Error("SEASON_HALF is 1 or 2");
 const TABS = ["This week", "Lineup", "Waivers", "Trades"];
 
 /** What the League page's first tab is called through the year. */
-const FIRST_TAB = ["Your draft", "This week", "Off-season"];
+const FIRST_TAB = ["Your league", "This week", "Off-season"];
 
 const MOMENTS: readonly Moment[] = [
   {
@@ -91,7 +91,7 @@ const MOMENTS: readonly Moment[] = [
   {
     name: "before the draft",
     at: "2027-08-24T13:00:00-05:00",
-    tabs: ["Your draft"],
+    tabs: ["Your league"],
     expect: /Draft in 4 days/,
     when: "before",
   },

@@ -1,10 +1,9 @@
 /**
- * What the first tab shows until the league has drafted: the person's own draft. Lineup,
- * Waivers and Trades say when they open and lead here (`BeforeDraftTab`).
- * When it is, which spot is theirs, one button (practice in this league; the draft itself
- * once it is on or today), the players who usually go around their pick, and what is left
- * to do before the night. Until the league's own numbers are read, or when they can't be,
- * the page says only what is known: the draft hasn't happened.
+ * What the first tab shows until the league has drafted. The Draft page owns the person's
+ * own draft (#3152): here it is one row that opens it, then the league's own things and who
+ * picks where. Lineup, Waivers and Trades say when they open and lead to the Draft page
+ * (`BeforeDraftTab`). Until the league's numbers are read, or when they can't be, the page
+ * says only what is known: the draft hasn't happened.
  */
 import { practiceHref } from "../site/practice-link";
 import type { JSX } from "preact";
@@ -12,18 +11,10 @@ import { useEffect, useState } from "preact/hooks";
 
 import { ordinal } from "../core/format";
 import { isNear, useCountdown, type Countdown } from "../dashboard/countdown";
-import { AddToCalendar } from "../site/AddToCalendar";
 import { Empty } from "../site/Empty";
-import { readDraftReadings } from "../site/draft-reading";
-import { LeftToDo, type Also } from "../site/LeftToDo";
-import { TeamDisc } from "../site/TeamDisc";
-import { describeSetup, type LeagueSetup } from "../site/league-setup";
-import { ago, dateWords, daysBetween, leagueKey, loadReady } from "../site/ready";
-import { READY_HREF } from "../site/links-to";
-import { AroundPickCard } from "./AroundPick";
-import { FirstRounds } from "./FirstRounds";
-import type { PracticeFetch } from "../practice/load";
-import type { Asked } from "./first-rounds";
+import { Icon } from "../site/Icon";
+import { espnKindKey, keepsPlayers } from "../site/league-kind";
+import { dateWords, daysBetween, loadReady } from "../site/ready";
 import { loadDraftDay, type DraftDay } from "./draft-day";
 import { STATE_TIMEOUT_MS, type LeagueState } from "./draft-state";
 import { loadChoice, oldReadText } from "./load";
@@ -130,31 +121,6 @@ function dateLine(props: BeforeDraftProps, day: Dated | null): string {
   return daysLeft(day, props.now()) === null ? `The date on ${site} was ${words}.` : words;
 }
 
-/** Whose draft it is: the team's disc, its league's size and scoring, and its spot. */
-function MySpot(props: { readonly setup: LeagueSetup; readonly name: string }): JSX.Element {
-  const { setup, name } = props;
-  const spot = setup.auction ? 0 : setup.slot;
-  const kind = describeSetup({ ...setup, slot: 0 });
-  return (
-    <div class="otl-spot">
-      <TeamDisc team={spot || 1} name={name} mine size="l" plain />
-      <span class="otl-team-words">
-        <strong class="otl-spot-name">{name}</strong>
-        <span class="otl-league-meta">{kind}</span>
-        {setup.auction || spot > 0 ? null : (
-          <span class="otl-league-meta">Draft order not set yet</span>
-        )}
-      </span>
-      {spot === 0 ? null : (
-        <span class="otl-spot-pick">
-          <strong>{ordinal(spot)}</strong>
-          <span>pick of {setup.teams}</span>
-        </span>
-      )}
-    </div>
-  );
-}
-
 /** One amber button: the draft from an hour before it until it is over, by the Draft page's
  * own rule; before that the draft on its day, else practice. */
 function DraftLinks(
@@ -176,67 +142,53 @@ function DraftLinks(
         </a>
       )}
       {drafting ? null : (
-        <a
-          class={near ? "ots-asked" : "ot-btn"}
-          data-kind={main === null ? "primary" : undefined}
-          href={practice}
-        >
-          Practice in this league
+        <a class="ots-asked" href={practice}>
+          Practice this draft
         </a>
       )}
     </div>
   );
 }
 
-/** Whose team the card is about: the Sleeper user, or the ESPN team as the Practice page
- * names it, else the league. */
-function teamName(props: BeforeDraftProps, day: DraftDay | null): string {
-  if (props.platform === "sleeper") return loadChoice(props.storage)?.username ?? "";
-  const league = day?.setup.source.kind === "espn" ? day.setup.source.name : undefined;
-  return day?.team ?? league ?? "Your team";
+/** The person's spot, as the row says it: ", you pick 3rd", or that no order is set; "" for
+ * an auction, and until the league is read. */
+function spotWords(day: DraftDay | null): string {
+  const setup = day?.setup;
+  if (setup === undefined || setup.auction) return "";
+  return setup.slot ? `, you pick ${ordinal(setup.slot)}` : ", order not set yet";
 }
 
-/** Only while the draft is ahead and has a date. */
-function DraftCalendar(
-  props: BeforeDraftProps & { readonly day: DraftDay | null },
-): JSX.Element | null {
-  const { day } = props;
-  const start = day?.facts.dateMs ?? null;
-  if (day === null || start === null || start <= props.now()) return null;
-  const { source } = day.setup;
-  if (source.kind === "typed") return null;
-  return (
-    <AddToCalendar
-      name={source.name ?? "Fantasy"}
-      league={`${source.kind}-${source.id}`}
-      startMs={start}
-    />
-  );
-}
-
+/** One row about the draft, which opens the Draft page; from an hour before it, the way in. */
 function Lead(props: BeforeDraftProps & { readonly read: Read }): JSX.Element {
   const { read, state, platform } = props;
   const drafting = state.kind === "drafting";
   const today = drafting || daysLeft(read.day, props.now()) === 0;
-  const name = teamName(props, read.day);
   const start = read.day?.facts.dateMs ?? null;
   const at = useCountdown(start, drafting, props.now);
-  const practicedAt = read.day === null ? undefined : practiced(props, read.day);
-  return (
-    <section class="ots-card otl-topcard otl-draft-lead" aria-labelledby="otl-draft-title">
+  const near = isNear(at.kind);
+  const words = (
+    <>
       <h2 id="otl-draft-title" data-page-heading>
         {headline(props, read.day, at)}
+        {spotWords(read.day)}
       </h2>
       <p class="otl-draft-date">{dateLine(props, read.day)}</p>
-      {drafting ? null : <DraftCalendar {...props} day={read.day} />}
-      {read.day === null ? null : <MySpot setup={read.day.setup} name={name} />}
-      <DraftLinks {...props} near={isNear(at.kind)} today={today} />
+    </>
+  );
+  return (
+    <section class="ots-card otl-topcard otl-draft-lead" aria-labelledby="otl-draft-title">
+      {near ? (
+        words
+      ) : (
+        <a class="otl-draft-row" href="/app/">
+          <span>{words}</span>
+          <Icon name="chevron-right" />
+        </a>
+      )}
+      <DraftLinks {...props} near={near} today={today} />
       {drafting && platform === "espn" ? (
         <p>Open the draft room on your computer with the extension on.</p>
       ) : null}
-      {drafting || practicedAt === undefined ? null : (
-        <p class="otl-league-meta">You last practiced {ago(practicedAt, props.now())}.</p>
-      )}
     </section>
   );
 }
@@ -247,75 +199,58 @@ function followHref(props: BeforeDraftProps): string | null {
   return `/app/?${new URLSearchParams({ draft: state.draftId })}`;
 }
 
-function practiced(props: BeforeDraftProps, day: DraftDay): number | undefined {
-  return loadReady(props.storage).practiced[leagueKey(day.setup.source) ?? ""];
-}
-
-/** The rows under the list with nothing to tick: what the night itself takes. */
-function nights(props: BeforeDraftProps, day: DraftDay | null): readonly Also[] {
-  if (props.platform === "espn") {
-    return [
-      {
-        icon: "timer",
-        name: "On draft night",
-        text: "Open the draft room on your computer with the extension on. The advice appears by itself.",
-      },
-    ];
-  }
-  const follow = followHref(props);
-  if (follow === null || daysLeft(day, props.now()) === 0) return [];
-  return [
-    {
-      icon: "timer",
-      name: "Follow this league's draft",
-      text: "On draft night, open it here. It tells you who to take.",
-      href: follow,
-    },
-  ];
-}
-
-/** What is left before the night: the same list as the Draft page and the Board. */
-function Todos(props: BeforeDraftProps & { readonly day: DraftDay | null }): JSX.Element | null {
-  const { storage, platform, fetch, serverUrl, token, day } = props;
+/** The league's own things before its draft. */
+function Below(props: BeforeDraftProps): JSX.Element {
+  const { storage, platform } = props;
   const id = platform === "espn" ? props.espnId : props.leagueId;
-  if (id === null) return null;
+  const keeps = id !== null && keepsPlayers(storage, platform === "espn" ? espnKindKey(id) : id);
+  const rows: readonly (readonly [string, string])[] = [
+    ["Scouting your leaguemates", "/app/scouting/"],
+    ["League rules", "#league-rules"],
+    ...(keeps ? ([["Keepers", "/app/keepers/"]] as const) : []),
+    ["Last season", "#league-history"],
+  ];
   return (
-    <LeftToDo
-      storage={storage}
-      league={`${platform}:${id}`}
-      spot={day?.setup.slot}
-      read={() => readDraftReadings(fetch, serverUrl, token, `${platform}:${id}`)}
-      onBoard={() => location.assign(READY_HREF)}
-      also={nights(props, day)}
-      now={props.now()}
-    />
+    <section class="ots-card otl-before" aria-labelledby="otl-before-title">
+      <h2 id="otl-before-title">Before your draft</h2>
+      <ul>
+        {rows.map(([name, href]) => (
+          <li key={href}>
+            <a href={href}>
+              {name}
+              <Icon name="chevron-right" />
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
-/** Whose first rounds can be played out: a redraft snake or linear draft of a Sleeper or
- * ESPN league; with no order set, the person's spot comes from what they chose, or none. */
-function playable(props: BeforeDraftProps, day: DraftDay | null): Asked | null {
-  const { platform, leagueId, espnId, storage } = props;
-  if (day === null || platform === "yahoo") return null;
-  const { setup } = day;
-  if (setup.auction || setup.formatName === "dynasty" || setup.rookie !== undefined) return null;
+/** Round 1's names, once the order is set: its script comes only then. */
+function Order(props: BeforeDraftProps & { readonly day: DraftDay }): JSX.Element | null {
+  const { day, fetch, serverUrl, token, platform, leagueId, espnId } = props;
   const id = platform === "espn" ? espnId : leagueId;
-  if (id === null) return null;
-  const user = loadChoice(storage)?.username ?? "";
-  const teams = setup.leagueTeams ?? setup.teams;
-  return { platform, leagueId: id, user, spot: setup.slot, teams };
-}
-
-/** The card asking for the first rounds, where they can be played. */
-function Rounds(props: BeforeDraftProps & { readonly day: DraftDay | null }): JSX.Element | null {
-  const { serverUrl, fetch, token } = props;
-  const asked = playable(props, props.day);
-  if (asked === null) return null;
+  const { setup } = day;
+  const asked = platform !== "yahoo" && id !== null && !setup.auction && setup.slot > 0;
+  const [Part, setPart] = useState<(typeof import("./RoundOne"))["RoundOne"] | null>(null);
+  useEffect(() => {
+    if (!asked) return;
+    import("./RoundOne").then(
+      (module) => setPart(() => module.RoundOne),
+      () => undefined,
+    );
+  }, [asked]);
+  if (Part === null || !asked) return null;
   return (
-    <FirstRounds
-      key={`${asked.platform}:${asked.leagueId}`}
-      client={{ fetch: fetch as PracticeFetch, baseUrl: serverUrl, token }}
-      asked={asked}
+    <Part
+      fetch={fetch}
+      serverUrl={serverUrl}
+      token={token}
+      platform={platform === "espn" ? "espn" : "sleeper"}
+      leagueId={id}
+      teams={setup.leagueTeams ?? setup.teams}
+      slot={setup.slot}
     />
   );
 }
@@ -338,11 +273,10 @@ export function BeforeDraft(props: BeforeDraftProps): JSX.Element {
   }
   const drafting = props.state.kind === "drafting";
   return (
-    <div class="otl-predraft" data-cols={read.day === null ? undefined : ""}>
+    <div class="otl-predraft">
       <Lead {...props} read={read} />
-      {read.day === null || drafting ? null : <AroundPickCard {...props} day={read.day} />}
-      {drafting ? null : <Todos {...props} day={read.day} />}
-      {drafting ? null : <Rounds {...props} day={read.day} />}
+      {drafting ? null : <Below {...props} />}
+      {drafting || read.day === null ? null : <Order {...props} day={read.day} />}
     </div>
   );
 }
@@ -396,10 +330,7 @@ export function BeforeDraftTab(props: BeforeDraftProps): JSX.Element {
   const kept = keptDay(props);
   const day = read.day ?? kept;
   const opens = OPENS[tab] ?? { heading: "This page opens after your draft", then: "" };
-  const home =
-    onOpenTab === undefined
-      ? null
-      : { label: "Go to your draft", onClick: () => onOpenTab("week") };
+  const home = onOpenTab === undefined ? null : { label: "Go to your draft", href: "/app/" };
   return (
     <Empty
       heading={opens.heading}
