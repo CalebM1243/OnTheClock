@@ -310,6 +310,8 @@ export function SignInPage(props: {
   readonly current?: string;
   /** What just happened, said above the card ("You're signed out."). */
   readonly note?: string;
+  /** The League page's box for a look without an account. */
+  readonly look?: JSX.Element;
   /** What this browser keeps and can show signed out, under the card. */
   readonly children?: ComponentChildren;
 }): JSX.Element {
@@ -354,7 +356,12 @@ export function SignInPage(props: {
           )}
           <KeyForm bare wrongKey={props.wrongKey} onKey={props.onKey} />
           {/* Not for someone whose sign-in just ran out: they know the app. */}
-          {props.page === "league" && !ended && <SampleFirst />}
+          {props.page === "league" && !ended && (
+            <>
+              {props.look}
+              <SampleFirst />
+            </>
+          )}
           <GatePicture page={props.page} ended={ended} />
         </section>
       )}

@@ -78,6 +78,8 @@ import { useThumb } from "./thumb";
 import { scrollWhenTall, toTabTop } from "./tab-scroll";
 import type { TabProps } from "./types";
 import { AllLeaguesPage, forgetAllLeagues, loadAllLeagues, StartPageLater } from "./more-loader";
+import { keepFirstYear } from "./more-facts";
+import { LookLater } from "./LookLater";
 import { meta } from "./more-meta";
 import { MORE_ID, MORE_TITLE_ID, MoreList, useLeagueLabels, usePageIds } from "./MoreList";
 import { YahooLeftOut } from "./YahooLeague";
@@ -268,7 +270,8 @@ function usePageBehaviour(
   const arm = usePageFocus(view, frame);
   useThumb(frame, view, tabRow, thumb.both.shown, thumb.pick, () => thumb.setEpoch((n) => n + 1));
   useTabTitle(view, first);
-  useAskSeason(at, view, frame, season.say);
+  const beforeDraft = (waiting: boolean): void => setDraft(waiting ? league : null);
+  useAskSeason(at, view, frame, { over: season.say, waiting: beforeDraft });
   const openPage = (id: string): void => {
     if (id !== view) arm(id);
     open(id);
@@ -283,7 +286,7 @@ function usePageBehaviour(
     tabRow,
     onOffSeason: () => season.say(true),
     onSeasonRead: season.say,
-    onBeforeDraft: (waiting: boolean) => setDraft(waiting ? league : null),
+    onBeforeDraft: beforeDraft,
   };
   return { frame, openPage, readAgain, first, tabs, tabRow, says };
 }
@@ -442,6 +445,7 @@ function useSeveral(
           counted.current = true;
           rememberCount(storage, mine, now());
           code.keepDrafts(storage, mine, now());
+          keepFirstYear({ storage, token, platform: loadPlatform(storage), now }, mine.leagues);
           redraw((n) => n + 1);
         })
         .catch(() => undefined); // Its code didn't arrive: counted on a later visit.
@@ -608,7 +612,8 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
   const [token, useKey] = useRememberedKey(props.storage, () => setLocked(null));
   const start = useStartLink(props); // before the saved league is read, and through a sign-in
   if (useSignedOut(token, locked !== null, hasSavedLeague(props.storage))) {
-    return <SignInPage page="league" wrongKey={locked === true} onKey={useKey} />;
+    const look = <LookLater />;
+    return <SignInPage page="league" wrongKey={locked === true} onKey={useKey} look={look} />;
   }
   return (
     <LockContext.Provider value={setLocked}>

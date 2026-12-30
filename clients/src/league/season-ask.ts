@@ -1,8 +1,9 @@
-/** A page under More that opens first asks once whether the season is over (#2819), after it
- * has its content: the four tabs learn it from their own reads. */
+/** A page under More that opens first asks once whether the season is over (#2819), or the
+ * draft still to come (#3217), after it has its content: the four tabs learn it from their
+ * own reads. */
 import { useEffect, useRef } from "preact/hooks";
 
-import { DRAFT_GATED, readOver } from "./DraftGate";
+import { DRAFT_GATED, readYear } from "./DraftGate";
 import { isOver } from "./over-leagues";
 import { LOADING } from "./page-focus";
 import type { TabProps } from "./types";
@@ -11,7 +12,7 @@ export function useAskSeason(
   props: Omit<TabProps, "now">,
   view: string,
   frame: { readonly current: HTMLElement | null },
-  say: (over: boolean) => void,
+  say: { readonly over: (over: boolean) => void; readonly waiting: (waiting: boolean) => void },
 ): void {
   const first = useRef(view);
   const tell = useRef(say);
@@ -26,8 +27,10 @@ export function useAskSeason(
     const ask = (): boolean => {
       if (root.querySelector(LOADING) !== null) return false;
       watcher?.disconnect();
-      void readOver(props).then((over) => {
-        if (live && over !== undefined) tell.current(over);
+      void readYear(props).then(({ over, waiting }) => {
+        if (!live) return;
+        if (over !== undefined) tell.current.over(over);
+        if (waiting) tell.current.waiting(true);
       });
       return true;
     };

@@ -184,8 +184,13 @@ const counted =
     return fetch(url, init);
   };
 
-function open(ask: Server, now: string, tab = "week", seen: string[] = []): Store {
-  const store = new Store();
+function open(
+  ask: Server,
+  now: string,
+  tab = "week",
+  seen: string[] = [],
+  store = new Store(),
+): Store {
   saveChoice(store, { leagueId: OLD, username: "me", name: "Office" });
   store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
   render(
@@ -229,7 +234,7 @@ describe("a league whose season is over", () => {
       best: {},
     });
     const card = { ...CARD, season: 2026, gap: [team(3, 1300), team(10, 1480)] };
-    open({ format: over, odds: ODDS, card: card }, "2027-01-20");
+    const store = open({ format: over, odds: ODDS, card: card }, "2027-01-20");
     const list = await screen.findByRole("region", { name: "Your league" });
     expect([...list.querySelectorAll("strong:first-child")].map((s) => s.textContent)).toEqual([
       "Luck", // The champion scored more, so the card above has no word on the schedule.
@@ -239,6 +244,13 @@ describe("a league whose season is over", () => {
       "How teams were built",
     ]);
     expect(screen.queryByRole("heading", { name: "Your season in numbers" })).toBeNull();
+    // The next visit has History as a tab: no row says it again (issue #3217).
+    cleanup();
+    open({ format: over, odds: ODDS, card: card }, "2027-01-20", "week", [], store);
+    const next = await screen.findByRole("region", { name: "Your league" });
+    screen.getByRole("button", { name: "History" });
+    expect(next.textContent).toContain("Record book");
+    expect(next.textContent).not.toContain("League history");
     fireEvent.click(screen.getByRole("button", { name: /^Lineups/ }));
     await waitFor(() => expect(screen.queryByText("Missed the playoffs")).toBeNull());
   });

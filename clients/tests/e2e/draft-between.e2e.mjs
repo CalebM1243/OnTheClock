@@ -4,7 +4,7 @@
 // half; signed in with Google and on Sleeper, the page shows neither "Signed in as" nor the
 // ESPN paragraph; on an access key the key field (the way out) is still there.
 //
-//   npm run build:dashboard && node tests/e2e/draft-between.e2e.mjs
+//   npm run build:dashboard && node tests/e2e/draft-between.e2e.mjs [screenshot-dir]
 //
 // Nothing here reaches the internet: every request is answered here.
 import { join } from "node:path";
@@ -14,6 +14,7 @@ import { PHONE, WAIT, check, serve } from "./audit.mjs";
 import { launchBrowser } from "./browser.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
+const shots = process.argv[2];
 const ID = "1190000000000000101";
 const DRAFT = Date.UTC(2027, 7, 29, 0, 0);
 const GOOGLE = { google: true, signedIn: true, email: "casey@example.com" };
@@ -148,6 +149,8 @@ async function open(browser, base, scene, settings) {
                     hasPlayers: scene.status !== "pre_draft",
                 },
             });
+        if (scene.day && url.includes("/keepers/sleeper/"))
+            return route.fulfill({ json: { league: scene.day, players: [] } });
         if (url.includes("draft-reading")) return route.fulfill({ json: {} });
         return route.fulfill({ status: 404, json: {} });
     });
@@ -199,6 +202,45 @@ function measure() {
 }
 
 const part = (found, name) => found.parts.find((p) => p.name.split(" ").includes(name));
+
+/** The league's draft day read too, with no order yet: "Your first six rounds" asks the spot. */
+const UNORDERED = {
+    ...SCENES["before, no spot"],
+    day: {
+        teams: 12,
+        scoring: "ppr",
+        lineup: "1qb",
+        flex: 1,
+        bench: 6,
+        kicker: true,
+        tePremium: 0,
+        passTd: 4,
+        draftType: "snake",
+        budget: 200,
+        slot: null,
+        draftDate: DRAFT,
+        drafted: false,
+    },
+};
+
+/** That card's words, box and button start on one line down it (issue #3217). */
+async function checkFirstRounds(browser, base, what, settings) {
+    const { context, page } = await open(browser, base, UNORDERED, settings);
+    const card = page.getByRole("region", { name: "Your first six rounds" });
+    await card.waitFor();
+    const [head, ...edges] = await card.evaluate((root) => {
+        const range = document.createRange();
+        range.selectNode(root.querySelector("label").firstChild);
+        const drawn = [...root.querySelectorAll("h2, p, .ot-btn"), range];
+        return drawn.map((e) => Math.round(e.getBoundingClientRect().left));
+    });
+    check(
+        edges.length > 2 && edges.every((at) => at === head),
+        `${what}: "Your first six rounds" has one left edge (${head}, ${edges})`,
+    );
+    if (shots) await card.screenshot({ path: join(shots, `first-rounds-${what}.png`) });
+    await context.close();
+}
 
 /** On a computer: two column edges, no card with an empty half. */
 function checkWide(found, what) {
@@ -334,6 +376,11 @@ try {
         check(shifted < 0.01, `${what}: no jump when no draft is listed (${shifted.toFixed(3)})`);
         const bare = await shiftWithNothingToFollow(browser, base, settings, KEY, false);
         check(bare < 0.01, `${what}: no jump on a key with no league (${bare.toFixed(3)})`);
+    }
+    for (const colorScheme of ["light", "dark"]) {
+        const wide = { viewport: { width: 1440, height: 900 }, colorScheme };
+        await checkFirstRounds(browser, base, `laptop-${colorScheme}`, wide);
+        await checkFirstRounds(browser, base, `phone-${colorScheme}`, { ...PHONE, colorScheme });
     }
     // A phone: one column as before, with the same two lines gone.
     for (const name of ["before, no spot", "after, with the grade"]) {
