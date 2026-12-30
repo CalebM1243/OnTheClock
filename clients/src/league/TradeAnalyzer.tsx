@@ -5,7 +5,7 @@
  * An estimate from projections, not advice; read-only, so nothing is ever proposed or
  * sent on the platform.
  */
-import { TRADE_CHART, TRADE_CHECK } from "../site/links-to";
+import { TRADE_CHART } from "../site/links-to";
 import { Icon } from "../site/Icon";
 import { takeTradeTeam, takeTradeWish } from "../player/trade-wish";
 import { Problem } from "../site/Problem";
@@ -738,11 +738,8 @@ function TradeBuilder(props: TradeAnalyzerProps & { readonly league: TradeLeague
       <TeamsView {...props} find={find} picks={picks} onCheckTeam={third.close} />
       {/* Rows 16 px apart: each link reaches 8 px past its words for a finger. */}
       <p class="otl-note" style="display: flex; flex-wrap: wrap; gap: 16px 24px">
-        <a class="ots-asked" href={TRADE_CHECK}>
-          Check any trade
-        </a>
         <a class="ots-asked" href={TRADE_CHART}>
-          What everyone is worth
+          Trade values
         </a>
       </p>
     </>

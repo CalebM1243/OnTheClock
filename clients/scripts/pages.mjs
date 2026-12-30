@@ -74,7 +74,7 @@ const OPTIONAL = {
     sharePicture: (v) => /^share-[a-z-]+\.png$/.test(v),
     /** This page is now a view of another: its address sends the visitor there
      * (src/site/opens.ts), and it has no tile of its own. */
-    opens: (v) => /^\/app\/[a-z-]+\/\?view=[a-z]+$/.test(v),
+    opens: (v) => /^\/app\/[a-z-]+\/(\?view=[a-z]+)?$/.test(v),
     checks: (v) => Object.entries(v).every(([k, on]) => ["phone", "a11y"].includes(k) && flag(on)),
 };
 
