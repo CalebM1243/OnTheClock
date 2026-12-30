@@ -14,7 +14,16 @@ import { loadMorePage } from "./more-loader";
 import { dynastyLeague, knownNoMoves, knownPlay, usePlay } from "./kind";
 import { ONE_SEASON, splitLine, useFirstLines, useLinesNow, type Lines } from "./more-facts";
 import { useDatesLine } from "./season-line";
-import { BESIDE_SECTION, besidePages, nowPages, SECTION_OF, SECTIONS } from "./more-layout";
+import {
+  BESIDE_SECTION,
+  BESIDE_SHOWN,
+  besidePages,
+  nowPages,
+  PLAYERS_HREF,
+  SECTION_OF,
+  SECTIONS,
+  underPlayers,
+} from "./more-layout";
 import { pressProps, TileGroup, type MoreEntry, type TileActions } from "./MoreTiles";
 import { OFF_SEASON } from "./off-season";
 import { WILL_SHOW } from "../site/league-before-rows";
@@ -123,6 +132,14 @@ function useEditing(pinned: Pins) {
   };
 }
 
+/** The pages of a group. The one beside League shows three; all of them while editing, so
+ * that each can be pinned. */
+function shownIn(title: string, items: readonly MoreItem[], editing: boolean) {
+  const theirs = items.filter((item) => sectionOf(item) === title);
+  if (title !== BESIDE_SECTION || editing) return theirs;
+  return theirs.filter((item) => !underPlayers(item.page)).slice(0, BESIDE_SHOWN);
+}
+
 /** Where each page of this list stands: pinned ones first, then what matters now, then the
  * groups. No page twice. */
 export function arrange(
@@ -130,6 +147,7 @@ export function arrange(
   pinned: readonly string[],
   now: number,
   over = false,
+  editing = false,
 ): {
   readonly yours: readonly MoreItem[];
   readonly top: readonly MoreItem[];
@@ -143,7 +161,7 @@ export function arrange(
   const rest = free.filter((item) => !top.includes(item));
   const groups = SECTIONS.map((title) => ({
     title,
-    items: rest.filter((item) => sectionOf(item) === title),
+    items: shownIn(title, rest, editing),
   }));
   return { yours, top, groups };
 }
@@ -210,6 +228,18 @@ function tileActions(
   };
 }
 
+/** The last tile of the players' block: the group of pages in the menu. */
+const ALL_PLAYERS = (
+  <a class="otl-tile" href={PLAYERS_HREF}>
+    <span class="otl-tile-icon">
+      <Icon name="shirt" size={20} />
+    </span>
+    <span class="otl-tile-words">
+      <strong>All about players</strong>
+    </span>
+  </a>
+);
+
 export function MoreList(props: Props): JSX.Element {
   const lines = useLinesNow(props);
   const play = usePlay(props);
@@ -239,6 +269,7 @@ export function MoreList(props: Props): JSX.Element {
     pinned.list,
     props.now(),
     props.firstTab === OFF_SEASON,
+    edit.editing,
   );
   const move = (id: string, by: -1 | 1): void =>
     pinned.move(
@@ -276,6 +307,7 @@ export function MoreList(props: Props): JSX.Element {
               entries={group.items.map(entry)}
               actions={actions}
               fresh={read}
+              last={group.title === BESIDE_SECTION && !edit.editing ? ALL_PLAYERS : undefined}
             />
           ))}
         </>

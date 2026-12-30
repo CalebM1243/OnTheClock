@@ -23,7 +23,7 @@ const NOT_AHEAD = /^assets\/(sheets|open|FrontPage)-/;
 
 /** The bar's pages by their name in the build, and whether a page's parts are fetched ahead
  * too: This week and the draft page with theirs, the other three as they open. */
-const NEXT = { league: true, main: true, board: false, stats: false, account: false };
+const NEXT = { league: true, main: true, board: false, today: false, account: false };
 
 /** `next.json`: the files of the bottom bar's pages (src/site/early-start.ts). */
 export function nextPages(bundle) {

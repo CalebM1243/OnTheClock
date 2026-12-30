@@ -180,7 +180,7 @@ export function Narrow(props: {
   return (
     <div class="otps-row">
       <label class="otps-pick otps-find">
-        <span>Find a player</span>
+        <span>Name in this list</span>
         <input type="search" value={view.q} onInput={(e) => onPick({ q: e.currentTarget.value })} />
       </label>
       {view.sort !== "name" && props.chart !== true && (

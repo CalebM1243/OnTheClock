@@ -10,7 +10,7 @@ export const menuRows = (pages) =>
     pages
         .filter((p) => p.menu !== null)
         .sort((a, b) => a.menu.order - b.menu.order)
-        .map((p) => [p.folder, p.label, p.menu.section ?? ""]);
+        .map((p) => [p.folder, p.menu.label ?? p.label, p.menu.section ?? ""]);
 
 /** `[address, label]` of the footer's links, in its order. Contact is a part of the privacy
  * page, not a page of its own. */

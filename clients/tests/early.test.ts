@@ -194,7 +194,7 @@ describe("the next page's code", () => {
     expect(hasRoom({ effectiveType: "4g", saveData: true })).toBe(false);
   });
 
-  const PAGES = ["/app/league/", "/app/", "/app/board/", "/app/stats/", "/app/account/"];
+  const PAGES = ["/app/league/", "/app/", "/app/board/", "/app/today/", "/app/account/"];
 
   function serve(files: Record<string, readonly string[]>): void {
     sent.mockImplementation((url) =>
@@ -281,13 +281,13 @@ describe("the next page's code", () => {
   });
 
   it("asks for a page the browser's ordinary way, and for code only if it has none", async () => {
-    serve({ board: ["assets/board.js"], stats: ["assets/stats.js"], account: ["assets/acc.js"] });
+    serve({ board: ["assets/board.js"], today: ["assets/today.js"], account: ["assets/acc.js"] });
     await fetchNext("/app/", sent as unknown as typeof fetch, "/app/league/");
     const how = new Map(sent.mock.calls.map(([url, init]) => [url, init]));
     // A fresh copy answers without the server; an old one is asked for again.
     expect(how.get("/app/board/")).toEqual({ priority: "low" });
     expect(how.get("/app/")).toEqual({ priority: "low" });
-    for (const file of ["board", "stats", "acc"])
+    for (const file of ["board", "today", "acc"])
       expect(how.get(`/app/assets/${file}.js`)).toEqual({ priority: "low", cache: "force-cache" });
     // The pages come before any code: they are small and each saves a round trip.
     expect(asked().indexOf("/app/account/")).toBeLessThan(asked().indexOf("/app/assets/board.js"));
@@ -324,7 +324,7 @@ describe("the next page's code", () => {
         chunk("league", ["assets/shared-1.js"], ["assets/Lineup-1.js", "assets/sheets-1.js"]),
         chunk("main", ["assets/shared-1.js"], ["assets/live-part-1.js", "assets/FrontPage-1.js"]),
         chunk("board", ["assets/shared-1.js"], ["assets/compare-1.js"]),
-        chunk("stats", ["assets/chart-1.js"]),
+        chunk("today", ["assets/chart-1.js"]),
         chunk("account"),
         chunk("guide"),
         ...["shared", "Lineup", "sheets", "live-part", "FrontPage", "compare", "chart"].map(
@@ -341,7 +341,7 @@ describe("the next page's code", () => {
     ]);
     expect(pages.main).toEqual(["assets/main-1.js", "assets/shared-1.js", "assets/live-part-1.js"]);
     expect(pages.board).toEqual(["assets/board-1.js", "assets/shared-1.js"]);
-    expect(pages.stats).toEqual(["assets/stats-1.js", "assets/chart-1.js"]);
+    expect(pages.today).toEqual(["assets/today-1.js", "assets/chart-1.js"]);
     expect(pages.account).toEqual(["assets/account-1.js"]);
     expect(files(bundle, "nothing")).toEqual([]);
   });

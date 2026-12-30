@@ -1,6 +1,6 @@
 /**
- * The menu every dashboard page shares: League, Draft, Prep, How it did and Guide, in the
- * order of a season's work. Prep and How it did hold several pages each (see PageHeader). Absolute paths: the pages are all served
+ * The menu every dashboard page shares: League, Draft, Prep, Players and Guide.
+ * Prep and Players hold several pages each (see PageHeader). Absolute paths: the pages are all served
  * under `/app/` on the server's own origin. Wider than a phone they are one row of links
  * on the title's row; on a phone they are a bar at the bottom of the screen (`SiteBar`),
  * with Account in Guide's place (Guide moves to the footer).
@@ -46,17 +46,23 @@ const IN_MENU = MENU.map(([folder, label, section]) => ({
   section,
 }));
 
-/** The menu's sections, in the order of a season's work. */
-const SECTIONS = ["League", "Draft", "Prep", "How it did", "Guide"];
+/** The menu's sections, in its order. */
+const SECTIONS = ["League", "Draft", "Prep", "Players", "Guide"];
 
-/**
- * The menu: five page links, then Account set apart (`SITE_ACCOUNT`). Prep and How it did are groups of separate pages. Each page keeps
- * its own address and its own code; the header draws a group as a row of links.
- */
-export const SITE_PAGES: readonly SiteSection[] = SECTIONS.map((label) => {
+const sectionCalled = (label: string): SiteSection => {
   const pages = IN_MENU.filter((m) => m.section === label).map((m) => m.link);
   return { href: pages[0]?.href ?? "/app/", label, pages };
-});
+};
+
+/**
+ * The menu: five page links, then Account set apart (`SITE_ACCOUNT`). Prep and Players are groups of separate pages. Each page keeps
+ * its own address and its own code; the header draws a group as a row of links.
+ */
+export const SITE_PAGES: readonly SiteSection[] = SECTIONS.map(sectionCalled);
+
+/** The pages about how the advice did: they keep their row of links to each other, and are
+ * reached from the footer, Everything, the Guide and Account, not from the menu. */
+const HOW_IT_DID = sectionCalled("How it did");
 
 /** The last menu link, set apart from the five page links: who you are and your settings.
  * Not a section: it has no pages of its own to list. */
@@ -79,16 +85,17 @@ export const SITE_FOOTER: readonly { readonly href: string; readonly label: stri
 /** Every page of the site that has a SitePage name: the menu's pages, then those outside
  * its sections (Dynasty, Account). */
 export const ALL_PAGES: readonly SiteLink[] = [
-  ...SITE_PAGES.flatMap((section) => section.pages),
+  ...[...SITE_PAGES, HOW_IT_DID].flatMap((section) => section.pages),
   ...IN_MENU.filter((m) => m.section === "").map((m) =>
     m.link.page === SITE_ACCOUNT.page ? SITE_ACCOUNT : m.link,
   ),
 ];
 
-/** The menu section a page belongs to (none for Dynasty, the account page and the like). */
+/** The group a page belongs to (none for Dynasty, the account page and the like). */
 export function sectionOf(page: SitePage | null): SiteSection | null {
   if (page === null) return null;
-  return SITE_PAGES.find((section) => section.pages.some((p) => p.page === page)) ?? null;
+  const has = (section: SiteSection): boolean => section.pages.some((p) => p.page === page);
+  return SITE_PAGES.find(has) ?? (has(HOW_IT_DID) ? HOW_IT_DID : null);
 }
 
 /** A phone on its side: little height for anything over the page. */
@@ -214,7 +221,7 @@ const BAR_ICONS: Partial<Record<SitePage, IconName>> = {
   league: "swords",
   panel: "list-ordered",
   board: "clipboard-list",
-  stats: "trending-up",
+  today: "shirt",
   account: "users",
 };
 
@@ -392,7 +399,7 @@ export function SiteNav({ current }: { readonly current: SitePage | null }): JSX
         class="ot-jump-open"
         aria-label="Search or ask"
         title="Search or ask (Ctrl or ⌘ K)"
-        onClick={openJump}
+        onClick={() => openJump()}
       >
         <Icon name="search" size={18} />
         <span>Search or ask</span>

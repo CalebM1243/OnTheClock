@@ -180,7 +180,7 @@ export const NEXT: readonly (readonly [address: string, name: string])[] = [
   ["league/", "league"],
   ["", "main"],
   ["board/", "board"],
-  ["stats/", "stats"],
+  ["today/", "today"],
   ["account/", "account"],
 ];
 

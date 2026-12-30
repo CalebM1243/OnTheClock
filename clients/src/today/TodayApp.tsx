@@ -15,6 +15,7 @@ import { changeWords, type Change } from "../site/change-words";
 import { ClubLink } from "../site/ClubLink";
 import { sleeperUserOf } from "../site/league-link";
 import { Empty } from "../site/Empty";
+import { FindPlayer } from "../site/FindPlayer";
 import { PageHeader } from "../site/PageHeader";
 import { Problem } from "../site/Problem";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
@@ -384,8 +385,8 @@ export function TodayApp(props: TodayProps): JSX.Element {
         fetch={props.fetch}
       >
         <PageHeader
-          page={null}
-          help="today"
+          page="today"
+          under={<FindPlayer />}
           heading="Player news"
           line="What changed, your players first."
         />

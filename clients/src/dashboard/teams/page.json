@@ -3,16 +3,16 @@
   "report": "Teams",
   "related": ["/app/handcuffs/", "/app/offenses/", "/app/depth-watch/"],
   "menu": {
-    "section": null,
-    "order": 122
+    "section": "Players",
+    "order": 76,
+    "label": "Teams"
   },
-  "footer": {
-    "order": 25
-  },
+  "footer": null,
   "search": {
     "order": 122,
     "icon": "users",
-    "words": "nfl depth chart injury hurt backup next up bye"
+    "words": "nfl depth chart injury hurt backup next up bye",
+    "where": "Players"
   },
   "everything": {
     "group": "NFL",

@@ -16,6 +16,7 @@ import { loadWhose, type Whose } from "../rankings/whose";
 import { Empty } from "../site/Empty";
 import { KeyForm } from "../site/KeyForm";
 import { loadSetup } from "../site/league-setup";
+import { FindPlayer } from "../site/FindPlayer";
 import { PageHeader } from "../site/PageHeader";
 import { Problem } from "../site/Problem";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
@@ -85,9 +86,9 @@ export function StatsApp(props: StatsAppProps): JSX.Element {
       >
         <PicturesFrom platform="sleeper">
           <PageHeader
-            page={null}
+            page="player-stats"
+            under={<FindPlayer />}
             heading="Player stats"
-            help="playerstats"
             line="Every player's numbers, for any season since 1999."
           />
           <div class="ots-page">
@@ -108,7 +109,7 @@ export function StatsApp(props: StatsAppProps): JSX.Element {
               }}
             />
           </div>
-          <SiteFooter current="/app/player-stats/" />
+          <SiteFooter />
         </PicturesFrom>
       </PlayerOpener>
     </div>

@@ -7,7 +7,11 @@ export interface PageFacts {
     readonly sharePicture?: string;
     readonly related?: readonly string[];
     readonly report: string;
-    readonly menu: { readonly section: string | null; readonly order: number } | null;
+    readonly menu: {
+        readonly section: string | null;
+        readonly order: number;
+        readonly label?: string;
+    } | null;
     readonly footer: { readonly order: number } | null;
     readonly search: {
         readonly order: number;

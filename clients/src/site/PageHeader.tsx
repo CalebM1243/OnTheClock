@@ -2,7 +2,7 @@
  * The header every dashboard page starts with: the logo, Handcuff and the site menu,
  * then the page's title (`PageTitle`, the page's one `h1`). One component so every page's
  * header is the same size and shape.
- * A page of a group (Prep, How it did) is named by its group, and a row of links to the
+ * A page of a group (Prep, Players) is named by its group, and a row of links to the
  * group's pages sits between the header and the title, in the same place on every page, with the page you are on marked: the pages stay
  * separate, each at its own address.
  */
@@ -95,6 +95,9 @@ const HELP_OF: Partial<Record<SitePage, string>> = {
   stats: "stats",
   strategies: "strategies",
   rewind: "rewind",
+  today: "today",
+  "player-stats": "playerstats",
+  injuries: "injuries",
   dynasty: "dynasty",
   account: "account",
   rookies: "rookies",
@@ -142,6 +145,8 @@ export function PageHeader(props: {
   /** Pages of the group to leave out of the row of links (Draft rewind, until a season is
    * ready to replay). The page you are on is never left out. */
   readonly hide?: readonly SitePage[];
+  /** Stands under the group's row of links, in the same place on each of its pages. */
+  readonly under?: ComponentChildren;
   /** The help of a page that isn't in the menu. */
   readonly help?: string;
   /** A page beside League: a way back above its title. */
@@ -173,6 +178,7 @@ export function PageHeader(props: {
           ))}
         </nav>
       )}
+      {props.under}
       <Backed back={props.back === true}>
         {heading !== null &&
           heading !== "" &&

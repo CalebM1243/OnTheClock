@@ -4,7 +4,7 @@
  * (Ctrl or Cmd with K, "/" or the menu's Search button; site/jump-open.ts loads this file
  * the first time). Arrow keys move, Enter goes, Escape closes. It leaves the way it came.
  */
-import { render, type JSX } from "preact";
+import { render, type ComponentChildren, type JSX, type RefObject } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import { browserStore } from "./browser-store";
@@ -13,9 +13,9 @@ import type { Place } from "./jump-list";
 import { questionKey, readQuestion } from "./ask";
 import type { AskPlace, Told } from "./answer-parts";
 import { nameFinder } from "./find-names";
-import { rowsFor, type Row as Item } from "./jump-players";
+import { playersFor, rowsFor, type Row as Item } from "./jump-players";
 import { loadNames } from "./load-names";
-import { forgetOpened, openedLately } from "./lately";
+import { forgetOpened, openedLately, type Opened } from "./lately";
 import { newPages } from "./new-pages";
 import { forgetPages, pageHere, pagesLately } from "./lately-pages";
 import { pins } from "./pinned";
@@ -103,6 +103,14 @@ export function moved(key: string, at: number, count: number): number | null {
   return null;
 }
 
+/** What the box is called when it lists players only (site/FindPlayer.tsx). */
+const FIND_PLAYER = "Find a player";
+const ANYTHING = {
+  name: "Search Handcuff",
+  label: "Search or ask",
+  none: "Nothing by that name. Try a page, like Lineup, or a player's name.",
+};
+
 /** Worked out when search is first opened, which is when this file loads. */
 const FRESH = newPages(new Date());
 
@@ -147,10 +155,13 @@ function usePlayers() {
   const [pages, setPages] = useState(() => pagesLately());
   const [pinned] = useState(() => pins(browserStore()));
   const [find, setFind] = useState<ReturnType<typeof nameFinder> | null>(null);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     let live = true;
     void loadNames(browserStore()).then((rows) => {
-      if (live && rows !== null) setFind(() => nameFinder(rows));
+      if (!live) return;
+      if (rows === null) setFailed(true);
+      else setFind(() => nameFinder(rows));
     });
     return () => {
       live = false;
@@ -162,7 +173,7 @@ function usePlayers() {
     setLately([]);
     setPages([]);
   };
-  return { lately, pages, pinned, here: pageHere(), find, clear };
+  return { lately, pages, pinned, here: pageHere(), find, failed, clear };
 }
 
 /** Said to a screen reader when the number found changes, not at each letter. */
@@ -219,8 +230,17 @@ function Examples(props: {
   );
 }
 
+/** What stands in place of the rows of "Find a player" when there are none. */
+function noPlayer(typed: string, players: ReturnType<typeof usePlayers>): string {
+  if (typed.trim() === "") return "Type a few letters of a name.";
+  if (players.failed) return "The players didn't load. Check your internet and try again.";
+  return players.find === null ? "Loading the players…" : "No player by that name.";
+}
+
 function List(props: {
   readonly rows: readonly Item[];
+  /** Said when there are none. */
+  readonly none: string;
   readonly at: number;
   readonly onMark: (at: number) => void;
   readonly onTake: (row: Item) => void;
@@ -228,7 +248,7 @@ function List(props: {
   if (props.rows.length === 0) {
     return (
       <p class="ot-jump-none" role="status">
-        Nothing by that name. Try a page, like Lineup, or a player's name.
+        {props.none}
       </p>
     );
   }
@@ -250,6 +270,7 @@ function List(props: {
 
 /** The line that is typed in: a combo box that names the marked row to screen readers. */
 function Ask(props: {
+  readonly label: string;
   readonly typed: string;
   readonly marked: string | undefined;
   readonly onTyped: (text: string) => void;
@@ -264,8 +285,8 @@ function Ask(props: {
         aria-expanded="true"
         aria-controls="ot-jump-list"
         aria-activedescendant={props.marked}
-        aria-label="Search or ask"
-        placeholder="Search or ask"
+        aria-label={props.label}
+        placeholder={props.label}
         autocomplete="off"
         spellcheck={false}
         enterkeyhint="go"
@@ -354,16 +375,71 @@ const Keys = (): JSX.Element => (
   </p>
 );
 
-export function Jump(props: { readonly onGone: () => void }): JSX.Element {
-  const box = useRef<HTMLDialogElement>(null);
-  const [typed, setTyped] = useState("");
-  const [marked, setAt] = useState(0);
+/** What the box lists and says: every place and player, or players only. */
+function useListed(typed: string, only: boolean) {
   const players = usePlayers();
   // Set once the server has said it grades pasted drafts (account-probe.ts). A mark on the
   // page, so search doesn't carry the probe's code.
   const grades = document.documentElement.dataset.grades === "true";
-  const found = rowsFor({ ...players, typed, grades, store: browserStore() });
-  const close = (): void => leave(box.current, props.onGone);
+  const asked = { ...players, typed, grades, store: browserStore() };
+  if (only) {
+    const words = { name: FIND_PLAYER, label: FIND_PLAYER, none: noPlayer(typed, players) };
+    // No questions here: they are asked with the names.
+    return { players, found: playersFor(asked), find: null, words };
+  }
+  return { players, found: rowsFor(asked), find: players.find, words: ANYTHING };
+}
+
+/** The dialog, open from the start, and the way it closes: `then` runs once it is gone. */
+function useBox(onGone: () => void) {
+  const box = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (box.current?.open === false) box.current.showModal();
+  }, []);
+  const close = (then?: () => void): void =>
+    leave(box.current, () => {
+      onGone();
+      then?.();
+    });
+  return { box, close };
+}
+
+function Box(props: {
+  readonly box: RefObject<HTMLDialogElement | null>;
+  readonly name: string;
+  readonly onClose: () => void;
+  readonly children: ComponentChildren;
+}): JSX.Element {
+  const { box, onClose } = props;
+  return (
+    <dialog
+      ref={box}
+      class="ot-jump"
+      aria-label={props.name}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+      onClick={(event) => {
+        if (event.target === box.current) onClose(); // the shade around the box
+      }}
+    >
+      <style>{PLAYER_PIC_CSS + JUMP_CSS}</style>
+      {props.children}
+    </dialog>
+  );
+}
+
+export function Jump(props: {
+  readonly onGone: () => void;
+  /** Players only: the one chosen, told once the box has closed. */
+  readonly onPlayer?: ((player: Opened) => void) | undefined;
+}): JSX.Element {
+  const { onPlayer } = props;
+  const { box, close } = useBox(props.onGone);
+  const [typed, setTyped] = useState("");
+  const [marked, setAt] = useState(0);
+  const { players, found, find, words } = useListed(typed, onPlayer !== undefined);
   const type = (text: string): void => {
     setTyped(text);
     setAt(0);
@@ -373,7 +449,7 @@ export function Jump(props: { readonly onGone: () => void }): JSX.Element {
     // The button that asked is gone with the answer it stood in.
     box.current?.querySelector("input")?.focus();
   };
-  const asking = useAsking(typed, players.find, close, ask);
+  const asking = useAsking(typed, find, close, ask);
   // The answer stands before the first row: 0 is it, and the rows follow.
   const ahead = asking.asked ? 1 : 0;
   const at = marked - ahead;
@@ -384,12 +460,14 @@ export function Jump(props: { readonly onGone: () => void }): JSX.Element {
       setAt(0);
       return;
     }
+    const player = place.face?.player;
+    if (onPlayer !== undefined && player !== undefined) {
+      close(() => onPlayer(player));
+      return;
+    }
     close();
     take(place);
   };
-  useEffect(() => {
-    if (box.current?.open === false) box.current.showModal();
-  }, []);
   useEffect(() => {
     box.current?.querySelector(`#ot-jump-${at}`)?.scrollIntoView?.({ block: "nearest" });
   }, [at]);
@@ -405,39 +483,38 @@ export function Jump(props: { readonly onGone: () => void }): JSX.Element {
     }
   };
   return (
-    <dialog
-      ref={box}
-      class="ot-jump"
-      aria-label="Search Handcuff"
-      onCancel={(event) => {
-        event.preventDefault();
-        close();
-      }}
-      onClick={(event) => {
-        if (event.target === box.current) close(); // the shade around the box
-      }}
-    >
-      <style>{PLAYER_PIC_CSS + JUMP_CSS}</style>
+    <Box box={box} name={words.name} onClose={close}>
       <Ask
+        label={words.label}
         typed={typed}
         marked={found[at] === undefined ? undefined : `ot-jump-${at}`}
         onTyped={type}
         onKey={onKey}
       />
-      {typed === "" && <Examples find={players.find} onAsk={ask} />}
-      {typed === "" && <AllPages onTake={close} />}
+      {typed === "" && onPlayer === undefined && (
+        <>
+          <Examples find={find} onAsk={ask} />
+          <AllPages onTake={() => close()} />
+        </>
+      )}
       {asking.draw(at < 0)}
       {(found.length > 0 || !asking.asked) && (
-        <List rows={found} at={at} onMark={(row) => setAt(row + ahead)} onTake={go} />
+        <List
+          rows={found}
+          none={words.none}
+          at={at}
+          onMark={(row) => setAt(row + ahead)}
+          onTake={go}
+        />
       )}
       {found.length > 0 && !asking.asked && <Said rows={found} typed={typed} />}
       <Keys />
-    </dialog>
+    </Box>
   );
 }
 
 /** Opens the box over the page; a second call while it is open does nothing. */
-export function showJump(doc: Document = document): void {
+export function showJump(doc: Document = document, onPlayer?: (player: Opened) => void): void {
   if (doc.querySelector(".ot-jump") !== null) return;
   const host = doc.createElement("div");
   doc.body.append(host);
@@ -447,5 +524,5 @@ export function showJump(doc: Document = document): void {
     host.remove();
     back?.focus();
   };
-  render(<Jump onGone={gone} />, host);
+  render(<Jump onGone={gone} onPlayer={onPlayer} />, host);
 }

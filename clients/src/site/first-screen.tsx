@@ -26,8 +26,9 @@ import { RECAP_CSS } from "../recap/styles";
 import { LeagueLineSpace } from "./LeagueLine";
 import { TOUCHDOWNS_CSS } from "../touchdowns/styles";
 import { TouchdownsIntro } from "../touchdowns/Intro";
-import { SiteBar, type SitePage } from "../ui/SiteNav";
+import { sectionOf, SiteBar, type SitePage } from "../ui/SiteNav";
 import { SITE_CSS } from "./base";
+import { FindPlayer } from "./FindPlayer";
 import { Icon } from "./Icon";
 import { PageHeader, saidAbove } from "./PageHeader";
 import { PageTitle } from "./PageTitle";
@@ -139,6 +140,10 @@ function LeagueFirst(): JSX.Element {
   );
 }
 
+/** "Find a player", on the pages of Players. */
+const underOf = (page: SitePage | null): JSX.Element | undefined =>
+  sectionOf(page)?.label === "Players" ? <FindPlayer /> : undefined;
+
 /** Header, title and shapes: the pages whose top is the same for everyone. */
 function plain(
   page: SitePage | null,
@@ -153,6 +158,7 @@ function plain(
       <Frame page={page}>
         <PageHeader
           page={page}
+          under={underOf(page)}
           heading={back ? title : null}
           back={back}
           {...(line === undefined ? {} : { line })}
@@ -302,7 +308,12 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
   }),
   "/player-stats/index.html": gated(
     "player-stats",
-    plain(null, "Player stats", "Every player's numbers, for any season since 1999.", "rows"),
+    plain(
+      "player-stats",
+      "Player stats",
+      "Every player's numbers, for any season since 1999.",
+      "rows",
+    ),
   ),
   "/this-or-that/index.html": titled(
     null,
@@ -339,7 +350,7 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
   },
   "/today/index.html": gated(
     "today",
-    plain(null, "Player news", "What changed, your players first.", "rows"),
+    plain("today", "Player news", "What changed, your players first.", "rows"),
   ),
   "/depth-watch/index.html": gated(
     "depth",
@@ -597,7 +608,7 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
   ),
   "/injuries/index.html": gated(
     "injuries",
-    plain(null, "Practice report", "Who practiced on which day, and who plays.", "rows"),
+    plain("injuries", "Practice report", "Who practiced on which day, and who plays.", "rows"),
   ),
   "/preseason/index.html": gated(
     "preseason",
@@ -651,7 +662,12 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
   ),
   "/rankings/index.html": gated(
     "rankings",
-    plain(null, "Rankings", "This week. Sleeper's projections with our injury changes.", "rows"),
+    plain(
+      "rankings",
+      "Rankings",
+      "This week. Sleeper's projections with our injury changes.",
+      "rows",
+    ),
   ),
   "/with-without/index.html": gated(
     "with-without",

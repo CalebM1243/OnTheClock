@@ -20,7 +20,7 @@ const watchdog = setTimeout(() => {
     process.exit(2);
 }, 120_000);
 
-const BAR = ["/app/", "/app/league/", "/app/board/", "/app/stats/", "/app/account/"];
+const BAR = ["/app/", "/app/league/", "/app/board/", "/app/today/", "/app/account/"];
 const TYPES = {
     ".html": "text/html; charset=utf-8",
     ".js": "text/javascript",
@@ -100,7 +100,7 @@ function claim(ok, what) {
 async function someoneWithAKey(browser, base, asked) {
     const { context, page } = await visitor(browser, true);
     try {
-        await page.goto(`${base}/app/stats/`);
+        await page.goto(`${base}/app/today/`);
         check(
             count(asked, "/app/next.json") === 0,
             "nothing is fetched ahead while the page loads",
@@ -113,9 +113,9 @@ async function someoneWithAKey(browser, base, asked) {
             new URL(last, base).href,
             { timeout: 30_000 },
         );
-        for (const path of BAR.filter((one) => one !== "/app/stats/"))
+        for (const path of BAR.filter((one) => one !== "/app/today/"))
             check(count(asked, path) === 1, `${path} was fetched ahead, once`);
-        check(count(asked, "/app/stats/") === 1, "the page a person is on is not fetched again");
+        check(count(asked, "/app/today/") === 1, "the page a person is on is not fetched again");
         const never = code.filter((file) => count(asked, `/app/${file}`) === 0);
         const twice = code.filter((file) => count(asked, `/app/${file}`) > 1);
         claim(never.length === 0, `all the code of the five pages was fetched (${never})`);

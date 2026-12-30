@@ -11,6 +11,7 @@ import { PlayerOpener } from "../player/Tap";
 import { LeagueBar } from "../site/LeagueBar";
 import { loadSetupWithLeague } from "../site/league-link";
 import type { LeagueSetup } from "../site/league-setup";
+import { FindPlayer } from "../site/FindPlayer";
 import { PageHeader } from "../site/PageHeader";
 import { useKept } from "../site/use-kept";
 import { loadSchedule, wholeSchedule } from "../schedule/load";
@@ -233,6 +234,7 @@ export function TeamsApp(props: TeamsAppProps): JSX.Element {
       >
         <PageHeader
           page="teams"
+          under={<FindPlayer />}
           // A club's own page has "All teams".
           back={club === null}
           heading="Depth charts"

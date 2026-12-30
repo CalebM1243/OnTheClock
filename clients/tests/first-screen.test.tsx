@@ -215,7 +215,7 @@ describe("the early script's place", () => {
       main: ["assets/main-1.js", "assets/boot-1.js"],
       // The bar's other three pages: nothing of them is in this small build.
       board: [],
-      stats: [],
+      today: [],
       account: [],
     });
   });

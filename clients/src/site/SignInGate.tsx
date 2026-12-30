@@ -213,12 +213,11 @@ const WORDS = {
 export type GatedPage = keyof typeof WORDS;
 
 /** The page the header marks as open. Some are in no part of the menu: "Who should I start?",
- * and the weather, injury, best seasons, rounds, ages, puzzle, touchdown, club change, picks, lineup record and
+ * and the weather, best seasons, rounds, ages, puzzle, touchdown, club change, picks, lineup record and
  * season cards pages, so none for them. */
 type Unlisted =
   | "start"
   | "outlook"
-  | "injuries"
   | "preseason"
   | "seasons"
   | "ages"
@@ -229,17 +228,14 @@ type Unlisted =
   | "moves"
   | "away"
   | "monday"
-  | "today"
   | "depth"
   | "picks"
   | "record"
   | "season"
-  | "player-stats"
   | "yearbook";
 const UNLISTED: ReadonlySet<GatedPage> = new Set<Unlisted>([
   "start",
   "outlook",
-  "injuries",
   "preseason",
   "seasons",
   "rounds",
@@ -250,12 +246,10 @@ const UNLISTED: ReadonlySet<GatedPage> = new Set<Unlisted>([
   "moves",
   "away",
   "monday",
-  "today",
   "depth",
   "picks",
   "record",
   "season",
-  "player-stats",
   "yearbook",
 ]);
 export const headerOf = (page: GatedPage): Exclude<GatedPage, Unlisted | "sunday"> | null => {

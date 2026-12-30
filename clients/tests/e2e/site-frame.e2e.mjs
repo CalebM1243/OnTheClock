@@ -26,6 +26,11 @@ const PAGES = [
     "/stats/",
     "/strategies/",
     "/cheatsheet/",
+    "/today/",
+    "/player-stats/",
+    "/injuries/",
+    "/trending/",
+    "/rankings/",
     "/teams/",
     "/schedule/",
     "/standings/",
@@ -46,7 +51,7 @@ const NARROW_PHONE = { viewport: { width: 320, height: 640 }, hasTouch: true, is
 const running = (page) =>
     page.waitForFunction(() => document.querySelector("#app [data-boot]") === null);
 
-/** The links in the row of pages under the header (Prep: 6, How it did: 3), by page. */
+/** The links in the row of pages under the header (Prep and Players: 6, How it did: 3), by page. */
 const ROWS = {
     "/board/": 6,
     "/rookies/": 6,
@@ -54,6 +59,12 @@ const ROWS = {
     "/keepers/": 6,
     "/scouting/": 6,
     "/cheatsheet/": 6,
+    "/today/": 6,
+    "/player-stats/": 6,
+    "/injuries/": 6,
+    "/trending/": 6,
+    "/rankings/": 6,
+    "/teams/": 6,
     "/stats/": 3,
     "/strategies/": 3,
     "/rewind/": 3,

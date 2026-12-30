@@ -335,6 +335,7 @@ function Account(props: {
         onOne={props.onOne}
       />
       <Colors />
+      <TheAdvice />
       {/* Room for a later card (#1192). */}
       <div class="ota-slot" data-slot="after-devices" />
       <WhatWeKeep data={data} />
@@ -352,6 +353,19 @@ function Colors(): JSX.Element {
     <section class="ots-card ota-colors" aria-labelledby="ota-colors">
       <h2 id="ota-colors">Colors</h2>
       <ThemeSwitch idPrefix="account" />
+    </section>
+  );
+}
+
+/** The way to the pages about how the advice did, which are not in the menu. */
+function TheAdvice(): JSX.Element {
+  return (
+    <section class="ots-card" aria-labelledby="ota-advice">
+      <h2 id="ota-advice">How good is the advice?</h2>
+      <p>
+        We replayed real past drafts with it. See <a href="/app/stats/">how it did</a>, or which{" "}
+        <a href="/app/strategies/">draft strategies</a> worked.
+      </p>
     </section>
   );
 }

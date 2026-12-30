@@ -53,6 +53,9 @@ const DRAWINGS: Record<string, readonly Part[]> = {
     "M5 18v2",
     "M19 18v2",
   ],
+  shirt: [
+    "M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23",
+  ],
   users: [
     "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2",
     "M16 3.128a4 4 0 0 1 0 7.744",
@@ -107,6 +110,7 @@ export type IconName =
   | "award"
   | "undo-2"
   | "armchair"
+  | "shirt"
   | "users"
   | "clipboard-list"
   | "book-open"

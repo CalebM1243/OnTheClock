@@ -13,6 +13,7 @@ import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/rem
 import type { LeagueFetch } from "../league/load";
 import { PlayerOpener, Tap } from "../player/Tap";
 import { ClubLink } from "../site/ClubLink";
+import { FindPlayer } from "../site/FindPlayer";
 import { PageHeader } from "../site/PageHeader";
 import { OUR_SIDE, Problem } from "../site/Problem";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
@@ -235,9 +236,9 @@ export function InjuriesApp(props: InjuriesProps): JSX.Element {
   return (
     <div class="ots-frame">
       <PageHeader
-        page={null}
+        page="injuries"
+        under={<FindPlayer />}
         heading="Practice report"
-        help="injuries"
         line="Who practiced on which day, and who plays."
       />
       {loaded === null && <Loading shape="rows">Reading the practice report…</Loading>}

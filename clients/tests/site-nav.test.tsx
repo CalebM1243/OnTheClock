@@ -19,19 +19,10 @@ describe("SiteNav", () => {
   it("never calls a place Results: that would mean last week's score (#1533)", () => {
     const labels = [...SITE_PAGES.map((s) => s.label), ...ALL_PAGES.map((p) => p.label)];
     expect(labels.filter((label) => /results/i.test(label))).toEqual([]);
-    // The group has the name of its first page, the one its link opens.
-    const group = SITE_PAGES.find((s) => s.href === "/app/stats/");
-    expect(group?.label).toBe(group?.pages[0]?.label);
   });
 
-  it("has five links: League, Draft, Prep, How it did, Guide", () => {
-    expect(SITE_PAGES.map((s) => s.label)).toEqual([
-      "League",
-      "Draft",
-      "Prep",
-      "How it did",
-      "Guide",
-    ]);
+  it("has five links: League, Draft, Prep, Players, Guide", () => {
+    expect(SITE_PAGES.map((s) => s.label)).toEqual(["League", "Draft", "Prep", "Players", "Guide"]);
     render(<SiteNav current={null} />);
     const links = screen.getAllByRole("link", { hidden: true });
     // The five page links, then Account set apart at the end.
@@ -49,13 +40,10 @@ describe("SiteNav", () => {
         ![
           "dynasty",
           "draft-order",
-          "teams",
           "scoring",
-          "rankings",
           "schedule",
           "leaders",
           "sample",
-          "trending",
           "corrections",
           "career",
           "next-season",
@@ -64,7 +52,10 @@ describe("SiteNav", () => {
           "standings",
           "survivor",
           "season-values",
-          "player-stats",
+          // How the advice did: a group of its own, and no place in the menu (#3154).
+          "stats",
+          "strategies",
+          "rewind",
         ].includes(p.page),
     ).map((p) => p.page),
   )("from %s marks its own section", (current) => {
@@ -78,12 +69,11 @@ describe("SiteNav", () => {
     );
   });
 
-  it("is in no section on Dynasty, the draft order draw or the depth charts", () => {
+  it("is in no section on Dynasty or the draft order draw", () => {
     expect(sectionOf("dynasty")).toBeNull();
     expect(sectionOf("draft-order")).toBeNull();
-    expect(sectionOf("teams")).toBeNull();
     expect(sectionOf("scoring")).toBeNull();
-    for (const page of ["leaders", "trending", "corrections", "career"] as const)
+    for (const page of ["leaders", "corrections", "career"] as const)
       expect(sectionOf(page)).toBeNull();
     expect(sectionOf("standings")).toBeNull();
     expect(sectionOf("survivor")).toBeNull();
@@ -94,7 +84,7 @@ describe("SiteNav", () => {
     const hrefs = ALL_PAGES.map((p) => p.href);
     expect(new Set(hrefs).size).toBe(hrefs.length);
     expect(hrefs.every((h) => h.startsWith("/app/") && h.endsWith("/"))).toBe(true);
-    // Every footer page is a page of the site and in no section; the rest are in one.
+    // Every footer page is a page of the site.
     for (const f of SITE_FOOTER.filter(
       (f) => !/account|all|guide|new|privacy|terms|problem/.test(f.href),
     ))
@@ -107,7 +97,17 @@ describe("SiteNav", () => {
       "Scouting",
       "Sheet",
     ]);
-    expect(SITE_PAGES.find((s) => s.label === "How it did")?.pages.map((p) => p.label)).toEqual([
+    expect(SITE_PAGES.find((s) => s.label === "Players")?.pages).toEqual([
+      { page: "today", href: "/app/today/", label: "News" },
+      { page: "player-stats", href: "/app/player-stats/", label: "Stats" },
+      { page: "injuries", href: "/app/injuries/", label: "Injuries" },
+      { page: "trending", href: "/app/trending/", label: "Trending" },
+      { page: "rankings", href: "/app/rankings/", label: "Rankings" },
+      { page: "teams", href: "/app/teams/", label: "Teams" },
+    ]);
+    // Out of the menu, still a group: its pages link to each other (#3154).
+    expect(SITE_PAGES.some((s) => s.label === "How it did")).toBe(false);
+    expect(sectionOf("stats")?.pages.map((p) => p.label)).toEqual([
       "How it did",
       "Strategies",
       "Your past draft",
@@ -138,11 +138,29 @@ describe("PageHeader", () => {
     expect(menu.querySelector('[aria-current="page"]')?.textContent).toBe("Prep");
   });
 
-  it("does the same for How it did, including the past-draft page", () => {
+  it.each([
+    ["today", "Player news", "News"],
+    ["player-stats", "Player stats", "Stats"],
+    ["injuries", "Practice report", "Injuries"],
+    ["trending", "Trending", "Trending"],
+    ["rankings", "Rankings", "Rankings"],
+    ["teams", "Depth charts", "Teams"],
+  ])("marks %s in the row of Players and keeps its own title", (page, heading, link) => {
+    render(<PageHeader page={page} heading={heading} />);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(heading);
+    const row = screen.getByRole("navigation", { name: "Players pages" });
+    expect(row.querySelector('[aria-current="page"]')?.textContent).toBe(link);
+    const menu = screen.getByRole("navigation", { name: "Handcuff pages" });
+    expect(menu.querySelector('[aria-current="page"]')?.textContent).toBe("Players");
+  });
+
+  it("keeps the row of How it did, with nothing marked in the menu", () => {
     render(<PageHeader page="rewind" />);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Your past draft");
     const row = screen.getByRole("navigation", { name: "How it did pages" });
     expect(row.querySelector('[aria-current="page"]')?.textContent).toBe("Your past draft");
+    const menu = screen.getByRole("navigation", { name: "Handcuff pages" });
+    expect(menu.querySelector('[aria-current="page"]')).toBeNull();
   });
 
   it("has no row for a single-page section or a footer page, and uses its own title", () => {
@@ -167,7 +185,7 @@ describe("the phone's bar", () => {
       "League",
       "Draft",
       "Prep",
-      "How it did",
+      "Players",
       "Account",
     ]);
   });
@@ -176,7 +194,12 @@ describe("the phone's bar", () => {
     ["/app/", "Draft"],
     ["/app/league/", "League"],
     ["/app/keepers/", "Prep"],
-    ["/app/rewind/", "How it did"],
+    ["/app/today/", "Players"],
+    ["/app/player-stats/", "Players"],
+    ["/app/injuries/", "Players"],
+    ["/app/trending/", "Players"],
+    ["/app/rankings/", "Players"],
+    ["/app/teams/", "Players"],
     ["/app/account/", "Account"],
   ])("marks where %s is", (path, label) => {
     const bar = at(path);
@@ -184,9 +207,12 @@ describe("the phone's bar", () => {
     expect([...marked].map((a) => a.textContent)).toEqual([label]);
   });
 
-  it.each(["/app/guide/", "/app/dynasty/"])("marks nothing on %s", (path) => {
-    expect(at(path).querySelector('[aria-current="page"]')).toBeNull();
-  });
+  it.each(["/app/guide/", "/app/dynasty/", "/app/stats/", "/app/rewind/"])(
+    "marks nothing on %s",
+    (path) => {
+      expect(at(path).querySelector('[aria-current="page"]')).toBeNull();
+    },
+  );
 });
 
 describe("an upright phone's header", () => {

@@ -39,6 +39,11 @@ const PAGES = [
     "/hindsight/",
     "/schedule/",
     "/teams/",
+    "/today/",
+    "/player-stats/",
+    "/injuries/",
+    "/trending/",
+    "/rankings/",
 ];
 const SLACK = 2;
 const LEAGUE = JSON.stringify({ leagueId: "1190000000000000101", username: "me", name: "Lambs" });

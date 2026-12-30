@@ -16,6 +16,7 @@ import { Empty } from "../site/Empty";
 import { upTo, useKept } from "../site/keep-choice";
 import { KeyForm } from "../site/KeyForm";
 import { loadSetup } from "../site/league-setup";
+import { FindPlayer } from "../site/FindPlayer";
 import { PageHeader } from "../site/PageHeader";
 import { Problem } from "../site/Problem";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
@@ -125,7 +126,7 @@ export function RankingsApp(props: RankingsAppProps): JSX.Element {
   const signedOut = useSignedOut(token, loaded?.kind === "needs-key");
   if (signedOut) {
     const wrong = loaded?.kind === "needs-key" && loaded.wrongKey;
-    return <SignInPage page="rankings" wrongKey={wrong} onKey={useKey} current="/app/rankings/" />;
+    return <SignInPage page="rankings" wrongKey={wrong} onKey={useKey} />;
   }
   const pick = (change: Partial<Choice>): void => setChoice((was) => ({ ...was, ...change }));
   const said = [line(loaded), teams].filter(Boolean).join(" ");
@@ -133,7 +134,7 @@ export function RankingsApp(props: RankingsAppProps): JSX.Element {
     <div class="ots-frame">
       <PlayerOpener platform="sleeper">
         <PicturesFrom platform="sleeper">
-          <PageHeader page="rankings" line={said || LINE} />
+          <PageHeader page="rankings" under={<FindPlayer />} line={said || LINE} />
           <div class="ots-page">
             {!isClosed(loaded) && <Pickers choice={choice} wide={wide} onPick={pick} />}
             {whose && (
@@ -152,7 +153,7 @@ export function RankingsApp(props: RankingsAppProps): JSX.Element {
               onRetry={() => setAttempt((n) => n + 1)}
             />
           </div>
-          <SiteFooter current="/app/rankings/" />
+          <SiteFooter />
         </PicturesFrom>
       </PlayerOpener>
     </div>

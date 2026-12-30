@@ -1,16 +1,17 @@
 {
   "label": "Trending",
   "report": "Trending",
-  "related": ["/app/today/", "/app/roles/", "/app/injuries/"],
+  "related": ["/app/roles/", "/app/start/", "/app/streamers/"],
   "menu": {
-    "section": null,
-    "order": 127
+    "section": "Players",
+    "order": 74
   },
   "footer": null,
   "search": {
     "order": 127,
     "icon": "trending-up",
-    "words": "adds drops hot pickups most added"
+    "words": "adds drops hot pickups most added",
+    "where": "Players"
   },
   "preview": false,
   "everything": {

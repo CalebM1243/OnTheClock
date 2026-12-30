@@ -1,13 +1,18 @@
 {
   "label": "Player news",
   "report": "Player news",
-  "related": ["/app/injuries/", "/app/teams/", "/app/trending/"],
-  "menu": null,
+  "related": ["/app/roles/", "/app/how-long-out/", "/app/leaders/"],
+  "menu": {
+    "section": "Players",
+    "order": 71,
+    "label": "News"
+  },
   "footer": null,
   "search": {
     "order": 166,
     "icon": "clock",
-    "words": "news today yesterday injuries moves signed cut snaps most added"
+    "words": "news today yesterday injuries moves signed cut snaps most added",
+    "where": "Players"
   },
   "preview": false,
   "everything": {

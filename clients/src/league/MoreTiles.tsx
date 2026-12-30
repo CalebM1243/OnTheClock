@@ -95,6 +95,8 @@ export function TileGroup(props: {
   readonly fresh: boolean;
   /** Editing "Yours": the pins can be put in order. */
   readonly onMove?: (id: string, by: -1 | 1) => void;
+  /** A link after the pages. */
+  readonly last?: JSX.Element | undefined;
 }): JSX.Element | null {
   const { title, entries, actions, onMove } = props;
   if (entries.length === 0) return null;
@@ -127,6 +129,7 @@ export function TileGroup(props: {
             )}
           </li>
         ))}
+        {props.last !== undefined && <li>{props.last}</li>}
       </ul>
     </div>
   );

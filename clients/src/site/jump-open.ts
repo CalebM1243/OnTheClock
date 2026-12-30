@@ -3,10 +3,13 @@
  * when nothing is being typed. The box's own code is asked for the first time it is wanted.
  */
 
-/** Opens the box. A script that doesn't arrive (no signal) leaves the page as it was. */
-export function openJump(): void {
+import type { Opened } from "./lately";
+
+/** Opens the box. A script that doesn't arrive (no signal) leaves the page as it was. With
+ * `pick` the box lists players only, and the one chosen is handed over once it has closed. */
+export function openJump(pick?: (player: Opened) => void): void {
   void import("./Jump").then(
-    (part) => part.showJump(),
+    (part) => part.showJump(document, pick),
     () => undefined,
   );
 }
