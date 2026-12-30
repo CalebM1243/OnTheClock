@@ -87,10 +87,19 @@ describe("which shared files are joined", () => {
     expect(files({ ...site, sheet: { uses: ["x"] } })).toEqual(["x y"]);
   });
 
+  it("counts what the joined file loads in turn", () => {
+    // C would load y with x, and the long z that y needs.
+    const both = { uses: ["x", "y"] };
+    const site: Code = { A: both, B: both, C: { uses: ["x"] }, D: { uses: ["z"] }, x: {} };
+    const y = { uses: ["z"] };
+    expect(files({ ...site, y, z: {} })).toEqual(["x y z"]);
+    expect(files({ ...site, y, z: { size: LENT } })).toContain("x");
+  });
+
   it("takes the bar's pages for more than one", () => {
     const [a, b] = [
-      { size: 0, users: 0b011n },
-      { size: FILE_COST, users: 0b101n },
+      { size: 0, users: 0b011n, has: 0n, uses: new Set<never>() },
+      { size: FILE_COST, users: 0b101n, has: 0n, uses: new Set<never>() },
     ] as const;
     expect(gain(a, b)).toBe(0);
     expect(gain(a, b, 0b001n)).toBe(FILE_COST);

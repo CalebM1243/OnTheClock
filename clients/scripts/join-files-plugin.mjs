@@ -7,9 +7,9 @@
 // less than the code a page then loads and doesn't use.
 
 /** What one file costs a page, in bytes of source: what a phone on a slow line takes longer
- * for one more file. Tried from 500 to 5,000 on 12-30: 2,000 opens pages soonest. Above it
- * they load ever more code they don't use. */
-export const FILE_COST = 2000;
+ * for one more file. Tried from 500 to 5,000 on 12-30: a higher one saves few files more, and
+ * the pages load ever more code they don't use. */
+export const FILE_COST = 3000;
 
 /** A page of the bottom bar counts as this many others: they are opened more. */
 export const OFTEN = 2;
@@ -64,15 +64,15 @@ function here(entries, imports, askedBy) {
 }
 
 /** The files before any is joined: one for each set of entries that load the same code.
- * `{ ids, size, users, uses, fixed }`: `users` has a bit for each entry that waits for the
- * file, `uses` the files it imports. An entry's own file is `fixed`: nothing is joined to it. */
+ * `{ ids, size, users, has, uses, fixed }`: `users` has a bit for each entry that waits for
+ * the file, `has` one for each that finds it on the page, `uses` the files it imports. An entry's own file is `fixed`: nothing is joined to it. */
 function filesOf(entries, imports, size, askedBy) {
     const { brings, found } = here(entries, imports, askedBy);
     const users = new Map();
     const own = new Map(entries.map((entry) => [entry, entry]));
     entries.forEach((entry, at) => {
         for (const id of brings.get(entry)) {
-            const its = users.get(id) ?? { waits: 0n, brought: 0n };
+            const its = users.get(id) ?? { waits: 0n, brought: 0n, has: 0n };
             its.brought |= 1n << BigInt(at);
             if (!found.get(entry).has(id)) its.waits |= 1n << BigInt(at);
             users.set(id, its);
@@ -80,9 +80,12 @@ function filesOf(entries, imports, size, askedBy) {
             if (!own.has(id) && reached(id, imports).has(entry)) own.set(id, entry);
         }
     });
+    entries.forEach((entry, at) => {
+        for (const id of found.get(entry)) if (users.has(id)) users.get(id).has |= 1n << BigInt(at);
+    });
     const byKey = new Map();
     const fileOf = new Map();
-    for (const [id, { waits, brought }] of users) {
+    for (const [id, { waits, brought, has }] of users) {
         // What only one entry brings stays in that entry's file.
         const home = own.get(id) ?? (one(brought) ? entries[place(brought)] : waits);
         if (!byKey.has(home))
@@ -90,12 +93,14 @@ function filesOf(entries, imports, size, askedBy) {
                 ids: [],
                 size: 0,
                 users: waits,
+                has: ~0n,
                 uses: new Set(),
                 fixed: home !== waits,
             });
         const file = byKey.get(home);
         file.ids.push(id);
         file.size += size(id);
+        file.has &= has;
         fileOf.set(id, file);
     }
     for (const [id, file] of fileOf)
@@ -104,26 +109,36 @@ function filesOf(entries, imports, size, askedBy) {
     return [...byKey.values()];
 }
 
+/** Every file that `files` import, and what those import. */
+function used(files) {
+    const found = new Set(files.flatMap((file) => [...file.uses]));
+    for (const file of found) for (const next of file.uses) found.add(next);
+    return found;
+}
+
+/** What joining two files does: who then loads code it doesn't use, `[file, entries]`. A page
+ * that had only one of them loads the other too, and every file that one imports. */
+function newcomers(a, b) {
+    const both = a.users | b.users;
+    return [...new Set([a, b, ...used([a, b])])].map((file) => [
+        file,
+        both & ~file.users & ~file.has,
+    ]);
+}
+
 /** What joining two files saves all pages together, in bytes; below nothing when it costs. */
 export function gain(a, b, busy = 0n) {
     const weight = (bits) => count(bits) + (OFTEN - 1) * count(bits & busy);
-    return (
-        FILE_COST * weight(a.users & b.users) -
-        a.size * weight(b.users & ~a.users) -
-        b.size * weight(a.users & ~b.users)
+    return newcomers(a, b).reduce(
+        (sum, [file, bits]) =>
+            sum - (file.size + (file === a || file === b ? 0 : FILE_COST)) * weight(bits),
+        FILE_COST * weight(a.users & b.users),
     );
 }
 
 /** Whether `from` imports `to` by way of another file: joined, the two would wait for that
  * file and it for them. */
-function byWayOfAnother(from, to) {
-    const seen = new Set([...from.uses].filter((file) => file !== to));
-    for (const file of seen) {
-        if (file === to) return true;
-        for (const next of file.uses) seen.add(next);
-    }
-    return false;
-}
+const byWayOfAnother = (from, to) => used([{ uses: from.uses.difference(new Set([to])) }]).has(to);
 
 /** How much more code than its saved files are worth a page may load, in bytes of source
  * (about 2 kB on its way to a phone). At nothing no joining could ever start. */
@@ -133,22 +148,34 @@ export const LENT = 8000;
  * for what the others save. */
 function accounts(entries) {
     const saved = entries.map(() => 0);
-    const change = (a, b, at) => {
-        const [inA, inB] = [a, b].map((file) => ((file.users >> BigInt(at)) & 1n) === 1n);
-        if (inA && inB) return FILE_COST;
-        return inA ? -b.size : inB ? -a.size : 0;
+    const after = (a, b) => {
+        const news = newcomers(a, b);
+        return saved.map((sum, at) => {
+            const its = (bits) => ((bits >> BigInt(at)) & 1n) === 1n;
+            let now = sum + (its(a.users & b.users) ? FILE_COST : 0);
+            for (const [file, bits] of news)
+                if (its(bits)) now -= file.size + (file === a || file === b ? 0 : FILE_COST);
+            return now;
+        });
     };
     return {
-        allow: (a, b) => saved.every((sum, at) => sum + change(a, b, at) >= -LENT),
-        add: (a, b) => saved.forEach((sum, at) => (saved[at] = sum + change(a, b, at))),
+        /** Whether they may be joined; counted when they may. */
+        take(a, b) {
+            const next = after(a, b);
+            if (next.some((sum, at) => sum < -LENT && sum < saved[at])) return false;
+            next.forEach((sum, at) => (saved[at] = sum));
+            return true;
+        },
     };
 }
 
 /** Joins `b` into `a`. */
 function join(a, b, files) {
+    for (const [file, bits] of newcomers(a, b)) file.users |= bits;
     a.ids.push(...b.ids);
     a.size += b.size;
-    a.users |= b.users;
+    a.has |= b.has;
+    a.users = (a.users | b.users) & ~a.has;
     for (const file of b.uses) a.uses.add(file);
     for (const file of files) if (file.uses.delete(b)) file.uses.add(a);
     a.uses.delete(a);
@@ -179,8 +206,8 @@ export function plan(entries, imports, size, askedBy, often = () => false) {
         for (const [, a, b] of pairs) {
             if (touched.has(a) || touched.has(b)) continue;
             if (byWayOfAnother(a, b) || byWayOfAnother(b, a)) continue;
-            if (!kept.allow(a, b)) continue;
-            kept.add(a, b);
+            // What was joined since the pairs were weighed can have made this one dear.
+            if (gain(a, b, busy) <= 0 || !kept.take(a, b)) continue;
             join(a, b, files);
             files.splice(files.indexOf(b), 1);
             open.splice(open.indexOf(b), 1);
