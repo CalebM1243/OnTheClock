@@ -8,6 +8,7 @@ import type { JSX } from "preact";
 import { useState } from "preact/hooks";
 
 import { EXTENSION_PAGE, shareLink } from "../getext/load";
+import { ESPN_STEPS, NEEDS_COMPUTER, SEND_LINK } from "../getext/espn-words";
 import { NeedsChrome } from "../getext/NeedsChrome";
 import { askAccountAgain } from "../site/account-probe";
 import { useHasExtension } from "../ui/GetExtension";
@@ -60,8 +61,8 @@ export function NotRenewed(props: {
 function OpenStep(props: { readonly phone: boolean; readonly only?: boolean }): JSX.Element {
   return (
     <li>
-      <strong>Open your league on ESPN</strong>
-      <span>Your team or the league home. A few seconds later it is here too.</span>
+      <strong>{ESPN_STEPS.open.title}</strong>
+      <span>{ESPN_STEPS.open.text}</span>
       {props.phone ? null : (
         <a
           class="ot-btn"
@@ -85,8 +86,8 @@ function Steps(props: {
   return (
     <ol class="otl-set-steps">
       <li>
-        <strong>Get the Chrome extension</strong>
-        <span>It takes about two minutes, once.</span>
+        <strong>{ESPN_STEPS.get.title}</strong>
+        <span>{ESPN_STEPS.get.text}</span>
         {props.phone ? null : (
           <a
             class="ot-btn"
@@ -100,8 +101,8 @@ function Steps(props: {
         )}
       </li>
       <li>
-        <strong>Sign in to it</strong>
-        <span>With the same Google account as here.</span>
+        <strong>{ESPN_STEPS.signIn.title}</strong>
+        <span>{ESPN_STEPS.signIn.text}</span>
       </li>
       <OpenStep phone={props.phone} />
     </ol>
@@ -139,7 +140,7 @@ export function SendLink(): JSX.Element {
           );
         }}
       >
-        Send the link to my computer
+        {SEND_LINK}
       </button>
       <p class="otl-start-said" role="status">
         {said}
@@ -158,8 +159,7 @@ function SendToComputer(props: { readonly returning: boolean }): JSX.Element {
           </>
         ) : (
           <>
-            <strong>ESPN needs a computer, once.</strong> After that your league is on this phone
-            too.
+            <strong>{NEEDS_COMPUTER.first}</strong> {NEEDS_COMPUTER.then}
           </>
         )}
       </p>

@@ -59,7 +59,11 @@ function Disc(props: { readonly team: TeamFace }): JSX.Element {
 }
 
 /** One starter: his face (a defense has its letters), his spot and his points so far. */
-function Starter(props: { readonly starter: NowFact["starters"][number] }): JSX.Element {
+function Starter(props: {
+  readonly starter: NowFact["starters"][number];
+  /** Nobody has a point yet: no zeros. */
+  readonly waiting: boolean;
+}): JSX.Element {
   const { id, spot, points } = props.starter;
   const [failed, setFailed] = useState(false);
   const src = failed ? "" : headUrl(id, "sleeper", "m");
@@ -84,7 +88,7 @@ function Starter(props: { readonly starter: NowFact["starters"][number] }): JSX.
         )}
       </span>
       <small>{spot === "SUPER_FLEX" ? "SFLX" : spot}</small>
-      <b>{words.points(points)}</b>
+      {!props.waiting && <b>{words.points(points)}</b>}
     </li>
   );
 }
@@ -98,18 +102,22 @@ function Now(props: { readonly now: NowFact; readonly me: TeamFace }): JSX.Eleme
         <p>
           <Disc team={props.me} />
           <span>{props.me.name}</span>
-          <strong>{words.points(now.mine)}</strong>
+          {!now.waiting && <strong>{words.points(now.mine)}</strong>}
         </p>
         <p>
           <Disc team={now.opponent} />
           <span>{now.opponent.name}</span>
-          <strong>{words.points(now.theirs)}</strong>
+          {!now.waiting && <strong>{words.points(now.theirs)}</strong>}
         </p>
       </div>
+      {now.waiting && <p class="otp-key">{words.NOW_WAITING}</p>}
       {now.starters.length > 0 && (
-        <ul class="otp-starters" aria-label="Your starters and their points so far">
+        <ul
+          class="otp-starters"
+          aria-label={now.waiting ? "Your starters" : "Your starters and their points so far"}
+        >
           {now.starters.map((starter, at) => (
-            <Starter key={`${starter.id}-${at}`} starter={starter} />
+            <Starter key={`${starter.id}-${at}`} starter={starter} waiting={now.waiting} />
           ))}
         </ul>
       )}
@@ -524,6 +532,7 @@ export const PEEK_CSS = `
 .otp-score span { color: var(--ot-text-2); font-size: var(--ot-text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .otp-score strong { grid-column: 1 / -1; font: 700 var(--ot-text-display)/1.05 var(--ot-font-head); font-variant-numeric: tabular-nums; }
 .otp-score p:last-child strong { color: var(--ot-muted); }
+.otp-now .otp-key { margin: 0 !important; font-size: var(--ot-text-sm); }
 .otp-starters { list-style: none; padding: 0; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
 .otp-starters li { flex: 1 0 44px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .otp-face { width: 40px; height: 40px; border-radius: 50%; overflow: hidden; background: var(--ot-raised); display: flex; align-items: center; justify-content: center; color: var(--ot-text-2); font-size: var(--ot-text-xs); font-weight: 700; }

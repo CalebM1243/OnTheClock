@@ -133,7 +133,7 @@ const ok = {
 const title = (job: Job): string => job.first.text;
 
 /** The rows, after checking what holds in every case: the same moves as before the two were
- * joined, none twice, and a count that is the number of rows that can be done. */
+ * joined, none twice, and a count that is the number of rows but for who can't be added today. */
 function show(mine: LineupOut, theirs: WaiverAdvice) {
   const work = workOut(ok.lineup(mine), ok.advice(theirs));
   const pickups = work.picked?.pickups ?? [];
@@ -142,9 +142,8 @@ function show(mine: LineupOut, theirs: WaiverAdvice) {
   const adds = (rows: readonly Job[]) =>
     rows.filter((row) => row.from === "waivers").map((row) => [row.key, row.points, row.tags]);
   expect([...adds(shown)].sort()).toEqual([...adds(before)].sort());
-  const stuck = shown.filter((row) => row.from === "lineup" && row.points === null);
   const later = shown.filter((row) => row.later === true);
-  expect(work.todo).toBe(shown.length - stuck.length - later.length);
+  expect(work.todo).toBe(shown.length - later.length);
   expect(work.count).toBe(shown.length);
   return { lineup: work.jobs.map(title), pickups: pickups.map(title), work };
 }
@@ -220,7 +219,7 @@ describe("a spot nobody on the bench can fill", () => {
   it("stays a row while the waiver answer is missing", () => {
     const work = workOut(ok.lineup(lineup([hole("QB")])), null);
     expect(work.jobs.map(title)).toEqual(["Fill QB: the spot is empty", "Start Good One"]);
-    expect(work.todo).toBe(1);
+    expect(work.todo).toBe(2);
   });
 
   it("is one row in a guillotine league too, and none once a team is out", () => {

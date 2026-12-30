@@ -1,9 +1,10 @@
 /**
  * The page /app/extension/: what the Chrome extension is for, the zip to download, the
  * steps to install and update it, and how to tell it worked. Open to anyone: the source is
- * public, and the server still lets in invited people only. On a phone it says a computer
- * is needed and offers the share sheet (copy link when the browser has none), with the
- * download and the steps closed below (some tablets can use the file).
+ * public, and the server still lets in invited people only. A phone can't use it: there the
+ * page says what an ESPN league gets here, sends the link to a computer (the share sheet, or
+ * copied) and shows the sample league. The steps, and the download for the tablets that can
+ * use it, are closed below.
  */
 import { useEffect, useState } from "preact/hooks";
 import type { JSX } from "preact";
@@ -23,6 +24,7 @@ import {
   type InfoFetch,
   type ShareDeps,
 } from "./load";
+import { ESPN_STEPS, NEEDS_COMPUTER, SEND_LINK } from "./espn-words";
 import { NeedsChrome } from "./NeedsChrome";
 
 export interface GetExtensionProps {
@@ -68,7 +70,7 @@ function RoomArt(): JSX.Element {
   );
 }
 
-/** On a phone: a computer is needed, and the link can be sent there. */
+/** On a phone: a computer is needed, and the link can be sent there. Meanwhile, the sample. */
 function PhoneNotice(props: {
   readonly url: string;
   readonly share: ShareDeps["share"] | undefined;
@@ -78,8 +80,7 @@ function PhoneNotice(props: {
   return (
     <div class="ote-phone" role="group" aria-label="You need a computer">
       <p>
-        <strong>The extension goes on a computer.</strong> Chrome on a phone can't run extensions.
-        You install it once; send yourself the link and open it there.
+        <strong>{NEEDS_COMPUTER.first}</strong> {NEEDS_COMPUTER.then}
       </p>
       <button
         type="button"
@@ -89,12 +90,77 @@ function PhoneNotice(props: {
           void shareLink({ url: props.url, share: props.share, copy: props.copy }).then(setShared);
         }}
       >
-        Share the link
+        {SEND_LINK}
       </button>
       <p role="status" aria-live="polite">
         {shared}
       </p>
+      <a class="ot-btn" href="../sample/">
+        See a sample league
+      </a>
     </div>
+  );
+}
+
+/** What to do there, in short, as the League page says it after signing in. */
+function OnTheComputer(): JSX.Element {
+  return (
+    <details class="ote-anyway">
+      <summary>On the computer: three steps</summary>
+      <ol class="ote-steps">
+        {Object.values(ESPN_STEPS).map(({ title, text }) => (
+          <li key={title}>
+            <span>
+              <strong>{title}</strong>
+              <br />
+              {text}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </details>
+  );
+}
+
+/** How to tell it worked, and how a newer one gets in. */
+function After(): JSX.Element {
+  return (
+    <div class="ote-after">
+      <section class="ots-card" aria-labelledby="ote-worked">
+        <h2 id="ote-worked">Check it worked</h2>
+        <p>
+          Open your league on ESPN (your team or the league home) and wait a few seconds. Then open
+          the <a href="../league/">League page</a> and choose ESPN: your league is listed there. The
+          toolbar button on any page says what that page is.
+        </p>
+      </section>
+      <section class="ots-card" aria-labelledby="ote-update">
+        <h2 id="ote-update">Updating it</h2>
+        <p>
+          Chrome can't update an extension installed this way by itself. About a day after a newer
+          one is ready, the toolbar button shows a "!" and the settings page says so. Download the
+          zip again, replace the folder's contents with the new folder's, then press the round arrow
+          on chrome://extensions. You stay signed in.
+        </p>
+      </section>
+    </div>
+  );
+}
+
+/** What the page is for: on a phone what comes of it, on a computer what it does. */
+function Intro({ phone }: { readonly phone: boolean }): JSX.Element {
+  if (phone)
+    return (
+      <p>
+        Bring your ESPN league here: who to take on draft night, then your lineup, waivers and
+        trades every week. Sleeper leagues need no extension.
+      </p>
+    );
+  return (
+    <p>
+      Handcuff's Chrome extension reads your ESPN draft room and your ESPN league, which ESPN shares
+      no other way. Sleeper leagues need no extension.
+    </p>
   );
 }
 
@@ -163,10 +229,7 @@ export function GetExtensionApp(props: GetExtensionProps): JSX.Element {
       <section class="ote-top" aria-label="What it is for">
         <div class="ote-get">
           <PageTitle>Get the Chrome extension</PageTitle>
-          <p>
-            Handcuff's Chrome extension reads your ESPN draft room and your ESPN league, which ESPN
-            shares no other way. Sleeper leagues need no extension.
-          </p>
+          <Intro phone={props.phone} />
           {props.phone && <PhoneNotice url={url} share={props.share} copy={props.copy} />}
           {props.chrome === true && <NeedsChrome class="ote-phone" url={url} copy={props.copy} />}
           {!props.phone && download}
@@ -174,33 +237,21 @@ export function GetExtensionApp(props: GetExtensionProps): JSX.Element {
         <RoomArt />
       </section>
       {props.phone ? (
-        <details class="ote-anyway">
-          <summary>Install it on this device anyway</summary>
-          {download}
-          {steps}
-        </details>
+        <>
+          <OnTheComputer />
+          <details class="ote-anyway">
+            <summary>Install it on this device anyway</summary>
+            {download}
+            {steps}
+            <After />
+          </details>
+        </>
       ) : (
-        steps
+        <>
+          {steps}
+          <After />
+        </>
       )}
-      <div class="ote-after">
-        <section class="ots-card" aria-labelledby="ote-worked">
-          <h2 id="ote-worked">Check it worked</h2>
-          <p>
-            Open your league on ESPN (your team or the league home) and wait a few seconds. Then
-            open the <a href="../league/">League page</a> and choose ESPN: your league is listed
-            there. The toolbar button on any page says what that page is.
-          </p>
-        </section>
-        <section class="ots-card" aria-labelledby="ote-update">
-          <h2 id="ote-update">Updating it</h2>
-          <p>
-            Chrome can't update an extension installed this way by itself. About a day after a newer
-            one is ready, the toolbar button shows a "!" and the settings page says so. Download the
-            zip again, replace the folder's contents with the new folder's, then press the round
-            arrow on chrome://extensions. You stay signed in.
-          </p>
-        </section>
-      </div>
       <SiteFooter />
     </div>
   );

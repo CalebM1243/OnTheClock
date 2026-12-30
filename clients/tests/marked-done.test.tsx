@@ -460,6 +460,15 @@ describe("two defenses for one spot", () => {
     expect(got.twin).toBe(true);
     expect(got.todo).toBe(1);
     expect(got.picked?.pickups.map((job) => job.notes.includes(NOTE))).toEqual([false, true]);
+    expect(got.picked?.pickups.map((job) => job.instead === true)).toEqual([false, true]);
+  });
+
+  it("says as many changes as there are rows, the second defense indented under its own", () => {
+    week("espn", lineup(), advice({ ...both(), moves: [claim("Wan"), steelers()] }));
+    const rows = [...document.querySelectorAll<HTMLElement>(".otl-jobs > li")];
+    const own = rows.filter((row) => row.dataset["instead"] === undefined);
+    expect([rows.length, own.length]).toEqual([3, 2]);
+    expect(document.querySelector(".otl-go-count")?.textContent).toBe("2 changes to make");
   });
 
   it("stays as it is with two spots, one row, or one defense named twice", () => {

@@ -26,6 +26,7 @@ import {
   type FreshnessDeps,
 } from "../src/extension/freshness";
 import { GetExtensionApp } from "../src/getext/GetExtensionApp";
+import { ESPN_STEPS } from "../src/getext/espn-words";
 import { isPhone, readInfo, shareLink, sizeText } from "../src/getext/load";
 
 afterEach(cleanup);
@@ -59,7 +60,7 @@ describe("the extension page", () => {
     for (const step of steps) expect(flat).toContain(step);
     expect(screen.getByText("Check it worked")).toBeTruthy();
     expect(screen.getByText("Updating it")).toBeTruthy();
-    expect(screen.queryByText(/The extension goes on a computer/)).toBeNull();
+    expect(screen.queryByText("ESPN needs a computer, once.")).toBeNull();
   });
 
   it("still offers the download when the info file can't be read", async () => {
@@ -87,8 +88,11 @@ describe("the extension page", () => {
         }}
       />,
     );
-    screen.getByText(/The extension goes on a computer/);
-    fireEvent.click(screen.getByRole("button", { name: "Share the link" }));
+    screen.getByText("ESPN needs a computer, once.");
+    expect(screen.getByRole("link", { name: "See a sample league" }).getAttribute("href")).toBe(
+      "../sample/",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Send the link to my computer" }));
     await screen.findByText("Link shared.");
     expect(shared[0]?.url).toBe("https://x.test/app/extension/");
   });
@@ -98,8 +102,16 @@ describe("the extension page", () => {
       render(<GetExtensionApp origin="https://x.test" phone={phone} fetch={fetchInfo} />);
     const { container } = page(true);
     await screen.findByText(/SHA-256/);
-    const closed = container.querySelector("details");
-    expect(closed?.open).toBe(false);
+    const [steps, closed, ...more] = container.querySelectorAll("details");
+    expect([steps?.open, closed?.open, more.length]).toEqual([false, false, 0]);
+    // The steps that the League page lists after signing in.
+    expect([...(steps?.querySelectorAll("li strong") ?? [])].map((one) => one.textContent)).toEqual(
+      Object.values(ESPN_STEPS).map((step) => step.title),
+    );
+    // Nothing about a zip file or developer mode outside the two.
+    const open = container.cloneNode(true) as HTMLElement;
+    open.querySelectorAll("details").forEach((one) => one.remove());
+    expect(open.textContent).not.toMatch(/zip|developer|chrome:/i);
     expect(closed?.querySelector("summary")?.textContent).toBe("Install it on this device anyway");
     expect(closed?.querySelector("a[download]")).not.toBeNull();
     expect(closed?.querySelector(".ote-steps")).not.toBeNull();

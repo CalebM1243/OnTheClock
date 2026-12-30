@@ -14,7 +14,7 @@ import { NOTHING_EARLY, takeEarly, type Early } from "../src/dashboard/front/ear
 import { PeekCard } from "../src/dashboard/front/peek-card";
 import * as words from "../src/dashboard/front/peek-words";
 import { clearSavedLeague, FRONT_PEEK_KEY, SAVED_LEAGUE_KEYS } from "../src/site/saved-league";
-import { LEAGUE, league, ME, world, type World } from "./peek-kit";
+import { LEAGUE, league, matchups, ME, world, type World } from "./peek-kit";
 
 afterEach(cleanup);
 
@@ -51,6 +51,25 @@ function ask(name: string): void {
   fireEvent.input(screen.getByLabelText(words.PEEK_LABEL), { target: { value: name } });
   fireEvent.click(screen.getByRole("button", { name: words.PEEK_BUTTON }));
 }
+
+describe("a week nobody has a point in", () => {
+  it("shows the two teams and the faces, and no zeros", async () => {
+    box(world({ [`/league/${LEAGUE}/matchups/6`]: matchups(6, [0, 0, 0, 0]) }));
+    ask("me_myself");
+    const week = await screen.findByRole("region", { name: "Week 6" });
+    expect(week.textContent).toContain(words.NOW_WAITING);
+    expect(week.textContent).not.toContain("0.0");
+    expect(within(week).getAllByRole("listitem").length).toBeGreaterThan(0);
+  });
+
+  it("shows both scores once one side has points", async () => {
+    box(world({ [`/league/${LEAGUE}/matchups/6`]: matchups(6, [0, 12, 0, 0]) }));
+    ask("me_myself");
+    const week = await screen.findByRole("region", { name: "Week 6" });
+    expect(week.textContent).toContain("12.0");
+    expect(week.textContent).not.toContain(words.NOW_WAITING);
+  });
+});
 
 describe("what was typed", () => {
   it("takes a username, with or without @", () => {

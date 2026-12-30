@@ -176,7 +176,7 @@ function JobRow(props: {
 }): JSX.Element {
   const { job } = props;
   return (
-    <li data-row>
+    <li data-row data-instead={job.instead}>
       {/* The row opens its tab, each picture its player and each tag its sentence: buttons
           side by side, the row's own stretched under the others. */}
       <div class="otl-job">
