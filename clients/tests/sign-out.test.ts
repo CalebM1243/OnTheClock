@@ -180,6 +180,8 @@ const HARMLESS: readonly string[] = [
   // Whether this device buzzes or sounds on a turn (#1346), and a choice about share
   // pictures on it (#1179): about the device, not a league.
   "ontheclock.turnsignal.v1",
+  // How large the person made the window that keeps on top.
+  "ontheclock.ontop.v1",
   // The voice the week recap is read in (#1106): plain, dry or warm.
   "ontheclock.recap-voice",
   "ontheclock.share.leave-out.v1",

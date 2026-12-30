@@ -44,6 +44,8 @@ export interface Habits {
   readonly drafts: number;
   /** Drafts not counted: "Finish for me" took too much of the team. */
   readonly leftOut: number;
+  /** Some of those started at a later round. */
+  readonly leftOutPart: boolean;
   readonly auction: boolean;
   /** Players taken more than once, most often first. */
   readonly players: readonly Taken[];
@@ -68,7 +70,7 @@ export function kindsOf(past: readonly PastDraft[]): readonly Kind[] {
 }
 
 /** Mostly your own: a draft "Finish for me" took over says little about you. */
-const yours = (d: PastDraft): boolean => d.helped * 3 <= d.team.length;
+const yours = (d: PastDraft): boolean => d.from === undefined && d.helped * 3 <= d.team.length;
 
 const byName = (p: PastPlayer): string => `${p.name}|${p.position ?? ""}`;
 
@@ -162,6 +164,7 @@ export function habitsOf(past: readonly PastDraft[], kind: string): Habits {
   return {
     drafts: drafts.length,
     leftOut: all.length - drafts.length,
+    leftOutPart: all.some((d) => d.from !== undefined),
     auction,
     players: takenIn(drafts),
     starts: startsOf(drafts),

@@ -31,12 +31,13 @@ import type { BoardFetch } from "../board/load";
 import { BEFORE_YOU_CSS, MatesBeforeYou } from "../mates/BeforeYou";
 import { useSaid } from "../mates/use-said";
 import { MateSaidContext, WithAdvice } from "../ui/mate-said";
+import { KEEP_ON_TOP_CSS, useOnTop } from "./KeepOnTop";
 import { OPPONENTS_CSS, WithFaces } from "./OpponentsPhone";
 
 export { draftRecordOf } from "./draft-record";
 export { noteMyPicks } from "./pick-note-taker";
 /** The panel's styles, with the live page's own. */
-export const PANEL_CSS = `${PAGE_PANEL_CSS}${PICK_STRIP_CSS}${BEFORE_YOU_CSS}${OPPONENTS_CSS}${FIND_ROW_CSS}${NEXT_PICKS_CSS}`;
+export const PANEL_CSS = `${PAGE_PANEL_CSS}${PICK_STRIP_CSS}${BEFORE_YOU_CSS}${OPPONENTS_CSS}${FIND_ROW_CSS}${NEXT_PICKS_CSS}${KEEP_ON_TOP_CSS}`;
 
 /** What the page itself was given and the panel asks with. */
 export interface LiveApp {
@@ -117,6 +118,7 @@ export function LiveDraft(props: LiveDraftProps): JSX.Element {
   const save = useSaveTag(app, token);
   const big = useBigScreen();
   const openBig = big.open;
+  const onTop = useOnTop(ESPN_FEED_ID.test(draftId));
   const ask = (app.fetch ?? window.fetch.bind(window)) as unknown as BoardFetch;
   const said = useSaid({ serverUrl: app.serverUrl, fetch: ask, token }, panel.store);
   const server = { serverUrl: app.serverUrl, token, fetch: ask };
@@ -144,6 +146,8 @@ export function LiveDraft(props: LiveDraftProps): JSX.Element {
                     ownPage
                     {...panel}
                     {...SITE_PAGES}
+                    notice={onTop.problem ?? panel.notice ?? null}
+                    headExtra={onTop.button}
                     board={board}
                     saveTag={save}
                     underAdvice={(view, state) =>

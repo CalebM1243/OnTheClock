@@ -1977,9 +1977,25 @@ export function usualPicks() {
         team: ["DET", "KC", "ATL"][i % 3],
         adp: i + 1.4,
         value: 100 - i,
-        rank: i + 1,
+        points: 300 - i,
+        valueRank: i + 1,
+        overallTier: 1,
+        positionTier: 1,
+        adpGap: 0,
+        adpChange: null,
+        label: null,
+        injury: null,
+        bye: null,
     }));
-    return { historyDays: 3, players, replacement: {}, season: "2027", teams: 12, ppr: 1 };
+    return {
+        adpDays: 8,
+        historyDays: 3,
+        players,
+        replacement: {},
+        season: "2027",
+        teams: 12,
+        ppr: 1,
+    };
 }
 
 /** One player as his view shows him: a bye, a missed week and two weeks ahead. */

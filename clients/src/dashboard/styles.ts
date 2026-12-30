@@ -18,6 +18,10 @@ html, body { height: 100%; }
 #app > .otc[data-rails][data-board] { max-width: none; grid-template-columns: minmax(0, 1fr) clamp(520px, 34vw, 700px) 320px; grid-template-areas: "head head head" "clock clock clock" "board main team"; }
 .otc-board-col { grid-area: board; display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; padding-top: 12px; }
 .otc-board-part { flex: 3 1 0; display: flex; flex-direction: column; min-height: 0; overflow-y: auto; }
+.otc-board-part { container-type: inline-size; }
+/* Narrower squares than the tab's, so ten and twelve teams fit where they can. */
+.otc-board-part .otp-live .otp-board-grid { --cell: clamp(66px, calc((100cqw - 58px) / var(--teams) - 4px), 95px); }
+.otc-board-part .otp-live .otp-face { width: calc(var(--cell) * 0.28); height: calc(var(--cell) * 0.28); }
 .otc-board-part > .otp-grid-box { flex: 1 0 200px; min-height: 200px; max-height: none; }
 .otc-board-col > .otc-rail-turns { flex: 2 1 0; border-radius: var(--ot-radius-lg); background: var(--raised); box-shadow: var(--card-shadow, none); }
 .otc-board-col .otc-turns { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); column-gap: 16px; align-content: start; }
@@ -49,6 +53,7 @@ ${GOOGLE_CSS}
 @media (pointer: coarse) { .otd-key summary { min-height: var(--ot-control); line-height: var(--ot-control); } }
 .otd-who { color: var(--ot-text) !important; }
 .otd-privacy { margin: 8px 0 0; display: flex; flex-direction: column; border-top: 1px solid var(--ot-line); }
+.otd-privacy:empty { border-color: transparent; }
 .otd-privacy a { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 0 4px; border-bottom: 1px solid var(--ot-line); color: var(--ot-text-2); font-size: var(--ot-text-base); font-weight: 500; text-decoration: none; }
 .otd-privacy a::after { content: "›" / ""; color: var(--ot-faint); font-size: var(--ot-text-lg); line-height: 1; }
 .otd-privacy a:hover { color: var(--ot-text); background: var(--ot-raised); }

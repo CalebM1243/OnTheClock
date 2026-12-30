@@ -97,6 +97,8 @@ const KEPT = [
   "ontheclock.practice.hand.v1",
   "ontheclock.practice.before-sign-in.v1",
   "ontheclock.theme.v1",
+  // How large the person made the window that keeps on top.
+  "ontheclock.ontop.v1",
   "ontheclock.front.signedin.v1",
   // Whether the account has used the extension: cleared on sign-out, not with a league.
   "ontheclock.front.extension.v1",

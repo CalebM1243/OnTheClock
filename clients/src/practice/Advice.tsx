@@ -36,6 +36,7 @@ import { Board } from "./Board";
 import { HEADING_ID, TURN_ID } from "./place";
 import { Covered } from "./Covered";
 import { Finished } from "./Finished";
+import { PickedForYou } from "./start-round";
 import { finishedBoard } from "./past-list";
 import { HandBoard } from "./Hand";
 import type { Client, PracticeSettings, PracticeState } from "./load";
@@ -297,6 +298,7 @@ function AdviceSide(props: {
         <Covered onShow={() => showAdvice(session)} />
       ) : null}
       <div class="otp-advice" hidden={alone || rolling !== null}>
+        <PickedForYou draft={draft} />
         <Advice
           props={a.props}
           token={a.token}

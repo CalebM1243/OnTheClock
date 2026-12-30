@@ -21,6 +21,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { DraftContext, Presence, SleeperUserLeague } from "../core/api.gen";
 import { ChannelClient, ESPN_FEED_ID, type ChannelOptions } from "../core/channel";
 import type { Hello } from "../core/messages";
+import { onSightChange, panelInSight } from "../core/panel-window";
 import { sayPresence, type FetchLike } from "../core/presence";
 import { accountWords } from "./front/account-words";
 import { checkServerUrl } from "../core/server-url";
@@ -815,7 +816,7 @@ function run(client: ClientLike, store: DraftStore): () => void {
   const online = (): void => client.online();
   const offline = (): void => client.offline();
   const shown = (): void => {
-    if (document.visibilityState === "visible") client.online();
+    if (panelInSight()) client.online();
   };
   window.addEventListener("online", online);
   window.addEventListener("offline", offline);
@@ -827,7 +828,7 @@ function run(client: ClientLike, store: DraftStore): () => void {
     client.online();
   };
   network?.addEventListener("change", moved);
-  document.addEventListener("visibilitychange", shown);
+  const unwatch = onSightChange(shown);
   let releaseScreen: (() => void) | null = keepScreenOn();
   const letScreenSleep = (): void => {
     releaseScreen?.();
@@ -842,7 +843,7 @@ function run(client: ClientLike, store: DraftStore): () => void {
     window.removeEventListener("online", online);
     window.removeEventListener("offline", offline);
     network?.removeEventListener("change", moved);
-    document.removeEventListener("visibilitychange", shown);
+    unwatch();
     client.stop();
   };
 }

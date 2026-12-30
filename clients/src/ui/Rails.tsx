@@ -11,6 +11,7 @@ import type { LikelyView, OpponentRow, OpponentsView } from "../core/view";
 import { CanBid, MoneyLeft } from "./AuctionFloor";
 import { Notes } from "./common";
 import { percent, shortName } from "../core/format";
+import { onPanelMoved, panelWindow } from "../core/panel-window";
 import { Pic } from "./pics";
 import { MateSaid } from "./mate-said";
 import { LikelyName, Roster } from "./words";
@@ -25,23 +26,39 @@ const BOARD_FROM = "(min-width: 1680px) and (min-height: 900px)";
 export type Rails = "none" | "team" | "both" | "board";
 
 function fits(): Rails {
-  if (typeof matchMedia !== "function") return "none";
-  if (matchMedia(BOARD_FROM).matches) return "board";
-  if (matchMedia(BOTH_FROM).matches) return "both";
-  return matchMedia(TEAM_FROM).matches ? "team" : "none";
+  const at = panelWindow();
+  if (typeof at.matchMedia !== "function") return "none";
+  if (at.matchMedia(BOARD_FROM).matches) return "board";
+  if (at.matchMedia(BOTH_FROM).matches) return "both";
+  return at.matchMedia(TEAM_FROM).matches ? "team" : "none";
 }
 
-/** Which columns there is room for, now and as the window changes; none unless `wanted`. */
+/** Tells of each change of what `fits` in the window the panel stands in. */
+function watchWidth(read: () => void): () => void {
+  const asked = [TEAM_FROM, BOTH_FROM, BOARD_FROM].map((query) => panelWindow().matchMedia(query));
+  for (const query of asked) query.addEventListener("change", read);
+  return () => {
+    for (const query of asked) query.removeEventListener("change", read);
+  };
+}
+
+/** Which columns there is room for, now and as the window changes (its width, or the panel
+ * moved into another one); none unless `wanted`. */
 export function useRails(wanted: boolean): Rails {
   const [rails, setRails] = useState<Rails>(() => (wanted ? fits() : "none"));
   useEffect(() => {
     if (!wanted || typeof matchMedia !== "function") return undefined;
     const read = (): void => setRails(fits());
-    const asked = [matchMedia(TEAM_FROM), matchMedia(BOTH_FROM), matchMedia(BOARD_FROM)];
-    for (const query of asked) query.addEventListener("change", read);
+    let unwatch = watchWidth(read);
+    const forget = onPanelMoved(() => {
+      unwatch();
+      unwatch = watchWidth(read);
+      read();
+    });
     read();
     return () => {
-      for (const query of asked) query.removeEventListener("change", read);
+      forget();
+      unwatch();
     };
   }, [wanted]);
   return wanted ? rails : "none";

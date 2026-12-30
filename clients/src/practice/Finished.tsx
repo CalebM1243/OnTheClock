@@ -35,8 +35,14 @@ import {
   type PastDraft,
 } from "./past-list";
 import { useEndHeading } from "./place";
+import { useFilling } from "./start-round";
 import { StartProblem } from "./Setup";
 import { NO_SPOT, SpotChoice } from "./Spot";
+
+function againWords(busy: boolean, from: number | undefined, filling: string | undefined): string {
+  if (busy) return filling ?? "The other teams are drafting…";
+  return from === undefined ? "Draft again" : `Again from round ${from}`;
+}
 
 /** Starts the next draft with the settings of the last one. */
 function Again(props: {
@@ -55,6 +61,7 @@ function Again(props: {
   const [handOpen, setHandOpen] = useState(false);
   const free = !props.auction;
   const inLeague = Boolean(settings.sleeperLeague ?? settings.espnLeague);
+  const filling = useFilling(api, busy && settings.startRound !== undefined);
   const start = async (): Promise<void> => {
     setBusy(true);
     setProblem(null);
@@ -85,7 +92,7 @@ function Again(props: {
         />
       ) : null}
       <button type="submit" disabled={busy}>
-        {busy ? "The other teams are drafting…" : "Draft again"}
+        {againWords(busy, settings.startRound, filling)}
       </button>
       <StartProblem
         api={api}
@@ -174,8 +181,8 @@ function FinishTop({
             </>
           )}
         </div>
-        {result === null || result.helped === 0 ? null : (
-          <p class="otp-note">{helpedWords(result.helped)}</p>
+        {result === null || result.helped + (result.picked ?? 0) === 0 ? null : (
+          <p class="otp-note">{helpedWords(result.helped + (result.picked ?? 0))}</p>
         )}
         {clockLine === null ? null : <p class="otp-note">{clockLine}</p>}
       </div>

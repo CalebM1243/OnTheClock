@@ -348,6 +348,10 @@ async function monitorProblems(page, settings, tell, shot) {
                     over: document.documentElement.scrollWidth - globalThis.innerWidth,
                     board: box?.height ?? 0,
                     mine: box && mine && mine.left >= box.left - 1 && mine.right <= box.right + 1,
+                    sideways: (() => {
+                        const grid = document.querySelector(".otc-board-col .otp-grid-box");
+                        return grid === null ? 0 : grid.scrollWidth - grid.clientWidth;
+                    })(),
                     middle: at(".otc-main").width,
                     order: [".otc-board-col", ".otc-main", ".otc-rail-team"].map((p) => at(p)?.x),
                     tabs,
@@ -361,10 +365,13 @@ async function monitorProblems(page, settings, tell, shot) {
             if (seen.chosen !== "Who lasts") problems.push(`${where}: on the tab ${seen.chosen}`);
             if (!wide) continue;
             if (seen.board < 300) problems.push(`${where}: the board is ${seen.board} px high`);
+            if (width >= 1920 && teams <= 12 && seen.sideways > 0)
+                problems.push(`${where}: the board runs ${seen.sideways} px over`);
             if (!seen.mine) problems.push(`${where}: the person's column is out of sight`);
             if (seen.middle > 701) problems.push(`${where}: the advice is ${seen.middle} px`);
             if (!(seen.order[0] < seen.order[1] && seen.order[1] < seen.order[2]))
                 problems.push(`${where}: the parts stand at ${seen.order}`);
+            if (teams === 10 && width === 1920) await shot("monitor-ten-teams");
             if (teams === 12) {
                 const at = { ...settings, viewport: { width, height } };
                 problems.push(...(await pageProblems(page, null, at)));
