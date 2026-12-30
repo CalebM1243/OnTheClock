@@ -190,6 +190,7 @@ export async function sendAlerts(
     | "all"
     | "drafts"
     | "near"
+    | "league-news"
     | "scores"
     | "off",
   body: object,

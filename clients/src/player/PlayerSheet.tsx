@@ -725,6 +725,31 @@ function Hurt(props: { readonly place: SheetProps; readonly loaded: Ready }): JS
   );
 }
 
+/** What is written about him, asked for once it comes near the screen (#3107). */
+function News(props: { readonly place: SheetProps; readonly loaded: Ready }): JSX.Element | null {
+  const [Part, setPart] = useState<(typeof import("./InTheNews"))["InTheNews"] | null>(null);
+  const { fetch, serverUrl, token, platform, player } = props.place;
+  // Titles are looked through for players only, and a Yahoo number says nobody.
+  const asked =
+    platform !== "yahoo" && positionOf(player, props.loaded.view) !== "DEF" && token !== undefined;
+  useEffect(() => {
+    if (!asked) return;
+    // It adds to the view: without it, the rest is all there.
+    import("./InTheNews").then(
+      (module) => setPart(() => module.InTheNews),
+      () => undefined,
+    );
+  }, [asked]);
+  if (Part === null || !asked || fetch === undefined || serverUrl === undefined) return null;
+  return (
+    <Part
+      key={player.playerId}
+      at={{ fetch, serverUrl, token, platform, leagueId: props.loaded.leagueId }}
+      playerId={bareId(player.playerId)}
+    />
+  );
+}
+
 /** How often he has had a good week, in words under the bars that show it. */
 function GoodWeeks(props: {
   readonly view: PlayerView;
@@ -886,6 +911,7 @@ function Body(props: {
       )}
       <Stands {...props} />
       <Folds place={place} loaded={loaded} weeks={weeks} parts={parts} />
+      {whole && <News place={place} loaded={loaded} />}
       <AmongAll place={place} view={view} />
       {!empty && <p class="otv-source">{sourceWords(view)}</p>}
     </div>

@@ -273,10 +273,10 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     ...titled("board", "Board", undefined, {
       shape: "rows",
       above: (
-        <>
-          <LeagueLine />
+        <div class="otb-top">
           <ViewRow class="otl-platforms otb-views" labels={BOARD_VIEWS.map((v) => v.label)} />
-        </>
+          <LeagueLine />
+        </div>
       ),
     }),
     css: SITE_CSS + BOARD_CSS,
@@ -421,8 +421,8 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
   ),
   "/trade-chart/index.html": plain(
     null,
-    "Trade chart",
-    "One number for every player: add up both sides of a trade.",
+    "Trade values",
+    "One number for every player, and who gets more in a trade.",
     "card",
     <LeagueLine />,
   ),
