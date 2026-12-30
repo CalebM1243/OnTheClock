@@ -9,7 +9,7 @@ import { keepAnswer, LAST_ANSWER_KEY } from "../src/league/last-answer";
 import { sameGameWeek } from "../src/league/stale-lineup";
 import { forgetOnDevice } from "../src/site/sign-out";
 import { markFor, watchSignInLinks } from "../src/site/account-probe";
-import { noteSignedIn } from "../src/site/signed-in-note";
+import { noteSignedIn, stay } from "../src/site/signed-in-note";
 import { shortSlot } from "../src/league/slot-name";
 
 const PUBLIC = join(import.meta.dirname, "../src/dashboard/public");
@@ -109,6 +109,7 @@ function open(storage: Pick<Storage, "getItem"> = localStorage): {
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW });
   localStorage.clear();
+  stay();
   localStorage.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
   localStorage.setItem("ontheclock.league.v1", JSON.stringify({ leagueId: "111", username: "me" }));
 });
@@ -265,6 +266,10 @@ describe("a kept lineup on the No signal screen", () => {
     link.addEventListener("click", (event) => event.preventDefault());
     link.click();
     expect(localStorage.getItem("ontheclock.account.mark.v1")).toBeNull();
+    // The page asked who is here before the tap; the answer comes after it.
+    noteSignedIn(localStorage, true, "abc");
+    expect(localStorage.getItem("ontheclock.account.mark.v1")).toBeNull();
+    expect(open().cards).toHaveLength(0);
     expect(markFor(undefined)).toBeNull();
     expect(markFor("a@b.c")).toBe(seenMark("google:a@b.c"));
   });
