@@ -9,7 +9,10 @@
       "name": "platform",
       "required": true,
       "schema": {
-       "const": "sleeper",
+       "enum": [
+        "sleeper",
+        "espn"
+       ],
        "title": "Platform",
        "type": "string"
       }
@@ -108,7 +111,8 @@
      "enum": [
       "ok",
       "in_season",
-      "no_draft"
+      "no_draft",
+      "no_copy"
      ],
      "title": "State",
      "type": "string"

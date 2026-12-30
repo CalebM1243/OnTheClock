@@ -18,9 +18,15 @@ const SLOT_TAKES: Readonly<Record<string, readonly string[]>> = {
   IDP_FLEX: ["DL", "LB", "DB"],
 };
 
+/** The narrower flex spots by who may stand in them, as ESPN names them. */
+const SEATS: Readonly<Record<string, string>> = {
+  WRRB_FLEX: "RB/WR FLEX",
+  REC_FLEX: "WR/TE FLEX",
+};
+
 /** A lineup slot as the pages write it: "SUPER FLEX", not Sleeper's SUPER_FLEX. */
 export function seatName(slot: string): string {
-  return slot.replace("_", " ");
+  return SEATS[slot] ?? slot.replace("_", " ");
 }
 
 export function slotTakes(slot: string, position: string | null): boolean {

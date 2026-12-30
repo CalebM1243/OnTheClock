@@ -78,6 +78,7 @@ import { useThumb } from "./thumb";
 import { scrollWhenTall, toTabTop } from "./tab-scroll";
 import type { TabProps } from "./types";
 import { AllLeaguesPage, forgetAllLeagues, loadAllLeagues, StartPageLater } from "./more-loader";
+import { meta } from "./more-meta";
 import { MORE_ID, MORE_TITLE_ID, MoreList, useLeagueLabels, usePageIds } from "./MoreList";
 import { YahooLeftOut } from "./YahooLeague";
 import { YahooSource } from "./YahooSource";
@@ -91,6 +92,9 @@ import { Guard } from "../site/Guard";
 import { SiteFooter } from "../ui/SiteNav";
 
 export type { LeagueAppProps } from "./types";
+
+/** The Season recap, which leads to other pages under More. */
+const RECAP_ID = meta("recap").id;
 
 /** A page to open: a tab (with both lineups over it or not), the More list or all your
  * leagues. Anything else opens the first tab. */
@@ -133,14 +137,21 @@ function useOpenTab(props: LeagueAppProps, linkedTab: string | null) {
       stop?.();
     };
   }, [tabHistory]);
-  const open = (id: string): void => {
+  // The page opened from the Season recap: its way back leads there (issue #3178).
+  const [ofRecap, setOfRecap] = useState<string | null>(null);
+  const leave = (id: string): void => {
     if (id === page) return;
-    tabHistory?.push(id);
+    if (page === RECAP_ID) setOfRecap(id);
+    else if (id === ofRecap) setOfRecap(null);
     setPage(id);
+  };
+  const open = (id: string): void => {
+    if (id !== page) tabHistory?.push(id);
+    leave(id);
   };
   const show = (id: string): void => {
     tabHistory?.replace(id);
-    setPage(id);
+    leave(id);
   };
   /** A tap on the tab row: with the row stuck, the new tab starts at its top. */
   const pick = (id: string, frame: HTMLElement | null): void => {
@@ -163,7 +174,7 @@ function useOpenTab(props: LeagueAppProps, linkedTab: string | null) {
   };
   /** Leaves the page where it is: what was asked for scrolls itself into view. */
   const stay = (): void => move(() => null);
-  return { view, open, show, pick, both, stay };
+  return { view, open, show, pick, both, stay, fromRecap: view === ofRecap };
 }
 
 /** What the first tab is called until the league has drafted. */
@@ -178,15 +189,18 @@ function tabLabel(view: string, first = FIRST_TAB.label): string {
   return view === MORE_ID ? "More" : (TABS.find((tab) => tab.id === view) ?? FIRST_TAB).label;
 }
 
-/** "‹ More" over a page under More; "‹ Waivers" over one opened from a tab. */
+/** "‹ More" over a page under More; "‹ Waivers" over one opened from a tab, "‹ Season recap"
+ * over one opened from there. */
 function WayBack(props: {
   readonly view: string;
   readonly row: readonly string[];
+  readonly fromRecap: boolean;
   readonly onOpen: (id: string) => void;
 }): JSX.Element | null {
   const { view, row, onOpen } = props;
   if (!isMoreTab(view) || row.includes(view)) return null;
-  const under = row.includes(UNDER[view] ?? "") ? UNDER[view] : undefined;
+  const above = row.includes(UNDER[view] ?? "") ? UNDER[view] : undefined;
+  const under = props.fromRecap ? RECAP_ID : above;
   return (
     <Back
       to={under === undefined ? "More" : tabLabel(under)}
@@ -361,11 +375,12 @@ function useLeagueName(
 function OpenPage(
   props: TabProps & {
     readonly view: string;
+    readonly fromRecap: boolean;
     readonly onOpen: (id: string) => void;
     readonly onReplace: (id: string) => void;
   },
 ): JSX.Element {
-  const { view, onOpen, onReplace, ...shared } = props;
+  const { view, fromRecap, onOpen, onReplace, ...shared } = props;
   const team = useLeaveTeam(onOpen);
   // A tab that breaks leaves the title and the tab buttons working; another tab starts afresh.
   const from = `league-${view}`;
@@ -378,7 +393,7 @@ function OpenPage(
   }
   const page = (
     <>
-      <WayBack view={view} row={props.tabRow ?? []} onOpen={onOpen} />
+      <WayBack view={view} row={props.tabRow ?? []} fromRecap={fromRecap} onOpen={onOpen} />
       <TeamOpener {...shared} view={view} onOpenTab={onOpen} leave={team.leave}>
         <Guard key={view} from={from} what={tabLabel(view)}>
           <OpponentsGate
@@ -896,7 +911,7 @@ function LeaguePage(
   const { platform, pickPlatform, choice, setChoice, named, reload } = useSavedLeague(storage);
   const [switching, setSwitching] = useState(false);
   const [starting, setStarting] = useState(platform !== "espn" && choice === null);
-  const { view, open, show, pick, both, stay } = useOpenTab(
+  const { view, open, show, pick, both, stay, fromRecap } = useOpenTab(
     props,
     props.start.startLink?.tab ?? null,
   );
@@ -925,7 +940,8 @@ function LeaguePage(
   const { several, onListed } = useSeveral(props, token, needsLeague, view, openPage);
   const toAll = useWaysToAll(several, view, openPage);
   const platformFocus = useKeepPlatformFocus(platform, frame);
-  const ways = { view, onOpen: openPage, onReplace: show, onLeagueChanged: picked, ...page.says };
+  const moves = { onOpen: openPage, onReplace: show, onLeagueChanged: picked };
+  const ways = { view, fromRecap, ...moves, ...page.says };
   const chooser = chooserOf(at, {
     ...{ onListed, now, choice, platform, platformFocus, pickPlatform },
     ...{ setStarting, watch, account, picked },

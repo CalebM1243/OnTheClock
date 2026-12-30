@@ -2186,8 +2186,10 @@ asks first where the league is and shows a card instead of the tab (`DraftGate`)
   (`/app/practice/?league=<id>`) and "Follow this league's draft" (`/app/?draft=<id>`, left out
   with no draft id; the one amber button on the day). It reads the league's settings once and keeps
   them as "Your league", so the Board, Practice and the cheat sheet open filled in. When they
-  can't be read within 3 seconds: "Your draft hasn't happened yet", with the same links. While
-  drafting: "Your draft is on now", follow only. After the
+  can't be read within 3 seconds: "Your draft hasn't happened yet", with the same links. From an
+  hour before the draft (and while drafting) the one amber button is "Go to your draft" (`/app/`,
+  by `isNear` in `dashboard/countdown.ts`, the Draft page's own rule), practice is a small link,
+  and the heading says "Starting now" or "Not started yet" once the time has come. After the
   season (`complete`): "This season is over" and a button to the season recap.
   Until the morning after the Super Bowl a second card, "Still on: the NFL playoffs"
   (`league/StillOn.tsx`, #3175), lists the round's games from `GET /api/v1/nfl/playoffs`, the

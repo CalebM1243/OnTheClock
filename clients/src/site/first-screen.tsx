@@ -328,7 +328,10 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     { shape: "rows" },
   ),
   "/season/index.html": gated("season", titled(null, "Your season", undefined, { shape: "card" })),
-  "/yearbook/index.html": gated("yearbook", titled(null, "Yearbook", undefined, { shape: "card" })),
+  "/yearbook/index.html": gated(
+    "yearbook",
+    titled(null, "Yearbook", undefined, { shape: "card", back: true }),
+  ),
   "/milestones/index.html": titled(
     null,
     "Milestones",
@@ -339,6 +342,7 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     "record",
     titled(null, "Lineup record", "Every swap we advised, and how it came out.", {
       shape: "rows",
+      back: true,
     }),
   ),
   "/practice/index.html": {

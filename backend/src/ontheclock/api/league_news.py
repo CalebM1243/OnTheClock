@@ -1,7 +1,8 @@
-"""``GET /api/v1/league-news?platform=sleeper&league=&week=`` (issue #3046): what a week of
+"""``GET /api/v1/league-news?platform=&league=&week=`` (issue #3046): what a week of
 NFL news did to one league, off-season. The rows are picked by :mod:`ontheclock.league_news`
 from the changes the server already keeps; who drafted and had each player is read from the
-league. Nothing about the league is kept. ESPN waits for the winter copy (#3044).
+league. A Sleeper league is read from Sleeper and nothing about it is kept; an ESPN one is
+read from the caller's own copy of its last season (:mod:`ontheclock.api.last_season`).
 
 ``week``: how many weeks back, 0 for the seven days up to today.
 """
@@ -14,12 +15,16 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Any, Final, Literal
 
-from fastapi import APIRouter, Depends, FastAPI, Query, Request
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
 
 from ontheclock import league_news
+from ontheclock.adapters.errors import UnexpectedPayloadError
+from ontheclock.adapters.espn.mapping import map_roster, map_scoring
+from ontheclock.adapters.espn.players import PlayerResolver, SleeperIndex, catalog_from
 from ontheclock.adapters.sleeper.client import SleeperClient
 from ontheclock.adapters.sleeper.schemas import SleeperLeague
 from ontheclock.adapters.sleeper.team_names import read_team_names
+from ontheclock.api import last_season
 from ontheclock.api.listed import listed_players
 from ontheclock.api.my_team import MyUser, sleeper_my_team
 from ontheclock.api.security import limit_client, require_token
@@ -27,6 +32,7 @@ from ontheclock.api.story import sleeper_words
 from ontheclock.api.waivers import league_place
 from ontheclock.domain.models import DomainModel
 from ontheclock.draft_class import plain_name
+from ontheclock.practice.last_season import LastSeason
 from ontheclock.usage.features import Feature, counts_as
 
 WEEKS: Final = 40
@@ -63,13 +69,17 @@ class LeagueNewsRow(DomainModel):
 
 
 class LeagueNewsOut(DomainModel):
-    state: Literal["ok", "in_season", "no_draft"]
-    """``in_season``: the league is playing. ``no_draft``: nothing to say whose anybody is."""
+    state: Literal["ok", "in_season", "no_draft", "no_copy"]
+    """``in_season``: the league is playing. ``no_draft``: nothing to say whose anybody is.
+    ``no_copy``: no finished season of this ESPN league is kept for the account."""
     start: str
     end: str
     weeks: int
     """How many weeks can be stepped back through."""
     rows: list[LeagueNewsRow]
+
+
+_Without = Literal["in_season", "no_draft", "no_copy"]
 
 
 @dataclass(frozen=True)
@@ -120,7 +130,7 @@ async def _names(client: SleeperClient, played: str, of: str, raw: Any) -> Mappi
 
 async def _read_league(
     client: SleeperClient, league: SleeperLeague, user: str | None
-) -> _League | Literal["in_season", "no_draft"]:
+) -> _League | _Without:
     """The draft and final rosters of the season last played, seen from the league asked
     about. A keeper or dynasty league already renewed has today's rosters."""
     if league.status == "complete":
@@ -151,6 +161,69 @@ async def _read_league(
         mine=await sleeper_my_team(client, of, user),
         teams=league.total_rosters or len(rosters),
         scoring=adp_list(league),
+    )
+
+
+def espn_holders(last: LastSeason, index: SleeperIndex) -> dict[str, league_news.Held]:
+    """Whose each player is at the end of the kept season, by Sleeper's id. A player no
+    Sleeper id is found for is left out."""
+    resolver = PlayerResolver(index, catalog_from(last.players))
+
+    def known(espn_id: int) -> str | None:
+        key = resolver.resolve(espn_id).player_key
+        return key.removeprefix("sleeper:") if key.startswith("sleeper:") else None
+
+    drafted = {
+        player: (pick.team_id, pick.round_id)
+        for pick in last.league.draft_detail.picks
+        if pick.player_id is not None
+        and pick.team_id is not None
+        and pick.round_id is not None
+        and (player := known(pick.player_id)) is not None
+    }
+    rosters = {
+        team: [player for p in players if (player := known(p)) is not None]
+        for team, players in last.rosters.items()
+    }
+    return league_news.held_by(drafted, rosters)
+
+
+def _espn_list(last: LastSeason) -> str:
+    """:func:`adp_list` for a kept ESPN league."""
+    try:
+        if map_roster(last.league).is_superflex:
+            return "adp_2qb"
+        catch = map_scoring(last.league.settings.scoring_settings.scoring_items)[0]
+    except (UnexpectedPayloadError, ValueError):
+        return "adp_ppr"
+    per = catch.points_per_reception
+    return "adp_ppr" if per >= 1 else "adp_half_ppr" if per > 0 else "adp_std"
+
+
+async def _read_espn(request: Request, league_id: str) -> _League | _Without:
+    who = last_season.Who.asking(request)
+    last = await last_season.saved(who, league_id)
+    if last is None:
+        return "no_copy"
+    drafts = getattr(who.app.state, "practice_drafts", None)
+    now = None if drafts is None else drafts.espn_leagues.get(who.client, league_id)
+    if now is not None and now.season > last.season and now.league.draft_detail.drafted:
+        return "in_season"
+    players = getattr(who.app.state, "sleeper_players", None)
+    index = None if players is None else await players.index()
+    if index is None:
+        raise HTTPException(status_code=503, detail="The player list isn't loaded yet.")
+    holders = await asyncio.to_thread(espn_holders, last, index)
+    if not holders:
+        return "no_draft"
+    newer = now is not None and now.season > last.season
+    teams = [*last.league.teams, *(now.league.teams if now is not None and newer else [])]
+    return _League(
+        holders=holders,
+        names={team.id: team.display_name for team in teams if team.display_name},
+        mine=last.team_id,
+        teams=len(last.league.teams),
+        scoring=_espn_list(last),
     )
 
 
@@ -227,11 +300,7 @@ def _answer(app: FastAPI, league: _League, end: date) -> list[LeagueNewsRow]:
     return [_out(row, league) for row in rows]
 
 
-async def read_week(app: FastAPI, league_id: str, user: str | None, week: int = 0) -> LeagueNewsOut:
-    """The page's answer, also for the weekly phone message. Raises as a Sleeper read does."""
-    end = datetime.now(UTC).date() - timedelta(days=7 * week)
-    client: SleeperClient = app.state.sleeper_client
-    found = await _read_league(client, await client.get_league(league_id), user)
+async def _told(app: FastAPI, found: _League | _Without, end: date) -> LeagueNewsOut:
     dates = {"start": (end - timedelta(days=6)).isoformat(), "end": end.isoformat()}
     if isinstance(found, str):
         return LeagueNewsOut(state=found, weeks=WEEKS, rows=[], **dates)
@@ -239,14 +308,28 @@ async def read_week(app: FastAPI, league_id: str, user: str | None, week: int = 
     return LeagueNewsOut(state="ok", weeks=WEEKS, rows=rows, **dates)
 
 
+def _end(week: int) -> date:
+    return datetime.now(UTC).date() - timedelta(days=7 * week)
+
+
+async def read_week(app: FastAPI, league_id: str, user: str | None, week: int = 0) -> LeagueNewsOut:
+    """A Sleeper league's answer, also for the weekly phone message. Raises as a Sleeper
+    read does."""
+    client: SleeperClient = app.state.sleeper_client
+    found = await _read_league(client, await client.get_league(league_id), user)
+    return await _told(app, found, _end(week))
+
+
 @router.get("/league-news", response_model=LeagueNewsOut, dependencies=[Depends(league_place)])
 @counts_as(Feature.REPORT_CARDS)
 async def news_of_league(
     request: Request,
-    platform: Annotated[Literal["sleeper"], Query()],
+    platform: Annotated[Literal["sleeper", "espn"], Query()],
     league: Annotated[str, Query(pattern=r"^\d{1,25}$")],
     week: Annotated[int, Query(ge=0, lt=WEEKS)] = 0,
     user: MyUser = None,
 ) -> LeagueNewsOut:
+    if platform == "espn":
+        return await _told(request.app, await _read_espn(request, league), _end(week))
     with sleeper_words():
         return await read_week(request.app, league, user, week)

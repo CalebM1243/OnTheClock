@@ -32,6 +32,7 @@ from ontheclock.domain.models import DomainModel
 from ontheclock.past_year import play
 from ontheclock.past_year.data import FIRST, LAST, NO_HALF_BEFORE, Year, Years, YearUnavailableError
 from ontheclock.past_year.kept import PastDrafts
+from ontheclock.seasons_past.leaders import sleeper_ids
 from ontheclock.usage.features import LOOKUP_PAGE, not_counted
 
 router = APIRouter(
@@ -54,6 +55,8 @@ class PastYearPlayer(DomainModel):
     bye: int | None
     pick: float
     """His usual pick in drafts of twelve teams."""
+    face: str | None
+    """Sleeper's number for him, only for his picture."""
 
 
 class PastYearBoard(DomainModel):
@@ -265,6 +268,7 @@ async def board(
 def _lists(year: Year, setup: play.Setup) -> tuple[list[PastYearPlayer], list[int]]:
     usual = play.by_usual_pick(year, setup.scoring)
     at = {man.id: place for place, man in enumerate(usual)}
+    faces = sleeper_ids()
     listed = [
         PastYearPlayer(
             id=m.id,
@@ -273,6 +277,7 @@ def _lists(year: Year, setup: play.Setup) -> tuple[list[PastYearPlayer], list[in
             club=m.club,
             bye=m.bye,
             pick=m.picks[setup.scoring][0],
+            face=faces.get(m.id),
         )
         for m in usual
     ]

@@ -2,6 +2,7 @@
  * person came from, otherwise to League. The installed iPhone app has no back button. It
  * stands beside the title, so a title sits at the same height with it and without. */
 import type { JSX } from "preact";
+import { useState } from "preact/hooks";
 
 import { Icon } from "./Icon";
 
@@ -24,7 +25,26 @@ export function cameFromOurs(
   }
 }
 
+/** At the end of a link from the Season recap: its page leads back there, not to League. In
+ * the address, because our pages are told of no page before them (`no-referrer`). */
+export const FROM_RECAP = "#from-recap";
+
 export function PageBack(): JSX.Element {
+  // Read once: a link within the page changes the address.
+  const [recap] = useState(() => typeof location !== "undefined" && location.hash === FROM_RECAP);
+  if (recap) {
+    return (
+      <p class="ots-back">
+        <a href="/app/league/#recap" aria-label="Back to Season recap">
+          <Icon name="chevron-left" />
+        </a>
+      </p>
+    );
+  }
+  return <BackToLeague />;
+}
+
+function BackToLeague(): JSX.Element {
   // The build draws the first screen with no document: "League" there.
   const ours =
     typeof document !== "undefined" && cameFromOurs(document.referrer, location, history.length);

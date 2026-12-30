@@ -31,7 +31,12 @@ export default function screens() {
                     await page.getByRole("heading", { name: title }).waitFor();
                     if (status !== "complete") {
                         await page.getByRole("button", { name: "Go to your draft" }).click();
-                        const link = page.getByRole("link", { name: "Follow this league's draft" });
+                        const link = page.getByRole("link", {
+                            name:
+                                status === "drafting"
+                                    ? "Go to your draft"
+                                    : "Follow this league's draft",
+                        });
                         check(
                             (await link.getAttribute("href")) === "/app/?draft=9001",
                             "follow link",

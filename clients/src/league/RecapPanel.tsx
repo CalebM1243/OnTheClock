@@ -6,10 +6,12 @@ import type { TransactionCard } from "../core/api.gen";
 import { AwardsLine } from "./AwardsLine";
 import { useRecapDraft } from "./DraftVsReality";
 import type { LeagueFetch, Platform } from "./load";
+import { Loading } from "./Loading";
 import { Recap } from "./Recap";
+import { RecapEnd } from "./RecapEnd";
 import { recapInput } from "./recap-input";
-import { useSeasonEnd, type Ended } from "../season/end";
-import { bestDraft } from "../site/links-to";
+import { useSeasonEnd } from "../season/end";
+import type { TabProps } from "./types";
 
 export function RecapPanel(props: {
   readonly card: TransactionCard;
@@ -19,6 +21,7 @@ export function RecapPanel(props: {
   readonly platform: Platform;
   readonly leagueId: string;
   readonly username?: string | undefined;
+  readonly page?: Pick<TabProps, "onOpenTab"> | undefined;
 }): JSX.Element {
   const { card, serverUrl, fetch, token, platform, leagueId, username } = props;
   const draft = useRecapDraft(fetch, serverUrl, token, platform, leagueId, true);
@@ -31,49 +34,37 @@ export function RecapPanel(props: {
     username: username ?? "",
     card,
   });
-  const over = ended?.kind === "over" ? ended : null;
-  const finish = over?.finish ?? null;
+  // Which page it is waits for the answer: the finished one has another top.
+  if (ended === null) return <Loading shape="rows">Reading how the season ended…</Loading>;
+  const awards = <AwardsLine {...{ serverUrl, fetch, token, platform, leagueId, username }} />;
+  if (ended.kind === "over") {
+    const { finish } = ended;
+    return (
+      <RecapEnd
+        input={recapInput(card, draft, finish, ended)}
+        you={card.mine ?? finish?.mine?.team}
+        {...{ platform, leagueId }}
+        onOpenTab={props.page?.onOpenTab}
+      >
+        {awards}
+      </RecapEnd>
+    );
+  }
   return (
     <>
       <Recap
-        input={recapInput(card, draft, finish, over)}
-        you={card.mine ?? finish?.mine?.team}
-        heading={headingFor(ended, card.weeksGraded)}
+        input={recapInput(card, draft, null, null)}
+        you={card.mine}
+        heading={
+          ended.kind === "not-over" ? `Awards so far, after week ${card.weeksGraded}` : "Awards"
+        }
       />
-      <AwardsLine {...{ serverUrl, fetch, token, platform, leagueId, username }} />
-      {/* Only once the league has finished, and only where drafts can be read (#2149). */}
+      {awards}
       <p class="otr-best">
         <a class="ot-btn" href="/app/yearbook/">
-          {over === null ? "The book so far" : "The season's yearbook"}
+          The book so far
         </a>
       </p>
-      {finish !== null && (
-        <BestDraft platform={platform} leagueId={leagueId} season={card.season} />
-      )}
     </>
-  );
-}
-
-/** Until it is known whether the season is over, the heading claims neither. */
-function headingFor(ended: Ended | null, week: number): string {
-  if (ended?.kind === "over") return "The season's awards";
-  return ended?.kind === "not-over" ? `Awards so far, after week ${week}` : "Awards";
-}
-
-/** The way to the draft as it could have gone: ESPN's needs the season to name it. */
-function BestDraft(props: {
-  readonly platform: Platform;
-  readonly leagueId: string;
-  readonly season: number | undefined;
-}): JSX.Element | null {
-  const { platform, leagueId, season } = props;
-  if (platform === "yahoo" || (platform === "espn" && season === undefined)) return null;
-  const espn = platform === "espn" && season !== undefined ? { leagueId, season } : undefined;
-  return (
-    <p class="otr-best">
-      <a class="ot-btn" href={bestDraft(espn)}>
-        Your best possible draft
-      </a>
-    </p>
   );
 }

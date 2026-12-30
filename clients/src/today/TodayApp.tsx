@@ -163,7 +163,7 @@ function Picks(props: {
   };
   return (
     <div class="ot-news-picks">
-      <div class="ot-chips" role="group" aria-label="Kinds of news">
+      <div class="ot-chips" data-many role="group" aria-label="Kinds of news">
         {KINDS.filter(([kind]) => kind !== "headlines" || !props.noHeadlines).map(
           ([kind, label]) => (
             <button
@@ -382,6 +382,7 @@ export function TodayApp(props: TodayProps): JSX.Element {
         storage={storage}
         token={token}
         fetch={props.fetch}
+        chosen
       >
         <PageHeader
           page={null}
