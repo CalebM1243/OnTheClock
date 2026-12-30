@@ -110,6 +110,7 @@ def without_order(served: ServedAdvice) -> dict[str, Any]:
     del data["plan_pending"]  # only says whether the planner's order is still on its way
     advice = data["advice"]["advice"]
     del advice["ordered_by"]
+    advice.pop("next_picks", None)  # whom the plan led to: there only with one
     for option in advice["options"]:
         del option["score"], option["behind_best"]
     advice["options"] = sorted(advice["options"], key=lambda o: o["player_id"])
