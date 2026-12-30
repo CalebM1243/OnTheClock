@@ -1048,9 +1048,9 @@ function NoneListed(props: {
   );
 }
 
-/** Your players, drawn in the same place, has no help of its own yet. */
-function helpFor(players: boolean | undefined): string | undefined {
-  return players ? undefined : "league/leagues";
+/** Your players is drawn in the same place, with a help of its own. */
+function helpFor(players: boolean | undefined): string {
+  return players ? "league/your-players" : "league/leagues";
 }
 
 export function AllLeagues(props: AllLeaguesProps): JSX.Element {

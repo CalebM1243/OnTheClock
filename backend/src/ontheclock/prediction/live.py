@@ -62,7 +62,7 @@ from ontheclock.prediction.simulate import (
     simulate_availability,
     simulate_room,
 )
-from ontheclock.prediction.state import BatchState, DraftSpec, limits_kept
+from ontheclock.prediction.state import BatchState, DraftSpec, limits_kept, lineup_need
 from ontheclock.prediction.universe import (
     POSITION_GROUPS,
     G,
@@ -114,6 +114,16 @@ class LikelyPick(DomainModel):
 
 UPCOMING_LIKELY = 3
 """Likeliest players listed per upcoming pick."""
+
+
+@dataclass(frozen=True)
+class ClockOdds:
+    """What was to be expected of the pick on the clock, from the picks before it."""
+
+    chances: Mapping[str, float]
+    """Player id (as the average-pick table has it) -> chance, likeliest first."""
+    by_average_pick: tuple[str, ...]
+    """The next :data:`UPCOMING_LIKELY` players by average pick who fit the team."""
 
 
 class UpcomingPickOutlook(DomainModel):
@@ -780,6 +790,52 @@ class LivePredictor:
 
     # ----------------------------------------------------------------- predict
 
+    def clock_odds(
+        self,
+        engine: DraftEngine,
+        *,
+        manager_id: str | None = None,
+        priors: Mapping[str, Array] | None = None,
+        room_list: Mapping[str, float] | None = None,
+        memo: RebuildMemo | None = None,
+    ) -> ClockOdds | None:
+        """The odds of every player for the pick on the clock, whoever makes it (the
+        numbers behind ``current_pick_likely``), and the next players by average pick
+        who fit that team. Only the picks in ``engine`` are read. ``manager_id``: who
+        makes it, when that is known better than from the order. ``None`` when nobody is
+        on the clock. The other arguments are :meth:`predict`'s."""
+        current = engine.on_the_clock()
+        live = (
+            self.rebuild(engine, priors, room_list)
+            if memo is None
+            else self._remembered(engine, priors, room_list, memo)
+        )
+        owner = manager_id if manager_id is not None or current is None else current.manager_id
+        if current is None or owner not in live.teams:
+            return None
+        team, universe = live.teams[owner], live.universe
+        if isinstance(live.model, LogitMixture):
+            log_p = live.model.log_probs(
+                universe,
+                live.state,
+                team,
+                current.pick_no,
+                log_posterior=self._held(live.model, live.beliefs(), {})[team],
+                lean=live.offsets.get(team),
+            )
+        else:
+            log_p = live.model.log_probs(universe, live.state, team, current.pick_no)
+        log_p = np.asarray(log_p).reshape(-1)
+        order = np.argsort(-log_p, kind="stable")
+        # The universe is in order of average pick.
+        fits = np.flatnonzero(_fitting(live, team))[:UPCOMING_LIKELY]
+        return ClockOdds(
+            chances={
+                universe.player_ids[j]: float(np.exp(log_p[j])) for j in order if log_p[j] > -np.inf
+            },
+            by_average_pick=tuple(universe.player_ids[j] for j in fits),
+        )
+
     def predict(
         self,
         engine: DraftEngine,
@@ -1082,6 +1138,22 @@ class LivePredictor:
             for j in top
             if np.isfinite(log_p[j])
         )
+
+
+def _fitting(live: LiveState, team: int) -> NDArray[np.bool_]:
+    """The players ``team`` can use now: open to it, and of a use to its
+    lineup. Kickers and defenses fit only while their own spot is open,
+    and nobody else fits once the picks left are only enough for the open spots."""
+    state, groups = live.state, live.universe.group
+    need = lineup_need(live.spec, state.counts[0, team])
+    left = live.spec.rounds - int(state.counts[0, team].sum())
+    must = need.open_dedicated > 0
+    useful = must.copy() if left <= int(need.open_dedicated.sum()) else np.ones_like(must)
+    for position in (Position.K, Position.DEF):
+        useful[group_of(position)] = need.open_dedicated[group_of(position)] > 0
+    open_to: NDArray[np.bool_] = state.open_to(team, groups)[0]
+    fits = open_to & useful[groups]
+    return fits if fits.any() else open_to
 
 
 def _account_known(pick: DraftPick) -> bool | None:
