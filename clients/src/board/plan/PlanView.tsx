@@ -1,7 +1,7 @@
 /** My plan (#2712): for each round, whom the person hopes to take and who comes next. It is
  * their own writing, shown back to them: nothing here is advice. */
 import type { JSX } from "preact";
-import { useContext, useMemo } from "preact/hooks";
+import { useContext, useMemo, useState } from "preact/hooks";
 
 import type { BoardOut, BoardPlayer, PlanRound } from "../../core/api.gen";
 import { listTag } from "../../core/my-list";
@@ -10,6 +10,7 @@ import type { TextStore } from "../../dashboard/remembered";
 import { DraftSpotContext } from "../DraftOrder";
 import { MoneyLater } from "../plan-later";
 import type { NoteActions } from "../views";
+import { FillSaid, useFill } from "./FillButton";
 import type { PlanServer } from "./load";
 import {
   allPlanned,
@@ -23,6 +24,7 @@ import {
   type PlanRow,
 } from "./model";
 import { Round } from "./Round";
+import { firstAsked, lastPractice, Starters } from "./Starters";
 import { useOwnPicks } from "./use-own-picks";
 import { usePlan } from "./use-plan";
 
@@ -59,7 +61,7 @@ export function PlanView(props: PlanViewProps): JSX.Element {
 }
 
 function SnakePlan(props: PlanViewProps & { readonly list: readonly BoardPlayer[] }): JSX.Element {
-  const { board, setup, server, list } = props;
+  const { setup, server } = props;
   const plan = usePlan(server, leagueKey(setup.source));
   const own = useOwnPicks(setup, server, props.storage);
   const rows = useMemo(() => planRows(setup, own), [setup, own]);
@@ -89,13 +91,54 @@ function SnakePlan(props: PlanViewProps & { readonly list: readonly BoardPlayer[
       {rounds === null ? (
         plan.said === "" && <p role="status">Reading your plan…</p>
       ) : (
+        <Body
+          {...props}
+          rows={rows}
+          rounds={rounds}
+          onChange={(next) => void plan.change(withRound(rounds, next), setup.slot)}
+        />
+      )}
+    </>
+  );
+}
+
+/** The rounds, or for an empty plan the ways to start one. */
+function Body(
+  props: PlanViewProps & {
+    readonly list: readonly BoardPlayer[];
+    readonly rows: readonly PlanRow[];
+    readonly rounds: readonly PlanRound[];
+    readonly onChange: (round: PlanRound) => void;
+  },
+): JSX.Element {
+  const { setup, server, storage, rows, rounds } = props;
+  const [myself, setMyself] = useState(false);
+  const filling = useFill(server);
+  const asked = firstAsked(setup, storage);
+  const past = useMemo(() => lastPractice(setup, storage), [setup, storage]);
+  const start = rounds.length === 0 && !myself && (asked !== null || past !== null);
+  return (
+    <>
+      <FillSaid filling={filling} />
+      {start ? (
+        <Starters
+          setup={setup}
+          server={server}
+          asked={asked}
+          past={past}
+          count={rows.length}
+          busy={filling.busy}
+          onFill={filling.add}
+          onMyself={() => setMyself(true)}
+        />
+      ) : (
         <Rounds
           rows={rows}
           rounds={rounds}
-          players={board.players}
-          list={list}
+          players={props.board.players}
+          list={props.list}
           spot={setup.slot}
-          onChange={(next) => void plan.change(withRound(rounds, next), setup.slot)}
+          onChange={props.onChange}
         />
       )}
     </>
