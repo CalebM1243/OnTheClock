@@ -200,8 +200,7 @@ def _espn_list(last: LastSeason) -> str:
     return "adp_ppr" if per >= 1 else "adp_half_ppr" if per > 0 else "adp_std"
 
 
-async def _read_espn(request: Request, league_id: str) -> _League | _Without:
-    who = last_season.Who.asking(request)
+async def _read_espn(who: last_season.Who, league_id: str) -> _League | _Without:
     last = await last_season.saved(who, league_id)
     if last is None:
         return "no_copy"
@@ -320,6 +319,13 @@ async def read_week(app: FastAPI, league_id: str, user: str | None, week: int = 
     return await _told(app, found, _end(week))
 
 
+async def read_espn_week(app: FastAPI, account_id: int, league_id: str) -> LeagueNewsOut:
+    """This week's answer for an account's kept ESPN league, for the weekly phone message.
+    Raises when the player list isn't loaded yet."""
+    who = last_season.Who.account(app, account_id)
+    return await _told(app, await _read_espn(who, league_id), _end(0))
+
+
 @router.get("/league-news", response_model=LeagueNewsOut, dependencies=[Depends(league_place)])
 @counts_as(Feature.REPORT_CARDS)
 async def news_of_league(
@@ -330,6 +336,7 @@ async def news_of_league(
     user: MyUser = None,
 ) -> LeagueNewsOut:
     if platform == "espn":
-        return await _told(request.app, await _read_espn(request, league), _end(week))
+        found = await _read_espn(last_season.Who.asking(request), league)
+        return await _told(request.app, found, _end(week))
     with sleeper_words():
         return await read_week(request.app, league, user, week)

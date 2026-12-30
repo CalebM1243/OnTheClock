@@ -42,6 +42,8 @@ LEAGUES_EACH = 5
 
 Reader = Callable[[str, "str | None"], Awaitable[LeagueNewsOut]]
 """The card's answer for this week: a Sleeper league id and the username in it."""
+EspnReader = Callable[[int, str], Awaitable[LeagueNewsOut]]
+"""The same for an ESPN league, from the account's kept copy of it: account and league id."""
 
 
 def is_time(now: datetime, zone: str) -> bool:
@@ -110,10 +112,12 @@ class NewsAlerts:
         *,
         active: Callable[[int], bool],
         delivered: Callable[[int], None] | None = None,
+        espn: EspnReader | None = None,
     ) -> None:
         self.store = store
         self.sender = sender
         self.read = read
+        self.espn = espn
         self.active = active
         self.delivered = delivered
         self._turns = Turns()
@@ -165,11 +169,12 @@ class NewsAlerts:
         """The league with the most rows of the person's own players, then of the others'."""
         found: list[tuple[League, list[LeagueNewsRow]]] = []
         leagues = await asyncio.to_thread(self.store.leagues, account)
-        sleeper = [x for x in leagues if x.platform == "sleeper" and not x.muted]
-        for league in sleeper[:LEAGUES_EACH]:
+        sites = ("sleeper",) if self.espn is None else ("sleeper", "espn")
+        read = [x for x in leagues if x.platform in sites and not x.muted]
+        for league in read[:LEAGUES_EACH]:
             try:
                 async with asyncio.timeout(READ_SECONDS):
-                    told = await self.read(league.league_id, league.username or setting.username)
+                    told = await self._read(account, setting, league)
             except Exception as exc:  # a later check tries again
                 log.warning("phone alerts: league news wasn't read (%s)", type(exc).__name__)
                 continue
@@ -178,6 +183,11 @@ class NewsAlerts:
         if not found:
             return None
         return max(found, key=lambda x: (sum(row.mine for row in x[1]), len(x[1])))
+
+    async def _read(self, account: int, setting: Setting, league: League) -> LeagueNewsOut:
+        if league.platform == "espn" and self.espn is not None:
+            return await self.espn(account, league.league_id)
+        return await self.read(league.league_id, league.username or setting.username)
 
     async def _mark(self, account: int, week: int) -> bool:
         marked = False
