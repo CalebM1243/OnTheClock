@@ -8,7 +8,10 @@ export const NEVER_SAID =
 
 /** The page's text faults as lines (at most `limit` of each kind). Reads what is drawn, so
  * the page must have settled. `scope` is a selector, or null for the whole page. */
-export function textProblems(page, { limit = 4, scope = null } = {}) {
+export async function textProblems(page, { limit = 4, scope = null } = {}) {
+    // A card far below the window is not drawn until it comes near, and stands as tall as it is
+    // guessed to be: its words then measure as lying over the next card's. All of it is drawn.
+    await page.addStyleTag({ content: "* { content-visibility: visible !important; }" });
     return page.evaluate(
         ({ limit, scope, never }) => {
             const root = scope === null ? document.body : document.querySelector(scope);
