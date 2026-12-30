@@ -30,19 +30,8 @@ export default function screens() {
                     await openTab(page, label);
                     await page.getByRole("heading", { name: title }).waitFor();
                     if (status !== "complete") {
-                        await page.getByRole("button", { name: "Go to your draft" }).click();
-                        const link = page.getByRole("link", {
-                            name:
-                                status === "drafting"
-                                    ? "Go to your draft"
-                                    : "Follow this league's draft",
-                        });
-                        check(
-                            (await link.getAttribute("href")) === "/app/?draft=9001",
-                            "follow link",
-                        );
-                        await openTab(page, label);
-                        await page.getByRole("heading", { name: title }).waitFor();
+                        const way = page.getByRole("link", { name: "Go to your draft" });
+                        check((await way.getAttribute("href")) === "/app/", "way to the draft");
                     }
                     check((await page.getByRole("alert").count()) === 0, `${id} ${kind}: no alert`);
                     check(

@@ -214,7 +214,7 @@ describe("the list on a page", () => {
 });
 
 describe("the League page before the draft", () => {
-  it("has the same list, with what draft night takes under it", async () => {
+  it("keeps no list of its own: the Draft page has it (#3152)", async () => {
     const made = store();
     const answer = (status: number, body: unknown) =>
       Promise.resolve({ status, ok: status === 200, json: () => Promise.resolve(body) });
@@ -233,9 +233,8 @@ describe("the League page before the draft", () => {
         onOpenTab={() => undefined}
       />,
     );
-    expect(await screen.findByRole("link", { name: /^Make your list/ })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "The whole list" })).toBeTruthy();
-    expect(screen.getByText("On draft night")).toBeTruthy();
-    expect(screen.queryByText("Look over the players")).toBeNull();
+    await screen.findByRole("link", { name: "League rules" });
+    expect(screen.queryByRole("link", { name: /^Make your list/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: "The whole list" })).toBeNull();
   });
 });
