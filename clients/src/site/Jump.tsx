@@ -5,11 +5,13 @@
  * the first time). Arrow keys move, Enter goes, Escape closes. It leaves the way it came.
  */
 import { render, type JSX } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import { browserStore } from "./browser-store";
 import { Icon } from "./Icon";
 import type { Place } from "./jump-list";
+import { questionKey, readQuestion, type Question } from "./ask";
+import type { Answerable, AskPlace, Told } from "./answers";
 import { nameFinder } from "./find-names";
 import { rowsFor, type Row as Item } from "./jump-players";
 import { loadNames } from "./load-names";
@@ -62,6 +64,24 @@ export const JUMP_CSS = `
 @media (forced-colors: active) { .ot-jump-list li[aria-selected="true"] { background: Highlight; color: HighlightText; forced-color-adjust: none; } .ot-jump-list li[aria-selected="true"] span { color: inherit; } }
 @media print { .ot-jump { display: none !important; } }
 `;
+
+/** This tab's own store; the page's where the browser has none. */
+function tabStore(): AskPlace["tab"] {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return browserStore();
+  }
+}
+
+/** An address of the page that is open changes only what is after its `#`: a page that has
+ * drawn that part already is read again, so it takes what was filled in. */
+function goTo(href: string): void {
+  const next = new URL(href, location.href);
+  const here = next.pathname === location.pathname && next.search === location.search;
+  location.assign(href);
+  if (here && next.hash === "#trade") location.reload();
+}
 
 /** Go to a place: its address, or what it does here. */
 function take(place: Place): void {
@@ -210,8 +230,8 @@ function Ask(props: {
         aria-expanded="true"
         aria-controls="ot-jump-list"
         aria-activedescendant={props.marked}
-        aria-label="Where to?"
-        placeholder="A page or a player"
+        aria-label="Search or ask"
+        placeholder="Search or ask"
         autocomplete="off"
         spellcheck={false}
         enterkeyhint="go"
@@ -224,16 +244,83 @@ function Ask(props: {
   );
 }
 
+/** Answers.ts can answer these. */
+const answerable = (question: Question | null): question is Answerable =>
+  question !== null && ["start", "trade", "drop", "owner"].includes(question.kind);
+
+/** The answer's own code, asked for with the first question; null until it is here, and on
+ * a page with no signal, which lists its results as ever. */
+function useAnswerPart(wanted: boolean) {
+  const [part, setPart] = useState<typeof import("./Answer") | null>(null);
+  useEffect(() => {
+    if (!wanted || part !== null) return;
+    void import("./Answer").then(setPart, () => undefined);
+  }, [wanted]);
+  return part;
+}
+
+/** Where the answers are asked for, and what they read of this browser. */
+const placeHere = (): AskPlace => ({
+  store: browserStore(),
+  tab: tabStore(),
+  fetch: (input, init) => fetch(input, init),
+  serverUrl: location.origin,
+});
+
+/** The question typed, its answer over the list, and what Enter does with it. */
+function useAsking(typed: string, find: ReturnType<typeof nameFinder> | null, close: () => void) {
+  const question = useMemo(
+    () => (find === null ? null : readQuestion(typed, find)),
+    [typed, find === null],
+  );
+  const asked = answerable(question) ? question : null;
+  // The same question in other letters ("gibbs or bijan r") keeps its answer.
+  const key = asked === null ? "" : questionKey(asked);
+  const part = useAnswerPart(asked !== null);
+  const [hurried, setHurried] = useState("");
+  const [ready, setReady] = useState<{ readonly key: string; readonly go: Told["go"] } | null>(
+    null,
+  );
+  const open = (go: Told["go"]): void => {
+    go.before?.();
+    close();
+    goTo(go.href);
+  };
+  return {
+    asked: asked !== null && part !== null,
+    enter: (): void => {
+      if (ready?.key === key) open(ready.go);
+      else setHurried(key);
+    },
+    draw: (marked: boolean): JSX.Element | null =>
+      asked === null || part === null ? null : (
+        <part.Answer
+          key={key}
+          question={asked}
+          place={placeHere()}
+          now={hurried === key}
+          marked={marked}
+          onReady={(go) => setReady({ key, go })}
+          onGo={open}
+        />
+      ),
+  };
+}
+
 export function Jump(props: { readonly onGone: () => void }): JSX.Element {
   const box = useRef<HTMLDialogElement>(null);
   const [typed, setTyped] = useState("");
-  const [at, setAt] = useState(0);
+  const [marked, setAt] = useState(0);
   const players = usePlayers();
   // Set once the server has said it grades pasted drafts (account-probe.ts). A mark on the
   // page, so search doesn't carry the probe's code.
   const grades = document.documentElement.dataset.grades === "true";
   const found = rowsFor({ ...players, typed, grades, store: browserStore() });
   const close = (): void => leave(box.current, props.onGone);
+  const asking = useAsking(typed, players.find, close);
+  // The answer stands before the first row: 0 is it, and the rows follow.
+  const ahead = asking.asked ? 1 : 0;
+  const at = marked - ahead;
   const go = (place: Item | undefined): void => {
     if (place === undefined) return;
     if (place.clear === true) {
@@ -251,13 +338,14 @@ export function Jump(props: { readonly onGone: () => void }): JSX.Element {
     box.current?.querySelector(`#ot-jump-${at}`)?.scrollIntoView?.({ block: "nearest" });
   }, [at]);
   const onKey = (event: KeyboardEvent): void => {
-    const next = moved(event.key, at, found.length);
+    const next = moved(event.key, marked, found.length + ahead);
     if (next !== null) {
       event.preventDefault();
       setAt(next);
     } else if (event.key === "Enter") {
       event.preventDefault();
-      go(found[at]);
+      if (at < 0) asking.enter();
+      else go(found[at]);
     }
   };
   return (
@@ -276,7 +364,7 @@ export function Jump(props: { readonly onGone: () => void }): JSX.Element {
       <style>{PLAYER_PIC_CSS + JUMP_CSS}</style>
       <Ask
         typed={typed}
-        marked={found.length > 0 ? `ot-jump-${at}` : undefined}
+        marked={found[at] === undefined ? undefined : `ot-jump-${at}`}
         onTyped={(text) => {
           setTyped(text);
           setAt(0);
@@ -284,8 +372,11 @@ export function Jump(props: { readonly onGone: () => void }): JSX.Element {
         onKey={onKey}
       />
       {typed === "" && <AllPages onTake={close} />}
-      <List rows={found} at={at} onMark={setAt} onTake={go} />
-      {found.length > 0 && <Said rows={found} typed={typed} />}
+      {asking.draw(at < 0)}
+      {(found.length > 0 || !asking.asked) && (
+        <List rows={found} at={at} onMark={(row) => setAt(row + ahead)} onTake={go} />
+      )}
+      {found.length > 0 && !asking.asked && <Said rows={found} typed={typed} />}
       <p class="ot-jump-foot" aria-hidden="true">
         <span>
           <kbd>↑</kbd> <kbd>↓</kbd> to move

@@ -53,17 +53,35 @@ describe("who is left, with the minutes", () => {
       [false, true],
     ] as const)
       expect(leftLine(lineup({ minutesLeft: 142, opponentMinutesLeft: 300 }), short, phone)).toBe(
-        "142 min yours, 300 theirs left",
+        "5 of yours (142 min), 6 of theirs (300 min) left",
       );
+  });
+
+  it("counts only the men on a phone until a game is on", () => {
+    const at = (minutesLeft: number, opponentMinutesLeft: number): string =>
+      leftLine(lineup({ minutesLeft, opponentMinutesLeft }), false, true);
+    expect(at(300, 360)).toBe("5 of yours, 6 of theirs left");
+    // One man of either side playing is enough.
+    expect(at(299, 360)).toBe("5 of yours (299 min), 6 of theirs (360 min) left");
+    expect(at(300, 341)).toBe("5 of yours (300 min), 6 of theirs (341 min) left");
+  });
+
+  it("keeps its words on a phone where one side is done", () => {
+    expect(
+      leftLine(lineup({ opponentLeft: 0, opponentMinutesLeft: 0, minutesLeft: 142 }), true, true),
+    ).toBe("They are done. 5 of yours left. 142 minutes left.");
+    expect(
+      leftLine(lineup({ left: 0, minutesLeft: 0, opponentMinutesLeft: 88 }), false, true),
+    ).toBe("You are done. 6 of theirs left. 88 minutes left.");
   });
 
   it("is as before without them", () => {
     expect(leftLine(lineup({}))).toBe("5 of yours and 6 of theirs left.");
-    expect(leftLine(lineup({}), true)).toBe("5 yours, 6 theirs left");
-    expect(leftLine(lineup({}), false, true)).toBe("5 of yours and 6 of theirs left.");
+    expect(leftLine(lineup({}), true)).toBe("5 of yours, 6 of theirs left");
+    expect(leftLine(lineup({}), false, true)).toBe("5 of yours, 6 of theirs left");
     // One side's minutes alone say nothing beside two counts.
     expect(leftLine(lineup({ minutesLeft: 142 }))).toBe("5 of yours and 6 of theirs left.");
-    expect(leftLine(lineup({ minutesLeft: 142 }), true)).toBe("5 yours, 6 theirs left");
+    expect(leftLine(lineup({ minutesLeft: 142 }), true)).toBe("5 of yours, 6 of theirs left");
   });
 
   it("follows the names, and the lines for a side that is done", () => {

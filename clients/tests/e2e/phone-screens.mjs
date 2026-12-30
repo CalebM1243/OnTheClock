@@ -218,7 +218,7 @@ export const sawThisMorning = (page, leagueId, chance) =>
         { id: `sleeper|${leagueId}|someone|1`, seen: { week: 16, chance, points: {}, theirs: 0 } },
     );
 /** A consolation week whose chance came down from 28% to 16% since the morning (#1607): the
- * move, "7 yours, 7 theirs left" and "See both lineups" once stood on one line. */
+ * move, "7 of yours, 7 of theirs left" and "See both lineups" once stood on one line. */
 const CONSOLATION = async (page) => {
     await answered({ "/lineup": [200, consolationLineup(0.16)] })(page);
     await sawThisMorning(page, LEAGUE, 0.28);
