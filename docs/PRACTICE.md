@@ -345,3 +345,34 @@ In the app this is the card "Your first six rounds" on the League page before a 
 ESPN. It asks only after "Play it out" is pressed, and stops asking after five minutes.
 The page counts the three players most often taken in each round, and pressing one narrows
 the later rounds to the drafts with him.
+
+## The Monday mock
+
+`PUT /api/v1/practice/monday` switches it on for one league (`platform`, `league`, and the
+person's `team` or chosen `slot`), at most two an account, signed in only. From then on
+the server plays that league's whole draft once a week, from Monday 5 AM Eastern
+(`ontheclock/practice/monday.py`). `GET` answers a week's draft, what changed since the
+one before, and the weeks kept; `player=` adds where one player went each week. `DELETE`
+switches it off and deletes everything of it.
+
+- **The same luck every week.** Every random number belongs to the season, the league, the
+  seat, the round and the player (`practice/luck.py`), never to the date or to the order
+  of the list. An equal list gives an equal draft, pick for pick, and a player who moves
+  in round 9 changes nothing before round 7.
+- **What changed** is worked out on the server: the players whose place on the list moved
+  two places or more, the biggest moves first, and each of the person's picks that is
+  another player now with the move behind it.
+- A new pick model, a new team in the league or another number of teams or rounds would
+  look like news. So last week's list is drafted again with today's setup first, and the
+  comparison is made with that (`replayed`).
+- The draft order is the league's own once it is set, else last season's, else the spot
+  the person chose, else a drawn one. The answer says which (`order`).
+- The drafts use the queue of "Your first six rounds": one at a time, after anything a
+  person is waiting for, and none while a live draft is followed. The server looks every
+  ten minutes, so a missed Monday is played once, later. One that fails is tried again
+  after an hour.
+- One whole draft of 12 teams and 15 rounds takes 18 to 22 seconds of one processor (29
+  Dec 2026). With more than 60 leagues the drafts stop after ten rounds.
+- When the league's real draft is over, no more are played and the last one stays.
+- Snake and linear redraft leagues only. An ESPN league is read from the account's own
+  copy, last season's over the winter.

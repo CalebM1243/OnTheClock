@@ -25,7 +25,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Request, Response
 from pydantic import ValidationError
 
-from ontheclock.account_data import AccountDataHolders, forget_if_deleted
+from ontheclock.account_data import AccountDataHolders, caller_key, forget_if_deleted
 from ontheclock.accounts import Account, AccountStore
 from ontheclock.adapters.errors import UnexpectedPayloadError
 from ontheclock.adapters.espn.history import past_season_draft
@@ -66,6 +66,25 @@ together both end up in it, and one deleted meanwhile isn't written again."""
 def _store(app: FastAPI) -> LeagueCopies | None:
     restorer: Restorer | None = getattr(app.state, "league_restorer", None)
     return None if restorer is None else restorer.store
+
+
+@dataclass(frozen=True)
+class Who:
+    """Whose copies: a request's caller, or an account the server itself works for."""
+
+    app: FastAPI
+    account_id: int | None
+    client: str
+    """The key the per-caller stores use."""
+
+    @classmethod
+    def asking(cls, request: Request) -> Who:
+        account = _account_of(request)
+        return cls(request.app, None if account is None else account.id, client_address(request))
+
+    @classmethod
+    def account(cls, app: FastAPI, account_id: int) -> Who:
+        return cls(app, account_id, caller_key(account_id))
 
 
 def _account_of(request: Request) -> Account | None:
@@ -168,12 +187,13 @@ async def make_all(app: FastAPI, pause: float = BETWEEN_SECONDS) -> int:
 # -------------------------------------------------------------------------- using it
 
 
-async def _saved(request: Request, league_id: str) -> LastSeason | None:
-    store, account = _store(request.app), _account_of(request)
+async def saved(who: Who, league_id: str) -> LastSeason | None:
+    """The league's copy, if there is one."""
+    store = _store(who.app)
     tag = None if store is None else store.tag(league_id)
-    if store is None or account is None or tag is None:
+    if store is None or who.account_id is None or tag is None:
         return None
-    found = await asyncio.to_thread(store.load, account.id, {(tag, Kind.LAST_SEASON)})
+    found = await asyncio.to_thread(store.load, who.account_id, {(tag, Kind.LAST_SEASON)})
     return _read({c.kind: c for c in found}, Kind.LAST_SEASON, LastSeason.model_validate_json)
 
 
@@ -190,16 +210,16 @@ def _kept(league_id: str, last: LastSeason) -> KeptLeague:
     )
 
 
-async def practice_league(request: Request, league_id: str | None) -> KeptLeague | None:
+async def practice_league(who: Who, league_id: str | None) -> KeptLeague | None:
     """The league's last season to practice in, when its own practice read has run out."""
-    drafts: PracticeDrafts | None = getattr(request.app.state, "practice_drafts", None)
+    drafts: PracticeDrafts | None = getattr(who.app.state, "practice_drafts", None)
     if (
         league_id is None
         or drafts is None
-        or drafts.espn_leagues.get(client_address(request), league_id) is not None
+        or drafts.espn_leagues.get(who.client, league_id) is not None
     ):
         return None
-    last = await _saved(request, league_id)
+    last = await saved(who, league_id)
     return None if last is None else _kept(league_id, last)
 
 
@@ -240,24 +260,30 @@ def _remembered(app: FastAPI) -> OrderedDict[tuple[object, ...], _Known]:
     return known
 
 
-async def scouted(request: Request, league_id: str) -> LastRead | None:
+async def scouted(who: Who, league_id: str) -> LastRead | None:
     """The scouting report and the teams' starting styles from the league's last season;
     ``None`` without a copy. Worked out again for another pick model, another read of
     either, and after a day."""
-    service: ScoutingService | None = getattr(request.app.state, "scouting", None)
-    account = _account_of(request)
-    if service is None or account is None:
+    service: ScoutingService | None = getattr(who.app.state, "scouting", None)
+    if service is None or who.account_id is None:
         return None
-    last = await _saved(request, league_id)
+    last = await saved(who, league_id)
     if last is None:
         return None
-    teams, now_read = _teams_now(request, league_id, last)
-    key = (account.id, league_id, last.season, last.read_at, now_read, await service.model_mark())
-    known, now = _remembered(request.app), time.monotonic()
-    drop_old_reads(request.app)
+    teams, now_read = _teams_now(who, league_id, last)
+    key = (
+        who.account_id,
+        league_id,
+        last.season,
+        last.read_at,
+        now_read,
+        await service.model_mark(),
+    )
+    known, now = _remembered(who.app), time.monotonic()
+    drop_old_reads(who.app)
     if key in known:
         return known[key].read
-    players: SleeperPlayerList | None = getattr(request.app.state, "sleeper_players", None)
+    players: SleeperPlayerList | None = getattr(who.app.state, "sleeper_players", None)
     index = None if players is None else await players.index()
     notes: tuple[str, ...] = ()
     try:
@@ -271,7 +297,7 @@ async def scouted(request: Request, league_id: str) -> LastRead | None:
     )
     done = LastRead(report, read.styles)
     # Deleted while it was worked out: not remembered. Nothing may wait between the two.
-    if _still_kept(request.app, account.id, league_id):
+    if _still_kept(who.app, who.account_id, league_id):
         known[key] = _Known(now, done)
         while len(known) > MAX_REMEMBERED:
             known.popitem(last=False)
@@ -291,30 +317,26 @@ def drop_old_reads(app: FastAPI) -> None:
         known.pop(old, None)
 
 
-def _teams_now(
-    request: Request, league_id: str, last: LastSeason
-) -> tuple[list[EspnTeam], float | None]:
+def _teams_now(who: Who, league_id: str, last: LastSeason) -> tuple[list[EspnTeam], float | None]:
     """The teams of the league now: from its new season's practice read when there is one,
     else as last season ended."""
-    drafts: PracticeDrafts | None = getattr(request.app.state, "practice_drafts", None)
-    kept = None if drafts is None else drafts.espn_leagues.get(client_address(request), league_id)
+    drafts: PracticeDrafts | None = getattr(who.app.state, "practice_drafts", None)
+    kept = None if drafts is None else drafts.espn_leagues.get(who.client, league_id)
     if kept is None or kept.season < last.season:
         return last.league.teams, None
     return kept.league.teams, kept.at
 
 
-async def team_styles(
-    request: Request, league_id: str, newest: TeamStyles | None
-) -> TeamStyles | None:
+async def team_styles(who: Who, league_id: str, newest: TeamStyles | None) -> TeamStyles | None:
     """Where a league's computer teams start: ``newest`` (from the extension's own read of
     its past drafts) while the pick model is the one it was made with, else from last
     season's copy."""
-    service: ScoutingService | None = getattr(request.app.state, "scouting", None)
+    service: ScoutingService | None = getattr(who.app.state, "scouting", None)
     if service is None:
         return newest
     if newest is not None and newest.model == await service.model_mark():
         return newest
-    read = await scouted(request, league_id)
+    read = await scouted(who, league_id)
     return newest if read is None or read.styles is None else read.styles
 
 
