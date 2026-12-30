@@ -138,6 +138,9 @@ RULES: dict[str, tuple[str, str | None]] = {
         # The bracket page's test draws what the server test says it answers.
         + re.escape("clients/tests/fixtures/nfl-playoffs.json")
         + "|"
+        # So does the page of a past year's draft.
+        + re.escape("clients/tests/fixtures/past-year-draft.json")
+        + "|"
         + re.escape("clients/src/site/theme-init.js")
         + "|"
         # The server names the League page's pages from their own files.
