@@ -173,6 +173,7 @@ describe("the joined page", () => {
   it("moves a kept player to the side he is given on", async () => {
     const fetch = open();
     await screen.findByText("Top Back");
+    await tap("Find a player by name");
     await type("Add a player you keep", "Top Back");
     await tap("Give Top Back");
     await tap("Get Next Back");
