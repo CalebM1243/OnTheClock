@@ -16,6 +16,7 @@ from fastapi import APIRouter, Depends, Query, Request
 
 from ontheclock.adapters.errors import AdapterError
 from ontheclock.adapters.espn.players import SleeperIndex, SleeperPlayer
+from ontheclock.api.espn_numbers import player_of
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.domain.models import DomainModel
 from ontheclock.seasons_past import ages, leaders
@@ -150,7 +151,7 @@ def yours(
     out = []
     for asked in players:
         if platform == "espn":
-            one: SleeperPlayer | None = index.by_espn_id(int(asked)) if asked.isdecimal() else None
+            one: SleeperPlayer | None = player_of(index, asked)
         else:
             one = index.players.get(asked)
         if one is None or one.birth_date is None or one.position is None:

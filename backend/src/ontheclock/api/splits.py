@@ -20,6 +20,7 @@ from pydantic import Field
 from ontheclock.adapters.errors import AdapterError
 from ontheclock.adapters.sleeper.projections import SleeperStatRow, league_table, played_scorer
 from ontheclock.adapters.sleeper.seasons import obj
+from ontheclock.api.espn_numbers import espn_number
 from ontheclock.api.listed import listed_players
 from ontheclock.api.nfl_roles import weeks_played
 from ontheclock.api.pass_td import PassTd
@@ -149,7 +150,7 @@ def _named(request: Request, player_id: str) -> SplitPlayer | None:
         return None
     return SplitPlayer(
         player_id=player_id,
-        espn_id=player.espn_id,
+        espn_id=espn_number(player),
         name=player.name,
         position=player.position.value,
         team=player.team or "",
