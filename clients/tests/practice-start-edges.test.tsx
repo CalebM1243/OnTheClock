@@ -432,9 +432,9 @@ describe("a start nobody asked for", () => {
     expect(posts()[0]?.body).not.toHaveProperty("mode");
   });
 
-  it("asks for the draft spot only by hand, and only when it isn't known", () => {
+  it("waits for the draft spot only by hand, and only when it isn't known", () => {
     const { api } = server(() => ({ status: 200 }));
-    const line = () => screen.queryByText(/and set your draft spot first/);
+    const line = () => screen.queryByRole("button", { name: "Choose your draft spot" });
     render(form({ api, setup: { ...DEFAULT_SETUP, slot: 0 } }));
     expect(line()).toBeNull();
     choose("I enter every pick");
@@ -523,11 +523,11 @@ describe("the person's own team and draft spot", () => {
     expect(spot()?.value).toBe("5");
     return waitFor(() =>
       expect(onSpot).toHaveBeenLastCalledWith(
-        expect.objectContaining({ teams: 10, inLeague: false, value: 5 }),
+        expect.objectContaining({ teams: 10, linear: false, value: 5 }),
       ),
     ).then(() => {
       choose("I enter every pick");
-      return waitFor(() => expect(onSpot).toHaveBeenLastCalledWith(null));
+      return waitFor(() => expect(spot()?.value).toBe("5"));
     });
   });
 
@@ -584,13 +584,18 @@ describe("the drawn board of the first rounds", () => {
 
   it("follows the form's choice, and a click chooses only when there is one", () => {
     const choosing = vi.fn();
-    const offer = { teams: 8, inLeague: false, value: 2, choose: choosing };
+    const offer = { teams: 8, linear: false, value: 2, choose: choosing };
     const live = drawn({ teams: 12, slot: 5, auction: true }, offer);
     expect(live.words).toBe("Your picks: 2, 15, 18, 31, 34");
-    fireEvent.click(live.cells[8 + 5]!);
+    fireEvent.click(live.cells[5 * 5 + 1]!); // the second pick of spot 6
     expect(choosing).toHaveBeenCalledWith(6);
     expect(drawn({ teams: 8, slot: 0 }, { ...offer, value: 0 }).words).toBe(
       "Choose a draft spot to see your picks.",
     );
+    // A spot the league's own order names is drawn, and no other can be pressed.
+    const fixed = drawn({ teams: 8, slot: 0 }, { ...offer, choose: null });
+    expect(fixed.words).toBe("Your picks: 2, 15, 18, 31, 34");
+    fireEvent.click(fixed.cells[0]!);
+    expect(choosing).toHaveBeenCalledTimes(1);
   });
 });

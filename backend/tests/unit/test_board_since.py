@@ -192,8 +192,12 @@ def test_a_visit_alone_does_not_clear_the_card() -> None:
 def test_from_is_never_more_than_45_days_back() -> None:
     with _api() as api:
         _tag(api, "1")
+        # The day may turn between TODAY and the answer, so the test reads the clock again.
+        before = datetime.now(UTC).date()
         body = api.get("/api/v1/board/since", params={"from": "2000-01-01"}).json()
-        assert date.fromisoformat(body["since"]) == TODAY - timedelta(days=45)
+        after = datetime.now(UTC).date()
+        days = timedelta(days=45)
+        assert before - days <= date.fromisoformat(body["since"]) <= after - days
 
 
 def test_off_while_the_season_runs() -> None:
