@@ -25,6 +25,7 @@ import type {
   ServedAdvice,
   TeamState,
   UpcomingPick,
+  PositionWait,
 } from "./api.gen";
 import { steadied, waitWords } from "./wait-time";
 import type { AuctionBlock, BlockNews } from "./auction-block";
@@ -446,6 +447,8 @@ export interface OddsView {
   readonly fresh: boolean;
   /** False when the person is on the clock: everyone left is there at this pick. */
   readonly showNext: boolean;
+  /** What waiting costs at each position, when the advice for this turn carries it. */
+  readonly waiting?: readonly PositionWait[];
   readonly nextLabel: string | null;
   readonly followingLabel: string | null;
   readonly rows: readonly OddsRow[];
@@ -3156,6 +3159,19 @@ function secondTurn(report: AvailabilityReport): {
   return { pickNo, chance: (player) => (pickNo === null ? null : (player.pAfter ?? null)) };
 }
 
+/** The advice's table of what waiting costs, when it is for this team and this turn. */
+function waitsFor(
+  served: DraftState["advice"],
+  managerId: string,
+  pickNo: number | null,
+): readonly PositionWait[] | null {
+  const advice = served?.advice;
+  if (advice === undefined || advice.managerId !== managerId || advice.pickNo !== pickNo) {
+    return null;
+  }
+  return advice.waiting ?? null;
+}
+
 /** Odds with nothing in them, and why. */
 function noOdds(status: Exclude<OddsView["status"], "ready">, reason: string): OddsView {
   return {
@@ -3199,11 +3215,13 @@ function oddsView(
   // The statuses come with the advice: the report only has the odds.
   const injury = injuryLookup(state.advice);
   const second = secondTurn(report);
+  const waiting = waitsFor(state.advice, managerId, report.nextPickNo);
   return {
     status: "ready",
     reason: null,
     fresh,
     showNext: !report.onTheClock,
+    ...(waiting === null ? {} : { waiting }),
     nextLabel: report.nextPickNo === null ? null : pickLabel(report.nextPickNo, teams),
     followingLabel: second.pickNo === null ? null : pickLabel(second.pickNo, teams),
     rows: players.map((player) => ({

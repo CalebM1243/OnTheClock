@@ -151,6 +151,7 @@ function Advice(props: AdviceProps): JSX.Element {
     <NextPicksSlot.Provider value={NextPicks}>
       <WithFaces>
         <LivePanel
+          waitCosts
           {...(props.rolling ? {} : { turnSignal: {} })}
           theme={useSiteTheme()}
           store={store}
