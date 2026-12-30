@@ -7,7 +7,14 @@ import { nowPages } from "../src/league/more-layout";
 import { loadPreview } from "../src/league/season-preview-load";
 import { closestGame, finishText, inOrder, percent } from "../src/league/season-preview-words";
 import { seasonPreviewTab } from "../src/league/SeasonPreview";
+import type { TapPlayer } from "../src/player/Tap";
 import { seasonPreviewCard } from "../src/share/season-preview-card";
+
+vi.mock("../src/player/PlayerSheet", () => ({
+  PlayerSheet: ({ player }: { player: TapPlayer }) => (
+    <dialog open>{`${player.playerId} ${String(player.bySleeperId)}`}</dialog>
+  ),
+}));
 
 const team = (n: number, over: Partial<PreviewTeamOut> = {}): PreviewTeamOut => ({
   team: n,
@@ -126,6 +133,16 @@ describe("the page", () => {
     await vi.waitFor(() => expect(box.textContent).toContain("Club 1"));
   }
 
+  it.each([
+    ["espn:3139477", "3139477 false"],
+    ["sleeper:KC", "KC true"],
+  ])("opens %s by the site that number is from", async (playerId, opened) => {
+    const seat = { ...team(1).lineup[0]!, playerId };
+    await show({ ...PREVIEW, teams: [team(1, { lineup: [seat] })] });
+    box.querySelector<HTMLButtonElement>(".otsp-detail button")!.click();
+    await vi.waitFor(() => expect(box.querySelector("dialog")?.textContent).toBe(opened));
+  });
+
   it("opens your own team, with its players, and another on a press", async () => {
     await show(PREVIEW);
     expect(box.querySelector("h2")?.textContent).toBe("How your season looks");
@@ -141,7 +158,7 @@ describe("the page", () => {
     const seat = { ...team(1).lineup[0]!, label: "REC_FLEX2" };
     await show({ ...PREVIEW, teams: [team(1, { lineup: [seat], weakest: "SUPER_FLEX" })] });
     expect(box.querySelector(".otsp-slot [aria-hidden]")?.textContent).toBe("W/T");
-    expect(box.querySelector(".otsp-slot .ot-sr")?.textContent).toBe("REC FLEX");
+    expect(box.querySelector(".otsp-slot .ot-sr")?.textContent).toBe("WR/TE FLEX");
     expect(box.textContent).toContain("weakest at SUPER FLEX.");
     expect(box.textContent).not.toContain("_");
   });
